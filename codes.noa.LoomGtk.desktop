@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Loom
+Comment=Native Linux Roon remote
+Exec=loom-gtk
+Icon=codes.noa.Loom
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;GTK;GNOME;
+StartupWMClass=codes.noa.LoomGtk

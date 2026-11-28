@@ -1,0 +1,319 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import LoomKirigami
+
+// One shelf of a streaming service page (Roon's TIDAL browser): a title with ‹ › and MORE over a
+// carousel (albums, artists, wide playlist cards, mix cards, genre and mood tiles), a three-column
+// block of tracks (9 cells), or (My TIDAL collection, layout "grid") a grid of everything with
+// Roon's sentence when there is none. Fills from Roon.shelf(service, method, shelfArgs);
+// `stamp` bumps when the page's refresh button asks the service again.
+// hideEmpty: Roon leaves the shelf out when the service has nothing; a shelf with no emptyText is
+// left out too (there is nothing to say about it). MORE opens the whole list (openMore(spec)); a
+// genre or mood tile opens its page (openGenre(spec)).
+ColumnLayout {
+    id: root
+    property string service: "tidal"
+    property string method
+    property var shelfArgs: ({})
+    property string title
+    property string moreTitle
+    property string kind: "albums"       // albums, playlists, mixes, tracks, artists, genres, moods
+    property string layout: "carousel"   // carousel, grid
+    property bool hideEmpty: false
+    property string emptyText
+    property int stamp: 0
+    property bool more: kind !== "genres" && kind !== "moods"
+    signal openMore(var spec)
+    signal openGenre(var spec)
+
+    readonly property var model: { root.stamp; return Roon.shelf(root.service, root.method, root.shelfArgs); }
+    readonly property bool compact: Router.window ? Router.window.compact : false
+    readonly property bool loaded: !!model && !model.loading
+    readonly property bool isEmpty: loaded && model.count === 0
+    readonly property bool tiles: kind === "genres" || kind === "moods"
+    readonly property bool trackBlock: kind === "tracks" && layout === "carousel"
+    readonly property bool carousel: layout === "carousel" && kind !== "tracks"
+    readonly property real gap: Kirigami.Units.largeSpacing
+    readonly property real itemWidth: kind === "playlists" ? (compact ? Math.floor(width * 0.8) : Math.floor((width - 2 * gap) / 3))
+                                                           : Kirigami.Units.gridUnit * (compact ? 8 : 10)
+    readonly property real itemHeight: kind === "playlists" ? Math.round(itemWidth * 0.62)
+                                     : tiles ? Kirigami.Units.gridUnit * 3.5
+                                     : kind === "mixes" ? itemWidth + Kirigami.Units.gridUnit * 3.6
+                                     : kind === "artists" ? itemWidth + Kirigami.Units.gridUnit * 2
+                                     : itemWidth + Kirigami.Units.gridUnit * 4.6
+    readonly property int fitCount: Math.max(1, Math.floor((width + gap) / (itemWidth + gap)))
+    readonly property int trackColumns: compact ? 1 : (width < Kirigami.Units.gridUnit * 48 ? 2 : 3)
+
+    visible: !(isEmpty && (hideEmpty || emptyText === ""))
+    spacing: Kirigami.Units.smallSpacing
+
+    function moreSpec() {
+        return { service: root.service, method: root.method, args: root.shelfArgs, title: root.moreTitle || root.title, kind: root.kind };
+    }
+    function openItem(row) {
+        const w = Router.window;
+        if (!w)
+            return;
+        if (row.kind === "playlist")
+            w.openPlaylist(row.oid);
+        else if (row.kind === "artist")
+            w.openArtist(row.key);
+        else
+            w.openAlbum(row.key);
+    }
+    function playItem(row) {
+        if (row.kind === "playlist")
+            Roon.playHome("playlist", row.oid);
+        else if (row.kind === "album")
+            Roon.playAlbum(row.key, "now");
+    }
+
+    RowLayout {
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.smallSpacing
+        Kirigami.Heading {
+            Layout.fillWidth: true
+            level: 2
+            text: root.title
+            elide: Text.ElideRight
+        }
+        Controls.ToolButton {
+            visible: root.carousel && list.contentWidth > list.width + 1
+            enabled: !list.atXBeginning
+            icon.name: "go-previous"
+            text: "Previous"
+            display: Controls.AbstractButton.IconOnly
+            onClicked: list.page(-1)
+        }
+        Controls.ToolButton {
+            visible: root.carousel && list.contentWidth > list.width + 1
+            enabled: !list.atXEnd
+            icon.name: "go-next"
+            text: "Next"
+            display: Controls.AbstractButton.IconOnly
+            onClicked: list.page(1)
+        }
+        Controls.ToolButton {
+            visible: root.layout === "carousel" && root.more && !!root.model && root.model.total > (root.trackBlock ? 9 : root.fitCount)
+            text: "More"
+            onClicked: root.openMore(root.moreSpec())
+        }
+    }
+
+    Controls.BusyIndicator {
+        Layout.alignment: Qt.AlignHCenter
+        visible: !!root.model && root.model.loading && root.model.count === 0
+        running: visible
+    }
+
+    // --- carousels -------------------------------------------------------------------------
+    ListView {
+        id: list
+        visible: root.carousel && root.model !== null && root.model.count > 0
+        Layout.fillWidth: true
+        Layout.preferredHeight: visible ? root.itemHeight : 0
+        orientation: ListView.Horizontal
+        spacing: root.gap
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        cacheBuffer: width
+        model: root.carousel ? root.model : null
+        delegate: root.kind === "playlists" ? playlistDelegate
+                : root.kind === "mixes" ? mixDelegate
+                : root.tiles ? tileDelegate
+                : root.kind === "artists" ? artistDelegate : albumDelegate
+        function page(dir) {
+            anim.stop();
+            anim.from = contentX;
+            anim.to = Math.max(originX, Math.min(originX + contentWidth - width, contentX + dir * Math.max(root.itemWidth, width - root.itemWidth)));
+            anim.start();
+        }
+        NumberAnimation { id: anim; target: list; property: "contentX"; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+    }
+    Component {
+        id: albumDelegate
+        Item {
+            id: cell
+            required property var model
+            width: root.itemWidth
+            height: list.height
+            AlbumCell {
+                width: parent.width
+                imageKey: cell.model.image
+                overline: cell.model.date || ""
+                title: cell.model.title
+                subtitle: cell.model.artist || ""
+                detail: cell.model.format || ""
+                explicitContent: cell.model.explicit === true
+                tidal: cell.model.tidal === true
+                inLibrary: cell.model.inLibrary === true
+                compilation: cell.model.compilation === true
+                playable: true
+                onClicked: root.openItem(cell.model)
+                onPlayClicked: root.playItem(cell.model)
+            }
+        }
+    }
+    Component {
+        id: artistDelegate
+        Item {
+            id: cell
+            required property var model
+            width: root.itemWidth
+            height: list.height
+            AlbumCell {
+                width: parent.width
+                imageKey: cell.model.image
+                title: cell.model.title
+                circle: true
+                onClicked: root.openItem(cell.model)
+            }
+        }
+    }
+    Component {
+        id: playlistDelegate
+        ServicePlaylistCard {
+            required property var model
+            width: root.itemWidth
+            height: root.itemHeight
+            service: root.service
+            imageKey: model.image
+            title: model.title
+            onClicked: root.openItem(model)
+            onPlayClicked: root.playItem(model)
+        }
+    }
+    Component {
+        id: mixDelegate
+        ServiceMixCard {
+            required property var model
+            width: root.itemWidth
+            imageKey: model.image
+            title: model.title
+            subtitle: model.subtitle || ""
+            onClicked: root.openItem(model)
+            onPlayClicked: Roon.playHome("playlist", model.oid)
+        }
+    }
+    Component {
+        id: tileDelegate
+        Controls.ItemDelegate {
+            id: tile
+            required property var model
+            width: root.itemWidth
+            height: root.itemHeight
+            text: model.title
+            leftPadding: Kirigami.Units.largeSpacing
+            rightPadding: Kirigami.Units.largeSpacing
+            background: Rectangle {
+                radius: Kirigami.Units.cornerRadius * 2
+                color: Kirigami.Theme.highlightColor
+                Rectangle {
+                    anchors.fill: parent
+                    radius: parent.radius
+                    color: Kirigami.Theme.highlightedTextColor
+                    opacity: tile.down ? 0.24 : tile.hovered ? 0.12 : 0
+                }
+            }
+            contentItem: Controls.Label {
+                text: tile.text
+                color: Kirigami.Theme.highlightedTextColor
+                font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.15
+                font.weight: Font.DemiBold
+                horizontalAlignment: Text.AlignHCenter
+                verticalAlignment: Text.AlignVCenter
+                wrapMode: Text.Wrap
+                maximumLineCount: 2
+                elide: Text.ElideRight
+            }
+            onClicked: root.openGenre({ service: root.service, kind: root.kind === "moods" ? "mood" : "genre", name: model.title, path: model.path })
+        }
+    }
+
+    // --- three-column tracks (9 cells) ------------------------------------------------------
+    GridLayout {
+        visible: root.trackBlock
+        Layout.fillWidth: true
+        columns: root.trackColumns
+        columnSpacing: root.gap
+        rowSpacing: 0
+        Repeater {
+            model: root.trackBlock ? root.model : null
+            delegate: ServiceTrackCell {
+                required property var model
+                required property int index
+                visible: index < 9
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                service: root.service
+                imageKey: model.image
+                title: model.title
+                album: model.album || ""
+                albumKey: model.albumKey || ""
+                artist: model.artist || ""
+                artistKey: model.artistKey || ""
+                length: model.length || ""
+                oid: model.oid || ""
+                explicitContent: model.explicit === true
+                tidal: model.tidal === true
+                inLibrary: model.inLibrary === true
+                onClicked: if (model.oid) Roon.trackAction(model.oid, "now")
+            }
+        }
+    }
+
+    // --- grid (My TIDAL collection): every item, no MORE -------------------------------------
+    Flow {
+        id: grid
+        visible: root.layout === "grid" && !root.isEmpty
+        Layout.fillWidth: true
+        spacing: root.gap
+        readonly property int columns: Math.max(2, Math.floor((width + spacing) / (Kirigami.Units.gridUnit * 10 + spacing)))
+        readonly property real cellWidth: Math.floor((width - (columns - 1) * spacing) / columns)
+        Repeater {
+            model: root.layout === "grid" ? root.model : null
+            delegate: Item {
+                id: gcell
+                required property var model
+                width: grid.cellWidth
+                height: gac.implicitHeight
+                AlbumCell {
+                    id: gac
+                    width: parent.width
+                    imageKey: gcell.model.image
+                    overline: gcell.model.date || ""
+                    title: gcell.model.title
+                    subtitle: gcell.model.artist || ""
+                    detail: gcell.model.format || ""
+                    circle: gcell.model.kind === "artist"
+                    explicitContent: gcell.model.explicit === true
+                    tidal: gcell.model.tidal === true
+                    inLibrary: gcell.model.inLibrary === true
+                    compilation: gcell.model.compilation === true
+                    playable: gcell.model.kind !== "artist"
+                    onClicked: root.openItem(gcell.model)
+                    onPlayClicked: root.playItem(gcell.model)
+                }
+            }
+        }
+    }
+    // A grid shows the whole list: fetch the next page once this one is in.
+    Connections {
+        target: root.layout === "grid" ? root.model : null
+        function onCountChanged() { if (root.model.count < root.model.total) Roon.shelfMore(root.service, root.method, root.shelfArgs); }
+    }
+
+    Controls.Label {
+        visible: root.isEmpty && root.emptyText !== ""
+        Layout.fillWidth: true
+        Layout.topMargin: Kirigami.Units.largeSpacing
+        Layout.bottomMargin: Kirigami.Units.largeSpacing
+        horizontalAlignment: Text.AlignHCenter
+        wrapMode: Text.Wrap
+        text: root.emptyText
+        font.weight: Font.DemiBold
+        color: Kirigami.Theme.disabledTextColor
+    }
+}

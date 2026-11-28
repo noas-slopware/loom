@@ -1,0 +1,134 @@
+find_package(Qt6 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
+
+qt_add_executable(loom main.cpp)
+
+set_source_files_properties(qml/Ui.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(loom
+    URI Loom
+    VERSION 1.0
+    SOURCES
+        QmlTypes.h
+        DmsTheme.h DmsTheme.cpp
+        DmsLyrics.h DmsLyrics.cpp
+    QML_FILES
+        qml/Main.qml
+        qml/Ui.qml
+        qml/widgets/StyledText.qml
+        qml/widgets/DIcon.qml
+        qml/widgets/StateLayer.qml
+        qml/widgets/DIconButton.qml
+        qml/widgets/DTooltip.qml
+        qml/widgets/PopupSurface.qml
+        qml/widgets/DButton.qml
+        qml/widgets/DSplitButton.qml
+        qml/widgets/DMenu.qml
+        qml/widgets/DToggle.qml
+        qml/widgets/DSlider.qml
+        qml/widgets/DSeekbar.qml
+        qml/widgets/DChip.qml
+        qml/widgets/SortButton.qml
+        qml/widgets/FocusChip.qml
+        qml/widgets/CoverArt.qml
+        qml/widgets/AlbumCell.qml
+        qml/widgets/PageHeader.qml
+        qml/widgets/ConnectedButtonGroup.qml
+        qml/widgets/ListRow.qml
+        qml/widgets/Carousel.qml
+        qml/widgets/LyricsView.qml
+        qml/widgets/SmoothWheel.qml
+        qml/widgets/Snackbar.qml
+        qml/widgets/CreditLine.qml
+        qml/widgets/LinkText.qml
+        qml/widgets/LinkLine.qml
+        qml/widgets/NowPlayingBackdrop.qml
+        qml/widgets/EditorialCard.qml
+        qml/widgets/OptionMenu.qml
+        qml/widgets/WorkCard.qml
+        qml/widgets/FilterField.qml
+        qml/widgets/NowPlayingBars.qml
+        qml/widgets/EmptyState.qml
+        qml/widgets/TidalMark.qml
+        qml/widgets/ExplicitBadge.qml
+        qml/widgets/MixCard.qml
+        qml/widgets/PlaylistCard.qml
+        qml/widgets/TrackCell.qml
+        qml/widgets/GenreTile.qml
+        qml/shell/NavRail.qml
+        qml/shell/RailItem.qml
+        qml/shell/TopBar.qml
+        qml/shell/ProfileMenu.qml
+        qml/shell/TrackMenu.qml
+        qml/shell/TrackSheet.qml
+        qml/shell/TagPicker.qml
+        qml/shell/PlaylistPicker.qml
+        qml/shell/NameDialog.qml
+        qml/shell/GenreEditor.qml
+        qml/shell/ZoneSettingsDialog.qml
+        qml/shell/SettingsDialogs.qml
+        qml/shell/DisplaysDialog.qml
+        qml/shell/DspDialog.qml
+        qml/shell/NpCustomizeDialog.qml
+        qml/shell/BookmarksDialog.qml
+        qml/shell/CreateTagDialog.qml
+        qml/shell/PlaylistActions.qml
+        qml/shell/PlayerBar.qml
+        qml/shell/QueuePane.qml
+        qml/shell/VolumePopup.qml
+        qml/shell/ZonePicker.qml
+        qml/pages/HomePage.qml
+        qml/pages/AlbumsPage.qml
+        qml/pages/AlbumFocusPanel.qml
+        qml/pages/FocusMoreDialog.qml
+        qml/pages/SmartPlaylistDialog.qml
+        qml/pages/TablePage.qml
+        qml/pages/ArtistsPage.qml
+        qml/pages/AlbumPage.qml
+        qml/pages/SearchPage.qml
+        qml/pages/PlaylistsPage.qml
+        qml/pages/NowPlayingPage.qml
+        qml/pages/PlaceholderPage.qml
+        qml/pages/ServicePage.qml
+        qml/pages/ServiceShelf.qml
+        qml/pages/ServiceMorePage.qml
+        qml/pages/ServiceGenrePage.qml
+        qml/pages/SettingsPage.qml
+        qml/pages/LibraryListPage.qml
+        qml/pages/ArtistPage.qml
+        qml/pages/WorkPage.qml
+        qml/pages/AlbumGridPage.qml
+        qml/pages/GenrePage.qml
+        qml/pages/LiveRadioPage.qml
+        qml/pages/PlaylistPage.qml
+        qml/pages/FoldersPage.qml
+        qml/pages/FolderPage.qml
+        qml/pages/TagsPage.qml
+        qml/pages/TagPage.qml
+)
+
+find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
+qt_add_shaders(loom "shaders"
+    PREFIX "/loom"
+    FILES shaders/wave_progress.frag
+)
+
+# DmsTheme reads the fallback palette from here.
+qt_add_resources(loom "theme_data"
+    PREFIX "/loom/theme"
+    BASE data
+    FILES data/fallback-colors.json
+)
+
+qt_add_resources(loom "app_icons"
+    PREFIX "/loom/icons"
+    BASE ${PROJECT_SOURCE_DIR}/assets/icons
+    FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg
+)
+
+target_compile_definitions(loom PRIVATE LOOM_SOURCE_DIR="${PROJECT_SOURCE_DIR}" LOOM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(loom PRIVATE loom_core loom_client Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_compile_options(loom PRIVATE -Wall -Wextra)
+
+install(TARGETS loom RUNTIME DESTINATION bin)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/fonts DESTINATION share/loom)
+install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.Loom.desktop DESTINATION share/applications)

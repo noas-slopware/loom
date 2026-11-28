@@ -1,0 +1,11 @@
+/build*/
+/.cache/
+/compile_commands.json
+# wire captures from a real Core (library, account data): local only
+/tests/data/streams/
+# makepkg output
+/packaging/arch/*/src/
+/packaging/arch/*/pkg/
+/packaging/arch/*/loom/
+/packaging/arch/*/raat-endpoint/
+/packaging/arch/*/*.pkg.tar*

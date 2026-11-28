@@ -1,0 +1,57 @@
+// Async cover-art fetcher (libsoup-3.0 -> GdkTexture) with an in-memory cache.
+#pragma once
+
+#include <gtk/gtk.h>
+#include <libsoup/soup.h>
+
+#include <functional>
+#include <list>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+namespace loom::gtk {
+
+class ArtLoader {
+public:
+    using Done = std::function<void(GdkTexture *)>;
+
+    ArtLoader();
+    ~ArtLoader();
+
+    void setArtBase(const std::string &base);
+    bool hasBase() const { return !m_artBase.empty(); }
+    std::string urlFor(const std::string &key, int size, const std::string &aspect) const;
+    // Calls done (on the main loop) with the texture unless guard was finalized first.
+    void load(const std::string &key, int size, const std::string &aspect, GObject *guard, Done done);
+    void loadInto(GtkPicture *picture, const std::string &key, int size = 300, const std::string &aspect = "1by1");
+
+private:
+    struct Request {
+        std::string key;
+        int size;
+        std::string aspect;
+        GObject *guard;
+        Done done;
+    };
+    struct Fetch {
+        ArtLoader *self;
+        std::string url;
+        std::list<std::pair<GObject *, Done>> waiters;
+        SoupMessage *msg = nullptr;   // the request in flight (its status says whether to retry)
+        int tries = 0;
+    };
+    void launch(Fetch *f);
+    void start(const Request &r);
+    static void onFetchDone(GObject *src, GAsyncResult *res, gpointer userData);
+    void cache(const std::string &url, GdkTexture *tex);
+
+    SoupSession *m_session = nullptr;
+    std::string m_artBase;
+    std::unordered_map<std::string, GdkTexture *> m_cache;
+    std::list<std::string> m_order;
+    std::unordered_map<std::string, Fetch *> m_inflight;
+    std::list<Request> m_deferred;
+};
+
+} // namespace loom::gtk

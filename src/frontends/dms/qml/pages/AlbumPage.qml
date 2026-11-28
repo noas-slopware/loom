@@ -1,0 +1,590 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Album page: Roon's content (play, radio, library actions, tracks with per-track
+// actions) in an M3E hero card plus an expressive segmented track list.
+Flickable {
+    id: root
+    readonly property var album: Roon.album
+    // The format alone (albumRow's formatName; the grid's format line follows the album-display prefs).
+    readonly property string formatName: album.formatName !== undefined ? album.formatName : (album.format || "")
+    signal openArtist(string key)
+    signal openGenre(string name)
+    signal openPlaylist(string oid)
+    signal openTag(string oid)
+    signal openAlbum(string key)
+    signal openWork(string key)
+    property string tab: "tracks"
+    function lengthText(secs) {
+        const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
+        return h > 0 ? h + " hr " + m + " min" : m + " min";
+    }
+    // Which credit lines a track shows, as Roon decides it with "Show composer credits":
+    // Performed by only when the performers aren't the album artist; Lyrics by left out when
+    // the lyricists are the composers; Less/Default = Performed by only, More/Always = every line.
+    function sameKeys(a, b) {
+        const x = (a || []).map(p => p.key).sort().join(","), y = (b || []).map(p => p.key).sort().join(",");
+        return x === y;
+    }
+    function credits(t) {
+        const level = Roon.composerCredits;
+        const performed = sameKeys(t.performedBy, root.album.artists) ? [] : (t.performedBy || []);
+        const composed = t.composedBy || [];
+        const lyrics = sameKeys(t.lyricsBy, composed) ? [] : (t.lyricsBy || []);
+        // Lab matrix (2026-11-26, Kessoku Band + a compilation): Less and Default show only "Performed by"
+        // (only when it isn't the album artist); More and Always show every line.
+        if (level === "less" || level === "default")
+            return { performed: performed, composed: [], arranged: [], lyrics: [] };
+        return { performed: performed, composed: composed, arranged: t.arrangedBy || [], lyrics: lyrics };
+    }
+    signal trackMenu(string oid, var anchorItem)
+    signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    readonly property real margin: Ui.spacingXL
+
+    contentHeight: col.height + Ui.spacingXXL
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar {}
+    SmoothWheel {}
+
+    Column {
+        id: col
+        x: root.margin
+        width: root.width - root.margin * 2
+        spacing: Ui.spacingL
+
+        Rectangle {
+            id: hero
+            width: parent.width
+            // Grows with the text: a two-line title, the artist line and the chips can be
+            // taller than the cover, and then the card grows instead of the text running out.
+            height: Math.max(cover.height, heroText.height) + Ui.spacingL * 2
+            radius: Theme.radius("xl")
+            color: Theme.surfaceContainerLow
+
+            CoverArt {
+                id: cover
+                x: Ui.spacingL
+                y: Ui.spacingL
+                width: Math.min(280, hero.width * 0.32)
+                height: width
+                imageKey: root.album.image || ""
+                requestSize: 600
+                radius: Theme.radius("l")
+            }
+            // Bottom-aligned with the cover when it fits, top-aligned at the card's padding when not.
+            Column {
+                id: heroText
+                anchors.left: cover.right
+                anchors.leftMargin: Ui.spacingXL
+                anchors.right: parent.right
+                anchors.rightMargin: Ui.spacingL
+                y: Ui.spacingL + Math.max(0, cover.height - height)
+                spacing: Ui.spacingM
+                // Roon puts the release date above the title.
+                StyledText {
+                    width: parent.width
+                    visible: text !== ""
+                    text: root.album.date || ""
+                    color: Theme.onSurfaceVariant
+                }
+                StyledText {
+                    width: parent.width
+                    text: root.album.title || ""
+                    font.family: Ui.displayFamily(text)
+                    font.weight: Ui.displayWeight(text)
+                    font.pixelSize: Ui.fontSizeDisplayLarge
+                    renderType: Text.QtRendering
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+                // The album artist(s), each a link to their page.
+                CreditLine {
+                    width: parent.width
+                    people: root.album.artists || []
+                    fontSize: Ui.fontSizeXLarge
+                    nameColor: Theme.onSurfaceVariant
+                    onOpenArtist: key => root.openArtist(key)
+                }
+                StyledText { width: parent.width; visible: !(root.album.artists || []).length; text: root.album.artist || ""; font.pixelSize: Ui.fontSizeXLarge; color: Theme.primary }
+                // The album type is a plain label (it does nothing), then the genres as chips
+                // (each opens its genre page): only things you can press look like chips.
+                Flow {
+                    id: chipRow
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    visible: !!root.album.typeName || (root.album.genres || []).length > 0
+                    StyledText {
+                        visible: !!root.album.typeName
+                        height: 32
+                        text: root.album.typeName || ""
+                        font.weight: Ui.fontWeightMedium
+                        color: Theme.onSurfaceVariant
+                        rightPadding: (root.album.genres || []).length ? Ui.spacingXS : 0
+                    }
+                    Repeater {
+                        model: root.album.genres || []
+                        delegate: DChip { required property string modelData; text: modelData; onClicked: root.openGenre(modelData) }
+                    }
+                }
+                Row {
+                    spacing: Ui.spacingS
+                    topPadding: Ui.spacingS
+                    DSplitButton {
+                        text: "Play now"
+                        iconName: "play_arrow"
+                        menuItems: [
+                            { text: "Shuffle", icon: "shuffle", action: "shuffle" },
+                            { text: "Add next", icon: "playlist_play", action: "next" },
+                            { text: "Queue", icon: "queue_music", action: "queue" }
+                        ]   // Roon's album split: Play now / Shuffle / Add next / Queue (radio is its own button)
+                        onClicked: Roon.playAlbum(root.album.key, "now")
+                        onMenuTriggered: a => Roon.playAlbum(root.album.key, a)
+                    }
+                    DButton { variant: "tonal"; iconName: "radio"; text: "Start radio"; onClicked: Roon.playAlbum(root.album.key, "radio") }
+                    Row {
+                        spacing: 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: parent.topPadding / 2   // the Row's topPadding is outside its children
+                        DIconButton {
+                            icon: "favorite"
+                            variant: root.album.favorite ? "filled" : "tonal"
+                            tooltip: root.album.favorite ? "Remove from favourites" : "Add to favourites"
+                            onClicked: Roon.albumAction(root.album.favorite ? "unfavorite" : "favorite")
+                        }
+                        DIconButton {
+                            id: tagsButton
+                            icon: "sell"
+                            variant: "tonal"
+                            tooltip: "Tags"
+                            onClicked: {
+                                const p = tagsButton.mapToItem(root, 0, tagsButton.height + Ui.spacingXS);
+                                tagPicker.x = p.x;
+                                tagPicker.y = p.y;
+                                tagPicker.open();
+                            }
+                        }
+                        DIconButton {
+                            id: albumMore
+                            icon: "more_horiz"
+                            variant: "tonal"
+                            tooltip: "More"
+                            onClicked: root.itemMenu("album", "", albumMore, { title: root.album.title, subtitle: root.album.artist,
+                                                                                image: root.album.image, artists: root.album.artists || [] })
+                        }
+                    }
+                }
+            }
+        }
+
+        // Review + facts (Roon: review left, Length / Format / Dynamic range / Added right).
+        EditorialCard {
+            width: parent.width
+            texts: root.album.reviews || []
+            onOpenArtist: key => root.openArtist(key)
+            facts: [{ label: "Length", value: root.album.lengthSeconds ? root.lengthText(root.album.lengthSeconds) : "" },
+                    { label: "Format", value: root.album.formatLong || root.formatName || root.album.formatString || "" },
+                    { label: "Dynamic range", value: root.album.dynamicRange || "" },
+                    { label: "Added", value: root.album.added || "" },
+                    { label: "Label", value: root.album.label || "" }]
+        }
+
+        // M3 primary tabs: Tracks / Credits / Versions (Roon's TRACKS | CREDITS | VERSIONS).
+        // Start-aligned, so Versions arriving later appends on the right and nothing moves.
+        Item {
+            width: parent.width
+            height: 48
+            Row {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                Repeater {
+                    model: [{ id: "tracks", text: "Tracks" }, { id: "credits", text: "Credits" }].concat(
+                               (root.album.versions || []).length > 1 ? [{ id: "versions", text: "Versions" }] : [])
+                    delegate: Item {
+                        id: tab
+                        required property var modelData
+                        readonly property bool on: root.tab === modelData.id
+                        width: Math.max(120, label.implicitWidth + Ui.spacingXL * 2)
+                        height: 48
+                        StateLayer { radius: 0; hovered: ta.containsMouse; pressed: ta.pressed }
+                        StyledText {
+                            id: label
+                            anchors.centerIn: parent
+                            text: tab.modelData.text
+                            font.weight: Ui.fontWeightMedium
+                            color: tab.on ? Theme.primary : Theme.onSurfaceVariant
+                        }
+                        Rectangle {
+                            anchors.bottom: parent.bottom
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: label.implicitWidth
+                            height: 3
+                            topLeftRadius: 3; topRightRadius: 3
+                            color: Theme.primary
+                            visible: tab.on
+                        }
+                        MouseArea { id: ta; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.tab = tab.modelData.id }
+                    }
+                }
+            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.outlineVariant }
+        }
+
+        // Versions: library copies first, then streaming ones (Roon's VERSIONS tab).
+        Column {
+            visible: root.tab === "versions"
+            width: parent.width
+            spacing: Ui.spacingS
+            Repeater {
+                model: [{ label: "In your library", lib: true }, { label: "Streaming", lib: false }]
+                delegate: Column {
+                    id: vgroup
+                    required property var modelData
+                    readonly property var rows: (root.album.versions || []).filter(v => v.library === modelData.lib)
+                    visible: rows.length > 0
+                    width: parent.width
+                    spacing: 2
+                    StyledText {
+                        text: vgroup.modelData.label + " · " + vgroup.rows.length
+                        topPadding: Ui.spacingM; bottomPadding: Ui.spacingXS
+                        font.weight: Ui.fontWeightMedium
+                        color: Theme.onSurfaceVariant
+                    }
+                    Repeater {
+                        model: vgroup.rows
+                        delegate: ListRow {
+                            id: vrow
+                            required property var modelData
+                            required property int index
+                            width: parent.width; height: 72
+                            first: index === 0; last: index === vgroup.rows.length - 1
+                            selected: !!modelData.current
+                            onClicked: if (!modelData.current) root.openAlbum(modelData.key)
+                            CoverArt { id: vcov; width: 52; height: 52; anchors.verticalCenter: parent.verticalCenter; imageKey: vrow.modelData.image || ""; requestSize: 120; radius: Theme.radius("s") }
+                            Column {
+                                anchors.left: vcov.right; anchors.leftMargin: Ui.spacingM
+                                anchors.right: vmeta.left; anchors.rightMargin: Ui.spacingM
+                                anchors.verticalCenter: parent.verticalCenter
+                                StyledText { width: parent.width; text: vrow.modelData.title; font.weight: Ui.fontWeightMedium }
+                                StyledText { width: parent.width; text: vrow.modelData.artist || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                            }
+                            Column {
+                                id: vmeta
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                StyledText { anchors.right: parent.right; text: vrow.modelData.current ? "Viewing now" : (vrow.modelData.tracks ? vrow.modelData.tracks + " tracks" : ""); color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; text: vrow.modelData.format || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Credits: everyone on the album, their roles and how many tracks. Each person is one
+        // tile that opens their page (state layer + pointing hand on the whole tile); the grid
+        // spreads its columns over the full width, and every tile keeps two lines for the role
+        // so names, roles and track counts stay on common lines across a row.
+        Grid {
+            id: creditGrid
+            visible: root.tab === "credits" && (root.album.credited || []).length > 0
+            width: parent.width
+            readonly property real minTile: 150 + Ui.spacingL * 2
+            columns: Math.max(1, Math.floor((width + columnSpacing) / (minTile + columnSpacing)))
+            readonly property real tile: (width - columnSpacing * (columns - 1)) / columns
+            columnSpacing: Ui.spacingS
+            rowSpacing: Ui.spacingS
+            Repeater {
+                model: root.album.credited || []
+                delegate: Rectangle {
+                    id: person
+                    required property var modelData
+                    width: creditGrid.tile
+                    height: personCol.height + Ui.spacingL * 2
+                    radius: Theme.radius("l")
+                    color: "transparent"
+                    StateLayer { hovered: personArea.containsMouse; pressed: personArea.pressed }
+                    Column {
+                        id: personCol
+                        y: Ui.spacingL
+                        x: Ui.spacingL
+                        width: parent.width - Ui.spacingL * 2
+                        spacing: 2
+                        CoverArt {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            width: 150; height: 150
+                            circle: true
+                            imageKey: person.modelData.image || ""
+                            placeholderText: Ui.initials(person.modelData.name)
+                            requestSize: 300
+                        }
+                        Item { width: 1; height: Ui.spacingXS }
+                        StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: person.modelData.name; font.weight: Ui.fontWeightMedium }
+                        StyledText {
+                            width: parent.width
+                            height: roleMetrics.height * 2
+                            verticalAlignment: Text.AlignTop
+                            horizontalAlignment: Text.AlignHCenter
+                            text: person.modelData.role || ""
+                            color: Theme.onSurfaceVariant
+                            font.pixelSize: Ui.fontSizeSmall
+                            wrapMode: Text.WordWrap
+                            maximumLineCount: 2
+                            lineHeightMode: Text.FixedHeight
+                            lineHeight: roleMetrics.height
+                            FontMetrics { id: roleMetrics; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeSmall }
+                        }
+                        StyledText {
+                            width: parent.width
+                            horizontalAlignment: Text.AlignHCenter
+                            text: person.modelData.trackCount === 1 ? "1 track" : person.modelData.trackCount + " tracks"
+                            color: Theme.primary
+                            font.pixelSize: Ui.fontSizeSmall
+                        }
+                    }
+                    MouseArea {
+                        id: personArea
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openArtist(person.modelData.key)
+                    }
+                }
+            }
+        }
+        // Nobody credited (Roon has no credits for this album), or still loading them.
+        Rectangle {
+            visible: root.tab === "credits" && (root.album.credited || []).length === 0
+            width: parent.width
+            height: 120
+            radius: Theme.radius("xl")
+            color: Theme.surfaceContainerLow
+            Column {
+                anchors.centerIn: parent
+                spacing: Ui.spacingS
+                DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "group"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
+                StyledText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.album.credited === undefined ? "Loading the credits…" : "Roon has no credits for this album."
+                    color: Theme.onSurfaceVariant
+                }
+            }
+        }
+
+        Column {
+            visible: root.tab === "tracks"
+            width: parent.width
+            spacing: 2
+            Repeater {
+                id: tracks
+                model: root.album.tracks || []
+                delegate: Column {
+                    id: trackWrap
+                    required property var modelData
+                    required property int index
+                    readonly property var allTracks: root.album.tracks || []
+                    readonly property int discNum: modelData.disc || 1
+                    readonly property bool startsDisc: !!root.album.multiDisc && (index === 0 || (allTracks[index - 1].disc || 1) !== discNum)
+                    readonly property bool endsDisc: !root.album.multiDisc ? (index === tracks.count - 1) : (index === tracks.count - 1 || (allTracks[index + 1].disc || 1) !== discNum)
+                    readonly property var discMeta: (root.album.discHeaders || {})[String(discNum)] || ({})
+                    width: col.width
+                    spacing: 2
+
+                    // Multi-disc section header (Roon's Disc N header + Play disc).
+                    Item {
+                        visible: trackWrap.startsDisc
+                        width: parent.width
+                        height: visible ? 52 : 0
+                        Row {
+                            anchors.left: parent.left
+                            anchors.right: playDiscBtn.left
+                            anchors.rightMargin: Ui.spacingM
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: Ui.spacingS
+                            spacing: Ui.spacingM
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: "Disc " + trackWrap.discNum + (trackWrap.discMeta.title ? ": " + trackWrap.discMeta.title : "")
+                                font.pixelSize: Ui.fontSizeLarge
+                                font.weight: Ui.fontWeightMedium
+                            }
+                            StyledText {
+                                anchors.verticalCenter: parent.verticalCenter
+                                visible: !!trackWrap.discMeta.tracks
+                                readonly property int tc: trackWrap.discMeta.tracks || 0
+                                readonly property int sec: trackWrap.discMeta.lengthSeconds || 0
+                                text: tc + (tc === 1 ? " track" : " tracks") + (sec > 0 ? " · " + Ui.formatTime(sec) : "")
+                                font.pixelSize: Ui.fontSizeSmall
+                                color: Theme.onSurfaceVariant
+                            }
+                        }
+                        DButton {
+                            id: playDiscBtn
+                            anchors.right: parent.right
+                            anchors.bottom: parent.bottom
+                            anchors.bottomMargin: Ui.spacingXS
+                            variant: "tonal"
+                            buttonHeight: Ui.buttonHeightXS
+                            iconName: "play_arrow"
+                            text: "Play disc"
+                            onClicked: Roon.playAlbumDisc(trackWrap.discNum, "now")
+                        }
+                    }
+
+                    ListRow {
+                        id: tr
+                        readonly property var modelData: trackWrap.modelData
+                        readonly property int index: trackWrap.index
+                        width: col.width
+                        height: Math.max(64, trackText.implicitHeight + Ui.spacingM * 2)
+                        first: root.album.multiDisc ? trackWrap.startsDisc : (index === 0)
+                        last: trackWrap.endsDisc
+                        // Roon: a track's play button plays it and the rest of the album after it.
+                        onClicked: Roon.playAlbumTrack(index, "from")
+                        readonly property bool nowPlaying: !!tr.modelData.key && tr.modelData.key === Roon.nowPlayingInfo.trackKey
+                        selected: nowPlaying
+                        // Fixed leading column like Roon: ▶ always (the bars while it plays), then the
+                        // "disc - track" number when that setting is on. Nothing appears or moves on hover.
+                        Item {
+                            id: lead
+                            width: 32; height: 32
+                            anchors.verticalCenter: parent.verticalCenter
+                            NowPlayingBars { anchors.centerIn: parent; visible: tr.nowPlaying; color: Theme.onSecondaryContainer }
+                            DIcon {
+                                anchors.centerIn: parent
+                                visible: !tr.nowPlaying
+                                name: "play_circle"
+                                filled: true
+                                size: Ui.iconSize
+                                color: Theme.primary
+                            }
+                        }
+                        StyledText {
+                            id: num
+                            anchors.left: lead.right
+                            anchors.leftMargin: Roon.showTrackNumbers ? Ui.spacingS : 0
+                            width: Roon.showTrackNumbers ? 44 : 0
+                            anchors.verticalCenter: parent.verticalCenter
+                            // Roon writes "disc - track" (1 - 1) when track numbers are on.
+                            text: !Roon.showTrackNumbers || !tr.modelData.number ? "" : (tr.modelData.disc ? tr.modelData.disc + " - " : (root.album.discs > 1 ? "" : "1 - ")) + tr.modelData.number
+                            color: Theme.onSurfaceVariant
+                            font.features: { "tnum": 1 }
+                        }
+                        Column {
+                            id: trackText
+                            anchors.left: num.right
+                            anchors.leftMargin: Ui.spacingM
+                            anchors.right: dur.left
+                            anchors.rightMargin: Ui.spacingL
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { width: parent.width; text: tr.modelData.title || ""; font.pixelSize: Ui.fontSizeLarge }
+                            StyledText {
+                                visible: !!root.album.mixedFormats && !!tr.modelData.format
+                                width: parent.width
+                                text: tr.modelData.format || ""
+                                font.pixelSize: Ui.fontSizeSmall
+                                font.weight: Ui.fontWeightMedium
+                                color: Theme.onSurfaceVariant
+                            }
+                            // Roon's credit lines (survey: docs/roon-ui-survey.md "Track credit lines").
+                            CreditLine { width: parent.width; label: "Performed by"; people: root.credits(tr.modelData).performed; onOpenArtist: key => root.openArtist(key) }
+                            CreditLine { width: parent.width; label: "Composed by"; people: root.credits(tr.modelData).composed; onOpenArtist: key => root.openArtist(key) }
+                            CreditLine { width: parent.width; label: "Arranged by"; people: root.credits(tr.modelData).arranged; onOpenArtist: key => root.openArtist(key) }
+                            CreditLine { width: parent.width; label: "Lyrics by"; people: root.credits(tr.modelData).lyrics; onOpenArtist: key => root.openArtist(key) }
+                            CreditLine { width: parent.width; label: "Playlists:"; people: Roon.showPlaylistLinks ? (tr.modelData.playlists || []) : []; onOpenArtist: key => root.openPlaylist(key) }
+                            CreditLine { width: parent.width; label: "Tags:"; people: Roon.showTagLinks ? (tr.modelData.tags || []) : []; onOpenArtist: key => root.openTag(key) }
+                        }
+                        // Right side, Roon's order: versions, heart, length, plays, ⋯.
+                        Row {
+                            id: dur
+                            anchors.right: more.left
+                            anchors.rightMargin: Ui.spacingS
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing: Ui.spacingM
+                            // Roon's ◉N (Album::GetWorkCounts): recordings of this composition, library + streaming,
+                            // or library only with "Show library counts for recordings" (Roon's two icons).
+                            Item {
+                                readonly property bool libraryOnly: !!Roon.prefs.libraryCounts
+                                readonly property int count: (libraryOnly ? tr.modelData.libraryRecordings : tr.modelData.recordings) || 0
+                                visible: count > 1
+                                width: recRow.implicitWidth + Ui.spacingS
+                                height: 28
+                                anchors.verticalCenter: parent.verticalCenter
+                                StateLayer { radius: height / 2; hovered: recMouse.containsMouse; pressed: recMouse.pressed }
+                                Row {
+                                    id: recRow
+                                    anchors.centerIn: parent
+                                    spacing: 2
+                                    DIcon { name: parent.parent.libraryOnly ? "library_music" : "album"; size: Ui.iconSizeSmall; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                                    StyledText { text: parent.parent.count; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; anchors.verticalCenter: parent.verticalCenter }
+                                }
+                                MouseArea {
+                                    id: recMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: if (tr.modelData.workId) root.openWork(tr.modelData.workId)
+                                }
+                                ToolTip.visible: recMouse.containsMouse
+                                ToolTip.text: count + (libraryOnly ? " recordings in your library" : " recordings")
+                            }
+                            // M3 toggle icon button: outlined heart at rest, filled in primary when on.
+                            DIconButton {
+                                icon: "favorite"
+                                variant: "standard"
+                                checkable: true
+                                checked: !!tr.modelData.favorite
+                                iconSize: Ui.iconSizeSmall
+                                buttonSize: 32
+                                tooltip: tr.modelData.favorite ? "Remove from favourites" : "Add to favourites"
+                                anchors.verticalCenter: parent.verticalCenter
+                                onClicked: Roon.trackAction(tr.modelData.oid, tr.modelData.favorite ? "unfavorite" : "favorite")
+                            }
+                            StyledText {
+                                width: 44
+                                horizontalAlignment: Text.AlignRight
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: Ui.formatTime(tr.modelData.length)
+                                color: Theme.onSurfaceVariant
+                                font.features: { "tnum": 1 }
+                            }
+                            Row {
+                                width: 44   // Roon shows ▶0 too, so the column never collapses
+                                anchors.verticalCenter: parent.verticalCenter
+                                spacing: 2
+                                DIcon { name: "play_arrow"; filled: true; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                                StyledText { text: tr.modelData.plays || 0; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; anchors.verticalCenter: parent.verticalCenter; font.features: { "tnum": 1 } }
+                            }
+                        }
+                        DIconButton { id: more; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "more_horiz"; tooltip: "More"; onClicked: root.trackMenu(tr.modelData.oid, more) }
+                    }
+                }
+            }
+        }
+
+        // Roon's sections under the track list: more by the artist in the library, recommendations, similar albums.
+        component AlbumShelf: Carousel {
+            property var rows: []
+            width: parent ? parent.width : 0
+            visible: rows.length > 0
+            itemWidth: Ui.coverCell
+            itemHeight: Ui.coverCell + 72
+            model: rows
+            delegate: Item {
+                required property var modelData
+                width: Ui.coverCell; height: Ui.coverCell + 72
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+            }
+        }
+        AlbumShelf {
+            title: "More from " + (root.album.artist || "this artist") + " in your library"
+            rows: (root.album.moreFromArtist || []).filter(a => a.key !== root.album.key)
+        }
+        AlbumShelf { title: "Recommended for you"; rows: root.album.recommended || [] }
+        AlbumShelf { title: "Similar albums"; rows: root.album.similar || [] }
+    }
+
+    TagPicker { id: tagPicker }
+}

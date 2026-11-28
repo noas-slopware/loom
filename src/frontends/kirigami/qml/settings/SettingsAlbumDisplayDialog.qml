@@ -1,0 +1,74 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.formcard as FormCard
+import LoomKirigami
+
+// Roon's Customize album display: a preview tile that follows the switches, and the six switches
+// (each saves at once).
+Kirigami.Dialog {
+    id: root
+    readonly property bool narrow: Kirigami.Units.gridUnit * 38 > (Router.window ? Router.window.width : 1000)
+    readonly property string previewDetail: {
+        const p = [];
+        if (Roon.prefs.albumFormat) p.push("FLAC 48/24");
+        if (Roon.prefs.albumLoudness) p.push("∫ 6");
+        return p.join(" | ");
+    }
+
+    title: "Customize album display"
+    preferredWidth: Kirigami.Units.gridUnit * 38
+    padding: Kirigami.Units.largeSpacing
+    standardButtons: Kirigami.Dialog.NoButton
+    customFooterActions: [
+        Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() }
+    ]
+
+    GridLayout {
+        columns: root.narrow ? 1 : 2
+        columnSpacing: Kirigami.Units.gridUnit
+        rowSpacing: Kirigami.Units.largeSpacing
+
+        Rectangle {
+            Layout.alignment: Qt.AlignHCenter | Qt.AlignTop
+            Layout.preferredWidth: Kirigami.Units.gridUnit * 11
+            implicitHeight: preview.implicitHeight + Kirigami.Units.largeSpacing * 2
+            radius: Kirigami.Units.cornerRadius * 2
+            color: Kirigami.Theme.alternateBackgroundColor
+            AlbumCell {
+                id: preview
+                x: Kirigami.Units.largeSpacing
+                y: Kirigami.Units.largeSpacing
+                width: parent.width - Kirigami.Units.largeSpacing * 2
+                title: "Album name"
+                subtitle: "Artist name"
+                detail: root.previewDetail
+                compilation: true
+                explicitContent: true
+                tidal: true
+                inLibrary: true
+            }
+        }
+        FormCard.FormCard {
+            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignTop
+            Repeater {
+                model: [
+                    { key: "albumFormat", label: "Show album format", on: !!Roon.prefs.albumFormat },
+                    { key: "albumLoudness", label: "Show album dynamic range", on: !!Roon.prefs.albumLoudness },
+                    { key: "albumCompilation", label: "Show compilation badge", on: !!Roon.prefs.albumCompilation },
+                    { key: "albumExplicit", label: "Show explicit badge", on: Roon.prefs.albumExplicit !== false },
+                    { key: "albumTidal", label: "Show TIDAL badge", on: Roon.prefs.albumTidal !== false },
+                    { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false }
+                ]
+                delegate: FormCard.FormSwitchDelegate {
+                    required property var modelData
+                    text: modelData.label
+                    checked: modelData.on
+                    onToggled: Roon.setPref(modelData.key, checked)
+                }
+            }
+        }
+    }
+}

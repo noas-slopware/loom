@@ -1,0 +1,125 @@
+import QtQuick
+import Loom
+
+// One cover in a browser grid: art, bold title, artist under it (Roon's layout).
+Item {
+    id: root
+    property string imageKey
+    property string title
+    property string subtitle
+    property string detail
+    property bool circle: false
+    property bool compilation: false   // the album is a compilation; the badge shows per Settings > Show compilation badge
+    property string overline           // streaming shelves: the release date above the title
+    property bool explicitContent: false
+    property bool tidal: false         // TIDAL mark in the badge corner
+    property bool inLibrary: false     // streaming album also in the user's library
+    // The hover Play button exists only where the page wires playClicked to a real play
+    // call (an unwired button is a dead control). Artists (circle) never get one.
+    property bool playable: false
+    signal clicked
+    signal playClicked
+
+    implicitWidth: Ui.coverCell
+    implicitHeight: cover.height + Ui.spacingS + texts.implicitHeight
+
+    // The click target sits under the content: buttons and links on top take their own
+    // clicks (a root TapHandler would fire for them too).
+    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
+    CoverArt {
+        id: cover
+        width: parent.width
+        height: width
+        imageKey: root.imageKey
+        circle: root.circle
+        placeholderIcon: root.circle ? "person" : "album"
+        placeholderText: root.circle ? Ui.initials(root.title) : ""
+        // Hover is a state layer, not motion: nothing moves or resizes under the pointer.
+        Rectangle {
+            anchors.fill: parent
+            radius: root.circle ? width / 2 : cover.radius
+            color: Theme.onSurface
+            opacity: hover.hovered ? Ui.hoverOpacity : 0
+            Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+        }
+
+        DIconButton {
+            anchors.right: parent.right   // bottom-left is the badges' corner
+            anchors.bottom: parent.bottom
+            anchors.margins: Ui.spacingS
+            variant: "filled"
+            icon: "play_arrow"
+            iconFilled: true
+            tooltip: "Play now"
+            visible: hover.hovered && root.playable && !root.circle
+            onClicked: root.playClicked()
+        }
+    }
+    ExplicitBadge {
+        visible: root.explicitContent && Roon.prefs.albumExplicit !== false && !root.circle
+        anchors.left: cover.left
+        anchors.top: cover.top
+        anchors.margins: Ui.spacingS
+    }
+    Row {
+        anchors.left: cover.left
+        anchors.bottom: cover.bottom
+        anchors.margins: Ui.spacingS
+        spacing: Ui.spacingXS
+        Rectangle {
+            visible: root.tidal && Roon.prefs.albumTidal !== false && !root.circle
+            width: 28; height: 28; radius: 14
+            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            TidalMark { anchors.centerIn: parent; size: 15 }
+        }
+        Rectangle {
+            visible: root.inLibrary && Roon.prefs.albumInLibrary !== false && !root.circle
+            width: 28; height: 28; radius: 14
+            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            DIcon { anchors.centerIn: parent; name: "library_music"; size: Ui.iconSizeSmall; color: Theme.primary }
+        }
+        Rectangle {
+            visible: root.compilation && !!Roon.prefs.albumCompilation && !root.circle
+            width: 28; height: 28; radius: 14
+            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            DIcon { anchors.centerIn: parent; name: "groups"; size: Ui.iconSizeSmall; color: Theme.onSurface }
+        }
+    }
+
+    // Text in a Column: hidden lines take no space and no Text gets an explicit
+    // height (an elided Text with a set height feeds it back into implicitHeight).
+    Column {
+        id: texts
+        anchors.top: cover.bottom
+        anchors.topMargin: Ui.spacingS
+        width: parent.width
+        StyledText {
+            width: parent.width
+            text: root.overline
+            visible: root.overline !== ""
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeSmall
+        }
+        StyledText {
+            width: parent.width
+            text: root.title
+            font.weight: Ui.fontWeightMedium
+            horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
+        }
+        StyledText {
+            width: parent.width
+            text: root.subtitle
+            visible: root.subtitle !== ""
+            color: Theme.onSurfaceVariant
+            horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
+        }
+        StyledText {
+            width: parent.width
+            text: root.detail
+            visible: root.detail !== ""
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeSmall
+        }
+    }
+    HoverHandler { id: hover }
+}

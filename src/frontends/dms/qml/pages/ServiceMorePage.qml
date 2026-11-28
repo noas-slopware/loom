@@ -1,0 +1,271 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// A streaming shelf's MORE page (Roon's component_tidal_view_<albums|playlists|mixes|tracks|
+// artists|genre_*>): the TIDAL mark before the title and the whole list, fetched a page at a
+// time as it scrolls. Albums, mixes and artists are a cover grid, playlists the wide cards
+// three to a row, tracks a table with Play now.
+Item {
+    id: root
+    property var spec: ({})   // { service, method, args, title, kind }
+    readonly property string kind: spec.kind || "albums"
+    readonly property var model: Roon.shelf(spec.service || "tidal", spec.method || "", spec.args || {})
+    readonly property real margin: Ui.spacingXL
+    signal openAlbum(string key)
+    signal openArtist(string key)
+    signal openPlaylist(string oid)
+    signal trackMenu(string oid, Item anchor)
+
+    function loadMore() {
+        if (model && model.count < model.total && !model.loading)
+            Roon.shelfMore(spec.service || "tidal", spec.method, spec.args || {});
+    }
+    // Screenshot hook: the visible list's scroll position (fraction of its height).
+    function scrollTo(fraction) {
+        const v = kind === "tracks" ? tracksView : gridView;
+        v.contentY = v.originY + Math.max(0, v.contentHeight - v.height) * fraction;
+    }
+    function trackOids() {
+        const out = [];
+        for (let i = 0; i < model.count; ++i)
+            out.push(model.get(i).oid);
+        return out.join(",");
+    }
+
+    Component {
+        id: header
+        Column {
+            width: root.width - root.margin * 2
+            spacing: Ui.spacingS
+            topPadding: Ui.spacingM
+            bottomPadding: Ui.spacingL
+            Item {
+                width: parent.width
+                height: Math.max(titleRow.height, playSplit.height)
+                Row {
+                    id: titleRow
+                    spacing: Ui.spacingL
+                    anchors.verticalCenter: parent.verticalCenter
+                    TidalMark { visible: (root.spec.service || "tidal") === "tidal"; size: 36; anchors.verticalCenter: parent.verticalCenter }
+                    PageHeader {
+                        title: root.spec.title || ""
+                        titleSize: Ui.fontSizeDisplay
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                }
+                DSplitButton {
+                    id: playSplit
+                    visible: root.kind === "tracks"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: "Play now"
+                    iconName: "play_arrow"
+                    menuItems: [
+                        { text: "Shuffle", icon: "shuffle", action: "shuffle" },
+                        { text: "Add next", icon: "playlist_play", action: "next" },
+                        { text: "Add to queue", icon: "queue_music", action: "queue" }
+                    ]
+                    onClicked: if (root.model.count) Roon.playHome("tracks", root.trackOids(), "now")
+                    onMenuTriggered: action => { if (root.model.count) Roon.playHome("tracks", root.trackOids(), action); }
+                }
+            }
+            StyledText {
+                text: root.model ? (root.model.total + (root.kind === "tracks" ? " tracks" : root.kind === "artists" ? " artists" : root.kind === "albums" ? " albums" : " playlists")) : ""
+                color: Theme.onSurfaceVariant
+            }
+            // Track table header.
+            Row {
+                visible: root.kind === "tracks"
+                width: parent.width
+                height: visible ? 32 : 0
+                leftPadding: Ui.spacingL
+                spacing: Ui.spacingM
+                StyledText { width: 44 + Ui.spacingM + tracksView.titleWidth; text: "Track"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; height: parent.height }
+                StyledText { width: tracksView.colWidth; text: "Artist"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; height: parent.height }
+                StyledText { width: tracksView.colWidth; text: "Album"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; height: parent.height }
+                StyledText { width: 56; text: "Length"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; horizontalAlignment: Text.AlignRight; height: parent.height }
+            }
+        }
+    }
+
+    // --- grids ----------------------------------------------------------------------------
+    GridView {
+        id: gridView
+        visible: root.kind !== "tracks"
+        anchors.fill: parent
+        anchors.leftMargin: root.margin
+        anchors.rightMargin: root.margin
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        SmoothWheel {}
+        model: visible ? root.model : null
+        header: header
+        footer: Item { width: 1; height: Ui.spacingXXL }
+        readonly property int columns: root.kind === "playlists"
+            ? 3 : Math.max(2, Math.floor((width + Ui.spacingL) / (Ui.coverCell + Ui.spacingL)))
+        cellWidth: Math.floor(width / columns)
+        cellHeight: root.kind === "playlists" ? Math.round((cellWidth - Ui.spacingL) * 0.74) + Ui.spacingL
+                  : root.kind === "mixes" ? cellWidth - Ui.spacingL + 72
+                  : root.kind === "artists" ? cellWidth - Ui.spacingL + 48 : cellWidth - Ui.spacingL + 104
+        onAtYEndChanged: if (atYEnd) root.loadMore()
+        // A first page shorter than the window can't be scrolled to its end: fetch on. (countChanged
+        // comes before the view re-measures, so this waits for the new contentHeight.)
+        onContentHeightChanged: if (count > 0 && contentHeight <= height) root.loadMore()
+        delegate: Item {
+            id: cell
+            required property var model
+            width: gridView.cellWidth
+            height: gridView.cellHeight
+            readonly property real inner: width - Ui.spacingL
+            Loader {
+                width: cell.inner
+                sourceComponent: root.kind === "playlists" ? playlistCell : root.kind === "mixes" ? mixCell : albumCell
+            }
+            Component {
+                id: albumCell
+                AlbumCell {
+                    width: cell.inner
+                    imageKey: cell.model.image
+                    overline: cell.model.date || ""
+                    title: cell.model.title
+                    subtitle: cell.model.artist || ""
+                    detail: cell.model.format || ""
+                    circle: cell.model.kind === "artist"
+                    explicitContent: cell.model.explicit === true
+                    tidal: cell.model.tidal === true
+                    inLibrary: cell.model.inLibrary === true
+                    onClicked: cell.model.kind === "artist" ? root.openArtist(cell.model.key) : root.openAlbum(cell.model.key)
+                    playable: cell.model.kind !== "artist"
+                    onPlayClicked: Roon.playAlbum(cell.model.key, "now")
+                }
+            }
+            Component {
+                id: playlistCell
+                PlaylistCard {
+                    width: cell.inner
+                    height: Math.round(cell.inner * 0.74)
+                    imageKey: cell.model.image
+                    title: cell.model.title
+                    tidal: cell.model.tidal === true
+                    onClicked: root.openPlaylist(cell.model.oid)
+                    onPlayClicked: Roon.playHome("playlist", cell.model.oid)
+                }
+            }
+            Component {
+                id: mixCell
+                MixCard {
+                    width: cell.inner
+                    imageKey: cell.model.image
+                    title: cell.model.title
+                    subtitle: cell.model.subtitle || ""
+                    onClicked: root.openPlaylist(cell.model.oid)
+                    onPlayClicked: Roon.playHome("playlist", cell.model.oid)
+                }
+            }
+        }
+    }
+
+    // --- track table ------------------------------------------------------------------------
+    ListView {
+        id: tracksView
+        visible: root.kind === "tracks"
+        anchors.fill: parent
+        anchors.leftMargin: root.margin
+        anchors.rightMargin: root.margin
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        SmoothWheel {}
+        model: visible ? root.model : null
+        header: header
+        footer: Item { width: 1; height: Ui.spacingXXL }
+        spacing: Ui.spacingXXS
+        // Row content sits inside ListRow's 16 px side padding: cover, title, artist, album,
+        // then length and ⋯ anchored right.
+        readonly property real innerWidth: width - 2 * Ui.spacingL
+        readonly property real colWidth: Math.floor(innerWidth * 0.22)
+        readonly property real titleWidth: innerWidth - 44 - 2 * colWidth - 3 * Ui.spacingM - (56 + Ui.spacingS + 40 + Ui.spacingM)
+        onAtYEndChanged: if (atYEnd) root.loadMore()
+        onContentHeightChanged: if (count > 0 && contentHeight <= height) root.loadMore()
+        delegate: ListRow {
+            id: row
+            required property var model
+            required property int index
+            width: tracksView.width
+            height: 60
+            first: index === 0
+            last: index === tracksView.count - 1
+            onClicked: Roon.trackAction(row.model.oid, "now")
+            Row {
+                anchors.fill: parent
+                spacing: Ui.spacingM
+                CoverArt {
+                    width: 44; height: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    imageKey: row.model.image
+                    requestSize: 88
+                    radius: Theme.radius("s")
+                    placeholderIcon: "music_note"
+                }
+                Row {
+                    width: tracksView.titleWidth
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Ui.spacingXS
+                    StyledText {
+                        id: tt
+                        width: Math.min(implicitWidth, parent.width - 60)
+                        text: row.model.title
+                        font.weight: Ui.fontWeightMedium
+                    }
+                    ExplicitBadge { visible: row.model.explicit === true; anchors.verticalCenter: tt.verticalCenter }
+                    TidalMark { visible: row.model.tidal === true; size: 13; color: Theme.onSurfaceVariant; anchors.verticalCenter: tt.verticalCenter }
+                    DIcon { visible: row.model.inLibrary === true; name: "library_music"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: tt.verticalCenter }
+                }
+                Item {
+                    width: tracksView.colWidth
+                    height: parent.height
+                    LinkText {
+                        width: Math.min(implicitWidth, parent.width)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.model.artist
+                        color: Theme.onSurfaceVariant
+                        linkEnabled: !!row.model.artistKey
+                        onActivated: root.openArtist(row.model.artistKey)
+                    }
+                }
+                Item {
+                    width: tracksView.colWidth
+                    height: parent.height
+                    LinkText {
+                        width: Math.min(implicitWidth, parent.width)
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.model.album
+                        color: Theme.onSurfaceVariant
+                        linkEnabled: !!row.model.albumKey
+                        onActivated: root.openAlbum(row.model.albumKey)
+                    }
+                }
+            }
+            StyledText {
+                anchors.right: more.left
+                anchors.rightMargin: Ui.spacingS
+                anchors.verticalCenter: parent.verticalCenter
+                width: 56
+                horizontalAlignment: Text.AlignRight
+                text: row.model.length
+                color: Theme.onSurfaceVariant
+                font.features: { "tnum": 1 }
+            }
+            DIconButton {
+                id: more
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "more_horiz"
+                tooltip: "More"
+                onClicked: root.trackMenu(row.model.oid, more)
+            }
+        }
+    }
+}

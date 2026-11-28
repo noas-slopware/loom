@@ -1,0 +1,616 @@
+// Search (DMS SearchPage.qml): as-you-type (250 ms), Roon's RECENT list while the field is empty,
+// then Top result and the nine sections, each with More (a view-all page: arg "section"). Library
+// only filters client-side and is remembered. Tracks play on a click and have a ⋯ menu; opening
+// a result records it as a recent search.
+#include "lists.h"
+
+#include "../menus.h"
+
+#include <algorithm>
+#include <memory>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+enum class Style { Circles, AlbumRows, TrackRows, Works, Covers, Chips };
+
+struct Sec {
+    const char *id, *title, *noun;
+    Style style;
+};
+const Sec kSections[] = {
+    {"artists", "Artists", "artist", Style::Circles},    {"albums", "Albums", "album", Style::AlbumRows},
+    {"tracks", "Tracks", "track", Style::TrackRows},     {"composers", "Composers", "composer", Style::Circles},
+    {"works", "Compositions", "composition", Style::Works}, {"playlists", "Playlists", "playlist", Style::Covers},
+    {"tags", "Tags", "tag", Style::Chips},               {"genres", "Genres", "genre", Style::Chips},
+    {"stations", "Live Radio", "live radio", Style::Covers},
+};
+
+struct State {
+    Page page;
+    GtkWidget *entry = nullptr, *recents = nullptr, *results = nullptr, *headline = nullptr;
+    std::string section;
+    bool libraryOnly = false;
+    bool narrow = false;
+    int width = 1000;   // the page's width: how many cells fit a row decides each preview
+    int signature() const;
+};
+
+std::string text(const State &st) {
+    std::string t = gtk_editable_get_text(GTK_EDITABLE(st.entry));
+    const size_t a = t.find_first_not_of(" \t"), b = t.find_last_not_of(" \t");
+    return a == std::string::npos ? std::string() : t.substr(a, b - a + 1);
+}
+
+// The rows of one section; with Library only: the library items, as their library copy.
+std::vector<JsonObject *> rowsOf(JsonObject *sv, const char *id, bool lib)
+{
+    std::vector<JsonObject *> out;
+    JsonArray *arr = jarr(sv, id);
+    for (guint i = 0; i < jlen(arr); ++i) {
+        JsonObject *r = jat(arr, i);
+        if (!r)
+            continue;
+        if (!lib) {
+            out.push_back(r);
+            continue;
+        }
+        if (!jbool(r, "lib"))
+            continue;
+        JsonObject *l = jobj(r, "libRow");
+        out.push_back(l ? l : r);
+    }
+    return out;
+}
+
+bool canOpen(JsonObject *it)
+{
+    const std::string k = jstr(it, "kind");
+    if (k == "artist" || k == "composer" || k == "album" || k == "work")
+        return !jstr(it, "key").empty();
+    if (k == "track")
+        return !jstr(it, "albumKey").empty();
+    if (k == "playlist" || k == "station")
+        return !jstr(it, "oid").empty();
+    if (k == "genre" || k == "tag")
+        return !jstr(it, "title").empty();
+    return k == "query";
+}
+
+void record(JsonObject *it)
+{
+    if (!jstr(it, "oid").empty())
+        S().call("addRecentSearch", J{{"kind", jstr(it, "kind")}, {"oid", jstr(it, "oid")}});
+}
+
+// Opens a result where it lives; recorded as a recent search like Roon (record=false for entries
+// that already are recents).
+void openItem(JsonObject *it, bool rec)
+{
+    if (!canOpen(it) || jstr(it, "kind") == "query")
+        return;
+    if (rec)
+        record(it);
+    App &a = app();
+    const std::string k = jstr(it, "kind");
+    if (k == "artist" || k == "composer")
+        a.openArtist(jstr(it, "key"));
+    else if (k == "album")
+        a.openAlbum(jstr(it, "key"));
+    else if (k == "work")
+        a.openWork(jstr(it, "key"));
+    else if (k == "track")
+        a.openAlbum(jstr(it, "albumKey"));
+    else if (k == "playlist")
+        a.openPlaylist(jstr(it, "oid"));
+    else if (k == "genre")
+        a.openGenre(jstr(it, "title"));
+    else if (k == "tag") {
+        if (!jstr(it, "key").empty())
+            a.openTag(jstr(it, "key"));
+        else
+            a.go("tags");
+    } else if (k == "station")
+        S().call("activateRow", J(it));
+}
+
+void playTrack(JsonObject *it)
+{
+    record(it);
+    S().call("trackAction", J{{"oid", jstr(it, "oid")}, {"action", "now"}});
+}
+
+// A row's image placeholder by kind.
+const char *placeholderFor(const std::string &kind)
+{
+    return kind == "track" ? "audio-x-generic-symbolic" : kind == "work" ? "loom-composition-symbolic" : kind == "station" ? "loom-radio-symbolic"
+         : kind == "playlist" ? "loom-playlist-symbolic" : "media-optical-cd-audio-symbolic";
+}
+
+// Cells per row at the page's width (page margins 24 each side, 12 between).
+int fit(int width, int cell, int most)
+{
+    const int room = std::max(0, std::min(width, 1100) - 48 + 12);
+    return std::clamp(room / (cell + 12), 1, most);
+}
+
+int State::signature() const
+{
+    return fit(width, 162, 20) * 1000000 + fit(width, 180, 20) * 10000 + fit(width, 292, 3) * 100 + fit(width, 332, 2);
+}
+
+GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool narrow)
+{
+    switch (s.style) {
+    case Style::Circles:
+    case Style::Covers: {
+        const bool round = s.style == Style::Circles;
+        GtkWidget *fb = cellsFlow();
+        const std::string id = s.id;
+        for (JsonObject *r : rows) {
+            const std::string kind = jstr(r, "kind");
+            auto *cell = new AlbumCell(CellOptions{round, round ? 150 : 168, !round, round ? "artist" : kind == "playlist" ? "playlist" : kind == "station" ? "station" : "album"});
+            cell->set(r);
+            if (kind == "station")
+                cell->setLines(jstr(r, "subtitle"), jstr(r, "detail"));
+            else if (kind == "playlist")
+                cell->setLines(jstr(r, "subtitle"), {});
+            cell->onOpen = [](JsonObject *o) { openItem(o, true); };
+            cell->onPlay = [](JsonObject *o) {
+                record(o);
+                if (jstr(o, "kind") == "playlist")
+                    S().call("playHome", J{{"kind", "playlist"}, {"oid", jstr(o, "oid")}, {"how", "now"}});
+                else
+                    S().call("activateRow", J(o));
+            };
+            gtk_flow_box_append(GTK_FLOW_BOX(fb), cell->widget());
+        }
+        return fb;
+    }
+    case Style::AlbumRows: {
+        GtkWidget *fb = resultFlow(3, 280);
+        for (JsonObject *r : rows) {
+            ResultOpts o;
+            o.art = 64;
+            o.placeholder = placeholderFor("album");
+            ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), jstr(r, "subtitle"), o);
+            GtkWidget *meta = hbox(8);
+            gtk_box_append(GTK_BOX(meta), sourceBadges(jarr(r, "sources")));
+            const std::string fmt = jstr(r, "format");
+            if (!fmt.empty()) {
+                GtkWidget *f = label(fmt, {"dim-label", "caption"});
+                gtk_label_set_ellipsize(GTK_LABEL(f), PANGO_ELLIPSIZE_END);
+                gtk_box_append(GTK_BOX(meta), f);
+            }
+            gtk_box_append(GTK_BOX(row.lines), meta);
+            J copy(r);
+            flowAdd(fb, row.root, [copy] { openItem(copy.obj(), true); });
+        }
+        return fb;
+    }
+    case Style::TrackRows: {
+        GtkWidget *fb = resultFlow(narrow ? 1 : 3, 280);
+        for (JsonObject *r : rows) {
+            ResultOpts o;
+            o.art = 48;
+            o.menu = !jstr(r, "oid").empty();
+            o.placeholder = placeholderFor("track");
+            o.trackKey = jstr(r, "trackKey");
+            std::string sub = jstr(r, "subtitle");
+            const std::string album = jstr(r, "detail");
+            if (!album.empty())
+                sub += (sub.empty() ? "" : " · ") + album;
+            ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), sub, o);
+            gtk_box_append(GTK_BOX(row.trail), sourceBadges(jarr(r, "sources")));
+            J copy(r);
+            if (row.more) {
+                GtkWidget *more = row.more;
+                onClick(more, [more, copy] { trackMenuFor(more, copy.obj(), ""); });
+            }
+            flowAdd(fb, row.root, [copy] { playTrack(copy.obj()); });
+        }
+        return fb;
+    }
+    case Style::Works: {
+        GtkWidget *fb = resultFlow(2, 320);
+        for (JsonObject *r : rows) {
+            ResultOpts o;
+            o.art = 64;
+            o.placeholder = placeholderFor("work");
+            ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), {}, o);
+            const std::string by = jstr(r, "subtitle");
+            if (!by.empty()) {
+                const std::string ck = jstr(r, "composerKey");
+                GtkWidget *l = linkLabel("Composed by " + (ck.empty() ? esc(by) : "<a href=\"" + esc(href("artist", ck)) + "\">" + esc(by) + "</a>"), {"dim-label", "caption"});
+                gtk_label_set_wrap(GTK_LABEL(l), FALSE);
+                gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+                gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+                gtk_box_append(GTK_BOX(row.lines), l);
+            }
+            J copy(r);
+            flowAdd(fb, row.root, jstr(r, "key").empty() ? std::function<void()>() : [copy] { openItem(copy.obj(), true); });
+        }
+        return fb;
+    }
+    case Style::Chips: {
+        GtkWidget *wrap = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 8);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 8);
+        for (JsonObject *r : rows) {
+            const std::string kind = jstr(r, "kind");
+            GtkWidget *b = gtk_button_new();
+            addClasses(b, {"pill"});
+            GtkWidget *in = hbox(6);
+            gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name(kind == "tag" ? "loom-tag-symbolic" : "view-grid-symbolic"));
+            gtk_box_append(GTK_BOX(in), label(jstr(r, "title")));
+            gtk_button_set_child(GTK_BUTTON(b), in);
+            J copy(r);
+            onClick(b, [copy] { openItem(copy.obj(), true); });
+            adw_wrap_box_append(ADW_WRAP_BOX(wrap), b);
+        }
+        return wrap;
+    }
+    }
+    return nullptr;
+}
+
+// DMS: one row of circles and covers, two of albums and compositions, three of tracks.
+size_t previewCount(const Sec &s, const State &st)
+{
+    switch (s.style) {
+    case Style::Circles: return size_t(std::max(2, fit(st.width, 162, 20)));
+    case Style::Covers: return size_t(std::max(2, fit(st.width, 180, 20)));
+    case Style::AlbumRows: return size_t(fit(st.width, 292, 3) * 2);
+    case Style::TrackRows: return size_t(fit(st.width, 292, 3) * 3);
+    case Style::Works: return size_t(fit(st.width, 332, 2) * 2);
+    case Style::Chips: return 12;
+    }
+    return 6;
+}
+
+GtkWidget *topResult(JsonObject *top)
+{
+    const std::string kind = jstr(top, "kind");
+    const bool round = kind == "artist" || kind == "composer";
+    GtkWidget *card = hbox(18);
+    addClasses(card, {"card", "top-result", "activatable"});
+    gtk_widget_set_halign(card, GTK_ALIGN_START);
+    GtkWidget *art = round ? avatar(jstr(top, "title"), jstr(top, "image"), 112) : cover(jstr(top, "image"), 112, CoverShape::Square, placeholderFor(kind));
+    gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(card), art);
+    GtkWidget *col = vbox(4);
+    gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(col), label("Top result", {"dim-label", "heading"}));
+    GtkWidget *t = label(jstr(top, "title"), {"title-2"});
+    gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_max_width_chars(GTK_LABEL(t), 28);
+    gtk_box_append(GTK_BOX(col), t);
+    std::string kindText = jstr(top, "label");
+    if (!round && !jstr(top, "subtitle").empty())
+        kindText += (kindText.empty() ? "" : " · ") + jstr(top, "subtitle");
+    if (!kindText.empty()) {
+        GtkWidget *k = label(kindText, {"top-kind"});
+        gtk_widget_set_halign(k, GTK_ALIGN_START);
+        gtk_label_set_ellipsize(GTK_LABEL(k), PANGO_ELLIPSIZE_END);
+        gtk_box_append(GTK_BOX(col), k);
+    }
+    gtk_box_append(GTK_BOX(card), col);
+    J copy(top);
+    if (canOpen(top))
+        onActivate(card, [copy] { openItem(copy.obj(), true); });
+    return card;
+}
+
+void render(const std::shared_ptr<State> &st);
+
+void submit(const std::shared_ptr<State> &st)
+{
+    const std::string t = text(*st);
+    if (t.empty())
+        return;
+    JsonObject *sv = S().propObj("searchView");
+    if (jstr(sv, "terms") != gtk_editable_get_text(GTK_EDITABLE(st->entry)) || jstr(sv, "state") == "error")
+        S().call("search", J{{"terms", gtk_editable_get_text(GTK_EDITABLE(st->entry))}});
+    S().call("addRecentSearch", J{{"kind", "query"}, {"title", t}});
+}
+
+void renderRecents(const std::shared_ptr<State> &st)
+{
+    clearChildren(st->recents);
+    JsonArray *arr = S().propArr("recentSearches");
+    if (!jlen(arr)) {
+        gtk_box_append(GTK_BOX(st->recents), statusPage("system-search-symbolic", "Search your music", "Search your library and streaming services."));
+        return;
+    }
+    GtkWidget *clear = gtk_button_new_with_label("Clear all");
+    gtk_widget_add_css_class(clear, "flat");
+    onClick(clear, [] { S().call("clearRecentSearches"); });
+    gtk_box_append(GTK_BOX(st->recents), sectionHeader("Recent", clear));
+    GtkWidget *list = boxedList();
+    for (guint i = 0; i < jlen(arr); ++i) {
+        JsonObject *r = jat(arr, i);
+        const std::string kind = jstr(r, "kind");
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(r, "title").c_str());
+        if (kind != "query") {
+            std::string sub = jstr(r, "label");
+            if (!jstr(r, "subtitle").empty())
+                sub += (sub.empty() ? "" : " · ") + jstr(r, "subtitle");
+            if (!sub.empty())
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
+        }
+        if (kind == "query") {
+            GtkWidget *ic = gtk_image_new_from_icon_name("system-search-symbolic");
+            gtk_widget_add_css_class(ic, "dim-label");
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), ic);
+        } else if (kind == "artist" || kind == "composer") {
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), avatar(jstr(r, "title"), jstr(r, "image"), 40));
+        } else {
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), cover(jstr(r, "image"), 40, CoverShape::Square, placeholderFor(kind)));
+        }
+        const std::string id = jstr(r, "id");
+        GtkWidget *x = iconButton("window-close-symbolic", "Remove", {"flat", "circular"});
+        gtk_widget_set_valign(x, GTK_ALIGN_CENTER);
+        onClick(x, [id] { S().call("removeRecentSearch", J{{"id", id}}); });
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), x);
+        J copy(r);
+        if (canOpen(r)) {
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+            std::weak_ptr<State> weak = st;
+            setRowActivate(row, [copy, weak] {
+                JsonObject *o = copy.obj();
+                if (jstr(o, "kind") == "query") {
+                    if (auto s = weak.lock()) {
+                        gtk_editable_set_text(GTK_EDITABLE(s->entry), jstr(o, "title").c_str());
+                        gtk_editable_set_position(GTK_EDITABLE(s->entry), -1);
+                        S().call("search", J{{"terms", jstr(o, "title")}});
+                        S().call("addRecentSearch", J{{"kind", "query"}, {"title", jstr(o, "title")}});
+                    }
+                } else {
+                    openItem(o, false);
+                }
+            });
+        } else {
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+        }
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+    }
+    gtk_box_append(GTK_BOX(st->recents), list);
+}
+
+void renderResults(const std::shared_ptr<State> &st)
+{
+    clearChildren(st->results);
+    const std::string t = text(*st);
+    JsonObject *sv = S().propObj("searchView");
+    const std::string state = jstr(sv, "state");
+    const bool current = jstr(sv, "terms") == gtk_editable_get_text(GTK_EDITABLE(st->entry));
+    const Sec *only = nullptr;
+    for (const Sec &s : kSections)
+        if (st->section == s.id)
+            only = &s;
+
+    JsonObject *topObj = jobj(sv, st->libraryOnly ? "libTop" : "top");
+    const bool haveTop = topObj && !jstr(topObj, "title").empty();
+    std::vector<std::vector<JsonObject *>> rows;
+    bool any = haveTop && !only, anyUnfiltered = jobj(sv, "top") != nullptr && !jstr(jobj(sv, "top"), "title").empty();
+    for (const Sec &s : kSections) {
+        rows.push_back(rowsOf(sv, s.id, st->libraryOnly));
+        if (!rows.back().empty() && (!only || only == &s))
+            any = true;
+        if (jlen(jarr(sv, s.id)))
+            anyUnfiltered = true;
+    }
+    if (only && rows[size_t(only - kSections)].empty())
+        any = false;
+
+    GtkWidget *head = label(only ? "All " + std::string(only->noun) + " search results for “" + t + "”" : "Search results for “" + t + "”", {"title-2"});
+    gtk_label_set_wrap(GTK_LABEL(head), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(head), PANGO_WRAP_WORD_CHAR);
+    gtk_box_append(GTK_BOX(st->results), head);
+
+    if (state == "timeout") {
+        GtkWidget *banner = adw_banner_new("Can’t connect to Roon Search. Library results only.");
+        adw_banner_set_revealed(ADW_BANNER(banner), TRUE);
+        gtk_box_append(GTK_BOX(st->results), banner);
+    }
+    if (haveTop && !only)
+        gtk_box_append(GTK_BOX(st->results), topResult(topObj));
+    for (size_t i = 0; i < std::size(kSections); ++i) {
+        const Sec &s = kSections[i];
+        if (only && only != &s)
+            continue;
+        const auto &all = rows[i];
+        if (all.empty())
+            continue;
+        const size_t n = only ? all.size() : std::min(all.size(), previewCount(s, *st));
+        std::vector<JsonObject *> shown(all.begin(), all.begin() + long(n));
+        GtkWidget *sec = vbox(12);
+        if (!only) {
+            GtkWidget *more = nullptr;
+            if (all.size() > n) {
+                more = gtk_button_new_with_label("More");
+                addClasses(more, {"flat"});
+                const std::string id = s.id;
+                std::weak_ptr<State> weak = st;
+                onClick(more, [id, weak] {
+                    if (auto sp = weak.lock())
+                        app().go("search", {{"terms", text(*sp)}, {"section", id}});
+                });
+            }
+            gtk_box_append(GTK_BOX(sec), sectionHeader(s.title, more));
+        }
+        gtk_box_append(GTK_BOX(sec), sectionBody(s, shown, st->narrow));
+        gtk_box_append(GTK_BOX(st->results), sec);
+    }
+    if (any)
+        return;
+
+    // Searching / nothing found / failed (Roon's own wording).
+    const bool searching = state == "searching" || !current || state.empty();
+    if (searching) {
+        GtkWidget *box = vbox(12);
+        gtk_widget_set_margin_top(box, 24);
+        gtk_box_append(GTK_BOX(box), spinnerPage());
+        gtk_box_append(GTK_BOX(box), label("Searching for “" + t + "”…", {"title-4", "dim-label"}, 0.5f));
+        gtk_box_append(GTK_BOX(st->results), box);
+    } else if (state == "error") {
+        gtk_box_append(GTK_BOX(st->results), statusPage("dialog-error-symbolic", "There was a problem with your search", {}, "Try again",
+                                                         [t] { S().call("search", J{{"terms", t}}); }));
+    } else if (st->libraryOnly && anyUnfiltered) {
+        std::weak_ptr<State> weak = st;
+        gtk_box_append(GTK_BOX(st->results), statusPage("system-search-symbolic", "No search results match “" + t + "” in your library", {}, "Show all results", [weak] {
+            if (auto sp = weak.lock()) {
+                sp->libraryOnly = false;
+                stateSetBool("search", "library-only", false);
+                if (auto *tg = GTK_TOGGLE_BUTTON(g_object_get_data(G_OBJECT(sp->entry), "lib-toggle")))
+                    gtk_toggle_button_set_active(tg, FALSE);
+                render(sp);
+            }
+        }));
+    } else {
+        gtk_box_append(GTK_BOX(st->results), statusPage("system-search-symbolic", "No results found for “" + t + "”",
+                                                         "Please make sure your words are spelled correctly, or use fewer or different keywords."));
+    }
+}
+
+void render(const std::shared_ptr<State> &st)
+{
+    const bool typed = !text(*st).empty();
+    gtk_widget_set_visible(st->recents, !typed);
+    gtk_widget_set_visible(st->results, typed);
+    if (typed)
+        renderResults(st);
+    else
+        renderRecents(st);
+}
+
+} // namespace
+
+AdwNavigationPage *pageSearch(const NavArgs &args)
+{
+    listsStyle();
+    auto st = std::make_shared<State>();
+    st->page = makePage(args, "Search", {true, 1100});
+    st->section = args.get("section");
+    st->libraryOnly = stateBool("search", "library-only", false);
+    Page &p = st->page;
+
+    st->entry = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(st->entry), "Artists, albums, tracks, composers…");
+    gtk_search_entry_set_search_delay(GTK_SEARCH_ENTRY(st->entry), 250);
+    gtk_widget_set_hexpand(st->entry, TRUE);
+    GtkWidget *clamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 520);
+    adw_clamp_set_child(ADW_CLAMP(clamp), st->entry);
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(p.header), clamp);
+
+    GtkWidget *lib = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(lib), "folder-music-symbolic");
+    gtk_widget_set_tooltip_text(lib, "Library only");
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(lib), st->libraryOnly);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), lib);
+    g_object_set_data(G_OBJECT(st->entry), "lib-toggle", lib);
+    std::weak_ptr<State> weak = st;
+    on(lib, "toggled", [lib, weak] {
+        auto s = weak.lock();
+        if (!s)
+            return;
+        s->libraryOnly = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(lib));
+        stateSetBool("search", "library-only", s->libraryOnly);
+        render(s);
+    });
+
+    // A zero-height strip across the page tells how wide it is (its resize only fires on change).
+    GtkWidget *probe = gtk_drawing_area_new();
+    gtk_widget_set_valign(probe, GTK_ALIGN_START);
+    gtk_widget_set_size_request(probe, -1, 1);
+    gtk_widget_set_can_target(probe, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(p.overlay), probe);
+    g_signal_connect_data(probe, "resize", cb(+[](GtkDrawingArea *, int w, int, gpointer ud) {
+        auto st = static_cast<std::weak_ptr<State> *>(ud)->lock();
+        if (!st || w <= 0 || w == st->width)
+            return;
+        const int before = st->signature();
+        st->width = w;
+        if (st->signature() != before)
+            render(st);
+    }), new std::weak_ptr<State>(st), +[](gpointer d, GClosure *) { delete static_cast<std::weak_ptr<State> *>(d); }, GConnectFlags(0));
+    st->recents = vbox(8);
+    st->results = vbox(24);
+    gtk_box_append(GTK_BOX(p.body), st->recents);
+    gtk_box_append(GTK_BOX(p.body), st->results);
+    // The window state keeps the page alive for as long as it exists.
+    g_object_set_data_full(G_OBJECT(p.page), "search-state", new std::shared_ptr<State>(st), +[](gpointer d) { delete static_cast<std::shared_ptr<State> *>(d); });
+
+    const std::string terms = args.get("terms");
+    gtk_editable_set_text(GTK_EDITABLE(st->entry), terms.c_str());
+
+    // The field reports after 250 ms of quiet (Roon's autocomplete waits too).
+    g_signal_connect_data(st->entry, "search-changed", cb(+[](GtkSearchEntry *entry, gpointer ud) {
+        auto st = *static_cast<std::shared_ptr<State> *>(ud);
+        const char *now = gtk_editable_get_text(GTK_EDITABLE(entry));
+        const char *last = static_cast<const char *>(g_object_get_data(G_OBJECT(entry), "search-last"));
+        if (!g_strcmp0(now, last))
+            return;
+        g_object_set_data_full(G_OBJECT(entry), "search-last", g_strdup(now), g_free);
+        if (!st->section.empty())
+            st->section.clear();   // editing a view-all page goes back to all results
+        S().call("search", J{{"terms", std::string(now)}});
+        render(st);
+    }), new std::shared_ptr<State>(st), +[](gpointer d, GClosure *) { delete static_cast<std::shared_ptr<State> *>(d); }, GConnectFlags(0));
+    g_object_set_data_full(G_OBJECT(st->entry), "search-last", g_strdup(terms.c_str()), g_free);
+    on(st->entry, "activate", [weak] {
+        if (auto s = weak.lock())
+            submit(s);
+    });
+    on(st->entry, "stop-search", [weak] {
+        if (auto s = weak.lock()) {
+            gtk_editable_set_text(GTK_EDITABLE(s->entry), "");
+            S().call("search", J{{"terms", ""}});
+            render(s);
+        }
+    });
+
+    S().watch(st->results, "searchView", [weak] {
+        if (auto s = weak.lock())
+            if (!text(*s).empty())
+                render(s);
+    }, false);
+    S().watch(st->recents, "recentSearches", [weak] {
+        if (auto s = weak.lock())
+            if (text(*s).empty())
+                render(s);
+    }, false);
+    p.onLayout(st->results, [weak](bool narrow) {
+        if (auto s = weak.lock()) {
+            s->narrow = narrow;
+            render(s);
+        }
+    });
+
+    p.onShowing([weak] {
+        auto s = weak.lock();
+        if (!s)
+            return;
+        S().call("loadRecentSearches");
+        const std::string t = text(*s);
+        JsonObject *sv = S().propObj("searchView");
+        if (t.empty()) {
+            if (!jstr(sv, "terms").empty())
+                S().call("search", J{{"terms", ""}});
+        } else if (jstr(sv, "terms") != gtk_editable_get_text(GTK_EDITABLE(s->entry)) || jstr(sv, "state") == "error") {
+            S().call("search", J{{"terms", gtk_editable_get_text(GTK_EDITABLE(s->entry))}});
+        }
+        render(s);
+        gtk_widget_grab_focus(s->entry);
+    });
+    return p.page;
+}
+
+} // namespace loom::gtk

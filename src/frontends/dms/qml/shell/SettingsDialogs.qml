@@ -1,0 +1,841 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Roon's Settings > General modal dialogs (survey [N8]): Customize album display,
+// Languages for artist and album names, Editorial sources, and Listen Later played
+// thresholds. Each saves immediately on change and closes on Done / Escape / outside click.
+Item {
+    id: root
+
+    function open(which) {
+        if (which === "albumDisplay") albumDisplayDialog.open();
+        else if (which === "languages") languagesDialog.open();
+        else if (which === "editorial") editorialDialog.open();
+        else if (which === "listenLater") listenLaterDialog.open();
+        else if (which === "authorizations") authorizationsDialog.open();
+        else if (which === "manualCore") {
+            manualCoreInput.text = Roon.manualCoreHost;
+            manualCoreDialog.open();
+        }
+        else if (which === "raatName") {
+            raatNameInput.text = (Roon.raatEndpoint && Roon.raatEndpoint.name) || "";
+            raatNameDialog.open();
+        }
+        else if (which === "raatflector") {
+            raatflectorServerInput.text = (Roon.raatEndpoint && Roon.raatEndpoint.raatflectorServer) || "";
+            raatflectorTokenInput.text = (Roon.raatEndpoint && Roon.raatEndpoint.raatflectorToken) || "";
+            raatflectorDialog.open();
+        }
+        else if (which === "createProfile") {
+            profileEditOid = "";
+            profileNameInput.text = "";
+            profileBirthInput.text = "";
+            profileDialog.open();
+        }
+    }
+    function editProfile(profile) {
+        profileEditOid = String(profile.oid || profile.id || "");
+        profileNameInput.text = profile.name || "";
+        profileBirthInput.text = "";
+        profileDialog.open();
+    }
+    function renameZone(zoneOid, currentName) {
+        renameZoneOid = String(zoneOid || "");
+        renameZoneInput.text = String(currentName || "");
+        renameZoneDialog.open();
+    }
+    property string profileEditOid: ""
+    property string renameZoneOid: ""
+
+    component ModalBox: Popup {
+        modal: true
+        dim: true
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        padding: Ui.spacingXL
+        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
+            NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
+        }
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects } }
+    }
+
+    // --- Customize album display (live preview tile + switches) -------------------------
+    ModalBox {
+        id: albumDisplayDialog
+        width: Math.min(680, parent ? parent.width - 48 : 680)
+        readonly property string previewDetail: {
+            const p = [];
+            if (Roon.prefs.albumFormat) p.push("FLAC 48/24");
+            if (Roon.prefs.albumLoudness) p.push("∫ 6");
+            return p.join(" | ");
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Customize album display"; font.pixelSize: Ui.fontSizeXXLarge }
+            Row {
+                width: parent.width
+                spacing: Ui.spacingXL
+                // Live preview tile, mirroring Roon's left preview panel.
+                Rectangle {
+                    width: 208
+                    height: previewCell.implicitHeight + Ui.spacingL * 2
+                    radius: Theme.radius("xl")   // M3E optical nested roundness: 28 - 16 padding = 12 (CoverArt m)
+                    color: Theme.surfaceContainerLow
+                    anchors.verticalCenter: parent.verticalCenter
+                    AlbumCell {
+                        id: previewCell
+                        x: Ui.spacingL
+                        y: Ui.spacingL
+                        width: 208 - Ui.spacingL * 2
+                        title: "Album name"
+                        subtitle: "Artist name"
+                        detail: albumDisplayDialog.previewDetail
+                        compilation: true
+                        explicitContent: true
+                        tidal: true
+                        inLibrary: true
+                    }
+                }
+                Column {
+                    width: parent.width - 208 - Ui.spacingXL
+                    spacing: 2
+                    Repeater {
+                        id: displayOpts
+                        model: [
+                            { key: "albumFormat", label: "Show album format", on: !!Roon.prefs.albumFormat },
+                            { key: "albumLoudness", label: "Show album dynamic range", on: !!Roon.prefs.albumLoudness },
+                            { key: "albumCompilation", label: "Show compilation badge", on: !!Roon.prefs.albumCompilation },
+                            { key: "albumExplicit", label: "Show explicit badge", on: Roon.prefs.albumExplicit !== false },
+                            { key: "albumTidal", label: "Show TIDAL badge", on: Roon.prefs.albumTidal !== false },
+                            { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false }
+                        ]
+                        delegate: ListRow {
+                            id: optRow
+                            required property var modelData
+                            required property int index
+                            width: parent.width
+                            height: 56
+                            first: index === 0
+                            last: index === displayOpts.count - 1
+                            restColor: Theme.surfaceContainerLow
+                            onClicked: Roon.setPref(optRow.modelData.key, !optRow.modelData.on)
+                            StyledText {
+                                anchors.left: parent.left
+                                anchors.right: optSw.left
+                                anchors.rightMargin: Ui.spacingM
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: optRow.modelData.label
+                                font.pixelSize: Ui.fontSizeLarge
+                            }
+                            DToggle {
+                                id: optSw
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: optRow.modelData.on
+                                onToggled: on => Roon.setPref(optRow.modelData.key, on)
+                            }
+                        }
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: albumDisplayDialog.close() }
+        }
+    }
+
+    // --- Languages for artist and album names ------------------------------------------
+    ModalBox {
+        id: languagesDialog
+        width: Math.min(540, parent ? parent.width - 48 : 540)
+        function enabledCount(list) {
+            let n = 0;
+            for (let i = 0; i < list.length; i++) if (list[i].enabled) n++;
+            return n;
+        }
+        function normalize(list) {
+            const on = [], off = [];
+            for (let i = 0; i < list.length; i++) {
+                if (list[i].enabled) on.push(list[i]);
+                else off.push(list[i]);
+            }
+            off.sort((a, b) => String(a.native || a.tag || "").localeCompare(String(b.native || b.tag || "")));
+            return on.concat(off);
+        }
+        function commit(list) {
+            const y = langList.contentY;
+            Roon.nameLanguages = normalize(list);
+            Qt.callLater(() => {
+                langList.contentY = Math.min(y, Math.max(0, langList.contentHeight - langList.height));
+            });
+        }
+        contentItem: Column {
+            spacing: Ui.spacingM
+            StyledText { text: "Languages for artist and album names"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: Theme.onSurfaceVariant
+                text: "Roon will display artist and album names in the languages you can read. Order the list below to reflect which languages you're most comfortable with."
+            }
+            ListView {
+                id: langList
+                width: parent.width
+                height: Math.min(440, contentHeight)
+                clip: true
+                spacing: 2
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                SmoothWheel {}
+                model: languagesDialog.normalize(Roon.nameLanguages || [])
+                delegate: ListRow {
+                    id: lr
+                    required property var modelData
+                    required property int index
+                    readonly property int onCount: languagesDialog.enabledCount(Roon.nameLanguages || [])
+                    readonly property bool locked: !!modelData.enabled && onCount <= 1
+                    width: langList.width
+                    height: 56
+                    first: index === 0
+                    last: index === langList.count - 1
+                    restColor: Theme.surfaceContainerLow
+                    interactive: !locked
+                    onClicked: if (!locked) flip(!modelData.enabled)
+                    function move(delta) {
+                        const l = languagesDialog.normalize(Roon.nameLanguages || []).slice();
+                        const target = index + delta;
+                        if (target < 0 || target >= onCount) return;
+                        const [it] = l.splice(index, 1);
+                        l.splice(target, 0, it);
+                        languagesDialog.commit(l);
+                    }
+                    function flip(on) {
+                        const l = languagesDialog.normalize(Roon.nameLanguages || []).slice();
+                        const [it] = l.splice(index, 1);
+                        l.push(Object.assign({}, it, { enabled: on }));
+                        languagesDialog.commit(l);
+                    }
+                    StyledText {
+                        anchors.left: parent.left
+                        anchors.right: langCtrl.left
+                        anchors.rightMargin: Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: lr.modelData.native || lr.modelData.tag
+                        font.pixelSize: Ui.fontSizeLarge
+                        opacity: lr.modelData.enabled ? 1 : 0.55
+                    }
+                    Row {
+                        id: langCtrl
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingXS
+                        DIconButton { visible: !!lr.modelData.enabled; icon: "arrow_upward"; enabled: lr.index > 0; tooltip: "Move up"; onClicked: lr.move(-1) }
+                        DIconButton { visible: !!lr.modelData.enabled; icon: "arrow_downward"; enabled: lr.index < lr.onCount - 1; tooltip: "Move down"; onClicked: lr.move(1) }
+                        DToggle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            enabled: !lr.locked
+                            opacity: lr.locked ? 0.5 : 1
+                            checked: !!lr.modelData.enabled
+                            onToggled: on => lr.flip(on)
+                        }
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: languagesDialog.close() }
+        }
+    }
+
+    // --- Editorial sources --------------------------------------------------------------
+    ModalBox {
+        id: editorialDialog
+        width: Math.min(560, parent ? parent.width - 48 : 560)
+        function enabledCount(list) {
+            let n = 0;
+            for (let i = 0; i < list.length; i++) if (list[i].enabled) n++;
+            return n;
+        }
+        function normalize(list) {
+            const on = [], off = [];
+            for (let i = 0; i < list.length; i++) {
+                if (list[i].enabled) on.push(list[i]);
+                else off.push(list[i]);
+            }
+            off.sort((a, b) => String(a.name || a.source || "").localeCompare(String(b.name || b.source || "")));
+            return on.concat(off);
+        }
+        function commit(list) {
+            const y = edList.contentY;
+            Roon.editorialList = normalize(list);
+            Qt.callLater(() => {
+                edList.contentY = Math.min(y, Math.max(0, edList.contentHeight - edList.height));
+            });
+        }
+        contentItem: Column {
+            spacing: Ui.spacingM
+            StyledText { text: "Editorial sources"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: Theme.onSurfaceVariant
+                text: "Roon can display long form text like album descriptions and artist biographies from multiple sources."
+            }
+            ListView {
+                id: edList
+                width: parent.width
+                height: Math.min(440, contentHeight)
+                clip: true
+                spacing: 2
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                SmoothWheel {}
+                model: editorialDialog.normalize(Roon.editorialList || [])
+                delegate: ListRow {
+                    id: er
+                    required property var modelData
+                    required property int index
+                    readonly property int onCount: editorialDialog.enabledCount(Roon.editorialList || [])
+                    width: edList.width
+                    height: 72
+                    first: index === 0
+                    last: index === edList.count - 1
+                    restColor: Theme.surfaceContainerLow
+                    onClicked: flip(!modelData.enabled)
+                    function move(delta) {
+                        const l = editorialDialog.normalize(Roon.editorialList || []).slice();
+                        const target = index + delta;
+                        if (target < 0 || target >= onCount) return;
+                        const [it] = l.splice(index, 1);
+                        l.splice(target, 0, it);
+                        editorialDialog.commit(l);
+                    }
+                    function flip(on) {
+                        const l = editorialDialog.normalize(Roon.editorialList || []).slice();
+                        const [it] = l.splice(index, 1);
+                        l.push(Object.assign({}, it, { enabled: on }));
+                        editorialDialog.commit(l);
+                    }
+                    readonly property string langCode: {
+                        const s = er.modelData.source || "";
+                        const c = s.indexOf(":");
+                        return c >= 0 ? s.slice(c + 1) : "";
+                    }
+                    Column {
+                        anchors.left: parent.left
+                        anchors.right: edCtrl.left
+                        anchors.rightMargin: Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        opacity: er.modelData.enabled ? 1 : 0.55
+                        StyledText {
+                            visible: er.langCode !== ""
+                            text: er.langCode.toUpperCase()
+                            font.pixelSize: Ui.fontSizeSmall
+                            color: Theme.onSurfaceVariant
+                        }
+                        StyledText {
+                            width: parent.width
+                            text: er.modelData.name || er.modelData.source
+                            font.pixelSize: Ui.fontSizeLarge
+                        }
+                    }
+                    Row {
+                        id: edCtrl
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingXS
+                        DIconButton { visible: !!er.modelData.enabled; icon: "arrow_upward"; enabled: er.index > 0; tooltip: "Move up"; onClicked: er.move(-1) }
+                        DIconButton { visible: !!er.modelData.enabled; icon: "arrow_downward"; enabled: er.index < er.onCount - 1; tooltip: "Move down"; onClicked: er.move(1) }
+                        DToggle {
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked: !!er.modelData.enabled
+                            onToggled: on => er.flip(on)
+                        }
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: editorialDialog.close() }
+        }
+    }
+
+    // --- Listen Later played thresholds (survey [N8]) -----------------------------------
+    ModalBox {
+        id: listenLaterDialog
+        width: Math.min(540, parent ? parent.width - 48 : 540)
+        readonly property var durationStops: [
+            { label: "Never", value: 0 }, { label: "15 min", value: 900 },
+            { label: "30 min", value: 1800 }, { label: "1 hr", value: 3600 }, { label: "2 hrs", value: 7200 }
+        ]
+        readonly property var percentStops: [
+            { label: "Never", value: 0.0 }, { label: "25%", value: 0.25 },
+            { label: "50%", value: 0.5 }, { label: "75%", value: 0.75 }, { label: "100%", value: 1.0 }
+        ]
+        readonly property int durIndex: {
+            const cur = Roon.listenLaterPrefs.duration !== undefined ? Roon.listenLaterPrefs.duration : 1800;
+            const i = durationStops.findIndex(s => s.value === cur);
+            return i >= 0 ? i : 2;
+        }
+        readonly property int pctIndex: {
+            const cur = Roon.listenLaterPrefs.percent !== undefined ? Roon.listenLaterPrefs.percent : 0.25;
+            const i = percentStops.findIndex(s => Math.abs(s.value - cur) < 0.01);
+            return i >= 0 ? i : 1;
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Listen Later"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: Theme.onSurfaceVariant
+                text: Roon.listenLaterPrefs.loaded
+                    ? "Move content to the Played section after either:"
+                    : "Move content to the Played section after either: (connect to your Core to change these)"
+            }
+            Column {
+                width: parent.width
+                spacing: Ui.spacingXS
+                enabled: !!Roon.listenLaterPrefs.loaded
+                opacity: enabled ? 1 : 0.45
+                StyledText { text: "Duration played"; font.weight: Ui.fontWeightMedium }
+                DSlider {
+                    width: parent.width
+                    from: 0; to: 4
+                    value: listenLaterDialog.durIndex
+                    onMoved: v => {
+                        const i = Math.max(0, Math.min(4, Math.round(v)));
+                        Roon.setListenLaterThreshold("duration", listenLaterDialog.durationStops[i].value);
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: 24
+                    Repeater {
+                        model: listenLaterDialog.durationStops
+                        delegate: Item {
+                            required property var modelData
+                            required property int index
+                            height: parent.height
+                            width: Math.max(stopLabel.implicitWidth + 8, 44)
+                            x: index === 0 ? 0
+                                : index === 4 ? parent.width - width
+                                : Math.round((index / 4.0) * (parent.width - 4) + 2 - width / 2)
+                            StyledText {
+                                id: stopLabel
+                                x: parent.index === 0 ? 0 : parent.index === 4 ? parent.width - width : Math.round((parent.width - width) / 2)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.modelData.label
+                                font.pixelSize: Ui.fontSizeSmall
+                                font.weight: parent.index === listenLaterDialog.durIndex ? Ui.fontWeightMedium : Theme.fontWeight
+                                color: parent.index === listenLaterDialog.durIndex ? Theme.primary : Theme.onSurfaceVariant
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Roon.setListenLaterThreshold("duration", modelData.value)
+                            }
+                        }
+                    }
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: Ui.spacingXS
+                enabled: !!Roon.listenLaterPrefs.loaded
+                opacity: enabled ? 1 : 0.45
+                StyledText { text: "Percentage played (albums and tracks only)"; font.weight: Ui.fontWeightMedium }
+                DSlider {
+                    width: parent.width
+                    from: 0; to: 4
+                    value: listenLaterDialog.pctIndex
+                    onMoved: v => {
+                        const i = Math.max(0, Math.min(4, Math.round(v)));
+                        Roon.setListenLaterThreshold("percent", listenLaterDialog.percentStops[i].value);
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: 24
+                    Repeater {
+                        model: listenLaterDialog.percentStops
+                        delegate: Item {
+                            required property var modelData
+                            required property int index
+                            height: parent.height
+                            width: Math.max(pctLabel.implicitWidth + 8, 44)
+                            x: index === 0 ? 0
+                                : index === 4 ? parent.width - width
+                                : Math.round((index / 4.0) * (parent.width - 4) + 2 - width / 2)
+                            StyledText {
+                                id: pctLabel
+                                x: parent.index === 0 ? 0 : parent.index === 4 ? parent.width - width : Math.round((parent.width - width) / 2)
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: parent.modelData.label
+                                font.pixelSize: Ui.fontSizeSmall
+                                font.weight: parent.index === listenLaterDialog.pctIndex ? Ui.fontWeightMedium : Theme.fontWeight
+                                color: parent.index === listenLaterDialog.pctIndex ? Theme.primary : Theme.onSurfaceVariant
+                            }
+                            MouseArea {
+                                anchors.fill: parent
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: Roon.setListenLaterThreshold("percent", modelData.value)
+                            }
+                        }
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: listenLaterDialog.close() }
+        }
+    }
+
+    // --- Create / Edit profile (Account::CreateProfile, Profile::Edit, Profile::Delete) --
+    ModalBox {
+        id: profileDialog
+        width: Math.min(460, parent ? parent.width - 48 : 460)
+        onOpened: { profileNameInput.forceActiveFocus(); profileNameInput.selectAll(); }
+        function save() {
+            const n = profileNameInput.text.trim();
+            if (n === "") return;
+            if (root.profileEditOid !== "")
+                Roon.renameProfile(root.profileEditOid, n);
+            else
+                Roon.createProfile(n, profileBirthInput.text.trim());
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: root.profileEditOid !== "" ? "Edit profile" : "Create profile"; font.pixelSize: Ui.fontSizeXXLarge }
+            Column {
+                width: parent.width; spacing: Ui.spacingXS
+                StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Rectangle {
+                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                    border.width: profileNameInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                    TextInput {
+                        id: profileNameInput
+                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                        onAccepted: profileDialog.save()
+                    }
+                }
+            }
+            Column {
+                visible: root.profileEditOid === ""
+                width: parent.width; spacing: Ui.spacingXS
+                StyledText { text: "Birth date (optional, YYYY-MM-DD)"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Rectangle {
+                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                    border.width: profileBirthInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                    TextInput {
+                        id: profileBirthInput
+                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                        onAccepted: profileDialog.save()
+                    }
+                }
+            }
+            Item {
+                width: parent.width
+                height: Ui.buttonHeightS
+                DButton {
+                    visible: root.profileEditOid !== "" && (Roon.profiles || []).length > 1
+                    variant: "text"
+                    text: "Delete profile"
+                    anchors.left: parent.left
+                    anchors.leftMargin: -Ui.spacingL
+                    onClicked: { Roon.deleteProfile(root.profileEditOid); profileDialog.close(); }
+                }
+                Row {
+                    anchors.right: parent.right
+                    spacing: Ui.spacingS
+                    DButton { variant: "text"; text: "Cancel"; onClicked: profileDialog.close() }
+                    DButton {
+                        variant: "text"
+                        text: root.profileEditOid !== "" ? "Save" : "Create"
+                        enabled: profileNameInput.text.trim() !== ""
+                        opacity: enabled ? 1 : 0.38
+                        onClicked: profileDialog.save()
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Extension authorizations (RoonApi::Authorizations) -----------------------------
+    ModalBox {
+        id: authorizationsDialog
+        width: Math.min(540, parent ? parent.width - 48 : 540)
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Extension authorizations"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: Theme.onSurfaceVariant
+                text: "Extensions authorized to connect to this Roon Core. Revoking one removes its token."
+            }
+            Flickable {
+                width: parent.width
+                height: Math.min(authCol.implicitHeight, 360)
+                contentHeight: authCol.implicitHeight
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+                SmoothWheel {}
+                Column {
+                    id: authCol
+                    width: parent.width
+                    spacing: 2
+                    Repeater {
+                        id: authRep
+                        model: Roon.extensionAuthorizations
+                        delegate: ListRow {
+                            id: arow
+                            required property var modelData
+                            required property int index
+                            width: authCol.width
+                            height: 72
+                            first: index === 0
+                            last: index === authRep.count - 1
+                            interactive: false
+                            restColor: Theme.surfaceContainerLow
+                            Column {
+                                anchors.left: parent.left
+                                anchors.right: revokeBtn.left
+                                anchors.rightMargin: Ui.spacingM
+                                anchors.verticalCenter: parent.verticalCenter
+                                StyledText {
+                                    width: parent.width
+                                    text: (arow.modelData.name || arow.modelData.extensionId || "")
+                                        + (arow.modelData.version ? " · " + arow.modelData.version : "")
+                                    font.pixelSize: Ui.fontSizeLarge
+                                    font.weight: Ui.fontWeightMedium
+                                }
+                                StyledText {
+                                    width: parent.width
+                                    font.pixelSize: Ui.fontSizeSmall
+                                    color: Theme.onSurfaceVariant
+                                    text: {
+                                        const p = [];
+                                        if (arow.modelData.publisher) p.push(arow.modelData.publisher);
+                                        if (arow.modelData.lastIp) p.push(arow.modelData.lastIp);
+                                        p.push(arow.modelData.connected ? "Connected" : "Offline");
+                                        return p.join(" · ");
+                                    }
+                                }
+                            }
+                            DButton {
+                                id: revokeBtn
+                                readonly property bool isSelf: arow.modelData.extensionId === Roon.selfExtensionId
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                variant: isSelf ? "tonal" : "outlined"
+                                enabled: !isSelf
+                                buttonHeight: Ui.buttonHeightXS
+                                text: isSelf ? "Required" : "Revoke"
+                                onClicked: if (!isSelf) Roon.revokeAuthorization(arow.modelData.oid)
+                            }
+                        }
+                    }
+                    StyledText {
+                        visible: authRep.count === 0
+                        width: authCol.width
+                        topPadding: Ui.spacingM
+                        bottomPadding: Ui.spacingM
+                        color: Theme.onSurfaceVariant
+                        text: "No authorized extensions."
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: authorizationsDialog.close() }
+        }
+    }
+
+    // --- Manual Core IP / hostname (for Tailscale / routed subnets) ----------------------
+    ModalBox {
+        id: manualCoreDialog
+        width: Math.min(480, parent ? parent.width - 48 : 480)
+        onOpened: { manualCoreInput.forceActiveFocus(); manualCoreInput.selectAll(); }
+        function submit() {
+            Roon.connectManualCore(manualCoreInput.text.trim());
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Find your Roon Core"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                color: Theme.onSurfaceVariant
+                text: "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z)."
+            }
+            Column {
+                width: parent.width; spacing: Ui.spacingXS
+                StyledText { text: "IP address or hostname"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Rectangle {
+                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                    border.width: manualCoreInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                    TextInput {
+                        id: manualCoreInput
+                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                        onAccepted: manualCoreDialog.submit()
+                    }
+                }
+            }
+            Item {
+                width: parent.width
+                height: Ui.buttonHeightS
+                DButton {
+                    visible: Roon.manualCoreHost !== ""
+                    variant: "text"
+                    text: "Clear"
+                    anchors.left: parent.left
+                    anchors.leftMargin: -Ui.spacingL
+                    onClicked: { Roon.connectManualCore(""); manualCoreDialog.close(); }
+                }
+                Row {
+                    anchors.right: parent.right
+                    spacing: Ui.spacingS
+                    DButton { variant: "text"; text: "Cancel"; onClicked: manualCoreDialog.close() }
+                    DButton { variant: "filled"; text: "Connect"; enabled: manualCoreInput.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: manualCoreDialog.submit() }
+                }
+            }
+        }
+    }
+
+    // --- RAAT Endpoint Name ---------------------------------------------------------------
+    ModalBox {
+        id: raatNameDialog
+        width: Math.min(460, parent ? parent.width - 48 : 460)
+        onOpened: { raatNameInput.forceActiveFocus(); raatNameInput.selectAll(); }
+        function submit() {
+            Roon.setRaatEndpointConfig({ name: raatNameInput.text.trim() });
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "RAAT endpoint name"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
+                text: "How this device appears under Roon's Settings › Audio. Leave blank to use the default hostname."
+            }
+            Rectangle {
+                width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                border.width: raatNameInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                TextInput {
+                    id: raatNameInput
+                    anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                    verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                    onAccepted: raatNameDialog.submit()
+                }
+            }
+            Row {
+                anchors.right: parent.right; spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: raatNameDialog.close() }
+                DButton { variant: "filled"; text: "Save"; onClicked: raatNameDialog.submit() }
+            }
+        }
+    }
+
+    // --- RAATflector (Tailscale / L3 VPN playback) ---------------------------------------
+    ModalBox {
+        id: raatflectorDialog
+        width: Math.min(500, parent ? parent.width - 48 : 500)
+        onOpened: { raatflectorServerInput.forceActiveFocus(); raatflectorServerInput.selectAll(); }
+        function submit() {
+            Roon.setRaatEndpointConfig({
+                raatflectorServer: raatflectorServerInput.text.trim(),
+                raatflectorToken: raatflectorTokenInput.text.trim()
+            });
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "RAATflector (Tailscale / VPN)"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
+                text: "Reflects Roon SOOD discovery across Tailscale or L3 VPNs. Audio and clock traffic still go directly peer-to-peer."
+            }
+            Column {
+                width: parent.width; spacing: Ui.spacingXS
+                StyledText { text: "Server address (host:port, default port 9004)"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Rectangle {
+                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                    border.width: raatflectorServerInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                    TextInput {
+                        id: raatflectorServerInput
+                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                        onAccepted: raatflectorDialog.submit()
+                    }
+                }
+            }
+            Column {
+                width: parent.width; spacing: Ui.spacingXS
+                StyledText { text: "Shared token (optional)"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Rectangle {
+                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                    border.width: raatflectorTokenInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                    TextInput {
+                        id: raatflectorTokenInput
+                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                        echoMode: TextInput.Password
+                        onAccepted: raatflectorDialog.submit()
+                    }
+                }
+            }
+            Item {
+                width: parent.width; height: Ui.buttonHeightS
+                DButton {
+                    visible: !!(Roon.raatEndpoint && Roon.raatEndpoint.raatflectorServer)
+                    variant: "text"; text: "Disable"
+                    anchors.left: parent.left; anchors.leftMargin: -Ui.spacingL
+                    onClicked: { Roon.setRaatEndpointConfig({ raatflectorServer: "", raatflectorToken: "" }); raatflectorDialog.close(); }
+                }
+                Row {
+                    anchors.right: parent.right; spacing: Ui.spacingS
+                    DButton { variant: "text"; text: "Cancel"; onClicked: raatflectorDialog.close() }
+                    DButton { variant: "filled"; text: "Save"; onClicked: raatflectorDialog.submit() }
+                }
+            }
+        }
+    }
+
+    // --- Rename Audio Zone ----------------------------------------------------------------
+    ModalBox {
+        id: renameZoneDialog
+        width: Math.min(440, parent ? parent.width - 48 : 440)
+        onOpened: { renameZoneInput.forceActiveFocus(); renameZoneInput.selectAll(); }
+        function submit() {
+            const name = renameZoneInput.text.trim();
+            if (name && root.renameZoneOid)
+                Roon.renameAudioZone(root.renameZoneOid, name);
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Rename zone"; font.pixelSize: Ui.fontSizeXXLarge }
+            Rectangle {
+                width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                border.width: renameZoneInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                TextInput {
+                    id: renameZoneInput
+                    anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                    verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                    onAccepted: renameZoneDialog.submit()
+                }
+            }
+            Row {
+                anchors.right: parent.right; spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: renameZoneDialog.close() }
+                DButton { variant: "filled"; text: "Save"; enabled: renameZoneInput.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: renameZoneDialog.submit() }
+            }
+        }
+    }
+}

@@ -1,0 +1,43 @@
+import QtQuick
+import org.kde.kirigami as Kirigami
+import LoomKirigami
+
+// Cover art from the Core, rounded (Kirigami.ShadowedImage), with an icon placeholder while it
+// loads or when there is none. round = a circle (artists use PersonAvatar for initials).
+Item {
+    id: root
+    property string imageKey
+    property int requestSize: 300
+    property string aspect: "1by1"
+    property bool round: false
+    property real radius: Kirigami.Units.cornerRadius
+    property string fallbackIcon: "media-optical-audio"
+    property bool shadow: false
+    readonly property int status: img.status
+
+    implicitWidth: Kirigami.Units.gridUnit * 4
+    implicitHeight: implicitWidth
+
+    Kirigami.ShadowedImage {
+        id: img
+        anchors.fill: parent
+        source: root.imageKey !== "" ? Roon.artUrl(root.imageKey, root.requestSize, root.aspect) : ""
+        sourceSize: root.aspect === "1by1" ? Qt.size(root.requestSize, root.requestSize) : Qt.size(root.requestSize, 0)
+        fillMode: Image.PreserveAspectCrop
+        asynchronous: true
+        mipmap: true
+        radius: root.round ? Math.min(width, height) / 2 : root.radius
+        color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.08)
+        shadow.size: root.shadow ? Kirigami.Units.gridUnit : 0
+        shadow.yOffset: root.shadow ? Kirigami.Units.smallSpacing : 0
+        shadow.color: Qt.rgba(0, 0, 0, 0.28)
+    }
+    Kirigami.Icon {
+        anchors.centerIn: parent
+        width: Math.min(Kirigami.Units.iconSizes.large, parent.width / 2)
+        height: width
+        source: root.fallbackIcon
+        visible: img.status !== Image.Ready
+        opacity: 0.4
+    }
+}

@@ -1,0 +1,671 @@
+// Artist and composer page (DMS ArtistPage.qml parity): 16:7 banner hero with the play split,
+// heart, Listen Later and ⋯; Overview / Discography / Compositions tabs. Each section is rebuilt
+// only when its own data changes, because the Core fills the page in over several seconds.
+#include "browse.h"
+
+#include "../menus.h"
+
+#include <algorithm>
+#include <map>
+#include <optional>
+
+namespace loom::gtk {
+
+namespace {
+Store &S() { return app().store; }
+
+std::string siteName(const std::string &url)
+{
+    static const std::pair<const char *, const char *> sites[] = {
+        {"wikipedia.org", "Wikipedia"}, {"youtube.com", "YouTube"}, {"youtu.be", "YouTube"}, {"x.com", "X"}, {"twitter.com", "X"},
+        {"instagram.com", "Instagram"}, {"facebook.com", "Facebook"}, {"tiktok.com", "TikTok"}, {"soundcloud.com", "SoundCloud"},
+        {"bandcamp.com", "Bandcamp"}, {"nicovideo.jp", "niconico"}, {"spotify.com", "Spotify"}, {"apple.com", "Apple Music"},
+        {"discogs.com", "Discogs"}, {"musicbrainz.org", "MusicBrainz"}, {"allmusic.com", "AllMusic"}, {"linktr.ee", "Linktree"},
+        {"qobuz.com", "Qobuz"}, {"tidal.com", "TIDAL"}, {"pixiv.net", "pixiv"}, {"bsky.app", "Bluesky"},
+    };
+    GUri *u = g_uri_parse(url.c_str(), G_URI_FLAGS_NONE, nullptr);
+    std::string host = u && g_uri_get_host(u) ? lower(g_uri_get_host(u)) : url;
+    if (u)
+        g_uri_unref(u);
+    if (hasPrefix(host, "www."))
+        host = host.substr(4);
+    for (const auto &[d, n] : sites) {
+        const std::string dom = d;
+        if (host == dom || (host.size() > dom.size() && host.compare(host.size() - dom.size() - 1, dom.size() + 1, "." + dom) == 0))
+            return n;
+    }
+    return host;
+}
+
+struct WorkSort {
+    std::string text, value;
+    bool asc;
+};
+
+struct State {
+    Page p;
+    std::string key;
+    bool built = false;
+    bool askedMenu = false;
+    bool narrow = false;
+    std::string tracksWhich = "popular";
+    bool tracksOpen = false;
+    std::string libTab;
+    std::map<std::string, bool> discoOpen;
+    std::unique_ptr<Slots> heroSlots, overview, disco, works;
+    GtkWidget *heart = nullptr, *later = nullptr;
+    GtkWidget *stack = nullptr, *compBox = nullptr, *libBtn = nullptr, *favBtn = nullptr, *filter = nullptr, *count = nullptr;
+    OptionsButton *sortBtn = nullptr;
+    GtkWidget *footer = nullptr;
+    bool compAdded = false;
+};
+using StateP = std::shared_ptr<State>;
+
+JsonObject *artistNow(const StateP &st)
+{
+    JsonObject *ar = S().propObj("artist");
+    return ar && jstr(ar, "key") == st->key && !jstr(ar, "name").empty() ? ar : nullptr;
+}
+
+JsonObject *viewOf(JsonObject *ar) { return jobj(ar, "worksView"); }
+
+std::vector<WorkSort> workSorts(JsonObject *ar)
+{
+    std::vector<WorkSort> out{{"Composition date", "CompositionDate", true}, {"Popularity", "Popularity", false}, {"Title", "Title", true}};
+    JsonArray *cats = jarr(ar, "catalogSystems");
+    for (guint i = 0; i < jlen(cats); ++i)
+        out.push_back({jstrAt(cats, i) + " number", "CatalogNumber:" + jstrAt(cats, i), true});
+    return out;
+}
+
+struct WorkSortNow {
+    WorkSort sort;
+    bool asc;
+};
+WorkSortNow currentSort(JsonObject *ar)
+{
+    JsonObject *v = viewOf(ar);
+    const auto sorts = workSorts(ar);
+    const std::string ordering = jstr(v, "ordering");
+    const std::string value = ordering == "CatalogNumber" ? "CatalogNumber:" + jstr(v, "catalog") : ordering.empty() ? "Popularity" : ordering;
+    WorkSort cur = sorts[1];
+    for (const auto &s : sorts)
+        if (s.value == value)
+            cur = s;
+    JsonNode *a = jmember(v, "ascending");
+    return {cur, a ? jbool(a) : cur.asc};
+}
+
+void changeWorks(JsonObject *ar, const ViewDelta &delta) { S().call("artistWorksView", mergedView(viewOf(ar), delta)); }
+
+// --- hero -------------------------------------------------------------------------------------
+void syncHeart(const StateP &st)
+{
+    JsonObject *ar = artistNow(st);
+    if (!ar)
+        return;
+    bool fav = false, later = false;
+    JsonObject *tm = S().propObj("trackMenu");
+    const bool menuIsOurs = tm && jstr(tm, "kind") == "artist" && jstr(tm, "artistName") == jstr(ar, "name");
+    if (menuIsOurs) {
+        fav = jbool(tm, "favorite");
+        later = jbool(tm, "listenLater");
+    }
+    if (jhas(ar, "favorite"))
+        fav = jbool(ar, "favorite");
+    if (st->heart)
+        heartSet(st->heart, fav);
+    if (st->later) {
+        gtk_widget_set_sensitive(st->later, !later);
+        gtk_widget_set_tooltip_text(st->later, later ? "In Listen Later" : "Add to Listen Later");
+    }
+}
+
+GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
+{
+    const std::string name = jstr(ar, "name");
+    HeroSpec h;
+    h.name = name;
+    h.native = jstr(ar, "nativeName");
+    const std::string from = jstr(ar, "from"), country = jstr(ar, "country");
+    h.meta = from;
+    if (!country.empty() && from.find(country) == std::string::npos)
+        h.meta += (h.meta.empty() ? "" : " · ") + country;
+    h.banner = jstr(ar, "banner");
+    h.avatarName = name;
+    h.avatarImage = !jstr(ar, "image").empty() ? jstr(ar, "image") : jstr(ar, "avatar");
+    const std::string img = h.avatarImage;
+    h.buttons = [st, name, img](bool onImage) {
+        GtkWidget *buttons = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
+        adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("artist", [](const std::string &how) { S().call("playArtist", J{{"how", how}}); }));
+        GtkWidget *heart = heartButton(false, [](bool on) {
+            S().call("itemAction", J{{"kind", "artist"}, {"oid", ""}, {"action", on ? "favorite" : "unfavorite"}, {"args", J()}});
+        });
+        gtk_widget_remove_css_class(heart, "flat");
+        GtkWidget *later = onImage ? iconButton("alarm-symbolic", "Add to Listen Later", {"circular", "osd"}) : iconButton("alarm-symbolic", "Add to Listen Later", {"circular"});
+        if (onImage)
+            gtk_widget_add_css_class(heart, "osd");
+        onClick(later, [] { S().call("itemAction", J{{"kind", "artist"}, {"oid", ""}, {"action", "listenLater"}, {"args", J()}}); });
+        GtkWidget *more = onImage ? iconButton("view-more-symbolic", "More", {"circular", "osd"}) : iconButton("view-more-symbolic", "More", {"circular"});
+        J hint{{"title", name}, {"image", img}, {"round", true}};
+        onClick(more, [more, hint] { openItemMenu(more, "artist", "", hint); });
+        for (GtkWidget *w : {heart, later, more})
+            adw_wrap_box_append(ADW_WRAP_BOX(buttons), w);
+        st->heart = heart;
+        st->later = later;
+        g_object_add_weak_pointer(G_OBJECT(heart), reinterpret_cast<gpointer *>(&st->heart));
+        g_object_add_weak_pointer(G_OBJECT(later), reinterpret_cast<gpointer *>(&st->later));
+        return buttons;
+    };
+    GtkWidget *w = heroBanner(h, narrow);
+    syncHeart(st);
+    return w;
+}
+
+// --- overview sections --------------------------------------------------------------------------
+GtkWidget *fact(const std::string &name, GtkWidget *value)
+{
+    GtkWidget *b = vbox(2);
+    gtk_box_append(GTK_BOX(b), label(name, {"dim-label", "caption-heading"}));
+    gtk_box_append(GTK_BOX(b), value);
+    return b;
+}
+
+GtkWidget *factText(const std::string &name, const std::string &text)
+{
+    GtkWidget *l = label(text);
+    gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 36);
+    return fact(name, l);
+}
+
+GtkWidget *buildFacts(JsonObject *ar)
+{
+    GtkWidget *wrap = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 32);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 12);
+    bool any = false;
+    auto add = [&](GtkWidget *w) {
+        adw_wrap_box_append(ADW_WRAP_BOX(wrap), w);
+        any = true;
+    };
+    std::string born = jstr(ar, "born");
+    if (!jstr(ar, "from").empty())
+        born += (born.empty() ? "" : " · ") + jstr(ar, "from");
+    if (!born.empty())
+        add(factText(jbool(ar, "isGroup") ? "Formed" : "Born", born));
+    std::string died = jstr(ar, "died");
+    if (!jstr(ar, "diedPlace").empty())
+        died += (died.empty() ? "" : " · ") + jstr(ar, "diedPlace");
+    if (!died.empty())
+        add(factText("Died", died));
+    if (!jstr(ar, "aka").empty())
+        add(factText("Also known as", jstr(ar, "aka")));
+    if (JsonArray *mem = jarr(ar, "memberOf"); jlen(mem)) {
+        GtkWidget *l = linkLabel(peopleMarkup(mem), {"credit-line"});
+        gtk_label_set_max_width_chars(GTK_LABEL(l), 40);
+        add(fact("Member of", l));
+    }
+    JsonArray *links = jarr(ar, "links");
+    GtkWidget *web = nullptr;
+    if (jlen(links)) {
+        GtkWidget *chips = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+        for (guint i = 0; i < jlen(links); ++i) {
+            const std::string url = jstrAt(links, i);
+            if (url.empty())
+                continue;
+            GtkWidget *b = gtk_button_new_with_label(siteName(url).c_str());
+            gtk_widget_add_css_class(b, "chip-genre");
+            gtk_widget_set_tooltip_text(b, url.c_str());
+            onClick(b, [url] { app().openUri(url); });
+            adw_wrap_box_append(ADW_WRAP_BOX(chips), b);
+        }
+        web = fact("Around the web", chips);
+    }
+    if (!any && !web)
+        return nullptr;
+    GtkWidget *box = vbox(12);
+    if (any)
+        gtk_box_append(GTK_BOX(box), wrap);
+    if (web)
+        gtk_box_append(GTK_BOX(box), web);
+    return box;
+}
+
+GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<void()> &redo)
+{
+    JsonArray *popular = jarr(ar, "popularTracks"), *library = jarr(ar, "libraryTracks");
+    if (jlen(popular) + jlen(library) == 0)
+        return nullptr;
+    const bool both = jlen(popular) > 0 && jlen(library) > 0;
+    std::string which = st->tracksWhich;
+    if (which == "popular" && jlen(popular) == 0)
+        which = "library";
+    if (which == "library" && jlen(library) == 0)
+        which = "popular";
+    JsonArray *rows = which == "popular" ? popular : library;
+    GtkWidget *box = vbox(12);
+    GtkWidget *head = hbox(12);
+    gtk_box_append(GTK_BOX(head), label(both ? "Tracks" : "Tracks in my library", {"title-4"}));
+    if (both)
+        gtk_box_append(GTK_BOX(head), segmented({{"popular", "Popular"}, {"library", "My library"}}, which, [st, redo](const std::string &v) {
+            st->tracksWhich = v;
+            redo();
+        }));
+    gtk_box_append(GTK_BOX(head), spacer());
+    if (which == "library") {
+        const std::string name = jstr(ar, "name");
+        GtkWidget *more = gtk_button_new_with_label("More");
+        gtk_widget_add_css_class(more, "flat");
+        onClick(more, [name] {
+            app().go("tracks");
+            S().call("loadList", J{{"name", "tracks"}, {"filter", name}});
+        });
+        gtk_box_append(GTK_BOX(head), more);
+    }
+    gtk_box_append(GTK_BOX(box), head);
+    GtkWidget *list = boxedList();
+    const guint shown = st->tracksOpen ? jlen(rows) : std::min<guint>(jlen(rows), 5);
+    for (guint i = 0; i < shown; ++i) {
+        JsonObject *t = jat(rows, i);
+        TrackRowOptions o;
+        o.showCover = true;
+        o.context = "artist";
+        const std::string album = !jstr(t, "albumTitle").empty() ? jstr(t, "albumTitle") : jstr(t, "detail");
+        o.subtitle = album.empty() ? std::string() : "on " + album;
+        const std::string oid = jstr(t, "oid");
+        o.activate = [oid] { S().call("trackAction", J{{"oid", oid}, {"action", "now"}}); };
+        o.menuHint = J{{"albumKey", jstr(t, "albumKey")}};
+        gtk_list_box_append(GTK_LIST_BOX(list), trackRow(t, o));
+    }
+    gtk_box_append(GTK_BOX(box), list);
+    if (jlen(rows) > 5) {
+        GtkWidget *b = gtk_button_new_with_label(st->tracksOpen ? "Show less" : "Show more");
+        addClasses(b, {"flat"});
+        gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
+        onClick(b, [st, redo] {
+            st->tracksOpen = !st->tracksOpen;
+            redo();
+        });
+        gtk_box_append(GTK_BOX(box), b);
+    }
+    return box;
+}
+
+GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
+{
+    JsonArray *groups = jarr(ar, "libraryGroups");
+    JsonArray *main = nullptr;
+    struct Tab {
+        std::string title;
+        std::vector<JsonObject *> albums;
+    };
+    std::vector<Tab> tabs;
+    for (guint g = 0; g < jlen(groups); ++g) {
+        JsonObject *grp = jat(groups, g);
+        if (jstr(grp, "type") == "MainAlbums") {
+            main = jarr(grp, "albums");
+            continue;
+        }
+        const std::string title = jstr(grp, "type") == "WithCollaboratorAlbums" ? "Appearances" : jstr(grp, "title");
+        auto it = std::find_if(tabs.begin(), tabs.end(), [&](const Tab &t) { return t.title == title; });
+        if (it == tabs.end()) {
+            tabs.push_back({title, {}});
+            it = tabs.end() - 1;
+        }
+        JsonArray *albums = jarr(grp, "albums");
+        for (guint i = 0; i < jlen(albums); ++i)
+            it->albums.push_back(jat(albums, i));
+    }
+    const std::vector<std::string> order{"Singles & EPs", "Appearances", "Compilations"};
+    auto rank = [&](const std::string &t) {
+        auto f = std::find(order.begin(), order.end(), t);
+        return f == order.end() ? 99 : int(f - order.begin());
+    };
+    std::stable_sort(tabs.begin(), tabs.end(), [&](const Tab &a, const Tab &b) { return rank(a.title) < rank(b.title); });
+
+    GtkWidget *box = vbox(24);
+    if (jlen(main))
+        gtk_box_append(GTK_BOX(box), albumsShelf("Albums in my library", main));
+    if (!tabs.empty()) {
+        Shelf s = shelf(jlen(main) ? "More from my library" : "From my library");
+        GtkWidget *pages = gtk_stack_new();
+        gtk_stack_set_hhomogeneous(GTK_STACK(pages), FALSE);
+        gtk_stack_set_vhomogeneous(GTK_STACK(pages), FALSE);
+        gtk_widget_set_valign(pages, GTK_ALIGN_START);
+        std::vector<std::pair<std::string, std::string>> opts;
+        CellOptions co;
+        co.playable = true;
+        for (const Tab &t : tabs) {
+            GtkWidget *row = hbox(18);
+            for (JsonObject *a : t.albums)
+                gtk_box_append(GTK_BOX(row), albumCell(a, co));
+            gtk_stack_add_named(GTK_STACK(pages), row, t.title.c_str());
+            opts.emplace_back(t.title, t.title);
+        }
+        std::string cur = st->libTab;
+        if (std::none_of(tabs.begin(), tabs.end(), [&](const Tab &t) { return t.title == cur; }))
+            cur = tabs.front().title;
+        gtk_stack_set_visible_child_name(GTK_STACK(pages), cur.c_str());
+        gtk_box_append(GTK_BOX(s.row), pages);
+        if (tabs.size() > 1)
+            shelfHeaderInsert(s, segmented(opts, cur, [st, pages](const std::string &v) {
+                st->libTab = v;
+                gtk_stack_set_visible_child_name(GTK_STACK(pages), v.c_str());
+            }));
+        gtk_box_append(GTK_BOX(box), s.root);
+    }
+    if (!jlen(main) && tabs.empty())
+        return nullptr;
+    return box;
+}
+
+GtkWidget *buildLibraryWorks(JsonObject *ar)
+{
+    JsonArray *works = jarr(ar, "libraryWorks");
+    if (jlen(works) == 0)
+        return nullptr;
+    GtkWidget *box = vbox(12);
+    gtk_box_append(GTK_BOX(box), label("Compositions in your library", {"title-4"}));
+    GtkWidget *fb = gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 2);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), FALSE);
+    for (guint i = 0; i < jlen(works); ++i) {
+        GtkWidget *c = workCard(jat(works, i), false);
+        gtk_widget_set_hexpand(c, TRUE);
+        gtk_flow_box_append(GTK_FLOW_BOX(fb), c);
+    }
+    gtk_box_append(GTK_BOX(box), fb);
+    return box;
+}
+
+GtkWidget *buildForms(JsonObject *ar)
+{
+    JsonArray *forms = jarr(ar, "worksByForm");
+    if (jlen(forms) == 0)
+        return nullptr;
+    GtkWidget *box = vbox(24);
+    for (guint i = 0; i < jlen(forms); ++i) {
+        JsonObject *f = jat(forms, i);
+        const std::string form = jstr(f, "form").empty() ? "composition" : jstr(f, "form");
+        if (GtkWidget *s = worksShelf("Notable " + pluralForm(form), jarr(f, "works")))
+            gtk_box_append(GTK_BOX(box), s);
+    }
+    return box;
+}
+
+// --- tabs -------------------------------------------------------------------------------------
+GtkWidget *buildDisco(const StateP &st, JsonObject *ar, const std::function<void()> &redo)
+{
+    if (!jhas(ar, "discography"))
+        return statusPage("media-optical-cd-audio-symbolic", "Loading the discography…");
+    JsonArray *groups = jarr(ar, "discography");
+    if (jlen(groups) == 0)
+        return statusPage("media-optical-cd-audio-symbolic", "Roon has no discography for this artist.");
+    GtkWidget *box = vbox(24);
+    for (guint g = 0; g < jlen(groups); ++g) {
+        JsonObject *grp = jat(groups, g);
+        JsonArray *albums = jarr(grp, "albums");
+        const std::string title = jstr(grp, "title");
+        GtkWidget *sec = vbox(12);
+        gtk_box_append(GTK_BOX(sec), label(title + " · " + std::to_string(jlen(albums)), {"title-4"}));
+        const bool open = st->discoOpen[title];
+        const guint shown = open ? jlen(albums) : std::min<guint>(jlen(albums), 10);
+        std::vector<JsonObject *> rows;
+        for (guint i = 0; i < shown; ++i)
+            rows.push_back(jat(albums, i));
+        gtk_box_append(GTK_BOX(sec), albumFlow(rows, st->narrow ? 150 : 168));
+        if (jlen(albums) > 10) {
+            GtkWidget *b = gtk_button_new_with_label(open ? "Show less" : "Show more");
+            gtk_widget_add_css_class(b, "flat");
+            gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
+            onClick(b, [st, title, redo] {
+                st->discoOpen[title] = !st->discoOpen[title];
+                redo();
+            });
+            gtk_box_append(GTK_BOX(sec), b);
+        }
+        gtk_box_append(GTK_BOX(box), sec);
+    }
+    return box;
+}
+
+void syncWorks(const StateP &st, JsonObject *ar)
+{
+    if (!st->compAdded)
+        return;
+    JsonObject *v = viewOf(ar);
+    toggleButtonSet(st->libBtn, jbool(v, "library"));
+    toggleButtonSet(st->favBtn, jbool(v, "favorites"));
+    filterEntrySet(st->filter, jstr(v, "text"));
+    const gint64 total = jint(ar, "worksTotal", 0);
+    gtk_label_set_text(GTK_LABEL(st->count), total > 0 ? (fmtThousands(total) + (total == 1 ? " composition" : " compositions")).c_str() : "");
+    const WorkSortNow cur = currentSort(ar);
+    OptionSection sec{"sort", "SORT BY", {}};
+    for (const WorkSort &s : workSorts(ar))
+        sec.items.push_back({s.text, s.value, s.value == cur.sort.value, s.value == cur.sort.value ? (cur.asc ? 1 : 0) : -1});
+    st->sortBtn->set("By " + lower(cur.sort.text), {sec});
+}
+
+void buildCompositionsTab(const StateP &st)
+{
+    GtkWidget *box = vbox(12);
+    GtkWidget *bar = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), 8);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), 8);
+    st->libBtn = toggleButton("folder-music-symbolic", "Library", "Only compositions in my library", [st](bool on) {
+        if (JsonObject *ar = artistNow(st))
+            changeWorks(ar, {{"library", Jv(on)}});
+    });
+    st->favBtn = toggleButton("loom-heart-symbolic", "", "Only favourites", [st](bool on) {
+        if (JsonObject *ar = artistNow(st))
+            changeWorks(ar, {{"favorites", Jv(on)}});
+    });
+    st->count = label("", {"dim-label"});
+    gtk_widget_set_valign(st->count, GTK_ALIGN_CENTER);
+    st->filter = filterEntry("Filter", [st](const std::string &t) {
+        if (JsonObject *ar = artistNow(st))
+            changeWorks(ar, {{"text", Jv(t)}});
+    });
+    st->sortBtn = optionsButton("Sort compositions");
+    st->sortBtn->onChosen = [st](const std::string &, const std::string &value) {
+        JsonObject *ar = artistNow(st);
+        if (!ar)
+            return;
+        const WorkSortNow cur = currentSort(ar);
+        if (value == cur.sort.value)
+            changeWorks(ar, {{"ascending", Jv(!cur.asc)}});
+        else if (hasPrefix(value, "CatalogNumber:"))
+            changeWorks(ar, {{"ordering", Jv("CatalogNumber")}, {"catalog", Jv(value.substr(14))}, {"ascending", std::nullopt}});
+        else
+            changeWorks(ar, {{"ordering", Jv(value)}, {"catalog", std::nullopt}, {"ascending", std::nullopt}});
+    };
+    for (GtkWidget *w : {st->libBtn, st->favBtn, st->count, st->filter, st->sortBtn->widget})
+        adw_wrap_box_append(ADW_WRAP_BOX(bar), w);
+    gtk_box_append(GTK_BOX(box), bar);
+    GtkWidget *listBox = vbox(0);
+    gtk_box_append(GTK_BOX(box), listBox);
+    st->works = std::make_unique<Slots>(listBox);
+    st->works->add([st] { return sigOf(artistNow(st), {"works", "worksTotal", "worksLoading"}); }, [st]() -> GtkWidget * {
+        JsonObject *ar = artistNow(st);
+        JsonArray *works = jarr(ar, "works");
+        const bool loading = jbool(ar, "worksLoading");
+        if (jlen(works) == 0)
+            return loading || !jhas(ar, "worksTotal") ? spinnerPage() : statusPage("loom-composition-symbolic", "No compositions match.");
+        GtkWidget *col = vbox(6);
+        for (guint i = 0; i < jlen(works); ++i)
+            gtk_box_append(GTK_BOX(col), workCard(jat(works, i), true));
+        if (loading) {
+            GtkWidget *sp = adw_spinner_new();
+            gtk_widget_set_size_request(sp, 24, 24);
+            setMargins(sp, 12);
+            gtk_box_append(GTK_BOX(col), sp);
+        }
+        return col;
+    });
+    st->compBox = box;
+    st->compAdded = true;
+}
+
+void update(const StateP &st)
+{
+    JsonObject *ar = artistNow(st);
+    if (!ar)
+        return;
+    if (!st->built) {
+        st->built = true;
+        GtkWidget *holder = GTK_WIDGET(g_object_get_data(G_OBJECT(st->p.page), "holder"));
+        GtkWidget *loading = GTK_WIDGET(g_object_get_data(G_OBJECT(st->p.page), "loading"));
+        gtk_widget_set_visible(loading, FALSE);
+        gtk_widget_set_visible(holder, TRUE);
+        st->heroSlots = std::make_unique<Slots>(holder);
+        st->heroSlots->add([st] { return sigOf(artistNow(st), {"name", "nativeName", "image", "banner", "avatar", "from", "country"}) + (st->narrow ? "n" : "w"); },
+                           [st]() -> GtkWidget * { return buildHero(st, artistNow(st), st->narrow); });
+        st->stack = adw_view_stack_new();
+        adw_view_stack_set_vhomogeneous(ADW_VIEW_STACK(st->stack), FALSE);
+        GtkWidget *sw = adw_inline_view_switcher_new();
+        adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(sw), ADW_VIEW_STACK(st->stack));
+        gtk_widget_set_halign(sw, GTK_ALIGN_START);
+        gtk_box_append(GTK_BOX(holder), sw);
+        gtk_box_append(GTK_BOX(holder), st->stack);
+
+        GtkWidget *ov = vbox(24);
+        GtkWidget *dg = vbox(0);
+        adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), ov, "overview", "Overview");
+        adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), dg, "discography", "Discography");
+        st->overview = std::make_unique<Slots>(ov);
+        st->disco = std::make_unique<Slots>(dg);
+
+        // refreshes a section after a user choice (the signature includes the choice)
+        auto redoOverview = [st] { st->overview->refresh(); };
+        st->overview->add([st] { return sigOf(artistNow(st), {"genres"}); }, [st]() -> GtkWidget * {
+            JsonArray *genres = jarr(artistNow(st), "genres");
+            if (jlen(genres) == 0)
+                return nullptr;
+            GtkWidget *chips = adw_wrap_box_new();
+            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
+            adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+            for (guint i = 0; i < jlen(genres); ++i) {
+                const std::string g = jstrAt(genres, i);
+                if (g.empty())
+                    continue;
+                GtkWidget *b = gtk_button_new_with_label(g.c_str());
+                addClasses(b, {"chip-genre"});
+                onClick(b, [g] { app().openGenre(g); });
+                adw_wrap_box_append(ADW_WRAP_BOX(chips), b);
+            }
+            return chips;
+        });
+        st->overview->add([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "aka", "from", "isGroup", "memberOf", "links"}); },
+                          [st]() -> GtkWidget * { return buildFacts(artistNow(st)); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}) + (st->narrow ? "n" : "w"); },
+                          [st]() -> GtkWidget * { return editorialCard(jarr(artistNow(st), "bioSources"), {}, st->narrow); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"popularTracks", "libraryTracks", "name"}) + st->tracksWhich + (st->tracksOpen ? "o" : "c"); },
+                          [st, redoOverview]() -> GtkWidget * { return buildTracks(st, artistNow(st), redoOverview); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"libraryGroups"}); }, [st]() -> GtkWidget * { return buildLibrary(st, artistNow(st)); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"libraryWorks"}); }, [st]() -> GtkWidget * { return buildLibraryWorks(artistNow(st)); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"latest"}); },
+                          [st]() -> GtkWidget * { return albumsShelf("Latest releases", jarr(artistNow(st), "latest")); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"newReleases", "name"}); },
+                          [st]() -> GtkWidget * { return releasesShelf("New releases for fans of " + jstr(artistNow(st), "name"), jarr(artistNow(st), "newReleases")); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"recommended"}); },
+                          [st]() -> GtkWidget * { return albumsShelf("Recommended albums", jarr(artistNow(st), "recommended")); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"worksByForm"}); }, [st]() -> GtkWidget * { return buildForms(artistNow(st)); });
+        const std::vector<std::pair<const char *, const char *>> people{{"similarComposers", "Similar composers"}, {"topConductors", "Top conductors"},
+                                                                        {"topPerformers", "Top performers"}};
+        for (const auto &[field, title] : people) {
+            const std::string f = field, t = title;
+            st->overview->add([st, f] { return sigOf(artistNow(st), {f.c_str()}); },
+                              [st, f, t]() -> GtkWidget * { return peopleShelf(t, jarr(artistNow(st), f.c_str())); });
+        }
+        st->overview->add([st] { return sigOf(artistNow(st), {"appearsOn"}); },
+                          [st]() -> GtkWidget * { return albumsShelf("Appears on", jarr(artistNow(st), "appearsOn")); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"members", "name"}); }, [st]() -> GtkWidget * {
+            return peopleShelf("Key members of " + jstr(artistNow(st), "name"), jarr(artistNow(st), "members"));
+        });
+        st->overview->add([st] { return sigOf(artistNow(st), {"similar"}); },
+                          [st]() -> GtkWidget * { return peopleShelf("Similar artists", jarr(artistNow(st), "similar")); });
+
+        auto redoDisco = [st] { st->disco->refresh(); };
+        st->disco->add([st] {
+            std::string s = sigOf(artistNow(st), {"discography"}) + (st->narrow ? "n" : "w");
+            for (const auto &[k, v] : st->discoOpen)
+                s += k + (v ? "o" : "c");
+            return s;
+        }, [st, redoDisco]() -> GtkWidget * { return buildDisco(st, artistNow(st), redoDisco); });
+
+        S().call("itemMenu", J{{"kind", "artist"}, {"oid", ""}, {"hint", J{{"title", jstr(ar, "name")}}}});
+        st->askedMenu = true;
+    }
+    st->p.setTitle(jstr(ar, "name"));
+    st->heroSlots->refresh();
+    st->overview->refresh();
+    st->disco->refresh();
+    if (jbool(ar, "hasWorks") && !st->compAdded) {
+        buildCompositionsTab(st);
+        adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), st->compBox, "compositions", "Compositions");
+    }
+    if (st->compAdded) {
+        syncWorks(st, ar);
+        st->works->refresh();
+    }
+    syncHeart(st);
+}
+} // namespace
+
+AdwNavigationPage *pageArtist(const NavArgs &args)
+{
+    browseStyle();
+    Page p = makePage(args, "Artist", {true, 1200});
+    pageNaturalHeight(p);
+    auto st = std::make_shared<State>();
+    st->p = p;
+    st->key = args.get("key");
+    GtkWidget *loading = spinnerPage();
+    GtkWidget *holder = vbox(24);
+    gtk_widget_set_visible(holder, FALSE);
+    gtk_box_append(GTK_BOX(p.body), loading);
+    gtk_box_append(GTK_BOX(p.body), holder);
+    g_object_set_data(G_OBJECT(p.page), "holder", holder);
+    g_object_set_data(G_OBJECT(p.page), "loading", loading);
+    const std::string key = st->key;
+    p.onShowing([key] { S().call("openArtist", J{{"key", key}}); });
+    onDestroy(holder, [st] {   // the slots' closures hold st: break the cycle
+        st->heroSlots.reset();
+        st->overview.reset();
+        st->disco.reset();
+        st->works.reset();
+    });
+    S().watch(holder, "artist", [st] { update(st); });
+    S().watch(holder, "trackMenu", [st] { syncHeart(st); }, false);
+    p.onLayout(holder, [st](bool narrow) {
+        if (st->narrow == narrow)
+            return;
+        st->narrow = narrow;
+        if (st->built) {
+            st->heroSlots->refresh(true);
+            st->overview->refresh();
+            st->disco->refresh();
+        }
+    });
+    onNearEnd(p.scroll, holder, 800, [st] {
+        if (!st->compAdded || !st->stack)
+            return;
+        const char *tab = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(st->stack));
+        JsonObject *ar = artistNow(st);
+        if (tab && std::string(tab) == "compositions" && ar && jbool(ar, "worksMore") && !jbool(ar, "worksLoading"))
+            S().call("artistWorksMore");
+    });
+    return p.page;
+}
+
+} // namespace loom::gtk

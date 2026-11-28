@@ -1,0 +1,690 @@
+// My Tracks, My Compositions and History (DMS TablePage / LibraryListPage, Roon [N5b] [N5c]): a
+// GtkColumnView whose header sorts (the Core owns the order: chooseSort), a column chooser with
+// Restore defaults, and on a phone two-line rows. History groups its plays under day headings.
+#include "lists.h"
+
+#include "../menus.h"
+
+#include <algorithm>
+#include <map>
+#include <memory>
+#include <set>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+struct Cell {
+    GtkWidget *root = nullptr;
+    std::function<void(JsonObject *, guint)> bind;   // row is nullptr while it loads; pos = its index
+    std::function<void()> refresh;            // nowPlayingInfo changed
+};
+
+struct ColDef {
+    std::string id, title, sort;   // sort: the chooseSort key, "" = the header doesn't sort
+    int width = 0;                 // fixed px; 0 = share what's left
+    bool expand = false;
+    bool defaultOn = true;
+    std::function<Cell *()> make;
+};
+
+struct TableSpec {
+    std::string title, noun, page, modelId, sectionRole, stateKey, placeholder;
+    std::vector<ColDef> cols;
+    std::function<void(JsonObject *)> activate;
+    std::function<void(GtkWidget *, JsonObject *)> more;
+    std::function<std::string(JsonObject *)> narrowSub;
+    std::string narrowTrail;       // row role shown at the end of a narrow row
+    GtkWidget *empty = nullptr;
+    std::function<void()> load;
+};
+
+struct Table {
+    TableSpec spec;
+    GtkWidget *view = nullptr;
+    std::map<std::string, GtkColumnViewColumn *> byId;
+    std::set<Cell *> live;
+    bool syncing = false;
+    Actions actions;
+};
+
+Table *tableOf(GtkWidget *view) { return static_cast<Table *>(g_object_get_data(G_OBJECT(view), "lib-table")); }
+int sortNothing(gconstpointer, gconstpointer, gpointer) { return 0; }
+
+// --- cells -----------------------------------------------------------------------------------
+GtkWidget *cellLabel(float xalign, bool dim)
+{
+    GtkWidget *l = label("", dim ? std::initializer_list<const char *>{"dim-label"} : std::initializer_list<const char *>{}, xalign);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_margin_start(l, 8);
+    gtk_widget_set_margin_end(l, 8);
+    gtk_widget_set_margin_top(l, 10);
+    gtk_widget_set_margin_bottom(l, 10);
+    gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
+    return l;
+}
+
+Cell *textCell(std::string role, bool dim = true, bool numeric = false, float xalign = 0.0f)
+{
+    auto *c = new Cell;
+    c->root = cellLabel(xalign, dim);
+    if (numeric)
+        gtk_widget_add_css_class(c->root, "numeric");
+    GtkWidget *l = c->root;
+    c->bind = [l, role](JsonObject *row, guint) {
+        std::string v = jstr(row, role.c_str());
+        if (role == "length")
+            v = jnum(row, "length") > 0 ? fmtTime(jnum(row, "length")) : std::string();
+        gtk_label_set_text(GTK_LABEL(l), v.c_str());
+    };
+    return c;
+}
+
+Cell *linkCell(std::string keyRole, std::string textRole, std::string kind)
+{
+    auto *c = new Cell;
+    GtkWidget *l = linkLabel("", {"dim-label"}, 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(l), FALSE);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_margin_start(l, 8);
+    gtk_widget_set_margin_end(l, 8);
+    gtk_widget_set_margin_top(l, 10);
+    gtk_widget_set_margin_bottom(l, 10);
+    gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
+    c->root = l;
+    c->bind = [l, keyRole, textRole, kind](JsonObject *row, guint) {
+        const std::string t = jstr(row, textRole.c_str()), k = jstr(row, keyRole.c_str());
+        linkLabelSet(l, t.empty() ? std::string() : k.empty() ? esc(t) : "<a href=\"" + esc(href(kind, k)) + "\">" + esc(t) + "</a>");
+    };
+    return c;
+}
+
+// Cover (or the bars while it plays) and the title.
+// firstOnly: History marks only its newest play of the playing track (the one that is on).
+Cell *titleCell(const char *placeholder, bool firstOnly = false)
+{
+    auto *c = new Cell;
+    GtkWidget *box = hbox(10);
+    gtk_widget_set_margin_start(box, 8);
+    gtk_widget_set_margin_end(box, 8);
+    gtk_widget_set_margin_top(box, 5);
+    gtk_widget_set_margin_bottom(box, 5);
+    GtkWidget *ov = gtk_overlay_new();
+    GtkWidget *art = cover("", 40, CoverShape::Square, placeholder);
+    gtk_overlay_set_child(GTK_OVERLAY(ov), art);
+    GtkWidget *scrim = gtk_center_box_new();
+    gtk_widget_add_css_class(scrim, "cover-playing");
+    GtkWidget *bars = nowPlayingBars();
+    gtk_widget_add_css_class(bars, "on-cover");
+    gtk_center_box_set_center_widget(GTK_CENTER_BOX(scrim), bars);
+    gtk_widget_set_can_target(scrim, FALSE);
+    gtk_widget_set_visible(scrim, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), scrim);
+    gtk_widget_set_valign(ov, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(box), ov);
+    GtkWidget *t = label("");
+    gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
+    gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_label_set_lines(GTK_LABEL(t), 2);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_widget_set_hexpand(t, TRUE);
+    gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(box), t);
+    c->root = box;
+    auto *key = new std::string;
+    auto *first = new bool(true);
+    g_object_set_data_full(G_OBJECT(box), "track-key", key, +[](gpointer p) { delete static_cast<std::string *>(p); });
+    g_object_set_data_full(G_OBJECT(box), "first", first, +[](gpointer p) { delete static_cast<bool *>(p); });
+    c->bind = [art, scrim, t, key, first, firstOnly](JsonObject *row, guint pos) {
+        gtk_label_set_text(GTK_LABEL(t), jstr(row, "title").c_str());
+        coverSetKey(art, jstr(row, "image"));
+        *key = jstr(row, "trackKey");
+        *first = !firstOnly || pos == 0;
+        gtk_widget_set_visible(scrim, *first && isNowPlaying(*key));
+    };
+    c->refresh = [scrim, key, first] { gtk_widget_set_visible(scrim, *first && isNowPlaying(*key)); };
+    return c;
+}
+
+Cell *moreCell(Table *t)
+{
+    auto *c = new Cell;
+    GtkWidget *b = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+    gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+    c->root = b;
+    auto *row = new J;
+    g_object_set_data_full(G_OBJECT(b), "row", row, +[](gpointer p) { delete static_cast<J *>(p); });
+    onClick(b, [b, row, t] {
+        if (row->obj() && t->spec.more)
+            t->spec.more(b, row->obj());
+    });
+    c->bind = [row, b](JsonObject *r, guint) {
+        *row = r ? J(r) : J();
+        gtk_widget_set_visible(b, r && !jstr(r, "oid").empty());
+    };
+    return c;
+}
+
+// --- the table -------------------------------------------------------------------------------
+std::vector<std::string> visibleIds(const Table &t)
+{
+    bool found = false;
+    std::vector<std::string> v = t.spec.stateKey.empty() ? std::vector<std::string>() : stateList("tables", t.spec.stateKey.c_str(), &found);
+    if (found)
+        return v;
+    v.clear();
+    for (const ColDef &c : t.spec.cols)
+        if (c.defaultOn)
+            v.push_back(c.id);
+    return v;
+}
+
+void applyVisible(Table *t)
+{
+    const auto ids = visibleIds(*t);
+    for (const ColDef &c : t->spec.cols) {
+        const bool on = c.id == "more" || std::find(ids.begin(), ids.end(), c.id) != ids.end();
+        gtk_column_view_column_set_visible(t->byId[c.id], on);
+        t->actions.setToggle(("c_" + c.id).c_str(), on);
+    }
+}
+
+// The header arrow follows the Core's sort (sorts[page]); the column that sorts can't be hidden.
+void syncSort(Table *t)
+{
+    JsonObject *cur = jobj(S().propObj("sorts"), t->spec.page.c_str());
+    const std::string key = jstr(cur, "key");
+    const bool asc = jbool(cur, "asc", true);
+    t->syncing = true;
+    GtkColumnViewColumn *col = nullptr;
+    for (const ColDef &c : t->spec.cols) {
+        const bool isSort = !c.sort.empty() && c.sort == key;
+        if (isSort)
+            col = t->byId[c.id];
+        t->actions.setEnabled(("c_" + c.id).c_str(), !isSort);
+    }
+    gtk_column_view_sort_by_column(GTK_COLUMN_VIEW(t->view), col, asc ? GTK_SORT_ASCENDING : GTK_SORT_DESCENDING);
+    t->syncing = false;
+}
+
+GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
+{
+    auto *t = new Table;
+    t->spec = spec;
+    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(S().list(spec.modelId, spec.sectionRole)))));
+    GtkWidget *view = gtk_column_view_new(nullptr);
+    t->view = view;
+    addClasses(view, {"lib-table", "data-table"});
+    gtk_column_view_set_single_click_activate(GTK_COLUMN_VIEW(view), TRUE);
+    gtk_column_view_set_show_row_separators(GTK_COLUMN_VIEW(view), TRUE);
+    gtk_column_view_set_reorderable(GTK_COLUMN_VIEW(view), FALSE);
+    g_object_set_data_full(G_OBJECT(view), "lib-table", t, +[](gpointer p) { delete static_cast<Table *>(p); });
+
+    struct ColCtx {
+        Table *t;
+        size_t index;
+    };
+    auto *ctxs = new std::vector<std::unique_ptr<ColCtx>>;
+    g_object_set_data_full(G_OBJECT(view), "lib-ctx", ctxs, +[](gpointer p) { delete static_cast<std::vector<std::unique_ptr<ColCtx>> *>(p); });
+
+    for (ColDef &c : t->spec.cols)
+        if (c.id == "more")
+            c.make = [t] { return moreCell(t); };
+    for (size_t i = 0; i < t->spec.cols.size(); ++i) {
+        ctxs->push_back(std::make_unique<ColCtx>(ColCtx{t, i}));
+        GtkListItemFactory *f = gtk_signal_list_item_factory_new();
+        g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
+            auto *cc = static_cast<ColCtx *>(ud);
+            Cell *c = cc->t->spec.cols[cc->index].make();
+            g_object_set_data_full(G_OBJECT(c->root), "lib-cell", c, +[](gpointer p) { delete static_cast<Cell *>(p); });
+            g_object_set_data(G_OBJECT(c->root), "lib-owner", cc->t);
+            gtk_list_item_set_child(GTK_LIST_ITEM(obj), c->root);
+        }), ctxs->back().get());
+        g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+            GtkWidget *w = gtk_list_item_get_child(GTK_LIST_ITEM(obj));
+            auto *c = static_cast<Cell *>(g_object_get_data(G_OBJECT(w), "lib-cell"));
+            auto *owner = static_cast<Table *>(g_object_get_data(G_OBJECT(w), "lib-owner"));
+            if (!c)
+                return;
+            owner->live.insert(c);
+            if (c->bind)
+                c->bind(loom_row_get(LOOM_ROW(gtk_list_item_get_item(GTK_LIST_ITEM(obj)))), gtk_list_item_get_position(GTK_LIST_ITEM(obj)));
+        }), nullptr);
+        auto drop = cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+            GtkWidget *w = gtk_list_item_get_child(GTK_LIST_ITEM(obj));
+            if (!w)
+                return;
+            auto *c = static_cast<Cell *>(g_object_get_data(G_OBJECT(w), "lib-cell"));
+            auto *owner = static_cast<Table *>(g_object_get_data(G_OBJECT(w), "lib-owner"));
+            if (c && owner)
+                owner->live.erase(c);
+        });
+        g_signal_connect(f, "unbind", drop, nullptr);
+        g_signal_connect(f, "teardown", drop, nullptr);
+        const ColDef &def = t->spec.cols[i];
+        GtkColumnViewColumn *col = gtk_column_view_column_new(def.title.c_str(), f);
+        if (def.width > 0)
+            gtk_column_view_column_set_fixed_width(col, def.width);
+        gtk_column_view_column_set_expand(col, def.expand);
+        if (!def.sort.empty()) {
+            GtkSorter *none = GTK_SORTER(gtk_custom_sorter_new(sortNothing, nullptr, nullptr));
+            gtk_column_view_column_set_sorter(col, none);
+            g_object_unref(none);
+        }
+        gtk_column_view_append_column(GTK_COLUMN_VIEW(view), col);
+        t->byId[def.id] = col;
+        g_object_unref(col);
+    }
+
+    if (!spec.sectionRole.empty()) {
+        GtkListItemFactory *hf = gtk_signal_list_item_factory_new();
+        g_signal_connect(hf, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+            GtkWidget *l = label("", {"heading"});
+            setMargins(l, 6, 8, 6, 12);
+            gtk_list_header_set_child(GTK_LIST_HEADER(obj), l);
+        }), nullptr);
+        g_signal_connect(hf, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
+            auto *t = static_cast<Table *>(ud);
+            auto *h = GTK_LIST_HEADER(obj);
+            gtk_label_set_text(GTK_LABEL(gtk_list_header_get_child(h)),
+                               jstr(loom_row_get(LOOM_ROW(gtk_list_header_get_item(h))), t->spec.sectionRole.c_str()).c_str());
+
+        }), t);
+        gtk_column_view_set_header_factory(GTK_COLUMN_VIEW(view), hf);
+        g_object_unref(hf);
+    }
+    gtk_column_view_set_model(GTK_COLUMN_VIEW(view), sel);
+    g_object_unref(sel);
+
+    g_signal_connect(view, "activate", cb(+[](GtkColumnView *v, guint pos, gpointer) {
+        Table *t = tableOf(GTK_WIDGET(v));
+        if (!t || !t->spec.activate)
+            return;
+        if (JsonObject *row = S().model(t->spec.modelId)->row(int(pos)))
+            t->spec.activate(row);
+    }), nullptr);
+
+    // A header click: the Core decides (it flips the direction of the sorted column).
+    if (!spec.page.empty()) {
+        GtkSorter *sorter = gtk_column_view_get_sorter(GTK_COLUMN_VIEW(view));
+        g_signal_connect(sorter, "changed", cb(+[](GtkSorter *s, GtkSorterChange, gpointer ud) {
+            auto *t = static_cast<Table *>(ud);
+            if (t->syncing)
+                return;
+            GtkColumnViewColumn *col = gtk_column_view_sorter_get_primary_sort_column(GTK_COLUMN_VIEW_SORTER(s));
+            if (!col)
+                return;
+            for (const ColDef &c : t->spec.cols)
+                if (t->byId[c.id] == col && !c.sort.empty()) {
+                    S().call("chooseSort", J{{"page", t->spec.page}, {"key", c.sort}});
+                    return;
+                }
+        }), t);
+        S().watch(view, "sorts", [t] { syncSort(t); });
+    }
+    S().watch(view, "nowPlayingInfo", [t] {
+        for (Cell *c : std::set<Cell *>(t->live))
+            if (c->refresh)
+                c->refresh();
+    }, false);
+
+    // The column chooser: toggles for every column, Restore defaults.
+    if (!spec.stateKey.empty() && chooser) {
+        Actions &a = t->actions;
+        GMenu *menu = g_menu_new();
+        GMenu *cols = g_menu_new();
+        for (const ColDef &c : t->spec.cols) {
+            if (c.id == "more")
+                continue;
+            const std::string name = "c_" + c.id;
+            const std::string id = c.id;
+            a.toggle(name.c_str(), true, [t, id](bool on) {
+                auto ids = visibleIds(*t);
+                ids.erase(std::remove(ids.begin(), ids.end(), id), ids.end());
+                if (on) {
+                    // keep the table's own order
+                    std::vector<std::string> ordered;
+                    for (const ColDef &d : t->spec.cols)
+                        if (d.id == id || std::find(ids.begin(), ids.end(), d.id) != ids.end())
+                            ordered.push_back(d.id);
+                    ids = ordered;
+                }
+                stateSetList("tables", t->spec.stateKey.c_str(), ids);
+                applyVisible(t);
+            });
+            menuItem(cols, c.title, "cols." + name);
+        }
+        a.add("reset", [t] {
+            g_key_file_remove_key(app().state, "tables", t->spec.stateKey.c_str(), nullptr);
+            app().saveState();
+            applyVisible(t);
+        });
+        g_menu_append_section(menu, nullptr, G_MENU_MODEL(cols));
+        GMenu *reset = g_menu_new();
+        menuItem(reset, "Restore defaults", "cols.reset");
+        g_menu_append_section(menu, nullptr, G_MENU_MODEL(reset));
+        GtkWidget *mb = gtk_menu_button_new();
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-column-symbolic");
+        gtk_widget_set_tooltip_text(mb, "Choose columns");
+        gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
+        a.install(mb, "cols");
+        g_object_unref(menu);
+        g_object_unref(cols);
+        g_object_unref(reset);
+        *chooser = mb;
+        applyVisible(t);
+    }
+    if (!spec.page.empty())
+        syncSort(t);
+    return view;
+}
+
+// --- the phone list --------------------------------------------------------------------------
+struct NCell {
+    GtkWidget *scrim, *art, *title, *sub, *trail, *more;
+    JsonObject *row = nullptr;
+    std::string trackKey;
+    bool first = true;
+};
+struct NarrowCtx {
+    const TableSpec *spec;
+};
+
+GtkWidget *narrowList(const TableSpec &spec)
+{
+    auto *ctx = new NarrowCtx{&spec};
+    GtkListItemFactory *f = gtk_signal_list_item_factory_new();
+    g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
+        auto *ctx = static_cast<NarrowCtx *>(ud);
+        auto *n = new NCell;
+        GtkWidget *box = hbox(12);
+        setMargins(box, 6, 8, 6, 12);
+        GtkWidget *ov = gtk_overlay_new();
+        n->art = cover("", 48, CoverShape::Square, ctx->spec->placeholder.c_str());
+        gtk_overlay_set_child(GTK_OVERLAY(ov), n->art);
+        n->scrim = gtk_center_box_new();
+        gtk_widget_add_css_class(n->scrim, "cover-playing");
+        GtkWidget *bars = nowPlayingBars();
+        gtk_widget_add_css_class(bars, "on-cover");
+        gtk_center_box_set_center_widget(GTK_CENTER_BOX(n->scrim), bars);
+        gtk_widget_set_can_target(n->scrim, FALSE);
+        gtk_widget_set_visible(n->scrim, FALSE);
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), n->scrim);
+        gtk_widget_set_valign(ov, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(box), ov);
+        GtkWidget *col = vbox(1);
+        gtk_widget_set_hexpand(col, TRUE);
+        gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
+        n->title = label("");
+        n->sub = label("", {"dim-label", "caption"});
+        for (GtkWidget *l : {n->title, n->sub}) {
+            gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+            gtk_box_append(GTK_BOX(col), l);
+        }
+        gtk_box_append(GTK_BOX(box), col);
+        n->trail = label("", {"dim-label", "numeric", "caption"}, 1.0f);
+        gtk_box_append(GTK_BOX(box), n->trail);
+        n->more = nullptr;
+        if (ctx->spec->more) {
+            n->more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+            gtk_widget_set_valign(n->more, GTK_ALIGN_CENTER);
+            onClick(n->more, [n, ctx] {
+                if (n->row)
+                    ctx->spec->more(n->more, n->row);
+            });
+            gtk_box_append(GTK_BOX(box), n->more);
+        }
+        S().watch(box, "nowPlayingInfo", [n] { gtk_widget_set_visible(n->scrim, n->first && isNowPlaying(n->trackKey)); }, false);
+        g_object_set_data_full(G_OBJECT(box), "ncell", n, +[](gpointer p) { delete static_cast<NCell *>(p); });
+        gtk_list_item_set_child(GTK_LIST_ITEM(obj), box);
+    }), ctx);
+    g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
+        auto *ctx = static_cast<NarrowCtx *>(ud);
+        auto *item = GTK_LIST_ITEM(obj);
+        auto *n = static_cast<NCell *>(g_object_get_data(G_OBJECT(gtk_list_item_get_child(item)), "ncell"));
+        JsonObject *o = loom_row_get(LOOM_ROW(gtk_list_item_get_item(item)));
+        n->row = o;
+        n->trackKey = jstr(o, "trackKey");
+        n->first = ctx->spec->sectionRole.empty() || gtk_list_item_get_position(item) == 0;
+        gtk_label_set_text(GTK_LABEL(n->title), jstr(o, "title").c_str());
+        const std::string sub = ctx->spec->narrowSub ? ctx->spec->narrowSub(o) : std::string();
+        gtk_label_set_text(GTK_LABEL(n->sub), sub.c_str());
+        gtk_widget_set_visible(n->sub, !sub.empty());
+        gtk_label_set_text(GTK_LABEL(n->trail), ctx->spec->narrowTrail.empty() ? "" : jstr(o, ctx->spec->narrowTrail.c_str()).c_str());
+        coverSetKey(n->art, jstr(o, "image"));
+        gtk_widget_set_visible(n->scrim, n->first && isNowPlaying(n->trackKey));
+        if (n->more)
+            gtk_widget_set_visible(n->more, o && !jstr(o, "oid").empty());
+    }), ctx);
+    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(S().list(spec.modelId, spec.sectionRole)))));
+    GtkWidget *lv = gtk_list_view_new(sel, f);
+    addClasses(lv, {"navigation-sidebar"});
+    gtk_list_view_set_single_click_activate(GTK_LIST_VIEW(lv), TRUE);
+    if (!spec.sectionRole.empty()) {
+        GtkListItemFactory *hf = gtk_signal_list_item_factory_new();
+        g_signal_connect(hf, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+            GtkWidget *l = label("", {"heading"});
+            setMargins(l, 18, 6, 6, 12);
+            gtk_list_header_set_child(GTK_LIST_HEADER(obj), l);
+        }), nullptr);
+        g_signal_connect(hf, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
+            auto *ctx = static_cast<NarrowCtx *>(ud);
+            auto *h = GTK_LIST_HEADER(obj);
+            gtk_label_set_text(GTK_LABEL(gtk_list_header_get_child(h)),
+                               jstr(loom_row_get(LOOM_ROW(gtk_list_header_get_item(h))), ctx->spec->sectionRole.c_str()).c_str());
+        }), ctx);
+        gtk_list_view_set_header_factory(GTK_LIST_VIEW(lv), hf);
+        g_object_unref(hf);
+    }
+    g_signal_connect(lv, "activate", cb(+[](GtkListView *, guint pos, gpointer ud) {
+        auto *ctx = static_cast<NarrowCtx *>(ud);
+        if (JsonObject *o = S().model(ctx->spec->modelId)->row(int(pos)))
+            if (ctx->spec->activate)
+                ctx->spec->activate(o);
+    }), ctx);
+    g_object_set_data_full(G_OBJECT(lv), "nctx", ctx, +[](gpointer p) { delete static_cast<NarrowCtx *>(p); });
+    return lv;
+}
+
+// GTK opens a sectioned list scrolled to its first item, which hides the first section's header
+// above the viewport. While the list settles (its first two seconds) keep it at the very top.
+void showFirstHeader(GtkWidget *sw)
+{
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(sw));
+    auto *born = new gint64(g_get_monotonic_time());
+    g_object_set_data_full(G_OBJECT(adj), "born", born, +[](gpointer p) { delete static_cast<gint64 *>(p); });
+    // The two seconds count from when the list is on screen.
+    g_signal_connect(sw, "map", cb(+[](GtkWidget *w, gpointer) {
+        GtkAdjustment *a = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w));
+        if (auto *t = static_cast<gint64 *>(g_object_get_data(G_OBJECT(a), "born")))
+            *t = g_get_monotonic_time();
+        // The list may have laid out before it was shown: look again as it settles.
+        for (guint ms : {60u, 300u, 800u, 1600u})
+            g_timeout_add(ms, +[](gpointer d) -> gboolean {
+                auto *adj = GTK_ADJUSTMENT(d);
+                if (gtk_adjustment_get_value(adj) > 0 && gtk_adjustment_get_value(adj) < 120)
+                    gtk_adjustment_set_value(adj, 0);
+                g_object_unref(adj);
+                return G_SOURCE_REMOVE;
+            }, g_object_ref(a));
+    }), nullptr);
+    g_signal_connect(adj, "changed", cb(+[](GtkAdjustment *a, gpointer) {
+        auto *t = static_cast<gint64 *>(g_object_get_data(G_OBJECT(a), "born"));
+        if (t && g_get_monotonic_time() - *t < 3000000 && gtk_adjustment_get_value(a) > 0 && gtk_adjustment_get_value(a) < 120)
+            gtk_adjustment_set_value(a, 0);
+    }), nullptr);
+}
+
+GtkWidget *scrollerFor(GtkWidget *child, int maxSize)
+{
+    GtkWidget *clamp = adw_clamp_scrollable_new();
+    adw_clamp_scrollable_set_maximum_size(ADW_CLAMP_SCROLLABLE(clamp), maxSize);
+    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), 900);
+    adw_clamp_scrollable_set_child(ADW_CLAMP_SCROLLABLE(clamp), child);
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_vexpand(sw, TRUE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
+    return sw;
+}
+
+// The page: header (count, column chooser, sort on a phone), the table or the phone list, the
+// empty state.
+AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
+{
+    listsStyle();
+    Page p = makePage(args, spec.title, {false, 0});
+    auto *keep = new TableSpec(spec);   // the phone list points at it
+    g_object_set_data_full(G_OBJECT(p.page), "spec", keep, +[](gpointer d) { delete static_cast<TableSpec *>(d); });
+    GtkWidget *chooser = nullptr;
+    GtkWidget *view = makeTable(*keep, &chooser);
+    GtkWidget *wide = scrollerFor(view, 1400);
+    GtkWidget *narrowView = narrowList(*keep);
+    GtkWidget *narrowScroll = scrollerFor(narrowView, 900);
+    if (!keep->sectionRole.empty()) {
+        showFirstHeader(wide);
+        showFirstHeader(narrowScroll);
+    }
+    GtkWidget *views = gtk_stack_new();
+    gtk_stack_set_hhomogeneous(GTK_STACK(views), FALSE);   // the hidden layout must not set the page's minimum width
+    gtk_stack_set_vhomogeneous(GTK_STACK(views), FALSE);
+    gtk_stack_add_named(GTK_STACK(views), wide, "wide");
+    gtk_stack_add_named(GTK_STACK(views), narrowScroll, "narrow");
+    gtk_widget_set_vexpand(views, TRUE);
+    GtkWidget *stack = stateStack(views, keep->empty);
+    p.setContent(stack, GTK_SCROLLED_WINDOW(wide));
+
+    GtkWidget *sortBtn = nullptr;
+    if (!keep->page.empty()) {
+        // On a phone the header is full: the sort menu gets a row of its own under it.
+        GtkWidget *row = hbox(6);
+        setMargins(row, 4, 12, 4, 12);
+        gtk_box_append(GTK_BOX(row), label("Sort by", {"dim-label"}));
+        gtk_box_append(GTK_BOX(row), sortButton(keep->page));
+        adw_toolbar_view_add_top_bar(p.toolbar, row);
+        sortBtn = row;
+    }
+    if (chooser)
+        adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), chooser);
+    p.onLayout(stack, [p, views, chooser, sortBtn, wide, narrowScroll](bool narrow) {
+        gtk_stack_set_visible_child_name(GTK_STACK(views), narrow ? "narrow" : "wide");
+        if (chooser)
+            gtk_widget_set_visible(chooser, !narrow);
+        if (sortBtn)
+            gtk_widget_set_visible(sortBtn, narrow);
+        attachScrollTop(p.overlay, GTK_SCROLLED_WINDOW(narrow ? narrowScroll : wide));
+    });
+
+    const std::string modelId = keep->modelId, title = keep->title, noun = keep->noun;
+    auto update = [p, stack, modelId, title, noun](const ModelChange &) {
+        Model *m = S().model(modelId);
+        stateSet(stack, m->count() > 0 ? "content" : (m->known && !m->loading) ? "empty" : "loading");
+        p.setTitle(title, m->known ? fmtThousands(std::max(m->total, m->count())) + " " + noun : "");
+    };
+    S().watchModel(stack, modelId, update);
+    update({});
+    if (keep->load)
+        p.onShowing(keep->load);
+    return p.page;
+}
+
+void play(JsonObject *r) { S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}}); }
+
+std::string join2(const std::string &a, const std::string &b)
+{
+    return a.empty() ? b : b.empty() ? a : a + " · " + b;
+}
+
+} // namespace
+
+AdwNavigationPage *pageTracks(const NavArgs &args)
+{
+    TableSpec s;
+    s.title = "My Tracks";
+    s.noun = "tracks";
+    s.page = "tracks";
+    s.modelId = "library:tracks";
+    s.stateKey = "tracks";
+    s.placeholder = "audio-x-generic-symbolic";
+    // Roon's default columns (survey N5c); the others it lists need data the Core doesn't send.
+    s.cols = {
+        {"number", "#", "", 44, false, true, [] { return textCell("number", true, true); }},
+        {"title", "Track", "title", 0, true, true, [] { return titleCell("audio-x-generic-symbolic"); }},
+        {"length", "Length", "length", 84, false, true, [] { return textCell("length", true, true); }},
+        {"artist", "Album artist", "album_artist", 0, true, true, [] { return textCell("subtitle"); }},
+        {"album", "Album", "album", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
+        {"date", "Release date", "date", 110, false, true, [] { return textCell("date", true, true); }},
+    };
+    s.cols.push_back({"more", "", "", 52, false, true, nullptr});
+    s.activate = play;
+    s.more = [](GtkWidget *a, JsonObject *r) { trackMenuFor(a, r, "tracks"); };
+    s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), jstr(r, "albumTitle")); };
+    s.narrowTrail = "trailing";
+    s.empty = statusPage("audio-x-generic-symbolic", "No tracks", "Tracks in your library show up here.");
+    s.load = [] { S().fetchRows("library:tracks", 0, 125); };
+    return tablePage(args, std::move(s));
+}
+
+AdwNavigationPage *pageCompositions(const NavArgs &args)
+{
+    TableSpec s;
+    s.title = "My Compositions";
+    s.noun = "compositions";
+    s.page = "works";
+    s.modelId = "library:works";
+    s.stateKey = "works";
+    s.placeholder = "loom-composition-symbolic";
+    s.cols = {
+        {"title", "Composition", "title", 0, true, true, [] { return titleCell("loom-composition-symbolic"); }},
+        {"composer", "Composer", "composer", 220, false, true, [] { return textCell("subtitle"); }},
+        {"date", "Date", "date", 120, false, true, [] { return textCell("date", true, true); }},
+        {"period", "Period", "period", 120, false, true, [] { return textCell("period"); }},
+        {"form", "Form", "form", 150, false, true, [] { return textCell("form"); }},
+        {"instrumentation", "Instrumentation", "instrumentation", 190, false, true, [] { return textCell("instrumentation"); }},
+        {"recordings", "Recordings", "", 130, false, false, [] { return textCell("trailing"); }},
+    };
+    s.cols.push_back({"more", "", "", 52, false, true, nullptr});
+    s.activate = [](JsonObject *r) { app().openWork(jstr(r, "key")); };
+    s.more = [](GtkWidget *a, JsonObject *r) {
+        openItemMenu(a, "work", jstr(r, "oid"), J{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "subtitle")}, {"image", jstr(r, "image")}});
+    };
+    s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), join2(jstr(r, "date"), join2(jstr(r, "period"), jstr(r, "form")))); };
+    s.narrowTrail = "";
+    s.empty = statusPage("loom-composition-symbolic", "No compositions", "Compositions in your library show up here.");
+    s.load = [] { S().fetchRows("library:works", 0, 125); };
+    return tablePage(args, std::move(s));
+}
+
+AdwNavigationPage *pageHistory(const NavArgs &args)
+{
+    TableSpec s;
+    s.title = "History";
+    s.noun = "plays";
+    s.modelId = "library:history";
+    s.sectionRole = "section";
+    s.placeholder = "audio-x-generic-symbolic";
+    s.cols = {
+        {"played", "Played", "", 100, false, true, [] { return textCell("trailing", true, true); }},
+        {"title", "Track", "", 0, true, true, [] { return titleCell("audio-x-generic-symbolic", true); }},
+        {"length", "Length", "", 84, false, true, [] { return textCell("length", true, true); }},
+        {"artist", "Artist", "", 0, true, true, [] { return textCell("subtitle"); }},
+        {"album", "Album", "", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
+    };
+    s.cols.push_back({"more", "", "", 52, false, true, nullptr});
+    s.activate = play;
+    s.more = [](GtkWidget *a, JsonObject *r) { trackMenuFor(a, r, ""); };
+    s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), jstr(r, "albumTitle")); };
+    s.narrowTrail = "trailing";
+    s.empty = statusPage("document-open-recent-symbolic", "No plays yet", "What you listen to shows up here.");
+    s.load = [] { S().fetchRows("library:history", 0, 125); };
+    return tablePage(args, std::move(s));
+}
+
+} // namespace loom::gtk

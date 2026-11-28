@@ -1,0 +1,319 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Roon's album browser: serif title + count, Play now, then one toolbar of XS pills (Focus,
+// the heart, the applied Focus values, Create Smart Playlist | sort, Filter), the Focus panel
+// under it when open, and the cover grid.
+Item {
+    id: root
+    signal openAlbum(string key)
+    readonly property real margin: Ui.spacingXL
+    readonly property var view: Roon.albumsView
+    readonly property var applied: view.focus || []
+    readonly property bool narrowed: applied.length > 0 || !!view.favorites || !!(view.filter || "").trim()
+    property bool filtering: false
+    property bool focusOpen: false
+    // The panel lives in the grid's header: when it opens or closes, keep the header in view
+    // (GridView would otherwise hold the first cover still and push the header up).
+    onFocusOpenChanged: { Roon.watchFocus(focusOpen); grid.atTop = true; Qt.callLater(() => grid.positionViewAtBeginning()); }
+    Component.onDestruction: if (focusOpen) Roon.watchFocus(false)
+    // "25 of 777 albums": the whole library's count (Home's stats, or the last unnarrowed total).
+    property int libraryTotal: 0
+    readonly property int albumsTotal: libraryTotal > 0 ? libraryTotal : (Roon.home.stats || {}).albums || 0
+    Connections {
+        target: Roon.albums
+        function onTotalChanged() { if (!root.narrowed && Roon.albums.total > 0) root.libraryTotal = Roon.albums.total; }
+    }
+    Component.onCompleted: if (!narrowed) libraryTotal = Roon.albums.total
+
+    function change(delta) {
+        const v = Object.assign({}, root.view);
+        for (const k in delta)
+            v[k] = delta[k];
+        Roon.setAlbumsView(v);
+    }
+    // A value picked in the panel or View more: applied, or taken off again. Columns that hold
+    // one value (decade, most played, played/added in the last, star rating) swap it.
+    function single(column, id) {
+        return ["decade", "mostplayed", "played", "added"].indexOf(column) >= 0 || (column === "rating" && id !== "picks");
+    }
+    function chipText(column, value) {
+        switch (column) {
+        case "mostplayed": return value.id + " Most played";
+        case "played": return value.id === "7300" ? "Played" : "Played in the last " + value.text.toLowerCase();
+        case "added": return "Added in the last " + value.text.toLowerCase();
+        default: return value.text;
+        }
+    }
+    function toggleValue(column, value) {
+        if (value.kind === "range") {
+            const cur = root.applied.find(x => x.column === value.id);
+            moreDialog.openRange(value.id, value.id === "disccount" ? "Disc count" : "Track count",
+                                 value.rangeMin || 1, value.rangeMax || 50,
+                                 cur ? (cur.min || 0) : 0, cur ? (cur.max || 0) : 0);
+            return;
+        }
+        const f = root.applied.slice();
+        const at = f.findIndex(x => x.column === column.id && x.id === value.id);
+        if (at >= 0) {
+            f.splice(at, 1);
+        } else {
+            if (single(column.id, value.id))
+                for (let i = f.length - 1; i >= 0; i--)
+                    if (f[i].column === column.id && single(f[i].column, f[i].id))
+                        f.splice(i, 1);
+            f.push({ column: column.id, id: value.id, text: chipText(column.id, value), exclude: false });
+        }
+        change({ focus: f });
+    }
+    function applyRange(columnId, id, text, extra) {
+        const f = root.applied.filter(x => x.column !== columnId);
+        const item = Object.assign({ column: columnId, id: id, text: text, exclude: false }, extra || {});
+        f.push(item);
+        change({ focus: f });
+    }
+    // Duplicates, Hidden, Track count and Disc count have no "leave out" side in Roon's criteria.
+    function canExclude(f) {
+        if (f.column === "trackcount" || f.column === "disccount") return false;
+        return !((f.column === "inspector") && (f.id === "duplicates" || f.id === "hidden"));
+    }
+
+    GridView {
+        id: grid
+        anchors.fill: parent
+        anchors.leftMargin: root.margin - gap / 2
+        anchors.rightMargin: root.margin - gap / 2
+        readonly property real gap: Ui.spacingXL
+        readonly property int columns: Math.max(2, Math.floor((width + 0) / (Ui.coverCell + gap)))
+        cellWidth: width / columns
+        cellHeight: cellWidth - gap + 72
+        clip: true
+        model: Roon.albums
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        SmoothWheel {}
+        // The header (toolbar, chips, Focus panel) changes height; GridView would hold the first
+        // cover still and push the header up. Keep the top in view unless the user scrolled away.
+        property bool atTop: true
+        onMovementEnded: atTop = atYBeginning
+        Connections {
+            target: grid.headerItem
+            function onHeightChanged() { if (grid.atTop) Qt.callLater(() => grid.positionViewAtBeginning()); }
+        }
+
+        header: Column {
+            width: grid.width
+            leftPadding: grid.gap / 2
+            spacing: Ui.spacingL
+            bottomPadding: Ui.spacingL
+            PageHeader {
+                title: "My Albums"
+                subtitle: root.narrowed && root.albumsTotal > 0 ? Roon.albums.total + " of " + root.albumsTotal + " albums"
+                                                                 : Roon.albums.total + " albums"
+            }
+            DSplitButton {
+                text: "Play now"
+                iconName: "play_arrow"
+                onClicked: Roon.playAlbumsView("now")
+                onMenuTriggered: a => Roon.playAlbumsView(a)
+                menuItems: [
+                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
+                    { text: "Add next", icon: "playlist_play", action: "next" },
+                    { text: "Queue", icon: "queue_music", action: "queue" },
+                    { text: "Start radio", icon: "radio", action: "radio" }
+                ]
+            }
+            // One toolbar, one shape language: XS pills (DButton) and chips of the same height.
+            Item {
+                id: toolbar
+                width: grid.width - grid.gap
+                height: Math.max(Ui.buttonHeightXS, chips.height)
+                Flow {
+                    id: chips
+                    anchors.left: parent.left
+                    anchors.right: tools.left
+                    anchors.rightMargin: Ui.spacingL
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Ui.spacingS
+                    DButton {
+                        id: focusButton
+                        variant: root.focusOpen ? "filled" : "tonal"
+                        text: "Focus"
+                        iconName: root.focusOpen ? "expand_more" : "chevron_right"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: root.focusOpen = !root.focusOpen
+                    }
+                    DButton {
+                        variant: root.view.favorites ? "filled" : "tonal"
+                        iconName: "favorite"
+                        buttonHeight: Ui.buttonHeightXS
+                        Accessible.name: "Favorites"
+                        onClicked: root.change({ favorites: !root.view.favorites })
+                    }
+                    Repeater {
+                        model: root.applied
+                        delegate: FocusChip {
+                            required property var modelData
+                            required property int index
+                            text: modelData.text
+                            exclude: !!modelData.exclude
+                            canExclude: root.canExclude(modelData)
+                            onToggled: {
+                                const f = root.applied.slice();
+                                f[index] = Object.assign({}, f[index], { exclude: !f[index].exclude });
+                                root.change({ focus: f });
+                            }
+                            onRemoved: {
+                                const f = root.applied.slice();
+                                f.splice(index, 1);
+                                root.change({ focus: f });
+                            }
+                        }
+                    }
+                    DButton {
+                        visible: root.applied.length > 0
+                        variant: "text"
+                        text: "Create Smart Playlist"
+                        iconName: "playlist_add"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: smartDialog.open()
+                    }
+                }
+                Row {
+                    id: tools
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    spacing: Ui.spacingS
+                    Rectangle {
+                        visible: root.filtering
+                        width: 220
+                        height: Ui.buttonHeightXS
+                        radius: height / 2
+                        color: Theme.surfaceContainerHighest
+                        TextInput {
+                            id: filterInput
+                            anchors.fill: parent
+                            anchors.leftMargin: Ui.spacingM
+                            anchors.rightMargin: Ui.spacingM
+                            verticalAlignment: TextInput.AlignVCenter
+                            font.family: Theme.fontFamily
+                            font.pixelSize: Ui.fontSizeMedium
+                            color: Theme.onSurface
+                            clip: true
+                            onTextEdited: filterDelay.restart()
+                            Keys.onEscapePressed: { text = ""; root.filtering = false; root.change({ filter: "" }); }
+                        }
+                        Timer { id: filterDelay; interval: 300; onTriggered: root.change({ filter: filterInput.text }) }
+                    }
+                    SortButton { id: sortButton; page: "albums" }
+                    DButton {
+                        variant: root.filtering ? "filled" : "tonal"
+                        text: "Filter"
+                        iconName: "search"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: {
+                            root.filtering = !root.filtering;
+                            if (root.filtering)
+                                filterInput.forceActiveFocus();
+                            else {
+                                filterInput.text = "";
+                                root.change({ filter: "" });
+                            }
+                        }
+                    }
+                }
+            }
+            AlbumFocusPanel {
+                id: panel
+                visible: root.focusOpen
+                width: grid.width - grid.gap
+                height: visible ? implicitHeight : 0
+                columns: Roon.focusColumns
+                applied: root.applied
+                modes: root.view.modes || ({})
+                onValueClicked: (column, value) => root.toggleValue(column, value)
+                onMoreClicked: column => { moreDialog.column = column; moreDialog.open(); }
+                onModeChosen: (column, mode) => {
+                    const m = Object.assign({}, root.view.modes || {});
+                    m[column] = mode;
+                    root.change({ modes: m });
+                }
+            }
+        }
+
+        delegate: Item {
+            id: cell
+            required property string key
+            required property string title
+            required property string artist
+            required property string image
+            // Optional roles (mock and older rows don't carry them): read through the model.
+            required property var model
+            readonly property bool compilation: !!model.compilation
+            readonly property string format: model.format || ""
+            width: grid.cellWidth
+            height: grid.cellHeight
+            AlbumCell {
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: parent.width - grid.gap
+                imageKey: cell.image
+                compilation: cell.compilation
+                title: cell.title
+                subtitle: cell.artist
+                detail: cell.format
+                onClicked: root.openAlbum(cell.key)
+                playable: true
+                onPlayClicked: Roon.playAlbum(cell.key, "now")
+            }
+        }
+    }
+    FocusMoreDialog {
+        id: moreDialog
+        parent: Overlay.overlay
+        applied: root.applied
+        onValueClicked: (column, value) => root.toggleValue(column, value)
+        onRangeChosen: (columnId, id, text, extra) => root.applyRange(columnId, id, text, extra)
+    }
+    SmartPlaylistDialog {
+        id: smartDialog
+        parent: Overlay.overlay
+        applied: root.applied
+    }
+
+    // Screenshot hooks (Main.showPage): open the panel, apply a value, open a menu or dialog.
+    function shotFocus() { root.focusOpen = true; }
+    function shotApply(columnId, valueId) {
+        const c = Roon.focusColumns.find(x => x.id === columnId);
+        const v = c ? (c.all || c.values).find(x => x.id === valueId) || c.values[0] : null;
+        if (c && v) root.toggleValue(c, v);
+    }
+    function shotSortMenu() { grid.headerItem && sortButtonRef().openMenu(); }
+    function sortButtonRef() { return grid.headerItem ? findChild(grid.headerItem, "SortButton") : null; }
+    function findChild(item, typeName) {
+        for (let i = 0; i < item.children.length; i++) {
+            const c = item.children[i];
+            if (c.page !== undefined && c.openMenu !== undefined) return c;
+            const r = findChild(c, typeName);
+            if (r) return r;
+        }
+        return null;
+    }
+    function shotMore(columnId) {
+        const c = Roon.focusColumns.find(x => x.id === columnId);
+        if (c) { moreDialog.column = c; moreDialog.open(); }
+    }
+    function shotHeader(columnId) { const p = findPanel(grid.headerItem); if (p) p.openHeaderMenu(columnId); }
+    function shotScroll(columnId) { const p = findPanel(grid.headerItem); if (p) p.scrollTo(columnId); }
+    function findPanel(item) {
+        if (!item) return null;
+        for (let i = 0; i < item.children.length; i++) {
+            const c = item.children[i];
+            if (c.openHeaderMenu !== undefined) return c;
+            const r = findPanel(c);
+            if (r) return r;
+        }
+        return null;
+    }
+    function shotSmart() { smartDialog.open(); }
+}

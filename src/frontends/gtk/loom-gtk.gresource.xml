@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <gresource prefix="/codes/noa/LoomGtk/icons/scalable/actions">
+    <file alias="loom-heart-filled-symbolic.svg">icons/loom-heart-filled-symbolic.svg</file>
+    <file alias="loom-heart-symbolic.svg">icons/loom-heart-symbolic.svg</file>
+    <file alias="loom-dice-symbolic.svg">icons/loom-dice-symbolic.svg</file>
+    <file alias="loom-lyrics-symbolic.svg">icons/loom-lyrics-symbolic.svg</file>
+    <file alias="loom-tag-symbolic.svg">icons/loom-tag-symbolic.svg</file>
+    <file alias="loom-radio-symbolic.svg">icons/loom-radio-symbolic.svg</file>
+    <file alias="loom-stream-symbolic.svg">icons/loom-stream-symbolic.svg</file>
+    <file alias="loom-playlist-symbolic.svg">icons/loom-playlist-symbolic.svg</file>
+    <file alias="loom-playlist-smart-symbolic.svg">icons/loom-playlist-smart-symbolic.svg</file>
+    <file alias="loom-composer-symbolic.svg">icons/loom-composer-symbolic.svg</file>
+    <file alias="loom-composition-symbolic.svg">icons/loom-composition-symbolic.svg</file>
+    <file alias="loom-tidal-symbolic.svg">icons/loom-tidal-symbolic.svg</file>
+    <file alias="loom-improve-symbolic.svg">icons/loom-improve-symbolic.svg</file>
+  </gresource>
+</gresources>

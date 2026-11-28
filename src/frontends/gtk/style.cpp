@@ -1,0 +1,117 @@
+#include "style.h"
+
+#include <gtk/gtk.h>
+
+namespace loom::gtk {
+
+namespace {
+constexpr const char *kCss = R"css(
+/* covers */
+.cover { border-radius: 8px; background-color: alpha(currentColor, 0.07); }
+.cover.small { border-radius: 6px; }
+.cover.tiny { border-radius: 4px; }
+.cover.large { border-radius: 12px; box-shadow: 0 2px 6px alpha(black, 0.10), 0 6px 18px alpha(black, 0.10); }
+.cover.round { border-radius: 9999px; }
+.album-cell .cover { box-shadow: 0 1px 3px alpha(black, 0.10); }
+
+/* cells */
+.album-cell { padding: 0; }
+.album-cell .cell-title { font-weight: 600; }
+.album-cell .cell-play { opacity: 0; transition: opacity 150ms ease-out; }
+.album-cell:hover .cell-play, .album-cell .cell-play:focus-visible { opacity: 1; }
+.cell-badge { background-color: alpha(@window_bg_color, 0.92); color: @window_fg_color; border-radius: 9999px;
+              padding: 2px 7px; font-size: 0.75em; font-weight: 700; min-height: 18px; }
+image.cell-badge { padding: 4px; -gtk-icon-size: 12px; }
+gridview.cell-grid { background: none; padding: 12px 18px 24px 18px; }
+gridview.cell-grid > child { padding: 10px 8px; border-radius: 12px; }
+gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { background: none; }
+
+/* links read as text until hovered */
+
+/* track rows */
+.track-row .track-play { color: var(--accent-color); }
+.track-row.now-playing .track-title { color: var(--accent-color); font-weight: 600; }
+.now-playing-bars { color: var(--accent-color); }
+.cover-playing { background-color: alpha(black, 0.45); border-radius: 6px; }
+.now-playing-bars.on-cover { color: white; }
+button.small-heart { min-width: 28px; min-height: 28px; padding: 0; }
+button.heart.heart-on { color: var(--accent-color); }
+button.pill-small { padding: 2px 10px; min-height: 24px; border-radius: 9999px; }
+.disc-header { margin-top: 12px; }
+
+/* editorial */
+.editorial .editorial-body { font-size: 1.02em; line-height: 1.35; }
+
+/* shelves */
+
+.shelf-scroller > viewport > box { padding-bottom: 6px; }
+
+/* pages */
+.page-body { margin: 18px 24px 36px 24px; }
+.hero-title { font-size: 2em; font-weight: 800; }
+.chip-genre { padding: 2px 12px; min-height: 26px; border-radius: 9999px; }
+.stat-tile { padding: 14px 18px; }
+.stat-tile .stat-value { font-size: 1.6em; font-weight: 700; }
+.stat-tile:hover { background-color: alpha(currentColor, 0.04); }
+.daily-picks { padding: 24px; background-color: alpha(var(--accent-bg-color), 0.10); border-radius: 16px; }
+.mix-card { border-radius: 12px; }
+.mix-scrim { background: linear-gradient(to bottom, alpha(black, 0) 30%, alpha(black, 0.72)); border-radius: 12px; }
+.mix-card label { color: white; }
+.release-card { padding: 14px; }
+.scroll-top { margin: 18px; }
+.genre-info { border-radius: 12px; padding: 12px 18px; }
+
+/* mini player */
+.mini-player { background-color: @window_bg_color; }
+progressbar.mini-progress > trough { min-height: 3px; border-radius: 0; background-color: alpha(currentColor, 0.08); }
+progressbar.mini-progress > trough > progress { min-height: 3px; border-radius: 0; background-color: var(--accent-bg-color); }
+button.play-button { min-width: 40px; min-height: 40px; background-color: alpha(currentColor, 0.10); }
+button.play-button:hover { background-color: alpha(currentColor, 0.15); }
+
+/* now playing */
+.now-playing { background-color: @window_bg_color; }
+.np-backdrop { filter: blur(80px) saturate(1.3); opacity: 0.32; }
+.np-title { font-size: 1.6em; }
+.np-album { font-size: 1.1em; }
+button.np-play { min-width: 56px; min-height: 56px; -gtk-icon-size: 24px; }
+.format-chip { background-color: alpha(var(--accent-bg-color), 0.14); color: var(--accent-color);
+               border-radius: 9999px; padding: 2px 10px; font-size: 0.85em; font-weight: 600; }
+scale.np-seek { padding-left: 0; padding-right: 0; }
+.np-details listview.queue-list { background: none; }
+.queue-row.played { opacity: 0.6; }
+.queue-row.current .queue-title { color: var(--accent-color); font-weight: 700; }
+.queue-row:drop(active) { box-shadow: inset 0 2px var(--accent-bg-color); }
+.lyrics, .lyrics > row:not(:hover) { background: none; }
+.lyrics > row { border-radius: 10px; padding: 6px 12px; }
+.lyric-line { font-size: 1.45em; font-weight: 700; transition: opacity 300ms ease-out; }
+.lyric-row.d0 .lyric-line { opacity: 1; }
+.lyric-row.d1 .lyric-line { opacity: 0.55; }
+.lyric-row.d2 .lyric-line { opacity: 0.38; }
+.lyric-row.d3 .lyric-line { opacity: 0.26; }
+.lyrics-plain { font-size: 1.15em; }
+.quality-chip { border-radius: 9999px; padding: 2px 12px; background-color: alpha(currentColor, 0.1); font-weight: 600; }
+.quality-chip.lossless, .signal-dot.lossless { color: var(--accent-color); }
+.signal-dot.enhanced { color: var(--purple-3, #9141ac); }
+
+/* menus */
+popover.item-menu button.menu-entry { padding: 6px 10px; font-weight: normal; }
+popover.item-menu button.quick-action { padding: 8px 4px; }
+popover.menu button.sort-row { font-weight: normal; }
+)css";
+} // namespace
+
+void loadStyle()
+{
+    GtkCssProvider *css = gtk_css_provider_new();
+    g_signal_connect(css, "parsing-error", G_CALLBACK(+[](GtkCssProvider *, GtkCssSection *section, GError *error, gpointer) {
+        gchar *where = gtk_css_section_to_string(section);
+        g_warning("loom-gtk CSS: %s: %s", where, error->message);
+        g_free(where);
+    }), nullptr);
+    gtk_css_provider_load_from_string(css, kCss);
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css);
+    gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(gdk_display_get_default()), "/codes/noa/LoomGtk/icons");
+}
+
+} // namespace loom::gtk

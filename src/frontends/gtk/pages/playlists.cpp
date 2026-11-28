@@ -1,0 +1,385 @@
+// My Playlists (Roon [N7]): folder breadcrumbs, the sort menu (Name, Track count, Length, Date
+// modified), + New (Playlist / Smart Playlist / Folder), Filter, the folders (the TIDAL group and
+// your own) and the playlists with their ⋯ menus. Sorting, filtering and the open folder are this
+// page's own: the Core sends every playlist and every folder.
+#include "pages.h"
+
+#include "../menus.h"
+#include "service-common.h"
+
+#include <algorithm>
+#include <map>
+
+namespace loom::gtk {
+
+std::map<std::string, std::function<GtkWidget *()>> &pageShotHooks()
+{
+    static std::map<std::string, std::function<GtkWidget *()>> hooks;
+    return hooks;
+}
+
+namespace {
+
+Store &S() { return app().store; }
+
+struct Pl {
+    Page page;
+    std::string folderId, filter;
+    GtkWidget *crumbs = nullptr, *sortBtn = nullptr, *sortPop = nullptr, *sortList = nullptr;
+    GtkWidget *filterRev = nullptr, *filterEntry = nullptr, *filterToggle = nullptr;
+    GtkWidget *folderList = nullptr, *plList = nullptr, *empty = nullptr, *newBtn = nullptr;
+};
+
+const char *kSortKeys[] = {"name", "tracks", "length", "modified"};
+const char *sortName(const std::string &k)
+{
+    return k == "name" ? "Name" : k == "tracks" ? "Track count" : k == "length" ? "Length" : "Date modified";
+}
+
+std::string countText(gint64 n, const char *one, const char *many) { return n == 1 ? "1 " + std::string(one) : std::to_string(n) + " " + many; }
+
+void render(Pl *s);
+
+GtkWidget *folderTile(bool tidal)
+{
+    GtkWidget *tile = gtk_center_box_new();
+    gtk_widget_add_css_class(tile, "cover");
+    gtk_widget_set_size_request(tile, 48, 48);
+    gtk_widget_set_valign(tile, GTK_ALIGN_CENTER);
+    GtkWidget *icon = tidal ? svc::tidalMark(24) : gtk_image_new_from_icon_name("folder-symbolic");
+    if (!tidal)
+        gtk_image_set_pixel_size(GTK_IMAGE(icon), 22);
+    gtk_center_box_set_center_widget(GTK_CENTER_BOX(tile), icon);
+    return tile;
+}
+
+GtkWidget *newMenu(Pl *s)
+{
+    GMenu *m = g_menu_new();
+    g_menu_append(m, "New Playlist", "pl.playlist");
+    g_menu_append(m, "New Smart Playlist", "pl.smart");
+    g_menu_append(m, "New Folder", "pl.folder");
+    GtkWidget *mb = gtk_menu_button_new();
+    GtkWidget *content = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), "list-add-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "New");
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(m));
+    g_object_unref(m);
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    GSimpleActionGroup *group = g_simple_action_group_new();
+    auto add = [group](const char *name, std::function<void()> fn) {
+        GSimpleAction *a = g_simple_action_new(name, nullptr);
+        on(a, "activate", std::move(fn));
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(a));
+        g_object_unref(a);
+    };
+    add("playlist", [] { newPlaylist(); });
+    add("smart", [] { newSmartPlaylist(); });
+    add("folder", [s] { newPlaylistFolder(s->folderId); });
+    gtk_widget_insert_action_group(mb, "pl", G_ACTION_GROUP(group));
+    g_object_unref(group);
+    return mb;
+}
+
+GtkWidget *sortMenu(Pl *s)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(mb), TRUE);
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(mb, "Sort by");
+    s->sortPop = gtk_popover_new();
+    gtk_widget_add_css_class(s->sortPop, "menu");
+    s->sortList = vbox(0);
+    setMargins(s->sortList, 6);
+    gtk_popover_set_child(GTK_POPOVER(s->sortPop), s->sortList);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), s->sortPop);
+    return mb;
+}
+
+void rebuildSort(Pl *s, const std::string &key, bool asc)
+{
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(s->sortBtn), ("By " + lower(sortName(key))).c_str());
+    clearChildren(s->sortList);
+    GtkWidget *head = label("Sort by", {"heading"});
+    setMargins(head, 6, 12, 6, 12);
+    gtk_box_append(GTK_BOX(s->sortList), head);
+    for (const char *k : kSortKeys) {
+        GtkWidget *b = gtk_button_new();
+        addClasses(b, {"flat", "sort-row"});
+        GtkWidget *row = hbox(12);
+        GtkWidget *t = label(sortName(k));
+        gtk_widget_set_hexpand(t, TRUE);
+        gtk_box_append(GTK_BOX(row), t);
+        if (key == k) {
+            addClasses(t, {"accent", "heading"});
+            GtkWidget *ic = gtk_image_new_from_icon_name(asc ? "view-sort-ascending-symbolic" : "view-sort-descending-symbolic");
+            gtk_widget_add_css_class(ic, "accent");
+            gtk_widget_set_tooltip_text(ic, asc ? "Ascending" : "Descending");
+            gtk_box_append(GTK_BOX(row), ic);
+        }
+        gtk_button_set_child(GTK_BUTTON(b), row);
+        const std::string kk = k;
+        GtkWidget *pop = s->sortPop;
+        onClick(b, [pop, kk, key, asc] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            // The key's own direction first (name up, the rest down); the same key again flips it.
+            S().setSetting("playlistsSort", J{{"key", kk}, {"ascending", kk == key ? !asc : kk == "name"}});
+        });
+        gtk_box_append(GTK_BOX(s->sortList), b);
+    }
+}
+
+GtkWidget *folderRow(Pl *s, JsonObject *f)
+{
+    const std::string id = jstr(f, "id"), name = jstr(f, "name");
+    GtkWidget *row = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), name.c_str());
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), countText(jint(f, "count", 0), "playlist", "playlists").c_str());
+    adw_action_row_add_prefix(ADW_ACTION_ROW(row), folderTile(jbool(f, "tidal")));
+    if (jbool(f, "custom")) {
+        GMenu *m = g_menu_new();
+        g_menu_append(m, "Rename Folder…", "folder.rename");
+        g_menu_append(m, "Delete Folder", "folder.delete");
+        GtkWidget *mb = gtk_menu_button_new();
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-horizontal-symbolic");
+        gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(m));
+        g_object_unref(m);
+        addClasses(mb, {"flat", "circular"});
+        gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+        gtk_widget_set_tooltip_text(mb, "More");
+        GSimpleActionGroup *group = g_simple_action_group_new();
+        GSimpleAction *ren = g_simple_action_new("rename", nullptr);
+        on(ren, "activate", [id, name] { renamePlaylistFolder(id, name); });
+        GSimpleAction *del = g_simple_action_new("delete", nullptr);
+        on(del, "activate", [id, name] { confirmDeletePlaylistFolder(id, name); });
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(ren));
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(del));
+        g_object_unref(ren);
+        g_object_unref(del);
+        gtk_widget_insert_action_group(mb, "folder", G_ACTION_GROUP(group));
+        g_object_unref(group);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
+        if (!app().shot.out.empty()) {
+            pageShotHooks()["folder-menu"] = [mb] {
+                gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+                return GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(mb)));
+            };
+        }
+    }
+    adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+    setRowActivate(row, [s, id] {
+        s->folderId = id;
+        render(s);
+    });
+    return row;
+}
+
+GtkWidget *playlistRowWidget(JsonObject *r)
+{
+    const std::string oid = jstr(r, "oid"), title = jstr(r, "title"), sub = jstr(r, "subtitle"), image = jstr(r, "image");
+    GtkWidget *row = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
+    GtkWidget *art = cover(image, 56, CoverShape::Square, jbool(r, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic");
+    gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
+    adw_action_row_add_prefix(ADW_ACTION_ROW(row), art);
+    GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+    onClick(more, [more, oid, title, sub, image] {
+        S().call("openPlaylist", J{{"oid", oid}});
+        openItemMenu(more, "playlist", oid, J{{"title", title}, {"subtitle", sub}, {"image", image}});
+    });
+    adw_action_row_add_suffix(ADW_ACTION_ROW(row), more);
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+    setRowActivate(row, [oid] { app().openPlaylist(oid); });
+    return row;
+}
+
+void render(Pl *s)
+{
+    JsonArray *rows = S().propArr("playlistRows"), *folders = S().propArr("playlistFolders");
+    JsonObject *cur = nullptr;
+    for (guint i = 0; i < jlen(folders) && !s->folderId.empty(); ++i)
+        if (jstr(jat(folders, i), "id") == s->folderId)
+            cur = jat(folders, i);
+    if (!cur)
+        s->folderId.clear();
+
+    JsonObject *sort = S().propObj("playlistsSort");
+    const std::string key = jstr(sort, "key").empty() ? "modified" : jstr(sort, "key");
+    const bool asc = jbool(sort, "ascending", key == "name");
+    rebuildSort(s, key, asc);
+
+    std::vector<JsonObject *> list;
+    for (guint i = 0; i < jlen(rows); ++i)
+        list.push_back(jat(rows, i));
+    std::stable_sort(list.begin(), list.end(), [&](JsonObject *a, JsonObject *b) {
+        int c;
+        if (key == "name") {
+            c = g_utf8_collate(jstr(a, "sortKey").c_str(), jstr(b, "sortKey").c_str());
+        } else {
+            const gint64 x = jint(a, key.c_str()), y = jint(b, key.c_str());
+            c = x < y ? -1 : x > y ? 1 : 0;
+        }
+        return asc ? c < 0 : c > 0;
+    });
+    std::vector<JsonObject *> shown;
+    const std::string needle = lower(s->filter);
+    for (JsonObject *r : list) {
+        if (!needle.empty()) {
+            if (lower(jstr(r, "title")).find(needle) != std::string::npos)
+                shown.push_back(r);
+        } else if (jstr(r, "folderId") == s->folderId) {
+            shown.push_back(r);
+        }
+    }
+    std::vector<JsonObject *> shownFolders;
+    for (guint i = 0; i < jlen(folders) && needle.empty(); ++i)
+        if (jstr(jat(folders, i), "parentId") == s->folderId)
+            shownFolders.push_back(jat(folders, i));
+
+    // Header: the folder's name, or My Playlists with the counts.
+    const gint64 total = jlen(rows);
+    std::string sub = countText(cur ? gint64(shown.size()) : total, "playlist", "playlists");
+    if (!cur && !shownFolders.empty())
+        sub += " · " + countText(gint64(shownFolders.size()), "folder", "folders");
+    s->page.setTitle(cur ? jstr(cur, "name") : "My Playlists", sub);
+
+    clearChildren(s->crumbs);
+    gtk_widget_set_visible(s->crumbs, cur != nullptr);
+    if (cur) {
+        GtkWidget *home = gtk_button_new_with_label("My Playlists");
+        gtk_widget_add_css_class(home, "flat");
+        onClick(home, [s] {
+            s->folderId.clear();
+            render(s);
+        });
+        gtk_box_append(GTK_BOX(s->crumbs), home);
+        gtk_box_append(GTK_BOX(s->crumbs), gtk_image_new_from_icon_name("go-next-symbolic"));
+        gtk_box_append(GTK_BOX(s->crumbs), label(jstr(cur, "name"), {"dim-label", "heading"}));
+    }
+
+    clearChildren(s->folderList);
+    clearChildren(s->plList);
+    for (JsonObject *f : shownFolders)
+        gtk_list_box_append(GTK_LIST_BOX(s->folderList), folderRow(s, f));
+    for (JsonObject *r : shown)
+        gtk_list_box_append(GTK_LIST_BOX(s->plList), playlistRowWidget(r));
+    gtk_widget_set_visible(s->folderList, !shownFolders.empty());
+    gtk_widget_set_visible(s->plList, !shown.empty());
+
+    const bool nothing = shown.empty() && shownFolders.empty();
+    gtk_widget_set_visible(s->empty, nothing);
+    if (nothing) {
+        const std::string t = !s->filter.empty() ? "No playlists or folders match \"" + s->filter + "\""
+                            : cur ? "No playlists in this folder yet."
+                                  : "Your playlists will go here. Create one to get started!";
+        adw_status_page_set_title(ADW_STATUS_PAGE(s->empty), t.c_str());
+    }
+}
+
+} // namespace
+
+AdwNavigationPage *pagePlaylists(const NavArgs &args)
+{
+    svc::css();
+    auto *s = new Pl;
+    s->page = makePage(args, "My Playlists", {true, 1100});
+    Page &p = s->page;
+    g_object_set_data_full(G_OBJECT(p.page), "pl-state", s, +[](gpointer d) { delete static_cast<Pl *>(d); });
+
+    gtk_box_set_spacing(GTK_BOX(p.body), 12);
+    s->crumbs = hbox(4);
+    gtk_box_append(GTK_BOX(p.body), s->crumbs);
+
+    GtkWidget *bar = hbox(8);
+    s->sortBtn = sortMenu(s);
+    gtk_box_append(GTK_BOX(bar), s->sortBtn);
+    gtk_box_append(GTK_BOX(bar), spacer());
+    s->filterToggle = gtk_toggle_button_new();
+    GtkWidget *fc = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(fc), "system-search-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(fc), "Filter");
+    gtk_button_set_child(GTK_BUTTON(s->filterToggle), fc);
+    gtk_widget_set_valign(s->filterToggle, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(bar), s->filterToggle);
+    s->newBtn = newMenu(s);
+    gtk_box_append(GTK_BOX(bar), s->newBtn);
+    GtkWidget *tools = vbox(0);
+    gtk_box_append(GTK_BOX(tools), bar);
+    gtk_box_append(GTK_BOX(p.body), tools);
+
+    s->filterEntry = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(s->filterEntry), "Filter");
+    s->filterRev = gtk_revealer_new();
+    gtk_revealer_set_child(GTK_REVEALER(s->filterRev), s->filterEntry);
+    gtk_revealer_set_transition_type(GTK_REVEALER(s->filterRev), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
+    gtk_widget_set_margin_top(s->filterEntry, 8);
+    gtk_box_append(GTK_BOX(tools), s->filterRev);
+    on(s->filterToggle, "toggled", [s] {
+        const bool on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(s->filterToggle));
+        gtk_revealer_set_reveal_child(GTK_REVEALER(s->filterRev), on);
+        if (on) {
+            gtk_widget_grab_focus(s->filterEntry);
+        } else if (!s->filter.empty()) {
+            gtk_editable_set_text(GTK_EDITABLE(s->filterEntry), "");
+            s->filter.clear();
+            render(s);
+        }
+    });
+    on(s->filterEntry, "search-changed", [s] {
+        s->filter = gtk_editable_get_text(GTK_EDITABLE(s->filterEntry));
+        render(s);
+    });
+    on(s->filterEntry, "stop-search", [s] { gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(s->filterToggle), FALSE); });
+
+    s->folderList = boxedList();
+    s->plList = boxedList();
+    gtk_box_append(GTK_BOX(p.body), s->folderList);
+    gtk_box_append(GTK_BOX(p.body), s->plList);
+    s->empty = statusPage("loom-playlist-symbolic", "");
+    gtk_widget_set_vexpand(s->empty, FALSE);
+    gtk_widget_add_css_class(s->empty, "compact");
+    gtk_box_append(GTK_BOX(p.body), s->empty);
+
+    S().watchMany(p.page, {"playlistRows", "playlistFolders", "playlistsSort"}, [s] { render(s); });
+
+    if (!app().shot.out.empty()) {
+        pageShotHooks()["sort"] = [s] {
+            gtk_menu_button_popup(GTK_MENU_BUTTON(s->sortBtn));
+            return s->sortPop;
+        };
+        pageShotHooks()["new"] = [s] {
+            gtk_menu_button_popup(GTK_MENU_BUTTON(s->newBtn));
+            return GTK_WIDGET(gtk_menu_button_get_popover(GTK_MENU_BUTTON(s->newBtn)));
+        };
+        pageShotHooks()["filter"] = [s] {
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(s->filterToggle), TRUE);
+            gtk_editable_set_text(GTK_EDITABLE(s->filterEntry), "zzz");
+            return static_cast<GtkWidget *>(nullptr);
+        };
+        pageShotHooks()["folder-tidal"] = [s] {
+            JsonArray *folders = S().propArr("playlistFolders");
+            for (guint i = 0; i < jlen(folders); ++i)
+                if (jbool(jat(folders, i), "tidal"))
+                    s->folderId = jstr(jat(folders, i), "id");
+            render(s);
+            return static_cast<GtkWidget *>(nullptr);
+        };
+        pageShotHooks()["row-menu"] = [s] {
+            JsonArray *rows = S().propArr("playlistRows");
+            if (JsonObject *r = jat(rows, 0)) {
+                GtkWidget *row = gtk_widget_get_first_child(s->plList);
+                openItemMenu(row ? row : s->plList, "playlist", jstr(r, "oid"),
+                             J{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "subtitle")}, {"image", jstr(r, "image")}});
+            }
+            return lastItemMenu();
+        };
+    }
+    return p.page;
+}
+
+} // namespace loom::gtk

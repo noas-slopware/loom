@@ -1,0 +1,396 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Every ⋯ menu, as Roon's add menu (survey [N9a] [N9b] [N7], queue strings): a header with the
+// thing's cover, name and heart; the quick actions Add to library / Add to playlist / Add to
+// Listen Later as an M3E connected group; then the entries that apply to that kind of thing,
+// in Roon's order. Kinds: track (library or streaming), album, artist, playlist, queue (a
+// queue row), queueAll (the queue's own ⋯). Context ("album", "playlist", "tracks", "queue")
+// drops what Roon leaves out there (no Go to album on the album page, no credits on My Tracks).
+Popup {
+    id: root
+    readonly property var t: Roon.trackMenu
+    readonly property string kind: t.kind || "track"
+    readonly property string context: t.context || ""
+    readonly property bool trackLike: kind === "track" || kind === "queue"
+    readonly property bool streaming: !!t.service && !t.inLibrary
+    signal openAlbum(string key)
+    signal openArtist(string key)
+    signal openWork(string key)
+    signal viewArtistAlbums(string oid, string name)
+    signal viewArtistTracks(string name)
+    signal editPlaylist(string oid)
+    signal movePlaylist(string oid)
+    signal addToPlaylist(string kind, string oid, var args, bool canCreate)
+    signal editTags(string kind, string oid)
+    signal askName(string kind, string oid, string action, string title, string name)
+    signal confirmDelete(string kind, string oid, string name)
+
+    // Where the menu wants its top-right corner (under the ⋯ it came from) and the button's height
+    // (to flip above when below doesn't fit). Artist rows arrive after it opens, so x/y are bindings.
+    property point anchorPoint
+    property real anchorHeight: 0
+    // anchorItem: the ⋯ button; hint: what the row already shows ({title, subtitle, image, context, playlistItem}).
+    function openFor(kind, oid, anchorItem, hint) {
+        Roon.itemMenu(kind, oid || "", hint || {});
+        anchorPoint = anchorItem.mapToItem(parent, anchorItem.width, anchorItem.height);
+        anchorHeight = anchorItem.height;
+        open();
+    }
+    x: parent ? Math.max(margins, Math.min(anchorPoint.x - width, parent.width - width - margins)) : 0
+    y: {
+        if (!parent)
+            return 0;
+        const below = anchorPoint.y + Ui.spacingXS;
+        const above = anchorPoint.y - anchorHeight - Ui.spacingXS - height;
+        return below + height <= parent.height - margins ? below : above >= margins ? above : Math.max(margins, parent.height - height - margins);
+    }
+    function act(action, args) {
+        const k = root.kind, oid = root.t.oid || "";
+        close();
+        Roon.itemAction(k, oid, action, args || {});
+    }
+
+    readonly property real maxHeight: parent ? parent.height - margins * 2 : 600
+    width: 320
+    height: Math.min(implicitHeight, maxHeight)
+    padding: Ui.spacingXS
+    margins: Ui.spacingS
+    background: Rectangle {
+        color: Theme.surfaceContainerLow
+        radius: Theme.radius("l")
+        border.width: 1
+        border.color: Theme.withAlpha(Theme.outlineVariant, 0.5)
+    }
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+        NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial }
+    }
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects } }
+
+    // Roon's entries for this kind, in its order. Play options stay at the end: DuxRoon rows have no
+    // selection bar with a Play now split, so the menu is where Add next / Queue live.
+    function entries() {
+        const t = root.t, e = [];
+        const sep = () => { if (e.length && !e[e.length - 1].separator) e.push({ separator: true }); };
+        if (kind === "queue") {
+            if (!t.current)
+                e.push({ icon: "play_arrow", text: "Play this now", action: "playNow" });
+            e.push({ icon: "playlist_play", text: "Play from here", action: "playFromHere" });
+            e.push({ icon: "playlist_remove", text: "Remove from queue", action: "remove" });
+            sep();
+        }
+        if (kind === "queueAll") {
+            e.push({ icon: "playlist_remove", text: "Clear upcoming", action: "clearUpcoming" });
+            e.push({ icon: "clear_all", text: "Clear all", action: "clearAll" });
+            return e;
+        }
+        if (trackLike) {
+            if (!streaming)
+                e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
+            if (context === "playlist" && t.inEditablePlaylist && t.playlistItem)
+                e.push({ icon: "playlist_remove", text: "Remove from playlist", action: "removeFromPlaylist", args: { item: t.playlistItem } });
+            if (!streaming && t.hasLyrics)
+                e.push({ icon: "lyrics", text: "View lyrics…", action: "lyrics" });
+            if (!streaming && context !== "tracks")
+                e.push({ icon: "badge", text: "View credits…", action: "credits" });
+            if (t.workKey && context !== "tracks")
+                e.push({ icon: "library_music", text: "Go to composition", action: "go:work:" + t.workKey });
+            if (context !== "album") {
+                if (t.albumKey)
+                    e.push({ icon: "album", image: t.image || "", text: "Go to album", action: "go:album:" + t.albumKey });
+                for (const a of (t.artists || []))
+                    e.push({ icon: "person", round: true, text: "Go to " + a.name, action: "go:artist:" + a.key });
+            }
+            // Roon's "View TIDAL info…" for streaming tracks isn't here: GetExtendedTrackInfo on a TIDAL track
+            // showed no answer in a live test, and what else the dialog reads isn't known yet.
+            if (!streaming)
+                e.push({ icon: "info", text: "View file info…", action: "fileInfo" });
+            if (t.local)
+                e.push({ icon: "folder_open", text: "Go to folder", action: "goFolder" });
+            if (t.inLibrary && t.service)
+                e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
+            e.push({ icon: "block", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
+            if (kind === "queue")
+                return e;   // a queue row plays from the entries at the top
+            sep();
+            e.push({ icon: "play_arrow", text: "Play now", action: "now" });
+            e.push({ icon: "playlist_play", text: "Add next", action: "next" });
+            e.push({ icon: "queue_music", text: "Queue", action: "queue" });
+            e.push({ icon: "radio", text: "Start radio", action: "radio" });
+        } else if (kind === "album") {
+            e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
+            if (t.local)
+                e.push({ icon: "folder_open", text: "Go to folder", action: "goFolder" });
+            if (t.inLibrary && t.service)
+                e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
+            e.push({ icon: "block", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
+            sep();
+            e.push({ icon: "shuffle", text: "Shuffle", action: "play:shuffle" });
+            e.push({ icon: "playlist_play", text: "Add next", action: "play:next" });
+            e.push({ icon: "queue_music", text: "Queue", action: "play:queue" });
+            e.push({ icon: "radio", text: "Start radio", action: "play:radio" });
+            if ((t.artists || []).length)
+                sep();
+            for (const a of (t.artists || []))
+                e.push({ icon: "person", round: true, text: "Go to " + a.name, action: "go:artist:" + a.key });
+        } else if (kind === "artist") {
+            e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
+            if (t.artistOid)
+                e.push({ icon: "album", text: "View albums in library", action: "artistAlbums" });
+            if (t.artistName)
+                e.push({ icon: "music_note", text: "View tracks in library", action: "artistTracks" });
+            e.push({ icon: "block", text: t.banned ? "Unban this artist" : "Ban this artist", action: t.banned ? "unban" : "ban" });
+        } else if (kind === "work") {
+            e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
+            e.push({ icon: "block", text: t.banned ? "Unban this composition" : "Ban this composition", action: t.banned ? "unban" : "ban" });
+            sep();
+            e.push({ icon: "play_arrow", text: "Play now", action: "play:now" });
+            e.push({ icon: "playlist_play", text: "Add next", action: "play:next" });
+            e.push({ icon: "queue_music", text: "Queue", action: "play:queue" });
+        } else if (kind === "playlist") {
+            if (!t.service)
+                e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
+            if (t.editable) {
+                e.push({ icon: "edit", text: "Edit…", action: "editPlaylist" });
+                e.push({ icon: "drive_file_move", text: "Move to folder…", action: "movePlaylist" });
+            }
+            e.push({ icon: "content_copy", text: "Copy…", action: "copy" });
+            if (t.deletable)
+                e.push({ icon: "delete", text: "Delete playlist", action: "delete" });
+            sep();
+            e.push({ icon: "play_arrow", text: "Play now", action: "play:now" });
+            e.push({ icon: "shuffle", text: "Shuffle", action: "play:shuffle" });
+            e.push({ icon: "playlist_play", text: "Add next", action: "play:next" });
+            e.push({ icon: "queue_music", text: "Queue", action: "play:queue" });
+        }
+        return e;
+    }
+    function trigger(entry) {
+        const a = entry.action, k = root.kind, oid = root.t.oid || "";
+        if (a.startsWith("go:album:")) { close(); root.openAlbum(a.substring(9)); return; }
+        if (a.startsWith("go:artist:")) { close(); root.openArtist(a.substring(10)); return; }
+        if (a.startsWith("go:work:")) { close(); root.openWork(a.substring(8)); return; }
+        if (a === "tag") { close(); root.editTags(k, oid); return; }
+        if (a === "goFolder") { close(); Roon.goToFolder(k === "album" ? "album" : "track", k === "queue" ? (root.t.trackOid || "") : oid); return; }
+        if (a === "removeLibrary") { close(); Roon.requestRemoveFromLibrary(k, oid); return; }
+        if (a === "artistAlbums") { close(); root.viewArtistAlbums(root.t.artistOid || "", root.t.artistName || ""); return; }
+        if (a === "artistTracks") { close(); root.viewArtistTracks(root.t.artistName || ""); return; }
+        if (a === "editPlaylist") { close(); root.editPlaylist(oid); return; }
+        if (a === "movePlaylist") { close(); root.movePlaylist(oid); return; }
+        if (a.startsWith("addScope:")) { close(); root.addToPlaylist("queueAll", "", { scope: a.substring(9) }, true); return; }
+        if (a === "rename" || a === "copy") {
+            close();
+            root.askName(k, oid, a, a === "rename" ? "Rename playlist" : "Copy playlist", a === "rename" ? (root.t.title || "") : (root.t.title || "") + " (copy)");
+            return;
+        }
+        if (a === "delete") { close(); root.confirmDelete(k, oid, root.t.title || ""); return; }
+        if (a === "clearUpcoming" || a === "clearAll") { close(); Roon.clearQueue(a === "clearAll"); return; }
+        if (a.startsWith("play:")) {
+            close();
+            if (k === "album") Roon.playAlbum(Roon.album.key, a.substring(5));
+            else if (k === "playlist") Roon.playPlaylist(a.substring(5));
+            else if (k === "work") Roon.playWork(a.substring(5));
+            return;
+        }
+        act(a, entry.args);
+    }
+
+    // One left edge for everything: the header, the quick group and the rows all start at `inset`.
+    readonly property real inset: Ui.spacingS
+    component Entry: Rectangle {
+        id: row
+        property var entry: ({})
+        width: parent ? parent.width : 0
+        height: entry.separator ? 9 : 44
+        radius: Theme.radius("xs")
+        color: "transparent"
+        Rectangle {
+            visible: !!row.entry.separator
+            anchors.centerIn: parent
+            width: parent.width - root.inset * 2
+            height: 1
+            color: Theme.outlineVariant
+            opacity: 0.6
+        }
+        StateLayer { visible: !row.entry.separator; radius: row.radius; hovered: area.containsMouse; pressed: area.pressed }
+        Row {
+            visible: !row.entry.separator
+            x: root.inset
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Ui.spacingM
+            Item {
+                width: 24; height: 24
+                anchors.verticalCenter: parent.verticalCenter
+                DIcon { anchors.centerIn: parent; name: row.entry.icon || ""; visible: !row.entry.image; color: Theme.onSurfaceVariant }
+                CoverArt {
+                    anchors.fill: parent
+                    visible: !!row.entry.image
+                    imageKey: row.entry.image || ""
+                    radius: Theme.radius("xs")
+                    requestSize: 64
+                    placeholderIcon: row.entry.icon || "album"
+                }
+            }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: row.entry.text || ""
+                width: row.width - root.inset * 2 - 24 - Ui.spacingM
+                font.pixelSize: Ui.fontSizeMedium
+            }
+        }
+        MouseArea {
+            id: area
+            anchors.fill: parent
+            enabled: !row.entry.separator
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: root.trigger(row.entry)
+        }
+    }
+
+    contentItem: Flickable {
+        id: flick
+        implicitHeight: body.implicitHeight
+        contentHeight: body.implicitHeight
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        interactive: contentHeight > height
+        ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        SmoothWheel {}
+        Column {
+            id: body
+            width: flick.width
+            spacing: 2
+            // Header: what this menu is about, with its heart.
+            Item {
+                width: parent.width
+                height: 48 + Ui.spacingS * 2
+                CoverArt {
+                    id: headCover
+                    x: root.inset
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 48; height: 48
+                    imageKey: root.t.image || ""
+                    circle: !!root.t.round
+                    radius: Theme.radius("s")
+                    requestSize: 96
+                    placeholderIcon: root.kind === "artist" ? "person" : root.kind === "playlist" ? "queue_music" : root.kind === "queueAll" ? "queue_music" : "album"
+                }
+                Column {
+                    anchors.left: headCover.right
+                    anchors.leftMargin: Ui.spacingM
+                    anchors.right: heart.visible ? heart.left : parent.right
+                    anchors.rightMargin: Ui.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    StyledText { width: parent.width; text: root.t.title || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                    StyledText {
+                        width: parent.width
+                        visible: text !== ""
+                        text: root.kind === "queueAll"
+                              ? (root.t.upcoming === 1 ? "1 upcoming item" : (root.t.upcoming || 0) + " upcoming items")
+                              : (root.t.subtitle || "")
+                        color: Theme.onSurfaceVariant
+                    }
+                }
+                DIconButton {
+                    id: heart
+                    visible: root.trackLike || root.kind === "album" || root.kind === "artist"
+                    anchors.right: parent.right
+                    anchors.rightMargin: root.inset - (buttonSize - Ui.iconSize) / 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "favorite"
+                    iconFilled: !!root.t.favorite
+                    iconColor: root.t.favorite ? Theme.primary : Theme.onSurfaceVariant
+                    tooltip: root.t.favorite ? "Remove from favourites" : "Add to favourites"
+                    onClicked: root.act(root.t.favorite ? "unfavorite" : "favorite")
+                }
+            }
+            // Quick actions: Roon's three, an M3E connected button group.
+            Row {
+                id: quick
+                visible: root.kind !== "queueAll"
+                x: root.inset
+                width: parent.width - root.inset * 2
+                spacing: 2
+                bottomPadding: Ui.spacingXS
+                Repeater {
+                    model: [
+                        { icon: "library_add", text: "Library", action: "addLibrary", enabled: root.kind !== "queueAll" && !root.t.inLibrary && !!root.t.service },
+                        { icon: "playlist_add", text: "Playlist", action: "playlist", enabled: true },
+                        { icon: "schedule", text: "Listen Later", action: "listenLater",
+                          enabled: (root.trackLike || root.kind === "album" || root.kind === "artist") && !root.t.listenLater }
+                    ]
+                    delegate: Rectangle {
+                        id: q
+                        required property var modelData
+                        required property int index
+                        width: (quick.width - 4) / 3
+                        height: 64
+                        topLeftRadius: index === 0 ? Theme.radius("m") : Theme.radius("xs")
+                        bottomLeftRadius: topLeftRadius
+                        topRightRadius: index === 2 ? Theme.radius("m") : Theme.radius("xs")
+                        bottomRightRadius: topRightRadius
+                        color: Theme.surfaceContainerHigh
+                        opacity: modelData.enabled ? 1 : 0.38
+                        Accessible.role: Accessible.Button
+                        Accessible.name: q.modelData.action === "addLibrary" ? "Add to library" : q.modelData.action === "playlist" ? "Add to playlist" : "Add to Listen Later"
+                        // The state layer takes the button's own corners, so it never pokes out of them.
+                        Rectangle {
+                            anchors.fill: parent
+                            topLeftRadius: q.topLeftRadius; bottomLeftRadius: q.bottomLeftRadius
+                            topRightRadius: q.topRightRadius; bottomRightRadius: q.bottomRightRadius
+                            color: Theme.onSurface
+                            opacity: qa.pressed ? Ui.pressOpacity : qa.containsMouse ? Ui.hoverOpacity : 0
+                            Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+                        }
+                        Column {
+                            anchors.centerIn: parent
+                            spacing: 2
+                            DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: q.modelData.icon; color: Theme.onSurface }
+                            StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: q.modelData.text; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                        }
+                        MouseArea {
+                            id: qa
+                            anchors.fill: parent
+                            enabled: q.modelData.enabled
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                if (q.modelData.action === "playlist") {
+                                    const k = root.kind, oid = root.t.oid || "";
+                                    root.close();
+                                    root.addToPlaylist(k, oid, {}, k !== "artist" && k !== "playlist");
+                                } else {
+                                    root.act(q.modelData.action);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            // The queue's ⋯: Roon's "Add to a playlist" with its picker of which items.
+            Repeater {
+                model: root.kind === "queueAll" ? [
+                    { scope: "upcoming", n: root.t.upcoming || 0, text: (root.t.upcoming === 1 ? "1 upcoming item" : (root.t.upcoming || 0) + " upcoming items") },
+                    { scope: "previous", n: root.t.previous || 0, text: (root.t.previous === 1 ? "1 previously queued item" : (root.t.previous || 0) + " previously queued items") },
+                    { scope: "all", n: (root.t.upcoming || 0) + (root.t.previous || 0) + 1, text: "Everything in the queue" }
+                ] : []
+                delegate: Entry {
+                    required property var modelData
+                    visible: modelData.n > 0
+                    entry: ({ icon: "playlist_add", text: "Add " + modelData.text.replace(/^E/, "e") + " to a playlist…", action: "addScope:" + modelData.scope })
+                }
+            }
+            Entry { visible: root.kind === "queueAll"; entry: ({ separator: true }) }
+            Repeater {
+                model: root.entries()
+                delegate: Entry {
+                    required property var modelData
+                    entry: modelData
+                }
+            }
+        }
+    }
+}

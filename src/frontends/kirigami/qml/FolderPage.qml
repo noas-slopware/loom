@@ -1,0 +1,613 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import LoomKirigami
+
+// One folder, like Roon's folder page: breadcrumbs (All folders › Music › ...), title, "N tracks ·
+// size", Play now split (everything under it, subfolders too) and the heart (favorite folder), then
+// Roon's folder table: Filter, a gear to pick columns, headers that sort (the Core sorts: the list
+// is paged), and the folder's subfolders, tracks and other files. Subfolders open, tracks play.
+// On a phone the table is two-line rows and Sort is a menu. The folder comes from the page's args
+// {location, path}; back/forward call reload(), which asks the Core for that folder again.
+Kirigami.ScrollablePage {
+    id: page
+    property var navArgs: ({})
+    property string location: ""
+    property string folderPath: ""
+    title: info.title || "Folder"
+
+    readonly property var info: Roon.folderInfo || ({})
+    readonly property var items: Roon.library("folderItems")
+    readonly property bool compact: root.compact
+    readonly property bool showArt: Roon.prefs.folderArt === true
+    property string filterText: ""
+
+    // Roon's folder table columns (folderbrowser.broo), by FolderItemOrdering: ord is what a header
+    // click sorts by, role the row field it shows. Flexible columns share what is left.
+    readonly property var allColumns: [
+        { id: "TrackNumber", ord: 0, label: "#", menu: "Track number", role: "number", width: 2, right: true },
+        { id: "Name", ord: 1, label: "Name", menu: "Name", role: "name", flex: 4, min: 12 },
+        { id: "TrackLength", ord: 2, label: "Length", menu: "Length", role: "length", width: 4, right: true },
+        { id: "AlbumPerformedBy", ord: 3, label: "Album Artist", menu: "Album artist", role: "albumArtist", flex: 2, min: 5 },
+        { id: "TrackMainPerformer", ord: 4, label: "Artist", menu: "Artist", role: "artist", flex: 2, min: 5 },
+        { id: "TrackComposer", ord: 5, label: "Composer", menu: "Composer", role: "composer", flex: 2, min: 5 },
+        { id: "AlbumTitle", ord: 6, label: "Album", menu: "Album", role: "album", flex: 2, min: 5 },
+        { id: "Format", ord: 7, label: "Format", menu: "Format", role: "format", width: 8.5 },
+        { id: "Date", ord: 8, label: "Release Date", menu: "Release date", role: "date", width: 6.5 },
+        { id: "DateAdded", ord: 9, label: "Date Added", menu: "Date added", role: "added", width: 6 },
+        { id: "DateModified", ord: 10, label: "Date Modified", menu: "Date modified", role: "modified", width: 6.5 },
+        { id: "Size", ord: 11, label: "Size", menu: "Size", role: "size", width: 5, right: true },
+        { id: "PlayCount", ord: 12, label: "Plays", menu: "Plays", role: "plays", width: 3.2, right: true },
+        { id: "LastPlayed", ord: 13, label: "Last Played", menu: "Last played", role: "lastPlayed", width: 6 }
+    ]
+    readonly property var view: Roon.folderView || ({})
+    readonly property var shownColumns: allColumns.filter(c => (view.columns || []).indexOf(c.id) >= 0)
+    // ComparerFactory.GetFolderItemComparerIsAscending: with no direction set, dates and plays run
+    // newest/most first, the rest A-Z.
+    readonly property bool ascending: view.direction === 1 || (view.direction === 0 && [9, 10, 12, 13].indexOf(view.sort) < 0)
+    readonly property real cellSpacing: Kirigami.Units.largeSpacing
+    readonly property real gu: Kirigami.Units.gridUnit
+    readonly property real moreWidth: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.gridUnit
+    // Row content sits inside the ItemDelegate's padding (largeSpacing each side).
+    readonly property real tableWidth: list.width - probe.leftPadding - probe.rightPadding
+    readonly property var widths: {
+        const avail = tableWidth - moreWidth - cellSpacing * shownColumns.length;
+        let fixed = 0, weights = 0;
+        for (const c of shownColumns) {
+            if (c.flex)
+                weights += c.flex;
+            else
+                fixed += c.width * gu;
+        }
+        // Flexible columns get their share, at least their minimum; if the minimums don't fit they
+        // all shrink together (text elides) so a row never runs past the ⋮ button.
+        const space = Math.max(0, avail - fixed);
+        const out = {};
+        let total = 0;
+        for (const c of shownColumns) {
+            if (c.flex) {
+                out[c.id] = Math.max(c.min * gu, space * c.flex / weights);
+                total += out[c.id];
+            } else {
+                out[c.id] = c.width * gu;
+            }
+        }
+        const scale = total > space && total > 0 ? space / total : 1;
+        for (const c of shownColumns)
+            if (c.flex)
+                out[c.id] = Math.floor(out[c.id] * scale);
+        return out;
+    }
+
+    function open() {
+        if (!location)
+            return;
+        filterText = "";
+        Roon.openFolder(location, folderPath || "");
+    }
+    function reload() { open(); }
+    // Roon's Filter: the folder's rows (and what Play now plays) narrowed to matching names.
+    function applyFilter(text) {
+        filterText = text;
+        Roon.openFolder(info.location || location, info.path !== undefined ? info.path : folderPath, text);
+    }
+    // A header click: that column, the column's own way first; again flips it.
+    function sortBy(ord) {
+        if (ord === view.sort)
+            Roon.setFolderView({ direction: ascending ? 2 : 1 });
+        else
+            Roon.setFolderView({ sort: ord, direction: 0 });
+    }
+    function toggleColumn(id) {
+        const cols = (view.columns || []).slice();
+        const at = cols.indexOf(id);
+        if (at >= 0) {
+            if (cols.length === 1)
+                return;   // the table keeps one column
+            cols.splice(at, 1);
+        } else {
+            cols.push(id);
+        }
+        Roon.setFolderView({ columns: cols });
+    }
+    function play(how) { Roon.playFolder(how); }
+    // Screenshot hooks (Main: "folder@openSubfolder@<n>"): the n-th subfolder.
+    function openTracksFolder() {
+        for (let i = 0; i < items.count; i++)
+            if (items.get(i).kind === "folder") {
+                const p = Router.window.openFolder(items.get(i).location, items.get(i).path);
+                if (p) p.scheduleSubfolder(0);
+                return;
+            }
+    }
+    function scheduleChooser() { chooserTimer.restart(); }
+    Timer { id: chooserTimer; interval: 3500; onTriggered: page.openChooser() }
+    property bool pendingTracks: false
+    function scheduleTracks() { pendingTracks = true; runTracks(); }
+    function runTracks() {
+        if (!pendingTracks || items.count === 0 || !items.get(0).kind)
+            return;
+        pendingTracks = false;
+        openTracksFolder();
+    }
+    Connections { target: page.items; function onCountChanged() { page.runTracks(); } function onDataChanged() { page.runTracks(); } }
+    // Screenshot hook: open the subfolders at these indices, one after the other ("folders@openPlaying" = 429 > its album).
+    property var pendingChain: []
+    function runChain() {
+        if (pendingChain.length === 0 || items.count === 0 || !items.get(0).kind)
+            return;
+        const n = pendingChain[0], rest = pendingChain.slice(1);
+        pendingChain = [];
+        let seen = 0;
+        for (let i = 0; i < items.count; i++) {
+            const r = items.get(i);
+            if (r.kind === "folder" && seen++ === n) {
+                const p = Router.window.openFolder(r.location, r.path);
+                if (p) p.pendingChain = rest;
+                return;
+            }
+        }
+    }
+    Connections { target: page.items; function onCountChanged() { page.runChain(); } function onDataChanged() { page.runChain(); } }
+    property int pendingSub: -1
+    function scheduleSubfolder(n) { pendingSub = n; runSub(); }
+    function runSub() {
+        if (pendingSub < 0 || items.count === 0 || !items.get(0).kind)
+            return;
+        const n = pendingSub;
+        pendingSub = -1;
+        openSubfolder(n);
+    }
+    Connections { target: page.items; function onCountChanged() { page.runSub(); } function onDataChanged() { page.runSub(); } }
+    function openSubfolder(n) {
+        let seen = 0;
+        for (let i = 0; i < items.count; i++) {
+            const r = items.get(i);
+            if (r.kind === "folder" && seen++ === Number(n || 0)) {
+                Router.window.openFolder(r.location, r.path);
+                return;
+            }
+        }
+    }
+    function openChooser() { if (list.headerItem) list.headerItem.openChooser(); }
+    Shortcut {
+        sequence: "/"
+        enabled: page.isCurrentPage
+        onActivated: if (list.headerItem) list.headerItem.focusFilter()
+    }
+    function openSortMenu() { if (list.headerItem) list.headerItem.openSort(); }
+
+    onNavArgsChanged: {
+        if (navArgs && navArgs.location) {
+            const changed = navArgs.location !== location || (navArgs.path || "") !== folderPath;
+            location = navArgs.location;
+            folderPath = navArgs.path || "";
+            if (changed)
+                open();
+        }
+    }
+    Component.onCompleted: open()
+    // Opened before the Core's session was up, or the session came back: look the folder up again.
+    readonly property string link: Roon.internalLink
+    onLinkChanged: if (link === "connected") open()
+
+    // A row's leading picture: the folder's cover (Settings > folder art) or a file-type icon; bars
+    // replace it on the playing track.
+    component FolderLead: Item {
+        property var rowItem
+        property bool showArt: false
+        Layout.preferredWidth: Kirigami.Units.iconSizes.large
+        Layout.preferredHeight: Kirigami.Units.iconSizes.large
+        Layout.alignment: Qt.AlignVCenter
+        CoverImage {
+            anchors.fill: parent
+            visible: !rowItem.nowPlaying
+            imageKey: rowItem.isFolder && showArt ? rowItem.model.image || "" : ""
+            requestSize: 120
+            fallbackIcon: rowItem.isFolder ? "folder" : rowItem.isTrack ? "audio-x-generic" : rowItem.kind === "skipped" ? "dialog-cancel" : "text-x-generic"
+        }
+        NowPlayingBars { anchors.centerIn: parent; visible: rowItem.nowPlaying; color: Kirigami.Theme.highlightedTextColor }
+    }
+
+    // A row's own padding, so the header lines up with the rows.
+    Controls.ItemDelegate { id: probe; visible: false }
+
+    ListView {
+        id: list
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        // The header grows while the cover and the folder's details arrive; unless the user has
+        // scrolled, keep the view at the top instead of letting the content slide under the toolbar.
+        property bool pinTop: true
+        onMovementStarted: pinTop = false
+        onAtYBeginningChanged: if (atYBeginning) pinTop = true
+        model: page.items
+
+        header: ColumnLayout {
+            id: head
+            width: list.width
+            spacing: Kirigami.Units.largeSpacing
+            onHeightChanged: if (list.pinTop) Qt.callLater(list.positionViewAtBeginning)
+            function openChooser() { chooser.open(); }
+            function focusFilter() { filterField.forceActiveFocus(); }
+            function openSort() { sortMenu.popup(sortButton, sortButton.width - sortMenu.width, sortButton.height); }
+
+            // All folders › <storage> › ... › <this folder>.
+            Flow {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.smallSpacing
+                LinkText {
+                    text: "All folders"
+                    href: Router.href("page", "folders")
+                    baseColor: Kirigami.Theme.disabledTextColor
+                }
+                Repeater {
+                    model: page.info.crumbs || []
+                    delegate: Row {
+                        id: crumb
+                        required property var modelData
+                        required property int index
+                        readonly property bool current: index === (page.info.crumbs || []).length - 1
+                        spacing: Kirigami.Units.smallSpacing
+                        Kirigami.Icon {
+                            width: Kirigami.Units.iconSizes.small
+                            height: width
+                            source: "go-next"
+                            isMask: true
+                            color: Kirigami.Theme.disabledTextColor
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        LinkText {
+                            text: crumb.modelData.name
+                            // A crumb's path is where it opens; the page's own crumb is just a label.
+                            href: crumb.current ? "" : "x"
+                            routed: false
+                            baseColor: crumb.current ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                            onActivated: Router.window.openFolder(page.info.location || page.location, crumb.modelData.path)
+                        }
+                    }
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                spacing: Kirigami.Units.largeSpacing * 1.5
+                CoverImage {
+                    visible: page.showArt && !!page.info.image
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * (page.compact ? 6 : 9)
+                    Layout.preferredHeight: Layout.preferredWidth
+                    Layout.alignment: Qt.AlignTop
+                    imageKey: page.showArt ? page.info.image || "" : ""
+                    requestSize: 320
+                    radius: Kirigami.Units.cornerRadius * 2
+                    fallbackIcon: "folder"
+                }
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    Layout.alignment: Qt.AlignVCenter
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading {
+                        Layout.fillWidth: true
+                        level: 1
+                        text: page.info.title || ""
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 3
+                        elide: Text.ElideRight
+                    }
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: page.info.error ? page.info.error : page.info.loading ? "Loading…" : page.info.subtitle || ""
+                        color: page.info.error ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+                        wrapMode: Text.Wrap
+                    }
+                    RowLayout {
+                        visible: !page.info.error && !page.info.loading
+                        spacing: Kirigami.Units.smallSpacing
+                        PlaySplitButton {
+                            kind: "folder"
+                            onPlay: how => page.play(how)
+                        }
+                        // Bound to the folder's IsFavorite as the Core reports it: never a local toggle.
+                        Controls.ToolButton {
+                            readonly property bool fav: page.info.favorite === true
+                            icon.name: fav ? "emblem-favorite" : "emblem-favorite-symbolic"
+                            icon.color: fav ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                            text: fav ? "Remove from favorite folders" : "Add to favorite folders"
+                            display: Controls.AbstractButton.IconOnly
+                            checked: fav
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.text: text
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: Roon.favoriteFolder(!fav)
+                        }
+                    }
+                }
+            }
+
+            // What the folder holds, Filter (Roon's text filter, also what Play now plays), and the
+            // gear (which columns the table shows) / Sort (phone).
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                visible: !page.info.error
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: !page.compact
+                    color: Kirigami.Theme.disabledTextColor
+                    text: page.items.loading && page.items.count === 0 ? "Loading…" : Ui.plural(page.items.count, "item")
+                }
+                Kirigami.SearchField {
+                    id: filterField
+                    Layout.fillWidth: page.compact
+                    Layout.preferredWidth: page.compact ? -1 : Kirigami.Units.gridUnit * 14
+                    placeholderText: "Filter"
+                    text: page.filterText
+                    onTextChanged: if (text !== page.filterText) filterTimer.restart()
+                    Keys.onEscapePressed: text = ""
+                    Timer {
+                        id: filterTimer
+                        interval: 300
+                        onTriggered: if (filterField.text !== page.filterText) page.applyFilter(filterField.text)
+                    }
+                }
+                Controls.ToolButton {
+                    id: sortButton
+                    visible: page.compact
+                    icon.name: page.ascending ? "view-sort-ascending" : "view-sort-descending"
+                    text: "Sort"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    onClicked: sortMenu.popup(sortButton, sortButton.width - sortMenu.width, sortButton.height)
+                    Controls.Menu {
+                        id: sortMenu
+                        Controls.MenuItem { text: "Sort by"; enabled: false }
+                        Controls.MenuSeparator {}
+                        Repeater {
+                            model: page.allColumns.filter(c => c.id !== "TrackNumber")
+                            delegate: Controls.MenuItem {
+                                required property var modelData
+                                readonly property bool current: page.view.sort === modelData.ord
+                                text: modelData.menu
+                                checkable: true
+                                checked: current
+                                icon.name: current ? (page.ascending ? "view-sort-ascending" : "view-sort-descending") : ""
+                                onTriggered: page.sortBy(modelData.ord)
+                            }
+                        }
+                    }
+                }
+                Controls.ToolButton {
+                    id: gearButton
+                    visible: !page.compact
+                    icon.name: "configure"
+                    text: "Columns"
+                    display: Controls.AbstractButton.IconOnly
+                    checked: chooser.visible
+                    Controls.ToolTip.visible: hovered && !chooser.visible
+                    Controls.ToolTip.text: "Choose columns"
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: chooser.visible ? chooser.close() : chooser.open()
+                    // Roon's folderbrowser_spreadsheet_menu: one toggle per column + Restore defaults.
+                    // A popup, not a menu: it stays open while columns are toggled.
+                    Controls.Popup {
+                        id: chooser
+                        y: gearButton.height
+                        x: gearButton.width - width
+                        padding: Kirigami.Units.smallSpacing
+                        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+                        contentItem: ColumnLayout {
+                            spacing: 0
+                            GridLayout {
+                                columns: 2
+                                columnSpacing: 0
+                                rowSpacing: 0
+                                Repeater {
+                                    model: page.allColumns
+                                    delegate: Controls.CheckDelegate {
+                                        required property var modelData
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: Kirigami.Units.gridUnit * 9
+                                        text: modelData.menu
+                                        checked: (page.view.columns || []).indexOf(modelData.id) >= 0
+                                        enabled: page.view.sort !== modelData.ord
+                                        onClicked: page.toggleColumn(modelData.id)
+                                    }
+                                }
+                            }
+                            Kirigami.Separator { Layout.fillWidth: true }
+                            Controls.ItemDelegate {
+                                Layout.fillWidth: true
+                                icon.name: "edit-undo"
+                                text: "Restore defaults"
+                                onClicked: Roon.setFolderView({ columns: page.view.defaultColumns })
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Column headers: a click sorts by that column (again: the other way).
+            Controls.ItemDelegate {
+                visible: !page.compact && !page.info.error
+                Layout.fillWidth: true
+                hoverEnabled: false
+                focusPolicy: Qt.NoFocus
+                background: null
+                contentItem: RowLayout {
+                spacing: page.cellSpacing
+                Repeater {
+                    model: page.shownColumns
+                    delegate: Controls.AbstractButton {
+                        id: hcell
+                        required property var modelData
+                        readonly property bool sorted: page.view.sort === modelData.ord
+                        Layout.preferredWidth: page.widths[modelData.id] || 0
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 1.8
+                        text: modelData.label
+                        hoverEnabled: true
+                        contentItem: RowLayout {
+                            layoutDirection: hcell.modelData.right ? Qt.RightToLeft : Qt.LeftToRight
+                            spacing: 2
+                            Item { visible: hcell.modelData.id === "Name"; Layout.preferredWidth: Kirigami.Units.iconSizes.large + Kirigami.Units.largeSpacing - hcell.leftPadding }
+                            Controls.Label {
+                                Layout.fillWidth: !!hcell.modelData.right
+                                Layout.maximumWidth: hcell.width - (hcell.sorted ? Kirigami.Units.iconSizes.small + 2 : 0)
+                                horizontalAlignment: hcell.modelData.right ? Text.AlignRight : Text.AlignLeft
+                                text: hcell.text
+                                elide: Text.ElideRight
+                                font.pointSize: Ui.smallFont.pointSize
+                                font.bold: hcell.sorted
+                                color: hcell.sorted || hcell.hovered ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                            }
+                            Kirigami.Icon {
+                                visible: hcell.sorted
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                source: page.ascending ? "arrow-up" : "arrow-down"
+                                isMask: true
+                                color: Kirigami.Theme.textColor
+                            }
+                            Item { Layout.fillWidth: !hcell.modelData.right }
+                        }
+                        background: null
+                        Accessible.role: Accessible.Button
+                        onClicked: page.sortBy(modelData.ord)
+                    }
+                }
+                Item { Layout.preferredWidth: page.moreWidth }
+                }
+            }
+            Kirigami.Separator { visible: !page.compact && !page.info.error; Layout.fillWidth: true }
+
+            EmptyState {
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.gridUnit * 2
+                visible: !page.info.error && !page.info.loading && !page.items.loading && page.items.count === 0
+                iconName: "folder"
+                text: page.filterText !== "" ? "No items match \"" + page.filterText + "\"." : "This folder is empty."
+            }
+        }
+
+        delegate: Controls.ItemDelegate {
+            id: row
+            required property int index
+            required property var model
+            readonly property string kind: row.model.kind || ""
+            readonly property bool isFolder: kind === "folder"
+            readonly property bool isTrack: kind === "track"
+            readonly property bool nowPlaying: isTrack && !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
+            width: list.width
+            hoverEnabled: true
+            highlighted: nowPlaying
+            // Booklets, scans and skipped files: listed like Roon does, nothing to open or play.
+            enabled: isFolder || isTrack
+            onClicked: {
+                const r = page.items.get(index);
+                if (isFolder)
+                    Router.window.openFolder(r.location, r.path);
+                else if (isTrack)
+                    Roon.trackAction(r.oid, "now");
+            }
+            contentItem: RowLayout {
+                spacing: page.compact ? Kirigami.Units.largeSpacing : page.cellSpacing
+                // Phone: lead, two lines, length. Desktop: the chosen columns.
+                RowLayout {
+                    visible: page.compact
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.largeSpacing
+                    FolderLead { rowItem: row; showArt: page.showArt }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: row.model.name || ""
+                            elide: Text.ElideRight
+                        }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            visible: text !== ""
+                            text: row.isTrack ? [row.model.artist || row.model.albumArtist || "", row.model.album || ""].filter(s => s !== "").join(" · ")
+                                              : row.model.subtitle || ""
+                            elide: Text.ElideRight
+                            color: Kirigami.Theme.disabledTextColor
+                            font: Ui.smallFont
+                        }
+                    }
+                    Controls.Label {
+                        text: [row.model.length || "", row.model.size || ""].filter(s => s !== "").join(" · ")
+                        color: Kirigami.Theme.disabledTextColor
+                        font: Ui.smallFont
+                    }
+                }
+                Repeater {
+                    model: page.compact ? [] : page.shownColumns
+                    delegate: Item {
+                        id: cell
+                        required property var modelData
+                        Layout.preferredWidth: page.widths[modelData.id] || 0
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.6
+                        // Name: the folder's cover / file icon, the name, and what it holds.
+                        RowLayout {
+                            visible: cell.modelData.id === "Name"
+                            anchors.fill: parent
+                            spacing: Kirigami.Units.largeSpacing
+                            FolderLead { rowItem: row; showArt: page.showArt }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Controls.Label {
+                                    Layout.fillWidth: true
+                                    text: row.model.name || ""
+                                    elide: Text.ElideRight
+                                    color: row.nowPlaying ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                }
+                                Controls.Label {
+                                    Layout.fillWidth: true
+                                    visible: text !== ""
+                                    text: row.isTrack ? "" : row.model.subtitle || ""
+                                    elide: Text.ElideRight
+                                    color: Kirigami.Theme.disabledTextColor
+                                    font: Ui.smallFont
+                                }
+                            }
+                        }
+                        Controls.Label {
+                            visible: cell.modelData.id !== "Name"
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            horizontalAlignment: cell.modelData.right ? Text.AlignRight : Text.AlignLeft
+                            text: cell.modelData.id === "Name" ? "" : row.model[cell.modelData.role] || ""
+                            elide: Text.ElideRight
+                            color: row.nowPlaying ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.disabledTextColor
+                            font.features: { "tnum": 1 }
+                        }
+                    }
+                }
+                Controls.ToolButton {
+                    visible: row.isTrack
+                    Layout.preferredWidth: page.compact ? implicitWidth : page.moreWidth
+                    icon.name: "overflow-menu"
+                    text: "More"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: {
+                        const r = page.items.get(row.index);
+                        Router.window.openContextMenu("track", r.oid, { context: "folder", title: r.name || "", subtitle: r.artist || "" });
+                    }
+                }
+                Item { visible: !row.isTrack; Layout.preferredWidth: page.compact ? 0 : page.moreWidth }
+            }
+        }
+    }
+}

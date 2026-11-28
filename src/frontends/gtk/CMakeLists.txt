@@ -1,0 +1,72 @@
+enable_language(C)
+
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LOOM_GTK REQUIRED IMPORTED_TARGET
+    gtk4
+    libadwaita-1
+    json-glib-1.0
+    libsoup-3.0
+    gio-unix-2.0
+)
+pkg_get_variable(GLIB_COMPILE_RESOURCES gio-2.0 glib_compile_resources)
+
+set(LOOM_GTK_GRESOURCE_XML ${CMAKE_CURRENT_SOURCE_DIR}/loom-gtk.gresource.xml)
+set(LOOM_GTK_GRESOURCE_C ${CMAKE_CURRENT_BINARY_DIR}/loom-gtk-resources.c)
+file(GLOB LOOM_GTK_ICONS ${CMAKE_CURRENT_SOURCE_DIR}/icons/*.svg)
+add_custom_command(
+    OUTPUT ${LOOM_GTK_GRESOURCE_C}
+    COMMAND ${GLIB_COMPILE_RESOURCES} --target=${LOOM_GTK_GRESOURCE_C} --sourcedir=${CMAKE_CURRENT_SOURCE_DIR} --generate-source ${LOOM_GTK_GRESOURCE_XML}
+    DEPENDS ${LOOM_GTK_GRESOURCE_XML} ${LOOM_GTK_ICONS}
+    VERBATIM
+)
+
+add_executable(loom-gtk
+    main.cpp
+    app.h app.cpp
+    json.h json.cpp
+    store.h store.cpp
+    style.h style.cpp
+    widgets.h widgets.cpp
+    menus.h menus.cpp
+    lyrics.h lyrics.cpp
+    player.h player.cpp
+    shell.h shell.cpp
+    LoomIpcClient.h LoomIpcClient.cpp
+    ArtLoader.h ArtLoader.cpp
+    pages/pages.h
+    pages/common.cpp
+    pages/home.cpp
+    pages/albums.cpp
+    pages/focus.cpp pages/focus.h
+    pages/album.cpp
+    pages/browse.h pages/browse.cpp
+    pages/artists.cpp
+    pages/artist.cpp
+    pages/work.cpp
+    pages/lists.cpp
+    pages/tables.cpp
+    pages/radio.cpp
+    pages/tags.cpp
+    pages/genres.cpp
+    pages/playlists.cpp
+    pages/playlist.cpp
+    pages/folders.cpp
+    pages/search.cpp
+    pages/service.cpp
+    pages/service-common.h pages/service-common.cpp
+    pages/service-more.cpp
+    pages/service-genre.cpp
+    pages/table.h pages/table.cpp
+    pages/settings.cpp
+    pages/settings.h
+    pages/settings_sub.cpp
+    ${LOOM_GTK_GRESOURCE_C}
+)
+
+set_source_files_properties(${LOOM_GTK_GRESOURCE_C} PROPERTIES COMPILE_OPTIONS "-w")
+target_compile_definitions(loom-gtk PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(loom-gtk PRIVATE PkgConfig::LOOM_GTK)
+target_compile_options(loom-gtk PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>)
+
+install(TARGETS loom-gtk RUNTIME DESTINATION bin)
+install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomGtk.desktop DESTINATION share/applications)

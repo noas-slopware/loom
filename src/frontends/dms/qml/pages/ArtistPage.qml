@@ -1,0 +1,676 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Artist page: Roon's content (play the artist, Roon Radio from them, their albums in
+// the library) in the same M3E hero card as the album page, round portrait, then a grid.
+Flickable {
+    id: root
+    signal openAlbum(string key)
+    signal openArtist(string key)
+    signal openWork(string key)
+    signal openGenre(string name)
+    signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    readonly property var artist: Roon.artist
+    property string tab: "overview"
+    onArtistChanged: if (artist.key !== shownKey) { shownKey = artist.key || ""; tab = "overview"; }
+    property string shownKey: ""
+    readonly property real margin: Ui.spacingXL
+    readonly property real gap: Ui.spacingXL
+    readonly property int columns: Math.max(2, Math.floor((width - margin * 2 + gap) / (Ui.coverCell + gap)))
+    readonly property real cell: (width - margin * 2 - gap * (columns - 1)) / columns
+
+    // COMPOSITIONS tab: Roon's orderings (Core WorkOrderingFactory) and default directions; the
+    // catalogue numbers this performer's works carry ("HWV number") come from the browser.
+    readonly property var worksView: artist.worksView || ({})
+    readonly property var workSorts: [{ text: "Composition date", value: "CompositionDate", asc: true }, { text: "Popularity", value: "Popularity", asc: false },
+                                      { text: "Title", value: "Title", asc: true }]
+        .concat((artist.catalogSystems || []).map(c => ({ text: c + " number", value: "CatalogNumber:" + c, asc: true })))
+    readonly property string workSortValue: worksView.ordering === "CatalogNumber" ? "CatalogNumber:" + worksView.catalog : (worksView.ordering || "Popularity")
+    readonly property var workSort: workSorts.find(s => s.value === workSortValue) || workSorts[1]
+    readonly property bool worksAscending: worksView.ascending === undefined || worksView.ascending === null ? workSort.asc : !!worksView.ascending
+    function changeWorks(delta) {
+        const v = Object.assign({}, root.worksView);
+        for (const k in delta) {
+            if (delta[k] === undefined)
+                delete v[k];
+            else
+                v[k] = delta[k];
+        }
+        Roon.setArtistWorksView(v);
+    }
+    function plural(form) {
+        if (/[^aeiou]y$/i.test(form)) return form.slice(0, -1) + "ies";
+        if (/(s|x|ch|sh)$/i.test(form)) return form + "es";
+        return form + "s";
+    }
+    // Infinite scroll on the COMPOSITIONS tab.
+    function maybeMoreWorks() {
+        if (tab === "compositions" && artist.worksMore && !artist.worksLoading && contentY + height > contentHeight - 800)
+            Roon.moreArtistWorks();
+    }
+    function openSortMenu() { if (tab === "compositions") worksSortButton.clicked(); }
+    onContentYChanged: maybeMoreWorks()
+    onContentHeightChanged: maybeMoreWorks()
+
+    contentHeight: col.height + Ui.spacingXXL
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar {}
+    SmoothWheel {}
+
+    Column {
+        id: col
+        x: root.margin
+        width: root.width - root.margin * 2
+        spacing: Ui.spacingXL
+
+        Rectangle {
+            id: hero
+            width: parent.width
+            // Roon shows the 16:7 Photo as a banner when the artist has one; otherwise the round
+            // portrait sits in a plain tonal card.
+            readonly property bool banner: !!root.artist.banner
+            readonly property bool showPortrait: !banner   // Roon draws no avatar over a banner
+            height: banner ? Math.min(width * 7 / 16, 480) : portrait.height + Ui.spacingL * 2
+            radius: Theme.radius("xl")
+            color: Theme.surfaceContainerLow
+            clip: true
+
+            CoverArt {
+                visible: hero.banner
+                anchors.fill: parent
+                radius: hero.radius
+                aspect: "16by7"
+                requestSize: 2048
+                imageKey: root.artist.banner || ""
+            }
+            // Scrim so the name and buttons stay legible on any photo.
+            Rectangle {
+                visible: hero.banner
+                anchors.fill: parent
+                radius: hero.radius
+                gradient: Gradient {
+                    GradientStop { position: 0.3; color: "transparent" }
+                    GradientStop { position: 1.0; color: Theme.withAlpha("#000000", 0.7) }
+                }
+            }
+            // The card's edge: a pale photo otherwise runs straight into the page background.
+            Rectangle {
+                visible: hero.banner
+                anchors.fill: parent
+                radius: hero.radius
+                color: "transparent"
+                border.width: 1
+                border.color: Theme.outlineVariant
+                z: 1
+            }
+
+            CoverArt {
+                id: portrait
+                visible: hero.showPortrait
+                x: Ui.spacingL
+                y: hero.banner ? hero.height - height - Ui.spacingL : Ui.spacingL
+                width: hero.banner ? Math.min(160, hero.width * 0.16) : Math.min(240, hero.width * 0.28)
+                height: width
+                circle: true
+                requestSize: 480
+                imageKey: hero.banner ? (root.artist.avatar || "") : (root.artist.image || "")
+                placeholderIcon: "person"
+                placeholderText: Ui.initials(root.artist.name)
+            }
+            Column {
+                id: heroText
+                readonly property color fg: hero.banner ? "#ffffff" : Theme.onSurface
+                readonly property color fgDim: hero.banner ? Theme.withAlpha("#ffffff", 0.82) : Theme.onSurfaceVariant
+                anchors.left: hero.showPortrait ? portrait.right : parent.left
+                anchors.leftMargin: hero.showPortrait ? Ui.spacingXL : Ui.spacingXL
+                anchors.right: parent.right
+                anchors.rightMargin: Ui.spacingL
+                y: hero.banner ? hero.height - height - Ui.spacingL : portrait.y + (portrait.height - height) / 2
+                spacing: Ui.spacingM
+                StyledText {
+                    width: parent.width
+                    text: root.artist.name || ""
+                    font.family: Ui.displayFamily(text)
+                    font.weight: Ui.displayWeight(text)
+                    font.pixelSize: Ui.fontSizeDisplayLarge
+                    color: heroText.fg
+                    renderType: Text.QtRendering
+                    wrapMode: Text.WordWrap
+                    maximumLineCount: 2
+                    elide: Text.ElideRight
+                }
+                // The native name when another language's name is shown (Roon: "Mitsukiyo" / "ミツキヨ").
+                StyledText {
+                    width: parent.width
+                    visible: !!root.artist.nativeName
+                    text: root.artist.nativeName || ""
+                    font.pixelSize: Ui.fontSizeXLarge
+                    color: heroText.fgDim
+                }
+                StyledText {
+                    width: parent.width
+                    visible: text !== ""
+                    text: [root.artist.from || "", root.artist.country || ""].filter((s, i, all) => s !== "" && !(i === 1 && all[0].indexOf(s) >= 0)).join(" · ")
+                    color: heroText.fgDim
+                }
+                Row {
+                    spacing: Ui.spacingS
+                    topPadding: Ui.spacingS
+                    DSplitButton {
+                        text: "Play"
+                        iconName: "play_arrow"
+                        menuItems: [
+                            { text: "Shuffle", icon: "shuffle", action: "shuffle" },
+                            { text: "Add next", icon: "playlist_play", action: "next" },
+                            { text: "Queue", icon: "queue_music", action: "queue" }
+                        ]
+                        onClicked: Roon.playArtist("now")
+                        onMenuTriggered: a => Roon.playArtist(a)
+                    }
+                    DButton { variant: "tonal"; iconName: "radio"; text: "Start radio"; onClicked: Roon.playArtist("radio") }
+                    // Roon's artist ⋯ (survey [N9b]); same height as the pills, centred on them.
+                    DIconButton {
+                        id: artistMore
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: parent.topPadding / 2   // the Row's topPadding is outside its children
+                        icon: "more_horiz"
+                        variant: "tonal"
+                        tooltip: "More"
+                        onClicked: root.itemMenu("artist", "", artistMore, { title: root.artist.name, image: root.artist.image, round: true })
+                    }
+                }
+            }
+        }
+
+        // M3 primary tabs: Overview / Discography (Roon's OVERVIEW | DISCOGRAPHY), plus Compositions
+        // when the artist is a composer. Start-aligned so nothing shifts while the page fills in.
+        Item {
+            width: parent.width
+            height: 48
+            Row {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                Repeater {
+                    model: [{ id: "overview", text: "Overview" }, { id: "discography", text: "Discography" }]
+                               .concat(root.artist.hasWorks ? [{ id: "compositions", text: "Compositions" }] : [])
+                    delegate: Item {
+                        id: tab
+                        required property var modelData
+                        readonly property bool on: root.tab === modelData.id
+                        width: Math.max(120, label.implicitWidth + Ui.spacingXL * 2)
+                        height: 48
+                        StateLayer { radius: 0; hovered: ta.containsMouse; pressed: ta.pressed }
+                        StyledText { id: label; anchors.centerIn: parent; text: tab.modelData.text; font.weight: Ui.fontWeightMedium; color: tab.on ? Theme.primary : Theme.onSurfaceVariant }
+                        Rectangle { anchors.bottom: parent.bottom; anchors.horizontalCenter: parent.horizontalCenter; width: label.implicitWidth; height: 3; topLeftRadius: 3; topRightRadius: 3; color: Theme.primary; visible: tab.on }
+                        MouseArea { id: ta; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.tab = tab.modelData.id }
+                    }
+                }
+            }
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.outlineVariant }
+        }
+
+        // Discography while it loads, or when Roon has none for this artist.
+        Rectangle {
+            visible: root.tab === "discography" && !(root.artist.discography || []).length
+            width: parent.width
+            height: 120
+            radius: Theme.radius("xl")
+            color: Theme.surfaceContainerLow
+            Column {
+                anchors.centerIn: parent
+                spacing: Ui.spacingS
+                DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "album"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
+                StyledText {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    text: root.artist.discography === undefined ? "Loading the discography…" : "Roon has no discography for this artist."
+                    color: Theme.onSurfaceVariant
+                }
+            }
+        }
+        // Discography: Roon's groups (Main albums, Singles & EPs, Appears on, ...), library and streaming.
+        Column {
+            visible: root.tab === "discography"
+            width: parent.width
+            spacing: Ui.spacingXL
+            Repeater {
+                model: root.artist.discography || []
+                delegate: Column {
+                    id: dgroup
+                    required property var modelData
+                    width: parent.width
+                    spacing: Ui.spacingM
+                    StyledText { text: dgroup.modelData.title + " · " + dgroup.modelData.albums.length; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+                    Flow {
+                        width: parent.width
+                        spacing: root.gap
+                        Repeater {
+                            model: dgroup.modelData.albums
+                            delegate: AlbumCell {
+                                required property var modelData
+                                width: root.cell
+                                imageKey: modelData.image || ""
+                                title: modelData.title || ""
+                                subtitle: modelData.artist || ""
+                                detail: modelData.format || ""
+                                compilation: !!modelData.compilation
+                                onClicked: root.openAlbum(modelData.key)
+                                playable: true
+                                onPlayClicked: Roon.playAlbum(modelData.key, "now")
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // COMPOSITIONS: Roon's toolbar (Library filter, heart, sort, Filter) over one card per work
+        // (title, form, "Composed 1741", Roon's blurb). A click opens the work.
+        Column {
+            visible: root.tab === "compositions"
+            width: parent.width
+            spacing: Ui.spacingM
+            Item {
+                width: parent.width
+                height: 40
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Ui.spacingS
+                    DChip {
+                        iconName: "library_music"
+                        text: "Library"
+                        selected: !!root.worksView.library
+                        onClicked: root.changeWorks({ library: !root.worksView.library })
+                    }
+                    DChip {
+                        iconName: "favorite"
+                        selected: !!root.worksView.favorites
+                        onClicked: root.changeWorks({ favorites: !root.worksView.favorites })
+                    }
+                    StyledText {
+                        anchors.verticalCenter: parent.verticalCenter
+                        leftPadding: Ui.spacingS
+                        visible: (root.artist.worksTotal || 0) > 0
+                        text: root.artist.worksTotal + (root.artist.worksTotal === 1 ? " composition" : " compositions")
+                        color: Theme.onSurfaceVariant
+                    }
+                }
+                Row {
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Ui.spacingXS
+                    FilterField {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.worksView.text || ""
+                        onChanged: t => root.changeWorks({ text: t })
+                    }
+                    DButton {
+                        id: worksSortButton
+                        anchors.verticalCenter: parent.verticalCenter
+                        variant: "tonal"
+                        text: "By " + root.workSort.text.toLowerCase()
+                        iconName: "arrow_drop_down"
+                        iconTrailing: true
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: {
+                            const p = worksSortButton.mapToItem(root, 0, worksSortButton.height + Ui.spacingXS);
+                            worksSortMenu.x = Math.min(p.x, root.width - worksSortMenu.width - Ui.spacingS);
+                            worksSortMenu.y = p.y;
+                            worksSortMenu.open();
+                        }
+                    }
+                }
+            }
+            OptionMenu {
+                id: worksSortMenu
+                parent: root
+                sections: [{ id: "sort", title: "SORT BY", options: root.workSorts.map(s => ({ text: s.text, value: s.value, selected: s.value === root.workSort.value,
+                                                                                               ascending: s.value === root.workSort.value ? root.worksAscending : undefined })) }]
+                onChosen: (section, value) => {
+                    if (value === root.workSort.value)
+                        root.changeWorks({ ascending: !root.worksAscending });
+                    else if (value.startsWith("CatalogNumber:"))
+                        root.changeWorks({ ordering: "CatalogNumber", catalog: value.slice(14), ascending: undefined });
+                    else
+                        root.changeWorks({ ordering: value, catalog: undefined, ascending: undefined });
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: 2
+                Repeater {
+                    model: root.tab === "compositions" ? (root.artist.works || []) : []
+                    delegate: WorkCard {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        detailed: true
+                        work: modelData
+                        radius: index === 0 || index === (root.artist.works || []).length - 1 ? Theme.radius("l") : Theme.radius("xs")
+                        onClicked: root.openWork(modelData.key)
+                    }
+                }
+            }
+            StyledText {
+                width: parent.width
+                horizontalAlignment: Text.AlignHCenter
+                visible: text !== ""
+                text: root.artist.worksLoading ? "Loading…" : (root.artist.worksTotal === 0 ? "No compositions match." : "")
+                color: Theme.onSurfaceVariant
+            }
+        }
+
+        Column {
+            id: overview
+            visible: root.tab === "overview"
+            width: parent.width
+            spacing: Ui.spacingXL
+        // Genre chips (Roon's artist genres: POP/ROCK, etc., each opens its genre page).
+        Flow {
+            width: parent.width
+            spacing: Ui.spacingS
+            visible: (root.artist.genres || []).length > 0
+            Repeater {
+                model: root.artist.genres || []
+                delegate: DChip { required property string modelData; text: modelData; onClicked: root.openGenre(modelData) }
+            }
+        }
+        // Facts (Roon's Overview row): Born/Formed, Also known as, Member of, Around the web.
+        Flow {
+            width: parent.width
+            spacing: Ui.spacingXL
+            visible: !!(root.artist.born || root.artist.died || root.artist.aka || (root.artist.memberOf || []).length || (root.artist.links || []).length)
+            component Fact: Column {
+                property string label
+                property string value
+                visible: value !== ""
+                StyledText { text: parent.label; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+                StyledText { text: parent.value; font.pixelSize: Ui.fontSizeMedium }
+            }
+            Fact { label: root.artist.isGroup ? "Formed" : "Born"; value: [root.artist.born || "", root.artist.from || ""].filter(x => x).join(" · ") }
+            Fact { label: "Died"; value: [root.artist.died || "", root.artist.diedPlace || ""].filter(x => x).join(" · ") }
+            Fact { label: "Also known as"; value: root.artist.aka || "" }
+            Column {
+                visible: (root.artist.memberOf || []).length > 0
+                StyledText { text: "Member of"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+                CreditLine { width: Math.min(implicitWidth, 360); wrapMode: Text.NoWrap; people: root.artist.memberOf || []; fontSize: Ui.fontSizeMedium; onOpenArtist: key => root.openArtist(key) }
+            }
+            Column {
+                visible: (root.artist.links || []).length > 0
+                spacing: Ui.spacingXS
+                StyledText { text: "Around the web"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+                // Each link says where it goes: Material Symbols has no brand marks, so a bare
+                // icon left most links as the same globe. The site's name is the label.
+                Flow {
+                    // A Flow's implicit width is its widest row, so give it the room it may use.
+                    width: Math.min(560, overview.width)
+                    spacing: Ui.spacingXS
+                    Repeater {
+                        model: root.artist.links || []
+                        delegate: DChip {
+                            required property string modelData
+                            readonly property string host: modelData.replace(/^https?:\/\/(www\.)?/, "").split("/")[0].toLowerCase()
+                            readonly property var site: {
+                                const known = [["wikipedia.org", "Wikipedia", "menu_book"], ["youtube.com", "YouTube", "smart_display"],
+                                               ["youtu.be", "YouTube", "smart_display"], ["x.com", "X", "alternate_email"],
+                                               ["twitter.com", "X", "alternate_email"], ["instagram.com", "Instagram", "photo_camera"],
+                                               ["facebook.com", "Facebook", "groups"], ["tiktok.com", "TikTok", "music_video"],
+                                               ["soundcloud.com", "SoundCloud", "graphic_eq"], ["bandcamp.com", "Bandcamp", "album"],
+                                               ["nicovideo.jp", "niconico", "smart_display"], ["spotify.com", "Spotify", "music_note"],
+                                               ["apple.com", "Apple Music", "music_note"], ["discogs.com", "Discogs", "album"],
+                                               ["musicbrainz.org", "MusicBrainz", "database"], ["allmusic.com", "AllMusic", "library_music"],
+                                               ["linktr.ee", "Linktree", "link"], ["qobuz.com", "Qobuz", "music_note"], ["tidal.com", "TIDAL", "music_note"], ["pixiv.net", "pixiv", "brush"], ["bsky.app", "Bluesky", "alternate_email"]];
+                                const k = known.find(s => host === s[0] || host.endsWith("." + s[0]));
+                                return k ? { name: k[1], icon: k[2] } : { name: host, icon: "public" };
+                            }
+                            text: site.name
+                            iconName: site.icon
+                            onClicked: Qt.openUrlExternally(modelData)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bio: the user's editorial sources in order (Roon's Overview).
+        EditorialCard {
+            width: parent.width
+            texts: root.artist.bioSources || []
+            onOpenArtist: key => root.openArtist(key)
+        }
+
+        // Roon's "Tracks · Popular": the artist's most played recordings, library and streaming.
+        Column {
+            visible: (root.artist.popularTracks || []).length + (root.artist.libraryTracks || []).length > 0
+            width: parent.width
+            spacing: Ui.spacingS
+            id: topTracks
+            property string which: "popular"
+            readonly property var rows: which === "popular" ? (root.artist.popularTracks || []) : (root.artist.libraryTracks || [])
+            Row {
+                spacing: Ui.spacingL
+                StyledText { text: "Tracks"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+                ConnectedButtonGroup {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonHeight: Ui.buttonHeightXS
+                    value: topTracks.which
+                    options: [{ text: "Popular", value: "popular" }].concat((root.artist.libraryTracks || []).length ? [{ text: "My library", value: "library" }] : [])
+                    onSelected: v => topTracks.which = v
+                }
+            }
+            Grid {
+                id: popGrid
+                width: parent.width
+                columns: width > 1100 ? 3 : width > 700 ? 2 : 1
+                columnSpacing: Ui.spacingS
+                rowSpacing: 2
+                Repeater {
+                    model: topTracks.rows.slice(0, 6)
+                    delegate: ListRow {
+                        id: pt
+                        required property var modelData
+                        required property int index
+                        width: (popGrid.width - popGrid.columnSpacing * (popGrid.columns - 1)) / popGrid.columns
+                        height: 64
+                        first: true; last: true
+                        selected: !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
+                        onClicked: Roon.trackAction(modelData.oid, "now")
+                        CoverArt { id: ptc; width: 44; height: 44; anchors.verticalCenter: parent.verticalCenter; imageKey: pt.modelData.image || ""; requestSize: 100; radius: Theme.radius("s") }
+                        Column {
+                            anchors.left: ptc.right; anchors.leftMargin: Ui.spacingM
+                            anchors.right: ptl.left; anchors.rightMargin: Ui.spacingS
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { width: parent.width; text: pt.modelData.title || ""; font.weight: Ui.fontWeightMedium }
+                            StyledText { width: parent.width; text: pt.modelData.detail ? "on " + pt.modelData.detail : ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                        }
+                        StyledText { id: ptl; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: Ui.formatTime(pt.modelData.length); color: Theme.onSurfaceVariant; font.features: { "tnum": 1 } }
+                    }
+                }
+            }
+        }
+
+        // Roon's Overview library sections: "Albums in my library" (the MainAlbums group) and
+        // "More from my library" ("From my library" without main albums) with one tab per other
+        // group. Both come from BrowsePerformerAlbums(RequireInLibrary, no equivalence dedup), so
+        // they show the library copies ("Neko Hacker Ⅲ: あたらしい") where DISCOGRAPHY may show
+        // the streaming one. Roon's tabs are Singles & EPs / Appearances / Compilations: albums
+        // grouped "with <collaborator>" go under Appearances (the Core moves them out of it).
+        readonly property var libGroups: root.artist.libraryGroups || []
+        readonly property var libMain: { for (const g of libGroups) if (g.type === "MainAlbums") return g.albums; return []; }
+        readonly property var libTabs: {
+            const tabs = [];
+            const byTitle = {};
+            for (const g of libGroups) {
+                if (g.type === "MainAlbums")
+                    continue;
+                const title = g.type === "WithCollaboratorAlbums" ? "Appearances" : g.title;
+                if (!byTitle[title]) { byTitle[title] = { text: title, value: title, albums: [] }; tabs.push(byTitle[title]); }
+                byTitle[title].albums = byTitle[title].albums.concat(g.albums);
+            }
+            const order = ["Singles & EPs", "Appearances", "Compilations"];
+            return tabs.sort((a, b) => (order.indexOf(a.text) + 1 || 99) - (order.indexOf(b.text) + 1 || 99));
+        }
+        Column {
+            visible: overview.libMain.length > 0
+            width: parent.width
+            spacing: Ui.spacingM
+            StyledText { text: "Albums in my library"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            Flow {
+                width: parent.width
+                spacing: root.gap
+                Repeater {
+                    model: overview.libMain
+                    delegate: AlbumCell {
+                        required property var modelData
+                        width: root.cell
+                        imageKey: modelData.image || ""
+                        title: modelData.title || ""
+                        subtitle: modelData.artist || ""
+                        detail: modelData.format || ""
+                        compilation: !!modelData.compilation
+                        onClicked: root.openAlbum(modelData.key)
+                        playable: true
+                        onPlayClicked: Roon.playAlbum(modelData.key, "now")
+                    }
+                }
+            }
+        }
+        Carousel {
+            id: moreLib
+            property string which: ""
+            readonly property var current: { for (const t of overview.libTabs) if (t.value === which) return t; return overview.libTabs[0] || { albums: [] }; }
+            width: parent.width
+            visible: overview.libTabs.length > 0
+            title: overview.libMain.length > 0 ? "More from my library" : "From my library"
+            itemWidth: 184
+            itemHeight: 184 + 72
+            headerExtra: ConnectedButtonGroup {
+                buttonHeight: Ui.buttonHeightXS
+                options: overview.libTabs
+                value: moreLib.current.value
+                onSelected: v => moreLib.which = v
+            }
+            model: moreLib.current.albums
+            delegate: Item {
+                required property var modelData
+                width: 184; height: 184 + 72
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; onClicked: root.openAlbum(modelData.key); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+            }
+        }
+
+        // Composer: "Compositions in my library" (Roon: cards in a 2-col grid, title + "Composed 1742").
+        Column {
+            visible: (root.artist.libraryWorks || []).length > 0
+            width: parent.width
+            spacing: Ui.spacingM
+            StyledText { text: "Compositions in your library"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            Grid {
+                id: libWorks
+                width: parent.width
+                columns: width > 700 ? 2 : 1
+                columnSpacing: Ui.spacingL
+                rowSpacing: Ui.spacingL
+                Repeater {
+                    model: root.artist.libraryWorks || []
+                    delegate: WorkCard {
+                        required property var modelData
+                        width: (libWorks.width - libWorks.columnSpacing * (libWorks.columns - 1)) / libWorks.columns
+                        work: modelData
+                        onClicked: root.openWork(modelData.key)
+                    }
+                }
+            }
+        }
+
+        // Overview sections (Roon's Recommended albums / Latest / Key members / Similar artists).
+        component AlbumShelf: Carousel {
+            id: shelf
+            property var rows: []
+            width: parent ? parent.width : 0
+            visible: rows.length > 0
+            itemWidth: 184
+            itemHeight: 184 + 72
+            model: rows
+            delegate: Item {
+                required property var modelData
+                width: 184; height: 184 + 72
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+            }
+        }
+        component PeopleShelf: Carousel {
+            property var rows: []
+            width: parent ? parent.width : 0
+            visible: rows.length > 0
+            itemWidth: 160
+            itemHeight: 160 + 60
+            model: rows
+            delegate: Item {
+                required property var modelData
+                width: 160; height: 160 + 60
+                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; subtitle: modelData.subtitle || ""; onClicked: root.openArtist(modelData.key) }
+            }
+        }
+        component ReleaseShelf: Carousel {
+            property var rows: []
+            width: parent ? parent.width : 0
+            visible: rows.length > 0
+            itemWidth: 360
+            itemHeight: 168
+            model: rows
+            delegate: Rectangle {
+                id: rcard
+                required property var modelData
+                width: 360; height: 168
+                radius: Theme.radius("l")
+                color: Theme.surfaceContainerLow
+                StateLayer { radius: rcard.radius; hovered: rca.containsMouse; pressed: rca.pressed }
+                CoverArt {
+                    id: rcardCover
+                    anchors.right: parent.right; anchors.rightMargin: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter
+                    width: 128; height: 128; imageKey: rcard.modelData.image || ""; radius: Theme.radius("m")
+                }
+                Column {
+                    anchors.left: parent.left; anchors.leftMargin: Ui.spacingL
+                    anchors.right: rcardCover.left; anchors.rightMargin: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter
+                    spacing: 2
+                    StyledText { width: parent.width; text: rcard.modelData.artist || ""; font.family: Ui.displayFamily(text); font.weight: Ui.displayWeight(text); font.pixelSize: Ui.fontSizeXLarge; renderType: Text.QtRendering }
+                    StyledText { width: parent.width; text: rcard.modelData.title || ""; font.pixelSize: Ui.fontSizeLarge }
+                    StyledText { width: parent.width; text: rcard.modelData.date || ""; color: Theme.onSurfaceVariant }
+                    StyledText { width: parent.width; visible: !!rcard.modelData.review; text: rcard.modelData.review || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; maximumLineCount: 2 }
+                }
+                MouseArea { id: rca; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openAlbum(rcard.modelData.key) }
+            }
+        }
+        AlbumShelf { title: "Latest releases"; rows: root.artist.latest || [] }
+        ReleaseShelf { title: "New releases for fans of " + (root.artist.name || ""); rows: root.artist.newReleases || [] }
+        AlbumShelf { title: "Recommended albums"; rows: root.artist.recommended || [] }
+        // Composer overview (Roon's composer page): Notable compositions by form, then the people.
+        Repeater {
+            model: root.artist.worksByForm || []
+            delegate: Carousel {
+                id: formShelf
+                required property var modelData
+                width: overview.width
+                title: "Notable " + root.plural(modelData.form || "composition").toLowerCase()
+                itemWidth: Math.min(360, (width - Ui.spacingL) / 2)
+                itemHeight: 104
+                model: modelData.works
+                delegate: WorkCard {
+                    required property var modelData
+                    width: formShelf.itemWidth
+                    height: formShelf.itemHeight
+                    work: modelData
+                    onClicked: root.openWork(modelData.key)
+                }
+            }
+        }
+        PeopleShelf { title: "Similar composers"; rows: root.artist.similarComposers || [] }
+        PeopleShelf { title: "Top conductors"; rows: root.artist.topConductors || [] }
+        PeopleShelf { title: "Top performers"; rows: root.artist.topPerformers || [] }
+        AlbumShelf { title: "Appears on"; rows: root.artist.appearsOn || [] }
+        PeopleShelf { title: "Members"; rows: root.artist.members || [] }
+        PeopleShelf { title: "Similar artists"; rows: root.artist.similar || [] }
+        }
+    }
+}

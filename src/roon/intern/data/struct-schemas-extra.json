@@ -1,0 +1,10 @@
+{
+  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels).",
+  "Sooloos.Broker.Api.DailyPicksParameters": [
+    ["string Sooloos.Broker.Api.DailyPicksParameters::LocalTime", "LocalTime", 20],
+    ["bool Sooloos.Broker.Api.DailyPicksParameters::OverrideCache", "OverrideCache", 2]
+  ],
+  "Sooloos.Broker.Api.RadioCategory": [
+    ["Sooid Sooloos.Broker.Api.RadioCategory::CategoryId", "CategoryId", 4]
+  ]
+}

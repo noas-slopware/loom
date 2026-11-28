@@ -1,0 +1,170 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import LoomKirigami
+
+// One cover in a grid or shelf (Roon's layout): rounded cover, title, the artist (each a link
+// when `artists` [{key,name}] is given, else the plain `subtitle`), and Roon's album-display line
+// (`detail`: album rows already carry it as `format`, "FLAC 48/24 | ∫ 5", per Customize album display).
+// Badges in the cover's corner per Settings: explicit (prefs.albumExplicit), TIDAL (albumTidal),
+// in library (albumInLibrary), compilation (albumCompilation). circle = an artist (PersonAvatar).
+// The Play button sits on the cover on hover (desktop) and only when playable is set; touch
+// devices open the album by tapping, as Roon's mobile app does.
+Item {
+    id: root
+    property string imageKey
+    property string title
+    property string subtitle
+    property var artists: []
+    property string detail
+    property string overline            // release date above the title (streaming shelves)
+    property int subtitleLines: 1       // the plain subtitle may wrap ("If you like A, B, and C")
+    property bool circle: false
+    property bool compilation: false
+    property bool explicitContent: false
+    property bool tidal: false
+    property bool inLibrary: false
+    property bool playable: false
+    property string fallbackIcon: "media-optical-audio"   // stations: "radio", playlists...
+    signal clicked
+    signal playClicked
+
+    implicitWidth: Kirigami.Units.gridUnit * 10
+    implicitHeight: cover.height + Kirigami.Units.smallSpacing + texts.implicitHeight
+
+    HoverHandler { id: hover }
+    // Under the content: buttons and links on top take their own clicks.
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: root.clicked()
+    }
+
+    CoverImage {
+        id: cover
+        visible: !root.circle
+        width: parent.width
+        height: width
+        imageKey: root.circle ? "" : root.imageKey
+        requestSize: 360
+        fallbackIcon: root.fallbackIcon
+        radius: Kirigami.Units.cornerRadius * 2
+        Rectangle {
+            anchors.fill: parent
+            radius: parent.radius
+            color: Kirigami.Theme.textColor
+            opacity: hover.hovered ? 0.06 : 0
+        }
+        Controls.RoundButton {
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Kirigami.Units.smallSpacing
+            visible: hover.hovered && root.playable && !Kirigami.Settings.tabletMode
+            highlighted: true
+            icon.name: "media-playback-start"
+            text: "Play now"
+            display: Controls.AbstractButton.IconOnly
+            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.text: text
+            onClicked: root.playClicked()
+        }
+        Row {
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.smallSpacing
+            Badge { visible: root.explicitContent && Roon.prefs.albumExplicit !== false; label: "E" }
+            Badge { visible: root.tidal && Roon.prefs.albumTidal !== false; label: "TIDAL" }
+            Badge { visible: root.inLibrary && Roon.prefs.albumInLibrary !== false; iconName: "folder-music" }
+            Badge { visible: root.compilation && !!Roon.prefs.albumCompilation; iconName: "group" }
+        }
+    }
+    PersonAvatar {
+        id: avatar
+        visible: root.circle
+        width: parent.width
+        height: width
+        name: root.title
+        imageKey: root.circle ? root.imageKey : ""
+    }
+
+    ColumnLayout {
+        id: texts
+        anchors.top: (root.circle ? avatar : cover).bottom
+        anchors.topMargin: Kirigami.Units.smallSpacing
+        width: parent.width
+        spacing: 0
+        Controls.Label {
+            Layout.fillWidth: true
+            visible: root.overline !== ""
+            text: root.overline
+            elide: Text.ElideRight
+            color: Kirigami.Theme.disabledTextColor
+            font: Ui.smallFont
+        }
+        Controls.Label {
+            Layout.fillWidth: true
+            text: root.title
+            elide: Text.ElideRight
+            font.weight: Font.DemiBold
+            horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
+        }
+        CreditLine {
+            Layout.fillWidth: true
+            visible: (root.artists || []).length > 0
+            people: root.artists || []
+            secondary: true
+            wrapMode: Text.NoWrap
+            elide: Text.ElideRight
+            maximumLineCount: 1
+            horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
+        }
+        Controls.Label {
+            Layout.fillWidth: true
+            visible: (root.artists || []).length === 0 && root.subtitle !== ""
+            text: root.subtitle
+            elide: Text.ElideRight
+            wrapMode: root.subtitleLines > 1 ? Text.Wrap : Text.NoWrap
+            maximumLineCount: root.subtitleLines
+            color: Kirigami.Theme.disabledTextColor
+            horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
+        }
+        Controls.Label {
+            Layout.fillWidth: true
+            visible: root.detail !== ""
+            text: root.detail
+            elide: Text.ElideRight
+            color: Kirigami.Theme.disabledTextColor
+            font: Ui.smallFont
+            horizontalAlignment: root.circle ? Text.AlignHCenter : Text.AlignLeft
+        }
+    }
+
+    component Badge: Rectangle {
+        property string label
+        property string iconName
+        height: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
+        width: label !== "" ? Math.max(height, lbl.implicitWidth + Kirigami.Units.smallSpacing * 2) : height
+        radius: height / 2
+        color: Qt.rgba(0, 0, 0, 0.62)
+        Controls.Label {
+            id: lbl
+            anchors.centerIn: parent
+            visible: parent.label !== ""
+            text: parent.label
+            color: "white"
+            font.pointSize: Ui.smallFont.pointSize
+            font.weight: Font.Bold
+        }
+        Kirigami.Icon {
+            anchors.centerIn: parent
+            visible: parent.iconName !== ""
+            width: Kirigami.Units.iconSizes.small - 2
+            height: width
+            source: parent.iconName
+            color: "white"
+            isMask: true
+        }
+    }
+}

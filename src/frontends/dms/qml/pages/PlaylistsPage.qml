@@ -1,0 +1,305 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// My Playlists (Roon [N7]): folder breadcrumbs, sort menu (Name, Track count, Length,
+// Date modified), + New (Playlist / Smart Playlist / Folder), Filter, folder tiles
+// (TIDAL group tile + custom folders), then the playlists with their ⋯ menus.
+Flickable {
+    id: root
+    signal openPlaylist(string oid)
+    signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    signal playlistMenu(string oid, var anchorItem)
+    signal newPlaylist
+    signal newSmartPlaylist
+    signal newFolder(string parentId)
+    signal renameFolder(string folderId, string name)
+    readonly property real margin: Ui.spacingXL
+    readonly property var sort: Roon.playlistsSort
+    readonly property var sortNames: ({ name: "Name", tracks: "Track count", length: "Length", modified: "Date modified" })
+    property bool filtering: Roon.playlistsFilter !== ""
+    contentHeight: col.height + Ui.spacingXXL
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    SmoothWheel {}
+    Component.onDestruction: { Roon.playlistsFilter = ""; Roon.playlistFolderId = ""; }
+
+    function currentFolder() {
+        const fid = Roon.playlistFolderId;
+        if (!fid) return null;
+        const list = Roon.playlistFolders || [];
+        for (let i = 0; i < list.length; i++)
+            if (list[i].id === fid) return list[i];
+        return null;
+    }
+    function visibleFolders() {
+        if (Roon.playlistsFilter !== "") return [];
+        const fid = Roon.playlistFolderId;
+        const list = Roon.playlistFolders || [], out = [];
+        for (let i = 0; i < list.length; i++)
+            if ((list[i].parentId || "") === fid) out.push(list[i]);
+        return out;
+    }
+    // Screenshot hooks (Main.playlistHook).
+    function openSortMenu() { sortButton.clicked(); }
+    function openNewMenu() { newButton.clicked(); }
+    function openRowMenu(i) { const r = lists.itemAt(i); if (r) r.openMore(); }
+    function filterBy(text) { root.filtering = true; Roon.playlistsFilter = text; }
+
+    Column {
+        id: col
+        x: root.margin
+        width: root.width - root.margin * 2
+        spacing: Ui.spacingL
+        // Breadcrumbs when inside a playlist folder.
+        Row {
+            visible: Roon.playlistFolderId !== ""
+            spacing: Ui.spacingXS
+            topPadding: Ui.spacingS
+            DButton {
+                variant: "text"
+                text: "My Playlists"
+                buttonHeight: Ui.buttonHeightXS
+                onClicked: Roon.playlistFolderId = ""
+            }
+            DIcon { name: "chevron_right"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+            StyledText {
+                anchors.verticalCenter: parent.verticalCenter
+                text: { const cf = root.currentFolder(); return cf ? cf.name : ""; }
+                font.weight: Ui.fontWeightMedium
+                color: Theme.onSurfaceVariant
+            }
+        }
+        PageHeader {
+            title: { const cf = root.currentFolder(); return cf ? cf.name : "My Playlists"; }
+            subtitle: {
+                const n = lists.count;
+                const fc = root.visibleFolders().length;
+                if (Roon.playlistFolderId !== "")
+                    return n === 1 ? "1 playlist" : n + " playlists";
+                const pText = Roon.playlistCount === 1 ? "1 playlist" : Roon.playlistCount + " playlists";
+                return fc > 0 ? pText + " · " + fc + (fc === 1 ? " folder" : " folders") : pText;
+            }
+        }
+        Item {
+            width: parent.width
+            height: 40
+            DButton {
+                id: sortButton
+                variant: "tonal"
+                text: "By " + root.sortNames[root.sort.key].toLowerCase()
+                iconName: "arrow_drop_down"
+                iconTrailing: true
+                buttonHeight: Ui.buttonHeightXS
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: {
+                    const p = sortButton.mapToItem(root, 0, sortButton.height + Ui.spacingXS);
+                    sortMenu.x = p.x;
+                    sortMenu.y = p.y;
+                    sortMenu.open();
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingXS
+                Rectangle {
+                    visible: root.filtering
+                    width: 220
+                    height: Ui.buttonHeightXS
+                    radius: height / 2
+                    color: Theme.surfaceContainerHighest
+                    anchors.verticalCenter: parent.verticalCenter
+                    TextInput {
+                        id: filterInput
+                        anchors.fill: parent
+                        anchors.leftMargin: Ui.spacingM
+                        anchors.rightMargin: Ui.spacingM
+                        verticalAlignment: TextInput.AlignVCenter
+                        font.family: Theme.fontFamily
+                        font.pixelSize: Ui.fontSizeMedium
+                        color: Theme.onSurface
+                        clip: true
+                        text: Roon.playlistsFilter
+                        onTextEdited: Roon.playlistsFilter = text
+                        Keys.onEscapePressed: { Roon.playlistsFilter = ""; root.filtering = false; }
+                    }
+                }
+                DButton {
+                    id: newButton
+                    variant: "tonal"; text: "New"; iconName: "add"; buttonHeight: Ui.buttonHeightXS
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: {
+                        const p = newButton.mapToItem(root, 0, newButton.height + Ui.spacingXS);
+                        newMenu.x = Math.min(p.x, root.width - newMenu.width - Ui.spacingS);
+                        newMenu.y = p.y;
+                        newMenu.open();
+                    }
+                }
+                DButton {
+                    variant: root.filtering ? "filled" : "tonal"
+                    text: "Filter"
+                    iconName: "search"
+                    buttonHeight: Ui.buttonHeightXS
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: {
+                        root.filtering = !root.filtering;
+                        if (root.filtering)
+                            filterInput.forceActiveFocus();
+                        else
+                            Roon.playlistsFilter = "";
+                    }
+                }
+            }
+        }
+        // Folder tiles (TIDAL group tile + custom folders).
+        Column {
+            visible: folderRepeater.count > 0
+            width: parent.width
+            spacing: 2
+            Repeater {
+                id: folderRepeater
+                model: root.visibleFolders()
+                delegate: ListRow {
+                    id: frow
+                    required property var modelData
+                    required property int index
+                    width: col.width
+                    height: 72
+                    first: index === 0
+                    last: index === folderRepeater.count - 1
+                    onClicked: Roon.playlistFolderId = frow.modelData.id
+                    Rectangle {
+                        id: ficon
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 48; height: 48
+                        radius: Theme.radius("m")
+                        color: frow.modelData.tidal ? Theme.surfaceContainerHighest : Theme.secondaryContainer
+                        TidalMark { anchors.centerIn: parent; visible: !!frow.modelData.tidal; size: 22 }
+                        DIcon { anchors.centerIn: parent; visible: !frow.modelData.tidal; name: "folder"; color: Theme.onSecondaryContainer }
+                    }
+                    Column {
+                        anchors.left: ficon.right
+                        anchors.leftMargin: Ui.spacingL
+                        anchors.right: fMore.visible ? fMore.left : parent.right
+                        anchors.rightMargin: Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: frow.modelData.name || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        StyledText {
+                            width: parent.width
+                            color: Theme.onSurfaceVariant
+                            text: (frow.modelData.count || 0) === 1 ? "1 playlist" : (frow.modelData.count || 0) + " playlists"
+                        }
+                    }
+                    DIconButton {
+                        id: fMore
+                        visible: !!frow.modelData.custom
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "more_horiz"
+                        tooltip: "More"
+                        onClicked: folderMenu.openAt(fMore, [
+                            { text: "Rename folder…", icon: "edit", action: "rename:" + frow.modelData.id + ":" + frow.modelData.name },
+                            { text: "Delete folder", icon: "delete", action: "delete:" + frow.modelData.id }
+                        ])
+                    }
+                }
+            }
+        }
+        StyledText {
+            visible: lists.count === 0 && folderRepeater.count === 0
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            color: Theme.onSurfaceVariant
+            text: Roon.playlistsFilter !== "" ? "No playlists or folders match \"" + Roon.playlistsFilter + "\""
+                : Roon.playlistFolderId !== "" ? "No playlists in this folder yet."
+                : "Your playlists will go here. Create one to get started!"
+        }
+        Column {
+            width: parent.width
+            spacing: 2
+            Repeater {
+                id: lists
+                model: Roon.playlists
+                delegate: ListRow {
+                    id: pl
+                    required property int index
+                    required property string oid
+                    required property string title
+                    required property string subtitle
+                    required property string image
+                    required property bool smart
+                    width: col.width
+                    height: 80
+                    first: index === 0
+                    last: index === lists.count - 1
+                    onClicked: root.openPlaylist(pl.oid)
+                    function openMore() { root.playlistMenu(pl.oid, plMore); }
+                    Rectangle {
+                        id: icon
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 56; height: 56
+                        radius: Theme.radius("m")
+                        color: pl.smart ? Theme.tertiaryContainer : Theme.secondaryContainer
+                        DIcon { anchors.centerIn: parent; name: pl.smart ? "auto_awesome_motion" : "queue_music"; color: pl.smart ? Theme.onTertiaryContainer : Theme.onSecondaryContainer }
+                        CoverArt { anchors.fill: parent; visible: pl.image !== ""; imageKey: pl.image; radius: Theme.radius("m"); requestSize: 112 }
+                    }
+                    Column {
+                        anchors.left: icon.right
+                        anchors.leftMargin: Ui.spacingL
+                        anchors.right: plMore.left
+                        anchors.rightMargin: Ui.spacingL
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; height: 24; text: pl.title; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        StyledText { width: parent.width; height: 20; text: pl.subtitle; color: Theme.onSurfaceVariant }
+                    }
+                    DIconButton {
+                        id: plMore
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "more_horiz"
+                        tooltip: "More"
+                        onClicked: {
+                            Roon.openPlaylist(pl.oid);
+                            root.itemMenu("playlist", pl.oid, plMore, { title: pl.title, subtitle: pl.subtitle })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    DMenu {
+        id: sortMenu
+        items: [{ text: "Sort by", header: true }].concat(["name", "tracks", "length", "modified"].map(k => ({
+            text: root.sortNames[k], action: k, checked: root.sort.key === k,
+            trailingIcon: root.sort.key === k ? (root.sort.ascending ? "arrow_upward" : "arrow_downward") : ""
+        })))
+        onTriggered: key => Roon.sortPlaylists("page", key)
+    }
+    DMenu {
+        id: newMenu
+        items: [
+            { text: "New playlist", icon: "playlist_add", action: "playlist" },
+            { text: "New Smart Playlist", icon: "auto_awesome_motion", action: "smart" },
+            { text: "New folder", icon: "create_new_folder", action: "folder" }
+        ]
+        onTriggered: action => {
+            if (action === "playlist") root.newPlaylist();
+            else if (action === "smart") root.newSmartPlaylist();
+            else if (action === "folder") root.newFolder(Roon.playlistFolderId);
+        }
+    }
+    DMenu {
+        id: folderMenu
+        onTriggered: action => {
+            if (action.startsWith("rename:")) {
+                const rest = action.substring(7);
+                const sep = rest.indexOf(":");
+                root.renameFolder(rest.substring(0, sep), rest.substring(sep + 1));
+            } else if (action.startsWith("delete:")) {
+                Roon.deletePlaylistFolder(action.substring(7));
+            }
+        }
+    }
+}

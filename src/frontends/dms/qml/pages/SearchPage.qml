@@ -1,0 +1,731 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import QtCore
+import Loom
+
+// Search (Ctrl+F), Roon's flow: the empty field lists RECENT searches (the Core keeps them per
+// profile: past queries and opened items, each removable), typing searches the library and the
+// streaming services, Enter records the query and opening a result records the result. Results
+// follow Roon's results page: Top result, Artists, Albums, Tracks, Composers, Compositions,
+// Playlists, Tags, Genres, Live Radio, each with More (a view-all page in the history). Library
+// only filters client-side, like Roon. Laid out with DMS / M3 Expressive parts.
+Item {
+    id: root
+    property string terms: ""      // the history entry's query
+    property string section: ""    // view-all: a section id below
+    signal openAlbum(string key)
+    signal openArtist(string key)
+    signal openWork(string key)
+    signal openPlaylist(string oid)
+    signal openGenre(string name)
+    signal openTag(string id)
+    signal openTags
+    signal trackMenu(string oid, var item)
+    signal showSection(string terms, string section)
+    signal remember(string terms, string section)   // keep the query in the history entry (Back comes back to it)
+
+    readonly property real margin: Ui.spacingXL
+    readonly property var view: Roon.searchView
+    readonly property bool typed: input.text.trim() !== ""
+    // Roon remembers the Library toggle.
+    Settings { id: prefs; category: "search"; property bool libraryOnly: false }
+    property alias libraryOnly: prefs.libraryOnly
+
+    readonly property var sections: [
+        { id: "artists", title: "Artists", noun: "artist", style: "circles", rows: 1 },
+        { id: "albums", title: "Albums", noun: "album", style: "rows", rows: 2 },
+        { id: "tracks", title: "Tracks", noun: "track", style: "tracks", rows: 3 },
+        { id: "composers", title: "Composers", noun: "composer", style: "circles", rows: 1 },
+        { id: "works", title: "Compositions", noun: "composition", style: "works", rows: 2 },
+        { id: "playlists", title: "Playlists", noun: "playlist", style: "covers", rows: 1 },
+        { id: "tags", title: "Tags", noun: "tag", style: "chips", rows: 1 },
+        { id: "genres", title: "Genres", noun: "genre", style: "chips", rows: 1 },
+        { id: "stations", title: "Live Radio", noun: "live radio", style: "covers", rows: 1 }
+    ]
+    // Library only: library items, shown as their library copy.
+    function rows(id) {
+        const xs = root.view[id] || [];
+        return root.libraryOnly ? xs.filter(x => x.lib).map(x => x.libRow || x) : xs;
+    }
+    readonly property var topHit: (root.libraryOnly ? root.view.libTop : root.view.top) || ({})
+    readonly property bool anyResult: root.topHit.title !== undefined || root.sections.some(s => root.rows(s.id).length > 0)
+    readonly property bool anyUnfiltered: (root.view.top || {}).title !== undefined || root.sections.some(s => (root.view[s.id] || []).length > 0)
+    readonly property var sectionInfo: root.sections.find(s => s.id === root.section) || null
+
+    function runSearch(text) { debounce.stop(); Roon.search(text); }
+    // Enter: search now (unless these results are already up) and record the query.
+    function submit() {
+        const t = input.text.trim();
+        if (t === "")
+            return;
+        if (root.view.terms !== input.text || root.view.state === "error")
+            runSearch(input.text);
+        Roon.addRecentSearch({ kind: "query", title: t });
+        root.remember(input.text, root.section);
+    }
+    // Open a result where it lives; record it as a recent search like Roon (record = false for
+    // entries that already are recents, and for screenshot hooks).
+    // What has somewhere to go.
+    function canOpen(item) {
+        if (!item)
+            return false;
+        switch (item.kind) {
+        case "artist": case "composer": case "album": case "work": return !!item.key;
+        case "track": return !!item.albumKey;
+        case "playlist": case "station": return !!item.oid;
+        case "genre": case "tag": return !!item.title;
+        case "query": return true;
+        default: return false;
+        }
+    }
+    function open(item, record) {
+        if (!root.canOpen(item) || item.kind === "query")
+            return;
+        root.remember(input.text, root.section);
+        if (record !== false)
+            Roon.addRecentSearch(item);
+        switch (item.kind) {
+        case "artist":
+        case "composer": root.openArtist(item.key); break;
+        case "album": root.openAlbum(item.key); break;
+        case "work": root.openWork(item.key); break;
+        case "track": if (item.albumKey) root.openAlbum(item.albumKey); break;
+        case "playlist": root.openPlaylist(item.oid); break;
+        case "genre": root.openGenre(item.title); break;
+        case "tag": if (item.key) root.openTag(item.key); else root.openTags(); break;
+        case "station": Roon.activateRow(item); break;
+        }
+    }
+    function openRecent(r) {
+        if (r.kind === "query") {
+            input.text = r.title;
+            submit();
+        } else {
+            open(r, false);
+        }
+    }
+    // Screenshot hooks (Main.qml): open a result without recording it; the recents' own
+    // handlers (Main only calls this one with --mock).
+    function hookOpen(id, n) {
+        const item = id === "top" ? root.topHit : root.rows(id)[n];
+        if (!item || !item.kind)
+            return false;
+        root.open(item, false);
+        return true;
+    }
+    function hookRecents(what) {
+        if (what === "remove" && Roon.recentSearches.length)
+            Roon.removeRecentSearch(Roon.recentSearches[0].id);
+        else if (what === "clear")
+            Roon.clearRecentSearches();
+        else if (what === "submit") {
+            input.text = "kessoku band";
+            root.submit();
+            input.text = "";
+            root.runSearch("");
+        }
+    }
+    function sourceLabel(s) { return s === "tidal" ? "TIDAL" : s === "qobuz" ? "Qobuz" : s === "kkbox" ? "KKBOX" : s === "nugs" ? "nugs.net" : ""; }
+
+    Component.onCompleted: {
+        input.text = root.terms;
+        // A fresh page starts empty (RECENT); an entry from the history gets its results back.
+        if (root.terms === "" || root.view.terms !== root.terms)
+            runSearch(root.terms);
+        Roon.loadRecentSearches();
+        input.forceActiveFocus();
+    }
+    onTermsChanged: {
+        if (root.terms !== input.text) {
+            input.text = root.terms;
+            runSearch(root.terms);
+        }
+    }
+    // Roon's autocomplete waits for a pause in typing too.
+    Timer { id: debounce; interval: 250; onTriggered: Roon.search(input.text) }
+
+    // A baseline-anchored text line: siblings line up whatever font the glyphs fall back to.
+    component Line: StyledText {
+        property real base: 16
+        anchors.baseline: parent.top
+        anchors.baselineOffset: base
+    }
+    component Heading: Item {
+        property alias text: label.text
+        default property alias extra: right.data
+        width: parent ? parent.width : 0
+        height: 40
+        StyledText { id: label; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+        Row { id: right; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: Ui.spacingS }
+    }
+    // Where a result comes from: the library icon, or the service's name.
+    component SourceBadges: Row {
+        property var sources: []
+        spacing: Ui.spacingXS
+        Repeater {
+            model: parent.sources
+            delegate: Item {
+                required property string modelData
+                width: modelData === "library" ? Ui.iconSizeSmall : badge.width
+                height: 16
+                DIcon { visible: parent.modelData === "library"; name: "library_music"; size: Ui.iconSizeSmall; anchors.centerIn: parent }
+                Rectangle {
+                    id: badge
+                    visible: parent.modelData !== "library"
+                    width: badgeText.implicitWidth + Ui.spacingS
+                    height: 16
+                    radius: Theme.radius("xs")
+                    color: Theme.surfaceContainerHighest
+                    StyledText {
+                        id: badgeText
+                        anchors.centerIn: parent
+                        text: root.sourceLabel(parent.parent.modelData)
+                        font.pixelSize: 10
+                        font.weight: Ui.fontWeightBold
+                        color: Theme.onSurfaceVariant
+                    }
+                }
+            }
+        }
+    }
+    // A compact result row (Roon's album / track cells): art, two or three lines, trailing bits.
+    component ResultRow: Rectangle {
+        id: rr
+        property var item: ({})
+        property real art: 56
+        property bool round: false
+        property bool menu: false
+        property bool detailLine: false
+        signal activated
+        signal menuRequested(var anchor)
+        height: art + Ui.spacingS * 2
+        radius: Theme.radius("m")
+        color: "transparent"
+        StateLayer { radius: rr.radius; hovered: rrMouse.containsMouse; pressed: rrMouse.pressed }
+        MouseArea { id: rrMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rr.activated() }
+        CoverArt {
+            id: rrArt
+            x: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            width: rr.art
+            height: rr.art
+            requestSize: 128
+            radius: Theme.radius("s")
+            circle: rr.round
+            imageKey: rr.item.image || ""
+            placeholderIcon: rr.item.kind === "track" ? "music_note" : rr.item.kind === "work" ? "piano" : "album"
+        }
+        Item {
+            id: rrText
+            anchors.left: rrArt.right
+            anchors.leftMargin: Ui.spacingM
+            anchors.right: rrTrail.left
+            anchors.rightMargin: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            height: rr.detailLine ? 58 : 40
+            Line { width: parent.width; base: 15; text: rr.item.title || ""; font.weight: Ui.fontWeightMedium }
+            Line {
+                width: parent.width
+                base: 35
+                color: Theme.onSurfaceVariant
+                text: rr.item.kind === "track" ? [rr.item.subtitle, rr.item.detail].filter(s => !!s).join(" · ") : (rr.item.subtitle || "")
+            }
+            Row {
+                visible: rr.detailLine
+                y: 42
+                width: parent.width
+                spacing: Ui.spacingS
+                SourceBadges { sources: rr.item.sources || []; anchors.verticalCenter: parent.verticalCenter }
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: rr.item.format || ""
+                    visible: text !== ""
+                    font.pixelSize: Ui.fontSizeSmall
+                    color: Theme.onSurfaceVariant
+                }
+            }
+        }
+        Row {
+            id: rrTrail
+            anchors.right: parent.right
+            anchors.rightMargin: Ui.spacingXS
+            anchors.verticalCenter: parent.verticalCenter
+            spacing: Ui.spacingXS
+            SourceBadges { visible: !rr.detailLine; sources: rr.item.sources || []; anchors.verticalCenter: parent.verticalCenter }
+            DIconButton { id: rrMenu; visible: rr.menu; icon: "more_horiz"; tooltip: "More"; onClicked: rr.menuRequested(rrMenu) }
+        }
+    }
+    // A cover (or circle) with one or two baseline-aligned lines under it.
+    component CoverCell: Item {
+        id: cc
+        property var item: ({})
+        property bool round: false
+        signal activated
+        height: width + Ui.spacingS + (cc.item.subtitle && !cc.round ? 44 : 24)
+        CoverArt {
+            id: ccArt
+            width: parent.width
+            height: width
+            circle: cc.round
+            imageKey: cc.item.image || ""
+            placeholderIcon: cc.round ? "person" : cc.item.kind === "station" ? "podcasts" : cc.item.kind === "playlist" ? "queue_music" : "album"
+            placeholderText: cc.round ? Ui.initials(cc.item.title || "") : ""
+            Rectangle {
+                anchors.fill: parent
+                radius: cc.round ? width / 2 : ccArt.radius
+                color: Theme.onSurface
+                opacity: ccMouse.pressed ? Ui.pressOpacity : ccMouse.containsMouse ? Ui.hoverOpacity : 0
+                Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+            }
+        }
+        Item {
+            anchors.top: ccArt.bottom
+            anchors.topMargin: Ui.spacingS
+            width: parent.width
+            height: 44
+            Line {
+                width: parent.width
+                base: 15
+                text: cc.item.title || ""
+                font.weight: Ui.fontWeightMedium
+                horizontalAlignment: cc.round ? Text.AlignHCenter : Text.AlignLeft
+            }
+            Line {
+                visible: !cc.round && !!cc.item.subtitle
+                width: parent.width
+                base: 35
+                text: cc.item.subtitle || ""
+                color: Theme.onSurfaceVariant
+            }
+        }
+        MouseArea { id: ccMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.activated() }
+    }
+    // One results section: a heading with More, then a preview (or, as a view-all page, everything).
+    component ResultSection: Column {
+        id: sec
+        property var info: ({})
+        property bool all: false
+        readonly property var items: root.rows(info.id)
+        readonly property real gap: info.style === "circles" || info.style === "covers" ? Ui.spacingXL : Ui.spacingS
+        readonly property int cols: info.style === "circles" || info.style === "covers" ? Math.max(2, Math.floor((width + gap) / (160 + gap)))
+                                  : info.style === "works" ? 2 : width >= 900 ? 3 : 2
+        readonly property int preview: info.style === "chips" ? 12 : cols * (info.rows || 1)
+        readonly property var shown: all ? items : items.slice(0, preview)
+        readonly property real cellWidth: (width - gap * (cols - 1)) / cols
+        width: parent ? parent.width : 0
+        spacing: Ui.spacingS
+        visible: items.length > 0
+        Heading {
+            visible: !sec.all
+            text: sec.info.title || ""
+            DButton {
+                visible: sec.items.length > sec.preview
+                variant: "tonal"
+                text: "More"
+                buttonHeight: Ui.buttonHeightXS
+                onClicked: root.showSection(input.text, sec.info.id)
+            }
+        }
+        Grid {
+            visible: sec.info.style !== "chips"
+            columns: sec.cols
+            columnSpacing: sec.gap
+            rowSpacing: sec.info.style === "circles" || sec.info.style === "covers" ? Ui.spacingL : Ui.spacingXS
+            Repeater {
+                model: sec.info.style === "circles" || sec.info.style === "covers" ? sec.shown : []
+                delegate: CoverCell {
+                    required property var modelData
+                    width: sec.cellWidth
+                    item: modelData
+                    round: sec.info.style === "circles"
+                    onActivated: root.open(modelData)
+                }
+            }
+            Repeater {
+                model: sec.info.style === "rows" || sec.info.style === "tracks" ? sec.shown : []
+                delegate: ResultRow {
+                    required property var modelData
+                    width: sec.cellWidth
+                    item: modelData
+                    art: sec.info.style === "rows" ? 64 : 48
+                    detailLine: sec.info.style === "rows"
+                    menu: sec.info.style === "tracks" && !!modelData.oid
+                    onActivated: root.open(modelData)
+                    onMenuRequested: anchor => root.trackMenu(modelData.oid, anchor)
+                }
+            }
+            // Compositions: clicking the card opens the composition; clicking the composer opens them.
+            Repeater {
+                model: sec.info.style === "works" ? sec.shown : []
+                delegate: Rectangle {
+                    id: wk
+                    required property var modelData
+                    width: sec.cellWidth
+                    height: 64 + Ui.spacingS * 2
+                    radius: Theme.radius("m")
+                    color: "transparent"
+                    StateLayer { visible: !!wk.modelData.key; radius: wk.radius; hovered: wkArea.containsMouse; pressed: wkArea.pressed }
+                    MouseArea { id: wkArea; anchors.fill: parent; enabled: !!wk.modelData.key; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.open(wk.modelData) }
+                    CoverArt {
+                        id: wkArt
+                        x: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: 64
+                        height: 64
+                        requestSize: 128
+                        radius: Theme.radius("s")
+                        imageKey: wk.modelData.image || ""
+                        placeholderIcon: "piano"
+                    }
+                    Item {
+                        anchors.left: wkArt.right
+                        anchors.leftMargin: Ui.spacingM
+                        anchors.right: parent.right
+                        anchors.rightMargin: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 40
+                        Line { width: parent.width; base: 15; text: wk.modelData.title || ""; font.weight: Ui.fontWeightMedium }
+                        Line {
+                            id: composedBy
+                            visible: !!wk.modelData.subtitle
+                            base: 35
+                            text: "Composed by "
+                            color: Theme.onSurfaceVariant
+                        }
+                        LinkText {
+                            visible: !!wk.modelData.subtitle
+                            anchors.left: composedBy.right
+                            anchors.right: parent.right
+                            anchors.baseline: parent.top
+                            anchors.baselineOffset: 35
+                            text: wk.modelData.subtitle || ""
+                            linkEnabled: !!wk.modelData.composerKey
+                            onActivated: { root.remember(input.text, root.section); root.openArtist(wk.modelData.composerKey); }
+                        }
+                    }
+                }
+            }
+        }
+        Flow {
+            visible: sec.info.style === "chips"
+            width: parent.width
+            spacing: Ui.spacingS
+            Repeater {
+                model: sec.info.style === "chips" ? sec.shown : []
+                delegate: DChip {
+                    required property var modelData
+                    text: modelData.title
+                    iconName: modelData.kind === "tag" ? "sell" : "category"
+                    onClicked: root.open(modelData)
+                }
+            }
+        }
+    }
+
+    // --- The field --------------------------------------------------------------------------
+    Rectangle {
+        id: field
+        x: root.margin
+        width: root.width - root.margin * 2
+        height: 56
+        radius: height / 2
+        color: Theme.surfaceContainerHigh
+        DIcon { id: fieldIcon; name: "search"; x: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter }
+        TextInput {
+            id: input
+            anchors.left: fieldIcon.right
+            anchors.leftMargin: Ui.spacingM
+            anchors.right: clearButton.visible ? clearButton.left : libToggle.left
+            anchors.rightMargin: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            color: Theme.onSurface
+            font.family: Theme.fontFamily
+            font.pixelSize: Ui.fontSizeLarge
+            selectionColor: Theme.primaryContainer
+            selectedTextColor: Theme.onPrimaryContainer
+            focus: true
+            clip: true
+            onAccepted: root.submit()
+            onTextEdited: {
+                if (root.section !== "")
+                    root.remember(text, "");   // editing a view-all page goes back to all results
+                if (text.trim() === "") {
+                    root.runSearch("");
+                    root.remember("", "");
+                } else {
+                    debounce.restart();
+                }
+            }
+            StyledText {
+                anchors.fill: parent
+                text: "Artists, albums, tracks, composers…"
+                color: Theme.onSurfaceVariant
+                font.pixelSize: Ui.fontSizeLarge
+                visible: input.text === ""
+            }
+        }
+        DIconButton {
+            id: clearButton
+            visible: input.text !== ""
+            anchors.right: libToggle.left
+            anchors.rightMargin: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "close"
+            tooltip: "Clear"
+            onClicked: {
+                input.text = "";
+                root.runSearch("");
+                root.remember("", "");
+                input.forceActiveFocus();
+            }
+        }
+        DChip {
+            id: libToggle
+            anchors.right: parent.right
+            anchors.rightMargin: Ui.spacingM
+            anchors.verticalCenter: parent.verticalCenter
+            text: "Library only"
+            iconName: "library_music"
+            selected: root.libraryOnly
+            onClicked: root.libraryOnly = !root.libraryOnly
+        }
+    }
+
+    Flickable {
+        id: scroller
+        anchors.top: field.bottom
+        anchors.topMargin: Ui.spacingL
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        contentHeight: body.height + Ui.spacingXXL
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        SmoothWheel {}
+
+        Column {
+            id: body
+            x: root.margin
+            width: root.width - root.margin * 2
+            spacing: Ui.spacingXL
+
+            // --- RECENT (empty field) ----------------------------------------------------------
+            Column {
+                visible: !root.typed
+                width: parent.width
+                spacing: Ui.spacingS
+                Heading {
+                    visible: Roon.recentSearches.length > 0
+                    text: "Recent"
+                    DButton { variant: "text"; text: "Clear all"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.clearRecentSearches() }
+                }
+                Column {
+                    width: parent.width
+                    spacing: 2
+                    Repeater {
+                        id: recentList
+                        model: Roon.recentSearches
+                        delegate: ListRow {
+                            id: rec
+                            required property var modelData
+                            required property int index
+                            width: parent.width
+                            implicitHeight: 64
+                            first: index === 0
+                            last: index === recentList.count - 1
+                            onClicked: if (root.canOpen(modelData)) root.openRecent(modelData)
+                            // A recent with nowhere to go (a composition) takes no hover or click;
+                            // its ✕ (declared later, on top) still works.
+                            MouseArea {
+                                anchors.fill: parent
+                                anchors.leftMargin: -Ui.spacingL
+                                anchors.rightMargin: -Ui.spacingL
+                                enabled: !root.canOpen(rec.modelData)
+                                hoverEnabled: true
+                                acceptedButtons: Qt.AllButtons
+                            }
+                            Rectangle {
+                                id: recLead
+                                visible: rec.modelData.kind === "query"
+                                width: 40; height: 40; radius: 20
+                                anchors.verticalCenter: parent.verticalCenter
+                                color: Theme.surfaceContainerHighest
+                                DIcon { anchors.centerIn: parent; name: "search"; size: Ui.iconSizeMedium }
+                            }
+                            CoverArt {
+                                visible: rec.modelData.kind !== "query"
+                                width: 40; height: 40
+                                anchors.verticalCenter: parent.verticalCenter
+                                requestSize: 128
+                                radius: Theme.radius("xs")
+                                circle: rec.modelData.kind === "artist" || rec.modelData.kind === "composer"
+                                imageKey: rec.modelData.image || ""
+                                placeholderIcon: rec.modelData.kind === "track" ? "music_note" : rec.modelData.kind === "station" ? "podcasts" : rec.modelData.kind === "tag" ? "sell" : "album"
+                                placeholderText: circle ? Ui.initials(rec.modelData.title || "") : ""
+                            }
+                            Item {
+                                anchors.left: recLead.right
+                                anchors.leftMargin: Ui.spacingL
+                                anchors.right: recRemove.left
+                                anchors.rightMargin: Ui.spacingS
+                                anchors.verticalCenter: parent.verticalCenter
+                                height: rec.modelData.kind === "query" ? 20 : 40
+                                Line { width: parent.width; base: 15; text: rec.modelData.title || "" }
+                                Line {
+                                    visible: rec.modelData.kind !== "query"
+                                    width: parent.width
+                                    base: 35
+                                    color: Theme.onSurfaceVariant
+                                    text: [rec.modelData.label, rec.modelData.subtitle].filter(s => !!s).join(" · ")
+                                }
+                            }
+                            DIconButton {
+                                id: recRemove
+                                anchors.right: parent.right
+                                anchors.rightMargin: -Ui.spacingS
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: "close"
+                                tooltip: "Remove"
+                                onClicked: Roon.removeRecentSearch(rec.modelData.id)
+                            }
+                        }
+                    }
+                }
+                Column {
+                    visible: Roon.recentSearches.length === 0
+                    width: parent.width
+                    topPadding: Ui.spacingXXL * 2
+                    spacing: Ui.spacingM
+                    DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "search"; size: 48; color: Theme.withAlpha(Theme.onSurfaceVariant, 0.6) }
+                    StyledText {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        text: "Search your library and streaming services."
+                        color: Theme.onSurfaceVariant
+                        font.pixelSize: Ui.fontSizeLarge
+                    }
+                }
+            }
+
+            // --- Results ------------------------------------------------------------------------
+            StyledText {
+                visible: root.typed
+                width: parent.width
+                text: root.sectionInfo ? "All " + root.sectionInfo.noun + " search results for “" + input.text.trim() + "”"
+                                       : "Search results for “" + input.text.trim() + "”"
+                font.family: Ui.displayFamily(text)
+                font.weight: Ui.displayWeight(text)
+                font.pixelSize: Ui.fontSizeDisplay
+                renderType: Text.QtRendering
+            }
+            Rectangle {
+                visible: root.typed && root.view.state === "timeout"
+                width: parent.width
+                height: 48
+                radius: Theme.radius("l")
+                color: Theme.secondaryContainer
+                Row {
+                    anchors.verticalCenter: parent.verticalCenter
+                    x: Ui.spacingL
+                    spacing: Ui.spacingM
+                    DIcon { name: "cloud_off"; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
+                    StyledText { text: "Can't connect to Roon Search. Library results only."; color: Theme.onSecondaryContainer; anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
+            // Top result: the one the Core picked (its library pick with Library only on).
+            Rectangle {
+                id: topCard
+                visible: root.typed && !root.sectionInfo && root.topHit.title !== undefined
+                width: Math.min(parent.width, 520)
+                height: 160
+                radius: Theme.radius("xl")
+                color: Theme.surfaceContainerLow
+                readonly property bool round: root.topHit.kind === "artist" || root.topHit.kind === "composer"
+                readonly property bool live: root.canOpen(root.topHit)
+                StateLayer { radius: topCard.radius; hovered: topCard.live && topMouse.containsMouse; pressed: topCard.live && topMouse.pressed }
+                CoverArt {
+                    id: topArt
+                    x: Ui.spacingL
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 128
+                    height: 128
+                    requestSize: 300
+                    circle: topCard.round
+                    radius: Theme.radius("l")
+                    imageKey: root.topHit.image || ""
+                    placeholderIcon: topCard.round ? "person" : root.topHit.kind === "track" ? "music_note" : root.topHit.kind === "work" ? "piano" : "album"
+                    placeholderText: topCard.round ? Ui.initials(root.topHit.title || "") : ""
+                }
+                Item {
+                    anchors.left: topArt.right
+                    anchors.leftMargin: Ui.spacingXL
+                    anchors.right: parent.right
+                    anchors.rightMargin: Ui.spacingL
+                    anchors.verticalCenter: parent.verticalCenter
+                    height: 100
+                    Line { base: 16; text: "Top result"; color: Theme.onSurfaceVariant; font.weight: Ui.fontWeightMedium }
+                    Line {
+                        width: parent.width
+                        base: 54
+                        text: root.topHit.title || ""
+                        font.pixelSize: Ui.fontSizeXXLarge
+                        font.weight: Ui.fontWeightMedium
+                    }
+                    Rectangle {
+                        y: 72
+                        width: kindText.implicitWidth + Ui.spacingM * 2
+                        height: 28
+                        radius: Theme.radius("s")
+                        color: Theme.secondaryContainer
+                        StyledText {
+                            id: kindText
+                            anchors.centerIn: parent
+                            text: [root.topHit.label, root.topHit.kind === "artist" || root.topHit.kind === "composer" ? "" : root.topHit.subtitle].filter(s => !!s).join(" · ")
+                            color: Theme.onSecondaryContainer
+                            font.weight: Ui.fontWeightMedium
+                        }
+                    }
+                }
+                MouseArea { id: topMouse; anchors.fill: parent; enabled: topCard.live; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.open(root.topHit) }
+            }
+            Repeater {
+                model: root.typed ? (root.sectionInfo ? [root.sectionInfo] : root.sections) : []
+                delegate: ResultSection {
+                    required property var modelData
+                    info: modelData
+                    all: !!root.sectionInfo
+                }
+            }
+
+            // Searching / nothing found / failed (Roon's own wording).
+            Column {
+                visible: root.typed && !root.anyResult
+                width: parent.width
+                topPadding: Ui.spacingXL
+                spacing: Ui.spacingM
+                StyledText {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    font.pixelSize: Ui.fontSizeXLarge
+                    text: root.view.state === "searching" || root.view.terms !== input.text ? "Searching for “" + input.text.trim() + "”…"
+                        : root.view.state === "error" ? "There was a problem with your search"
+                        : root.libraryOnly && root.anyUnfiltered ? "No search results match “" + input.text.trim() + "” in your library"
+                        : "No results found for “" + input.text.trim() + "”"
+                }
+                StyledText {
+                    visible: root.view.state === "done" && root.view.terms === input.text && !(root.libraryOnly && root.anyUnfiltered)
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: Theme.onSurfaceVariant
+                    text: "Please make sure your words are spelled correctly, or use fewer or different keywords."
+                }
+                DButton {
+                    visible: root.view.state === "error" || (root.view.state === "done" && root.libraryOnly && root.anyUnfiltered)
+                    variant: "tonal"
+                    text: root.view.state === "error" ? "Try again" : "Show all results"
+                    onClicked: root.view.state === "error" ? root.runSearch(input.text) : (root.libraryOnly = false)
+                }
+            }
+        }
+    }
+}

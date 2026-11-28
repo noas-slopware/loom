@@ -1,0 +1,134 @@
+find_package(Qt6 REQUIRED COMPONENTS Gui Widgets Qml Quick QuickControls2)
+find_package(KF6Config REQUIRED)
+find_package(KF6ColorScheme REQUIRED)
+find_package(KF6IconThemes REQUIRED)
+find_package(KF6ConfigWidgets QUIET)
+
+qt_add_executable(loom-kirigami main.cpp)
+
+set_source_files_properties(qml/components/Router.qml qml/components/Ui.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
+qt_add_qml_module(loom-kirigami
+    URI LoomKirigami
+    VERSION 1.0
+    SOURCES
+        QmlTypes.h
+        ColorSchemes.h
+    QML_FILES
+        qml/Main.qml
+        qml/PillTabs.qml
+        qml/PillButton.qml
+        qml/EditorialCard.qml
+        qml/CoverCard.qml
+        qml/HomePage.qml
+        qml/AlbumsPage.qml
+        qml/AlbumPage.qml
+        qml/ArtistsPage.qml
+        qml/ArtistPage.qml
+        qml/WorkPage.qml
+        qml/GenrePage.qml
+        qml/TagPage.qml
+        qml/HeroHeart.qml
+        qml/GenreItemsPage.qml
+        qml/GenreEditorDialog.qml
+        qml/TabCarousel.qml
+        qml/AlbumFlowGrid.qml
+        qml/OptionsMenuButton.qml
+        qml/GenreReleaseCard.qml
+        qml/CompositionCard.qml
+        qml/PeopleCarousel.qml
+        qml/AlbumCarousel.qml
+        qml/FocusChip.qml
+        qml/FocusMoreDialog.qml
+        qml/RowSnapshot.qml
+        qml/TablePage.qml
+        qml/TracksPage.qml
+        qml/CompositionsPage.qml
+        qml/HistoryPage.qml
+        qml/ListenLaterPage.qml
+        qml/LiveRadioPage.qml
+        qml/MyLiveRadioPage.qml
+        qml/TagsPage.qml
+        qml/GenresPage.qml
+        qml/FoldersPage.qml
+        qml/FolderPage.qml
+        qml/ServicePage.qml
+        qml/PlaylistsPage.qml
+        qml/PlaylistPage.qml
+        qml/SearchPage.qml
+        qml/NowPlayingPage.qml
+        qml/SettingsPage.qml
+        qml/PlayerBar.qml
+        qml/SortBar.qml
+        qml/FocusPanel.qml
+        qml/ServiceMorePage.qml
+        qml/ServiceGenrePage.qml
+        qml/ContextMenuSheet.qml
+        qml/menus/MenuHeader.qml
+        qml/menus/MenuQuickActions.qml
+        qml/menus/ItemMenuDesktop.qml
+        qml/menus/ItemMenuDrawer.qml
+        qml/menus/MenuPlaylistPicker.qml
+        qml/menus/MenuTagPicker.qml
+        qml/menus/MenuTrackSheet.qml
+        qml/settings/SettingsFieldsDialog.qml
+        qml/settings/SettingsOrderedDialog.qml
+        qml/settings/SettingsAlbumDisplayDialog.qml
+        qml/settings/SettingsListenLaterDialog.qml
+        qml/settings/SettingsAuthorizationsDialog.qml
+        qml/PlaylistDialogs.qml
+        qml/PlaylistEditDialogs.qml
+        qml/ZoneControlDialogs.qml
+        qml/AboutLoomPage.qml
+        qml/components/Router.qml
+        qml/components/Ui.qml
+        qml/components/LinkLine.qml
+        qml/components/CreditLine.qml
+        qml/components/LinkText.qml
+        qml/components/NowPlayingBars.qml
+        qml/components/CoverImage.qml
+        qml/components/PersonAvatar.qml
+        qml/components/AlbumCell.qml
+        qml/components/TrackRow.qml
+        qml/components/Shelf.qml
+        qml/components/PlaySplitButton.qml
+        qml/components/SortButton.qml
+        qml/components/EmptyState.qml
+        qml/components/PageTabs.qml
+        qml/components/ServiceShelf.qml
+        qml/components/ServiceTitleLine.qml
+        qml/components/ExplicitTag.qml
+        qml/components/ServiceTrackCell.qml
+        qml/components/ServiceMixCard.qml
+        qml/components/ServicePlaylistCard.qml
+        qml/components/ServiceMark.qml
+        qml/components/ScrollToTop.qml
+        qml/shell/ZonePicker.qml
+        qml/shell/VolumePopup.qml
+        qml/shell/ZoneSettingsDialog.qml
+        qml/shell/DisplaysDialog.qml
+        qml/shell/DspDialog.qml
+        qml/shell/NpCustomizeDialog.qml
+        qml/shell/BookmarksDialog.qml
+        qml/shell/LyricsView.qml
+        qml/shell/QueuePane.qml
+        qml/shell/MiniPlayer.qml
+)
+
+qt_add_resources(loom-kirigami "kirigami_icons"
+    PREFIX "/loom/icons"
+    BASE ${PROJECT_SOURCE_DIR}/assets/icons
+    FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg
+)
+
+target_compile_definitions(loom-kirigami PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(loom-kirigami PRIVATE loom_core loom_client Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 KF6::ConfigCore KF6::ColorScheme KF6::IconThemes)
+if(KF6ConfigWidgets_FOUND)
+    target_compile_definitions(loom-kirigami PRIVATE LOOM_HAS_KSTYLEMANAGER=1)
+    target_link_libraries(loom-kirigami PRIVATE KF6::ConfigWidgets)
+endif()
+set_target_properties(loom-kirigami PROPERTIES INSTALL_RPATH "$ORIGIN/../lib")
+target_compile_options(loom-kirigami PRIVATE -Wall -Wextra)
+
+install(TARGETS loom-kirigami RUNTIME DESTINATION bin)
+install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomKirigami.desktop DESTINATION share/applications)

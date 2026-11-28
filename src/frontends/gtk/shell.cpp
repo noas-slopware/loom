@@ -1,0 +1,709 @@
+#include "shell.h"
+
+#include "menus.h"
+#include "pages/pages.h"
+#include "player.h"
+#include "style.h"
+#include "widgets.h"
+
+#include <adwaita.h>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+struct ShellState {
+    AdwSidebarSection *browse = nullptr, *library = nullptr, *playlists = nullptr;
+    GMenu *bookmarksMenu = nullptr;
+    guint fallbackTimer = 0;
+    AdwBanner *banner = nullptr;
+    bool selecting = false;
+};
+ShellState g_shell;
+
+AdwSidebarItem *sidebarItem(const char *title, const char *icon, const NavArgs &args)
+{
+    AdwSidebarItem *it = adw_sidebar_item_new(title);
+    adw_sidebar_item_set_icon_name(it, icon);
+    g_object_set_data_full(G_OBJECT(it), "nav", new NavArgs(args), +[](gpointer p) { delete static_cast<NavArgs *>(p); });
+    return it;
+}
+
+void rebuildBrowse()
+{
+    AdwSidebarSection *s = g_shell.browse;
+    adw_sidebar_section_remove_all(s);
+    adw_sidebar_section_append(s, sidebarItem("Home", "user-home-symbolic", {"home", {}}));
+    adw_sidebar_section_append(s, sidebarItem("Genres", "view-grid-symbolic", {"genres", {}}));
+    JsonArray *services = S().propArr("services");
+    for (guint i = 0; i < jlen(services); ++i) {
+        JsonObject *sv = jat(services, i);
+        adw_sidebar_section_append(s, sidebarItem(jstr(sv, "name").c_str(), "loom-stream-symbolic", {"service:" + jstr(sv, "id"), {}}));
+    }
+    adw_sidebar_section_append(s, sidebarItem("Live Radio", "loom-radio-symbolic", {"liveradio", {}}));
+    adw_sidebar_section_append(s, sidebarItem("Listen Later", "alarm-symbolic", {"listenlater", {}}));
+    adw_sidebar_section_append(s, sidebarItem("Tags", "loom-tag-symbolic", {"tags", {}}));
+    adw_sidebar_section_append(s, sidebarItem("History", "document-open-recent-symbolic", {"history", {}}));
+}
+
+void rebuildPlaylists()
+{
+    AdwSidebarSection *s = g_shell.playlists;
+    adw_sidebar_section_remove_all(s);
+    adw_sidebar_section_append(s, sidebarItem("My Playlists", "view-list-symbolic", {"playlists", {}}));
+    if (!S().propBool("playlistsInRail", true))
+        return;
+    Model *m = S().model("railPlaylists");
+    for (int i = 0; i < m->count(); ++i) {
+        JsonObject *r = m->row(i);
+        if (!r)
+            continue;
+        adw_sidebar_section_append(s, sidebarItem(jstr(r, "title").c_str(), jbool(r, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
+                                                  {"playlist", {{"oid", jstr(r, "oid")}}}));
+    }
+}
+
+void syncSelection()
+{
+    AdwSidebar *sb = app().sidebar;
+    AdwNavigationView *nav = app().nav;
+    if (!sb || !nav)
+        return;
+    const NavArgs cur = app().current();
+    GListModel *stack = adw_navigation_view_get_navigation_stack(nav);
+    NavArgs root;
+    if (g_list_model_get_n_items(stack) > 0) {
+        GObject *first = G_OBJECT(g_list_model_get_item(stack, 0));
+        if (auto *a = static_cast<NavArgs *>(g_object_get_data(first, "nav-args")))
+            root = *a;
+        g_object_unref(first);
+    }
+    g_object_unref(stack);
+    guint pick = GTK_INVALID_LIST_POSITION;
+    for (guint i = 0;; ++i) {
+        AdwSidebarItem *it = adw_sidebar_get_item(sb, i);
+        if (!it)
+            break;
+        auto *a = static_cast<NavArgs *>(g_object_get_data(G_OBJECT(it), "nav"));
+        if (!a)
+            continue;
+        if (a->page == "playlist" && cur.page == "playlist" && a->get("oid") == cur.get("oid")) {
+            pick = i;
+            break;
+        }
+        if (a->page == root.page && a->page != "playlist" && pick == GTK_INVALID_LIST_POSITION)
+            pick = i;
+    }
+    g_shell.selecting = true;
+    adw_sidebar_set_selected(sb, pick);
+    g_shell.selecting = false;
+}
+
+// --- menus --------------------------------------------------------------------------------------
+void rebuildBookmarksMenu()
+{
+    GMenu *m = g_shell.bookmarksMenu;
+    g_menu_remove_all(m);
+    GMenu *add = g_menu_new();
+    g_menu_append(add, "Add Bookmark…", "app.add-bookmark");
+    g_menu_append_section(m, nullptr, G_MENU_MODEL(add));
+    g_object_unref(add);
+    const auto list = app().bookmarks();
+    if (!list.empty()) {
+        GMenu *items = g_menu_new();
+        for (size_t i = 0; i < list.size(); ++i) {
+            GMenuItem *it = g_menu_item_new(list[i].name.c_str(), nullptr);
+            g_menu_item_set_action_and_target_value(it, "app.open-bookmark", g_variant_new_int32(gint32(i)));
+            g_menu_append_item(items, it);
+            g_object_unref(it);
+        }
+        g_menu_append_section(m, nullptr, G_MENU_MODEL(items));
+        g_object_unref(items);
+        GMenu *manage = g_menu_new();
+        g_menu_append(manage, "Manage Bookmarks…", "app.manage-bookmarks");
+        g_menu_append_section(m, nullptr, G_MENU_MODEL(manage));
+        g_object_unref(manage);
+    }
+}
+
+GtkWidget *primaryMenuButton()
+{
+    GMenu *menu = g_menu_new();
+    g_shell.bookmarksMenu = g_menu_new();
+    rebuildBookmarksMenu();
+    GMenu *s1 = g_menu_new();
+    g_menu_append_submenu(s1, "Bookmarks", G_MENU_MODEL(g_shell.bookmarksMenu));
+    g_menu_append_section(menu, nullptr, G_MENU_MODEL(s1));
+    g_object_unref(s1);
+    GMenu *s2 = g_menu_new();
+    g_menu_append(s2, "Settings", "app.settings");
+    g_menu_append(s2, "Keyboard Shortcuts", "app.shortcuts");
+    g_menu_append(s2, "About Loom", "app.about");
+    g_menu_append_section(menu, nullptr, G_MENU_MODEL(s2));
+    g_object_unref(s2);
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "open-menu-symbolic");
+    gtk_menu_button_set_primary(GTK_MENU_BUTTON(mb), TRUE);
+    gtk_widget_set_tooltip_text(mb, "Main Menu");
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
+    g_object_unref(menu);
+    return mb;
+}
+
+GtkWidget *playlistsSuffix()
+{
+    GtkWidget *box = hbox(0);
+    GMenu *add = g_menu_new();
+    g_menu_append(add, "New Playlist", "app.new-playlist");
+    g_menu_append(add, "New Smart Playlist", "app.new-smart-playlist");
+    GtkWidget *plus = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(plus), "list-add-symbolic");
+    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(plus), G_MENU_MODEL(add));
+    gtk_widget_set_tooltip_text(plus, "New");
+    gtk_widget_add_css_class(plus, "flat");
+    g_object_unref(add);
+    // The rail list's own sort (Roon keeps it apart from My Playlists'): picking the current key flips it.
+    GtkWidget *sort = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(sort), "view-sort-descending-symbolic");
+    gtk_widget_set_tooltip_text(sort, "Sort");
+    gtk_widget_add_css_class(sort, "flat");
+    GtkWidget *pop = gtk_popover_new();
+    gtk_widget_add_css_class(pop, "menu");
+    GtkWidget *list = vbox(0);
+    setMargins(list, 6);
+    gtk_popover_set_child(GTK_POPOVER(pop), list);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(sort), pop);
+    S().watch(list, "railPlaylistsSort", [list, pop] {
+        clearChildren(list);
+        JsonObject *cur = S().propObj("railPlaylistsSort");
+        const std::string key = jstr(cur, "key").empty() ? "modified" : jstr(cur, "key");
+        const bool asc = jbool(cur, "ascending", key == "name");
+        GtkWidget *head = label("Sort by", {"heading"});
+        setMargins(head, 6, 12, 6, 12);
+        gtk_box_append(GTK_BOX(list), head);
+        const std::pair<const char *, const char *> opts[] = {{"name", "Name"}, {"tracks", "Track count"}, {"length", "Length"}, {"modified", "Date modified"}};
+        for (const auto &[k, text] : opts) {
+            GtkWidget *b = gtk_button_new();
+            gtk_widget_add_css_class(b, "flat");
+            GtkWidget *row = hbox(12);
+            GtkWidget *t = label(text);
+            gtk_widget_set_hexpand(t, TRUE);
+            gtk_box_append(GTK_BOX(row), t);
+            if (key == k) {
+                gtk_widget_add_css_class(t, "accent");
+                gtk_widget_add_css_class(t, "heading");
+                GtkWidget *ic = gtk_image_new_from_icon_name(asc ? "view-sort-ascending-symbolic" : "view-sort-descending-symbolic");
+                gtk_widget_add_css_class(ic, "accent");
+                gtk_box_append(GTK_BOX(row), ic);
+            }
+            gtk_button_set_child(GTK_BUTTON(b), row);
+            const std::string kk = k;
+            onClick(b, [pop, kk, key, asc] {
+                gtk_popover_popdown(GTK_POPOVER(pop));
+                const bool nextAsc = kk == key ? !asc : kk == "name";
+                S().setSetting("railPlaylistsSort", J{{"key", kk}, {"ascending", nextAsc}});
+            });
+            gtk_box_append(GTK_BOX(list), b);
+        }
+    });
+    gtk_box_append(GTK_BOX(box), plus);
+    gtk_box_append(GTK_BOX(box), sort);
+    S().watch(box, "playlistsInRail", [sort] { gtk_widget_set_visible(sort, S().propBool("playlistsInRail", true)); });
+    return box;
+}
+
+GtkWidget *profileButton()
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_widget_add_css_class(mb, "flat");
+    gtk_widget_add_css_class(mb, "circular");
+    gtk_widget_add_css_class(mb, "profile-button");
+    GtkWidget *av = avatar("", "", 24);
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), av);
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(2);
+    setMargins(box, 6);
+    gtk_widget_set_size_request(box, 240, -1);
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    S().watchMany(mb, {"profiles", "profileId"}, [mb, av, box, pop] {
+        JsonArray *profiles = S().propArr("profiles");
+        const std::string cur = S().propStr("profileId");
+        JsonObject *me = nullptr;
+        for (guint i = 0; i < jlen(profiles); ++i)
+            if (jstr(jat(profiles, i), "id") == cur)
+                me = jat(profiles, i);
+        avatarSet(av, me ? jstr(me, "name") : "", me ? jstr(me, "image") : "");
+        gtk_widget_set_tooltip_text(mb, me ? jstr(me, "name").c_str() : "Profile");
+        clearChildren(box);
+        for (guint i = 0; i < jlen(profiles); ++i) {
+            JsonObject *p = jat(profiles, i);
+            const std::string id = jstr(p, "id");
+            GtkWidget *b = gtk_button_new();
+            gtk_widget_add_css_class(b, "flat");
+            GtkWidget *row = hbox(12);
+            gtk_box_append(GTK_BOX(row), avatar(jstr(p, "name"), jstr(p, "image"), 32));
+            GtkWidget *n = label(jstr(p, "name"));
+            gtk_widget_set_hexpand(n, TRUE);
+            if (id == cur)
+                gtk_widget_add_css_class(n, "heading");
+            gtk_box_append(GTK_BOX(row), n);
+            if (id == cur)
+                gtk_box_append(GTK_BOX(row), gtk_image_new_from_icon_name("object-select-symbolic"));
+            gtk_button_set_child(GTK_BUTTON(b), row);
+            onClick(b, [pop, id, cur] {
+                gtk_popover_popdown(GTK_POPOVER(pop));
+                if (id != cur)
+                    S().call("profile", J{{"id", id}});
+            });
+            gtk_box_append(GTK_BOX(box), b);
+        }
+        gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+        GtkWidget *settings = gtk_button_new();
+        gtk_widget_add_css_class(settings, "flat");
+        GtkWidget *srow = hbox(12);
+        GtkWidget *sic = gtk_image_new_from_icon_name("emblem-system-symbolic");
+        gtk_widget_set_size_request(sic, 32, -1);
+        gtk_box_append(GTK_BOX(srow), sic);
+        gtk_box_append(GTK_BOX(srow), label("Settings"));
+        gtk_button_set_child(GTK_BUTTON(settings), srow);
+        onClick(settings, [pop] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            app().go("settings");
+        });
+        gtk_box_append(GTK_BOX(box), settings);
+    });
+    return mb;
+}
+
+// --- actions & shortcuts ------------------------------------------------------------------------
+void addAction(const char *name, std::function<void()> fn, const GVariantType *param = nullptr, std::function<void(GVariant *)> pfn = {})
+{
+    GSimpleAction *a = g_simple_action_new(name, param);
+    if (param) {
+        auto *f = new std::function<void(GVariant *)>(std::move(pfn));
+        g_signal_connect_data(a, "activate", cb(+[](GSimpleAction *, GVariant *v, gpointer ud) {
+            (*static_cast<std::function<void(GVariant *)> *>(ud))(v);
+        }), f, +[](gpointer p, GClosure *) { delete static_cast<std::function<void(GVariant *)> *>(p); }, GConnectFlags(0));
+    } else {
+        on(a, "activate", std::move(fn));
+    }
+    g_action_map_add_action(G_ACTION_MAP(app().gapp), G_ACTION(a));
+    g_object_unref(a);
+}
+
+void shortcut(GtkShortcutController *c, const char *accel, std::function<void()> fn)
+{
+    auto *f = new std::function<void()>(std::move(fn));
+    GtkShortcutAction *action = gtk_callback_action_new(+[](GtkWidget *, GVariant *, gpointer ud) -> gboolean {
+        (*static_cast<std::function<void()> *>(ud))();
+        return TRUE;
+    }, f, +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+    gtk_shortcut_controller_add_shortcut(c, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(accel), action));
+}
+
+void installShortcuts(App &a)
+{
+    GtkEventController *c = gtk_shortcut_controller_new();
+    gtk_shortcut_controller_set_scope(GTK_SHORTCUT_CONTROLLER(c), GTK_SHORTCUT_SCOPE_GLOBAL);
+    gtk_event_controller_set_propagation_phase(c, GTK_PHASE_BUBBLE);
+    auto *sc = GTK_SHORTCUT_CONTROLLER(c);
+    shortcut(sc, "space", [] { S().call("playpause"); });
+    shortcut(sc, "<Control>j", [] { S().call("previous"); });
+    shortcut(sc, "<Control>k", [] { S().call("next"); });
+    shortcut(sc, "<Control>t", [] { S().call("stop"); });
+    shortcut(sc, "<Control>Up", [] { app().player->nudgeVolume(+1); });
+    shortcut(sc, "<Control>Down", [] { app().player->nudgeVolume(-1); });
+    shortcut(sc, "<Control>m", [] { app().player->toggleMute(); });
+    shortcut(sc, "<Control>e", [] {
+        if (adw_bottom_sheet_get_open(app().sheet))
+            app().closeNowPlaying();
+        else
+            app().openNowPlaying("queue");
+    });
+    shortcut(sc, "<Control>s", [] { app().toggleNowPlaying(); });
+    shortcut(sc, "<Control>f", [] { app().search(); });
+    shortcut(sc, "<Control>b", [] { addBookmarkDialog(); });
+    shortcut(sc, "<Control>y", [] { app().go("history"); });
+    shortcut(sc, "<Control>Left", [] { app().back(); });
+    shortcut(sc, "<Control>Right", [] { app().forward(); });
+    shortcut(sc, "<Alt>Right", [] { app().forward(); });
+    shortcut(sc, "<Control>comma", [] { app().go("settings"); });
+    shortcut(sc, "F5", [] { app().refreshCurrent(); });
+    shortcut(sc, "<Control>r", [] { app().refreshCurrent(); });
+    shortcut(sc, "<Control>question", [] { showShortcuts(); });
+    shortcut(sc, "Escape", [] {
+        if (adw_bottom_sheet_get_open(app().sheet))
+            app().closeNowPlaying();
+        else
+            adw_navigation_view_pop(app().nav);
+    });
+    gtk_widget_add_controller(GTK_WIDGET(a.win), c);
+    // Mouse forward button (back is AdwNavigationView's own).
+    GtkGesture *g = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(g), 9);
+    on(g, "pressed", [] { app().forward(); });
+    gtk_widget_add_controller(GTK_WIDGET(a.win), GTK_EVENT_CONTROLLER(g));
+}
+
+// --- core fallback ------------------------------------------------------------------------------
+void manualCoreDialog()
+{
+    AdwDialog *d = adw_alert_dialog_new("Find your Roon Core", "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z).");
+    GtkWidget *entry = gtk_entry_new();
+    gtk_editable_set_text(GTK_EDITABLE(entry), S().propStr("manualCoreHost").c_str());
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
+    if (!S().propStr("manualCoreHost").empty())
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "clear", "Clear");
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "connect", "Connect", nullptr);
+    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "connect", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "connect");
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+    g_object_set_data(G_OBJECT(d), "entry", entry);
+    g_signal_connect(d, "response", cb(+[](AdwAlertDialog *dlg, const char *resp, gpointer) {
+        auto *e = GTK_WIDGET(g_object_get_data(G_OBJECT(dlg), "entry"));
+        gchar *t = g_strstrip(g_strdup(gtk_editable_get_text(GTK_EDITABLE(e))));
+        if (g_strcmp0(resp, "connect") == 0 && t[0])
+            S().call("connectManualCore", J{{"host", t}});
+        else if (g_strcmp0(resp, "clear") == 0)
+            S().call("connectManualCore", J{{"host", ""}});
+        g_free(t);
+    }), nullptr);
+    app().present(d);
+}
+
+void updateFallback()
+{
+    const bool connected = S().propStr("internalLink") == "connected";
+    if (connected) {
+        if (g_shell.fallbackTimer) {
+            g_source_remove(g_shell.fallbackTimer);
+            g_shell.fallbackTimer = 0;
+        }
+        adw_banner_set_revealed(g_shell.banner, FALSE);
+        return;
+    }
+    const std::string host = S().propStr("manualCoreHost");
+    adw_banner_set_use_markup(g_shell.banner, FALSE);
+    adw_banner_set_title(g_shell.banner, (host.empty() ? std::string("Looking for your Roon Core… Can't find it automatically? Enter its IP address or hostname.")
+                                                       : "Looking for Roon Core at " + host + "…").c_str());
+    if (!adw_banner_get_revealed(g_shell.banner) && !g_shell.fallbackTimer)
+        g_shell.fallbackTimer = g_timeout_add(4000, +[](gpointer) -> gboolean {
+            g_shell.fallbackTimer = 0;
+            if (S().propStr("internalLink") != "connected")
+                adw_banner_set_revealed(g_shell.banner, TRUE);
+            return G_SOURCE_REMOVE;
+        }, nullptr);
+}
+
+} // namespace
+
+// ============================================================================================
+void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
+{
+    App &a = app();
+    GtkWidget *toggle = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(toggle), "sidebar-show-symbolic");
+    gtk_widget_set_tooltip_text(toggle, "Toggle Sidebar");
+    g_object_bind_property(a.split, "show-sidebar", toggle, "active", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
+    if (!root)
+        g_object_bind_property(a.split, "collapsed", toggle, "visible", G_BINDING_SYNC_CREATE);
+    adw_header_bar_pack_start(ADW_HEADER_BAR(header), toggle);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), profileButton());
+    if (args.page != "search") {
+        GtkWidget *search = iconButton("system-search-symbolic", "Search (Ctrl+F)", {});
+        onClick(search, [] { app().search(); });
+        adw_header_bar_pack_end(ADW_HEADER_BAR(header), search);
+    }
+    if (a.isServicePage(args.page)) {
+        GtkWidget *refresh = iconButton("view-refresh-symbolic", "Refresh (F5)", {});
+        onClick(refresh, [] { app().refreshCurrent(); });
+        adw_header_bar_pack_end(ADW_HEADER_BAR(header), refresh);
+    }
+}
+
+void showShortcuts()
+{
+    AdwDialog *d = adw_shortcuts_dialog_new();
+    struct Item {
+        const char *title, *accel;
+    };
+    auto section = [d](const char *title, std::initializer_list<Item> items) {
+        AdwShortcutsSection *s = adw_shortcuts_section_new(title);
+        for (const Item &i : items)
+            adw_shortcuts_section_add(s, adw_shortcuts_item_new(i.title, i.accel));
+        adw_shortcuts_dialog_add(ADW_SHORTCUTS_DIALOG(d), s);
+    };
+    section("Playback", {{"Play or pause", "space"}, {"Previous track", "<Control>j"}, {"Next track", "<Control>k"}, {"Stop", "<Control>t"},
+                         {"Volume up", "<Control>Up"}, {"Volume down", "<Control>Down"}, {"Mute", "<Control>m"}});
+    section("Navigation", {{"Back", "<Alt>Left"}, {"Forward", "<Alt>Right"}, {"Search", "<Control>f"}, {"History", "<Control>y"},
+                           {"Now Playing", "<Control>s"}, {"Queue", "<Control>e"}, {"Refresh", "F5"}});
+    section("General", {{"Add bookmark", "<Control>b"}, {"Settings", "<Control>comma"}, {"Keyboard shortcuts", "<Control>question"}});
+    app().present(d);
+}
+
+void showAbout()
+{
+    AdwDialog *d = adw_about_dialog_new();
+    adw_about_dialog_set_application_name(ADW_ABOUT_DIALOG(d), "Loom");
+    adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(d), "codes.noa.Loom");
+    adw_about_dialog_set_version(ADW_ABOUT_DIALOG(d), LOOM_VERSION);
+    adw_about_dialog_set_developer_name(ADW_ABOUT_DIALOG(d), "Noa Himesaka");
+    adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(d), "A native Roon remote for Linux.");
+    adw_about_dialog_set_license_type(ADW_ABOUT_DIALOG(d), GTK_LICENSE_GPL_3_0);
+    adw_about_dialog_set_copyright(ADW_ABOUT_DIALOG(d), "© Noa Himesaka");
+    adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Lucide", "App icon: Lucide Spool.", GTK_LICENSE_CUSTOM, "ISC License");
+    app().present(d);
+}
+
+void addBookmarkDialog()
+{
+    App &a = app();
+    const NavArgs cur = a.current();
+    AdwDialog *d = adw_alert_dialog_new("Add bookmark", nullptr);
+    GtkWidget *entry = gtk_entry_new();
+    gtk_editable_set_text(GTK_EDITABLE(entry), a.currentTitle().c_str());
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "save", "Save", nullptr);
+    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "save", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "save");
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+    g_object_set_data(G_OBJECT(d), "entry", entry);
+    g_object_set_data_full(G_OBJECT(d), "nav", new NavArgs(cur), +[](gpointer p) { delete static_cast<NavArgs *>(p); });
+    g_signal_connect(d, "response", cb(+[](AdwAlertDialog *dlg, const char *resp, gpointer) {
+        if (g_strcmp0(resp, "save") != 0)
+            return;
+        const std::string name = gtk_editable_get_text(GTK_EDITABLE(g_object_get_data(G_OBJECT(dlg), "entry")));
+        auto list = app().bookmarks();
+        list.push_back({name.empty() ? std::string("Bookmark") : name, *static_cast<NavArgs *>(g_object_get_data(G_OBJECT(dlg), "nav"))});
+        app().setBookmarks(list);
+        app().toast("Bookmark added");
+    }), nullptr);
+    a.present(d);
+    gtk_widget_grab_focus(entry);
+}
+
+void manageBookmarksDialog()
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Bookmarks");
+    adw_dialog_set_content_width(d, 460);
+    adw_dialog_set_content_height(d, 480);
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *group = adw_preferences_group_new();
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(group));
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
+    adw_dialog_set_child(d, tv);
+    auto *rows = new std::vector<GtkWidget *>;
+    g_object_set_data_full(G_OBJECT(group), "rows", rows, +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
+    auto rebuild = std::make_shared<std::function<void()>>();
+    *rebuild = [group, rows, rebuild] {
+        for (GtkWidget *r : *rows)
+            adw_preferences_group_remove(ADW_PREFERENCES_GROUP(group), r);
+        rows->clear();
+        const auto list = app().bookmarks();
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group), list.empty() ? "No bookmarks yet. Press Ctrl+B on any page to add one." : nullptr);
+        for (size_t i = 0; i < list.size(); ++i) {
+            GtkWidget *row = adw_entry_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Name");
+            gtk_editable_set_text(GTK_EDITABLE(row), list[i].name.c_str());
+            adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(row), TRUE);
+            on(row, "apply", [row, i] {
+                auto l = app().bookmarks();
+                if (i < l.size()) {
+                    l[i].name = gtk_editable_get_text(GTK_EDITABLE(row));
+                    app().setBookmarks(l);
+                }
+            });
+            GtkWidget *up = iconButton("go-up-symbolic", "Move up", {"flat"});
+            gtk_widget_set_sensitive(up, i > 0);
+            onClick(up, [i, rebuild] {
+                auto l = app().bookmarks();
+                if (i > 0 && i < l.size()) {
+                    std::swap(l[i], l[i - 1]);
+                    app().setBookmarks(l);
+                    (*rebuild)();
+                }
+            });
+            GtkWidget *del = iconButton("user-trash-symbolic", "Remove", {"flat"});
+            onClick(del, [i, rebuild] {
+                auto l = app().bookmarks();
+                if (i < l.size()) {
+                    l.erase(l.begin() + long(i));
+                    app().setBookmarks(l);
+                    (*rebuild)();
+                }
+            });
+            adw_entry_row_add_suffix(ADW_ENTRY_ROW(row), up);
+            adw_entry_row_add_suffix(ADW_ENTRY_ROW(row), del);
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), row);
+            rows->push_back(row);
+        }
+    };
+    (*rebuild)();
+    app().present(d);
+}
+
+// ============================================================================================
+void buildShell(App &a)
+{
+    loadStyle();
+    a.win = ADW_APPLICATION_WINDOW(adw_application_window_new(GTK_APPLICATION(a.gapp)));
+    gtk_window_set_title(GTK_WINDOW(a.win), "Loom");
+    gtk_window_set_default_size(GTK_WINDOW(a.win), 1280, 820);
+    gtk_widget_set_size_request(GTK_WIDGET(a.win), 360, 400);
+
+    a.toasts = ADW_TOAST_OVERLAY(adw_toast_overlay_new());
+    adw_application_window_set_content(a.win, GTK_WIDGET(a.toasts));
+    a.sheet = ADW_BOTTOM_SHEET(adw_bottom_sheet_new());
+    adw_bottom_sheet_set_full_width(a.sheet, TRUE);
+    adw_bottom_sheet_set_show_drag_handle(a.sheet, FALSE);
+    adw_toast_overlay_set_child(a.toasts, GTK_WIDGET(a.sheet));
+    a.split = ADW_OVERLAY_SPLIT_VIEW(adw_overlay_split_view_new());
+    adw_overlay_split_view_set_min_sidebar_width(a.split, 220);
+    adw_overlay_split_view_set_max_sidebar_width(a.split, 280);
+    adw_bottom_sheet_set_content(a.sheet, GTK_WIDGET(a.split));
+
+    // sidebar
+    GtkWidget *stv = adw_toolbar_view_new();
+    GtkWidget *shdr = adw_header_bar_new();
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(shdr), adw_window_title_new("Loom", ""));
+    adw_header_bar_pack_end(ADW_HEADER_BAR(shdr), primaryMenuButton());
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(stv), shdr);
+    a.sidebar = ADW_SIDEBAR(adw_sidebar_new());
+    g_shell.browse = adw_sidebar_section_new();
+    adw_sidebar_section_set_title(g_shell.browse, "Browse");
+    g_shell.library = adw_sidebar_section_new();
+    adw_sidebar_section_set_title(g_shell.library, "My Library");
+    g_shell.playlists = adw_sidebar_section_new();
+    adw_sidebar_section_set_title(g_shell.playlists, "Playlists");
+    adw_sidebar_section_set_suffix(g_shell.playlists, playlistsSuffix());
+    struct L {
+        const char *title, *icon, *page;
+    };
+    for (const L &l : {L{"Albums", "media-optical-cd-audio-symbolic", "albums"}, L{"Artists", "avatar-default-symbolic", "artists"},
+                       L{"Tracks", "audio-x-generic-symbolic", "tracks"}, L{"Composers", "loom-composer-symbolic", "composers"},
+                       L{"Compositions", "loom-composition-symbolic", "compositions"}, L{"My Live Radio", "loom-radio-symbolic", "myliveradio"},
+                       L{"Folders", "folder-symbolic", "folders"}})
+        adw_sidebar_section_append(g_shell.library, sidebarItem(l.title, l.icon, {l.page, {}}));
+    adw_sidebar_append(a.sidebar, g_shell.browse);
+    adw_sidebar_append(a.sidebar, g_shell.library);
+    adw_sidebar_append(a.sidebar, g_shell.playlists);
+    rebuildBrowse();
+    rebuildPlaylists();
+    S().watch(a.sidebar, "services", [] { rebuildBrowse(); syncSelection(); }, false);
+    S().watch(a.sidebar, "playlistsInRail", [] { rebuildPlaylists(); syncSelection(); }, false);
+    S().watchModel(a.sidebar, "railPlaylists", [](const ModelChange &) {
+        rebuildPlaylists();
+        syncSelection();
+    });
+    g_signal_connect(a.sidebar, "activated", cb(+[](AdwSidebar *sb, guint index, gpointer) {
+        if (g_shell.selecting)
+            return;
+        AdwSidebarItem *it = adw_sidebar_get_item(sb, index);
+        if (auto *nav = it ? static_cast<NavArgs *>(g_object_get_data(G_OBJECT(it), "nav")) : nullptr)
+            app().navigate(*nav);
+    }), nullptr);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(stv), GTK_WIDGET(a.sidebar));
+    adw_overlay_split_view_set_sidebar(a.split, stv);
+
+    // content
+    GtkWidget *content = vbox(0);
+    g_shell.banner = ADW_BANNER(adw_banner_new(""));
+    adw_banner_set_button_label(g_shell.banner, "Specify Core IP");
+    on(g_shell.banner, "button-clicked", [] { manualCoreDialog(); });
+    gtk_box_append(GTK_BOX(content), GTK_WIDGET(g_shell.banner));
+    a.nav = ADW_NAVIGATION_VIEW(adw_navigation_view_new());
+    gtk_widget_set_vexpand(GTK_WIDGET(a.nav), TRUE);
+    gtk_box_append(GTK_BOX(content), GTK_WIDGET(a.nav));
+    adw_overlay_split_view_set_content(a.split, content);
+    g_signal_connect(a.nav, "popped", cb(+[](AdwNavigationView *nav, AdwNavigationPage *page, gpointer) {
+        if (g_object_get_data(G_OBJECT(nav), "replacing"))
+            return;
+        if (auto *args = static_cast<NavArgs *>(g_object_get_data(G_OBJECT(page), "nav-args")))
+            app().forwardStack.push_back(*args);
+    }), nullptr);
+    on(a.nav, "notify::visible-page", [] { syncSelection(); });
+    a.onNavigated = [] { syncSelection(); };
+
+    // player
+    a.player = new Player(a);
+    adw_bottom_sheet_set_bottom_bar(a.sheet, a.player->bottomBar());
+    adw_bottom_sheet_set_sheet(a.sheet, a.player->sheet());
+    // The bottom bar floats over the content: keep the pages' ends (and back-to-top) above it.
+    g_object_bind_property(a.sheet, "bottom-bar-height", a.split, "margin-bottom", G_BINDING_SYNC_CREATE);
+    on(a.sheet, "notify::open", [] { app().player->sheetOpened(adw_bottom_sheet_get_open(app().sheet)); });
+
+    // narrow windows: the sidebar collapses into an overlay, the mini player drops zone/volume
+    AdwBreakpoint *bp = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 600sp"));
+    GValue t = G_VALUE_INIT;
+    g_value_init(&t, G_TYPE_BOOLEAN);
+    g_value_set_boolean(&t, TRUE);
+    adw_breakpoint_add_setter(bp, G_OBJECT(a.split), "collapsed", &t);
+    g_value_set_boolean(&t, FALSE);
+    adw_breakpoint_add_setter(bp, G_OBJECT(a.player->wideOnly()), "visible", &t);
+    g_value_unset(&t);
+    adw_application_window_add_breakpoint(a.win, bp);
+    // "Always show sidebar" (railStartsExpanded): whether the sidebar starts shown on wide windows.
+    S().watch(a.split, "railStartsExpanded", [] {
+        if (!adw_overlay_split_view_get_collapsed(app().split))
+            adw_overlay_split_view_set_show_sidebar(app().split, S().propBool("railStartsExpanded", true));
+    });
+
+    // app actions
+    addAction("settings", [] { app().go("settings"); });
+    addAction("shortcuts", [] { showShortcuts(); });
+    addAction("about", [] { showAbout(); });
+    addAction("add-bookmark", [] { addBookmarkDialog(); });
+    addAction("manage-bookmarks", [] { manageBookmarksDialog(); });
+    addAction("new-playlist", [] { newPlaylist(); });
+    addAction("new-smart-playlist", [] { newSmartPlaylist(); });
+    addAction("new-playlist-folder", [] { newPlaylistFolder(""); });
+    addAction("open-bookmark", {}, G_VARIANT_TYPE_INT32, [](GVariant *v) {
+        const auto list = app().bookmarks();
+        const gint32 i = g_variant_get_int32(v);
+        if (i >= 0 && size_t(i) < list.size())
+            app().navigate(list[size_t(i)].args);
+    });
+    a.bookmarksChanged = [] { rebuildBookmarksMenu(); };
+    installShortcuts(a);
+    installGlobalDialogs();
+
+    // events
+    S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });
+    S().onEvent(a.win, "message", [](JsonObject *m) { app().toast(jstr(m, "text")); });
+    S().onEvent(a.win, "folderResolved", [](JsonObject *m) { app().openFolder(jstr(m, "location"), jstr(m, "path")); });
+    S().onEvent(a.win, "playlistDeleted", [](JsonObject *m) {
+        const NavArgs cur = app().current();
+        if (cur.page == "playlist" && cur.get("oid") == jstr(m, "oid"))
+            app().go("playlists");
+    });
+    S().onEvent(a.win, "open", [](JsonObject *m) {
+        App &a = app();
+        gtk_window_present(GTK_WINDOW(a.win));
+        JsonObject *req = jobj(m, "req");
+        if (!jstr(req, "album").empty()) a.openAlbum(jstr(req, "album"));
+        else if (!jstr(req, "artist").empty()) a.openArtist(jstr(req, "artist"));
+        else if (!jstr(req, "work").empty()) a.openWork(jstr(req, "work"));
+        else if (!jstr(req, "playlist").empty()) a.openPlaylist(jstr(req, "playlist"));
+        else if (!jstr(req, "search").empty()) a.go("search", {{"terms", jstr(req, "search")}});
+        else {
+            const std::string p = jstr(req, "page");
+            if (p == "queue") a.openNowPlaying("queue");
+            else if (p == "lyrics") a.openNowPlaying("lyrics");
+            else if (p == "nowplaying") a.openNowPlaying("nowplaying");
+            else if (p == "settings" || p == "extensions") a.go("settings");
+            else if (!p.empty() && findPage(p)) a.go(p);
+        }
+    });
+
+    a.go("home");
+}
+
+} // namespace loom::gtk

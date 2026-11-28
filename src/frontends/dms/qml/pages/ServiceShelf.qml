@@ -1,0 +1,237 @@
+import QtQuick
+import Loom
+
+// One section of a streaming service page (Roon's desktoptidal.broo shelves): a carousel
+// with ‹ › and MORE, a three-column block of tracks with MORE, a row of genre/mood
+// tiles, or (My TIDAL Collection) a grid of everything with an empty-state sentence.
+Column {
+    id: root
+    property string service: "tidal"
+    property string method
+    property var shelfArgs: ({})
+    property string title
+    property string kind: "albums"     // albums, playlists, mixes, tracks, artists, genres, moods
+    property string layout: "carousel" // carousel, grid (all items, no MORE)
+    property bool hideEmpty: false     // shelves Roon leaves out when the service has nothing
+    property string emptyText
+    property bool more: kind !== "genres" && kind !== "moods"
+    readonly property var model: Roon.shelf(service, method, shelfArgs)
+    readonly property bool empty: !!model && !model.loading && model.total === 0
+    signal openAlbum(string key)
+    signal openArtist(string key)
+    signal openPlaylist(string oid)
+    signal openMore(var spec)
+    signal openGenre(var spec)
+    signal trackMenu(string oid, Item anchor)
+
+    spacing: Ui.spacingM
+    visible: !(hideEmpty && (!model || model.count === 0))
+
+    function moreSpec() { return { service: root.service, method: root.method, args: root.shelfArgs, title: root.title, kind: root.kind }; }
+    function play(row) {
+        if (row.kind === "playlist") Roon.playHome("playlist", row.oid);
+        else if (row.kind === "album") Roon.playAlbum(row.key, "now");
+    }
+
+    // --- carousels ------------------------------------------------------------------------
+    Carousel {
+        id: shelfRow
+        visible: root.layout === "carousel" && root.kind !== "tracks"
+        width: parent.width
+        title: root.title
+        showMore: root.more && !!root.model && root.model.total > shelfRow.fitCount
+        onMoreClicked: root.openMore(root.moreSpec())
+        itemWidth: root.kind === "playlists" ? Math.floor((width - 2 * Ui.spacingL) / 3)
+                 : root.kind === "genres" || root.kind === "moods" ? 168 : Ui.coverCell
+        itemHeight: root.kind === "playlists" ? Math.round(itemWidth * 0.74)
+                  : root.kind === "genres" || root.kind === "moods" ? 64
+                  : root.kind === "mixes" ? Ui.coverCell + 64 : Ui.coverCell + 92
+        model: visible ? root.model : null
+        delegate: root.kind === "playlists" ? playlistDelegate
+                : root.kind === "mixes" ? mixDelegate
+                : root.kind === "genres" || root.kind === "moods" ? chipDelegate
+                : root.kind === "artists" ? artistDelegate : albumDelegate
+    }
+    Component {
+        id: albumDelegate
+        Item {
+            id: cell
+            required property var model
+            width: shelfRow.itemWidth
+            height: shelfRow.itemHeight
+            AlbumCell {
+                width: parent.width
+                imageKey: cell.model.image
+                overline: cell.model.date
+                title: cell.model.title
+                subtitle: cell.model.artist
+                detail: cell.model.format
+                explicitContent: cell.model.explicit === true
+                tidal: cell.model.tidal === true
+                inLibrary: cell.model.inLibrary === true
+                onClicked: root.openAlbum(cell.model.key)
+                playable: true
+                onPlayClicked: Roon.playAlbum(cell.model.key, "now")
+            }
+        }
+    }
+    Component {
+        id: artistDelegate
+        Item {
+            id: cell
+            required property var model
+            width: shelfRow.itemWidth
+            height: shelfRow.itemHeight
+            AlbumCell {
+                width: parent.width
+                imageKey: cell.model.image
+                title: cell.model.title
+                circle: true
+                onClicked: root.openArtist(cell.model.key)
+            }
+        }
+    }
+    Component {
+        id: playlistDelegate
+        PlaylistCard {
+            required property var model
+            width: shelfRow.itemWidth
+            height: shelfRow.itemHeight
+            imageKey: model.image
+            title: model.title
+            tidal: model.tidal === true
+            onClicked: root.openPlaylist(model.oid)
+            onPlayClicked: Roon.playHome("playlist", model.oid)
+        }
+    }
+    Component {
+        id: mixDelegate
+        MixCard {
+            required property var model
+            width: shelfRow.itemWidth
+            imageKey: model.image
+            title: model.title
+            subtitle: model.subtitle
+            onClicked: root.openPlaylist(model.oid)
+            onPlayClicked: Roon.playHome("playlist", model.oid)
+        }
+    }
+    Component {
+        id: chipDelegate
+        GenreTile {
+            required property var model
+            width: shelfRow.itemWidth
+            height: shelfRow.itemHeight
+            text: model.title
+            onClicked: root.openGenre({ service: root.service, kind: root.kind === "moods" ? "mood" : "genre", name: model.title, path: model.path })
+        }
+    }
+
+    // --- three-column tracks (9 cells, MORE) -------------------------------------------------
+    Item {
+        visible: root.kind === "tracks" && root.layout === "carousel"
+        width: parent.width
+        height: 40
+        StyledText {
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.title
+            font.pixelSize: Ui.fontSizeXLarge
+            font.weight: Ui.fontWeightMedium
+        }
+        DButton {
+            anchors.right: parent.right
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.more && !!root.model && root.model.total > 9
+            variant: "tonal"
+            text: "More"
+            buttonHeight: Ui.buttonHeightXS
+            onClicked: root.openMore(root.moreSpec())
+        }
+    }
+    Grid {
+        id: trackGrid
+        visible: root.kind === "tracks" && root.layout === "carousel"
+        width: parent.width
+        columns: 3
+        columnSpacing: Ui.spacingL
+        rowSpacing: Ui.spacingXS
+        readonly property real cellWidth: (width - 2 * columnSpacing) / 3
+        Repeater {
+            model: trackGrid.visible ? root.model : null
+            delegate: TrackCell {
+                required property var model
+                required property int index
+                visible: index < 9
+                width: trackGrid.cellWidth
+                imageKey: model.image
+                title: model.title
+                album: model.album
+                artist: model.artist
+                length: model.length
+                explicitContent: model.explicit === true
+                tidal: model.tidal === true
+                inLibrary: model.inLibrary === true
+                onClicked: Roon.trackAction(model.oid, "now")
+                onOpenAlbum: if (model.albumKey) root.openAlbum(model.albumKey)
+                onOpenArtist: if (model.artistKey) root.openArtist(model.artistKey)
+                onMenuRequested: anchor => root.trackMenu(model.oid, anchor)
+            }
+        }
+    }
+
+    // --- grids (My TIDAL Collection): every item, no MORE ------------------------------------
+    StyledText {
+        visible: root.layout === "grid"
+        text: root.title
+        font.pixelSize: Ui.fontSizeXLarge
+        font.weight: Ui.fontWeightMedium
+        height: 40
+    }
+    Flow {
+        id: grid
+        visible: root.layout === "grid" && !root.empty
+        width: parent.width
+        spacing: Ui.spacingL
+        readonly property int columns: Math.max(1, Math.floor((width + spacing) / (Ui.coverCell + spacing)))
+        readonly property real cellWidth: (width - (columns - 1) * spacing) / columns
+        Repeater {
+            model: grid.visible ? root.model : null
+            delegate: Item {
+                id: gcell
+                required property var model
+                width: grid.cellWidth
+                height: gac.implicitHeight
+                AlbumCell {
+                    id: gac
+                    width: parent.width
+                    imageKey: gcell.model.image
+                    overline: gcell.model.date || ""
+                    title: gcell.model.title
+                    subtitle: gcell.model.artist || ""
+                    detail: gcell.model.format || ""
+                    circle: gcell.model.kind === "artist"
+                    explicitContent: gcell.model.explicit === true
+                    tidal: gcell.model.tidal === true
+                    inLibrary: gcell.model.inLibrary === true
+                    onClicked: gcell.model.kind === "artist" ? root.openArtist(gcell.model.key) : root.openAlbum(gcell.model.key)
+                    playable: gcell.model.kind !== "artist"
+                    onPlayClicked: Roon.playAlbum(gcell.model.key, "now")
+                }
+            }
+        }
+    }
+    // Grids show the whole list: fetch the next page once this one is in.
+    Connections {
+        target: root.layout === "grid" ? root.model : null
+        function onCountChanged() { if (root.model.count < root.model.total) Roon.shelfMore(root.service, root.method, root.shelfArgs); }
+    }
+    StyledText {
+        visible: root.empty && root.emptyText !== ""
+        width: parent.width
+        height: 96
+        horizontalAlignment: Text.AlignHCenter
+        text: root.emptyText
+        font.weight: Ui.fontWeightMedium
+        color: Theme.onSurfaceVariant
+    }
+}

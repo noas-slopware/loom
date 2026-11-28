@@ -1,0 +1,586 @@
+// One playlist (Roon's playlist page): mosaic, title, "181 Tracks | 12 hours", Play now split,
+// Improve (editable playlists) and ⋯, then the track table: play / now playing, cover, Track,
+// Length, Artist, Album with a column chooser. Rows play from there; their ⋯ has Remove from playlist.
+#include "pages.h"
+
+#include "../menus.h"
+#include "table.h"
+
+#include <algorithm>
+#include <memory>
+#include <set>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+struct ColDef {
+    const char *id, *menu;
+    bool defaultOn;
+};
+// Roon's table: Track is always there; the rest can be switched off.
+const ColDef kCols[] = {{"number", "#", false}, {"length", "Length", true}, {"artist", "Artist", true}, {"album", "Album", true}, {"year", "Year", false}};
+
+std::set<std::string> loadColumns()
+{
+    std::set<std::string> on;
+    GKeyFile *kf = app().state;
+    gsize n = 0;
+    gchar **v = kf && g_key_file_has_key(kf, "playlist", "columns", nullptr) ? g_key_file_get_string_list(kf, "playlist", "columns", &n, nullptr) : nullptr;
+    if (v) {
+        for (gsize i = 0; i < n; ++i)
+            on.insert(v[i]);
+        g_strfreev(v);
+        return on;
+    }
+    for (const ColDef &c : kCols)
+        if (c.defaultOn)
+            on.insert(c.id);
+    return on;
+}
+
+void saveColumns(const std::set<std::string> &on)
+{
+    GKeyFile *kf = app().state;
+    if (!kf)
+        return;
+    std::vector<const char *> v;
+    for (const std::string &s : on)
+        v.push_back(s.c_str());
+    g_key_file_set_string_list(kf, "playlist", "columns", v.data(), v.size());
+    app().saveState();
+}
+
+// "181 tracks, 12 hours" (the Core's) -> "181 Tracks | 12 hours" (Roon's page).
+std::string headline(JsonObject *info)
+{
+    const gint64 n = jint(info, "tracks", 0);
+    std::string out = std::to_string(n) + (n == 1 ? " Track" : " Tracks");
+    const std::string sub = jstr(info, "subtitle");
+    const size_t comma = sub.find(", ");
+    if (comma != std::string::npos)
+        out += " | " + sub.substr(comma + 2);
+    return out;
+}
+
+// The row's artist line without the "12. " position the Core puts in front.
+std::string artistOf(JsonObject *r)
+{
+    std::string s = jstr(r, "subtitle");
+    size_t i = 0;
+    while (i < s.size() && g_ascii_isdigit(s[i]))
+        ++i;
+    if (i > 0 && i + 1 < s.size() && s[i] == '.' && s[i + 1] == ' ')
+        s = s.substr(i + 2);
+    return s;
+}
+
+std::string albumOf(JsonObject *r) { return jstr(r, "albumTitle").empty() ? jstr(r, "detail") : jstr(r, "albumTitle"); }
+
+GtkWidget *clipped(GtkWidget *l)
+{
+    gtk_label_set_wrap(GTK_LABEL(l), FALSE);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_hexpand(l, TRUE);
+    return l;
+}
+
+struct Pp {
+    Page p;
+    std::string oid;
+    Table table;
+    GtkWidget *hero = nullptr, *stack = nullptr;
+    std::shared_ptr<bool> narrow = std::make_shared<bool>(false);
+    bool reorderable = false;
+    std::set<std::string> columns;
+    GtkWidget *moreBtn = nullptr, *improveBtn = nullptr;
+};
+
+std::vector<TableColumn> playlistColumns(Pp *s)
+{
+    std::vector<TableColumn> cols;
+    cols.push_back({"drag", "", 36, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *img = gtk_image_new_from_icon_name("list-drag-handle-symbolic");
+        gtk_widget_add_css_class(img, "dim-label");
+        gtk_widget_set_valign(img, GTK_ALIGN_CENTER);
+        gtk_widget_set_halign(img, GTK_ALIGN_CENTER);
+        gtk_widget_set_size_request(img, 28, 28);
+        gtk_widget_set_tooltip_text(img, "Drag to reorder");
+        c->root = img;
+        GtkDragSource *drag = gtk_drag_source_new();
+        gtk_drag_source_set_actions(drag, GDK_ACTION_MOVE);
+        g_signal_connect(drag, "prepare", cb(+[](GtkDragSource *, double, double, gpointer ud) -> GdkContentProvider * {
+            auto *c = static_cast<TableCell *>(ud);
+            const std::string key = c->row ? jstr(c->row, "key") : std::string();
+            if (key.empty())
+                return nullptr;
+            GValue v = G_VALUE_INIT;
+            g_value_init(&v, G_TYPE_STRING);
+            g_value_set_string(&v, key.c_str());
+            GdkContentProvider *cp = gdk_content_provider_new_for_value(&v);
+            g_value_unset(&v);
+            return cp;
+        }), c);
+        gtk_widget_add_controller(img, GTK_EVENT_CONTROLLER(drag));
+        GtkDropTarget *drop = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_MOVE);
+        g_signal_connect(drop, "drop", cb(+[](GtkDropTarget *, const GValue *value, double, double, gpointer ud) -> gboolean {
+            auto *c = static_cast<TableCell *>(ud);
+            const char *from = g_value_get_string(value);
+            const std::string to = c->row ? jstr(c->row, "key") : std::string();
+            if (!from || to.empty() || to == from)
+                return FALSE;
+            S().call("movePlaylistItem", J{{"item", from}, {"on", to}});
+            return TRUE;
+        }), c);
+        gtk_widget_add_controller(img, GTK_EVENT_CONTROLLER(drop));
+        return c;
+    }});
+    cols.push_back({"play", "", 52, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *st = gtk_stack_new();
+        gtk_widget_set_valign(st, GTK_ALIGN_CENTER);
+        gtk_widget_set_halign(st, GTK_ALIGN_CENTER);
+        GtkWidget *b = iconButton("media-playback-start-symbolic", "Play from here", {"flat", "circular"});
+        gtk_stack_add_named(GTK_STACK(st), b, "idle");
+        GtkWidget *bars = nowPlayingBars();
+        gtk_widget_set_halign(bars, GTK_ALIGN_CENTER);
+        gtk_stack_add_named(GTK_STACK(st), bars, "playing");
+        c->root = st;
+        onClick(b, [c] {
+            if (c->row)
+                S().call("playPlaylist", J{{"how", "now"}, {"from", jstr(c->row, "key")}, {"playlist", ""}});
+        });
+        auto update = [c, st] {
+            const bool np = c->row && isNowPlaying(jstr(c->row, "trackKey"));
+            gtk_stack_set_visible_child_name(GTK_STACK(st), np ? "playing" : "idle");
+        };
+        c->bind = [update](JsonObject *, guint) { update(); };
+        c->refresh = update;
+        return c;
+    }});
+    cols.push_back({"number", "#", 52, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *l = label("", {"dim-label", "numeric"}, 1.0f);
+        gtk_widget_set_margin_end(l, 12);
+        c->root = l;
+        c->bind = [l](JsonObject *, guint pos) { gtk_label_set_text(GTK_LABEL(l), std::to_string(pos + 1).c_str()); };
+        return c;
+    }});
+    cols.push_back({"art", "", 60, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *art = cover("", 40, CoverShape::Square, "audio-x-generic-symbolic");
+        gtk_widget_set_margin_top(art, 6);
+        gtk_widget_set_margin_bottom(art, 6);
+        c->root = art;
+        c->bind = [art](JsonObject *r, guint) { coverSetKey(art, jstr(r, "image")); };
+        return c;
+    }});
+    auto narrow = s->narrow;
+    cols.push_back({"title", "Track", 0, true, false, [narrow] {
+        auto *c = new TableCell;
+        GtkWidget *box = vbox(1);
+        gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+        GtkWidget *title = clipped(label(""));
+        GtkWidget *sub = clipped(label("", {"dim-label", "caption"}));
+        gtk_box_append(GTK_BOX(box), title);
+        gtk_box_append(GTK_BOX(box), sub);
+        c->root = box;
+        GtkDropTarget *drop = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_MOVE);
+        g_signal_connect(drop, "drop", cb(+[](GtkDropTarget *, const GValue *value, double, double, gpointer ud) -> gboolean {
+            auto *c = static_cast<TableCell *>(ud);
+            const char *from = g_value_get_string(value);
+            const std::string to = c->row ? jstr(c->row, "key") : std::string();
+            if (!from || to.empty() || to == from)
+                return FALSE;
+            S().call("movePlaylistItem", J{{"item", from}, {"on", to}});
+            return TRUE;
+        }), c);
+        gtk_widget_add_controller(box, GTK_EVENT_CONTROLLER(drop));
+        auto update = [c, title, sub, narrow] {
+            JsonObject *r = c->row;
+            const bool np = r && isNowPlaying(jstr(r, "trackKey"));
+            if (np)
+                gtk_widget_add_css_class(title, "accent");
+            else
+                gtk_widget_remove_css_class(title, "accent");
+            const std::string a = artistOf(r), b = albumOf(r);
+            const std::string s = a.empty() ? b : b.empty() ? a : a + " · " + b;
+            gtk_label_set_text(GTK_LABEL(sub), s.c_str());
+            gtk_widget_set_visible(sub, *narrow && !s.empty());
+        };
+        c->bind = [title, update](JsonObject *r, guint) {
+            gtk_label_set_text(GTK_LABEL(title), jstr(r, "title").c_str());
+            update();
+        };
+        c->refresh = update;
+        return c;
+    }});
+    cols.push_back({"length", "Length", 80, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *l = label("", {"dim-label", "numeric"}, 1.0f);
+        gtk_widget_set_margin_end(l, 12);
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, "trailing").c_str()); };
+        return c;
+    }});
+    cols.push_back({"artist", "Artist", 0, true, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *l = clipped(linkLabel("", {"dim-label"}));
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) {
+            const std::string a = artistOf(r);
+            // The row carries no artist key: the name opens a search for it.
+            const std::string key = jstr(r, "artistKey");
+            linkLabelSet(l, a.empty() ? "" : "<a href=\"" + esc(key.empty() ? href("search", a) : href("artist", key)) + "\">" + esc(a) + "</a>");
+        };
+        return c;
+    }});
+    cols.push_back({"album", "Album", 0, true, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *l = clipped(linkLabel("", {"dim-label"}));
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) {
+            const std::string a = albumOf(r), key = jstr(r, "albumKey");
+            linkLabelSet(l, a.empty() ? "" : key.empty() ? esc(a) : "<a href=\"" + esc(href("album", key)) + "\">" + esc(a) + "</a>");
+        };
+        return c;
+    }});
+    cols.push_back({"year", "Year", 72, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *l = label("", {"dim-label", "numeric"});
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, "date").c_str()); };
+        return c;
+    }});
+    cols.push_back({"more", "", 56, false, false, [] {
+        auto *c = new TableCell;
+        GtkWidget *b = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        c->root = b;
+        onClick(b, [c, b] {
+            JsonObject *r = c->row;
+            if (!r)
+                return;
+            openItemMenu(b, "track", jstr(r, "oid"),
+                         J{{"context", "playlist"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
+                           {"image", jstr(r, "image")}, {"albumKey", jstr(r, "albumKey")}});
+        });
+        return c;
+    }});
+    return cols;
+}
+
+void applyColumns(Pp *s)
+{
+    const bool n = *s->narrow;
+    tableSetVisible(s->table, "drag", !n && s->reorderable);
+    for (const ColDef &c : kCols)
+        tableSetVisible(s->table, c.id, !n && s->columns.count(c.id));
+    tableSetVisible(s->table, "art", true);
+}
+
+// The badge count, or the categories' sum when the Core's badge lags behind them.
+gint64 improveTotal(JsonObject *im)
+{
+    gint64 sum = 0;
+    for (const char *f : {"unavailable", "quality", "duplicates", "library"})
+        sum += jint(im, f, 0);
+    return std::max(jint(im, "total", 0), sum);
+}
+
+// --- Improve ---------------------------------------------------------------------------------
+void improveDialog(const std::string &oid)
+{
+    struct Cat {
+        const char *icon, *title, *field, *zero;
+    };
+    static const Cat cats[] = {
+        {"dialog-warning-symbolic", "Unavailable tracks", "unavailable", "0 missing tracks found"},
+        {"software-update-available-symbolic", "Upgrade quality", "quality", "0 quality upgrades found"},
+        {"edit-copy-symbolic", "Remove duplicates", "duplicates", "0 duplicate tracks found"},
+        {"folder-music-symbolic", "Match to library", "library", "0 tracks matched to your library"},
+    };
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Improve playlist");
+    adw_dialog_set_content_width(d, 460);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hdr = adw_header_bar_new();
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    GtkWidget *done = gtk_button_new_with_label("Done");
+    gtk_widget_add_css_class(done, "suggested-action");
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), done);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
+    GtkWidget *body = vbox(18);
+    setMargins(body, 12, 24, 24, 24);
+    GtkWidget *intro = label("", {}, 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(intro), TRUE);
+    gtk_box_append(GTK_BOX(body), intro);
+    GtkWidget *list = boxedList();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
+    struct RowW {
+        GtkWidget *row, *icon, *count;
+        const Cat *cat;
+    };
+    auto *rows = new std::vector<RowW>;
+    for (const Cat &c : cats) {
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), c.title);
+        GtkWidget *icon = gtk_image_new_from_icon_name(c.icon);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), icon);
+        GtkWidget *count = label("0", {"numeric", "caption-heading"});
+        gtk_widget_set_valign(count, GTK_ALIGN_CENTER);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), count);
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+        rows->push_back({row, icon, count, &c});
+    }
+    gtk_box_append(GTK_BOX(body), list);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), body);
+    adw_dialog_set_child(d, tv);
+    g_object_set_data_full(G_OBJECT(d), "rows", rows, +[](gpointer p) { delete static_cast<std::vector<RowW> *>(p); });
+
+    auto update = [oid, intro, rows] {
+        JsonObject *im = S().propObj("playlistImprover");
+        if (!im || jstr(im, "oid") != oid)
+            return;
+        JsonObject *info = S().propObj("playlistInfo");
+        const std::string name = jstr(info, "title").empty() ? "playlist" : jstr(info, "title");
+        const gint64 total = improveTotal(im);
+        const std::string text = jbool(im, "loading") ? "Checking " + name + "…"
+                               : total > 0 ? std::to_string(total) + (total == 1 ? " improvement" : " improvements") + " available for " + name + "."
+                                           : "No improvements needed right now.";
+        gtk_label_set_text(GTK_LABEL(intro), text.c_str());
+        for (const RowW &r : *rows) {
+            const gint64 n = jint(im, r.cat->field, 0);
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(r.row), (n > 0 ? std::to_string(n) + (n == 1 ? " track found" : " tracks found") : std::string(r.cat->zero)).c_str());
+            gtk_label_set_text(GTK_LABEL(r.count), std::to_string(n).c_str());
+            if (n > 0) {
+                gtk_widget_add_css_class(r.icon, "accent");
+                gtk_widget_add_css_class(r.count, "accent");
+            } else {
+                gtk_widget_remove_css_class(r.icon, "accent");
+                gtk_widget_remove_css_class(r.count, "accent");
+                gtk_widget_add_css_class(r.count, "dim-label");
+            }
+        }
+    };
+    S().watch(d, "playlistImprover", update);
+    onClick(done, [d] { adw_dialog_close(d); });
+    on(d, "closed", [oid] { S().call("releasePlaylistImprover", J{{"oid", oid}}); });
+    S().call("loadPlaylistImprover", J{{"oid", oid}});
+    app().present(d);
+}
+
+// --- hero ------------------------------------------------------------------------------------
+void renderHero(Pp *s)
+{
+    JsonObject *info = S().propObj("playlistInfo");
+    if (!info || jstr(info, "oid") != s->oid)
+        return;
+    JsonObject *row = playlistRow(s->oid);
+    const bool narrow = *s->narrow;
+    const std::string title = jstr(info, "title"), image = jstr(row, "image");
+    s->p.setTitle(title);
+    clearChildren(s->hero);
+    GtkWidget *top = hbox(narrow ? 14 : 24);
+    gtk_box_append(GTK_BOX(top), cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
+                                       narrow ? "small" : "large"));
+    GtkWidget *info_ = vbox(6);
+    gtk_widget_set_valign(info_, GTK_ALIGN_END);
+    gtk_widget_set_hexpand(info_, TRUE);
+    GtkWidget *t = label(title, {narrow ? "title-2" : "hero-title"});
+    gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_lines(GTK_LABEL(t), 3);
+    gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
+    gtk_box_append(GTK_BOX(info_), t);
+    gtk_box_append(GTK_BOX(info_), label(headline(info), {"dim-label"}));
+
+    GtkWidget *buttons = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
+    gtk_widget_set_margin_top(buttons, 6);
+    adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("playlist", [](const std::string &how) {
+        S().call("playPlaylist", J{{"how", how}, {"from", ""}, {"playlist", ""}});
+    }));
+    s->improveBtn = nullptr;
+    if (jbool(info, "editable") && !jbool(info, "smart")) {
+        const gint64 n = improveTotal(S().propObj("playlistImprover"));
+        GtkWidget *b = gtk_button_new();
+        GtkWidget *bc = adw_button_content_new();
+        adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(bc), "loom-improve-symbolic");
+        adw_button_content_set_label(ADW_BUTTON_CONTENT(bc), n > 0 ? ("Improve (" + std::to_string(n) + ")").c_str() : "Improve");
+        gtk_button_set_child(GTK_BUTTON(b), bc);
+        gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+        gtk_widget_set_tooltip_text(b, "Find missing tracks, better quality, duplicates and library matches");
+        const std::string oid = s->oid;
+        onClick(b, [oid] { improveDialog(oid); });
+        adw_wrap_box_append(ADW_WRAP_BOX(buttons), b);
+        s->improveBtn = b;
+    }
+    GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular"});
+    const std::string oid = s->oid;
+    J hint{{"title", title}, {"subtitle", jstr(info, "subtitle")}, {"image", image}};
+    onClick(more, [more, oid, hint] { openItemMenu(more, "playlist", oid, hint); });
+    adw_wrap_box_append(ADW_WRAP_BOX(buttons), more);
+    s->moreBtn = more;
+    if (narrow) {
+        gtk_box_append(GTK_BOX(top), info_);
+        gtk_box_append(GTK_BOX(s->hero), top);
+        gtk_box_append(GTK_BOX(s->hero), buttons);
+    } else {
+        gtk_box_append(GTK_BOX(info_), buttons);
+        gtk_box_append(GTK_BOX(top), info_);
+        gtk_box_append(GTK_BOX(s->hero), top);
+    }
+}
+
+void updateState(Pp *s)
+{
+    JsonObject *info = S().propObj("playlistInfo");
+    Model *m = S().model("list:playlist");
+    const bool mine = info && jstr(info, "oid") == s->oid;
+    const char *st = !mine ? "loading" : m->count() > 0 ? "content" : jint(info, "tracks", 0) == 0 ? "empty" : "loading";
+    stateSet(s->stack, st);
+}
+
+GtkWidget *columnChooser(Pp *s)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "emblem-system-symbolic");
+    gtk_widget_set_tooltip_text(mb, "Columns");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(2);
+    setMargins(box, 8);
+    GtkWidget *head = label("Columns", {"heading"});
+    setMargins(head, 4, 8, 6, 8);
+    gtk_box_append(GTK_BOX(box), head);
+    GtkWidget *track = gtk_check_button_new_with_label("Track");
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(track), TRUE);
+    gtk_widget_set_sensitive(track, FALSE);
+    gtk_box_append(GTK_BOX(box), track);
+    for (const ColDef &c : kCols) {
+        GtkWidget *cb = gtk_check_button_new_with_label(c.menu);
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(cb), s->columns.count(c.id) > 0);
+        const std::string id = c.id;
+        on(cb, "toggled", [s, cb, id] {
+            if (gtk_check_button_get_active(GTK_CHECK_BUTTON(cb)))
+                s->columns.insert(id);
+            else
+                s->columns.erase(id);
+            saveColumns(s->columns);
+            applyColumns(s);
+        });
+        gtk_box_append(GTK_BOX(box), cb);
+    }
+    GtkWidget *restore = gtk_button_new_with_label("Restore Defaults");
+    gtk_widget_add_css_class(restore, "flat");
+    gtk_widget_set_margin_top(restore, 6);
+    gtk_box_append(GTK_BOX(box), restore);
+    GtkWidget *boxp = box;
+    onClick(restore, [s, boxp] {
+        s->columns.clear();
+        for (const ColDef &c : kCols)
+            if (c.defaultOn)
+                s->columns.insert(c.id);
+        saveColumns(s->columns);
+        applyColumns(s);
+        int i = 0;
+        for (GtkWidget *w = gtk_widget_get_first_child(boxp); w; w = gtk_widget_get_next_sibling(w), ++i)
+            if (GTK_IS_CHECK_BUTTON(w) && i >= 2)
+                gtk_check_button_set_active(GTK_CHECK_BUTTON(w), s->columns.count(kCols[i - 2].id) > 0);
+    });
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    if (!app().shot.out.empty())
+        pageShotHooks()["columns"] = [mb, pop] {
+            gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+            return pop;
+        };
+    return mb;
+}
+
+} // namespace
+
+AdwNavigationPage *pagePlaylist(const NavArgs &args)
+{
+    auto *s = new Pp;
+    s->oid = args.get("oid");
+    s->p = makePage(args, "Playlist", {false, 0});
+    Page &p = s->p;
+    g_object_set_data_full(G_OBJECT(p.page), "pp-state", s, +[](gpointer d) { delete static_cast<Pp *>(d); });
+    s->columns = loadColumns();
+
+    s->table = tableNew("list:playlist", playlistColumns(s), [](JsonObject *r, guint) {
+        S().call("playPlaylist", J{{"how", "now"}, {"from", jstr(r, "key")}, {"playlist", ""}});
+    });
+    GtkWidget *empty = statusPage("loom-playlist-symbolic", "This playlist is empty.");
+    s->stack = stateStack(s->table.scroller, empty);
+
+    GtkWidget *root = vbox(0);
+    GtkWidget *clamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
+    s->hero = vbox(14);
+    setMargins(s->hero, 18, 24, 12, 24);
+    adw_clamp_set_child(ADW_CLAMP(clamp), s->hero);
+    gtk_box_append(GTK_BOX(root), clamp);
+    gtk_box_append(GTK_BOX(root), s->stack);
+    p.setContent(root, GTK_SCROLLED_WINDOW(s->table.scroller));
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), columnChooser(s));
+
+    p.onShowing([oid = s->oid] {
+        S().call("openPlaylist", J{{"oid", oid}});
+        S().ensureAll("list:playlist");
+    });
+    S().watchMany(p.page, {"playlistInfo", "playlistRows", "playlistImprover"}, [s] {
+        JsonObject *info = S().propObj("playlistInfo");
+        const bool reord = info && jbool(info, "editable") && !jbool(info, "smart");
+        if (s->reorderable != reord) {
+            s->reorderable = reord;
+            applyColumns(s);
+        }
+        renderHero(s);
+        updateState(s);
+    });
+    S().watchModel(p.page, "list:playlist", [s](const ModelChange &c) {
+        if (c.reset)
+            S().ensureAll("list:playlist");
+        updateState(s);
+    });
+    S().onEvent(p.page, "playlistDeleted", [oid = s->oid](JsonObject *m) {
+        if (jstr(m, "oid") == oid)
+            app().back();
+    });
+    p.onLayout(p.page, [s](bool narrow) {
+        *s->narrow = narrow;
+        applyColumns(s);
+        tableRefresh(s->table);
+        renderHero(s);
+    });
+    if (!app().shot.out.empty()) {
+        pageShotHooks()["improve"] = [s] {
+            improveDialog(s->oid);
+            return static_cast<GtkWidget *>(nullptr);
+        };
+        pageShotHooks()["menu"] = [s] {
+            if (s->moreBtn)
+                gtk_widget_activate(s->moreBtn);
+            return lastItemMenu();
+        };
+        pageShotHooks()["row-menu"] = [s] {
+            Model *m = S().model("list:playlist");
+            if (JsonObject *r = m->row(1))
+                openItemMenu(s->table.view, "track", jstr(r, "oid"),
+                             J{{"context", "playlist"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
+                               {"image", jstr(r, "image")}, {"albumKey", jstr(r, "albumKey")}});
+            return lastItemMenu();
+        };
+    }
+    return p.page;
+}
+
+} // namespace loom::gtk

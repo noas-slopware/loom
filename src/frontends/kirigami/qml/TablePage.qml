@@ -1,0 +1,374 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import QtCore
+import org.kde.kirigami as Kirigami
+import LoomKirigami
+
+// Roon's table browsers (My Tracks, My Compositions; survey N5b, N5c): no sort dropdown, the column
+// headers sort. The active header is in the accent colour with ▲/▼ (clicking it flips the
+// direction, another header starts in its own; "#" doesn't sort), the gear chooses the columns
+// (with Restore defaults), a row plays (tracks) or opens (compositions), ⋯ is the item menu.
+// On a phone the table is two-line rows and the headers become one Sort menu.
+// columns: [{ id, role, title, sort ("" = not sortable), width (gridUnits) | flex, art, tnum, link, fixed (can't be hidden) }]
+Kirigami.ScrollablePage {
+    id: pg
+    property var navArgs: ({})
+    function reload() {}
+
+    property string listName: "tracks"       // Roon.library(listName)
+    property string sortPage: "tracks"
+    property string noun: "tracks"
+    property string menuKind: "track"        // the ⋯ menu's kind
+    property string placeholderIcon: "audio-x-generic"
+    property string emptyText: "Nothing here yet."
+    property var columns: []
+    property string menuContext: "tracks"    // the track menu's context (History has none)
+    property string sectionRole: ""          // a row role to group rows under headings (History's days)
+
+    readonly property var rows: Roon.library(listName)
+    readonly property var sort: Roon.sorts[sortPage] || ({})
+    readonly property var sortOptions: Roon.sortOptions(sortPage)
+    readonly property bool compact: width < Kirigami.Units.gridUnit * 42
+
+    Settings {
+        id: store
+        category: "table-" + pg.sortPage
+        property string hidden: "[]"
+    }
+    readonly property var hiddenIds: { try { return JSON.parse(store.hidden || "[]"); } catch (e) { return []; } }
+    readonly property var shown: columns.filter(c => c.fixed || hiddenIds.indexOf(c.id) < 0)
+    function toggleColumn(id) {
+        const h = hiddenIds.slice();
+        const i = h.indexOf(id);
+        if (i >= 0)
+            h.splice(i, 1);
+        else
+            h.push(id);
+        store.hidden = JSON.stringify(h);
+    }
+
+    // Fixed columns keep their width, the rest share what is left by flex.
+    // The playing row's text: the highlight pulled toward the text colour, readable on any scheme.
+    readonly property color accent: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.highlightColor, Kirigami.Theme.textColor, 0.35)
+    readonly property real rowPad: Kirigami.Units.largeSpacing
+    readonly property real moreWidth: Kirigami.Units.gridUnit * 2.4
+    function widths(total) {
+        const sp = Kirigami.Units.largeSpacing;
+        const gaps = sp * shown.length;     // between columns, and before ⋯
+        let fixed = 0, flex = 0;
+        for (const c of shown) {
+            if (c.width) fixed += c.width * Kirigami.Units.gridUnit;
+            else flex += c.flex || 1;
+        }
+        const room = Math.max(0, total - rowPad * 2 - fixed - gaps - moreWidth);
+        return shown.map(c => c.width ? c.width * Kirigami.Units.gridUnit : room * (c.flex || 1) / flex);
+    }
+    readonly property var colW: widths(list.width)
+
+    function count() { return rows ? rows.total : 0; }
+    function num(n) { return Number(n).toLocaleString(Qt.locale(), "f", 0); }
+
+    function activate(r) {
+        if (menuKind === "track") {
+            if (r.oid) Roon.trackAction(r.oid, "now");
+        } else if (r.key) {
+            root.openWork(r.key);
+        }
+    }
+    function openMenu(r) {
+        if (!r.oid)
+            return;
+        root.openContextMenu(menuKind, r.oid, menuKind === "track"
+            ? { context: menuContext, title: r.title, subtitle: r.subtitle, image: r.image }
+            : { title: r.title, subtitle: r.subtitle, image: r.image });
+    }
+
+    // Screenshot hook (Main passes the page's key as navArgs.shot): "gear" opens the column chooser, "sort" the phone sort menu.
+    onNavArgsChanged: if (navArgs && navArgs.shot) shotTimer.restart()
+    Timer {
+        id: shotTimer
+        interval: 2500
+        onTriggered: {
+            if (pg.navArgs.shot === "gear") gear.clicked();
+            else if (pg.navArgs.shot === "sort") compactSort.clicked();
+        }
+    }
+
+    title: sortPage === "tracks" ? "My Tracks" : sortPage === "works" ? "My Compositions" : "History"
+
+    header: Controls.ToolBar {
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: ColumnLayout {
+            spacing: 0
+            RowLayout {
+                Layout.fillWidth: true
+                Controls.Label {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.smallSpacing
+                    text: pg.rows && pg.rows.total > 0 ? pg.num(pg.rows.total) + " " + pg.noun
+                          : pg.rows && pg.rows.loading ? "Loading…" : ""
+                    color: Kirigami.Theme.disabledTextColor
+                    elide: Text.ElideRight
+                }
+                Controls.ToolButton {
+                    id: compactSort
+                    visible: pg.compact && pg.columns.some(c => c.sort !== "")
+                    icon.name: "view-sort"
+                    text: "Sort"
+                    onClicked: compactMenu.popup(compactSort, 0, compactSort.height)
+                    Controls.Menu {
+                        id: compactMenu
+                        Repeater {
+                            model: pg.columns.filter(c => c.sort !== "")
+                            delegate: Controls.MenuItem {
+                                required property var modelData
+                                text: modelData.title
+                                checkable: true
+                                checked: pg.sort.key === modelData.sort
+                                icon.name: checked ? (pg.sort.asc ? "view-sort-ascending" : "view-sort-descending") : ""
+                                onTriggered: Roon.chooseSort(pg.sortPage, modelData.sort)
+                            }
+                        }
+                    }
+                }
+                Controls.ToolButton {
+                    id: gear
+                    visible: !pg.compact
+                    icon.name: "configure"
+                    text: "Choose columns"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: gearMenu.popup(gear, gear.width - gearMenu.implicitWidth, gear.height)
+                    Controls.Menu {
+                        id: gearMenu
+                        Repeater {
+                            model: pg.columns
+                            delegate: Controls.MenuItem {
+                                required property var modelData
+                                text: modelData.title
+                                checkable: true
+                                checked: modelData.fixed || pg.hiddenIds.indexOf(modelData.id) < 0
+                                // The column the list is sorted by can't be taken away.
+                                enabled: !modelData.fixed && pg.sort.key !== modelData.sort
+                                onTriggered: pg.toggleColumn(modelData.id)
+                            }
+                        }
+                        Controls.MenuSeparator {}
+                        Controls.MenuItem { text: "Restore defaults"; icon.name: "edit-undo"; onTriggered: store.hidden = "[]" }
+                    }
+                }
+            }
+            // Column headers: sort by clicking.
+            Item {
+                visible: !pg.compact
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 2
+                Row {
+                    x: pg.rowPad - Kirigami.Units.smallSpacing
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Kirigami.Units.largeSpacing
+                    Repeater {
+                        model: pg.shown
+                        delegate: Item {
+                            id: head
+                            required property var modelData
+                            required property int index
+                            readonly property bool active: modelData.sort !== "" && pg.sort.key === modelData.sort
+                            width: pg.colW[index] || 0
+                            height: Kirigami.Units.gridUnit * 1.8
+                            Controls.AbstractButton {
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: Math.min(parent.width, implicitWidth)
+                                enabled: head.modelData.sort !== ""
+                                hoverEnabled: true
+                                padding: Kirigami.Units.smallSpacing
+                                text: head.modelData.title
+                                onClicked: Roon.chooseSort(pg.sortPage, head.modelData.sort)
+                                Accessible.role: Accessible.Button
+                                background: Rectangle {
+                                    radius: Kirigami.Units.cornerRadius
+                                    color: parent.hovered && parent.enabled ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.08) : "transparent"
+                                }
+                                contentItem: RowLayout {
+                                    spacing: Kirigami.Units.smallSpacing
+                                    Controls.Label {
+                                        Layout.fillWidth: true
+                                        text: head.modelData.title
+                                        elide: Text.ElideRight
+                                        font.pointSize: Ui.smallFont.pointSize
+                                        font.weight: Font.Bold
+                                        color: head.active ? pg.accent : Kirigami.Theme.disabledTextColor
+                                    }
+                                    Kirigami.Icon {
+                                        visible: head.active
+                                        source: pg.sort.asc ? "arrow-up" : "arrow-down"
+                                        color: pg.accent
+                                        isMask: true
+                                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                Kirigami.Separator { anchors.bottom: parent.bottom; width: parent.width }
+            }
+        }
+    }
+
+    ListView {
+        id: list
+        clip: true
+        model: pg.rows
+        boundsBehavior: Flickable.StopAtBounds
+        reuseItems: true
+        section.property: pg.sectionRole
+        section.criteria: ViewSection.FullString
+        section.delegate: Kirigami.ListSectionHeader {
+            required property string section
+            width: ListView.view ? ListView.view.width : 0
+            label: section
+        }
+        delegate: Controls.ItemDelegate {
+            id: row
+            required property int index
+            required property var model
+            readonly property bool nowPlaying: !!model.trackKey && model.trackKey === Roon.nowPlayingInfo.trackKey
+            width: ListView.view.width
+            leftPadding: pg.rowPad
+            rightPadding: pg.rowPad
+            topPadding: Kirigami.Units.smallSpacing
+            bottomPadding: Kirigami.Units.smallSpacing
+            onClicked: pg.activate(pg.rows.get(index))
+
+            contentItem: RowLayout {
+                spacing: Kirigami.Units.largeSpacing
+                // Wide: one cell per column.
+                Repeater {
+                    model: pg.compact ? [] : pg.shown
+                    delegate: Item {
+                        id: cell
+                        required property var modelData
+                        required property int index
+                        Layout.preferredWidth: pg.colW[index] || 0
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.8
+                        RowLayout {
+                            visible: !!cell.modelData.art
+                            anchors.fill: parent
+                            spacing: Kirigami.Units.largeSpacing
+                            Item {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
+                                Layout.preferredHeight: Layout.preferredWidth
+                                CoverImage {
+                                    anchors.fill: parent
+                                    imageKey: row.model.image || ""
+                                    requestSize: 120
+                                    fallbackIcon: pg.placeholderIcon
+                                }
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: row.nowPlaying
+                                    radius: Kirigami.Units.cornerRadius
+                                    color: Qt.rgba(0, 0, 0, 0.55)
+                                    NowPlayingBars { anchors.centerIn: parent; color: "white" }
+                                }
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: row.model[cell.modelData.role] || ""
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 2
+                                elide: Text.ElideRight
+                                color: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
+                            }
+                        }
+                        LinkText {
+                            visible: !cell.modelData.art
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: parent.width
+                            text: cell.modelData.format === "time" ? (row.model[cell.modelData.role] > 0 ? Ui.formatTime(row.model[cell.modelData.role]) : "") : (row.model[cell.modelData.role] || "")
+                            href: cell.modelData.link && row.model.albumKey ? Router.href("album", row.model.albumKey) : ""
+                            baseColor: Kirigami.Theme.disabledTextColor
+                            font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
+                        }
+                    }
+                }
+                // Phone: cover, title over "artist · album", length.
+                RowLayout {
+                    visible: pg.compact
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.largeSpacing
+                    Item {
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.8
+                        Layout.preferredHeight: Layout.preferredWidth
+                        CoverImage {
+                            anchors.fill: parent
+                            imageKey: row.model.image || ""
+                            requestSize: 120
+                            fallbackIcon: pg.placeholderIcon
+                        }
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: row.nowPlaying
+                            radius: Kirigami.Units.cornerRadius
+                            color: Qt.rgba(0, 0, 0, 0.55)
+                            NowPlayingBars { anchors.centerIn: parent; color: "white" }
+                        }
+                    }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: row.model.title || ""
+                            elide: Text.ElideRight
+                            color: row.nowPlaying ? pg.accent : Kirigami.Theme.textColor
+                        }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: [row.model.subtitle, pg.menuKind === "track" ? row.model.albumTitle : row.model.form].filter(s => !!s).join(" · ")
+                            elide: Text.ElideRight
+                            color: Kirigami.Theme.disabledTextColor
+                            font: Ui.smallFont
+                        }
+                    }
+                    Controls.Label {
+                        visible: pg.menuKind === "track" && !!row.model.trailing
+                        text: row.model.trailing || ""
+                        color: Kirigami.Theme.disabledTextColor
+                        font.features: { "tnum": 1 }
+                    }
+                }
+                Controls.ToolButton {
+                    Layout.preferredWidth: pg.moreWidth
+                    icon.name: "overflow-menu"
+                    text: "More"
+                    display: Controls.AbstractButton.IconOnly
+                    enabled: !!row.model.oid
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: pg.openMenu(pg.rows.get(row.index))
+                }
+            }
+        }
+
+        Controls.BusyIndicator {
+            anchors.centerIn: parent
+            visible: list.count === 0 && !!pg.rows && pg.rows.loading
+            running: visible
+        }
+        Kirigami.PlaceholderMessage {
+            anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.gridUnit * 4
+            visible: list.count === 0 && !!pg.rows && !pg.rows.loading
+            text: pg.emptyText
+            icon.name: pg.placeholderIcon
+        }
+    }
+}

@@ -1,0 +1,170 @@
+// Reusable pieces every page builds from: covers, avatars, links, album cells, shelves, track
+// rows, the play split button, the sort button, empty states, editorial cards.
+#pragma once
+
+#include "app.h"
+#include "json.h"
+
+#include <adwaita.h>
+#include <gtk/gtk.h>
+
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace loom::gtk {
+
+// --- signals ---------------------------------------------------------------------------------
+// Connects any void signal to fn (the signal's own arguments are not passed). Lives as long as
+// the object.
+gulong on(gpointer object, const char *signal, std::function<void()> fn);
+// "clicked" on a button.
+inline gulong onClick(GtkWidget *button, std::function<void()> fn) { return on(button, "clicked", std::move(fn)); }
+// Runs fn once the widget is gone (to drop timers etc.).
+void onDestroy(GtkWidget *w, std::function<void()> fn);
+// A press/release on any widget (not a button): left click activates.
+void onActivate(GtkWidget *w, std::function<void()> fn);
+
+// --- small helpers ---------------------------------------------------------------------------
+GtkWidget *label(const std::string &text, std::initializer_list<const char *> classes = {}, float xalign = 0.0f);
+GtkWidget *markupLabel(const std::string &markup, std::initializer_list<const char *> classes = {}, float xalign = 0.0f);
+void addClasses(GtkWidget *w, std::initializer_list<const char *> classes);
+GtkWidget *hbox(int spacing = 6);
+GtkWidget *vbox(int spacing = 6);
+GtkWidget *spacer();
+void clearChildren(GtkWidget *container);   // GtkBox, GtkFlowBox, GtkListBox, AdwWrapBox
+GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_list<const char *> classes = {"flat"});
+void setMargins(GtkWidget *w, int top, int end, int bottom, int start);
+void setMargins(GtkWidget *w, int all);
+
+// --- covers & people -------------------------------------------------------------------------
+enum class CoverShape { Square, Round };
+// A rounded cover of `size` px (-1 = fill the width, square). Placeholder icon while loading.
+GtkWidget *cover(const std::string &key, int size, CoverShape shape = CoverShape::Square,
+                 const char *placeholderIcon = "media-optical-cd-audio-symbolic", const char *sizeClass = nullptr);
+void coverSetKey(GtkWidget *cover, const std::string &key, const std::string &aspect = "1by1");
+// Roon's artist initials (DMS Ui.initials, ported from Roon's client).
+std::string initials(const std::string &name);
+// AdwAvatar with the image and Roon's initials.
+GtkWidget *avatar(const std::string &name, const std::string &imageKey, int size);
+void avatarSet(GtkWidget *avatar, const std::string &name, const std::string &imageKey);
+
+// --- links -----------------------------------------------------------------------------------
+std::string href(const std::string &kind, const std::string &key);   // loom://<kind>/<key>
+// "Label A, B" with each person a link: people [{key, name}] (keyless parts are verbatim joiners).
+std::string peopleMarkup(JsonArray *people, const std::string &label = {}, const std::string &kind = "artist");
+// A label whose <a href> links go through App::activateLink. Links show like text until hovered.
+GtkWidget *linkLabel(const std::string &markup, std::initializer_list<const char *> classes = {}, float xalign = 0.0f);
+void linkLabelSet(GtkWidget *label, const std::string &markup);
+// One credit line ("Composed by A, B") or nullptr when people is empty.
+GtkWidget *creditLine(JsonArray *people, const std::string &label, const std::string &kind = "artist", bool singleLine = false);
+
+// --- now playing marker ----------------------------------------------------------------------
+// Three accent bars that bounce while the zone plays (no animation runs otherwise).
+GtkWidget *nowPlayingBars();
+// Whether trackKey is what plays now (nowPlayingInfo.trackKey).
+bool isNowPlaying(const std::string &trackKey);
+
+// --- album cell ------------------------------------------------------------------------------
+struct CellOptions {
+    bool round = false;           // artists: round photo + initials, centred text
+    int size = 168;               // cover size
+    bool playable = false;        // a Play button on hover
+    std::string kind = "album";   // what the row is: album, artist, playlist, track, ...
+};
+// A grid cell with update(): GridView factories reuse one per slot.
+class AlbumCell {
+public:
+    explicit AlbumCell(const CellOptions &opts);
+    ~AlbumCell();
+    AlbumCell(const AlbumCell &) = delete;
+    AlbumCell &operator=(const AlbumCell &) = delete;
+    GtkWidget *widget() const { return m_root; }
+    void set(JsonObject *row);
+    void setLines(const std::string &sub, const std::string &detail);
+    std::function<void(JsonObject *)> onOpen;   // default: open album / artist / playlist by kind
+    std::function<void(JsonObject *)> onPlay;   // default: playAlbum now
+    static AlbumCell *from(GtkWidget *w);
+
+private:
+    CellOptions m_opts;
+    GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_play, *m_badges;
+    JsonObject *m_row = nullptr;
+};
+// A one-off cell for shelves and flow boxes.
+GtkWidget *albumCell(JsonObject *row, const CellOptions &opts = {});
+
+// --- shelf -----------------------------------------------------------------------------------
+// "Title  ‹ ›  More" + a horizontal row of cells. The arrows page through it and hide when
+// everything fits.
+struct Shelf {
+    GtkWidget *root = nullptr;
+    GtkWidget *row = nullptr;      // GtkBox of items
+    GtkWidget *header = nullptr;   // add extra widgets (toggle groups) after the title
+    GtkWidget *more = nullptr;
+    void add(GtkWidget *item) const { gtk_box_append(GTK_BOX(row), item); }
+    void clear() const { clearChildren(row); }
+};
+Shelf shelf(const std::string &title, std::function<void()> onMore = {});
+// A shelf of album/artist cells from a JSON array (hidden when empty).
+GtkWidget *rowsShelf(const std::string &title, JsonArray *rows, const CellOptions &opts = {}, std::function<void()> onMore = {});
+
+// --- section header --------------------------------------------------------------------------
+GtkWidget *sectionHeader(const std::string &title, GtkWidget *end = nullptr);
+
+// --- hearts ----------------------------------------------------------------------------------
+// A heart toggle (circular). Shows `on`; a click asks for the other state through toggle(newOn)
+// and waits for the props diff to change it.
+GtkWidget *heartButton(bool on, std::function<void(bool)> toggle, bool small = false);
+void heartSet(GtkWidget *heart, bool on);
+
+// --- track row -------------------------------------------------------------------------------
+struct TrackRowOptions {
+    std::string context;           // ⋯ menu context: album, playlist, tracks, ...
+    bool showCover = false;        // a 40 px cover instead of the play column
+    std::string number;            // "1 - 3" when track numbers are on
+    std::vector<std::pair<std::string, JsonArray *>> credits;   // [label, people]
+    std::vector<std::pair<std::string, std::pair<JsonArray *, std::string>>> links;   // [label, (items, kind)]
+    std::string subtitle;          // plain line under the title (when no credit lines)
+    std::string formatLine;
+    bool showPlays = false;
+    bool showRecordings = false;
+    bool showHeart = true;
+    std::function<void()> activate;   // the row's click (play)
+    J menuHint;                       // extra hint fields for the ⋯ menu
+};
+GtkWidget *trackRow(JsonObject *track, const TrackRowOptions &opts);
+
+// --- play split ------------------------------------------------------------------------------
+// AdwSplitButton "Play now" with Roon's menu for that kind:
+// album: Shuffle, Add next, Queue, Start radio; artist: Start radio; work: Add next, Queue;
+// genre: Shuffle, Start radio; playlist: Shuffle, Add next, Queue; albums (view): as album.
+GtkWidget *playSplit(const std::string &kind, std::function<void(const std::string &how)> play);
+
+// --- sort ------------------------------------------------------------------------------------
+// Roon's sort dropdown for a page (sortOptionsAll + sorts); the dice re-shuffles Random.
+GtkWidget *sortButton(const std::string &page);
+std::vector<std::pair<std::string, std::string>> sortOptionsFor(const std::string &page, std::vector<bool> *dirs = nullptr);
+
+// --- states ----------------------------------------------------------------------------------
+GtkWidget *statusPage(const char *icon, const std::string &title, const std::string &description = {},
+                      const std::string &buttonLabel = {}, std::function<void()> onButton = {});
+GtkWidget *spinnerPage();
+// Swap the visible child of a GtkStack keyed "content" | "empty" | "loading".
+GtkWidget *stateStack(GtkWidget *content, GtkWidget *empty, GtkWidget *loading = nullptr);
+void stateSet(GtkWidget *stack, const char *name);
+
+
+// --- editorial -------------------------------------------------------------------------------
+// Roon's editorial markdown -> Pango markup (links: bare PerformerIds go to the artist page).
+std::string markdownToPango(const std::string &md);
+// Review/bio card: first source clamped with Read more, other sources as toggles when open,
+// facts beside it (label, value).
+GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::string, std::string>> &facts = {}, bool narrow = false);
+
+// --- scrolling -------------------------------------------------------------------------------
+void scrollTo(GtkAdjustment *adj, GtkWidget *owner, double value, guint durationMs = 300);
+GtkWidget *hscroller(GtkWidget *child);
+
+} // namespace loom::gtk

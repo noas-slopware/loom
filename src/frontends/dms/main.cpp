@@ -1,0 +1,472 @@
+// loom: DankMaterialShell M3E Qt Quick frontend for Loom.
+// Connects to the headless loomd backend over Unix-socket IPC v1 (auto-spawning
+// loomd on demand), or runs offline with --mock.
+#include "DmsLyrics.h"
+#include "DmsTheme.h"
+#include "IpcProtocol.h"
+#include "RemoteSource.h"
+#include "RoonController.h"
+
+#include <QCommandLineParser>
+#include <QDir>
+#include <QFileInfo>
+#include <QFont>
+#include <QFontDatabase>
+#include <QGuiApplication>
+#include <QIcon>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QLocalServer>
+#include <QLocalSocket>
+#include <QMouseEvent>
+#include <QNetworkAccessManager>
+#include <QNetworkDiskCache>
+#include <QNetworkReply>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlNetworkAccessManagerFactory>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QStandardPaths>
+#include <QThread>
+#include <QTimer>
+#include <cstdio>
+#include <unistd.h>
+
+using namespace loom;
+
+namespace {
+
+// Roon's HTTP server (port 9330) mishandles HTTP/1.1 pipelining.
+class CoreNam : public QNetworkAccessManager {
+public:
+    using QNetworkAccessManager::QNetworkAccessManager;
+
+protected:
+    QNetworkReply *createRequest(Operation op, const QNetworkRequest &original, QIODevice *data) override
+    {
+        QNetworkRequest req(original);
+        req.setAttribute(QNetworkRequest::HttpPipeliningAllowedAttribute, false);
+        return QNetworkAccessManager::createRequest(op, req, data);
+    }
+};
+
+class ArtNamFactory : public QQmlNetworkAccessManagerFactory {
+public:
+    QNetworkAccessManager *create(QObject *parent) override
+    {
+        auto *nam = new CoreNam(parent);
+        if (QThread::currentThread() != QCoreApplication::instance()->thread()) {
+            auto *cache = new QNetworkDiskCache(nam);
+            cache->setCacheDirectory(cacheDir());
+            cache->setMaximumCacheSize(512ll * 1024 * 1024);
+            nam->setCache(cache);
+        }
+        return nam;
+    }
+    static QString cacheDir() { return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/art-v2"); }
+    static void dropPoisonedCache()
+    {
+        QDir old(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/art"));
+        if (old.exists())
+            old.removeRecursively();
+    }
+};
+
+void loadFonts()
+{
+    const QStringList roots = {
+        QCoreApplication::applicationDirPath() + QStringLiteral("/../share/loom/fonts"),
+        QStringLiteral(LOOM_SOURCE_DIR "/assets/fonts"),
+    };
+    for (const QString &root : roots) {
+        const QString icons = root + QStringLiteral("/material-symbols/MaterialSymbolsRounded.ttf");
+        if (!QFile::exists(icons))
+            continue;
+        const int id = QFontDatabase::addApplicationFont(icons);
+        if (id >= 0)
+            DmsTheme::setIconFontFamily(QFontDatabase::applicationFontFamilies(id).value(0));
+        QFontDatabase::addApplicationFont(root + QStringLiteral("/dm-serif-display/DMSerifDisplay-Regular.ttf"));
+        return;
+    }
+    qWarning("loom: bundled fonts not found; icons will be missing");
+}
+
+QString findDaemonBinary()
+{
+    const QString appDir = QCoreApplication::applicationDirPath();
+    const QStringList candidates = {
+        appDir + QStringLiteral("/loomd"),
+        appDir + QStringLiteral("/../../daemon/loomd"),
+        QDir::homePath() + QStringLiteral("/.local/bin/loomd"),
+        QStringLiteral("/usr/local/bin/loomd"),
+        QStringLiteral("/usr/bin/loomd"),
+    };
+    for (const QString &c : candidates) {
+        const QFileInfo fi(c);
+        if (fi.exists() && fi.isExecutable())
+            return fi.canonicalFilePath();
+    }
+    return QStringLiteral("loomd");
+}
+
+// DMS-only lyrics bridge: queries DMS's local lyrics engine when a track changes,
+// falling back to Roon's own lyrics pushed by loomd.
+class DmsLyricsCoordinator : public QObject {
+public:
+    DmsLyricsCoordinator(RoonController *roon, RemoteSource *remote, QObject *parent = nullptr)
+        : QObject(parent)
+        , m_roon(roon)
+    {
+        m_roon->setDmsLyricsInfo(!DmsLyrics::socketPath().isEmpty(), DmsLyrics::enabledProviders());
+        if (remote) {
+            remote->setHandlesLyricsExternally(true);
+            connect(remote, &RemoteSource::daemonLyricsReceived, this, [this](const QString &lrc, const QString &plain, const QString &source) {
+                m_roonLrc = lrc;
+                m_roonPlain = plain;
+                m_roonSource = source;
+                if (!m_dmsWon)
+                    applyRoonFallback();
+            });
+        }
+        connect(m_roon, &RoonController::nowPlayingChanged, this, &DmsLyricsCoordinator::onTrackChanged);
+        connect(m_roon, &RoonController::prefsChanged, this, &DmsLyricsCoordinator::reapply);
+    }
+
+private:
+    void onTrackChanged()
+    {
+        const QVariantMap np = m_roon->nowPlaying();
+        const QString title = np.value(QStringLiteral("title")).toString();
+        const QString artist = np.value(QStringLiteral("artist")).toString();
+        const QString album = np.value(QStringLiteral("album")).toString();
+        const int duration = qRound(np.value(QStringLiteral("length")).toDouble());
+        const QString key = title + QLatin1Char('\n') + artist + QLatin1Char('\n') + QString::number(duration);
+        if (key == m_lastTrackKey)
+            return;
+        m_lastTrackKey = key;
+        m_roonLrc.clear();
+        m_roonPlain.clear();
+        m_roonSource.clear();
+        m_dmsWon = false;
+        if (title.isEmpty()) {
+            m_roon->clearLyricsData();
+            return;
+        }
+        reapply();
+    }
+
+    void reapply()
+    {
+        const QVariantMap np = m_roon->nowPlaying();
+        const QString title = np.value(QStringLiteral("title")).toString();
+        if (title.isEmpty())
+            return;
+        const int seq = ++m_seq;
+        m_dmsWon = false;
+        if (!m_roon->lyricsFromDms() || DmsLyrics::socketPath().isEmpty()) {
+            applyRoonFallback();
+            return;
+        }
+        m_roon->lyrics()->setLoading();
+        DmsLyrics::Query q;
+        q.title = title;
+        q.artist = np.value(QStringLiteral("artist")).toString();
+        q.album = np.value(QStringLiteral("album")).toString();
+        q.durationSeconds = qRound(np.value(QStringLiteral("length")).toDouble());
+        m_dms.lookup(q, [this, seq](const QJsonObject &r) {
+            if (seq != m_seq)
+                return;
+            if (!r.isEmpty()) {
+                m_dmsWon = true;
+                m_roon->lyrics()->setDms(r);
+            } else {
+                applyRoonFallback();
+            }
+        });
+    }
+
+    void applyRoonFallback()
+    {
+        if (!m_roon->lyricsRoonFallback() || (m_roonLrc.isEmpty() && m_roonPlain.isEmpty())) {
+            m_roon->clearLyricsData();
+            return;
+        }
+        m_roon->setLyricsData(m_roonLrc, m_roonPlain, m_roonSource.isEmpty() ? QStringLiteral("Roon") : m_roonSource);
+    }
+
+    RoonController *m_roon;
+    DmsLyrics m_dms;
+    QString m_lastTrackKey;
+    QString m_roonLrc, m_roonPlain, m_roonSource;
+    bool m_dmsWon = false;
+    int m_seq = 0;
+};
+
+} // namespace
+
+int main(int argc, char **argv)
+{
+    QGuiApplication app(argc, argv);
+    QGuiApplication::setApplicationName(QStringLiteral("Loom"));
+    QGuiApplication::setOrganizationDomain(QStringLiteral("noa.codes"));
+    QGuiApplication::setApplicationDisplayName(QStringLiteral("Loom"));
+    QGuiApplication::setDesktopFileName(QStringLiteral("codes.noa.Loom"));
+    QGuiApplication::setApplicationVersion(QStringLiteral(LOOM_VERSION));
+    app.setWindowIcon(QIcon(QStringLiteral(":/loom/icons/codes.noa.Loom.svg")));
+
+    QCommandLineParser p;
+    p.addHelpOption();
+    p.addOption({QStringLiteral("mock"), QStringLiteral("Show mock data instead of connecting to loomd (LOOM_MOCK=<json>).")});
+    p.addOption({QStringLiteral("screenshot"), QStringLiteral("Render <page> to <png> and quit."), QStringLiteral("page:png")});
+    p.addOption({QStringLiteral("zone"), QStringLiteral("Control this Roon zone."), QStringLiteral("zone_id")});
+    p.addOption({QStringLiteral("page"), QStringLiteral("Open a specific page (nowplaying, lyrics, queue, settings, home, albums...)."), QStringLiteral("name")});
+    p.addOption({QStringLiteral("search"), QStringLiteral("Open search for this query."), QStringLiteral("query")});
+    p.addOption({QStringLiteral("daemon"), QStringLiteral("Start the headless loomd backend daemon and exit.")});
+    p.addOption({QStringLiteral("quit"), QStringLiteral("Stop the running Loom frontend and loomd daemon.")});
+    p.addOption({QStringLiteral("socket"), QStringLiteral("Connect to a custom loomd socket name."), QStringLiteral("name")});
+    p.addOption({QStringLiteral("then"), QStringLiteral("Screenshot hook: switch to <page> 90 ms before the grab."), QStringLiteral("page")});
+    p.addOption({QStringLiteral("album"), QStringLiteral("Open album key."), QStringLiteral("key")});
+    p.addOption({QStringLiteral("artist"), QStringLiteral("Open artist key."), QStringLiteral("key")});
+    p.addOption({QStringLiteral("work"), QStringLiteral("Open composition (WorkId)."), QStringLiteral("key")});
+    p.addOption({QStringLiteral("tag"), QStringLiteral("Screenshot hook: TagId (hex) for --screenshot tagpage."), QStringLiteral("id")});
+    p.addOption({QStringLiteral("terms"), QStringLiteral("Screenshot hook: query for --screenshot search."), QStringLiteral("text")});
+    p.addOption({QStringLiteral("section"), QStringLiteral("Screenshot hook: search section view-all page."), QStringLiteral("id")});
+    p.addOption({QStringLiteral("open"), QStringLiteral("Screenshot hook: open search result <section>:<n>."), QStringLiteral("spec")});
+    p.addOption({QStringLiteral("library-only"), QStringLiteral("Screenshot hook: turn on Library only.")});
+    p.addOption({QStringLiteral("genre"), QStringLiteral("Screenshot hook: genre name."), QStringLiteral("name")});
+    p.addOption({QStringLiteral("folder"), QStringLiteral("Screenshot hook: folder path."), QStringLiteral("path")});
+    p.addOption({QStringLiteral("folder-filter"), QStringLiteral("Screenshot hook: Filter text."), QStringLiteral("text")});
+    p.addOption({QStringLiteral("folder-gear"), QStringLiteral("Screenshot hook: open folder table column menu.")});
+    p.addOption({QStringLiteral("folder-sort"), QStringLiteral("Screenshot hook: folder table sort headers."), QStringLiteral("ords")});
+    p.addOption({QStringLiteral("folder-heart"), QStringLiteral("Screenshot hook (--mock only): heart storage root.")});
+    p.addOption({QStringLiteral("instance-name"), QStringLiteral("Test hook: single-instance UI socket name."), QStringLiteral("name")});
+    p.addOption({QStringLiteral("shot-sorts"), QStringLiteral("Screenshot hook: pick sorts first."), QStringLiteral("list")});
+    p.addOption({QStringLiteral("shot-focus"), QStringLiteral("Screenshot hook: Focus values to apply."), QStringLiteral("list")});
+    p.addOption({QStringLiteral("delay"), QStringLiteral("Milliseconds to wait before the screenshot."), QStringLiteral("ms"), QStringLiteral("2500")});
+    p.addOption({QStringLiteral("size"), QStringLiteral("Window size for screenshots."), QStringLiteral("WxH"), QStringLiteral("1440x900")});
+    p.addOption({QStringLiteral("dry-run"), QStringLiteral("Test hook: pass --dry-run when spawning loomd.")});
+    p.addOption({QStringLiteral("scroll"), QStringLiteral("Screenshot hook: scroll page to <y> 1 s before grab."), QStringLiteral("y")});
+    p.addOption({QStringLiteral("hover"), QStringLiteral("Screenshot hook: move pointer to X,Y."), QStringLiteral("x,y")});
+    p.addOption({QStringLiteral("click"), QStringLiteral("Screenshot hook (needs --dry-run or --mock)."), QStringLiteral("spec")});
+    p.process(app);
+
+    if (p.isSet(QStringLiteral("click")) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
+        std::fprintf(stderr, "--click needs --dry-run or --mock: clicks must never reach the Core with a real action.\n");
+        return 2;
+    }
+
+    const QString daemonSock = p.isSet(QStringLiteral("socket")) ? ipc::socketPath(p.value(QStringLiteral("socket")))
+                                                                 : ipc::daemonSocketName();
+
+    // Compatibility: `loom --daemon` launches the headless `loomd` backend and returns immediately.
+    if (p.isSet(QStringLiteral("daemon"))) {
+        QStringList args;
+        if (p.isSet(QStringLiteral("socket")))
+            args << QStringLiteral("--socket") << daemonSock;
+        if (p.isSet(QStringLiteral("dry-run")))
+            args << QStringLiteral("--dry-run");
+        return QProcess::startDetached(findDaemonBinary(), args) ? 0 : 1;
+    }
+
+    const bool quitMode = p.isSet(QStringLiteral("quit"));
+    const bool singleInstance = p.isSet(QStringLiteral("instance-name"))
+        || (!p.isSet(QStringLiteral("screenshot")) && !p.isSet(QStringLiteral("mock")));
+    const QString uiSocketName = p.isSet(QStringLiteral("instance-name")) ? p.value(QStringLiteral("instance-name"))
+                                                                          : ipc::frontendSocketName();
+
+    QJsonObject launchRequest{{QStringLiteral("raise"), !quitMode}, {QStringLiteral("zone"), p.value(QStringLiteral("zone"))}};
+    if (quitMode)
+        launchRequest = QJsonObject{{QStringLiteral("cmd"), QStringLiteral("quit")}};
+    if (p.isSet(QStringLiteral("page")))
+        launchRequest.insert(QStringLiteral("page"), p.value(QStringLiteral("page")));
+    if (p.isSet(QStringLiteral("search")))
+        launchRequest.insert(QStringLiteral("search"), p.value(QStringLiteral("search")));
+    if (p.isSet(QStringLiteral("album")) && !p.isSet(QStringLiteral("screenshot")))
+        launchRequest.insert(QStringLiteral("album"), p.value(QStringLiteral("album")));
+    if (p.isSet(QStringLiteral("artist")) && !p.isSet(QStringLiteral("screenshot")))
+        launchRequest.insert(QStringLiteral("artist"), p.value(QStringLiteral("artist")));
+    if (p.isSet(QStringLiteral("work")) && !p.isSet(QStringLiteral("screenshot")))
+        launchRequest.insert(QStringLiteral("work"), p.value(QStringLiteral("work")));
+
+    if (quitMode) {
+        for (const QString &sock : {uiSocketName, daemonSock}) {
+            QLocalSocket probe;
+            probe.connectToServer(sock);
+            if (probe.waitForConnected(300)) {
+                probe.write(ipc::encodeMessage(QJsonObject{{QStringLiteral("cmd"), QStringLiteral("quit")}}));
+                probe.waitForBytesWritten(300);
+            }
+        }
+        return 0;
+    }
+
+    if (singleInstance) {
+        QLocalSocket probe;
+        probe.connectToServer(uiSocketName);
+        if (probe.waitForConnected(300)) {
+            probe.write(ipc::encodeMessage(launchRequest));
+            probe.waitForBytesWritten(300);
+            return 0;
+        }
+    }
+
+    loadFonts();
+    const auto dropStyleName = [] {
+        QFont f = QGuiApplication::font();
+        if (f.styleName().isEmpty())
+            return;
+        f.setStyleName(QString());
+        QGuiApplication::setFont(f);
+    };
+    struct FontGuard : QObject {
+        std::function<void()> fn;
+        bool eventFilter(QObject *, QEvent *e) override
+        {
+            if (e->type() == QEvent::ApplicationFontChange)
+                fn();
+            return false;
+        }
+    } fontGuard;
+    fontGuard.fn = dropStyleName;
+    dropStyleName();
+    app.installEventFilter(&fontGuard);
+    QQuickStyle::setStyle(QStringLiteral("Basic"));
+
+    if (!p.isSet(QStringLiteral("screenshot")))
+        ArtNamFactory::dropPoisonedCache();
+
+    RoonController controller(nullptr);
+    RoonController *roon = &controller;
+    std::unique_ptr<RemoteSource> remote;
+    std::unique_ptr<DmsLyricsCoordinator> dmsLyrics;
+
+    if (p.isSet(QStringLiteral("mock"))) {
+        roon->setDmsLyricsInfo(!DmsLyrics::socketPath().isEmpty(), DmsLyrics::enabledProviders());
+        roon->loadMock();
+    } else {
+        remote = std::make_unique<RemoteSource>(roon, QStringLiteral("loom-dms"));
+        remote->setSocketName(daemonSock);
+        if (p.isSet(QStringLiteral("dry-run")))
+            remote->setSpawnArgs({QStringLiteral("--dry-run")});
+        dmsLyrics = std::make_unique<DmsLyricsCoordinator>(roon, remote.get());
+        remote->start();
+    }
+
+    QQmlApplicationEngine engine;
+    engine.setNetworkAccessManagerFactory(new ArtNamFactory);
+    QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
+                     Qt::QueuedConnection);
+    engine.loadFromModule("Loom", "Main");
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+
+    auto handleOpen = [win, roon, &app](const QVariantMap &req) {
+        if (req.value(QStringLiteral("cmd")).toString() == QLatin1String("quit")) {
+            app.quit();
+            return;
+        }
+        const QString zone = req.value(QStringLiteral("zone")).toString();
+        if (!zone.isEmpty())
+            roon->setCurrentZoneId(zone);
+        const bool hasLink = req.contains(QStringLiteral("page")) || req.contains(QStringLiteral("search"))
+                          || req.contains(QStringLiteral("album")) || req.contains(QStringLiteral("artist"))
+                          || req.contains(QStringLiteral("playlist")) || req.contains(QStringLiteral("work"));
+        if (hasLink)
+            QMetaObject::invokeMethod(win, "openDeepLink", Q_ARG(QVariant, req));
+        if (req.value(QStringLiteral("raise")).toBool() || req.value(QStringLiteral("cmd")).toString() == QLatin1String("open") || hasLink) {
+            win->show();
+            win->raise();
+            win->requestActivate();
+        }
+    };
+
+    if (remote)
+        QObject::connect(remote.get(), &RemoteSource::openRequested, &app, handleOpen);
+
+    QLocalServer uiServer;
+    if (singleInstance) {
+        QLocalServer::removeServer(uiSocketName);
+        uiServer.setSocketOptions(QLocalServer::UserAccessOption);
+        uiServer.listen(uiSocketName);
+        QObject::connect(&uiServer, &QLocalServer::newConnection, &uiServer, [&uiServer, handleOpen] {
+            while (QLocalSocket *s = uiServer.nextPendingConnection()) {
+                QObject::connect(s, &QLocalSocket::readyRead, s, [s, handleOpen] {
+                    while (s->canReadLine())
+                        handleOpen(QJsonDocument::fromJson(s->readLine()).object().toVariantMap());
+                });
+                QObject::connect(s, &QLocalSocket::disconnected, s, &QObject::deleteLater);
+            }
+        });
+        if (!launchRequest.value(QStringLiteral("zone")).toString().isEmpty()
+            || launchRequest.contains(QStringLiteral("page")) || launchRequest.contains(QStringLiteral("search"))
+            || launchRequest.contains(QStringLiteral("album")) || launchRequest.contains(QStringLiteral("artist"))
+            || launchRequest.contains(QStringLiteral("work"))) {
+            QTimer::singleShot(300, &uiServer, [handleOpen, launchRequest] { handleOpen(launchRequest.toVariantMap()); });
+        }
+    }
+
+    if (p.isSet(QStringLiteral("screenshot"))) {
+        const QStringList parts = p.value(QStringLiteral("screenshot")).split(QLatin1Char(':'));
+        const QStringList wh = p.value(QStringLiteral("size")).split(QLatin1Char('x'));
+        win->resize(wh.value(0).toInt(), wh.value(1).toInt());
+        QTimer::singleShot(p.isSet(QStringLiteral("mock")) ? 0 : p.value(QStringLiteral("delay")).toInt() / 2, win,
+                           [win, page = parts.value(0)] { QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, page)); });
+        if (p.isSet(QStringLiteral("then")))
+            QTimer::singleShot(p.value(QStringLiteral("delay")).toInt() - 90, win, [win, page = p.value(QStringLiteral("then"))] {
+                QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, page));
+            });
+        if (p.isSet(QStringLiteral("scroll")))
+            QTimer::singleShot(qMax(0, p.value(QStringLiteral("delay")).toInt() - 1000), win, [win, y = p.value(QStringLiteral("scroll")).toInt()] {
+                QMetaObject::invokeMethod(win, "scrollPage", Q_ARG(QVariant, y));
+            });
+        auto pointAt = [](const QString &xy) {
+            const QStringList c = xy.split(QLatin1Char(','));
+            return QPointF(c.value(0).toDouble(), c.value(1).toDouble());
+        };
+        auto send = [win](QEvent::Type type, QPointF at, Qt::MouseButton button, Qt::MouseButtons buttons) {
+            QMouseEvent ev(type, at, at, win->mapToGlobal(at), button, buttons, Qt::NoModifier);
+            QCoreApplication::sendEvent(win, &ev);
+        };
+        if (p.isSet(QStringLiteral("hover")))
+            QTimer::singleShot(qMax(0, p.value(QStringLiteral("delay")).toInt() - 1200), win, [send, at = pointAt(p.value(QStringLiteral("hover")))] {
+                send(QEvent::MouseMove, at, Qt::NoButton, Qt::NoButton);
+            });
+        for (const QString &c : p.values(QStringLiteral("click"))) {
+            if (c.contains(QLatin1Char('@'))) {
+                const QStringList at = c.split(QLatin1Char('@'));
+                const QPointF pt = pointAt(at.value(0));
+                QTimer::singleShot(at.value(1).toInt(), win, [send, pt] {
+                    qWarning("loom: click %.0f,%.0f", pt.x(), pt.y());
+                    send(QEvent::MouseMove, pt, Qt::NoButton, Qt::NoButton);
+                    send(QEvent::MouseButtonPress, pt, Qt::LeftButton, Qt::LeftButton);
+                    send(QEvent::MouseButtonRelease, pt, Qt::LeftButton, Qt::NoButton);
+                });
+            } else {
+                const QStringList points = c.split(QLatin1Char('+'), Qt::SkipEmptyParts);
+                for (int i = 0; i < points.size(); ++i) {
+                    const QStringList ends = points[i].split(QLatin1Char('~'));
+                    const QPointF from = pointAt(ends.value(0)), to = ends.size() > 1 ? pointAt(ends[1]) : from;
+                    QTimer::singleShot(2500 + i * 600, win, [send, win, from, to, i] {
+                        send(QEvent::MouseMove, from, Qt::NoButton, Qt::NoButton);
+                        send(QEvent::MouseButtonPress, from, Qt::LeftButton, Qt::LeftButton);
+                        if (from == to) {
+                            send(QEvent::MouseButtonRelease, from, Qt::LeftButton, Qt::NoButton);
+                        } else {
+                            for (int k = 1; k <= 12; ++k)
+                                QTimer::singleShot(k * 16, win, [send, at = from + (to - from) * (k / 12.0)] { send(QEvent::MouseMove, at, Qt::NoButton, Qt::LeftButton); });
+                            QTimer::singleShot(13 * 16, win, [send, to] { send(QEvent::MouseButtonRelease, to, Qt::LeftButton, Qt::NoButton); });
+                        }
+                        qWarning("pointer %d: %g,%g -> %g,%g", i, from.x(), from.y(), to.x(), to.y());
+                    });
+                }
+            }
+        }
+        QTimer::singleShot(p.value(QStringLiteral("delay")).toInt(), win, [win, out = parts.value(1)] {
+            const QImage img = win->grabWindow();
+            QCoreApplication::exit(img.save(out) ? 0 : 2);
+        });
+    }
+    return app.exec();
+}

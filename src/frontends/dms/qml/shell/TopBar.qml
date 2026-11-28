@@ -1,0 +1,105 @@
+import QtQuick
+import Loom
+
+// Top of the content pane: back/forward (Roon's history arrows) on the left,
+// bookmarks and the profile on the right. Search lives on the rail's FAB.
+Item {
+    id: root
+    property var bookmarks: []
+    signal addBookmark
+    signal manageBookmarks
+    signal openBookmark(int index)
+    function showBookmarks() { bookmarkMenu.open(); }
+    property bool canBack: false
+    property bool canForward: false
+    property bool showRefresh: false
+    // Now Playing (Roon's Ctrl+S overlay): ✕ closes it, and the page puts its own switcher
+    // where bookmarks and the profile sit.
+    property bool closeMode: false
+    signal back
+    signal close
+    signal forward
+    signal openSettings
+    signal refresh
+    function openProfileMenu() { profileMenu.open(); }
+
+    height: 64
+
+    Row {
+        anchors.left: parent.left
+        anchors.leftMargin: Ui.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Ui.spacingS
+        DIconButton {
+            icon: root.closeMode ? "close" : "arrow_back"
+            variant: "tonal"
+            enabled: root.closeMode || root.canBack
+            tooltip: root.closeMode ? "Close (Ctrl+S)" : "Back (Ctrl+Left)"
+            onClicked: root.closeMode ? root.close() : root.back()
+        }
+        // Roon shows Refresh on streaming service pages only; forward stays on Ctrl+Right.
+        DIconButton { visible: root.showRefresh && !root.closeMode; icon: "refresh"; variant: "tonal"; tooltip: "Refresh"; onClicked: root.refresh() }
+    }
+    Row {
+        anchors.right: parent.right
+        anchors.rightMargin: Ui.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: Ui.spacingXS
+        visible: !root.closeMode
+        // Roon's bookmarks: Add bookmark…, the saved ones (open that page), Manage bookmarks.
+        DIconButton {
+            id: bookmarkButton
+            icon: "bookmark"
+            tooltip: "Bookmarks (Ctrl+B)"
+            onClicked: bookmarkMenu.opened ? bookmarkMenu.close() : bookmarkMenu.open()
+            DMenu {
+                id: bookmarkMenu
+                x: bookmarkButton.width - width
+                y: bookmarkButton.height + Ui.spacingS
+                items: [{ text: "Add bookmark…", icon: "bookmark_add", action: "add" }]
+                    .concat(root.bookmarks.length ? [{ separator: true }] : [])
+                    .concat(root.bookmarks.map((b, i) => ({ text: b.name, icon: "bookmark", action: "open:" + i })))
+                    .concat(root.bookmarks.length ? [{ separator: true }, { text: "Manage bookmarks…", icon: "edit", action: "manage" }] : [])
+                onTriggered: action => {
+                    if (action === "add") root.addBookmark();
+                    else if (action === "manage") root.manageBookmarks();
+                    else if (action.startsWith("open:")) root.openBookmark(Number(action.substring(5)));
+                }
+            }
+        }
+        Item {
+            id: avatar
+            width: 40
+            height: 40
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property var me: (Roon.profiles || []).find(p => p.id === Roon.profileId) || null
+            CoverArt {
+                anchors.fill: parent
+                circle: true
+                requestSize: 80
+                imageKey: avatar.me ? avatar.me.image || "" : ""
+                placeholderIcon: "person"
+            }
+            StateLayer { radius: width / 2; hovered: avatarArea.containsMouse; pressed: avatarArea.pressed }
+            Loader {
+                active: avatarArea.containsMouse && !avatarArea.pressed
+                sourceComponent: Item { DTooltip { target: avatar; text: avatar.me ? avatar.me.name : "Profile" } }
+            }
+            MouseArea {
+                id: avatarArea
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: profileMenu.opened ? profileMenu.close() : profileMenu.open()
+            }
+            Accessible.role: Accessible.Button
+            Accessible.name: avatar.me ? avatar.me.name : "Profile"
+            ProfileMenu {
+                id: profileMenu
+                x: avatar.width - width
+                y: avatar.height + Ui.spacingS
+                onOpenSettings: root.openSettings()
+            }
+        }
+    }
+}

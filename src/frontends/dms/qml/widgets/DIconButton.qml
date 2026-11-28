@@ -1,0 +1,67 @@
+import QtQuick
+import Loom
+
+// DMS DIconButton: standard / filled / tonal, round at rest, squarer when pressed.
+// `checked` is the caller's state (usually bound to what the Core says): a click only
+// emits clicked(), the caller asks Roon for the change and the binding follows the answer.
+// `tooltip` is the accessible name and an M3 plain tooltip on hover.
+Rectangle {
+    id: root
+    property string icon
+    property real buttonSize: Ui.buttonHeightS
+    property real iconSize: Ui.iconSize
+    property string variant: "standard"   // standard, filled, tonal
+    property bool checkable: false
+    property bool checked: false
+    property bool iconFilled: checkable && checked
+    property color iconColor: filled ? (variant === "filled" ? Theme.onPrimary : Theme.onSecondaryContainer)
+                                     : (checked ? Theme.primary : Theme.onSurfaceVariant)
+    property string tooltip
+    readonly property bool filled: variant === "filled" || variant === "tonal"
+    readonly property bool hovered: mouse.containsMouse
+    signal clicked
+
+    implicitWidth: buttonSize
+    implicitHeight: buttonSize
+    radius: mouse.pressed ? Theme.buttonRadius(width, height, buttonSize, true, false) : Theme.fullRadius(width, height)
+    // M3 disabled: container onSurface 10 %, content onSurface 38 % (dimmed once, not twice).
+    color: !enabled && filled ? Theme.withAlpha(Theme.onSurface, 0.10)
+         : variant === "filled" ? Theme.primary : variant === "tonal" ? Theme.secondaryContainer : "transparent"
+    Behavior on radius {
+        // DMS DButton: pressProgress over expressiveEffects (200 ms) on the standard curve.
+        NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveStandard }
+    }
+    Accessible.role: Accessible.Button
+    Accessible.name: tooltip || icon
+    Accessible.checkable: checkable
+    Accessible.checked: checked
+
+    DIcon {
+        anchors.centerIn: parent
+        name: root.icon
+        size: root.iconSize
+        filled: root.iconFilled
+        color: root.enabled ? root.iconColor : Theme.withAlpha(Theme.onSurface, 0.38)
+    }
+    StateLayer {
+        stateColor: root.iconColor
+        hovered: mouse.containsMouse
+        pressed: mouse.pressed
+        focused: root.activeFocus
+    }
+    MouseArea {
+        id: mouse
+        anchors.fill: parent
+        hoverEnabled: true
+        cursorShape: Qt.PointingHandCursor
+        // A click hides the tooltip until the pointer leaves (it would sit over a menu it opened).
+        property bool tipDone: false
+        onContainsMouseChanged: if (!containsMouse) tipDone = false
+        onClicked: { tipDone = true; root.clicked(); }
+    }
+    // Made only while the pointer rests on the button (these sit in long lists).
+    Loader {
+        active: root.tooltip !== "" && root.enabled && root.visible && root.opacity > 0 && mouse.containsMouse && !mouse.pressed && !mouse.tipDone
+        sourceComponent: Item { DTooltip { target: root; text: root.tooltip } }
+    }
+}

@@ -1,0 +1,163 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// One playlist: header ("181 tracks, 12 hours"), Play (split: shuffle / next / queue),
+// Improve chip (on editable non-smart playlists) and ⋯, then its tracks.
+LibraryListPage {
+    id: root
+    signal trackMenu(string oid, var anchorItem, var hint)
+    signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    signal playlistMenu(string oid, var anchorItem)
+    readonly property var info: Roon.playlistInfo
+    readonly property var improver: Roon.playlistImprover
+    property Item moreButton: null
+    // Screenshot hooks.
+    function openPlaylistMenu() { if (moreButton) root.itemMenu("playlist", root.info.oid || "", moreButton, { title: root.info.title }); }
+    function openImprove() { improveDialog.open(); }
+    rows: Roon.list("playlist")
+    title: info.title || ""
+    noun: "tracks"
+    subtitleText: info.subtitle || ""
+    showMore: true
+    reorderable: !!info.editable && !info.smart
+    onActivated: row => Roon.playPlaylist("now", row.key)
+    onMoved: (fromRow, toRow) => Roon.movePlaylistItem(fromRow.key || "", toRow.key || "")
+    // Roon's playlist track ⋯ adds Remove from playlist (the row's key is its PlaylistItem).
+    onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "playlist", playlistItem: row.key, title: row.title, subtitle: row.subtitle, image: row.image })
+    headerExtra: Component {
+        Row {
+            spacing: Ui.spacingS
+            DSplitButton {
+                id: play
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Play now"
+                iconName: "play_arrow"
+                menuItems: [
+                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
+                    { text: "Add next", icon: "playlist_play", action: "next" },
+                    { text: "Queue", icon: "queue_music", action: "queue" }
+                ]
+                onClicked: Roon.playPlaylist("now")
+                onMenuTriggered: a => Roon.playPlaylist(a)
+            }
+            DButton {
+                visible: !!root.info.editable && !root.info.smart
+                anchors.verticalCenter: play.verticalCenter
+                variant: "tonal"
+                buttonHeight: Ui.buttonHeightS
+                iconName: "auto_fix_high"
+                text: (root.improver.total || 0) > 0 ? "Improve (" + root.improver.total + ")" : "Improve"
+                onClicked: improveDialog.open()
+            }
+            DIconButton {
+                id: plMore
+                anchors.verticalCenter: play.verticalCenter
+                icon: "more_horiz"
+                variant: "tonal"
+                tooltip: "More"
+                Component.onCompleted: root.moreButton = plMore
+                onClicked: root.itemMenu("playlist", root.info.oid || "", plMore, { title: root.info.title })
+            }
+        }
+    }
+
+    Popup {
+        id: improveDialog
+        modal: true
+        dim: true
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(480, parent ? parent.width - 48 : 480)
+        padding: Ui.spacingXL
+        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
+            }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+        }
+        onAboutToShow: if (root.info.oid) Roon.loadPlaylistImprover(root.info.oid)
+        onClosed: if (root.info.oid) Roon.releasePlaylistImprover(root.info.oid)
+
+        readonly property var categories: [
+            { icon: "warning", title: "Unavailable tracks", count: root.improver.unavailable || 0, zero: "0 missing tracks found" },
+            { icon: "high_quality", title: "Upgrade quality", count: root.improver.quality || 0, zero: "0 quality upgrades found" },
+            { icon: "filter_none", title: "Remove duplicates", count: root.improver.duplicates || 0, zero: "0 duplicate tracks found" },
+            { icon: "library_music", title: "Match to library", count: root.improver.library || 0, zero: "0 tracks matched to your library" }
+        ]
+
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Improve playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                color: Theme.onSurfaceVariant
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: root.improver.loading ? "Checking " + (root.info.title || "playlist") + "…"
+                    : (root.improver.total || 0) > 0 ? (root.improver.total + " improvements available for " + (root.info.title || "this playlist") + ".")
+                    : "No improvements needed right now."
+            }
+            Column {
+                width: parent.width
+                spacing: 2
+                Repeater {
+                    model: improveDialog.categories
+                    delegate: ListRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        height: 72
+                        first: index === 0
+                        last: index === 3
+                        interactive: false
+                        restColor: Theme.surfaceContainerLow
+                        DIcon {
+                            id: catIcon
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: modelData.icon
+                            color: modelData.count > 0 ? Theme.primary : Theme.onSurfaceVariant
+                        }
+                        Column {
+                            anchors.left: catIcon.right
+                            anchors.leftMargin: Ui.spacingM
+                            anchors.right: catBadge.left
+                            anchors.rightMargin: Ui.spacingM
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { width: parent.width; text: modelData.title; font.weight: Ui.fontWeightMedium }
+                            StyledText {
+                                width: parent.width
+                                font.pixelSize: Ui.fontSizeSmall
+                                color: Theme.onSurfaceVariant
+                                text: modelData.count > 0 ? modelData.count + (modelData.count === 1 ? " track found" : " tracks found") : modelData.zero
+                            }
+                        }
+                        Rectangle {
+                            id: catBadge
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: Math.max(28, badgeLbl.implicitWidth + 16)
+                            height: 28
+                            radius: 14
+                            color: modelData.count > 0 ? Theme.primaryContainer : Theme.surfaceContainerHighest
+                            StyledText {
+                                id: badgeLbl
+                                anchors.centerIn: parent
+                                text: modelData.count
+                                font.pixelSize: Ui.fontSizeSmall
+                                font.weight: Ui.fontWeightMedium
+                                color: modelData.count > 0 ? Theme.onPrimaryContainer : Theme.onSurfaceVariant
+                            }
+                        }
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: improveDialog.close() }
+        }
+    }
+}

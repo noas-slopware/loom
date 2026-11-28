@@ -1,0 +1,115 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import LoomKirigami
+
+// Now Playing's "Customize" (Roon, DMS NpCustomizeDialog): the pages in order (move up/down),
+// each with a switch; the Now playing page's background (Album art / Artist photo); "Show track
+// format". Saved at once in Roon's nowplaying_pages_v2 shape ({type, bg, checked}). "Clean" stays
+// in the stored list (the order round-trips) but isn't offered.
+Kirigami.Dialog {
+    id: root
+    readonly property var names: ({
+        Nowplaying: "Now playing", Lyrics: "Lyrics", Composition: "Composition description",
+        Review: "Album review", Bio: "Artist bio", Credits: "Track credits"
+    })
+    title: "Customize"
+    preferredWidth: Kirigami.Units.gridUnit * 24
+    standardButtons: Kirigami.Dialog.NoButton
+    customFooterActions: [ Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() } ]
+
+    property var pages: []
+    onAboutToShow: pages = (Roon.nowPlayingPages || []).map(p => ({ type: String(p.type), bg: p.bg === undefined ? null : p.bg, checked: !!p.checked }))
+    function save(list) {
+        pages = list;
+        Roon.nowPlayingPages = list;
+    }
+    // Moves among the shown pages only (Clean keeps its slot).
+    function move(i, dir) {
+        const l = pages.slice();
+        let j = i + dir;
+        while (j >= 0 && j < l.length && !names[l[j].type])
+            j += dir;
+        if (j < 0 || j >= l.length)
+            return;
+        const t = l[i]; l[i] = l[j]; l[j] = t;
+        save(l);
+    }
+    function set(i, key, value) {
+        const l = pages.map(p => Object.assign({}, p));
+        l[i][key] = value;
+        save(l);
+    }
+
+    ColumnLayout {
+        spacing: 0
+        Controls.Label {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            text: "Pages to show, in this order."
+            color: Kirigami.Theme.disabledTextColor
+            wrapMode: Text.Wrap
+        }
+        Repeater {
+            model: root.pages
+            delegate: ColumnLayout {
+                id: row
+                required property var modelData
+                required property int index
+                visible: !!root.names[modelData.type]
+                Layout.fillWidth: true
+                spacing: 0
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.largeSpacing
+                    Layout.rightMargin: Kirigami.Units.smallSpacing
+                    Controls.Switch {
+                        checked: row.modelData.checked
+                        onToggled: root.set(row.index, "checked", checked)
+                    }
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: root.names[row.modelData.type] || row.modelData.type
+                        elide: Text.ElideRight
+                    }
+                    Controls.ToolButton {
+                        icon.name: "go-up"
+                        text: "Move up"
+                        display: Controls.AbstractButton.IconOnly
+                        enabled: root.pages.slice(0, row.index).some(p => !!root.names[p.type])
+                        onClicked: root.move(row.index, -1)
+                    }
+                    Controls.ToolButton {
+                        icon.name: "go-down"
+                        text: "Move down"
+                        display: Controls.AbstractButton.IconOnly
+                        enabled: root.pages.slice(row.index + 1).some(p => !!root.names[p.type])
+                        onClicked: root.move(row.index, 1)
+                    }
+                }
+                RowLayout {
+                    visible: row.modelData.type === "Nowplaying" && row.modelData.checked
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.gridUnit * 3
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    Layout.bottomMargin: Kirigami.Units.smallSpacing
+                    Controls.Label { text: "Background:" }
+                    Controls.ComboBox {
+                        Layout.fillWidth: true
+                        model: ["Album art", "Artist photo"]
+                        currentIndex: row.modelData.bg === "Artist" ? 1 : 0
+                        onActivated: index => root.set(row.index, "bg", index === 1 ? "Artist" : "Album")
+                    }
+                }
+            }
+        }
+        Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
+        Controls.SwitchDelegate {
+            Layout.fillWidth: true
+            text: "Show track format"
+            checked: Roon.nowPlayingFormat
+            onToggled: Roon.nowPlayingFormat = checked
+        }
+    }
+}

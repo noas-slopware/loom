@@ -1,0 +1,209 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// One list for Roon's row browsers (Tracks, Compositions, History, Listen Later,
+// stations, tags...): M3E segmented rows. Rows have roles title, subtitle,
+// detail, image, trailing and key; a page fills the model and says what a click does.
+Item {
+    id: root
+    property var rows: null
+    property string title
+    property string noun
+    property string subtitleText: ""
+    property string emptyText: "Nothing here yet."
+    // Empty state (M3: icon, headline, supporting text, an action): a card in the pane, not
+    // a lone subtitle. emptyTitle "" = emptyText alone; emptyActionText "" = no button.
+    property string emptyTitle: ""
+    property string emptyIcon: placeholderIcon
+    property string emptyActionText: ""
+    signal emptyAction
+    // A row role to group rows under headings (History's days).
+    property string sectionRole: ""
+    property string placeholderIcon: "music_note"
+    property bool circleArt: false
+    property bool showArt: true
+    signal activated(var row)
+    signal moreRequested(var row, var anchorItem)
+    signal removeRequested(var row)
+    signal moved(var fromRow, var toRow)
+    property bool showMore: false
+    property bool showRemove: false
+    property bool reorderable: false
+    // Extra header content under the title (a playlist's play buttons...).
+    property Component headerExtra: null
+
+    readonly property real margin: Ui.spacingXL
+
+    ListView {
+        id: list
+        anchors.fill: parent
+        anchors.leftMargin: root.margin
+        anchors.rightMargin: root.margin
+        clip: true
+        spacing: 2
+        model: root.rows
+        boundsBehavior: Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar {}
+        SmoothWheel {}
+        header: Column {
+            width: list.width
+            bottomPadding: Ui.spacingL
+            spacing: Ui.spacingL
+            PageHeader {
+                visible: root.title !== ""
+                title: root.title
+                subtitle: root.subtitleText !== "" ? root.subtitleText
+                        : root.rows && root.rows.count > 0 ? root.rows.count + " " + root.noun
+                        : root.rows && root.rows.loading ? "Loading…" : root.emptyTitle !== "" ? "" : root.emptyText
+            }
+            Loader { sourceComponent: root.headerExtra; active: root.headerExtra !== null }
+            Rectangle {
+                readonly property bool empty: !!root.rows && root.rows.count === 0 && !root.rows.loading && root.emptyTitle !== ""
+                visible: empty
+                width: parent.width
+                height: emptyCol.height + Ui.spacingXXL * 2
+                radius: Theme.radius("xl")
+                color: Theme.surfaceContainerLow
+                Column {
+                    id: emptyCol
+                    anchors.centerIn: parent
+                    width: parent.width - Ui.spacingXXL * 2
+                    spacing: Ui.spacingS
+                    Rectangle {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: 64; height: 64; radius: 32
+                        color: Theme.secondaryContainer
+                        DIcon { anchors.centerIn: parent; name: root.emptyIcon; size: Ui.iconSizeLarge; color: Theme.onSecondaryContainer }
+                    }
+                    Item { width: 1; height: Ui.spacingXS }
+                    StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyTitle; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+                    StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyText; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                    Item { width: 1; height: Ui.spacingS; visible: root.emptyActionText !== "" }
+                    DButton {
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        visible: root.emptyActionText !== ""
+                        variant: "tonal"
+                        text: root.emptyActionText
+                        onClicked: root.emptyAction()
+                    }
+                }
+            }
+        }
+        section.property: root.sectionRole
+        section.criteria: ViewSection.FullString
+        section.delegate: Item {
+            required property string section
+            width: list.width
+            height: section === "" ? 0 : sectionText.height
+            StyledText {
+                id: sectionText
+                visible: parent.section !== ""
+                text: parent.section
+                topPadding: Ui.spacingL
+                bottomPadding: Ui.spacingS
+                leftPadding: Ui.spacingS
+                font.pixelSize: Ui.fontSizeLarge
+                font.weight: Ui.fontWeightMedium
+                color: Theme.primary
+            }
+        }
+        delegate: ListRow {
+            id: row
+            required property int index
+            required property var model
+            width: list.width
+            height: 64
+            // Segmented groups: outer corners at the list's ends and around each section.
+            first: index === 0 || (root.sectionRole !== "" && ListView.section !== ListView.previousSection)
+            last: index === list.count - 1 || (root.sectionRole !== "" && ListView.section !== ListView.nextSection)
+            readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
+            selected: nowPlaying
+            onClicked: root.activated(root.rows.get(index))
+            Row {
+                anchors.left: parent.left
+                anchors.right: trailingText.left
+                anchors.rightMargin: Ui.spacingL
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingL
+                // The playing track: bars over its cover (or in its place without art).
+                Item {
+                    width: root.showArt ? 44 : 18; height: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible: row.nowPlaying
+                    Rectangle { anchors.fill: parent; visible: root.showArt; radius: Theme.radius("s"); color: Theme.withAlpha(Theme.secondaryContainer, 0.85); z: 1 }
+                    NowPlayingBars { anchors.centerIn: parent; z: 2; color: Theme.onSecondaryContainer }
+                }
+                CoverArt {
+                    visible: root.showArt && !row.nowPlaying
+                    width: 44; height: 44
+                    anchors.verticalCenter: parent.verticalCenter
+                    circle: root.circleArt
+                    radius: Theme.radius("s")
+                    requestSize: 88
+                    imageKey: row.model.image || ""
+                    placeholderIcon: root.placeholderIcon
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: parent.width - (root.showArt ? 44 + Ui.spacingL : 0)
+                    StyledText { width: parent.width; text: row.model.title || ""; font.pixelSize: Ui.fontSizeLarge }
+                    StyledText {
+                        width: parent.width
+                        visible: text !== ""
+                        text: [row.model.subtitle || "", row.model.detail || ""].filter(s => s !== "").join(" · ")
+                        color: Theme.onSurfaceVariant
+                    }
+                }
+            }
+            DIconButton {
+                id: moreButton
+                visible: root.showMore
+                anchors.right: parent.right
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "more_horiz"
+                tooltip: "More"
+                onClicked: root.moreRequested(root.rows.get(row.index), moreButton)
+            }
+            DIconButton {
+                id: removeButton
+                visible: root.showRemove
+                anchors.right: root.showMore ? moreButton.left : parent.right
+                anchors.rightMargin: root.showMore ? 2 : 0
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "close"
+                tooltip: "Remove"
+                onClicked: root.removeRequested(root.rows.get(row.index))
+            }
+            Row {
+                id: reorderButtons
+                visible: root.reorderable
+                anchors.right: root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right)
+                anchors.rightMargin: (root.showRemove || root.showMore) ? 2 : 0
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0
+                DIconButton {
+                    icon: "arrow_upward"
+                    tooltip: "Move up"
+                    enabled: row.index > 0
+                    onClicked: if (row.index > 0) root.moved(root.rows.get(row.index), root.rows.get(row.index - 1))
+                }
+                DIconButton {
+                    icon: "arrow_downward"
+                    tooltip: "Move down"
+                    enabled: row.index < list.count - 1
+                    onClicked: if (row.index < list.count - 1) root.moved(root.rows.get(row.index), root.rows.get(row.index + 1))
+                }
+            }
+            StyledText {
+                id: trailingText
+                anchors.right: root.reorderable ? reorderButtons.left : (root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right))
+                anchors.rightMargin: (root.reorderable || root.showRemove || root.showMore) ? Ui.spacingS : 0
+                anchors.verticalCenter: parent.verticalCenter
+                text: row.model.trailing || ""
+                color: Theme.onSurfaceVariant
+                font.features: { "tnum": 1 }
+            }
+        }
+    }
+}

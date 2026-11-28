@@ -1,0 +1,1470 @@
+#include "widgets.h"
+
+#include "menus.h"
+
+#include <algorithm>
+#include <cmath>
+#include <regex>
+
+namespace loom::gtk {
+
+// ============================================================================================
+// signals
+// ============================================================================================
+namespace {
+struct Fn {
+    std::function<void()> f;
+};
+void fnThunk(gpointer data)
+{
+    auto *d = static_cast<Fn *>(data);
+    if (d->f) {
+        auto f = d->f;   // the handler may destroy the widget (and this closure) while running
+        f();
+    }
+}
+void fnFree(gpointer data, GClosure *) { delete static_cast<Fn *>(data); }
+} // namespace
+
+gulong on(gpointer object, const char *signal, std::function<void()> fn)
+{
+    return g_signal_connect_data(object, signal, G_CALLBACK(fnThunk), new Fn{std::move(fn)}, fnFree, G_CONNECT_SWAPPED);
+}
+
+void onDestroy(GtkWidget *w, std::function<void()> fn)
+{
+    g_object_weak_ref(G_OBJECT(w), +[](gpointer data, GObject *) {
+        auto *d = static_cast<Fn *>(data);
+        if (d->f)
+            d->f();
+        delete d;
+    }, new Fn{std::move(fn)});
+}
+
+void onActivate(GtkWidget *w, std::function<void()> fn)
+{
+    GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
+    on(click, "released", std::move(fn));
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(click));
+    gtk_widget_set_cursor_from_name(w, "pointer");
+}
+
+// ============================================================================================
+// helpers
+// ============================================================================================
+void addClasses(GtkWidget *w, std::initializer_list<const char *> classes)
+{
+    for (const char *c : classes)
+        if (c && *c)
+            gtk_widget_add_css_class(w, c);
+}
+
+GtkWidget *label(const std::string &text, std::initializer_list<const char *> classes, float xalign)
+{
+    GtkWidget *l = gtk_label_new(text.c_str());
+    gtk_label_set_xalign(GTK_LABEL(l), xalign);
+    addClasses(l, classes);
+    return l;
+}
+
+GtkWidget *markupLabel(const std::string &markup, std::initializer_list<const char *> classes, float xalign)
+{
+    GtkWidget *l = gtk_label_new(nullptr);
+    gtk_label_set_markup(GTK_LABEL(l), markup.c_str());
+    gtk_label_set_xalign(GTK_LABEL(l), xalign);
+    addClasses(l, classes);
+    return l;
+}
+
+GtkWidget *hbox(int spacing) { return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing); }
+GtkWidget *vbox(int spacing) { return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing); }
+
+GtkWidget *spacer()
+{
+    GtkWidget *s = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    gtk_widget_set_hexpand(s, TRUE);
+    return s;
+}
+
+void clearChildren(GtkWidget *c)
+{
+    if (!c)
+        return;
+    if (GtkRoot *root = gtk_widget_get_root(c)) {
+        if (GtkWidget *focus = gtk_root_get_focus(root); focus && (focus == c || gtk_widget_is_ancestor(focus, c)))
+            gtk_root_set_focus(root, nullptr);
+    }
+    if (GTK_IS_LIST_BOX(c)) {
+        gtk_list_box_remove_all(GTK_LIST_BOX(c));
+        return;
+    }
+    if (GTK_IS_FLOW_BOX(c)) {
+        gtk_flow_box_remove_all(GTK_FLOW_BOX(c));
+        return;
+    }
+    if (ADW_IS_WRAP_BOX(c)) {
+        adw_wrap_box_remove_all(ADW_WRAP_BOX(c));
+        return;
+    }
+    while (GtkWidget *child = gtk_widget_get_first_child(c)) {
+        if (GTK_IS_BOX(c))
+            gtk_box_remove(GTK_BOX(c), child);
+        else
+            gtk_widget_unparent(child);
+    }
+}
+
+GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_list<const char *> classes)
+{
+    GtkWidget *b = gtk_button_new_from_icon_name(icon);
+    if (tooltip)
+        gtk_widget_set_tooltip_text(b, tooltip);
+    addClasses(b, classes);
+    gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+    return b;
+}
+
+void setMargins(GtkWidget *w, int top, int end, int bottom, int start)
+{
+    gtk_widget_set_margin_top(w, top);
+    gtk_widget_set_margin_end(w, end);
+    gtk_widget_set_margin_bottom(w, bottom);
+    gtk_widget_set_margin_start(w, start);
+}
+void setMargins(GtkWidget *w, int all) { setMargins(w, all, all, all, all); }
+
+// ============================================================================================
+// covers & people
+// ============================================================================================
+GtkWidget *cover(const std::string &key, int size, CoverShape shape, const char *placeholderIcon, const char *sizeClass)
+{
+    GtkWidget *ov = gtk_overlay_new();
+    gtk_widget_add_css_class(ov, "cover");
+    if (shape == CoverShape::Round)
+        gtk_widget_add_css_class(ov, "round");
+    if (sizeClass)
+        gtk_widget_add_css_class(ov, sizeClass);
+    else if (size > 0 && size <= 56)
+        gtk_widget_add_css_class(ov, "small");
+    else if (size >= 240)
+        gtk_widget_add_css_class(ov, "large");
+    gtk_widget_set_overflow(ov, GTK_OVERFLOW_HIDDEN);
+    if (size > 0) {
+        gtk_widget_set_size_request(ov, size, size);
+        gtk_widget_set_halign(ov, GTK_ALIGN_START);
+        gtk_widget_set_valign(ov, GTK_ALIGN_START);
+    }
+    GtkWidget *ph = gtk_image_new_from_icon_name(placeholderIcon ? placeholderIcon : "media-optical-cd-audio-symbolic");
+    gtk_image_set_pixel_size(GTK_IMAGE(ph), size > 0 ? std::clamp(size / 3, 16, 64) : 48);
+    gtk_widget_add_css_class(ph, "dim-label");
+    gtk_overlay_set_child(GTK_OVERLAY(ov), ph);
+    GtkWidget *pic = gtk_picture_new();
+    gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_COVER);
+    gtk_picture_set_can_shrink(GTK_PICTURE(pic), TRUE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), pic);
+    g_object_set_data(G_OBJECT(ov), "pic", pic);
+    g_object_set_data(G_OBJECT(ov), "size", GINT_TO_POINTER(size));
+    coverSetKey(ov, key);
+    return ov;
+}
+
+void coverSetKey(GtkWidget *cover, const std::string &key, const std::string &aspect)
+{
+    auto *pic = GTK_PICTURE(g_object_get_data(G_OBJECT(cover), "pic"));
+    const int size = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(cover), "size"));
+    if (!pic)
+        return;
+    const int scale = std::max(1, gtk_widget_get_scale_factor(cover));
+    const int req = size > 0 ? std::min(1200, std::max(size * std::max(scale, 2), 96)) : 600;
+    app().art.loadInto(pic, key, req, aspect);
+}
+
+namespace {
+bool netPunct(gunichar c)
+{
+    switch (g_unichar_type(c)) {
+    case G_UNICODE_CONNECT_PUNCTUATION:
+    case G_UNICODE_DASH_PUNCTUATION:
+    case G_UNICODE_CLOSE_PUNCTUATION:
+    case G_UNICODE_FINAL_PUNCTUATION:
+    case G_UNICODE_INITIAL_PUNCTUATION:
+    case G_UNICODE_OTHER_PUNCTUATION:
+    case G_UNICODE_OPEN_PUNCTUATION:
+        return true;
+    default:
+        return false;
+    }
+}
+bool netSpace(gunichar c)
+{
+    return (c >= 0x09 && c <= 0x0D) || c == 0x20 || c == 0x85 || c == 0xA0 || c == 0x1680 || (c >= 0x2000 && c <= 0x200A)
+        || c == 0x2028 || c == 0x2029 || c == 0x202F || c == 0x205F || c == 0x3000;
+}
+std::u32string toU32(const std::string &s)
+{
+    std::u32string out;
+    for (const char *p = s.c_str(); *p; p = g_utf8_next_char(p))
+        out.push_back(g_utf8_get_char(p));
+    return out;
+}
+std::string toUtf8(const std::u32string &s)
+{
+    std::string out;
+    char buf[8];
+    for (char32_t c : s) {
+        const int n = g_unichar_to_utf8(gunichar(c), buf);
+        out.append(buf, size_t(n));
+    }
+    return out;
+}
+std::u32string trimNet(const std::u32string &s)
+{
+    size_t a = 0, b = s.size();
+    while (a < b && netSpace(s[a]))
+        ++a;
+    while (b > a && netSpace(s[b - 1]))
+        --b;
+    return s.substr(a, b - a);
+}
+} // namespace
+
+std::string initials(const std::string &name)
+{
+    const std::u32string src = trimNet(toU32(name));
+    auto prep = [&](bool puncOk) {
+        std::u32string out;
+        bool space = false;
+        for (char32_t c : src) {
+            if (c == U'\'')
+                continue;
+            if (!puncOk && netPunct(gunichar(c)))
+                c = U' ';
+            if (netSpace(gunichar(c))) {
+                if (!space)
+                    out.push_back(U' ');
+                space = true;
+            } else {
+                out.push_back(char32_t(g_unichar_toupper(gunichar(c))));
+                space = false;
+            }
+        }
+        return trimNet(out);
+    };
+    std::u32string s = prep(false);
+    if (s.empty())
+        s = prep(true);
+    if (s.empty())
+        return {};
+    std::vector<std::u32string> all;
+    size_t pos = 0;
+    while (pos <= s.size()) {
+        size_t sp = s.find(U' ', pos);
+        if (sp == std::u32string::npos)
+            sp = s.size();
+        if (sp > pos)
+            all.push_back(s.substr(pos, sp - pos));
+        pos = sp + 1;
+    }
+    std::vector<std::u32string> kept;
+    for (const auto &w : all)
+        if (w != U"OF" && w != U"THE" && w != U"TO" && w != U"FROM" && w != U"A")
+            kept.push_back(w);
+    const auto &words = (kept.size() == 1 && all.size() == 2) ? all : kept;
+    if (words.empty())
+        return {};
+    if (words.size() == 1) {
+        const auto &w = words[0];
+        if (w.size() == 1)
+            return toUtf8(w);
+        if (g_unichar_isdigit(gunichar(w[0])))
+            return toUtf8(w.substr(0, 2));
+        return toUtf8(std::u32string{w.front(), w.back()});
+    }
+    return toUtf8(std::u32string{words.front()[0], words.back()[0]});
+}
+
+// AdwAvatar takes the first letters of the first two words of its text: spaced initials make it
+// show Roon's exactly.
+static std::string avatarText(const std::string &name)
+{
+    const std::u32string ini = toU32(initials(name));
+    std::u32string spaced;
+    for (size_t i = 0; i < ini.size(); ++i) {
+        if (i)
+            spaced.push_back(U' ');
+        spaced.push_back(ini[i]);
+    }
+    return toUtf8(spaced);
+}
+
+void avatarSet(GtkWidget *av, const std::string &name, const std::string &imageKey)
+{
+    adw_avatar_set_text(ADW_AVATAR(av), avatarText(name).c_str());
+    adw_avatar_set_custom_image(ADW_AVATAR(av), nullptr);
+    gtk_widget_set_tooltip_text(av, name.c_str());
+    if (imageKey.empty())
+        return;
+    const int size = adw_avatar_get_size(ADW_AVATAR(av));
+    g_object_set_data_full(G_OBJECT(av), "art-key", g_strdup(imageKey.c_str()), g_free);
+    app().art.load(imageKey, std::max(96, size * 2), "1by1", G_OBJECT(av), [av, imageKey](GdkTexture *tex) {
+        const char *cur = static_cast<const char *>(g_object_get_data(G_OBJECT(av), "art-key"));
+        if (cur && imageKey == cur)
+            adw_avatar_set_custom_image(ADW_AVATAR(av), GDK_PAINTABLE(tex));
+    });
+}
+
+GtkWidget *avatar(const std::string &name, const std::string &imageKey, int size)
+{
+    GtkWidget *av = adw_avatar_new(size, nullptr, TRUE);
+    avatarSet(av, name, imageKey);
+    return av;
+}
+
+// ============================================================================================
+// links
+// ============================================================================================
+std::string href(const std::string &kind, const std::string &key)
+{
+    gchar *e = g_uri_escape_string(key.c_str(), nullptr, TRUE);
+    std::string out = "loom://" + kind + "/" + (e ? e : "");
+    g_free(e);
+    return out;
+}
+
+std::string peopleMarkup(JsonArray *people, const std::string &label, const std::string &kind)
+{
+    const guint n = jlen(people);
+    if (n == 0)
+        return {};
+    bool verbatim = false;
+    for (guint i = 0; i < n; ++i)
+        if (jstr(jat(people, i), "key").empty())
+            verbatim = true;
+    std::string out = label.empty() ? std::string() : esc(label) + " ";
+    for (guint i = 0; i < n; ++i) {
+        JsonObject *p = jat(people, i);
+        std::string name = jstr(p, "name");
+        if (name.empty())
+            name = jstr(p, "title");
+        const std::string key = jstr(p, "key");
+        if (i > 0 && !verbatim)
+            out += ", ";
+        if (key.empty())
+            out += esc(name);
+        else
+            out += "<a href=\"" + esc(href(kind, key)) + "\">" + esc(name) + "</a>";
+    }
+    return out;
+}
+
+static gboolean onLinkActivated(GtkLabel *, const char *uri, gpointer)
+{
+    return app().activateLink(uri ? uri : "") ? TRUE : FALSE;
+}
+
+namespace {
+std::string hexColor(const GdkRGBA &c)
+{
+    char buf[16];
+    g_snprintf(buf, sizeof buf, "#%02x%02x%02x", int(c.red * 255 + 0.5), int(c.green * 255 + 0.5), int(c.blue * 255 + 0.5));
+    return buf;
+}
+
+// GtkLabel colours links from their CSS nodes only when the label's own style changes, so links
+// added or restyled later keep a stale colour. Links are coloured in the markup instead: like the
+// text until hovered, then the accent colour and underlined (Roon's credits).
+void applyLinkMarkup(GtkWidget *l)
+{
+    const char *raw = static_cast<const char *>(g_object_get_data(G_OBJECT(l), "raw-markup"));
+    const char *hot = static_cast<const char *>(g_object_get_data(G_OBJECT(l), "hot-link"));
+    if (!raw)
+        return;
+    GdkRGBA fg;
+    gtk_widget_get_color(l, &fg);
+    GdkRGBA *accent = adw_style_manager_get_accent_color_rgba(adw_style_manager_get_default());
+    const bool dark = adw_style_manager_get_dark(adw_style_manager_get_default());
+    GdkRGBA acc = *accent;
+    gdk_rgba_free(accent);
+    if (dark) {
+        // Adwaita's --accent-color on dark backgrounds: the accent lightened.
+        acc.red = float(acc.red + (1 - acc.red) * 0.25);
+        acc.green = float(acc.green + (1 - acc.green) * 0.25);
+        acc.blue = float(acc.blue + (1 - acc.blue) * 0.25);
+    }
+    const std::string normal = "<span foreground=\"" + hexColor(fg) + "\" underline=\"none\">";
+    const std::string hover = "<span foreground=\"" + hexColor(acc) + "\" underline=\"single\">";
+    const std::string in = raw;
+    std::string out;
+    size_t pos = 0;
+    while (true) {
+        const size_t a = in.find("<a href=\"", pos);
+        if (a == std::string::npos)
+            break;
+        const size_t q = in.find('"', a + 9);
+        const size_t close = in.find('>', q);
+        const size_t end = in.find("</a>", close);
+        if (q == std::string::npos || close == std::string::npos || end == std::string::npos)
+            break;
+        const std::string hrefEsc = in.substr(a + 9, q - a - 9);
+        const bool isHot = hot && hrefEsc == hot;
+        out += in.substr(pos, close + 1 - pos) + (isHot ? hover : normal) + in.substr(close + 1, end - close - 1) + "</span></a>";
+        pos = end + 4;
+    }
+    out += in.substr(pos);
+    gtk_label_set_markup(GTK_LABEL(l), out.c_str());
+}
+} // namespace
+
+GtkWidget *linkLabel(const std::string &markup, std::initializer_list<const char *> classes, float xalign)
+{
+    GtkWidget *l = gtk_label_new(nullptr);
+    gtk_label_set_xalign(GTK_LABEL(l), xalign);
+    gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(l), PANGO_WRAP_WORD_CHAR);
+    gtk_widget_add_css_class(l, "link-text");
+    addClasses(l, classes);
+    g_signal_connect(l, "activate-link", G_CALLBACK(onLinkActivated), nullptr);
+    linkLabelSet(l, markup);
+    on(l, "map", [l] { applyLinkMarkup(l); });
+    g_signal_connect_object(adw_style_manager_get_default(), "notify::dark", G_CALLBACK(+[](GObject *, GParamSpec *, gpointer w) {
+        applyLinkMarkup(GTK_WIDGET(w));
+    }), l, GConnectFlags(0));
+    GtkEventController *motion = gtk_event_controller_motion_new();
+    auto hoverUpdate = [l] {
+        const char *uri = gtk_label_get_current_uri(GTK_LABEL(l));
+        std::string now;
+        if (uri) {
+            gchar *e = g_markup_escape_text(uri, -1);
+            now = e;
+            g_free(e);
+        }
+        const char *was = static_cast<const char *>(g_object_get_data(G_OBJECT(l), "hot-link"));
+        if (now == (was ? was : ""))
+            return;
+        g_object_set_data_full(G_OBJECT(l), "hot-link", now.empty() ? nullptr : g_strdup(now.c_str()), g_free);
+        applyLinkMarkup(l);
+    };
+    on(motion, "motion", hoverUpdate);
+    on(motion, "leave", [l] {
+        if (g_object_get_data(G_OBJECT(l), "hot-link")) {
+            g_object_set_data(G_OBJECT(l), "hot-link", nullptr);
+            applyLinkMarkup(l);
+        }
+    });
+    gtk_widget_add_controller(l, motion);
+    return l;
+}
+
+void linkLabelSet(GtkWidget *l, const std::string &markup)
+{
+    g_object_set_data_full(G_OBJECT(l), "raw-markup", g_strdup(markup.c_str()), g_free);
+    applyLinkMarkup(l);
+}
+
+GtkWidget *creditLine(JsonArray *people, const std::string &label, const std::string &kind, bool singleLine)
+{
+    if (jlen(people) == 0)
+        return nullptr;
+    GtkWidget *l = linkLabel(peopleMarkup(people, label, kind), {"credit-line"});
+    if (singleLine) {
+        gtk_label_set_wrap(GTK_LABEL(l), FALSE);
+        gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    }
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_hexpand(l, TRUE);
+    return l;
+}
+
+// ============================================================================================
+// now playing bars
+// ============================================================================================
+bool isNowPlaying(const std::string &trackKey)
+{
+    return !trackKey.empty() && trackKey == jstr(app().store.propObj("nowPlayingInfo"), "trackKey");
+}
+
+namespace {
+struct Bars {
+    guint tick = 0;
+    gint64 start = 0;
+};
+void barsDraw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
+{
+    auto *b = static_cast<Bars *>(data);
+    GdkRGBA c;
+    gtk_widget_get_color(GTK_WIDGET(area), &c);
+    gdk_cairo_set_source_rgba(cr, &c);
+    const double t = b->tick ? double(g_get_monotonic_time() - b->start) / 1e6 : 0.0;
+    const double bw = 3.5, gap = 2.0;
+    const double x0 = (w - (3 * bw + 2 * gap)) / 2.0;
+    static const double rest[3] = {0.55, 0.9, 0.55};
+    for (int i = 0; i < 3; ++i) {
+        double f = rest[i];
+        if (b->tick)
+            f = 0.3 + 0.7 * std::fabs(std::sin(t * (3.1 + i * 1.3) + i * 1.7));
+        const double bh = std::max(3.0, h * f);
+        const double x = x0 + i * (bw + gap), y = h - bh;
+        const double r = bw / 2;
+        cairo_new_sub_path(cr);
+        cairo_arc(cr, x + r, y + r, r, M_PI, 2 * M_PI);
+        cairo_arc(cr, x + r, h - r, r, 0, M_PI);
+        cairo_close_path(cr);
+        cairo_fill(cr);
+    }
+}
+} // namespace
+
+GtkWidget *nowPlayingBars()
+{
+    GtkWidget *area = gtk_drawing_area_new();
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), 16);
+    gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(area), 14);
+    gtk_widget_set_valign(area, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(area, GTK_ALIGN_CENTER);
+    gtk_widget_add_css_class(area, "now-playing-bars");
+    auto *b = new Bars;
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(area), barsDraw, b, +[](gpointer p) { delete static_cast<Bars *>(p); });
+    auto update = [area, b] {
+        const bool run = app().store.playing() && gtk_widget_get_mapped(area);
+        if (run && !b->tick) {
+            b->start = g_get_monotonic_time();
+            b->tick = gtk_widget_add_tick_callback(area, +[](GtkWidget *w, GdkFrameClock *, gpointer) -> gboolean {
+                gtk_widget_queue_draw(w);
+                return G_SOURCE_CONTINUE;
+            }, nullptr, nullptr);
+        } else if (!run && b->tick) {
+            gtk_widget_remove_tick_callback(area, b->tick);
+            b->tick = 0;
+            gtk_widget_queue_draw(area);
+        }
+    };
+    app().store.watch(area, "playing", update, false);
+    on(area, "map", update);
+    on(area, "unmap", update);
+    return area;
+}
+
+// ============================================================================================
+// album cell
+// ============================================================================================
+static void defaultOpen(JsonObject *row, const std::string &kind)
+{
+    App &a = app();
+    const std::string k = jstr(row, "kind").empty() ? kind : jstr(row, "kind");
+    if (k == "artist" || k == "composer")
+        a.openArtist(jstr(row, "key"));
+    else if (k == "playlist")
+        a.openPlaylist(jstr(row, "oid").empty() ? jstr(row, "key") : jstr(row, "oid"));
+    else if (k == "track")
+        a.openAlbum(jstr(row, "albumKey"));
+    else if (k == "genre")
+        a.openGenre(jstr(row, "title").empty() ? jstr(row, "name") : jstr(row, "title"));
+    else if (k == "work")
+        a.openWork(jstr(row, "key"));
+    else if (k == "tag")
+        a.openTag(jstr(row, "key"));
+    else
+        a.openAlbum(jstr(row, "key"));
+}
+
+static void defaultPlay(JsonObject *row, const std::string &kind)
+{
+    App &a = app();
+    const std::string k = jstr(row, "kind").empty() ? kind : jstr(row, "kind");
+    if (k == "playlist")
+        a.store.call("playHome", J{{"kind", "playlist"}, {"oid", jstr(row, "oid")}, {"how", "now"}});
+    else if (k == "track")
+        a.store.call("trackAction", J{{"oid", jstr(row, "oid")}, {"action", "now"}});
+    else
+        a.store.call("playAlbum", J{{"key", jstr(row, "key")}, {"how", "now"}});
+}
+
+AlbumCell::AlbumCell(const CellOptions &opts)
+    : m_opts(opts)
+{
+    m_root = vbox(2);
+    gtk_widget_add_css_class(m_root, "album-cell");
+    if (opts.round)
+        gtk_widget_add_css_class(m_root, "round");
+    gtk_widget_set_size_request(m_root, opts.size, -1);
+    gtk_widget_set_halign(m_root, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(m_root, GTK_ALIGN_START);
+    g_object_set_data(G_OBJECT(m_root), "album-cell", this);
+    g_object_weak_ref(G_OBJECT(m_root), +[](gpointer p, GObject *) { delete static_cast<AlbumCell *>(p); }, this);
+
+    GtkWidget *ov = gtk_overlay_new();
+    if (opts.round) {
+        m_cover = avatar("", "", opts.size);
+        gtk_overlay_set_child(GTK_OVERLAY(ov), m_cover);
+    } else {
+        m_cover = cover("", opts.size);
+        gtk_overlay_set_child(GTK_OVERLAY(ov), m_cover);
+    }
+    m_play = gtk_button_new_from_icon_name("media-playback-start-symbolic");
+    addClasses(m_play, {"circular", "suggested-action", "cell-play"});
+    gtk_widget_set_tooltip_text(m_play, "Play now");
+    gtk_widget_set_halign(m_play, GTK_ALIGN_END);
+    gtk_widget_set_valign(m_play, GTK_ALIGN_END);
+    setMargins(m_play, 8);
+    gtk_widget_set_visible(m_play, opts.playable && !opts.round);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_play);
+    m_badges = hbox(4);
+    gtk_widget_set_halign(m_badges, GTK_ALIGN_START);
+    gtk_widget_set_valign(m_badges, GTK_ALIGN_END);
+    setMargins(m_badges, 8);
+    gtk_widget_set_can_target(m_badges, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_badges);
+    gtk_box_append(GTK_BOX(m_root), ov);
+
+    const float xa = opts.round ? 0.5f : 0.0f;
+    m_title = label("", {"cell-title"}, xa);
+    gtk_label_set_wrap(GTK_LABEL(m_title), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(m_title), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_lines(GTK_LABEL(m_title), 2);
+    gtk_label_set_ellipsize(GTK_LABEL(m_title), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(m_title), 1);
+    gtk_label_set_justify(GTK_LABEL(m_title), opts.round ? GTK_JUSTIFY_CENTER : GTK_JUSTIFY_LEFT);
+    gtk_widget_set_margin_top(m_title, 6);
+    m_sub = label("", {"dim-label"}, xa);
+    gtk_label_set_ellipsize(GTK_LABEL(m_sub), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(m_sub), 1);
+    m_detail = label("", {"dim-label", "caption"}, xa);
+    gtk_label_set_ellipsize(GTK_LABEL(m_detail), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(m_detail), 1);
+    gtk_box_append(GTK_BOX(m_root), m_title);
+    gtk_box_append(GTK_BOX(m_root), m_sub);
+    gtk_box_append(GTK_BOX(m_root), m_detail);
+
+    onActivate(m_root, [this] {
+        if (!m_row)
+            return;
+        if (onOpen)
+            onOpen(m_row);
+        else
+            defaultOpen(m_row, m_opts.kind);
+    });
+    onClick(m_play, [this] {
+        if (!m_row)
+            return;
+        if (onPlay)
+            onPlay(m_row);
+        else
+            defaultPlay(m_row, m_opts.kind);
+    });
+}
+
+AlbumCell::~AlbumCell()
+{
+    if (m_row)
+        json_object_unref(m_row);
+}
+
+AlbumCell *AlbumCell::from(GtkWidget *w) { return static_cast<AlbumCell *>(g_object_get_data(G_OBJECT(w), "album-cell")); }
+
+static GtkWidget *badge(const char *icon, const char *text, const char *tooltip)
+{
+    GtkWidget *b = icon ? gtk_image_new_from_icon_name(icon) : gtk_label_new(text);
+    gtk_widget_add_css_class(b, "cell-badge");
+    if (tooltip)
+        gtk_widget_set_tooltip_text(b, tooltip);
+    return b;
+}
+
+void AlbumCell::set(JsonObject *row)
+{
+    if (m_row)
+        json_object_unref(m_row);
+    m_row = row ? json_object_ref(row) : nullptr;
+    std::string title = jstr(row, "title");
+    if (title.empty())
+        title = jstr(row, "name");
+    std::string sub = jstr(row, "artist");
+    if (sub.empty())
+        sub = jstr(row, "subtitle");
+    const std::string detail = jstr(row, "format");
+    gtk_label_set_text(GTK_LABEL(m_title), row ? title.c_str() : "");
+    gtk_widget_set_tooltip_text(m_title, title.empty() ? nullptr : title.c_str());
+    setLines(sub, detail);
+    if (m_opts.round)
+        avatarSet(m_cover, title, jstr(row, "image"));
+    else
+        coverSetKey(m_cover, jstr(row, "image"));
+    clearChildren(m_badges);
+    Store &s = app().store;
+    if (!m_opts.round && row) {
+        if (jbool(row, "explicit") && s.pref("albumExplicit", true))
+            gtk_box_append(GTK_BOX(m_badges), badge(nullptr, "E", "Explicit"));
+        if ((jbool(row, "tidal") || jstr(row, "source") == "tidal") && s.pref("albumTidal", true))
+            gtk_box_append(GTK_BOX(m_badges), badge(nullptr, "TIDAL", nullptr));
+        if (jbool(row, "inLibrary") && s.pref("albumInLibrary", true))
+            gtk_box_append(GTK_BOX(m_badges), badge("folder-music-symbolic", nullptr, "In your library"));
+        if (jbool(row, "compilation") && s.pref("albumCompilation", false))
+            gtk_box_append(GTK_BOX(m_badges), badge("system-users-symbolic", nullptr, "Compilation"));
+    }
+}
+
+void AlbumCell::setLines(const std::string &sub, const std::string &detail)
+{
+    gtk_label_set_text(GTK_LABEL(m_sub), sub.c_str());
+    gtk_widget_set_visible(m_sub, !sub.empty());
+    gtk_label_set_text(GTK_LABEL(m_detail), detail.c_str());
+    gtk_widget_set_visible(m_detail, !detail.empty());
+}
+
+GtkWidget *albumCell(JsonObject *row, const CellOptions &opts)
+{
+    auto *c = new AlbumCell(opts);
+    c->set(row);
+    return c->widget();
+}
+
+// ============================================================================================
+// scrolling
+// ============================================================================================
+void scrollTo(GtkAdjustment *adj, GtkWidget *owner, double value, guint durationMs)
+{
+    const double lo = gtk_adjustment_get_lower(adj);
+    const double hi = gtk_adjustment_get_upper(adj) - gtk_adjustment_get_page_size(adj);
+    value = std::clamp(value, lo, std::max(lo, hi));
+    AdwAnimationTarget *target = adw_callback_animation_target_new(+[](double v, gpointer p) {
+        gtk_adjustment_set_value(GTK_ADJUSTMENT(p), v);
+    }, g_object_ref(adj), g_object_unref);
+    AdwAnimation *anim = adw_timed_animation_new(owner, gtk_adjustment_get_value(adj), value, durationMs, target);
+    adw_timed_animation_set_easing(ADW_TIMED_ANIMATION(anim), ADW_EASE_OUT_CUBIC);
+    g_object_set_data_full(G_OBJECT(owner), "scroll-anim", anim, g_object_unref);
+    adw_animation_play(anim);
+}
+
+GtkWidget *hscroller(GtkWidget *child)
+{
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_EXTERNAL, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), child);
+    gtk_widget_add_css_class(sw, "shelf-scroller");
+    return sw;
+}
+
+// ============================================================================================
+// shelf
+// ============================================================================================
+GtkWidget *sectionHeader(const std::string &title, GtkWidget *end)
+{
+    GtkWidget *h = hbox(12);
+    GtkWidget *t = label(title, {"title-4"});
+    gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
+    gtk_box_append(GTK_BOX(h), t);
+    gtk_box_append(GTK_BOX(h), spacer());
+    if (end)
+        gtk_box_append(GTK_BOX(h), end);
+    return h;
+}
+
+Shelf shelf(const std::string &title, std::function<void()> onMore)
+{
+    Shelf s;
+    s.root = vbox(12);
+    gtk_widget_add_css_class(s.root, "shelf");
+    s.header = hbox(12);
+    GtkWidget *t = label(title, {"title-4"});
+    gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
+    gtk_box_append(GTK_BOX(s.header), t);
+    gtk_box_append(GTK_BOX(s.header), spacer());
+    GtkWidget *arrows = hbox(4);
+    GtkWidget *prev = iconButton("go-previous-symbolic", "Previous", {"circular", "flat"});
+    GtkWidget *next = iconButton("go-next-symbolic", "Next", {"circular", "flat"});
+    gtk_box_append(GTK_BOX(arrows), prev);
+    gtk_box_append(GTK_BOX(arrows), next);
+    gtk_box_append(GTK_BOX(s.header), arrows);
+    if (onMore) {
+        s.more = gtk_button_new_with_label("More");
+        gtk_widget_add_css_class(s.more, "flat");
+        gtk_widget_set_valign(s.more, GTK_ALIGN_CENTER);
+        onClick(s.more, onMore);
+        gtk_box_append(GTK_BOX(s.header), s.more);
+    }
+    gtk_box_append(GTK_BOX(s.root), s.header);
+    s.row = hbox(18);
+    GtkWidget *sw = hscroller(s.row);
+    gtk_box_append(GTK_BOX(s.root), sw);
+    GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(sw));
+    auto update = [adj, arrows, prev, next] {
+        const double v = gtk_adjustment_get_value(adj), up = gtk_adjustment_get_upper(adj), page = gtk_adjustment_get_page_size(adj);
+        gtk_widget_set_visible(arrows, up > page + 1 && !g_object_get_data(G_OBJECT(arrows), "force-hidden"));
+        gtk_widget_set_sensitive(prev, v > 0.5);
+        gtk_widget_set_sensitive(next, v < up - page - 0.5);
+    };
+    on(adj, "changed", update);
+    on(adj, "value-changed", update);
+    update();
+    onClick(prev, [adj, sw] { scrollTo(adj, sw, gtk_adjustment_get_value(adj) - gtk_adjustment_get_page_size(adj) * 0.9); });
+    onClick(next, [adj, sw] { scrollTo(adj, sw, gtk_adjustment_get_value(adj) + gtk_adjustment_get_page_size(adj) * 0.9); });
+    return s;
+}
+
+GtkWidget *rowsShelf(const std::string &title, JsonArray *rows, const CellOptions &opts, std::function<void()> onMore)
+{
+    Shelf s = shelf(title, std::move(onMore));
+    for (guint i = 0; i < jlen(rows); ++i)
+        if (JsonObject *r = jat(rows, i))
+            s.add(albumCell(r, opts));
+    gtk_widget_set_visible(s.root, jlen(rows) > 0);
+    return s.root;
+}
+
+// ============================================================================================
+// hearts
+// ============================================================================================
+void heartSet(GtkWidget *heart, bool on)
+{
+    g_object_set_data(G_OBJECT(heart), "on", GINT_TO_POINTER(on ? 1 : 0));
+    gtk_button_set_icon_name(GTK_BUTTON(heart), on ? "loom-heart-filled-symbolic" : "loom-heart-symbolic");
+    gtk_widget_set_tooltip_text(heart, on ? "Remove from favourites" : "Add to favourites");
+    if (on)
+        gtk_widget_add_css_class(heart, "heart-on");
+    else
+        gtk_widget_remove_css_class(heart, "heart-on");
+}
+
+GtkWidget *heartButton(bool on_, std::function<void(bool)> toggle, bool small)
+{
+    GtkWidget *b = gtk_button_new_from_icon_name("loom-heart-symbolic");
+    addClasses(b, {"circular", "flat", "heart"});
+    if (small)
+        gtk_widget_add_css_class(b, "small-heart");
+    gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+    heartSet(b, on_);
+    onClick(b, [b, toggle] {
+        const bool cur = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(b), "on")) != 0;
+        if (toggle)
+            toggle(!cur);
+    });
+    return b;
+}
+
+// ============================================================================================
+// track row
+// ============================================================================================
+GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
+{
+    App &a = app();
+    GtkWidget *row = gtk_list_box_row_new();
+    gtk_widget_add_css_class(row, "track-row");
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+    GtkWidget *box = hbox(12);
+    setMargins(box, 8, 6, 8, 10);
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
+    if (opts.activate) {
+        auto *fn = new std::function<void()>(opts.activate);
+        g_object_set_data_full(G_OBJECT(row), "loom-activate", fn, +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+    }
+
+    const std::string trackKey = jstr(t, "trackKey").empty() ? jstr(t, "key") : jstr(t, "trackKey");
+    GtkWidget *lead = gtk_stack_new();
+    gtk_stack_set_transition_type(GTK_STACK(lead), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+    gtk_widget_set_valign(lead, GTK_ALIGN_CENTER);
+    if (opts.showCover) {
+        gtk_stack_add_named(GTK_STACK(lead), cover(jstr(t, "image"), 40), "idle");
+        GtkWidget *ov = gtk_overlay_new();
+        gtk_overlay_set_child(GTK_OVERLAY(ov), cover(jstr(t, "image"), 40));
+        GtkWidget *dim = vbox(0);
+        gtk_widget_add_css_class(dim, "cover-playing");
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), dim);
+        GtkWidget *bars = nowPlayingBars();
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), bars);
+        gtk_stack_add_named(GTK_STACK(lead), ov, "playing");
+    } else {
+        GtkWidget *play = gtk_image_new_from_icon_name("media-playback-start-symbolic");
+        gtk_widget_add_css_class(play, "track-play");
+        gtk_widget_set_size_request(play, 24, 24);
+        gtk_stack_add_named(GTK_STACK(lead), play, "idle");
+        gtk_stack_add_named(GTK_STACK(lead), nowPlayingBars(), "playing");
+    }
+    gtk_box_append(GTK_BOX(box), lead);
+
+    if (!opts.number.empty()) {
+        GtkWidget *num = label(opts.number, {"dim-label", "numeric"}, 1.0f);
+        gtk_widget_set_size_request(num, 36, -1);
+        gtk_box_append(GTK_BOX(box), num);
+    }
+
+    GtkWidget *text = vbox(2);
+    gtk_widget_set_hexpand(text, TRUE);
+    gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
+    GtkWidget *title = label(jstr(t, "title"), {"track-title"});
+    gtk_label_set_wrap(GTK_LABEL(title), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(title), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_max_width_chars(GTK_LABEL(title), 1);
+    gtk_widget_set_hexpand(title, TRUE);
+    gtk_box_append(GTK_BOX(text), title);
+    if (!opts.formatLine.empty()) {
+        GtkWidget *f = label(opts.formatLine, {"dim-label", "caption-heading"});
+        gtk_box_append(GTK_BOX(text), f);
+    }
+    bool anyCredit = false;
+    for (const auto &[lbl, people] : opts.credits) {
+        if (GtkWidget *cl = creditLine(people, lbl)) {
+            gtk_widget_add_css_class(cl, "caption");
+            gtk_box_append(GTK_BOX(text), cl);
+            anyCredit = true;
+        }
+    }
+    for (const auto &[lbl, items] : opts.links) {
+        if (GtkWidget *cl = creditLine(items.first, lbl, items.second)) {
+            gtk_widget_add_css_class(cl, "caption");
+            gtk_box_append(GTK_BOX(text), cl);
+        }
+    }
+    if (!anyCredit && !opts.subtitle.empty()) {
+        GtkWidget *sub = label(opts.subtitle, {"dim-label", "caption"});
+        gtk_label_set_ellipsize(GTK_LABEL(sub), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(sub), 1);
+        gtk_box_append(GTK_BOX(text), sub);
+    }
+    gtk_box_append(GTK_BOX(box), text);
+
+    GtkWidget *end = hbox(6);
+    gtk_widget_set_valign(end, GTK_ALIGN_CENTER);
+    if (opts.showRecordings) {
+        const bool libOnly = a.store.pref("libraryCounts", false);
+        const int count = int(jint(t, libOnly ? "libraryRecordings" : "recordings", 0));
+        if (count > 1) {
+            GtkWidget *rb = gtk_button_new();
+            GtkWidget *rbox = hbox(3);
+            gtk_box_append(GTK_BOX(rbox), gtk_image_new_from_icon_name(libOnly ? "folder-music-symbolic" : "media-optical-cd-audio-symbolic"));
+            gtk_box_append(GTK_BOX(rbox), label(std::to_string(count), {"numeric"}));
+            gtk_button_set_child(GTK_BUTTON(rb), rbox);
+            addClasses(rb, {"flat", "pill-small", "recordings"});
+            gtk_widget_set_tooltip_text(rb, (std::to_string(count) + (libOnly ? " recordings in your library" : " recordings")).c_str());
+            const std::string work = jstr(t, "workId");
+            onClick(rb, [work] { app().openWork(work); });
+            gtk_widget_set_sensitive(rb, !work.empty());
+            gtk_box_append(GTK_BOX(end), rb);
+        }
+    }
+    const std::string oid = jstr(t, "oid");
+    if (opts.showHeart && !oid.empty()) {
+        GtkWidget *heart = heartButton(jbool(t, "favorite"), [oid](bool on) {
+            app().store.call("trackAction", J{{"oid", oid}, {"action", on ? "favorite" : "unfavorite"}});
+        }, true);
+        gtk_box_append(GTK_BOX(end), heart);
+    }
+    std::string len = jstr(t, "trailing");
+    if (len.empty() && jnum(t, "length") > 0)
+        len = fmtTime(jnum(t, "length"));
+    else if (len.empty())
+        len = jstr(t, "length");
+    if (!len.empty()) {
+        GtkWidget *l = label(len, {"dim-label", "numeric"}, 1.0f);
+        gtk_widget_set_size_request(l, 44, -1);
+        gtk_box_append(GTK_BOX(end), l);
+    }
+    if (opts.showPlays) {
+        GtkWidget *plays = hbox(2);
+        gtk_widget_set_size_request(plays, 44, -1);
+        gtk_widget_add_css_class(plays, "dim-label");
+        GtkWidget *pi = gtk_image_new_from_icon_name("media-playback-start-symbolic");
+        gtk_image_set_pixel_size(GTK_IMAGE(pi), 12);
+        gtk_box_append(GTK_BOX(plays), pi);
+        gtk_box_append(GTK_BOX(plays), label(std::to_string(jint(t, "plays", 0)), {"caption", "numeric"}));
+        gtk_widget_set_tooltip_text(plays, "Plays");
+        gtk_box_append(GTK_BOX(end), plays);
+    }
+    if (!oid.empty()) {
+        GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        J hint = opts.menuHint;
+        hint.set("title", jstr(t, "title"));
+        if (!opts.context.empty())
+            hint.set("context", opts.context);
+        if (!jstr(t, "image").empty())
+            hint.set("image", jstr(t, "image"));
+        onClick(more, [more, oid, hint] { openItemMenu(more, "track", oid, hint); });
+        gtk_box_append(GTK_BOX(end), more);
+    }
+    gtk_box_append(GTK_BOX(box), end);
+
+    auto update = [row, lead, trackKey] {
+        const bool np = isNowPlaying(trackKey);
+        gtk_stack_set_visible_child_name(GTK_STACK(lead), np ? "playing" : "idle");
+        if (np)
+            gtk_widget_add_css_class(row, "now-playing");
+        else
+            gtk_widget_remove_css_class(row, "now-playing");
+    };
+    a.store.watch(row, "nowPlayingInfo", update);
+    return row;
+}
+
+// ============================================================================================
+// play split
+// ============================================================================================
+GtkWidget *playSplit(const std::string &kind, std::function<void(const std::string &)> play)
+{
+    GtkWidget *split = adw_split_button_new();
+    adw_split_button_set_label(ADW_SPLIT_BUTTON(split), "Play now");
+    gtk_widget_add_css_class(split, "suggested-action");
+    gtk_widget_set_valign(split, GTK_ALIGN_CENTER);
+    adw_split_button_set_dropdown_tooltip(ADW_SPLIT_BUTTON(split), "More play options");
+    GMenu *menu = g_menu_new();
+    std::vector<std::pair<const char *, const char *>> items;
+    if (kind == "album" || kind == "albums")
+        items = {{"Shuffle", "shuffle"}, {"Add next", "next"}, {"Queue", "queue"}, {"Start radio", "radio"}};
+    else if (kind == "artist")
+        items = {{"Start radio", "radio"}};
+    else if (kind == "work")
+        items = {{"Add next", "next"}, {"Queue", "queue"}};
+    else if (kind == "genre")
+        items = {{"Shuffle", "shuffle"}, {"Start radio", "radio"}};
+    else if (kind == "playlist" || kind == "folder")
+        items = {{"Shuffle", "shuffle"}, {"Add next", "next"}, {"Queue", "queue"}};
+    else if (kind == "tag")
+        items = {{"Shuffle", "shuffle"}, {"Start radio", "radio"}};
+    for (const auto &[text, how] : items) {
+        GMenuItem *it = g_menu_item_new(text, nullptr);
+        g_menu_item_set_action_and_target_value(it, "split.play", g_variant_new_string(how));
+        g_menu_append_item(menu, it);
+        g_object_unref(it);
+    }
+    adw_split_button_set_menu_model(ADW_SPLIT_BUTTON(split), G_MENU_MODEL(menu));
+    g_object_unref(menu);
+    GSimpleActionGroup *group = g_simple_action_group_new();
+    GSimpleAction *act = g_simple_action_new("play", G_VARIANT_TYPE_STRING);
+    auto *fn = new std::function<void(const std::string &)>(play);
+    g_signal_connect_data(act, "activate", cb(+[](GSimpleAction *, GVariant *param, gpointer ud) {
+        (*static_cast<std::function<void(const std::string &)> *>(ud))(g_variant_get_string(param, nullptr));
+    }), fn, +[](gpointer p, GClosure *) { delete static_cast<std::function<void(const std::string &)> *>(p); }, GConnectFlags(0));
+    g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(act));
+    g_object_unref(act);
+    gtk_widget_insert_action_group(split, "split", G_ACTION_GROUP(group));
+    g_object_unref(group);
+    onClick(split, [play] { play("now"); });
+    return split;
+}
+
+// ============================================================================================
+// sort
+// ============================================================================================
+namespace {
+struct SortOpt {
+    std::string key, text, button;
+    bool dir;
+};
+std::vector<SortOpt> builtinSorts(const std::string &page)
+{
+    if (page == "albums")
+        return {{"artist", "Artist", "By artist", true}, {"most_played", "Most played", "By most played", true},
+                {"added", "Date added", "By date added", true}, {"date", "Date", "By date", true},
+                {"title", "Album title", "By album title", true}, {"random", "Random", "By random", false}};
+    if (page == "artists")
+        return {{"name", "Name", "By name", true}, {"most_played", "Most played", "By most played", true}, {"albums", "Album count", "By number of albums", true}};
+    if (page == "composers")
+        return {{"name", "Name", "By name", true}, {"works", "Number of compositions", "By number of compositions", true}, {"most_played", "Most played", "By most played", true}};
+    if (page == "playlists")
+        return {{"name", "Name", "By name", true}, {"tracks", "Track count", "By track count", true}, {"length", "Length", "By length", true}, {"modified", "Date modified", "By date modified", true}};
+    if (page == "genres")
+        return {{"albums", "Number of albums", "By number of albums", true}, {"name", "Name", "By name", true}};
+    if (page == "tags")
+        return {{"name", "Name", "By name", true}, {"created", "Date created", "By date created", true}, {"modified", "Date modified", "By date modified", true}};
+    return {};
+}
+std::vector<SortOpt> sortsFor(const std::string &page)
+{
+    JsonArray *arr = jarr(app().store.propObj("sortOptionsAll"), page.c_str());
+    if (jlen(arr) == 0)
+        return builtinSorts(page);
+    std::vector<SortOpt> out;
+    for (guint i = 0; i < jlen(arr); ++i) {
+        JsonObject *o = jat(arr, i);
+        out.push_back({jstr(o, "key"), jstr(o, "text"), jstr(o, "button"), jbool(o, "dir", true)});
+    }
+    return out;
+}
+} // namespace
+
+std::vector<std::pair<std::string, std::string>> sortOptionsFor(const std::string &page, std::vector<bool> *dirs)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto &o : sortsFor(page)) {
+        out.emplace_back(o.key, o.text);
+        if (dirs)
+            dirs->push_back(o.dir);
+    }
+    return out;
+}
+
+GtkWidget *sortButton(const std::string &page)
+{
+    GtkWidget *box = hbox(6);
+    gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(mb), TRUE);
+    gtk_widget_set_tooltip_text(mb, "Sort by");
+    GtkWidget *pop = gtk_popover_new();
+    gtk_widget_add_css_class(pop, "menu");
+    GtkWidget *list = vbox(0);
+    setMargins(list, 6);
+    gtk_popover_set_child(GTK_POPOVER(pop), list);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    GtkWidget *dice = iconButton("loom-dice-symbolic", "Randomize", {"flat", "circular"});
+    onClick(dice, [page] { app().store.call("chooseSort", J{{"page", page}, {"key", "random"}}); });
+    gtk_box_append(GTK_BOX(box), mb);
+    gtk_box_append(GTK_BOX(box), dice);
+
+    auto rebuild = [mb, pop, list, dice, page] {
+        const auto opts = sortsFor(page);
+        JsonObject *cur = jobj(app().store.propObj("sorts"), page.c_str());
+        std::string key = jstr(cur, "key");
+        const bool asc = jbool(cur, "asc", true);
+        const SortOpt *sel = nullptr;
+        for (const auto &o : opts)
+            if (o.key == key)
+                sel = &o;
+        if (!sel && !opts.empty()) {
+            sel = &opts.front();
+            key = sel->key;
+        }
+        gtk_menu_button_set_label(GTK_MENU_BUTTON(mb), sel ? (sel->button.empty() ? sel->text : sel->button).c_str() : "Sort");
+        gtk_widget_set_visible(dice, sel && !sel->dir);
+        clearChildren(list);
+        GtkWidget *head = label("Sort by", {"heading"});
+        setMargins(head, 6, 12, 6, 12);
+        gtk_box_append(GTK_BOX(list), head);
+        for (const auto &o : opts) {
+            GtkWidget *b = gtk_button_new();
+            gtk_widget_add_css_class(b, "flat");
+            gtk_widget_add_css_class(b, "sort-row");
+            GtkWidget *row = hbox(12);
+            GtkWidget *t = label(o.text);
+            gtk_widget_set_hexpand(t, TRUE);
+            gtk_box_append(GTK_BOX(row), t);
+            if (o.key == key) {
+                gtk_widget_add_css_class(t, "accent");
+                gtk_widget_add_css_class(t, "heading");
+                if (o.dir) {
+                    GtkWidget *ic = gtk_image_new_from_icon_name(asc ? "view-sort-ascending-symbolic" : "view-sort-descending-symbolic");
+                    gtk_widget_add_css_class(ic, "accent");
+                    gtk_widget_set_tooltip_text(ic, asc ? "Ascending" : "Descending");
+                    gtk_box_append(GTK_BOX(row), ic);
+                } else {
+                    gtk_box_append(GTK_BOX(row), gtk_image_new_from_icon_name("object-select-symbolic"));
+                }
+            }
+            gtk_button_set_child(GTK_BUTTON(b), row);
+            const std::string k = o.key;
+            onClick(b, [pop, page, k] {
+                gtk_popover_popdown(GTK_POPOVER(pop));
+                app().store.call("chooseSort", J{{"page", page}, {"key", k}});
+            });
+            gtk_box_append(GTK_BOX(list), b);
+        }
+    };
+    app().store.watchMany(box, {"sorts", "sortOptionsAll"}, rebuild);
+    return box;
+}
+
+// ============================================================================================
+// states
+// ============================================================================================
+GtkWidget *statusPage(const char *icon, const std::string &title, const std::string &description, const std::string &buttonLabel, std::function<void()> onButton)
+{
+    GtkWidget *sp = adw_status_page_new();
+    if (icon)
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(sp), icon);
+    adw_status_page_set_title(ADW_STATUS_PAGE(sp), title.c_str());
+    if (!description.empty())
+        adw_status_page_set_description(ADW_STATUS_PAGE(sp), esc(description).c_str());
+    if (!buttonLabel.empty() && onButton) {
+        GtkWidget *b = gtk_button_new_with_label(buttonLabel.c_str());
+        addClasses(b, {"pill", "suggested-action"});
+        gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
+        onClick(b, onButton);
+        adw_status_page_set_child(ADW_STATUS_PAGE(sp), b);
+    }
+    gtk_widget_set_vexpand(sp, TRUE);
+    return sp;
+}
+
+GtkWidget *spinnerPage()
+{
+    GtkWidget *s = adw_spinner_new();
+    gtk_widget_set_size_request(s, 32, 32);
+    gtk_widget_set_halign(s, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(s, GTK_ALIGN_CENTER);
+    gtk_widget_set_vexpand(s, TRUE);
+    setMargins(s, 48);
+    return s;
+}
+
+GtkWidget *stateStack(GtkWidget *content, GtkWidget *empty, GtkWidget *loading)
+{
+    GtkWidget *st = gtk_stack_new();
+    gtk_stack_set_transition_type(GTK_STACK(st), GTK_STACK_TRANSITION_TYPE_CROSSFADE);
+    gtk_stack_add_named(GTK_STACK(st), loading ? loading : spinnerPage(), "loading");
+    gtk_stack_add_named(GTK_STACK(st), content, "content");
+    if (empty)
+        gtk_stack_add_named(GTK_STACK(st), empty, "empty");
+    gtk_stack_set_visible_child_name(GTK_STACK(st), "loading");
+    gtk_widget_set_vexpand(st, TRUE);
+    return st;
+}
+
+void stateSet(GtkWidget *stack, const char *name)
+{
+    if (gtk_stack_get_child_by_name(GTK_STACK(stack), name))
+        gtk_stack_set_visible_child_name(GTK_STACK(stack), name);
+}
+
+// ============================================================================================
+// editorial
+// ============================================================================================
+namespace {
+std::string mapHref(const std::string &h)
+{
+    if (!h.empty() && std::all_of(h.begin(), h.end(), [](unsigned char c) { return std::isdigit(c); }))
+        return href("artist", h);
+    if (hasPrefix(h, "//"))
+        return "https:" + h;
+    return h;
+}
+std::string inlineMd(const std::string &raw)
+{
+    static const std::regex img(R"(!\[[^\]]*\]\([^)]*\))");
+    static const std::regex link(R"(\[([^\]]+)\]\(([^()\s]*(?:\([^()\s]*\)[^()\s]*)*)\))");
+    std::string s = std::regex_replace(raw, img, "");
+    std::vector<std::string> tokens;
+    std::string out;
+    size_t last = 0;
+    for (auto it = std::sregex_iterator(s.begin(), s.end(), link); it != std::sregex_iterator(); ++it) {
+        const auto &m = *it;
+        out += s.substr(last, size_t(m.position()) - last);
+        tokens.push_back("<a href=\"" + esc(mapHref(m[2].str())) + "\">" + esc(m[1].str()) + "</a>");
+        out += "\x01" + std::to_string(tokens.size() - 1) + "\x02";
+        last = size_t(m.position() + m.length());
+    }
+    out += s.substr(last);
+    out = esc(out);
+    static const std::regex bold1(R"(\*\*([^*]+)\*\*)"), bold2(R"(__([^_]+)__)"), ital(R"((^|[^\w*])\*([^*\n]+)\*)"), code("`([^`]+)`");
+    out = std::regex_replace(out, bold1, "<b>$1</b>");
+    out = std::regex_replace(out, bold2, "<b>$1</b>");
+    out = std::regex_replace(out, ital, "$1<i>$2</i>");
+    out = std::regex_replace(out, code, "<tt>$1</tt>");
+    static const std::regex tok("\x01(\\d+)\x02");
+    std::string res;
+    last = 0;
+    for (auto it = std::sregex_iterator(out.begin(), out.end(), tok); it != std::sregex_iterator(); ++it) {
+        const auto &m = *it;
+        res += out.substr(last, size_t(m.position()) - last);
+        const size_t idx = size_t(std::stoul(m[1].str()));
+        res += idx < tokens.size() ? tokens[idx] : std::string();
+        last = size_t(m.position() + m.length());
+    }
+    res += out.substr(last);
+    return res;
+}
+std::vector<std::vector<std::string>> mdBlocks(const std::string &md)
+{
+    std::string s = std::regex_replace(md, std::regex("\r\n?"), "\n");
+    std::vector<std::vector<std::string>> blocks;
+    std::vector<std::string> buf;
+    auto flush = [&] {
+        if (!buf.empty()) {
+            blocks.push_back(buf);
+            buf.clear();
+        }
+    };
+    static const std::regex heading(R"(^\s{0,3}#{1,6}\s+)");
+    size_t pos = 0;
+    while (pos <= s.size()) {
+        size_t nl = s.find('\n', pos);
+        if (nl == std::string::npos)
+            nl = s.size();
+        std::string line = s.substr(pos, nl - pos);
+        pos = nl + 1;
+        if (line.find_first_not_of(" \t") == std::string::npos)
+            flush();
+        else if (std::regex_search(line, heading)) {
+            flush();
+            blocks.push_back({line});
+        } else
+            buf.push_back(line);
+        if (nl == s.size())
+            break;
+    }
+    flush();
+    return blocks;
+}
+std::string trim(const std::string &s)
+{
+    const size_t a = s.find_first_not_of(" \t");
+    if (a == std::string::npos)
+        return {};
+    const size_t b = s.find_last_not_of(" \t");
+    return s.substr(a, b - a + 1);
+}
+} // namespace
+
+std::string markdownToPango(const std::string &md)
+{
+    static const std::regex hre(R"(^(#{1,6})\s+(.+?)\s*#*$)");
+    static const std::regex li(R"(^\s*[-*+]\s+)");
+    std::vector<std::string> parts;
+    for (const auto &b : mdBlocks(md)) {
+        std::smatch m;
+        const std::string first = trim(b[0]);
+        if (b.size() == 1 && std::regex_match(first, m, hre)) {
+            parts.push_back("<b>" + std::string(m[1].length() <= 2 ? "<big>" : "") + inlineMd(m[2].str()) + (m[1].length() <= 2 ? "</big>" : "") + "</b>");
+            continue;
+        }
+        bool list = std::all_of(b.begin(), b.end(), [](const std::string &l) { return std::regex_search(l, li); });
+        std::string para;
+        for (const auto &l : b) {
+            std::string t = list ? "• " + inlineMd(std::regex_replace(l, li, "")) : inlineMd(trim(l));
+            if (t.empty())
+                continue;
+            if (!para.empty())
+                para += "\n";
+            para += t;
+        }
+        if (!para.empty())
+            parts.push_back(para);
+    }
+    std::string out;
+    for (size_t i = 0; i < parts.size(); ++i) {
+        if (i)
+            out += "\n\n";
+        out += parts[i];
+    }
+    return out;
+}
+
+static std::string leadParagraph(const std::string &md)
+{
+    for (const auto &b : mdBlocks(md)) {
+        const std::string first = trim(b[0]);
+        if (!first.empty() && first[0] == '#')
+            continue;
+        std::string joined;
+        for (const auto &l : b)
+            joined += (joined.empty() ? "" : "\n") + l;
+        std::string stripped = std::regex_replace(joined, std::regex(R"(!\[[^\]]*\]\([^)]*\))"), "");
+        if (trim(stripped).empty())
+            continue;
+        return stripped;
+    }
+    return {};
+}
+
+namespace {
+struct EdState {
+    std::vector<std::tuple<std::string, std::string, std::string>> srcs;   // text, source, author
+    size_t cur = 0;
+    bool open = false;
+    GtkWidget *body = nullptr, *source = nullptr, *more = nullptr, *chips = nullptr;
+    int blocks = 0;
+};
+void edShow(EdState *e)
+{
+    if (e->srcs.empty())
+        return;
+    const auto &[text, source, author] = e->srcs[std::min(e->cur, e->srcs.size() - 1)];
+    const std::string md = e->open ? text : leadParagraph(text);
+    linkLabelSet(e->body, markdownToPango(md));
+    gtk_label_set_lines(GTK_LABEL(e->body), e->open ? -1 : 4);
+    gtk_label_set_ellipsize(GTK_LABEL(e->body), e->open ? PANGO_ELLIPSIZE_NONE : PANGO_ELLIPSIZE_END);
+    gtk_label_set_text(GTK_LABEL(e->source), ("From " + source + (author.empty() ? "" : " · " + author)).c_str());
+    gtk_button_set_label(GTK_BUTTON(e->more), e->open ? "Show less" : "Read more");
+    gtk_widget_set_visible(e->chips, e->open && e->srcs.size() > 1);
+}
+} // namespace
+
+GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::string, std::string>> &facts, bool narrow)
+{
+    auto *e = new EdState;
+    for (guint i = 0; i < jlen(texts); ++i) {
+        JsonObject *o = jat(texts, i);
+        const std::string t = jstr(o, "text");
+        if (t.empty())
+            continue;
+        const std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+        e->srcs.emplace_back(t, src, jstr(o, "author"));
+    }
+    bool anyFact = false;
+    for (const auto &f : facts)
+        anyFact = anyFact || !f.second.empty();
+    if (e->srcs.empty() && !anyFact) {
+        delete e;
+        return nullptr;
+    }
+
+    GtkWidget *card = vbox(0);
+    gtk_widget_add_css_class(card, "card");
+    gtk_widget_add_css_class(card, "editorial");
+    g_object_set_data_full(G_OBJECT(card), "ed", e, +[](gpointer p) { delete static_cast<EdState *>(p); });
+
+    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 18 : 24);
+    setMargins(row, 18);
+    gtk_box_append(GTK_BOX(card), row);
+
+    if (!e->srcs.empty()) {
+        GtkWidget *col = vbox(8);
+        gtk_widget_set_hexpand(col, TRUE);
+        e->body = linkLabel("", {"editorial-body"});
+        gtk_label_set_max_width_chars(GTK_LABEL(e->body), 1);
+        gtk_label_set_selectable(GTK_LABEL(e->body), FALSE);
+        gtk_box_append(GTK_BOX(col), e->body);
+        e->chips = adw_toggle_group_new();
+        gtk_widget_set_halign(e->chips, GTK_ALIGN_START);
+        for (size_t i = 0; i < e->srcs.size(); ++i) {
+            AdwToggle *t = adw_toggle_new();
+            adw_toggle_set_label(t, std::get<1>(e->srcs[i]).c_str());
+            adw_toggle_group_add(ADW_TOGGLE_GROUP(e->chips), t);
+        }
+        on(e->chips, "notify::active", [e] {
+            e->cur = adw_toggle_group_get_active(ADW_TOGGLE_GROUP(e->chips));
+            edShow(e);
+        });
+        GtkWidget *foot = hbox(8);
+        e->source = label("", {"dim-label", "caption"});
+        gtk_label_set_ellipsize(GTK_LABEL(e->source), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_hexpand(e->source, TRUE);
+        gtk_box_append(GTK_BOX(foot), e->source);
+        e->more = gtk_button_new_with_label("Read more");
+        gtk_widget_add_css_class(e->more, "flat");
+        onClick(e->more, [e] {
+            e->open = !e->open;
+            edShow(e);
+        });
+        gtk_box_append(GTK_BOX(foot), e->more);
+        gtk_box_append(GTK_BOX(col), foot);
+        gtk_box_append(GTK_BOX(col), e->chips);
+        gtk_box_append(GTK_BOX(row), col);
+        edShow(e);
+    }
+    if (anyFact) {
+        GtkWidget *grid = gtk_grid_new();
+        gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
+        gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+        if (!e->srcs.empty() && !narrow)
+            gtk_widget_set_size_request(grid, 220, -1);
+        gtk_widget_set_valign(grid, GTK_ALIGN_START);
+        int r = 0;
+        for (const auto &[k, val] : facts) {
+            if (val.empty())
+                continue;
+            GtkWidget *kl = label(k, {"dim-label", "caption-heading"});
+            gtk_widget_set_valign(kl, GTK_ALIGN_START);
+            GtkWidget *vl = label(val, {"caption"});
+            gtk_label_set_ellipsize(GTK_LABEL(vl), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(vl), 28);
+            gtk_widget_set_tooltip_text(vl, val.c_str());
+            gtk_grid_attach(GTK_GRID(grid), kl, 0, r, 1, 1);
+            gtk_grid_attach(GTK_GRID(grid), vl, 1, r, 1, 1);
+            ++r;
+        }
+        gtk_box_append(GTK_BOX(row), grid);
+    }
+    return card;
+}
+
+} // namespace loom::gtk

@@ -1,0 +1,283 @@
+#include "LoomIpcClient.h"
+
+#include <gio/gunixsocketaddress.h>
+#include <unistd.h>
+
+#include <cstdlib>
+#include <cstring>
+
+namespace loom::gtk {
+
+namespace {
+
+std::string defaultSocketName()
+{
+    if (const char *env = std::getenv("LOOM_DAEMON_SOCKET"); env && *env)
+        return env;
+    return "codes.noa.Loomd-" + std::to_string(getuid());
+}
+
+std::string findDaemonBinary()
+{
+    const char *home = g_get_home_dir();
+    std::vector<std::string> candidates;
+    if (home && *home)
+        candidates.push_back(std::string(home) + "/.local/bin/loomd");
+    candidates.push_back("/usr/local/bin/loomd");
+    candidates.push_back("/usr/bin/loomd");
+    for (const auto &c : candidates) {
+        if (g_file_test(c.c_str(), G_FILE_TEST_IS_EXECUTABLE))
+            return c;
+    }
+    return "loomd";
+}
+
+std::string nodeToCompactJson(JsonNode *node)
+{
+    JsonGenerator *gen = json_generator_new();
+    json_generator_set_root(gen, node);
+    gsize len = 0;
+    gchar *str = json_generator_to_data(gen, &len);
+    std::string out(str ? str : "", len);
+    g_free(str);
+    g_object_unref(gen);
+    return out;
+}
+
+} // namespace
+
+LoomIpcClient::LoomIpcClient()
+    : m_socketName(defaultSocketName())
+{
+}
+
+LoomIpcClient::~LoomIpcClient()
+{
+    stop();
+}
+
+void LoomIpcClient::start()
+{
+    if (m_started)
+        return;
+    m_started = true;
+    m_spawnedOnce = false;
+    tryConnect();
+}
+
+void LoomIpcClient::stop()
+{
+    m_started = false;
+    if (m_retryId) {
+        g_source_remove(m_retryId);
+        m_retryId = 0;
+    }
+    if (m_cancel) {
+        g_cancellable_cancel(m_cancel);
+        g_clear_object(&m_cancel);
+    }
+    g_clear_object(&m_in);
+    m_out = nullptr;
+    if (m_conn) {
+        g_io_stream_close(G_IO_STREAM(m_conn), nullptr, nullptr);
+        g_clear_object(&m_conn);
+    }
+    m_connected = false;
+}
+
+void LoomIpcClient::scheduleRetry(guint ms)
+{
+    if (!m_started || m_retryId)
+        return;
+    m_retryId = g_timeout_add(ms, &LoomIpcClient::onRetryTimer, this);
+}
+
+gboolean LoomIpcClient::onRetryTimer(gpointer userData)
+{
+    auto *self = static_cast<LoomIpcClient *>(userData);
+    self->m_retryId = 0;
+    self->tryConnect();
+    return G_SOURCE_REMOVE;
+}
+
+bool LoomIpcClient::trySpawnDaemon()
+{
+    const std::string bin = findDaemonBinary();
+    std::vector<std::string> args = {bin};
+    if (m_socketName != defaultSocketName()) {
+        args.push_back("--socket");
+        args.push_back(m_socketName);
+    }
+    if (m_dryRun)
+        args.push_back("--dry-run");
+    std::vector<char *> argv;
+    for (auto &a : args)
+        argv.push_back(a.data());
+    argv.push_back(nullptr);
+    GError *err = nullptr;
+    const gboolean ok = g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, &err);
+    if (!ok) {
+        if (err) {
+            g_warning("loom-gtk: failed to spawn loomd: %s", err->message);
+            g_error_free(err);
+        }
+        return false;
+    }
+    return true;
+}
+
+void LoomIpcClient::tryConnect()
+{
+    if (!m_started || m_connected)
+        return;
+    const std::string path = (m_socketName.rfind('/', 0) == 0) ? m_socketName : ("/tmp/" + m_socketName);
+    GSocketAddress *addr = g_unix_socket_address_new(path.c_str());
+    GSocketClient *client = g_socket_client_new();
+    GError *err = nullptr;
+    GSocketConnection *conn = g_socket_client_connect(client, G_SOCKET_CONNECTABLE(addr), nullptr, &err);
+    g_object_unref(client);
+    g_object_unref(addr);
+
+    if (!conn) {
+        if (err)
+            g_error_free(err);
+        if (!m_spawnedOnce && trySpawnDaemon()) {
+            m_spawnedOnce = true;
+            scheduleRetry(300);
+            return;
+        }
+        scheduleRetry(1000);
+        return;
+    }
+
+    m_conn = conn;
+    m_connected = true;
+    m_spawnedOnce = false;
+    m_cancel = g_cancellable_new();
+    m_in = g_data_input_stream_new(g_io_stream_get_input_stream(G_IO_STREAM(m_conn)));
+    g_data_input_stream_set_newline_type(m_in, G_DATA_STREAM_NEWLINE_TYPE_LF);
+    g_buffered_input_stream_set_buffer_size(G_BUFFERED_INPUT_STREAM(m_in), 65536);
+    m_out = g_io_stream_get_output_stream(G_IO_STREAM(m_conn));
+
+    sendJson(R"({"v":1,"cmd":"hello","client":"loom-gtk","role":"ui","subscribe":"full"})");
+    if (m_onConn)
+        m_onConn(true);
+    readNextLine();
+}
+
+void LoomIpcClient::readNextLine()
+{
+    if (!m_in || !m_cancel)
+        return;
+    g_data_input_stream_read_line_async(m_in, G_PRIORITY_DEFAULT, m_cancel, &LoomIpcClient::onLineRead, this);
+}
+
+void LoomIpcClient::onLineRead(GObject *src, GAsyncResult *res, gpointer userData)
+{
+    auto *self = static_cast<LoomIpcClient *>(userData);
+    GError *err = nullptr;
+    gsize len = 0;
+    gchar *line = g_data_input_stream_read_line_finish_utf8(G_DATA_INPUT_STREAM(src), res, &len, &err);
+    if (err) {
+        const bool cancelled = g_error_matches(err, G_IO_ERROR, G_IO_ERROR_CANCELLED);
+        g_error_free(err);
+        if (!cancelled)
+            self->handleDisconnect();
+        return;
+    }
+    if (!line) {
+        self->handleDisconnect();
+        return;
+    }
+    if (len > 0) {
+        JsonParser *parser = json_parser_new();
+        if (json_parser_load_from_data(parser, line, gssize(len), nullptr)) {
+            JsonNode *root = json_parser_get_root(parser);
+            if (root && JSON_NODE_HOLDS_OBJECT(root)) {
+                JsonObject *obj = json_node_get_object(root);
+                const char *ev = json_object_has_member(obj, "event") ? json_object_get_string_member(obj, "event") : "";
+                if (self->m_onMessage && ev && *ev)
+                    self->m_onMessage(ev, obj);
+            }
+        }
+        g_object_unref(parser);
+    }
+    g_free(line);
+    if (self->m_connected)
+        self->readNextLine();
+}
+
+void LoomIpcClient::handleDisconnect()
+{
+    const bool was = m_connected;
+    m_connected = false;
+    if (m_cancel) {
+        g_cancellable_cancel(m_cancel);
+        g_clear_object(&m_cancel);
+    }
+    g_clear_object(&m_in);
+    m_out = nullptr;
+    if (m_conn) {
+        g_io_stream_close(G_IO_STREAM(m_conn), nullptr, nullptr);
+        g_clear_object(&m_conn);
+    }
+    if (was && m_onConn)
+        m_onConn(false);
+    if (m_started)
+        scheduleRetry(1000);
+}
+
+void LoomIpcClient::sendJson(const std::string &jsonLine)
+{
+    if (!m_connected || !m_out)
+        return;
+    std::string data = jsonLine;
+    if (data.empty() || data.back() != '\n')
+        data.push_back('\n');
+    gsize written = 0;
+    GError *err = nullptr;
+    if (!g_output_stream_write_all(m_out, data.data(), data.size(), &written, nullptr, &err)) {
+        if (err)
+            g_error_free(err);
+        handleDisconnect();
+    }
+}
+
+void LoomIpcClient::sendCall(const std::string &method, JsonObject *args)
+{
+    JsonObject *obj = json_object_new();
+    json_object_set_string_member(obj, "cmd", "call");
+    json_object_set_string_member(obj, "method", method.c_str());
+    json_object_set_object_member(obj, "args", args ? json_object_ref(args) : json_object_new());
+    JsonNode *node = json_node_new(JSON_NODE_OBJECT);
+    json_node_take_object(node, obj);
+    sendJson(nodeToCompactJson(node));
+    json_node_unref(node);
+}
+
+void LoomIpcClient::sendSetProp(const std::string &name, JsonNode *value)
+{
+    JsonObject *obj = json_object_new();
+    json_object_set_string_member(obj, "cmd", "setProp");
+    json_object_set_string_member(obj, "name", name.c_str());
+    json_object_set_member(obj, "value", value);
+    JsonNode *node = json_node_new(JSON_NODE_OBJECT);
+    json_node_take_object(node, obj);
+    sendJson(nodeToCompactJson(node));
+    json_node_unref(node);
+}
+
+void LoomIpcClient::sendFetchRows(const std::string &modelId, int start, int count)
+{
+    JsonObject *obj = json_object_new();
+    json_object_set_string_member(obj, "cmd", "fetchRows");
+    json_object_set_string_member(obj, "id", modelId.c_str());
+    json_object_set_int_member(obj, "start", start);
+    json_object_set_int_member(obj, "count", count);
+    JsonNode *node = json_node_new(JSON_NODE_OBJECT);
+    json_node_take_object(node, obj);
+    sendJson(nodeToCompactJson(node));
+    json_node_unref(node);
+}
+
+} // namespace loom::gtk

@@ -1,0 +1,53 @@
+# Maintainer: Noa Himesaka <himesaka@noa.codes>
+pkgname=loom-backend
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Loom Roon remote backend daemon (loomd) with built-in RAAT audio output'
+arch=('x86_64' 'aarch64')
+url='https://github.com/noas-slopware/loom'
+license=('GPL-3.0-or-later')
+depends=('qt6-base' 'qt6-websockets' 'alsa-lib' 'libpipewire')
+makedepends=('cmake' 'ninja' 'git' 'pkgconf')
+optdepends=(
+    'loom-dms: frontend for Dux Modular Shell'
+    'loom-qt: frontend for KDE Plasma and Plasma Mobile'
+    'loom-gtk: frontend for GNOME'
+)
+provides=('libraat-endpoint.so')
+_raatcommit=f8d54bb30507a649eb362e898dabd85d6b75f333
+source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai'
+        "raat-endpoint::git+https://github.com/noas-slopware/raat-endpoint.git#commit=${_raatcommit}")
+sha256sums=('SKIP' 'SKIP')
+
+pkgver() {
+    cd loom
+    printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    # libraat-endpoint.so: ALSA + PipeWire backends, RAATflector client
+    make -C raat-endpoint/src lib PIPEWIRE=1 RAATFLECTOR=1
+
+    cmake -B build -S loom -G Ninja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DLOOM_BUILD_DAEMON=ON \
+        -DLOOM_BUILD_DMS_FRONTEND=OFF \
+        -DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF \
+        -DLOOM_BUILD_GTK_FRONTEND=OFF \
+        -DLOOM_BUILD_TOOLS=OFF \
+        -DLOOM_BUILD_TESTS=OFF \
+        -DLOOM_ENABLE_RAAT_ENDPOINT=ON \
+        -DRAAT_ENDPOINT_DIR="$srcdir/raat-endpoint/src"
+    cmake --build build
+
+    readelf -d build/src/daemon/loomd | grep -q 'NEEDED.*libraat-endpoint.so' \
+        || { echo 'loomd is not linked against libraat-endpoint.so' >&2; return 1; }
+}
+
+package() {
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm755 raat-endpoint/src/build/host/libraat-endpoint.so "$pkgdir/usr/lib/libraat-endpoint.so"
+    install -Dm644 raat-endpoint/src/raat_endpoint.h "$pkgdir/usr/include/raat_endpoint.h"
+    install -Dm644 loom/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

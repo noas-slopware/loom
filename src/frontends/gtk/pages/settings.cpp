@@ -1,0 +1,592 @@
+// Settings: an AdwPreferencesDialog in Roon's order. Roon (Core, profiles, extensions), General
+// (browsing, album page, sort, Listen Later, streaming content) and Audio (desktop integration,
+// the built-in output, audio outputs). Every row shows the current value of its prop and writes
+// it back through setSetting or the Core's own call.
+#include "settings.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace loom::gtk {
+
+namespace {
+using namespace sui;
+
+GtkWidget *newPage(const char *name, const char *title, const char *icon)
+{
+    GtkWidget *p = adw_preferences_page_new();
+    adw_preferences_page_set_name(ADW_PREFERENCES_PAGE(p), name);
+    adw_preferences_page_set_title(ADW_PREFERENCES_PAGE(p), title);
+    adw_preferences_page_set_icon_name(ADW_PREFERENCES_PAGE(p), icon);
+    return p;
+}
+
+// Connected / waiting / offline, as a coloured word.
+GtkWidget *linkChip(const std::string &state)
+{
+    static const struct {
+        const char *state, *text, *cls;
+    } map[] = {{"connected", "Connected", "success"}, {"connecting", "Connecting", "dim-label"}, {"pairing", "Waiting for Enable", "warning"},
+               {"searching", "Searching", "dim-label"}, {"offline", "Offline", "error"}};
+    const char *text = nullptr, *cls = "error";
+    for (const auto &m : map)
+        if (state == m.state) {
+            text = m.text;
+            cls = m.cls;
+        }
+    GtkWidget *l = label(text ? text : state, {"heading", cls});
+    gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
+    return l;
+}
+
+void chipInto(GtkWidget *row, const char *prop)
+{
+    GtkWidget *holder = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(row), holder);
+    const std::string p = prop;
+    st().watch(holder, p, [holder, p] {
+        clearChildren(holder);
+        gtk_box_append(GTK_BOX(holder), linkChip(st().propStr(p)));
+    });
+}
+
+// --- Roon -----------------------------------------------------------------------------------
+void coreGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Roon Core");
+
+    GtkWidget *core = actionRow("");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(core), rowButton("Reconnect", [] { st().call("reconnect"); }));
+    st().watchMany(core, {"coreName", "coreVersion", "internalLink"}, [core] {
+        const std::string name = st().propStr("coreName");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(core), name.empty() ? "No Core yet" : name.c_str());
+        const std::string ver = st().propStr("coreVersion");
+        setSubtitle(core, !ver.empty() ? ver : st().propStr("internalLink") == "searching" ? "Searching for a Roon Core…" : "");
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), core);
+
+    GtkWidget *lib = actionRow("Library and search", "Roon's internal protocol, port 9332");
+    chipInto(lib, "internalLink");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), lib);
+
+    GtkWidget *zones = actionRow("Zones and playback");
+    chipInto(zones, "publicLink");
+    st().watchMany(zones, {"publicLink", "autoApproveExtensions"}, [zones] {
+        setSubtitle(zones, st().propStr("publicLink") == "pairing"
+                               ? (st().propBool("autoApproveExtensions", true) ? "Auto-approving Loom…" : "Enable Loom below under Extensions.")
+                               : "Roon's extension API, as \"Loom\"");
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), zones);
+
+    GtkWidget *addr = actionRow("Core address");
+    auto setAddress = [] {
+        PromptOptions o;
+        o.heading = "Find your Roon Core";
+        o.body = "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z).";
+        o.initial = st().propStr("manualCoreHost");
+        o.confirm = "Connect";
+        if (!o.initial.empty()) {
+            o.extraLabel = "Clear";
+            o.onExtra = [] { st().call("connectManualCore", J{{"host", ""}}); };
+        }
+        o.onConfirm = [](const std::string &host) { st().call("connectManualCore", J{{"host", host}}); };
+        prompt(o);
+    };
+    adw_action_row_add_suffix(ADW_ACTION_ROW(addr), rowButton("Set IP", setAddress));
+    st().watch(addr, "manualCoreHost", [addr] {
+        const std::string h = st().propStr("manualCoreHost");
+        setSubtitle(addr, h.empty() ? "Auto-detect (multicast / broadcast)" : h + " (manual unicast + auto-detect)");
+    });
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(addr), TRUE);
+    on(addr, "activated", setAddress);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), addr);
+
+    GtkWidget *pair = actionRow("Pairing", "Forgetting it means enabling Loom in Roon again.");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(pair), rowButton("Forget", [] {
+        confirm("Forget pairing?", "Loom stays unpaired until you enable it again in Roon under Settings, Extensions.", "Forget", true, [] { st().call("forgetPairing"); });
+    }, {"destructive-action"}));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pair);
+
+    GtkWidget *cores = group(page, "Cores");
+    GtkWidget *find = rowButton("Find Cores", [] { st().call("rescan"); }, {"flat"});
+    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(cores), find);
+    dynamicRows(cores, {"cores", "coreId"}, [cores](std::vector<GtkWidget *> &rows) {
+        JsonArray *arr = st().propArr("cores");
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(cores), jlen(arr) ? nullptr : "No Roon Core found on this network yet.");
+        for (guint i = 0; i < jlen(arr); ++i) {
+            JsonObject *c = jat(arr, i);
+            const std::string id = jstr(c, "id");
+            const bool current = id == st().propStr("coreId");
+            std::string sub = jstr(c, "host");
+            if (!jstr(c, "version").empty())
+                sub = jstr(c, "version") + " \u00b7 " + sub;
+            GtkWidget *row = actionRow(jstr(c, "name").empty() ? id : jstr(c, "name"), sub);
+            if (current) {
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), checkMark());
+            } else {
+                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+                on(row, "activated", [id] { st().call("chooseCore", J{{"id", id}}); });
+            }
+            rows.push_back(row);
+        }
+    });
+}
+
+void profilesGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Profiles");
+    dynamicRows(g, {"profiles", "profileId"}, [](std::vector<GtkWidget *> &rows) {
+        JsonArray *arr = st().propArr("profiles");
+        for (guint i = 0; i < jlen(arr); ++i) {
+            JsonObject *p = jat(arr, i);
+            const std::string id = jstr(p, "id");
+            const bool current = id == st().propStr("profileId");
+            GtkWidget *row = actionRow(jstr(p, "name"), current ? "Library, history and picks are this profile's." : "");
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), avatar(jstr(p, "name"), jstr(p, "image"), 36));
+            GtkWidget *edit = iconButton("document-edit-symbolic", "Edit profile", {"flat", "circular"});
+            gtk_widget_set_valign(edit, GTK_ALIGN_CENTER);
+            auto *keep = json_object_ref(p);
+            g_object_set_data_full(G_OBJECT(edit), "profile", keep, +[](gpointer o) { json_object_unref(static_cast<JsonObject *>(o)); });
+            onClick(edit, [keep] { profileDialog(keep); });
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), edit);
+            if (current) {
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), checkMark());
+            } else {
+                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+                on(row, "activated", [id] { st().call("profile", J{{"id", id}}); });
+            }
+            rows.push_back(row);
+        }
+        GtkWidget *create = actionRow("Create profile", "Each profile keeps its own history, favourites, tags and picks.");
+        GtkWidget *plus = gtk_image_new_from_icon_name("list-add-symbolic");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(create), plus);
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(create), TRUE);
+        on(create, "activated", [] { profileDialog(nullptr); });
+        rows.push_back(create);
+    });
+}
+
+void extensionsGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Extensions");
+    propSwitch(g, "Auto-approve Loom and DMS", "autoApproveExtensions", true, "Automatically enable Loom and DMS Roon extensions when detected.");
+    GtkWidget *auth = navRow("Authorizations", "", [] { pushSubpage(authorizationsPage()); });
+    st().watch(auth, "extensionAuthorizations", [auth] {
+        const guint n = jlen(st().propArr("extensionAuthorizations"));
+        setSubtitle(auth, n == 0 ? "No saved authorizations." : n == 1 ? "1 authorized extension" : std::to_string(n) + " authorized extensions");
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), auth);
+
+    dynamicRows(g, {"extensions", "selfExtensionId"}, [g](std::vector<GtkWidget *> &rows) {
+        JsonArray *arr = st().propArr("extensions");
+        const std::string self = st().propStr("selfExtensionId");
+        for (guint i = 0; i < jlen(arr); ++i) {
+            JsonObject *e = jat(arr, i);
+            const std::string oid = jstr(e, "oid");
+            const bool isSelf = jstr(e, "extensionId") == self;
+            const bool pairing = jbool(e, "needsPairing");
+            const bool needsAction = pairing || jbool(e, "needsAuthorization") || !jbool(e, "isEnabled");
+            std::vector<std::string> parts;
+            if (!jstr(e, "publisher").empty())
+                parts.push_back(jstr(e, "publisher"));
+            if (!jstr(e, "version").empty())
+                parts.push_back("Version " + jstr(e, "version"));
+            parts.push_back(!jstr(e, "status").empty() ? jstr(e, "status") : pairing ? "Needs pairing" : needsAction ? "Waiting for approval" : "Enabled");
+            std::string sub;
+            for (const std::string &p : parts)
+                sub += (sub.empty() ? "" : " \u00b7 ") + p;
+            GtkWidget *row = actionRow(jstr(e, "name").empty() ? jstr(e, "extensionId") : jstr(e, "name"), sub);
+            const char *text = pairing ? "Pair" : needsAction ? "Enable" : isSelf ? "Required" : "Disable";
+            GtkWidget *b = rowButton(text, [oid, pairing, needsAction, isSelf] {
+                if (pairing)
+                    st().call("pairExtension", J{{"oid", oid}});
+                else if (needsAction)
+                    st().call("authorizeExtension", J{{"oid", oid}});
+                else if (!isSelf)
+                    st().call("deauthorizeExtension", J{{"oid", oid}});
+            }, needsAction ? std::initializer_list<const char *>{"suggested-action"} : std::initializer_list<const char *>{});
+            gtk_widget_set_sensitive(b, !isSelf || needsAction);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), b);
+            rows.push_back(row);
+        }
+        if (jlen(arr) == 0) {
+            GtkWidget *none = actionRow("No extensions discovered", "Roon extensions running on your network appear here.");
+            rows.push_back(none);
+        }
+        (void)g;
+    });
+}
+
+GtkWidget *corePage()
+{
+    GtkWidget *page = newPage("core", "Roon", "network-server-symbolic");
+    coreGroup(page);
+    profilesGroup(page);
+    extensionsGroup(page);
+    return page;
+}
+
+// --- General --------------------------------------------------------------------------------
+std::string albumDisplaySummary()
+{
+    std::vector<std::string> on;
+    Store &s = st();
+    if (s.pref("albumFormat", false))
+        on.push_back("Format");
+    if (s.pref("albumLoudness", false))
+        on.push_back("Dynamic range");
+    if (s.pref("albumCompilation", false))
+        on.push_back("Compilation");
+    if (s.pref("albumExplicit", true))
+        on.push_back("Explicit");
+    if (s.pref("albumTidal", true))
+        on.push_back("TIDAL");
+    if (s.pref("albumInLibrary", true))
+        on.push_back("In library");
+    std::string out;
+    for (const std::string &p : on)
+        out += (out.empty() ? "" : " \u00b7 ") + p;
+    return out.empty() ? "None shown" : out;
+}
+
+std::string enabledSummary(const char *prop, const char *nameKey, const char *fallbackKey, size_t cap, const char *none)
+{
+    std::vector<std::string> on;
+    JsonArray *arr = st().propArr(prop);
+    for (guint i = 0; i < jlen(arr); ++i)
+        if (jbool(jat(arr, i), "enabled"))
+            on.push_back(jstr(jat(arr, i), nameKey).empty() ? jstr(jat(arr, i), fallbackKey) : jstr(jat(arr, i), nameKey));
+    if (on.empty())
+        return none;
+    std::string out;
+    for (size_t i = 0; i < on.size() && i < cap; ++i)
+        out += (i ? " \u00b7 " : "") + on[i];
+    if (on.size() > cap)
+        out += " (+" + std::to_string(on.size() - cap) + ")";
+    return out;
+}
+
+void browsingGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Browsing");
+    propSwitch(g, "Always show sidebar", "railStartsExpanded", true, "Keeps it open whenever the window is wide enough.");
+    propSwitch(g, "Show playlists in the sidebar", "playlistsInRail", true);
+    GtkWidget *album = navRow("Customize album display", "", [] { pushSubpage(albumDisplayPage()); });
+    st().watch(album, "prefs", [album] { setSubtitle(album, albumDisplaySummary()); });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), album);
+    prefSwitch(g, "Allow for more covers and photos", "allowMoreCovers", false, "Smaller grid cells, so more albums and artists fit on screen.");
+    prefSwitch(g, "Show scroll-to-top button", "showScrollToTop", true, "A floating button to jump back to the top of long pages.");
+    prefSwitch(g, "Show hidden tracks and albums", "showHidden", false, "Library views list what you hid too.");
+    prefSwitch(g, "Folder browser shows cover art when available", "folderArt", true, "Folders with an album cover show it instead of the folder icon.");
+    comboRow(g, "Show composer credits", "Which credit lines tracks show.", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
+             [] { return st().propStr("composerCredits").empty() ? std::string("default") : st().propStr("composerCredits"); },
+             [](const std::string &v) { st().setSetting("composerCredits", Jv(v)); }, {"composerCredits"});
+    GtkWidget *lang = navRow("Languages for artist and album names", "", [] { pushSubpage(languagesPage()); });
+    st().watch(lang, "nameLanguages", [lang] { setSubtitle(lang, enabledSummary("nameLanguages", "native", "tag", 4, "English")); });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), lang);
+    GtkWidget *ed = navRow("Editorial sources", "", [] { pushSubpage(editorialPage()); });
+    st().watch(ed, "editorialList", [ed] { setSubtitle(ed, enabledSummary("editorialList", "name", "source", 3, "None")); });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), ed);
+}
+
+void albumPageGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Album page");
+    propSwitch(g, "Show track numbers", "showTrackNumbers", false, "Before each track title.");
+    propSwitch(g, "Show playlist links", "showPlaylistLinks", false, "Under each track: the playlists it is in.");
+    propSwitch(g, "Show track tag links", "showTagLinks", false, "Under each track: its tags.");
+    prefSwitch(g, "Show library counts for recordings", "libraryCounts", false, "On album tracks: count only the recordings in your library, not streaming ones.");
+}
+
+void sortGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Sort");
+    auto pref = [g](const char *title, const char *key, std::vector<Choice> choices, const char *def) {
+        const std::string k = key, d = def;
+        comboRow(g, title, nullptr, choices, [k, d] { return st().prefStr(k.c_str(), d); },
+                 [k](const std::string &v) { st().setSetting("prefs." + k, Jv(v)); }, {"prefs"});
+    };
+    pref("Album dates for sorting", "albumDates", {{"Original release date", "original"}, {"Release date", "release"}}, "original");
+    pref("Name for artist sorting", "artistSort", {{"First name", "first"}, {"Last name", "last"}}, "first");
+    pref("Name for composer sorting", "composerSort", {{"First name", "first"}, {"Last name", "last"}}, "last");
+    pref("Name for compilation sorting", "compilationSort", {{"Use album title", "title"}, {"Use \"Various Artists\"", "various"}}, "title");
+}
+
+// A combo over listenLaterPrefs.<key> with fixed stops; a value between two stops shows the nearest.
+void thresholdRow(GtkWidget *g, const char *title, const char *key, const std::vector<std::pair<std::string, double>> &stops, double def)
+{
+    std::vector<Choice> choices;
+    for (size_t i = 0; i < stops.size(); ++i)
+        choices.push_back({stops[i].first, std::to_string(i)});
+    const std::string k = key;
+    GtkWidget *row = comboRow(g, title, nullptr, choices, [k, stops, def] {
+        JsonObject *p = st().propObj("listenLaterPrefs");
+        const double cur = jhas(p, k.c_str()) ? jnum(p, k.c_str()) : def;
+        size_t best = 0;
+        for (size_t i = 1; i < stops.size(); ++i)
+            if (std::fabs(stops[i].second - cur) < std::fabs(stops[best].second - cur))
+                best = i;
+        return std::to_string(best);
+    }, [k, stops](const std::string &v) {
+        const size_t i = size_t(std::atoi(v.c_str()));
+        if (i >= stops.size())
+            return;
+        if (k == "duration")
+            st().call("listenLaterThreshold", J{{"key", k.c_str()}, {"value", int(std::lround(stops[i].second))}});
+        else
+            st().call("listenLaterThreshold", J{{"key", k.c_str()}, {"value", stops[i].second}});
+    }, {"listenLaterPrefs"});
+    st().watch(row, "listenLaterPrefs", [row] {
+        const bool loaded = jbool(st().propObj("listenLaterPrefs"), "loaded");
+        gtk_widget_set_sensitive(row, loaded);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), loaded ? "" : "Connect to your Core to change this.");
+    });
+}
+
+void listenLaterGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Listen Later", "Customize when items are marked as played: Roon moves content to the Played section after either one.");
+    propSwitch(g, "Show Listen Later on Home", "listenLaterOnHome", false, "A Listen Later card after Recent activity.");
+    thresholdRow(g, "Duration played", "duration", {{"Never", 0}, {"15 min", 900}, {"30 min", 1800}, {"1 hr", 3600}, {"2 hrs", 7200}}, 1800);
+    thresholdRow(g, "Percentage played (albums and tracks only)", "percent", {{"Never", 0}, {"25%", 0.25}, {"50%", 0.5}, {"75%", 0.75}, {"100%", 1.0}}, 0.25);
+}
+
+void streamingGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Streaming content");
+    GtkWidget *edited = switchRow(g, "Prefer edited versions (\"Clean\")", "This does not block access to explicit content.",
+                                  [] { return jbool(st().propObj("corePrefs"), "preferEdited"); },
+                                  [](bool on) { st().call("corePref", J{{"key", "preferEdited"}, {"value", on}}); }, {"corePrefs"});
+    GtkWidget *mqa = group(page, "MQA", "How would you like Roon to treat MQA encoded content?");
+    static const struct {
+        const char *value, *text;
+    } opts[] = {{"Prefer", "Prefer MQA over anything else"},
+                {"Default", "Treat MQA as better than CD quality, but not as good as lossless hi-res content"},
+                {"Avoid", "Treat MQA as worse than CD quality, but not as bad as lossy codecs"},
+                {"ReallyAvoid", "Prefer anything else over MQA"}};
+    std::vector<GtkWidget *> rows, marks;
+    for (const auto &o : opts) {
+        GtkWidget *row = actionRow(o.text);
+        adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
+        GtkWidget *mark = checkMark();
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), mark);
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        const std::string value = o.value;
+        on(row, "activated", [value] {
+            JsonObject *c = st().propObj("corePrefs");
+            if (jbool(c, "loaded") && jstr(c, "mqa") != value)
+                st().call("corePref", J{{"key", "mqa"}, {"value", value}});
+        });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(mqa), row);
+        rows.push_back(row);
+        marks.push_back(mark);
+    }
+    st().watch(g, "corePrefs", [g, edited, mqa, rows, marks] {
+        JsonObject *c = st().propObj("corePrefs");
+        const bool loaded = jbool(c, "loaded"), supported = jbool(c, "supported");
+        const bool show = !loaded || supported;
+        gtk_widget_set_visible(g, show);
+        gtk_widget_set_visible(mqa, show);
+        std::string desc = "Choose what content your Roon Server prioritizes for radio, artist discographies, search results, and other recommendation features in Roon. "
+                           "When available, Roon will always feature the highest quality content from your library.";
+        if (!loaded)
+            desc += " These settings live on the Core, so they show once Loom is connected.";
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), desc.c_str());
+        gtk_widget_set_sensitive(edited, loaded);
+        for (size_t i = 0; i < rows.size(); ++i) {
+            gtk_widget_set_sensitive(rows[i], loaded);
+            gtk_widget_set_visible(marks[i], loaded && jstr(c, "mqa") == opts[i].value);
+        }
+    });
+}
+
+GtkWidget *generalPage()
+{
+    GtkWidget *page = newPage("general", "General", "preferences-system-symbolic");
+    browsingGroup(page);
+    albumPageGroup(page);
+    sortGroup(page);
+    listenLaterGroup(page);
+    streamingGroup(page);
+    return page;
+}
+
+// --- Audio ----------------------------------------------------------------------------------
+void desktopGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Desktop integration");
+    GtkWidget *m = switchRow(g, "MPRIS media controls", nullptr, [] { return jbool(st().propObj("mprisStatus"), "enabled", true); },
+                             [](bool on) { st().call("setMprisEnabled", J{{"enabled", on}}); }, {"mprisStatus"});
+    st().watch(m, "mprisStatus", [m] {
+        JsonObject *o = st().propObj("mprisStatus");
+        const std::string svc = jstr(o, "serviceName").empty() ? "org.mpris.MediaPlayer2.loom" : jstr(o, "serviceName");
+        setSubtitle(m, jbool(o, "autoDisabled") ? "Auto-disabled because the DMS Roon extension (org.mpris.MediaPlayer2.roon) is active."
+                       : jbool(o, "active")     ? "Active on D-Bus (" + svc + ")."
+                                                : "Expose playback controls and metadata to desktop media applets and lock screens.");
+    });
+}
+
+void raatGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Built-in audio output (RAAT)");
+    GtkWidget *sw = switchRow(g, "Native RAAT endpoint", nullptr, [] { return jbool(st().propObj("raatEndpoint"), "enabled"); },
+                              [](bool on) { st().call("setRaatEndpoint", J{{"enabled", on}}); }, {"raatEndpoint"});
+    st().watch(sw, "raatEndpoint", [sw] {
+        JsonObject *o = st().propObj("raatEndpoint");
+        gtk_widget_set_sensitive(sw, jbool(o, "compiled"));
+        std::string sub;
+        if (!jbool(o, "compiled"))
+            sub = "Built without libraat-endpoint.so support.";
+        else if (!jstr(o, "error").empty())
+            sub = jstr(o, "error");
+        else if (jbool(o, "running"))
+            sub = "Running as \"" + (jstr(o, "effectiveName").empty() ? std::string("Loom") : jstr(o, "effectiveName")) + "\" on port " +
+                  std::to_string(jint(o, "managerPort", 0)) + (jstr(o, "raatflectorServer").empty() ? "" : " \u00b7 RAATflector active");
+        else
+            sub = "Expose this device as a Roon Ready audio output using libraat-endpoint.so.";
+        setSubtitle(sw, sub);
+    });
+    // The rest only exists when the endpoint was compiled in.
+    GtkWidget *backend = comboRow(g, "Audio backend", nullptr, {{"PipeWire", "pipewire"}, {"ALSA", "alsa"}},
+                                  [] { return jstr(st().propObj("raatEndpoint"), "backend").empty() ? std::string("pipewire") : jstr(st().propObj("raatEndpoint"), "backend"); },
+                                  [](const std::string &v) { st().call("setRaatEndpoint", J{{"backend", v}}); }, {"raatEndpoint"});
+    st().watch(backend, "raatEndpoint", [backend] {
+        JsonObject *o = st().propObj("raatEndpoint");
+        gtk_widget_set_visible(backend, jbool(o, "compiled"));
+        setSubtitle(backend, jstr(o, "backend") == "alsa" ? "Direct ALSA hw: (bit-perfect PCM / DSD)."
+                                                          : "PipeWire user-process mode (follows the desktop default output and sinks).");
+    });
+    GtkWidget *name = actionRow("Endpoint name");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(name), rowButton("Rename", [] {
+        PromptOptions o;
+        o.heading = "RAAT endpoint name";
+        o.body = "How this device appears under Roon's Settings, Audio. Leave it blank to use the default name.";
+        o.initial = jstr(st().propObj("raatEndpoint"), "name");
+        o.allowEmpty = true;
+        o.onConfirm = [](const std::string &n) { st().call("setRaatEndpoint", J{{"name", n}}); };
+        prompt(o);
+    }));
+    st().watch(name, "raatEndpoint", [name] {
+        JsonObject *o = st().propObj("raatEndpoint");
+        gtk_widget_set_visible(name, jbool(o, "compiled"));
+        setSubtitle(name, jstr(o, "effectiveName").empty() ? "Loom" : jstr(o, "effectiveName"));
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), name);
+    GtkWidget *flector = actionRow("RAATflector (Tailscale / VPN)");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(flector), rowButton("Configure", [] { raatflectorDialog(); }));
+    st().watch(flector, "raatEndpoint", [flector] {
+        JsonObject *o = st().propObj("raatEndpoint");
+        gtk_widget_set_visible(flector, jbool(o, "compiled") && jbool(o, "hasRaatflector"));
+        const std::string s = jstr(o, "raatflectorServer");
+        setSubtitle(flector, s.empty() ? "Disabled (LAN multicast only). Set a RAATflector server for playback over Tailscale."
+                                       : s + (jstr(o, "raatflectorToken").empty() ? "" : " (token set)"));
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), flector);
+}
+
+// One group per Roon host that has audio devices, rebuilt whenever audioDevices changes.
+void outputsGroups(GtkWidget *page)
+{
+    GtkWidget *head = group(page, "Audio outputs");
+    auto *groups = new std::vector<GtkWidget *>;
+    g_object_set_data_full(G_OBJECT(head), "hosts", groups, +[](gpointer d) { delete static_cast<std::vector<GtkWidget *> *>(d); });
+    st().watchMany(head, {"audioDevices", "internalLink", "currentZoneId"}, [head, page, groups] {
+        for (GtkWidget *g : *groups)
+            adw_preferences_page_remove(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+        groups->clear();
+        JsonArray *hosts = st().propArr("audioDevices");
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(head),
+                                              jlen(hosts) ? "Every device the Roon Core sees, grouped by the machine it is on."
+                                              : st().propStr("internalLink") == "connected" ? "No audio devices reported by Roon Core."
+                                                                                              : "Audio devices appear once Loom is connected to your Roon Core.");
+        for (guint hi = 0; hi < jlen(hosts); ++hi) {
+            JsonObject *h = jat(hosts, hi);
+            std::string desc = jstr(h, "ip");
+            if (!jstr(h, "version").empty())
+                desc += (desc.empty() ? "" : " \u00b7 ") + std::string("RAAT ") + jstr(h, "version");
+            GtkWidget *g = adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), esc(jstr(h, "host")).c_str());
+            if (!desc.empty())
+                adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), esc(desc).c_str());
+            JsonArray *devs = jarr(h, "devices");
+            for (guint i = 0; i < jlen(devs); ++i) {
+                JsonObject *d = jat(devs, i);
+                const std::string oid = jstr(d, "oid"), type = jstr(d, "deviceType"), zoneId = jstr(d, "zoneId"), zoneOid = jstr(d, "zoneOid");
+                const bool enabled = jbool(d, "enabled"), hasZone = jbool(d, "hasZone"), stuck = enabled && !hasZone;
+                const std::string zone = jstr(d, "zoneName"), dev = jstr(d, "name");
+                std::string sub;
+                for (const std::string &p : {jstr(d, "kind"), jstr(d, "ip"), std::string(stuck ? "Enabling… (stuck)" : enabled ? "Enabled" : "Disabled")})
+                    if (!p.empty())
+                        sub += (sub.empty() ? "" : " \u00b7 ") + p;
+                GtkWidget *row = actionRow(zone.empty() ? dev : zone + " (" + dev + ")", sub);
+                adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
+                if (hasZone && !zoneId.empty() && zoneId != st().propStr("currentZoneId"))
+                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowButton("Use Zone", [zoneId] { st().setProp("currentZoneId", Jv(zoneId)); }, {"flat"}));
+                if (hasZone && !zoneOid.empty()) {
+                    GtkWidget *rn = iconButton("document-edit-symbolic", "Rename zone", {"flat", "circular"});
+                    gtk_widget_set_valign(rn, GTK_ALIGN_CENTER);
+                    onClick(rn, [zoneOid, zone, dev] {
+                        PromptOptions o;
+                        o.heading = "Rename zone";
+                        o.initial = zone.empty() ? dev : zone;
+                        o.onConfirm = [zoneOid](const std::string &n) { st().call("renameAudioZone", J{{"zoneOid", zoneOid}, {"name", n}}); };
+                        prompt(o);
+                    });
+                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), rn);
+                }
+                if (stuck)
+                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowButton("Reset", [oid, type] { st().call("resetAudioDevice", J{{"oid", oid}, {"deviceType", type}}); }));
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowButton(enabled ? "Disable" : "Enable", [oid, type, enabled] {
+                    st().call(enabled ? "disableAudioDevice" : "enableAudioDevice", J{{"oid", oid}, {"deviceType", type}});
+                }));
+                adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+            }
+            adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+            groups->push_back(g);
+        }
+    });
+}
+
+GtkWidget *audioPage()
+{
+    GtkWidget *page = newPage("audio", "Audio", "audio-speakers-symbolic");
+    desktopGroup(page);
+    raatGroup(page);
+    outputsGroups(page);
+    return page;
+}
+} // namespace
+
+GtkWidget *settingsDialogWidget() { return GTK_WIDGET(dialog()); }
+
+void openSettings(const std::string &where)
+{
+    const size_t slash = where.find('/');
+    const std::string pageName = where.substr(0, slash), sub = slash == std::string::npos ? std::string() : where.substr(slash + 1);
+    AdwPreferencesDialog *d = dialog();
+    const bool fresh = d == nullptr;
+    if (fresh) {
+        d = ADW_PREFERENCES_DIALOG(adw_preferences_dialog_new());
+        adw_dialog_set_title(ADW_DIALOG(d), "Settings");
+        adw_dialog_set_content_width(ADW_DIALOG(d), 720);
+        adw_dialog_set_content_height(ADW_DIALOG(d), 760);
+        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(corePage()));
+        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(generalPage()));
+        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(audioPage()));
+        g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer) { setDialog(nullptr); }), nullptr);
+        setDialog(d);
+        app().present(ADW_DIALOG(d));
+    }
+    if (!pageName.empty())
+        adw_preferences_dialog_set_visible_page_name(d, pageName.c_str());
+    if (sub == "albumDisplay")
+        pushSubpage(albumDisplayPage());
+    else if (sub == "languages")
+        pushSubpage(languagesPage());
+    else if (sub == "editorial")
+        pushSubpage(editorialPage());
+    else if (sub == "authorizations")
+        pushSubpage(authorizationsPage());
+}
+
+} // namespace loom::gtk

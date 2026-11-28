@@ -1,0 +1,1458 @@
+import QtQuick
+import QtCore
+import QtQuick.Controls.Basic
+import Loom
+
+// Layout: M3 Expressive navigation rail on a tonal background, the page in a
+// rounded content pane, the queue as a docked side pane that pushes the page,
+// and the player as a rounded toolbar card along the bottom. Roon's
+// destinations, flows and shortcuts, arranged the DMS/M3E way.
+ApplicationWindow {
+    id: win
+    width: 1440
+    height: 900
+    minimumWidth: 720
+    minimumHeight: 560
+    visible: true
+    title: Roon.nowPlaying.title ? Roon.nowPlaying.title + " · Loom" : "Loom"
+    color: Theme.surfaceContainer
+
+    readonly property real inset: Ui.spacingM   // DMS windowInset
+
+    // Back/forward history (Roon's arrows, Ctrl+Left / Ctrl+Right).
+    property var history: [{ page: "home", args: {} }]
+    property int historyIndex: 0
+    readonly property var current: history[historyIndex]
+    property bool railManual: false
+    property bool railManualExpanded: true
+    readonly property bool railExpanded: width >= 1100 ? (railManual ? railManualExpanded : Roon.railStartsExpanded) : false
+    function setRailExpanded(on) { railManual = true; railManualExpanded = on; }
+    function toggleRail() { setRailExpanded(!railExpanded); }
+    Connections {
+        target: Roon
+        function onPrefsChanged() { win.railManual = false; }
+    }
+    property bool queueOpen: false        // side pane open
+    property string sideTab: "queue"
+    // Now Playing's page (Roon's switcher), kept while the page is rebuilt or closed.
+    property string npPage: ""
+    readonly property bool nowPlayingOpen: current.page === "nowplaying"
+
+    function navigate(page, args) {
+        const h = history.slice(0, historyIndex + 1);
+        h.push({ page: page, args: args || {} });
+        history = h;
+        historyIndex = h.length - 1;
+    }
+    function back() { if (historyIndex > 0) historyIndex--; }
+    // Update the current entry's args in place (the search page keeps its query there).
+    function setArgs(args) {
+        const h = history.slice();
+        h[historyIndex] = { page: h[historyIndex].page, args: args || {} };
+        history = h;
+    }
+    // Bookmarks (Roon: per client): {name, page, args}, kept in DuxRoon's settings.
+    Settings { id: bookmarkStore; category: "bookmarks"; property string json: "[]" }
+    property var bookmarks: { try { return JSON.parse(bookmarkStore.json); } catch (e) { return []; } }
+    function setBookmarks(list) { bookmarkStore.json = JSON.stringify(list); }
+    function bookmarkName() {
+        const c = win.current, a = c.args || {};
+        switch (c.page) {
+        case "album": return Roon.album.title || "Album";
+        case "artist": return Roon.artist.name || "Artist";
+        case "work": return Roon.work.title || "Composition";
+        case "playlist": return (Roon.playlistInfo && Roon.playlistInfo.title) || "Playlist";
+        case "genre": return a.name || "Genre";
+        case "tag": return Roon.tagInfo.name || "Tag";
+        case "search": return a.terms ? "Search: " + a.terms : "Search";
+        case "servicemore": return (a.spec && a.spec.title) || "TIDAL";
+        case "servicegenre": return (a.spec && a.spec.name) || "TIDAL";
+        default: {
+            const names = { home: "Home", albums: "My Albums", artists: "My Artists", tracks: "My Tracks",
+                            compositions: "Compositions", composers: "Composers", history: "History",
+                            listenlater: "Listen Later", tags: "Tags", myliveradio: "My Live Radio",
+                            liveradio: "Live Radio", genres: "Genres", playlists: "Playlists", settings: "Settings" };
+            return names[c.page] || (c.page.startsWith("service:") ? c.page.substring(8).toUpperCase() : c.page);
+        }
+        }
+    }
+    // Reopen a page with its data, the same way the links to it do.
+    function go(page, args) {
+        args = args || {};
+        if (page === "album" && args.key) openAlbum(args.key);
+        else if (page === "artist" && args.key) openArtist(args.key);
+        else if (page === "work" && args.key) openWork(args.key);
+        else if (page === "playlist" && args.oid) openPlaylist(args.oid);
+        else if (page === "genre" && args.name) { Roon.openGenre(args.name); navigate("genre", args); }
+        else if (page === "tag" && args.id) openTag(args.id);
+        else navigate(page, args);
+    }
+    function pageComponent() {
+        switch (win.current.page) {
+        case "home": return homePage;
+        case "albums": return albumsPage;
+        case "artists": return artistsPage;
+        case "artist": return artistPage;
+        case "work": return workPage;
+        case "tracks": return tracksPage;
+        case "compositions": return worksPage;
+        case "history": return historyPage;
+        case "listenlater": return listenLaterPage;
+        case "tags": return tagsPage;
+        case "tag": return tagPage;
+        case "myliveradio": return myRadioPage;
+        case "liveradio": return radioPage;
+        case "genres": return genresPage;
+        case "genre": return genrePage;
+        case "genrealbums": return genreAlbumsPage;
+        case "genreartists": return genreArtistsPage;
+        case "playlist": return playlistPage;
+        case "composers": return composersPage;
+        case "album": return albumPage;
+        case "search": return searchPage;
+        case "playlists": return playlistsPage;
+        case "nowplaying": return nowPlayingPage;
+        case "settings": return settingsPage;
+        case "folders": return foldersPage;
+        case "folder": return folderPage;
+        case "servicemore": return serviceMorePage;
+        case "servicegenre": return serviceGenrePage;
+        default: return win.current.page.startsWith("service:") ? servicePage : placeholderPage;
+        }
+    }
+    function forward() { if (historyIndex < history.length - 1) historyIndex++; }
+    function openAlbum(key) { Roon.openAlbum(key); navigate("album", { key: key }); }
+    function openPlaylist(oid) { if (!oid) return; Roon.openPlaylist(oid); navigate("playlist", { oid: oid }); }
+    function openArtist(key) { if (!key) return; Roon.openArtist(key); navigate("artist", { key: key }); }
+    function openWork(key) { if (!key) return; Roon.openWork(key); navigate("work", { key: key }); }
+    // A tag's page by its TagId; the page asks the Core for it (so back, forward and Refresh reload it).
+    function openTag(id) { if (id) navigate("tag", { id: id }); }
+    // A folder by its ContentLocation; the page asks the Core for it from its args, so back/forward work.
+    function openFolder(location, path) { if (location) navigate("folder", { location: location, path: path || "" }); }
+    // Deep-link entry point for CLI flags and dms-plugin-roon IPC.
+    function openDeepLink(req) {
+        if (!req) return;
+        if (req.album) { openAlbum(String(req.album)); return; }
+        if (req.artist) { openArtist(String(req.artist)); return; }
+        if (req.work) { openWork(String(req.work)); return; }
+        if (req.playlist) { openPlaylist(String(req.playlist)); return; }
+        if (req.search) {
+            const q = String(req.search);
+            navigate("search", { terms: q });
+            Roon.search(q);
+            return;
+        }
+        const p = String(req.page || "");
+        if (p === "queue") { sideTab = "queue"; queueOpen = true; }
+        else if (p === "lyrics") { npPage = "Lyrics"; navigate("nowplaying", {}); }
+        else if (p === "nowplaying") { npPage = "NowPlaying"; navigate("nowplaying", {}); }
+        else if (p === "settings" || p === "extensions") { navigate("settings", {}); }
+        else if (p !== "") { navigate(p, {}); }
+    }
+    // Roon's ✕ / Ctrl+S: Now Playing is an overlay over the browser, closing goes back to it.
+    function closeNowPlaying() {
+        if (!nowPlayingOpen)
+            return;
+        if (historyIndex > 0)
+            back();
+        else
+            navigate("home", {});
+    }
+    function toggleNowPlaying() {
+        if (nowPlayingOpen)
+            closeNowPlaying();
+        else
+            navigate("nowplaying", {});
+    }
+
+    // Used by --screenshot.
+    function showPage(name) {
+        // DUXROON_SHOT_SORTS="albums=added,albums=added": pick sorts through the real handler first.
+        for (const pick of (Qt.application.arguments.indexOf("--shot-sorts") >= 0 ? Qt.application.arguments[Qt.application.arguments.indexOf("--shot-sorts") + 1] : "").split(",").filter(x => x.indexOf("=") > 0))
+            Roon.chooseSort(pick.split("=")[0], pick.split("=")[1]);
+        // Sort and Focus hooks: "<page>-sortmenu" opens a page's SORT BY menu; "albums-focus" opens
+        // the Focus panel (--shot-focus applies values), "+header-<col>", "+more-<col>", "+scroll-<col>"
+        // and "+smart" then open that column's menu, its View more, scroll to it, or the smart dialog.
+        if (name.endsWith("-sortmenu")) { navigate(name.slice(0, -9), {}); pendingShot.action = "sortmenu"; pendingShot.start(); return; }
+        if (name.startsWith("albums-focus")) {
+            navigate("albums", {});
+            focusShot.start();
+            const plus = name.indexOf("+");
+            if (plus > 0) { pendingShot.action = name.slice(plus + 1); pendingShot.start(); }
+            return;
+        }
+        switch (name) {
+        case "queue": sideTab = "queue"; queueOpen = true; break;
+        case "lyrics": sideTab = "lyrics"; queueOpen = true; break;
+        case "volume": player.openVolume(); break;
+        case "zones": player.openZones(); break;
+        case "profile": topBar.openProfileMenu(); break;
+        case "artistdisco": navigate("artists", {}); artistShot.start(); discoShot.start(); break;
+        case "artistworks": navigate("composers", {}); artistShot.start(); worksTabShot.start(); break;
+        // --work <key> picks the composition (default: the first row of Compositions).
+        case "work": navigate("compositions", {}); workShot.start(); break;
+        // Work page states: the Albums view, and the VIEW / SORT BY menu open.
+        case "workalbums": navigate("compositions", {}); workShot.start(); pageShot.act = "albums"; pageShot.start(); break;
+        case "workpartial": navigate("compositions", {}); workShot.start(); pageShot.act = "partial"; pageShot.start(); break;
+        case "workmenu": navigate("compositions", {}); workShot.start(); pageShot.act = "menu"; pageShot.start(); break;
+        case "trackmenu":
+            if (Roon.mock) { navigate("albums", {}); tmShot.artists = 2; tmShot.start(); }
+            else { navigate("albums", {}); albumShot.start(); pageShot.act = "trackmenu"; pageShot.start(); }
+            break;
+        case "artistworksmenu": navigate("composers", {}); artistShot.start(); worksTabShot.start(); pageShot.act = "menu"; pageShot.interval = 9000; pageShot.start(); break;
+        case "albumcredits": navigate("albums", {}); albumShot.start(); creditsShot.start(); break;
+        case "bookmarks": navigate("albums", {}); topBar.showBookmarks(); break;
+        case "bookmarkadd": navigate("albums", {}); bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); break;
+        case "bookmarkmanage": bookmarksDialog.mode = "manage"; bookmarksDialog.open(); break;
+        case "zonesettings": player.openZoneDialog("settings"); break;
+        case "sleep": player.openZoneDialog("sleep"); break;
+        case "displays": player.openDisplays(); break;
+        case "dsp": player.openDsp(); break;
+        case "settings-albumdisplay": navigate("settings", {}); settingsDlgShot.which = "albumDisplay"; settingsDlgShot.start(); break;
+        case "settings-languages": navigate("settings", {}); settingsDlgShot.which = "languages"; settingsDlgShot.start(); break;
+        case "settings-editorial": navigate("settings", {}); settingsDlgShot.which = "editorial"; settingsDlgShot.start(); break;
+        case "settings-listenlater": navigate("settings", {}); settingsDlgShot.which = "listenLater"; settingsDlgShot.start(); break;
+        case "settings-createprofile": navigate("settings", {}); settingsDlgShot.which = "createProfile"; settingsDlgShot.start(); break;
+        case "settings-authorizations": navigate("settings", {}); settingsDlgShot.which = "authorizations"; settingsDlgShot.start(); break;
+        case "rail": setRailExpanded(false); navigate("albums", {}); break;
+        // Shell fixtures (mock data; set by hand so every state can be rendered).
+        case "railtoggle": toggleRail(); break;
+        case "railexpand": setRailExpanded(true); navigate("myliveradio", {}); break;
+        case "trackmenu-long": navigate("albums", {}); tmShot.artists = 9; tmShot.start(); break;
+        case "sheet-credits": navigate("albums", {}); shCr.start(); break;
+        case "sheet-lyrics": navigate("albums", {}); Roon.setTrackSheet({ kind: "lyrics", title: "可愛くてごめん", text: Array(6).fill("私が私の事を愛して\n何が悪いの? 嫉妬でしょうか?\n痛いだとか変わってるとか\n届きませんね そのリプライ\n").join("\n"), footer: "HoneyWorks" }); break;
+        case "snack": navigate("albums", {}); snackbar.show("Added to Listen Later."); break;
+        case "snack-long": navigate("albums", {}); snackbar.show("Could not reach the Core: the connection was refused after three attempts. Check that Roon is running and try again later."); break;
+        case "snack-dlg": player.openZoneDialog("settings"); snackbar.show("Roon refused the zone setting (InvalidRequest)."); break;
+        case "zs-name": Roon.setZoneSettings({ name: "Gustard R26 with a very long zone name that keeps going and going", crossfade: 4, leveling: 2 }); player.openZoneDialog("settings"); break;
+        case "sleep-on": Roon.setZoneSettings({ name: "Gustard R26", sleepOn: true, sleepMinutes: 30, sleepUntil: new Date(Date.now() + 1800000) }); player.openZoneDialog("sleep"); break;
+        case "noconn": navigate("home", {}); break;
+        case "newplaylist": setRailExpanded(true); navigate("albums", {}); playlistActions.newPlaylist(); break;
+        case "smart-picker": navigate("playlists", {}); playlistActions.newSmartPlaylist(); break;
+        case "playlist-improve": navigate("playlist", { oid: "1003" }); improveShot.start(); break;
+        case "playlist-edit": navigate("playlists", {}); playlistActions.edit("1003"); break;
+        case "playlistsort": setRailExpanded(true); navigate("albums", {}); break;
+        case "album":
+            // Live rows load when the grid asks for them: show the albums first.
+            navigate("albums", {});
+            albumShot.start();
+            break;
+        // --terms <text> [--section <id>] [--open <section>:<n>] [--library-only]: never records a recent.
+        case "search": navigate("search", { terms: win.hookArg("--terms"), section: win.hookArg("--section") }); searchShot.start(); break;
+        case "searchnew": navigate("search", { terms: "" }); break;   // what Ctrl+F and the Search FAB do
+        case "back": back(); break;
+        // Mock only: the recents ✕ / Clear all / Enter, through the page's own handlers.
+        case "searchremove":
+        case "searchclear":
+        case "searchsubmit":
+            if (!Roon.mock) { console.warn("refusing", name, "on a live Core"); break; }
+            if (pageLoader.item && pageLoader.item.hookRecents) pageLoader.item.hookRecents(name.substring(6));
+            break;
+        case "artist": navigate("artists", {}); artistShot.start(); break;
+        case "playlist": navigate("playlists", {}); playlistShot.start(); break;
+        // --genre <name> picks the genre (default Electronic); genrealbums / genreartists are its MORE grids.
+        case "genre": case "genrealbums": case "genreartists": {
+            const args = Qt.application.arguments, at = args.indexOf("--genre");
+            navigate(name, { name: at >= 0 ? args[at + 1] : "Electronic" });
+            break;
+        }
+        case "tidal": navigate("service:tidal", {}); break;
+        case "tidal-explore": navigate("service:tidal", { section: "explore" }); break;
+        case "tidal-playlists": navigate("service:tidal", { section: "playlists" }); break;
+        case "tidal-collection": navigate("service:tidal", { section: "collection" }); break;
+        case "tidal-end": navigate("service:tidal", {}); scrollShot.start(); break;
+        case "tidal-explore-mid": navigate("service:tidal", { section: "explore" }); scrollShot.fraction = 0.5; scrollShot.start(); break;
+        case "tidal-explore-end": navigate("service:tidal", { section: "explore" }); scrollShot.start(); break;
+        case "tidal-genre": navigate("servicegenre", { spec: { service: "tidal", kind: "genre", name: "Pop", path: "Pop" } }); break;
+        case "tidal-genre-end": navigate("servicegenre", { spec: { service: "tidal", kind: "genre", name: "Pop", path: "Pop" } }); scrollShot.start(); break;
+        case "tidal-mood": navigate("servicegenre", { spec: { service: "tidal", kind: "mood", name: "Fiesta", path: "party" } }); break;
+        case "tidal-more-mixes": navigate("servicemore", { spec: { service: "tidal", method: "GetDailyMixes", args: {}, title: "Mixes for you", kind: "mixes" } }); break;
+        case "tidal-more-tracks": navigate("servicemore", { spec: { service: "tidal", method: "GetNewTracks", args: {}, title: "Recommended new tracks", kind: "tracks" } }); break;
+        case "tidal-more-albums": navigate("servicemore", { spec: { service: "tidal", method: "GetNewAlbums", args: {}, title: "Suggested new albums", kind: "albums" } }); break;
+        case "tidal-more-albums-end": navigate("servicemore", { spec: { service: "tidal", method: "GetNewAlbums", args: {}, title: "Suggested new albums", kind: "albums" } }); scrollShot.start(); break;
+        case "tidal-more-playlists": navigate("servicemore", { spec: { service: "tidal", method: "GetRecommendedPlaylists", args: {}, title: "Staff picks", kind: "playlists" } }); break;
+        case "tidal-more-genre": navigate("servicemore", { spec: { service: "tidal", method: "GetGenreAlbums", args: { kind: "genre", name: "Pop", path: "Pop" }, title: "Pop: New albums", kind: "albums" } }); break;
+        case "tidal-playlist": navigate("service:tidal", {}); tidalPlaylistShot.target = Roon.shelf("tidal", "GetPopularPlaylists"); tidalPlaylistShot.onCountChanged(); break;
+        // --folder <relative path> under the first storage root ("" = the root itself);
+        // folderback also goes back one step after the drill.
+        case "folder": case "folderback": navigate("folders", {}); folderShot.back = name === "folderback"; folderShot.start(); break;
+        // Now Playing's pages: np-Lyrics, np-Bio, ...; np-customize opens Customize; np-queue opens
+        // the queue pane after the first frames (the backdrop must follow a resize).
+        case "np-customize": navigate("nowplaying", {}); npShot.start(); break;
+        case "np-queue": navigate("nowplaying", {}); npQueueShot.start(); break;
+        // ⋯ menu renders (only open menus and dialogs; nothing in them is pressed).
+        case "menutrack": case "menufileinfo": case "menutags": case "menupicker": case "menualbum":
+            navigate("albums", {}); albumShot.start(); menuShot.what = name; menuShot.start(); break;
+        case "menuartist": navigate("artists", {}); artistShot.start(); menuShot.what = name; menuShot.start(); break;
+        case "menuplaylist": case "menurename": case "menudelete": navigate("playlists", {}); menuShot.what = name; menuShot.start(); break;
+        case "menuplaylisttrack": navigate("playlists", {}); menuShot.what = "prep:" + name; menuShot.start(); break;
+        case "menutracks": navigate("tracks", {}); menuShot.what = name; menuShot.start(); break;
+        case "menutidaltrack": tidalShot.start(); break;
+        case "menusearchtrack": case "menutidalinfo": navigate("search", { terms: "" }); menuShot.what = "prep:" + name; menuShot.start(); break;
+        case "menuqueue": case "menuqueueradio": case "menuqueueall": case "queuedrag": case "queuedrop":
+            sideTab = "queue"; queueOpen = true; menuShot.what = name; menuShot.start(); break;
+        // Tags: --tag <TagId> picks the tag page (default: the first tag listed).
+        case "tagpage": navigate("tags", {}); tagShot.start(); break;
+        case "taglink": navigate("albums", {}); albumShot.start(); tagLinkShot.start(); break;
+        case "tagintag": openTag(Qt.application.arguments[Qt.application.arguments.indexOf("--tag") + 1]); tagInTagShot.start(); break;
+        case "tagsinteract": navigate("tags", {}); tagInteractShot.start(); break;
+        case "tagsfilter": navigate("tags", {}); tagFilterShot.start(); break;
+        case "tagpagefilter": navigate("tags", {}); tagShot.start(); tagPageFilterShot.start(); break;
+        case "tagnotfound": openTag("0b00000000000000000000000000000001"); break;
+        case "createtag": navigate("tags", {}); createTagDialog.open(); break;
+        case "tagscope": navigate("tags", {}); tagMenuShot.menu = "scope"; tagMenuShot.start(); break;
+        case "tagsort": navigate("tags", {}); tagMenuShot.menu = "sort"; tagMenuShot.start(); break;
+        default:
+            if (name.startsWith("np-")) {
+                npPage = name.slice(3);
+                navigate("nowplaying", {});
+            } else if (name.startsWith("pl-")) {
+                // Playlist hooks: "pl-<what>" opens a menu or dialog on My Playlists, the rail or the
+                // first playlist's page. Edits (pl-mock-*) only run on --mock: never sent to a Core.
+                playlistHook(name.slice(3));
+            } else {
+                navigate(name, {});
+            }
+            break;
+        }
+    }
+    function playlistHook(what) {
+        const first = () => Roon.playlists.get(0).oid;
+        const page = () => pageLoader.item;
+        let step = null;
+        if (what === "pagemenu") {
+            playlistShot.start();
+            step = () => page().openPlaylistMenu();
+            hookShot.interval = 4000;
+        } else {
+            navigate("playlists", {});
+            hookShot.interval = 1200;
+            if (what === "sort") step = () => page().openSortMenu();
+            else if (what === "new") step = () => page().openNewMenu();
+            else if (what === "create") step = () => playlistActions.newPlaylist();
+            else if (what === "rowmenu") step = () => page().openRowMenu(0);
+            else if (what === "edit") step = () => playlistActions.edit(first());
+            else if (what === "delete") step = () => playlistActions.confirmDelete(first());
+            else if (what === "railadd") step = () => rail.openPlaylistMenu("add");
+            else if (what === "railsort") step = () => rail.openPlaylistMenu("sort");
+            else if (what.startsWith("sort-")) step = () => Roon.sortPlaylists("page", what.slice(5));
+            else if (what.startsWith("railsort-")) step = () => Roon.sortPlaylists("rail", what.slice(9));
+            else if (what.startsWith("filter-")) step = () => page().filterBy(what.slice(7));
+            else if (Roon.mock && what === "mock-create") step = () => Roon.createPlaylist("Night bus");
+            else if (Roon.mock && what === "mock-dup") step = () => Roon.createPlaylist("vocaloid");
+            else if (Roon.mock && what === "mock-rename") step = () => Roon.renamePlaylist(first(), "Late night drive");
+            else if (Roon.mock && what === "mock-delete") step = () => Roon.deletePlaylist(first());
+        }
+        if (step) {
+            hookShot.step = step;
+            hookShot.start();
+        }
+    }
+    function findFlickable(it) {
+        if (!it) return null;
+        if (it.contentY !== undefined && it.contentHeight !== undefined) return it;
+        for (let i = 0; i < it.children.length; i++) { const f = findFlickable(it.children[i]); if (f) return f; }
+        return null;
+    }
+    // --scroll: the page's own Flickable (the page itself, or the list inside it).
+    function scrollPage(y) {
+        const f = findFlickable(pageLoader.item);
+        if (f) f.contentY = Math.max(0, Math.min(y, f.contentHeight - f.height));
+    }
+    Timer {
+        id: hookShot
+        property var step: null
+        onTriggered: if (step) step()
+    }
+    function hookArg(flag) {
+        const a = Qt.application.arguments, at = a.indexOf(flag);
+        return at >= 0 && at + 1 < a.length ? a[at + 1] : "";
+    }
+    Timer {
+        id: searchShot
+        interval: 1500
+        onTriggered: {
+            const page = pageLoader.item;
+            if (!page || page.libraryOnly === undefined)
+                return;
+            if (Qt.application.arguments.indexOf("--library-only") >= 0)
+                page.libraryOnly = true;
+            searchOpenHook.enabled = win.hookArg("--open") !== "";
+            searchOpenHook.tryOpen();
+        }
+    }
+    // --open <section>:<n>: once the results are in, open the nth result of a section (top = the
+    // top result) without recording it.
+    Connections {
+        id: searchOpenHook
+        target: Roon
+        enabled: false
+        // Later in the event loop: the page's own bindings see the new results first.
+        function onSearchViewChanged() { Qt.callLater(searchOpenHook.tryOpen); }
+        function tryOpen() {
+            const page = pageLoader.item, spec = win.hookArg("--open").split(":");
+            if (!searchOpenHook.enabled || !page || !page.hookOpen || Roon.searchView.state !== "done")
+                return;
+            if (page.hookOpen(spec[0], parseInt(spec[1] || "0")))
+                searchOpenHook.enabled = false;
+        }
+    }
+    Timer {
+        id: scrollShot
+        property real fraction: 1
+        // Just before the shot, when the shelves have filled in (showPage runs at --delay / 2 live).
+        interval: { const a = Qt.application.arguments, i = a.indexOf("--delay"); return Math.max(1000, (i >= 0 ? Number(a[i + 1]) : 2500) / 2 - 1500); }
+        onTriggered: {
+            const f = pageLoader.item;
+            if (f && f.scrollTo) f.scrollTo(fraction);
+            else if (f && f.contentHeight !== undefined) f.contentY = Math.max(0, (f.contentHeight - f.height) * fraction + (f.originY || 0));
+        }
+    }
+    Connections {
+        id: tidalPlaylistShot
+        target: null
+        function onCountChanged() {
+            if (target && target.count) {
+                const oid = target.get(0).oid;
+                target = null;
+                win.openPlaylist(oid);
+            }
+        }
+    }
+    Timer {
+        id: pendingShot
+        property string action
+        property int ready: 0
+        interval: 500
+        repeat: true
+        onTriggered: {
+            const item = pageLoader.item;
+            if (!item || (action !== "sortmenu" && Roon.focusColumns.length === 0)) return;
+            if (++ready < 4) return;   // let applied values and the re-query land first
+            stop();
+            if (action === "sortmenu") { const b = win.findSortButton(item); if (b) b.openMenu(); }
+            else if (action === "smart") item.shotSmart();
+            else if (action.startsWith("header-")) item.shotHeader(action.slice(7));
+            else if (action.startsWith("more-")) item.shotMore(action.slice(5));
+            else if (action.startsWith("scroll-")) item.shotScroll(action.slice(7));
+        }
+    }
+    function findSortButton(item) {
+        if (!item) return null;
+        if (item.page !== undefined && item.openMenu !== undefined) return item;
+        const kids = item.children || [];
+        for (let i = 0; i < kids.length; i++) { const r = findSortButton(kids[i]); if (r) return r; }
+        if (item.headerItem) return findSortButton(item.headerItem);
+        if (item.contentItem && item.contentItem !== item) return findSortButton(item.contentItem);
+        return null;
+    }
+    Timer {
+        id: focusShot
+        interval: 1200
+        onTriggered: {
+            if (pageLoader.item && pageLoader.item.shotFocus) pageLoader.item.shotFocus();
+            if (Qt.application.arguments.indexOf("--shot-focus") >= 0) focusApplyShot.start();
+        }
+    }
+    Timer {
+        id: improveShot
+        interval: 400
+        onTriggered: if (pageLoader.item && pageLoader.item.openImprove) pageLoader.item.openImprove()
+    }
+    // --shot-focus "mostplayed=25~genres=Pop/Rock": apply Focus values once the panel has its columns.
+    Timer {
+        id: focusApplyShot
+        interval: 300
+        repeat: true
+        onTriggered: {
+            if (!pageLoader.item || !pageLoader.item.shotApply || Roon.focusColumns.length === 0) return;
+            stop();
+            const args = Qt.application.arguments, at = args.indexOf("--shot-focus");
+            for (const pick of (at >= 0 ? args[at + 1] : "").split("~").filter(x => x.indexOf("=") > 0))
+                pageLoader.item.shotApply(pick.split("=")[0], pick.slice(pick.indexOf("=") + 1));
+        }
+    }
+    Timer {
+        id: settingsDlgShot
+        property string which
+        interval: 400
+        onTriggered: if (pageLoader.item && pageLoader.item.openDialog) pageLoader.item.openDialog(which)
+    }
+    Timer {
+        id: tmShot
+        property int artists: 2
+        interval: 300
+        onTriggered: {
+            const names = ["HoneyWorks", "ちゅーたん (CV: 早見沙織)", "Aiobahn +81", "Nanahira", "Pmaru-sama.", "Alicemetix", "Kijibato", "をとは", "filmiiz"];
+            const hint = { title: "Chu! 可愛くてごめん", subtitle: "HoneyWorks feat. ちゅーたん(CV:Saori Hayami)", image: Roon.albums.get(2).image,
+                           favorite: false, albumKey: "1", albumTitle: "可愛くてごめん",
+                           artists: names.slice(0, artists).map((n, i) => ({ key: String(i), name: n })) };
+            trackMenu.openFor("track", "x", rail, hint);
+        }
+    }
+    Timer {
+        id: shCr
+        interval: 300
+        onTriggered: Roon.setTrackSheet({ kind: "credits", title: "Chu! 可愛くてごめん and a long title that wraps over lines",
+                                          credits: [{ key: "a", name: "HoneyWorks", role: "Composer, Lyricist" }, { key: "b", name: "ちゅーたん (CV: 早見沙織)", role: "Vocals" },
+                                                    { key: "c", name: "Someone with a particularly long name indeed, longer than the sheet", role: "" },
+                                                    { key: "d", name: "Y", role: "Mixing Engineer, Mastering Engineer, Producer, Arranger" }] })
+    }
+    Timer {
+        id: playlistShot
+        interval: 1500
+        onTriggered: if (Roon.playlists.get(0).oid) win.openPlaylist(Roon.playlists.get(0).oid)
+    }
+    Timer {
+        id: artistShot
+        interval: 1500
+        // DUXROON_SHOT_ARTIST picks the artist for a screenshot (default: the first one).
+        onTriggered: {
+            const k = Qt.application.arguments.indexOf("--artist") >= 0 ? Qt.application.arguments[Qt.application.arguments.indexOf("--artist") + 1] : Roon.artists.get(0).key;
+            if (k) win.openArtist(k);
+        }
+    }
+    Timer {
+        id: pageShot
+        property string act
+        interval: 7000
+        onTriggered: {
+            if (act === "albums") Roon.setWorkView({ view: "albums", ordering: "Popularity" });
+            else if (act === "partial") Roon.setWorkView({ view: "recordings", ordering: "Popularity", complete: false });
+            else if (act === "trackmenu") {
+                const t = (Roon.album.tracks || [])[0] || {};
+                const oid = t.oid || (t.rows && t.rows.length ? t.rows[0].oid : "");
+                win.openTrackMenu(oid, topBar);
+            }
+            else if (pageLoader.item && pageLoader.item.openSortMenu) pageLoader.item.openSortMenu();
+        }
+    }
+    Timer { id: worksTabShot; interval: 6000; onTriggered: if (pageLoader.item && pageLoader.item.tab !== undefined) pageLoader.item.tab = "compositions" }
+    Timer {
+        id: workShot
+        interval: 1500
+        onTriggered: {
+            const args = Qt.application.arguments, at = args.indexOf("--work");
+            const k = at >= 0 ? args[at + 1] : Roon.library("works").get(0).key;
+            if (k) win.openWork(k);
+        }
+    }
+    Timer {
+        id: tagShot
+        interval: 1500
+        onTriggered: {
+            const args = Qt.application.arguments, at = args.indexOf("--tag");
+            const k = at >= 0 ? args[at + 1] : Roon.list("tags").get(0).key;
+            if (k) win.openTag(k);
+        }
+    }
+    Timer {
+        id: tagLinkShot
+        interval: 3500
+        onTriggered: {
+            const tr = (Roon.album.tracks || []).find(t => (t.tags || []).length > 0);
+            if (tr) win.openTag(tr.tags[0].key);
+        }
+    }
+    Timer {
+        id: tagInTagShot
+        interval: 2500
+        onTriggered: {
+            const items = Roon.list("tagItems");
+            for (let i = 0; i < items.count; i++)
+                if (items.get(i).kind === "tag") { win.openTag(items.get(i).key); return; }
+        }
+    }
+    Timer {
+        id: tagInteractShot
+        interval: 1500
+        onTriggered: {
+            Roon.setTagsView({ sort: "modified", shared: false });
+            Roon.createTag("Workout");
+            Roon.createTag("late night");
+        }
+    }
+    Timer { id: tagFilterShot; interval: 1500; onTriggered: { pageLoader.item.filtering = true; Roon.setTagsView({ filter: "zzz" }); } }
+    Timer { id: tagPageFilterShot; interval: 3500; onTriggered: { pageLoader.item.filtering = true; pageLoader.item.filter = "aya"; } }
+    Timer {
+        id: tagMenuShot
+        property string menu
+        interval: 1500
+        onTriggered: if (pageLoader.item) menu === "scope" ? pageLoader.item.openScopeMenu() : pageLoader.item.openSortMenu()
+    }
+    // Opens the ⋯ menu a screenshot asks for, once its page has data. The anchor stands in for the ⋯ button.
+    // A TIDAL playlist from Home (its rows are streaming tracks), then the first row's ⋯.
+    Timer {
+        id: tidalShot
+        interval: 2500
+        onTriggered: {
+            const shelf = Roon.shelf("tidal", "GetRecommendedPlaylists");
+            if (shelf && shelf.count > 0 && shelf.get(0).oid) {
+                win.openPlaylist(shelf.get(0).oid);
+                menuShot.what = "menuplaylisttrack";
+                menuShot.interval = 12000;
+                menuShot.start();
+            } else {
+                restart();
+            }
+        }
+    }
+    Item { id: shotAnchor; x: win.width * 0.55; y: 160; width: 40; height: 40 }
+    Timer {
+        id: menuShot
+        property string what
+        interval: Qt.application.arguments.indexOf("--mock") >= 0 ? 1200 : 8000
+        onTriggered: {
+            const tr = (Roon.album.tracks || [])[0];
+            if (what.startsWith("prep:")) {   // live data comes slowly: open the page's data first, the menu next round
+                what = what.substring(5);
+                if (what === "menuplaylisttrack") win.openPlaylist(Roon.playlists.get(0).oid);
+                if (what === "menusearchtrack" || what === "menutidalinfo") Roon.search("Bohemian Rhapsody");
+                start();
+                return;
+            }
+            switch (what) {
+            case "menutrack": if (tr) win.openTrackMenu(tr.oid, shotAnchor, { context: "album" }); break;
+            case "menufileinfo": if (tr) Roon.itemAction("track", tr.oid, "fileInfo", {}); break;
+            case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "album" }); trackMenu.trigger({ action: "tag" }); } break;
+            case "menupicker": if (tr) playlistPicker.openFor("track", tr.oid, {}, true); break;
+            case "menualbum": win.openItemMenu("album", "", shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, artists: Roon.album.artists || [] }); break;
+            case "menuartist": win.openItemMenu("artist", "", shotAnchor, { title: Roon.artist.name, image: Roon.artist.image, round: true }); break;
+            case "menuplaylist": { const p = Roon.playlists.get(0); win.openItemMenu("playlist", p.oid, shotAnchor, { title: p.title, subtitle: p.subtitle }); break; }
+            case "menurename": { const p = Roon.playlists.get(0); nameDialog.ask("playlist", p.oid, "rename", "Rename playlist", p.title); break; }
+            case "menudelete": { const p = Roon.playlists.get(0); nameDialog.confirmDelete("playlist", p.oid, p.title); break; }
+            case "menuplaylisttrack": { const r = Roon.list("playlist").get(0); if (r.oid) win.openTrackMenu(r.oid, shotAnchor, { context: "playlist", playlistItem: r.key, title: r.title, subtitle: r.subtitle, image: r.image }); break; }
+            case "menutracks": { const r = Roon.library("tracks").get(0); if (r.oid) win.openTrackMenu(r.oid, shotAnchor, { context: "tracks", title: r.title, subtitle: r.subtitle, image: r.image }); break; }
+            case "menuqueue": case "menuqueueradio": {
+                // the first upcoming row (radio: the first Roon Radio row, usually a streaming track)
+                let pick = -1;
+                for (let i = 0; i < Roon.queue.count && pick < 0; i++) {
+                    const q = Roon.queue.get(i);
+                    if (!q.played && !q.current && (what === "menuqueue" || q.fromRadio))
+                        pick = i;
+                }
+                if (pick >= 0) { const q = Roon.queue.get(pick); win.openItemMenu("queue", q.id, shotAnchor, { title: q.title, subtitle: q.artist, image: q.image }); }
+                break;
+            }
+            case "menuqueueall": win.openItemMenu("queueAll", "", shotAnchor, {}); break;
+            case "menusearchtrack": case "menutidalinfo":   // the first streaming track in the results: Roon's TIDAL variant
+                for (const r of (Roon.searchView.tracks || [])) {
+                    if (r.oid && r.service) {
+                        if (what === "menutidalinfo") Roon.itemAction("track", r.oid, "fileInfo", {});   // a read
+                        else win.openTrackMenu(r.oid, shotAnchor, { title: r.title, subtitle: r.artist, image: r.image });
+                        break;
+                    }
+                }
+                break;
+            // Mock only (a drop sends Queue::MoveItems live): hold row 5 over row 1 / drop it there.
+            case "queuedrag": queuePane.shotDrag(5, 1, false); break;
+            case "queuedrop": queuePane.shotDrag(5, 1, true); break;
+            }
+        }
+    }
+    Timer {
+        id: folderShot
+        property bool back: false
+        interval: 1500
+        onTriggered: {
+            const root = Roon.list("folderRoots").get(0);
+            if (!root.location) {
+                folderRootsWait.enabled = true;   // the Core hasn't answered yet: go when it does
+                return;
+            }
+            const args = Qt.application.arguments, at = args.indexOf("--folder");
+            win.openFolder(root.location, "");
+            if (args.indexOf("--folder-filter") >= 0)
+                folderFilter.start();
+            if (args.indexOf("--folder-heart") >= 0 && Roon.mock)
+                folderHeart.start();
+            if (args.indexOf("--folder-sort") >= 0) {
+                folderSort.ords = args[args.indexOf("--folder-sort") + 1].split(",").map(Number);
+                folderSort.interval = at >= 0 && args[at + 1] ? 5000 : 2500;   // after the drill
+                folderSort.start();
+            }
+            if (at >= 0 && args[at + 1]) {
+                folderDrill.path = args[at + 1];
+                folderDrill.location = root.location;
+                folderDrill.start();
+            } else if (args.indexOf("--folder-gear") >= 0) {
+                folderGear.start();
+            }
+        }
+    }
+    Connections {
+        id: folderRootsWait
+        target: Roon.list("folderRoots")
+        enabled: false
+        function onCountChanged() {
+            if (Roon.list("folderRoots").count > 0) {
+                folderRootsWait.enabled = false;
+                folderShot.restart();
+            }
+        }
+    }
+    Timer {
+        id: folderDrill
+        property string location
+        property string path
+        interval: 2500
+        onTriggered: {
+            win.openFolder(location, path);
+            if (folderShot.back)
+                folderBack.start();
+            else if (Qt.application.arguments.indexOf("--folder-gear") >= 0)
+                folderGear.start();
+        }
+    }
+    // --folder-gear: open the folder table's column menu (the gear).
+    Timer { id: folderGear; interval: 2500; onTriggered: if (pageLoader.item && pageLoader.item.openColumnsMenu) pageLoader.item.openColumnsMenu() }
+    Timer { id: folderBack; interval: 2500; onTriggered: win.back() }
+    // --folder-sort <ord[,ord...]>: header clicks on those FolderItemOrdering columns, 2 s apart
+    // (read-only: each is a new folder query; the same column again flips it).
+    Timer {
+        id: folderSort
+        property var ords: []
+        onTriggered: {
+            if (!pageLoader.item || !pageLoader.item.sortBy || ords.length === 0)
+                return;
+            pageLoader.item.sortBy(ords[0]);
+            ords = ords.slice(1);
+            if (ords.length > 0) {
+                interval = 2000;
+                start();
+            }
+        }
+    }
+    // --folder-heart (mock only: never a live FavoriteOrBan): heart the storage root before the drill.
+    Timer { id: folderHeart; interval: 1000; onTriggered: Roon.favoriteFolder(true) }
+    // --folder-filter <text>: type into the folder page's Filter (read-only: a new query).
+    Timer {
+        id: folderFilter
+        interval: 2500
+        onTriggered: {
+            const args = Qt.application.arguments;
+            if (pageLoader.item && pageLoader.item.applyFilter)
+                pageLoader.item.applyFilter(args[args.indexOf("--folder-filter") + 1]);
+        }
+    }
+    Timer { id: npShot; interval: 1200; onTriggered: if (pageLoader.item && pageLoader.item.openCustomize) pageLoader.item.openCustomize() }
+    Timer { id: npQueueShot; interval: 1200; onTriggered: { win.sideTab = "queue"; win.queueOpen = true; } }
+    Timer { id: discoShot; interval: 6000; onTriggered: if (pageLoader.item && pageLoader.item.tab !== undefined) pageLoader.item.tab = "discography" }
+    Timer { id: creditsShot; interval: 3500; onTriggered: if (pageLoader.item && pageLoader.item.tab !== undefined) pageLoader.item.tab = "credits" }
+    Timer {
+        id: albumShot
+        interval: 800
+        // --album <key> picks the album for a screenshot (default: the first one).
+        onTriggered: {
+            const args = Qt.application.arguments, at = args.indexOf("--album");
+            const k = at >= 0 ? args[at + 1] : Roon.albums.get(0).key;
+            if (k) win.openAlbum(k);
+        }
+    }
+
+    NavRail {
+        id: rail
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: player.top
+        expanded: win.railExpanded
+        currentPage: win.current.page
+        onNavigateTo: page => win.navigate(page, {})
+        onSearch: win.navigate("search", { terms: "" })
+        onToggle: win.toggleRail()
+        onOpenPlaylist: oid => win.openPlaylist(oid)
+        onNewPlaylist: playlistActions.newPlaylist()
+        onNewSmartPlaylist: playlistActions.newSmartPlaylist()
+    }
+
+    Rectangle {
+        id: pane
+        anchors.left: rail.right
+        anchors.right: queuePane.left
+        anchors.rightMargin: queuePane.width > 0 ? win.inset : 0
+        anchors.top: parent.top
+        anchors.topMargin: win.inset
+        anchors.bottom: player.top
+        anchors.bottomMargin: win.inset
+        radius: Theme.radius("xl")
+        color: Theme.surface
+        clip: true
+
+        TopBar {
+            id: topBar
+            z: 1   // over full-bleed pages
+            width: parent.width
+            closeMode: win.nowPlayingOpen
+            onClose: win.closeNowPlaying()
+            bookmarks: win.bookmarks
+            onAddBookmark: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); }
+            onManageBookmarks: { bookmarksDialog.mode = "manage"; bookmarksDialog.open(); }
+            onOpenBookmark: i => { const b = win.bookmarks[i]; if (b) win.go(b.page, b.args); }
+            canBack: win.historyIndex > 0
+            canForward: win.historyIndex < win.history.length - 1
+            showRefresh: win.current.page.startsWith("service:") || win.current.page === "servicegenre" || win.current.page === "servicemore"
+            onBack: win.back()
+            onForward: win.forward()
+            onOpenSettings: win.navigate("settings")
+            // Rebuild the page: it asks the Core for its data again (streaming shelves too).
+            onRefresh: { Roon.refreshShelves(); pageLoader.active = false; pageLoader.active = true; }
+        }
+        // Roon-style fallback: after a few seconds of searching without finding a Core,
+        // offer a manual IP/hostname entry (for Tailscale / routed networks).
+        property bool showCoreFallback: false
+        Timer {
+            id: coreFallbackTimer
+            interval: 4000
+            running: !Roon.mock && Roon.internalLink !== "connected" && !pane.showCoreFallback
+            onTriggered: pane.showCoreFallback = true
+        }
+        Connections {
+            target: Roon
+            function onConnectionChanged() {
+                if (Roon.internalLink === "connected")
+                    pane.showCoreFallback = false;
+            }
+        }
+        Rectangle {
+            id: coreFallbackBanner
+            visible: pane.showCoreFallback && !Roon.mock && Roon.internalLink !== "connected"
+            anchors.top: topBar.bottom
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Ui.spacingXL
+            anchors.rightMargin: Ui.spacingXL
+            height: visible ? 64 : 0
+            radius: Theme.radius("l")
+            color: Theme.surfaceContainerHigh
+            DIcon {
+                id: fbIcon
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.spacingL
+                anchors.verticalCenter: parent.verticalCenter
+                name: "wifi_find"
+                color: Theme.primary
+            }
+            Column {
+                anchors.left: fbIcon.right
+                anchors.leftMargin: Ui.spacingM
+                anchors.right: fbBtns.left
+                anchors.rightMargin: Ui.spacingM
+                anchors.verticalCenter: parent.verticalCenter
+                StyledText {
+                    width: parent.width
+                    text: Roon.manualCoreHost !== "" ? "Looking for Roon Core at " + Roon.manualCoreHost + "…" : "Looking for your Roon Core…"
+                    font.weight: Ui.fontWeightMedium
+                }
+                StyledText {
+                    width: parent.width
+                    font.pixelSize: Ui.fontSizeSmall
+                    color: Theme.onSurfaceVariant
+                    text: "Can't find it automatically? Enter its IP address or hostname."
+                }
+            }
+            Row {
+                id: fbBtns
+                anchors.right: parent.right
+                anchors.rightMargin: Ui.spacingM
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingS
+                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "lan"; text: "Specify Core IP"; onClicked: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); } }
+            }
+        }
+        Loader {
+            id: pageLoader
+            // Full-bleed pages (Now Playing) start under the top bar and leave it a topInset.
+            anchors.top: item && item.fullBleed ? parent.top : (coreFallbackBanner.visible ? coreFallbackBanner.bottom : topBar.bottom)
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            sourceComponent: win.pageComponent()
+            opacity: status === Loader.Ready ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects } }
+            onItemChanged: {
+                scrollTopAnim.stop();
+                pane.activeFlickable = win.findFlickable(item);
+            }
+        }
+        property var activeFlickable: null
+        NumberAnimation {
+            id: scrollTopAnim
+            target: pane.activeFlickable
+            property: "contentY"
+            duration: 320
+            easing.type: Easing.BezierSpline
+            easing.bezierCurve: Ui.curveEmphasizedDecel
+        }
+        DIconButton {
+            id: scrollTopBtn
+            readonly property bool shown: Roon.prefs.showScrollToTop !== false
+                && !win.nowPlayingOpen
+                && !!pane.activeFlickable
+                && (pane.activeFlickable.contentY - pane.activeFlickable.originY) > 360
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: Ui.spacingXL
+            z: 5
+            visible: opacity > 0.01
+            opacity: shown ? 1 : 0
+            scale: shown ? 1 : 0.85
+            Behavior on opacity { NumberAnimation { duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects } }
+            Behavior on scale { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel } }
+            buttonSize: 48
+            icon: "arrow_upward"
+            variant: "tonal"
+            tooltip: "Back to top"
+            onClicked: {
+                if (!pane.activeFlickable) return;
+                scrollTopAnim.stop();
+                scrollTopAnim.from = pane.activeFlickable.contentY;
+                scrollTopAnim.to = pane.activeFlickable.originY;
+                scrollTopAnim.start();
+            }
+        }
+    }
+
+    QueuePane {
+        id: queuePane
+        anchors.right: parent.right
+        anchors.rightMargin: win.inset
+        anchors.top: parent.top
+        anchors.topMargin: win.inset
+        anchors.bottom: player.top
+        anchors.bottomMargin: win.inset
+        // M3 side sheet, up to 400; never below the 320 its header needs (compact tabs + 4 actions).
+        width: win.queueOpen ? Math.max(320, Math.min(400, win.width * 0.34)) : 0
+        visible: width > 0
+        Behavior on width { NumberAnimation { duration: Ui.defaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultSpatial } }
+        tab: win.sideTab
+        onTabSelected: t => win.sideTab = t
+        onClose: win.queueOpen = false
+        onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
+    }
+
+    Component {
+        id: homePage
+        HomePage {
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onNavigateTo: page => win.navigate(page, {})
+        }
+    }
+    Component { id: albumsPage; AlbumsPage { onOpenAlbum: key => win.openAlbum(key) } }
+    Component { id: artistsPage; ArtistsPage { onOpenArtist: key => win.openArtist(key) } }
+    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
+    Component {
+        id: workPage
+        WorkPage {
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenWork: key => win.openWork(key)
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
+        }
+    }
+    // Row browsers. Tracks and history rows: click plays the track, ⋯ is the track menu.
+    Component {
+        id: tracksPage
+        TablePage {
+            rows: Roon.library("tracks"); title: "My Tracks"; noun: "tracks"; showMore: true; sortPage: "tracks"
+            // [N5c]: Roon's default columns; "#" doesn't sort.
+            columns: [
+                { role: "number", title: "#", sort: "", width: 32, tnum: true },
+                { role: "title", title: "Track", sort: "title", flex: 3, art: true },
+                { role: "trailing", title: "Length", sort: "length", width: 64, tnum: true },
+                { role: "subtitle", title: "Album artist", sort: "album_artist", flex: 2 },
+                { role: "albumTitle", title: "Album", sort: "album", flex: 2 },
+                { role: "date", title: "Release date", sort: "date", width: 96, tnum: true }
+            ]
+            onActivated: row => Roon.trackAction(row.oid, "now")
+            onMoreRequested: (row, item) => win.openTrackMenu(row.oid, item, { context: "tracks", title: row.title, subtitle: row.subtitle, image: row.image })
+        }
+    }
+    // Row browsers loaded on open: Listen Later, Tags, radio, genres.
+    function activate(row) {
+        switch (row.kind) {
+        case "album": win.openAlbum(row.key); break;
+        case "artist": win.openArtist(row.key); break;
+        case "genre": navigate("genre", { name: row.title }); break;
+        case "tag": win.openTag(row.key); break;
+        default: Roon.activateRow(row); break;
+        }
+    }
+    Component {
+        id: listenLaterPage
+        LibraryListPage {
+            rows: Roon.list("listenlater"); title: "Listen Later"; noun: "items"; placeholderIcon: "schedule"
+            sectionRole: "section"
+            showRemove: true
+            emptyTitle: "You're all caught up"; emptyText: "Go find more stuff to add to Listen Later"
+            emptyActionText: "Browse your albums"; onEmptyAction: win.navigate("albums", {})
+            Component.onCompleted: Roon.loadList("listenlater")
+            onActivated: row => win.activate(row)
+            onRemoveRequested: row => Roon.removeListenLater(row.listenLaterOid || "", row.kind || "", row.oid || "", row.title || "")
+        }
+    }
+    Component { id: tagsPage; TagsPage { onOpenTag: id => win.openTag(id); onNewTag: createTagDialog.open() } }
+    Component {
+        id: tagPage
+        TagPage {
+            tagId: win.current.args.id || ""
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onOpenGenre: name => { Roon.openGenre(name); win.navigate("genre", { name: name }); }
+            onOpenTag: id => win.openTag(id)
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+        }
+    }
+    Component {
+        id: myRadioPage
+        LibraryListPage {
+            id: myRadioList
+            rows: Roon.list("myliveradio"); title: "My Live Radio"; noun: "stations"; placeholderIcon: "podcasts"
+            emptyTitle: "No saved stations"; emptyText: "Stations you add to your library in Roon show up here."
+            emptyActionText: "Browse Live Radio"; onEmptyAction: win.navigate("liveradio", {})
+            headerExtra: Component {
+                DButton { variant: "tonal"; iconName: "add"; text: "Add station"; buttonHeight: Ui.buttonHeightS; onClicked: addStationDialog.open() }
+            }
+            Component.onCompleted: Roon.loadList("myliveradio")
+            onActivated: row => win.activate(row)
+            Popup {
+                id: addStationDialog
+                modal: true; dim: true
+                parent: Overlay.overlay
+                anchors.centerIn: Overlay.overlay
+                width: Math.min(440, parent ? parent.width - 48 : 440)
+                padding: Ui.spacingXL
+                background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+                Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+                onAboutToShow: { stUrl.text = ""; stName.text = ""; stDesc.text = ""; stUrl.forceActiveFocus(); }
+                contentItem: Column {
+                    spacing: Ui.spacingM
+                    StyledText { text: "Add station"; font.pixelSize: Ui.fontSizeXXLarge }
+                    TextField { id: stUrl; width: parent.width; placeholderText: "Stream URL (required)" }
+                    TextField { id: stName; width: parent.width; placeholderText: "Station name (optional)" }
+                    TextField { id: stDesc; width: parent.width; placeholderText: "Description (optional)" }
+                    Row {
+                        anchors.right: parent.right
+                        spacing: Ui.spacingS
+                        DButton { variant: "text"; text: "Cancel"; onClicked: addStationDialog.close() }
+                        DButton {
+                            variant: "filled"; text: "Add"
+                            enabled: stUrl.text.trim() !== ""
+                            onClicked: { Roon.addRadioStation(stName.text, stUrl.text, stDesc.text); addStationDialog.close(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Component {
+        id: radioPage
+        LiveRadioPage { onActivated: row => win.activate(row) }
+    }
+    Component {
+        id: genresPage
+        LibraryListPage {
+            rows: Roon.list("genres"); title: "Genres"; noun: "genres"; placeholderIcon: "category"
+            id: genresList
+            // The page's sort, right-aligned under the title (the list's width less its margins).
+            headerExtra: Component { Item { width: genresList.width - genresList.margin * 2; height: Ui.buttonHeightXS; SortButton { anchors.right: parent.right; page: "genres" } } }
+            Component.onCompleted: Roon.loadList("genres")
+            onActivated: row => win.activate(row)
+        }
+    }
+    // Genre pages load from their own args, so back / forward between genres shows the right one.
+    Component {
+        id: genrePage
+        GenrePage {
+            name: win.current.args.name || ""
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenGenre: name => win.navigate("genre", { name: name })
+            onShowAlbums: name => win.navigate("genrealbums", { name: name })
+            onShowArtists: name => win.navigate("genreartists", { name: name })
+        }
+    }
+    Component {
+        id: genreAlbumsPage
+        AlbumGridPage {
+            readonly property string genreName: win.current.args.name || ""
+            property bool shown: false
+            onGenreNameChanged: if (shown) Roon.loadGenreAlbums(genreName)
+            Component.onCompleted: { shown = true; Roon.loadGenreAlbums(genreName); }
+            readonly property bool linked: Roon.internalLink === "connected"
+            onLinkedChanged: if (shown && linked) Roon.loadGenreAlbums(genreName)
+            albums: Roon.library("genreAlbums"); title: genreName
+            emptyText: genreName !== "" ? "The genre \"" + genreName + "\" was not found in your library." : ""
+            onOpenAlbum: key => win.openAlbum(key)
+        }
+    }
+    Component {
+        id: genreArtistsPage
+        ArtistsPage {
+            readonly property string genreName: win.current.args.name || ""
+            property bool shown: false
+            onGenreNameChanged: if (shown) Roon.loadGenreArtists(genreName)
+            Component.onCompleted: { shown = true; Roon.loadGenreArtists(genreName); }
+            readonly property bool linked: Roon.internalLink === "connected"
+            onLinkedChanged: if (shown && linked) Roon.loadGenreArtists(genreName)
+            artists: Roon.library("genreArtists"); title: genreName; sortPage: ""; onOpenArtist: key => win.openArtist(key)
+        }
+    }
+    Component {
+        id: worksPage
+        TablePage {
+            rows: Roon.library("works"); title: "My Compositions"; noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
+            // [N5b]: Composition ascending by default.
+            columns: [
+                { role: "title", title: "Composition", sort: "title", flex: 3, art: true },
+                { role: "subtitle", title: "Composer", sort: "composer", flex: 2 },
+                { role: "date", title: "Date", sort: "date", width: 104, tnum: true },
+                { role: "period", title: "Period", sort: "period", flex: 1 },
+                { role: "form", title: "Form", sort: "form", flex: 1 },
+                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5 }
+            ]
+            onActivated: row => win.openWork(row.key)
+        }
+    }
+    Component {
+        id: historyPage
+        LibraryListPage {
+            rows: Roon.library("history"); title: "History"; noun: "plays"; showMore: true; sectionRole: "section"
+            onActivated: row => Roon.trackAction(row.oid, "now")
+            onMoreRequested: (row, item) => win.openTrackMenu(row.oid, item, { title: row.title, subtitle: row.subtitle, image: row.image })
+        }
+    }
+    // Roon's composer browser: classical composers by default, "Show all composers" switches (remembered).
+    Component {
+        id: composersPage
+        ArtistsPage {
+            readonly property bool classical: Roon.composersClassicalOnly
+            artists: Roon.library("composers")
+            title: classical ? "My Classical Composers" : "My Composers"
+            noun: "composers"
+            sortPage: "composers"
+            countText: classical && Roon.composerCounts.all !== undefined
+                ? artists.count + " of " + Roon.composerCounts.all + " composers" : artists.count + " composers"
+            toggleText: classical ? "Show all composers" : "Show only classical composers"
+            emptyText: classical ? "You don't have any classical composers" : "You don't have any composers in your library"
+            onToggled: Roon.composersClassicalOnly = !classical
+            onOpenArtist: key => win.openArtist(key)
+        }
+    }
+    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item) => win.openTrackMenu(oid, item, { context: "album" }); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
+    Component {
+        id: searchPage
+        SearchPage {
+            terms: win.current.args.terms || ""
+            section: win.current.args.section || ""
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenWork: key => win.openWork(key)
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onOpenGenre: name => win.navigate("genre", { name: name })
+            onOpenTag: id => win.openTag(id)
+            onOpenTags: win.navigate("tags", {})
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onShowSection: (terms, section) => win.navigate("search", { terms: terms, section: section })
+            onRemember: (terms, section) => win.setArgs({ terms: terms, section: section })
+        }
+    }
+    Component {
+        id: playlistsPage
+        PlaylistsPage {
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
+            onPlaylistMenu: (oid, item) => playlistActions.openMenu(oid, item, true)
+            onNewPlaylist: playlistActions.newPlaylist()
+            onNewSmartPlaylist: playlistActions.newSmartPlaylist()
+            onNewFolder: parentId => playlistActions.newFolder(parentId)
+            onRenameFolder: (fid, name) => playlistActions.renameFolder(fid, name)
+        }
+    }
+    Component {
+        id: playlistPage
+        PlaylistPage {
+            onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint)
+            onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
+            onPlaylistMenu: (oid, item) => playlistActions.openMenu(oid, item, false)
+        }
+    }
+    Component {
+        id: nowPlayingPage
+        NowPlayingPage {
+            topInset: topBar.height
+            page: win.npPage
+            onPageChosen: p => win.npPage = p
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+        }
+    }
+    Component { id: settingsPage; SettingsPage {} }
+    Component { id: foldersPage; FoldersPage { onOpenFolder: (location, path) => win.openFolder(location, path) } }
+    Component {
+        id: folderPage
+        FolderPage {
+            args: win.current.args
+            onOpenFolder: (location, path) => win.openFolder(location, path)
+            onOpenFolders: win.navigate("folders", {})
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+        }
+    }
+    Component {
+        id: servicePage
+        ServicePage {
+            service: win.current.page.slice(8)
+            section: win.current.args.section || "new"
+            serviceName: (Roon.services.find(s => s.id === service) || { name: service }).name
+            onSectionSelected: s => win.setArgs({ section: s })
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onOpenMore: spec => win.navigate("servicemore", { spec: spec })
+            onOpenGenre: spec => win.navigate("servicegenre", { spec: spec })
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+        }
+    }
+    Component {
+        id: serviceMorePage
+        ServiceMorePage {
+            spec: win.current.args.spec || {}
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+        }
+    }
+    Component {
+        id: serviceGenrePage
+        ServiceGenrePage {
+            spec: win.current.args.spec || {}
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenPlaylist: oid => win.openPlaylist(oid)
+            onOpenMore: spec => win.navigate("servicemore", { spec: spec })
+            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+        }
+    }
+    Component { id: placeholderPage; PlaceholderPage { page: win.current.page } }
+
+    PlayerBar {
+        id: player
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: win.inset
+        queueOpen: win.queueOpen && win.sideTab === "queue"
+        // On Now Playing: lit while its Lyrics page is the one shown (not merely the remembered one).
+        lyricsOpen: (win.queueOpen && win.sideTab === "lyrics") || (win.nowPlayingOpen && !!pageLoader.item && pageLoader.item.current === "Lyrics")
+        onOpenAlbum: key => win.openAlbum(key)
+        onOpenArtist: key => win.openArtist(key)
+        function showSide(tab) {
+            if (win.queueOpen && win.sideTab === tab) {
+                win.queueOpen = false;
+            } else {
+                win.sideTab = tab;
+                win.queueOpen = true;
+            }
+        }
+        onToggleQueue: showSide("queue")
+        // On Now Playing the lyrics button picks its Lyrics page (and back), like Roon.
+        onToggleLyrics: {
+            const np = win.nowPlayingOpen ? pageLoader.item : null;
+            if (np && np.hasPage && np.hasPage("Lyrics"))
+                np.selectPage(np.current === "Lyrics" ? "Nowplaying" : "Lyrics");
+            else
+                showSide("lyrics");
+        }
+        onOpenNowPlaying: win.toggleNowPlaying()
+    }
+
+    // Shortcuts from help.roonlabs.com "Roon Keyboard Shortcuts" (Ctrl on Linux).
+    Shortcut { sequence: "Tab"; onActivated: win.toggleRail() }
+    Shortcut { sequence: "Space"; onActivated: Roon.playPause() }
+    Shortcut { sequence: "Ctrl+J"; onActivated: Roon.previous() }
+    Shortcut { sequence: "Ctrl+K"; onActivated: Roon.next() }
+    Shortcut { sequence: "Ctrl+T"; onActivated: Roon.stop() }
+    Shortcut { sequence: "Ctrl+F"; onActivated: win.navigate("search", { terms: "" }) }
+    Shortcut { sequence: "Ctrl+E"; onActivated: player.showSide("queue") }
+    Shortcut { sequence: "Ctrl+Y"; onActivated: win.navigate("history", {}) }
+    Shortcut { sequence: "Ctrl+B"; onActivated: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); } }
+    CreateTagDialog { id: createTagDialog; parent: Overlay.overlay }
+    BookmarksDialog {
+        id: bookmarksDialog
+        parent: Overlay.overlay
+        bookmarks: win.bookmarks
+        onAdded: name => win.setBookmarks(win.bookmarks.concat([{ name: name, page: win.current.page, args: win.current.args || {} }]))
+        onChanged: list => win.setBookmarks(list)
+    }
+    Shortcut { sequence: "Ctrl+Left"; onActivated: win.back() }
+    Shortcut { sequence: "Ctrl+Right"; onActivated: win.forward() }
+    Shortcut { sequence: "Ctrl+Up"; onActivated: player.nudgeVolume(+1) }
+    Shortcut { sequence: "Ctrl+Down"; onActivated: player.nudgeVolume(-1) }
+    Shortcut { sequence: "Ctrl+M"; onActivated: player.toggleMute() }
+    Shortcut { sequence: "Ctrl+S"; onActivated: win.toggleNowPlaying() }
+    // Esc and ←/→ belong to Now Playing only while nothing pops up over it: a popup that has the
+    // focus (menus, dialogs) keeps its own Esc and arrows, and the page never closes or turns
+    // under any open popup (volume, zones).
+    function inOverlay(item) {
+        for (let i = item; i; i = i.parent)
+            if (i === win.Overlay.overlay)
+                return true;
+        return false;
+    }
+    function popupShown() {
+        const o = win.Overlay.overlay;
+        return !!o && o.children.some(c => c.visible && c.opacity > 0);
+    }
+    readonly property bool npKeys: nowPlayingOpen && !inOverlay(activeFocusItem)
+    Shortcut { sequence: "Esc"; enabled: win.npKeys; onActivated: if (!win.popupShown()) win.closeNowPlaying() }
+    Shortcut { sequence: "Left"; enabled: win.npKeys; onActivated: if (!win.popupShown()) pageLoader.item.step(-1) }
+    Shortcut { sequence: "Right"; enabled: win.npKeys; onActivated: if (!win.popupShown()) pageLoader.item.step(1) }
+    TrackMenu {
+        id: trackMenu
+        onOpenAlbum: key => win.openAlbum(key)
+        onOpenArtist: key => win.openArtist(key)
+        onOpenWork: key => win.openWork(key)
+        onViewArtistAlbums: (oid, name) => {
+            Roon.setAlbumsView({ focus: [{ column: "performers", id: oid, text: name, exclude: false }], favorites: false, filter: "" });
+            win.navigate("albums", {});
+        }
+        onViewArtistTracks: name => {
+            win.navigate("tracks", {});
+            Roon.loadList("tracks", { filter: name });
+        }
+        onEditPlaylist: oid => playlistActions.edit(oid)
+        onMovePlaylist: oid => playlistActions.move(oid)
+        onAddToPlaylist: (kind, oid, args, canCreate) => playlistPicker.openFor(kind, oid, args, canCreate)
+        onEditTags: (kind, oid) => {
+            menuTags.kind = kind;
+            menuTags.oid = oid;
+            menuTags.x = Math.max(Ui.spacingS, Math.min(trackMenu.x, win.width - menuTags.width - Ui.spacingS));
+            menuTags.y = Math.max(Ui.spacingS, Math.min(trackMenu.y, win.height - menuTags.height - Ui.spacingS));
+            menuTags.open();
+        }
+        onAskName: (kind, oid, action, title, name) => nameDialog.ask(kind, oid, action, title, name)
+        onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
+    }
+    Connections {
+        target: Roon
+        function onFolderResolved(location, path) { win.openFolder(location, path); }
+        function onDeletePreviewChanged() { if (Roon.deletePreview.open) removeLibDialog.open(); }
+    }
+    Popup {
+        id: removeLibDialog
+        modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
+        width: Math.min(460, parent ? parent.width - 48 : 460)
+        padding: Ui.spacingXL
+        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
+            }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+        }
+        onClosed: Roon.clearDeletePreview()
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Remove from library"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
+                text: (Roon.deletePreview.title ? "\"" + Roon.deletePreview.title + "\": " : "") + (Roon.deletePreview.summary || "")
+            }
+            Row {
+                anchors.right: parent.right; spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: removeLibDialog.close() }
+                DButton { variant: "text"; text: "Remove"; onClicked: { Roon.confirmRemoveFromLibrary(); removeLibDialog.close(); } }
+            }
+        }
+    }
+    Popup {
+        id: globalManualCoreDialog
+        modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
+        width: Math.min(480, parent ? parent.width - 48 : 480)
+        padding: Ui.spacingXL
+        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
+            }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+        }
+        onOpened: { globalManualCoreInput.forceActiveFocus(); globalManualCoreInput.selectAll(); }
+        function submit() { Roon.connectManualCore(globalManualCoreInput.text.trim()); close(); }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Find your Roon Core"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
+                text: "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z)."
+            }
+            Rectangle {
+                width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
+                border.width: globalManualCoreInput.activeFocus ? 2 : 0; border.color: Theme.primary
+                TextInput {
+                    id: globalManualCoreInput
+                    anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
+                    verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
+                    onAccepted: globalManualCoreDialog.submit()
+                }
+            }
+            Item {
+                width: parent.width; height: Ui.buttonHeightS
+                DButton {
+                    visible: Roon.manualCoreHost !== ""
+                    variant: "text"; text: "Clear"; anchors.left: parent.left; anchors.leftMargin: -Ui.spacingL
+                    onClicked: { Roon.connectManualCore(""); globalManualCoreDialog.close(); }
+                }
+                Row {
+                    anchors.right: parent.right; spacing: Ui.spacingS
+                    DButton { variant: "text"; text: "Cancel"; onClicked: globalManualCoreDialog.close() }
+                    DButton { variant: "filled"; text: "Connect"; enabled: globalManualCoreInput.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: globalManualCoreDialog.submit() }
+                }
+            }
+        }
+    }
+    PlaylistPicker { id: playlistPicker; parent: Overlay.overlay }
+    NameDialog { id: nameDialog; parent: Overlay.overlay }
+    TagPicker { id: menuTags; kind: "track" }
+    TrackSheet {
+        id: trackSheet
+        onOpenArtist: key => win.openArtist(key)
+    }
+    function openTrackMenu(oid, anchorItem, hint) { if (oid) trackMenu.openFor("track", oid, anchorItem, hint || {}); }
+    // Any ⋯ menu: kind track | album | artist | playlist | work | queue | queueAll (TrackMenu.qml).
+    function openItemMenu(kind, oid, anchorItem, hint) { trackMenu.openFor(kind, oid, anchorItem, hint || {}); }
+    // New playlist / Smart playlist / Folder / Move / Edit / Delete, for every page and the rail.
+    PlaylistActions {
+        id: playlistActions
+        z: 50
+        onOpenAlbumsFocus: { win.navigate("albums", {}); focusShot.start(); }
+    }
+    // Above modal dialogs too: a refusal from a dialog (zone settings, bookmarks) still has to be seen.
+    Snackbar {
+        id: snackbar
+        parent: Overlay.overlay
+        x: pane.x + (pane.width - width) / 2
+        y: player.y - height - Ui.spacingM
+        z: 1000
+    }
+    Connections {
+        target: Roon
+        function onMessage(text) { snackbar.show(text); }
+        function onTrackSheetChanged() { if (Roon.trackSheet.kind) trackSheet.open(); }
+        // A deleted playlist's page has nothing left to show: go to My Playlists.
+        function onPlaylistDeleted(oid) { if (win.current.page === "playlist" && win.current.args.oid === oid) win.navigate("playlists", {}); }
+    }
+}

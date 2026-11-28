@@ -1,0 +1,520 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Roon's playlist actions, shared by My Playlists, the rail and a playlist page:
+// "Create playlist" (popup_create_playlist: name, Cancel / Create), "Edit playlist"
+// (rename, with Delete), the delete confirmation in Roon's words, and a playlist's ⋯
+// menu (header with cover, name and track count; Edit..., Delete playlist).
+// The calls themselves are Roon.createPlaylist / renamePlaylist / deletePlaylist.
+Item {
+    id: root
+    anchors.fill: parent
+    signal openAlbumsFocus
+
+    function newPlaylist() {
+        createName.text = "";
+        createDialog.open();
+    }
+    function newSmartPlaylist() {
+        smartMode = "pick";
+        smartTrackName.text = "";
+        smartTrackFilter.text = "";
+        smartTrackFavs = false;
+        smartPickerDialog.open();
+    }
+    function newFolder(parentId) {
+        folderParentId = parentId || "";
+        folderEditId = "";
+        folderName.text = "";
+        folderDialog.open();
+    }
+    function renameFolder(folderId, oldName) {
+        folderParentId = "";
+        folderEditId = folderId || "";
+        folderName.text = oldName || "";
+        folderDialog.open();
+    }
+    function move(oid) {
+        root.subject = Roon.playlistRow(oid);
+        moveDialog.open();
+    }
+    function edit(oid) {
+        root.subject = Roon.playlistRow(oid);
+        editName.text = root.subject.title || "";
+        editOwner = root.subject.owner || "";
+        editFolder = root.subject.folderId || "";
+        editDialog.open();
+    }
+    function confirmDelete(oid) {
+        root.subject = Roon.playlistRow(oid);
+        deleteDialog.open();
+    }
+    property string folderParentId: ""
+    property string folderEditId: ""
+    property string editOwner: ""
+    property string editFolder: ""
+    property string smartMode: "pick"
+    property bool smartTrackFavs: false
+    function customFolders() {
+        const list = Roon.playlistFolders || [], out = [];
+        for (let i = 0; i < list.length; i++)
+            if (list[i].custom) out.push(list[i]);
+        return out;
+    }
+    // withPlay: the play options too (a row's ⋯; a playlist page has its Play split instead).
+    function openMenu(oid, anchorItem, withPlay) {
+        root.subject = Roon.playlistRow(oid);
+        menu.withPlay = !!withPlay;
+        // Open from the button's left edge when the menu fits there, else end at its right edge.
+        const p = anchorItem.mapToItem(root, 0, anchorItem.height);
+        const fitsRight = p.x + menu.width <= root.width - menu.margins;
+        menu.x = Math.max(menu.margins, fitsRight ? p.x : p.x + anchorItem.width - menu.width);
+        menu.y = Math.max(menu.margins, Math.min(p.y + Ui.spacingXS, root.height - menu.implicitHeight - menu.margins));
+        menu.open();
+    }
+
+    property var subject: ({})
+
+    // --- shared pieces -------------------------------------------------------------------
+    component Dialog_: Popup {
+        modal: true
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        width: Math.min(480, parent ? parent.width - 48 : 480)
+        padding: Ui.spacingXL
+        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+        enter: Transition {
+            ParallelAnimation {
+                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
+                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
+            }
+        }
+        exit: Transition {
+            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+        }
+    }
+    component NameField: Rectangle {
+        property alias input: field
+        property alias text: field.text
+        signal accepted
+        width: parent ? parent.width : 0
+        height: 48
+        radius: Theme.radius("xs")
+        color: Theme.surfaceContainerHighest
+        border.width: field.activeFocus ? 2 : 0
+        border.color: Theme.primary
+        TextInput {
+            id: field
+            anchors.fill: parent
+            anchors.leftMargin: Ui.spacingL
+            anchors.rightMargin: Ui.spacingL
+            verticalAlignment: TextInput.AlignVCenter
+            font.family: Theme.fontFamily
+            font.pixelSize: Ui.fontSizeLarge
+            color: Theme.onSurface
+            selectByMouse: true
+            selectionColor: Theme.primaryContainer
+            selectedTextColor: Theme.onPrimaryContainer
+            clip: true
+            onAccepted: parent.accepted()
+        }
+    }
+
+    // --- Create playlist -----------------------------------------------------------------
+    Dialog_ {
+        id: createDialog
+        onOpened: createName.input.forceActiveFocus()
+        function create() {
+            if (createName.text.trim() === "")
+                return;
+            Roon.createPlaylist(createName.text.trim());
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Create playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            Column {
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                NameField { id: createName; onAccepted: createDialog.create() }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: createDialog.close() }
+                DButton { variant: "text"; text: "Create"; enabled: createName.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: createDialog.create() }
+            }
+        }
+    }
+
+    // --- Edit playlist (name, owner/shared, folder, Delete) --------------------------------
+    Dialog_ {
+        id: editDialog
+        onOpened: { editName.input.forceActiveFocus(); editName.input.selectAll(); }
+        readonly property bool nameChanged: editName.text.trim() !== "" && editName.text.trim() !== (root.subject.title || "")
+        readonly property bool ownerChanged: root.editOwner !== (root.subject.owner || "")
+        readonly property bool folderChanged: root.editFolder !== (root.subject.folderId || "")
+        readonly property bool changed: nameChanged || ownerChanged || folderChanged
+        function save() {
+            if (nameChanged)
+                Roon.renamePlaylist(root.subject.oid, editName.text.trim());
+            if (ownerChanged)
+                Roon.setPlaylistOwner(root.subject.oid, root.editOwner);
+            if (folderChanged)
+                Roon.movePlaylist(root.subject.oid, root.editFolder);
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Edit playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            Column {
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                NameField { id: editName; onAccepted: editDialog.save() }
+            }
+            Column {
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: "Owner"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    DChip {
+                        text: "Shared (all profiles)"
+                        selected: root.editOwner === ""
+                        onClicked: root.editOwner = ""
+                    }
+                    Repeater {
+                        model: Roon.profiles || []
+                        delegate: DChip {
+                            required property var modelData
+                            text: modelData.name || ""
+                            selected: root.editOwner === String(modelData.oid || modelData.id || "")
+                            onClicked: root.editOwner = String(modelData.oid || modelData.id || "")
+                        }
+                    }
+                }
+            }
+            Column {
+                visible: root.customFolders().length > 0
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: "Folder"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    DChip {
+                        text: "My Playlists"
+                        selected: root.editFolder === ""
+                        onClicked: root.editFolder = ""
+                    }
+                    Repeater {
+                        model: root.customFolders()
+                        delegate: DChip {
+                            required property var modelData
+                            text: modelData.name || ""
+                            selected: root.editFolder === modelData.id
+                            onClicked: root.editFolder = modelData.id
+                        }
+                    }
+                }
+            }
+            Item {
+                width: parent.width
+                height: Ui.buttonHeightS
+                DButton {
+                    visible: !!root.subject.deletable
+                    variant: "text"
+                    text: "Delete playlist"
+                    anchors.left: parent.left
+                    anchors.leftMargin: -Ui.spacingL   // text button: the label lines up with the text above
+                    onClicked: { editDialog.close(); deleteDialog.open(); }
+                }
+                Row {
+                    anchors.right: parent.right
+                    spacing: Ui.spacingS
+                    DButton { variant: "text"; text: "Cancel"; onClicked: editDialog.close() }
+                    DButton { variant: "text"; text: "Save"; enabled: editDialog.changed; opacity: enabled ? 1 : 0.38; onClicked: editDialog.save() }
+                }
+            }
+        }
+    }
+
+    // --- New / Rename folder -------------------------------------------------------------
+    Dialog_ {
+        id: folderDialog
+        onOpened: { folderName.input.forceActiveFocus(); folderName.input.selectAll(); }
+        function save() {
+            const n = folderName.text.trim();
+            if (n === "") return;
+            if (root.folderEditId !== "") Roon.renamePlaylistFolder(root.folderEditId, n);
+            else Roon.createPlaylistFolder(n, root.folderParentId);
+            close();
+        }
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: root.folderEditId !== "" ? "Rename folder" : "New folder"; font.pixelSize: Ui.fontSizeXXLarge }
+            Column {
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                NameField { id: folderName; onAccepted: folderDialog.save() }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: folderDialog.close() }
+                DButton { variant: "text"; text: root.folderEditId !== "" ? "Save" : "Create"; enabled: folderName.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: folderDialog.save() }
+            }
+        }
+    }
+
+    // --- Move playlist to folder ---------------------------------------------------------
+    Dialog_ {
+        id: moveDialog
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Move playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                color: Theme.onSurfaceVariant
+                text: "Choose a folder for \"" + (root.subject.title || "") + "\"."
+            }
+            Column {
+                width: parent.width
+                spacing: 2
+                ListRow {
+                    width: parent.width
+                    height: 56
+                    first: true
+                    last: root.customFolders().length === 0
+                    selected: (root.subject.folderId || "") === ""
+                    restColor: Theme.surfaceContainerLow
+                    onClicked: { Roon.movePlaylist(root.subject.oid, ""); moveDialog.close(); }
+                    DIcon { id: rootFic; anchors.verticalCenter: parent.verticalCenter; name: "queue_music"; color: Theme.onSurfaceVariant }
+                    StyledText { anchors.left: rootFic.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: "My Playlists (top level)" }
+                }
+                Repeater {
+                    id: moveFolders
+                    model: root.customFolders()
+                    delegate: ListRow {
+                        required property var modelData
+                        required property int index
+                        width: parent.width
+                        height: 56
+                        first: false
+                        last: index === moveFolders.count - 1
+                        selected: (root.subject.folderId || "") === modelData.id
+                        restColor: Theme.surfaceContainerLow
+                        onClicked: { Roon.movePlaylist(root.subject.oid, modelData.id); moveDialog.close(); }
+                        DIcon { id: mfic; anchors.verticalCenter: parent.verticalCenter; name: "folder"; color: Theme.onSurfaceVariant }
+                        StyledText { anchors.left: mfic.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || "" }
+                    }
+                }
+            }
+            DButton { anchors.right: parent.right; variant: "text"; text: "Cancel"; onClicked: moveDialog.close() }
+        }
+    }
+
+    // --- New Smart Playlist picker (Roon: Tracks or Albums) ------------------------------
+    Dialog_ {
+        id: smartPickerDialog
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "New Smart Playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                color: Theme.onSurfaceVariant
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                text: root.smartMode === "pick"
+                    ? "Smart Playlists can be made from tracks or albums. Pick one to get started."
+                    : "Tracks matching these criteria will automatically stay in this playlist."
+            }
+            Column {
+                visible: root.smartMode === "pick"
+                width: parent.width
+                spacing: 2
+                ListRow {
+                    width: parent.width; height: 72; first: true; restColor: Theme.surfaceContainerLow
+                    onClicked: { smartPickerDialog.close(); root.openAlbumsFocus(); }
+                    DIcon { id: spAlbIc; anchors.verticalCenter: parent.verticalCenter; name: "album"; color: Theme.primary }
+                    Column {
+                        anchors.left: spAlbIc.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
+                        StyledText { text: "Albums"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        StyledText { text: "Open My Albums Focus to build criteria and save a Smart Playlist."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                    }
+                }
+                ListRow {
+                    width: parent.width; height: 72; last: true; restColor: Theme.surfaceContainerLow
+                    onClicked: { root.smartMode = "tracks"; smartTrackName.input.forceActiveFocus(); }
+                    DIcon { id: spTrkIc; anchors.verticalCenter: parent.verticalCenter; name: "music_note"; color: Theme.primary }
+                    Column {
+                        anchors.left: spTrkIc.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
+                        StyledText { text: "Tracks"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        StyledText { text: "Create a dynamic track playlist from favourites or a text filter."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                    }
+                }
+            }
+            Column {
+                visible: root.smartMode === "tracks"
+                width: parent.width
+                spacing: Ui.spacingM
+                Column {
+                    width: parent.width; spacing: Ui.spacingXS
+                    StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    NameField { id: smartTrackName }
+                }
+                Column {
+                    width: parent.width; spacing: Ui.spacingXS
+                    StyledText { text: "Text filter (optional)"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    NameField { id: smartTrackFilter }
+                }
+                ListRow {
+                    width: parent.width; height: 56; first: true; last: true; restColor: Theme.surfaceContainerLow
+                    onClicked: root.smartTrackFavs = !root.smartTrackFavs
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Favourites only" }
+                    DToggle { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: root.smartTrackFavs; onToggled: on => root.smartTrackFavs = on }
+                }
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Ui.spacingS
+                DButton { variant: "text"; text: root.smartMode === "tracks" ? "Back" : "Cancel"; onClicked: root.smartMode === "tracks" ? (root.smartMode = "pick") : smartPickerDialog.close() }
+                DButton {
+                    visible: root.smartMode === "tracks"
+                    text: "Create"
+                    enabled: smartTrackName.text.trim() !== ""
+                    onClicked: {
+                        Roon.createTrackSmartPlaylist(smartTrackName.text.trim(), smartTrackFilter.text.trim(), root.smartTrackFavs);
+                        smartPickerDialog.close();
+                    }
+                }
+            }
+        }
+    }
+
+    // --- Delete confirmation (Roon's text) -----------------------------------------------
+    Dialog_ {
+        id: deleteDialog
+        contentItem: Column {
+            spacing: Ui.spacingL
+            StyledText { text: "Delete playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText {
+                width: parent.width
+                wrapMode: Text.Wrap
+                elide: Text.ElideNone
+                color: Theme.onSurfaceVariant
+                // Roon's text (its stray capital in "Permanently" left out).
+                text: "Are you sure you want to delete the playlist \"" + (root.subject.title || "") + "\"? Playlists from your hard drive will be permanently deleted. Playlists from streaming services will be removed from that service."
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: deleteDialog.close() }
+                DButton { variant: "text"; text: "Delete"; onClicked: { Roon.deletePlaylist(root.subject.oid); deleteDialog.close(); } }
+            }
+        }
+    }
+
+    // --- A playlist's ⋯ menu ---------------------------------------------------------------
+    Popup {
+        id: menu
+        property bool withPlay: false
+        width: 300
+        padding: Ui.spacingXS
+        margins: Ui.spacingS
+        background: Rectangle {
+            color: Theme.surfaceContainerLow
+            radius: Theme.radius("l")
+            border.width: 1
+            border.color: Theme.withAlpha(Theme.outlineVariant, 0.5)
+        }
+        enter: Transition {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+            NumberAnimation { property: "scale"; from: 0.92; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial }
+        }
+        exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects } }
+
+        component MenuItem_: Rectangle {
+            id: mi
+            property string icon
+            property string text
+            signal clicked
+            width: parent ? parent.width : 0
+            height: 44
+            radius: Theme.radius("xs")
+            color: "transparent"
+            StateLayer { radius: mi.radius; hovered: mia.containsMouse && mi.enabled; pressed: mia.pressed }
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.spacingM
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingM
+                opacity: mi.enabled ? 1 : 0.38
+                DIcon { name: mi.icon; size: Ui.iconSizeMedium; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                StyledText { text: mi.text; anchors.verticalCenter: parent.verticalCenter }
+            }
+            MouseArea { id: mia; anchors.fill: parent; enabled: mi.enabled; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: mi.clicked() }
+        }
+        component Divider: Rectangle { width: parent ? parent.width : 0; height: 1; color: Theme.outlineVariant; opacity: 0.6 }
+
+        contentItem: Column {
+            spacing: 2
+            Row {
+                width: parent.width
+                padding: Ui.spacingS
+                spacing: Ui.spacingM
+                Rectangle {
+                    width: 48; height: 48
+                    radius: Theme.radius("s")
+                    color: root.subject.smart ? Theme.tertiaryContainer : Theme.secondaryContainer
+                    DIcon {
+                        anchors.centerIn: parent
+                        name: root.subject.smart ? "auto_awesome_motion" : "queue_music"
+                        color: root.subject.smart ? Theme.onTertiaryContainer : Theme.onSecondaryContainer
+                    }
+                    CoverArt {
+                        anchors.fill: parent
+                        visible: !!root.subject.image
+                        imageKey: root.subject.image || ""
+                        radius: Theme.radius("s")
+                        requestSize: 96
+                    }
+                }
+                Column {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: menu.width - 48 - Ui.spacingM - Ui.spacingS * 2 - menu.padding * 2
+                    StyledText { width: parent.width; text: root.subject.title || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                    StyledText {
+                        width: parent.width
+                        text: root.subject.tracks === 1 ? "1 track" : (root.subject.tracks || 0) + " tracks"
+                        color: Theme.onSurfaceVariant
+                    }
+                }
+            }
+            Divider { visible: menu.withPlay }
+            MenuItem_ { visible: menu.withPlay; icon: "play_arrow"; text: "Play now"; onClicked: { menu.close(); Roon.playPlaylist("now", "", root.subject.oid); } }
+            MenuItem_ { visible: menu.withPlay; icon: "shuffle"; text: "Shuffle"; onClicked: { menu.close(); Roon.playPlaylist("shuffle", "", root.subject.oid); } }
+            MenuItem_ { visible: menu.withPlay; icon: "playlist_play"; text: "Add next"; onClicked: { menu.close(); Roon.playPlaylist("next", "", root.subject.oid); } }
+            MenuItem_ { visible: menu.withPlay; icon: "queue_music"; text: "Queue"; onClicked: { menu.close(); Roon.playPlaylist("queue", "", root.subject.oid); } }
+            Divider {}
+            MenuItem_ {
+                icon: "edit"
+                text: "Edit..."
+                enabled: !!root.subject.editable
+                onClicked: { menu.close(); root.edit(root.subject.oid); }
+            }
+            MenuItem_ {
+                icon: "delete"
+                text: "Delete playlist"
+                enabled: !!root.subject.deletable
+                onClicked: { menu.close(); root.confirmDelete(root.subject.oid); }
+            }
+        }
+    }
+}

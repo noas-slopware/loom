@@ -1,0 +1,651 @@
+// My Library > Folders as Roon lays it out: FAVORITES (folders hearted on their page), then FOLDERS,
+// the storage roots with where each one lives. A folder's page has breadcrumbs, Play now + heart,
+// Filter, and Roon's folder table: the Core sorts it (header clicks go to the folderView setting),
+// the gear picks columns, subfolders open and tracks play. Narrow windows get two-line rows.
+#include "pages.h"
+
+#include "table.h"
+
+#include <algorithm>
+#include <memory>
+#include <set>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+// --- Folders ---------------------------------------------------------------------------------
+void fillFolderList(GtkWidget *list, const std::string &modelId)
+{
+    Model *m = S().model(modelId);
+    clearChildren(list);
+    const bool art = S().pref("folderArt", false);
+    for (int i = 0; i < m->count(); ++i) {
+        JsonObject *r = m->row(i);
+        if (!r)
+            continue;
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(r, "title").c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(r, "subtitle").c_str());
+        GtkWidget *c = cover(art ? jstr(r, "image") : "", 44, CoverShape::Square, "folder-symbolic");
+        gtk_widget_set_valign(c, GTK_ALIGN_CENTER);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), c);
+        if (!jstr(r, "trailing").empty()) {
+            GtkWidget *t = label(jstr(r, "trailing"), {"dim-label", "numeric"});
+            gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), t);
+        }
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        const std::string location = jstr(r, "location"), path = jstr(r, "path");
+        setRowActivate(row, [location, path] { app().openFolder(location, path); });
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+    }
+    gtk_widget_set_visible(list, m->count() > 0);
+}
+
+// --- a folder's table ------------------------------------------------------------------------
+struct FolderCol {
+    const char *id;
+    int ord;
+    const char *title, *menu, *role;
+    int width;          // 0 = shares the rest
+    bool right;
+};
+const FolderCol kFolderCols[] = {
+    {"TrackNumber", 0, "#", "Track number", "number", 48, true},
+    {"Name", 1, "Name", "Name", "name", 0, false},
+    {"TrackLength", 2, "Length", "Length", "length", 76, true},
+    {"AlbumPerformedBy", 3, "Album Artist", "Album artist", "albumArtist", 150, false},
+    {"TrackMainPerformer", 4, "Artist", "Artist", "artist", 160, false},
+    {"TrackComposer", 5, "Composer", "Composer", "composer", 160, false},
+    {"AlbumTitle", 6, "Album", "Album", "album", 150, false},
+    {"Format", 7, "Format", "Format", "format", 170, false},
+    {"Date", 8, "Release Date", "Release date", "date", 110, false},
+    {"DateAdded", 9, "Date Added", "Date added", "added", 100, false},
+    {"DateModified", 10, "Date Modified", "Date modified", "modified", 110, false},
+    {"Size", 11, "Size", "Size", "size", 88, true},
+    {"PlayCount", 12, "Plays", "Plays", "plays", 64, true},
+    {"LastPlayed", 13, "Last Played", "Last played", "lastPlayed", 104, false},
+};
+
+bool ascendingNow(JsonObject *view)
+{
+    const int sort = int(jint(view, "sort", 1)), dir = int(jint(view, "direction", 0));
+    // With no direction set, dates and plays run newest / most first, the rest A-Z.
+    return dir == 1 || (dir == 0 && sort != 9 && sort != 10 && sort != 12 && sort != 13);
+}
+
+const char *leadIcon(const std::string &kind)
+{
+    return kind == "folder" ? "folder-symbolic" : kind == "track" ? "audio-x-generic-symbolic" : kind == "skipped" ? "action-unavailable-symbolic" : "text-x-generic-symbolic";
+}
+
+// The Name cell's lead: the folder's cover (when Roon shows folder art), a file icon, or bars on the playing track.
+struct Lead {
+    GtkWidget *stack, *art;
+    void set(JsonObject *r)
+    {
+        const std::string kind = jstr(r, "kind");
+        const bool np = kind == "track" && isNowPlaying(jstr(r, "trackKey"));
+        gtk_stack_set_visible_child_name(GTK_STACK(stack), np ? "playing" : "art");
+        coverSetKey(art, kind == "folder" && S().pref("folderArt", false) ? jstr(r, "image") : "");
+        if (GtkWidget *ph = gtk_widget_get_first_child(art))
+            if (GTK_IS_IMAGE(ph))
+                gtk_image_set_from_icon_name(GTK_IMAGE(ph), leadIcon(kind));
+    }
+};
+
+Lead makeLead(int size)
+{
+    Lead l;
+    l.stack = gtk_stack_new();
+    gtk_widget_set_valign(l.stack, GTK_ALIGN_CENTER);
+    l.art = cover("", size, CoverShape::Square, "folder-symbolic");
+    gtk_stack_add_named(GTK_STACK(l.stack), l.art, "art");
+    GtkWidget *bars = nowPlayingBars();
+    gtk_widget_set_size_request(bars, size, size);
+    gtk_widget_set_halign(bars, GTK_ALIGN_CENTER);
+    gtk_stack_add_named(GTK_STACK(l.stack), bars, "playing");
+    return l;
+}
+
+GtkWidget *clipped(GtkWidget *l)
+{
+    gtk_label_set_wrap(GTK_LABEL(l), FALSE);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_hexpand(l, TRUE);
+    return l;
+}
+
+bool playable(JsonObject *r) { return jstr(r, "kind") == "folder" || jstr(r, "kind") == "track"; }
+
+void openRow(JsonObject *r)
+{
+    if (jstr(r, "kind") == "folder")
+        app().openFolder(jstr(r, "location"), jstr(r, "path"));
+    else if (jstr(r, "kind") == "track" && !jstr(r, "oid").empty())
+        S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}});
+}
+
+std::vector<TableColumn> folderColumns()
+{
+    std::vector<TableColumn> cols;
+    for (const FolderCol &d : kFolderCols) {
+        TableColumn c;
+        c.id = d.id;
+        c.title = d.title;
+        c.width = d.width;
+        c.expand = d.width == 0;
+        c.sortable = true;
+        const std::string role = d.role;
+        const bool right = d.right;
+        if (role == "name") {
+            c.make = [] {
+                auto *tc = new TableCell;
+                GtkWidget *row = hbox(12);
+                setMargins(row, 6, 6, 6, 6);
+                auto *lead = new Lead(makeLead(44));
+                g_object_set_data_full(G_OBJECT(row), "lead", lead, +[](gpointer p) { delete static_cast<Lead *>(p); });
+                gtk_box_append(GTK_BOX(row), lead->stack);
+                GtkWidget *texts = vbox(0);
+                gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
+                gtk_widget_set_hexpand(texts, TRUE);
+                gtk_widget_set_size_request(texts, 160, -1);
+                GtkWidget *name = clipped(label(""));
+                GtkWidget *sub = clipped(label("", {"dim-label", "caption"}));
+                gtk_box_append(GTK_BOX(texts), name);
+                gtk_box_append(GTK_BOX(texts), sub);
+                gtk_box_append(GTK_BOX(row), texts);
+                tc->root = row;
+                auto update = [tc, lead, name, sub] {
+                    JsonObject *r = tc->row;
+                    if (!r)
+                        return;
+                    lead->set(r);
+                    gtk_label_set_text(GTK_LABEL(name), jstr(r, "name").c_str());
+                    if (playable(r))
+                        gtk_widget_remove_css_class(name, "dim-label");
+                    else
+                        gtk_widget_add_css_class(name, "dim-label");
+                    const std::string s = jstr(r, "kind") == "track" ? std::string() : jstr(r, "subtitle");
+                    gtk_label_set_text(GTK_LABEL(sub), s.c_str());
+                    gtk_widget_set_visible(sub, !s.empty());
+                };
+                tc->bind = [update](JsonObject *, guint) { update(); };
+                tc->refresh = update;
+                return tc;
+            };
+        } else {
+            c.make = [role, right] {
+                auto *tc = new TableCell;
+                GtkWidget *l = clipped(label("", {"dim-label", "numeric"}, right ? 1.0f : 0.0f));
+                gtk_widget_set_margin_end(l, 12);
+                tc->root = l;
+                tc->bind = [l, role](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, role.c_str()).c_str()); };
+                return tc;
+            };
+        }
+        cols.push_back(std::move(c));
+    }
+    TableColumn more;
+    more.id = "more";
+    more.width = 56;
+    more.make = [] {
+        auto *tc = new TableCell;
+        GtkWidget *b = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        tc->root = b;
+        onClick(b, [tc, b] {
+            if (tc->row)
+                trackMenuFor(b, tc->row, "");
+        });
+        tc->bind = [b](JsonObject *r, guint) { gtk_widget_set_visible(b, jstr(r, "kind") == "track"); };
+        return tc;
+    };
+    cols.push_back(std::move(more));
+    return cols;
+}
+
+// The two-line rows for narrow windows.
+GtkWidget *folderListView(const std::string &modelId)
+{
+    GtkListItemFactory *f = gtk_signal_list_item_factory_new();
+    struct RowW {
+        Lead lead;
+        GtkWidget *name, *sub, *trail, *more;
+        LoomRow *item = nullptr;
+    };
+    g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+        auto *w = new RowW{makeLead(44), nullptr, nullptr, nullptr, nullptr};
+        GtkWidget *row = hbox(12);
+        setMargins(row, 6, 6, 6, 6);
+        gtk_box_append(GTK_BOX(row), w->lead.stack);
+        GtkWidget *texts = vbox(0);
+        gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
+        gtk_widget_set_hexpand(texts, TRUE);
+        w->name = clipped(label(""));
+        w->sub = clipped(label("", {"dim-label", "caption"}));
+        gtk_box_append(GTK_BOX(texts), w->name);
+        gtk_box_append(GTK_BOX(texts), w->sub);
+        gtk_box_append(GTK_BOX(row), texts);
+        w->trail = label("", {"dim-label", "numeric", "caption"}, 1.0f);
+        gtk_box_append(GTK_BOX(row), w->trail);
+        w->more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        gtk_box_append(GTK_BOX(row), w->more);
+        onClick(w->more, [w] {
+            if (JsonObject *r = loom_row_get(w->item))
+                trackMenuFor(w->more, r, "");
+        });
+        g_object_set_data_full(G_OBJECT(row), "roww", w, +[](gpointer p) { delete static_cast<RowW *>(p); });
+        gtk_list_item_set_child(GTK_LIST_ITEM(obj), row);
+    }), nullptr);
+    g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+        auto *item = GTK_LIST_ITEM(obj);
+        auto *w = static_cast<RowW *>(g_object_get_data(G_OBJECT(gtk_list_item_get_child(item)), "roww"));
+        w->item = LOOM_ROW(gtk_list_item_get_item(item));
+        JsonObject *r = loom_row_get(w->item);
+        const std::string kind = jstr(r, "kind");
+        w->lead.set(r);
+        gtk_label_set_text(GTK_LABEL(w->name), jstr(r, "name").c_str());
+        if (playable(r))
+            gtk_widget_remove_css_class(w->name, "dim-label");
+        else
+            gtk_widget_add_css_class(w->name, "dim-label");
+        std::string sub = jstr(r, "subtitle");
+        if (kind == "track") {
+            const std::string a = jstr(r, "artist"), b = jstr(r, "album");
+            sub = a.empty() ? b : b.empty() ? a : a + " · " + b;
+        }
+        gtk_label_set_text(GTK_LABEL(w->sub), sub.c_str());
+        gtk_widget_set_visible(w->sub, !sub.empty());
+        gtk_label_set_text(GTK_LABEL(w->trail), jstr(r, kind == "track" ? "length" : "size").c_str());
+        gtk_widget_set_visible(w->more, kind == "track");
+    }), nullptr);
+    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(S().list(modelId)))));
+    GtkWidget *lv = gtk_list_view_new(sel, f);
+    gtk_widget_add_css_class(lv, "navigation-sidebar");
+    gtk_list_view_set_single_click_activate(GTK_LIST_VIEW(lv), TRUE);
+    g_signal_connect(lv, "activate", cb(+[](GtkListView *, guint pos, gpointer ud) {
+        JsonObject *r = S().model(*static_cast<std::string *>(ud))->row(int(pos));
+        if (r)
+            openRow(r);
+    }), new std::string(modelId));
+    return lv;
+}
+
+struct Fp {
+    Page p;
+    std::string location, path, filter;
+    Table table;
+    GtkWidget *crumbs = nullptr, *hero = nullptr, *count = nullptr, *stack = nullptr, *views = nullptr, *filterToggle = nullptr, *filterEntry = nullptr;
+    GtkWidget *filterRev = nullptr, *gear = nullptr, *heart = nullptr, *heroBox = nullptr;
+    guint timer = 0;
+    bool narrow = false;
+    ~Fp()
+    {
+        if (timer)
+            g_source_remove(timer);
+    }
+};
+
+JsonObject *mineInfo(Fp *s)
+{
+    JsonObject *fi = S().propObj("folderInfo");
+    return fi && jstr(fi, "location") == s->location && jstr(fi, "path") == s->path ? fi : nullptr;
+}
+
+void applyView(Fp *s)
+{
+    JsonObject *view = S().propObj("folderView");
+    std::set<std::string> on;
+    JsonArray *cols = jarr(view, "columns");
+    for (guint i = 0; i < jlen(cols); ++i)
+        on.insert(jstrAt(cols, i));
+    for (const FolderCol &d : kFolderCols)
+        tableSetVisible(s->table, d.id, on.count(d.id) > 0);
+    const int sort = int(jint(view, "sort", 1));
+    for (const FolderCol &d : kFolderCols)
+        if (d.ord == sort) {
+            tableSetSort(s->table, d.id, ascendingNow(view) ? GTK_SORT_ASCENDING : GTK_SORT_DESCENDING);
+            break;
+        }
+}
+
+void renderHeader(Fp *s)
+{
+    JsonObject *fi = mineInfo(s);
+    // Breadcrumbs: All folders > <storage> > ... > <this folder>.
+    clearChildren(s->crumbs);
+    GtkWidget *all = gtk_button_new_with_label("All folders");
+    gtk_widget_add_css_class(all, "flat");
+    onClick(all, [] { app().go("folders"); });
+    adw_wrap_box_append(ADW_WRAP_BOX(s->crumbs), all);
+    JsonArray *crumbs = jarr(fi, "crumbs");
+    for (guint i = 0; i < jlen(crumbs); ++i) {
+        JsonObject *c = jat(crumbs, i);
+        adw_wrap_box_append(ADW_WRAP_BOX(s->crumbs), gtk_image_new_from_icon_name("go-next-symbolic"));
+        if (i + 1 == jlen(crumbs)) {
+            adw_wrap_box_append(ADW_WRAP_BOX(s->crumbs), label(jstr(c, "name"), {"heading"}));
+        } else {
+            GtkWidget *b = gtk_button_new_with_label(jstr(c, "name").c_str());
+            gtk_widget_add_css_class(b, "flat");
+            const std::string loc = s->location, path = jstr(c, "path");
+            onClick(b, [loc, path] { app().openFolder(loc, path); });
+            adw_wrap_box_append(ADW_WRAP_BOX(s->crumbs), b);
+        }
+    }
+
+    clearChildren(s->hero);
+    if (!fi)
+        return;
+    const std::string err = jstr(fi, "error");
+    const std::string title = jstr(fi, "title");
+    s->p.setTitle(title, err.empty() ? jstr(fi, "subtitle") : "");
+    GtkWidget *row = hbox(s->narrow ? 14 : 24);
+    gtk_box_append(GTK_BOX(row), cover(S().pref("folderArt", false) ? jstr(fi, "image") : "", s->narrow ? 96 : 128, CoverShape::Square, "folder-symbolic",
+                                       s->narrow ? "small" : "large"));
+    GtkWidget *info = vbox(6);
+    gtk_widget_set_valign(info, GTK_ALIGN_END);
+    gtk_widget_set_hexpand(info, TRUE);
+    GtkWidget *t = label(title, {s->narrow ? "title-2" : "hero-title"});
+    gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_lines(GTK_LABEL(t), 2);
+    gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
+    gtk_box_append(GTK_BOX(info), t);
+    const std::string sub = !err.empty() ? err : jbool(fi, "loading") ? "Loading…" : jstr(fi, "subtitle");
+    gtk_box_append(GTK_BOX(info), label(sub, {"dim-label"}));
+    if (err.empty() && !jbool(fi, "loading")) {
+        GtkWidget *btns = hbox(8);
+        gtk_widget_set_margin_top(btns, 6);
+        gtk_box_append(GTK_BOX(btns), playSplit("folder", [](const std::string &how) { S().call("playFolder", J{{"how", how}}); }));
+        // The heart is the folder's IsFavorite as the Core reports it, never a local toggle.
+        const bool fav = jbool(fi, "favorite");
+        s->heart = heartButton(fav, [](bool on) { S().call("favoriteFolder", J{{"on", on}}); });
+        gtk_widget_remove_css_class(s->heart, "flat");
+        gtk_widget_set_tooltip_text(s->heart, fav ? "Remove from favorite folders" : "Add to favorite folders");
+        gtk_box_append(GTK_BOX(btns), s->heart);
+        gtk_box_append(GTK_BOX(info), btns);
+    }
+    gtk_box_append(GTK_BOX(row), info);
+    gtk_box_append(GTK_BOX(s->hero), row);
+}
+
+void renderState(Fp *s)
+{
+    JsonObject *fi = mineInfo(s);
+    Model *m = S().model("library:folderItems");
+    const bool loadingInfo = !fi || jbool(fi, "loading");
+    const char *st = fi && !jstr(fi, "error").empty() ? "error" : loadingInfo ? "loading" : m->count() > 0 ? "content" : m->loading ? "loading" : "empty";
+    stateSet(s->stack, st);
+    if (fi && !jstr(fi, "error").empty()) {
+        // The page for an error: Roon's sentence from the Core.
+        GtkWidget *errPage = gtk_stack_get_child_by_name(GTK_STACK(s->stack), "error");
+        adw_status_page_set_title(ADW_STATUS_PAGE(errPage), jstr(fi, "error").c_str());
+    }
+    const std::string text = m->loading && m->count() == 0 ? "Loading…" : m->count() == 1 ? "1 item" : std::to_string(m->count()) + " items";
+    gtk_label_set_text(GTK_LABEL(s->count), fi && jstr(fi, "error").empty() ? text.c_str() : "");
+}
+
+void sendFilter(Fp *s)
+{
+    S().call("openFolder", J{{"location", s->location}, {"path", s->path}, {"filter", s->filter}});
+}
+
+GtkWidget *columnsMenu(Fp *s)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "emblem-system-symbolic");
+    gtk_widget_set_tooltip_text(mb, "Columns");
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(2);
+    setMargins(box, 8);
+    GtkWidget *head = label("Columns", {"heading"});
+    setMargins(head, 4, 8, 6, 8);
+    gtk_box_append(GTK_BOX(box), head);
+    auto *checks = new std::vector<std::pair<std::string, GtkWidget *>>;
+    g_object_set_data_full(G_OBJECT(box), "checks", checks, +[](gpointer p) { delete static_cast<std::vector<std::pair<std::string, GtkWidget *>> *>(p); });
+    auto *syncing = new bool(false);
+    g_object_set_data_full(G_OBJECT(box), "syncing", syncing, +[](gpointer p) { delete static_cast<bool *>(p); });
+    for (const FolderCol &d : kFolderCols) {
+        GtkWidget *cbtn = gtk_check_button_new_with_label(d.menu);
+        const std::string id = d.id;
+        on(cbtn, "toggled", [cbtn, id, syncing] {
+            if (*syncing)
+                return;
+            JsonObject *view = S().propObj("folderView");
+            std::vector<std::string> cols;
+            JsonArray *cur = jarr(view, "columns");
+            for (guint i = 0; i < jlen(cur); ++i)
+                cols.push_back(jstrAt(cur, i));
+            const bool want = gtk_check_button_get_active(GTK_CHECK_BUTTON(cbtn));
+            auto it = std::find(cols.begin(), cols.end(), id);
+            if (want && it == cols.end())
+                cols.push_back(id);
+            else if (!want && it != cols.end() && cols.size() > 1)
+                cols.erase(it);
+            S().setSetting("folderView", J{{"columns", Jv::strings(cols)}});
+        });
+        checks->emplace_back(id, cbtn);
+        gtk_box_append(GTK_BOX(box), cbtn);
+    }
+    GtkWidget *restore = gtk_button_new_with_label("Restore Defaults");
+    gtk_widget_add_css_class(restore, "flat");
+    gtk_widget_set_margin_top(restore, 6);
+    onClick(restore, [] {
+        JsonArray *def = jarr(S().propObj("folderView"), "defaultColumns");
+        std::vector<std::string> cols;
+        for (guint i = 0; i < jlen(def); ++i)
+            cols.push_back(jstrAt(def, i));
+        if (!cols.empty())
+            S().setSetting("folderView", J{{"columns", Jv::strings(cols)}});
+    });
+    gtk_box_append(GTK_BOX(box), restore);
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    // The checks follow the Core's view.
+    S().watch(box, "folderView", [box, checks, syncing] {
+        JsonArray *cols = jarr(S().propObj("folderView"), "columns");
+        std::set<std::string> on;
+        for (guint i = 0; i < jlen(cols); ++i)
+            on.insert(jstrAt(cols, i));
+        *syncing = true;
+        for (auto &[id, w] : *checks) {
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(w), on.count(id) > 0);
+            gtk_widget_set_sensitive(w, !(on.size() == 1 && on.count(id)));
+        }
+        *syncing = false;
+    });
+    if (!app().shot.out.empty())
+        pageShotHooks()["columns"] = [mb, pop] {
+            gtk_menu_button_popup(GTK_MENU_BUTTON(mb));
+            return pop;
+        };
+    (void)s;
+    return mb;
+}
+
+} // namespace
+
+AdwNavigationPage *pageFolders(const NavArgs &args)
+{
+    Page p = makePage(args, "Folders", {true, 1100});
+    GtkWidget *favHead = label("Favorites", {"heading"});
+    GtkWidget *hint = label("Click the favorite button on a folder to add it to your favorites.", {"dim-label"});
+    gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    GtkWidget *favList = boxedList();
+    GtkWidget *rootHead = label("Folders", {"heading"});
+    GtkWidget *rootList = boxedList();
+    GtkWidget *empty = statusPage("folder-symbolic", "");
+    GtkWidget *loading = spinnerPage();
+    for (GtkWidget *w : {favHead, hint, favList, rootHead, rootList, empty, loading})
+        gtk_box_append(GTK_BOX(p.body), w);
+    gtk_widget_set_vexpand(empty, FALSE);
+    gtk_widget_add_css_class(empty, "compact");
+    gtk_box_set_spacing(GTK_BOX(p.body), 12);
+
+    auto update = [p, hint, favList, rootList, rootHead, empty, loading] {
+        fillFolderList(favList, "list:folderFavorites");
+        fillFolderList(rootList, "list:folderRoots");
+        Model *roots = S().model("list:folderRoots"), *favs = S().model("list:folderFavorites");
+        const std::string status = S().propStr("foldersStatus");
+        const bool ready = status == "ready";
+        const int n = roots->count();
+        gtk_widget_set_visible(hint, favs->count() == 0 && n > 0);
+        gtk_widget_set_visible(rootHead, n > 0);
+        gtk_widget_set_visible(loading, n == 0 && !ready && (status == "loading" || status.empty()));
+        gtk_widget_set_visible(empty, n == 0 && (ready || (status != "loading" && !status.empty())));
+        adw_status_page_set_title(ADW_STATUS_PAGE(empty), ready ? "You don't have any watched folders in your library." : status.c_str());
+        p.setTitle("Folders", n == 1 ? "1 storage location" : n > 1 ? std::to_string(n) + " storage locations" : "");
+    };
+    gtk_widget_set_visible(favHead, TRUE);
+    S().watchModel(p.page, "list:folderRoots", [update](const ModelChange &) { update(); });
+    S().watchModel(p.page, "list:folderFavorites", [update](const ModelChange &) { update(); });
+    S().watchMany(p.page, {"foldersStatus", "prefs"}, update);
+    auto load = [] {
+        S().call("loadList", J{{"name", "folders"}});
+        S().ensureAll("list:folderRoots");
+        S().ensureAll("list:folderFavorites");
+    };
+    p.onShowing(load);
+    // Opened before the Core's session was up (or it came back): ask again.
+    S().watch(p.page, "internalLink", [load] {
+        if (S().propStr("internalLink") == "connected")
+            load();
+    }, false);
+    return p.page;
+}
+
+AdwNavigationPage *pageFolder(const NavArgs &args)
+{
+    auto *s = new Fp;
+    s->location = args.get("location");
+    s->path = args.get("path");
+    s->p = makePage(args, "Folder", {false, 0});
+    Page &p = s->p;
+    g_object_set_data_full(G_OBJECT(p.page), "fp-state", s, +[](gpointer d) { delete static_cast<Fp *>(d); });
+
+    s->crumbs = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(s->crumbs), 2);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(s->crumbs), 2);
+    s->hero = vbox(0);
+    s->count = label("", {"dim-label"});
+    gtk_widget_set_hexpand(s->count, TRUE);
+    s->filterToggle = gtk_toggle_button_new();
+    GtkWidget *fc = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(fc), "system-search-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(fc), "Filter");
+    gtk_button_set_child(GTK_BUTTON(s->filterToggle), fc);
+    gtk_widget_set_valign(s->filterToggle, GTK_ALIGN_CENTER);
+    s->gear = columnsMenu(s);
+    s->filterEntry = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(s->filterEntry), "Filter");
+    s->filterRev = gtk_revealer_new();
+    gtk_revealer_set_child(GTK_REVEALER(s->filterRev), s->filterEntry);
+    GtkWidget *bar = hbox(8);
+    gtk_box_append(GTK_BOX(bar), s->count);
+    gtk_box_append(GTK_BOX(bar), s->filterToggle);
+    gtk_box_append(GTK_BOX(bar), s->gear);
+
+    GtkWidget *head = vbox(12);
+    setMargins(head, 12, 24, 6, 24);
+    gtk_box_append(GTK_BOX(head), s->crumbs);
+    gtk_box_append(GTK_BOX(head), s->hero);
+    gtk_box_append(GTK_BOX(head), bar);
+    gtk_box_append(GTK_BOX(head), s->filterRev);
+    GtkWidget *clamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
+    adw_clamp_set_child(ADW_CLAMP(clamp), head);
+
+    s->table = tableNew("library:folderItems", folderColumns(), [](JsonObject *r, guint) { openRow(r); },
+                        [s](const std::string &id, GtkSortType) {
+                            int ord = -1;
+                            for (const FolderCol &d : kFolderCols)
+                                if (id == d.id)
+                                    ord = d.ord;
+                            JsonObject *view = S().propObj("folderView");
+                            if (ord == int(jint(view, "sort", 1)))
+                                S().setSetting("folderView", J{{"direction", ascendingNow(view) ? 2 : 1}});
+                            else
+                                S().setSetting("folderView", J{{"sort", ord}, {"direction", 0}});
+                            applyView(s);
+                        });
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(s->table.scroller), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    GtkWidget *listScroller = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(listScroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_widget_set_vexpand(listScroller, TRUE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(listScroller), folderListView("library:folderItems"));
+    s->views = gtk_stack_new();
+    gtk_stack_add_named(GTK_STACK(s->views), s->table.scroller, "table");
+    gtk_stack_add_named(GTK_STACK(s->views), listScroller, "list");
+
+    s->stack = stateStack(s->views, statusPage("folder-symbolic", "This folder is empty."));
+    gtk_stack_add_named(GTK_STACK(s->stack), statusPage("folder-symbolic", ""), "error");
+    GtkWidget *root = vbox(0);
+    gtk_box_append(GTK_BOX(root), clamp);
+    gtk_box_append(GTK_BOX(root), s->stack);
+    p.setContent(root, GTK_SCROLLED_WINDOW(s->table.scroller));
+
+    on(s->filterToggle, "toggled", [s] {
+        const bool on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(s->filterToggle));
+        gtk_revealer_set_reveal_child(GTK_REVEALER(s->filterRev), on);
+        if (on) {
+            gtk_widget_grab_focus(s->filterEntry);
+        } else if (!s->filter.empty()) {
+            gtk_editable_set_text(GTK_EDITABLE(s->filterEntry), "");
+            s->filter.clear();
+            sendFilter(s);
+        }
+    });
+    on(s->filterEntry, "search-changed", [s] {
+        if (s->timer)
+            g_source_remove(s->timer);
+        s->timer = g_timeout_add(300, +[](gpointer d) -> gboolean {
+            auto *s = static_cast<Fp *>(d);
+            s->timer = 0;
+            s->filter = gtk_editable_get_text(GTK_EDITABLE(s->filterEntry));
+            sendFilter(s);
+            return G_SOURCE_REMOVE;
+        }, s);
+    });
+    on(s->filterEntry, "stop-search", [s] { gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(s->filterToggle), FALSE); });
+
+    auto load = [s] { S().call("openFolder", J{{"location", s->location}, {"path", s->path}, {"filter", ""}}); };
+    p.onShowing(load);
+    S().watch(p.page, "internalLink", [s, load] {
+        if (S().propStr("internalLink") == "connected")
+            load();
+    }, false);
+    S().watch(p.page, "folderInfo", [s] {
+        renderHeader(s);
+        renderState(s);
+    });
+    S().watchMany(p.page, {"folderView"}, [s] { applyView(s); });
+    S().watch(p.page, "prefs", [s] {
+        renderHeader(s);
+        tableRefresh(s->table);
+    }, false);
+    S().watchModel(p.page, "library:folderItems", [s](const ModelChange &) { renderState(s); });
+    p.onLayout(p.page, [s](bool narrow) {
+        s->narrow = narrow;
+        gtk_stack_set_visible_child_name(GTK_STACK(s->views), narrow ? "list" : "table");
+        gtk_widget_set_visible(s->gear, !narrow);
+        renderHeader(s);
+    });
+    applyView(s);
+    if (!app().shot.out.empty())
+        pageShotHooks()["filter"] = [s] {
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(s->filterToggle), TRUE);
+            return static_cast<GtkWidget *>(nullptr);
+        };
+    return p.page;
+}
+
+} // namespace loom::gtk
