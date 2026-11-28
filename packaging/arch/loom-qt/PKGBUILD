@@ -6,7 +6,7 @@ pkgdesc='Loom Roon remote, frontend for KDE Plasma and Plasma Mobile (Kirigami)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
-depends=('loom-backend' 'qt6-base' 'qt6-declarative' 'kirigami' 'kirigami-addons' 'qqc2-desktop-style' 'kconfig' 'kconfigwidgets' 'kcolorscheme' 'kiconthemes')
+depends=('loomd' 'qt6-base' 'qt6-declarative' 'kirigami' 'kirigami-addons' 'qqc2-desktop-style' 'kconfig' 'kconfigwidgets' 'kcolorscheme' 'kiconthemes')
 makedepends=('cmake' 'ninja' 'git')
 provides=('loom-frontend')
 source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai')

@@ -6,7 +6,7 @@ pkgdesc='Loom Roon remote, frontend for GNOME (GTK4 / libadwaita)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
-depends=('loom-backend' 'gtk4' 'libadwaita' 'json-glib' 'libsoup3' 'glib2')
+depends=('loomd' 'gtk4' 'libadwaita' 'json-glib' 'libsoup3' 'glib2')
 makedepends=('cmake' 'ninja' 'git' 'pkgconf')
 provides=('loom-frontend')
 source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai')

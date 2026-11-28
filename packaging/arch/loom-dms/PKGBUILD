@@ -6,7 +6,7 @@ pkgdesc='Loom Roon remote, frontend for Dux Modular Shell (Material 3 Expressive
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
-depends=('loom-backend' 'qt6-base' 'qt6-declarative')
+depends=('loomd' 'qt6-base' 'qt6-declarative')
 makedepends=('cmake' 'ninja' 'git' 'qt6-shadertools')
 provides=('loom-frontend')
 source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai')
