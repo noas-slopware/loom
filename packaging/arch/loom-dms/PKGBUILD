@@ -7,7 +7,7 @@ arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
 depends=('loomd' 'qt6-base' 'qt6-declarative')
-makedepends=('cmake' 'ninja' 'git' 'qt6-shadertools')
+makedepends=('cmake' 'ninja' 'git' 'qt6-shadertools' 'libglvnd')
 provides=('loom-frontend')
 source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai')
 sha256sums=('SKIP')
