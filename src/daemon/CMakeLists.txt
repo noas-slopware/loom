@@ -25,6 +25,6 @@ if(LOOM_BUILD_DAEMON)
 
     install(TARGETS loomd RUNTIME DESTINATION bin)
     install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg DESTINATION share/icons/hicolor/scalable/apps)
-    install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/LICENSE.lucide DESTINATION share/licenses/loom-backend)
+    install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/LICENSE.lucide DESTINATION share/licenses/loomd)
     install(FILES ${PROJECT_SOURCE_DIR}/packaging/systemd/loomd.service DESTINATION lib/systemd/user)
 endif()
