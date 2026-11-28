@@ -115,6 +115,13 @@ qt_add_qml_module(loom-kirigami
         qml/shell/MiniPlayer.qml
 )
 
+# The QML import scan only exists to link static QML plugins. With a shared Qt there is
+# nothing to link, and it warns about every KF6 QML module (Kirigami, Kirigami Addons,
+# KI18n, qqc2-desktop-style) since they export no static plugin targets.
+if(QT6_IS_SHARED_LIBS_BUILD)
+    set_target_properties(loom-kirigami PROPERTIES QT_QML_MODULE_NO_IMPORT_SCAN TRUE)
+endif()
+
 qt_add_resources(loom-kirigami "kirigami_icons"
     PREFIX "/loom/icons"
     BASE ${PROJECT_SOURCE_DIR}/assets/icons
