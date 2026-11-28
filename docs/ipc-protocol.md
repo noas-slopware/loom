@@ -42,7 +42,7 @@ followed immediately by a `snapshot` (for `"full"`) or `state` (for `"mini"`).
 - `chooseSort` (a `call`): `{ "method": "chooseSort", "args": { "page": "albums", "key": "title" } }`. Picks a sort option; choosing the selected one flips it, `random` reshuffles. The result is the `sorts` prop.
 - `clearTrackSheet`, `clearDeletePreview` (calls, no args): reset the `trackSheet` / `deletePreview` props to `{}` in `loomd`. Send one when the sheet or dialog closes: the daemon keeps a single copy, and opening the same sheet again only reaches the frontends if the prop changed in between.
 - `fetchRows`: `{ "cmd": "fetchRows", "id": "albums", "start": 200, "count": 100 }`
-- `open`: `{ "cmd": "open", "raise": true, "zone": "...", "page": "...", "album": "...", "artist": "...", "search": "..." }`
+- `open`: `{ "cmd": "open", "raise": true, "zone": "...", "page": "...", "album": "...", "artist": "...", "search": "..." }`. Goes to every connected `ui` client as an `open` event. With none connected, `loomd` starts a frontend (the one that said hello last, else `loom-kirigami` on KDE or `loom-gtk` on GNOME, else the first installed of `loom`, `loom-kirigami`, `loom-gtk`) and sends it the latest request as an `open` event right after its snapshot. A request older than 60 s is dropped.
 - `quit`: `{ "cmd": "quit" }` (stops `loomd`)
 
 ## Model IDs

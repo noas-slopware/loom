@@ -8,6 +8,8 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QSettings>
+#include <QStandardPaths>
 
 namespace loom {
 
@@ -236,6 +238,19 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
             sendSnapshot(c.sock);
         else
             sendMiniState(c.sock);
+        if (c.mode == SubMode::Full && c.role == QLatin1String("ui")) {
+            if (!c.name.isEmpty())
+                QSettings().setValue(QStringLiteral("daemon/lastFrontend"), c.name);
+            if (!m_pendingOpen.isEmpty()) {
+                if (m_pendingOpenAge.isValid() && m_pendingOpenAge.elapsed() < 60000)
+                    c.sock->write(ipc::encodeMessage(QJsonObject{
+                        {QStringLiteral("event"), QStringLiteral("open")},
+                        {QStringLiteral("req"), m_pendingOpen},
+                    }));
+                m_pendingOpen = {};
+                m_pendingOpenAge.invalidate();
+            }
+        }
         return;
     }
 
@@ -397,7 +412,7 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
     }
 
     // Open / deep-link request: update zone if requested, forward to connected UI frontend
-    // or spawn `loom` if no UI client is connected.
+    // or start one (frontendToLaunch) and hand it the request once it says hello.
     const QString zone = req.value(QStringLiteral("zone")).toString();
     if (!zone.isEmpty())
         m_roon->setCurrentZoneId(zone);
@@ -419,16 +434,50 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
             }
         }
         if (!delivered) {
-            QStringList args;
-            if (!zone.isEmpty()) args << QStringLiteral("--zone") << zone;
-            if (req.contains(QStringLiteral("page"))) args << QStringLiteral("--page") << req.value(QStringLiteral("page")).toString();
-            if (req.contains(QStringLiteral("search"))) args << QStringLiteral("--search") << req.value(QStringLiteral("search")).toString();
-            if (req.contains(QStringLiteral("album"))) args << QStringLiteral("--album") << req.value(QStringLiteral("album")).toString();
-            if (req.contains(QStringLiteral("artist"))) args << QStringLiteral("--artist") << req.value(QStringLiteral("artist")).toString();
-            if (req.contains(QStringLiteral("work"))) args << QStringLiteral("--work") << req.value(QStringLiteral("work")).toString();
-            QProcess::startDetached(QStringLiteral("loom"), args);
+            const QString bin = frontendToLaunch();
+            if (bin.isEmpty()) {
+                qWarning("loomd: open request, but no Loom frontend (loom, loom-kirigami, loom-gtk) is installed");
+                return;
+            }
+            const bool starting = !m_pendingOpen.isEmpty() && m_pendingOpenAge.isValid() && m_pendingOpenAge.elapsed() < 15000;
+            m_pendingOpen = req;
+            m_pendingOpenAge.start();
+            if (!starting)
+                QProcess::startDetached(bin, {});
         }
     }
+}
+
+// The frontend to start when none is connected: the one that connected last, else the one
+// that fits the desktop, else whichever is installed.
+QString DaemonServer::frontendToLaunch() const
+{
+    static const QHash<QString, QString> byClient{
+        {QStringLiteral("loom-dms"), QStringLiteral("loom")},
+        {QStringLiteral("loom-kirigami"), QStringLiteral("loom-kirigami")},
+        {QStringLiteral("loom-gtk"), QStringLiteral("loom-gtk")},
+    };
+    QStringList order;
+    const QString last = byClient.value(QSettings().value(QStringLiteral("daemon/lastFrontend")).toString());
+    if (!last.isEmpty())
+        order << last;
+    const QStringList desktops = qEnvironmentVariable("XDG_CURRENT_DESKTOP").split(QLatin1Char(':'), Qt::SkipEmptyParts);
+    for (const QString &d : desktops) {
+        if (d.compare(QLatin1String("KDE"), Qt::CaseInsensitive) == 0)
+            order << QStringLiteral("loom-kirigami");
+        else if (d.compare(QLatin1String("GNOME"), Qt::CaseInsensitive) == 0)
+            order << QStringLiteral("loom-gtk");
+    }
+    order << QStringLiteral("loom") << QStringLiteral("loom-kirigami") << QStringLiteral("loom-gtk");
+    const QString appDir = QCoreApplication::applicationDirPath();
+    for (const QString &name : std::as_const(order)) {
+        QString bin = QStandardPaths::findExecutable(name);
+        if (bin.isEmpty())
+            bin = QStandardPaths::findExecutable(name, {appDir});
+        if (!bin.isEmpty())
+            return bin;
+    }
+    return {};
 }
 
 void DaemonServer::schedulePropDiff()

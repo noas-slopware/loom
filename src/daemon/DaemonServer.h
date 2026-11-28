@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QElapsedTimer>
 #include <QLocalServer>
 #include <QLocalSocket>
 #include <QObject>
@@ -59,12 +60,17 @@ private:
     void scheduleModelSync(const QString &id, bool reset);
     void flushModelSync();
     QJsonObject buildModelPayload(const QString &id, ListModelBase *m, bool includeRows) const;
+    QString frontendToLaunch() const;
 
     RoonController *m_roon;
     QLocalServer m_server;
     QString m_socketName;
     QHash<QLocalSocket *, Client> m_clients;
     QList<std::pair<QPointer<QLocalSocket>, QJsonValue>> m_pendingSearches;
+    // An open request made while no UI frontend was connected: loomd starts one and hands
+    // the request over when it says hello (frontends take no deep-link arguments).
+    QJsonObject m_pendingOpen;
+    QElapsedTimer m_pendingOpenAge;
 
     QVariantMap m_lastProps;
     QTimer m_propTimer;
