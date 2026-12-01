@@ -116,8 +116,7 @@ FilterBar filterBar(const Page &p, const std::string &placeholder, std::function
     gtk_search_bar_set_child(GTK_SEARCH_BAR(f.bar), clamp);
     gtk_search_bar_connect_entry(GTK_SEARCH_BAR(f.bar), GTK_EDITABLE(f.entry));
     adw_toolbar_view_add_top_bar(p.toolbar, f.bar);
-    f.toggle = gtk_toggle_button_new_with_label("Filter");
-    gtk_widget_set_tooltip_text(f.toggle, "Filter");
+    f.toggle = headerButton("loom-filter-symbolic", "Filter", "Filter", true);
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), f.toggle);
     g_object_bind_property(f.toggle, "active", f.bar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     return f;
@@ -147,7 +146,19 @@ GtkWidget *listenRow(JsonObject *r, bool played)
     else if (kind == "artist")
         line2.clear();
     ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), line2, o);
-    gtk_box_append(GTK_BOX(row.trail), label(join2(jstr(r, "detail"), jstr(r, "trailing")), {"dim-label", "caption"}, 1.0f));
+    const std::string detail = join2(jstr(r, "detail"), jstr(r, "trailing"));
+    GtkWidget *info = label(detail, {"dim-label", "caption"}, 1.0f);
+    gtk_box_append(GTK_BOX(row.trail), info);
+    // On a phone the format and year move from the end of the row to a line under the title: the buttons need the room.
+    GtkWidget *under = label(detail, {"dim-label", "caption"}, 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(under), PANGO_ELLIPSIZE_END);
+    gtk_box_append(GTK_BOX(row.lines), under);
+    auto place = [info, under, has = !detail.empty()] {
+        gtk_widget_set_visible(info, has && !windowCollapsed());
+        gtk_widget_set_visible(under, has && windowCollapsed());
+    };
+    place();
+    onCollapsedChanged(info, place);
     GtkWidget *rm = iconButton("window-close-symbolic", "Remove from Listen Later", {"flat", "circular"});
     J copy(r);
     onClick(rm, [copy] {
@@ -336,11 +347,7 @@ AdwNavigationPage *pageMyLiveRadio(const NavArgs &args)
         *filter = t;
         render();
     });
-    GtkWidget *addBtn = gtk_button_new();
-    GtkWidget *addContent = adw_button_content_new();
-    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(addContent), "list-add-symbolic");
-    adw_button_content_set_label(ADW_BUTTON_CONTENT(addContent), "Add station");
-    gtk_button_set_child(GTK_BUTTON(addBtn), addContent);
+    GtkWidget *addBtn = headerButton("list-add-symbolic", "Add station", "Add station", false);
     onClick(addBtn, [] {
         AdwDialog *d = adw_dialog_new();
         adw_dialog_set_title(d, "Add station");

@@ -43,6 +43,8 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
 void tableSetFilter(const Table &t, std::function<bool(JsonObject *)> fn);
 void tableSetContext(const Table &t, std::function<void(GtkWidget *anchor, JsonObject *row)> fn);
 void tableSetVisible(const Table &t, const std::string &columnId, bool visible);
+// The column headers (sort arrows, titles): a phone's rows are two-line, so its headers have nothing to head.
+void tableShowHeader(const Table &t, bool show);
 void tableSetSort(const Table &t, const std::string &columnId, GtkSortType order);   // "" = no indicator
 // Runs refresh() on every bound cell (a now-playing change).
 void tableRefresh(const Table &t);

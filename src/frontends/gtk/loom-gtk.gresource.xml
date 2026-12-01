@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
   <gresource prefix="/codes/noa/LoomGtk/icons/scalable/actions">
+    <file alias="loom-filter-symbolic.svg">icons/loom-filter-symbolic.svg</file>
     <file alias="loom-heart-filled-symbolic.svg">icons/loom-heart-filled-symbolic.svg</file>
     <file alias="loom-heart-symbolic.svg">icons/loom-heart-symbolic.svg</file>
     <file alias="loom-dice-symbolic.svg">icons/loom-dice-symbolic.svg</file>

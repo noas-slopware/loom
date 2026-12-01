@@ -852,7 +852,7 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
     }
     for (GtkWidget *w : spec.end)
         gtk_box_append(GTK_BOX(right), w);
-    GtkWidget *filterBtn = labelledToggle("edit-find-symbolic", "Filter", "Filter " + spec.noun);
+    GtkWidget *filterBtn = labelledToggle("loom-filter-symbolic", "Filter", "Filter " + spec.noun);
     gtk_widget_set_name(filterBtn, (page + "-filter-toggle").c_str());
     gtk_box_append(GTK_BOX(right), filterBtn);
 

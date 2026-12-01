@@ -72,6 +72,23 @@ GtkWidget *recentShelf(JsonObject *h, std::string *tab)
     adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(tg), tab->c_str());
     gtk_widget_set_valign(tg, GTK_ALIGN_CENTER);
     gtk_box_insert_child_after(GTK_BOX(s.header), tg, gtk_widget_get_first_child(s.header));
+    // On a phone the Played | Added switch drops under the title so the title keeps its room.
+    auto placeToggle = [header = s.header, root = s.root, tg] {
+        GtkWidget *now = gtk_widget_get_parent(tg);
+        const bool narrow = windowCollapsed();
+        if (narrow == (now == root))
+            return;
+        g_object_ref(tg);
+        gtk_box_remove(GTK_BOX(now), tg);
+        if (narrow)
+            gtk_box_insert_child_after(GTK_BOX(root), tg, header);
+        else
+            gtk_box_insert_child_after(GTK_BOX(header), tg, gtk_widget_get_first_child(header));
+        gtk_widget_set_halign(tg, narrow ? GTK_ALIGN_START : GTK_ALIGN_FILL);
+        g_object_unref(tg);
+    };
+    placeToggle();
+    onCollapsedChanged(tg, placeToggle);
     auto fill = [s, played, added, tab] {
         s.clear();
         JsonArray *rows = *tab == "played" ? played : added;

@@ -207,6 +207,13 @@ void tableSetVisible(const Table &t, const std::string &columnId, bool visible)
         gtk_column_view_column_set_visible(it->second, visible);
 }
 
+void tableShowHeader(const Table &t, bool show)
+{
+    for (GtkWidget *c = gtk_widget_get_first_child(t.view); c; c = gtk_widget_get_next_sibling(c))
+        if (std::string(gtk_widget_get_css_name(c)) == "header")
+            gtk_widget_set_visible(c, show);
+}
+
 void tableSetSort(const Table &t, const std::string &columnId, GtkSortType order)
 {
     State *st = stateOf(t.view);

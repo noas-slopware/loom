@@ -38,6 +38,12 @@ GtkWidget *vbox(int spacing = 6);
 GtkWidget *spacer();
 void clearChildren(GtkWidget *container);   // GtkBox, GtkFlowBox, GtkListBox, AdwWrapBox
 GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_list<const char *> classes = {"flat"});
+// A header bar button (toggle or plain) with an icon and a label that drops to the icon alone while the window is narrow
+// (the header must stay inside a phone's width).
+GtkWidget *headerButton(const char *icon, const char *label, const char *tooltip, bool toggle);
+// fn() whenever the window's narrow layout (the collapsed sidebar, max-width 600sp) turns on or off; dropped with owner.
+void onCollapsedChanged(GtkWidget *owner, std::function<void()> fn);
+bool windowCollapsed();
 void setMargins(GtkWidget *w, int top, int end, int bottom, int start);
 void setMargins(GtkWidget *w, int all);
 
@@ -94,7 +100,7 @@ public:
 
 private:
     CellOptions m_opts;
-    GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_play, *m_badges;
+    GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_stars, *m_play, *m_badges;
     JsonObject *m_row = nullptr;
 };
 // A one-off cell for shelves and flow boxes.

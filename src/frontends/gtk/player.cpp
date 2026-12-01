@@ -721,6 +721,18 @@ void openTransfer()
     app().present(dlg);
 }
 
+// A settings dialog that opens on an entry would select its text and raise a phone's keyboard: let go of that first focus.
+static void releaseFirstFocus(AdwDialog *dlg)
+{
+    g_timeout_add(300, +[](gpointer p) -> gboolean {
+        auto *d = ADW_DIALOG(p);
+        if (GtkWidget *f = adw_dialog_get_focus(d); f && (GTK_IS_EDITABLE(f) || GTK_IS_TEXT(f)))
+            adw_dialog_set_focus(d, nullptr);
+        g_object_unref(d);
+        return G_SOURCE_REMOVE;
+    }, g_object_ref(dlg));
+}
+
 void openZoneSettings()
 {
     GtkWidget *page;
@@ -775,6 +787,7 @@ void openZoneSettings()
     });
     addZoneSetupGroups(page);
     app().present(dlg);
+    releaseFirstFocus(dlg);
 }
 
 void openSleepTimer()
@@ -836,7 +849,7 @@ std::set<std::string> &openDisplayRows()
     return open;
 }
 
-void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows)
+void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows, bool showType)
 {
     const std::string oid = jstr(d, "oid"), name = jstr(d, "name");
     const bool onHere = jbool(d, "activeOnCurrent"), elsewhere = jbool(d, "active") && !onHere, automatic = jbool(d, "automatic");
@@ -848,7 +861,12 @@ void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows)
     if (!jbool(d, "enabled", true) && jbool(d, "supportsEnabled"))
         sub = "Disabled";
     adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(ex), sub.c_str());
-    adw_expander_row_add_prefix(ADW_EXPANDER_ROW(ex), gtk_image_new_from_icon_name(jstr(d, "type") == "Chromecast" ? "video-display-symbolic" : "tv-symbolic"));
+    adw_expander_row_add_prefix(ADW_EXPANDER_ROW(ex), gtk_image_new_from_icon_name(jstr(d, "typeRaw") == "cast" ? "video-display-symbolic" : "tv-symbolic"));
+    if (showType && !jstr(d, "type").empty()) {   // Settings > Displays names the kind: Chromecast, RoonOS, Web display
+        GtkWidget *kind = label(jstr(d, "type"), {"dim-label", "caption"});
+        gtk_widget_set_valign(kind, GTK_ALIGN_CENTER);
+        adw_expander_row_add_suffix(ADW_EXPANDER_ROW(ex), kind);
+    }
     adw_expander_row_set_expanded(ADW_EXPANDER_ROW(ex), openDisplayRows().count(oid) > 0);
     on(ex, "notify::expanded", [ex, oid] {
         if (adw_expander_row_get_expanded(ADW_EXPANDER_ROW(ex)))
@@ -911,14 +929,14 @@ void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows)
 }
 } // namespace
 
-void buildDisplaysPage(GtkWidget *page)
+void buildDisplaysPage(GtkWidget *page, bool showType)
 {
     GtkWidget *g = adw_preferences_group_new();
     GtkWidget *g2 = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), "Displays");
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
-    S().watchMany(page, {"displays", "currentZone", "webDisplayUrl", "artBase"}, [g, g2] {
+    S().watchMany(page, {"displays", "currentZone", "webDisplayUrl", "artBase"}, [g, g2, showType] {
         JsonObject *cz = S().currentZone();
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), cz ? esc("Show " + jstr(cz, "name") + " on a display.").c_str() : nullptr);
         // Rebuild the rows (preferences groups own their rows: remove them one by one).
@@ -936,7 +954,7 @@ void buildDisplaysPage(GtkWidget *page)
         auto *rows = static_cast<std::vector<GtkWidget *> *>(g_object_get_data(G_OBJECT(g), "rows"));
         JsonArray *ds = S().propArr("displays");
         for (guint i = 0; i < jlen(ds); ++i)
-            displayRow(g, jat(ds, i), *rows);
+            displayRow(g, jat(ds, i), *rows, showType);
         if (!jlen(ds)) {
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "No available displays");
@@ -974,7 +992,7 @@ void openDisplays()
 {
     GtkWidget *page;
     AdwDialog *dlg = simpleDialog("Displays", 480, &page);
-    buildDisplaysPage(page);
+    buildDisplaysPage(page, false);
     app().present(dlg);
 }
 
@@ -1440,8 +1458,11 @@ Player::Player(App &a)
     }), nullptr);
     GtkWidget *tools = hbox(6);
     gtk_widget_set_halign(tools, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(tools), zoneButton(true));
-    gtk_box_append(GTK_BOX(tools), volumeButton(true));
+    GtkWidget *npZone = zoneButton(true), *npVolume = volumeButton(true);
+    gtk_widget_set_name(npZone, "np-zone-button");
+    gtk_widget_set_name(npVolume, "np-volume-button");
+    gtk_box_append(GTK_BOX(tools), npZone);
+    gtk_box_append(GTK_BOX(tools), npVolume);
     gtk_box_append(GTK_BOX(pcol), tools);
 
     auto updateNp = [npCover, npTitle, heart, npMore, onAlbum, credits, fmt, backdrop] {

@@ -662,13 +662,15 @@ AdwNavigationPage *albumDisplayPage()
     gtk_box_append(GTK_BOX(frame), cell);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), frame);
     st().watch(frame, "prefs", [cell] {
-        J row{{"title", "Album name"}, {"artist", "Artist name"}, {"format", albumDetail()}, {"explicit", true}, {"tidal", true}, {"inLibrary", true}, {"compilation", true}};
+        J row{{"title", "Album name"}, {"artist", "Artist name"}, {"format", albumDetail()}, {"explicit", true}, {"tidal", true}, {"inLibrary", true}, {"compilation", true}, {"isPick", true}, {"rating", 7}};
         if (AlbumCell *c = AlbumCell::from(cell))
             c->set(row.obj());
     });
     GtkWidget *g = group(page, "Show on every album");
     prefSwitch(g, "Show album format", "albumFormat", false);
     prefSwitch(g, "Show album dynamic range", "albumLoudness", false);
+    prefSwitch(g, "Show album pick badge", "albumPick", false);
+    prefSwitch(g, "Show album rating", "albumRating", false);
     prefSwitch(g, "Show compilation badge", "albumCompilation", false);
     prefSwitch(g, "Show explicit badge", "albumExplicit", true);
     prefSwitch(g, "Show TIDAL badge", "albumTidal", true);

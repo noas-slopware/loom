@@ -50,7 +50,7 @@ void openTransfer();
 void openSleepTimer();
 void openDisplays();
 // The Displays groups (one expander per display, the Web display URL) in a preferences page: the dialog and Settings > Displays.
-void buildDisplaysPage(GtkWidget *preferencesPage);
+void buildDisplaysPage(GtkWidget *preferencesPage, bool showType);   // showType: Settings > Displays names the kind (Chromecast, RoonOS, Web display)
 void openDsp();
 // Now Playing "Customize": the pages in order, the Now playing background, "Show track format".
 void openNpCustomize();

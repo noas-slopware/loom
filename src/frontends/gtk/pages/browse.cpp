@@ -374,7 +374,10 @@ GtkWidget *genreTile()
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 240);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 240);
-    adw_clamp_set_child(ADW_CLAMP(clamp), ov);
+    // Always 16:7, whatever shape the photo is.
+    GtkWidget *frame = gtk_aspect_frame_new(0.5f, 0.5f, 16.0f / 7.0f, FALSE);
+    gtk_aspect_frame_set_child(GTK_ASPECT_FRAME(frame), ov);
+    adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     g_object_set_data(G_OBJECT(clamp), "pic", pic);
     g_object_set_data(G_OBJECT(clamp), "name", name);
     g_object_set_data(G_OBJECT(clamp), "sub", sub);
@@ -415,7 +418,7 @@ void flowSize(FlowData *fd)
     for (GtkWidget *t : fd->tiles) {
         adw_clamp_set_maximum_size(ADW_CLAMP(t), tw);
         adw_clamp_set_tightening_threshold(ADW_CLAMP(t), tw);
-        gtk_widget_set_size_request(t, -1, tw * 7 / 16);
+        gtk_widget_set_size_request(t, tw, -1);
     }
 }
 

@@ -342,6 +342,7 @@ void openSignalPath(GtkWidget *anchor)
         gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
         GtkWidget *card = signalPathCard(false);
         setMargins(card, 0, 16, 16, 16);
+        gtk_widget_set_valign(card, GTK_ALIGN_START);   // the stages keep their own height in a tall sheet
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), card);
         adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
         adw_dialog_set_child(dlg, tv);

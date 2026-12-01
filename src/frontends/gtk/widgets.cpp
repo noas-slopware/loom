@@ -136,6 +136,35 @@ void clearChildren(GtkWidget *c)
     }
 }
 
+bool windowCollapsed() { return app().split && adw_overlay_split_view_get_collapsed(app().split); }
+
+void onCollapsedChanged(GtkWidget *owner, std::function<void()> fn)
+{
+    if (!app().split)
+        return;
+    gulong id = g_signal_connect_data(app().split, "notify::collapsed", cb(+[](GObject *, GParamSpec *, gpointer ud) { (*static_cast<std::function<void()> *>(ud))(); }),
+                                      new std::function<void()>(std::move(fn)), +[](gpointer p, GClosure *) { delete static_cast<std::function<void()> *>(p); }, GConnectFlags(0));
+    g_object_set_data(G_OBJECT(owner), "collapse-id", GSIZE_TO_POINTER(id));
+    g_signal_connect(owner, "destroy", cb(+[](GtkWidget *w, gpointer) {
+        if (gulong i = GPOINTER_TO_SIZE(g_object_get_data(G_OBJECT(w), "collapse-id")))
+            g_signal_handler_disconnect(app().split, i);
+    }), nullptr);
+}
+
+GtkWidget *headerButton(const char *icon, const char *labelText, const char *tooltip, bool toggle)
+{
+    GtkWidget *b = toggle ? gtk_toggle_button_new() : gtk_button_new();
+    GtkWidget *content = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), icon);
+    gtk_button_set_child(GTK_BUTTON(b), content);
+    gtk_widget_set_tooltip_text(b, tooltip);
+    const std::string text = labelText;
+    auto sync = [content, text] { adw_button_content_set_label(ADW_BUTTON_CONTENT(content), windowCollapsed() ? "" : text.c_str()); };
+    sync();
+    onCollapsedChanged(b, sync);
+    return b;
+}
+
 GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_list<const char *> classes)
 {
     GtkWidget *b = gtk_button_new_from_icon_name(icon);
@@ -665,6 +694,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
 
     const float xa = opts.round ? 0.5f : 0.0f;
     m_title = label("", {"cell-title"}, xa);
+    // Two lines at most; the CSS reserves both, so the sub lines of a whole row of cells sit on the same baseline.
     gtk_label_set_wrap(GTK_LABEL(m_title), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(m_title), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_lines(GTK_LABEL(m_title), 2);
@@ -681,6 +711,13 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_box_append(GTK_BOX(m_root), m_title);
     gtk_box_append(GTK_BOX(m_root), m_sub);
     gtk_box_append(GTK_BOX(m_root), m_detail);
+    // Roon's "Show album rating": this profile's stars under the format line (read only here).
+    m_stars = starRating(0, {}, 12);
+    gtk_widget_set_can_target(m_stars, FALSE);
+    gtk_widget_set_halign(m_stars, opts.round ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
+    gtk_widget_set_margin_top(m_stars, 2);
+    gtk_widget_set_visible(m_stars, FALSE);
+    gtk_box_append(GTK_BOX(m_root), m_stars);
 
     onActivate(m_root, [this] {
         if (!m_row)
@@ -754,7 +791,14 @@ void AlbumCell::set(JsonObject *row)
             gtk_box_append(GTK_BOX(m_badges), badge("folder-music-symbolic", nullptr, "In your library"));
         if (jbool(row, "compilation") && s.pref("albumCompilation", false))
             gtk_box_append(GTK_BOX(m_badges), badge("system-users-symbolic", nullptr, "Compilation"));
+        if (jbool(row, "isPick") && s.pref("albumPick", false))
+            gtk_box_append(GTK_BOX(m_badges), badge("starred-symbolic", nullptr, "Pick"));
     }
+    const int rating = int(jint(row, "rating", -1));
+    const bool showStars = !m_opts.round && row && rating > 0 && s.pref("albumRating", false);
+    gtk_widget_set_visible(m_stars, showStars);
+    if (showStars)
+        starRatingSet(m_stars, rating);
 }
 
 void AlbumCell::setLines(const std::string &sub, const std::string &detail)

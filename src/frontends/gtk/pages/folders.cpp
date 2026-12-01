@@ -545,7 +545,7 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
     gtk_widget_set_hexpand(s->count, TRUE);
     s->filterToggle = gtk_toggle_button_new();
     GtkWidget *fc = adw_button_content_new();
-    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(fc), "system-search-symbolic");
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(fc), "loom-filter-symbolic");
     adw_button_content_set_label(ADW_BUTTON_CONTENT(fc), "Filter");
     gtk_button_set_child(GTK_BUTTON(s->filterToggle), fc);
     gtk_widget_set_valign(s->filterToggle, GTK_ALIGN_CENTER);

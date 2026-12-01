@@ -25,8 +25,9 @@ GtkWidget *peopleWithLines(const std::string &title, JsonArray *rows, const char
         auto *cell = new AlbumCell(CellOptions{true, 150, false, "artist"});
         cell->set(r);
         const std::string line = lineField ? jstr(r, lineField) : std::string();
-        if (!line.empty())
-            cell->setLines(line, "");
+        const std::string year = jstr(r, "year");   // the performer's birth year, when the Core has one
+        if (!line.empty() || !year.empty())
+            cell->setLines(line, year);
         s.add(cell->widget());
     }
     return s.root;
@@ -151,7 +152,7 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
             if (w)
                 gtk_box_append(GTK_BOX(holder), w);
         };
-        add(peopleWithLines("Born today", jarr(sh, "mainPerformers"), "biography"));
+        add(peopleWithLines("Featured Artist", jarr(sh, "mainPerformers"), "biography"));
         add(albumShelf(pastTitle(jat(jarr(sh, "releasedInThePast"), 0)), jarr(sh, "releasedInThePast")));
         add(albumShelf("Recently added to your library", jarr(sh, "recentlyImported")));
         add(albumShelf("Recently released", jarr(sh, "recentlyReleased")));
@@ -161,7 +162,7 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
             const std::string style = jstr(jat(rows, 0), "style");
             add(albumShelf(style.empty() ? "From styles you play a lot" : "From " + style + ", which you play a lot", rows));
         }
-        add(peopleWithLines("Collaborators", jarr(sh, "collaborators"), nullptr));
+        add(peopleWithLines("Featured Performer", jarr(sh, "collaborators"), nullptr));
         add(hotTracks("Hot Tracks", jarr(sh, "hotTracks")));
         add(hotTracks("Collaborations", jarr(sh, "trackCollaborations")));
         add(labelsShelf("Labels", jarr(sh, "labels")));

@@ -692,7 +692,7 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
 
     // Filter: narrows the results shown (the Core's answer stays as it is)
     GtkWidget *filterBtn = gtk_toggle_button_new();
-    gtk_button_set_icon_name(GTK_BUTTON(filterBtn), "edit-find-symbolic");
+    gtk_button_set_icon_name(GTK_BUTTON(filterBtn), "loom-filter-symbolic");
     gtk_widget_set_tooltip_text(filterBtn, "Filter results");
     gtk_widget_set_name(filterBtn, "search-filter-toggle");
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), filterBtn);

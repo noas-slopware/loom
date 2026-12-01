@@ -154,7 +154,7 @@ void qobuzGenreFilter(const Page &p, GtkWidget *stack, const std::shared_ptr<std
     GtkWidget *mb = gtk_menu_button_new();
     gtk_widget_set_name(mb, "qobuz-genres");
     GtkWidget *content = adw_button_content_new();
-    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), "view-filter-symbolic");
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), "loom-filter-symbolic");
     adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "Genres: All genres");
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
     GtkWidget *pop = gtk_popover_new();
@@ -173,7 +173,7 @@ void qobuzGenreFilter(const Page &p, GtkWidget *stack, const std::shared_ptr<std
         g_object_unref(pages);
         rebuild();
     };
-    auto retitle = [content, genres] {
+    auto retitle = [mb, content, genres] {
         Model *m = S().model("shelf:qobuz/GetGenres");
         std::vector<std::string> names;
         for (int i = 0; i < m->count(); ++i)
@@ -186,8 +186,10 @@ void qobuzGenreFilter(const Page &p, GtkWidget *stack, const std::shared_ptr<std
             text += names.size() == 1 ? names[0] : names[0] + ", " + names[1];
         else
             text += std::to_string(genres->size()) + " genres";
-        adw_button_content_set_label(ADW_BUTTON_CONTENT(content), text.c_str());
+        gtk_widget_set_tooltip_text(mb, text.c_str());
+        adw_button_content_set_label(ADW_BUTTON_CONTENT(content), windowCollapsed() ? "" : text.c_str());
     };
+    onCollapsedChanged(mb, retitle);
     auto refill = [pop, content, genres, reload, retitle] {
         Model *m = S().model("shelf:qobuz/GetGenres");
         GtkWidget *box = vbox(2);

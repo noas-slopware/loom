@@ -261,6 +261,10 @@ std::string albumDisplaySummary()
         on.push_back("Format");
     if (s.pref("albumLoudness", false))
         on.push_back("Dynamic range");
+    if (s.pref("albumPick", false))
+        on.push_back("Pick");
+    if (s.pref("albumRating", false))
+        on.push_back("Rating");
     if (s.pref("albumCompilation", false))
         on.push_back("Compilation");
     if (s.pref("albumExplicit", true))
@@ -652,7 +656,7 @@ GtkWidget *audioPage()
 
 GtkWidget *displaysPage()
 {
-    return lazyPage("displays", "Displays", "tv-symbolic", [](GtkWidget *page) { buildDisplaysPage(page); });
+    return lazyPage("displays", "Displays", "tv-symbolic", [](GtkWidget *page) { buildDisplaysPage(page, true); });
 }
 } // namespace
 
@@ -711,6 +715,13 @@ void openSettings(const std::string &where)
         setDialog(d);
         st().call("coreLoad");   // the server, backups, library and service props follow the Core from here
         app().present(ADW_DIALOG(d));
+        // Not an entry: the dialog hands its first focus to the Server name row, which would open with its text selected
+        // (and raise a phone's keyboard). Let go of it once the dialog has taken it.
+        g_timeout_add(400, +[](gpointer) -> gboolean {
+            if (dialog())
+                adw_dialog_set_focus(ADW_DIALOG(dialog()), nullptr);
+            return G_SOURCE_REMOVE;
+        }, nullptr);
     }
     if (!pageName.empty())
         adw_preferences_dialog_set_visible_page_name(d, pageName.c_str());

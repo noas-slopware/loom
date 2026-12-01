@@ -604,6 +604,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     });
     p.onLayout(p.page, [s](bool narrow) {
         *s->narrow = narrow;
+        tableShowHeader(s->table, !narrow);
         applyColumns(s);
         tableRefresh(s->table);
         renderHero(s);

@@ -535,7 +535,7 @@ AdwNavigationPage *servicesPage()
                 sub += " · " + jstr(s, "username");
             GtkWidget *row = actionRow(jstr(s, "name"), sub);
             gtk_widget_set_name(row, ("service-" + jstr(s, "id")).c_str());
-            GtkWidget *dot = gtk_image_new_from_icon_name(jbool(s, "signedIn") ? "emblem-ok-symbolic" : "window-close-symbolic");
+            GtkWidget *dot = gtk_image_new_from_icon_name(jbool(s, "signedIn") ? "object-select-symbolic" : "window-close-symbolic");
             gtk_widget_add_css_class(dot, jbool(s, "signedIn") ? "success" : "dim-label");
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), dot);
             rows.push_back(row);
@@ -570,7 +570,6 @@ void serverGroups(GtkWidget *page)
             st().call("coreSetMachineName", J{{"name", n}});
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), name);
-
     GtkWidget *signedIn = actionRow("Signed in as", "");
     gtk_widget_set_name(signedIn, "server-account");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), signedIn);
@@ -597,6 +596,97 @@ void serverGroups(GtkWidget *page)
             if (!p.empty())
                 h += (h.empty() ? "" : " · ") + p;
         setSubtitle(hw, h);
+    });
+
+    // Software version, the update status with its actions, and the change log (Broker.Updates).
+    GtkWidget *version = actionRow("Software version", "");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), version);
+    GtkWidget *update = actionRow("Updates", "");
+    GtkWidget *spinner = adw_spinner_new();
+    gtk_widget_set_valign(spinner, GTK_ALIGN_CENTER);
+    gtk_widget_set_size_request(spinner, 20, 20);
+    GtkWidget *bar = gtk_progress_bar_new();
+    gtk_widget_set_valign(bar, GTK_ALIGN_CENTER);
+    gtk_widget_set_size_request(bar, 96, -1);
+    GtkWidget *check = rowButton("Check for updates", [] { st().call("updatesCheck"); });
+    gtk_widget_set_name(check, "updates-check");
+    GtkWidget *install = rowButton("Click here to install", [] { st().call("updatesInstall"); }, {"suggested-action"});
+    gtk_widget_set_name(install, "updates-install");
+    GtkWidget *relaunch = rowButton("Click here to relaunch", [] { st().call("updatesRelaunch"); }, {"suggested-action"});
+    gtk_widget_set_name(relaunch, "updates-relaunch");
+    for (GtkWidget *w : {spinner, bar, check, install, relaunch}) {
+        adw_action_row_add_suffix(ADW_ACTION_ROW(update), w);
+        gtk_widget_set_visible(w, FALSE);
+    }
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), update);
+    GtkWidget *log = adw_expander_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(log), "Read change log");
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(log), FALSE);
+    gtk_widget_set_name(log, "updates-log");
+    GtkWidget *logText = gtk_label_new("");
+    gtk_label_set_wrap(GTK_LABEL(logText), TRUE);
+    gtk_label_set_xalign(GTK_LABEL(logText), 0);
+    gtk_label_set_selectable(GTK_LABEL(logText), TRUE);
+    gtk_widget_set_margin_top(logText, 12);
+    gtk_widget_set_margin_bottom(logText, 12);
+    gtk_widget_set_margin_start(logText, 12);
+    gtk_widget_set_margin_end(logText, 12);
+    gtk_widget_set_visible(log, FALSE);
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(log), logText);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), log);
+    on(log, "notify::expanded", [log] {
+        JsonObject *u = st().propObj("updates");
+        if (adw_expander_row_get_expanded(ADW_EXPANDER_ROW(log)) && jstr(u, "changeLog").empty())
+            st().call("updatesChangeLog");
+    });
+    st().watchMany(g, {"updates", "coreVersion"}, [version, update, spinner, bar, check, install, relaunch, log, logText] {
+        JsonObject *u = st().propObj("updates");
+        const std::string status = jstr(u, "status");
+        const bool usable = u && jbool(u, "supported") && !jbool(u, "disabled");
+        std::string cur = jstr(u, "current");
+        if (cur.empty())
+            cur = st().propStr("coreVersion");
+        if (jbool(u, "wasJustUpdated"))
+            cur += (cur.empty() ? "" : " · ") + std::string("Just updated");
+        gtk_widget_set_visible(version, !cur.empty());
+        setSubtitle(version, cur);
+        gtk_widget_set_visible(update, usable && status != "indeterminate" && !status.empty());
+        gtk_widget_remove_css_class(update, "error");
+        std::string text;
+        bool busy = false;
+        const double pct = jnum(u, "progress", -1);
+        if (status == "upToDate")
+            text = "You have the latest version installed.";
+        else if (status == "checking")
+            text = "Checking for an update", busy = true;
+        else if (status == "available") {
+            text = "An update is ready to be downloaded.";
+            if (!jstr(u, "available").empty())
+                text += " " + jstr(u, "available");
+        } else if (status == "downloading" || status == "languageDownloading")
+            text = "Downloading", busy = true;
+        else if (status == "installing" || status == "languageInstalling")
+            text = "Installing", busy = true;
+        else if (status == "pending")
+            text = "An update is awaiting relaunch.";
+        else if (status == "error" || status == "languageError") {
+            text = "There was an error checking for an update.";
+            gtk_widget_add_css_class(update, "error");
+        }
+        if (busy && pct >= 0)
+            text += " · " + std::to_string(int(std::lround(pct))) + "%";
+        setSubtitle(update, text);
+        const bool downloading = status == "downloading" || status == "languageDownloading";
+        gtk_widget_set_visible(spinner, busy && !(downloading && pct >= 0));
+        gtk_widget_set_visible(bar, downloading && pct >= 0);
+        gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(bar), std::clamp(pct, 0.0, 100.0) / 100.0);
+        gtk_widget_set_visible(install, status == "available");
+        gtk_widget_set_visible(relaunch, status == "pending");
+        gtk_widget_set_visible(check, status == "upToDate" || status == "error" || status == "languageError" || status == "indeterminate");
+        const bool hasLog = usable && jbool(u, "hasChangeLog");
+        gtk_widget_set_visible(log, hasLog);
+        const std::string cl = jstr(u, "changeLog");
+        gtk_label_set_text(GTK_LABEL(logText), cl.empty() ? "Loading…" : cl.c_str());
     });
 
     GtkWidget *more = group(page, nullptr);

@@ -534,8 +534,10 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     gtk_button_set_icon_name(GTK_BUTTON(toggle), "sidebar-show-symbolic");
     gtk_widget_set_tooltip_text(toggle, "Toggle Sidebar");
     g_object_bind_property(a.split, "show-sidebar", toggle, "active", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
+    // A page you opened has its Back button: on a phone the sidebar toggle next to it would only take the title's room
+    // (the sidebar still opens with an edge swipe, and from every sidebar page).
     if (!root)
-        g_object_bind_property(a.split, "collapsed", toggle, "visible", G_BINDING_SYNC_CREATE);
+        gtk_widget_set_visible(toggle, FALSE);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), toggle);
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), profileButton());
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), alertsButton());
@@ -784,6 +786,15 @@ void buildShell(App &a)
     g_value_set_boolean(&t, FALSE);
     adw_breakpoint_add_setter(bp, G_OBJECT(a.player->wideOnly()), "visible", &t);
     g_value_unset(&t);
+    // Style hook for phone widths: `.narrow .page-body` (tighter side margins) and the like.
+    {
+        static const char *narrowClasses[] = {"narrow", nullptr};
+        GValue cls = G_VALUE_INIT;
+        g_value_init(&cls, G_TYPE_STRV);
+        g_value_set_boxed(&cls, narrowClasses);
+        adw_breakpoint_add_setter(bp, G_OBJECT(a.split), "css-classes", &cls);
+        g_value_unset(&cls);
+    }
     adw_application_window_add_breakpoint(a.win, bp);
     // "Always show sidebar" (railStartsExpanded): whether the sidebar starts shown on wide windows.
     S().watch(a.split, "railStartsExpanded", [] {

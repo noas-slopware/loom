@@ -16,7 +16,8 @@ constexpr const char *kCss = R"css(
 
 /* cells */
 .album-cell { padding: 0; }
-.album-cell .cell-title { font-weight: 600; }
+.album-cell .cell-title { font-weight: 600; min-height: 2.5em; }
+.album-cell.round { margin: 8px 6px 2px 6px; }
 .album-cell .cell-play { opacity: 0; transition: opacity 150ms ease-out; }
 .album-cell:hover .cell-play, .album-cell .cell-play:focus-visible { opacity: 1; }
 .cell-badge { background-color: alpha(@window_bg_color, 0.92); color: @window_fg_color; border-radius: 9999px;
@@ -27,6 +28,10 @@ gridview.cell-grid > child { padding: 10px 8px; border-radius: 12px; }
 gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { background: none; }
 
 /* links read as text until hovered */
+
+/* phone: touch targets of at least 44 px in the rows */
+.narrow .result-row button.image-button, .narrow .track-row button.image-button, .narrow .queue-row button.image-button,
+.narrow .data-table button.image-button { min-width: 44px; min-height: 44px; }
 
 /* track rows */
 .track-row .track-play { color: var(--accent-color); }
@@ -52,6 +57,7 @@ button.pill-small { padding: 2px 10px; min-height: 24px; border-radius: 9999px; 
 
 /* pages */
 .page-body { margin: 18px 24px 36px 24px; }
+.narrow .page-body { margin-left: 16px; margin-right: 16px; }
 .hero-title { font-size: 2em; font-weight: 800; }
 .chip-genre { padding: 2px 12px; min-height: 26px; border-radius: 9999px; }
 .stat-tile { padding: 14px 18px; }

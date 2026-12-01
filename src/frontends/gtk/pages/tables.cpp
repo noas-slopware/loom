@@ -93,17 +93,18 @@ Cell *textCell(std::string role, bool dim = true, bool numeric = false, float xa
     return c;
 }
 
-// The track's own artists (the row's artists array), "A, B": Roon's off-by-default Artist column.
+// The track's own artists (the row's `artist` text, else its artists array), "A, B": Roon's off-by-default Artist column.
 Cell *artistsCell()
 {
     auto *c = new Cell;
     c->root = cellLabel(0.0f, true);
     GtkWidget *l = c->root;
     c->bind = [l](JsonObject *row, guint) {
-        std::string names;
+        std::string names = jstr(row, "artist");   // the track's performers, as the Core joins them
         JsonArray *arr = jarr(row, "artists");
-        for (guint i = 0; i < jlen(arr); ++i)
-            names += (names.empty() ? "" : ", ") + jstr(jat(arr, i), "name");
+        if (names.empty())
+            for (guint i = 0; i < jlen(arr); ++i)
+                names += (names.empty() ? "" : ", ") + jstr(jat(arr, i), "name");
         gtk_label_set_text(GTK_LABEL(l), names.c_str());
     };
     return c;
@@ -442,7 +443,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         menuItem(reset, "Restore defaults", "cols.reset");
         g_menu_append_section(menu, nullptr, G_MENU_MODEL(reset));
         GtkWidget *mb = gtk_menu_button_new();
-        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-column-symbolic");
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-dual-symbolic");
         gtk_widget_set_tooltip_text(mb, "Choose columns");
         gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
         a.install(mb, "cols");

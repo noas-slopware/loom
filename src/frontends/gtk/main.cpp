@@ -361,7 +361,7 @@ gboolean finishShot(gpointer u)
         g_printerr("frames: n=%d total=%.0fms avg=%.2fms worst=%.1fms >8ms=%d >16ms=%d\n", g_frames.frames, g_frames.total,
                    g_frames.frames ? g_frames.total / g_frames.frames : 0.0, g_frames.worst, g_frames.over8, g_frames.over16);
     if (std::getenv("LOOM_GTK_DEBUG_MIN")) {
-        dumpWide(w, gtk_widget_get_width(w) - 40, 0);
+        dumpWide(w, std::atoi(std::getenv("LOOM_GTK_DEBUG_MIN")) > 1 ? std::atoi(std::getenv("LOOM_GTK_DEBUG_MIN")) : gtk_widget_get_width(w) - 40, 0);
         g_printerr("bottom-bar-height=%d split margin=%d split h=%d win h=%d\n", adw_bottom_sheet_get_bottom_bar_height(a->sheet),
                    gtk_widget_get_margin_bottom(GTK_WIDGET(a->split)), gtk_widget_get_height(GTK_WIDGET(a->split)), gtk_widget_get_height(w));
     }
@@ -593,6 +593,10 @@ void shotNavigate(App &a)
         a.go("homemore", {{"field", k.substr(0, c)}, {"title", "More"}, {"kind", c == std::string::npos ? "release" : k.substr(c + 1)}});
         return;
     }
+    if (p == "homestats") {   // --key artists | albums
+        a.go("homestats", {{"kind", k == "albums" ? "albums" : "artists"}});
+        return;
+    }
     if (hasPrefix(p, "service:")) {   // a streaming service page: --key <tab id>
         a.go(p, {{"section", k}});
         return;
@@ -659,6 +663,8 @@ int main(int argc, char **argv)
             adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
         else if (!a->shot.out.empty())
             adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
+        if (!a->shot.out.empty())   // screenshots show what a stock GNOME gets: the Adwaita icon theme
+            g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", nullptr);
         const double cpu0 = [] { timespec ts; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts); return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6; }();
         buildShell(*a);
         if (std::getenv("LOOM_GTK_FRAMES")) {

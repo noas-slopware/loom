@@ -161,19 +161,20 @@ GtkWidget *alertsButton()
     gtk_button_set_child(GTK_BUTTON(b), in);
     gtk_widget_add_css_class(b, "flat");
     onClick(b, [] { openAlerts(); });
-    S().watch(b, "alerts", [b, icon, count] {
+    auto refresh = [b, icon, count] {
         JsonObject *a = S().propObj("alerts");
         const gint64 n = jint(a, "count", 0), total = jint(a, "total", 0);
         gtk_widget_set_visible(b, total > 0);
         gtk_label_set_text(GTK_LABEL(count), n > 0 ? std::to_string(n).c_str() : "");
         gtk_widget_set_visible(count, n > 0);
-        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : "emblem-synchronizing-symbolic");
+        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : "view-refresh-symbolic");
         if (n > 0)
             gtk_widget_add_css_class(b, "warning");
         else
             gtk_widget_remove_css_class(b, "warning");
         gtk_widget_set_tooltip_text(b, n == 0 ? "Roon is busy in the background" : n == 1 ? "1 alert needs your attention" : (std::to_string(n) + " alerts need your attention").c_str());
-    });
+    };
+    S().watch(b, "alerts", refresh);
     return b;
 }
 
@@ -186,22 +187,12 @@ void installAlerts()
         JsonArray *toasts = jarr(S().propObj("alerts"), "toasts");
         for (guint i = 0; i < jlen(toasts); ++i) {
             JsonObject *t = jat(toasts, i);
-            const std::string id = jstr(t, "id");
+            // One toast per entry the Core pushes (its id and time): loomd already applies Roon's rules for which toasts exist
+            // and what they say (`text`, no title).
+            const std::string id = jstr(t, "id") + "@" + jstr(t, "atMs");
             if (!seen->insert(id).second || *first)
                 continue;
-            std::string text = jstr(t, "name");
-            if (text.empty())
-                text = jstr(t, "textKey");
-            JsonObject *p = jobj(t, "parameters");
-            if (p) {
-                GList *members = json_object_get_members(p);
-                for (GList *it = members; it; it = it->next) {
-                    const std::string v = jstr(p, static_cast<const char *>(it->data));
-                    if (!v.empty())
-                        text += (text.empty() ? "" : ": ") + v;
-                }
-                g_list_free(members);
-            }
+            const std::string text = jstr(t, "text");
             if (!text.empty())
                 app().toast(text);
         }

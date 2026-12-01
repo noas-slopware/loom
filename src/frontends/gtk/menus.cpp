@@ -162,7 +162,7 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         }
         if (!streaming)
             add("dialog-information-symbolic", "View file info…", "fileInfo");
-        add("emblem-shared-symbolic", "Share…", "share");
+        add("send-to-symbolic", "Share…", "share");
         if (jbool(t, "inLibrary")) {
             Entry *x = add("document-edit-symbolic", "Edit track…", "edit");
             x->tip = "Ctrl+I";
@@ -196,7 +196,7 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         add("loom-radio-symbolic", "Start radio", "radio");
     } else if (kind == "album") {
         add("loom-tag-symbolic", "Add to tag…", "tag");
-        add("emblem-shared-symbolic", "Share…", "share");
+        add("send-to-symbolic", "Share…", "share");
         if (jbool(t, "inLibrary")) {
             Entry *x = add("document-edit-symbolic", "Edit album…", "edit");
             x->tip = "Ctrl+I";
@@ -236,7 +236,7 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         }
     } else if (kind == "artist") {
         add("loom-tag-symbolic", "Add to tag…", "tag");
-        add("emblem-shared-symbolic", "Share…", "share");
+        add("send-to-symbolic", "Share…", "share");
         if (!jstr(t, "artistOid").empty())
             add("media-optical-cd-audio-symbolic", "View albums in library", "artistAlbums");
         if (!jstr(t, "artistName").empty())
