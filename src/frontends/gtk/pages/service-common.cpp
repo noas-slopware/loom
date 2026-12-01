@@ -148,6 +148,7 @@ GtkWidget *playlistCard(int width, bool tidal)
         if (held->row)
             app().openPlaylist(jstr(held->row, "oid"));
     });
+    addKeyboardStop(ov, frame);
     onContextMenu(frame, [frame, held](double x, double y) {
         if (held->row)
             openRowMenuAt(frame, x, y, "playlist", held->row);

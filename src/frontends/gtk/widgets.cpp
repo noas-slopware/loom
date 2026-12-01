@@ -71,8 +71,10 @@ void onActivate(GtkWidget *w, std::function<void()> fn)
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(click));
     gtk_widget_set_cursor_from_name(w, "pointer");
     // Keyboard: a Tab stop that Enter and Space press (a ring shows for the keyboard only, style.cpp).
-    gtk_widget_set_focusable(w, TRUE);
-    gtk_widget_add_css_class(w, "kb-activatable");
+    if (!g_object_get_data(G_OBJECT(w), "kb-proxy")) {
+        gtk_widget_set_focusable(w, TRUE);
+        gtk_widget_add_css_class(w, "kb-activatable");
+    }
     GtkEventController *keys = gtk_event_controller_key_new();
     g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint keyval, guint, GdkModifierType state, gpointer ud) -> gboolean {
         if ((state & (GDK_CONTROL_MASK | GDK_ALT_MASK)) || (keyval != GDK_KEY_Return && keyval != GDK_KEY_KP_Enter && keyval != GDK_KEY_space))
@@ -81,6 +83,24 @@ void onActivate(GtkWidget *w, std::function<void()> fn)
         return TRUE;
     }), shared);
     gtk_widget_add_controller(w, keys);
+}
+
+void addKeyboardStop(GtkWidget *overlay, GtkWidget *target)
+{
+    // A transparent flat button over the widget: Tab stops on it, Enter and Space press it, and it runs what onActivate(target) runs.
+    // The target itself stays as it is (callers look it up by its data), and the pointer goes through to its own click gesture.
+    GtkWidget *b = gtk_button_new();
+    addClasses(b, {"flat", "kb-proxy"});
+    gtk_widget_set_hexpand(b, TRUE);
+    gtk_widget_set_vexpand(b, TRUE);
+    gtk_widget_set_can_target(b, FALSE);
+    gtk_widget_set_focusable(target, FALSE);   // the proxy is the stop; the target is not a second one
+    g_object_set_data(G_OBJECT(target), "kb-proxy", GINT_TO_POINTER(1));
+    on(b, "clicked", [target] {
+        if (auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(target), "activate-fn")))
+            (*fn)();
+    });
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), b);
 }
 
 void onContextMenu(GtkWidget *w, std::function<void(double, double)> fn)

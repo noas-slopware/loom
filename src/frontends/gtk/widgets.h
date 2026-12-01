@@ -26,6 +26,8 @@ void onDestroy(GtkWidget *w, std::function<void()> fn);
 // A press/release on any widget (not a button): left click activates.
 // A click, and Enter or Space once the widget has the keyboard focus (it is a Tab stop).
 void onActivate(GtkWidget *w, std::function<void()> fn);
+// A Tab stop over an overlay for a target that is activated with onActivate but cannot take focus itself (an AdwClamp, an AspectFrame).
+void addKeyboardStop(GtkWidget *overlay, GtkWidget *target);
 // What a cell of that kind opens (Enter on a grid cell).
 void openRowDefault(JsonObject *row, const std::string &kind);
 // Secondary click, and a long press on a touch screen: fn(x, y) with the point in the widget's own

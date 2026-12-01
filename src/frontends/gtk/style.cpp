@@ -18,6 +18,8 @@ constexpr const char *kCss = R"css(
 .kb-activatable:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; border-radius: 8px; }
 gridview.cell-grid > child:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; }
 
+button.kb-proxy { min-width: 0; min-height: 0; padding: 0; border-radius: 12px; }
+
 /* cells */
 .album-cell { padding: 0; }
 .album-cell .cell-title { font-weight: 600; min-height: 2.5em; }

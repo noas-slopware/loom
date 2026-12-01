@@ -835,6 +835,14 @@ int main(int argc, char **argv)
             g_printerr("process CPU before buildShell %.0f ms, buildShell took %.0f ms\n", cpu0, ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6 - cpu0);
         }
         a->store.start();
+        if (std::getenv("LOOM_GTK_FOCUSLOG")) {   // every keyboard focus change, for a real-key walk (wtype)
+            g_signal_connect(a->win, "notify::focus-widget", cb(+[](GObject *, GParamSpec *, gpointer ud) {
+                auto *app_ = static_cast<App *>(ud);
+                bool dlg = false;
+                walkRoot(app_, &dlg);
+                g_printerr("FOCUSLOG %s: %s\n", dlg ? "dialog" : "window", describeFocus(walkFocus(app_, dlg)).c_str());
+            }), a);
+        }
         gtk_window_present(GTK_WINDOW(a->win));
         if (std::getenv("LOOM_GTK_FRAMES"))
             watchFrames(*a);

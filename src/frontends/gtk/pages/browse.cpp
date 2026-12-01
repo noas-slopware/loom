@@ -378,6 +378,7 @@ GtkWidget *genreTile()
     GtkWidget *frame = gtk_aspect_frame_new(0.5f, 0.5f, 16.0f / 7.0f, FALSE);
     gtk_aspect_frame_set_child(GTK_ASPECT_FRAME(frame), ov);
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
+    addKeyboardStop(ov, clamp);
     g_object_set_data(G_OBJECT(clamp), "pic", pic);
     g_object_set_data(G_OBJECT(clamp), "name", name);
     g_object_set_data(G_OBJECT(clamp), "sub", sub);
