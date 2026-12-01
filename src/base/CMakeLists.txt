@@ -8,6 +8,7 @@ add_library(loom_base STATIC
     Bytes.h Bytes.cpp
     Strings.h Strings.cpp
     Json.h Json.cpp
+    JsonWriter.h JsonWriter.cpp
     Log.h Log.cpp
     Signal.h
     Loop.h Loop.cpp

@@ -1,0 +1,948 @@
+// loom_daemon2: the Qt-compatible JSON writer, PropStore, RowModel, DaemonState and DaemonServer2,
+// and the golden transcript: tests/qtfree/data/ipc-golden-script.jsonl played against
+// DaemonServer2 must give every client what the Qt DaemonServer gave it (ipc_golden_qt recorded
+// tests/qtfree/data/ipc-golden.jsonl; LOOM_GOLDEN=<file> compares with a fresh recording instead).
+//
+// Every socket here lives in a private scratch directory; nothing talks to a Core, the session
+// bus or a running loomd.
+#include "Harness.h"
+
+#include "daemon2/Daemon2.h"
+#include "daemon2/DaemonServer2.h"
+#include "daemon2/DaemonState.h"
+#include "daemon2/Ipc.h"
+#include "daemon2/Models.h"
+#include "daemon2/PropStore.h"
+#include "daemon2/RaatEndpointManager2.h"
+
+#include "base/IniSettings.h"
+#include "base/JsonWriter.h"
+#include "base/Loop.h"
+#include "base/Socket.h"
+#include "base/Strings.h"
+#include "base/System.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <set>
+#include <csignal>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+using namespace loom::base;
+using namespace loom::daemon2;
+
+namespace {
+
+std::string scratchDir(const std::string &tag)
+{
+    // Short: socket paths must fit sockaddr_un. Never one of the names a real or test loomd uses.
+    const char *base = std::getenv("LOOM_TEST_TMPDIR");
+    std::string dir = std::string(base && *base ? base : "/tmp") + "/loom2tst-" + tag + "-" + std::to_string(getpid());
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+void spin(int ms)
+{
+    const int64_t until = Loop::nowMs() + ms;
+    while (Loop::nowMs() < until)
+        Loop::instance().processEvents(5);
+}
+
+std::vector<std::string> readLines(const std::string &path)
+{
+    std::vector<std::string> out;
+    std::ifstream in(path);
+    std::string line;
+    while (std::getline(in, line))
+        if (!trimmed(line).empty())
+            out.push_back(line);
+    return out;
+}
+
+// What a command-sink call looks like in a test: name + args.
+struct StubCommands : DaemonCommands {
+    explicit StubCommands(DaemonState &s) : state(s) {}
+    DaemonState &state;
+    std::vector<std::pair<std::string, Json>> calls;
+
+    void chooseSort(const std::string &page, const std::string &key) override { calls.push_back({"chooseSort", Json{page, key}}); }
+    void setTagsView(const Json &view) override { calls.push_back({"setTagsView", view}); }
+    void setFolderView(const Json &view) override { calls.push_back({"setFolderView", view}); }
+    void refreshShelves() override { calls.push_back({"refreshShelves", nullptr}); }
+    void setPref(const std::string &key, const Json &value) override { calls.push_back({"setPref", Json{key, value}}); }
+    // What RoonController does for the two keys the golden script uses.
+    bool applySetting(const std::string &key, const Json &value) override
+    {
+        calls.push_back({"applySetting", Json{key, value}});
+        if (key == "showTrackNumbers" && value.is_boolean()) {
+            state.props.set(key, value);
+            return true;
+        }
+        return false;
+    }
+    void setAutoApproveExtensions(bool on) override
+    {
+        calls.push_back({"setAutoApproveExtensions", on});
+        if (on == jbool(state.props.get("autoApproveExtensions")))
+            return;
+        state.props.set("autoApproveExtensions", on);
+        state.command("autoApproveChanged", Json{{"on", on}});
+    }
+    void setManualCoreHost(const std::string &host) override { calls.push_back({"setManualCoreHost", host}); }
+};
+
+// A raw IPC client, like the GTK frontend.
+struct Client {
+    std::unique_ptr<UnixConnection> sock;
+    std::string buf;
+    std::vector<std::string> lines;
+
+    bool open(const std::string &path)
+    {
+        sock = std::make_unique<UnixConnection>();
+        sock->onData = [this](const Bytes &d) {
+            buf += d;
+            size_t nl;
+            while ((nl = buf.find('\n')) != std::string::npos) {
+                lines.push_back(buf.substr(0, nl));
+                buf.erase(0, nl + 1);
+            }
+        };
+        return sock->connectToPath(path);
+    }
+    void send(const Json &msg) { sock->write(dumpJsonQtCompact(msg) + "\n"); }
+    std::vector<Json> take()
+    {
+        std::vector<Json> out;
+        for (const std::string &l : std::exchange(lines, {}))
+            out.push_back(parseJson(l));
+        return out;
+    }
+};
+
+} // namespace
+
+// ---- JSON as Qt writes it ------------------------------------------------------------------------
+
+TEST_CASE(jsonWriterMatchesQt)
+{
+    // Expected bytes: Qt 6.12's QJsonDocument::toJson(Compact) of the same values (probed once).
+    Json a = Json::array();
+    for (double d : {50.0, 1e7, 1e6, 123456.0, 1234567.0, 0.1, 1e-5, 0.0001, 123456789012.0, -0.0, 2.5, 1e21, 1e15, 1e16,
+                     9007199254740993.0, 1.0 / 3, 100.0, 1e5})
+        a.push_back(d);
+    a.push_back(int64_t(9007199254740993LL));
+    a.push_back(uint64_t(18446744073709551615ULL));
+    a.push_back(7);
+    a.push_back(7.0);
+    a.push_back(std::nan(""));
+    a.push_back("a\x01\x7f\"\\/\t\xe2\x80\xa8 \xed\x9f\xbf");
+    a.push_back(std::string("ab\xff"));
+    a.push_back(nullptr);
+    a.push_back(Json{"x", "y"});
+    a.push_back(Json::object());
+    CHECK_EQ(dumpJsonQtCompact(a),
+             std::string("[50,10000000,1000000,123456,1234567,0.1,1e-05,1e-04,123456789012,0,2.5,1e+21,1000000000000000,1e+16,"
+                         "9007199254740992,0.3333333333333333,100,100000,9007199254740993,18446744073709552000,7,7,null,"
+                         "\"a\\u0001\x7f\\\"\\\\/\\t\xe2\x80\xa8 \xed\x9f\xbf\",\"ab\xef\xbf\xbd\",null,[\"x\",\"y\"],{}]"));
+    CHECK_EQ(dumpJsonQtCompact(Json{{"b", 1}, {"a", 2}, {"B", 3}, {"\xc3\xa9", 4}, {"_", 5}}),
+             std::string("{\"B\":3,\"_\":5,\"a\":2,\"b\":1,\"\xc3\xa9\":4}"));
+    // UTF-16 key order: U+FF01 sorts after U+1F3B5 in QString order (surrogates 0xD83C < 0xFF01).
+    CHECK_EQ(dumpJsonQtCompact(Json{{"\xef\xbc\x81", 1}, {"\xf0\x9f\x8e\xb5", 2}}),
+             std::string("{\"\xf0\x9f\x8e\xb5\":2,\"\xef\xbc\x81\":1}"));
+    CHECK_EQ(ipc::encodeMessage(Json{{"event", "position"}, {"sec", 12.0}}), std::string("{\"event\":\"position\",\"sec\":12}\n"));
+    // QJsonDocument::toJson() (Indented), probed the same way.
+    CHECK_EQ(dumpJsonQtIndented(parseJsonQt("{\"tokens\":{}}")), std::string("{\n    \"tokens\": {\n    }\n}\n"));
+    CHECK_EQ(dumpJsonQtIndented(parseJsonQt("{\"tokens\":{\"a\":\"b\",\"c\":\"d\"},\"x\":[1,{},[],{\"k\":2.5}],\"e\":[]}")),
+             std::string("{\n    \"e\": [\n    ],\n    \"tokens\": {\n        \"a\": \"b\",\n        \"c\": \"d\"\n    },\n    \"x\": [\n"
+                         "        1,\n        {\n        },\n        [\n        ],\n        {\n            \"k\": 2.5\n        }\n    ]\n}\n"));
+    CHECK_EQ(dumpJsonQtIndented(Json::object()), std::string("{\n}\n"));
+    CHECK_EQ(dumpJsonQtIndented(Json::array({1})), std::string("[\n    1\n]\n"));
+    // QJsonDocument::fromJson typing: integral numbers that fit qint64 are integers whatever their spelling.
+    CHECK_EQ(dumpJsonQtCompact(parseJsonQt("[1e16,1e19,2.0,1e300,-0.0,12345678901234567890,9007199254740993,9007199254740993.0,1.5e17,-1e16,123.0e1]")),
+             std::string("[10000000000000000,1e+19,2,1e+300,0,12345678901234567000,9007199254740993,9007199254740992,150000000000000000,"
+                         "-10000000000000000,1230]"));
+}
+
+TEST_CASE(qjsonValueConversions)
+{
+    CHECK_EQ(qjInt(Json(3)), 3);
+    CHECK_EQ(qjInt(Json(3.0)), 3);
+    CHECK_EQ(qjInt(Json(3.5), 7), 7);
+    CHECK_EQ(qjInt(Json("3"), 7), 7);
+    CHECK_EQ(qjInt(Json(int64_t(1) << 40), 9), 9);
+    CHECK_EQ(qjInt(Json(), 100), 100);
+    CHECK_EQ(qjBool(Json(1), false), false);
+    CHECK_EQ(qjBool(Json(true), false), true);
+    CHECK_EQ(qjString(Json(5), "d"), std::string("d"));
+    CHECK_EQ(qjString(Json("x"), "d"), std::string("x"));
+    CHECK_EQ(qjDouble(Json("1"), 100), 100.0);
+    CHECK_EQ(qjDouble(Json(2), 100), 2.0);
+    CHECK(qjObject(Json::array()).is_object());
+    CHECK_EQ(ipc::socketPath("codes.noa.Loomd-1"), std::string("/tmp/codes.noa.Loomd-1"));
+    CHECK_EQ(ipc::socketPath("/run/x.sock"), std::string("/run/x.sock"));
+}
+
+// ---- PropStore -----------------------------------------------------------------------------------
+
+TEST_CASE(propStoreBatchesAndDiffs)
+{
+    PropStore p;
+    p.seed(Json{{"a", 1}, {"b", Json{{"x", 1}}}});
+    std::vector<Json> batches;
+    std::vector<std::string> changed, written;
+    p.flushed.connect([&](const Json &c) { batches.push_back(c); });
+    p.changed.connect([&](const std::string &n) { changed.push_back(n); });
+    p.written.connect([&](const std::string &n) { written.push_back(n); });
+
+    CHECK(!p.set("a", 1.0));   // 1 == 1.0, like QVariant
+    CHECK(p.set("b", Json{{"x", 2}}));
+    CHECK(p.set("c", "new"));
+    CHECK(p.set("c", "newer"));
+    CHECK_EQ(changed.size(), size_t(3));
+    CHECK_EQ(written.size(), size_t(4));
+    CHECK(p.flushPending());
+    spin(20);
+    REQUIRE(batches.size() == 1);
+    CHECK(batches[0] == (Json{{"b", Json{{"x", 2}}}, {"c", "newer"}}));
+
+    // Changed and changed back within one batch: nothing goes out.
+    p.set("a", 2);
+    p.set("a", 1);
+    spin(20);
+    CHECK_EQ(batches.size(), size_t(1));
+
+    // resend(): out again although unchanged; a name that is no prop sends nothing.
+    p.resend("c");
+    p.resend("nothere");
+    spin(20);
+    REQUIRE(batches.size() == 2);
+    CHECK(batches[1] == (Json{{"c", "newer"}}));
+    CHECK(p.all() == (Json{{"a", 1}, {"b", Json{{"x", 2}}}, {"c", "newer"}}));
+}
+
+// ---- RowModel ------------------------------------------------------------------------------------
+
+TEST_CASE(rowModelDiffsLikeQt)
+{
+    RowModel m({"id", "title"});
+    int resets = 0, inserted = 0, removed = 0, loading = 0, total = 0, count = 0;
+    std::vector<std::pair<int, int>> data;
+    m.modelReset.connect([&] { ++resets; });
+    m.rowsInserted.connect([&] { ++inserted; });
+    m.rowsRemoved.connect([&] { ++removed; });
+    m.loadingChanged.connect([&] { ++loading; });
+    m.totalChanged.connect([&] { ++total; });
+    m.countChanged.connect([&] { ++count; });
+    m.dataChanged.connect([&](int a, int b) { data.push_back({a, b}); });
+
+    CHECK(m.loading());   // nothing yet
+    m.setRows(Json::array({Json{{"id", 1}}, Json{{"id", 2}}}));
+    CHECK(!m.loading());
+    CHECK_EQ(loading, 1);
+    CHECK_EQ(inserted, 1);
+    CHECK_EQ(count, 1);
+    CHECK_EQ(total, 1);
+
+    // Same ids, one changed: in place.
+    m.setRows(Json::array({Json{{"id", 1}}, Json{{"id", 2}, {"title", "x"}}}));
+    CHECK_EQ(inserted, 1);
+    CHECK(data == (std::vector<std::pair<int, int>>{{1, 1}}));
+    CHECK_EQ(count, 1);
+    CHECK_EQ(total, 2);
+
+    // Middle insert, tail kept.
+    m.setRows(Json::array({Json{{"id", 1}}, Json{{"id", 9}}, Json{{"id", 2}, {"title", "x"}}}));
+    CHECK_EQ(inserted, 2);
+    CHECK_EQ(removed, 0);
+    CHECK(m.get(1) == (Json{{"id", 9}}));
+    CHECK(m.get(7) == Json::object());
+
+    // Identical: nothing at all.
+    const int before = total;
+    m.setRows(Json::array({Json{{"id", 1}}, Json{{"id", 9}}, Json{{"id", 2}, {"title", "x"}}}));
+    CHECK_EQ(total, before);
+
+    m.setTotal(50);
+    CHECK_EQ(m.total(), 50);
+    m.setLoading(true);
+    CHECK(m.loading());
+    CHECK_EQ(resets, 0);
+}
+
+TEST_CASE(modelStoreIds)
+{
+    ModelStore s;
+    for (const char *id : {"queue", "albums", "artists", "recent", "dailyPicks", "playlists", "railPlaylists"})
+        CHECK(s.model(id) != nullptr);
+    std::vector<std::string> set;
+    s.modelSet.connect([&](const std::string &id, Model *) { set.push_back(id); });
+    RowModel *l = s.listModel("tags");
+    CHECK(l == s.model("list:tags"));
+    CHECK(s.listModel("tags") == l);
+    CHECK(s.shelfModel("tidal/x") == s.model("shelf:tidal/x"));
+    {
+        RowModel paged({"key"});
+        s.setModel("albums", &paged);
+        CHECK(s.model("albums") == &paged);
+    }
+    // Gone: the store's own rows are back.
+    CHECK(s.model("albums") == s.rows("albums"));
+    CHECK(set == (std::vector<std::string>{"list:tags", "shelf:tidal/x", "albums", "albums"}));
+}
+
+// ---- DaemonState ---------------------------------------------------------------------------------
+
+TEST_CASE(zonesKeepTheChosenOne)
+{
+    const std::string dir = scratchDir("zones");
+    DaemonState st(dir + "/Loom.conf");
+    auto zones = [](std::initializer_list<const char *> ids) {
+        Json a = Json::array();
+        for (const char *id : ids)
+            a.push_back(Json{{"id", id}, {"nowPlaying", Json{{"title", std::string("t-") + id}}}});
+        return a;
+    };
+    int cur = 0;
+    st.currentZoneChanged.connect([&] { ++cur; });
+    st.setZones(zones({"a", "b"}));
+    CHECK_EQ(st.currentZoneId(), std::string("a"));
+    CHECK_EQ(cur, 1);
+    st.setCurrentZoneId("b");
+    CHECK_EQ(IniSettings(dir + "/Loom.conf").stringValue("ui/zone"), std::string("b"));
+    CHECK(st.nowPlaying() == (Json{{"title", "t-b"}}));
+    st.setZones(zones({"a"}));          // b gone for a moment
+    CHECK_EQ(st.currentZoneId(), std::string("a"));
+    st.setZones(zones({"a", "b"}));     // back: the choice wins
+    CHECK_EQ(st.currentZoneId(), std::string("b"));
+    CHECK_EQ(IniSettings(dir + "/Loom.conf").stringValue("ui/zone"), std::string("b"));
+    // A new state starts on the remembered zone.
+    DaemonState again(dir + "/Loom.conf");
+    CHECK_EQ(again.currentZoneId(), std::string("b"));
+
+    st.setArtBase("http://core:9330");
+    CHECK_EQ(st.artUrl("api:abc", 600), std::string("http://core:9330/api/image/abc?scale=fit&width=600&height=600"));
+    CHECK_EQ(st.artUrl("abc", 600), std::string("http://core:9330/image/abc.1by1_600.jpg"));
+    CHECK_EQ(st.artUrl("abc"), std::string("http://core:9330/image/abc.jpg"));
+    CHECK_EQ(st.artUrl("https://x/y.jpg", 600), std::string("https://x/y.jpg"));
+    CHECK_EQ(st.artUrl(""), std::string());
+
+    std::vector<std::pair<std::string, Json>> cmds;
+    st.commandRequested.connect([&](const std::string &n, const Json &a) { cmds.push_back({n, a}); });
+    st.setPlayback(10, false);
+    st.seekMs(-5);
+    CHECK_EQ(st.position(), 0.0);
+    st.seekMs(61500);
+    CHECK_EQ(st.position(), 61.5);
+    CHECK(cmds.back().second == (Json{{"seconds", 61.5}}));
+    std::filesystem::remove_all(dir);
+}
+
+// ---- DaemonServer2: what goes to the command sink -------------------------------------------------
+
+TEST_CASE(sinkRouting)
+{
+    const std::string dir = scratchDir("route");
+    DaemonState st(dir + "/Loom.conf");
+    StubCommands sink(st);
+    DaemonServer2 server(st, sink, "0.1.0");
+    REQUIRE(server.listen(dir + "/s.sock"));
+    struct stat sb {};
+    REQUIRE(::stat((dir + "/s.sock").c_str(), &sb) == 0);
+    CHECK_EQ(int(sb.st_mode & 0777), 0700);
+    Client c;
+    REQUIRE(c.open(dir + "/s.sock"));
+    c.send(Json{{"cmd", "call"}, {"method", "chooseSort"}, {"args", Json{{"page", "albums"}, {"key", "added"}}}});
+    c.send(Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "tags"}, {"sort", "name"}}}});
+    c.send(Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "other"}}}});
+    c.send(Json{{"cmd", "call"}, {"method", "refreshShelves"}});
+    c.send(Json{{"cmd", "call"}, {"method", "setPref"}, {"args", Json{{"key", "k"}, {"value", Json::array({1})}}}});
+    c.send(Json{{"cmd", "setProp"}, {"name", "tagsView"}, {"value", Json{{"shared", true}}}});
+    c.send(Json{{"cmd", "setProp"}, {"name", "folderView"}, {"value", "notamap"}});
+    c.send(Json{{"cmd", "setProp"}, {"name", "manualCoreHost"}, {"value", 5}});
+    std::vector<std::pair<std::string, Json>> cmds;
+    st.commandRequested.connect([&](const std::string &n, const Json &a) { cmds.push_back({n, a}); });
+    spin(60);
+    CHECK(sink.calls == (std::vector<std::pair<std::string, Json>>{
+                            {"chooseSort", Json{"albums", "added"}},
+                            {"setTagsView", Json{{"sort", "name"}}},
+                            {"refreshShelves", nullptr},
+                            {"setPref", Json{"k", Json::array({1})}},
+                            {"setTagsView", Json{{"shared", true}}},
+                            {"setFolderView", Json::object()},
+                            {"setManualCoreHost", "5"},
+                        }));
+    // loadList of anything but tags is an ordinary command.
+    CHECK(cmds == (std::vector<std::pair<std::string, Json>>{{"loadList", Json{{"name", "other"}}}}));
+    std::filesystem::remove_all(dir);
+}
+
+// ---- RAAT endpoint manager (never started here: that would open RAAT/SOOD ports) ------------------
+
+TEST_CASE(raatSettingsAndState)
+{
+    const std::string dir = scratchDir("raat");
+    const std::string conf = dir + "/Loom.conf";
+    {
+        IniSettings s(conf);
+        s.setValue("raat/backend", "bogus");
+        s.setValue("raat/name", "  Desk  ");
+    }
+    DaemonState st(conf);
+    RaatEndpointManager2 raat(st);
+    const Json s0 = st.props.get("raatEndpoint");
+    CHECK(s0["enabled"] == false);
+    CHECK(s0["running"] == false);
+    CHECK(s0["name"] == "Desk");
+    CHECK(s0["effectiveName"] == "Desk");
+    CHECK(s0["backend"] == (s0["hasPipeWire"] == true ? "pipewire" : "alsa"));   // an unknown backend falls back
+    // A patch persists like QSettings did; empty texts remove their key. Disabled: nothing starts.
+    st.command("setRaatEndpoint", Json{{"backend", " ALSA "}, {"name", ""}, {"raatflectorServer", "rf.example:1"}, {"raatflectorToken", "t"}});
+    const Json s1 = st.props.get("raatEndpoint");
+    CHECK(s1["backend"] == "alsa");
+    CHECK(s1["name"] == "");
+    CHECK(jstr(s1, "effectiveName").starts_with("Loom"));
+    CHECK(s1["raatflectorServer"] == "rf.example:1");
+    CHECK(!raat.isRunning());
+    const IniSettings after(conf);
+    CHECK_EQ(after.stringValue("raat/backend"), std::string("alsa"));
+    CHECK(!after.contains("raat/name"));
+    CHECK_EQ(after.stringValue("raat/raatflectorServer"), std::string("rf.example:1"));
+    CHECK(s1.size() == 14);
+    std::filesystem::remove_all(dir);
+}
+
+// ---- main: command line, single instance, migration ----------------------------------------------
+
+TEST_CASE(commandLineLikeQCommandLineParser)
+{
+    CHECK_EQ(parseOptions({"--socket", "x"}).socket, std::string("x"));
+    CHECK_EQ(parseOptions({"--socket=y", "--dry-run"}).socket, std::string("y"));
+    CHECK(parseOptions({"--dry-run", "--quit"}).dryRun);
+    CHECK(parseOptions({"--quit"}).quit);
+    CHECK(parseOptions({"-h"}).help);
+    CHECK(parseOptions({"-v"}).version);
+    CHECK(parseOptions({"--help-all"}).helpAll);
+    CHECK_EQ(parseOptions({"--bogus"}).error, std::string("Unknown option 'bogus'."));
+    CHECK_EQ(parseOptions({"--socket"}).error, std::string("Missing value after '--socket'."));
+    CHECK_EQ(parseOptions({"--a", "--b"}).error, std::string("Unknown options: a, b."));
+    CHECK(parseOptions({"positional", "--", "--bogus"}).error.empty());
+    // What Qt 6.12's loomd --help printed.
+    CHECK_EQ(helpText("loomd", false),
+             std::string("Usage: loomd [options]\nLoom headless Roon backend daemon.\n\nOptions:\n"
+                         "  -h, --help       Displays help on commandline options.\n"
+                         "  --help-all       Displays help, including generic Qt options.\n"
+                         "  -v, --version    Displays version information.\n"
+                         "  --socket <name>  IPC socket name (default: codes.noa.Loomd-<uid>).\n"
+                         "  --dry-run        Read-only mode: log mutating Core calls instead of sending\n"
+                         "                   them.\n"
+                         "  --quit           Stop a running loomd instance.\n"));
+}
+
+TEST_CASE(instanceLockLikeQLockFile)
+{
+    const std::string dir = scratchDir("lock");
+    const std::string path = dir + "/s.sock.lock";
+    {
+        InstanceLock a(path);
+        REQUIRE(a.tryLock());
+        const auto lines = split(*readFile(path), '\n');
+        CHECK(lines.size() >= 5);
+        CHECK_EQ(lines[0], std::to_string(getpid()));
+        InstanceLock b(path);
+        CHECK(!b.tryLock());   // alive, same program: not stale, never by age
+    }
+    CHECK(!fileExists(path));
+    // A dead holder's lock is taken over.
+    {
+        char host[256] = {};
+        gethostname(host, sizeof host - 1);
+        std::ofstream f(path);
+        f << "999999999\nloomd\n" << host << "\nx\ny\n";
+    }
+    InstanceLock c(path);
+    CHECK(c.tryLock());
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE(migrationFromDuxRoon)
+{
+    const std::string dir = scratchDir("migrate");
+    const std::string oldConfig = envString("XDG_CONFIG_HOME"), oldState = envString("XDG_STATE_HOME");
+    ::setenv("XDG_CONFIG_HOME", (dir + "/config").c_str(), 1);
+    ::setenv("XDG_STATE_HOME", (dir + "/state").c_str(), 1);
+    std::filesystem::create_directories(dir + "/config/noa.codes");
+    std::filesystem::create_directories(dir + "/state/noa.codes/DuxRoon");
+    writeFileAtomic(dir + "/config/noa.codes/DuxRoon.conf", "[ui]\nzone=z1\n", mode_t(0640));
+    writeFileAtomic(dir + "/state/noa.codes/DuxRoon/pairing.json", "{}", mode_t(0600));
+    migrateFromDuxRoon();
+    CHECK_EQ(std::string(*readFile(dir + "/config/noa.codes/Loom.conf")), std::string("[ui]\nzone=z1\n"));
+    struct stat st {};
+    ::stat((dir + "/config/noa.codes/Loom.conf").c_str(), &st);
+    CHECK_EQ(int(st.st_mode & 0777), 0640);
+    CHECK(fileExists(dir + "/state/noa.codes/Loom/pairing.json"));
+    // Never over an existing file.
+    writeFileAtomic(dir + "/config/noa.codes/DuxRoon.conf", "[ui]\nzone=z2\n");
+    migrateFromDuxRoon();
+    CHECK_EQ(std::string(*readFile(dir + "/config/noa.codes/Loom.conf")), std::string("[ui]\nzone=z1\n"));
+    if (oldConfig.empty()) ::unsetenv("XDG_CONFIG_HOME"); else ::setenv("XDG_CONFIG_HOME", oldConfig.c_str(), 1);
+    if (oldState.empty()) ::unsetenv("XDG_STATE_HOME"); else ::setenv("XDG_STATE_HOME", oldState.c_str(), 1);
+    std::filesystem::remove_all(dir);
+}
+
+// ---- the golden transcript -----------------------------------------------------------------------
+
+namespace {
+
+struct Transcript {
+    Json initialProps;
+    std::map<std::pair<int, std::string>, std::vector<std::string>> lines;   // (step, client) -> raw lines
+    std::map<int, Json> commands;
+    std::map<int, int> launches;
+    int steps = 0;
+};
+
+Transcript loadTranscript(const std::string &path)
+{
+    Transcript t;
+    for (const std::string &l : readLines(path)) {
+        const Json r = parseJson(l);
+        if (r.contains("initialProps"))
+            t.initialProps = r["initialProps"];
+        else if (r.contains("lines"))
+            for (const Json &x : r["lines"])
+                t.lines[{jint(r, "step"), jstr(r, "client")}].push_back(x.get<std::string>());
+        else if (r.contains("commands"))
+            t.commands[jint(r, "step")] = r["commands"];
+        else if (r.contains("launches"))
+            t.launches[jint(r, "step")] = jint(r, "launches");
+        else if (r.contains("steps"))
+            t.steps = jint(r, "steps");
+    }
+    return t;
+}
+
+// A paged model as DaemonServer sees one (what phase 2b's PagedQuery will be): RemotePagedModel's
+// behaviour, line for line, which the Qt oracle uses on its side.
+class PagedStub : public Model {
+public:
+    explicit PagedStub(std::vector<std::string> roles) : Model(std::move(roles)) {}
+    int count() const override { return int(m_rows.size()); }
+    int total() const override { return m_total; }
+    bool loading() const override { return m_loading; }
+    Json get(int row) const override { return row >= 0 && row < count() ? m_rows[size_t(row)] : Json::object(); }
+    void applyMeta(int total, bool loading)
+    {
+        const bool loadChanged = m_loading != loading;
+        m_loading = loading;
+        if (total != count()) {
+            m_total = std::max(0, total);
+            m_rows.assign(size_t(m_total), Json::object());
+            modelReset.emit();
+            countChanged.emit();
+            totalChanged.emit();
+        }
+        if (loadChanged)
+            loadingChanged.emit();
+    }
+    void applyRows(int start, const Json &rows)
+    {
+        const int end = std::min(start + int(rows.size()), count());
+        if (start < 0 || end <= start)
+            return;
+        for (int i = start; i < end; ++i)
+            m_rows[size_t(i)] = rows[size_t(i - start)];
+        dataChanged.emit(start, end - 1);
+    }
+
+private:
+    std::vector<Json> m_rows;
+    int m_total = 0;
+    bool m_loading = false;
+};
+
+// Plays the script against DaemonServer2, in the same shape ipc_golden_qt records.
+Transcript playScript(const std::vector<std::string> &script, const Json &initialProps)
+{
+    const std::string work = scratchDir("golden");
+    std::filesystem::create_directories(work + "/bin");
+    std::filesystem::create_directories(work + "/config/noa.codes");
+    {
+        std::ofstream fake(work + "/bin/loom");
+        fake << "#!/bin/sh\necho launched >> \"$LOOM_GOLDEN_LAUNCH_LOG\"\n";
+    }
+    ::chmod((work + "/bin/loom").c_str(), 0700);
+    ::setenv("PATH", (work + "/bin").c_str(), 1);
+    ::setenv("XDG_CURRENT_DESKTOP", "", 1);
+    ::setenv("LOOM_GOLDEN_LAUNCH_LOG", (work + "/launches.log").c_str(), 1);
+
+    Transcript t;
+    t.initialProps = initialProps;
+    DaemonState state(work + "/config/noa.codes/Loom.conf");
+    state.props.seed(initialProps);
+    StubCommands sink(state);
+    DaemonServer2 server(state, sink, "0.1.0");
+    Json commands = Json::array();
+    state.commandRequested.connect([&](const std::string &n, const Json &a) { commands.push_back(Json{n, a}); });
+    server.quitRequested.connect([&] { commands.push_back(Json{"<quitRequested>", Json::object()}); });
+    const std::string sock = work + "/new.sock";
+    if (!server.listen(sock))
+        return t;
+
+    std::map<std::string, Client> clients;
+    std::map<std::string, std::unique_ptr<PagedStub>> paged;
+    int step = 0;
+    for (const std::string &raw : script) {
+        ++step;
+        const Json op = parseJsonQt(raw);
+        const std::string kind = jstr(op, "op");
+        const std::string cname = jstr(op, "client");
+        if (kind == "connect") {
+            clients[cname].open(sock);
+        } else if (kind == "send") {
+            clients[cname].send(op["msg"]);
+        } else if (kind == "sendRaw") {
+            clients[cname].sock->write(jstr(op, "text"));
+        } else if (kind == "close") {
+            clients[cname].sock->close();
+        } else if (kind == "prop") {
+            const std::string name = jstr(op, "name");
+            if (name == "zones")
+                state.setZones(op["value"]);
+            else if (name == "currentZoneId")
+                state.setCurrentZoneId(jstr(op["value"]));
+            else
+                state.props.set(name, op["value"]);
+        } else if (kind == "rows" || kind == "total" || kind == "loading") {
+            const std::string id = jstr(op, "model");
+            RowModel *m = id.starts_with("list:")    ? state.models.listModel(id.substr(5))
+                          : id.starts_with("shelf:") ? state.models.shelfModel(id.substr(6))
+                                                     : state.models.rows(id);
+            if (kind == "rows")
+                m->setRows(op["rows"]);
+            else if (kind == "total")
+                m->setTotal(jint(op, "total"));
+            else
+                m->setLoading(jbool(op, "on"));
+        } else if (kind == "rowsN") {
+            const std::string id = jstr(op, "model");
+            RowModel *m = id.starts_with("list:") ? state.models.listModel(id.substr(5)) : state.models.shelfModel(id.substr(6));
+            Json rows = Json::array();
+            for (int i = 0; i < jint(op, "n"); ++i)
+                rows.push_back(Json{{"key", "k" + std::to_string(i)}, {"title", "Row " + std::to_string(i)}});
+            m->setRows(rows);
+        } else if (kind == "paged") {
+            const std::string id = jstr(op, "model");
+            auto &m = paged[id];
+            m = std::make_unique<PagedStub>(op["roles"].get<std::vector<std::string>>());
+            state.models.setModel(id, m.get());
+        } else if (kind == "pagedMeta") {
+            paged[jstr(op, "model")]->applyMeta(jint(op, "total"), jbool(op, "loading"));
+        } else if (kind == "pagedRows") {
+            paged[jstr(op, "model")]->applyRows(jint(op, "start"), op["rows"]);
+        } else if (kind == "playback") {
+            state.setPlayback(jdouble(op, "sec"), jbool(op, "playing"), jbool(op, "exact"));
+        } else if (kind == "lyrics") {
+            state.setLyricsData(jstr(op, "lrc"), jstr(op, "plain"), jstr(op, "source"));
+        } else if (kind == "message") {
+            state.notify(jstr(op, "text"));
+        } else if (kind == "playlistDeleted") {
+            state.emitPlaylistDeleted(jstr(op, "oid"));
+        } else if (kind == "folderResolved") {
+            state.emitFolderResolved(jstr(op, "location"), jstr(op, "path"));
+        }
+        // Same settling as ipc_golden_qt: at least the step's wait, then until 60 ms pass quietly.
+        {
+            const int64_t start = Loop::nowMs(), minMs = jhas(op, "wait") ? jint(op, "wait") : 60;
+            int64_t lastData = start;
+            size_t seen = 0;
+            for (;;) {
+                Loop::instance().processEvents(5);
+                size_t now = 0;
+                for (const auto &[name, c] : clients)
+                    now += c.lines.size() + c.buf.size();
+                if (now != seen) {
+                    seen = now;
+                    lastData = Loop::nowMs();
+                }
+                const int64_t t = Loop::nowMs();
+                if (t - start > 5000 || (t - start >= minMs && t - lastData >= 60))
+                    break;
+            }
+        }
+        for (auto &[name, c] : clients) {
+            for (const std::string &l : std::exchange(c.lines, {}))
+                t.lines[{step, name}].push_back(l);
+        }
+        if (!commands.empty())
+            t.commands[step] = std::exchange(commands, Json::array());
+        if (const auto log = readFile(work + "/launches.log")) {
+            const int n = int(std::count(log->begin(), log->end(), '\n'));
+            std::filesystem::remove(work + "/launches.log");
+            if (n > 0)
+                t.launches[step] = n;
+        }
+    }
+    t.steps = step;
+    std::filesystem::remove_all(work);
+    return t;
+}
+
+// Order-insensitive keys come free with nlohmann's sorted objects; roles are compared as sets
+// (Qt listed them in QHash order).
+void sortRoles(Json &v)
+{
+    if (v.is_object()) {
+        for (auto &[k, x] : v.items()) {
+            if (k == "roles" && x.is_array())
+                std::sort(x.begin(), x.end());
+            else
+                sortRoles(x);
+        }
+    } else if (v.is_array()) {
+        for (Json &x : v)
+            sortRoles(x);
+    }
+}
+
+bool mentionsRoles(const std::string &line) { return line.find("\"roles\":") != std::string::npos; }
+
+// Per (step, client): the normalized lines, sorted (models flushed together came in QSet order).
+// A `state` identical to the one the client got before is dropped (DaemonServer2 doesn't repeat it).
+std::map<std::pair<int, std::string>, std::vector<std::string>> normalize(const Transcript &t)
+{
+    std::map<std::pair<int, std::string>, std::vector<std::string>> out;
+    std::map<std::string, std::string> lastState;
+    for (const auto &[key, lines] : t.lines) {
+        std::vector<std::string> norm;
+        for (const std::string &l : lines) {
+            Json j = parseJson(l);
+            if (jstr(j, "event") == "state") {
+                const std::string d = j.dump();
+                if (lastState[key.second] == d)
+                    continue;
+                lastState[key.second] = d;
+            }
+            sortRoles(j);
+            norm.push_back(j.dump());
+        }
+        std::sort(norm.begin(), norm.end());
+        if (!norm.empty())
+            out[key] = norm;
+    }
+    return out;
+}
+
+} // namespace
+
+// ---- loomd2 as a process -------------------------------------------------------------------------
+
+namespace {
+// Runs loomd2 with a private config/state/runtime dir and a session bus address that leads
+// nowhere (so MPRIS can never reach the user's bus). Returns the pid, or the exit code via *code.
+pid_t runLoomd2(const std::string &dir, const std::vector<std::string> &args, int *code = nullptr, std::string *out = nullptr)
+{
+    std::vector<std::string> env = {"XDG_CONFIG_HOME=" + dir + "/config", "XDG_STATE_HOME=" + dir + "/state",
+                                    "XDG_DATA_HOME=" + dir + "/data", "XDG_RUNTIME_DIR=" + dir,
+                                    "DBUS_SESSION_BUS_ADDRESS=unix:path=" + dir + "/no-bus", "HOME=" + dir, "PATH=/usr/bin"};
+    int pipefd[2] = {-1, -1};
+    if (out)
+        (void)!pipe(pipefd);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        if (out) {
+            dup2(pipefd[1], 1);
+            close(pipefd[0]);
+        }
+        std::vector<char *> argv{const_cast<char *>(LOOMD2_PATH)};
+        for (const std::string &a : args)
+            argv.push_back(const_cast<char *>(a.c_str()));
+        argv.push_back(nullptr);
+        std::vector<char *> envp;
+        for (const std::string &e : env)
+            envp.push_back(const_cast<char *>(e.c_str()));
+        envp.push_back(nullptr);
+        execve(LOOMD2_PATH, argv.data(), envp.data());
+        _exit(127);
+    }
+    if (code) {
+        if (out) {
+            close(pipefd[1]);
+            char buf[4096];
+            ssize_t n;
+            while ((n = read(pipefd[0], buf, sizeof buf)) > 0)
+                out->append(buf, size_t(n));
+            close(pipefd[0]);
+        }
+        int status = 0;
+        waitpid(pid, &status, 0);
+        *code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+    }
+    return pid;
+}
+bool waitExit(pid_t pid, int ms, int *code)
+{
+    const int64_t until = Loop::nowMs() + ms;
+    while (Loop::nowMs() < until) {
+        int status = 0;
+        if (waitpid(pid, &status, WNOHANG) == pid) {
+            *code = WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+            return true;
+        }
+        spin(20);
+    }
+    return false;
+}
+} // namespace
+
+TEST_CASE(loomd2Process)
+{
+    const std::string dir = scratchDir("proc");
+    const std::string sock = dir + "/d.sock";
+    int code = -1;
+    std::string out;
+    runLoomd2(dir, {"--version"}, &code, &out);
+    CHECK_EQ(code, 0);
+    CHECK(out.starts_with("Loom "));
+    out.clear();
+    runLoomd2(dir, {"--bogus"}, &code);
+    CHECK_EQ(code, 1);
+
+    const pid_t daemon = runLoomd2(dir, {"--socket", sock});
+    for (int i = 0; i < 100 && !fileExists(sock); ++i)
+        spin(20);
+    REQUIRE(fileExists(sock));
+    CHECK(fileExists(sock + ".lock"));
+
+    // A second instance on the same socket leaves at once.
+    runLoomd2(dir, {"--socket", sock}, &code);
+    CHECK_EQ(code, 0);
+
+    Client c;
+    REQUIRE(c.open(sock));
+    c.send(Json{{"v", 1}, {"cmd", "hello"}, {"client", "tst"}, {"role", "ui"}, {"subscribe", "full"}});
+    for (int i = 0; i < 100 && c.lines.size() < 2; ++i)
+        spin(20);
+    const auto got = c.take();
+    REQUIRE(got.size() >= 2);
+    CHECK(got[0]["event"] == "hello");
+    CHECK(got[0]["protocol"] == 1);
+    CHECK(got[1]["event"] == "snapshot");
+    CHECK(got[1]["props"]["mprisStatus"]["active"] == false);   // no bus here
+    CHECK(got[1]["props"]["raatEndpoint"]["enabled"] == false);
+    CHECK(got[1]["models"].contains("queue"));
+
+    // loomd --quit stops it.
+    runLoomd2(dir, {"--quit", "--socket", sock}, &code);
+    CHECK_EQ(code, 0);
+    int daemonCode = -1;
+    const bool exited = waitExit(daemon, 3000, &daemonCode);
+    CHECK(exited);
+    if (!exited) {
+        kill(daemon, SIGKILL);
+        waitpid(daemon, nullptr, 0);
+    }
+    CHECK_EQ(daemonCode, 0);
+    CHECK(!fileExists(sock + ".lock"));
+    CHECK_EQ(IniSettings(dir + "/config/noa.codes/Loom.conf").stringValue("daemon/lastFrontend"), std::string("tst"));
+
+    // SIGTERM quits too.
+    const pid_t again = runLoomd2(dir, {"--socket", sock});
+    for (int i = 0; i < 100 && !Client().open(sock); ++i)
+        spin(20);
+    kill(again, SIGTERM);
+    CHECK(waitExit(again, 3000, &daemonCode));
+    CHECK_EQ(daemonCode, 0);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE(goldenTranscript)
+{
+    const char *fresh = std::getenv("LOOM_GOLDEN");
+    const std::string goldenPath = fresh && *fresh ? fresh : std::string(LOOM_QTFREE_TEST_DATA) + "/ipc-golden.jsonl";
+    const Transcript qt = loadTranscript(goldenPath);
+    REQUIRE(qt.steps > 0);
+    const std::vector<std::string> script = readLines(std::string(LOOM_QTFREE_TEST_DATA) + "/ipc-golden-script.jsonl");
+    REQUIRE(int(script.size()) == qt.steps);
+    const Transcript mine = playScript(script, qt.initialProps);
+    REQUIRE(mine.steps == qt.steps);
+
+    const auto a = normalize(qt), b = normalize(mine);
+    int lineCount = 0, mismatches = 0;
+    std::set<std::pair<int, std::string>> keys;
+    for (const auto &[k, v] : a)
+        keys.insert(k);
+    for (const auto &[k, v] : b)
+        keys.insert(k);
+    for (const auto &k : keys) {
+        const auto ia = a.find(k), ib = b.find(k);
+        const std::vector<std::string> va = ia == a.end() ? std::vector<std::string>() : ia->second;
+        const std::vector<std::string> vb = ib == b.end() ? std::vector<std::string>() : ib->second;
+        lineCount += int(va.size());
+        if (va != vb) {
+            ++mismatches;
+            std::string what = std::format("step {} client {}: lines differ\n", k.first, k.second);
+            for (const auto &x : va)
+                what += "      qt:  " + x.substr(0, 600) + "\n";
+            for (const auto &x : vb)
+                what += "      new: " + x.substr(0, 600) + "\n";
+            CHECK_MSG(false, what);
+        }
+    }
+    // Byte for byte: every line without a roles list is the same text, key order and number format
+    // included (mini states once repeats are dropped, on both sides).
+    int rawChecked = 0, repeatedStates = 0;
+    std::map<std::string, std::string> lastQtState, lastNewState;
+    auto rawLines = [](const std::vector<std::string> &lines, std::map<std::string, std::string> &last, const std::string &client,
+                       int *dropped) {
+        std::vector<std::string> out;
+        for (const std::string &l : lines) {
+            if (mentionsRoles(l))
+                continue;
+            if (jstr(parseJson(l), "event") == "state") {
+                if (last[client] == l) {
+                    if (dropped)
+                        ++*dropped;
+                    continue;
+                }
+                last[client] = l;
+            }
+            out.push_back(l);
+        }
+        std::sort(out.begin(), out.end());
+        return out;
+    };
+    std::set<std::pair<int, std::string>> rawKeys;
+    for (const auto &[k, v] : qt.lines)
+        rawKeys.insert(k);
+    for (const auto &[k, v] : mine.lines)
+        rawKeys.insert(k);
+    for (const auto &k : rawKeys) {
+        const auto ia = qt.lines.find(k), ib = mine.lines.find(k);
+        const auto ra = rawLines(ia == qt.lines.end() ? std::vector<std::string>() : ia->second, lastQtState, k.second, &repeatedStates);
+        const auto rb = rawLines(ib == mine.lines.end() ? std::vector<std::string>() : ib->second, lastNewState, k.second, nullptr);
+        rawChecked += int(ra.size());
+        CHECK_MSG(ra == rb, std::format("step {} client {}: raw bytes differ", k.first, k.second));
+    }
+    std::fprintf(stderr, "    golden: %d mini states the Qt server repeated unchanged (not sent again by DaemonServer2)\n",
+                 repeatedStates);
+    for (int s = 1; s <= qt.steps; ++s) {
+        const Json ca = qt.commands.contains(s) ? qt.commands.at(s) : Json::array();
+        const Json cb = mine.commands.contains(s) ? mine.commands.at(s) : Json::array();
+        CHECK_MSG(ca == cb, std::format("step {}: commands differ\n      qt:  {}\n      new: {}", s, ca.dump(), cb.dump()));
+        const int la = qt.launches.contains(s) ? qt.launches.at(s) : 0;
+        const int lb = mine.launches.contains(s) ? mine.launches.at(s) : 0;
+        CHECK_MSG(la == lb, std::format("step {}: {} launches, expected {}", s, lb, la));
+    }
+    std::fprintf(stderr, "    golden: %d steps, %d client lines compared (%d byte for byte), %zu command steps, %d mismatching groups\n",
+                 qt.steps, lineCount, rawChecked, qt.commands.size(), mismatches);
+}
+
+HARNESS_MAIN()

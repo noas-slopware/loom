@@ -22,3 +22,42 @@ add_executable(tst_tags2 tst_tags2.cpp Harness.h)
 target_link_libraries(tst_tags2 PRIVATE loom_roon2)
 set_target_properties(tst_tags2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME tst_tags2 COMMAND tst_tags2)
+
+add_executable(tst_daemon2 tst_daemon2.cpp Harness.h)
+target_link_libraries(tst_daemon2 PRIVATE loom_daemon2)
+target_compile_definitions(tst_daemon2 PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
+                                               LOOMD2_PATH="$<TARGET_FILE:loomd2>")
+add_dependencies(tst_daemon2 loomd2)
+set_target_properties(tst_daemon2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME tst_daemon2 COMMAND tst_daemon2)
+
+add_executable(tst_publiclink2 tst_publiclink2.cpp Harness.h)
+target_link_libraries(tst_publiclink2 PRIVATE loom_daemon2)
+set_target_properties(tst_publiclink2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME tst_publiclink2 COMMAND tst_publiclink2)
+
+# MPRIS on a private bus only: dbus-run-session starts one for the test (it refuses the session bus).
+add_executable(tst_mpris2 tst_mpris2.cpp Harness.h)
+target_link_libraries(tst_mpris2 PRIVATE loom_daemon2)
+set_target_properties(tst_mpris2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+find_program(LOOM_DBUS_RUN_SESSION dbus-run-session)
+if(LOOM_DBUS_RUN_SESSION)
+    add_test(NAME tst_mpris2 COMMAND ${LOOM_DBUS_RUN_SESSION} -- $<TARGET_FILE:tst_mpris2>)
+endif()
+
+# The golden transcript's oracle: the Qt DaemonServer, recorded (golden/ipc_golden_qt.cpp). The one
+# Qt binary under tests/qtfree, built only when the Qt daemon library is. ipc_golden re-records and
+# compares DaemonServer2 with that fresh recording; data/ipc-golden.jsonl is the checked-in copy
+# tst_daemon2 uses on its own. Regenerate it with
+#   ipc_golden_qt data/ipc-golden-script.jsonl data/ipc-golden.jsonl /tmp
+if(TARGET loom_daemon_lib)
+    add_executable(ipc_golden_qt golden/ipc_golden_qt.cpp)
+    target_link_libraries(ipc_golden_qt PRIVATE loom_daemon_lib)
+    add_test(NAME ipc_golden_record
+             COMMAND ipc_golden_qt ${CMAKE_CURRENT_SOURCE_DIR}/data/ipc-golden-script.jsonl
+                     ${CMAKE_CURRENT_BINARY_DIR}/ipc-golden-fresh.jsonl /tmp)
+    set_tests_properties(ipc_golden_record PROPERTIES FIXTURES_SETUP ipc_golden)
+    add_test(NAME ipc_golden COMMAND tst_daemon2 goldenTranscript)
+    set_tests_properties(ipc_golden PROPERTIES FIXTURES_REQUIRED ipc_golden
+                         ENVIRONMENT LOOM_GOLDEN=${CMAKE_CURRENT_BINARY_DIR}/ipc-golden-fresh.jsonl)
+endif()
