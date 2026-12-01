@@ -593,6 +593,8 @@ void LiveSource2::resetGapState()
     // Round 3 (LiveViews.cpp / LiveMore.cpp): everything held on the old session.
     m_viewHeld.clear();
     m_tagTargets.clear();
+    m_tagTarget = 0;
+    m_tagTargetKind.clear();
     m_alertToasts.clear();
     m_discoverOid = 0;
     m_statsMoreOid = 0;

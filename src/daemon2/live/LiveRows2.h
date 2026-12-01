@@ -113,6 +113,19 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
 // Sooloos.Broker.Api.MediaSource bits: Local 1, Tidal 128, Qobuz 256, KKBox 2048.
 std::string serviceOf(int source);
 const RoonObject *queueTrack(const ObjectGraph &g, uint64_t item);
+// Roon's "View parts..." on a queue row (menu_queue_row): the item's TransportTracks (ti.tracks) and the first track's
+// Performance when its Work IsWorkInteresting (the row's `perf`). viewParts = perf && more than one track. `complete` is
+// false while a set Performance / Work ref hasn't landed yet (the caller refills).
+struct QueueParts {
+    int count = 0;
+    const RoonObject *performance = nullptr;
+    bool viewParts = false;
+    bool complete = true;
+};
+QueueParts queueParts(const ObjectGraph &g, const RoonObject &item);
+// A recording's Performance (item menus, kind "performance"): the object itself when it is one, else the Track's
+// Performance (a work page recording row's `oid` is its first Track, Roon's `trackperformances`).
+const RoonObject *performanceOf(const ObjectGraph &g, uint64_t oid);
 
 // ---- LiveRows.h (exported to the other Live*.cpp) ------------------------------------------------------
 inline Json liveAlbumRow(const ObjectGraph &g, const RoonObject &a) { return albumRow(g, a); }

@@ -163,8 +163,17 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "openArtist") {
-        openArtist(jstr(args, "key"));
-        loadArtistExtras(jstr(args, "key"));   // Essentials + upcoming concerts (LiveDiscover.cpp)
+        // {key} (the PerformerId) or {oid} (a menu's "Go to <name>" entry, a credit link: a PerformerLite).
+        std::string key = jstr(args, "key");
+        if (key.empty() && !jstr(args, "oid").empty()) {
+            key = performerKeyOf(oidArg(args, "oid"));
+            if (key.empty()) {
+                m_roon.notify("That artist isn't loaded any more; open it again.");
+                return;
+            }
+        }
+        openArtist(key);
+        loadArtistExtras(key);   // Essentials + upcoming concerts (LiveDiscover.cpp)
         return;
     }
     // Page loads wait for the session themselves (onReady asks again), so they pass the guard.
@@ -766,8 +775,14 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     }
     if (command == "renameTag" || command == "setTagOwner" || command == "deleteTag") {
         const uint64_t lib = m_session->serviceOid("Library");
-        const uint64_t oid = oidArg(args, "oid");
-        const uint64_t tagOid = oid ? oid : m_tagOid;
+        // {oid} (the Tag object) or {key} (its TagId hex, list:tags rows); neither = the open tag page's. One that is
+        // given but doesn't resolve never falls back to the open tag (Delete tag would delete the wrong one).
+        const bool named = !jstr(args, "oid").empty() || !jstr(args, "key").empty();
+        const uint64_t tagOid = named ? tagObjectFor(args) : m_tagOid;
+        if (named && !tagOid) {
+            m_roon.notify("That tag isn't loaded any more; open the tags again.");
+            return;
+        }
         if (!lib || !tagOid)
             return;
         const auto life = m_life.guard();
@@ -1048,7 +1063,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "openGenre") {
-        openGenre(jstr(args, "name"));
+        openGenre(genreNameFor(args));   // {name} or {oid} (a genre row's GenreLite)
         return;
     }
     if (command == "genreAlbums") {
@@ -1090,7 +1105,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "loadGenreEdit") {
-        loadGenreEdit(jstr(args, "name"));
+        loadGenreEdit(genreNameFor(args));   // {name} or {oid}
         return;
     }
     if (command == "saveGenreEdit") {
@@ -1104,14 +1119,27 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     if (command == "loadTags") {
         // target: "album" (the open album, the default) or "genre" (the open genre page).
         m_tagTarget = jstr(args, "target") == "genre" ? m_genreOid : 0;
+        m_tagTargetKind = jstr(args, "target") == "genre" ? "genre" : "album";
         m_tagTargets.clear();
         loadTags();
         return;
     }
     if (command == "loadTagsFor") {
         // The tag picker opened from a ⋯ menu (or genre page): check the tags of that item.
+        // kind: album track artist composer work playlist tag genre queue (a queue row's track) queueAll; the item by {oid}
+        // (a tag also by {key}, a genre also by {name}); no oid = the open page's album / artist / work / playlist / tag /
+        // genre. The kind picks EditExplicitTagParameters' list in tagTarget (Roon's TagBase.method_add_<kind>).
         const std::string kind = jstr(args, "kind");
+        static const std::set<std::string> kinds = {"album", "track", "artist", "composer", "work", "playlist", "tag", "genre",
+                                                    "queue", "queueAll"};
+        if (!kinds.contains(kind)) {
+            // Roon's add_menu offers Add to tag on none other (EditExplicitTagParameters has no list for recordings,
+            // stations or mixes).
+            m_roon.notify("Roon can't tag that.");
+            return;
+        }
         m_tagTargets.clear();
+        m_tagTargetKind = kind == "queue" || kind == "queueAll" ? "track" : kind;
         if (kind == "queueAll") {
             // The queue's own ⋮: "Add to tag" for previously queued / upcoming / all items (the tracks of those queue items).
             m_tagTargets = queueTrackObjects(jstrOr(args, "scope", "all"));
@@ -1121,13 +1149,19 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                 return;
             }
         } else if (kind == "genre") {
-            m_tagTarget = m_genreOid;
+            m_tagTarget = !jstr(args, "oid").empty() || !jstr(args, "name").empty() ? genreObjectFor(args) : m_genreOid;
+        } else if (kind == "tag") {
+            m_tagTarget = !jstr(args, "oid").empty() || !jstr(args, "key").empty() ? tagObjectFor(args) : m_tagOid;
         } else {
             uint64_t target = menuTarget(kind, oidArg(args, "oid"));
             if (kind == "queue")
                 if (const RoonObject *t = queueTrack(m_session->graph(), target))
                     target = t->oid;
             m_tagTarget = kind == "album" && !oidArg(args, "oid") ? 0 : target;
+        }
+        if (kind != "queueAll" && kind != "album" && !m_tagTarget) {
+            m_roon.notify("That isn't loaded any more; open it again.");
+            return;
         }
         loadTags();
         return;
@@ -1141,12 +1175,33 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const RoonObject *so = m_session->graph().object(subject);
         if (!so || !tag)
             return;
-        const std::vector<uint64_t> subjects = m_tagTargets.empty() ? std::vector<uint64_t>{subject} : m_tagTargets;
-        const std::string what = (hasSuffix(so->typeName, "Track") || hasSuffix(so->typeName, "TrackLite")) ? "Tracks"
-                               : hasText(so->typeName, "Performer") ? "Performers"
-                               : hasSuffix(so->typeName, "Playlist") ? "Playlists"
-                               : hasText(so->typeName, "Work") ? "Works"
-                               : hasText(so->typeName, "Genre") ? "Genres" : "Albums";
+        std::vector<uint64_t> subjects = m_tagTargets.empty() ? std::vector<uint64_t>{subject} : m_tagTargets;
+        // The list Roon's TagBase.method_add_<kind> / method_remove_<kind> fills, by the kind loadTagsFor was given: a
+        // composer goes in Composers (not Performers), a tag in Tags (never the tag itself: method_add_tags drops it).
+        // The album page's own picker (no loadTagsFor target) keeps reading the object's type.
+        static const std::map<std::string, std::string> lists = {
+            {"album", "Albums"}, {"track", "Tracks"}, {"artist", "Performers"}, {"composer", "Composers"}, {"work", "Works"},
+            {"playlist", "Playlists"}, {"genre", "Genres"}, {"tag", "Tags"}};
+        std::string what;
+        if (const auto it = lists.find(m_tagTargetKind); it != lists.end() && (m_tagTarget || !m_tagTargets.empty())) {
+            what = it->second;
+        } else {
+            what = (hasSuffix(so->typeName, "Track") || hasSuffix(so->typeName, "TrackLite")) ? "Tracks"
+                 : hasText(so->typeName, "Performer") ? "Performers"
+                 : hasSuffix(so->typeName, "Playlist") ? "Playlists"
+                 : hasText(so->typeName, "Work") ? "Works"
+                 : hasText(so->typeName, "Genre") ? "Genres"
+                 : hasText(so->typeName, "Tag") ? "Tags" : "Albums";
+        }
+        if (what == "Tags") {
+            const RoonObject *to = m_session->graph().object(tag);
+            std::erase_if(subjects, [&](uint64_t o) {
+                const RoonObject *x = m_session->graph().object(o);
+                return o == tag || (to && x && x->field("TagId") == to->field("TagId"));
+            });
+            if (subjects.empty())
+                return;
+        }
         Remoting &rem = m_session->remoting();
         Fields explicitFields;
         explicitFields.emplace_back(std::string(on ? "Add" : "Remove") + what, Value(refListMember(subjects)));
@@ -1284,7 +1339,14 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     }
     if (command == "itemMenu") {
-        itemMenu(jstr(args, "kind"), oidArg(args, "oid"), asObject(jget(args, "hint")));
+        // A tag also by {key} (its TagId hex), a genre also by {name}.
+        const std::string kind = jstr(args, "kind");
+        uint64_t oid = oidArg(args, "oid");
+        if (!oid && kind == "tag" && !jstr(args, "key").empty())
+            oid = tagObjectFor(args);
+        else if (!oid && kind == "genre" && !jstr(args, "name").empty())
+            oid = genreObjectFor(args);
+        itemMenu(kind, oid, asObject(jget(args, "hint")));
         return;
     }
     if (command == "itemAction") {
@@ -1555,6 +1617,70 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     }
     if (command == "openAlbum")
         openAlbum(jstr(args, "key"));
+}
+
+// The PerformerId openArtist takes for an object a menu or a credit link carries: a PerformerLite / Performer (album main
+// performers, work composers, track and now-playing credits), or anything that refs one as `Performer`.
+std::string LiveSource2::performerKeyOf(uint64_t oid) const
+{
+    if (!m_session || !oid)
+        return {};
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *o = g.object(oid);
+    if (o && !o->field("PerformerId").isValid())
+        o = g.object(o->ref("Performer"));
+    if (!o || !o->field("PerformerId").isValid())
+        return {};
+    return std::to_string(o->field("PerformerId").toULongLong());
+}
+
+// A tag for {oid} (the Tag object) or {key} (TagId hex, list:tags rows); 0 when neither resolves.
+uint64_t LiveSource2::tagObjectFor(const Json &args) const
+{
+    if (!m_session)
+        return 0;
+    const ObjectGraph &g = m_session->graph();
+    if (const uint64_t oid = oidArg(args, "oid"); oid && g.object(oid))
+        return oid;
+    const std::string key = loom::base::jstr(args, "key");
+    if (key.empty())
+        return 0;
+    const Bytes id = loom::base::fromHex(key);
+    for (const char *type : {"TagLite", "ExplicitTagLite", "SmartTagLite", "Tag", "ExplicitTag", "SmartTag"})
+        for (const RoonObject *t : g.byType(type))
+            if (t->field("TagId").toByteArray() == id)
+                return t->oid;
+    return 0;
+}
+
+// A genre for {oid} (a GenreLite / BrowserGenre) or {name}; 0 when neither resolves.
+uint64_t LiveSource2::genreObjectFor(const Json &args) const
+{
+    if (!m_session)
+        return 0;
+    const ObjectGraph &g = m_session->graph();
+    if (const uint64_t oid = oidArg(args, "oid"); oid && g.object(oid))
+        return oid;
+    const std::string name = loom::base::jstr(args, "name");
+    if (name.empty())
+        return 0;
+    if (m_genreOid)
+        if (const RoonObject *open = g.object(m_genreOid); open && open->str("Name") == name)
+            return m_genreOid;
+    for (const char *type : {"GenreLite", "BrowserGenre", "Genre"})
+        for (const RoonObject *o : g.byType(type))
+            if (o->str("Name") == name)
+                return o->oid;
+    return 0;
+}
+
+// The genre name the genre page and editor take: {name}, else the {oid}'s Name.
+std::string LiveSource2::genreNameFor(const Json &args) const
+{
+    if (const std::string name = loom::base::jstr(args, "name"); !name.empty())
+        return name;
+    const RoonObject *o = m_session ? m_session->graph().object(oidArg(args, "oid")) : nullptr;
+    return o ? o->str("Name") : std::string();
 }
 
 } // namespace loom::daemon2

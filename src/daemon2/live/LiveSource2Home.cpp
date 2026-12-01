@@ -400,7 +400,8 @@ void LiveSource2::openGenre(const std::string &name)
                 }
                 const int n = sg->field("AlbumCount").toInt();
                 if (n > 0)
-                    subgenres.push_back(Json{{"name", sg->str("Name")}, {"image", imageKeyOf(g, *sg)}, {"albums", n}});
+                    subgenres.push_back(Json{{"name", sg->str("Name")}, {"oid", std::to_string(sg->oid)},
+                                             {"image", imageKeyOf(g, *sg)}, {"albums", n}});
             }
             std::stable_sort(subgenres.begin(), subgenres.end(), [](const Json &a, const Json &b) {
                 return loom::base::jint(a, "albums") > loom::base::jint(b, "albums");
@@ -411,6 +412,7 @@ void LiveSource2::openGenre(const std::string &name)
             const RoonObject *parent = g.object(o->ref("Parent"));
             Json add = Json::object();
             add["loading"] = false;
+            add["oid"] = std::to_string(oid);   // loomd2: the genre's object (itemMenu / loadTagsFor {kind: genre, oid})
             add["description"] = plainCredits(o->str("Description"));
             add["image"] = imageKeyOf(g, *o);
             add["albumCount"] = o->field("AlbumCount").toInt();

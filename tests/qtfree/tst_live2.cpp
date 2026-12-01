@@ -726,12 +726,17 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   prefs/albumPick, prefs/albumRating   their seeds in Loom.conf (the "files" step)
 //   libraryObject, localFiles, contentService, identified, exportSupported, libraryCopy, roonPerformerId, improveImageUrl,
 //   readOnly, playlistType, menu   trackMenu: Roon's item-menu inputs and the menu itself (docs "Item menus")
+//   partCount, viewParts     queue rows (and a queue row's trackMenu): Roon's "View parts..." condition (docs "Item menus")
+//   oid                      list:tags rows, tag page tag / genre rows, the genre prop and its subgenres: the Tag / genre
+//                            object the item-menu calls take (dropped only where the oracle's row has no oid at all)
+//   performanceOid           work page recording rows: the recording's Performance (itemMenu / itemExport kind performance)
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
-                                             "playlistType", "menu"};
+                                             "playlistType", "menu", "partCount", "viewParts", "oid",
+                                             "performanceOid"};
     return names;
 }
 
@@ -1140,6 +1145,168 @@ TEST_CASE(loomd2ItemMenus)
     CHECK(contains(jget(state(3), "calls").dump(), "Library::ReportJunkContent(System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumBase>, Base.ResultCallback)"));
     CHECK(contains(jget(state(4), "calls").dump(), "Library::SetMainImage(Sooloos.Broker.Api.AlbumBase, Sooloos.Broker.Api.AuxFileBase, Base.ResultCallback)"));
     CHECK(contains(jget(state(6), "calls").dump(), "Radio::RemoveFromLibrary(System.Collections.Generic.IList<Sooloos.Broker.Api.Channel>, Base.ResultCallback)"));
+}
+
+// ---- loomd2 only: item menu calls by object (docs "Item menus": openArtist {oid}, tags and genres by oid / key / name,
+// the queue ⋮ menu, "View parts..." on a queue row, recordings by Performance) ---------------------------------------------
+//
+// The fake Core gets a PerformerLite 9701 (PerformerId 77), and queue item 2610 turns into a recording of an interesting work
+// with two tracks (Performance 9703 -> Work 9704, composed by 9701), both library files. Everything hangs off the queue item
+// loomd holds, so the graph keeps it between steps.
+
+TEST_CASE(loomd2ItemMenuObjects)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto extend = [api](FakeCore &core) {
+        core.simpleType(api + "PartWorkLite", {{"Title", PT::String}, {"WorkId", PT::Long}, {"IsWorkInteresting", PT::Bool},
+                                                 {"Composers", PT::Object}});
+        core.simpleType(api + "PartTrackLite", {{"Title", PT::String}, {"TrackId", PT::Long}, {"LengthSeconds", PT::Int},
+                                                  {"PartName", PT::String}, {"SectionName", PT::String}, {"Source", PT::Int},
+                                                  {"Performance", PT::Object}});
+    };
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    // The scenario's tags: TagId 01 + 16 bytes counting up from `first` (5510: 0x50, 5511: 0x51).
+    auto tagKey = [](int first) {
+        std::string hex = "01";
+        for (int i = 0; i < 16; ++i)
+            hex += std::format("{:02x}", first + i);
+        return hex;
+    };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"objects pushed", nullptr, [api](FakeCore &core, const View &) {
+             Bytes f = core.pushObject(9701, api + "PerformerLite", {{"PerformerId", Value(uint64_t(77))}, {"Name", "Ines Varga"}});
+             f += core.pushList(9705, api + "DataList<" + api + "PerformerLite>", {9701});
+             f += core.pushObject(9704, api + "PartWorkLite", {{"Title", "Suite in D"}, {"WorkId", Value(uint64_t(404))},
+                                                                {"IsWorkInteresting", true}, {"Composers", ObjRef{9705}}});
+             f += core.pushObject(9703, api + "PerformanceLite", {{"Work", ObjRef{9704}}});
+             f += core.pushObject(9713, api + "PartTrackLite", {{"Title", "Suite in D: I. Prelude"}, {"TrackId", Value(uint64_t(8801))},
+                                                                 {"LengthSeconds", 120}, {"PartName", "Prelude"}, {"Source", 1},
+                                                                 {"Performance", ObjRef{9703}}});
+             f += core.pushObject(9723, api + "PartTrackLite", {{"Title", "Suite in D: II. Finale"}, {"TrackId", Value(uint64_t(8802))},
+                                                                 {"LengthSeconds", 180}, {"PartName", "Finale"}, {"SectionName", "Allegro"},
+                                                                 {"Source", 1}, {"Performance", ObjRef{9703}}});
+             f += core.pushObject(9712, api + "TransportTrack", {{"Track", ObjRef{9713}}});
+             f += core.pushObject(9722, api + "TransportTrack", {{"Track", ObjRef{9723}}});
+             f += core.pushList(9711, api + "DataList<" + api + "TransportTrack>", {9712, 9722});
+             f += core.pushObject(2610, api + "TransportItem", {{"Tracks", ObjRef{9711}}, {"IsFromSwim", false}, {"IsThumbsUp", false}});
+             // The Queue changes (as when the Core inserts a recording): loomd refetches it and fills the rows again.
+             f += core.updateObject(2600, api + "Queue", {{"Count", 5}});
+             core.send(f + FakeCore::flush());
+         }},
+        {"open artist by oid", callArgs("openArtist", Json{{"oid", "9701"}})},
+        {"queue menu", callArgs("itemMenu", Json{{"kind", "queueAll"}, {"oid", ""}})},
+        {"queue menu phone", callArgs("itemMenu", Json{{"kind", "queueAll"}, {"oid", ""}, {"hint", Json{{"smallscreen", true}}}})},
+        {"row menu", callArgs("itemMenu", Json{{"kind", "queue"}, {"oid", "2610"}, {"hint", Json{{"context", "queue"}}}})},
+        {"parts", callArgs("queueParts", Json{{"id", "2610"}})},
+        {"play part", callArgs("itemAction", Json{{"kind", "queuePart"}, {"oid", "9722"}, {"action", "playFromHere"}})},
+        {"recording menu", callArgs("itemMenu", Json{{"kind", "performance"}, {"oid", "9713"}, {"hint", Json{{"context", "workRecording"}}}})},
+        {"recording export", callArgs("itemExport", Json{{"kind", "performance"}, {"oid", "9713"}})},
+        {"tag composer", Json{{"batch", Json::array({callArgs("loadTagsFor", Json{{"kind", "composer"}, {"oid", "9701"}}),
+                                                        callArgs("tagTarget", Json{{"tag", "5510"}, {"on", true}})})}}},
+        {"tag artist", Json{{"batch", Json::array({callArgs("loadTagsFor", Json{{"kind", "artist"}, {"oid", "9701"}}),
+                                                      callArgs("tagTarget", Json{{"tag", "5510"}, {"on", true}})})}}},
+        {"recording tag refused", callArgs("loadTagsFor", Json{{"kind", "performance"}, {"oid", "9713"}})},
+        {"tags list", callArgs("loadList", Json{{"name", "tags"}})},
+        {"tag menu by key", callArgs("itemMenu", Json{{"kind", "tag"}, {"key", tagKey(0x51)}, {"hint", Json{{"context", "grid"}}}})},
+        {"tag a tag by key", Json{{"batch", Json::array({callArgs("loadTagsFor", Json{{"kind", "tag"}, {"key", tagKey(0x50)}}),
+                                                            callArgs("tagTarget", Json{{"tag", "5511"}, {"on", true}})})}}},
+        {"tag itself", Json{{"batch", Json::array({callArgs("loadTagsFor", Json{{"kind", "tag"}, {"oid", "5510"}}),
+                                                      callArgs("tagTarget", Json{{"tag", "5510"}, {"on", true}})})}}},
+        {"delete unknown tag", callArgs("deleteTag", Json{{"key", tagKey(0x70)}})},
+        {"genre", callArgs("openGenre", Json{{"name", "Jazz"}})},
+        {"genre menu by name", callArgs("itemMenu", Json{{"kind", "genre"}, {"name", "Jazz"}})},
+        {"tag a genre by oid", Json{{"batch", Json::array({callArgs("loadTagsFor", Json{{"kind", "genre"}, {"oid", "5530"}}),
+                                                              callArgs("tagTarget", Json{{"tag", "5510"}, {"on", true}})})}}},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto props = [&](size_t i) -> const Json & { return jget(state(i), "props"); };
+    auto labels = [](const Json &menu) {
+        std::vector<std::string> out;
+        for (const Json &e : jget(menu, "entries"))
+            out.push_back(jstr(e, "label"));
+        return join(out, " | ");
+    };
+    if (std::getenv("LOOM_DEBUG_MENUS"))
+        std::fprintf(stderr, "%s\n", log.c_str());
+    if (std::getenv("LOOM_DEBUG_MENUS"))
+        for (size_t i = 0; i < steps.size(); ++i)
+            std::fprintf(stderr, "%zu %s\n%s\n", i, steps[i].label.c_str(), jget(state(i), "calls").dump().c_str());
+
+    // openArtist {oid}: the PerformerLite's PerformerId opens the page.
+    CHECK_EQ(jstr(jget(props(2), "artist"), "key"), std::string("77"));
+    CHECK(contains(jget(state(2), "calls").dump(), "Library::GetPerformerLite("));
+
+    // The queue ⋮: Add to tag... because queue item 2610 now holds library tracks; Export... on the desktop only; on a phone
+    // the Roon Radio switch follows.
+    const Json &qm = jget(jget(props(3), "trackMenu"), "menu");
+    CHECK_EQ(labels(qm), std::string("Add to a playlist... | Add to tag... | Export..."));
+    CHECK_EQ(jstr(jget(qm, "header"), "title"), std::string("Queue"));
+    const std::string phone = labels(jget(jget(props(4), "trackMenu"), "menu"));
+    CHECK(phone.starts_with("Add to a playlist... | Add to tag... | Filter explicit content in Roon Radio"));
+
+    // The row: View parts... applies (an interesting work's performance, two tracks); the parts dialog's rows.
+    CHECK(jbool(jget(props(5), "trackMenu"), "viewParts"));
+    CHECK_EQ(jint(jget(props(5), "trackMenu"), "partCount"), 2);
+    const Json &parts = jget(props(6), "queueParts");
+    CHECK_EQ(jstr(parts, "id"), std::string("2610"));
+    CHECK_EQ(jstr(parts, "title"), std::string("Suite in D"));
+    REQUIRE(jget(parts, "parts").is_array() && jget(parts, "parts").size() == 2);
+    CHECK_EQ(jstr(jget(parts, "parts")[0], "title"), std::string("Prelude"));
+    CHECK_EQ(jstr(jget(parts, "parts")[1], "title"), std::string("Allegro - Finale"));
+    CHECK_EQ(jstr(jget(parts, "parts")[1], "id"), std::string("9722"));
+    bool rowFlag = false;
+    for (const Json &row : jget(jget(jget(state(6), "models"), "queue"), "rows"))
+        if (jstr(row, "id") == "2610")
+            rowFlag = jbool(row, "viewParts");
+    CHECK(rowFlag);
+    CHECK(contains(jget(state(7), "calls").dump(), "Queue::PlayFromHere(Sooloos.Broker.Api.TransportTrack)"));
+
+    // A recording by its first track: the Performance's export flag and its typed export call.
+    const Json &rm = jget(props(8), "trackMenu");
+    CHECK_EQ(jstr(rm, "performanceOid"), std::string("9703"));
+    CHECK_EQ(jstr(rm, "title"), std::string("Suite in D"));
+    CHECK(contains(jget(state(9), "calls").dump(), "Library::GetTrackExportInfoForPerformances("));
+
+    // Add to tag by kind: a composer and an artist are the same PerformerLite but different lists in EditTag. The
+    // EditExplicitTagParameters member (struct-schemas.json order): AddPerformers is 11 (0b), AddComposers 14 (0e); then the
+    // one-element list holding 9701 (cb65).
+    const std::string composerEdit = jget(state(10), "calls").dump(), artistEdit = jget(state(11), "calls").dump();
+    CHECK(contains(composerEdit, "Library::EditTag("));
+    CHECK(contains(artistEdit, "Library::EditTag("));
+    CHECK(contains(composerEdit, "0e0301cb65"));
+    CHECK(contains(artistEdit, "0b0301cb65"));
+    CHECK(!contains(jget(state(12), "calls").dump(), "Library::GetAllTagLites("));
+
+    // Tags: list rows carry their Tag object; a tag found by its TagId key; Add to tag on a tag fills AddTags (23, 0x17)
+    // with it (5510: ab06), never with the tag itself; a key that matches nothing deletes nothing.
+    bool rowOid = false;
+    for (const Json &row : jget(jget(jget(state(13), "models"), "list:tags"), "rows"))
+        if (jstr(row, "key") == tagKey(0x51))
+            rowOid = jstr(row, "oid") == "5511";
+    CHECK(rowOid);
+    CHECK_EQ(jstr(jget(props(14), "trackMenu"), "oid"), std::string("5511"));
+    CHECK(contains(labels(jget(jget(props(14), "trackMenu"), "menu")), "Delete tag"));
+    CHECK(contains(jget(state(15), "calls").dump(), "170301ab06"));
+    CHECK(!contains(jget(state(16), "calls").dump(), "Library::EditTag("));
+    CHECK(!contains(jget(state(17), "calls").dump(), "Library::DeleteTag("));
+
+    // Genres: the open genre carries its object; a genre found by name; Add to tag fills AddGenres (17, 0x11) with 5530 (ab1a).
+    CHECK_EQ(jstr(jget(props(18), "genre"), "oid"), std::string("5530"));
+    CHECK_EQ(jstr(jget(props(19), "trackMenu"), "oid"), std::string("5530"));
+    CHECK(contains(jget(state(20), "calls").dump(), "110301ab1a"));
 }
 
 HARNESS_MAIN()

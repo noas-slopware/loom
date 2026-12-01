@@ -314,6 +314,12 @@ private:
     void showFileInfo(uint64_t track);
     void addRoonMenu(Json &m, const std::string &kind, uint64_t oid, const RoonObject *x, const Json &hint, const Json &goArtists);
     uint64_t m_tagTarget = 0;
+    std::string m_tagTargetKind;   // loadTagsFor's kind: which EditExplicitTagParameters list tagTarget fills
+    // Item menus: what openArtist / the tag and genre commands take besides their own key (LiveSource2Commands.cpp).
+    std::string performerKeyOf(uint64_t oid) const;
+    uint64_t tagObjectFor(const loom::base::Json &args) const;
+    uint64_t genreObjectFor(const loom::base::Json &args) const;
+    std::string genreNameFor(const loom::base::Json &args) const;
 
     // ---- LiveViews.cpp ----
     Fields browserCriteria(const std::string &page) const;
@@ -334,6 +340,7 @@ private:
     void startExport(const std::string &scope, const std::string &title, const intern2::Call &c, int count = -1);
     void exportItem(const std::string &kind, uint64_t oid);
     void loadAlbumImages(uint64_t oid);
+    void loadQueueParts(uint64_t itemOid);   // "View parts..." on a queue row (docs "Item menus", Queue row)
     int m_albumImagesSeq = 0;
     uint64_t m_albumImagesHeld = 0;
     std::vector<uint64_t> queueTrackObjects(const std::string &scope) const;

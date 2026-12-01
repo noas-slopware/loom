@@ -165,16 +165,19 @@ std::string foldGenre(const std::string &x)
 }
 
 // RoonController::tagListRow (src/core/RoonController.cpp), not part of the port's Controller.
-Json tagListRow(const std::string &id, const std::string &name, bool smart, bool shared, int count)
+Json tagListRow(const std::string &id, const std::string &name, bool smart, bool shared, int count, uint64_t oid = 0)
 {
     std::vector<std::string> sub;
     if (smart)
         sub.push_back("Smart tag");
     if (shared)
         sub.push_back("Shared");
-    return Json{{"key", id}, {"kind", "tag"}, {"title", name},
-                {"subtitle", loom::base::join(sub, " · ")},
-                {"trailing", count < 0 ? std::string() : count == 1 ? std::string("1 item") : std::format("{} items", count)}};
+    Json row{{"key", id}, {"kind", "tag"}, {"title", name},
+             {"subtitle", loom::base::join(sub, " · ")},
+             {"trailing", count < 0 ? std::string() : count == 1 ? std::string("1 item") : std::format("{} items", count)}};
+    if (oid)
+        row["oid"] = std::to_string(oid);   // loomd2: the Tag object (itemMenu, deleteTag, renameTag, loadTagsFor)
+    return row;
 }
 
 } // namespace
@@ -767,6 +770,10 @@ void LiveSource2::fillQueue()
                                : i == current ? "now"
                                : i > current ? "upcoming"
                                : anyPlayed ? "played" : "skipped";
+        // Roon's "View parts..." (menu_queue_row): a recording of an interesting work queued as one item of several tracks.
+        const QueueParts parts = queueParts(g, *item);
+        if (!parts.complete)
+            complete = false;   // keep the row; refill once the Performance / Work land
         std::string addedBy;
         if (!trackProfId.empty()) {
             const auto pn = profileNames.find(trackProfId);
@@ -787,10 +794,15 @@ void LiveSource2::fillQueue()
             {"addedBy", addedBy},
             {"kind", kind},
             {"thumbsUp", item->field("IsThumbsUp").toBool()},
+            {"partCount", parts.count},
+            {"viewParts", parts.viewParts},
         });
     }
     m_roon.rowQueue()->setRows(rows);
     publishRadio();   // the Clear label depends on the rows
+    // An open "View parts..." dialog follows the queue (the playing part, the item leaving the queue).
+    if (const std::string open = jstr(m_roon.queueParts(), "id"); !open.empty() && !jbool(m_roon.queueParts(), "gone"))
+        loadQueueParts(loom::base::parseUInt64(open).value_or(0));
     // Tracks land a batch later: fill again once they have, backing off; a row that never
     // resolves must not keep the queue refetching forever.
     if (!complete && m_queueFillTries < 8) {
@@ -940,14 +952,14 @@ Json tagItemRow(const ObjectGraph &g, const RoonObject &item, bool *complete)
     if (const RoonObject *gen = g.object(item.ref("Genre"))) {
         if (gen->str("Name").empty())
             return pending();
-        return Json{{"kind", "genre"}, {"key", gen->str("Name")},
+        return Json{{"kind", "genre"}, {"key", gen->str("Name")}, {"oid", std::to_string(gen->oid)},
                     {"title", gen->str("Name")}};
     }
     if (const RoonObject *tg = g.object(item.ref("Tag"))) {
         if (tg->str("Name").empty())
             return pending();
         return Json{{"kind", "tag"}, {"key", loom::base::toHex(tg->field("TagId").toByteArray())},
-                    {"title", tg->str("Name")}};
+                    {"oid", std::to_string(tg->oid)}, {"title", tg->str("Name")}};
     }
     return pending();   // refs not pushed yet
 }
@@ -1211,7 +1223,7 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
                     const Value n = tg->field("ItemCount");   // ExplicitTag only
                     out.push_back(tagListRow(loom::base::toHex(tg->field("TagId").toByteArray()),
                                              tg->str("Name"), smart, !tg->ref("Profile"),
-                                             n.isValid() ? n.toInt() : -1));
+                                             n.isValid() ? n.toInt() : -1, tg->oid));
                 }
                 return out;
             });

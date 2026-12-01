@@ -120,7 +120,10 @@ Json buildItemMenu(const MenuFacts &f)
             if (!f.artistsFromOpener && n == 3)
                 break;
             ++n;
-            add("goArtist", "Go to " + a.name, {{"open", Json{{"page", "artist"}, {"oid", a.oid}}}});
+            Json open{{"page", "artist"}, {"oid", a.oid}};
+            if (!a.key.empty())
+                open["key"] = a.key;   // the PerformerId openArtist takes (it also takes {oid})
+            add("goArtist", "Go to " + a.name, {{"open", open}});
         }
     }
     // 11. Go to composition
@@ -213,6 +216,35 @@ Json buildItemMenu(const MenuFacts &f)
         add("addTag", "Add to tag");
 
     return Json{{"header", header}, {"quick", quick}, {"entries", entries}};
+}
+
+// queue_add_menu: "Add to a playlist..." (always), "Add to tag..." (showaddtotag), "Export..." (not smallscreen, not iOS /
+// Android), then the Roon Radio entries, which this menu shows only on a phone layout (Gsmallscreen; on the desktop they are
+// the radio panel's own ⋮, radio_add_menu). Each of the first three opens Roon's queue picker (dialog_queue_picker, addtype
+// Playlist / Tag / Export) before the playlist picker, the tag picker or the export dialog.
+Json buildQueueMenu(const QueueMenuFacts &f)
+{
+    Json entries = Json::array();
+    entries.push_back(Json{{"id", "queuePlaylist"}, {"label", "Add to a playlist..."}, {"picker", "queueScope"}});
+    if (f.anyLibraryTrack)
+        entries.push_back(Json{{"id", "queueTag"}, {"label", "Add to tag..."}, {"picker", "queueScope"}});
+    if (!f.smallscreen)
+        entries.push_back(Json{{"id", "queueExport"}, {"label", "Export..."}, {"picker", "queueScope"},
+                               {"copyToFolder", f.anyExportSupported}});
+    if (f.smallscreen) {
+        // Switches: visible on the phone layout, sensitive when the Swim session supports them, checked = the current value.
+        entries.push_back(Json{{"id", "radioExplicitFilter"}, {"label", "Filter explicit content in Roon Radio"}, {"checkable", true},
+                               {"checked", f.explicitFilter}, {"enabled", f.supportsExplicitFilter},
+                               {"call", Json{{"method", "setRadioExplicitFilter"}, {"args", Json{{"on", !f.explicitFilter}}}}}});
+        if (f.streamingSignedIn)
+            entries.push_back(Json{{"id", "radioLibraryOnly"}, {"label", "Limit Roon Radio to library"}, {"checkable", true},
+                                   {"checked", f.libraryOnly}, {"enabled", f.supportsLibraryOnly},
+                                   {"call", Json{{"method", "setRadioLibraryOnly"}, {"args", Json{{"on", !f.libraryOnly}}}}}});
+        if (!f.debugId.empty())
+            entries.push_back(Json{{"id", "radioDebugId"}, {"label", "Copy Roon Radio Debug ID"}, {"copy", f.debugId}});
+    }
+    Json header{{"title", "Queue"}, {"subtitle", ""}, {"image", ""}, {"round", false}, {"heart", ""}};
+    return Json{{"header", header}, {"quick", Json::array()}, {"entries", entries}};
 }
 
 } // namespace loom::daemon2

@@ -13,6 +13,7 @@ namespace loom::daemon2 {
 struct MenuArtist {
     std::string oid;
     std::string name;
+    std::string key;   // PerformerId: what openArtist takes ("" when unknown; openArtist also takes the oid)
 };
 
 // What Roon's visibility functions read about one item, plus the opener's flags (hint.context / smallscreen).
@@ -64,5 +65,20 @@ struct MenuFacts {
 
 // {header:{heart}, quick:[{id,label,enabled,selected}], entries:[{id,label,call?,open?}]}
 loom::base::Json buildItemMenu(const MenuFacts &f);
+
+// The queue's own ⋮ (Roon's queue_add_menu, matter.broo / queue.broo:1291-1294): what its visibility functions read.
+struct QueueMenuFacts {
+    bool smallscreen = false;
+    bool anyLibraryTrack = false;     // showaddtotag: an available track of the queue with source == 'Local'
+    bool anyExportSupported = false;  // showcopytofolder: an available track with IsExportSupported (Export's file copy)
+    // Roon Radio (zone.swim), the phone layout's entries
+    bool supportsExplicitFilter = false, explicitFilter = false;
+    bool supportsLibraryOnly = false, libraryOnly = false;
+    bool streamingSignedIn = false;   // broker.tidal / qobuz / kkbox is_logged_in
+    std::string debugId;
+};
+
+// {header:{title:"Queue", heart:""}, quick:[], entries:[{id,label,...}]}: Roon's queue ⋮ entries, filtered, in order.
+loom::base::Json buildQueueMenu(const QueueMenuFacts &f);
 
 } // namespace loom::daemon2
