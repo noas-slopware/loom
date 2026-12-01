@@ -266,7 +266,7 @@ bool evaluate(const SpRule (&rules)[N], const Ctx &c, std::string *out)
             continue;
         const std::string t = render(c, r.text ? r.text : "", &supported);
         if (!supported)
-            continue;
+            return false;
         *out = t;
         return true;
     }

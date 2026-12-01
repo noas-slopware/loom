@@ -1653,4 +1653,57 @@ TEST_CASE(loomd2SelectionBar)
     CHECK(jget(jget(props(35), "selectionBar"), "play").empty());
 }
 
+// Zones and outputs through Roon's Transport, the queue drag and Roon Radio's next pick (docs "Zones and outputs", "Roon
+// Radio and the queue"): each call reaches the Core with Roon's signature, and grouping / transfer leave the extension API.
+TEST_CASE(loomd2TransportCalls)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"skip", callArgs("skip", Json::object())},                                                                // 1
+        {"undo", callArgs("undo", Json::object())},                                                                // 2
+        {"rename output", callArgs("outputRename", Json{{"output", "out-1"}, {"name", "Desk"}})},                  // 3
+        {"standby", callArgs("standby", Json{{"output", "out-1"}})},                                               // 4
+        {"transfer", callArgs("transfer", Json{{"to", kZoneIdHex}})},                                              // 5
+        {"ungroup", callArgs("ungroup", Json::object())},                                                          // 6
+        {"leveling target", callArgs("zoneSetting", Json{{"key", "levelingTarget"}, {"value", -18}})},             // 7
+        {"leveling default", callArgs("zoneSetting", Json{{"key", "levelingDefault"}, {"value", -3}})},            // 8
+        {"queue drag", callArgs("queueMoveItems", Json{{"ids", Json::array({"2611"})}, {"where", "before"}, {"relativeTo", "2610"}})}, // 9
+        {"radio card", callArgs("radioRecommendation", Json{{"on", true}})},                                       // 10
+        {"radio add", callArgs("radioAddToQueue", Json{{"id", "2611"}})},                                          // 11
+        {"radio another", callArgs("radioPickAnother", Json{{"id", "2611"}})},                                     // 12
+        {"radio popups", callArgs("setSetting", Json{{"key", "radioPopups"}, {"value", Json{{"count", 3}, {"hideRadioPopup", true}}}})}, // 13
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+    CHECK(contains(calls(1), "Zone::Skip()"));
+    CHECK(contains(calls(2), "Zone::Undo()"));
+    CHECK(contains(calls(3), "Endpoint::SetName(string)"));
+    CHECK(contains(calls(4), "Endpoint::ToggleStandby()"));
+    CHECK(contains(calls(5), "Transport::Transfer(Sooloos.Broker.Api.Zone, Sooloos.Broker.Api.Zone, Base.ResultCallback)"));
+    CHECK(!jget(jget(state(5), "props"), "zoneOp").empty());
+    CHECK(contains(calls(6), "Transport::UnlinkEndpoints("));
+    CHECK(contains(calls(7), "Zone::SetVolumeLevelingTargetLevel(double)"));
+    CHECK(contains(calls(8), "Zone::SetVolumeLevelingDefaultAdjustment(double)"));
+    CHECK(contains(calls(9), "Queue::MoveItems("));
+    CHECK(contains(calls(10), "Swim::UpcomingItemsQuery("));
+    CHECK(jget(jget(state(10), "props"), "radioRecommendation").is_object());
+    CHECK(contains(calls(11), "Swim::AddToQueue("));
+    CHECK(contains(calls(12), "Swim::PickAnother("));
+    const Json &popups = jget(jget(state(13), "props"), "radioPopups");
+    CHECK_EQ(jint(popups, "count"), 3);
+    CHECK(jbool(popups, "hideRadioPopup"));
+}
+
 HARNESS_MAIN()

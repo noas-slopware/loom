@@ -14,6 +14,7 @@
 
 #include <cmath>
 #include <format>
+#include <unordered_map>
 
 namespace loom::daemon2 {
 
@@ -100,7 +101,7 @@ std::string hexOfField(const RoonObject &o, const char *field)
     return v.isValid() ? loom::base::toHex(v.toByteArray()) : std::string();
 }
 
-const char *kEndpointTypes[] = {"Local", "Meridian", "AirPlay", "Remote", "Roon", "Songcast", "Sonavox", "Raat",
+const char *kEndpointTypes[] = {"Local", "Meridian", "AirPlay", "", "", "", "Sonavox", "Raat",
                                 "Squeezebox", "HQPlayer", "Sonos", "Devialet", "Kef", "Linn", "Cast"};
 
 std::string endpointType(const Value &v)
@@ -109,8 +110,10 @@ std::string endpointType(const Value &v)
         return v.toString();
     const int i = v.toInt();
     // Roon.Broker.Api.EndpointType: Local 0, Meridian 1, AirPlay 2, Sonavox 6, Raat 7, Squeezebox 8, HQPlayer 9, Sonos 10,
-    // Devialet 11, Kef 12, Linn 13, Cast 14 (3-5 are the client's older Remote / Roon / Songcast names).
-    return v.isValid() && i >= 0 && i < int(std::size(kEndpointTypes)) ? kEndpointTypes[i] : std::string();
+    // Devialet 11, Kef 12, Linn 13, Cast 14 (3-5 aren't in the enum: the number as text).
+    if (!v.isValid())
+        return {};
+    return i >= 0 && i < int(std::size(kEndpointTypes)) && *kEndpointTypes[i] ? std::string(kEndpointTypes[i]) : std::to_string(i);
 }
 
 // win_endpoint_description (popups.broo:1271-1358): the type line of the "Zone info" popup.
@@ -134,19 +137,32 @@ std::string endpointTypeText(const std::string &type, const RoonObject *device)
     return "Networked Audio device";
 }
 
-// The device object Roon's client calls ep.audio_device: the Transport list entry whose Endpoint is this one, else the
-// endpoint's Device.
-const RoonObject *audioDeviceOf(const ObjectGraph &g, const RoonObject &ep)
+// The device objects Roon's client calls ep.audio_device: the Transport list entries by their Endpoint (one pass per
+// decorate), else the endpoint's Device.
+std::unordered_map<uint64_t, const RoonObject *> audioDevicesByEndpoint(const ObjectGraph &g)
 {
     static const char *types[] = {"MeridianAudioDevice", "DevialetAudioDevice", "AirPlayAudioDevice", "SongcastDirectAudioDevice",
                                   "CastAudioDevice", "SonosAudioDevice", "KefAudioDevice", "RaatAudioDevice",
                                   "SqueezeboxAudioDevice", "HQPlayerAudioDevice", "SonavoxAudioDevice", "RaatServerAudioDevice"};
+    std::unordered_map<uint64_t, const RoonObject *> out;
     for (const char *t : types)
         for (const RoonObject *d : g.byType(t))
-            if (d->ref("Endpoint") == ep.oid)
-                return d;
-    return g.object(ep.ref("Device"));
+            if (const uint64_t ep = d->ref("Endpoint"))
+                out.emplace(ep, d);
+    return out;
 }
+
+// brooexposure_BROKEREndpoint's getters: the double forms when SupportsVolumeDouble, the int ones otherwise; the limits
+// fall back to the volume range without SupportsVolumeLimits.
+bool volDouble(const RoonObject &ep) { return ep.field("SupportsVolumeDouble").toBool(); }
+double volMin(const RoonObject &ep) { return volDouble(ep) ? ep.field("MinVolumeDouble").toDouble() : ep.field("MinVolume").toDouble(); }
+double volMax(const RoonObject &ep) { return volDouble(ep) ? ep.field("MaxVolumeDouble").toDouble() : ep.field("MaxVolume").toDouble(); }
+double volNow(const RoonObject &ep) { return volDouble(ep) ? ep.field("VolumeDouble").toDouble() : ep.field("Volume").toDouble(); }
+double volStep(const RoonObject &ep) { return volDouble(ep) ? ep.field("VolumeStepDouble").toDouble() : 1.0; }
+bool limits(const RoonObject &ep) { return ep.field("SupportsVolumeLimits").toBool(); }
+double hardMinOf(const RoonObject &ep) { return limits(ep) ? ep.field("VolumeHardLimitMin").toDouble() : volMin(ep); }
+double hardMaxOf(const RoonObject &ep) { return limits(ep) ? ep.field("VolumeHardLimitMax").toDouble() : volMax(ep); }
+double softLimitOf(const RoonObject &ep) { return limits(ep) ? ep.field("VolumeSoftLimit").toDouble() : volMax(ep); }
 
 std::string deviceName(const RoonObject *d)
 {
@@ -412,10 +428,12 @@ void LiveSource2::decorateZones(Json &zones)
             outs.push_back({&o, ep});
         }
     }
+    const auto devices = audioDevicesByEndpoint(g);
     for (auto &[op, ep] : outs) {
         Json &o = *op;
         const std::string type = endpointType(ep->field("Type"));
-        const RoonObject *dev = audioDeviceOf(g, *ep);
+        const auto found = devices.find(ep->oid);
+        const RoonObject *dev = found != devices.end() ? found->second : g.object(ep->ref("Device"));
         o["endpointOid"] = std::to_string(ep->oid);
         o["endpointName"] = ep->str("Name");   // "" = Roon's "Unnamed"
         o["type"] = type;
@@ -426,9 +444,9 @@ void LiveSource2::decorateZones(Json &zones)
         o["available"] = !ep->field("IsAvailable").isValid() || ep->field("IsAvailable").toBool();
         o["controlType"] = enumText(ep->field("VolumeControlType"), controls);
         o["supportsVolumeLimits"] = ep->field("SupportsVolumeLimits").toBool();
-        o["hardMin"] = ep->field("VolumeHardLimitMin").toDouble();
-        o["hardMax"] = ep->field("VolumeHardLimitMax").toDouble();
-        o["softLimit"] = ep->field("VolumeSoftLimit").toDouble();
+        o["hardMin"] = hardMinOf(*ep);
+        o["hardMax"] = hardMaxOf(*ep);
+        o["softLimit"] = softLimitOf(*ep);
         o["supportsStandby"] = ep->field("SupportsStandby").toBool();
         o["isStandby"] = ep->field("IsStandby").toBool();
         Json cands = Json::array();
@@ -589,7 +607,7 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
         if (!ep)
             return true;
         const std::string dir = jstr(args, "dir");
-        double step = jhas(args, "step") ? jdouble(args, "step") : ep->field("VolumeStepDouble").toDouble();
+        double step = jhas(args, "step") ? jdouble(args, "step") : volStep(*ep);
         if (step <= 0)
             step = 1;
         double inc = dir == "down" ? -step : step;
@@ -599,10 +617,10 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
             send(ep->oid, calls::endpointIncrementVolumeDouble(inc));
             return true;
         }
-        const double now = ep->field("VolumeDouble").toDouble();
-        const double soft = ep->field("VolumeSoftLimit").toDouble();
-        const double hardMax = ep->field("VolumeHardLimitMax").toDouble();
-        const double hardMin = ep->field("VolumeHardLimitMin").toDouble();
+        const double now = volNow(*ep);
+        const double soft = softLimitOf(*ep);
+        const double hardMax = hardMaxOf(*ep);
+        const double hardMin = hardMinOf(*ep);
         if (jstr(args, "limit") == "softlimit") {
             if (now + inc >= soft && inc > 0)
                 inc = std::max(0.0, soft - now);
@@ -620,8 +638,10 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
     if (command == "transfer") {
         const RoonObject *from = zoneObjectFor(jstr(args, "zone"));
         const RoonObject *to = zoneObjectFor(jstr(args, "to"));
-        if (!from || !to || !transport)
+        if (!from || !to || !transport) {
+            m_roon.notify("Roon couldn't find that zone for the transfer.");
             return true;
+        }
         const std::string target = jstr(args, "to");
         setZoneOp("transfer", "busy");
         send(transport, calls::transportTransfer(from->oid, to->oid), [this, target](const CallResult &r) {
@@ -630,14 +650,17 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
                 setZoneOp("transfer", "done");
             } else {
                 setZoneOp("transfer", "failed", r.status);
+                m_roon.notify(std::format("Roon refused the transfer ({}).", r.status));
             }
         });
         return true;
     }
     if (command == "group" || command == "ungroup") {
         const RoonObject *zone = zoneObjectFor(jstr(args, "zone"));
-        if (!zone || !transport)
+        if (!zone || !transport) {
+            m_roon.notify(std::format("Roon couldn't find that zone to {}.", command));
             return true;
+        }
         std::vector<uint64_t> orig;
         for (const RoonObject *e : g.resolveItems(g.object(zone->ref("Endpoints"))))
             orig.push_back(e->oid);
@@ -665,10 +688,13 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
         auto doLink = [this, transport, zoneOid, link, keep, send](const CallResult &prev) mutable {
             if (!prev.success) {
                 setZoneOp("link", "failed", prev.status);
+                m_roon.notify(std::format("Roon refused to ungroup ({}).", prev.status));
                 return;
             }
             auto finish = [this, keep](const CallResult &r) {
                 setZoneOp("link", r.success ? "done" : "failed", r.success ? std::string() : r.status);
+                if (!r.success)
+                    m_roon.notify(std::format("Roon refused to group ({}).", r.status));
                 if (r.success)
                     followEndpointZone(keep);
             };
@@ -700,6 +726,8 @@ void LiveSource2::showPlayFeedback(const std::string &how, const CallResult &r, 
         {0, "None"}, {1, "PlayedTracks"}, {2, "PlayedChannel"}, {3, "PlayedPreviewUrls"}, {4, "PlayedLocalFiles"},
         {5, "SwimStarted"}, {6, "FailedInMeasurementMode"}};
     const std::string action = enumText(pf["Action"], actions);
+    if (action.empty() || action == "None")
+        return;   // no PlayFeedback: no toast
     const int count = pf["ItemCount"].toInt();
     const bool limited = pf["DidLimitItemCount"].toBool();
     const std::string base = how.ends_with("FromHere") ? how.substr(0, how.size() - 8) : how;

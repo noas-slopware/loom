@@ -213,7 +213,11 @@ Json playActionsProp(const Json &lists)
         for (const char *d : c.items)
             if (contains(c.valid, d))
                 shownDefaults.push_back(d);
-        cats.push_back(Json{{"id", c.id}, {"name", c.name}, {"items", howList(items)}, {"valid", howList(idList(c.valid))},
+        Json allowedItems = Json::array();
+        for (const Json &v : items)
+            if (contains(c.valid, jstr(v)))
+                allowedItems.push_back(v);
+        cats.push_back(Json{{"id", c.id}, {"name", c.name}, {"items", howList(allowedItems)}, {"valid", howList(idList(c.valid))},
                             {"defaults", howList(shownDefaults)}, {"customized", items != defaults}});
     }
     Json labels = Json::object();
