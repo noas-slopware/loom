@@ -50,4 +50,11 @@ void manageBookmarks();
 void moveBookmark(int from, int to);
 void installBookmarks();
 
+// jump.cpp: type-to-jump on the library browsers and the scroll bubble (over the pages' overlay)
+void installJump(GtkWidget *overlay);
+// importdrop.cpp: files dropped on the window are imported (Roon's win_dragdrop, duplicates dialog)
+void installImportDrop();
+void openImportDialog(const std::vector<std::string> &paths);
+GtkWidget *importStepHook();
+
 } // namespace loom::gtk

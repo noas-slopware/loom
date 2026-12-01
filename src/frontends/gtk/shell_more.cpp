@@ -815,7 +815,7 @@ GtkWidget *forwardButton()
     // the sidebar's copy is made before the navigation view: follow it once it is there
     g_idle_add_full(G_PRIORITY_DEFAULT, +[](gpointer w) -> gboolean {
         if (app().nav)
-            g_signal_connect_object(app().nav, "notify::visible-page", G_CALLBACK(+[](GObject *, GParamSpec *, gpointer btn) {
+            g_signal_connect_object(app().nav, "notify::visible-page", cb(+[](GObject *, GParamSpec *, gpointer btn) {
                 gtk_widget_set_visible(GTK_WIDGET(btn), !app().forwardStack.empty());
             }), w, GConnectFlags(0));
         return G_SOURCE_REMOVE;
@@ -846,7 +846,7 @@ GtkWidget *shareButton(const NavArgs &args)
 void titleScrollsToTop(GtkWidget *title, GtkWidget *pageRoot)
 {
     GtkGesture *g = gtk_gesture_click_new();
-    g_signal_connect_object(g, "released", G_CALLBACK(+[](GtkGestureClick *, int, double, double, gpointer root) {
+    g_signal_connect_object(g, "released", cb(+[](GtkGestureClick *, int, double, double, gpointer root) {
         std::function<GtkScrolledWindow *(GtkWidget *)> find = [&find](GtkWidget *w) -> GtkScrolledWindow * {
             if (!w || !gtk_widget_get_mapped(w))
                 return nullptr;
@@ -901,6 +901,8 @@ GtkWidget *wrapShellContent(GtkWidget *nav)
             g_everConnected = true;
         setResuming(g_everConnected && !connected && !jbool(S().propObj("coreVersionMismatch"), "active"));
     });
+    installJump(ov);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), importStepHook());
     g_volPanel = volumePanel();
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), g_volPanel);
     gtk_box_append(GTK_BOX(outer), ov);
@@ -953,6 +955,7 @@ void installShellMore(GtkShortcutController *sc, const std::function<void(GtkSho
     shortcut(sc, "<Control><Shift>Up", [] { volumeKey("uphard"); });
 
     sidebarKeys();
+    installImportDrop();
     watchHero();
     watchPlayFeedback();
 }
