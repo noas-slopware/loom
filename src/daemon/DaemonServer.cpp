@@ -66,9 +66,12 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::displaysChanged);
     hookProp(&RoonController::zoneDspChanged);
     hookProp(&RoonController::signalPathChanged);
+    hookProp(&RoonController::storageChanged);
+    hookProp(&RoonController::storageBrowseChanged);
     hookProp(&RoonController::radioInfoChanged);
     hookProp(&RoonController::queueInfoChanged);
     hookProp(&RoonController::dspUploadResultChanged);
+    hookProp(&RoonController::deleteResultChanged);
     hookProp(&RoonController::dspHeadphoneDbChanged);
     hookProp(&RoonController::raatEndpointChanged);
     hookProp(&RoonController::mprisStatusChanged);
@@ -311,6 +314,7 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
         }
         if (method == QLatin1String("clearDeletePreview")) {
             m_roon->clearDeletePreview();
+            emit m_roon->commandRequested(method, args);   // loomd drops the pending delete list too
             return;
         }
         if (!method.isEmpty())

@@ -162,9 +162,12 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("displays"), m_displays},
         {QStringLiteral("zoneDsp"), m_zoneDsp},
         {QStringLiteral("signalPath"), m_signalPath},
+        {QStringLiteral("storage"), m_storage},
+        {QStringLiteral("storageBrowse"), m_storageBrowse},
         {QStringLiteral("radioInfo"), m_radioInfo},
         {QStringLiteral("queueInfo"), m_queueInfo},
         {QStringLiteral("dspUploadResult"), m_dspUploadResult},
+        {QStringLiteral("deleteResult"), m_deleteResult},
         {QStringLiteral("dspHeadphoneDb"), m_dspHeadphoneDb},
         {QStringLiteral("raatEndpoint"), m_raatEndpoint},
         {QStringLiteral("mprisStatus"), m_mprisStatus},
@@ -248,9 +251,12 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("displays")) setDisplays(value.toList());
     else if (name == QLatin1String("zoneDsp")) setZoneDsp(value.toMap());
     else if (name == QLatin1String("signalPath")) setSignalPath(value.toMap());
+    else if (name == QLatin1String("storage")) setStorage(value.toMap());
+    else if (name == QLatin1String("storageBrowse")) setStorageBrowse(value.toMap());
     else if (name == QLatin1String("radioInfo")) setRadioInfo(value.toMap());
     else if (name == QLatin1String("queueInfo")) setQueueInfo(value.toMap());
     else if (name == QLatin1String("dspUploadResult")) setDspUploadResult(value.toMap());
+    else if (name == QLatin1String("deleteResult")) setDeleteResult(value.toMap());
     else if (name == QLatin1String("dspHeadphoneDb")) setDspHeadphoneDb(value.toMap());
     else if (name == QLatin1String("raatEndpoint")) setRaatEndpoint(value.toMap());
     else if (name == QLatin1String("mprisStatus")) setMprisStatus(value.toMap());

@@ -153,6 +153,10 @@ public:
     QVariantMap playlistImprover() const { return m_playlistImprover; }
     void setPlaylistImprover(const QVariantMap &m) { m_playlistImprover = m; emit playlistInfoChanged(); }
     QVariantMap deletePreview() const { return m_deletePreview; }
+    // Result of Library::Delete: {ok, failed:[{title, status, reason}]}; Roon's "Some tracks were not deleted".
+    Q_PROPERTY(QVariantMap deleteResult READ deleteResult NOTIFY deleteResultChanged)
+    QVariantMap deleteResult() const { return m_deleteResult; }
+    void setDeleteResult(const QVariantMap &m) { m_deleteResult = m; emit deleteResultChanged(); }
     void setDeletePreview(const QVariantMap &m) { m_deletePreview = m; emit deletePreviewChanged(); }
     // Playlist edits (Roon: New Playlist, New Folder, Move, Owner, Improve, Track Smart Playlist).
     Q_INVOKABLE void createPlaylist(const QString &name);
@@ -290,7 +294,8 @@ public:
     Q_INVOKABLE void setWorkView(const QVariantMap &v) { emit commandRequested(QStringLiteral("workView"), v); }
     Q_INVOKABLE void moreWork() { emit commandRequested(QStringLiteral("workMore"), {}); }
     // how: now | next | queue (Roon's work split button has no Shuffle).
-    Q_INVOKABLE void playWork(const QString &how) { emit commandRequested(QStringLiteral("playWork"), {{QStringLiteral("how"), how}}); }
+    // oid: the work a menu was opened on (a card/row); empty = the open composition page.
+    Q_INVOKABLE void playWork(const QString &how, const QString &oid = {}) { emit commandRequested(QStringLiteral("playWork"), {{QStringLiteral("how"), how}, {QStringLiteral("oid"), oid}}); }
     // One recording (a WorkTracksGroup): its tracks, in order.
     Q_INVOKABLE void playRecording(int index, const QString &how)
     {
@@ -387,6 +392,15 @@ public:
     Q_PROPERTY(QVariantMap queueInfo READ queueInfo NOTIFY queueInfoChanged)
     QVariantMap queueInfo() const { return m_queueInfo; }
     void setQueueInfo(const QVariantMap &m) { if (m != m_queueInfo) { m_queueInfo = m; emit queueInfoChanged(); } }
+    // Settings > Storage: {locations:[{oid,id,name,type,path,isOnline,isEnabled,offlineReason,isScanning,scannedFileCount,
+    // musicFileCount,lastScanMs,realTime,canRemove,canEnableDisable,canRescan,canEditLocation,canEditOptions,config{...}}], defaultIgnorePatterns}.
+    Q_PROPERTY(QVariantMap storage READ storage NOTIFY storageChanged)
+    QVariantMap storage() const { return m_storage; }
+    void setStorage(const QVariantMap &m) { if (m != m_storage) { m_storage = m; emit storageChanged(); } }
+    // The Core's folder picker: {drives:[...]} then {drive, entry, path, isRoot, entries:[{oid,name,path,restricted,readOnly}], error?}.
+    Q_PROPERTY(QVariantMap storageBrowse READ storageBrowse NOTIFY storageBrowseChanged)
+    QVariantMap storageBrowse() const { return m_storageBrowse; }
+    void setStorageBrowse(const QVariantMap &m) { m_storageBrowse = m; emit storageBrowseChanged(); }
     Q_PROPERTY(QVariantMap signalPath READ signalPath NOTIFY signalPathChanged)
     QVariantMap signalPath() const { return m_signalPath; }
     void setSignalPath(const QVariantMap &m) { if (m != m_signalPath) { m_signalPath = m; emit signalPathChanged(); } }
@@ -829,6 +843,7 @@ signals:
     void playlistInfoChanged();
     void playlistsChanged();
     void deletePreviewChanged();
+    void deleteResultChanged();
     void folderResolved(const QString &location, const QString &path);
     // A playlist went away (deleted): pages showing it leave.
     void playlistDeleted(const QString &oid);
@@ -844,6 +859,8 @@ signals:
     void displaysChanged();
     void zoneDspChanged();
     void signalPathChanged();
+    void storageChanged();
+    void storageBrowseChanged();
     void radioInfoChanged();
     void queueInfoChanged();
     void dspUploadResultChanged();
@@ -893,6 +910,7 @@ private:
     QString m_playlistFolderId;
     QVariantMap m_playlistImprover;
     QVariantMap m_deletePreview;
+    QVariantMap m_deleteResult;
     QString m_playlistsFilter;
     int m_mockPlaylistOid = 1000;
     RowModel m_playlists;
@@ -935,6 +953,8 @@ private:
     QVariantList m_displays;
     QVariantMap m_zoneDsp;
     QVariantMap m_signalPath;
+    QVariantMap m_storage;
+    QVariantMap m_storageBrowse;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;
     QVariantMap m_dspUploadResult;

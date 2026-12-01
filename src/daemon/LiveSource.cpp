@@ -576,6 +576,25 @@ QVariantMap historyRow(const ObjectGraph &g, const RoonObject &play)
 
 } // namespace
 
+namespace {
+// Roon's win_delete lines, verbatim ("deleted" in red is the frontend's job).
+QString deleteSummary(int local, int tidal, int qobuz, int kkbox)
+{
+    QStringList l;
+    if (local)
+        l << (local == 1 ? QStringLiteral("1 file will be deleted from your hard drive") : QStringLiteral("%1 files will be deleted from your hard drive").arg(local));
+    auto svc = [&](int n, const char *name) {
+        if (n)
+            l << (n == 1 ? QStringLiteral("1 track will be removed from your %1 Favorites").arg(QLatin1String(name))
+                         : QStringLiteral("%1 tracks will be removed from your %2 Favorites").arg(n).arg(QLatin1String(name)));
+    };
+    svc(tidal, "TIDAL");
+    svc(qobuz, "Qobuz");
+    svc(kkbox, "KKBOX");
+    return l.isEmpty() ? QStringLiteral("No items selected. View items to view unselected items.") : l.join(QLatin1Char('\n'));
+}
+} // namespace
+
 LiveSource::LiveSource(RoonController *roon, QObject *parent)
     : QObject(parent)
     , m_roon(roon)
@@ -633,6 +652,9 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
         museFollowZone();   // MUSE reloads only when the zone or its endpoints change
         publishRadio();
     });
+    m_storageTimer.setSingleShot(true);
+    m_storageTimer.setInterval(150);
+    connect(&m_storageTimer, &QTimer::timeout, this, &LiveSource::publishStorage);
     m_museTimer.setSingleShot(true);
     m_museTimer.setInterval(60);
     connect(&m_museTimer, &QTimer::timeout, this, &LiveSource::publishZoneDsp);
@@ -1171,6 +1193,7 @@ void LiveSource::onReady()
     publishAudioDevices();
     publishExtensions();
     museFollowZone();
+    publishStorage();
     // Settings can change while DuxRoon is still connecting, when prefsChanged / languagesChanged
     // can't rerun any query, so every (re)connect starts the library with what is set now.
     g_nameLanguages = m_roon->enabledNameLanguages();
@@ -1208,6 +1231,9 @@ void LiveSource::onReady()
             || type.contains(QLatin1String("RoonApiAuthorization>")))
             publishExtensions();
         museObjectChanged(oid, type);
+        if (type.endsWith(QLatin1String(".Location")) || type.endsWith(QLatin1String(".StorageConfig"))
+            || type.contains(QLatin1String("DataList<Sooloos.Broker.Api.Location>")))
+            m_storageTimer.start();
         // Only the Queue: the playing Zone updates every second (position), and refetching the
         // queue on each of those kept the queue view moving on its own.
         if (type.endsWith(QLatin1String(".Queue")))
@@ -4871,12 +4897,16 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
     if (command == QLatin1String("museDump")) {   // dev: the raw DspConfig tree as a message event
         const quint64 oid = args.value(QStringLiteral("oid")).toULongLong();
         const RoonObject *z = args.value(QStringLiteral("zone")).toBool() ? internalZone() : nullptr;
-        m_roon->notify(QString::fromUtf8(QJsonDocument::fromVariant(museDump(z ? z->oid : oid ? oid : m_dspConfigOid, args.value(QStringLiteral("depth"), 8).toInt())).toJson(QJsonDocument::Compact)));
+        const QString svc = args.value(QStringLiteral("service")).toString();
+        const quint64 svcOid = svc.isEmpty() ? 0 : m_session->serviceOid(svc);
+        m_roon->notify(QString::fromUtf8(QJsonDocument::fromVariant(museDump(svcOid ? svcOid : z ? z->oid : oid ? oid : m_dspConfigOid, args.value(QStringLiteral("depth"), 8).toInt())).toJson(QJsonDocument::Compact)));
         return;
     }
     if (handleMuseCommand(command, args))
         return;
     if (handleRadioCommand(command, args))
+        return;
+    if (handleStorageCommand(command, args))
         return;
     if (command == QLatin1String("languagesChanged")) {
         g_nameLanguages = m_roon->enabledNameLanguages();
@@ -5268,6 +5298,18 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
     if (command == QLatin1String("previewDelete")) {
         const QString kind = args.value(QStringLiteral("kind")).toString();
         const quint64 oid = args.value(QStringLiteral("oid")).toString().toULongLong();
+        if (kind == QLatin1String("album") && oid && oid != m_albumOid
+            && !(m_session->graph().object(oid) && m_session->graph().object(oid)->typeName.endsWith(QLatin1String(".Album")))) {
+            QPointer<LiveSource> self(this);
+            resolveAlbum(oid, [self, args](quint64 album) {
+                if (!self || !album)
+                    return;
+                QVariantMap a = args;
+                a.insert(QStringLiteral("oid"), QString::number(album));
+                self->handleCommand(QStringLiteral("previewDelete"), a);
+            });
+            return;
+        }
         const QList<quint64> ids = trackIdsOf(kind, oid, {});
         const quint64 lib = m_session->serviceOid(QStringLiteral("Library"));
         if (!lib || ids.isEmpty()) {
@@ -5284,62 +5326,139 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
                 self->m_roon->notify(QStringLiteral("Couldn't check removal (%1).").arg(r.status));
                 return;
             }
-            const QVariantList items = self->m_session->graph().decodeReturnValue(r.payload).toList();
+            // Roon's win_delete: one row per DeletePreview (DeleteAction: DeleteFile 0, ITunesTrackCantDelete 1,
+            // NotFoundCantDelete 2, RemoveFromTidal 3, RemoveFromQobuz 4, RemoveFromKKBox 5); rows 1/2 can't be ticked.
+            const ObjectGraph &g = self->m_session->graph();
+            // IList<DeletePreview>: int(bodyLen) + flexInt(count) + inline structs.
+            const QVariantList items = g.decodeListReturn(r.payload);
             self->m_pendingDeletes.clear();
-            int localFiles = 0, tidal = 0, qobuz = 0, kkbox = 0;
+            QVariantList rows;
+            int local = 0, tidal = 0, qobuz = 0, kkbox = 0, blocked = 0;
             for (const QVariant &v : items) {
                 const QVariantMap pm = v.toMap();
-                const int action = pm.value(QStringLiteral("Action")).toInt();
+                const int action = pm.value(QStringLiteral("Action"), 0).toInt();
                 const quint64 tOid = pm.value(QStringLiteral("Track")).value<ObjRef>().oid;
                 const quint64 aOid = pm.value(QStringLiteral("Album")).value<ObjRef>().oid;
-                if (action == 0) ++localFiles;
-                else if (action == 3) ++tidal;
-                else if (action == 4) ++qobuz;
-                else if (action == 5) ++kkbox;
-                else continue;
+                const RoonObject *t = g.object(tOid);
+                const RoonObject *al = g.object(aOid);
+                const bool can = action == 0 || action >= 3;
+                if (action == 0) ++local; else if (action == 3) ++tidal; else if (action == 4) ++qobuz; else if (action == 5) ++kkbox; else ++blocked;
+                const int index = int(self->m_pendingDeletes.size());
                 self->m_pendingDeletes.append(QVariantMap{
-                    {QStringLiteral("action"), action},
-                    {QStringLiteral("trackOid"), QVariant::fromValue(tOid)},
-                    {QStringLiteral("albumOid"), QVariant::fromValue(aOid)},
-                });
+                    {QStringLiteral("action"), action}, {QStringLiteral("trackOid"), QVariant::fromValue(tOid)},
+                    {QStringLiteral("albumOid"), QVariant::fromValue(aOid)}, {QStringLiteral("selected"), can}});
+                rows.append(QVariantMap{
+                    {QStringLiteral("index"), index}, {QStringLiteral("action"), action}, {QStringLiteral("selectable"), can},
+                    {QStringLiteral("selected"), can},
+                    {QStringLiteral("title"), t ? t->str(QStringLiteral("Title")) : QString()},
+                    {QStringLiteral("album"), al ? al->str(QStringLiteral("Title")) : QString()},
+                    {QStringLiteral("reason"), action == 1 ? QStringLiteral("In iTunes: delete it from iTunes")
+                                              : action == 2 ? QStringLiteral("File not found") : QString()}});
             }
-            QStringList parts;
-            if (tidal) parts << QStringLiteral("%1 TIDAL %2 will be removed from your library").arg(tidal).arg(tidal == 1 ? QStringLiteral("item") : QStringLiteral("items"));
-            if (qobuz) parts << QStringLiteral("%1 Qobuz %2 will be removed from your library").arg(qobuz).arg(qobuz == 1 ? QStringLiteral("item") : QStringLiteral("items"));
-            if (kkbox) parts << QStringLiteral("%1 KKBOX %2 will be removed from your library").arg(kkbox).arg(kkbox == 1 ? QStringLiteral("item") : QStringLiteral("items"));
-            if (localFiles) parts << QStringLiteral("%1 local %2 will be permanently deleted from disk").arg(localFiles).arg(localFiles == 1 ? QStringLiteral("file") : QStringLiteral("files"));
-            if (parts.isEmpty()) {
-                self->m_roon->notify(QStringLiteral("This item can't be removed from your library."));
+            if (rows.isEmpty()) {
+                self->m_roon->notify(QStringLiteral("Nothing here can be deleted."));
                 return;
             }
             self->m_roon->setDeletePreview({
-                {QStringLiteral("open"), true},
-                {QStringLiteral("kind"), kind},
-                {QStringLiteral("oid"), QString::number(oid)},
-                {QStringLiteral("title"), title},
-                {QStringLiteral("summary"), parts.join(QStringLiteral(". ")) + QLatin1Char('.')},
-                {QStringLiteral("count"), int(self->m_pendingDeletes.size())},
+                {QStringLiteral("open"), true}, {QStringLiteral("kind"), kind}, {QStringLiteral("oid"), QString::number(oid)},
+                {QStringLiteral("title"), title}, {QStringLiteral("items"), rows},
+                {QStringLiteral("counts"), QVariantMap{{QStringLiteral("local"), local}, {QStringLiteral("tidal"), tidal},
+                                                       {QStringLiteral("qobuz"), qobuz}, {QStringLiteral("kkbox"), kkbox},
+                                                       {QStringLiteral("blocked"), blocked}}},
+                {QStringLiteral("count"), local + tidal + qobuz + kkbox},
+                {QStringLiteral("summary"), deleteSummary(local, tidal, qobuz, kkbox)},
             });
         }, 15000);
         return;
     }
+    if (command == QLatin1String("clearDeletePreview")) {   // the dialog closed: nothing may be deleted later
+        m_pendingDeletes.clear();
+        return;
+    }
+    if (command == QLatin1String("setDeleteSelection")) {
+        // {indexes:[int]} the rows ticked in "View items"; the rest stay out of Library::Delete.
+        QSet<int> on;
+        for (const QVariant &v : args.value(QStringLiteral("indexes")).toList())
+            on.insert(v.toInt());
+        int local = 0, tidal = 0, qobuz = 0, kkbox = 0;
+        QVariantMap dp = m_roon->deletePreview();
+        QVariantList rows = dp.value(QStringLiteral("items")).toList();
+        for (int i = 0; i < m_pendingDeletes.size(); ++i) {
+            QVariantMap pm = m_pendingDeletes.at(i).toMap();
+            const int action = pm.value(QStringLiteral("action")).toInt();
+            const bool sel = on.contains(i) && (action == 0 || action >= 3);
+            pm.insert(QStringLiteral("selected"), sel);
+            m_pendingDeletes[i] = pm;
+            if (i < rows.size()) {
+                QVariantMap rm = rows.at(i).toMap();
+                rm.insert(QStringLiteral("selected"), sel);
+                rows[i] = rm;
+            }
+            if (sel) {
+                if (action == 0) ++local; else if (action == 3) ++tidal; else if (action == 4) ++qobuz; else ++kkbox;
+            }
+        }
+        dp.insert(QStringLiteral("items"), rows);
+        dp.insert(QStringLiteral("counts"), QVariantMap{{QStringLiteral("local"), local}, {QStringLiteral("tidal"), tidal},
+                                                         {QStringLiteral("qobuz"), qobuz}, {QStringLiteral("kkbox"), kkbox},
+                                                         {QStringLiteral("blocked"), dp.value(QStringLiteral("counts")).toMap().value(QStringLiteral("blocked"))}});
+        dp.insert(QStringLiteral("count"), local + tidal + qobuz + kkbox);
+        dp.insert(QStringLiteral("summary"), deleteSummary(local, tidal, qobuz, kkbox));
+        m_roon->setDeletePreview(dp);
+        return;
+    }
     if (command == QLatin1String("confirmDelete")) {
         const quint64 lib = m_session->serviceOid(QStringLiteral("Library"));
-        if (!lib || m_pendingDeletes.isEmpty()) {
-            m_roon->setDeletePreview({});
-            return;
-        }
         QList<calls::DeletePreviewItem> items;
         for (const QVariant &v : std::as_const(m_pendingDeletes)) {
             const QVariantMap pm = v.toMap();
+            if (!pm.value(QStringLiteral("selected")).toBool())
+                continue;
             items.append({pm.value(QStringLiteral("action")).toInt(),
                           pm.value(QStringLiteral("trackOid")).toULongLong(),
                           pm.value(QStringLiteral("albumOid")).toULongLong()});
         }
         m_pendingDeletes.clear();
         m_roon->setDeletePreview({});
-        sendCall(lib, calls::commitDelete(m_session->remoting(), items), QStringLiteral("Removed from your library."),
-                 QStringLiteral("Roon didn't remove it (%1)."));
+        if (!lib || items.isEmpty())
+            return;
+        // Library::Delete -> IList<DeleteResult{Preview, Status}>; DeleteStatus: Deleted 0, FailedPermissions 1,
+        // FailedITunes 2, FailedOther 3, FailedNotAvailable 4, FailedNotFound 5, FailedInUse 6 (Api/DeleteStatus.cs).
+        const Call c = calls::commitDelete(m_session->remoting(), items);
+        QPointer<LiveSource> self(this);
+        m_session->call(lib, c.service, c.method, c.types, c.args, [self](const CallResult &r) {
+            if (!self)
+                return;
+            if (!r.success) {
+                self->m_roon->notify(QStringLiteral("Unknown error while attempting to delete (%1).").arg(r.status));
+                return;
+            }
+            const ObjectGraph &g = self->m_session->graph();
+            const QVariantList results = g.decodeListReturn(r.payload);   // IList<DeleteResult>
+            int ok = 0;
+            QVariantList failed;
+            for (const QVariant &v : results) {
+                const QVariantMap m = v.toMap();
+                const int status = m.value(QStringLiteral("Status"), 0).toInt();
+                if (status == 0) {
+                    ++ok;
+                    continue;
+                }
+                const QVariantMap prev = m.value(QStringLiteral("Preview")).toMap();
+                const int action = prev.value(QStringLiteral("Action"), 0).toInt();
+                const RoonObject *t = g.object(prev.value(QStringLiteral("Track")).value<ObjRef>().oid);
+                QString why = action == 3 ? QStringLiteral("TIDAL failure") : action == 4 ? QStringLiteral("Qobuz failure")
+                            : action == 5 ? QStringLiteral("KKBOX failure")
+                            : status == 1 ? QStringLiteral("Permission denied") : status == 4 ? QStringLiteral("File not available")
+                            : status == 6 ? QStringLiteral("File in use") : status == 5 ? QStringLiteral("File not found")
+                            : status == 2 ? QStringLiteral("In iTunes") : QStringLiteral("Unknown error");
+                failed.append(QVariantMap{{QStringLiteral("title"), t ? t->str(QStringLiteral("Title")) : QString()},
+                                          {QStringLiteral("status"), status}, {QStringLiteral("reason"), why}});
+            }
+            self->m_roon->setDeleteResult({{QStringLiteral("ok"), ok}, {QStringLiteral("failed"), failed}});
+            if (failed.isEmpty())
+                self->m_roon->notify(ok == 1 ? QStringLiteral("Deleted 1 item.") : QStringLiteral("Deleted %1 items.").arg(ok));
+        }, 30000);
         return;
     }
     if (command == QLatin1String("createProfile") || command == QLatin1String("renameProfile") || command == QLatin1String("deleteProfile")) {
@@ -5738,13 +5857,16 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
     if (command == QLatin1String("playWork")) {
         // Transport::PlayWork(Zone, Sooid, PlayParameters, WorkBase, bool includehidden,
         // bool includeallperformances, ResultCallback<PlayFeedback>) (catalog + Core Transport/Module.cs).
-        if (!m_workOid) {
+        const quint64 given = args.value(QStringLiteral("oid")).toString().toULongLong();
+        const RoonObject *wo = given ? m_session->graph().object(given) : nullptr;
+        const quint64 work = wo ? given : m_workOid;
+        if (!work) {
             m_roon->notify(QStringLiteral("The composition is still loading."));
             return;
         }
         play(QStringLiteral("PlayWork"), {QStringLiteral("WorkBase"), QStringLiteral("bool"), QStringLiteral("bool")},
-             Args().ref(m_workOid).boolean(false).boolean(false).data(), args.value(QStringLiteral("how")).toString(),
-             m_roon->work().value(QStringLiteral("title")).toString());
+             Args().ref(work).boolean(false).boolean(false).data(), args.value(QStringLiteral("how")).toString(),
+             wo ? wo->str(QStringLiteral("Title")) : m_roon->work().value(QStringLiteral("title")).toString());
         return;
     }
     if (command == QLatin1String("playRecording")) {
@@ -7205,6 +7327,42 @@ void LiveSource::sendCall(quint64 target, const Call &c, const QString &ok, cons
     }, 15000);
 }
 
+// The full Album for an album menu's oid: the open album, an Album object, or (for an AlbumLite
+// from a grid/shelf) Library::GetAlbum, held for two minutes while the action runs.
+void LiveSource::resolveAlbum(quint64 oid, std::function<void(quint64)> fn)
+{
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *o = oid ? g.object(oid) : nullptr;
+    const RoonObject *open = m_albumOid ? g.object(m_albumOid) : nullptr;
+    if (!oid || oid == m_albumOid || (o && open && o->field(QStringLiteral("AlbumId")) == open->field(QStringLiteral("AlbumId")))) {
+        fn(m_albumOid);
+        return;
+    }
+    if (o && o->typeName.endsWith(QLatin1String(".Album"))) {
+        fn(oid);
+        return;
+    }
+    QPointer<LiveSource> self(this);
+    m_session->call(m_session->serviceOid(QStringLiteral("Library")), QStringLiteral("Library"), QStringLiteral("GetAlbum"),
+                    {QStringLiteral("AlbumBase"), QStringLiteral("ResultCallback<Album>")}, Args().ref(oid).data(),
+                    [self, fn](const CallResult &r) {
+        if (!self)
+            return;
+        const QVariant v = r.success ? self->m_session->graph().decodeReturnValue(r.payload) : QVariant();
+        const quint64 album = v.metaType() == QMetaType::fromType<ObjRef>() ? v.value<ObjRef>().oid : 0;
+        if (!album) {
+            self->m_roon->notify(QStringLiteral("Roon couldn't open that album (%1).").arg(r.status));
+            return;
+        }
+        self->m_session->retain(album);
+        fn(album);
+        QTimer::singleShot(120000, self.data(), [self, album] {
+            if (self && self->m_session && album != self->m_albumOid)
+                self->m_session->release(album);
+        });
+    }, 15000);
+}
+
 // Track ids ("media ids") for Add to playlist / New playlist.
 QList<quint64> LiveSource::trackIdsOf(const QString &kind, quint64 oid, const QVariantMap &args) const
 {
@@ -7219,8 +7377,15 @@ QList<quint64> LiveSource::trackIdsOf(const QString &kind, quint64 oid, const QV
     } else if (kind == QLatin1String("queue")) {
         add(queueTrack(g, oid));
     } else if (kind == QLatin1String("album")) {
-        for (quint64 t : albumTrackOids())
-            add(g.object(t));
+        // The given album (a full Album, see resolveAlbum); the open page only when none is given.
+        const RoonObject *al = oid ? g.object(oid) : nullptr;
+        if (al && al->typeName.endsWith(QLatin1String(".Album"))) {
+            for (const RoonObject *t : g.resolveItems(g.object(al->ref(QStringLiteral("Tracks")))))
+                add(t);
+        } else if (!oid || oid == m_albumOid) {
+            for (quint64 t : albumTrackOids())
+                add(g.object(t));
+        }
     } else if (kind == QLatin1String("queueAll")) {
         // Roon's queue picker: previously queued items / upcoming items / everything.
         const RoonObject *q = g.object(m_queueOid);
@@ -7294,6 +7459,7 @@ void LiveSource::itemMenu(const QString &kind, quint64 oid, const QVariantMap &h
         m.insert(QStringLiteral("inLibrary"), (source & 1) || o->field(QStringLiteral("LibraryAlbumId")).toULongLong() != 0);
         m.insert(QStringLiteral("local"), bool(source & 1));
         m.insert(QStringLiteral("service"), serviceOf(source));
+        m.insert(QStringLiteral("albumKey"), QString::number(o->field(QStringLiteral("AlbumId")).toULongLong()));
         flags(*o);
     } else if (kind == QLatin1String("artist") && o) {
         m.insert(QStringLiteral("title"), performerName(*o));
@@ -7361,6 +7527,23 @@ void LiveSource::itemAction(const QString &kind, quint64 oid, const QString &act
         k = QStringLiteral("track");
         target = t->oid;
     }
+    // An album menu opened on a grid/shelf album acts on that album, never the open page: get its
+    // full Album first (tracks, link) and run the action on it.
+    if (k == QLatin1String("album") && oid && target != m_albumOid) {
+        const RoonObject *ao = g.object(target);
+        if (!ao || !ao->typeName.endsWith(QLatin1String(".Album"))) {
+            const RoonObject *open = m_albumOid ? g.object(m_albumOid) : nullptr;
+            if (!(ao && open && ao->field(QStringLiteral("AlbumId")) == open->field(QStringLiteral("AlbumId")))) {
+                QPointer<LiveSource> self(this);
+                resolveAlbum(target, [self, action, args](quint64 album) {
+                    if (self && album)
+                        self->itemAction(QStringLiteral("album"), album, action, args);
+                });
+                return;
+            }
+            target = m_albumOid;
+        }
+    }
     const RoonObject *o = g.object(target);
     if (!o && k != QLatin1String("queueAll")) {
         m_roon->notify(QStringLiteral("That isn't loaded any more; open it again."));
@@ -7382,7 +7565,19 @@ void LiveSource::itemAction(const QString &kind, quint64 oid, const QString &act
         return;
     }
     if (k == QLatin1String("album") && (action == QLatin1String("favorite") || action == QLatin1String("unfavorite") || action == QLatin1String("listenLater"))) {
-        handleCommand(QStringLiteral("albumAction"), {{QStringLiteral("action"), action}});
+        if (target == m_albumOid) {   // the open album page: keeps its own heart state in sync
+            handleCommand(QStringLiteral("albumAction"), {{QStringLiteral("action"), action}});
+            return;
+        }
+        if (action == QLatin1String("listenLater")) {
+            sendCall(library, calls::setListenLater(profile, base, target, 1), QStringLiteral("Added %1 to Listen Later.").arg(title),
+                     QStringLiteral("Roon didn't add it to Listen Later (%1)."));
+            return;
+        }
+        const bool on = action == QLatin1String("favorite");
+        sendCall(library, calls::favoriteOrBan(profile, base, {linkFor(*o, k)}, on ? FavBan::Favorite : FavBan::None),
+                 on ? QStringLiteral("Added %1 to favourites.").arg(title) : QStringLiteral("Removed %1 from favourites.").arg(title),
+                 QStringLiteral("Roon didn't change the heart (%1)."));
         return;
     }
     if (action == QLatin1String("addLibrary") && (k == QLatin1String("track") || k == QLatin1String("album"))) {

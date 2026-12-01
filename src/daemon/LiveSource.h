@@ -173,6 +173,11 @@ private:
     QSet<quint64> m_dspSubtree;    // everything reachable from the retained DspConfig
     QTimer m_museTimer;            // coalesces graph updates into one publish
     void publishSignalPath();
+    void publishStorage();
+    bool handleStorageCommand(const QString &command, const QVariantMap &args);
+    QTimer m_storageTimer;
+    QList<quint64> m_storageHeld;   // Drives + FileSystemEntry objects the folder picker shows
+    void resolveAlbum(quint64 oid, std::function<void(quint64)> fn);
     void publishRadio();
     bool handleRadioCommand(const QString &command, const QVariantMap &args);
     void museFollowZone();
