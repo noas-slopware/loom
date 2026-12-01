@@ -74,7 +74,11 @@ QString pm(bool exclude, const char *member)
 
 } // namespace
 
-QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, const QVariantMap &modes)
+namespace {
+// Albums and tracks share most member names (TrackQueryCriteria.RequireGenres, RequireComposers, MinDate...); the
+// album-only columns (type, cover sizes, track / disc counts, compilation, bootleg, the album inspector) are left out for tracks:
+// TrackQueryCriteria has no such members, and buildStruct would drop them silently.
+QList<std::pair<QString, QVariant>> focusCriteriaImpl(bool track, const QVariantList &filters, const QVariantMap &modes)
 {
     // Lists are collected per member, then written once each.
     QMap<QString, QStringList> strings;
@@ -100,8 +104,10 @@ QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, c
             refs[pm(ex, "Production")] << id.toULongLong();
         else if (col == QLatin1String("storage"))
             refs[pm(ex, "Locations")] << id.toULongLong();
-        else if (col == QLatin1String("types"))
-            ints[pm(ex, "Types")] << id.toInt();
+        else if (col == QLatin1String("types")) {
+            if (!track)
+                ints[pm(ex, "Types")] << id.toInt();
+        }
         else if (col == QLatin1String("format"))
             ints[pm(ex, "FileFormats")] << id.toInt();
         else if (col == QLatin1String("samplerate"))
@@ -132,6 +138,8 @@ QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, c
             } else {
                 out.append({pm(ex, "ImportedInLastNDays"), id.toInt()});
             }
+        } else if (track && (col == QLatin1String("trackcount") || col == QLatin1String("disccount"))) {
+            continue;   // album-only
         } else if (col == QLatin1String("trackcount")) {
             const int lo = f.value(QStringLiteral("min")).toInt();
             const int hi = f.value(QStringLiteral("max")).toInt();
@@ -158,7 +166,23 @@ QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, c
             }
         } else if (col == QLatin1String("other")) {
             if (const char *m = kOtherFlags.value(id))
-                out.append({pm(ex, m), true});
+                if (!track || id == QLatin1String("mqa") || id == QLatin1String("live"))
+                    out.append({pm(ex, m), true});
+        } else if (track && (col == QLatin1String("inspector") || col == QLatin1String("inspector2"))) {
+            // TrackFocus.ToQueryCriteria: Exportable, Banned, Identified, Corrupt, Has lyrics.
+            if (id == QLatin1String("hidden")) {
+                out.append({QStringLiteral("IncludeHidden"), true});
+                out.append({QStringLiteral("RequireHidden"), true});
+            } else if (id == QLatin1String("exportable"))
+                out.append({pm(ex, "IsExportSupported"), true});
+            else if (id == QLatin1String("banned"))
+                out.append({pm(ex, "IsBanned"), true});
+            else if (id == QLatin1String("identified"))
+                out.append({pm(ex, "IsIdentified"), true});
+            else if (id == QLatin1String("corrupt"))
+                out.append({pm(ex, "IsCorrupt"), true});
+            else if (id == QLatin1String("lyrics"))
+                out.append({pm(ex, "HasLyrics"), true});
         } else if (col == QLatin1String("inspector") || col == QLatin1String("inspector2")) {
             if (id == QLatin1String("duplicates"))
                 out.append({QStringLiteral("RequireDuplicates"), true});
@@ -184,6 +208,17 @@ QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, c
         out.append({QLatin1String(it.value()), modes.value(it.key(), fallback).toString() == QLatin1String("any") ? 1 : 0});
     }
     return out;
+}
+} // namespace
+
+QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, const QVariantMap &modes)
+{
+    return focusCriteriaImpl(false, filters, modes);
+}
+
+QList<std::pair<QString, QVariant>> trackFocusCriteria(const QVariantList &filters, const QVariantMap &modes)
+{
+    return focusCriteriaImpl(true, filters, modes);
 }
 
 QStringList smartPlaylistParamTypes()
@@ -316,8 +351,9 @@ QString objectName(const ObjectGraph &g, const QVariant &v, const std::function<
 
 } // namespace
 
-QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QVariantList &filters,
-                          const std::function<QString(const RoonObject &)> &name, bool *complete)
+namespace {
+QVariantList focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, const QVariantList &filters,
+                              const std::function<QString(const RoonObject &)> &name, bool *complete)
 {
     QHash<QString, QVariantMap> applied;   // "column/id" -> filter
     for (const QVariant &v : filters) {
@@ -459,7 +495,7 @@ QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QV
         add(QStringLiteral("rating"), QStringLiteral("Rating"), rows, 6, false, false);
     }
     // ALBUM TYPE: a missing Value is the enum's default, Main.
-    {
+    if (!track) {
         // AlbumFocusStats: by count, with Unknown always last.
         QList<std::pair<QVariantMap, bool>> rows;
         QVariantMap unknown;
@@ -482,6 +518,8 @@ QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QV
         for (const auto &[id, text, field] : QList<std::tuple<const char *, const char *, const char *>>{
                  {"mqa", "MQA", "IsMQACount"}, {"live", "Live", "IsLiveCount"},
                  {"compilation", "Compilation", "IsCompilationCount"}, {"bootleg", "Bootleg", "IsBootlegCount"}}) {
+            if (track && (QLatin1String(id) == QLatin1String("compilation") || QLatin1String(id) == QLatin1String("bootleg")))
+                continue;   // TrackQueryInfo has no such counts
             const int n = info.field(QLatin1String(field)).toInt();
             if (n > 0 || applied.contains(QStringLiteral("other/") + QLatin1String(id)))
                 rows.append(value(QLatin1String(id), QLatin1String(text), n));
@@ -490,7 +528,15 @@ QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QV
     }
     add(QStringLiteral("labels"), QStringLiteral("Labels"), named(QStringLiteral("labels"), "Labels"), 6, true, true);
     add(QStringLiteral("storage"), QStringLiteral("Storage locations"), named(QStringLiteral("storage"), "Locations"), 6, false, false);
-    {
+    if (track) {
+        // TrackFocusStats' inspector: the flags TrackFocus.ToQueryCriteria turns into Require/Exclude members.
+        QVariantList a;
+        for (const auto &[id, text, field] : QList<std::tuple<const char *, const char *, const char *>>{
+                 {"exportable", "Exportable", nullptr}, {"banned", "Banned (in library)", nullptr}, {"identified", "Identified", nullptr},
+                 {"corrupt", "Corrupt", nullptr}, {"hidden", "Hidden", nullptr}, {"lyrics", "Has lyrics", "HasLyricsCount"}})
+            a.append(value(QLatin1String(id), QLatin1String(text), field ? info.field(QLatin1String(field)).toInt() : -1));
+        add(QStringLiteral("inspector"), QStringLiteral("Inspector"), a, 6, false, false);
+    } else {
         QVariantList a, b;
         for (const auto &[id, text] : QList<std::pair<const char *, const char *>>{
                  {"exportable", "Exportable"}, {"banned", "Banned (in library)"}, {"identified", "Identified"},
@@ -583,6 +629,19 @@ QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QV
         add(QStringLiteral("channels"), QStringLiteral("Channel layout"), rows, 6, false, false);
     }
     return cols;
+}
+} // namespace
+
+QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QVariantList &filters,
+                          const std::function<QString(const RoonObject &)> &name, bool *complete)
+{
+    return focusColumnsImpl(false, g, info, filters, name, complete);
+}
+
+QVariantList trackFocusColumns(const ObjectGraph &g, const RoonObject &info, const QVariantList &filters,
+                               const std::function<QString(const RoonObject &)> &name, bool *complete)
+{
+    return focusColumnsImpl(true, g, info, filters, name, complete);
 }
 
 FocusMore focusMoreMethod(const QString &column)

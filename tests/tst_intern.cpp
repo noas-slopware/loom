@@ -10,6 +10,7 @@
 #include "intern/GapCalls.h"
 #include "intern/LibraryPrefs.h"
 #include "intern/Localization.h"
+#include "intern/MoreCalls.h"
 #include "intern/PlaylistCalls.h"
 #include "intern/Remoting.h"
 #include "intern/ProfileData.h"
@@ -1508,6 +1509,30 @@ private slots:
             {"BeginSetupParameters", {"AvoidDisruption"}},
             {"LibraryMaintenance", {"CleanUpDeletedTracks", "CleanUpUnconfiguredStorageTracks", "CleanUpDisabledStorageTracks"}},
             {"ProductCriteria", {"TextFilter"}},
+            // round 3: browser views, Play<Kind>Query, radio on a view, Discover
+            {"TrackQueryCriteria", {"UiLanguage", "Ordering", "TextFilter", "TrackTitleTextFilter", "AlbumTitleTextFilter", "AlbumPerformedByTextFilter",
+                                    "TrackMainPerformerTextFilter", "TrackComposerTextFilter", "PathTextFilter", "RequireIsFavorite", "RequireGenres",
+                                    "RequirePerformers", "RequireComposers", "RequireProduction", "RequireLabels", "RequireLocations", "RequireRatings",
+                                    "RequireFileFormats", "RequireSampleRates", "RequireBitsPerSample", "RequireChannelLayout", "MinDate", "MaxDate",
+                                    "InvertDateRange", "MinImportDate", "MaxImportDate", "InvertImportDateRange", "RequirePlayedInLastNDays",
+                                    "RequireImportedInLastNDays", "RequireInTheMostPlayedN", "RequireIsPick", "RequireIsMQA", "RequireIsLive", "RequireHasLyrics",
+                                    "RequireIsCorrupt", "RequireIsIdentified", "RequireIsBanned", "RequireIsExportSupported", "RequireHidden", "IncludeHidden",
+                                    "GenresMode", "PerformersMode", "ComposersMode", "ProductionMode", "LabelsMode"}},
+            {"PerformerQueryCriteria", {"UiLanguage", "Ordering", "TextFilter", "RequireIsFavorite", "RequireGenres", "RequireTypes", "RequireCountries",
+                                        "RequirePeriods", "RequireBirthPlaces", "RequireDeathPlaces", "RequireLocations", "RequirePerformerTags",
+                                        "RequireComposerTags", "MinAlbumCount", "MaxAlbumCount", "RequireIsExportSupported", "RequireIsComposerExportSupported",
+                                        "RequireIsBanned", "RequireHasGenres", "GenresMode", "CountriesMode", "PeriodsMode", "BirthPlacesMode", "DeathPlacesMode",
+                                        "RequireIsMainPerformer", "RequireIsComposer", "RequireIsClassicalComposer"}},
+            {"WorkQueryCriteria", {"UiLanguage", "Ordering", "TextFilter", "WorkTitleTextFilter", "WorkComposerTextFilter", "WorkPeriodTextFilter",
+                                   "WorkFormTextFilter", "WorkInstrumentationTextFilter", "RequireIsFavorite", "RequireComposers", "RequirePeriods",
+                                   "RequireForms", "RequireInstrumentations", "RequireTags", "RequireLocations", "MinCompositionDate", "MaxCompositionDate",
+                                   "InvertCompositionDateRange", "MinPerformanceCount", "MaxPerformanceCount", "ComposersMode", "PeriodsMode", "FormsMode",
+                                   "InstrumentationsMode"}},
+            {"HistoryQueryCriteria", {"TextFilter"}},
+            {"PlayParameters", {"Priority", "Shuffle"}},
+            {"SwimParameters", {"BrokerId", "Priority", "TrackCriteria", "AlbumCriteria", "PerformerCriteria", "ComposerCriteria", "WorkCriteria",
+                                "LimitToSeed", "LimitToLibrary", "PreplayTrackFromSeed", "IncludeHidden"}},
+            {"GetDiscoverDataParameters", {"ProfileId", "BirthYear", "MaxCount"}},
         };
         for (const auto &[type, members] : need) {
             const auto *s = structSchema(api + type);
@@ -1519,6 +1544,155 @@ private slots:
                 QVERIFY2(found, qPrintable(type + "::" + m));
             }
         }
+    }
+
+    // ---- round 3 (docs/ipc-protocol.md "Browser views" ... "Round 3 additions"): every signature is the client's TypeDirectory.cs
+    // string, verbatim; argument blocks are checked byte for byte. Nothing here is ever sent.
+    void moreSignaturesMatchTypeDirectory()
+    {
+        using namespace calls;
+        Connection conn;
+        Remoting rem(&conn);
+        const QByteArray prof = QByteArray::fromHex("3f0102030405060708090a0b0c0d0e0f10");
+        const QString api = QStringLiteral("Sooloos.Broker.Api.");
+        const QString res = QStringLiteral("Base.ResultCallback");
+        const QString en = QStringLiteral("System.Collections.Generic.IEnumerable<");
+        auto queryInfo = [&](const char *kind) {
+            return api + "Library::Get" + kind + "QueryInfo(System.Sooid, " + api + kind + "QueryCriteria, " + res + "<" + api + kind + "QueryInfo>)";
+        };
+        auto playQ = [&](const char *kind, const char *crit) {
+            return api + "Transport::Play" + kind + "Query(" + api + "Zone, System.Sooid, " + api + "PlayParameters, " + api + crit + ", " + res + "<" + api + "PlayFeedback>)";
+        };
+        const QList<std::pair<Call, QString>> table{
+            {getQueryInfo(QStringLiteral("Track"), prof, {}), queryInfo("Track")},
+            {getQueryInfo(QStringLiteral("Performer"), prof, {}), queryInfo("Performer")},
+            {getQueryInfo(QStringLiteral("Work"), prof, {}), queryInfo("Work")},
+            {getQueryInfo(QStringLiteral("History"), prof, {}), queryInfo("History")},
+            {getQueryInfo(QStringLiteral("Album"), prof, {}), queryInfo("Album")},
+            {disposeQueryInfo(QStringLiteral("Track")), api + "TrackQueryInfo::Dispose()"},
+            {disposeQueryInfo(QStringLiteral("Performer")), api + "PerformerQueryInfo::Dispose()"},
+            {disposeQueryInfo(QStringLiteral("Work")), api + "WorkQueryInfo::Dispose()"},
+            {playQuery(rem, QStringLiteral("Track"), 1, prof, QStringLiteral("now"), {}), playQ("Track", "TrackQueryCriteria")},
+            {playQuery(rem, QStringLiteral("Performer"), 1, prof, QStringLiteral("now"), {}), playQ("Performer", "PerformerQueryCriteria")},
+            {playQuery(rem, QStringLiteral("Composer"), 1, prof, QStringLiteral("now"), {}), playQ("Composer", "PerformerQueryCriteria")},
+            {playQuery(rem, QStringLiteral("Work"), 1, prof, QStringLiteral("now"), {}), playQ("Work", "WorkQueryCriteria")},
+            {playViewRadio(rem, QStringLiteral("Track"), 1, prof, QByteArray(), {}, false),
+             api + "Transport::PlaySwim(" + api + "Zone, System.Sooid, " + api + "SwimParameters, " + res + "<" + api + "PlayFeedback>)"},
+            {zoneDisplaySetName(QStringLiteral("x")), api + "ZoneDisplay::SetName(string, " + res + ")"},
+            {zoneDisplayAddAutomaticZone(1), api + "ZoneDisplay::AddAutomaticZone(" + api + "Zone, " + res + ")"},
+            {zoneDisplayRemoveAutomaticZone(1), api + "ZoneDisplay::RemoveAutomaticZone(" + api + "Zone, " + res + ")"},
+            {zoneDisplaySetIsEnabled(true), api + "ZoneDisplay::SetIsEnabled(bool, " + res + ")"},
+            {zoneDisplaySetEnableLyrics(true), api + "ZoneDisplay::SetEnableLyrics(bool, " + res + ")"},
+            {getTrackExportInfoForTracks({1}), api + "Library::GetTrackExportInfoForTracks(" + en + api + "TrackBase>, " + res + "<System.Collections.Generic.IList<" + api + "TrackExportInfo>>)"},
+            {getDiscoverData(rem, prof, 1970, 12), api + "Library::GetDiscoverData(" + api + "GetDiscoverDataParameters, " + res + "<" + api + "DiscoverResult>)"},
+            {discoverResultDispose(), api + "DiscoverResult::Dispose()"},
+            {getProfileStats(1, QStringLiteral("week")), api + "Library::GetProfileStats(" + api + "Profile, string, " + res + "<" + api + "ProfileStats>)"},
+            {profileStatsDiscard(), api + "ProfileStats::Discard()"},
+            {getShareLink(prof, QStringLiteral("AlbumBase"), 1), api + "Sharing::GetShareLink(System.Sooid, " + api + "AlbumBase, " + res + "<string>)"},
+            {getShareLink(prof, QStringLiteral("TrackBase"), 1), api + "Sharing::GetShareLink(System.Sooid, " + api + "TrackBase, " + res + "<string>)"},
+            {getShareLink(prof, QStringLiteral("PerformerBase"), 1), api + "Sharing::GetShareLink(System.Sooid, " + api + "PerformerBase, " + res + "<string>)"},
+            {showDiscoveryStripForAll(prof), api + "Library::ShowDiscoveryStripForAllPerformers(System.Sooid, " + res + ")"},
+            {getHiddenDiscoveryStripCount(prof), api + "Library::GetHiddenDiscoveryStripCount(System.Sooid, " + res + "<int>)"},
+            {mixGetItems(), api + "Mix::GetItems(" + res + "<" + api + "DataList<" + api + "MixItem>>)"},
+        };
+        for (const auto &[c, expect] : table)
+            QCOMPARE(c.signature(), expect);
+        // Dispose / Discard have no callback: they go out without a reply id.
+        for (const Call &c : {disposeQueryInfo(QStringLiteral("Track")), discoverResultDispose(), profileStatsDiscard()})
+            QVERIFY2(!c.reply, qPrintable(c.signature()));
+        QVERIFY(getQueryInfo(QStringLiteral("Track"), prof, {}).reply && playQuery(rem, QStringLiteral("Work"), 1, prof, QStringLiteral("now"), {}).reply);
+    }
+
+    void moreArgumentBytes()
+    {
+        using namespace calls;
+        Connection conn;
+        Remoting rem(&conn);
+        const QByteArray prof = QByteArray::fromHex("3f0102030405060708090a0b0c0d0e0f10");
+        // 901 = 0x8705, 902 = 0x8706.
+        QCOMPARE(zoneDisplaySetName(QStringLiteral("Kitchen")).args.toHex(), QByteArray("07" "4b69746368656e"));
+        QCOMPARE(zoneDisplayAddAutomaticZone(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(zoneDisplayRemoveAutomaticZone(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(zoneDisplaySetIsEnabled(true).args.toHex(), QByteArray("01"));
+        QCOMPARE(zoneDisplaySetEnableLyrics(false).args.toHex(), QByteArray("00"));
+        QCOMPARE(getTrackExportInfoForTracks({901, 902}).args.toHex(), QByteArray("05" "02" "8705" "8706"));
+        QCOMPARE(getProfileStats(901, QStringLiteral("week")).args.toHex(), QByteArray("8705" "04" "7765656b"));
+        QCOMPARE(getShareLink(prof, QStringLiteral("AlbumBase"), 901).args, Args().sooid(prof).data() + QByteArray::fromHex("8705"));
+        QCOMPARE(showDiscoveryStripForAll(prof).args, Args().sooid(prof).data());
+        QCOMPARE(getHiddenDiscoveryStripCount(prof).args, Args().sooid(prof).data());
+        QVERIFY(mixGetItems().args.isEmpty() && discoverResultDispose().args.isEmpty() && profileStatsDiscard().args.isEmpty());
+
+        // Library::Get<Kind>QueryInfo(Sooid, <Kind>QueryCriteria, cb): the Sooid, then the criteria struct as it is.
+        const QByteArray crit = buildStruct(rem, QStringLiteral("Sooloos.Broker.Api.TrackQueryCriteria"),
+                                            {{QStringLiteral("UiLanguage"), QStringLiteral("en")}, {QStringLiteral("TextFilter"), QStringLiteral("yuru")}});
+        QCOMPARE(getQueryInfo(QStringLiteral("Track"), prof, crit).args, Args().sooid(prof).data() + crit);
+
+        // Transport::Play<Kind>Query(Zone, Sooid, PlayParameters, <Kind>QueryCriteria, cb).
+        auto playParams = [&](const QString &how) { return playQuery(rem, QStringLiteral("Track"), 901, prof, how, crit).args; };
+        const QByteArray head = Args().ref(901).sooid(prof).data();
+        for (const QString &how : {QStringLiteral("now"), QStringLiteral("shuffle"), QStringLiteral("next"), QStringLiteral("queue")}) {
+            const QByteArray a = playParams(how);
+            QVERIFY(a.startsWith(head));
+            QVERIFY(a.endsWith(crit));
+            // PlayParameters, as a struct: flexLong(1) + typeId + bodyLen + [member#, value]* + 0.
+            BinaryReader r(a.mid(head.size()));
+            QCOMPARE(r.flexLong(), quint64(1));
+            r.flexInt();
+            const quint32 len = r.flexInt();
+            const qsizetype before = r.remaining();
+            QList<std::pair<quint32, quint32>> members;   // (member + 1, value) for the enum / bool ones
+            for (quint32 idx = r.flexInt(); idx != 0 && r.ok(); idx = r.flexInt())
+                members.append({idx, r.flexInt()});
+            QCOMPARE(qsizetype(len), before - r.remaining());
+            // PlayParameters members: Priority 1 (PlayPriority: Now 0, Next 3, Queue 4), Shuffle 2.
+            if (how == QLatin1String("now"))
+                QVERIFY(members.isEmpty());
+            else if (how == QLatin1String("shuffle"))
+                QCOMPARE(members, (QList<std::pair<quint32, quint32>>{{2u, 1u}}));
+            else
+                QCOMPARE(members, (QList<std::pair<quint32, quint32>>{{1u, how == QLatin1String("next") ? 3u : 4u}}));
+        }
+        // The composer kind goes to PlayComposerQuery with the performer criteria type.
+        QCOMPARE(playQuery(rem, QStringLiteral("Composer"), 901, prof, QStringLiteral("now"), crit).method, QStringLiteral("PlayComposerQuery"));
+        // Start radio on a view: SwimParameters carries the criteria as its <Kind>Criteria member and limits nothing to the seed.
+        const Call radio = playViewRadio(rem, QStringLiteral("Track"), 901, prof, QByteArray(16, 'b'), crit, true);
+        QVERIFY(radio.args.startsWith(head));
+        QVERIFY(radio.args.contains(crit));
+        QVERIFY(radio.args.contains(QByteArray(16, 'b')));
+
+        // GetDiscoverDataParameters{ProfileId, BirthYear, MaxCount}.
+        const QByteArray dd = getDiscoverData(rem, prof, 1970, 12).args;
+        BinaryReader r(dd);
+        QCOMPARE(r.flexLong(), quint64(1));
+        r.flexInt();
+        const quint32 bodyLen = r.flexInt();
+        QCOMPARE(qsizetype(bodyLen), r.remaining());
+        QCOMPARE(r.flexInt(), 1u);
+        QCOMPARE(r.sooid(), prof);
+        QCOMPARE(r.flexInt(), 2u);
+        QCOMPARE(r.integer(), 1970);
+        QCOMPARE(r.flexInt(), 3u);
+        QCOMPARE(r.integer(), 12);
+        QCOMPARE(r.flexInt(), 0u);
+        QVERIFY(r.ok() && r.atEnd());
+    }
+
+    // ExportTrack's file names (Roon.Client.Models.ExportUtils.CleanPathComponent / ExportTrack._ComputeOutputPath).
+    void exportNaming()
+    {
+        using namespace calls;
+        QCOMPARE(exportCleanPath(QStringLiteral("AC/DC: Live?")), QStringLiteral("AC_DC_ Live_"));
+        QCOMPARE(exportCleanPath(QStringLiteral("  ..Who's (Next) [1971] & {Co}, a_b-c..  ")), QStringLiteral("Who's (Next) [1971] & {Co}, a_b-c"));
+        QCOMPARE(exportCleanPath(QStringLiteral("ゆるゆり 大室櫻子")), QStringLiteral("ゆるゆり 大室櫻子"));
+        QCOMPARE(exportCleanPath(QString(100, QLatin1Char('x'))).size(), 70);
+        QCOMPARE(exportCleanPath(QStringLiteral("a\u0301b")).size(), 3);   // letter + combining mark: the mark is not a letter -> "_"
+        QCOMPARE(exportOutputPath(QStringLiteral("Kessoku Band"), QStringLiteral("Kessoku Band"), QStringLiteral("Deluxe"),
+                                  QStringLiteral("Guitar, Loneliness and Blue Planet"), 3, 1, false, QStringLiteral("/music/x/y.flac")),
+                 QStringLiteral("Kessoku Band/Kessoku Band (Deluxe)/1-03 Guitar, Loneliness and Blue Planet.flac"));
+        QCOMPARE(exportOutputPath(QStringLiteral("A"), QStringLiteral("B"), QString(), QStringLiteral("T"), 7, 0, true, QStringLiteral("http://core/x/a.b/file")),
+                 QStringLiteral("A/B/07 T.mqa"));   // no extension on the last path segment; MQA adds ".mqa"
+        QCOMPARE(exportOutputPath(QString(), QString(), QString(), QString(), 0, 0, false, QStringLiteral("C:\\m\\z.M4A")),
+                 QStringLiteral("Unknown Artist/Unknown Album/00 Unknown Title.M4A"));
     }
 
     void gapProfileRatingBlob()

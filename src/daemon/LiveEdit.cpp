@@ -314,7 +314,7 @@ bool LiveSource::handleEditCommand(const QString &command, const QVariantMap &ar
         auto refresh = [self] {
             QTimer::singleShot(500, self.data(), [self] {
                 if (self && self->m_session && self->m_session->state() == Session::State::Ready)
-                    self->m_history->start(self->m_session, {});
+                    self->startBrowser(QStringLiteral("history"));
             });
         };
         const Call c = command == QLatin1String("historyDelete") ? calls::deleteHistory(plays)

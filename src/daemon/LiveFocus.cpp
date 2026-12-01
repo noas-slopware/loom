@@ -6,6 +6,8 @@
 
 #include "intern/AlbumFocus.h"
 #include "intern/Args.h"
+#include "intern/BrowserFocus.h"
+#include "intern/MoreCalls.h"
 #include "intern/Session.h"
 
 #include <QPointer>
@@ -29,7 +31,9 @@ const QHash<QString, std::pair<QString, QHash<QString, int>>> &orderings()
                                        {{QStringLiteral("name"), 0}, {QStringLiteral("works"), 3}, {QStringLiteral("most_played"), 5}}}},
         {QStringLiteral("tracks"), {QStringLiteral("TrackQueryOrdering"),
                                     {{QStringLiteral("title"), 0}, {QStringLiteral("date"), 1}, {QStringLiteral("album_artist"), 4},
-                                     {QStringLiteral("album"), 5}, {QStringLiteral("length"), 6}}}},
+                                     {QStringLiteral("album"), 5}, {QStringLiteral("length"), 6},
+                                     {QStringLiteral("plays"), 2}, {QStringLiteral("last_played"), 3}, {QStringLiteral("added"), 7}, {QStringLiteral("path"), 8},
+                                     {QStringLiteral("dynamic_range"), 9}, {QStringLiteral("artist"), 10}, {QStringLiteral("composer"), 11}}}},
         {QStringLiteral("works"), {QStringLiteral("WorkQueryOrdering"),
                                    {{QStringLiteral("title"), 0}, {QStringLiteral("composer"), 1}, {QStringLiteral("instrumentation"), 2},
                                     {QStringLiteral("date"), 3}, {QStringLiteral("period"), 4}, {QStringLiteral("form"), 8}}}},
@@ -85,8 +89,27 @@ QVariantList LiveSource::sortedRows(const QString &page, QVariantList rows) cons
 bool LiveSource::handleFocusCommand(const QString &command, const QVariantMap &args)
 {
     if (command == QLatin1String("watchFocus")) {
-        // Remembered while the link is down: restartLibrary() asks again once it's up.
+        // Remembered while the link is down: restartLibrary() asks again once it's up. `page` picks the browser (My Albums
+        // when it is missing); the panel of the page left behind is disposed with its own QueryInfo type.
         m_focusWatched = args.value(QStringLiteral("on")).toBool();
+        const QString page = args.value(QStringLiteral("page"), QStringLiteral("albums")).toString();
+        static const QHash<QString, QString> kinds = {{QStringLiteral("albums"), QStringLiteral("Album")}, {QStringLiteral("tracks"), QStringLiteral("Track")},
+                                                      {QStringLiteral("artists"), QStringLiteral("Performer")}, {QStringLiteral("composers"), QStringLiteral("Performer")},
+                                                      {QStringLiteral("works"), QStringLiteral("Work")}};
+        if (m_focusWatched && !kinds.contains(page)) {
+            m_roon->notify(QStringLiteral("Roon has no Focus panel on that page."));
+            m_focusWatched = false;
+            return true;
+        }
+        if (m_focusWatched && page != m_focusPage && m_session && m_focusInfo)
+            releaseFocus();
+        if (m_focusWatched) {
+            if (page != m_focusPage)
+                m_roon->setFocusColumns({});   // the old page's columns must not show under the new page's title
+            m_focusPage = page;
+            m_focusKind = kinds.value(page);
+            m_roon->setFocusPage(page);
+        }
         if (m_focusWatched && m_session && m_session->state() == Session::State::Ready)
             queryFocus();
         return true;
@@ -106,14 +129,8 @@ bool LiveSource::handleFocusCommand(const QString &command, const QVariantMap &a
         const QString page = args.value(QStringLiteral("page")).toString();
         if (page == QLatin1String("albums"))
             m_albums->start(m_session, albumsCriteria());
-        else if (page == QLatin1String("artists"))
-            m_artists->start(m_session, withPrefs(QStringLiteral("Performer"), {{QStringLiteral("RequireIsMainPerformer"), true}}));
-        else if (page == QLatin1String("composers"))
-            m_composers->start(m_session, withPrefs(QStringLiteral("Composer"), composersCriteria()));
-        else if (page == QLatin1String("tracks"))
-            m_tracks->start(m_session, withPrefs(QStringLiteral("Track"), {}));
-        else if (page == QLatin1String("works"))
-            m_works->start(m_session, withPrefs(QStringLiteral("Work"), {}));
+        else if (page == QLatin1String("artists") || page == QLatin1String("composers") || page == QLatin1String("tracks") || page == QLatin1String("works"))
+            startBrowser(page);
         else if (page == QLatin1String("playlists"))
             publishPlaylists();
         else if (page == QLatin1String("genres") || page == QLatin1String("tags"))
@@ -129,11 +146,14 @@ bool LiveSource::handleFocusCommand(const QString &command, const QVariantMap &a
         const QString name = args.value(QStringLiteral("name")).toString().trimmed();
         if (!playlists || name.isEmpty())
             return true;
-        QList<std::pair<QString, QVariant>> c = albumsCriteria();
+        // PlaylistParameters carries AlbumCriteria or TrackCriteria: the Tracks page makes a track smart playlist from its view.
+        const bool tracks = args.value(QStringLiteral("page")).toString() == QLatin1String("tracks");
+        QList<std::pair<QString, QVariant>> c = tracks ? browserCriteria(QStringLiteral("tracks")) : albumsCriteria();
         c.prepend({QStringLiteral("UiLanguage"), QStringLiteral("en")});
         QPointer<LiveSource> self(this);
         m_session->call(playlists->oid, QStringLiteral("Playlists"), QStringLiteral("CreatePlaylistFromParameters"), smartPlaylistParamTypes(),
-                        smartPlaylistArgs(m_session->remoting(), profileObjectOid(), name, c), [self, name](const CallResult &r) {
+                        tracks ? trackSmartPlaylistArgs(m_session->remoting(), profileObjectOid(), name, c)
+                               : smartPlaylistArgs(m_session->remoting(), profileObjectOid(), name, c), [self, name](const CallResult &r) {
             if (!self)
                 return;
             self->m_roon->notify(r.success ? QStringLiteral("Created the smart playlist “%1”.").arg(name)
@@ -146,6 +166,25 @@ bool LiveSource::handleFocusCommand(const QString &command, const QVariantMap &a
     return false;
 }
 
+// Another browser's panel is opening: give the old QueryInfo back to the Core (with its own type's Dispose) and forget it.
+void LiveSource::releaseFocus()
+{
+    // m_focusHeld belongs to the Albums view's applied values, not to the panel: it stays. Only the panel's own info and its
+    // View more list go.
+    if (m_focusInfo && m_session && m_session->state() == Session::State::Ready) {
+        const Call c = calls::disposeQueryInfo(m_focusInfoKind);
+        m_session->callNoReply(m_focusInfo, c.service, c.method, c.types, c.args);
+        m_session->release(m_focusInfo);
+        for (quint64 o : std::exchange(m_focusMoreHeld, {}))
+            m_session->release(o);
+    }
+    disconnect(m_focusConn);
+    m_focusInfo = 0;
+    m_focusMoreHeld.clear();
+    ++m_focusSeq;   // an answer still in flight belongs to the page we left
+}
+
+// The session went away with its objects: just forget them.
 void LiveSource::dropFocus()
 {
     disconnect(m_focusConn);
@@ -157,15 +196,16 @@ void LiveSource::dropFocus()
 void LiveSource::queryFocus()
 {
     const int seq = ++m_focusSeq;
-    QList<std::pair<QString, QVariant>> c = albumsCriteria();
+    const QString page = m_focusPage;
+    const QString kind = m_focusKind;   // Album | Track | Performer | Work
+    QList<std::pair<QString, QVariant>> c = browserCriteria(page);
     c.prepend({QStringLiteral("UiLanguage"), QStringLiteral("en")});
     QPointer<LiveSource> self(this);
     QPointer<Session> session(m_session);
-    m_session->call(m_session->serviceOid(QStringLiteral("Library")), QStringLiteral("Library"), QStringLiteral("GetAlbumQueryInfo"),
-                    {QStringLiteral("Sooid"), QStringLiteral("AlbumQueryCriteria"), QStringLiteral("ResultCallback<AlbumQueryInfo>")},
-                    Args().sooid(m_session->profileId()).data()
-                        + buildStruct(m_session->remoting(), QStringLiteral("Sooloos.Broker.Api.AlbumQueryCriteria"), c),
-                    [self, session, seq](const CallResult &r) {
+    const Call info = calls::getQueryInfo(kind, m_session->profileId(),
+                                          buildStruct(m_session->remoting(), QStringLiteral("Sooloos.Broker.Api.%1QueryCriteria").arg(kind), c));
+    m_session->call(m_session->serviceOid(QStringLiteral("Library")), info.service, info.method, info.types, info.args,
+                    [self, session, seq, page, kind](const CallResult &r) {
         if (!self || !session || session != self->m_session)
             return;
         const QVariant v = r.success ? session->graph().decodeReturnValue(r.payload) : QVariant();
@@ -175,8 +215,8 @@ void LiveSource::queryFocus()
                 self->m_roon->notify(QStringLiteral("Roon didn't send the Focus panel (%1).").arg(r.status));
             return;
         }
-        auto dispose = [session](quint64 o) {
-            session->callNoReply(o, QStringLiteral("AlbumQueryInfo"), QStringLiteral("Dispose"), {}, {});
+        auto dispose = [session, kind](quint64 o) {
+            session->callNoReply(o, kind + QStringLiteral("QueryInfo"), QStringLiteral("Dispose"), {}, {});
         };
         if (seq != self->m_focusSeq) {   // a newer view asked already
             dispose(oid);
@@ -184,19 +224,32 @@ void LiveSource::queryFocus()
         }
         session->retain(oid);
         if (const quint64 old = std::exchange(self->m_focusInfo, oid)) {
-            dispose(old);
+            session->callNoReply(old, self->m_focusInfoKind + QStringLiteral("QueryInfo"), QStringLiteral("Dispose"), {}, {});
             session->release(old);
         }
+        self->m_focusInfoKind = kind;
         disconnect(self->m_focusConn);
-        auto fill = [self, session, oid] {
+        auto fill = [self, session, oid, page] {
             if (oid != self->m_focusInfo)
                 return true;   // replaced by a newer view
             const RoonObject *info = session->graph().object(oid);
             if (!info || !info->loaded)
                 return false;   // the object's push may follow the reply
             bool complete = true;
-            self->m_roon->setFocusColumns(focusColumns(session->graph(), *info, self->m_roon->albumsView().value(QStringLiteral("focus")).toList(),
-                                                       &LiveSource::displayName, &complete));
+            const QVariantList applied = page == QLatin1String("albums") ? self->m_roon->albumsView().value(QStringLiteral("focus")).toList()
+                                                                         : self->m_roon->browserView(page).value(QStringLiteral("focus")).toList();
+            const ObjectGraph &g = session->graph();
+            QVariantList cols;
+            if (page == QLatin1String("tracks"))
+                cols = trackFocusColumns(g, *info, applied, &LiveSource::displayName, &complete);
+            else if (page == QLatin1String("artists") || page == QLatin1String("composers"))
+                cols = performerFocusColumns(page == QLatin1String("composers"), g, *info, applied, &LiveSource::displayName, &complete);
+            else if (page == QLatin1String("works"))
+                cols = workFocusColumns(g, *info, applied, &LiveSource::displayName, &complete);
+            else
+                cols = focusColumns(g, *info, applied, &LiveSource::displayName, &complete);
+            self->m_roon->setFocusPage(page);
+            self->m_roon->setFocusColumns(cols);
             return complete;
         };
         if (!fill()) {
@@ -211,14 +264,17 @@ void LiveSource::queryFocus()
 
 void LiveSource::loadFocusMore(const QString &column, const QString &filter)
 {
-    const FocusMore m = focusMoreMethod(column);
+    // The open panel's page picks the QueryInfo method (Track: the Album ones; Performer, Work: BrowserFocus.h).
+    const FocusMore m = m_focusPage == QLatin1String("artists") || m_focusPage == QLatin1String("composers")
+                            ? performerFocusMoreMethod(m_focusPage == QLatin1String("composers"), column)
+                        : m_focusPage == QLatin1String("works") ? workFocusMoreMethod(column) : focusMoreMethod(column);
     if (!m_focusInfo || m.method.isEmpty())
         return;
     const int seq = ++m_focusMoreSeq;
     QPointer<LiveSource> self(this);
     QPointer<Session> session(m_session);
     m_roon->setFocusMore({{QStringLiteral("column"), column}, {QStringLiteral("loading"), true}, {QStringLiteral("rows"), QVariantList()}});
-    m_session->call(m_focusInfo, QStringLiteral("AlbumQueryInfo"), m.method,
+    m_session->call(m_focusInfo, m_focusInfoKind + QStringLiteral("QueryInfo"), m.method,
                     {QStringLiteral("string"), QStringLiteral("ResultCallback<IList<HistogramItem<%1>>>").arg(m.valueType)},
                     Args().str(filter).data(), [self, session, seq, column](const CallResult &r) {
         if (!self || !session || seq != self->m_focusMoreSeq)

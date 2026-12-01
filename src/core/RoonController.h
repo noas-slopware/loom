@@ -375,6 +375,59 @@ public:
     Q_PROPERTY(QString webDisplayUrl READ webDisplayUrl NOTIFY artBaseChanged)
     QString webDisplayUrl() const;
     Q_INVOKABLE void setDisplayActive(const QString &oid, bool active);
+    // Roon's three modes per display and its rename dialog: mode "now" (Display now: ZoneDisplay::Activate for the selected zone),
+    // "stop" (Stop display: Deactivate), "start" (Start on playback: AddAutomaticZone), "manual" (Don't start on playback:
+    // RemoveAutomaticZone). displays[] rows carry `automatic` (the selected zone is one of the display's AutomaticZones).
+    Q_INVOKABLE void setDisplayMode(const QString &oid, const QString &mode)
+    {
+        emit commandRequested(QStringLiteral("setDisplayMode"), {{QStringLiteral("oid"), oid}, {QStringLiteral("mode"), mode}});
+    }
+    Q_INVOKABLE void renameDisplay(const QString &oid, const QString &name)
+    {
+        emit commandRequested(QStringLiteral("renameDisplay"), {{QStringLiteral("oid"), oid}, {QStringLiteral("name"), name}});
+    }
+    Q_INVOKABLE void setDisplayEnabled(const QString &oid, bool enabled)
+    {
+        emit commandRequested(QStringLiteral("setDisplayEnabled"), {{QStringLiteral("oid"), oid}, {QStringLiteral("enabled"), enabled}});
+    }
+    Q_INVOKABLE void setDisplayLyrics(const QString &oid, bool enabled)
+    {
+        emit commandRequested(QStringLiteral("setDisplayLyrics"), {{QStringLiteral("oid"), oid}, {QStringLiteral("enabled"), enabled}});
+    }
+    // The queue ⋮ menu's Export for scope "previous" | "upcoming" | "all" (fills exportInfo; the daemon copies nothing), and
+    // "Add to tag" for the same scopes is itemMenu("queueAll") + loadTagsFor("queueAll") with args.scope via itemAction.
+    Q_INVOKABLE void exportQueue(const QString &scope) { emit commandRequested(QStringLiteral("queueExport"), {{QStringLiteral("scope"), scope}}); }
+    Q_INVOKABLE void clearExportInfo() { emit commandRequested(QStringLiteral("queueExportClear"), {}); }
+    Q_INVOKABLE void loadTagsForQueue(const QString &scope)
+    {
+        emit commandRequested(QStringLiteral("loadTagsFor"), {{QStringLiteral("kind"), QStringLiteral("queueAll")}, {QStringLiteral("scope"), scope}});
+    }
+    // Alerts (top bar warning triangle): the list follows the Core; snooze is Roon's "Remind me later" on the stale-background-work notice.
+    Q_INVOKABLE void snoozeBackgroundAlert() { emit commandRequested(QStringLiteral("alertsSnooze"), {}); }
+    // Discover page and the Home statistics modals ("Your top artists / releases / genres", each with its own period).
+    Q_INVOKABLE void loadDiscover(int birthYear = 0, int maxCount = 0)
+    {
+        emit commandRequested(QStringLiteral("discoverLoad"), {{QStringLiteral("birthYear"), birthYear}, {QStringLiteral("maxCount"), maxCount}});
+    }
+    Q_INVOKABLE void clearDiscover() { emit commandRequested(QStringLiteral("discoverClear"), {}); }
+    Q_INVOKABLE void loadHomeStatsMore(const QString &kind, const QString &period = QString())
+    {
+        emit commandRequested(QStringLiteral("homeStatsMore"), {{QStringLiteral("kind"), kind}, {QStringLiteral("period"), period}});
+    }
+    Q_INVOKABLE void clearHomeStatsMore() { emit commandRequested(QStringLiteral("homeStatsMoreClear"), {}); }
+    // "Get sharable link" (Sharing::GetShareLink): kind album | track | artist; fills shareLink {kind, oid, loading, url, failed}.
+    Q_INVOKABLE void loadShareLink(const QString &kind, const QString &oid)
+    {
+        emit commandRequested(QStringLiteral("shareLink"), {{QStringLiteral("kind"), kind}, {QStringLiteral("oid"), oid}});
+    }
+    // Settings > Essentials: "Show Essentials for all artists" and how many artists have it hidden (essentialsHiddenCount in artistExtras).
+    Q_INVOKABLE void showEssentialsForAllArtists() { emit commandRequested(QStringLiteral("essentialsShowAll"), {}); }
+    Q_INVOKABLE void loadEssentialsHiddenCount() { emit commandRequested(QStringLiteral("essentialsHiddenCount"), {}); }
+    // Home daily mix menu "Save daily mix": a playlist "Daily Mix: <genre>" with the mix's tracks.
+    Q_INVOKABLE void saveDailyMix(const QString &oid, const QString &name = QString())
+    {
+        emit commandRequested(QStringLiteral("saveDailyMix"), {{QStringLiteral("oid"), oid}, {QStringLiteral("name"), name}});
+    }
     // Current zone's Signal Path + MUSE (DSP): { supported, loading, enabled, activePreset, presets, items, signalPath }.
     Q_PROPERTY(QVariantMap zoneDsp READ zoneDsp NOTIFY zoneDspChanged)
     QVariantMap zoneDsp() const { return m_zoneDsp; }
@@ -437,6 +490,26 @@ public:
     Q_PROPERTY(QVariantMap artistExtras READ artistExtras NOTIFY artistExtrasChanged)
     QVariantMap artistExtras() const { return m_artistExtras; }
     void setArtistExtras(const QVariantMap &m) { if (m != m_artistExtras) { m_artistExtras = m; emit artistExtrasChanged(); } }
+    // The top bar warning triangle: {items:[{id, kind, severity, title, text, detail, progress, complete, action}], toasts:[...], count}. docs: Alerts.
+    Q_PROPERTY(QVariantMap alerts READ alerts NOTIFY alertsChanged)
+    QVariantMap alerts() const { return m_alerts; }
+    void setAlerts(const QVariantMap &m) { if (m != m_alerts) { m_alerts = m; emit alertsChanged(); } }
+    // The Discover page (Library::GetDiscoverData): {loading, shelves:{...}}. docs: Discover.
+    Q_PROPERTY(QVariantMap discover READ discover NOTIFY discoverChanged)
+    QVariantMap discover() const { return m_discover; }
+    void setDiscover(const QVariantMap &m) { if (m != m_discover) { m_discover = m; emit discoverChanged(); } }
+    // Home "Your top artists / releases / genres" modals: {kind, period, periods, loading, rows, max}. docs: Home statistics lists.
+    Q_PROPERTY(QVariantMap homeStatsMore READ homeStatsMore NOTIFY homeStatsMoreChanged)
+    QVariantMap homeStatsMore() const { return m_homeStatsMore; }
+    void setHomeStatsMore(const QVariantMap &m) { if (m != m_homeStatsMore) { m_homeStatsMore = m; emit homeStatsMoreChanged(); } }
+    // The queue ⋮ "Export": {scope, loading, count, tracks:[...], manifestCsv}. docs: Queue tags and export.
+    Q_PROPERTY(QVariantMap exportInfo READ exportInfo NOTIFY exportInfoChanged)
+    QVariantMap exportInfo() const { return m_exportInfo; }
+    void setExportInfo(const QVariantMap &m) { if (m != m_exportInfo) { m_exportInfo = m; emit exportInfoChanged(); } }
+    // "Get sharable link": {kind, oid, loading, url, failed}. docs: Share link.
+    Q_PROPERTY(QVariantMap shareLink READ shareLink NOTIFY shareLinkChanged)
+    QVariantMap shareLink() const { return m_shareLink; }
+    void setShareLink(const QVariantMap &m) { if (m != m_shareLink) { m_shareLink = m; emit shareLinkChanged(); } }
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
@@ -617,20 +690,49 @@ public:
     Q_PROPERTY(QVariantMap focusMore READ focusMore NOTIFY focusMoreChanged)
     QVariantMap focusMore() const { return m_focusMore; }
     void setFocusMore(const QVariantMap &m) { m_focusMore = m; emit focusMoreChanged(); }
-    // Keep the panel's numbers current only while it's open.
+    // Keep the panel's numbers current only while it's open. watchFocus is My Albums; watchFocusFor(page, on) opens the
+    // panel of another browser (page: albums | tracks | artists | composers | works) and focusPage says which page
+    // focusColumns / focusMore belong to (one panel is watched at a time).
     Q_INVOKABLE void watchFocus(bool on) { emit commandRequested(QStringLiteral("watchFocus"), {{QStringLiteral("on"), on}}); }
+    Q_INVOKABLE void watchFocusFor(const QString &page, bool on)
+    {
+        emit commandRequested(QStringLiteral("watchFocus"), {{QStringLiteral("on"), on}, {QStringLiteral("page"), page}});
+    }
+    Q_PROPERTY(QString focusPage READ focusPage NOTIFY focusChanged)
+    QString focusPage() const { return m_focusPage; }
+    void setFocusPage(const QString &p) { if (p != m_focusPage) { m_focusPage = p; emit focusChanged(); } }
     // View more: column id + text filter -> focusMore {column, rows [{id, text, count}]}.
     Q_INVOKABLE void loadFocusMore(const QString &column, const QString &filter)
     {
         emit commandRequested(QStringLiteral("focusMore"), {{QStringLiteral("column"), column}, {QStringLiteral("filter"), filter}});
     }
-    // Create Smart Playlist from the current Focus (Playlists::CreatePlaylistFromParameters).
-    Q_INVOKABLE void createSmartPlaylist(const QString &name)
+    // Create Smart Playlist from the current Focus (Playlists::CreatePlaylistFromParameters); page "tracks" makes a track
+    // smart playlist from the Tracks view (filter, heart and Focus), the default is My Albums.
+    Q_INVOKABLE void createSmartPlaylist(const QString &name, const QString &page = QStringLiteral("albums"))
     {
-        emit commandRequested(QStringLiteral("createSmartPlaylist"), {{QStringLiteral("name"), name}});
+        emit commandRequested(QStringLiteral("createSmartPlaylist"), {{QStringLiteral("name"), name}, {QStringLiteral("page"), page}});
     }
     // Play every album the view shows (Transport::PlayAlbumQuery).
     Q_INVOKABLE void playAlbumsView(const QString &how) { emit commandRequested(QStringLiteral("playAlbumsView"), {{QStringLiteral("how"), how}}); }
+    // The other library browsers, one view per page: browserViews[page] = { filter: text, favorites: bool (the heart),
+    // focus: [{column, id, text, exclude, min, max}], modes: {column: "all"|"any"}, columns: {column: text} } for page
+    // tracks | artists | composers | works | history | genres. setBrowserView reruns that page's query with it (genres and
+    // history take only `filter`; `columns` are the per-column search boxes of the Tracks and Compositions tables).
+    // The sort stays sorts[page]. Works are the Compositions page.
+    Q_PROPERTY(QVariantMap browserViews READ browserViews NOTIFY browserViewsChanged)
+    QVariantMap browserViews() const { return m_browserViews; }
+    QVariantMap browserView(const QString &page) const { return m_browserViews.value(page).toMap(); }
+    Q_INVOKABLE void setBrowserView(const QString &page, const QVariantMap &v)
+    {
+        m_browserViews.insert(page, v);
+        emit browserViewsChanged();
+        emit commandRequested(QStringLiteral("browserView"), {{QStringLiteral("page"), page}, {QStringLiteral("view"), v}});
+    }
+    // "Play everything in view" on Tracks, Artists, Composers, Compositions: how = now | shuffle | next | queue | radio.
+    Q_INVOKABLE void playBrowserView(const QString &page, const QString &how)
+    {
+        emit commandRequested(QStringLiteral("playBrowserView"), {{QStringLiteral("page"), page}, {QStringLiteral("how"), how}});
+    }
     // Playlists: open one (fills list("playlist") and playlistInfo), play it (from an item).
     Q_PROPERTY(QVariantMap playlistInfo READ playlistInfo NOTIFY playlistInfoChanged)
     QVariantMap playlistInfo() const { return m_playlistInfo; }
@@ -877,6 +979,7 @@ signals:
     void tagsViewChanged();
     void tagInfoChanged();
     void albumsViewChanged();
+    void browserViewsChanged();
     void sortsChanged();
     void focusChanged();
     void focusMoreChanged();
@@ -910,6 +1013,11 @@ signals:
     void searchSuggestChanged();
     void waveformChanged();
     void artistExtrasChanged();
+    void alertsChanged();
+    void discoverChanged();
+    void homeStatsMoreChanged();
+    void exportInfoChanged();
+    void shareLinkChanged();
     void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
@@ -1015,6 +1123,11 @@ private:
     QVariantMap m_searchSuggest;
     QVariantMap m_waveform;
     QVariantMap m_artistExtras;
+    QVariantMap m_alerts;
+    QVariantMap m_discover;
+    QVariantMap m_homeStatsMore;
+    QVariantMap m_exportInfo;
+    QVariantMap m_shareLink;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;
@@ -1026,6 +1139,8 @@ private:
     QVariantList m_extensions;
     QVariantList m_extensionAuthorizations;
     QVariantMap m_albumsView;
+    QVariantMap m_browserViews;
+    QString m_focusPage = QStringLiteral("albums");
     QVariantMap m_sorts;
     void loadSorts();
     QVariantList m_focusColumns;

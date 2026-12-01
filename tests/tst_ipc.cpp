@@ -283,6 +283,53 @@ private slots:
         QCOMPARE(countCmd(clientCmds, QStringLiteral("setSetting")), sent);
     }
 
+    // Round 3: the other browsers' views and the new maps travel like albumsView: the call lands on the daemon's controller (which tells
+    // loomd's LiveSource), the prop comes back to every client, and a daemon-side map reaches a client that never asked.
+    void browserViewsAndMaps()
+    {
+        const QString sock = QStringLiteral("codes.noa.Loomd-tst-%1-5").arg(getpid());
+        RoonController serverCtrl(nullptr);
+        DaemonServer server(&serverCtrl);
+        QVERIFY(server.listen(sock));
+        QSignalSpy serverCmds(&serverCtrl, &RoonController::commandRequested);
+
+        RoonController clientCtrl(nullptr);
+        RemoteSource client(&clientCtrl, QStringLiteral("tst-views"));
+        client.setSocketName(sock);
+        client.setAutoSpawn(false);
+        client.start();
+        QTRY_VERIFY(client.isConnected());
+
+        const QVariantMap view{{QStringLiteral("filter"), QStringLiteral("yuru")}, {QStringLiteral("favorites"), true},
+                               {QStringLiteral("focus"), QVariantList{QVariantMap{{QStringLiteral("column"), QStringLiteral("genres")}, {QStringLiteral("id"), QStringLiteral("Jazz")}}}}};
+        clientCtrl.setBrowserView(QStringLiteral("tracks"), view);
+        QTRY_COMPARE(serverCtrl.browserView(QStringLiteral("tracks")).value(QStringLiteral("filter")).toString(), QStringLiteral("yuru"));
+        QTRY_COMPARE(clientCtrl.browserViews(), serverCtrl.browserViews());
+        int browserViewCmds = 0;
+        for (const auto &a : serverCmds)
+            browserViewCmds += a.at(0).toString() == QLatin1String("browserView");
+        QCOMPARE(browserViewCmds, 1);   // once, in the daemon: loomd's LiveSource reruns the tracks query
+        // Play everything in view is a plain forwarded command.
+        QSignalSpy cmds(&serverCtrl, &RoonController::commandRequested);
+        clientCtrl.playBrowserView(QStringLiteral("works"), QStringLiteral("shuffle"));
+        QTRY_VERIFY(!cmds.isEmpty());
+        QCOMPARE(cmds.last().at(0).toString(), QStringLiteral("playBrowserView"));
+        QCOMPARE(cmds.last().at(1).toMap().value(QStringLiteral("how")).toString(), QStringLiteral("shuffle"));
+
+        serverCtrl.setFocusPage(QStringLiteral("works"));
+        QTRY_COMPARE(clientCtrl.focusPage(), QStringLiteral("works"));
+        serverCtrl.setAlerts({{QStringLiteral("count"), 1}, {QStringLiteral("items"), QVariantList{QVariantMap{{QStringLiteral("id"), QStringLiteral("backup-1")}}}}});
+        QTRY_COMPARE(clientCtrl.alerts().value(QStringLiteral("count")).toInt(), 1);
+        serverCtrl.setDiscover({{QStringLiteral("loading"), true}});
+        serverCtrl.setHomeStatsMore({{QStringLiteral("kind"), QStringLiteral("genres")}});
+        serverCtrl.setExportInfo({{QStringLiteral("scope"), QStringLiteral("all")}});
+        serverCtrl.setShareLink({{QStringLiteral("url"), QStringLiteral("https://example.com/x")}});
+        QTRY_COMPARE(clientCtrl.shareLink().value(QStringLiteral("url")).toString(), QStringLiteral("https://example.com/x"));
+        QCOMPARE(clientCtrl.discover().value(QStringLiteral("loading")).toBool(), true);
+        QCOMPARE(clientCtrl.homeStatsMore().value(QStringLiteral("kind")).toString(), QStringLiteral("genres"));
+        QCOMPARE(clientCtrl.exportInfo().value(QStringLiteral("scope")).toString(), QStringLiteral("all"));
+    }
+
     void sortsAndSheets()
     {
         const QString sock = QStringLiteral("codes.noa.Loomd-tst-%1-4").arg(getpid());

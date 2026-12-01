@@ -4,6 +4,7 @@
 // checked here, against the catalog signature and the PlaylistParameters schema.
 #include "intern/AlbumFocus.h"
 #include "intern/Args.h"
+#include "intern/BrowserFocus.h"
 #include "intern/Connection.h"
 #include "intern/Remoting.h"
 #include "intern/Wire.h"
@@ -87,6 +88,113 @@ private slots:
         QCOMPARE(member(c, QStringLiteral("MinImportDate")).toByteArray(), BinaryWriter().integer(lo.size()).raw(lo.data()).data());
         QCOMPARE(member(c, QStringLiteral("MaxImportDate")).toByteArray(), BinaryWriter().integer(hi.size()).raw(hi.data()).data());
         QCOMPARE(member(c, QStringLiteral("InvertImportDateRange")).toBool(), true);
+    }
+
+    // Every member a kind's focus criteria send must exist in the catalog schema: buildStruct drops an unknown one silently.
+    static void allKnown(const QList<std::pair<QString, QVariant>> &c, const QString &type)
+    {
+        const QList<StructMember> *schema = structSchema(QStringLiteral("Sooloos.Broker.Api.") + type);
+        QVERIFY2(schema, qPrintable(type));
+        for (const auto &[k, v] : c) {
+            bool found = false;
+            for (const StructMember &m : *schema)
+                found = found || m.shortName == k;
+            QVERIFY2(found, qPrintable(type + "::" + k));
+        }
+    }
+
+    void tracksShareTheAlbumMembers()
+    {
+        const QVariantMap rangeLive{{QStringLiteral("column"), QStringLiteral("other")}, {QStringLiteral("id"), QStringLiteral("live")}};
+        const auto c = trackFocusCriteria({f("genres", QStringLiteral("Pop/Rock")), f("composers", QStringLiteral("901")), f("rating", QStringLiteral("picks")),
+                                           f("other", QStringLiteral("mqa"), true), rangeLive, f("other", QStringLiteral("bootleg")), f("types", QStringLiteral("1")),
+                                           f("inspector", QStringLiteral("lyrics")), f("inspector", QStringLiteral("corrupt"), true), f("inspector", QStringLiteral("hidden")),
+                                           f("inspector", QStringLiteral("duplicates")), f("inspector2", QStringLiteral("pdf")), f("format", QStringLiteral("1")),
+                                           f("samplerate", QStringLiteral("44100")), f("played", QStringLiteral("7"))},
+                                          {{QStringLiteral("composers"), QStringLiteral("any")}});
+        allKnown(c, QStringLiteral("TrackQueryCriteria"));
+        QCOMPARE(hex(member(c, QStringLiteral("RequireGenres"))), QByteArray("0a01" "08506f702f526f636b"));
+        QCOMPARE(hex(member(c, QStringLiteral("RequireComposers"))), QByteArray("03018705"));
+        QCOMPARE(member(c, QStringLiteral("RequireIsPick")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("ExcludeIsMQA")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("RequireIsLive")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("RequireHasLyrics")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("ExcludeIsCorrupt")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("RequireHidden")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("RequirePlayedInLastNDays")).toInt(), 7);
+        QCOMPARE(hex(member(c, QStringLiteral("RequireFileFormats"))), QByteArray("020101"));
+        QCOMPARE(member(c, QStringLiteral("ComposersMode")).toInt(), 1);
+        QCOMPARE(member(c, QStringLiteral("GenresMode")).toInt(), 0);
+        // Album-only values never reach a track query: no album type, compilation, bootleg, duplicates or cover-sized members.
+        for (const char *gone : {"RequireTypes", "RequireIsBootleg", "RequireDuplicates", "RequireHasPdf", "RequireMainImageSizes", "MinTrackCount"})
+            QVERIFY2(!member(c, QLatin1String(gone)).isValid(), gone);
+        // The album version still sends them.
+        QVERIFY(member(focusCriteria({f("types", QStringLiteral("1"))}, {}), QStringLiteral("RequireTypes")).isValid());
+    }
+
+    void performersAndComposers()
+    {
+        QVariantMap albums{{QStringLiteral("column"), QStringLiteral("albumcount")}, {QStringLiteral("id"), QStringLiteral("3-9")}, {QStringLiteral("min"), 3}, {QStringLiteral("max"), 9}};
+        const QList<QVariant> filters{f("genres", QStringLiteral("Jazz")), f("types", QStringLiteral("2")), f("countries", QStringLiteral("Japan"), true),
+                                      f("tags", QStringLiteral("777")), f("storage", QStringLiteral("888")), f("flags", QStringLiteral("exportable")), albums,
+                                      f("periods", QStringLiteral("Baroque"))};
+        const auto a = performerFocusCriteria(false, filters, {{QStringLiteral("countries"), QStringLiteral("any")}});
+        allKnown(a, QStringLiteral("PerformerQueryCriteria"));
+        QCOMPARE(hex(member(a, QStringLiteral("RequireGenres"))), QByteArray("0601" "044a617a7a"));
+        QCOMPARE(hex(member(a, QStringLiteral("RequireTypes"))), QByteArray("020102"));
+        QCOMPARE(hex(member(a, QStringLiteral("ExcludeCountries"))), QByteArray("0701" "054a6170616e"));
+        QCOMPARE(hex(member(a, QStringLiteral("RequirePerformerTags"))), QByteArray("0301" "8609"));   // 777 = 6 * 128 + 9
+        QVERIFY(!member(a, QStringLiteral("RequireComposerTags")).isValid());
+        QCOMPARE(hex(member(a, QStringLiteral("RequireLocations"))), QByteArray("0301" "8678"));   // 888 = 6 * 128 + 120
+        QCOMPARE(member(a, QStringLiteral("RequireIsExportSupported")).toBool(), true);
+        QVERIFY(!member(a, QStringLiteral("RequireIsComposerExportSupported")).isValid());
+        QCOMPARE(member(a, QStringLiteral("MinAlbumCount")).toInt(), 3);
+        QCOMPARE(member(a, QStringLiteral("MaxAlbumCount")).toInt(), 9);
+        QCOMPARE(member(a, QStringLiteral("CountriesMode")).toInt(), 1);
+        QCOMPARE(member(a, QStringLiteral("GenresMode")).toInt(), 0);
+        // Composers use the composer tags and the composer export flag.
+        const auto c = performerFocusCriteria(true, filters, {});
+        allKnown(c, QStringLiteral("PerformerQueryCriteria"));
+        QVERIFY(member(c, QStringLiteral("RequireComposerTags")).isValid() && !member(c, QStringLiteral("RequirePerformerTags")).isValid());
+        QCOMPARE(member(c, QStringLiteral("RequireIsComposerExportSupported")).toBool(), true);
+        QVERIFY(!member(c, QStringLiteral("RequireIsExportSupported")).isValid());
+        // View more methods per kind.
+        QCOMPARE(performerFocusMoreMethod(false, QStringLiteral("tags")).method, QStringLiteral("GetPerformerTags"));
+        QCOMPARE(performerFocusMoreMethod(true, QStringLiteral("tags")).method, QStringLiteral("GetComposerTags"));
+        QCOMPARE(performerFocusMoreMethod(false, QStringLiteral("countries")).valueType, QStringLiteral("string"));
+        QVERIFY(performerFocusMoreMethod(false, QStringLiteral("types")).method.isEmpty());
+    }
+
+    void works()
+    {
+        QVariantMap perf{{QStringLiteral("column"), QStringLiteral("performancecount")}, {QStringLiteral("id"), QStringLiteral("2-5")}, {QStringLiteral("min"), 2}, {QStringLiteral("max"), 5}};
+        const auto c = workFocusCriteria({f("composers", QStringLiteral("901")), f("forms", QStringLiteral("Symphony")), f("instrumentations", QStringLiteral("Piano"), true),
+                                          f("periods", QStringLiteral("Romantic")), f("tags", QStringLiteral("5")), f("compositiondate", QStringLiteral("1800"), true), perf},
+                                         {{QStringLiteral("forms"), QStringLiteral("any")}});
+        allKnown(c, QStringLiteral("WorkQueryCriteria"));
+        QCOMPARE(hex(member(c, QStringLiteral("RequireComposers"))), QByteArray("03018705"));
+        QCOMPARE(hex(member(c, QStringLiteral("RequireForms"))), QByteArray("0a01" "0853796d70686f6e79"));
+        QCOMPARE(hex(member(c, QStringLiteral("ExcludeInstrumentations"))), QByteArray("0701" "055069616e6f"));
+        QCOMPARE(member(c, QStringLiteral("FormsMode")).toInt(), 1);
+        QCOMPARE(member(c, QStringLiteral("ComposersMode")).toInt(), 0);
+        QCOMPARE(member(c, QStringLiteral("InvertCompositionDateRange")).toBool(), true);
+        QCOMPARE(member(c, QStringLiteral("MinPerformanceCount")).toInt(), 2);
+        QCOMPARE(member(c, QStringLiteral("MaxPerformanceCount")).toInt(), 5);
+        // 1800-00-00 .. 1809-12-31 as NullDate members.
+        BinaryWriter lo, hi;
+        lo.flexInt(qint64(1800) << 16);
+        hi.flexInt((qint64(1809) << 16) | (12 << 8) | 31);
+        QCOMPARE(member(c, QStringLiteral("MinCompositionDate")).toByteArray(), BinaryWriter().integer(lo.size()).raw(lo.data()).data());
+        QCOMPARE(member(c, QStringLiteral("MaxCompositionDate")).toByteArray(), BinaryWriter().integer(hi.size()).raw(hi.data()).data());
+        QCOMPARE(workFocusMoreMethod(QStringLiteral("composers")).valueType, QStringLiteral("PerformerLite"));
+        QCOMPARE(workFocusMoreMethod(QStringLiteral("instrumentations")).method, QStringLiteral("GetInstrumentations"));
+        QVERIFY(workFocusMoreMethod(QStringLiteral("periods")).method.isEmpty());
+    }
+
+    void filterOidsOfEveryKind()
+    {
+        const QList<QVariant> fl{f("performers", QStringLiteral("5")), f("tags", QStringLiteral("6")), f("genres", QStringLiteral("Jazz")), f("storage", QStringLiteral("7"))};
+        QCOMPARE(browserFocusFilterOids(fl), (QList<quint64>{5, 6, 7}));
     }
 
     void smartPlaylistCall()

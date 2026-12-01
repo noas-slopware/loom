@@ -7,6 +7,7 @@
 #include "RoonController.h"
 
 #include "intern/Args.h"
+#include "intern/ProfileData.h"
 #include "intern/GapCalls.h"
 #include "intern/Session.h"
 #include "intern/Wire.h"
@@ -342,6 +343,11 @@ void LiveSource::loadArtistExtras(const QString &key)
         return;
     m_extrasKey = key;
     m_extras = {{QStringLiteral("key"), key},
+                {QStringLiteral("essentialsHidden"), [&] {
+                     const RoonObject *p = m_artistOid ? m_session->graph().object(m_artistOid) : nullptr;
+                     return p && p->field(QStringLiteral("PerformerId")).toULongLong() == id
+                         && profileFlag(p->field(QStringLiteral("IsDiscoveryStripHidden")), m_session->profileId());
+                 }()},
                 {QStringLiteral("essentials"), QVariantMap{{QStringLiteral("loading"), true}}},
                 {QStringLiteral("concerts"), QVariantMap{{QStringLiteral("loading"), true}}}};
     m_roon->setArtistExtras(m_extras);

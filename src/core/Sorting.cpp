@@ -46,7 +46,11 @@ const QHash<QString, QList<SortOption>> &table()
         // Table pages sort by their column headers: a header click starts ascending.
         {QStringLiteral("tracks"), {{"album_artist", "Album artist", "", true}, {"title", "Track", "", true},
                                     {"length", "Length", "", true}, {"album", "Album", "", true},
-                                    {"date", "Release date", "", true}}},
+                                    {"date", "Release date", "", true},
+                                    // The gear menu's extra columns (TrackOrdering: TrackMainPerformer, TrackComposer, ImportDate, LoudnessRange, PlayCount, LastPlayed, Path)
+                                    {"artist", "Artist", "", true}, {"composer", "Composer", "", true}, {"added", "Date added", "", false},
+                                    {"dynamic_range", "Dynamic range", "", true}, {"plays", "Plays", "", false},
+                                    {"last_played", "Last played", "", false}, {"path", "Path", "", true}}},
         {QStringLiteral("works"), {{"title", "Composition", "", true}, {"composer", "Composer", "", true},
                                    {"date", "Date", "", true}, {"period", "Period", "", true},
                                    {"form", "Form", "", true}, {"instrumentation", "Instrumentation", "", true}}},

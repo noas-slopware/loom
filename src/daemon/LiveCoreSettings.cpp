@@ -543,6 +543,17 @@ void LiveSource::resetGapState()
     m_stationReceived.clear();
     m_liveRadio.clear();
     m_extras.clear();
+    // Round 3 (LiveViews.cpp / LiveMore.cpp): everything held on the old session.
+    m_viewHeld.clear();
+    m_tagTargets.clear();
+    m_alertToasts.clear();
+    m_discoverOid = 0;
+    m_statsMoreOid = 0;
+    m_exportHeld.clear();
+    ++m_discoverSeq;
+    ++m_statsMoreSeq;
+    ++m_exportSeq;
+    m_focusInfoKind = QStringLiteral("Album");
     ++m_setupSeq;
     ++m_suggestSeq;
     ++m_editSeq;

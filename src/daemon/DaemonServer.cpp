@@ -49,6 +49,7 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::tagsViewChanged);
     hookProp(&RoonController::tagInfoChanged);
     hookProp(&RoonController::albumsViewChanged);
+    hookProp(&RoonController::browserViewsChanged);
     hookProp(&RoonController::sortsChanged);
     hookProp(&RoonController::focusChanged);
     hookProp(&RoonController::focusMoreChanged);
@@ -77,6 +78,11 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::searchSuggestChanged);
     hookProp(&RoonController::waveformChanged);
     hookProp(&RoonController::artistExtrasChanged);
+    hookProp(&RoonController::alertsChanged);
+    hookProp(&RoonController::discoverChanged);
+    hookProp(&RoonController::homeStatsMoreChanged);
+    hookProp(&RoonController::exportInfoChanged);
+    hookProp(&RoonController::shareLinkChanged);
     hookProp(&RoonController::liveRadioChanged);
     hookProp(&RoonController::radioInfoChanged);
     hookProp(&RoonController::queueInfoChanged);
@@ -290,6 +296,10 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
         // View state the daemon's own queries read: apply it here so LiveSource sees it.
         if (method == QLatin1String("albumsView")) {
             m_roon->setAlbumsView(args);
+            return;
+        }
+        if (method == QLatin1String("browserView")) {
+            m_roon->setBrowserView(args.value(QStringLiteral("page")).toString(), args.value(QStringLiteral("view")).toMap());
             return;
         }
         if (method == QLatin1String("loadList") && args.value(QStringLiteral("name")).toString() == QLatin1String("tags")) {

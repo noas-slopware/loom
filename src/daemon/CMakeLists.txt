@@ -2,7 +2,7 @@ qt_add_library(loom_daemon_lib STATIC
     PagedQuery.h PagedQuery.cpp
     PublicLink.h PublicLink.cpp
     LiveSource.h LiveSource.cpp LiveFocus.cpp LiveMuse.cpp LiveRadio.cpp LiveStorage.cpp
-    LiveEdit.cpp LiveCoreSettings.cpp LiveDiscover.cpp LiveRows.h
+    LiveEdit.cpp LiveCoreSettings.cpp LiveDiscover.cpp LiveRows.h LiveViews.cpp LiveMore.cpp
     DaemonServer.h DaemonServer.cpp
     RaatEndpointManager.h RaatEndpointManager.cpp
     MprisService.h MprisService.cpp

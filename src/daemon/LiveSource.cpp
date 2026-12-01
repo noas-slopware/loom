@@ -63,18 +63,27 @@ QString albumArtistRaw(const RoonObject &a)
 }
 QString albumArtistText(const RoonObject &a);
 QString plainCredits(const QString &s);
-// The same string split into links: [{key, name} | {name} for the text between links].
-QVariantList albumArtistParts(const RoonObject &a)
+// The same string split into links: [{key, name, oid?} | {name} for the text between links]. `oid` is the
+// PerformerLite object of the album's MainPerformers with that PerformerId, when it has arrived (item menus
+// need an object; the PerformerId alone is no oid).
+QVariantList albumArtistParts(const ObjectGraph *g, const RoonObject &a)
 {
     static const QRegularExpression link(QStringLiteral("\\[\\[(\\d+)\\|([^\\]]*)\\]\\]"));
     const QString raw = albumArtistRaw(a);
+    QHash<QString, quint64> oids;
+    if (g)
+        for (const RoonObject *p : g->resolveItems(g->object(a.ref(QStringLiteral("MainPerformers")))))
+            oids.insert(QString::number(p->field(QStringLiteral("PerformerId")).toULongLong()), p->oid);
     QVariantList parts;
     qsizetype at = 0;
     for (auto it = link.globalMatch(raw); it.hasNext();) {
         const auto m = it.next();
         if (m.capturedStart() > at)
             parts << QVariantMap{{QStringLiteral("name"), raw.mid(at, m.capturedStart() - at)}};
-        parts << QVariantMap{{QStringLiteral("key"), m.captured(1)}, {QStringLiteral("name"), m.captured(2)}};
+        QVariantMap part{{QStringLiteral("key"), m.captured(1)}, {QStringLiteral("name"), m.captured(2)}};
+        if (const quint64 oid = oids.value(m.captured(1)))
+            part.insert(QStringLiteral("oid"), QString::number(oid));
+        parts << part;
         at = m.capturedEnd();
     }
     if (at < raw.size())
@@ -226,7 +235,10 @@ const QStringList kListRoles = {QStringLiteral("key"), QStringLiteral("oid"), QS
                                 QStringLiteral("number"), QStringLiteral("length"), QStringLiteral("date"), QStringLiteral("albumTitle"),
                                 QStringLiteral("period"), QStringLiteral("form"), QStringLiteral("instrumentation"),
                                 // History: the HistoryPlay object of the row (what historyDelete / historyMove take)
-                                QStringLiteral("playOid")};
+                                QStringLiteral("playOid"),
+                                // My Tracks table, extra columns (Roon's gear menu): composer, date added, dynamic range, plays, last played, path
+                                QStringLiteral("composer"), QStringLiteral("dateAdded"), QStringLiteral("dynamicRange"), QStringLiteral("plays"),
+                                QStringLiteral("lastPlayed"), QStringLiteral("path")};
 
 // The year of a NullDate blob (flexInt(y << 16 | m << 8 | d)); 0 when there is none.
 int yearOfBlob(const QVariant &v)
@@ -291,7 +303,7 @@ QVariantMap trackRow(const ObjectGraph &g, const RoonObject &t)
     };
     if (album) {
         // The album artist line split into links, so lists can open each artist.
-        const QVariantList parts = albumArtistParts(*album);
+        const QVariantList parts = albumArtistParts(&g, *album);
         row.insert(QStringLiteral("artists"), parts);
         for (const QVariant &p : parts)
             if (const QString k = p.toMap().value(QStringLiteral("key")).toString(); !k.isEmpty()) {
@@ -535,6 +547,7 @@ QVariantMap creditsOf(const ObjectGraph &g, const RoonObject &t, bool *complete)
             continue;
         }
         const QVariantMap person{{QStringLiteral("key"), QString::number(p->field(QStringLiteral("PerformerId")).toULongLong())},
+                                 {QStringLiteral("oid"), QString::number(p->oid)},
                                  {QStringLiteral("name"), performerName(*p)}};
         const QString role = c.value(QStringLiteral("Role")).toString();
         const int type = c.value(QStringLiteral("Type")).toInt();
@@ -595,8 +608,17 @@ void LiveSource::refreshArtistFlags()
     a.insert(QStringLiteral("favorite"), profileFlag(p->field(QStringLiteral("IsFavorite")), m_session->profileId()));
     a.insert(QStringLiteral("listenLater"), profileFlag(p->field(QStringLiteral("IsListenLater")), m_session->profileId()));
     a.insert(QStringLiteral("banned"), profileFlag(p->field(QStringLiteral("IsBanned")), m_session->profileId()));
+    // "Hide Essentials for this artist" / "Show Essentials for this artist": Performer.IsDiscoveryStripHidden (ProfileData<bool>),
+    // the flag the client's menu reads (brooexposure_BROKERPerformerLite.cs:337).
+    const bool essentialsHidden = profileFlag(p->field(QStringLiteral("IsDiscoveryStripHidden")), m_session->profileId());
+    a.insert(QStringLiteral("essentialsHidden"), essentialsHidden);
     if (a != m_roon->artist())
         m_roon->setArtist(a);
+    if (m_extras.value(QStringLiteral("key")).toString() == a.value(QStringLiteral("key")).toString()
+        && m_extras.value(QStringLiteral("essentialsHidden")).toBool() != essentialsHidden) {
+        m_extras.insert(QStringLiteral("essentialsHidden"), essentialsHidden);
+        m_roon->setArtistExtras(m_extras);
+    }
 }
 
 void LiveSource::refreshAlbumFlags()
@@ -642,7 +664,14 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
     , m_albums(new PagedQuery(QStringLiteral("Album"), kAlbumRoles, albumRow, this))
     , m_artists(new PagedQuery(QStringLiteral("Performer"), kArtistRoles, artistRow, this))
     , m_composers(new PagedQuery(QStringLiteral("Performer"), kArtistRoles, artistRow, this))
-    , m_tracks(new PagedQuery(QStringLiteral("Track"), kListRoles, trackRow, this))
+    , m_tracks(new PagedQuery(QStringLiteral("Track"), kListRoles, [this](const ObjectGraph &g, const RoonObject &t) {
+          // My Tracks: the table's extra columns on top of the usual track row.
+          QVariantMap row = trackRow(g, t);
+          const QVariantMap more = liveTrackColumns(g, t, m_session ? m_session->profileId() : QByteArray(), showHidden());
+          for (auto it = more.cbegin(); it != more.cend(); ++it)
+              row.insert(it.key(), it.value());
+          return row;
+      }, this))
     , m_works(new PagedQuery(QStringLiteral("Work"), kListRoles, workRow, this))
     , m_history(new PagedQuery(QStringLiteral("History"), kListRoles, historyRow, this))
     , m_public(roon)
@@ -709,6 +738,7 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
         publishBackups();
         publishLibraryMaintenance();
         publishZoneSetup();
+        publishAlerts();
     });
     // A device setup transaction belongs to the zone it was opened for: closing it unsaved when another is picked.
     connect(roon, &RoonController::currentZoneChanged, this, [this] {
@@ -869,19 +899,19 @@ void LiveSource::restartLibrary()
     m_albums->start(m_session, albumsCriteria());
     // Roon's My Artists: main performers only. Without it the query returns every
     // credit on every track (2448 here vs 386), test tags in file metadata included.
-    m_artists->start(m_session, withPrefs(QStringLiteral("Performer"), {{QStringLiteral("RequireIsMainPerformer"), true}}));
-    m_composers->start(m_session, withPrefs(QStringLiteral("Composer"), composersCriteria()));
+    startBrowser(QStringLiteral("artists"));
+    startBrowser(QStringLiteral("composers"));
     updateComposerCounts();
     // The counts change with the library (imports, edits): follow the Library object's pushes.
     disconnect(m_libraryConn);
     if (const RoonObject *lib = m_session->graph().first(QStringLiteral("Library")))
         m_libraryConn = connect(&m_session->graph(), &ObjectGraph::objectChanged, this,
                                 [this, libOid = lib->oid](quint64 oid) { if (oid == libOid) updateComposerCounts(); });
-    m_tracks->start(m_session, withPrefs(QStringLiteral("Track"), {}));
-    m_works->start(m_session, withPrefs(QStringLiteral("Work"), {}));
+    startBrowser(QStringLiteral("tracks"));
+    startBrowser(QStringLiteral("works"));
     if (m_focusWatched)
         queryFocus();
-    m_history->start(m_session, {});
+    startBrowser(QStringLiteral("history"));
 }
 
 // Settings > General > Streaming content preferences, as the Core's Library object holds them.
@@ -967,6 +997,20 @@ void LiveSource::publishDisplays()
             {QStringLiteral("enabled"), !d->field(QStringLiteral("SupportsIsEnabled")).toBool() || d->field(QStringLiteral("IsEnabled")).toBool()},
             {QStringLiteral("activeOnCurrent"), curZoneOid != 0 && activeZoneOid == curZoneOid},
             {QStringLiteral("activeZoneName"), az ? az->str(QStringLiteral("Name")) : QString()},
+            // Roon's Displays dialog (zone_displays_item): the toggle (Display now / Stop display) is `active`, the dropdown is
+            // `automatic`: the selected zone is in ZoneDisplay.AutomaticZones ("Start on playback") or not ("Don't start on playback").
+            {QStringLiteral("active"), activeZoneOid != 0},
+            {QStringLiteral("automatic"), curZoneOid != 0 && [&] {
+                 for (const RoonObject *z : g.resolveItems(g.object(d->ref(QStringLiteral("AutomaticZones")))))
+                     if (z->oid == curZoneOid)
+                         return true;
+                 return false;
+             }()},
+            {QStringLiteral("supportsEnabled"), d->field(QStringLiteral("SupportsIsEnabled")).toBool()},
+            {QStringLiteral("supportsLyrics"), d->field(QStringLiteral("SupportsEnableLyrics")).toBool()},
+            {QStringLiteral("lyrics"), d->field(QStringLiteral("EnableLyrics")).toBool()},
+            // ZoneDisplay::Type is a string in TypeDirectory.cs but is read as an int above (always 0 for text): the raw value, to settle it live.
+            {QStringLiteral("typeRaw"), d->field(QStringLiteral("Type"))},
         });
     }
     m_roon->setDisplays(rows);
@@ -1256,6 +1300,8 @@ void LiveSource::onReady()
     museFollowZone();
     publishStorage();
     m_coreSettingsTimer.start();
+    m_alertToasts.clear();
+    watchAlertEvents();
     publishWaveform();
     // Settings can change while DuxRoon is still connecting, when prefsChanged / languagesChanged
     // can't rerun any query, so every (re)connect starts the library with what is set now.
@@ -1281,7 +1327,8 @@ void LiveSource::onReady()
             || type.endsWith(QLatin1String(".ImmediateBackupDestination")) || type.endsWith(QLatin1String(".RestoreStatus"))
             || type.endsWith(QLatin1String(".Tidal")) || type.endsWith(QLatin1String(".Qobuz")) || type.endsWith(QLatin1String(".KKBox"))
             || type.endsWith(QLatin1String(".Nugs")) || type.endsWith(QLatin1String(".Profile")) || type.endsWith(QLatin1String(".Endpoint"))
-            || type.endsWith(QLatin1String(".AudioDeviceSetup")) || (oid && oid == m_setupOid))
+            || type.endsWith(QLatin1String(".AudioDeviceSetup")) || (oid && oid == m_setupOid)
+            || type.endsWith(QLatin1String(".BackgroundWork")) || type.endsWith(QLatin1String("Status")) || type.endsWith(QLatin1String(".Location")))
             m_coreSettingsTimer.start();
         // The waveform list itself changed (a new track's data): the zone's own once-a-second updates don't touch it.
         if (oid && oid == m_waveList) {
@@ -2901,10 +2948,18 @@ void LiveSource::loadTags(std::function<void()> then)
             const ObjectGraph &g = self->m_session->graph();
             // Checked: the tags the target has (Album.Tags / GenreLite.Tags / Track.Tags / ...).
             QSet<QString> albumTags;
+            QHash<QString, int> tagTargetCount;   // several targets (the queue's "Add to tag"): how many of them carry each tag
             const quint64 target = self->m_tagTarget ? self->m_tagTarget : self->m_albumOid;
-            if (const RoonObject *al = target ? g.object(target) : nullptr)
+            if (!self->m_tagTargets.isEmpty()) {
+                for (quint64 o : std::as_const(self->m_tagTargets))
+                    if (const RoonObject *tr = g.object(o))
+                        for (const RoonObject *t : g.resolveItems(g.object(tr->ref(QStringLiteral("Tags")))))
+                            ++tagTargetCount[t->str(QStringLiteral("Name"))];
+            } else if (const RoonObject *al = target ? g.object(target) : nullptr) {
                 for (const RoonObject *t : g.resolveItems(g.object(al->ref(QStringLiteral("Tags")))))
                     albumTags.insert(t->str(QStringLiteral("Name")));
+            }
+            const int targetCount = int(self->m_tagTargets.size());
             QVariantList rows;
             bool complete = true;
             for (const RoonObject *t : g.resolveItems(g.object(listOid))) {
@@ -2919,7 +2974,10 @@ void LiveSource::loadTags(std::function<void()> then)
                                         {QStringLiteral("created"), t->field(QStringLiteral("CreatedTime")).toLongLong() & ((qint64(1) << 62) - 1)},
                                         {QStringLiteral("modified"), t->field(QStringLiteral("ModifiedTime")).toLongLong() & ((qint64(1) << 62) - 1)},
                                         {QStringLiteral("editable"), explicitTag && !t->field(QStringLiteral("IsReadOnly")).toBool()},
-                                        {QStringLiteral("checked"), albumTags.contains(t->str(QStringLiteral("Name")))}});
+                                        {QStringLiteral("checked"), targetCount ? tagTargetCount.value(t->str(QStringLiteral("Name"))) == targetCount
+                                                                                : albumTags.contains(t->str(QStringLiteral("Name")))},
+                                        {QStringLiteral("partial"), targetCount && tagTargetCount.value(t->str(QStringLiteral("Name"))) > 0
+                                                                        && tagTargetCount.value(t->str(QStringLiteral("Name"))) < targetCount}});
             }
             std::sort(rows.begin(), rows.end(), [](const QVariant &a, const QVariant &b) {
                 return a.toMap().value(QStringLiteral("name")).toString().localeAwareCompare(b.toMap().value(QStringLiteral("name")).toString()) < 0;
@@ -3357,6 +3415,26 @@ void LiveSource::loadList(const QString &name, const QVariantMap &args)
                 }
                 if (t && !t->ref(QStringLiteral("Genres")))
                     *complete = false;
+                if (self) {
+                    // The Genres page's filter box is Roon's own client-side one (GenreBrowser._TransformList): every word of the
+                    // text has to be in the genre's name, ignoring case and accents.
+                    const QString filter = self->m_roon->browserView(QStringLiteral("genres")).value(QStringLiteral("filter")).toString().trimmed();
+                    if (!filter.isEmpty()) {
+                        auto fold = [](const QString &x) {
+                            QString d = x.normalized(QString::NormalizationForm_D).toLower();
+                            d.remove(QRegularExpression(QStringLiteral("\\p{Mn}")));
+                            return d;
+                        };
+                        const QStringList words = fold(filter).split(QLatin1Char(' '), Qt::SkipEmptyParts);
+                        QVariantList kept;
+                        for (const QVariant &v : out) {
+                            const QString title = fold(v.toMap().value(QStringLiteral("title")).toString());
+                            if (std::ranges::all_of(words, [&](const QString &w) { return title.contains(w); }))
+                                kept.append(v);
+                        }
+                        out = kept;
+                    }
+                }
                 return self ? self->sortedRows(QStringLiteral("genres"), out) : out;
             });
         }, 15000);
@@ -4033,7 +4111,8 @@ bool LiveSource::buildHome()
                 if (!o || (o->str(QStringLiteral("Name")).isEmpty() && o->str(QStringLiteral("Title")).isEmpty())) { complete = false; continue; }
                 QVariantMap row = field == QLatin1String("TopAlbums") ? albumCard(g, *o)
                                 : field == QLatin1String("TopPerformers") ? personRow(g, *o)
-                                : QVariantMap{{QStringLiteral("title"), o->str(QStringLiteral("Name"))}};
+                                : QVariantMap{{QStringLiteral("title"), o->str(QStringLiteral("Name"))}, {QStringLiteral("key"), o->str(QStringLiteral("Name"))},
+                                              {QStringLiteral("oid"), QString::number(o->oid)}, {QStringLiteral("image"), imageKeyOf(g, *o)}};
                 row.insert(QStringLiteral("minutes"), hi.value(QStringLiteral("Count")).toInt());
                 rows.append(row);
                 if (rows.size() >= max)
@@ -4645,6 +4724,8 @@ void LiveSource::scheduleRetry()
 void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
 {
     if (handleFocusCommand(command, args))
+        return;
+    if (handleViewCommand(command, args) || handleMoreCommand(command, args))
         return;
     if (handleEditCommand(command, args) || handleCoreSettingsCommand(command, args) || handleDiscoverCommand(command, args))
         return;
@@ -5671,19 +5752,29 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
         return;
     }
     if (command == QLatin1String("composersView")) {
-        m_composers->start(m_session, withPrefs(QStringLiteral("Composer"), composersCriteria()));
+        startBrowser(QStringLiteral("composers"));
         return;
     }
     if (command == QLatin1String("loadTags")) {
         // target: "album" (the open album, the default) or "genre" (the open genre page).
         m_tagTarget = args.value(QStringLiteral("target")).toString() == QLatin1String("genre") ? m_genreOid : 0;
+        m_tagTargets.clear();
         loadTags();
         return;
     }
     if (command == QLatin1String("loadTagsFor")) {
         // The tag picker opened from a ⋯ menu (or genre page): check the tags of that item.
         const QString kind = args.value(QStringLiteral("kind")).toString();
-        if (kind == QLatin1String("genre")) {
+        m_tagTargets.clear();
+        if (kind == QLatin1String("queueAll")) {
+            // The queue's own ⋮: "Add to tag" for previously queued / upcoming / all items (the tracks of those queue items).
+            m_tagTargets = queueTrackObjects(args.value(QStringLiteral("scope"), QStringLiteral("all")).toString());
+            m_tagTarget = 0;
+            if (m_tagTargets.isEmpty()) {
+                m_roon->notify(QStringLiteral("Nothing to tag."));
+                return;
+            }
+        } else if (kind == QLatin1String("genre")) {
             m_tagTarget = m_genreOid;
         } else {
             quint64 target = menuTarget(kind, args.value(QStringLiteral("oid")).toString().toULongLong());
@@ -5700,10 +5791,11 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
         // Performers|Playlists|Genres>}}) (official client brooexposure_BROKERTagBase.method_add_*).
         const quint64 tag = args.value(QStringLiteral("tag")).toString().toULongLong();
         const bool on = args.value(QStringLiteral("on")).toBool();
-        const quint64 subject = m_tagTarget ? m_tagTarget : m_albumOid;
+        const quint64 subject = !m_tagTargets.isEmpty() ? m_tagTargets.first() : m_tagTarget ? m_tagTarget : m_albumOid;
         const RoonObject *so = m_session->graph().object(subject);
         if (!so || !tag)
             return;
+        const QList<quint64> subjects = m_tagTargets.isEmpty() ? QList<quint64>{subject} : m_tagTargets;
         const QString what = (so->typeName.endsWith(QLatin1String("Track")) || so->typeName.endsWith(QLatin1String("TrackLite"))) ? QStringLiteral("Tracks")
                            : so->typeName.contains(QLatin1String("Performer")) ? QStringLiteral("Performers")
                            : so->typeName.endsWith(QLatin1String("Playlist")) ? QStringLiteral("Playlists")
@@ -5711,7 +5803,7 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
                            : so->typeName.contains(QLatin1String("Genre")) ? QStringLiteral("Genres") : QStringLiteral("Albums");
         Remoting &rem = m_session->remoting();
         const QByteArray explicitEdit = buildStruct(rem, QStringLiteral("Sooloos.Broker.Api.EditExplicitTagParameters"),
-                                                    {{(on ? QStringLiteral("Add") : QStringLiteral("Remove")) + what, refListMember({subject})}});
+                                                    {{(on ? QStringLiteral("Add") : QStringLiteral("Remove")) + what, refListMember(subjects)}});
         const QByteArray edit = buildStruct(rem, QStringLiteral("Sooloos.Broker.Api.EditTagParameters"), {{QStringLiteral("EditExplicitTag"), explicitEdit}});
         QPointer<LiveSource> self(this);
         m_session->call(m_session->serviceOid(QStringLiteral("Library")), QStringLiteral("Library"), QStringLiteral("EditTag"),
@@ -6840,6 +6932,10 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                             row.insert(QStringLiteral("library"), inLibrary);
                             row.insert(QStringLiteral("grouped"), group == QLatin1String("LibraryGroupVersions"));   // already in this album's version group
                             row.insert(QStringLiteral("current"), row.value(QStringLiteral("key")).toString() == selfKey);
+                            // Roon's "Primary version" marker: the one album of a version group that is not a duplicate of another
+                            // (the client's show_is_primary; AlbumLite.IsDuplicate, inferred: the script isn't readable).
+                            row.insert(QStringLiteral("isDuplicate"), va->field(QStringLiteral("IsDuplicate")).toBool());
+                            row.insert(QStringLiteral("primary"), group == QLatin1String("LibraryGroupVersions") && !va->field(QStringLiteral("IsDuplicate")).toBool());
                             versions << row;
                         }
                     }
@@ -6909,6 +7005,7 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                                 order << poid;
                                 QString image = imageKeyOf(g, *p, QStringLiteral("Avatar"));
                                 e = {{QStringLiteral("key"), QString::number(p->field(QStringLiteral("PerformerId")).toULongLong())},
+                                     {QStringLiteral("oid"), QString::number(p->oid)},
                                      {QStringLiteral("name"), performerName(*p)}, {QStringLiteral("image"), image},
                                      {QStringLiteral("rank"), 9}, {QStringLiteral("tracks"), QVariantList{}}};
                             }
@@ -6937,7 +7034,7 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                 album.insert(QStringLiteral("credited"), credited);
             }
             // Header artists: Roon's own string with each linked name clickable, joiners kept.
-            album.insert(QStringLiteral("artists"), albumArtistParts(*al));
+            album.insert(QStringLiteral("artists"), albumArtistParts(&g, *al));
             album.insert(QStringLiteral("tracks"), rows);
             {
                 // Roon's album header date, per "Album dates" (Original release date / Release date).
@@ -7530,6 +7627,22 @@ QList<quint64> LiveSource::trackIdsOf(const QString &kind, quint64 oid, const QV
                 add(queueTrack(g, m_queueItems.at(i)));
     }
     return ids;
+}
+
+// The Track objects of the queue's previous / upcoming / all items (what "Add to tag" and Export take; trackIdsOf has the ids).
+QList<quint64> LiveSource::queueTrackObjects(const QString &scope) const
+{
+    QList<quint64> out;
+    if (!m_session)
+        return out;
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *q = g.object(m_queueOid);
+    const int at = q ? q->field(QStringLiteral("CurrentItemIndex")).toInt() : 0;
+    for (int i = 0; i < m_queueItems.size(); ++i)
+        if (scope == QLatin1String("all") || (scope == QLatin1String("previous") ? i < at : i > at))
+            if (const RoonObject *t = queueTrack(g, m_queueItems.at(i)); t && !out.contains(t->oid))
+                out.append(t->oid);
+    return out;
 }
 
 void LiveSource::itemMenu(const QString &kind, quint64 oid, const QVariantMap &hint)

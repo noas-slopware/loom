@@ -27,6 +27,15 @@ QList<std::pair<QString, QVariant>> focusCriteria(const QVariantList &filters, c
 QVariantList focusColumns(const ObjectGraph &g, const RoonObject &info, const QVariantList &filters,
                           const std::function<QString(const RoonObject &)> &name, bool *complete);
 
+// My Tracks: the same panel on TrackQueryInfo / TrackQueryCriteria. Columns and members are the ones the two types share
+// (genres, release date, performers, composers, production, most played, played / added in the last, rating, other: MQA / Live,
+// labels, storage, inspector: Exportable / Banned / Identified / Corrupt / Hidden / Has lyrics, format, sample rate, bit depth,
+// channel layout); the album-only ones (type, cover sizes, track and disc counts, compilation, bootleg) are left out, since
+// TrackQueryCriteria has no such members. Source: TrackFocus.ToQueryCriteria, TrackFocusStats.
+QList<std::pair<QString, QVariant>> trackFocusCriteria(const QVariantList &filters, const QVariantMap &modes);
+QVariantList trackFocusColumns(const ObjectGraph &g, const RoonObject &info, const QVariantList &filters,
+                               const std::function<QString(const RoonObject &)> &name, bool *complete);
+
 // The columns whose View more asks the Core (AlbumQueryInfo::<method>(string textfilter)
 // -> IList<HistogramItem<valueType>>): genres, performers, composers, production, labels.
 struct FocusMore { QString method; QString valueType; };

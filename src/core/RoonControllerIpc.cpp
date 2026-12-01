@@ -143,6 +143,8 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("tagsView"), tagsView()},
         {QStringLiteral("tagInfo"), m_tagInfo},
         {QStringLiteral("albumsView"), m_albumsView},
+        {QStringLiteral("browserViews"), m_browserViews},
+        {QStringLiteral("focusPage"), m_focusPage},
         {QStringLiteral("sorts"), m_sorts},
         {QStringLiteral("focusColumns"), m_focusColumns},
         {QStringLiteral("focusMore"), m_focusMore},
@@ -173,6 +175,11 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("searchSuggest"), m_searchSuggest},
         {QStringLiteral("waveform"), m_waveform},
         {QStringLiteral("artistExtras"), m_artistExtras},
+        {QStringLiteral("alerts"), m_alerts},
+        {QStringLiteral("discover"), m_discover},
+        {QStringLiteral("homeStatsMore"), m_homeStatsMore},
+        {QStringLiteral("exportInfo"), m_exportInfo},
+        {QStringLiteral("shareLink"), m_shareLink},
         {QStringLiteral("liveRadio"), m_liveRadio},
         {QStringLiteral("radioInfo"), m_radioInfo},
         {QStringLiteral("queueInfo"), m_queueInfo},
@@ -240,6 +247,11 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("albumsView")) {
         m_albumsView = value.toMap();
         emit albumsViewChanged();
+    } else if (name == QLatin1String("browserViews")) {
+        m_browserViews = value.toMap();
+        emit browserViewsChanged();
+    } else if (name == QLatin1String("focusPage")) {
+        setFocusPage(value.toString());
     } else if (name == QLatin1String("sorts")) {
         m_sorts = value.toMap();
         emit sortsChanged();
@@ -272,6 +284,11 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("searchSuggest")) setSearchSuggest(value.toMap());
     else if (name == QLatin1String("waveform")) setWaveform(value.toMap());
     else if (name == QLatin1String("artistExtras")) setArtistExtras(value.toMap());
+    else if (name == QLatin1String("alerts")) setAlerts(value.toMap());
+    else if (name == QLatin1String("discover")) setDiscover(value.toMap());
+    else if (name == QLatin1String("homeStatsMore")) setHomeStatsMore(value.toMap());
+    else if (name == QLatin1String("exportInfo")) setExportInfo(value.toMap());
+    else if (name == QLatin1String("shareLink")) setShareLink(value.toMap());
     else if (name == QLatin1String("liveRadio")) setLiveRadio(value.toMap());
     else if (name == QLatin1String("radioInfo")) setRadioInfo(value.toMap());
     else if (name == QLatin1String("queueInfo")) setQueueInfo(value.toMap());

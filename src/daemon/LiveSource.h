@@ -142,11 +142,15 @@ private:
     bool handleFocusCommand(const QString &command, const QVariantMap &args);
     void queryFocus();
     void dropFocus();
+    void releaseFocus();
     void loadFocusMore(const QString &column, const QString &filter);
     QVariantList sortedRows(const QString &page, QVariantList rows) const;
     static QString displayName(const intern::RoonObject &performer);
     bool m_focusWatched = false;
+    QString m_focusPage = QStringLiteral("albums");   // which browser's panel is open (albums | tracks | artists | composers | works)
+    QString m_focusKind = QStringLiteral("Album");    // its <Kind>QueryInfo type
     quint64 m_focusInfo = 0;
+    QString m_focusInfoKind = QStringLiteral("Album");   // the type of m_focusInfo, which can differ from m_focusKind while a newer one is asked for
     int m_focusSeq = 0;
     QList<quint64> m_focusHeld;       // objects the applied Focus values point at
     QList<quint64> m_focusMoreHeld;   // View more: the values of the open list
@@ -249,6 +253,34 @@ private:
     QList<quint64> trackIdsOf(const QString &kind, quint64 oid, const QVariantMap &args) const;
     void showFileInfo(quint64 track);
     quint64 m_tagTarget = 0;      // what the tag picker checks against (0 = the open album)
+
+    // ---- LiveViews.cpp: the other library browsers (Tracks, Artists, Composers, Compositions, History, Genres): text filter,
+    // heart, Focus values, "play everything in view", the per-page query criteria every restart site shares.
+    QList<std::pair<QString, QVariant>> browserCriteria(const QString &page) const;
+    void startBrowser(const QString &page);
+    PagedQuery *browserQuery(const QString &page) const;
+    bool handleViewCommand(const QString &command, const QVariantMap &args);
+    void playBrowserView(const QString &page, const QString &how);
+    QHash<QString, QList<quint64>> m_viewHeld;   // objects the applied Focus values of a page point at (retained)
+
+    // ---- LiveMore.cpp: displays (modes, rename), queue tags and export, alerts, Discover and Home statistics, share links,
+    // saved daily mixes (docs/ipc-protocol.md "Displays" ... "Round 3 additions").
+    bool handleMoreCommand(const QString &command, const QVariantMap &args);
+    void publishAlerts();
+    void watchAlertEvents();
+    void loadDiscover(int birthYear = 0, int maxCount = 0);
+    void loadHomeStatsMore(const QString &kind, const QString &period);
+    void exportQueue(const QString &scope);
+    QList<quint64> queueTrackObjects(const QString &scope) const;
+    QList<quint64> m_tagTargets;       // loadTagsFor / tagTarget over several tracks (the queue's "Add to tag")
+    QList<QVariantMap> m_alertToasts;  // Broker::AlertIssued, newest last
+    quint64 m_discoverOid = 0;
+    int m_discoverSeq = 0;
+    quint64 m_statsMoreOid = 0;
+    int m_statsMoreSeq = 0;
+    QString m_statsMoreKind;
+    int m_exportSeq = 0;
+    QList<quint64> m_exportHeld;
 
     // ---- LiveEdit.cpp: hide, rescan / re-identify / re-analyze, ratings and pick, versions, history, Listen Later
     // bulk, metadata editors (docs/ipc-protocol.md "Library edits").
