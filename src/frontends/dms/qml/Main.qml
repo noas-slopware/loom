@@ -210,6 +210,9 @@ ApplicationWindow {
             if (plus > 0) { pendingShot.action = name.slice(plus + 1); pendingShot.start(); }
             return;
         }
+        // Round 6: "r6-<surface>[-<variant>]" selects rows on that page and does what the variant names (selection bar hooks).
+        const r6 = /^r6-([a-z]+)(?:-(.+))?$/.exec(name);
+        if (r6) { r6Shot.start2(r6[1], r6[2] || ""); return; }
         switch (name) {
         case "queue": sideTab = "queue"; queueOpen = true; break;
         case "lyrics": sideTab = "lyrics"; queueOpen = true; break;
@@ -380,9 +383,6 @@ ApplicationWindow {
         case "album-hidden": navigate("albums", {}); libShot.what = "hidden"; libShot.start(); break;
         case "edit-album": case "edit-track": case "edit-genre": case "edit-revert": case "edit-file": case "edit-file-fire": navigate("albums", {}); libShot.what = name; libShot.start(); break;
         // Round 5b: the selection bar on My Tracks, My Albums and an album's track list, with two items ticked (sel-<what>-one: one item, Edit and Delete enabled).
-        case "sel-tracks": case "sel-tracks-one": case "sel-tracks-fire": case "sel-tracks-one-fire": navigate("tracks", {}); selShot.what = name; selShot.start(); break;
-        case "sel-albums": case "sel-albums-one": case "sel-albums-fire": case "sel-albums-one-fire": navigate("albums", {}); selShot.what = name; selShot.start(); break;
-        case "sel-album": case "sel-album-one": case "sel-album-fire": case "sel-album-one-fire": navigate("albums", {}); selShot.what = name; selShot.start(); break;
         case "history-select": case "history-delete": case "history-move": navigate("history", {}); libShot.what = name; libShot.start(); break;
         // Round 2c hooks (shot2c): alerts, alerts-open (details open), share, export, queue-tags, stats-more-<artists|albums|genres>,
         // displays-menu / displays-rename (volume popup dialog), settings-displays, browser filters (tracks-filter, genres-filter, history-filter, ...).
@@ -883,47 +883,123 @@ ApplicationWindow {
         for (let i = 0; i < kids.length; i++) { const r = findObj(kids[i], name); if (r) return r; }
         return null;
     }
-    Timer { id: fireSel; interval: 600; onTriggered: {
-        const a = win.findObj(win.contentItem, "libSelActions"), b = win.findObj(win.contentItem, "selectionBar"), pg = pageLoader.item;
-        if (a) a.shotFire(); else console.log("loom: no selection actions found");
-        // Select all / Select none, as the bar's buttons send them.
-        if (b && pg) { b.selectAll(); console.log("loom: selected after Select all: " + pg.selectedCount); b.selectNone(); console.log("loom: selected after Select none: " + pg.selectedCount); }
-    } }
+    // Round 6 selection-bar hooks: r6-<surface>[-<variant>]. Surfaces: albums tracks album artists composers works history playlists
+    // playlist tags. Variants: (none) two rows picked, one, all (Select all), allexcept (Select all, first row deselected), menu (the
+    // bar's ⋯), selmenu (the ▾), playmenu, fire (every button once), fireall (the same with Select all + except), confirm (Remove /
+    // Delete confirm), merge, edit (History editor), multi / multi-prefs / multi-options / multi-many / multi-albums (the multi editor).
     Timer {
-        id: selShot
-        property string what
+        id: r6Shot
+        property string surface
+        property string variant
         property int step: 0
         interval: 700
         repeat: true
+        function start2(s, v) {
+            if (s === "multi") { v = v ? "multi-" + v : "multi"; s = "tracks"; }
+            surface = s; variant = v; step = 0;
+            const pages = { albums: "albums", tracks: "tracks", artists: "artists", composers: "composers", works: "compositions", history: "history", playlists: "playlists", tags: "tags", playlist: "playlists", album: "albums" };
+            navigate(pages[s] || s, {});
+            start();
+        }
+        function count() {
+            switch (surface) {
+            case "albums": return Roon.albums.count;
+            case "tracks": return Roon.library("tracks").count;
+            case "artists": return Roon.artists.count;
+            case "composers": return Roon.library("composers").count;
+            case "works": return Roon.library("works").count;
+            case "history": return Roon.library("history").count;
+            case "playlists": return Roon.playlists.count;
+            case "tags": return Roon.list("tags").count;
+            case "playlist": return Roon.list("playlist").count;
+            case "album": return (Roon.album.tracks || []).length;
+            }
+            return 0;
+        }
+        // The first row's key as the page's selection names it (for "all except one").
+        function firstKey() {
+            switch (surface) {
+            case "albums": return String(Roon.albums.get(0).oid);
+            case "tracks": return String(Roon.library("tracks").get(0).oid);
+            case "artists": return String(Roon.artists.get(0).oid);
+            case "composers": return String(Roon.library("composers").get(0).oid);
+            case "works": return String(Roon.library("works").get(0).oid);
+            case "history": return String(Roon.library("history").get(0).playOid);
+            }
+            return "";
+        }
+        property var bar: null
         onTriggered: {
             step++;
-            const fire = what.endsWith("-fire");
-            const one = what.indexOf("-one") >= 0;
-            if (what.startsWith("sel-album") && !what.startsWith("sel-albums")) {
-                if (step === 1) { win.openAlbum(win.hookArg("--album") || "44335"); return; }
-                const ap = pageLoader.item;
-                if (step < 4 || !ap || !ap.pickTrack || !(Roon.album.tracks || []).length) return;
+            if (variant.startsWith("multi")) {
                 stop();
-                ap.selecting = true;
-                ap.pickTrack(ap.shownTracks[0]); if (!one) ap.pickTrack(ap.shownTracks[1]);
-                ap.contentY = win.compact ? 780 : 480;
-                if (fire) fireSel.start();
+                const alb = variant === "multi-albums";
+                const n = variant === "multi-many" ? 1000 : 3;
+                multiEditDlg.openFor(alb ? "album" : "track", Array.from({ length: n }, (_, i) => String(14671 + i)));
+                if (variant === "multi-prefs") tabStep.tab = "preferences";
+                else if (variant === "multi-options") tabStep.tab = "options";
+                else tabStep.tab = "";
+                tabStep.start();
+                return;
+            }
+            if (step === 1) {
+                if (surface === "playlist" && Roon.playlists.count > 0) win.openPlaylist(Roon.playlists.get(0).oid);
+                else if (surface === "album") win.openAlbum(win.hookArg("--album") || "44335");
                 return;
             }
             const pg = pageLoader.item;
-            if (step < 4 || !pg) return;
-            if (what.startsWith("sel-albums")) {
-                if (!pg.pick || Roon.albums.count < 2) return;
-                stop();
-                pg.selecting = true;
-                for (let i = 0; i < (one ? 1 : 2); i++) { const r = Roon.albums.get(i); pg.selection = Object.assign({}, pg.selection, { [String(r.oid)]: { oid: String(r.oid), key: r.key, hidden: !!r.hidden } }); }
-            } else {
-                if (!pg.toggleSelected || !pg.rows || pg.rows.count < 2) return;
-                stop();
-                pg.selecting = true;
-                pg.toggleSelected(pg.rows.get(0)); if (!one) pg.toggleSelected(pg.rows.get(1));
-            }
-            if (fire) fireSel.start();
+            if (step < 4 || !pg || !pg.shotPick || count() < 2) return;
+            if (surface === "playlists" && step < 5) return;
+            stop();
+            const v = variant;
+            pg.shotPick(v === "one" ? 1 : v === "all" || v === "allexcept" || v === "fireall" ? 0 : 2);
+            if (v === "all" || v === "allexcept" || v === "fireall") { pg.sel.selectAll(); if (v !== "all" && firstKey() !== "") pg.sel.toggle(firstKey(), {}); }
+            if (["", "one", "all", "allexcept"].indexOf(v) >= 0) return;
+            r6Act.variant = v;
+            r6Act.start();
+        }
+    }
+    Timer {
+        id: tabStep
+        property string tab
+        interval: 1200
+        onTriggered: { if (tab !== "") multiEditDlg.tab = tab; }
+    }
+    Timer {
+        id: r6Act
+        property string variant
+        interval: 900
+        onTriggered: {
+            const bar = win.findObj(win.contentItem, "selectionBar");
+            if (!bar) { console.log("loom: no selection bar found"); return; }
+            if (variant === "menu") bar.more();
+            else if (variant === "selmenu") bar.shotSelectMenu();
+            else if (variant === "playmenu") bar.shotPlayMenu();
+            else if (variant === "confirm") bar.shotConfirm(bar.bar.remove ? "remove" : "delete");
+            else if (variant === "merge") bar.merge();
+            else if (variant === "edit") bar.editRequested();
+            else if (variant === "fire" || variant === "fireall") { bar.shotFire(); if (pageLoader.item && pageLoader.item.shotFire) pageLoader.item.shotFire(); fireMenu.start(); }
+            else if (variant === "firemenu") { bar.more(); fireMenu.start(); }
+        }
+    }
+    // Every entry of the selection's ⋯ menu once (the mock log shows each call), then the pickers with their list calls.
+    Timer {
+        id: fireMenu
+        interval: 1200
+        onTriggered: {
+            if (!trackMenu.list) { console.log("loom: no list menu"); return; }
+            const m = Roon.trackMenu.menu || {};
+            if (m.header && m.header.heart) trackMenu.heartTrigger();
+            for (const q of (m.quick || [])) if (q.call && q.enabled) trackMenu.tileTrigger(q);
+            for (const en of (m.entries || [])) if (!["addTag", "removeFromTag", "export", "edit", "deleteTag", "deletePlaylist"].includes(en.id)) trackMenu.trigger({ entry: en });
+            trackMenu.trigger({ entry: { id: "export", call: (m.entries.find(e => e.id === "export") || {}).call } });
+            const kind = trackMenu.kind, oids = trackMenu.listOids;
+            playlistPicker.openForMany(kind, oids); playlistPicker.pick("5002");
+            playlistPicker.openForMany(kind, oids); playlistPicker.oids = oids; Roon.muse("itemAction", { kind: kind, oids: oids, action: "newPlaylist", args: { name: "Fire" } });
+            menuTags.kind = kind; menuTags.oids = oids; menuTags.open(); menuTags.close();
+            Roon.muse("tagTarget", { tag: "5001", on: true });
+            for (const en of (m.entries || [])) if (en.id === "deleteTag" || en.id === "deletePlaylist") { trackMenu.trigger({ entry: en }); selConfirm.confirmed(); selConfirm.close(); }
+            multiEditDlg.openFor(kind, oids);
         }
     }
     // LIB lane screenshot hooks: open the album from the mock first, then do what `what` names.
@@ -937,10 +1013,9 @@ ApplicationWindow {
             step++;
             if (what.startsWith("history-")) {
                 const hp = pageLoader.item;
-                if (step < 4 || !hp || !hp.toggleSelected) return;
+                if (step < 4 || !hp || !hp.shotPick || hp.rows.count < 3) return;
                 stop();
-                hp.selecting = true;
-                hp.toggleSelected(hp.rows.get(0)); hp.toggleSelected(hp.rows.get(2));
+                hp.shotPick(2);
                 if (what === "history-delete") hp.openDeleteConfirm();
                 else if (what === "history-move") hp.openMoveMenu();
                 return;
@@ -1595,6 +1670,7 @@ ApplicationWindow {
         TablePage {
             rows: Roon.library("works"); title: "My Compositions"; noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
             browserPage: "works"
+            selectRole: "oid"; selSurface: "works"; selKind: "work"; selPage: "works"; selContext: "grid"
             // [N5b]: Composition ascending by default. filterKey: Roon's per-column search (view.columns).
             columns: [
                 { role: "title", title: "Composition", sort: "title", flex: 3, art: true, filterKey: "title" },
@@ -1852,9 +1928,23 @@ ApplicationWindow {
         onEditPlaylist: oid => playlistActions.edit(oid)
         onMovePlaylist: oid => playlistActions.move(oid)
         onAddToPlaylist: (kind, oid, args, canCreate) => playlistPicker.openFor(kind, oid, args, canCreate)
+        // The selection's ⋯ menu (Roon's list menu): pickers and dialogs that take every item.
+        onSelectionPlaylist: (kind, oids) => playlistPicker.openForMany(kind, oids)
+        onSelectionTags: (kind, oids) => {
+            menuTags.kind = kind;
+            menuTags.oid = "";
+            menuTags.oids = oids;
+            menuTags.x = Math.max(Ui.spacingS, Math.min(trackMenu.x, win.width - menuTags.width - Ui.spacingS));
+            menuTags.y = Math.max(Ui.spacingS, Math.min(trackMenu.y, win.height - menuTags.height - Ui.spacingS));
+            menuTags.open();
+        }
+        onSelectionExport: (kind, title, call) => exportDlg.openForCall(kind, title, call)
+        onSelectionEdit: (kind, oids) => multiEditDlg.openFor(kind, oids)
+        onSelectionConfirm: (title, text, yes, no, method, args) => selConfirm.ask(title, text, yes, no, method, args)
         onEditTags: (kind, oid) => {
             menuTags.kind = kind;
             menuTags.oid = oid;
+            menuTags.oids = [];
             menuTags.x = Math.max(Ui.spacingS, Math.min(trackMenu.x, win.width - menuTags.width - Ui.spacingS));
             menuTags.y = Math.max(Ui.spacingS, Math.min(trackMenu.y, win.height - menuTags.height - Ui.spacingS));
             menuTags.open();
@@ -1877,6 +1967,9 @@ ApplicationWindow {
         target: Ui
         // A cell the daemon gave no oid for can't be resolved to its own item: no menu rather than the open page's.
         function onEditRequested(kind, oid) { win.openEditor(kind, oid); }
+        // The selection bar's ⋯ (under the button) and Merge.
+        function onSelectionMenu(kind, selection, item, hint) { trackMenu.openForSelection(kind, selection, item, hint || {}); }
+        function onMergeRequested(kind, selection) { mergeDlg.begin(kind, selection); }
         function onContextMenu(kind, oid, item, x, y, hint) { if (oid) trackMenu.openAt(kind, oid, item, x, y, hint || {}); }
         // An empty oid is the open page's own item (genre pages, headers); rows without an id get no menu.
         function onItemMenu(kind, oid, item, hint) { if (oid || ["genre", "album", "artist", "work", "playlist"].indexOf(kind) >= 0) trackMenu.openFor(kind, oid, item, hint || {}); }
@@ -1939,6 +2032,18 @@ ApplicationWindow {
     // Edit album… / Edit track… (Ctrl+I): the metadata editor.
     EditorDialog { id: editorDlg }
     function openEditor(kind, oid) { if (oid) editorDlg.openFor(kind, oid); }
+    // Several tracks or albums: Roon's multi editor (the item menu's Edit... of a selection).
+    MultiEditorDialog { id: multiEditDlg }
+    // Roon's merge dialog (the bar's Merge on Artists, Composers and Compositions).
+    MergeDialog { id: mergeDlg; onToast: text => snackbar.show(text) }
+    // A selection menu's delete (Delete tag / Delete playlist for several): Roon's confirm, then the call loomd named.
+    ConfirmDialog {
+        id: selConfirm
+        property string method
+        property var callArgs: ({})
+        function ask(title, text, yes, no, m, a) { heading = title; message = text; confirmText = yes; cancelText = no; method = m; callArgs = a || ({}); open(); }
+        onConfirmed: Roon.muse(method, callArgs)
+    }
     Popup {
         id: globalManualCoreDialog
         focus: true

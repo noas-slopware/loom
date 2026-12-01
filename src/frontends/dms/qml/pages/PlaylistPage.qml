@@ -20,6 +20,9 @@ LibraryListPage {
     noun: "tracks"
     subtitleText: info.subtitle || ""
     showMore: true
+    // Selection: the rows are PlaylistItems (`key`); Remove takes those, play and ⋯ take the rows' tracks (`oid`).
+    selectRole: "key"; selSurface: "playlist"; selKind: "playlistItem"; selCallKind: "track"; selContext: "playlistItem"
+    selCallOidOf: (row, key) => row ? String(row.oid || "") : ""
     reorderable: !!info.editable && !info.smart
     onActivated: row => Roon.playPlaylist("now", row.key)
     onMoved: (fromRow, toRow) => Roon.movePlaylistItem(fromRow.key || "", toRow.key || "")
@@ -49,6 +52,16 @@ LibraryListPage {
                 iconName: "auto_fix_high"
                 text: (root.improver.total || 0) > 0 ? "Improve (" + root.improver.total + ")" : "Improve"
                 onClicked: improveDialog.open()
+            }
+            DButton {
+                anchors.verticalCenter: play.verticalCenter
+                variant: root.selecting ? "filled" : "tonal"
+                buttonHeight: Ui.buttonHeightS
+                iconName: "checklist"
+                text: "Select"
+                showLabel: !Ui.compact
+                tooltip: "Select"
+                onClicked: root.sel.toggleMode()
             }
             DIconButton {
                 id: plMore

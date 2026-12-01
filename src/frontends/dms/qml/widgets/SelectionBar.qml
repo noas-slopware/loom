@@ -1,66 +1,229 @@
 import QtQuick
 import Loom
 
-// Roon's selection bar: "N selected" (or `text`), the actions of the page (children go in `actions`) and a close
-// button. A floating pill at the bottom of the page; put it last in the page's Item so it sits over the list.
+// Roon's selection bar (docs/ipc-protocol.md "Selection bar"). It draws what loomd's `selectionBar` prop says and nothing
+// more: the count ("N selected", with the ▾ Select all / Select none on browsers), the play button (a split button over
+// the play menu), ⋯ (the item menu of the selection), then the surface's own buttons (Edit on History, Merge, Remove,
+// Delete) and the close button. The page owns the selection (`sel`, widgets/SelectionState.qml); this asks loomd
+// whenever it changes (`selectionBar {surface, kind, oids | page + all + except, hint}`) and sends `selectionBarClear`
+// when it ends. A floating pill at the bottom of the page; put it last in the page's Item so it sits over the list.
 Rectangle {
     id: root
     objectName: "selectionBar"
-    property string text
-    readonly property bool compact: parent ? parent.width < 480 : false
-    // Roon's "select all" / "select none". A page that can do them wires selectAll / selectNone; on a phone one button toggles
-    // (the count is hidden there, and the close button clears the selection).
-    property bool selectable: false
-    property bool allSelected: false
-    signal selectAll
-    signal selectNone
+    property var sel: null
+    readonly property bool compact: Ui.compact
+    // Only the answer for this surface counts (the prop is shared, and it arrives after the selection changed).
+    readonly property var bar: sel && Roon.selectionBar && Roon.selectionBar.surface === sel.surface ? Roon.selectionBar : ({})
+    readonly property bool answered: !!bar.surface
+    // Roon's play buttons that are on by default (Settings > Play actions); Loom has no such settings page, so the ones the
+    // user may add (`default: false`, Shuffle on albums...) stay off, as they do in a fresh Roon.
+    readonly property var plays: (bar.play || []).filter(p => p.default !== false)
+    readonly property string countText: answered && bar.countText ? bar.countText : (sel && sel.all ? "All selected" : (sel ? sel.localCount : 0) + " selected")
+    readonly property bool hasSelectMenu: answered && !!bar.selectAll && !!bar.selectMenu
+    readonly property var del: bar.delete || null
+    // History's Edit opens Roon's history editor, which belongs to the page.
+    signal editRequested
+    signal closed
     // The shell's "Back to top" button gives the bottom edge to a selection bar that is up (Ui.selectionBars counts them).
     property bool counted: false
-    function sync() { if (visible !== counted) { Ui.selectionBars += visible ? 1 : -1; counted = visible; } }
-    onVisibleChanged: sync()
-    Component.onCompleted: sync()
-    Component.onDestruction: if (counted) Ui.selectionBars -= 1
-    default property alias actions: actionRow.data
-    signal closed
+    function syncCounted() { if (visible !== counted) { Ui.selectionBars += visible ? 1 : -1; counted = visible; } }
+    onVisibleChanged: syncCounted()
+    Component.onCompleted: syncCounted()
+    Component.onDestruction: { if (counted) Ui.selectionBars -= 1; clearBar(); }
+
+    // ---- what loomd is told ------------------------------------------------------------------------------------------
+    property bool sent: false
+    function sync() {
+        if (!sel || !sel.active) { clearBar(); return; }
+        sent = true;
+        Roon.muse("selectionBar", sel.barArgs(Ui.compact));
+    }
+    function clearBar() { if (sent) { sent = false; Roon.muse("selectionBarClear", {}); } }
+    Timer { id: push; interval: 30; onTriggered: root.sync() }
+    Connections {
+        target: root.sel
+        function onRevisionChanged() { push.restart(); }
+        function onActiveChanged() { push.restart(); }
+    }
+    onCompactChanged: push.restart()
+    // Screenshot hooks: press every button once with the selection kept (the mock log shows each call).
+    property bool keep: false
+    function done() { if (!keep && sel) sel.close(); }
+
+    // ---- the buttons' calls ------------------------------------------------------------------------------------------
+    function play(how) {
+        Roon.muse("playSelection", sel.callArgs({ how: how }));
+        done();
+    }
+    function more() {
+        Ui.selectionMenu(sel.callKind, sel.args(), moreButton, { context: sel.context });
+    }
+    function merge() {
+        mergePending = true;
+        Ui.mergeRequested(bar.merge.kind, sel.args());
+    }
+    property bool mergePending: false
+    Connections {
+        target: Ui
+        function onMergeFinished(ok) { if (root.mergePending) { root.mergePending = false; if (ok) root.done(); } }
+    }
+    function remove() { Roon.muse("playlistRemoveItems", { items: sel.keys }); done(); }
+    function doDelete() { if (del && del.call) Roon.muse(del.call.method, del.call.args || {}); done(); }
+    function shotFire() {
+        keep = true;
+        for (const p of plays) play(p.how);
+        if (bar.more) more();
+        if (bar.edit) editRequested();
+        if (bar.merge) merge();
+        if (bar.remove) remove();
+        if (del) doDelete();
+        keep = false;
+    }
+    function shotSelectMenu() { selectMenu.open(); }
+    function shotPlayMenu() { playButton.openMenu(); }
+    function shotConfirm(what) { if (what === "remove") removeDlg.open(); else if (what === "delete") deleteDlg.open(); }
+
+    // ---- look --------------------------------------------------------------------------------------------------------
     height: 56
-    width: Math.min(parent ? parent.width - Ui.spacingXL * 2 : 600, content.implicitWidth + Ui.spacingL * 2)
+    width: Math.min(parent ? parent.width - (compact ? Ui.spacingM : Ui.spacingXL) * 2 : 600, content.implicitWidth + (compact ? Ui.spacingS : Ui.spacingL) * 2)
     radius: height / 2
     color: Theme.secondaryContainer
     anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
     anchors.bottom: parent ? parent.bottom : undefined
-    anchors.bottomMargin: Ui.spacingXL
+    anchors.bottomMargin: compact ? Ui.spacingL : Ui.spacingXL
     z: 20
     Rectangle { anchors.fill: parent; radius: parent.radius; color: "transparent"; border.width: 1; border.color: Theme.withAlpha(Theme.outlineVariant, 0.5) }
+
+    function playIcon(how) {
+        switch (how) {
+        case "next": return "playlist_play";
+        case "queue": return "queue_music";
+        case "shuffle": return "shuffle";
+        case "radio": return "radio";
+        default: return "play_arrow";
+        }
+    }
+
     Row {
         id: content
         anchors.centerIn: parent
-        spacing: Ui.spacingM
-        StyledText {
+        spacing: Ui.spacingXS
+        // The count; on browsers it opens Select all / Select none.
+        Rectangle {
+            id: countButton
             anchors.verticalCenter: parent.verticalCenter
-            visible: !root.compact
-            text: root.text
-            font.weight: Ui.fontWeightMedium
-            color: Theme.onSecondaryContainer
+            height: Ui.buttonHeightS
+            width: countRow.implicitWidth + Ui.spacingM * 2
+            radius: height / 2
+            color: "transparent"
+            activeFocusOnTab: root.hasSelectMenu
+            Keys.onPressed: ev => { if (root.hasSelectMenu && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { selectMenu.open(); ev.accepted = true; } }
+            Accessible.role: root.hasSelectMenu ? Accessible.Button : Accessible.StaticText
+            Accessible.name: root.countText
+            StateLayer { visible: root.hasSelectMenu; radius: parent.radius; stateColor: Theme.onSecondaryContainer; hovered: countMouse.containsMouse; pressed: countMouse.pressed; focused: countButton.activeFocus }
+            Row {
+                id: countRow
+                anchors.centerIn: parent
+                spacing: Ui.spacingXS
+                StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.countText
+                    font.weight: Ui.fontWeightMedium
+                    color: Theme.onSecondaryContainer
+                }
+                DIcon { visible: root.hasSelectMenu; anchors.verticalCenter: parent.verticalCenter; name: "arrow_drop_down"; size: Ui.iconSize; color: Theme.onSecondaryContainer }
+            }
+            MouseArea {
+                id: countMouse
+                anchors.fill: parent
+                enabled: root.hasSelectMenu
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                onClicked: selectMenu.open()
+            }
+            DMenu {
+                id: selectMenu
+                y: -height - Ui.spacingXS
+                items: (root.bar.selectMenu || []).map(m => ({ text: m.label, icon: m.id === "selectAll" ? "select_all" : "deselect", action: m.id }))
+                onTriggered: a => { if (a === "selectAll") root.sel.selectAll(); else root.sel.selectNone(); }
+            }
+        }
+        // Play: Roon's split button over the play menu (a plain button when only one play action is left).
+        DSplitButton {
+            id: playButton
+            visible: root.plays.length > 0
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.plays.length ? root.plays[0].label : ""
+            iconName: root.plays.length ? root.playIcon(root.plays[0].how) : "play_arrow"
+            showLabel: !root.compact
+            hasMenu: root.plays.length > 1
+            menuAbove: true
+            menuItems: root.plays.map(p => ({ text: p.label, icon: root.playIcon(p.how), action: p.how }))
+            onClicked: root.play(root.plays[0].how)
+            onMenuTriggered: a => root.play(a)
         }
         DIconButton {
-            visible: root.selectable && !root.compact
+            id: moreButton
+            visible: root.answered && !!root.bar.more
             anchors.verticalCenter: parent.verticalCenter
-            icon: "select_all"; tooltip: "Select all"
-            onClicked: root.selectAll()
+            icon: "more_horiz"; tooltip: "More"
+            iconColor: Theme.onSecondaryContainer
+            onClicked: root.more()
+        }
+        DButton {
+            visible: !!root.bar.edit
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "text"; buttonHeight: Ui.buttonHeightS
+            iconName: "edit"; text: root.bar.edit ? root.bar.edit.label : ""
+            showLabel: !root.compact
+            tooltip: root.bar.edit ? root.bar.edit.label : ""
+            onClicked: root.editRequested()
+        }
+        DButton {
+            visible: !!root.bar.merge
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "text"; buttonHeight: Ui.buttonHeightS
+            iconName: "merge"; text: root.bar.merge ? root.bar.merge.label : ""
+            onClicked: root.merge()
+        }
+        DButton {
+            visible: !!root.bar.remove
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "text"; buttonHeight: Ui.buttonHeightS
+            iconName: "playlist_remove"; text: root.bar.remove ? root.bar.remove.label : ""
+            onClicked: removeDlg.open()
+        }
+        DButton {
+            visible: !!root.del
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "text"; buttonHeight: Ui.buttonHeightS
+            iconName: "delete"; text: root.del ? root.del.label : ""
+            enabled: !!root.del && root.del.enabled !== false
+            onClicked: deleteDlg.open()
         }
         DIconButton {
-            visible: root.selectable && !root.compact
             anchors.verticalCenter: parent.verticalCenter
-            icon: "deselect"; tooltip: "Select none"
-            onClicked: root.selectNone()
+            icon: "close"; tooltip: "Close"
+            iconColor: Theme.onSecondaryContainer
+            onClicked: { if (root.sel) root.sel.close(); root.closed(); }
         }
-        DIconButton {
-            visible: root.selectable && root.compact
-            anchors.verticalCenter: parent.verticalCenter
-            icon: root.allSelected ? "deselect" : "select_all"; tooltip: root.allSelected ? "Select none" : "Select all"
-            onClicked: root.allSelected ? root.selectNone() : root.selectAll()
-        }
-        Row { id: actionRow; anchors.verticalCenter: parent.verticalCenter; spacing: Ui.spacingXS }
-        DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "close"; tooltip: "Close"; onClicked: root.closed() }
+    }
+
+    // Roon's confirms (remove_click, confirm_and_delete_playlists / _tags): its title and text, its buttons.
+    ConfirmDialog {
+        id: removeDlg
+        heading: root.bar.remove ? root.bar.remove.confirmTitle : ""
+        message: root.bar.remove ? root.bar.remove.confirmText : ""
+        confirmText: root.bar.remove && root.bar.remove.buttons === "DELETECANCEL" ? "Delete" : "Yes"
+        cancelText: root.bar.remove && root.bar.remove.buttons === "DELETECANCEL" ? "Cancel" : "No"
+        onConfirmed: root.remove()
+    }
+    ConfirmDialog {
+        id: deleteDlg
+        heading: root.del ? root.del.confirmTitle : ""
+        message: root.del ? root.del.confirmText : ""
+        confirmText: root.del && root.del.buttons === "DELETECANCEL" ? "Delete" : "Yes"
+        cancelText: root.del && root.del.buttons === "DELETECANCEL" ? "Cancel" : "No"
+        onConfirmed: root.doDelete()
     }
 }

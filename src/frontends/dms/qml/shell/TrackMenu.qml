@@ -38,6 +38,12 @@ Popup {
     signal shareRequested(string kind, string oid, string title)
     signal exportRequested(string kind, string oid, string title)
     signal queuePicker(string what)
+    // The menu of a selection (the bar's ⋯): its pickers and dialogs take the list. Roon's list menu has no per-item entries.
+    signal selectionTags(string kind, var oids)
+    signal selectionPlaylist(string kind, var oids)
+    signal selectionExport(string kind, string title, var call)
+    signal selectionEdit(string kind, var oids)
+    signal selectionConfirm(string title, string text, string yes, string no, string method, var args)
     // Edit...: track and album editor, a tag's rename, a genre's editor, a station's editor.
     signal editRequested(string kind, string oid)
     signal renameTag(string oid, string name)
@@ -115,6 +121,25 @@ Popup {
         anchorHeight = 0;
         show();
     }
+    // The ⋯ of the selection bar: `selection` is {oids} or Roon's Select all {page, all, except}; loomd answers with
+    // trackMenu {selection: true, oids, count, menu} (Roon's list rules), and the entries act on those oids.
+    function openForSelection(k, selection, anchorItem, h) {
+        gaveUp = false;
+        giveUpTimer.restart();
+        const hh = Object.assign({}, h || {});
+        hh.smallscreen = sheet;
+        hh.play = false;   // the play button is the bar's
+        root.hint = hh;
+        Roon.setTrackMenu({ kind: k, selection: true });
+        Roon.muse("itemMenu", Object.assign({ kind: k, hint: hh }, selection));
+        atPointer = false;
+        anchorPoint = anchorItem.mapToItem(parent, anchorItem.width, anchorItem.height);
+        anchorHeight = anchorItem.height;
+        show();
+    }
+    readonly property bool list: !!t.selection
+    readonly property var listOids: t.oids || []
+    function listCall(en) { if (en && en.call) Roon.muse(en.call.method, en.call.args || {}); }
     x: !parent ? 0 : sheet ? 0 : Math.max(margins, Math.min(atPointer ? anchorPoint.x : anchorPoint.x - width, parent.width - width - margins))
     y: {
         if (!parent)
@@ -225,12 +250,19 @@ Popup {
     function act(action, args) {
         const oid = root.t.oid || "";
         close();
+        if (root.list) { Roon.muse("itemAction", { kind: root.kind, oids: root.listOids, action: action, args: args || {} }); return; }
         Roon.itemAction(root.callKind, oid, action, args || {});
     }
     function tileTrigger(q) {
         const oid = root.t.oid || "";
         const k = root.kind;
         close();
+        if (root.list) {
+            if (q.call) root.listCall(q);
+            else if (q.id === "playlist") root.selectionPlaylist(k, root.listOids);
+            else if (q.id === "tag") root.selectionTags(k, root.listOids);
+            return;
+        }
         switch (q.id) {
         case "library":
             if (q.selected) {
@@ -261,10 +293,33 @@ Popup {
         }
     }
     // One entry. `row.entry` is Roon's entry as loomd sent it ({id, label, call?, open?}); the id decides what happens.
+    function triggerList(en) {
+        const id = en.id, k = root.kind, n = root.t.count || root.listOids.length;
+        if (id === "addTag") { root.selectionTags(k, root.listOids); return; }
+        if (id === "removeFromTag") {
+            Roon.muse("loadTagsFor", { kind: k, oids: root.listOids });
+            Roon.muse("tagTarget", { tag: root.hint.tagOid || "", on: false });
+            return;
+        }
+        if (id === "export") { root.selectionExport(k, root.head.title || "", en.call); return; }
+        if (id === "edit") { root.selectionEdit(k, root.listOids); return; }
+        // Roon's confirms for the list's deletes (confirm_and_delete_tags / _playlists), the same as the bar's.
+        if (id === "deleteTag") {
+            root.selectionConfirm("Delete " + n + " tags", "Are you sure you want to delete " + n + " tags?", "Yes", "No", en.call.method, en.call.args);
+            return;
+        }
+        if (id === "deletePlaylist") {
+            root.selectionConfirm("Delete " + n + " playlists", "Are you sure you want to delete " + n + " playlists?\n\nDeleting playlists cannot be undone.", "Delete", "Cancel", en.call.method, en.call.args);
+            return;
+        }
+        // File info, bans, Add to library and the rest: the call loomd named.
+        root.listCall(en);
+    }
     function trigger(row) {
         const en = row.entry, id = en.id, k = root.kind, oid = root.t.oid || "";
         const title = root.head.title || root.t.title || "";
         close();
+        if (root.list) { root.triggerList(en); return; }
         // Navigation: loomd names the target. An artist by its PerformerId (`open.key`), else by the object (`openArtist {oid}`).
         if (id === "goAlbum" && en.open) { root.openAlbum(String(en.open.key)); return; }
         if (id === "goWork" && en.open) { root.openWork(String(en.open.key)); return; }

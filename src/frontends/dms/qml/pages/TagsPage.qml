@@ -13,6 +13,18 @@ Item {
     readonly property var view: Roon.tagsView
     readonly property var rows: Roon.list("tags")
     property bool filtering: (view.filter || "") !== ""
+    // Roon's selection bar on the Tags browser: count, play (Shuffle), ⋯ and Delete (not on phones, every tag deletable).
+    readonly property alias sel: tagSel
+    readonly property bool selecting: tagSel.active
+    SelectionState {
+        id: tagSel
+        surface: "tags"; kind: "tag"; context: "grid"
+        loadedRows: function () { const out = []; for (let i = 0; i < root.rows.count; i++) { const r = root.rows.get(i); if (r && r.oid) out.push({ key: String(r.oid), row: { oid: String(r.oid), key: r.key } }); } return out; }
+    }
+    function closeSelection() { tagSel.close(); }
+    function shotPick(n) { tagSel.begin(); for (let i = 0; i < n && i < root.rows.count; i++) { const r = root.rows.get(i); if (r.oid) tagSel.toggle(String(r.oid), { oid: String(r.oid), key: r.key }); } }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: tagSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: tagSel.selectNone() }
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
     // Roon's SORT BY options, in its order.
@@ -110,6 +122,13 @@ Item {
                         onClicked: root.openSortMenu()
                     }
                     DButton {
+                        variant: root.selecting ? "filled" : "tonal"
+                        text: "Select"
+                        iconName: "checklist"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: tagSel.toggleMode()
+                    }
+                    DButton {
                         variant: root.filtering ? "filled" : "tonal"
                         text: "Filter"
                         iconName: "search"
@@ -150,13 +169,27 @@ Item {
             height: 64
             first: index === 0
             last: index === list.count - 1
-            onClicked: root.openTag(row.model.key)
+            readonly property bool ticked: root.selecting && tagSel.ticked(row.model.oid)
+            selected: ticked
+            selectable: !!row.model.oid
+            onClicked: root.selecting ? tagSel.toggle(String(row.model.oid || ""), { oid: String(row.model.oid || ""), key: row.model.key }) : root.openTag(row.model.key)
+            onSelectRequested: { if (!tagSel.active) tagSel.begin(); tagSel.toggle(String(row.model.oid || ""), { oid: String(row.model.oid || ""), key: row.model.key }); }
             // Tag rows carry only the TagId so far; loomd's tag calls fall back to the open tag without an object id, so no oid, no menu.
             menuKind: row.model.oid ? "tag" : ""
             menuOid: row.model.oid || ""
             menuHint: ({ title: row.model.title || "", play: false })
+            DCheck {
+                visible: root.selecting
+                width: 40
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                checked: row.ticked
+                onToggled: tagSel.toggle(String(row.model.oid || ""), { oid: String(row.model.oid || ""), key: row.model.key })
+                Accessible.name: "Select " + (row.model.title || "")
+            }
             Row {
                 anchors.left: parent.left
+                anchors.leftMargin: root.selecting ? 44 : 0
                 anchors.right: trailingText.left
                 anchors.rightMargin: Ui.spacingL
                 anchors.verticalCenter: parent.verticalCenter
@@ -186,6 +219,7 @@ Item {
         }
     }
 
+    SelectionBar { sel: tagSel; visible: tagSel.active }
     DMenu {
         id: scopeMenu
         items: {

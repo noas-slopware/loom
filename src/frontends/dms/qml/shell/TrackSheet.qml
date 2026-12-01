@@ -72,8 +72,39 @@ Popup {
                 width: parent.width
                 spacing: Ui.spacingM
                 visible: root.s.kind === "info"
+                // Several tracks (the selection's file info): one group per track, as Roon's dialog lists them.
                 Repeater {
-                    model: root.s.kind === "info" ? root.s.rows : []
+                    model: root.s.kind === "info" && (root.s.items || []).length > 1 ? root.s.items : []
+                    delegate: Column {
+                        id: grp
+                        required property var modelData
+                        width: parent.width
+                        spacing: Ui.spacingS
+                        StyledText { width: parent.width; text: grp.modelData.title; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        Repeater {
+                            model: grp.modelData.rows
+                            delegate: Column {
+                                required property var modelData
+                                width: parent.width
+                                spacing: 2
+                                StyledText { text: modelData.label; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                TextEdit {
+                                    width: parent.width
+                                    text: modelData.value
+                                    readOnly: true
+                                    selectByMouse: true
+                                    wrapMode: TextEdit.WrapAnywhere
+                                    color: Theme.onSurface
+                                    selectionColor: Theme.withAlpha(Theme.primary, 0.3)
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Ui.fontSizeMedium
+                                }
+                            }
+                        }
+                    }
+                }
+                Repeater {
+                    model: root.s.kind === "info" && (root.s.items || []).length <= 1 ? root.s.rows : []
                     delegate: Column {
                         required property var modelData
                         width: parent.width
@@ -97,7 +128,11 @@ Popup {
                     variant: "tonal"
                     iconName: "open_in_new"
                     text: "View on " + (root.s.service || "the service")
-                    onClicked: Qt.openUrlExternally(root.s.url)
+                    onClicked: {
+                        // Screenshot / mock runs must not start a browser.
+                        if (Roon.mock || Qt.application.arguments.indexOf("--dry-run") >= 0) console.log("loom: would open " + root.s.url);
+                        else Qt.openUrlExternally(root.s.url);
+                    }
                 }
             }
             Column {

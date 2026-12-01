@@ -26,6 +26,8 @@ Item {
     signal activated(var row)
     signal moreRequested(var row, var anchorItem)
     signal removeRequested(var row)
+    // The bar's Edit (History's editor).
+    signal editRequested
     signal moved(var fromRow, var toRow)
     property bool showMore: false
     // Right-click / long-press opens the item menu of this kind (rows without a ⋯ of their own): the oid is the row's, the hint what it shows.
@@ -36,34 +38,38 @@ Item {
     property bool reorderable: false
     // Extra header content under the title (a playlist's play buttons...).
     property Component headerExtra: null
-    // Selection mode (History editor, ...): rows show a checkbox, a click ticks them, the bar at the bottom holds the
-    // page's actions (`selectionActions`). selectRole is the row role that names a row ("playOid").
-    property bool selecting: false
+    // Selection mode ("Select", Ctrl+click): rows show a checkbox, a click ticks them, the bar at the bottom is loomd's
+    // `selectionBar` for this surface. selectRole is the row role that names a row ("playOid"); a page that sets it also sets
+    // selSurface / selKind / selPage ("" when the list has no query behind it: Select all then picks the loaded rows) /
+    // selContext, and selCallKind + selCallOidOf when the calls name something else than the key (a playlist's items).
     property string selectRole: ""
-    property var selection: ({})
-    readonly property int selectedCount: Object.keys(selection).length
-    property string selectionLabel: ""
-    property Component selectionActions: null
-    function toggleSelected(row) {
-        const k = row ? row[selectRole] : "";
-        if (!k) return;
-        const s = Object.assign({}, selection);
-        if (s[k]) delete s[k]; else s[k] = row;
-        selection = s;
+    property string selSurface: ""
+    property string selKind: ""
+    property string selPage: ""
+    property string selContext: "grid"
+    property string selCallKind: ""
+    property var selCallOidOf: null
+    readonly property alias sel: listSel
+    readonly property bool selecting: listSel.active
+    SelectionState {
+        id: listSel
+        surface: root.selSurface; kind: root.selKind; page: root.selPage; context: root.selContext
+        callKind: root.selCallKind !== "" ? root.selCallKind : root.selKind
+        callOidOf: root.selCallOidOf
+        loadedRows: function () {
+            const out = [];
+            if (!root.rows || !root.selectRole) return out;
+            for (let i = 0; i < root.rows.count; i++) { const r = root.rows.get(i); if (r && r[root.selectRole]) out.push({ key: r[root.selectRole], row: r }); }
+            return out;
+        }
     }
+    function toggleSelected(row) { const k = row ? row[selectRole] : ""; if (k) listSel.toggle(String(k), row); }
     function jumpTo(i) { list.positionViewAtIndex(i, ListView.Beginning); }
-    function clearSelection() { selection = ({}); }
-    function closeSelection() { selection = ({}); selecting = false; }
-    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
-    function selectAllLoaded() {
-        if (!rows) return;
-        const s = {};
-        for (let i = 0; i < Math.min(rows.count, 1000); i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
-        selection = s;
-    }
+    function closeSelection() { listSel.close(); }
+    function shotPick(n) { listSel.begin(); for (let i = 0; i < n && root.rows && i < root.rows.count; i++) root.toggleSelected(root.rows.get(i)); }
     Keys.onEscapePressed: if (selecting) closeSelection()
-    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: root.selectAllLoaded() }
-    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: root.clearSelection() }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: listSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: listSel.selectNone() }
 
     readonly property real margin: Ui.spacingXL
 
@@ -150,7 +156,9 @@ Item {
             first: index === 0 || (root.sectionRole !== "" && ListView.section !== ListView.previousSection)
             last: index === list.count - 1 || (root.sectionRole !== "" && ListView.section !== ListView.nextSection)
             readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
-            readonly property bool ticked: root.selecting && !!root.selectRole && !!root.selection[row.model[root.selectRole]]
+            readonly property bool ticked: root.selecting && !!root.selectRole && listSel.ticked(row.model[root.selectRole])
+            selectable: !!root.selectRole
+            onSelectRequested: { if (!listSel.active) listSel.begin(); root.toggleSelected(root.rows.get(index)); }
             selected: nowPlaying || ticked
             onClicked: root.selecting ? root.toggleSelected(root.rows.get(index)) : root.activated(root.rows.get(index))
             onContextRequested: (x, y) => { if (root.showMore) root.moreRequested(root.rows.get(index), row.pointerAt(x, y)); }
@@ -256,14 +264,5 @@ Item {
             }
         }
     }
-    SelectionBar {
-        visible: root.selecting
-        text: root.selectionLabel !== "" ? root.selectionLabel : root.selectedCount + " selected"
-        selectable: !!root.selectRole
-        allSelected: !!root.rows && root.rows.count > 0 && root.selectedCount >= root.rows.count
-        onSelectAll: root.selectAllLoaded()
-        onSelectNone: root.clearSelection()
-        onClosed: root.closeSelection()
-        Loader { sourceComponent: root.selectionActions }
-    }
+    SelectionBar { sel: listSel; visible: listSel.active; onEditRequested: root.editRequested() }
 }

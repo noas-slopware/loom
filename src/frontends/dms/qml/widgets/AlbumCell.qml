@@ -34,6 +34,9 @@ Item {
     property var menuHint: ({})
     signal contextRequested(real x, real y)
     signal clicked
+    // Ctrl+click (desktop) starts a selection with this cover; the page decides.
+    property bool selectable: false
+    signal selectRequested
     signal playClicked
     // Keyboard: Tab reaches the cell, Enter or Space opens it, Menu / Shift+F10 asks for its menu.
     activeFocusOnTab: true
@@ -56,7 +59,11 @@ Item {
 
     // The click target sits under the content: buttons and links on top take their own
     // clicks (a root TapHandler would fire for them too).
-    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ctx.consumeClick()) root.clicked(); } }
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+        onClicked: mouse => { if (!ctx.consumeClick()) { if (root.selectable && (mouse.modifiers & Qt.ControlModifier)) root.selectRequested(); else root.clicked(); } }
+    }
     ContextTap {
         id: ctx
         onRequested: (x, y) => {

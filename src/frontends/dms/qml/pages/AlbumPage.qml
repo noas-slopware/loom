@@ -22,24 +22,20 @@ Flickable {
     property int discFilter: 0
     property var creditFilter: null          // {key, name}: only that person's tracks
     property var picked: ({})                // Versions tab selection: album oid -> true
-    // Roon's selection bar on the track list: "Select" ticks tracks (a click picks instead of playing); the bar plays, edits and deletes them.
-    property bool selecting: false
-    property var selection: ({})             // track oid -> {oid, hidden}
-    readonly property int selectedCount: Object.keys(selection).length
-    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
-    function pickTrack(t) {
-        const o = String(t.oid || "");
-        if (o === "") return;
-        const s = Object.assign({}, selection);
-        if (s[o]) delete s[o]; else s[o] = { oid: o, hidden: !!t.hidden };
-        selection = s;
+    // Roon's selection bar on the track list: "Select" ticks tracks (a click picks instead of playing); the bar is loomd's
+    // `selectionBar` for the `album` surface (count, play, ⋯; no Select all menu: it is not a browser).
+    readonly property alias sel: trackSel
+    readonly property bool selecting: trackSel.active
+    SelectionState {
+        id: trackSel
+        surface: "album"; kind: "track"; context: "albumTrack"
+        loadedRows: function () { return root.shownTracks.filter(t => !!t.oid).map(t => ({ key: String(t.oid), row: { oid: String(t.oid) } })); }
     }
-    function selectAllShown() {
-        const s = {};
-        for (const t of root.shownTracks) if (t.oid) s[String(t.oid)] = { oid: String(t.oid), hidden: !!t.hidden };
-        selection = s;
-    }
-    function closeSelection() { selection = ({}); selecting = false; }
+    function pickTrack(t) { const o = String(t.oid || ""); if (o !== "") trackSel.toggle(o, { oid: o }); }
+    function closeSelection() { trackSel.close(); }
+    function shotPick(n) { trackSel.begin(); for (let i = 0; i < n && i < root.shownTracks.length; i++) root.pickTrack(root.shownTracks[i]); }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: trackSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: trackSel.selectNone() }
     readonly property int pickedCount: Object.keys(picked).length
     function personIn(t, key) {
         for (const k in t) {
@@ -66,7 +62,7 @@ Flickable {
         return out;
     }
     readonly property bool hiddenAlbum: !!album.hidden
-    onAlbumChanged: { if (album.key !== undefined && album.key !== _shownKey) { _shownKey = album.key; trackFilter = ""; onlyFavorites = false; discFilter = 0; creditFilter = null; picked = ({}); selection = ({}); selecting = false; } }
+    onAlbumChanged: { if (album.key !== undefined && album.key !== _shownKey) { _shownKey = album.key; trackFilter = ""; onlyFavorites = false; discFilter = 0; creditFilter = null; picked = ({}); trackSel.close(); } }
     property var _shownKey: undefined
     function lengthText(secs) {
         const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
@@ -600,7 +596,7 @@ Flickable {
                     iconName: "checklist"
                     text: "Select"
                     selected: root.selecting
-                    onClicked: { root.selecting = !root.selecting; root.selection = ({}); }
+                    onClicked: trackSel.toggleMode()
                 }
                 DChip {
                     visible: !!root.creditFilter
@@ -683,7 +679,9 @@ Flickable {
                         first: root.album.multiDisc ? trackWrap.startsDisc : (index === 0)
                         last: trackWrap.endsDisc
                         // Roon: a track's play button plays it and the rest of the album after it. While selecting, a click picks.
-                        readonly property bool ticked: root.selecting && !!root.selection[String(modelData.oid || "")]
+                        readonly property bool ticked: root.selecting && trackSel.ticked(String(modelData.oid || ""))
+                        selectable: true
+                        onSelectRequested: { if (!trackSel.active) trackSel.begin(); root.pickTrack(modelData); }
                         onClicked: root.selecting ? root.pickTrack(modelData) : Roon.playAlbumTrack(modelData._i, "from")
                         onContextRequested: (x, y) => root.trackMenu(tr.modelData.oid, tr.pointerAt(x, y), root.trackHint(tr.modelData))
                         readonly property bool nowPlaying: !!tr.modelData.key && tr.modelData.key === Roon.nowPlayingInfo.trackKey
@@ -854,15 +852,5 @@ Flickable {
 
     TagPicker { id: tagPicker }
     // Fixed over the page (a Flickable's children scroll): the selection bar sits in the page's own parent.
-    SelectionBar {
-        parent: root.parent
-        visible: root.selecting
-        text: root.selectedCount + " selected"
-        selectable: true
-        allSelected: root.shownTracks.length > 0 && root.selectedCount >= root.shownTracks.length
-        onSelectAll: root.selectAllShown()
-        onSelectNone: root.selection = ({})
-        onClosed: root.closeSelection()
-        LibrarySelectionActions { kind: "track"; picked: root.selectedRows(); wide: (root.parent ? root.parent.width : root.width) >= 640; onFinished: root.closeSelection() }
-    }
+    SelectionBar { parent: root.parent; sel: trackSel; visible: trackSel.active }
 }

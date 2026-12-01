@@ -33,7 +33,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/AlbumCell.qml
         qml/widgets/PageHeader.qml
         qml/widgets/ConnectedButtonGroup.qml
-        qml/widgets/LibrarySelectionActions.qml
+        qml/widgets/SelectionState.qml
         qml/widgets/ListRow.qml
         qml/widgets/Carousel.qml
         qml/widgets/LyricsView.qml
@@ -85,6 +85,8 @@ qt_add_qml_module(loom-dms
         qml/shell/ShareDialog.qml
         qml/shell/ExportDialog.qml
         qml/shell/QueuePartsDialog.qml
+        qml/shell/MultiEditorDialog.qml
+        qml/shell/MergeDialog.qml
         qml/shell/QueuePickerDialog.qml
         qml/shell/AlbumImagesDialog.qml
         qml/shell/DspDialog.qml

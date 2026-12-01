@@ -13,30 +13,21 @@ Item {
     readonly property var applied: view.focus || []
     readonly property bool narrowed: applied.length > 0 || !!view.favorites || !!(view.filter || "").trim()
     property bool filtering: false
-    // Roon's selection bar: "Select" ticks covers (a click picks instead of opening); the bar plays, edits and deletes them.
-    property bool selecting: false
-    property var selection: ({})
-    readonly property int selectedCount: Object.keys(selection).length
-    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
+    // Roon's selection bar: "Select" ticks covers (a click picks instead of opening). The bar is loomd's `selectionBar` for the
+    // `albums` surface; Select all is the whole query (page "albums", all: true), not only the covers that are loaded.
+    readonly property alias sel: albumSel
+    readonly property bool selecting: albumSel.active
+    SelectionState { id: albumSel; surface: "albums"; kind: "album"; page: "albums"; context: "grid" }
     function pick(cell) {
         const o = String(cell.model.oid || "");
-        if (o === "") return;
-        const s = Object.assign({}, selection);
-        if (s[o]) delete s[o]; else s[o] = { oid: o, key: cell.key, hidden: !!cell.model.hidden };
-        selection = s;
+        if (o !== "") albumSel.toggle(o, { oid: o, key: cell.key });
     }
-    function selectAll() {
-        const s = {};
-        for (let i = 0; i < Roon.albums.count && i < 1000; i++) {
-            const r = Roon.albums.get(i);
-            if (r && r.oid) s[String(r.oid)] = { oid: String(r.oid), key: r.key, hidden: !!r.hidden };
-        }
-        selection = s;
-    }
-    function closeSelection() { selection = ({}); selecting = false; }
+    function closeSelection() { albumSel.close(); }
     Keys.onEscapePressed: if (selecting) closeSelection()
-    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: root.selectAll() }
-    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: root.selection = ({}) }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: albumSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: albumSel.selectNone() }
+    // Screenshot hook: tick the first n covers.
+    function shotPick(n) { albumSel.begin(); for (let i = 0; i < n && i < Roon.albums.count; i++) { const r = Roon.albums.get(i); albumSel.toggle(String(r.oid), { oid: String(r.oid), key: r.key }); } }
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
     // Ctrl+G: the Focus panel.
@@ -250,7 +241,7 @@ Item {
                         text: "Select"
                         iconName: "checklist"
                         buttonHeight: Ui.buttonHeightXS
-                        onClicked: { root.selecting = !root.selecting; root.selection = ({}); }
+                        onClicked: albumSel.toggleMode()
                     }
                     DButton {
                         variant: root.filtering ? "filled" : "tonal"
@@ -313,7 +304,9 @@ Item {
                 detail: cell.format
                 onClicked: root.selecting ? root.pick(cell) : root.openAlbum(cell.key)
                 selecting: root.selecting
-                ticked: root.selecting && !!root.selection[String(cell.model.oid || "")]
+                ticked: root.selecting && albumSel.ticked(cell.model.oid)
+                selectable: true
+                onSelectRequested: { if (!albumSel.active) albumSel.begin(); root.pick(cell); }
                 menuKind: "album"
                 menuOid: cell.model.oid || ""
                 menuHint: ({ title: cell.title, subtitle: cell.artist, image: cell.image, albumKey: cell.key })
@@ -322,16 +315,7 @@ Item {
             }
         }
     }
-    SelectionBar {
-        visible: root.selecting
-        text: root.selectedCount + " selected"
-        selectable: true
-        allSelected: Roon.albums.count > 0 && root.selectedCount >= Math.min(Roon.albums.count, 1000)
-        onSelectAll: root.selectAll()
-        onSelectNone: root.selection = ({})
-        onClosed: root.closeSelection()
-        LibrarySelectionActions { kind: "album"; picked: root.selectedRows(); wide: root.width >= 640; onFinished: root.closeSelection() }
-    }
+    SelectionBar { sel: albumSel; visible: albumSel.active }
     FocusMoreDialog {
         id: moreDialog
         parent: Overlay.overlay

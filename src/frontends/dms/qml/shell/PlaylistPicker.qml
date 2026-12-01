@@ -11,6 +11,8 @@ Popup {
     property string oid
     property var args: ({})
     property bool canCreate: true
+    // A selection (the bar's ⋯ > Add to playlist): every item goes in with one call.
+    property var oids: []
     readonly property var targets: {
         const out = [];
         for (let i = 0; i < Roon.playlists.count; i++) {
@@ -20,7 +22,17 @@ Popup {
         }
         return out;
     }
+    function openForMany(kind, oids) {
+        root.kind = kind;
+        root.oid = "";
+        root.oids = oids;
+        root.args = ({});
+        root.canCreate = true;
+        newName.text = "";
+        open();
+    }
     function openFor(kind, oid, args, canCreate) {
+        root.oids = [];
         root.kind = kind;
         root.oid = oid;
         root.args = args || {};
@@ -30,6 +42,7 @@ Popup {
     }
     function pick(playlistOid) {
         close();
+        if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "playlist", args: { playlist: playlistOid } }); return; }
         Roon.itemAction(root.kind, root.oid, "playlist", Object.assign({ playlist: playlistOid }, root.args));
     }
     function create() {
@@ -37,6 +50,7 @@ Popup {
         if (name === "")
             return;
         close();
+        if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "newPlaylist", args: { name: name } }); return; }
         Roon.itemAction(root.kind, root.oid, "newPlaylist", Object.assign({ name: name }, root.args));
     }
 

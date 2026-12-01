@@ -19,6 +19,24 @@ Item {
     property string browserPage: ""
     signal toggled
     signal openArtist(string key)
+    // Roon's selection bar on the artist and composer browsers (Select, Ctrl+click): count with Select all (the whole query),
+    // play, ⋯ and Merge (2 to 30, not on phones). A genre's artists (browserPage "") have none.
+    readonly property bool selectable: browserPage !== ""
+    readonly property alias sel: artistSel
+    readonly property bool selecting: artistSel.active
+    SelectionState {
+        id: artistSel
+        surface: root.browserPage === "composers" ? "composers" : "artists"
+        kind: root.browserPage === "composers" ? "composer" : "artist"
+        page: root.browserPage === "composers" ? "composers" : "artists"
+        context: "grid"
+    }
+    function pick(cell) { const o = String(cell.model.oid || ""); if (o !== "") artistSel.toggle(o, { oid: o, key: cell.key }); }
+    function closeSelection() { artistSel.close(); }
+    function shotPick(n) { artistSel.begin(); for (let i = 0; i < n && i < root.artists.count; i++) { const r = root.artists.get(i); artistSel.toggle(String(r.oid), { oid: String(r.oid), key: r.key }); } }
+    Keys.onEscapePressed: if (selecting) closeSelection()
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: artistSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: artistSel.selectNone() }
     // The shell's "/" and Ctrl+G.
     function focusFilter() { const b = bar(); if (b && root.browserPage !== "") b.focusFilter(); }
     function toggleFocus() { const b = bar(); if (b && root.browserPage !== "") b.toggleFocus(); }
@@ -63,7 +81,20 @@ Item {
                 noun: root.noun
                 barWidth: grid.width - grid.gap
                 empty: root.artists.count === 0 && !root.artists.loading
-                tools: Component { SortButton { visible: root.sortPage !== ""; page: root.sortPage } }
+                tools: Component {
+                    Row {
+                        spacing: Ui.spacingS
+                        DButton {
+                            visible: root.selectable
+                            variant: root.selecting ? "filled" : "tonal"
+                            iconName: "checklist"
+                            text: "Select"
+                            buttonHeight: Ui.buttonHeightXS
+                            onClicked: artistSel.toggleMode()
+                        }
+                        SortButton { visible: root.sortPage !== ""; page: root.sortPage }
+                    }
+                }
             }
             Item {
                 visible: (root.browserPage === "" && root.sortPage !== "") || root.toggleText !== ""
@@ -110,11 +141,16 @@ Item {
                 imageKey: cell.image
                 title: cell.name
                 circle: true
-                onClicked: root.openArtist(cell.key)
+                onClicked: root.selecting ? root.pick(cell) : root.openArtist(cell.key)
+                selecting: root.selecting
+                ticked: root.selecting && artistSel.ticked(cell.model.oid)
+                selectable: root.selectable
+                onSelectRequested: { if (!artistSel.active) artistSel.begin(); root.pick(cell); }
                 menuKind: root.browserPage === "composers" ? "composer" : "artist"
                 menuOid: cell.model.oid || ""
                 menuHint: ({ title: cell.name, image: cell.image, round: true })
             }
         }
     }
+    SelectionBar { sel: artistSel; visible: artistSel.active }
 }

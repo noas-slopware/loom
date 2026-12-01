@@ -312,14 +312,22 @@ DDialog {
                 }
             }
         }
-        // The delete flow's own dialogs take it from here (Roon: Edit > Options > Delete).
+        // The delete flow's own dialogs take it from here (Roon: Edit > Options > "Delete track" / "Delete album").
         DButton {
             id: deleteBtn
             variant: "text"
             buttonHeight: Ui.buttonHeightS
             iconName: "delete_forever"
-            text: "Delete…"
+            text: root.isAlbum ? "Delete album" : "Delete track"
             onClicked: { const k = root.kind, o = root.oid; root.close(); Roon.requestRemoveFromLibrary(k, o); }
+        }
+        StyledText {
+            width: parent.width
+            text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeSmall
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
     }
     StyledText {

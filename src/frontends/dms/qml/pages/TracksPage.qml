@@ -2,7 +2,7 @@ import QtQuick
 import Loom
 
 // My Tracks [N5c]: Roon's default columns, the column chooser (gear) with the extra columns the rows carry, and the
-// selection bar (widgets/LibrarySelectionActions.qml): select all / none, Play now / Add next / Queue, more, Edit, Delete.
+// selection bar (widgets/SelectionBar.qml, Roon's: count, play, ⋯).
 TablePage {
     id: root
     signal trackMenu(string oid, var item, var hint)
@@ -27,15 +27,7 @@ TablePage {
         { role: "lastPlayed", title: "Last played", sort: "last_played", width: 112 },
         { role: "path", title: "Path", sort: "path", flex: 3, filterKey: "path" }
     ]
-    selectRole: "oid"
+    selectRole: "oid"; selSurface: "tracks"; selKind: "track"; selPage: "tracks"; selContext: "tracks"
     onActivated: row => Roon.trackAction(row.oid, "now")
     onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "tracks", title: row.title, subtitle: row.subtitle, image: row.image })
-    selectionActions: Component {
-        LibrarySelectionActions {
-            kind: "track"
-            picked: root.selectedRows()
-            wide: root.width >= 640
-            onFinished: root.closeSelection()
-        }
-    }
-    }
+}

@@ -18,6 +18,18 @@ Flickable {
     readonly property var sort: Roon.playlistsSort
     readonly property var sortNames: ({ name: "Name", tracks: "Track count", length: "Length", modified: "Date modified" })
     property bool filtering: Roon.playlistsFilter !== ""
+    // Roon's selection bar on the Playlists browser: count, play, ⋯ and Delete (not on phones, every playlist deletable).
+    readonly property alias sel: plSel
+    readonly property bool selecting: plSel.active
+    SelectionState {
+        id: plSel
+        surface: "playlists"; kind: "playlist"; context: "grid"
+        loadedRows: function () { const out = []; for (let i = 0; i < Roon.playlists.count; i++) { const r = Roon.playlists.get(i); if (r && r.oid) out.push({ key: String(r.oid), row: { oid: String(r.oid) } }); } return out; }
+    }
+    function closeSelection() { plSel.close(); }
+    function shotPick(n) { plSel.begin(); for (let i = 0; i < n && i < Roon.playlists.count; i++) { const r = Roon.playlists.get(i); plSel.toggle(String(r.oid), { oid: String(r.oid) }); } }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: plSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: plSel.selectNone() }
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
     contentHeight: col.height + Ui.spacingXXL
@@ -140,6 +152,14 @@ Flickable {
                     }
                 }
                 DButton {
+                    variant: root.selecting ? "filled" : "tonal"
+                    text: "Select"
+                    iconName: "checklist"
+                    buttonHeight: Ui.buttonHeightXS
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: plSel.toggleMode()
+                }
+                DButton {
                     variant: root.filtering ? "filled" : "tonal"
                     text: "Filter"
                     iconName: "search"
@@ -237,13 +257,29 @@ Flickable {
                     height: 80
                     first: index === 0
                     last: index === lists.count - 1
-                    onClicked: root.openPlaylist(pl.oid)
+                    readonly property bool ticked: root.selecting && plSel.ticked(pl.oid)
+                    selected: ticked
+                    selectable: true
+                    onClicked: root.selecting ? plSel.toggle(pl.oid, { oid: pl.oid }) : root.openPlaylist(pl.oid)
+                    onSelectRequested: { if (!plSel.active) plSel.begin(); plSel.toggle(pl.oid, { oid: pl.oid }); }
                     menuKind: "playlist"
                     menuOid: pl.oid
                     menuHint: ({ title: pl.title, subtitle: pl.subtitle })
                     function openMore() { root.itemMenu("playlist", pl.oid, plMore, { title: pl.title, subtitle: pl.subtitle }); }
+                    DCheck {
+                        id: plCheck
+                        visible: root.selecting
+                        width: 40
+                        anchors.left: parent.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        checked: pl.ticked
+                        onToggled: plSel.toggle(pl.oid, { oid: pl.oid })
+                        Accessible.name: "Select " + pl.title
+                    }
                     Rectangle {
                         id: icon
+                        anchors.left: parent.left
+                        anchors.leftMargin: root.selecting ? 44 : 0
                         anchors.verticalCenter: parent.verticalCenter
                         width: 56; height: 56
                         radius: Theme.radius("m")
@@ -275,6 +311,7 @@ Flickable {
             }
         }
     }
+    SelectionBar { parent: root.parent; sel: plSel; visible: plSel.active }
     DMenu {
         id: sortMenu
         items: [{ text: "Sort by", header: true }].concat(["name", "tracks", "length", "modified"].map(k => ({

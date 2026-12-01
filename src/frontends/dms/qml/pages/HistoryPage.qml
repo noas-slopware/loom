@@ -1,9 +1,9 @@
 import QtQuick
 import Loom
 
-// History with Roon's History editor (docs: Library edits > History): "History editor" turns on the selection, the bar
-// reads "Editing N plays" with Move plays (to another profile) and Delete plays (confirmed); both work on the rows'
-// playOid. Only the selected plays are touched, never a whole profile.
+// History with Roon's selection bar (Select, then count / play / ⋯ / Edit). Edit is Roon's history editor (docs: Library
+// edits > History): Move plays (to another profile) and Delete plays (confirmed); both work on the rows' playOid, or on Select
+// all of the whole history. Only the selected plays are touched, never a whole profile.
 LibraryListPage {
     id: root
     signal toast(string text)
@@ -12,8 +12,7 @@ LibraryListPage {
     rows: Roon.library("history")
     title: "History"; noun: "plays"; showMore: true; sectionRole: "section"
     emptyText: "You haven't played anything yet."
-    selectRole: "playOid"
-    selectionLabel: selectedCount === 1 ? "Editing 1 play" : "Editing " + selectedCount + " plays"
+    selectRole: "playOid"; selSurface: "history"; selKind: "track"; selPage: "history"; selContext: "history"
     onActivated: row => root.playTrack(row.oid)
     onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "history", title: row.title, subtitle: row.subtitle, image: row.image })
     readonly property var otherProfiles: (Roon.profiles || []).filter(p => p.id !== Roon.profileId)
@@ -31,55 +30,96 @@ LibraryListPage {
             tools: Component {
                 DButton {
                     variant: root.selecting ? "filled" : "tonal"
-                    iconName: "edit"
-                    text: "History editor"
+                    iconName: "checklist"
+                    text: "Select"
                     buttonHeight: Ui.buttonHeightXS
-                    onClicked: { root.selecting = !root.selecting; root.clearSelection(); }
+                    onClicked: root.sel.toggleMode()
                 }
             }
         }
     }
-    selectionActions: Component {
-        Row {
-            spacing: Ui.spacingXS
-            DButton {
-                id: moveBtn
-                variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "drive_file_move"; text: "Move plays"; showLabel: root.width >= 640
-                enabled: root.selectedCount > 0 && root.otherProfiles.length > 0
-                tooltip: root.otherProfiles.length > 0 ? "Move plays to another profile." : "There is no other profile."
-                onClicked: moveMenu.open()
-                DMenu {
-                    id: moveMenu
-                    y: -height - Ui.spacingXS
-                    items: [{ header: true, text: root.selectedCount === 1 ? "Move 1 play" : "Move " + root.selectedCount + " plays" }]
-                        .concat(root.otherProfiles.map((p, i) => ({ text: p.name, icon: "person", action: String(i) })))
-                    onTriggered: a => {
-                        const p = root.otherProfiles[parseInt(a)];
-                        if (!p) return;
-                        const keys = Object.keys(root.selection), n = keys.length;
-                        Roon.muse("historyMove", { plays: keys, profile: p.oid });
+    // Roon's history editor, opened by the bar's Edit: move the selected plays to another profile or delete them. It takes the
+    // same selection the bar has (the rows' playOids, or Select all of the whole history).
+    property int editCount: sel.all ? ((Roon.selectionBar || {}).surface === "history" ? (Roon.selectionBar.count || 0) : 0) : sel.keys.length
+    function openEditor() { editDlg.chosen = ""; editDlg.open(); }
+    function playArgs(extra) {
+        const a = sel.all ? { page: "history", all: true, except: sel.exceptKeys } : { plays: sel.keys };
+        return Object.assign(a, extra || {});
+    }
+    onEditRequested: openEditor()
+    // Screenshot hook: the editor's two calls once (Move plays to a profile, Delete plays), as they go out for this selection.
+    function shotFire() { Roon.muse("historyMove", root.playArgs({ profile: "98" })); Roon.muse("historyDelete", root.playArgs()); }
+    // Screenshot hooks (Main.qml showPage history-delete / history-move).
+    function openDeleteConfirm() { deleteDlg.open(); }
+    function openMoveMenu() { openEditor(); }
+    DDialog {
+        id: editDlg
+        property string chosen: ""
+        heading: "History editor"
+        dialogWidth: 480
+        StyledText {
+            width: parent.width
+            text: root.editCount === 1 ? "Editing 1 play" : "Editing " + root.editCount + " plays"
+            color: Theme.onSurfaceVariant
+        }
+        Column {
+            width: parent.width
+            spacing: Ui.spacingS
+            Row {
+                width: parent.width
+                spacing: Ui.spacingM
+                ChoiceField {
+                    id: profileChoice
+                    anchors.verticalCenter: parent.verticalCenter
+                    fieldWidth: parent.width - moveBtn.width - Ui.spacingM
+                    enabled: root.otherProfiles.length > 0
+                    placeholder: "Choose a profile"
+                    value: editDlg.chosen
+                    options: root.otherProfiles.map(p => ({ value: p.oid, label: p.name }))
+                    onChoose: v => editDlg.chosen = v
+                }
+                DButton {
+                    id: moveBtn
+                    anchors.verticalCenter: parent.verticalCenter
+                    variant: "tonal"; iconName: "drive_file_move"; text: "Move plays"
+                    enabled: root.editCount > 0 && editDlg.chosen !== ""
+                    onClicked: {
+                        const n = root.editCount;
+                        Roon.muse("historyMove", root.playArgs({ profile: editDlg.chosen }));
                         root.toast(n === 1 ? "Moved 1 play" : "Moved " + n + " plays");
+                        editDlg.close();
                         root.closeSelection();
                     }
                 }
             }
-            DButton {
-                variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "delete"; text: "Delete plays"; showLabel: root.width >= 640
-                enabled: root.selectedCount > 0
-                tooltip: "Remove plays from your history."
-                onClicked: deleteDlg.open()
+            StyledText {
+                width: parent.width
+                text: root.otherProfiles.length > 0 ? "Move plays to another profile." : "There is no other profile."
+                color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
             }
         }
+        Column {
+            width: parent.width
+            spacing: Ui.spacingS
+            DButton {
+                variant: "tonal"; iconName: "delete"; text: "Delete plays"
+                enabled: root.editCount > 0
+                onClicked: deleteDlg.open()
+            }
+            StyledText {
+                width: parent.width
+                text: "Remove plays from your history."
+                color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: editDlg.close() } ]
     }
-    // Screenshot hooks (Main.qml showPage history-delete / history-move).
-    function openDeleteConfirm() { deleteDlg.open(); }
-    function openMoveMenu() { /* the menu hangs under the bar's button: opened by a click in the hook run */ }
     ConfirmDialog {
         id: deleteDlg
         heading: "Delete history"
-        message: root.selectedCount === 1 ? "Are you sure you want to remove 1 item from your play history?"
-                                          : "Are you sure you want to remove " + root.selectedCount + " items from your play history?"
+        message: root.editCount === 1 ? "Are you sure you want to remove 1 item from your play history?"
+                                      : "Are you sure you want to remove " + root.editCount + " items from your play history?"
         confirmText: "Delete plays"
-        onConfirmed: { Roon.muse("historyDelete", { plays: Object.keys(root.selection) }); root.closeSelection(); }
+        onConfirmed: { Roon.muse("historyDelete", root.playArgs()); editDlg.close(); root.closeSelection(); }
     }
 }

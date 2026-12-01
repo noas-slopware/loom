@@ -44,29 +44,20 @@ Item {
     // Roon's column chooser (the gear): `extraColumns` are off by default, the defaults can be switched off, "Restore defaults"
     // puts it all back. Remembered per page. Same shape as `columns`; a column's `join: "name"` joins a list of {name}.
     property var extraColumns: []
-    // Selection (right-click / "Select"): rows with a checkbox, `selectionActions` in the bar. selectRole names a row ("oid").
+    // Selection ("Select", Ctrl+click): rows with a checkbox; the bar is loomd's `selectionBar` for this surface. selectRole names a
+    // row ("oid"); a page that sets it also sets selSurface / selKind / selPage / selContext (Roon's GMS type, the rows' kind, the
+    // browser query Select all runs on, the ⋯ menu's hint.context).
     property string selectRole: ""
-    property bool selecting: false
-    property var selection: ({})
-    readonly property int selectedCount: Object.keys(selection).length
-    property Component selectionActions: null
-    function toggleSelected(row) {
-        const k = row ? row[selectRole] : "";
-        if (!k) return;
-        const s = Object.assign({}, selection);
-        if (s[k]) delete s[k]; else s[k] = row;
-        selection = s;
-    }
-    function clearSelection() { selection = ({}); }
-    function closeSelection() { selection = ({}); selecting = false; }
-    function selectedKeys() { return Object.keys(selection); }
-    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
-    function selectAllLoaded() {
-        if (!rows || !selectRole) return;
-        const s = {};
-        for (let i = 0; i < Math.min(rows.count, 1000); i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
-        selection = s;
-    }
+    property string selSurface: ""
+    property string selKind: ""
+    property string selPage: ""
+    property string selContext: "grid"
+    readonly property alias sel: tableSel
+    readonly property bool selecting: tableSel.active
+    SelectionState { id: tableSel; surface: root.selSurface; kind: root.selKind; page: root.selPage; context: root.selContext }
+    function toggleSelected(row) { const k = row ? row[selectRole] : ""; if (k) tableSel.toggle(String(k), row); }
+    function closeSelection() { tableSel.close(); }
+    function shotPick(n) { tableSel.begin(); for (let i = 0; i < n && rows && i < rows.count; i++) root.toggleSelected(rows.get(i)); }
     Settings { id: colStore; category: "tablecols-" + root.sortPage; property string json: "{}" }
     readonly property var colPrefs: { try { return JSON.parse(colStore.json) || ({}); } catch (e) { return ({}); } }
     readonly property var chosenColumns: root.columns.filter(c => (root.colPrefs.off || []).indexOf(c.role) < 0)
@@ -165,7 +156,7 @@ Item {
                             iconName: "checklist"
                             text: "Select"
                             buttonHeight: Ui.buttonHeightXS
-                            onClicked: { root.selecting = !root.selecting; root.clearSelection(); }
+                            onClicked: tableSel.toggleMode()
                         }
                         // Roon's column chooser: the defaults can go, the extra columns come in; Restore defaults.
                         DIconButton {
@@ -201,7 +192,7 @@ Item {
                     iconName: "checklist"
                     text: "Select"
                     buttonHeight: Ui.buttonHeightS
-                    onClicked: { root.selecting = !root.selecting; root.clearSelection(); }
+                    onClicked: tableSel.toggleMode()
                 }
             }
             // Column headers.
@@ -320,7 +311,9 @@ Item {
             first: index === 0
             last: index === list.count - 1
             readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
-            readonly property bool ticked: root.selecting && !!root.selectRole && !!root.selection[row.model[root.selectRole]]
+            readonly property bool ticked: root.selecting && !!root.selectRole && tableSel.ticked(row.model[root.selectRole])
+            selectable: !!root.selectRole
+            onSelectRequested: { if (!tableSel.active) tableSel.begin(); root.toggleSelected(root.rows.get(index)); }
             selected: nowPlaying || ticked
             onClicked: root.selecting ? root.toggleSelected(root.rows.get(index)) : root.activated(root.rows.get(index))
             onContextRequested: (x, y) => { if (root.showMore) root.moreRequested(root.rows.get(index), row.pointerAt(x, y)); }
@@ -403,16 +396,7 @@ Item {
             }
         }
     }
-    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: root.selectAllLoaded() }
-    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: root.clearSelection() }
-    SelectionBar {
-        visible: root.selecting
-        text: root.selectedCount + " selected"
-        selectable: !!root.selectRole
-        allSelected: !!root.rows && root.rows.count > 0 && root.selectedCount >= root.rows.count
-        onSelectAll: root.selectAllLoaded()
-        onSelectNone: root.clearSelection()
-        onClosed: root.closeSelection()
-        Loader { sourceComponent: root.selectionActions }
-    }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: tableSel.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: tableSel.selectNone() }
+    SelectionBar { sel: tableSel; visible: tableSel.active }
 }

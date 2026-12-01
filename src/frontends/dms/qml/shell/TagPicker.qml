@@ -11,6 +11,8 @@ Popup {
     property string target: "album"
     property string kind: ""   // "" = the open album/target page
     property string oid: ""
+    // A selection's tags (the bar's ⋯ > Add to tag): the picker names every item at once.
+    property var oids: []
     // The queue's Add to tag (docs: Queue tags and export): kind "queueAll" with scope previous | upcoming | all.
     property string scope: "all"
     readonly property bool forQueue: kind === "queueAll"
@@ -24,7 +26,7 @@ Popup {
         border.width: 1
         border.color: Theme.withAlpha(Theme.outlineVariant, 0.5)
     }
-    onAboutToShow: forQueue ? Roon.loadTagsForQueue(scope) : kind ? Roon.loadTagsFor(kind, oid) : (target && target !== "album" ? Roon.loadTagsFor(target, "") : Roon.loadTags())
+    onAboutToShow: forQueue ? Roon.loadTagsForQueue(scope) : oids.length > 0 ? Roon.muse("loadTagsFor", { kind: kind, oids: oids }) : kind ? Roon.loadTagsFor(kind, oid) : (target && target !== "album" ? Roon.loadTagsFor(target, "") : Roon.loadTags())
 
     contentItem: Column {
         Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }

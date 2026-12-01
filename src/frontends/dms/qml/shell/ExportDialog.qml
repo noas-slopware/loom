@@ -22,6 +22,13 @@ DDialog {
         Roon.exportQueue(s);
         open();
     }
+    // A selection's Export...: the call is the menu entry's own (itemExport {kind, oids}).
+    function openForCall(k, title, call) {
+        scope = k;
+        itemTitle = title || "";
+        if (call) Roon.muse(call.method, call.args || {});
+        open();
+    }
     function openForItem(k, oid, title) {
         scope = k;
         itemTitle = title || "";

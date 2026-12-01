@@ -29,6 +29,9 @@ Rectangle {
         return ptrAnchor;
     }
     signal clicked
+    // Ctrl+click (desktop) starts a selection with this row, where the page lets rows be selected.
+    property bool selectable: false
+    signal selectRequested
     signal doubleClicked
     // Keyboard: an interactive row takes Tab, Enter and Space press it.
     activeFocusOnTab: interactive
@@ -63,7 +66,7 @@ Rectangle {
         enabled: root.interactive
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: { if (!ctx.consumeClick()) root.clicked(); }
+        onClicked: mouse => { if (!ctx.consumeClick()) { if (root.selectable && (mouse.modifiers & Qt.ControlModifier)) root.selectRequested(); else root.clicked(); } }
         onDoubleClicked: root.doubleClicked()
     }
     ContextTap {
