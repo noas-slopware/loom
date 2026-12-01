@@ -11,6 +11,7 @@
 #include <cstdint>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -20,11 +21,12 @@ struct NpEssentialsState {
     // nowPlayingBio: np.performers (the interesting track_performers_summary) and those with a biography (np.bioperformers)
     uint64_t bioTrack = 0;
     int bioSeq = 0;
-    int bioIndex = 0;
+    bool bioComplete = false;                         // every person of the track had arrived when the list was built
     std::vector<loom::base::Json> bioCandidates;      // {key, oid, name} in Roon's order
-    std::map<int, loom::base::Json> bioFound;         // candidate index -> person, once its biography answered
+    std::set<std::string> bioAsked;                   // PerformerLite oids whose biography was asked for
+    std::set<std::string> bioWithText;                // ... and answered with one
     std::vector<uint64_t> bioHeld;
-    std::string bioKey;                               // the key nowPlayingArtist was last pointed at by the selector
+    std::string bioKey;                               // the performer picked with nowPlayingBioIndex ("" = the first)
     // essentialsDeck
     struct Card {
         loom::base::Json item;                        // artistExtras.essentials.items[i]
@@ -39,6 +41,8 @@ struct NpEssentialsState {
     std::vector<Card> cards;
     std::vector<uint64_t> deckHeld;
     loom::base::Json outcome;
+    loom::base::ScopedConnection deckWatch;           // objectChanged on the cards' tracks and albums
+    bool deckWatching = false;
 };
 
 struct NpEssentialsImpl {
@@ -53,7 +57,9 @@ struct NpEssentialsImpl {
     // Roon's brooexposure_BROKERTrackLite.property_get_track_performers_summary (Album.MainPerformers, the MainPerformer
     // credits, Conductor credits on a Classical album, Ensemble credits when the work is interesting; Various Artists
     // dropped when anyone else is there; distinct, in order), as PerformerLite oids.
-    static std::vector<uint64_t> trackPerformersSummary(const intern2::ObjectGraph &g, const intern2::RoonObject &t);
+    // `complete` turns false while a list or object it needs hasn't arrived.
+    static std::vector<uint64_t> trackPerformersSummary(const intern2::ObjectGraph &g, const intern2::RoonObject &t,
+                                                        bool *complete = nullptr);
 
     // DropsDeckRules.Subtitle(album, year): "Album · 1999", the album alone, the year alone or "".
     static std::string deckSubtitle(const std::string &album, std::optional<int> year);
@@ -62,6 +68,7 @@ struct NpEssentialsImpl {
 
 private:
     static void startBio(LiveSource2 &s, uint64_t track);
+    static std::vector<loom::base::Json> bioPeople(const NpEssentialsState &st);
     static void publishBio(LiveSource2 &s);
     static void loadDeck(LiveSource2 &s, int focus);
     static void resolveNext(LiveSource2 &s);

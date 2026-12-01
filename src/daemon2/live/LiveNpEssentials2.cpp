@@ -43,8 +43,9 @@ bool NpEssentialsImpl::handle(LiveSource2 &s, const std::string &command, const 
         // menu_performer_bio_selector's tap: data.cb(index) -> update_artist_bio_index (np.bioindex), then the Bio page shows
         // that performer (nowPlayingArtist follows).
         NpEssentialsState &st = state(s);
-        const int n = int(st.bioFound.size());
-        st.bioIndex = n ? std::clamp(jint(args, "index"), 0, n - 1) : 0;
+        const std::vector<Json> people = bioPeople(st);
+        if (!people.empty())
+            st.bioKey = jstr(people[size_t(std::clamp(jint(args, "index"), 0, int(people.size()) - 1))], "key");
         publishBio(s);
         s.followZone();
         return true;
@@ -73,7 +74,7 @@ bool NpEssentialsImpl::handle(LiveSource2 &s, const std::string &command, const 
         auto imageUrl = [&base](std::string url) {
             // BrokerImageUrls.ImageUrlFromBrokerUrl(url, 96): broker:// on the Core's base URL, the size placeholder filled.
             if (url.starts_with("broker://"))
-                url = base.empty() ? std::string() : base + "/" + url.substr(9);
+                url = base.empty() ? std::string() : base + url.substr(9);   // BrokerImageUrlAlias.Splice
             return loom::base::replaceAll(url, "__ROON_IMAGE_SIZE__", "96");
         };
         Json tracks = Json::array();
@@ -100,6 +101,8 @@ bool NpEssentialsImpl::handle(LiveSource2 &s, const std::string &command, const 
         st.deckKey.clear();
         st.deckResolving = false;
         st.outcome = Json();
+        st.deckWatch.disconnect();
+        st.deckWatching = false;
         s.m_roon.props().set("essentialsDeck", Json::object());
         return true;
     }
@@ -108,9 +111,13 @@ bool NpEssentialsImpl::handle(LiveSource2 &s, const std::string &command, const 
 
 // ---- Now Playing: bio performers ------------------------------------------------------------------------------------
 
-std::vector<uint64_t> NpEssentialsImpl::trackPerformersSummary(const ObjectGraph &g, const RoonObject &t)
+std::vector<uint64_t> NpEssentialsImpl::trackPerformersSummary(const ObjectGraph &g, const RoonObject &t, bool *complete)
 {
     const RoonObject *album = g.object(t.ref("Album"));
+    // Lists and objects that haven't arrived yet: the caller asks again at a later FLUSH.
+    if (complete && ((t.ref("Album") && !album) || (album && album->ref("MainPerformers") && !g.object(album->ref("MainPerformers")))
+                     || (t.ref("Credits") && !g.object(t.ref("Credits")))))
+        *complete = false;
     bool classical = false;
     if (const RoonObject *gl = album ? g.object(album->ref("Genres")) : nullptr)
         for (const Value &v : gl->items)
@@ -152,55 +159,82 @@ std::vector<uint64_t> NpEssentialsImpl::trackPerformersSummary(const ObjectGraph
 std::string NpEssentialsImpl::bioArtistKey(LiveSource2 &s, uint64_t track, const std::string &fallback)
 {
     NpEssentialsState &st = state(s);
-    if (st.bioTrack != track)
+    if (st.bioTrack != track || !st.bioComplete)
         startBio(s, track);
-    if (st.bioFound.empty())
+    const std::vector<Json> people = bioPeople(st);
+    if (people.empty())
         return fallback;
-    auto it = st.bioFound.begin();
-    std::advance(it, std::clamp(st.bioIndex, 0, int(st.bioFound.size()) - 1));
-    return jstr(it->second, "key");
+    for (const Json &p : people)
+        if (jstr(p, "key") == st.bioKey)
+            return st.bioKey;
+    return jstr(people.front(), "key");
 }
 
+// np.bioperformers: the candidates whose biography answered, in the candidates' order.
+std::vector<loom::base::Json> NpEssentialsImpl::bioPeople(const NpEssentialsState &st)
+{
+    std::vector<Json> out;
+    for (const Json &c : st.bioCandidates)
+        if (st.bioWithText.contains(jstr(c, "oid")))
+            out.push_back(c);
+    return out;
+}
+
+// initnowplaying (queue.broo:493-509) and load_localized_perf_bios: called from followZone each time until every person of the
+// track has arrived (a new track starts over); people already asked about are not asked again.
 void NpEssentialsImpl::startBio(LiveSource2 &s, uint64_t track)
 {
     NpEssentialsState &st = state(s);
-    const int seq = ++st.bioSeq;
-    for (uint64_t o : std::exchange(st.bioHeld, {}))
-        s.m_session->release(o);
-    st.bioTrack = track;
-    st.bioIndex = 0;
-    st.bioCandidates.clear();
-    st.bioFound.clear();
+    if (st.bioTrack != track) {
+        ++st.bioSeq;
+        for (uint64_t o : std::exchange(st.bioHeld, {}))
+            s.m_session->release(o);
+        st.bioTrack = track;
+        st.bioKey.clear();
+        st.bioAsked.clear();
+        st.bioWithText.clear();
+    }
+    const int seq = st.bioSeq;
     const ObjectGraph &g = s.m_session->graph();
     const RoonObject *t = g.object(track);
-    // initnowplaying (queue.broo:493-509): the summary's people with is_composer_interesting or is_performer_interesting.
+    bool complete = t != nullptr;
+    // The summary's people with is_composer_interesting or is_performer_interesting.
+    std::vector<Json> candidates;
     if (t)
-        for (uint64_t o : trackPerformersSummary(g, *t)) {
+        for (uint64_t o : trackPerformersSummary(g, *t, &complete)) {
             const RoonObject *p = g.object(o);
-            if (!p || !(p->field("IsComposerInteresting").toBool() || p->field("IsPerformerInteresting").toBool()))
+            if (!p || p->str("Name").empty()) {
+                complete = false;
                 continue;
-            st.bioCandidates.push_back(Json{{"key", p->field("PerformerId").isValid() ? std::to_string(p->field("PerformerId").toULongLong())
-                                                                                     : std::string()},
-                                            {"oid", std::to_string(o)},
-                                            {"name", performerName(*p)}});
+            }
+            if (!(p->field("IsComposerInteresting").toBool() || p->field("IsPerformerInteresting").toBool()))
+                continue;
+            candidates.push_back(Json{{"key", p->field("PerformerId").isValid() ? std::to_string(p->field("PerformerId").toULongLong())
+                                                                              : std::string()},
+                                      {"oid", std::to_string(o)},
+                                      {"name", performerName(*p)}});
         }
-    publishBio(s);
-    // load_localized_perf_bios: each performer's detail (Library::GetPerformer) and its biography in the user's editorial
-    // order (GetLocalizedEntityText "biography", as the artist page asks); np.bioperformers keeps those with one, in order.
+    st.bioComplete = complete;
+    const bool changed = candidates != st.bioCandidates;
+    st.bioCandidates = std::move(candidates);
+    if (changed)
+        publishBio(s);
+    // Each person's detail (Library::GetPerformer) and biography in the user's editorial order (GetLocalizedEntityText
+    // "biography", as the artist page asks); np.bioperformers keeps those with one.
     std::vector<std::string> sources;
     for (const std::string &src : s.m_roon.editorialSources())
         if (src.starts_with("Wikipedia:") || src.starts_with("Rovi-artists:"))
             sources.push_back(src);
     const auto alive = s.m_life.guard();
     LiveSource2 *self = &s;
-    for (size_t i = 0; i < st.bioCandidates.size(); ++i) {
-        const Json person = st.bioCandidates[i];
-        const uint64_t lite = loom::base::parseUInt64(jstr(person, "oid")).value_or(0);
+    for (const Json &person : st.bioCandidates) {
+        const std::string oidText = jstr(person, "oid");
+        const uint64_t lite = loom::base::parseUInt64(oidText).value_or(0);
         const uint64_t id = loom::base::parseUInt64(jstr(person, "key")).value_or(0);
-        if (!lite || !id)
+        if (!lite || !id || !st.bioAsked.insert(oidText).second)
             continue;
         s.m_session->call(s.m_session->serviceOid("Library"), "Library", "GetPerformer", {"PerformerBase", "ResultCallback<Performer>"},
-                          Args().ref(lite).data(), [self, alive, seq, i, id, person, sources](const CallResult &r) {
+                          Args().ref(lite).data(), [self, alive, seq, id, oidText, sources](const CallResult &r) {
             if (!alive || !self->m_session || state(*self).bioSeq != seq)
                 return;
             LiveSource2 &s = *self;
@@ -210,7 +244,7 @@ void NpEssentialsImpl::startBio(LiveSource2 &s, uint64_t track)
             const uint64_t oid = v.refOid();
             s.m_session->retain(oid);
             state(s).bioHeld.push_back(oid);
-            s.untilDone([self, alive, seq, i, id, oid, person, sources] {
+            s.untilDone([self, alive, seq, id, oid, oidText, sources] {
                 if (!alive || !self->m_session || state(*self).bioSeq != seq)
                     return true;
                 LiveSource2 &s = *self;
@@ -218,16 +252,15 @@ void NpEssentialsImpl::startBio(LiveSource2 &s, uint64_t track)
                 const Bytes external = p ? p->field("ExternalPerformerId").toByteArray() : Bytes();
                 if (external.empty())
                     return false;
-                s.entityText(external, id, "biography", sources, [self, alive, seq, i, person](const Json &texts) {
+                s.entityText(external, id, "biography", sources, [self, alive, seq, oidText](const Json &texts) {
                     if (!alive || !self->m_session || state(*self).bioSeq != seq || !texts.is_array() || texts.empty())
                         return;
                     NpEssentialsState &st = state(*self);
-                    const std::string before = st.bioFound.empty() ? std::string() : jstr(st.bioFound.begin()->second, "key");
-                    st.bioFound[int(i)] = person;
+                    st.bioWithText.insert(oidText);
                     publishBio(*self);
-                    // The Bio page follows np.bioperformers[np.bioindex]: a new first performer changes it.
-                    if (jstr(st.bioFound.begin()->second, "key") != before)
-                        self->followZone();
+                    // The Bio page follows np.bioperformers[np.bioindex]; with no choice made yet that is the first one, which
+                    // an earlier person's late answer can change.
+                    self->followZone();
                 });
                 return true;
             }, 10);
@@ -235,16 +268,20 @@ void NpEssentialsImpl::startBio(LiveSource2 &s, uint64_t track)
     }
 }
 
-// prop nowPlayingBio {trackOid, performers: [{key, oid, name}], index}: np.bioperformers and np.bioindex.
+// prop nowPlayingBio {trackOid, performers: [{key, oid, name}], index}: np.bioperformers and np.bioindex. The choice is kept by
+// performer, so a late answer for an earlier person doesn't move it to someone else.
 void NpEssentialsImpl::publishBio(LiveSource2 &s)
 {
     NpEssentialsState &st = state(s);
     Json people = Json::array();
-    for (const auto &[i, p] : st.bioFound)
+    int index = 0;
+    for (const Json &p : bioPeople(st)) {
+        if (jstr(p, "key") == st.bioKey)
+            index = int(people.size());
         people.push_back(p);
-    st.bioIndex = people.empty() ? 0 : std::clamp(st.bioIndex, 0, int(people.size()) - 1);
+    }
     s.m_roon.props().set("nowPlayingBio", Json{{"trackOid", st.bioTrack ? std::to_string(st.bioTrack) : std::string()},
-                                               {"performers", people}, {"index", st.bioIndex}});
+                                               {"performers", people}, {"index", index}});
 }
 
 // ---- the Essentials deck --------------------------------------------------------------------------------------------
@@ -285,7 +322,14 @@ void NpEssentialsImpl::loadDeck(LiveSource2 &s, int focus)
     const Json extras = s.m_roon.artistExtras();
     const std::string key = jstr(extras, "key");
     const Json items = asArray(jget(jget(extras, "essentials"), "items"));
-    if (key != st.deckKey || items.size() != st.cards.size()) {
+    bool same = key == st.deckKey && items.size() == st.cards.size();
+    for (size_t i = 0; same && i < items.size(); ++i)
+        same = jstr(items[i], "roonTrackId") == jstr(st.cards[i].item, "roonTrackId");
+    if (same) {
+        // The same Drops, refetched (the clip URLs expire, artistExtras.essentials.expiresMs): keep the lookups, take the URLs.
+        for (size_t i = 0; i < items.size(); ++i)
+            st.cards[i].item = items[i];
+    } else {
         ++st.deckSeq;
         for (uint64_t o : std::exchange(st.deckHeld, {}))
             s.m_session->release(o);
@@ -297,6 +341,25 @@ void NpEssentialsImpl::loadDeck(LiveSource2 &s, int focus)
         st.outcome = Json();
     }
     st.deckFocus = focus;
+    // The cards' tracks and albums change at the Core (a listen-later write, a library change): draw them again.
+    if (!st.deckWatching) {
+        st.deckWatching = true;
+        LiveSource2 *self = &s;
+        const auto alive = s.m_life.guard();
+        st.deckWatch = s.m_session->graph().objectChanged.scoped([self, alive](uint64_t oid, const std::string &, bool) {
+            if (!alive || !self->m_session)
+                return;
+            NpEssentialsState &st = state(*self);
+            const ObjectGraph &g = self->m_session->graph();
+            for (const NpEssentialsState::Card &c : st.cards) {
+                const RoonObject *t = c.track ? g.object(c.track) : nullptr;
+                if (c.track == oid || (t && t->ref("Album") == oid)) {
+                    publishDeck(*self);
+                    return;
+                }
+            }
+        });
+    }
     publishDeck(s);
     resolveNext(s);
 }

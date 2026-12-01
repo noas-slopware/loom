@@ -9,6 +9,23 @@ TEST_CASE(loomd2RoundG)
         return;
     }
     auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::string api = "Sooloos.Broker.Api.";
+    // Two interesting people as the playing album's main performers (the scenario's PerformerLite type has no
+    // Is*Interesting members): both get Roon's biography text from the scenario's GetLocalizedEntityText.
+    auto extend = [api](FakeCore &core) {
+        using PT = PropType;
+        core.simpleType(api + "GPerson", {{"PerformerId", PT::Long}, {"Name", PT::String}, {"IsPerformerInteresting", PT::Bool},
+                                          {"IsComposerInteresting", PT::Bool}});
+    };
+    auto people = [api](FakeCore &core, const View &) {
+        core.send(core.pushObject(9851, api + "GPerson", {{"PerformerId", Value(uint64_t(21))}, {"Name", "Ana Reed"}, {"IsPerformerInteresting", true}})
+                  + core.pushObject(9852, api + "GPerson", {{"PerformerId", Value(uint64_t(22))}, {"Name", "Ben Cole"}, {"IsComposerInteresting", true}})
+                  + core.pushList(9853, api + "DataList<" + api + "PerformerLite>", {9851, 9852})
+                  + core.updateObject(5620, api + "AlbumLite", {{"AlbumId", Value(uint64_t(7600))}, {"Title", "Blue Train"},
+                                                                {"PerformedBy", "[[11|John Coltrane]]"}, {"Image", ObjRef{5622}},
+                                                                {"AlbumFormat", ObjRef{5621}}, {"MainPerformers", ObjRef{9853}}, {"Source", 1}})
+                  + FakeCore::flush());
+    };
     const std::vector<Step> steps = {
         {"connected", nullptr},
         {"radio card", callArgs("radioRecommendation", Json{{"on", true}})},                                                     // 1
@@ -19,9 +36,15 @@ TEST_CASE(loomd2RoundG)
         {"deck listen later", callArgs("essentialsListenLater", Json{{"index", 0}})},                                            // 5
         {"rotate art", callArgs("setSetting", Json{{"key", "prefs.nowPlayingRotateArt"}, {"value", true}})},                    // 6
         {"bio index", callArgs("nowPlayingBioIndex", Json{{"index", 3}})},                                                       // 7
+        {"drops create", callArgs("dropsCreateLoad", Json{{"dark", true}})},                                                     // 8
+        {"two people", nullptr, people},                                                                                          // 9
+        {"np details", callArgs("nowPlayingDetails", Json{{"on", true}})},                                                       // 10
+        {"wait", nullptr},                                                                                                        // 11
+        {"pick the second", callArgs("nowPlayingBioIndex", Json{{"index", 1}})},                                                 // 12
+        {"wait", nullptr},                                                                                                        // 13
     };
     std::string log;
-    const Json rec = record(LOOMD2_PATH, &log, steps);
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
     if (rec.is_null())
         std::fprintf(stderr, "%s\n", log.c_str());
     REQUIRE(rec.is_array());
@@ -68,4 +91,27 @@ TEST_CASE(loomd2RoundG)
 
     // The bio selector's index stays in range (no performer with a biography yet: 0).
     CHECK_EQ(jint(jget(props(7), "nowPlayingBio"), "index"), 0);
+
+    // The Drops create page: its URL on the Core and the launch state (no Drops for this artist: no tracks).
+    const Json &dc = jget(props(8), "dropsCreate");
+    CHECK(jstr(dc, "url").ends_with("/webui/dropscreate/v1/"));
+    CHECK_EQ(jstr(dc, "integration"), std::string("dropscreate"));
+    CHECK_EQ(jstr(dc, "contract"), std::string("1.0.0"));
+    CHECK(jbool(jget(dc, "state"), "isDark"));
+    CHECK(!jbool(jget(dc, "state"), "hasTracks"));
+
+    // np.bioperformers: both interesting people (Roon has a biography for each), the first one shown; picking the second
+    // keeps it by performer and points nowPlayingArtist at it.
+    std::string all;
+    for (size_t i = 9; i <= 13; ++i)
+        all += calls(i);
+    CHECK(contains(all, "Library::GetPerformer(Sooloos.Broker.Api.PerformerBase"));
+    const Json &bio = jget(props(11), "nowPlayingBio");
+    REQUIRE(jget(bio, "performers").is_array());
+    CHECK_EQ(jget(bio, "performers").size(), size_t(2));
+    CHECK_EQ(jstr(jget(bio, "performers")[0], "name"), std::string("Ana Reed"));
+    CHECK_EQ(jint(bio, "index"), 0);
+    CHECK_EQ(jstr(jget(props(11), "nowPlayingArtist"), "key"), std::string("21"));
+    CHECK_EQ(jint(jget(props(13), "nowPlayingBio"), "index"), 1);
+    CHECK_EQ(jstr(jget(props(13), "nowPlayingArtist"), "key"), std::string("22"));
 }
