@@ -54,6 +54,11 @@ add_library(loom_daemon2 STATIC
     live/LiveCatalog2.cpp
     live/LiveShell2.cpp
     live/LiveShare2.cpp
+    live/LiveLink2.cpp
+    live/LiveImport2.cpp
+    live/LiveExport2.cpp
+    live/RoonMedia2.h live/RoonMedia2.cpp
+    live/MusicTags2.h live/MusicTags2.cpp
     live/PlayActions2.h live/PlayActions2.cpp
     live/LivePlay2.cpp
     live/LiveTransport2.cpp
@@ -65,7 +70,10 @@ add_library(loom_daemon2 STATIC
 
 # Included as "daemon2/DaemonServer2.h": the include root is src/.
 target_include_directories(loom_daemon2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
-target_link_libraries(loom_daemon2 PUBLIC loom_roon2)
+# TagLib: reading and writing file tags for import / export (live/RoonMedia2.cpp).
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(LOOM_TAGLIB REQUIRED IMPORTED_TARGET taglib)
+target_link_libraries(loom_daemon2 PUBLIC loom_roon2 PkgConfig::LOOM_TAGLIB)
 if(LOOM_HAS_RAAT_ENDPOINT)
     target_compile_definitions(loom_daemon2 PRIVATE LOOM_HAS_RAAT_ENDPOINT=1)
     target_include_directories(loom_daemon2 PRIVATE "${RAAT_ENDPOINT_INCLUDE_DIR}")

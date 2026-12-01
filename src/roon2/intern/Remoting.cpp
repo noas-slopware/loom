@@ -115,6 +115,11 @@ void Remoting::callNoReply(uint64_t oid, const std::string &signature, const Byt
     sendRaw(encodeRequest(CmdCall, w.data(), std::nullopt));
 }
 
+void Remoting::sendMessage(const Bytes &fseMessage)
+{
+    sendRaw(encodeRequest(CmdSendMsg, fseMessage, std::nullopt));
+}
+
 void Remoting::ping(Callback cb)
 {
     sendRequest(CmdPing, {}, std::move(cb), 10000);
@@ -173,6 +178,11 @@ void Remoting::handleFrame(const Frame &frame)
     if (frame.isResponse) {
         if (!frame.rid)
             return;
+        if (*frame.rid == 1) {   // the ConnectRequest's answers (non-final, then more on the same rid)
+            if (!frame.body.empty())
+                connectReply.emit(frame.body);
+            return;
+        }
         auto it = m_pending.find(*frame.rid);
         if (it == m_pending.end())
             return;   // late answer to a request that already timed out

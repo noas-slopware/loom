@@ -19,11 +19,14 @@ add_custom_command(
 
 add_library(loom_roon2 STATIC
     Sood.h Sood.cpp
+    SoodQuery.h SoodQuery.cpp
+    RnetJsonClient.h RnetJsonClient.cpp
     intern/Value.h intern/Value.cpp
     intern/Wire.h intern/Wire.cpp
     intern/Frame.h intern/Frame.cpp
     intern/Connection.h intern/Connection.cpp
     intern/Remoting.h intern/Remoting.cpp
+    intern/FseMessage.h intern/FseMessage.cpp
     intern/ObjectGraph.h intern/ObjectGraph.cpp
     intern/Args.h intern/Args.cpp
     intern/SchemaData.h ${_schema_cpp}

@@ -133,6 +133,7 @@ void LiveSource2::start()
     m_history->setNames("VirtualHistoryQuery", "VirtualHistoryPlayQuery", "HistoryQueryCriteria", false);
     setupFolders();
     discover();
+    startNetworkDevices();   // LiveLink2.cpp
 }
 
 void LiveSource2::discover()
@@ -178,6 +179,7 @@ void LiveSource2::connectTo(const roon2::CoreInfo &core)
     publishZoneDsp();
     m_sessionConns.push_back(s->ready.scoped([this] { onReady(); }));
     m_sessionConns.push_back(s->closed.scoped([this](const std::string &reason) { onClosed(reason); }));
+    watchConnectVersion(s);   // LiveLink2.cpp
     s->open(core.host, core.uniqueId);
 }
 
