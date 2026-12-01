@@ -31,14 +31,18 @@ inline Bytes operator+(const Bytes &a, const Bytes &b)
     return r;
 }
 
+// Mixed text + bytes concatenations are bytes (and not ambiguous between the two operator+).
+inline Bytes operator+(const std::string &a, const Bytes &b) { return Bytes(a) + b; }
+inline Bytes operator+(const Bytes &a, const std::string &b) { return a + Bytes(b); }
+
 // Lower-case hex, like QByteArray::toHex().
 std::string toHex(std::string_view bytes);
 // QByteArray::fromHex(): pairs of hex digits read from the end; anything that isn't a hex digit is skipped.
 Bytes fromHex(std::string_view hex);
 
 std::string base64Encode(std::string_view bytes, bool urlSafe = false, bool pad = true);
-// Accepts both alphabets, with or without padding; stops at the first invalid character (like QByteArray's
-// default AbortOnBase64DecodingErrors it returns what was decoded so far, *ok tells).
+// Accepts both alphabets, with or without padding; like QByteArray::fromBase64 without
+// AbortOnBase64DecodingErrors, other characters are skipped and "=" ends the data (*ok: none skipped).
 Bytes base64Decode(std::string_view text, bool *ok = nullptr);
 
 } // namespace loom::base

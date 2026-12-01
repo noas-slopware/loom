@@ -1,0 +1,630 @@
+#include "AlbumFocus.h"
+
+#include "ObjectGraph.h"
+#include "Wire.h"
+
+#include "base/Strings.h"
+#include "base/System.h"
+
+#include <algorithm>
+#include <climits>
+#include <format>
+#include <map>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+
+namespace loom::intern2 {
+
+using namespace loom::base;
+
+namespace {
+
+// IList<T> as an AlbumQueryCriteria member (propType 23): integer(bodyLen) + flexInt(n) + items.
+Bytes listMember(const std::function<void(BinaryWriter &)> &items, int n)
+{
+    BinaryWriter inner;
+    inner.flexInt(n);
+    items(inner);
+    BinaryWriter out;
+    out.integer(int64_t(inner.size())).raw(inner.data());
+    return out.data();
+}
+Bytes strList(const std::vector<std::string> &xs)
+{
+    // An empty id is the histogram's null value ("[no label]").
+    return listMember([&](BinaryWriter &w) { for (const std::string &x : xs) { if (x.empty()) w.nullString(); else w.string(x); } },
+                      int(xs.size()));
+}
+Bytes intList(const std::vector<int> &xs)
+{
+    return listMember([&](BinaryWriter &w) { for (int x : xs) w.integer(x); }, int(xs.size()));
+}
+Bytes refList(const std::vector<uint64_t> &xs)
+{
+    return listMember([&](BinaryWriter &w) { for (uint64_t x : xs) w.flexLong(x); }, int(xs.size()));
+}
+// Sooloos.NullDate as a struct member: integer(len) + flexInt(year << 16 | month << 8 | day)
+// (deep-roon dateValue; AlbumFocus.ToQueryCriteria uses NullDate(min, 0, 0) and (max, 12, 31)).
+Bytes nullDate(int y, int m, int d)
+{
+    BinaryWriter inner;
+    inner.flexInt((int64_t(y) << 16) | (m << 8) | d);
+    BinaryWriter out;
+    out.integer(int64_t(inner.size())).raw(inner.data());
+    return out.data();
+}
+
+// Inspector rows: id -> the bool member after Require/Exclude (AlbumFocus.ToQueryCriteria).
+const std::vector<std::pair<const char *, const char *>> kInspectorFlags = {
+    {"exportable", "IsExportSupported"}, {"banned", "IsBanned"}, {"identified", "IsIdentified"},
+    {"corrupt", "HasCorruptTracks"}, {"multiformat", "MultipleFileFormats"}, {"contiguous", "ContiguousTracks"},
+    {"hasgenres", "HasGenres"}, {"hascover", "HasMainImage"}, {"hasdate", "HasDate"},
+    {"backcover", "HasBackCover"}, {"linernotes", "HasLinerNotes"}, {"pdf", "HasPdf"}, {"images", "HasAdditionalImages"},
+};
+const std::unordered_map<std::string, int> kImageSizes = {{"small", 0}, {"medium", 1}, {"large", 2}};
+const std::unordered_map<std::string, const char *> kOtherFlags = {
+    {"mqa", "IsMQA"}, {"live", "IsLive"}, {"compilation", "IsCompilation"}, {"bootleg", "IsBootleg"},
+};
+// Columns with Roon's MODE popup, and their *Mode member, in a fixed order.
+const std::vector<std::pair<std::string, const char *>> kModes = {
+    {"genres", "GenresMode"}, {"performers", "PerformersMode"}, {"composers", "ComposersMode"},
+    {"production", "ProductionMode"}, {"labels", "LabelsMode"},
+};
+
+std::string pm(bool exclude, const char *member)
+{
+    return std::string(exclude ? "Exclude" : "Require") + member;
+}
+
+int toInt(const std::string &s) { return parseInt32(s).value_or(0); }
+uint64_t toULongLong(const std::string &s) { return parseUInt64(s).value_or(0); }
+
+} // namespace
+
+Fields focusCriteria(const Json &filters, const Json &modes)
+{
+    // Lists are collected per member, then written once each.
+    std::map<std::string, std::vector<std::string>> strings;
+    std::map<std::string, std::vector<int>> ints;
+    std::map<std::string, std::vector<uint64_t>> refs;
+    Fields out;
+    if (filters.is_array()) {
+        for (const Json &f : filters) {
+            const std::string col = jstr(f, "column");
+            const std::string id = jstr(f, "id");
+            const bool ex = jbool(f, "exclude");
+            if (col == "genres")
+                strings[pm(ex, "Genres")].push_back(id);
+            else if (col == "labels")
+                strings[pm(ex, "Labels")].push_back(id);
+            else if (col == "channels")
+                strings[pm(ex, "ChannelLayout")].push_back(id);
+            else if (col == "performers")
+                refs[pm(ex, "Performers")].push_back(toULongLong(id));
+            else if (col == "composers")
+                refs[pm(ex, "Composers")].push_back(toULongLong(id));
+            else if (col == "production")
+                refs[pm(ex, "Production")].push_back(toULongLong(id));
+            else if (col == "storage")
+                refs[pm(ex, "Locations")].push_back(toULongLong(id));
+            else if (col == "types")
+                ints[pm(ex, "Types")].push_back(toInt(id));
+            else if (col == "format")
+                ints[pm(ex, "FileFormats")].push_back(toInt(id));
+            else if (col == "samplerate")
+                ints[pm(ex, "SampleRates")].push_back(toInt(id));
+            else if (col == "bitdepth")
+                ints[pm(ex, "BitsPerSample")].push_back(toInt(id));
+            else if (col == "decade") {
+                const int y = toInt(id);
+                out.push_back({"MinDate", nullDate(y, 0, 0)});
+                out.push_back({"MaxDate", nullDate(y + 9, 12, 31)});
+                if (ex)
+                    out.push_back({"InvertDateRange", true});
+            } else if (col == "mostplayed")
+                out.push_back({pm(ex, "InTheMostPlayedN"), toInt(id)});
+            else if (col == "played")
+                out.push_back({pm(ex, "PlayedInLastNDays"), toInt(id)});
+            else if (col == "added") {
+                const size_t sep = id.find("..");
+                if (sep != std::string::npos) {
+                    const Date lo = Date::fromIsoString(id.substr(0, sep));
+                    const Date hi = Date::fromIsoString(id.substr(sep + 2));
+                    if (lo.isValid())
+                        out.push_back({"MinImportDate", nullDate(lo.year, lo.month, lo.day)});
+                    if (hi.isValid())
+                        out.push_back({"MaxImportDate", nullDate(hi.year, hi.month, hi.day)});
+                    if (ex && (lo.isValid() || hi.isValid()))
+                        out.push_back({"InvertImportDateRange", true});
+                } else {
+                    out.push_back({pm(ex, "ImportedInLastNDays"), toInt(id)});
+                }
+            } else if (col == "trackcount") {
+                const int lo = jint(f, "min");
+                const int hi = jint(f, "max");
+                if (lo > 0)
+                    out.push_back({"MinTrackCount", lo});
+                if (hi > 0)
+                    out.push_back({"MaxTrackCount", hi});
+            } else if (col == "disccount") {
+                const int lo = jint(f, "min");
+                const int hi = jint(f, "max");
+                if (lo > 0)
+                    out.push_back({"MinMediaCount", lo});
+                if (hi > 0)
+                    out.push_back({"MaxMediaCount", hi});
+            } else if (col == "rating") {
+                if (id == "picks") {
+                    out.push_back({pm(ex, "IsPick"), true});
+                } else {
+                    // RatingFocusUnit.Populate: the value and everything above it, up to 10 (half stars).
+                    auto &r = ints[pm(ex, "Ratings")];
+                    for (int x = toInt(id); x <= 10; ++x)
+                        r.push_back(x);
+                }
+            } else if (col == "other") {
+                if (const auto it = kOtherFlags.find(id); it != kOtherFlags.end())
+                    out.push_back({pm(ex, it->second), true});
+            } else if (col == "inspector" || col == "inspector2") {
+                if (id == "duplicates")
+                    out.push_back({"RequireDuplicates", true});
+                else if (id == "hidden") {
+                    out.push_back({"IncludeHidden", true});
+                    out.push_back({"RequireHidden", true});
+                } else if (const auto it = kImageSizes.find(id); it != kImageSizes.end())
+                    ints[pm(ex, "MainImageSizes")].push_back(it->second);
+                else
+                    for (const auto &[key, member] : kInspectorFlags)
+                        if (id == key)
+                            out.push_back({pm(ex, member), true});
+            }
+        }
+    }
+    for (const auto &[k, v] : strings)
+        out.push_back({k, strList(v)});
+    for (const auto &[k, v] : ints)
+        out.push_back({k, intList(v)});
+    for (const auto &[k, v] : refs)
+        out.push_back({k, refList(v)});
+    for (const auto &[column, member] : kModes) {
+        const std::string fallback = column == "labels" ? "any" : "all";
+        out.push_back({member, jstrOr(modes, column, fallback) == "any" ? 1 : 0});
+    }
+    return out;
+}
+
+std::vector<std::string> smartPlaylistParamTypes()
+{
+    return {"PlaylistParameters", "ResultCallback<Playlist>"};
+}
+
+Bytes smartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::string &name, const Fields &albumCriteria)
+{
+    const Bytes criteria = buildStruct(rem, "Sooloos.Broker.Api.AlbumQueryCriteria", albumCriteria);
+    return buildStruct(rem, "Sooloos.Broker.Api.PlaylistParameters",
+                       {{"Profile", profileOid}, {"Name", name}, {"AlbumCriteria", criteria}});
+}
+
+Bytes trackSmartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::string &name, const Fields &trackCriteria)
+{
+    const Bytes criteria = buildStruct(rem, "Sooloos.Broker.Api.TrackQueryCriteria", trackCriteria);
+    return buildStruct(rem, "Sooloos.Broker.Api.PlaylistParameters",
+                       {{"Profile", profileOid}, {"Name", name}, {"TrackCriteria", criteria}});
+}
+
+std::vector<uint64_t> focusFilterOids(const Json &filters)
+{
+    static const std::unordered_set<std::string> refColumns = {"performers", "composers", "production", "storage"};
+    std::vector<uint64_t> out;
+    if (!filters.is_array())
+        return out;
+    for (const Json &f : filters)
+        if (refColumns.contains(jstr(f, "column")))
+            out.push_back(juint64(f, "id"));
+    return out;
+}
+
+namespace {
+
+struct Hist {
+    Value value;
+    int count;
+    bool priority;
+};
+
+// A DataList<HistogramItem<T>> field of the AlbumQueryInfo.
+std::vector<Hist> hist(const ObjectGraph &g, const RoonObject &info, const char *field, bool *complete)
+{
+    std::vector<Hist> out;
+    const RoonObject *l = g.object(info.ref(field));
+    if (!l) {
+        *complete = false;
+        return out;
+    }
+    for (const Value &v : l->items)
+        out.push_back({v.get("Value"), v.get("Count").toInt(), v.get("IsPriority").toBool()});
+    return out;
+}
+
+std::string fileFormatName(int f)
+{
+    static const std::unordered_map<int, std::string> names = {
+        {0, "Unknown"}, {1, "FLAC"}, {2, "AAC"}, {3, "ALAC"}, {4, "MP3"}, {5, "WAV"}, {6, "OGG"}, {7, "AIFF"},
+        {8, "WMA"}, {12, "TIDAL"}, {13, "DSF"}, {14, "DFF"}, {15, "Qobuz"}, {17, "KKBox"}};
+    const auto it = names.find(f);
+    return it == names.end() ? "Unknown" : it->second;
+}
+// Roon's FORMAT column order: lossless, then lossy, then the services.
+int fileFormatRank(int f)
+{
+    static const int order[] = {3, 1, 5, 7, 13, 14, 2, 4, 6, 8, 12, 15, 17, 0};
+    const auto it = std::ranges::find(order, f);
+    return it == std::end(order) ? 99 : int(it - std::begin(order));
+}
+// AlbumType as the client's Roon.Broker.Api has it (the catalog's older numbering is off by one
+// past Single): Main 0, Single 1, Compilation 2, Other 3, Unknown 4, ExtendedPlay 5, Soundtrack 6, Show 7.
+std::string albumTypeName(int t)
+{
+    switch (t) {
+    case 0: return "Main release";
+    case 1: return "Single";
+    case 2: return "Compilation";
+    case 3: return "Other";
+    case 5: return "EP";
+    case 6: return "Soundtrack";
+    case 7: return "Show";
+    default: return "Unknown";
+    }
+}
+std::string sampleRateName(int hz)
+{
+    return formatDoubleG(hz / 1000.0, 6) + "kHz";
+}
+
+Json value(const std::string &id, const std::string &text, int count)
+{
+    return Json{{"id", id}, {"text", text}, {"count", count}};
+}
+
+// A label row. "[no label]" is shown with its count but can't be picked: the Core matches
+// RequireLabels against the albums' label objects (LibraryAlbumMatcher), and those albums have
+// none, so it would always come back empty (probed: [""] -> 0 albums, [null] -> ignored).
+Json labelValue(const std::string &s, int count)
+{
+    if (!s.empty())
+        return value(s, s, count);
+    Json v = value(s, "[no label]", count);
+    v["disabled"] = true;
+    return v;
+}
+
+// Name of a histogram's object value (GenreLite, PerformerLite, Location), empty while it's missing.
+std::string objectName(const ObjectGraph &g, const Value &v, const NameFn &name, const std::string &column, bool *complete)
+{
+    const RoonObject *o = v.isRef() ? g.object(v.refOid()) : nullptr;
+    if (!o || (o->str("Name").empty() && o->str("DisplayName").empty())) {
+        *complete = false;
+        return {};
+    }
+    if (column == "storage") {
+        const std::string shown = trimmed(o->str("DisplayName"));
+        return shown.empty() ? o->str("Name") : shown;
+    }
+    if (column == "genres")
+        return o->str("Name");
+    return name(*o);
+}
+
+using Row = std::pair<Json, bool>;
+
+Json byCount(std::vector<Row> &rows)
+{
+    std::stable_sort(rows.begin(), rows.end(), [](const Row &a, const Row &b) {
+        const int ca = jint(a.first, "count"), cb = jint(b.first, "count");
+        if (ca != cb)
+            return ca > cb;
+        if (a.second != b.second)
+            return a.second;
+        return localeAwareCompare(jstr(a.first, "text"), jstr(b.first, "text")) < 0;
+    });
+    Json out = Json::array();
+    for (const auto &r : rows)
+        out.push_back(r.first);
+    return out;
+}
+
+Json slice(const Json &arr, size_t from, size_t to)
+{
+    Json out = Json::array();
+    for (size_t i = from; i < arr.size() && i < to; ++i)
+        out.push_back(arr[i]);
+    return out;
+}
+
+} // namespace
+
+Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
+{
+    std::unordered_map<std::string, Json> applied;   // "column/id" -> filter
+    if (filters.is_array())
+        for (const Json &f : filters)
+            applied[jstr(f, "column") + '/' + jstr(f, "id")] = f;
+    Json cols = Json::array();
+    // limit: rows shown before View more; more: "remote" (the Core lists them all) or "local".
+    auto add = [&](const std::string &id, const std::string &title, Json values, size_t limit, bool multi, bool remote) {
+        for (Json &m : values) {
+            const std::string key = id + '/' + jstr(m, "id");
+            const auto a = applied.find(key);
+            m["selected"] = a != applied.end();
+            m["exclude"] = a != applied.end() && jbool(a->second, "exclude");
+        }
+        Json shown = slice(values, 0, limit);
+        // An applied value stays in sight even when it's past the first rows.
+        for (size_t i = limit; i < values.size(); ++i)
+            if (jbool(values[i], "selected"))
+                shown.push_back(values[i]);
+        const std::string more = remote ? "remote" : values.size() > limit ? "local" : "";
+        cols.push_back(Json{{"id", id}, {"title", title}, {"multi", multi}, {"values", shown}, {"all", values}, {"more", more}});
+    };
+    // Object- or string-valued histograms by count (genres, people, labels, storage).
+    auto named = [&](const std::string &column, const char *field) {
+        std::vector<Row> rows;
+        for (const Hist &h : hist(g, info, field, complete)) {
+            if (h.count < 1)
+                continue;
+            if (h.value.isRef()) {
+                const std::string text = objectName(g, h.value, name, column, complete);
+                if (text.empty())
+                    continue;
+                // Genres filter by name (RequireGenres); people and locations by the object.
+                const std::string id = column == "genres" ? text : std::to_string(h.value.refOid());
+                rows.push_back({value(id, text, h.count), h.priority});
+            } else {
+                rows.push_back({labelValue(h.value.toString(), h.count), h.priority});
+            }
+        }
+        return byCount(rows);
+    };
+
+    add("genres", "Genres", named("genres", "ToplevelGenres"), 6, true, true);
+
+    // RELEASE DATE: decades of Years, oldest first, without counts (like Roon).
+    {
+        // AlbumFocusStats: the years between the oldest and newest (1901 .. next year), at least 30 of them.
+        int lo = INT_MAX, hi = INT_MIN;
+        const int next = Date::currentDate().year + 1;
+        for (const Hist &h : hist(g, info, "Years", complete))
+            if (h.count > 0) {
+                lo = std::max(1901, std::min(lo, h.value.toInt()));
+                hi = std::min(next, std::max(hi, h.value.toInt()));
+            }
+        Json rows = Json::array();
+        if (lo != INT_MAX && hi - lo > 1) {
+            if (hi - lo < 30)
+                lo = hi - 30;
+            for (int d = lo / 10 * 10; d <= hi; d += 10)
+                rows.push_back(value(std::to_string(d), std::format("{}s", d), -1));
+        }
+        add("decade", "Release date", rows, 6, false, false);
+    }
+    add("performers", "Performers", named("performers", "Performers"), 6, true, true);
+    add("composers", "Composers", named("composers", "Composers"), 6, true, true);
+    add("production", "Production", named("production", "Production"), 6, true, true);
+    {
+        Json rows = Json::array();
+        for (int n : {25, 50, 100, 250, 500, 1000})
+            rows.push_back(value(std::to_string(n), std::format("Top {} played", n), -1));
+        add("mostplayed", "Most played", rows, 6, false, false);
+    }
+    // Days from Roon's focus_added_last_* options.
+    const std::vector<std::pair<int, const char *>> spans = {{1, "Day"}, {7, "Week"}, {31, "Month"}, {93, "3 Months"},
+                                                             {182, "6 Months"}, {365, "Year"}};
+    {
+        Json rows = Json::array();
+        for (const auto &[d, t] : spans)
+            rows.push_back(value(std::to_string(d), t, -1));
+        Json played = rows;
+        played.push_back(value("7300", "All time", -1));
+        add("played", "Played in the last", played, 7, false, false);
+        add("added", "Added in the last", rows, 6, false, false);
+        // Custom import date range bounds (from ImportDate histogram) for "Added in the last" View more.
+        Date minImp, maxImp;
+        for (const Hist &h : hist(g, info, "ImportDate", complete)) {
+            if (h.count <= 0)
+                continue;
+            const Bytes raw = h.value.toByteArray();
+            if (raw.empty())
+                continue;
+            BinaryReader r(raw);
+            const uint32_t v = r.flexInt();
+            if (!r.ok() || v == 0)
+                continue;
+            const Date d{int(v >> 16), std::max(1, int((v >> 8) & 0xff)), std::max(1, int(v & 0xff))};
+            if (!d.isValid())
+                continue;
+            if (!minImp.isValid() || d < minImp) minImp = d;
+            if (!maxImp.isValid() || d > maxImp) maxImp = d;
+        }
+        Json &addedCol = cols.back();
+        addedCol["more"] = "daterange";
+        addedCol["minDate"] = (minImp.isValid() ? minImp : Date::currentDate().addYears(-1)).toIsoString();
+        addedCol["maxDate"] = (maxImp.isValid() ? maxImp : Date::currentDate()).toIsoString();
+    }
+    // RATING: AlbumFocusStats buckets (rating r counts for every bucket up to (r < 4 ? 1 : r / 2) - 1).
+    {
+        int buckets[5] = {0, 0, 0, 0, 0};
+        for (const Hist &h : hist(g, info, "Ratings", complete)) {
+            const int r = h.value.toInt();
+            if (r == 0)
+                continue;
+            for (int b = std::min(4, (r < 4 ? 1 : r / 2) - 1); b >= 0; --b)
+                buckets[b] += h.count;
+        }
+        const std::vector<std::pair<int, const char *>> stars = {{1, "1+ stars"}, {4, "2+ stars"}, {6, "3+ stars"},
+                                                                 {8, "4+ stars"}, {10, "5 stars"}};
+        Json rows = Json::array();
+        for (size_t i = 0; i < stars.size(); ++i)
+            rows.push_back(value(std::to_string(stars[i].first), stars[i].second, buckets[i]));
+        rows.push_back(value("picks", "Picks", info.field("IsPickCount").toInt()));
+        add("rating", "Rating", rows, 6, false, false);
+    }
+    // ALBUM TYPE: a missing Value is the enum's default, Main.
+    {
+        // AlbumFocusStats: by count, with Unknown always last.
+        std::vector<Row> rows;
+        Json unknown;
+        for (const Hist &h : hist(g, info, "Types", complete)) {
+            if (h.count <= 0)
+                continue;
+            Json v = value(std::to_string(h.value.toInt()), albumTypeName(h.value.toInt()), h.count);
+            if (h.value.toInt() == 4)
+                unknown = std::move(v);
+            else
+                rows.push_back({std::move(v), h.priority});
+        }
+        Json types = byCount(rows);
+        if (!unknown.is_null())
+            types.push_back(unknown);
+        add("types", "Album type", types, 6, false, false);
+    }
+    {
+        Json rows = Json::array();
+        for (const auto &[id, text, field] : std::vector<std::tuple<const char *, const char *, const char *>>{
+                 {"mqa", "MQA", "IsMQACount"}, {"live", "Live", "IsLiveCount"},
+                 {"compilation", "Compilation", "IsCompilationCount"}, {"bootleg", "Bootleg", "IsBootlegCount"}}) {
+            const int n = info.field(field).toInt();
+            if (n > 0 || applied.contains(std::string("other/") + id))
+                rows.push_back(value(id, text, n));
+        }
+        add("other", "Other", rows, 6, false, false);
+    }
+    add("labels", "Labels", named("labels", "Labels"), 6, true, true);
+    add("storage", "Storage locations", named("storage", "Locations"), 6, false, false);
+    {
+        Json a = Json::array(), b = Json::array();
+        for (const auto &[id, text] : std::vector<std::pair<const char *, const char *>>{
+                 {"exportable", "Exportable"}, {"banned", "Banned (in library)"}, {"identified", "Identified"},
+                 {"corrupt", "Corrupt"}, {"duplicates", "Duplicates"}, {"hidden", "Hidden"},
+                 {"multiformat", "Multiple audio formats"}, {"contiguous", "Contiguous tracks"},
+                 {"hasgenres", "Has genres"}, {"hascover", "Has cover"}, {"hasdate", "Has date"}})
+            a.push_back(value(id, text, -1));
+        for (const auto &[id, text, field] : std::vector<std::tuple<const char *, const char *, const char *>>{
+                 {"large", "Large Cover", nullptr}, {"medium", "Medium Cover", nullptr}, {"small", "Small Cover", nullptr},
+                 {"backcover", "Has back cover", "HasBackCoverCount"}, {"linernotes", "Has liner notes", "HasLinerNotesCount"},
+                 {"pdf", "Has PDF", "HasPdfCount"}, {"images", "Has additional images", "HasAdditionalImagesCount"}})
+            b.push_back(value(id, text, field ? info.field(field).toInt() : -1));
+        // Cover sizes: MainImageSizes (Small 0, Medium 1, Large 2).
+        for (const Hist &h : hist(g, info, "MainImageSizes", complete)) {
+            const int i = 2 - h.value.toInt();
+            if (i >= 0 && i < 3)
+                b[size_t(i)]["count"] = h.count;
+        }
+        for (size_t i = 0; i < 3; ++i)
+            if (jint(b[i], "count") < 0)
+                b[i]["count"] = 0;
+        auto rangeOf = [&](const char *field, int defMin, int defMax) {
+            int lo = INT_MAX, hi = INT_MIN;
+            for (const Hist &h : hist(g, info, field, complete)) {
+                if (h.count <= 0)
+                    continue;
+                const int n = h.value.toInt();
+                if (n <= 0)
+                    continue;
+                lo = std::min(lo, n);
+                hi = std::max(hi, n);
+            }
+            return std::pair{lo == INT_MAX ? defMin : lo, hi == INT_MIN ? defMax : std::max(hi, lo + 1)};
+        };
+        const auto [tcMin, tcMax] = rangeOf("TrackCount", 1, 50);
+        const auto [dcMin, dcMax] = rangeOf("MediaCount", 1, 10);
+        auto rangeRow = [](const std::string &id, const std::string &text, int lo, int hi) {
+            Json m = value(id, text, -1);
+            m["kind"] = "range";
+            m["rangeMin"] = lo;
+            m["rangeMax"] = hi;
+            return m;
+        };
+        b.push_back(rangeRow("trackcount", "Track count…", tcMin, tcMax));
+        b.push_back(rangeRow("disccount", "Disc count…", dcMin, dcMax));
+        add("inspector", "Inspector", a, 6, false, false);
+        add("inspector2", "Inspector", b, 6, false, false);
+    }
+    {
+        std::vector<Hist> f = hist(g, info, "FileFormat", complete);
+        std::stable_sort(f.begin(), f.end(),
+                         [](const Hist &x, const Hist &y) { return fileFormatRank(x.value.toInt()) < fileFormatRank(y.value.toInt()); });
+        Json rows = Json::array();
+        for (const Hist &h : f)
+            if (h.count > 0)
+                rows.push_back(value(std::to_string(h.value.toInt()), fileFormatName(h.value.toInt()), h.count));
+        add("format", "Format", rows, 6, false, false);
+    }
+    auto ascending = [&](const char *field, const std::function<Json(const Hist &)> &row) {
+        std::vector<Hist> l = hist(g, info, field, complete);
+        std::stable_sort(l.begin(), l.end(), [](const Hist &x, const Hist &y) { return x.value.toInt() < y.value.toInt(); });
+        Json rows = Json::array();
+        for (const Hist &h : l)
+            if (h.count > 0)
+                rows.push_back(row(h));
+        return rows;
+    };
+    add("samplerate", "Sample rate",
+        ascending("SampleRate", [](const Hist &h) { return value(std::to_string(h.value.toInt()), sampleRateName(h.value.toInt()), h.count); }),
+        6, false, false);
+    add("bitdepth", "Bit depth",
+        ascending("BitsPerSample", [](const Hist &h) {
+            return value(std::to_string(h.value.toInt()), std::format("{}bit", h.value.toInt()), h.count);
+        }),
+        6, false, false);
+    {
+        std::vector<Hist> l = hist(g, info, "ChannelLayout", complete);
+        // Roon lists "Other" first, then the layouts in order (survey [N4]).
+        std::stable_sort(l.begin(), l.end(), [](const Hist &x, const Hist &y) {
+            const std::string a = x.value.toString(), b = y.value.toString();
+            const bool ao = a.empty() || a == "Other", bo = b.empty() || b == "Other";
+            if (ao != bo)
+                return ao;
+            return compareUtf16(a, b) < 0;
+        });
+        Json rows = Json::array();
+        for (const Hist &h : l)
+            if (h.count > 0)
+                rows.push_back(value(h.value.toString(), h.value.toString().empty() ? "Other" : h.value.toString(), h.count));
+        add("channels", "Channel layout", rows, 6, false, false);
+    }
+    return cols;
+}
+
+FocusMore focusMoreMethod(const std::string &column)
+{
+    if (column == "genres") return {"GetGenres", "GenreLite"};
+    if (column == "performers") return {"GetPerformers", "PerformerLite"};
+    if (column == "composers") return {"GetComposers", "PerformerLite"};
+    if (column == "production") return {"GetProduction", "PerformerLite"};
+    if (column == "labels") return {"GetLabels", "string"};
+    return {};
+}
+
+Json focusMoreRows(const ObjectGraph &g, const std::string &column, const ValueList &items, const NameFn &name, bool *complete)
+{
+    std::vector<Row> rows;
+    for (const Value &hi : items) {
+        const Value &val = hi.get("Value");
+        const int n = hi.get("Count").toInt();
+        if (n < 1)
+            continue;
+        if (val.isRef()) {
+            const std::string text = objectName(g, val, name, column, complete);
+            if (text.empty())
+                continue;
+            const std::string id = column == "genres" ? text : std::to_string(val.refOid());
+            rows.push_back({value(id, text, n), hi.get("IsPriority").toBool()});
+        } else {
+            rows.push_back({labelValue(val.toString(), n), hi.get("IsPriority").toBool()});
+        }
+    }
+    return byCount(rows);
+}
+
+} // namespace loom::intern2

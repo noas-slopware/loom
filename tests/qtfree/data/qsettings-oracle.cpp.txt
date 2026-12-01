@@ -1,0 +1,73 @@
+#include <QSettings>
+#include <QCoreApplication>
+#include <QStringList>
+#include <QVariant>
+#include <QRect>
+#include <cstdio>
+int main(int argc, char **argv) {
+    QCoreApplication app(argc, argv);
+    QString mode = argv[1];
+    QString path = argv[2];
+    if (mode == "write") {
+        QSettings s(path, QSettings::IniFormat);
+        s.setValue("hexafter", QString::fromUtf8("a\x01" "1b\x7f" "c"));
+        s.setValue("nulafter", QString("x") + QChar(0) + QString("7"));
+        s.setValue("bytesnul", QByteArray("ab\0" "1\x80\xff" "z", 7));
+        s.setValue("atstart", QString("@foo"));
+        s.setValue("atat", QString("@@bar"));
+        s.setValue("lead", QString(" lead"));
+        s.setValue("trail", QString("trail "));
+        s.setValue("semi", QString("a;b"));
+        s.setValue("comma", QString("a,b"));
+        s.setValue("eq", QString("a=b"));
+        s.setValue("empty", QString());
+        s.setValue("emptylist", QStringList());
+        s.setValue("onelist", QStringList{"one"});
+        s.setValue("list", QStringList{"a", "b,c", " d", ""});
+        s.setValue("quote", QString("say \"hi\" \\ back\ttab\nnl"));
+        s.setValue("utf", QString::fromUtf8("한국어 日本語 😀"));
+        s.setValue("key with space/and:colon", 1);
+        s.setValue(QString::fromUtf8("grp/키"), 2);
+        s.setValue(QString::fromUtf8("grp/é"), 3);
+        s.setValue("toplevel", true);
+        s.setValue("General/x", 5);
+        s.setValue("Zed/y", 6);
+        s.setValue("alpha/z", 7);
+        s.setValue("num/double", 0.25);
+        s.setValue("num/double100", 100.0);
+        s.setValue("num/doublebig", 1e21);
+        s.setValue("num/doublesmall", 1.5e-7);
+        s.setValue("num/doublefrac", 123456.789);
+        s.setValue("num/float", 0.1f);
+        s.setValue("num/i64", qint64(-9000000000LL));
+        s.setValue("num/u64", quint64(18446744073709551615ULL));
+        s.setValue("num/neg", -5);
+        s.setValue("num/bfalse", false);
+        s.setValue("inv", QVariant());
+        s.setValue("rect", QRect(1,2,3,4));
+        s.setValue("varlist", QVariantList{1, "two", true});
+        s.setValue("varlist1", QVariantList{1});
+        s.setValue("sort/albums/asc", true);
+        s.setValue("ctl", QString("\a\b\f\v\r"));
+        s.setValue("hexdig", QString::fromUtf8("\x7f" "F"));
+        s.setValue("bytesplain", QByteArray("[{\"a\":\"\xed\x95\x9c\"}]"));
+        s.setValue("bytesempty", QByteArray(""));
+        s.sync();
+    } else if (mode == "rewrite") {
+        // read + set one key + sync: shows how Qt rewrites an existing file
+        QSettings s(path, QSettings::IniFormat);
+        s.setValue(QString::fromUtf8(argv[3]), QString::fromUtf8(argv[4]));
+        s.sync();
+    } else {
+        QSettings s(path, QSettings::IniFormat);
+        for (const QString &k : s.allKeys()) {
+            QVariant v = s.value(k);
+            QByteArray t = v.typeName() ? v.typeName() : "invalid";
+            QByteArray val;
+            if (v.metaType().id() == QMetaType::QStringList) val = v.toStringList().join("|").toUtf8().toHex();
+            else if (v.metaType().id() == QMetaType::QByteArray) val = v.toByteArray().toHex();
+            else val = v.toString().toUtf8().toHex();
+            printf("%s\t%s\t%s\n", k.toUtf8().constData(), t.constData(), val.constData());
+        }
+    }
+}

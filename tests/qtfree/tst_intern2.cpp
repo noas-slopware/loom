@@ -1,0 +1,1516 @@
+// tests/tst_intern.cpp, case for case, against the Qt-free port (src/roon2). Every hex expectation
+// is the Qt test's, unchanged. Vectors marked "ref" come from
+// roon-internal-api/src/proto/objects.test.ts and catalog/fixtures (MIT).
+#include "Harness.h"
+
+#include "roon2/Sood.h"
+#include "roon2/intern/Args.h"
+#include "roon2/intern/Calls.h"
+#include "roon2/intern/Connection.h"
+#include "roon2/intern/FolderCalls.h"
+#include "roon2/intern/Frame.h"
+#include "roon2/intern/GapCalls.h"
+#include "roon2/intern/LibraryPrefs.h"
+#include "roon2/intern/Localization.h"
+#include "roon2/intern/ObjectGraph.h"
+#include "roon2/intern/PlaylistCalls.h"
+#include "roon2/intern/ProfileData.h"
+#include "roon2/intern/Remoting.h"
+#include "roon2/intern/Session.h"
+#include "roon2/intern/Wire.h"
+#include "roon2/moo/MooClient.h"
+
+#include "base/Json.h"
+#include "base/Strings.h"
+#include "base/System.h"
+
+#include <algorithm>
+#include <format>
+#include <set>
+
+using namespace loom::intern2;
+using loom::base::contains;
+using loom::base::fromHex;
+using loom::base::Json;
+using loom::base::toHex;
+
+namespace {
+
+Bytes defType(int typeId, const std::string &name, const std::vector<std::pair<std::string, PropType>> &members)
+{
+    BinaryWriter w;
+    w.flexInt(typeId).string(name).flexInt(int64_t(members.size()));
+    for (const auto &[mn, pt] : members)
+        w.string(mn).flexInt(int(pt));
+    return encodeRequest(SrvDefType, w.data(), std::nullopt);
+}
+
+void feed(ObjectGraph &g, const Bytes &bytes)
+{
+    FrameParser p;
+    for (const Frame &f : p.push(bytes))
+        g.ingest(f);
+}
+
+uint64_t refOf(const Value &v)
+{
+    return v.isRef() ? v.refOid() : 0;
+}
+
+Json readJsonFile(const std::string &path)
+{
+    const auto data = loom::base::readFile(path);
+    return data ? loom::base::parseJson(*data) : Json();
+}
+
+std::vector<TypeMemberDecl> declOf(const std::string &name)
+{
+    std::vector<TypeMemberDecl> d;
+    for (const auto &m : *structSchema(name))
+        d.push_back({m.fullName, m.propType});
+    return d;
+}
+
+Bytes wrap(int tid, const BinaryWriter &f)
+{
+    return BinaryWriter().flexLong(1).flexInt(tid).flexInt(int64_t(f.data().size())).raw(f.data()).data();
+}
+
+} // namespace
+
+TEST_CASE(flexInt)
+{
+    const std::vector<std::pair<int64_t, std::string>> rows{
+        {0, "00"}, {127, "7f"}, {143, "810f"} /* ref: (1<<7)|15 */, {16384, "818000"}, {-1, "8fffffff7f"}};
+    for (const auto &[value, hex] : rows) {
+        std::string out;
+        appendFlexInt(out, value);
+        CHECK_EQ(toHex(out), hex);
+        BinaryReader r(out);
+        CHECK_EQ(int64_t(r.integer()), value);
+        CHECK(r.ok());
+        CHECK(r.atEnd());
+    }
+}
+
+TEST_CASE(flexLongRoundTrip)
+{
+    for (uint64_t v : {0ull, 1ull, 127ull, 128ull, 901ull, 0x7fffffffffffull, ~0ull}) {
+        std::string out;
+        appendFlexLong(out, v);
+        BinaryReader r(out);
+        CHECK_EQ(r.flexLong(), v);
+        CHECK(r.ok());
+    }
+    std::string out;
+    appendFlexLong(out, 901);
+    CHECK_EQ(toHex(out), "8705");   // ref: oid 901 in DataList vectors
+}
+
+TEST_CASE(readerUnderrunFails)
+{
+    const Bytes a = fromHex("87");
+    BinaryReader r(a);
+    r.flexLong();
+    CHECK(!r.ok());
+    const Bytes b = fromHex("05414243");   // string len 5, 3 bytes
+    BinaryReader s(b);
+    CHECK(!s.string().has_value());
+    CHECK(!s.ok());
+}
+
+TEST_CASE(framesSplitAndCoalesced)
+{
+    const Bytes a = encodeRequest(CmdCall, "hello", 300u);
+    const Bytes b = encodeResponse(7, "x", true);
+    const Bytes c = encodeRequest(SrvPushObj, std::string(200, 'z'), std::nullopt);
+    const Bytes all = a + b + c;
+    FrameParser p;
+    std::vector<Frame> frames;
+    for (size_t i = 0; i < all.size(); i += 3)
+        for (Frame &f : p.push(all.mid(i, 3)))
+            frames.push_back(std::move(f));
+    REQUIRE(frames.size() == 3);
+    CHECK_EQ(frames[0].cmd, uint8_t(CmdCall));
+    CHECK_EQ(*frames[0].rid, 300u);
+    CHECK_EQ(frames[0].body, Bytes("hello"));
+    CHECK(frames[1].isResponse && frames[1].isFinal);
+    CHECK_EQ(*frames[1].rid, 7u);
+    CHECK(!frames[2].rid);
+    CHECK_EQ(frames[2].body.size(), size_t(200));
+}
+
+TEST_CASE(brokerIdReordersGuidGroups)
+{
+    // ref: site/src/content/docs/contributing.md
+    CHECK_EQ(toHex(Connection::brokerIdFromCoreId("01234567-89ab-cdef-0123-456789abcdef")), "67452301ab89efcd0123456789abcdef");
+    CHECK(Connection::brokerIdFromCoreId("nope").empty());
+}
+
+TEST_CASE(objectWithMixedFields)   // ref: "decodes a type + object with mixed field types"
+{
+    ObjectGraph g;
+    feed(g, defType(10, "Sooloos.Broker.Api.TrackLite",
+                    {
+                        {"Sooloos.Broker.Api.TrackLite::RoonId", PropType::NullableLong},
+                        {"Sooloos.Broker.Api.TrackLite::Title", PropType::String},
+                        {"Sooloos.Broker.Api.TrackLite::Album", PropType::Object},
+                        {"Sooloos.Broker.Api.TrackLite::IsFavorite", PropType::Bool},
+                    }));
+    BinaryWriter w;
+    w.flexLong(99).flexInt(10);
+    w.flexInt(1).boolean(true).flexLong(12345);
+    w.flexInt(2).string("Hello");
+    w.flexInt(3).flexLong(7);
+    w.flexInt(4).boolean(true);
+    w.flexInt(0);
+    feed(g, encodeRequest(SrvPushObj, w.data(), std::nullopt));
+    const RoonObject *o = g.object(99);
+    REQUIRE(o);
+    CHECK_EQ(o->typeName, "Sooloos.Broker.Api.TrackLite");
+    CHECK_EQ(o->field("RoonId").toULongLong(), 12345ull);
+    CHECK_EQ(o->str("Title"), "Hello");
+    CHECK_EQ(o->ref("Album"), 7ull);
+    CHECK_EQ(o->field("IsFavorite").toBool(), true);
+    CHECK_EQ(g.byType("TrackLite").size(), size_t(1));
+    CHECK_EQ(g.byType("Lite").size(), size_t(0));
+}
+
+TEST_CASE(nullRef)   // ref
+{
+    ObjectGraph g;
+    feed(g, defType(20, "T", {{"x", PropType::Object}}));
+    feed(g, encodeRequest(SrvPushObj, BinaryWriter().flexLong(1).flexInt(20).flexInt(1).flexLong(0).flexInt(0).data(), std::nullopt));
+    CHECK(!g.object(1)->field("x").isValid());
+}
+
+TEST_CASE(updateReplacesFields)   // official Populate(initial: false) calls Reset() first
+{
+    ObjectGraph g;
+    feed(g, defType(21, "Cfg", {{"Cfg::AutoApply", PropType::Bool}, {"Cfg::Name", PropType::String}}));
+    feed(g, encodeRequest(SrvPushObj, BinaryWriter().flexLong(7).flexInt(21).flexInt(1).boolean(true).flexInt(2).string("a").flexInt(0).data(),
+                          std::nullopt));
+    CHECK_EQ(g.object(7)->field("AutoApply").toBool(), true);
+    // The Core turns AutoApply off: the update carries only the non-default Name.
+    feed(g, encodeRequest(SrvUpdateObj, BinaryWriter().flexLong(7).flexInt(21).flexInt(2).string("b").flexInt(0).data(), std::nullopt));
+    CHECK(!g.object(7)->field("AutoApply").isValid());
+    CHECK_EQ(g.object(7)->str("Name"), "b");
+}
+
+TEST_CASE(inlineList)   // ParametricEqualizerSpec.Bands: flexInt(count) + inline structs
+{
+    ObjectGraph g;
+    feed(g, defType(57, "Band", {{"Band::Type", PropType::String}, {"Band::Q", PropType::NullableDouble}}));
+    BinaryWriter body;
+    body.flexInt(2);
+    for (const char *t : {"low_shelf", "high_pass"}) {
+        BinaryWriter f;
+        f.flexInt(1).string(t).flexInt(2).boolean(true).f64(1.0).flexInt(0);
+        body.flexLong(1).flexInt(57).flexInt(int64_t(f.size())).raw(f.data());
+    }
+    const ValueList l = g.decodeInlineList(body.data());
+    REQUIRE(l.size() == 2);
+    CHECK_EQ(l[1].get("Type").toString(), "high_pass");
+    CHECK_EQ(l[0].get("Q").toDouble(), 1.0);
+}
+
+TEST_CASE(nestedReturnValue)   // ref: Get*EditInfo pattern
+{
+    ObjectGraph g;
+    feed(g, defType(30, "Wrapper", {{"Wrapper::Value", PropType::String}, {"Wrapper::HasEditLayer", PropType::Bool}}));
+    feed(g, defType(31, "Info", {{"Info::Title", PropType::Object}}));
+    BinaryWriter wb;
+    wb.flexInt(1).string("Hello").flexInt(2).boolean(true).flexInt(0);
+    BinaryWriter wrapper;
+    wrapper.flexLong(1).flexInt(30).flexInt(int64_t(wb.size())).raw(wb.data());
+    BinaryWriter ib;
+    ib.flexInt(1).raw(wrapper.data()).flexInt(0);
+    BinaryWriter info;
+    info.flexLong(1).flexInt(31).flexInt(int64_t(ib.size())).raw(ib.data());
+    const Value d = g.decodeReturnValue(info.data());
+    CHECK_EQ(d.get("$type").toString(), "Info");
+    const Value &t = d.get("Title");
+    CHECK_EQ(t.get("$type").toString(), "Wrapper");
+    CHECK_EQ(t.get("Value").toString(), "Hello");
+    CHECK_EQ(t.get("HasEditLayer").toBool(), true);
+}
+
+TEST_CASE(dataListEncoding)   // ref: "count is the first value"
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.AlbumLite>", {}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("63140287058706"), std::nullopt));
+    const RoonObject *o = g.object(99);
+    REQUIRE(o);
+    CHECK_EQ(o->count, 2);
+    REQUIRE(o->items.size() == 2);
+    CHECK_EQ(refOf(o->items[0]), 901ull);
+    CHECK_EQ(refOf(o->items[1]), 902ull);
+    feed(g, encodeRequest(SrvUpdateObj, fromHex("6314018706"), std::nullopt));
+    CHECK_EQ(o->count, 1);
+    CHECK_EQ(refOf(o->items[0]), 902ull);
+    feed(g, encodeRequest(SrvUpdateObj, fromHex("631400"), std::nullopt));
+    CHECK_EQ(o->count, 0);
+    CHECK_EQ(o->items.size(), size_t(0));
+}
+
+TEST_CASE(dataListTruncated)   // ref
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.AlbumLite>", {}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("631402870587"), std::nullopt));
+    CHECK_EQ(g.object(99)->count, 2);
+    CHECK_EQ(g.object(99)->items.size(), size_t(1));
+    ObjectGraph h;
+    feed(h, defType(20, "Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.AlbumLite>", {}));
+    feed(h, encodeRequest(SrvPushObj, fromHex("6314"), std::nullopt));
+    CHECK_EQ(h.object(99)->count, -1);
+}
+
+TEST_CASE(dataListPrimitives)   // ref
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.DataList<string>", {}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("63140201410142"), std::nullopt));
+    CHECK(g.object(99)->items == (ValueList{"A", "B"}));
+    feed(g, defType(21, "Sooloos.Broker.Api.DataList<int>", {}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("6415020102"), std::nullopt));
+    CHECK(g.object(100)->items == (ValueList{1, 2}));
+}
+
+TEST_CASE(dataListInlineValues)   // ref: DataList<TopSearchResult>
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.TopSearchResult>", {}));
+    feed(g, defType(21, "Sooloos.Broker.Api.TopSearchResult", {{"TopSearchResult::Album", PropType::Object}}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("63140101150401870500"), std::nullopt));
+    const RoonObject *o = g.object(99);
+    REQUIRE(o);
+    CHECK_EQ(o->count, 1);
+    const Value &m = o->items[0];
+    CHECK_EQ(m.get("$type").toString(), "Sooloos.Broker.Api.TopSearchResult");
+    CHECK_EQ(refOf(m.get("Album")), 901ull);
+}
+
+TEST_CASE(stubKeepsPopulatedObject)   // ref
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.AlbumLite>", {}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("6314018705"), std::nullopt));
+    feed(g, encodeRequest(SrvPushStub, fromHex("6314"), std::nullopt));
+    CHECK_EQ(g.object(99)->count, 1);
+    CHECK_EQ(refOf(g.object(99)->items[0]), 901ull);
+}
+
+TEST_CASE(queryHeader)   // ref
+{
+    ObjectGraph g;
+    feed(g, defType(20, "Sooloos.Broker.Api.Query<Sooloos.Broker.Api.AlbumLite>", {}));
+    feed(g, encodeRequest(SrvPushObj, fromHex("631401020087058706"), std::nullopt));
+    CHECK_EQ(g.object(99)->count, 2);
+    CHECK_EQ(refOf(g.object(99)->items[1]), 902ull);
+}
+
+TEST_CASE(signaturesMatchCaptures)
+{
+    const Json captured = readJsonFile(LOOM_TEST_DATA "/captured_signatures.json");
+    REQUIRE(captured.is_array());
+    std::set<std::string> set;
+    for (const Json &v : captured)
+        set.insert(loom::base::jstr(v));
+    CHECK_EQ(set.size(), size_t(67));
+    const std::string vaq = methodSignature("Library", "VirtualAlbumQuery",
+                                            {"Sooid", "AlbumQueryCriteria", "VirtualQueryParameters", "ResultCallback<VirtualAlbumLiteQuery>"});
+    CHECK_MSG(set.contains(vaq), vaq);
+    const std::string rp = methodSignature("VirtualAlbumLiteQuery", "RetainPage", {"int", "ResultCallback"});
+    CHECK_MSG(set.contains(rp), rp);
+    // Playback (DuxRoon's play actions): PlayTracks as captured from the official client.
+    CHECK_EQ(methodSignature("Transport", "PlayTracks",
+                             {"Zone", "Sooid", "PlayParameters", "IEnumerable<TrackBase>", "ResultCallback<PlayFeedback>"}),
+             "Sooloos.Broker.Api.Transport::PlayTracks(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TrackBase>, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)");
+    CHECK_EQ(methodSignature("Queue", "GetItems", {"ResultCallback<IList<TransportItem>>"}),
+             "Sooloos.Broker.Api.Queue::GetItems(Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.TransportItem>>)");
+    CHECK_EQ(formatType("byte[]"), "System.Byte[]");
+    CHECK_EQ(formatType("int?"), "int?");
+}
+
+// My Library > Folders: every call DuxRoon makes, against Roon.Broker.Api as the catalog
+// lists it (strings copied from catalog.json), and the argument blocks it sends.
+// PlayFolderItemQuery and FavoriteOrBan change things on the Core: tested here only.
+TEST_CASE(folderCallsMatchCatalog)
+{
+    namespace f = folders;
+    CHECK_EQ(methodSignature("Library", "GetFolderBrowserToplevel", f::kToplevelTypes),
+             "Sooloos.Broker.Api.Library::GetFolderBrowserToplevel(System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.FolderBrowserToplevel>)");
+    CHECK_EQ(methodSignature("Library", "GetFolder", f::kGetFolderTypes),
+             "Sooloos.Broker.Api.Library::GetFolder(System.Guid, string, Base.ResultCallback<Sooloos.Broker.Api.Folder>)");
+    CHECK_EQ(methodSignature("Library", "VirtualFolderItemQuery", f::kQueryTypes),
+             "Sooloos.Broker.Api.Library::VirtualFolderItemQuery(System.Sooid, Sooloos.Broker.Api.Folder, Sooloos.Broker.Api.FolderItemQueryCriteria, Sooloos.Broker.Api.VirtualQueryParameters, Base.ResultCallback<Sooloos.Broker.Api.VirtualFolderItemQuery>)");
+    CHECK_EQ(methodSignature("VirtualFolderItemQuery", "RetainPage", {"int", "ResultCallback"}),
+             "Sooloos.Broker.Api.VirtualFolderItemQuery::RetainPage(int, Base.ResultCallback)");
+    std::vector<std::string> play{"Zone", "Sooid", "PlayParameters"};
+    play.insert(play.end(), f::kPlayExtraTypes.begin(), f::kPlayExtraTypes.end());
+    play.push_back("ResultCallback<PlayFeedback>");
+    CHECK_EQ(methodSignature("Transport", "PlayFolderItemQuery", play),
+             "Sooloos.Broker.Api.Transport::PlayFolderItemQuery(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, Sooloos.Broker.Api.Folder, Sooloos.Broker.Api.FolderItemQueryCriteria, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)");
+    CHECK_EQ(methodSignature("Library", "FavoriteOrBan", f::kFavoriteTypes),
+             "Sooloos.Broker.Api.Library::FavoriteOrBan(System.Sooid, Sooloos.Broker.Api.Folder, Sooloos.Broker.Api.FavoriteBanState, Base.ResultCallback)");
+
+    // GetFolder(Guid, string): the Guid's 16 bytes as the Core sent them in ContentLocation, then the path.
+    const Bytes loc = fromHex("a33e10ca2ecc714facca3755f849709d");
+    CHECK_EQ(toHex(f::getFolderArgs(loc, "40mP")), std::string("a33e10ca2ecc714facca3755f849709d") + "04" + toHex("40mP"));
+    // FavoriteOrBan(Sooid profile, Folder ref, FavoriteBanState Favorite 1 / None 0).
+    const Bytes profile = fromHex("00112233445566778899aabbccddeeff");
+    const Bytes sooid = BinaryWriter().integer(16).raw(profile).data();
+    CHECK_EQ(toHex(f::favoriteArgs(profile, 901, true)), toHex(sooid + fromHex("8705") + fromHex("01")));
+    CHECK_EQ(toHex(f::favoriteArgs(profile, 901, false)), toHex(sooid + fromHex("8705") + fromHex("00")));
+
+    // FolderItemQueryCriteria: an inline struct (flexLong 1 + type id + length + fields) holding
+    // the Ordering struct, UiLanguage and LanguagePreferences (FolderItemFocus.ToQueryCriteria);
+    // the filter only when there is one.
+    Connection idle;   // never opened: DEFTYPEs go nowhere
+    Remoting rem(idle);
+    f::FolderQuery q;
+    q.languages = {"en", "ko", "ja", ">en"};
+    const Bytes crit = f::criteria(rem, q);
+    CHECK_EQ(crit.at(0), char(1));
+    // Ordering members 1..6: Name 1, Ascending 1, artists by first name, composers by last
+    // name, compilations by album title, OriginalReleaseDate 0; VariousArtistsSortKey left out.
+    CHECK(contains(toHex(crit), "010102010300040105010600" "00"));
+    CHECK(contains(toHex(crit), "04" "02656e"));                                   // UiLanguage "en"
+    CHECK(contains(toHex(crit), "05" + toHex(f::stringListMember(q.languages))));  // LanguagePreferences
+    CHECK(toHex(f::stringListMember(q.languages)).ends_with("04" "02656e" "026b6f" "026a61" "033e656e"));
+    CHECK(!contains(toHex(crit), toHex("Bonobo")));
+    f::FolderQuery byLength;
+    byLength.ordering = 2;      // TrackLength
+    byLength.direction = 2;     // Descending
+    byLength.artistsByLastName = true;
+    byLength.albumDate = 1;     // ReleaseDate
+    CHECK(contains(toHex(f::criteria(rem, byLength)), "010202020301040105010601" "00"));
+    f::FolderQuery filter;
+    filter.textFilter = " Bonobo ";
+    const Bytes filtered = f::criteria(rem, filter);
+    CHECK(contains(toHex(filtered), "02" "06" + toHex("Bonobo")));   // member 2, trimmed TextFilter
+    // PlayFolderItemQuery's arguments after PlayParameters: the Folder ref, then those criteria.
+    CHECK_EQ(toHex(f::playExtraArgs(901, crit)), "8705" + toHex(crit));
+}
+
+// Search recents (Library::GetRecents "searches" / AddRecentSearch / RemoveRecent): mutating
+// calls, so they are checked here by encoding only. Expected strings are copied from the
+// catalog (Roon.Broker.Api.dll via MetadataLoadContext).
+TEST_CASE(recentSearchSignatures)
+{
+    const std::string lib = "Library";
+    CHECK_EQ(methodSignature(lib, "GetRecents", {"Profile", "string", "ResultCallback<DataList<RecentItem>>"}),
+             "Sooloos.Broker.Api.Library::GetRecents(Sooloos.Broker.Api.Profile, string, Base.ResultCallback<Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.RecentItem>>)");
+    CHECK_EQ(methodSignature(lib, "AddRecentSearch", {"Profile", "string"}),
+             "Sooloos.Broker.Api.Library::AddRecentSearch(Sooloos.Broker.Api.Profile, string)");
+    for (const char *t : {"AlbumBase", "TrackBase", "PerformerBase", "WorkBase", "TagBase", "PlaylistBase", "Channel", "BrowserGenre"})
+        CHECK_EQ(methodSignature(lib, "AddRecentSearch", {"Profile", t}),
+                 std::format("Sooloos.Broker.Api.Library::AddRecentSearch(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.{})", t));
+    CHECK_EQ(methodSignature(lib, "RemoveRecent", {"RecentItem"}), "Sooloos.Broker.Api.Library::RemoveRecent(Sooloos.Broker.Api.RecentItem)");
+    CHECK_EQ(methodSignature(lib, "UnifiedSearch", {"SearchParameters", "ResultCallback<UnifiedSearchResults>"}),
+             "Sooloos.Broker.Api.Library::UnifiedSearch(Sooloos.Broker.Api.SearchParameters, Base.ResultCallback<Sooloos.Broker.Api.UnifiedSearchResults>)");
+    // AddRecentSearch(Profile, string): ref + string.
+    BinaryWriter w;
+    w.flexLong(41).string("kessoku band");
+    CHECK_EQ(Args().ref(41).str("kessoku band").data(), w.data());
+}
+
+TEST_CASE(recentItemReencoding)
+{
+    // Catalog member order (RecentItem): the 1-based wire index of each member.
+    const std::vector<std::string> order{"ProfileId", "RecentId", "DataType", "Type",    "Time",  "Count", "Album", "Track",
+                                         "Performer", "Work",     "Channel",  "Tag",     "Playlist", "Genre", "Text", "RoonMobileRecentId"};
+    const auto *schema = structSchema("Sooloos.Broker.Api.RecentItem");
+    REQUIRE(schema);
+    std::vector<std::string> names;
+    for (const StructMember &m : *schema)
+        names.push_back(m.shortName);
+    CHECK(names == order);
+
+    Connection conn;   // never connected: DEFTYPE goes nowhere
+    Remoting rem(conn);
+    const Bytes profile = fromHex("0104f8f025da53d0498315a4c56ec489e8");
+    // A text recent, as GetRecents decoded it on her Core (RecentId above 2^63).
+    const ValueMap text{{"$type", "Sooloos.Broker.Api.RecentItem"},
+                        {"ProfileId", profile},
+                        {"RecentId", uint64_t(11331145572057096311ULL)},
+                        {"DataType", "string"},
+                        {"Type", "search"},
+                        {"Time", int64_t(5250998287652077412LL)},
+                        {"Text", "Mitsukiyo"}};
+    BinaryWriter f;
+    f.flexInt(1).sooid(profile).flexInt(2).flexLong(11331145572057096311ULL).flexInt(3).string("string")
+        .flexInt(4).string("search").flexInt(5).flexLong(5250998287652077412ULL).flexInt(15).string("Mitsukiyo").flexInt(0);
+    BinaryWriter e;
+    e.flexLong(1).flexInt(1).flexInt(int64_t(f.size())).raw(f.data());
+    CHECK_EQ(toHex(rebuildStruct(rem, "Sooloos.Broker.Api.RecentItem", text)), toHex(e.data()));
+
+    // An album recent: the AlbumLite goes back as its oid (propType 23, a ref).
+    ValueMap album = text;
+    album.erase("Text");
+    album["DataType"] = "album";
+    album["Album"] = ObjRef{12095};
+    BinaryWriter fa;
+    fa.flexInt(1).sooid(profile).flexInt(2).flexLong(11331145572057096311ULL).flexInt(3).string("album")
+        .flexInt(4).string("search").flexInt(5).flexLong(5250998287652077412ULL).flexInt(7).flexLong(12095).flexInt(0);
+    BinaryWriter ea;
+    ea.flexLong(1).flexInt(1).flexInt(int64_t(fa.size())).raw(fa.data());   // same type id: DEFTYPE'd once
+    CHECK_EQ(toHex(rebuildStruct(rem, "Sooloos.Broker.Api.RecentItem", album)), toHex(ea.data()));
+}
+
+// Composition pages (Library work browsers, work/composer OneBoxes, PlayWork): the signatures
+// DuxRoon builds, against the reference catalog's exact strings. PlayWork is mutating and is
+// verified by encoding only (never sent to her Core from a test).
+TEST_CASE(workSignaturesMatchCatalog)
+{
+    const std::string api = "Sooloos.Broker.Api.";
+    CHECK_EQ(methodSignature("Transport", "PlayWork",
+                             {"Zone", "Sooid", "PlayParameters", "WorkBase", "bool", "bool", "ResultCallback<PlayFeedback>"}),
+             "Sooloos.Broker.Api.Transport::PlayWork(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, Sooloos.Broker.Api.WorkBase, bool, bool, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)");
+    // WorkBase ref + includehidden=false + includeallperformances=false.
+    CHECK_EQ(toHex(Args().ref(5).boolean(false).boolean(false).data()), "050000");
+    CHECK_EQ(methodSignature("Library", "GetWorkLite", {"long", "ResultCallback<WorkLite>"}),
+             "Sooloos.Broker.Api.Library::GetWorkLite(long, Base.ResultCallback<Sooloos.Broker.Api.WorkLite>)");
+    CHECK_EQ(methodSignature("Library", "GetWork", {"WorkBase", "ResultCallback<Work>"}),
+             "Sooloos.Broker.Api.Library::GetWork(Sooloos.Broker.Api.WorkBase, Base.ResultCallback<Sooloos.Broker.Api.Work>)");
+    CHECK_EQ(methodSignature("Library", "BrowseWorkTracks", {"Profile", "WorkLite", "TrackBrowserSpec", "ResultCallback<WorkTracksBrowser>"}),
+             "Sooloos.Broker.Api.Library::BrowseWorkTracks(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.WorkLite, Sooloos.Broker.Api.TrackBrowserSpec, Base.ResultCallback<Sooloos.Broker.Api.WorkTracksBrowser>)");
+    CHECK_EQ(methodSignature("Library", "BrowseWorkAlbums", {"Profile", "WorkLite", "AlbumBrowserSpec", "ResultCallback<WorkAlbumsBrowser>"}),
+             "Sooloos.Broker.Api.Library::BrowseWorkAlbums(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.WorkLite, Sooloos.Broker.Api.AlbumBrowserSpec, Base.ResultCallback<Sooloos.Broker.Api.WorkAlbumsBrowser>)");
+    CHECK_EQ(methodSignature("Library", "BrowsePerformerWorks",
+                             {"Profile", "PerformerLite", "WorkBrowserSpec", "ResultCallback<PerformerWorksBrowser>"}),
+             "Sooloos.Broker.Api.Library::BrowsePerformerWorks(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.PerformerLite, Sooloos.Broker.Api.WorkBrowserSpec, Base.ResultCallback<Sooloos.Broker.Api.PerformerWorksBrowser>)");
+    for (const char *grp : {"WorkTracksGroup", "WorkAlbumsBrowser", "PerformerWorksBrowser"})
+        CHECK_EQ(methodSignature(grp, "Load", {"int", "int", "ResultCallback"}), api + grp + "::Load(int, int, Base.ResultCallback)");
+    CHECK_EQ(methodSignature("Library", "GetOneBoxWorkMoreForm", {"WorkLite", "Sooid", "ResultCallback<OneBox_WorksByForm>"}),
+             "Sooloos.Broker.Api.Library::GetOneBoxWorkMoreForm(Sooloos.Broker.Api.WorkLite, System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.OneBox_WorksByForm>)");
+    CHECK_EQ(methodSignature("Library", "GetOneBoxComposerWorksByForm",
+                             {"PerformerLite", "Sooid", "ResultCallback<DataList<OneBox_WorksByForm>>"}),
+             "Sooloos.Broker.Api.Library::GetOneBoxComposerWorksByForm(Sooloos.Broker.Api.PerformerLite, System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.OneBox_WorksByForm>>)");
+    CHECK(structSchema("Sooloos.Broker.Api.WorkBrowserSpec"));
+    CHECK(structSchema("Sooloos.Broker.Api.TrackBrowserFilter"));
+}
+
+// Mutating calls the shell sends (never run against a live Core): wire signature equal to
+// ref-repo/catalog.json, argument bytes equal to deep-roon's buildArgs for the same values.
+TEST_CASE(shellMutations)
+{
+    CHECK_EQ(methodSignature("Queue", "MoveItems", {"IEnumerable<TransportItem>", "InsertionPoint", "TransportItem", "ResultCallback"}),
+             "Sooloos.Broker.Api.Queue::MoveItems(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TransportItem>, Sooloos.Broker.Api.InsertionPoint, Sooloos.Broker.Api.TransportItem, Base.ResultCallback)");
+    // collection: flexInt(bodyLen 3) + [flexInt(count 1) + flexLong(901) 87 05], enum Before 3, ref 905 (87 09)
+    CHECK_EQ(toHex(queueMoveArgs(901, 905, true)), "03018705038709");
+    CHECK_EQ(toHex(queueMoveArgs(901, 905, false)), "03018705028709");   // After 2
+    CHECK_EQ(methodSignature("Playlists", "CreatePlaylist", {"Profile", "string", "string", "bool", "ResultCallback<Playlist>"}),
+             "Sooloos.Broker.Api.Playlists::CreatePlaylist(Sooloos.Broker.Api.Profile, string, string, bool, Base.ResultCallback<Sooloos.Broker.Api.Playlist>)");
+    // ref 3, string "Mix" (03 4d 69 78), string "" (00), bool false (00)
+    CHECK_EQ(toHex(createPlaylistArgs(3, "Mix")), "03034d69780000");
+}
+
+TEST_CASE(structSchemasLoad)
+{
+    const auto *sp = structSchema("Sooloos.Broker.Api.SearchParameters");
+    REQUIRE(sp);
+    CHECK_EQ(sp->at(0).shortName, "ProfileId");
+    CHECK_EQ(sp->at(0).propType, 4);
+    CHECK_EQ(structSchema("Sooloos.Broker.Api.AlbumQueryCriteria")->size(), size_t(118));
+}
+
+TEST_CASE(nullableSerialization)
+{
+    CHECK_EQ(toHex(serializeValue(12, Value())), "02");
+    CHECK_EQ(toHex(serializeValue(12, true)), "01");
+    CHECK_EQ(toHex(serializeValue(10, Value())), "00");
+    CHECK_EQ(toHex(serializeValue(10, 5)), "0105");
+    CHECK_EQ(toHex(serializeValue(14, Value())), "8fffffff7f");
+    CHECK_EQ(toHex(serializeValue(20, "en")), "02656e");
+}
+
+TEST_CASE(swimParametersForGenre)
+{
+    // Roon's play_genres: PlaySwim(Zone, Sooid, SwimParameters, ResultCallback<PlayFeedback>) with
+    // SwimParameters {BrokerId, Priority Now, Genres, LimitToSeed, LimitToLibrary, PreplayTrackFromSeed,
+    // IncludeHidden}. Encoded only, never sent.
+    CHECK_EQ(methodSignature("Transport", "PlaySwim", {"Zone", "Sooid", "SwimParameters", "ResultCallback<PlayFeedback>"}),
+             "Sooloos.Broker.Api.Transport::PlaySwim(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.SwimParameters, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)");
+    Connection conn;
+    Remoting rem(conn);
+    BinaryWriter inner;
+    inner.flexInt(1).string("Pop/Rock");
+    const Bytes seed = BinaryWriter().integer(int64_t(inner.data().size())).raw(inner.data()).data();
+    const Bytes broker = fromHex("00112233445566778899aabbccddeeff");
+    auto expect = [&](bool seedOnly, bool library, bool withBroker, bool hidden) {
+        BinaryWriter f;
+        if (withBroker)
+            f.flexInt(1).raw(broker);                    // BrokerId (Guid, member 1)
+        f.flexInt(2).flexInt(0);                         // Priority = SwimPriority.Now
+        f.flexInt(7).raw(seed);                          // Genres
+        f.flexInt(15).boolean(seedOnly);                 // LimitToSeed
+        f.flexInt(16).boolean(library);                  // LimitToLibrary
+        f.flexInt(17).boolean(true);                     // PreplayTrackFromSeed
+        f.flexInt(25).optionalBoolean(hidden);           // IncludeHidden (bool?)
+        f.flexInt(0);
+        const int typeId = rem.defineType("Sooloos.Broker.Api.SwimParameters", declOf("Sooloos.Broker.Api.SwimParameters"));
+        return toHex(BinaryWriter().flexLong(1).flexInt(typeId).flexInt(int64_t(f.data().size())).raw(f.data()).data());
+    };
+    CHECK_EQ(toHex(swimParameters(rem, "Genres", seed, broker, "now", false)), expect(true, false, true, false));
+    CHECK_EQ(toHex(swimParameters(rem, "Genres", seed, broker, "shuffle", false)), expect(true, true, true, false));
+    CHECK_EQ(toHex(swimParameters(rem, "Genres", seed, broker, "radio", false)), expect(false, false, true, false));
+    // A broker id that isn't 16 bytes is left out instead of writing a malformed Guid.
+    CHECK_EQ(toHex(swimParameters(rem, "Genres", seed, Bytes("x"), "now", false)), expect(true, false, false, false));
+    // Show hidden on: IncludeHidden true (RootBase.ShowHidden).
+    CHECK_EQ(toHex(swimParameters(rem, "Genres", seed, broker, "now", true)), expect(true, false, true, true));
+}
+
+TEST_CASE(closedGenericSchema)
+{
+    // The Core's own DEFTYPE for EditOptionalRefInfo<string> / <GenreLite> (probed 2026-11-26) names
+    // the closed type in every member; the open catalog type EditOptionalRef`1 is instantiated the same way.
+    const auto *s = structSchema("Sooloos.Broker.Api.EditOptionalRefInfo<string>");
+    REQUIRE(s);
+    CHECK_EQ(s->size(), size_t(11));
+    CHECK_EQ(s->at(0).fullName, "string Sooloos.Broker.Api.EditOptionalRefInfo<string>::LocalValue");
+    CHECK_EQ(s->at(0).propType, 20);
+    CHECK_EQ(s->at(5).fullName, "bool? Sooloos.Broker.Api.EditOptionalRefInfo<string>::PreferLocalValue");
+    CHECK_EQ(s->at(5).propType, 12);
+    const auto *g = structSchema("Sooloos.Broker.Api.EditOptionalRefInfo<Sooloos.Broker.Api.GenreLite>");
+    REQUIRE(g);
+    CHECK_EQ(g->at(6).fullName,
+             "Sooloos.Broker.Api.GenreLite Sooloos.Broker.Api.EditOptionalRefInfo<Sooloos.Broker.Api.GenreLite>::EditValue");
+    CHECK_EQ(g->at(6).propType, 23);
+    const auto *r = structSchema("Sooloos.Broker.Api.EditOptionalRef<string>");
+    REQUIRE(r);
+    CHECK_EQ(r->size(), size_t(5));
+    CHECK_EQ(r->at(4).fullName, "string Sooloos.Broker.Api.EditOptionalRef<string>::EditValue");
+    CHECK(!structSchema("Sooloos.Broker.Api.NoSuchType<string>"));
+}
+
+TEST_CASE(genreEditEncoding)
+{
+    // Roon's Genres editor save: Library::Edit(LibraryEdit, ResultCallback). Encoded only, never sent.
+    CHECK_EQ(methodSignature("Library", "Edit", {"LibraryEdit", "ResultCallback"}),
+             "Sooloos.Broker.Api.Library::Edit(Sooloos.Broker.Api.LibraryEdit, Base.ResultCallback)");
+    CHECK_EQ(methodSignature("Library", "GetGenreEditInfo", {"string", "ResultCallback<GenreEditInfo>"}),
+             "Sooloos.Broker.Api.Library::GetGenreEditInfo(string, Base.ResultCallback<Sooloos.Broker.Api.GenreEditInfo>)");
+    Connection conn;
+    Remoting rem(conn);
+    auto typeId = [&](const std::string &name) { return rem.defineType(name, declOf(name)); };
+    // Parent: custom, set to GenreLite @459. Description: back to metadata.
+    const OptionalRefSave parent{true, true, Value(uint64_t(459))};
+    const OptionalRefSave desc{true, false, Value()};
+    const Bytes got = libraryGenreEdit(rem, "House", parent, desc);
+
+    BinaryWriter pf;   // EditOptionalRef<GenreLite>: 1 ClearBaseValue bool?, 2 ClearEdits, 3 PreferLocalValue bool?, 5 EditValue
+    pf.flexInt(2).boolean(true).flexInt(5).flexLong(459).flexInt(1).optionalBoolean(true).flexInt(0);
+    BinaryWriter df;
+    df.flexInt(3).optionalBoolean(false).flexInt(2).boolean(true).flexInt(0);
+    BinaryWriter ge;   // GenreEdit: 1 Genre, 2 Parent, 3 Description
+    ge.flexInt(1).string("House")
+        .flexInt(2).raw(wrap(typeId("Sooloos.Broker.Api.EditOptionalRef<Sooloos.Broker.Api.GenreLite>"), pf))
+        .flexInt(3).raw(wrap(typeId("Sooloos.Broker.Api.EditOptionalRef<string>"), df)).flexInt(0);
+    BinaryWriter inner;
+    inner.flexInt(1).raw(wrap(typeId("Sooloos.Broker.Api.GenreEdit"), ge));
+    BinaryWriter le;   // LibraryEdit: 6 Genres
+    le.flexInt(6).integer(int64_t(inner.data().size())).raw(inner.data()).flexInt(0);
+    CHECK_EQ(toHex(got), toHex(wrap(typeId("Sooloos.Broker.Api.LibraryEdit"), le)));
+
+    // An unchanged unit is an empty struct (nothing for the Core to apply).
+    const Bytes same = editOptionalRef(rem, "string", OptionalRefSave{});
+    CHECK_EQ(toHex(same), toHex(wrap(typeId("Sooloos.Broker.Api.EditOptionalRef<string>"), BinaryWriter().flexInt(0))));
+}
+
+TEST_CASE(dryRunReadList)
+{
+    // --dry-run lets reads through and stops everything else, unknown names included.
+    for (const char *m : {"GetGenre", "GetGenreEditInfo", "GetAllTagLites", "GetToplevelGenres", "GetOneBoxGenreNewReleases",
+                          "BrowsePerformerAlbums", "VirtualAlbumQuery", "UnifiedSearch", "UnifiedAutocomplete", "GetAlbumEditInfo",
+                          "GetArtistDrops", "BrowseChannels", "RetainPage", "ReleasePage", "Dispose", "Load"})
+        CHECK_MSG(Session::isReadOnlyMethod(m), m);
+    for (const char *m : {"PlaySwim", "PlayAlbum", "PlayAlbumQuery", "EditTag", "CreateTag", "Edit", "FavoriteOrBan", "SetListenLaterState",
+                          "DeleteHistory", "MoveHistory", "ReScan", "ReIdentify", "ReAnalyze", "SetProfileRating", "Commit", "Abort",
+                          "PerformMaintenance", "EditSettings", "CreateOrEdit", "Feedback", "StartImmediateBackupNow",
+                          "PlayFromHere", "RemoveAll", "SetSleepTimer", "Transfer", "Get", "Getaway", "LoadAll", "Something"})
+        CHECK_MSG(!Session::isReadOnlyMethod(m), m);
+}
+
+// Every ⋯-menu / queue mutation DuxRoon sends: signature exactly as Roon.Broker.Api's catalog
+// has it, argument bytes as deep-roon's working calls (or the official client's call site) build them.
+TEST_CASE(menuCallsMatchCatalog)
+{
+    const Json doc = readJsonFile(LOOM_TEST_DATA "/catalog_menu_signatures.json");
+    std::set<std::string> catalog;
+    for (const Json &v : loom::base::jget(doc, "signatures"))
+        catalog.insert(loom::base::jstr(v));
+    CHECK(catalog.size() > 40);
+    using namespace calls;
+    const Bytes prof = fromHex("00112233445566778899aabbccddeeff");
+    const Bytes link = fromHex("0105");   // stand-in for an inline *Link struct
+    const std::vector<Call> all{
+        queueMove({901}, Insertion::Before, 902), queuePlay(901),
+        favoriteOrBan(prof, "TrackBase", {link}, FavBan::Ban),
+        favoriteOrBan(prof, "AlbumBase", {link}, FavBan::Ban),
+        favoriteOrBan(prof, "PerformerBase", {link}, FavBan::Ban),
+        addToLibrary(7, "TrackBase", 901), addToLibrary(7, "AlbumBase", 901),
+        setListenLater(prof, "PerformerBase", 901, 1),
+        playlistAddMedia(50, {1523250}), playlistAddAlbums(50, {901}), playlistAddPerformers(50, {901}),
+        playlistAddPlaylists(7, 50, {51}), playlistCreate(7, "x", {1523250}),
+        playlistRemoveItems(50, {901}), playlistRename(50, "x"), playlistDelete(50),
+        playlistCopy(7, "x", 50), extendedTrackInfo({901})};
+    for (const Call &c : all)
+        CHECK_MSG(catalog.contains(c.signature()), c.signature());
+    // No-callback methods go out without a reply id.
+    CHECK(!queuePlay(1).reply && !addToLibrary(1, "TrackBase", 2).reply && !playlistRemoveItems(1, {2}).reply);
+    CHECK(queueMove({1}, Insertion::End, 0).reply && playlistAddMedia(1, {2}).reply);
+
+    // deep-roon queueMove: collection([ref(oid)]) + enum(point) + ref(rel). 901 = 0x8705.
+    CHECK_EQ(toHex(queueMove({901}, Insertion::Before, 902).args), "03018705" "03" "8706");
+    CHECK_EQ(toHex(queueMove({901}, Insertion::End, 0).args), "03018705" "01" "00");
+    // deep-roon playlist add: ref(playlist) + collection(long ids) + enum(End=1) + ref(null).
+    // 1523250 as flexLong = 0xdcfc32 (7-bit groups, high first).
+    std::string id;
+    appendFlexLong(id, 1523250);
+    CHECK_EQ(toHex(playlistAddMedia(50, {1523250}).args),
+             std::string("32") + std::format("{:02x}", 1 + id.size()) + "01" + toHex(id) + "01" "00");
+    // deep-roon playlistCreate: ref(profile) + str(name) + str("") + bool(false) + collection(long ids).
+    CHECK_EQ(toHex(playlistCreate(7, "x", {5}).args), "07" "0178" "00" "00" "0201" "05");
+    // deep-roon playlist rename: ref + str + bool(false).
+    CHECK_EQ(toHex(playlistRename(50, "x").args), "32" "0178" "00");
+    // deep-roon playlist remove: ref(playlist) + collection([ref(item)]).
+    CHECK_EQ(toHex(playlistRemoveItems(50, {901}).args), "32" "03018705");
+    // deep-roon favorite: sooid + collection([link struct]) + enum(state); Ban = 2.
+    CHECK_EQ(favoriteOrBan(prof, "TrackBase", {link}, FavBan::Ban).args, Args().sooid(prof).data() + fromHex("03010105" "02"));
+    // deep-roon listenLaterSet: sooid + ref + enum.
+    CHECK_EQ(setListenLater(prof, "PerformerBase", 901, 1).args, Args().sooid(prof).data() + fromHex("8705" "01"));
+    // Official client (RootBase.method_add_to_library): AddToLibrary(current Profile, TrackBase).
+    CHECK_EQ(toHex(addToLibrary(7, "TrackBase", 901).args), "07" "8705");
+    // Official client Playlists.cs Copy: (profile, name, null description, overwrite, playlist).
+    CHECK_EQ(playlistCopy(7, "x", 50).args, Args().ref(7).str("x").nullStr().boolean(false).ref(50).data());
+}
+
+// Roon's QueueMovePlanner.ToDrop for a single dragged row.
+TEST_CASE(queueDropPlan)
+{
+    // 6 items, item 2 playing.
+    CHECK(!planQueueDrop(6, 2, 2, 5));                 // the playing item can't move
+    CHECK(!planQueueDrop(6, 2, 4, 4));                 // dropped on itself
+    CHECK(!planQueueDrop(6, 2, 4, 5));                 // right before the next one: already there
+    auto p = planQueueDrop(6, 2, 5, 3);                // last item up, before item 3
+    CHECK(p && p->where == Insertion::Before && p->anchorIndex == 3);
+    p = planQueueDrop(6, 2, 3, 6);                     // to the end
+    CHECK(p && p->where == Insertion::End && p->anchorIndex == -1);
+    CHECK(!planQueueDrop(6, 2, 5, 6));                 // last stays last
+    p = planQueueDrop(6, 2, 3, 5);                     // down one: before item 5
+    CHECK(p && p->where == Insertion::Before && p->anchorIndex == 5);
+    p = planQueueDrop(6, 2, 4, 0);                     // into the played part (Roon allows it)
+    CHECK(p && p->where == Insertion::Before && p->anchorIndex == 0);
+}
+
+// Playlist edits: never sent to her Core while testing, so they are checked here, byte
+// for byte. Signatures are the catalog's (scratchpad ref-repo/catalog.json) verbatim;
+// argument bytes were computed by hand (scratchpad: independent python encoder).
+TEST_CASE(playlistEditEncoding)
+{
+    const auto sig = [](const PlaylistCall &c) { return methodSignature("Playlists", c.method, c.paramTypes); };
+    Connection conn;               // never opened: Remoting's DEFTYPE goes nowhere
+    Remoting remoting(conn);
+    const Bytes folder = fromHex("0a01db43bd2f2833144591b53303e447c95c");
+    const PlaylistCall create = createPlaylistCall(remoting, 98, "Songs for 夜", folder);
+    CHECK_EQ(sig(create),
+             "Sooloos.Broker.Api.Playlists::CreatePlaylistFromParameters(Sooloos.Broker.Api.PlaylistParameters, Base.ResultCallback<Sooloos.Broker.Api.Playlist>)");
+    // flexLong(1) inline struct, type id 1 (first DEFTYPE), body 0x26 bytes:
+    // field 2 Profile = ref 98, field 3 Name, field 5 PlaylistFolderId = sooid, end 0.
+    CHECK_EQ(toHex(create.args), "0101260262030d536f6e677320666f7220e5a49c05120a01db43bd2f2833144591b53303e447c95c00");
+    const auto *pp = structSchema("Sooloos.Broker.Api.PlaylistParameters");
+    REQUIRE(pp);
+    CHECK_EQ(pp->size(), size_t(7));   // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria
+    CHECK_EQ(pp->at(1).shortName, "Profile");
+    CHECK_EQ(pp->at(1).propType, 23);
+    CHECK_EQ(pp->at(2).shortName, "Name");
+    CHECK_EQ(pp->at(4).shortName, "PlaylistFolderId");
+    CHECK_EQ(pp->at(4).propType, 14);
+
+    const PlaylistCall rename = renamePlaylistCall(25924, "ドライブ用");
+    CHECK_EQ(sig(rename), "Sooloos.Broker.Api.Playlists::Rename(Sooloos.Broker.Api.Playlist, string, Base.ResultCallback)");
+    CHECK_EQ(toHex(rename.args), "81ca440fe38389e383a9e382a4e38396e794a8");
+
+    const PlaylistCall del = deletePlaylistCall(25924);
+    CHECK_EQ(sig(del), "Sooloos.Broker.Api.Playlists::Delete(Sooloos.Broker.Api.Playlist, Base.ResultCallback)");
+    CHECK_EQ(toHex(del.args), "81ca44");
+}
+
+TEST_CASE(refCollectionFraming)
+{
+    // flexInt(bodyLen) + flexInt(count) + flexLong elements
+    CHECK_EQ(toHex(Args().refCollection({901, 2}).data()), "0402870502");
+}
+
+TEST_CASE(mooRoundTrip)
+{
+    const Json body{{"zone_or_output_id", "z1"}, {"control", "next"}};
+    const Bytes req = loom::moo2::encode("REQUEST", "com.roonlabs.transport:2/control", 7, &body);
+    CHECK(req.starts_with("MOO/1 REQUEST com.roonlabs.transport:2/control\nRequest-Id: 7\nContent-Length: "));
+    const auto m = loom::moo2::decode(req);
+    REQUIRE(m);
+    CHECK_EQ(m->verb, "REQUEST");
+    CHECK_EQ(m->name, "com.roonlabs.transport:2/control");
+    CHECK_EQ(m->requestId, 7);
+    CHECK_EQ(loom::base::jstr(m->body, "control"), "next");
+    // A body-less COMPLETE, as the Core answers pings.
+    const auto c = loom::moo2::decode(Bytes("MOO/1 COMPLETE Success\nRequest-Id: 3\n\n"));
+    REQUIRE(c);
+    CHECK_EQ(c->verb, "COMPLETE");
+    CHECK_EQ(c->name, "Success");
+    CHECK_EQ(c->requestId, 3);
+    CHECK(c->body.empty());
+    CHECK(!loom::moo2::decode(Bytes("HTTP/1.1 200 OK\n\n")));
+}
+
+TEST_CASE(soodRoundTrip)
+{
+    using loom::roon2::Sood;
+    const Bytes q = Sood::buildQuery("t1");
+    CHECK(q.starts_with("SOOD\x02Q"));
+    Bytes reply("SOOD\x02R");
+    auto prop = [&](const std::string &n, const std::string &v) {
+        reply += char(n.size());
+        reply += n;
+        reply += char(v.size() >> 8);
+        reply += char(v.size() & 0xff);
+        reply += v;
+    };
+    prop("service_id", "00720724-5143-4a9b-abac-0e50cba674bb");
+    prop("http_port", "9330");
+    reply += char(4);
+    reply += "null";
+    reply += char(0xff);
+    reply += char(0xff);
+    const auto props = Sood::parseReply(reply);
+    REQUIRE(props);
+    CHECK_EQ(loom::base::jstr(*props, "http_port"), "9330");
+    CHECK(loom::base::jhas(*props, "null"));
+    CHECK(!Sood::parseReply(Bytes("SOOD\x02R\x05" "ab")));
+}
+
+// ProfileData<bool> / ProfileData<PlayInfo> in the client's layout (ProfileData_*_CustomValue).
+TEST_CASE(profileData)
+{
+    const Bytes me = fromHex("8c3f0104f8f025da53d0498315a4c56ec489e8");
+    const Bytes other = fromHex("0102030405060708090a0b0c0d0e0f1011");
+    CHECK_EQ(profileFlag(Value(Bytes(1, '\0')), me), false);          // n = 0: the "0x00" blob
+    BinaryWriter fav;
+    fav.integer(2).sooid(other).boolean(false).sooid(me).boolean(true);
+    CHECK_EQ(profileFlag(Value(fav.data()), me), true);
+    CHECK_EQ(profileFlag(Value(fav.data()), Bytes("nobody")), false);
+    BinaryWriter notFav;
+    notFav.integer(1).sooid(me).boolean(false);
+    CHECK_EQ(profileFlag(Value(notFav.data()), me), false);
+    BinaryWriter plays;
+    plays.integer(1).sooid(me).flexLong(5250825957023909966ULL).integer(24);
+    CHECK_EQ(playCountFor(plays.data(), me), 24);
+    CHECK_EQ(playCountFor(plays.data(), other), 0);
+}
+
+TEST_CASE(generalPrefs)
+{
+    // Settings > General > Streaming content: the exact catalog signatures
+    // (Library::SetPreferEditedVersions / SetMqaPreference); encoded only, never sent live.
+    const auto edited = corePrefCall("preferEdited", true);
+    REQUIRE(edited);
+    CHECK_EQ(methodSignature("Library", edited->method, edited->types),
+             "Sooloos.Broker.Api.Library::SetPreferEditedVersions(bool, Base.ResultCallback)");
+    CHECK_EQ(toHex(edited->args), "01");
+    CHECK_EQ(toHex(corePrefCall("preferEdited", false)->args), "00");
+    const auto mqa = corePrefCall("mqa", "ReallyAvoid");
+    REQUIRE(mqa);
+    CHECK_EQ(methodSignature("Library", mqa->method, mqa->types), "Sooloos.Broker.Api.Library::SetMqaPreference(string, Base.ResultCallback)");
+    CHECK_EQ(toHex(mqa->args), "0b5265616c6c7941766f6964");   // length 11, "ReallyAvoid" (method args: plain length, like GetRecents' "added")
+    // The Core stores the raw string: anything but Roon's four never goes out.
+    CHECK(!corePrefCall("mqa", "avoid "));
+    CHECK(!corePrefCall("mqa", ""));
+    CHECK(!corePrefCall("preferEdited", "true"));
+    CHECK(!corePrefCall("other", true));
+    // Library.MqaPreference as the Core holds it (her Core: "Avoid"); StringToMqaPreference is case-blind.
+    CHECK_EQ(normalizeMqaPreference("Avoid"), "Avoid");
+    CHECK_EQ(normalizeMqaPreference("reallyavoid"), "ReallyAvoid");
+    CHECK_EQ(normalizeMqaPreference(""), "Default");
+
+    // Sort prefs -> ordering members, as AlbumFocus / PerformerFocus send them.
+    const BrowsePrefs def = BrowsePrefs::fromMap(Json::object());
+    CHECK(!def.artistsByLastName && def.composersByLastName && def.compilationsByTitle && !def.releaseDate && !def.includeHidden);
+    const BrowsePrefs p = BrowsePrefs::fromMap(Json{{"artistSort", "last"}, {"composerSort", "first"}, {"compilationSort", "various"},
+                                                    {"albumDates", "release"}, {"showHidden", true}});
+    CHECK(p.includeHidden);
+    const Fields album = albumOrderingFields(p);
+    const auto has = [](const Fields &f, const char *k, const Value &v) {
+        return std::ranges::any_of(f, [&](const auto &kv) { return kv.first == k && kv.second == v; });
+    };
+    CHECK(has(album, "OrderByLastFirstName", true));
+    CHECK(has(album, "OrderComposersByLastFirstName", false));
+    CHECK(has(album, "OrderVariousArtistsByAlbumTitle", false));
+    CHECK(has(album, "AlbumDatePreference", 1));   // ReleaseDate = 1 (client enum)
+    CHECK(has(album, "VariousArtistsSortKey", "Various Artists"));
+    // "Use album title" sends no key: VirtualAlbumLiteQuery's sections would put every compilation under "V".
+    CHECK(has(albumOrderingFields(def), "OrderVariousArtistsByAlbumTitle", true));
+    CHECK(std::ranges::none_of(albumOrderingFields(def), [](const auto &kv) { return kv.first == "VariousArtistsSortKey"; }));
+    const Fields perf = performerOrderingFields(p);
+    CHECK_EQ(perf.size(), size_t(3));   // PerformerQueryOrdering has no Various Artists members
+    // Tracks and works: the same three members (TrackFocus / WorkFocus), no Ordering override.
+    const Fields track = trackOrderingFields(p);
+    const Fields work = workOrderingFields(p);
+    for (const Fields &f : {track, work}) {
+        CHECK_EQ(f.size(), size_t(3));
+        CHECK(has(f, "OrderByLastFirstName", true));
+        CHECK(has(f, "OrderComposersByLastFirstName", false));
+        CHECK(has(f, "AlbumDatePreference", 1));
+    }
+    // My Composers sorts by OrderByLastFirstName only (Core never sets SortAsComposer on performer lists).
+    CHECK(has(composerListOrderingFields(p), "OrderByLastFirstName", false));
+    CHECK(has(composerListOrderingFields(def), "OrderByLastFirstName", true));
+    // "Show hidden tracks and albums" goes out as IncludeHidden on all four library queries.
+    for (const char *crit : {"Album", "Performer", "Track", "Work"}) {
+        const auto *schema = structSchema(std::format("Sooloos.Broker.Api.{}QueryCriteria", crit));
+        REQUIRE(schema);
+        CHECK_MSG(std::ranges::any_of(*schema, [](const StructMember &m) { return m.shortName == "IncludeHidden"; }), crit);
+    }
+    // Every member exists in the bundled schemas (buildStruct would drop unknown ones).
+    for (const auto &[type, fields] : {std::pair{std::string("Sooloos.Broker.Api.AlbumQueryOrdering"), album},
+                                       std::pair{std::string("Sooloos.Broker.Api.PerformerQueryOrdering"), perf},
+                                       std::pair{std::string("Sooloos.Broker.Api.TrackQueryOrdering"), track},
+                                       std::pair{std::string("Sooloos.Broker.Api.WorkQueryOrdering"), work}}) {
+        const auto *schema = structSchema(type);
+        REQUIRE(schema);
+        for (const auto &kv : fields)
+            CHECK_MSG(std::ranges::any_of(*schema, [&](const StructMember &m) { return m.shortName == kv.first; }), kv.first);
+    }
+}
+
+TEST_CASE(localization)
+{
+    using Langs = std::vector<std::string>;
+    // Truncated List bytes exactly as dumped from a live ArtistLite.LocalizedName:
+    // count 2, inline (marker 1, type 0x55, len 0x1a), member 1 Languages (len 11:
+    // 3 strings "*" "latn" "ms"), member 2 Text (len 3, cut off after "4").
+    const Bytes cut = fromHex("0201551a010b03012a046c61746e026d73020334");
+    const auto partial = decodeLocalizedList(cut);
+    REQUIRE(partial.size() == 1);
+    CHECK(partial[0].languages == (Langs{"*", "latn", "ms"}));
+    CHECK(partial[0].text.empty());
+    // Every prefix must decode without crashing.
+    for (size_t n = 0; n <= cut.size(); ++n)
+        decodeLocalizedList(cut.left(n));
+
+    // Live Neko Hacker prefix: languages * latn en nl.
+    const auto nh = decodeLocalizedList(fromHex("0201552d010e04012a046c61746e02656e026e6c"));
+    REQUIRE(nh.size() == 1);
+    CHECK(nh[0].languages == (Langs{"*", "latn", "en", "nl"}));
+
+    // A complete list, built by hand.
+    auto item = [](const Langs &langs, const std::string &text, const std::string &sortKey, bool native) {
+        BinaryWriter langBody;
+        langBody.integer(int64_t(langs.size()));
+        for (const std::string &l : langs)
+            langBody.string(l);
+        BinaryWriter body;
+        body.flexInt(1).integer(int64_t(langBody.size()));
+        Bytes b = body.data() + langBody.data();
+        BinaryWriter rest;
+        rest.flexInt(2).string(text).flexInt(3).string(sortKey);
+        if (native)
+            rest.flexInt(4).byte(1);
+        rest.flexInt(0);
+        b += rest.data();
+        BinaryWriter o;
+        o.flexInt(1).flexInt(0x55).integer(int64_t(b.size()));
+        return o.data() + b;
+    };
+    BinaryWriter head;
+    head.integer(3);
+    const Bytes list = head.data() + item({"*", "latn", "en"}, "Saori Hayami", "hayami, saori", false)
+                     + item({"ja"}, "早見沙織", "早見沙織", true) + item({"ko"}, "하야미 사오리", "하야미 사오리", false);
+    const auto items = decodeLocalizedList(list);
+    REQUIRE(items.size() == 3);
+    CHECK_EQ(items[1].text, "早見沙織");
+    CHECK(items[1].isNative);
+    CHECK(!items[0].isNative);
+    CHECK_EQ(items[0].sortKey, "hayami, saori");
+    for (size_t n = 0; n <= list.size(); ++n)
+        decodeLocalizedList(list.left(n));
+
+    const std::string artist = "artistName";
+    // Default ["en"]: romanized wins; native "ja" scores 0.
+    CHECK_EQ(pickLocalization(items, {"en"}, artist).text, "Saori Hayami");
+    // en+ko+ja: the native text beats everything (1000).
+    CHECK_EQ(pickLocalization(items, {"en", "ko", "ja"}, artist).text, "早見沙織");
+    // ko only: ko is not native here, so its score 989 beats romanized "*" (1).
+    CHECK_EQ(pickLocalization(items, {"ko"}, artist).text, "하야미 사오리");
+    // Nothing matches: first item wins.
+    CHECK_EQ(pickLocalization(items, {"fr"}, artist).text, "Saori Hayami");
+    CHECK_EQ(pickLocalization({}, {"en"}, artist).text, "");
+
+    // latn insertion: ["ja","en"] becomes [ja, en, latn]; the "latn" language of the
+    // romanized item (score 987) beats its "*" (1) but loses to native ja.
+    const std::vector<LocalizedText> two{{false, {"*", "latn"}, "Romaji", ""}, {false, {"en"}, "English", ""}};
+    CHECK_EQ(pickLocalization(two, {"ja", "en"}, artist).text, "English");   // en 988 > latn 987
+    CHECK_EQ(pickLocalization(two, {"ja"}, artist).text, "Romaji");          // no latn language selected: "*" scores 1, en 0
+    // "latn" is inserted right after the first Latin-script language: [ko, en, latn, ja]
+    // gives latn 987 > ja 986, so the latn item beats a non-native ja item.
+    const std::vector<LocalizedText> three{{false, {"ja"}, "Ja", ""}, {false, {"latn"}, "Latn", ""}};
+    CHECK_EQ(pickLocalization(three, {"ko", "en", "ja"}, artist).text, "Latn");
+    CHECK_EQ(pickLocalization(three, {"ko", "ja"}, artist).text, "Ja");   // no latn language: latn scores 0
+    // cyrl goes after the last Cyrillic language.
+    const std::vector<LocalizedText> cy{{false, {"uk"}, "Uk", ""}, {false, {"cyrl"}, "Cyrl", ""}};
+    CHECK_EQ(pickLocalization(cy, {"ru", "uk"}, artist).text, "Uk");   // ru 989, uk 988, cyrl 987
+    CHECK_EQ(pickLocalization(cy, {"uk"}, artist).text, "Uk");
+    // Native text in a script tag is not boosted for artistName ...
+    const std::vector<LocalizedText> nat{{true, {"latn"}, "NativeLatn", ""}, {false, {"en"}, "En", ""}};
+    CHECK_EQ(pickLocalization(nat, {"en"}, artist).text, "En");
+    // For other types the boost keys off the "*" language, not IsNative: "*" counts as
+    // native, so an item containing both "*" and "en" scores 1000.
+    const std::vector<LocalizedText> star{{false, {"*", "en"}, "Star", ""}, {false, {"en"}, "En", ""}};
+    CHECK_EQ(pickLocalization(star, {"en"}, "title").text, "Star");
+    CHECK_EQ(pickLocalization(star, {"en"}, artist).text, "Star");   // tie at 989: first wins
+
+    // localizedName on the inline map.
+    const Value lookup = ValueMap{{"$type", "Sooloos.Broker.Api.LocalizedTextLookup"}, {"List", list}, {"Map", Bytes(1, '\0')}, {"Type", artist}};
+    CHECK_EQ(localizedName(lookup, {"en"}, "fb"), "Saori Hayami");
+    CHECK_EQ(localizedName(lookup, {"en", "ko", "ja"}, "fb"), "早見沙織");
+    CHECK_EQ(localizedName(lookup, {}, "fb"), "fb");
+    CHECK_EQ(localizedName(Value(), {"en"}, "fb"), "fb");
+    CHECK_EQ(localizedName(ValueMap{{"List", Bytes()}}, {"en"}, "fb"), "fb");
+    CHECK_EQ(localizedName(ValueMap{{"List", cut}, {"Type", artist}}, {"en"}, "fb"), "fb");   // truncated item has no text
+}
+
+TEST_CASE(listenLaterAndVolumeCalls)
+{
+    // Listen Later played thresholds (LibraryApi.cs): encoded only, never sent live.
+    const Bytes profile = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    const auto dur = listenLaterDurationCall(profile, 1800);
+    REQUIRE(dur.has_value());
+    CHECK_EQ(methodSignature("Library", dur->method, dur->types),
+             "Sooloos.Broker.Api.Library::SetListenLaterDurationPreference(System.Sooid, int, Base.ResultCallback)");
+    CHECK_EQ(dur->args, Args().sooid(profile).integer(1800).data());
+    CHECK(!listenLaterDurationCall(profile, 123).has_value());
+
+    const auto pct = listenLaterPercentCall(profile, 0.25);
+    REQUIRE(pct.has_value());
+    CHECK_EQ(methodSignature("Library", pct->method, pct->types),
+             "Sooloos.Broker.Api.Library::SetListenLaterPercentPreference(System.Sooid, double, Base.ResultCallback)");
+    CHECK_EQ(pct->args, Args().sooid(profile).f64(0.25).data());
+    CHECK(!listenLaterPercentCall(profile, 0.33).has_value());
+
+    // ZoneDisplay Activate / Deactivate and DspConfig SetEnabled / LoadPreset / DspConfigItem SetEnabled.
+    const Call act = calls::zoneDisplayActivate(42);
+    CHECK_EQ(act.signature(), "Sooloos.Broker.Api.ZoneDisplay::Activate(Sooloos.Broker.Api.Zone, Base.ResultCallback)");
+    CHECK_EQ(toHex(act.args), "2a");
+    const Call deact = calls::zoneDisplayDeactivate();
+    CHECK_EQ(deact.signature(), "Sooloos.Broker.Api.ZoneDisplay::Deactivate(Base.ResultCallback)");
+    CHECK(deact.args.empty());
+
+    const Call dspOn = calls::dspSetEnabled(true);
+    CHECK_EQ(dspOn.signature(), "Sooloos.Broker.Api.DspConfig::SetEnabled(bool, Base.ResultCallback)");
+    CHECK_EQ(toHex(dspOn.args), "01");
+    const Call dspPreset = calls::dspLoadPreset(99);
+    CHECK_EQ(dspPreset.signature(), "Sooloos.Broker.Api.DspConfig::LoadPreset(Sooloos.Broker.Api.DspPreset, Base.ResultCallback)");
+    CHECK_EQ(toHex(dspPreset.args), "63");
+    const Call dspItem = calls::dspItemSetEnabled(false);
+    CHECK_EQ(dspItem.signature(), "Sooloos.Broker.Api.DspConfigItem::SetEnabled(bool, Base.ResultCallback)");
+    CHECK_EQ(toHex(dspItem.args), "00");
+}
+
+TEST_CASE(playlistFolderAndDeleteCalls)
+{
+    const Bytes fid = fromHex("3f102030405060708090a0b0c0d0e0f001");
+    const Call nf = calls::playlistNewFolder("Anime", fid);
+    CHECK_EQ(nf.signature(), "Sooloos.Broker.Api.Playlists::NewFolder(string, System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.PlaylistFolder>)");
+    CHECK_EQ(nf.args, Args().str("Anime").sooid(fid).data());
+
+    const Call rf = calls::playlistRenameFolder(fid, "Yuri");
+    CHECK_EQ(rf.signature(), "Sooloos.Broker.Api.Playlists::RenameFolder(System.Sooid, string, Base.ResultCallback<Sooloos.Broker.Api.PlaylistFolder>)");
+    CHECK_EQ(rf.args, Args().sooid(fid).str("Yuri").data());
+
+    const Call df = calls::playlistDeleteFolder(fid);
+    CHECK_EQ(df.signature(), "Sooloos.Broker.Api.Playlists::DeleteFolder(System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.PlaylistFolder>)");
+    CHECK_EQ(df.args, Args().sooid(fid).data());
+
+    const Call mp = calls::playlistMove(77, fid);
+    CHECK_EQ(mp.signature(), "Sooloos.Broker.Api.Playlists::MovePlaylist(Sooloos.Broker.Api.Playlist, System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.Playlist>)");
+    CHECK_EQ(mp.args, Args().ref(77).sooid(fid).data());
+
+    const Call sp = calls::playlistSetProfile(77, 0);
+    CHECK_EQ(sp.signature(), "Sooloos.Broker.Api.Playlists::SetProfile(Sooloos.Broker.Api.Playlist, Sooloos.Broker.Api.Profile, Base.ResultCallback)");
+    CHECK_EQ(sp.args, Args().ref(77).ref(0).data());
+
+    const Call gi = calls::playlistGenerateImprover(77);
+    CHECK_EQ(gi.signature(), "Sooloos.Broker.Api.Playlists::GeneratePlaylistImprover(Sooloos.Broker.Api.Playlist, Base.ResultCallback)");
+    CHECK_EQ(gi.args, Args().ref(77).data());
+
+    const Call gf = calls::getFolderForTrack(123);
+    CHECK_EQ(gf.signature(), "Sooloos.Broker.Api.Library::GetFolder(Sooloos.Broker.Api.TrackBase, Base.ResultCallback<Sooloos.Broker.Api.Folder>)");
+    CHECK_EQ(gf.args, Args().ref(123).data());
+
+    const Call pd = calls::previewDelete({1001, 1002});
+    CHECK_EQ(pd.signature(), "Sooloos.Broker.Api.Library::PreviewDelete(System.Collections.Generic.IEnumerable<long>, Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.DeletePreview>>)");
+
+    Connection conn;
+    Remoting rem(conn);
+    const Call cd = calls::commitDelete(rem, {{3, 0, 555}});
+    CHECK_EQ(cd.signature(), "Sooloos.Broker.Api.Library::Delete(System.Collections.Generic.IList<Sooloos.Broker.Api.DeletePreview>, Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.DeleteResult>>)");
+    CHECK(!cd.args.empty());
+
+    const Call cp = calls::createProfile(rem, "Guest", "2000-01-01");
+    CHECK_EQ(cp.signature(), "Sooloos.Broker.Api.Account::CreateProfile(Sooloos.Broker.Api.ProfileCreate, Base.ResultCallback<Sooloos.Broker.Api.Profile>)");
+    CHECK(!cp.args.empty());
+    const Call ep = calls::editProfile(rem, "Renamed");
+    CHECK_EQ(ep.signature(), "Sooloos.Broker.Api.Profile::Edit(Sooloos.Broker.Api.ProfileEdit, Base.ResultCallback)");
+    CHECK(!ep.args.empty());
+    const Call dp = calls::deleteProfile();
+    CHECK_EQ(dp.signature(), "Sooloos.Broker.Api.Profile::Delete(Base.ResultCallback)");
+    CHECK(dp.args.empty());
+}
+
+TEST_CASE(radioListenLaterAndPlaylistMoveCalls)
+{
+    // Encode-only checks for mutating Core calls (never sent live).
+    const Bytes profile = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    const Call ll = calls::setListenLaterItems(profile, {501}, 0);
+    CHECK_EQ(ll.signature(), "Sooloos.Broker.Api.Library::SetListenLaterState(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.ListenLaterItem>, Sooloos.Broker.Api.ListenLaterState, Base.ResultCallback)");
+    CHECK_EQ(ll.args, Args().sooid(profile).refCollection({501}).enumValue(0).data());
+
+    const Call pm = calls::playlistMoveItems(88, {201}, Insertion::Before, 200);
+    CHECK_EQ(pm.signature(), "Sooloos.Broker.Api.Playlists::MoveItems(Sooloos.Broker.Api.Playlist, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.PlaylistItem>, Sooloos.Broker.Api.InsertionPoint, Sooloos.Broker.Api.PlaylistItem, Base.ResultCallback)");
+    CHECK_EQ(pm.args, Args().ref(88).refCollection({201}).enumValue(int(Insertion::Before)).ref(200).data());
+
+    const Call ru = calls::radioAddChannelByUrl("https://example.com/stream.mp3");
+    CHECK_EQ(ru.signature(), "Sooloos.Broker.Api.Radio::AddChannelByUrl(string, Base.ResultCallback<Sooloos.Broker.Api.ChannelData>)");
+    CHECK_EQ(ru.args, Args().str("https://example.com/stream.mp3").data());
+
+    Connection conn;
+    Remoting rem(conn);
+    const Call rc = calls::radioCreateStation(rem, "Yuru FM", "https://example.com/stream.mp3", "Test station");
+    CHECK_EQ(rc.signature(), "Sooloos.Broker.Api.Radio::CreateOrEdit(Sooloos.Broker.Api.ChannelData, Base.ResultCallback)");
+    CHECK(contains(rc.args, "Yuru FM"));
+    CHECK(contains(rc.args, "https://example.com/stream.mp3"));
+    CHECK(contains(rc.args, "Test station"));
+}
+
+// ---- gap features (docs/ipc-protocol.md, gap-calls.md): every signature is the client's TypeDirectory.cs
+// string, verbatim; argument blocks are checked byte for byte (nothing here is ever sent).
+TEST_CASE(gapSignaturesMatchTypeDirectory)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    const Bytes prof = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string res = "Base.ResultCallback";
+    const std::string en = "System.Collections.Generic.IEnumerable<";
+    const std::vector<std::pair<Call, std::string>> table{
+        {hideAlbums(rem, {1}, true).front(), api + "Library::Edit(" + api + "LibraryEdit, " + res + ")"},
+        {libraryRefsCall("ReIdentify", "AlbumBase", {1}), api + "Library::ReIdentify(" + en + api + "AlbumBase>, " + res + ")"},
+        {libraryRefsCall("ReIdentify", "TrackBase", {1}), api + "Library::ReIdentify(" + en + api + "TrackBase>, " + res + ")"},
+        {libraryRefsCall("ReAnalyze", "AlbumBase", {1}), api + "Library::ReAnalyze(" + en + api + "AlbumBase>, " + res + ")"},
+        {libraryRefsCall("ReAnalyze", "TrackBase", {1}), api + "Library::ReAnalyze(" + en + api + "TrackBase>, " + res + ")"},
+        {libraryRefsCall("ReScan", "AlbumBase", {1}), api + "Library::ReScan(" + en + api + "AlbumBase>, " + res + ")"},
+        {libraryRefsCall("ReScan", "TrackBase", {1}), api + "Library::ReScan(" + en + api + "TrackBase>, " + res + ")"},
+        {setProfileRating(prof, 1, 7), api + "Library::SetProfileRating(System.Sooid, " + api + "AlbumBase, int?, " + res + ")"},
+        {getAlternateAlbumVersions({1}), api + "Library::GetAlternateAlbumVersions(" + en + api + "AlbumBase>, " + res + "<System.Collections.Generic.IList<" + api + "AlternateAlbumVersion>>)"},
+        {deleteHistory({1}), api + "Library::DeleteHistory(" + en + api + "HistoryPlayBase>)"},
+        {moveHistory({1}, 2), api + "Library::MoveHistory(" + en + api + "HistoryPlayBase>, " + api + "Profile, " + res + ")"},
+        {setListenLaterBulk(prof, "AlbumBase", {1}, 1), api + "Library::SetListenLaterState(System.Sooid, " + en + api + "AlbumBase>, " + api + "ListenLaterState, " + res + ")"},
+        {setListenLaterBulk(prof, "TrackBase", {1}, 1), api + "Library::SetListenLaterState(System.Sooid, " + en + api + "TrackBase>, " + api + "ListenLaterState, " + res + ")"},
+        {setListenLaterBulk(prof, "PerformerBase", {1}, 1), api + "Library::SetListenLaterState(System.Sooid, " + en + api + "PerformerBase>, " + api + "ListenLaterState, " + res + ")"},
+        {zoneSetIconKey("dog"), api + "Zone::SetIconKey(string, " + res + ")"},
+        {beginSetup(rem, "RaatAudioDevice", true), api + "RaatAudioDevice::BeginSetup(" + api + "BeginSetupParameters, " + res + "<" + api + "AudioDeviceSetup>)"},
+        {beginSetup(rem, "AudioDevice", true), api + "AudioDevice::BeginSetup(" + api + "BeginSetupParameters, " + res + "<" + api + "AudioDeviceSetup>)"},
+        {setupSetAutoSleep(600), api + "AudioDeviceSetup::SetAutoSleepSeconds(int?, " + res + ")"},
+        {setupSetVolumeLimits(-60, 0, -20), api + "AudioDeviceSetup::SetVolumeLimits(double?, double?, double?, " + res + ")"},
+        {setupSetProduct(1), api + "AudioDeviceSetup::SetProduct(" + api + "Product, " + res + ")"},
+        {setupCommit(), api + "AudioDeviceSetup::Commit(" + res + ")"},
+        {setupAbort(), api + "AudioDeviceSetup::Abort(" + res + ")"},
+        {deviceDbGetProducts(rem, "x"), api + "DeviceDb::GetProducts(" + api + "ProductCriteria, " + res + "<" + api + "DataList<" + api + "Product>>)"},
+        {zonePause(), api + "Zone::Pause()"},
+        {endpointSetMute(true), api + "Endpoint::SetMute(bool)"},
+        {settingsSetMachineName("x"), api + "Settings::SetMachineName(string, " + res + ")"},
+        {settingsSetEnableSqueezebox(true), api + "Settings::SetEnableSqueezebox(bool)"},
+        {settingsSetEnableServer(true), api + "Settings::SetEnableServer(bool)"},
+        {settingsSetUpdateMode(1), api + "Settings::SetUpdateMode(" + api + "UpdateMode, " + res + ")"},
+        {transportSetSongcastSubnet("x"), api + "Transport::SetSongcastDirectSubnet(string, " + res + ")"},
+        {transportAddHQPlayer("x"), api + "Transport::AddHQPlayerAudioDevice(string, " + res + ")"},
+        {settingsSetAnalysisSpeed(1), api + "Settings::SetAnalysisSpeed(" + api + "AnalysisSpeed)"},
+        {settingsSetOnDemandAnalysisSpeed(1), api + "Settings::SetOnDemandAnalysisSpeed(" + api + "AnalysisSpeed)"},
+        {settingsSetParallelAnalysis(2), api + "Settings::SetParallelAnalysis(int)"},
+        {settingsSetBackgroundWorkSchedule(1, 2), api + "Settings::SetBackgroundWorkSchedule(int, int)"},
+        {settingsSetBackgroundWorkSchedulingDisabled(true), api + "Settings::SetBackgroundWorkSchedulingDisabled(bool)"},
+        {backupsGetRestoreItems(1), api + "Backups::GetRestoreItems(" + api + "FileSystemEntry, " + res + "<System.Collections.Generic.IList<" + api + "RestoreItem>>)"},
+        {backupsStartAutomaticNow(1), api + "Backups::StartAutomaticBackupNow(" + api + "AutomaticBackupDestination)"},
+        {backupsStartImmediateNow(1), api + "Backups::StartImmediateBackupNow(" + api + "FileSystemEntry)"},
+        {libraryGetMaintenanceInfo(), api + "Library::GetMaintenanceInfo(" + res + "<" + api + "LibraryMaintenanceInfo>)"},
+        {libraryPerformMaintenance(rem, true, false, false), api + "Library::PerformMaintenance(" + api + "LibraryMaintenance, " + res + ")"},
+        {libraryGetSkippedFiles(), api + "Library::GetSkippedFiles(" + res + "<System.Collections.Generic.IList<" + api + "SkippedFile>>)"},
+        {libraryGetSettingsInfo(), api + "Library::GetSettingsInfo(" + res + "<" + api + "LibrarySettingsInfo>)"},
+        {libraryEditSettings(rem, Json{{"UseLocalGenres", true}}), api + "Library::EditSettings(" + api + "LibrarySettingsEdit, " + res + ")"},
+        {unifiedAutocomplete(rem, prof, "x", 8, false, "k", 8000), api + "Library::UnifiedAutocomplete(" + api + "AutocompleteParameters, " + res + "<" + api + "UnifiedAutocompleteSearchResults>)"},
+        {getArtistDrops(1, prof), api + "Library::GetArtistDrops(long, System.Sooid, " + res + "<" + api + "ArtistDrops>)"},
+        {setDiscoveryStripHidden(prof, 1, true), api + "Library::SetDiscoveryStripHidden(System.Sooid, " + api + "PerformerBase, bool, " + res + ")"},
+        {songkickArtistEvents(1), api + "Songkick::GetArtistEvents(long, " + res + "<" + api + "SongkickArtistEvents>)"},
+        {swimFeedback(1, "bad_for_radio"), api + "Swim::Feedback(" + api + "TransportItem, string)"},
+        {swimThumbsDown(1), api + "Swim::ThumbsDown(" + api + "TransportItem)"},
+        {getAlbumEditInfo(1), api + "Library::GetAlbumEditInfo(" + api + "AlbumBase, " + res + "<" + api + "AlbumEditInfo>)"},
+        {getTrackEditInfo(1), api + "Library::GetTrackEditInfo(" + api + "TrackBase, " + res + "<" + api + "TrackEditInfo>)"},
+        {radioBrowseChannels(rem, prof, 1, 100, {"en"}, 50), api + "Radio::BrowseChannels(System.Sooid, " + api + "RadioBrowseCriteria, int?, " + res + "<" + api + "DataList<" + api + "Channel>>)"},
+        {radioBrowseLanguages(rem, prof, 1, 100), api + "Radio::BrowseLanguages(System.Sooid, " + api + "RadioBrowseCriteria, " + res + "<" + api + "DataList<string>>)"},
+        {radioRecentlyPlayed(rem, prof), api + "Radio::ChannelQuery(System.Sooid, " + api + "ChannelQueryCriteria, " + res + "<" + api + "Query<" + api + "Channel>>)"},
+        {radioGetChannelData(prof), api + "Radio::GetChannelData(System.Sooid, " + res + "<" + api + "ChannelData>)"},
+        {radioEditStation(rem, {}, Json{{"Name", "x"}}), api + "Radio::CreateOrEdit(" + api + "ChannelData, " + res + ")"},
+        {qobuzGenres(""), api + "Qobuz::GetGenres(string, " + res + "<System.Collections.Generic.IList<" + api + "QobuzGenre>>)"},
+    };
+    for (const auto &[c, expect] : table)
+        CHECK_EQ(c.signature(), expect);
+    // The no-callback ones go out without a reply id.
+    for (const Call &c : {deleteHistory({1}), zonePause(), endpointSetMute(true), settingsSetEnableSqueezebox(true), settingsSetEnableServer(true),
+                          settingsSetAnalysisSpeed(1), settingsSetParallelAnalysis(1), backupsStartAutomaticNow(1), backupsStartImmediateNow(1),
+                          swimFeedback(1, "k"), swimThumbsDown(1)})
+        CHECK_MSG(!c.reply, c.signature());
+    CHECK(setupCommit().reply && setProfileRating(prof, 1, {}).reply && moveHistory({1}, 2).reply);
+}
+
+TEST_CASE(gapArgumentBytes)
+{
+    using namespace calls;
+    const Bytes prof = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    // 901 = 0x8705.
+    CHECK_EQ(setProfileRating(prof, 901, 7).args, Args().sooid(prof).data() + fromHex("8705" "01" "07"));
+    CHECK_EQ(setProfileRating(prof, 901, std::nullopt).args, Args().sooid(prof).data() + fromHex("8705" "00"));
+    CHECK_EQ(toHex(libraryRefsCall("ReScan", "AlbumBase", {901, 902}).args), "05" "02" "8705" "8706");
+    CHECK_EQ(toHex(deleteHistory({901}).args), "03" "01" "8705");
+    CHECK_EQ(toHex(moveHistory({901}, 7).args), "03" "01" "8705" "07");
+    CHECK_EQ(setListenLaterBulk(prof, "AlbumBase", {901}, 1).args, Args().sooid(prof).data() + fromHex("03" "01" "8705" "01"));
+    CHECK_EQ(toHex(zoneSetIconKey("bed2").args), "04" "62656432");
+    CHECK_EQ(toHex(endpointSetMute(true).args), "01");
+    CHECK(zonePause().args.empty() && setupCommit().args.empty() && setupAbort().args.empty());
+    // int? / double?: bool + value; "Never" is null.
+    CHECK_EQ(toHex(setupSetAutoSleep(600).args), "01" "8458");   // 600 = 0x84 0x58
+    CHECK_EQ(toHex(setupSetAutoSleep(std::nullopt).args), "00");
+    BinaryWriter vl;
+    vl.boolean(true).f64(-60.0).boolean(false).boolean(true).f64(-20.0);
+    CHECK_EQ(setupSetVolumeLimits(-60.0, std::nullopt, -20.0).args, vl.data());
+    CHECK_EQ(settingsSetBackgroundWorkSchedule(3600, 7200).args, BinaryWriter().integer(3600).integer(7200).data());
+    CHECK_EQ(toHex(settingsSetAnalysisSpeed(2).args), "02");
+    CHECK_EQ(toHex(settingsSetUpdateMode(1).args), "01");
+    CHECK_EQ(getArtistDrops(1523250, prof).args, Args().int64(1523250).sooid(prof).data());
+    CHECK_EQ(setDiscoveryStripHidden(prof, 901, true).args, Args().sooid(prof).data() + fromHex("8705" "01"));
+    CHECK_EQ(toHex(songkickArtistEvents(42).args), "2a");
+    CHECK_EQ(swimFeedback(901, "bad_for_radio").args, Args().ref(901).str("bad_for_radio").data());
+    CHECK_EQ(toHex(swimThumbsDown(901).args), "8705");
+    CHECK_EQ(toHex(getAlbumEditInfo(901).args), "8705");
+    CHECK_EQ(radioGetChannelData(prof).args, Args().sooid(prof).data());
+    CHECK_EQ(toHex(backupsStartImmediateNow(901).args), "8705");
+    CHECK_EQ(toHex(qobuzGenres("").args), "8fffffff7f");   // null string: integer(-1)
+    CHECK_EQ(toHex(qobuzGenres("a").args), "0161");
+    CHECK_EQ(toHex(setupSetProduct(901).args), "8705");
+    CHECK_EQ(toHex(getAlternateAlbumVersions({901, 902}).args), "05" "02" "8705" "8706");
+    CHECK_EQ(toHex(getTrackEditInfo(901).args), "8705");
+    CHECK_EQ(toHex(backupsGetRestoreItems(901).args), "8705");
+    CHECK_EQ(toHex(backupsStartAutomaticNow(901).args), "8705");
+    CHECK_EQ(toHex(settingsSetMachineName("x").args), "0178");
+    CHECK_EQ(toHex(settingsSetEnableSqueezebox(true).args), "01");
+    CHECK_EQ(toHex(settingsSetEnableServer(false).args), "00");
+    CHECK_EQ(toHex(transportSetSongcastSubnet("a").args), "0161");
+    CHECK_EQ(toHex(transportAddHQPlayer("a").args), "0161");
+    CHECK_EQ(toHex(settingsSetParallelAnalysis(4).args), "04");
+    CHECK_EQ(toHex(settingsSetOnDemandAnalysisSpeed(3).args), "03");
+    CHECK_EQ(toHex(settingsSetBackgroundWorkSchedulingDisabled(true).args), "01");
+    CHECK(libraryGetMaintenanceInfo().args.empty() && libraryGetSkippedFiles().args.empty() && libraryGetSettingsInfo().args.empty());
+    // NullDate: integer(len) + integer(y << 16 | m << 8 | d); 0 = none.
+    BinaryWriter inner;
+    inner.integer((int64_t(2020) << 16) | (3 << 8) | 4);
+    CHECK_EQ(nullDateValue(2020, 3, 4), BinaryWriter().integer(int64_t(inner.size())).raw(inner.data()).data());
+    CHECK_EQ(toHex(nullDateValue(0, 0, 0)), "01" "00");
+}
+
+// Library::Edit trees, built the way Roon.Client.Models.* save them (client adapters in
+// Roon.Broker.Api.Remote: members ascending, nested units as inline value structs).
+TEST_CASE(gapLibraryEditEncoding)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    auto typeId = [&](const std::string &name) { return rem.defineType(name, declOf(name)); };
+    auto list = [](const std::vector<Bytes> &els) {
+        BinaryWriter inner;
+        inner.flexInt(int64_t(els.size()));
+        for (const Bytes &e : els)
+            inner.raw(e);
+        return BinaryWriter().integer(int64_t(inner.size())).raw(inner.data()).data();
+    };
+    const std::string api = "Sooloos.Broker.Api.";
+
+    // Hide an album: AlbumEdit{AlbumId, IsUserHidden: EditOptionalVal<bool>{EditValue = true}}; unhide: {ClearEdits}.
+    const std::vector<Call> hide = hideAlbums(rem, {77}, true);
+    const std::vector<Call> unhide = hideAlbums(rem, {77}, false);
+    CHECK_EQ(hide.size(), size_t(1));
+    auto albumHide = [&](const BinaryWriter &unitFields) {
+        const Bytes unit = wrap(typeId(api + "EditOptionalVal<bool>"), unitFields);
+        BinaryWriter ae;
+        ae.flexInt(1).flexLong(77).flexInt(23).raw(unit).flexInt(0);
+        BinaryWriter le;   // LibraryEdit: 2 Albums
+        le.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae)})).flexInt(0);
+        return wrap(typeId(api + "LibraryEdit"), le);
+    };
+    CHECK_EQ(toHex(hide.front().args), toHex(albumHide(BinaryWriter().flexInt(5).optionalBoolean(true).flexInt(0))));
+    CHECK_EQ(toHex(unhide.front().args), toHex(albumHide(BinaryWriter().flexInt(2).boolean(true).flexInt(0))));
+    // Albums go ten to a call, tracks a hundred.
+    CHECK_EQ(hideAlbums(rem, calls::Oids(25, 1), true).size(), size_t(3));
+    CHECK_EQ(hideTracks(rem, calls::Oids(250, 1), true).size(), size_t(3));
+
+    // Hide a track: LibraryEdit member 3 Tracks, TrackEdit{2 TrackId (1 is TracksFromAlbumId), 13 IsUserHidden}.
+    {
+        const std::vector<Call> th = hideTracks(rem, {55}, true);
+        const Bytes unit = wrap(typeId(api + "EditOptionalVal<bool>"), BinaryWriter().flexInt(5).optionalBoolean(true).flexInt(0));
+        BinaryWriter te;
+        te.flexInt(2).flexLong(55).flexInt(13).raw(unit).flexInt(0);
+        BinaryWriter le;
+        le.flexInt(3).raw(list({wrap(typeId(api + "TrackEdit"), te)})).flexInt(0);
+        CHECK_EQ(toHex(th.front().args), toHex(wrap(typeId(api + "LibraryEdit"), le)));
+    }
+    // Pick (editor save of "Edit"): ClearBaseValue true, ClearEdits true, EditValue true; AlbumEdit member 15.
+    {
+        const Call pick = albumPick(rem, 77, true);
+        const Bytes unit = wrap(typeId(api + "EditOptionalVal<bool>"),
+                                BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(5).optionalBoolean(true).flexInt(0));
+        BinaryWriter ae;
+        ae.flexInt(1).flexLong(77).flexInt(15).raw(unit).flexInt(0);
+        BinaryWriter le;
+        le.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae)})).flexInt(0);
+        CHECK_EQ(toHex(pick.args), toHex(wrap(typeId(api + "LibraryEdit"), le)));
+        // Back to metadata: ClearBaseValue false, ClearEdits true.
+        const Call back = albumPick(rem, 77, std::nullopt);
+        const Bytes u2 = wrap(typeId(api + "EditOptionalVal<bool>"), BinaryWriter().flexInt(1).optionalBoolean(false).flexInt(2).boolean(true).flexInt(0));
+        BinaryWriter ae2;
+        ae2.flexInt(1).flexLong(77).flexInt(15).raw(u2).flexInt(0);
+        BinaryWriter le2;
+        le2.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae2)})).flexInt(0);
+        CHECK_EQ(toHex(back.args), toHex(wrap(typeId(api + "LibraryEdit"), le2)));
+    }
+    // Make primary: P (album id 10, oid 901) is cleared, 11 and 12 point at P; AlbumEdit member 25 DuplicateOf.
+    {
+        const Call mp = versionsMakePrimary(rem, {10, 901}, {{10, 901}, {11, 902}, {12, 903}});
+        const std::string dup = api + "EditOptionalRef<" + api + "AlbumLite>";
+        const Bytes clear = wrap(typeId(dup), BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(0));
+        const Bytes point = wrap(typeId(dup), BinaryWriter().flexInt(5).flexLong(901).flexInt(0));
+        auto ae = [&](uint64_t id, const Bytes &u) {
+            BinaryWriter b;
+            b.flexInt(1).flexLong(id).flexInt(25).raw(u).flexInt(0);
+            return wrap(typeId(api + "AlbumEdit"), b);
+        };
+        BinaryWriter le;
+        le.flexInt(2).raw(list({ae(10, clear), ae(11, point), ae(12, point)})).flexInt(0);
+        CHECK_EQ(toHex(mp.args), toHex(wrap(typeId(api + "LibraryEdit"), le)));
+        // Remove from group: the same "clear" unit, alone.
+        BinaryWriter le2;
+        le2.flexInt(2).raw(list({ae(11, clear)})).flexInt(0);
+        CHECK_EQ(toHex(versionsRemove(rem, 11).args), toHex(wrap(typeId(api + "LibraryEdit"), le2)));
+    }
+    // Editor save of album title / version / date / genres (EditRefUnit.Save, EditListUnit.Save):
+    {
+        const Bytes title = editRequiredRefUnit(rem, customEdit("New"));
+        CHECK_EQ(toHex(title), toHex(wrap(typeId(api + "EditRequiredRef<string>"), BinaryWriter().flexInt(4).string("New").flexInt(0))));
+        CHECK_EQ(toHex(editRequiredRefUnit(rem, revertEdit())),
+                 toHex(wrap(typeId(api + "EditRequiredRef<string>"), BinaryWriter().flexInt(1).boolean(true).flexInt(0))));
+        const Bytes version = editOptionalRefUnit(rem, "string", customEdit("Remaster"));
+        CHECK_EQ(toHex(version), toHex(wrap(typeId(api + "EditOptionalRef<string>"),
+                                            BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(5).string("Remaster").flexInt(0))));
+        const Bytes date = editOptionalRefUnit(rem, "Sooloos.NullDate", customEdit(nullDateValue(1999, 12, 31)));
+        CHECK_EQ(toHex(date), toHex(wrap(typeId(api + "EditOptionalRef<Sooloos.NullDate>"),
+                                         BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(5).raw(nullDateValue(1999, 12, 31)).flexInt(0))));
+        const Bytes genres = editStringListUnit(rem, {"Jazz"}, {"Pop"});
+        auto strs = [](const std::vector<std::string> &xs) {
+            BinaryWriter inner;
+            inner.flexInt(int64_t(xs.size()));
+            for (const std::string &x : xs)
+                inner.string(x);
+            return BinaryWriter().integer(int64_t(inner.size())).raw(inner.data()).data();
+        };
+        CHECK_EQ(toHex(genres), toHex(wrap(typeId(api + "EditList<string>"),
+                                           BinaryWriter().flexInt(2).boolean(true).flexInt(5).raw(strs({"Jazz"})).flexInt(6).raw(strs({"Pop"})).flexInt(0))));
+    }
+    // The two closed edit types whose EditValue differs from the open generic's default.
+    CHECK_EQ(structSchema(api + "EditOptionalVal<bool>")->at(4).propType, 12);
+    CHECK_EQ(structSchema(api + "EditOptionalRef<Sooloos.NullDate>")->at(4).propType, 24);
+    CHECK_EQ(structSchema(api + "EditOptionalVal<long>")->at(4).propType, 11);   // the generic T? fallback
+}
+
+TEST_CASE(gapStructsAndShelves)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    auto typeId = [&](const std::string &name) { return rem.defineType(name, declOf(name)); };
+    const std::string api = "Sooloos.Broker.Api.";
+    const Bytes prof = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+
+    CHECK_EQ(toHex(deviceDbGetProducts(rem, "x").args), toHex(wrap(typeId(api + "ProductCriteria"), BinaryWriter().flexInt(3).string("x").flexInt(0))));
+    const Call bl = radioBrowseLanguages(rem, prof, 1, 100);
+    BinaryWriter lcrit;
+    lcrit.flexInt(1).flexInt(1).flexInt(7).boolean(true).integer(100).flexInt(0);
+    CHECK_EQ(toHex(bl.args), toHex(Args().sooid(prof).data() + wrap(typeId(api + "RadioBrowseCriteria"), lcrit)));
+    // All 44 members of LibrarySettingsEdit (TypeDirectory.cs:8582), the Disc* ones included.
+    CHECK_EQ(structSchema(api + "LibrarySettingsEdit")->size(), size_t(44));
+    const Call bs = beginSetup(rem, "RaatAudioDevice", true);
+    CHECK_EQ(toHex(bs.args), toHex(wrap(typeId(api + "BeginSetupParameters"), BinaryWriter().flexInt(1).boolean(true).flexInt(0))));
+    const Call pm = libraryPerformMaintenance(rem, true, false, true);
+    CHECK_EQ(toHex(pm.args), toHex(wrap(typeId(api + "LibraryMaintenance"),
+                                        BinaryWriter().flexInt(1).boolean(true).flexInt(2).boolean(false).flexInt(3).boolean(true).flexInt(0))));
+    // LibrarySettingsEdit: only what changed, schema order (UseLocalGenres 2, TrackPreferLocalLyrics 19, ArtistTagDelimiters 43: all 44 members of TypeDirectory.cs:8582).
+    const Call es = libraryEditSettings(rem, Json{{"ArtistTagDelimiters", ";"}, {"TrackPreferLocalLyrics", true}, {"UseLocalGenres", false}});
+    CHECK_EQ(toHex(es.args), toHex(wrap(typeId(api + "LibrarySettingsEdit"),
+                                        BinaryWriter().flexInt(2).optionalBoolean(false).flexInt(19).optionalBoolean(true).flexInt(43).string(";").flexInt(0))));
+    // Autocomplete: Sooid, Terms, MaxCount, IncludeHidden, CancelKey, RequestTimeoutInMs 8000.
+    const Call ac = unifiedAutocomplete(rem, prof, "yuru", 12, false, "guid", 8000);
+    CHECK_EQ(toHex(ac.args), toHex(wrap(typeId(api + "AutocompleteParameters"),
+                                        BinaryWriter().flexInt(1).sooid(prof).flexInt(2).string("yuru").flexInt(3).integer(12).flexInt(4).boolean(false)
+                                            .flexInt(5).string("guid").flexInt(6).integer(8000).flexInt(0))));
+    // Live Radio: Local stations = Ordering Location (1), MaxDistance 100, languages; count int?.
+    const Call lr = radioBrowseChannels(rem, prof, 1, 100, {"en"}, 50);
+    BinaryWriter langs;
+    langs.flexInt(1).string("en");
+    BinaryWriter crit;
+    crit.flexInt(1).flexInt(1).flexInt(6).integer(int64_t(langs.size())).raw(langs.data()).flexInt(7).boolean(true).integer(100).flexInt(0);
+    CHECK_EQ(toHex(lr.args), toHex(Args().sooid(prof).data() + wrap(typeId(api + "RadioBrowseCriteria"), crit) + fromHex("01" "32")));
+    // Recently played: Ordering{LastPlayed 3, Descending 2} + RequireIsPlayed.
+    const Call rp = radioRecentlyPlayed(rem, prof);
+    const Bytes oq = wrap(typeId(api + "ChannelQueryOrdering"), BinaryWriter().flexInt(1).flexInt(3).flexInt(2).flexInt(2).flexInt(0));
+    CHECK_EQ(toHex(rp.args), toHex(Args().sooid(prof).data() + wrap(typeId(api + "ChannelQueryCriteria"), BinaryWriter().flexInt(1).raw(oq).flexInt(3).boolean(true).flexInt(0))));
+    // Edit station: the received ChannelData with only the Name replaced (id and urls ride along).
+    const ValueMap got{{"ChannelId", prof}, {"Name", "Old"}, {"Description", "d"}, {"MediaUrls", fromHex("01" "0178")}};   // the body the graph decoded
+    const Call es2 = radioEditStation(rem, got, Json{{"Name", "New"}});
+    CHECK_EQ(toHex(es2.args), toHex(wrap(typeId(api + "ChannelData"),
+                                         BinaryWriter().flexInt(1).sooid(prof).flexInt(2).string("New").flexInt(4).string("d").flexInt(11).raw(fromHex("03" "01" "0178")).flexInt(0))));   // length prefix restored
+
+    // Shelves: Qobuz album/playlist shelves take IList<string>, KKBOX / nugs ones don't (TD:1056-1074, 1023-1033, 975-993).
+    CHECK_EQ(allShelfSpecs().size(), size_t(19 + 10 + 10));
+    // Every shelf's signature, copied from TypeDirectory.cs (Qobuz 1056-1074, KKBox 1023-1033, nugs 975-993).
+    static const std::vector<std::string> verbatim{
+        "Sooloos.Broker.Api.Qobuz::GetNewAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetStillTrendingAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetPressAwardsAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetTopAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetQobuzissimesAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetIdealDiscographyAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetAllEditorPickPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetNewPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetFocusPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetListeningWithPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetLabelStoriesPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetMoodPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetArtistPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetEventPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetHiFiAudioPartnerPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetMyPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Qobuz::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.PerformerLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetFavoriteAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Qobuz::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.KKBox::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.KKBox::GetFavoriteAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.KKBox::GetCollectedPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetNewHitsPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetFeaturedPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetSessionPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetRecommendedSeeds(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetGenres(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetMoods(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.KKBox::GetRadioCategories(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Nugs::GetFeaturedReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Nugs::GetRecentlyPlayedReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Nugs::GetRecentReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Nugs::GetPopularReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Nugs::GetRecommendedReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Nugs::GetFavoriteReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Nugs::GetRecommendedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
+        "Sooloos.Broker.Api.Nugs::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
+        "Sooloos.Broker.Api.Nugs::GetFeaturedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
+        "Sooloos.Broker.Api.Nugs::GetAllArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)"};
+    std::vector<std::string> built;
+    for (const ShelfSpec &sp : allShelfSpecs())
+        built.push_back(shelfCall(sp, 0, 50, {}).signature());
+    std::ranges::sort(built);
+    std::vector<std::string> want = verbatim;
+    std::ranges::sort(want);
+    CHECK(built == want);
+    const ShelfSpec qn = *shelfSpec("qobuz", "GetNewAlbums");
+    CHECK_EQ(shelfCall(qn, 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.Qobuz::GetNewAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)");
+    CHECK_EQ(toHex(shelfCall(qn, 0, 50, {}).args), "00" "32" "01" "00");   // an empty list, never null
+    CHECK_EQ(toHex(shelfCall(qn, 50, 50, {"g1", "g2"}).args), "32" "32" "07" "02" "026731" "026732");
+    CHECK_EQ(shelfCall(*shelfSpec("Qobuz", "GetNewPlaylists"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.Qobuz::GetNewPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)");
+    CHECK_EQ(shelfCall(*shelfSpec("qobuz", "GetMyPlaylists"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.Qobuz::GetMyPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)");
+    CHECK_EQ(shelfCall(*shelfSpec("kkbox", "GetGenres"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.KKBox::GetGenres(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)");
+    CHECK_EQ(shelfCall(*shelfSpec("kkbox", "GetFavoriteTracks"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.KKBox::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)");
+    CHECK_EQ(shelfCall(*shelfSpec("nugs", "GetFeaturedArtists"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.Nugs::GetFeaturedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)");
+    CHECK_EQ(shelfCall(*shelfSpec("nugs", "GetRecentReleases"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.Nugs::GetRecentReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)");
+    CHECK(!shelfSpec("tidal", "GetNewAlbums"));   // TIDAL keeps its own path
+    // Every Qobuz album / playlist shelf has the filter, "My Qobuz" has not.
+    for (const ShelfSpec &s : allShelfSpecs())
+        if (s.service == "Qobuz")
+            CHECK_EQ(s.genreFilter, !s.method.starts_with("GetMy") && !s.method.starts_with("GetFavorite"));
+        else
+            CHECK(!s.genreFilter);
+}
+
+// buildStruct drops a member the catalog schema lacks (with a warning): every member the gap code
+// sends must be there.
+TEST_CASE(gapSchemasHaveEveryMemberWeSend)
+{
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::vector<std::pair<std::string, std::vector<std::string>>> need{
+        {"AlbumEdit", {"AlbumId", "Title", "OriginalReleaseDate", "ReleaseDate", "Genres", "IsPick", "IsUserHidden", "Version", "DuplicateOf"}},
+        {"TrackEdit", {"TrackId", "Title", "PerformanceStartDate", "PerformanceEndDate", "IsUserHidden"}},
+        {"LibraryEdit", {"Albums", "Tracks"}},
+        {"EditList<string>", {"ClearEdits", "AddValues", "RemoveValues"}},
+        {"EditRequiredRef<string>", {"ClearEdits", "PreferLocalValue", "EditValue"}},
+        {"EditOptionalRef<string>", {"ClearBaseValue", "ClearEdits", "PreferLocalValue", "EditValue"}},
+        {"EditOptionalRef<Sooloos.Broker.Api.AlbumLite>", {"ClearBaseValue", "ClearEdits", "EditValue"}},
+        {"AutocompleteParameters", {"ProfileId", "Terms", "MaxCount", "IncludeHidden", "CancelKey", "RequestTimeoutInMs"}},
+        {"RadioBrowseCriteria", {"Ordering", "RequireLanguages", "MaxDistance"}},
+        {"ChannelQueryCriteria", {"Ordering", "RequireIsPlayed"}},
+        {"ChannelQueryOrdering", {"Ordering", "Direction"}},
+        {"ChannelData", {"ChannelId", "Name", "Description", "Website", "MediaUrls"}},
+        {"BeginSetupParameters", {"AvoidDisruption"}},
+        {"LibraryMaintenance", {"CleanUpDeletedTracks", "CleanUpUnconfiguredStorageTracks", "CleanUpDisabledStorageTracks"}},
+        {"ProductCriteria", {"TextFilter"}},
+    };
+    for (const auto &[type, members] : need) {
+        const auto *s = structSchema(api + type);
+        CHECK_MSG(s, type);
+        if (!s)
+            continue;
+        for (const std::string &m : members) {
+            bool found = false;
+            for (const StructMember &x : *s)
+                found = found || x.shortName == m;
+            CHECK_MSG(found, type + "::" + m);
+        }
+    }
+}
+
+TEST_CASE(gapProfileRatingBlob)
+{
+    // ProfileData<int?>: integer(n), then per profile sooid + optional integer (bool + value).
+    const Bytes a = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    const Bytes b = fromHex("3f1102030405060708090a0b0c0d0e0f10");
+    BinaryWriter w;
+    w.integer(2).sooid(a).boolean(true).integer(7).sooid(b).boolean(false);
+    CHECK_EQ(profileRatingFor(w.data(), a), 7);
+    CHECK_EQ(profileRatingFor(w.data(), b), -1);
+    CHECK_EQ(profileRatingFor(w.data(), fromHex("3fff")), -1);
+    CHECK_EQ(profileRatingFor(Bytes(), a), -1);
+}
+
+HARNESS_MAIN()
