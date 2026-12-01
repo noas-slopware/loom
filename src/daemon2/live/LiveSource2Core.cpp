@@ -779,6 +779,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     , m_followZoneTimer(m_loop)
     , m_audioDevicesTimer(m_loop)
     , m_museTimer(m_loop)
+    , m_signalPathTimer(m_loop)
     , m_storageTimer(m_loop)
     , m_coreSettingsTimer(m_loop)
     , m_public(state)
@@ -855,7 +856,13 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     }));
     m_museTimer.setSingleShot(true);
     m_museTimer.setInterval(60);
-    m_museTimer.setCallback([this] { publishZoneDsp(); });
+    m_museTimer.setCallback([this] {
+        m_signalPathTimer.stop();   // publishZoneDsp publishes the signal path too
+        publishZoneDsp();
+    });
+    m_signalPathTimer.setSingleShot(true);
+    m_signalPathTimer.setInterval(60);
+    m_signalPathTimer.setCallback([this] { publishSignalPath(); });
     m_audioDevicesTimer.setSingleShot(true);
     m_audioDevicesTimer.setInterval(100);
     m_audioDevicesTimer.setCallback([this] { publishAudioDevices(); });

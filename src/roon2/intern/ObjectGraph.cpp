@@ -207,6 +207,7 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
     std::string typeName;
     if (created) {
         typeName = incoming.typeName;
+        m_oidsByType[typeName].insert(oid);
         m_objects.emplace(oid, std::move(incoming));
     } else if (populate) {
         // A later populate replaces the object: the official proxies' Populate(initial: false)
@@ -214,6 +215,14 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
         // objects sparsely, so a field that went false/0/null is simply absent. Merging here kept
         // stale values (MUSE AutoApply/IsBypassFilters stayed true after the Core turned them off).
         RoonObject &o = it->second;
+        if (o.typeName != incoming.typeName) {
+            if (auto t = m_oidsByType.find(o.typeName); t != m_oidsByType.end()) {
+                t->second.erase(oid);
+                if (t->second.empty())
+                    m_oidsByType.erase(t);
+            }
+            m_oidsByType[incoming.typeName].insert(oid);
+        }
         o.typeId = incoming.typeId;
         o.typeName = incoming.typeName;
         o.isCollection = incoming.isCollection;
@@ -330,9 +339,11 @@ const RoonObject *ObjectGraph::object(uint64_t oid) const
 std::vector<const RoonObject *> ObjectGraph::byType(const std::string &shortName) const
 {
     std::vector<const RoonObject *> out;
-    for (const auto &[oid, o] : m_objects)
-        if (typeEndsWith(o.typeName, shortName))
-            out.push_back(&o);
+    for (const auto &[type, oids] : m_oidsByType)
+        if (typeEndsWith(type, shortName))
+            for (uint64_t oid : oids)
+                if (const RoonObject *o = object(oid))
+                    out.push_back(o);
     // Qt's QHash order was arbitrary; oid order makes every run agree.
     std::ranges::sort(out, {}, &RoonObject::oid);
     return out;
@@ -340,11 +351,14 @@ std::vector<const RoonObject *> ObjectGraph::byType(const std::string &shortName
 
 const RoonObject *ObjectGraph::first(const std::string &shortName) const
 {
-    const RoonObject *best = nullptr;
-    for (const auto &[oid, o] : m_objects)
-        if (typeEndsWith(o.typeName, shortName) && (!best || oid < best->oid))
-            best = &o;
-    return best;
+    uint64_t best = 0;
+    bool found = false;
+    for (const auto &[type, oids] : m_oidsByType)
+        if (!oids.empty() && typeEndsWith(type, shortName) && (!found || *oids.begin() < best)) {
+            best = *oids.begin();
+            found = true;
+        }
+    return found ? object(best) : nullptr;
 }
 
 std::vector<const RoonObject *> ObjectGraph::resolveItems(const RoonObject *collection) const
@@ -437,8 +451,17 @@ ValueList ObjectGraph::decodeListReturn(const Bytes &payload) const
 
 void ObjectGraph::forget(const std::vector<uint64_t> &oids)
 {
-    for (uint64_t oid : oids)
-        m_objects.erase(oid);
+    for (uint64_t oid : oids) {
+        const auto it = m_objects.find(oid);
+        if (it == m_objects.end())
+            continue;
+        if (auto t = m_oidsByType.find(it->second.typeName); t != m_oidsByType.end()) {
+            t->second.erase(oid);
+            if (t->second.empty())
+                m_oidsByType.erase(t);
+        }
+        m_objects.erase(it);
+    }
 }
 
 } // namespace loom::intern2

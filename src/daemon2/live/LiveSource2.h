@@ -228,6 +228,9 @@ private:
     int m_dspLoadSeq = 0;
     std::set<uint64_t> m_dspSubtree;   // everything reachable from the retained DspConfig
     Timer m_museTimer;                 // coalesces graph updates into one publish
+    // Signal-path objects change all through playback; they only need the signalPath prop, not a
+    // whole MUSE rebuild (which walks the DSP subtree).
+    Timer m_signalPathTimer;
     void publishSignalPath();
     // ---- LiveUpdates.cpp ----
     void publishUpdates();

@@ -750,7 +750,13 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
     });
     m_museTimer.setSingleShot(true);
     m_museTimer.setInterval(60);
-    connect(&m_museTimer, &QTimer::timeout, this, &LiveSource::publishZoneDsp);
+    connect(&m_museTimer, &QTimer::timeout, this, [this] {
+        m_signalPathTimer.stop();   // publishZoneDsp publishes the signal path too
+        publishZoneDsp();
+    });
+    m_signalPathTimer.setSingleShot(true);
+    m_signalPathTimer.setInterval(60);
+    connect(&m_signalPathTimer, &QTimer::timeout, this, &LiveSource::publishSignalPath);
     m_audioDevicesTimer.setSingleShot(true);
     m_audioDevicesTimer.setInterval(100);
     connect(&m_audioDevicesTimer, &QTimer::timeout, this, &LiveSource::publishAudioDevices);

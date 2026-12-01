@@ -10,6 +10,7 @@
 #include "base/Signal.h"
 
 #include <string>
+#include <set>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -101,6 +102,9 @@ private:
 
     std::unordered_map<int, TypeDef> m_types;
     std::unordered_map<uint64_t, RoonObject> m_objects;
+    // Type name -> oids of that type. byType()/first() match a short name against the few hundred
+    // distinct type names instead of every object (tens of thousands with a library loaded).
+    std::unordered_map<std::string, std::set<uint64_t>> m_oidsByType;
     std::unordered_map<int, std::string> m_eventNames;
 };
 

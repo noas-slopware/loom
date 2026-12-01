@@ -176,6 +176,9 @@ private:
     int m_dspLoadSeq = 0;
     QSet<quint64> m_dspSubtree;    // everything reachable from the retained DspConfig
     QTimer m_museTimer;            // coalesces graph updates into one publish
+    // Signal-path objects change all through playback; they only need the signalPath prop, not a
+    // whole MUSE rebuild (which walks the DSP subtree).
+    QTimer m_signalPathTimer;
     void publishSignalPath();
     void publishUpdates();
     bool handleUpdatesCommand(const QString &command, const QVariantMap &args);

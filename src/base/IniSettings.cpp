@@ -5,6 +5,8 @@
 #include "System.h"
 
 #include <algorithm>
+#include <map>
+#include <mutex>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -784,6 +786,34 @@ std::string IniSettings::serialize(const Map &map)
 
 // ---- IniSettings ---------------------------------------------------------------------------------
 
+// One parsed copy per file per process, like QSettings' shared cache: an IniSettings is made for
+// every read, and loomd2 reads settings on hot paths (row mappers, zone updates). The copy is
+// reused while the file's identity, size and mtime are unchanged (writers rename a new file in,
+// so a change of inode also counts).
+namespace {
+struct CachedFile {
+    dev_t dev = 0;
+    ino_t ino = 0;
+    off_t size = 0;
+    timespec mtime{};
+    IniSettings::Map map;
+};
+std::mutex g_cacheMutex;
+std::map<std::string, CachedFile> g_cache;
+
+bool sameStat(const CachedFile &c, const struct stat &st)
+{
+    return c.dev == st.st_dev && c.ino == st.st_ino && c.size == st.st_size && c.mtime.tv_sec == st.st_mtim.tv_sec
+        && c.mtime.tv_nsec == st.st_mtim.tv_nsec;
+}
+
+void remember(const std::string &path, const struct stat &st, const IniSettings::Map &map)
+{
+    std::lock_guard lock(g_cacheMutex);
+    g_cache[path] = CachedFile{st.st_dev, st.st_ino, st.st_size, st.st_mtim, map};
+}
+} // namespace
+
 IniSettings::IniSettings(std::string path) : m_path(std::move(path))
 {
     reload();
@@ -797,6 +827,16 @@ IniSettings::~IniSettings()
 
 bool IniSettings::reload()
 {
+    struct stat before {};
+    const bool haveStat = ::stat(m_path.c_str(), &before) == 0;
+    if (haveStat) {
+        std::lock_guard lock(g_cacheMutex);
+        auto it = g_cache.find(m_path);
+        if (it != g_cache.end() && sameStat(it->second, before)) {
+            m_original = it->second.map;
+            return true;
+        }
+    }
     const auto data = readFile(m_path);
     if (!data) {
         // Only a missing file is an empty one; any other read error keeps what we had, so a
@@ -812,6 +852,11 @@ bool IniSettings::reload()
     m_original = parse(*data, &ok);
     if (!ok)
         logWarning("loom: {}: format errors, read what could be read", m_path);
+    // Cache only when the file didn't change while it was read.
+    struct stat after {};
+    if (haveStat && ::stat(m_path.c_str(), &after) == 0 && after.st_ino == before.st_ino && after.st_size == before.st_size
+        && after.st_mtim.tv_sec == before.st_mtim.tv_sec && after.st_mtim.tv_nsec == before.st_mtim.tv_nsec)
+        remember(m_path, after, m_original);
     return true;
 }
 
@@ -989,14 +1034,18 @@ bool IniSettings::sync()
     if (!reload())
         return false;
     const Map next = merged();
+    const std::string text = serialize(next);
     std::string err;
-    if (!writeFileAtomic(m_path, serialize(next), std::nullopt, &err)) {
+    if (!writeFileAtomic(m_path, text, std::nullopt, &err)) {
         m_error = m_path + ": " + err;
         return false;
     }
     m_original = next;
     m_added.clear();
     m_removed.clear();
+    // Cache what a fresh read of the file gives (Qt reads a one-item list back as a string, ...).
+    if (struct stat st {}; ::stat(m_path.c_str(), &st) == 0)
+        remember(m_path, st, parse(text));
     return true;
 }
 

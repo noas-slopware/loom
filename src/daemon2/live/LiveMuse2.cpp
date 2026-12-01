@@ -1109,9 +1109,10 @@ void LiveSource2::museObjectChanged(uint64_t oid, const std::string &type)
 {
     if (type.ends_with(".Swim") || type.ends_with(".Queue"))
         publishRadio();
-    if (type.ends_with(".SignalPath") || loom::base::contains(type, "SignalPathElement")
-        || m_dspSubtree.contains(oid) || type.ends_with(".DspConfig"))
+    if (m_dspSubtree.contains(oid) || type.ends_with(".DspConfig"))
         m_museTimer.start();
+    else if (type.ends_with(".SignalPath") || loom::base::contains(type, "SignalPathElement"))
+        m_signalPathTimer.start();
 }
 
 // ---- MUSE commands -----------------------------------------------------------------------
