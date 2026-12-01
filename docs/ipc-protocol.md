@@ -207,7 +207,7 @@ genres = { values, file, meta, adds, removes, hasFile, hasMeta, hasEdit }
 editSave fields: title {pref, value}, version {pref, value}, originalReleaseDate / releaseDate / performanceStartDate / performanceEndDate {pref, value: "1999-12-31"},
                  genres {values:[...]}, hidden: bool, pick {pref, value: bool}
 ```
-`pref` is the layer the field should come from: `"edit"` sets `value` (an empty optional value clears it), `"meta"` / `"file"` go back to Roon's metadata or the file's tag ("Prefer file data"). Only fields present in `fields` are written. Genres are the set the editor ends with; the daemon works out what to add and remove. Not covered: artists, credits, discs, images, labels, type, rating, merge. Texts: "Track editor", "Album editor", "Media number", "Pick", "Prefer file?", "Prefer file data", "Metadata preference" / "Preferences" - "Roon uses data from its own metadata databases and your files to present you with the data you see. If you prefer some fields to come from files vs Roon, you can set that up here.", "Revert edits" - "Are you sure you want to revert this metadata back to its original state? ...", "Localized genre names", "Search for genre".
+`pref` is the layer the field should come from: `"edit"` sets `value` (an empty optional value clears it), `"meta"` / `"file"` go back to Roon's metadata or the file's tag ("Prefer file data"). Only fields present in `fields` are written. Genres are the set the editor ends with; the daemon works out what to add and remove. Every other field, the artist and composition editors, credits, discs, images and per-field revert: see "Editors" at the end. Texts: "Track editor", "Album editor", "Media number", "Pick", "Prefer file?", "Prefer file data", "Metadata preference" / "Preferences" - "Roon uses data from its own metadata databases and your files to present you with the data you see. If you prefer some fields to come from files vs Roon, you can set that up here.", "Revert edits" - "Are you sure you want to revert this metadata back to its original state? ...", "Localized genre names", "Search for genre".
 
 ## Core settings
 
@@ -488,11 +488,11 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 
 **Album, streaming** (`grid` / `search` / shelves, not a library object). No heart unless it is a favourite (then "unfavorite"). Tiles: library + (- when its library copy exists), playlist +, Listen Later +. List: Share... (identified), Export..., Ban this album.
 
-**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Contribute Essentials (left out by Loom), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop; left out until loomd has an artist editor), Improve this artist image... (has `roonPerformerId`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
+**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Contribute Essentials (left out by Loom), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop: `editLoad {kind: artist}`), Improve this artist image... (has `roonPerformerId`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
 
-**Composer** (Composers browser row, `context: grid`, kind `composer`). Heart. Tiles: library -, playlist +, Listen Later +. List: Add to tag (library composer), Export... (spreadsheet; file export when `exportSupported`, Roon's `IsComposerExportSupported`), Edit... (desktop, one composer; left out until loomd has an editor), Ban this composer / Unban this composer. A composer's own page is the artist page: its menu is the artist menu.
+**Composer** (Composers browser row, `context: grid`, kind `composer`). Heart. Tiles: library -, playlist +, Listen Later +. List: Add to tag (library composer), Export... (spreadsheet; file export when `exportSupported`, Roon's `IsComposerExportSupported`), Edit... (desktop, one composer: `editLoad {kind: composer}`), Ban this composer / Unban this composer. A composer's own page is the artist page: its menu is the artist menu.
 
-**Work / composition** (`context: workPage` header ⋯, Roon passes `hideartist`; or a Compositions grid row, `context: grid`). Heart (library work). Tiles: library -, playlist -, Listen Later - (survey :299: all three greyed). List: Add to tag (library work), Go to <composer> (up to 3; grid rows only, the work page hides it), Export..., Edit... (library work, desktop; left out until loomd has a work editor), Ban this work / Unban this work. "Go to composition" needs `showworklink`, which no work opener passes.
+**Work / composition** (`context: workPage` header ⋯, Roon passes `hideartist`; or a Compositions grid row, `context: grid`). Heart (library work). Tiles: library -, playlist -, Listen Later - (survey :299: all three greyed). List: Add to tag (library work), Go to <composer> (up to 3; grid rows only, the work page hides it), Export..., Edit... (library work, desktop: `editLoad {kind: work}`), Ban this work / Unban this work. "Go to composition" needs `showworklink`, which no work opener passes.
 
 **Performance / recording** (work page recording rows: `context: workRecording`, kind `performance`; Roon passes the recording's first track as `trackperformances`). Header kind "Performance". No heart. Tiles: library -, playlist +, Listen Later -. List: Go to album (that track's album), Export... (file export only, when the recording `IsExportSupported`). Nothing else applies (tags, Share and Ban take tracks / works, not recordings). Work page recording rows carry `oid` (the first Track, as before), `performanceOid` (its Performance, loomd2) and `oids` (all its tracks); the menu takes either id. The playlist tile's `itemAction {kind: "performance", action: "playlist"|"newPlaylist"}` adds the recording's tracks (the row's `oids`; Roon's `Playlist.method_add_performances` adds the same tracks through `InsertPerformances`).
 
@@ -689,7 +689,7 @@ mergeInfo {kind, title, prompt, text, loading, saving?,
 
 Roon's texts. Artists and composers: "Merge artists" (the dialog's title for both; the bar button says "Merge composers" for composers), "Select a primary artist", "Once the merge is completed, all content associated with the Artists below will be redirected to the primary artist. The merge can be reversed at any time in library settings."; each row has the avatar, the name, the album line (n = MainPerformerAlbumCountIncludingHidden, h = n - MainPerformerAlbumCount; shown when n > 0): "1 hidden album" / "N hidden albums" (all hidden), "1 album", "N albums (including 1 hidden album)", "N albums", "N albums (including H hidden albums)"; and "1 composition" / "N compositions" (WorkCount > 0). Compositions: "Merge compositions", "Select a primary composition", "Once the merge is completed, all performances below will be redirected to the primary composition. The merge can be reversed at any time in library settings."; each row has the image, the title, "1 recording" / "N recordings" (PerformanceCountIncludingHidden with Show hidden, else PerformanceCount), and the labels "Period", "Date", "Form", "For" (instrumentation) with their values.
 
-Clicking a row is the choice: `mergeCommit {primary: <that row's oid>}` sends `Library::EditPerformerMappings(PerformerMappingEdit{AddMappings: [PerformerMapping{SourcePerformer, TargetPerformer: primary}]})` / `Library::EditWorkMappings(WorkMappingEdit{AddMappings: [WorkMapping{SourceWork, TargetWork: primary}]})`, one mapping per other item, duplicates dropped; `mergeInfo` then becomes `{merged: true|false}`. A merge is undone in Roon's Settings > Library (unmerge settings; not in Loom yet).
+Clicking a row is the choice: `mergeCommit {primary: <that row's oid>}` sends `Library::EditPerformerMappings(PerformerMappingEdit{AddMappings: [PerformerMapping{SourcePerformer, TargetPerformer: primary}]})` / `Library::EditWorkMappings(WorkMappingEdit{AddMappings: [WorkMapping{SourceWork, TargetWork: primary}]})`, one mapping per other item, duplicates dropped; `mergeInfo` then becomes `{merged: true|false}`. A merge is undone in Roon's Settings > Library (`libraryMappingsLoad` / `unmerge`, see "Editors").
 
 ### The multi editor
 
@@ -709,8 +709,197 @@ albums: version, performedBy, country (string), originalReleaseDate, releaseDate
 
 `mixed` is Roon's "Mixed" (the items differ; a bool? without a value counts as mixed). `editSave {kind, oids, fields, prefs?, importDate?}` writes what the user set. A field goes out when it changed and isn't mixed any more (Roon's `Multi*EditUnit.Save`): optional fields as ClearEdits + ClearBaseValue + EditValue (an empty string or date clears), `performedBy` and `mediaNumber` (required units) as EditValue, `genres` / `labels` as `{adds, removes}` (AddValues / RemoveValues only, unlike the single editor). `importDate: "creation"|"modification"` sets the import date from the files ("Set from file creation date" / "Set from file modification date"). `prefs` is the "Metadata preference" panel for all items (Roon's `Many*Edit`): `{<key>: "meta"|"file"}` sets that field's PreferLocalValue on every item; tracks: title, mediaNumber, trackNumber, live, performanceLocation, performanceStartDate, performanceEndDate; albums: title, performedBy, originalReleaseDate, releaseDate, compilation, labels, country, productCode, catalogNumber. Saving sends `Library::Edit` per 100 tracks / 10 albums (the fields first, then the preferences) and reloads the editor. The Options tab is the single editor's: Hide / Unhide, Rescan, Re-identify, Re-analyze (`libHide` / `libReScan` / `libReIdentify` / `libReAnalyze {kind, oids}`) and "Delete tracks" / "Delete albums" (`previewDelete {kind, oids}`). Roon's texts: "Edit tracks" / "Edit track", "Edit albums", "Mixed", "(blank)", "No value set", "Track options", "Album options", "Set preference for ", "Set from file creation date", "Set from file modification date", "Are you sure you want to leave without saving your changes?".
 
-Not ported (Roon's editors have them, loomd2 doesn't): credits, main performers, album type, performance grouping, the import date as a typed value, cover images, "Merge albums" (the albumizer), "Group tracks" / "Fix track grouping".
+Credits and primary artist links ("Remove credits", "Remove primary artist links", created artists) are in "Editors" below, as are the single editor's other fields (album type, performance grouping, the typed import date, cover images) and "Merge albums" / "Group tracks" / "Fix track grouping" (the albumizer).
 
 ### Props and roles for the Qt frontends
 
 `selectionBar` and `mergeInfo` are RoonController properties (`src/core`), like `albumImages` and `queueParts`: loomd2 only, not in the snapshot until first used. The queue row model has the roles `viewParts` and `partCount` (a queue row's "View parts...").
+
+## Editors (loomd2)
+
+Roon's editors and merges beyond the first single editor (batches 8 and 14 of docs/roon-parity.md): `src/daemon2/live/LiveEditors2.cpp`,
+`LiveMappings2.cpp`, `LiveIdentify2.cpp`, `LiveAlbumizer2.cpp`; the Core calls in `src/roon2/intern/EditCalls.h`. The props `editPicker`,
+`libraryMappings`, `identify` and `albumizer` are RoonController properties (`src/core`), loomd2 only, not in the snapshot until first used.
+
+### Single editors: album, track, artist, composer, composition
+
+`editLoad {kind: "album"|"track"|"artist"|"composer"|"work", oid}` fills `editInfo`; `editSave {kind, oid, fields, discs?, importDate?}` saves
+and reloads it; `editClear` empties it. Reads: albums `Library::GetAlbumEditInfoV2(AlbumEditInfoParameters{Albums, LanguagePreferences})` when
+the Core has `SupportsGetAlbumEditInfoV2`, else `GetAlbumEditInfo(AlbumBase)`; tracks `GetTrackEditInfo(TrackBase)`; artists and composers
+`GetPerformerEditInfoV2` (`SupportsGetPerformerEditInfoV2`) or `GetPerformerEditInfo(PerformerBase)`; compositions `GetWorkEditInfo(WorkBase)`.
+The item menu's "Edit..." now also appears for library artists, composers and works (desktop layout).
+
+```
+editInfo { kind, oid, loading, failed?, albumId | trackId | performerId | workId, header: {title, performedBy?},
+           order: [<key>...],                      // the fields the Core sent, in the editor's order
+           <key>: unit | list,
+           revert: [{key, label}],                 // the Revert edits dialog's rows, in Roon's order
+           images?: [image], discs?: [disc], discStatus?, discText?, albumOptions?   (albums) }
+unit = { label, kind: "string"|"date"|"int"|"bool"|"enum"|"datetime"|"image"|"grouping", value, file, meta, base, edit,
+         preference: "edit"|"meta"|"file"|"base", required, canBase?, choices? (enum), hasFile, hasMeta, hasEdit,
+         fileTimes?: {fromCreation, fromModification} (importDate) }
+list = { label, kind: "strings"|"performers"|"credits", values, file, meta, base, adds, removes, preference? (labels),
+         hasFile, hasMeta, hasEdit }
+date "YYYY[-MM[-DD]]"; datetime local "YYYY-MM-DDTHH:MM:SS"; enum: Roon's names ("Main", "Single", "ExtendedPlay", "Soundtrack",
+"Other", also "Compilation", "Show", "Unknown"; "Individual", "Group"); image {oid, key, width, height, format};
+grouping {trackCount, performanceCount}; performer {oid, id, name, image}; credit {performer, role, type}.
+```
+
+Fields (key and Roon's label):
+
+- album: `title` "Title", `performedBy` "Album artist", `mainPerformers` "Primary artist links", `version` "Version", `type` "Album type",
+  `genres` "Genres", `labels` "Labels", `country` "Release country", `productCode` "Product code", `catalogNumber` "Catalog number",
+  `releaseDate` "Release date", `originalReleaseDate` "Original release date", `recordingStartDate` "Recording start date",
+  `recordingEndDate` "Recording end date", `credits` "Credits", `live` "Live", `pick` "Pick", `explicit` "Contains explicit lyrics",
+  `bootleg` "Bootleg", `compilation` "Compilation", `performanceGrouping` "Multi-part composition grouping", `mainImage` "Album artwork"
+  (`canBase`: "Prefer best"), `hidden` "Hidden", `rating` "Rating".
+- track: `title`, `trackNumber` "Track number", `mediaNumber` "Media number", `performanceLocation` "Recording location",
+  `performanceStartDate` "Recording start date", `performanceEndDate` "Recording end date", `credits`, `live`, `pick`, `explicit`,
+  `importDate` "Import date", `hidden`.
+- artist / composer: `name` "Name", `lastFirstName` "Last-first sort name", `type` "Individual or group", `birthPlace` "Birth/formed place",
+  `birthDate` "Birth/formed date", `deathPlace` "Death/disbanded place", `deathDate` "Death/disbanded date", `country` "Country", `genres`,
+  `classicalComposer` "Is classical composer?", `mainImage` "Photo".
+- composition: `title`, `composers` "Composers", `period` "Period", `form` "Form", `type`, `compositionStartDate` "Composition start date",
+  `compositionEndDate` "Composition end date".
+
+`preference` is where the value comes from (EditRefUnit / EditValUnit.Init): `edit` (the user's), `meta` (Roon), `file` (the tag), `base`
+("Prefer best", artwork). Save a field as `{pref, value}`: `edit` writes `value` (an empty optional value clears it), `meta` / `file` / `base`
+go back to that layer ("Prefer Roon", "Prefer file", "Prefer best"). Send only the fields that changed (Roon saves a unit only when it
+changed). The units go out byte for byte as Roon's: optional fields ClearEdits + ClearBaseValue (+ EditValue), required ones EditValue or
+ClearEdits, PreferLocalValue / ClearPreferLocalValue for the layer (value units only when the field has a file and a metadata layer).
+
+Lists save as `{values: [...]}`, the set the editor ends with; loomd works out AddValues / RemoveValues against the layers it loaded
+(genres, primary artist links, composers: the metadata and file values; credits: `base`, Roon's "Roon and file tag credits"; labels: `base`
+plus the `pref` layer, `pref` "meta" / "file" being "Prefer Roon" / "Prefer file"). A performer element is `{id}` (PerformerId) or `{name}` for
+an artist made in the editor ("Create artist", `popup_create_artist`): loomd adds a PerformerEdit with a temporary id (`(n << 8) | 0x1F`, Name =
+the name) to the same Library::Edit, as Roon's FakePerformer does; an empty name is "Invalid artist name". A credit is `{performer: {id} |
+{name}, role}`.
+
+Images ("Add an image", `dialog_edit_image`): `mainImage: {pref: "edit", upload: {path} | {data: base64}}` (path: a file on this machine; a URL
+is fetched by the frontend). loomd checks Roon's limits ("This image is too large" over 15728640 bytes; "The following files did not get
+added. Are they valid JPG or PNG files?"), sends `Images::AddImage(byte[])`, then the edit with the returned Image. `{pref: "edit", value:
+{oid}}` picks one of `images`. Import date: `importDate {pref: "edit", value: "1999-12-31T23:59:59"}` (local time, written in the kind of the
+Core's own value), or `editSave {..., importDate: "creation"|"modification"}` for "Set from file creation date" / "Set from file modification
+date". `hidden: true|false` (the older form) still works as Hide / Unhide. "Disable multi-part compositions on this album" is `performanceGrouping {pref: "edit"}` with no value (Roon only switches the unit to Edit: ClearEdits + ClearBaseValue, no EditValue).
+
+Discs ("Disc metadata", box sets; only when the Core sends `Discs`): `discs[]` = `{mediaNumber, trackCount, lengthSeconds, displayTitle, title,
+releaseDate, artwork (units), image, identified, memberAlbumId?, memberAlbumTitle?, memberAlbumArtist?, memberAlbumYear?, linkSource?,
+hasLinkEdit}`, `discStatus` "N discs · N identified" / "N discs · none identified", `discText` "Add disc titles, years and artwork" / "Edit disc
+titles, years and artwork". Save the changed discs in `editSave {discs: [{mediaNumber, title?, releaseDate?, artwork?: {pref, upload?}, link?:
+"identify"|"deny"|"revert", memberAlbumId?}]}` (DiscEditUnit.ToEdit: `identify` with the chosen album's `linkId`; `deny` clears an
+identification). Texts: "Discs", "Disc N", "An album in Roon", "Not identified", "Match this disc to an album to fill in title, year and
+artwork.", "Or edit manually", "Roon has no per-disc details for this set yet. Open a disc to add a title, year or artwork, or to identify it.",
+"Disc N identified as ...", "Disc N left as it is", "Reverting the title also removes the link to <album>, and the year and artwork that came
+from it."
+
+Revert: `editRevert {kind, oids | oid, fields: [<key>...]}` sends ClearEdits on each chosen field of every item (RevertAlbumEdit and its
+siblings: albums 10 / tracks 100 / artists 10 / works 50 to a Library::Edit) and reloads the open editor. Title "Revert edits", "Select all",
+"Revert", confirm "Revert edits" - "Are you sure you want to revert this metadata back to its original state? Be careful -- this can permanently
+undo the edits you've made in Roon."
+
+### Pickers
+
+`editPicker {kind, filter}` -> prop `editPicker {kind, filter, loading, failed?, items, total}`; `editPickerClear`. `artists` ("Choose artist",
+`Library::PerformerQuery` with TextFilter, IncludeHidden, LanguagePreferences; items {oid, id, name, image}), `roles` ("Choose role",
+`CreditRoleQuery{Ordering Precedence, TextFilter, IncludeUnreferenced}`; items {name, type}), `genres` (the tree of "Parent genre" and the genre
+mapping dialog: `GenreQuery{Relevance, RequireDirectlyInUse false, MaximumLevel 255}`, the matches with their parents, each subgenre under its
+parent; items {oid, name, level, isDefault, parent}), `places` / `countries` / `labels` (the editors' autocomplete: PlaceQuery / CountryQuery /
+LabelQuery; items {name}). At most 500 rows (`total` is the Core's count). Roon's artist picker pages through the people browser (`VirtualPerformerQuery`, Name ascending); loomd's plain query is the one difference.
+
+### The multi editor's credits and primary artist links
+
+`editLoad {kind, oids}` (2..999 items) also fills `fields.credits` and, for albums, `fields.mainPerformers` as `{values (every item's, for
+reference), adds: [], removes: []}`; `editSave` takes `{adds, removes}` with the elements above (created artists included): AddValues /
+RemoveValues only (MultiCreditsEditUnit / MultiPerformersEditUnit); "Remove credits" / "Remove primary artist links"
+(`popup_remove_objects_picker`) are the removes.
+
+### Settings > Library: un-merge and genre mappings
+
+`libraryMappingsLoad {what?: "artists"|"works"|"genres"}` -> prop `libraryMappings {supported: {settings, performers, works, genres,
+skippedFiles}, loading?, failed?, artists?: [{source, target}], works?: [{source, target}], genres?: [{fileGenre, genre, hidden, edited}]}`;
+`libraryMappingsClear`. `supported` is the Library service's IsSettingsSupported / IsPerformerMappingSupported / IsWorkMappingSupported /
+IsGenreMappingSupported / IsSkippedFilesSupported, the conditions of the rows "Import settings", "Un-merge artists" - "This allows you to
+un-merge artists previously merged via editing.", "Un-merge compositions" - "This allows you to un-merge works previously merged via
+editing.", "Genre mappings" - "Map genres embedded in your music files to genres within Roon." (with import setting `UseLocalGenres` off: 'In
+order to use this feature, "Use genres from file tags" must be enabled in import settings.'), "Skipped files". Lists: `GetPerformerMappingEditInfo`
+/ `GetWorkMappingEditInfo` / `GetGenreMappingEditInfo`. `unmerge {kind: "artist"|"work", sources: [source oid...]}` is a row's "Unmerge"
+(`EditPerformerMappings` / `EditWorkMappings` with RemoveMappings = the sources), then the list again. Genre mappings ("Edit genre mappings",
+"Filter genres", "Genres from your files", "Genres in Roon", "Hidden"; dialog "Filter Roon genres", "Select genre above", "Save", "Cancel"):
+`genreMappingSet {fileGenre, genre}` (Save), `genreMappingHide {fileGenre}` ("Hide": a mapping to no genre), `genreMappingReset {fileGenre,
+genre}` ("Set to default": the mapping removed), each `EditGenreMappings(GenreMappingEdit{AddMappings | RemoveMappings: [{LocalGenre, Genre}]})`,
+then the list again. Help "Genre mapping": "Genre mappings let you customize Roon's handling of the genre tags embedded in your files. This
+ensures everything is organized properly.", "These mappings only affect how your genres are displayed in Roon, and Your files are not
+modified.", 'Note that to see mapped Genres in Roon, you will need to choose "Show Genres From File tags" in Import settings.'
+
+### Metadata wizard (album Options: identify) and disc identify
+
+`identifyStart {oid}` reads the album's files (`GetAlbumTrackLites`, `GetExtendedTrackInfo(IEnumerable<long>, Raw)`, RoonApp's MusicTags over
+FileTagsMulti: the clean tags the Core reads back) and sends `Metadata::AutomaticSearch(tocs, files)`:
+
+```
+identify { mode: "autofind"|"search"|"reorder", status: "InProgress"|"Success"|<Core status>, error?, album, albumHint, artistHint,
+           useFileTags, hasAutoFind?, list?: [album row], searchStatus?,
+           chosen?, editions?: [{confidence, releaseDate, releaseTitle, labels, format, performedBy, metadataAlbumId, tracks}], selected?,
+           header?, rows?: [{track, file, badLength?, editable?}], mismatchText?, saving?, saved? }
+album row = {oid, albumId, linkId, title, performedBy, year?, image}
+```
+
+AutoFind ("Automatically detecting your album", "Please check if your album is below. If so, select it to continue.", "Error while trying to
+detect your album: <status>", "Manually search for album") goes on to the search when nothing, or only the album itself, was found.
+`identifySearch {album, artist}` (`Metadata::UserSearch`; "Manually search for your album", "Give us some clues to help find your album.",
+"Search for an album or artist.", "No results found.", "Please check your network connection and try again."), `identifyUseFileTags {on}`
+("Use file tag info": the album artist and album most files agree on), `identifyChoose {oid}` (`Metadata::GetMatchingEditions`, the Reorder
+phase: editions by confidence, "We found 1 different edition of This album" / "We found N different editions of This album", "CD release" ...
+"Other release", "Let's make sure everything is in order", "Match your files with the correct metadata track"), `identifyEdition {index}`
+("x of y", rebuilds the rows), `identifyMoveFile {from, to}` (up / down: the files move, the tracks stay), `identifyAddRow` ("If you have files on
+the right side that don't match with anything on the left side, adding a row can help you fix up the album."), `identifyEditRow {row,
+mediaNumber, trackNumber, title}` (rows without a metadata track; "Disc", "Track", "Title", "Untitled"), `identifySave`
+(ConfirmationAlbum.method_commit: AlbumEdit{MetadataAlbumId, ClearMetadataEdits}, per file TrackEdit{MetadataTrackId or the typed title /
+numbers, ClearMetadataEdits}; failure "Error Saving changes. Please try again later."), `identifyRevertToTags` ("Use basic File information":
+MetadataAlbumId / MetadataTrackId ClearBaseValue), `identifyBack`, `identifyClear`. Rows pair files with the edition's tracks as Roon does
+(positional when both are complete, else by numbers, then by title; the title score is an edit-distance stand-in for Roon's
+FuzzyStringCompare, which isn't in the decompiled sources). `badLength`: 5 s or more apart. "1 track doesn't match. If you're sure everything is
+in order, click Save." / "N tracks don't match. ...".
+
+Disc (`dialog_identify_disc`, with the album's editor open): `discIdentifyStart {mediaNumber}` -> `identify {mode: "disc", title: "Identify disc
+N of M", text: "<album> stays as it is and no tracks move.", phase, suggestions: [album row + linkedElsewhere | {isSet: true}], noSuggestions,
+albumHint, artistHint, useFileTags, showingResults?, results?, searchPhase?, error?}`: AutomaticSearch over that disc's files ("Suggested from
+this disc's track layout", "No albums match this disc's track layout", "Couldn't look up suggestions"); `discIdentifySearch {album, artist}`
+(UserSearch; "Search results", "No albums found. Try fewer words.", "The search failed."), `discIdentifyBack` ("Back to suggestions"),
+`discIdentifyUseFileTags {on}`. The choice is saved with the album: `editSave {discs: [{mediaNumber, link: "identify", memberAlbumId:
+<linkId>}]}`, or `link: "deny"` for the set itself ("This is the set you are editing. Choosing it leaves the disc as "Disc N"."); "Already
+linked to another disc in this set." for `linkedElsewhere`.
+
+### Track grouping editor (albumizer): "Group tracks", "Missing or extra tracks", "Merge albums"
+
+`albumizerStart {albums: [oid...]}` (one album: "Missing or extra tracks"; several: "Merges the selected albums into one new album."; more than
+150: "Please try this action with 150 or fewer albums at a time.") or `{tracks: [oid...]}` ("Opens the track grouping editor, where you can
+confirm the track list and create a new album.") reads the files (`GetAlbumTrackLitesIncludingHidden`, `GetExtendedTrackInfo(IEnumerable<
+TrackBase>, Raw)`); loomd keeps the session (AlbumizerSession):
+
+```
+albumizer { title: "Edit track grouping", loading, failed?, discs: [{mediaNumber, title: "Disc N", trackCount, lengthSeconds, current,
+            markers: ["Currently editing", "Has duplicates", "Multiple album values", "Multiple artist values", "Multiple subdirectory values"],
+            canRenumberTracks, canSortTracks, didReorderTracks,
+            tracks: [{oid, trackId, mediaNumber, trackNumber, title, album, artist, path, duration, fileMediaNumber, fileTrackNumber,
+                      edited, duplicate}]}],
+            summary, warning?, hasDuplicates, isEdited, canRenumberDiscs, canSortDiscs, didReorderDiscs, didReorderTracks, didReorderAny,
+            currentDisc, supportsFileSearch, saveLabel: "Create album (N discs, N tracks)",
+            confirmFixDuplicates?, renumberWarning?, confirmSave?, findMissing?, saving?, saved?, album? }
+```
+
+Commands: `albumizerSelectDisc {disc}`, `albumizerOrganize` ("Organize discs"), `albumizerSortAll` / `albumizerSortDiscs` / `albumizerSortTracks
+{disc}`, `albumizerRenumberDiscs` / `albumizerRenumberTracks {disc}` ("Re-number discs?" / "This will re-number the discs from 1 to N according
+to the current order on the screen. Are you sure?"), `albumizerMoveDisc {from, to}` / `albumizerMoveTrack {disc, from, to}` (drag),
+`albumizerSetDisc {disc, mediaNumber}`, `albumizerSetTrack {track, trackNumber?, mediaNumber?}`, `albumizerMergeDiscs {discs, to}` ("1 track will
+be merged into:" / "N tracks will be merged into:", "Merge discs"), `albumizerMoveTracks {tracks, to}` ("Move to disc N", "Move tracks to new
+disc"), `albumizerRemoveDiscs {discs}` / `albumizerRemoveTracks {tracks}`, `albumizerRevert` ("Revert changes?" / "This will revert all changes
+made on this screen."), `albumizerFindMissing {text}` (`Library::FileSearch` with 5000: `findMissing {text, loading, results: [{track, number,
+title, album, artist, path}], countText}`, "Displaying N tracks", "Found 5000+ tracks. Try searching for something more specific."),
+`albumizerAddTracks {tracks, mediaNumber?}` (without it: "Keep original disc numbers"), `albumizerSave {renumber?, confirmDuplicates?}`
+(`renumberWarning`: "Save without re-numbering?", "Re-number and save" = renumber true; duplicates need confirmDuplicates after `confirmSave`
+"Are you sure?"), `albumizerClear`. The save is one `Library::Edit` with a TrackEdit per track {AlbumId = a new album's temporary id
+`(n << 8) | 0x1E`, MediaNumber, TrackNumber}; then `albumizer {saved: true, album: <the first track's album oid>}` (Roon opens that album).
+Summary: "All tracks are from TIDAL.", "All tracks are from Qobuz.", "Some tracks are from TIDAL, remaining tracks are located in ...", "Some
+tracks are from TIDAL, remaining tracks are local.", "All tracks are located in ...", "All tracks are local."; "Warning: This album has more than
+one track with the same disc and track numbers."

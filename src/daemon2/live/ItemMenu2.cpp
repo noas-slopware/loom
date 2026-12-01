@@ -158,9 +158,10 @@ Json buildItemMenu(const MenuFacts &f)
         add("viewTracks", "View tracks in library", {{"open", Json{{"page", "tracks"}, {"performer", f.oid}}}});
         add("viewAlbums", "View albums in library", {{"open", Json{{"page", "albums"}, {"performer", f.oid}}}});
     }
-    // 19. Edit... (artists, composers and works have no editor in loomd: left out)
+    // 19. Edit...: tracks, albums, artists, composers and works of the library, not on a phone layout (the artist and
+    // composition editors: editLoad {kind: artist | composer | work}, LiveEditors2.cpp)
     bool edit = false;
-    if (k == "track" || k == "album")
+    if (k == "track" || k == "album" || k == "artist" || k == "composer" || k == "work")
         edit = !f.smallscreen && f.libraryObject;
     else if (k == "playlist")
         edit = !f.readOnly || f.playlistType == "Smart";

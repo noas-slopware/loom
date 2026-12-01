@@ -1678,5 +1678,6 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
     CHECK(contains(calls(12), "Profile::SetScrobbleRadioTracksLastFm(bool, Base.ResultCallback)"));
     CHECK(contains(calls(13), "AudioDeviceSetup::Abort(Base.ResultCallback)"));
 }
+#include "tst_live2_editors.inc"
 
 HARNESS_MAIN()

@@ -5,6 +5,7 @@
 // ManyTrackEdit / ManyAlbumEdit), the delete preview for N items, and "Select all" on a paged browser (VirtualQuery
 // SelectAll / GetSelected). docs/ipc-protocol.md "Selection bar" is the contract.
 #include "LiveSource2.h"
+#include "LiveEditors2.h"
 #include "LiveRows2.h"
 #include "ItemMenu2.h"
 #include "PagedQuery2.h"
@@ -1138,6 +1139,7 @@ void LiveSource2::loadMultiEdit(const std::string &kind, const std::vector<uint6
                 fields[key] = Json{{"values", a}, {"adds", Json::array()}, {"removes", Json::array()}};
             }
         }
+        EditorsImpl::multiLists(*this, infos, tracks, fields);   // credits, primary artist links (LiveEditors2.cpp)
         out["fields"] = fields;
         m_multiEditLoaded = fields;
         m_roon.setEditInfo(out);
@@ -1239,6 +1241,7 @@ void LiveSource2::saveMultiEdit(const Json &args)
     }
     if (bad)
         return;
+    const std::vector<Bytes> createdArtists = EditorsImpl::multiListMembers(*this, fields, tracks, members);
     // Many*Edit: "meta" -> PreferLocalValue false, "file" -> true, on that member alone.
     std::vector<calls::EditMember> prefMembers;
     static const std::map<std::string, std::pair<std::string, std::string>> trackPrefs = {
@@ -1265,7 +1268,9 @@ void LiveSource2::saveMultiEdit(const Json &args)
     const std::string importFlag = !tracks ? std::string()
                                    : importDate == "creation" ? std::string("SetImportDateToFileCreationTime")
                                    : importDate == "modification" ? std::string("SetImportDateToFileModificationTime") : std::string();
-    if (members.empty() && prefMembers.empty() && importFlag.empty())
+    // The rest of Many*Edit's preferences (artwork, grouping, the tracks of the albums, import date): LiveEditors2.cpp.
+    const std::vector<Call> extraPrefs = EditorsImpl::manyPrefCalls(*this, tracks, prefs, m_multiEditIds);
+    if (members.empty() && prefMembers.empty() && importFlag.empty() && extraPrefs.empty())
         return;
     const size_t batch = tracks ? 100 : 10;
     std::vector<Call> cs;
@@ -1286,9 +1291,18 @@ void LiveSource2::saveMultiEdit(const Json &args)
                 }
                 edits.push_back(tracks ? calls::trackEditStruct(rem, m_multiEditIds[j], *ms) : calls::albumEditStruct(rem, m_multiEditIds[j], *ms));
             }
+            if (cs.empty() && !createdArtists.empty()) {
+                // The artists made in the editor go in the first Library::Edit with the items (MultiAlbumEdit.method_save).
+                calls::LibraryEditParts parts;
+                parts.performers = createdArtists;
+                (tracks ? parts.tracks : parts.albums) = edits;
+                cs.push_back(calls::libraryEditParts(rem, parts));
+                continue;
+            }
             cs.push_back(tracks ? calls::libraryEdit(rem, {}, edits) : calls::libraryEdit(rem, edits, {}));
         }
     }
+    cs.insert(cs.end(), extraPrefs.begin(), extraPrefs.end());
     const auto life = m_life.guard();
     const std::string kind = m_editKind;
     const std::vector<uint64_t> oids = m_multiEditOids;

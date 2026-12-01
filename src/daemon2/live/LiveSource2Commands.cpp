@@ -3,6 +3,7 @@
 // commands other files own (focus, views, more, edit, core settings, discover, storage, radio, updates,
 // folders, muse) are tried at the same places.
 #include "LiveSource2.h"
+#include "LiveEditors2.h"
 #include "LiveRows2.h"
 
 #include "daemon2/Ipc.h"
@@ -69,6 +70,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     using loom::base::jstrOr;
     using loom::base::trimmed;
 
+    // The editors of batch 8 / 14 (LiveEditors2.h): their own commands, and editLoad / editSave of artists, composers, works.
+    if (EditorsImpl::handle(*this, command, args))
+        return;
     // Selections first: they take `oids` (or a browser's Select all) on commands that otherwise take one `oid`.
     if (handleSelectionCommand(command, args))
         return;
