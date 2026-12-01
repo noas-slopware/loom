@@ -18,6 +18,30 @@ Flickable {
     signal openMore(var spec)
     signal openGenre(var spec)
     signal trackMenu(string oid, Item anchor)
+    // Pages group A adds (nugs years, ...): shell/ShellA.qml.
+    signal openPage(string page, var args)
+    function genreIds() {
+        const m = root.genreModel, out = [];
+        for (let i = 0; m && i < m.count; i++) out.push(String(m.get(i).key));
+        return out;
+    }
+    function genreName(id) {
+        const m = root.genreModel;
+        for (let i = 0; m && i < m.count; i++) if (String(m.get(i).key) === id) return m.get(i).title;
+        return id;
+    }
+    // Every shelf of the tab answered with nothing (none still loading, none failed).
+    property int shelfRev: 0
+    // Bumped by the shelves when their state changes (no timer).
+    readonly property bool tabEmpty: {
+        shelfRev;
+        if (shelves.count === 0) return false;
+        for (let i = 0; i < shelves.count; i++) {
+            const it = shelves.itemAt(i);
+            if (!it || !it.model || it.model.loading || it.model.count > 0 || it.failureText !== "") return false;
+        }
+        return true;
+    }
     readonly property real margin: Ui.spacingXL
 
     // { title, method, kind, layout?, hideEmpty?, emptyText?, genre? }; Roon's labels, top to bottom.
@@ -56,72 +80,78 @@ Flickable {
         ]
     })
 
+    // Roon's Qobuz browser (desktopqobuz.broo): New releases, Playlists, Taste of Qobuz, My Qobuz.
     readonly property var qobuzSections: ({
         "new": [
-            { title: "New releases", method: "GetNewAlbums", kind: "albums", genre: true },
-            { title: "Still trending", method: "GetStillTrendingAlbums", kind: "albums", genre: true },
-            { title: "Press awards", method: "GetPressAwardsAlbums", kind: "albums", genre: true },
-            { title: "Top albums", method: "GetTopAlbums", kind: "albums", genre: true },
-            { title: "Qobuzissimes", method: "GetQobuzissimesAlbums", kind: "albums", genre: true },
-            { title: "Ideal discography", method: "GetIdealDiscographyAlbums", kind: "albums", genre: true }
+            { title: "Qobuz Grand Selection", method: "GetNewAlbums", kind: "albums", genre: true },
+            { title: "Qobuz still trending", method: "GetStillTrendingAlbums", kind: "albums", genre: true },
+            { title: "Qobuz press awards", method: "GetPressAwardsAlbums", kind: "albums", genre: true },
+            { title: "Qobuz Top albums", method: "GetTopAlbums", kind: "albums", genre: true }
         ],
         "playlists": [
-            { title: "Editor picks", method: "GetAllEditorPickPlaylists", kind: "playlists", genre: true },
-            { title: "New playlists", method: "GetNewPlaylists", kind: "playlists", genre: true },
-            { title: "Focus", method: "GetFocusPlaylists", kind: "playlists", genre: true, hideEmpty: true },
-            { title: "Listening with", method: "GetListeningWithPlaylists", kind: "playlists", genre: true, hideEmpty: true },
-            { title: "Label stories", method: "GetLabelStoriesPlaylists", kind: "playlists", genre: true, hideEmpty: true },
-            { title: "Moods", method: "GetMoodPlaylists", kind: "playlists", genre: true, hideEmpty: true },
-            { title: "Artist playlists", method: "GetArtistPlaylists", kind: "playlists", genre: true, hideEmpty: true },
-            { title: "Events", method: "GetEventPlaylists", kind: "playlists", genre: true, hideEmpty: true },
-            { title: "Hi-Fi audio partners", method: "GetHiFiAudioPartnerPlaylists", kind: "playlists", genre: true, hideEmpty: true }
+            { title: "Qobuz new releases", method: "GetNewPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz focus", method: "GetFocusPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz listening with", method: "GetListeningWithPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz label stories", method: "GetLabelStoriesPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz moods", method: "GetMoodPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz artists", method: "GetArtistPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz events and media", method: "GetEventPlaylists", kind: "playlists", genre: true },
+            { title: "Qobuz Hi-Fi audio partners", method: "GetHiFiAudioPartnerPlaylists", kind: "playlists", genre: true }
+        ],
+        "taste": [
+            { title: "Qobuz ideal discography", method: "GetIdealDiscographyAlbums", kind: "albums", genre: true },
+            { title: "Qobuzissimes", method: "GetQobuzissimesAlbums", kind: "albums", genre: true }
         ],
         "collection": [
-            { title: "My playlists", method: "GetMyPlaylists", kind: "playlists", layout: "grid", emptyText: "You don't have any Qobuz playlists." },
-            { title: "Favorite Artists", method: "GetFavoriteArtists", kind: "artists", layout: "grid", emptyText: "You don't have any favorited artists." },
-            { title: "Favorite Albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorited albums." },
-            { title: "Favorite Tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any favorited tracks." }
+            { title: "My Qobuz playlists", method: "GetMyPlaylists", kind: "playlists", layout: "grid", emptyText: "You don't have any favorited playlists" },
+            { title: "Qobuz favorite artists", method: "GetFavoriteArtists", kind: "artists", layout: "grid", emptyText: "You don't have any favorited artists" },
+            { title: "Qobuz favorite albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorite albums", loadingText: "Roon is loading your Qobuz favorites, please wait" },
+            { title: "Qobuz favorite tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any Favorite tracks", loadingText: "Roon is loading your Qobuz favorites, please wait" }
         ]
     })
+    // Roon's KKBOX browser (desktopkkbox.broo): FOR YOU, PLAYLISTS, MY LIBRARY.
     readonly property var kkboxSections: ({
         "new": [
-            { title: "New hits", method: "GetNewHitsPlaylists", kind: "playlists" },
+            { title: "Because you listened to", method: "GetRecommendedSeeds", kind: "playlists" },
+            { title: "Daily picks for you", method: "GetRadioCategories", kind: "playlists" }
+        ],
+        "playlists": [
+            { title: "New hits playlists", method: "GetNewHitsPlaylists", kind: "playlists" },
+            { title: "Session playlists", method: "GetSessionPlaylists", kind: "playlists" },
             { title: "Featured playlists", method: "GetFeaturedPlaylists", kind: "playlists" },
-            { title: "Session playlists", method: "GetSessionPlaylists", kind: "playlists", hideEmpty: true },
-            { title: "Recommended for you", method: "GetRecommendedSeeds", kind: "playlists", hideEmpty: true },
-            { title: "Genres", method: "GetGenres", kind: "playlists" },
-            { title: "Moods", method: "GetMoods", kind: "playlists" },
-            { title: "Radio", method: "GetRadioCategories", kind: "playlists", hideEmpty: true }
+            { title: "Genre playlists", method: "GetGenres", kind: "playlists" },
+            { title: "Mood playlists", method: "GetMoods", kind: "playlists" }
         ],
         "collection": [
-            { title: "Collected playlists", method: "GetCollectedPlaylists", kind: "playlists", layout: "grid", emptyText: "You don't have any collected playlists." },
-            { title: "Favorite Albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorited albums." },
-            { title: "Favorite Tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any favorited tracks." }
+            { title: "Favorite playlists", method: "GetCollectedPlaylists", kind: "playlists", layout: "grid", emptyText: "You don't have any favorited playlists" },
+            { title: "Favorite albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorited albums" },
+            { title: "Favorite tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any favorited tracks" }
         ]
     })
+    // Roon's nugs browser (desktopnugs.broo): What's New, Browse, My nugs.
     readonly property var nugsSections: ({
         "new": [
-            { title: "Featured releases", method: "GetFeaturedReleases", kind: "albums" },
-            { title: "Recent releases", method: "GetRecentReleases", kind: "albums" },
-            { title: "Popular releases", method: "GetPopularReleases", kind: "albums" },
-            { title: "Recommended releases", method: "GetRecommendedReleases", kind: "albums", hideEmpty: true }
+            { title: "Followed Artists", method: "GetFavoriteArtists", kind: "artists" },
+            { title: "Recently Added Releases", method: "GetRecentReleases", kind: "albums", emptyText: "No recently added releases available" },
+            { title: "Most Popular Releases", method: "GetPopularReleases", kind: "albums", emptyText: "No popular releases available" },
+            { title: "Artists You Might Like", method: "GetRecommendedArtists", kind: "artists", emptyText: "No recommended artists available" },
+            { title: "Recommended Releases", method: "GetRecommendedReleases", kind: "albums", emptyText: "No recommended releases available" },
+            { title: "Featured Artists", method: "GetFeaturedArtists", kind: "artists", emptyText: "No recommended artists available" }
         ],
-        "artists": [
-            { title: "Featured artists", method: "GetFeaturedArtists", kind: "artists" },
-            { title: "Recommended artists", method: "GetRecommendedArtists", kind: "artists", hideEmpty: true },
-            { title: "All artists", method: "GetAllArtists", kind: "artists" }
+        "browse": [
+            { title: "Browse all nugs Artists", method: "GetAllArtists", kind: "artists", emptyText: "No artists available" },
+            { title: "", method: "GetAllPerformanceYears", kind: "years", emptyText: "No years available" }
         ],
         "collection": [
-            { title: "Recently played", method: "GetRecentlyPlayedReleases", kind: "albums", hideEmpty: true },
-            { title: "Favorite releases", method: "GetFavoriteReleases", kind: "albums", layout: "grid", emptyText: "You don't have any favorited releases." },
-            { title: "Favorite Artists", method: "GetFavoriteArtists", kind: "artists", layout: "grid", emptyText: "You don't have any favorited artists." }
+            { title: "Followed Artists", method: "GetFavoriteArtists", kind: "artists", layout: "grid", emptyText: "No followed artists available" },
+            { title: "Shows", method: "GetFavoriteReleases", kind: "albums", layout: "grid", emptyText: "No favorite shows available" }
         ]
     })
     readonly property var tabsByService: ({
         "tidal": [{ text: "What's new", value: "new" }, { text: "Explore", value: "explore" }, { text: "Playlists", value: "playlists" }, { text: "My TIDAL collection", value: "collection" }],
-        "qobuz": [{ text: "What's new", value: "new" }, { text: "Playlists", value: "playlists" }, { text: "My Qobuz", value: "collection" }],
-        "kkbox": [{ text: "Discover", value: "new" }, { text: "My KKBOX", value: "collection" }],
-        "nugs": [{ text: "Releases", value: "new" }, { text: "Artists", value: "artists" }, { text: "My nugs", value: "collection" }]
+        "qobuz": [{ text: "New releases", value: "new" }, { text: "Playlists", value: "playlists" }, { text: "Taste of Qobuz", value: "taste" }, { text: "My Qobuz", value: "collection" }],
+        "kkbox": [{ text: "FOR YOU", value: "new" }, { text: "PLAYLISTS", value: "playlists" }, { text: "MY LIBRARY", value: "collection" }],
+        "nugs": [{ text: "What's New", value: "new" }, { text: "Browse", value: "browse" }, { text: "My nugs", value: "collection" }]
     })
     readonly property var tabs: tabsByService[service] || tabsByService.tidal
     readonly property string activeSection: tabs.some(t => t.value === section) ? section : tabs[0].value
@@ -170,22 +200,62 @@ Flickable {
             Row {
                 visible: root.showGenreFilter
                 spacing: Ui.spacingM
-                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Genre"; color: Theme.onSurfaceVariant }
-                ChoiceField {
-                    fieldWidth: 240
-                    options: {
-                        const out = [{ value: "", label: "All genres" }];
-                        const m = root.genreModel;
-                        for (let i = 0; m && i < m.count; i++) out.push({ value: String(m.get(i).key), label: m.get(i).title });
-                        return out;
+                DButton {
+                    id: genreBtn
+                    variant: "tonal"
+                    buttonHeight: Ui.buttonHeightXS
+                    iconName: "filter_list"
+                    maximumWidth: 360
+                    text: root.genre === "" ? "All genres" : root.genre.split(",").map(id => root.genreName(id)).join(", ")
+                    onClicked: genrePop.open()
+                    Popup {
+                        id: genrePop
+                        y: genreBtn.height + Ui.spacingXS
+                        width: Math.min(480, root.width - root.margin * 2)
+                        padding: Ui.spacingL
+                        background: Rectangle { color: Theme.surfaceContainer; radius: Theme.radius("l") }
+                        contentItem: Column {
+                            spacing: Ui.spacingS
+                            Row {
+                                spacing: Ui.spacingS
+                                DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Select all"; onClicked: root.genre = root.genreIds().join(",") }
+                                DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Select none"; onClicked: root.genre = "" }
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: Ui.spacingS
+                                Repeater {
+                                    model: root.genreIds()
+                                    delegate: DChip {
+                                        required property string modelData
+                                        text: root.genreName(modelData)
+                                        selected: root.genre.split(",").indexOf(modelData) >= 0
+                                        onClicked: {
+                                            const on = root.genre === "" ? [] : root.genre.split(",");
+                                            const i = on.indexOf(modelData);
+                                            root.genre = (i >= 0 ? on.filter(x => x !== modelData) : on.concat([modelData])).join(",");
+                                        }
+                                    }
+                                }
+                            }
+                        }
                     }
-                    value: root.genre
-                    onChoose: v => root.genre = v
                 }
             }
         }
+        // Roon's "No results" when every shelf of the tab is empty.
+        StyledText {
+            visible: root.tabEmpty
+            text: "No results"
+            font.pixelSize: Ui.fontSizeXLarge
+            color: Theme.onSurfaceVariant
+            width: col.width
+            horizontalAlignment: Text.AlignHCenter
+            topPadding: Ui.spacingXXL
+        }
 
         Repeater {
+            id: shelves
             model: root.sections[root.activeSection] || []
             delegate: ServiceShelf {
                 required property var modelData
@@ -198,6 +268,11 @@ Flickable {
                 layout: modelData.layout || "carousel"
                 hideEmpty: modelData.hideEmpty === true
                 emptyText: modelData.emptyText || ""
+                loadingText: modelData.loadingText || ""
+                onBareChanged: root.shelfRev++
+                onLoadingChanged: root.shelfRev++
+                onFailureTextChanged: root.shelfRev++
+                onOpenYear: year => root.openPage("nugsyear", { year: year })
                 onOpenAlbum: key => root.openAlbum(key)
                 onOpenArtist: key => root.openArtist(key)
                 onOpenPlaylist: oid => root.openPlaylist(oid)

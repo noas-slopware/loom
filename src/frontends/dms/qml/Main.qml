@@ -1698,6 +1698,8 @@ ApplicationWindow {
             onOpenTags: win.navigate("tags", {})
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
             onShowSection: (terms, section) => win.navigate("search", { terms: terms, section: section })
+            onOpenPage: (page, args) => win.go(page, args)
+            fromRadio: win.historyIndex > 0 && ["liveradio", "myliveradio", "radiocategory", "radiostation"].indexOf(win.history[win.historyIndex - 1].page) >= 0
             onRemember: (terms, section) => win.setArgs({ terms: terms, section: section })
         }
     }
@@ -1756,6 +1758,7 @@ ApplicationWindow {
             onOpenMore: spec => win.navigate("servicemore", { spec: spec })
             onOpenGenre: spec => win.navigate("servicegenre", { spec: spec })
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onOpenPage: (page, args) => win.go(page, args)
         }
     }
     Component {

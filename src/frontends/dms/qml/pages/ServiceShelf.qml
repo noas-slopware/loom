@@ -14,6 +14,15 @@ Column {
     property string layout: "carousel" // carousel, grid (all items, no MORE)
     property bool hideEmpty: false     // shelves Roon leaves out when the service has nothing
     property string emptyText
+    // Roon's line while the list loads (Qobuz favorites: "Roon is loading your Qobuz favorites, please wait").
+    property string loadingText: ""
+    // The load failure loomd reports for this shelf (modelStatus "shelf:<key>"): "Error loading content", or the
+    // service's own words ("Failed to load aritists", sic).
+    readonly property string shelfKey: service + "/" + method + (shelfArgs && shelfArgs.path ? "/" + shelfArgs.path : "")
+    readonly property var failure: Roon.modelStatus["shelf:" + shelfKey] || null
+    readonly property string failureText: failure ? (failure.text || "Error loading content") : ""
+    readonly property bool loading: !!model && model.loading
+    signal openYear(int year)
     property bool more: kind !== "genres" && kind !== "moods"
     readonly property var model: Roon.shelf(service, method, shelfArgs)
     readonly property bool empty: !!model && !model.loading && model.total === 0
@@ -27,7 +36,8 @@ Column {
     signal trackMenu(string oid, Item anchor)
 
     spacing: Ui.spacingM
-    visible: !(hideEmpty && (!model || model.count === 0))
+    // Roon hides a shelf whose list is empty (unless it has its own empty line); a failed one says so.
+    visible: root.failureText !== "" || !(root.bare && root.emptyText === "") || (!!root.model && root.model.loading && root.loadingText !== "")
 
     function moreSpec() { return { service: root.service, method: root.method, args: root.shelfArgs, title: root.title, kind: root.kind }; }
     function play(row) {
@@ -38,10 +48,10 @@ Column {
     // --- carousels ------------------------------------------------------------------------
     Carousel {
         id: shelfRow
-        visible: root.layout === "carousel" && root.kind !== "tracks"
+        visible: root.layout === "carousel" && root.kind !== "tracks" && root.kind !== "years"
         width: parent.width
         title: root.title
-        showMore: root.more && !!root.model && root.model.total > shelfRow.fitCount
+        showMore: root.more && !!root.model && root.model.total > 0
         onMoreClicked: root.openMore(root.moreSpec())
         itemWidth: root.kind === "playlists" ? Math.floor((width - 2 * Ui.spacingL) / 3)
                  : root.kind === "genres" || root.kind === "moods" ? 168 : Ui.coverCell
@@ -58,13 +68,13 @@ Column {
         StyledText {
             visible: root.bare && shelfRow.visible
             y: 40 + Ui.spacingM + 8
-            text: root.emptyText !== "" ? root.emptyText : "Nothing to show."
-            color: Theme.onSurfaceVariant
+            text: root.failureText !== "" ? root.failureText : root.emptyText
+            color: root.failureText !== "" ? Theme.error : Theme.onSurfaceVariant
         }
         StyledText {
-            visible: !!root.model && root.model.count === 0 && root.model.loading && shelfRow.visible
+            visible: !!root.model && root.model.count === 0 && root.model.loading && shelfRow.visible && root.loadingText !== ""
             y: 40 + Ui.spacingM + 8
-            text: "Loading…"
+            text: root.loadingText
             color: Theme.onSurfaceVariant
         }
     }
@@ -96,12 +106,15 @@ Column {
         Item {
             id: cell
             required property var model
+            required property int index
             width: shelfRow.itemWidth
             height: shelfRow.itemHeight
             AlbumCell {
                 width: parent.width
                 imageKey: cell.model.image
                 title: cell.model.title
+                // nugs artists: Roon's "N Shows".
+                subtitle: (root.model.get(cell.index) || {}).showsText || ""
                 circle: true
                 onClicked: root.openArtist(cell.model.key); menuKind: "artist"; menuOid: cell.model.oid || ""; menuHint: ({ title: cell.model.name || cell.model.title || "", image: cell.model.image || "", round: true })
             }
@@ -143,6 +156,28 @@ Column {
         }
     }
 
+    // --- nugs years grid (GetAllPerformanceYears): a decade header over a tile per year ------------
+    StyledText { visible: root.kind === "years"; text: root.title; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; height: visible ? 40 : 0 }
+    Repeater {
+        model: root.kind === "years" ? root.model : null
+        delegate: Column {
+            id: dec
+            required property int index
+            readonly property var row: root.model.get(index) || ({})
+            width: root.width
+            spacing: Ui.spacingS
+            StyledText { text: dec.row.title || ""; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+            Flow {
+                width: parent.width
+                spacing: Ui.spacingS
+                Repeater {
+                    model: dec.row.years || []
+                    delegate: GenreTile { required property var modelData; width: 96; height: 56; text: String(modelData); onClicked: root.openYear(Number(modelData)) }
+                }
+            }
+        }
+    }
+
     // --- three-column tracks (9 cells, MORE) -------------------------------------------------
     Item {
         visible: root.kind === "tracks" && root.layout === "carousel"
@@ -157,7 +192,7 @@ Column {
         DButton {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
-            visible: root.more && !!root.model && root.model.total > 9
+            visible: root.more && !!root.model && root.model.total > 0
             variant: "tonal"
             text: "More"
             buttonHeight: Ui.buttonHeightXS
@@ -249,11 +284,11 @@ Column {
         function onCountChanged() { if (root.model.count < root.model.total) Roon.shelfMore(root.service, root.method, root.shelfArgs); }
     }
     StyledText {
-        visible: root.empty && root.emptyText !== ""
+        visible: (root.empty && root.emptyText !== "") || (root.layout === "grid" && root.failureText !== "")
         width: parent.width
         height: 96
         horizontalAlignment: Text.AlignHCenter
-        text: root.emptyText
+        text: root.failureText !== "" ? root.failureText : root.emptyText
         font.weight: Ui.fontWeightMedium
         color: Theme.onSurfaceVariant
     }

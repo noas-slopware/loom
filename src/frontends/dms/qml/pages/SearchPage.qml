@@ -25,6 +25,8 @@ Item {
     signal remember(string terms, string section)   // keep the query in the history entry (Back comes back to it)
 
     readonly property real margin: Ui.spacingXL
+    // Roon draws classical results on its classical background (atom-classical-background): a tertiary wash here.
+    Rectangle { anchors.fill: parent; z: -1; visible: !!root.view.isClassical && root.typed; color: Theme.withAlpha(Theme.tertiaryContainer, 0.35) }
     readonly property var view: Roon.searchView
     // Autocomplete (docs: Search autocomplete): the dropdown shows while she types, until Enter,
     // "See all results" or a pick. The full search (the results page) runs on those.
@@ -49,17 +51,33 @@ Item {
     Settings { id: prefs; category: "search"; property bool libraryOnly: false }
     property alias libraryOnly: prefs.libraryOnly
 
-    readonly property var sections: [
-        { id: "artists", title: "Artists", noun: "artist", style: "circles", rows: 1 },
-        { id: "albums", title: "Albums", noun: "album", style: "rows", rows: 2 },
-        { id: "tracks", title: "Tracks", noun: "track", style: "tracks", rows: 3 },
-        { id: "composers", title: "Composers", noun: "composer", style: "circles", rows: 1 },
-        { id: "works", title: "Compositions", noun: "composition", style: "works", rows: 2 },
-        { id: "playlists", title: "Playlists", noun: "playlist", style: "covers", rows: 1 },
-        { id: "tags", title: "Tags", noun: "tag", style: "chips", rows: 1 },
-        { id: "genres", title: "Genres", noun: "genre", style: "chips", rows: 1 },
-        { id: "stations", title: "Live Radio", noun: "live radio", style: "covers", rows: 1 }
-    ]
+    // The page the search started from is a Live Radio page: Roon puts "Live Radio" first.
+    property bool fromRadio: false
+    signal openPage(string page, var args)
+    readonly property var allSections: ({
+        artists: { id: "artists", title: "Artists", noun: "artist", style: "circles", rows: 1 },
+        albums: { id: "albums", title: "Albums", noun: "album", style: "rows", rows: 2 },
+        tracks: { id: "tracks", title: "Tracks", noun: "track", style: "tracks", rows: 3 },
+        composers: { id: "composers", title: "Composers", noun: "composer", style: "circles", rows: 1 },
+        works: { id: "works", title: "Compositions", noun: "composition", style: "works", rows: 2 },
+        playlists: { id: "playlists", title: "Playlists", noun: "playlist", style: "covers", rows: 1 },
+        tags: { id: "tags", title: "Tags", noun: "tag", style: "chips", rows: 1 },
+        genres: { id: "genres", title: "Genres", noun: "genre", style: "chips", rows: 1 },
+        labels: { id: "labels", title: "Labels", noun: "label", style: "chips", rows: 1 },
+        stations: { id: "stations", title: "Live Radio", noun: "live radio", style: "covers", rows: 1 }
+    })
+    // Roon's order: Composers and Compositions follow Tags, or lead when the results are classical (results.is_classical);
+    // Live Radio leads when the search came from a Live Radio page.
+    readonly property var sections: {
+        let ids = root.view.isClassical ? ["composers", "works", "artists", "albums", "tracks", "playlists", "tags", "genres", "labels", "stations"]
+                                        : ["artists", "albums", "tracks", "playlists", "tags", "composers", "works", "genres", "labels", "stations"];
+        if (root.fromRadio) ids = ["stations"].concat(ids.filter(i => i !== "stations"));
+        return ids.map(i => root.allSections[i]);
+    }
+    // nugs "Shows": Venues / Songs (component_nugs_carousel_tabs).
+    property string nugsTab: "venues"
+    readonly property var nugsVenues: (root.view.nugsVenues || []).filter(root.passes)
+    readonly property var nugsSongs: (root.view.nugsSongs || []).filter(root.passes)
     // Library only: library items, shown as their library copy.
     function rows(id) {
         const xs = root.view[id] || [];
@@ -104,7 +122,7 @@ Item {
         case "artist": case "composer": case "album": case "work": return !!item.key;
         case "track": return !!item.albumKey;
         case "playlist": case "station": return !!item.oid;
-        case "genre": case "tag": return !!item.title;
+        case "genre": case "tag": case "label": case "nugsSong": case "nugsVenue": return !!item.title;
         case "query": return true;
         default: return false;
         }
@@ -125,6 +143,10 @@ Item {
         case "genre": root.openGenre(item.title); break;
         case "tag": if (item.key) root.openTag(item.key); else root.openTags(); break;
         case "station": Roon.activateRow(item); break;
+        // A label: the album browser focused on it (Roon's label page lists the label's albums).
+        case "label": Roon.setAlbumsView({ focus: [{ column: "labels", id: item.oid || item.key, text: item.title, exclude: false }], favorites: false, filter: "" }); root.openPage("albums", {}); break;
+        case "nugsSong": root.openPage("nugssong", { song: item.title }); break;
+        case "nugsVenue": root.openPage("nugsvenue", { venue: item.id || item.key, name: item.title }); break;
         }
     }
     function openRecent(r) {
@@ -158,7 +180,7 @@ Item {
             root.runSearch("");
         }
     }
-    function sourceLabel(s) { return s === "tidal" ? "TIDAL" : s === "qobuz" ? "Qobuz" : s === "kkbox" ? "KKBOX" : s === "nugs" ? "nugs.net" : ""; }
+    function sourceLabel(s) { return s === "tidal" ? "Tidal" : s === "qobuz" ? "Qobuz" : s === "kkbox" ? "KKBox" : s === "nugs" ? "nugs" : ""; }
 
     Component.onCompleted: {
         input.text = root.terms;
@@ -551,6 +573,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: Ui.spacingM
             anchors.verticalCenter: parent.verticalCenter
+            visible: (Roon.services || []).length > 0
             text: root.width > 720 ? "Library only" : ""
             iconName: "library_music"
             selected: root.libraryOnly
@@ -770,6 +793,36 @@ Item {
                     required property var modelData
                     info: modelData
                     all: !!root.sectionInfo
+                }
+            }
+            // nugs "Shows": the Venues / Songs tabs; a tile opens the venue's or the song's shows; More the view-all.
+            Column {
+                visible: root.typed && !root.sectionInfo && root.nugsVenues.length + root.nugsSongs.length > 0
+                width: parent.width
+                spacing: Ui.spacingS
+                Item {
+                    width: parent.width
+                    height: 40
+                    Row {
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingL
+                        StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Shows"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+                        ConnectedButtonGroup {
+                            buttonHeight: Ui.buttonHeightXS
+                            value: root.nugsTab
+                            options: [{ text: "Venues", value: "venues" }, { text: "Songs", value: "songs" }]
+                            onSelected: v => root.nugsTab = v
+                        }
+                    }
+                    DButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; variant: "tonal"; buttonHeight: Ui.buttonHeightXS; text: "More"; onClicked: root.openPage("nugssearch", { terms: input.text.trim(), tab: root.nugsTab }) }
+                }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    Repeater {
+                        model: (root.nugsTab === "venues" ? root.nugsVenues : root.nugsSongs).slice(0, 12)
+                        delegate: DChip { required property var modelData; iconName: root.nugsTab === "venues" ? "location_on" : "music_note"; text: modelData.title || ""; onClicked: root.open(modelData) }
+                    }
                 }
             }
 

@@ -139,8 +139,74 @@ Item {
         case "radiostation": return radioStationPage;
         case "radiocategory": return radioCategoryPage;
         case "radioall": return radioAllPage;
+        case "nugsyear": case "nugssong": case "nugsvenue": return nugsPage;
+        case "nugssearch": return nugsSearchPage;
         }
         return null;
+    }
+    // nugs: artists of a year (SV-43), a song's and a venue's shows (SV-45, SV-46).
+    Component {
+        id: nugsPage
+        NugsPage {
+            mode: root.win.current.page === "nugsyear" ? "year" : root.win.current.page === "nugssong" ? "song" : "venue"
+            args: root.win.current.args
+            onOpenAlbum: key => root.win.openAlbum(key)
+            onOpenArtist: key => root.win.openArtist(key)
+        }
+    }
+    // View all nugs search results (SV-47): Venues / Songs with their counts, the Filter, Roon's titles and empties.
+    Component {
+        id: nugsSearchPage
+        Flickable {
+            id: ns
+            readonly property var a: root.win.current.args
+            property string tab: a.tab || "venues"
+            property string filter: ""
+            function focusFilter() { nsFilter.open = true; }
+            readonly property var venues: Roon.searchView.nugsVenues || []
+            readonly property var songs: Roon.searchView.nugsSongs || []
+            readonly property var all: tab === "venues" ? venues : songs
+            readonly property var shown: all.filter(x => filter === "" || String(x.title || "").toLowerCase().indexOf(filter.toLowerCase()) >= 0)
+            contentHeight: nsCol.height + Ui.spacingXXL
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            Column {
+                id: nsCol
+                x: Ui.spacingXL
+                width: parent.width - Ui.spacingXL * 2
+                spacing: Ui.spacingL
+                PageHeader { title: (ns.tab === "venues" ? "All show location search results for \"" : "All show song search results for \"") + (ns.a.terms || "") + "\""; titleSize: Ui.fontSizeXXLarge }
+                Row {
+                    spacing: Ui.spacingM
+                    ConnectedButtonGroup {
+                        buttonHeight: Ui.buttonHeightXS
+                        value: ns.tab
+                        options: [{ text: "Venues (" + ns.venues.length + ")", value: "venues" }, { text: "Songs (" + ns.songs.length + ")", value: "songs" }]
+                        onSelected: v => ns.tab = v
+                    }
+                    FilterField { id: nsFilter; anchors.verticalCenter: parent.verticalCenter; text: ns.filter; onChanged: t => ns.filter = t }
+                }
+                StyledText {
+                    visible: ns.filter !== "" && ns.shown.length === 0
+                    text: (ns.tab === "venues" ? "No venues match \"" : "No songs match \"") + ns.filter + "\""
+                    color: Theme.onSurfaceVariant
+                }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    Repeater {
+                        model: ns.shown
+                        delegate: DChip {
+                            required property var modelData
+                            iconName: ns.tab === "venues" ? "location_on" : "music_note"
+                            text: modelData.title || ""
+                            onClicked: ns.tab === "venues" ? root.win.navigate("nugsvenue", { venue: modelData.id || modelData.key, name: modelData.title }) : root.win.navigate("nugssong", { song: modelData.title })
+                        }
+                    }
+                }
+            }
+        }
     }
     // Daily Picks view all (HM-12): the box's whole album list.
     Component {

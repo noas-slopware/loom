@@ -169,6 +169,7 @@ qt_add_qml_module(loom-dms
         qml/pages/RadioSection.qml
         qml/pages/RadioCategoryPage.qml
         qml/pages/RadioStationPage.qml
+        qml/pages/NugsPage.qml
 )
 
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
