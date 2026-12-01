@@ -514,7 +514,9 @@ pid_t spawnDaemon(const std::string &binary, const std::string &dir, const std::
                                     "XDG_DATA_HOME=" + dir + "/data", "XDG_CACHE_HOME=" + dir + "/cache",
                                     "XDG_RUNTIME_DIR=" + dir + "/run", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + dir + "/no-bus",
                                     "HOME=" + dir + "/home", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "TZ=" + tz(),
-                                    "QT_HASH_SEED=0", "QT_LOGGING_RULES=*.debug=false", "QT_FORCE_STDERR_LOGGING=1"};
+                                    "QT_HASH_SEED=0", "QT_LOGGING_RULES=*.debug=false", "QT_FORCE_STDERR_LOGGING=1",
+                                    // Roon's internet discovery goes to the fake Core's HTTP port, never to discovery.roonlabs.net.
+                                    "LOOM_DISCOVERY_URL=http://127.0.0.1:9330/discovery"};
     for (const char *pass : {"ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS"})   // sanitizer builds
         if (const char *v = std::getenv(pass))
             env.push_back(std::string(pass) + "=" + v);
@@ -2035,6 +2037,7 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
 #include "tst_live2_editors.inc"
 #include "tst_live2_h.inc"
 #include "tst_live2_G.inc"
+#include "tst_live2_I.inc"
 
 // ---- loomd2 only: backend batches 7, 11, 13 (docs "Streaming catalogs and Live Radio pages", "Shell services",
 // "Export and share") ------------------------------------------------------------------------------------------------

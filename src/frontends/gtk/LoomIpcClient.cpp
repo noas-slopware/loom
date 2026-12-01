@@ -141,7 +141,9 @@ void LoomIpcClient::tryConnect()
     if (!conn) {
         if (err)
             g_error_free(err);
-        if (!m_spawnedOnce && trySpawnDaemon()) {
+        // Only the user's own daemon is started on demand. A named socket is a test, a mock or another instance: a
+        // loomd started for it would use the user's Core identity (her config and token) and fight her loomd.
+        if (m_socketName == defaultSocketName() && !m_spawnedOnce && trySpawnDaemon()) {
             m_spawnedOnce = true;
             scheduleRetry(300);
             return;
