@@ -493,7 +493,7 @@ void LiveSource2::openArtist(const std::string &key)
             *o = 0;
         }
     ++m_artistWorksSeq;
-    m_roon.setArtist(Json::object({{"key", key}}));
+    m_roon.setArtist(withLoadStatus("artist", Json::object({{"key", key}}), "InProgress", 0));   // "Loading artist..."
     const auto alive = m_life.guard();
     auto wanted = [this, alive, key] { return alive && keyIs(m_roon.artist(), key); };
     auto merge = [this, wanted](const Json &add) {
@@ -508,6 +508,7 @@ void LiveSource2::openArtist(const std::string &key)
         // COMPOSITIONS tab, and the composer overview for classical composers (the Core's own test
         // for composer facets: IsClassicalComposer || Classicalness > 0.8, WorkTracksBrowser.Compute).
         loadArtistWorks();
+        loadArtistMore(key, lite);   // heyday, also from, featured collaboration / covered (LiveDetail2.cpp)
         untilComplete([this, alive, key, lite] {
             if (!alive || !keyIs(m_roon.artist(), key))
                 return true;
@@ -655,22 +656,26 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
     m_session->call(library, "Library", "GetPerformerLite", {"long", "ResultCallback<PerformerLite>"},
                     Args().int64(loom::base::parseUInt64(key).value_or(0)).data(),
                     [this, alive, key, library, wanted, onLite, sink, retained](const CallResult &r) {
-        if (!alive || !r.success || !wanted())
+        if (!alive || !wanted())
             return;
-        const Value v = m_session->graph().decodeReturnValue(r.payload);
-        if (!v.isRef())
+        const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+        if (!v.isRef()) {   // Roon's performer_status texts (docs "Detail pages")
+            sink(withLoadStatus("artist", Json::object(), r.success ? std::string("NotFound") : r.status, 0));
             return;
+        }
         const uint64_t lite = v.refOid();
         m_session->retain(lite);
         retained(lite);
         onLite(lite);
         m_session->call(library, "Library", "GetPerformer", {"PerformerBase", "ResultCallback<Performer>"}, Args().ref(lite).data(),
                         [this, alive, key, wanted, sink, retained](const CallResult &r2) {
-            if (!alive || !r2.success || !wanted())
+            if (!alive || !wanted())
                 return;
-            const Value pv = m_session->graph().decodeReturnValue(r2.payload);
-            if (!pv.isRef())
+            const Value pv = r2.success ? m_session->graph().decodeReturnValue(r2.payload) : Value();
+            if (!pv.isRef()) {
+                sink(withLoadStatus("artist", Json::object(), r2.success ? std::string("NotFound") : r2.status, 0));
                 return;
+            }
             const uint64_t oid = pv.refOid();
             m_session->retain(oid);
             retained(oid);
@@ -799,6 +804,7 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
                     }
                     head["genres"] = rows;
                 }
+                artistRelatives(g, *p, head);   // relatives, related artists, status (LiveDetail2.cpp)
                 sink(head);
                 // Done once the Photo's Image object has landed (or there is none), picture or not.
                 const RoonObject *photo = g.object(p->ref("Photo"));
@@ -873,6 +879,7 @@ void LiveSource2::loadNowPlayingDetails(uint64_t track, const std::string &artis
     m_npTrackRetained.clear();
     m_npExtra = Json::object();
     m_npDetailsTrack = track;
+    loadNowPlayingFile();   // prop nowPlayingFile (LiveDetail2.cpp)
     const ObjectGraph &g = m_session->graph();
     const RoonObject *t = g.object(track);
     if (!t)
@@ -1070,8 +1077,13 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
             sheet["title"] = title;
             sheet["text"] = text;
             sheet["footer"] = m["Author"].toString();
-            sheet["author"] = m["Author"].toString();         // win_lyrics: " - <author> (<publisher>)"
-            sheet["publisher"] = m["Publisher"].toString();
+            // win_lyrics: the byline "-" author " (" publisher ")" and LyricFind's credit (docs "Detail pages").
+            const std::string author = m["Author"].toString(), publisher = m["Publisher"].toString();
+            sheet["author"] = author;
+            sheet["publisher"] = publisher;
+            sheet["byline"] = author.empty() ? std::string() : "-" + author + (publisher.empty() ? std::string() : " (" + publisher + ")");
+            sheet["licensedBy"] = "Lyrics Licensed & Provided by LyricFind";
+            sheet["licenseUrl"] = "http://www.lyricfind.com";
             m_roon.setTrackSheet(sheet);
         }, 15000);
         return;
@@ -1083,14 +1095,44 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
                 const RoonObject *p = g.object(c["Performer"].refOid());
                 if (!p)
                     continue;
+                // win_track_credits: "Composers and performers" and "Production" (CreditType Production = 6) apart.
+                const int type = c["Type"].toInt();
                 credits.push_back(Json{{"key", std::to_string(p->field("PerformerId").toULongLong())},
+                                       {"oid", std::to_string(p->oid)},
                                        {"name", performerName(*p)},
-                                       {"role", c["Role"].toString()}});
+                                       {"role", c["Role"].toString()},
+                                       {"type", type},
+                                       {"section", type == 6 ? "Production" : "Composers and performers"}});
             }
         Json sheet = Json::object();
         sheet["kind"] = "credits";
         sheet["title"] = title;
         sheet["credits"] = credits;
+        // "Track credits for" + title, "on " + album, "by" + main performers; "Release information" (labels, and the album
+        // page's country / product code / catalog number when it is the open album).
+        if (const RoonObject *al = g.object(t->ref("Album"))) {
+            sheet["albumKey"] = std::to_string(al->field("AlbumId").toULongLong());
+            sheet["albumTitle"] = albumTitle(*al);
+            Json release = Json::array();
+            std::vector<std::string> labels;
+            if (const RoonObject *ll = g.object(al->ref("Labels")))
+                for (const Value &l : ll->items)
+                    if (!l.toString().empty())
+                        labels.push_back(l.toString());
+            for (const std::string &l : labels)
+                release.push_back(Json{{"role", "Label"}, {"name", l}, {"label", true}});
+            const RoonObject *full = m_albumOid ? g.object(m_albumOid) : nullptr;
+            if (full && full->field("AlbumId").toULongLong() == al->field("AlbumId").toULongLong()) {
+                const std::pair<const char *, const char *> facts[] = {{"Country", "Country"}, {"ProductCode", "Product code"},
+                                                                       {"CatalogNumber", "Catalog number"}};
+                for (const auto &[field, role] : facts)
+                    if (!full->str(field).empty())
+                        release.push_back(Json{{"role", role}, {"name", full->str(field)}});
+            }
+            sheet["releaseInformation"] = release;
+        }
+        bool creditsComplete = true;
+        sheet["mainPerformers"] = jget(creditsOf(g, *t, &creditsComplete), "mainPerformers");
         m_roon.setTrackSheet(sheet);
         return;
     }
@@ -1183,6 +1225,10 @@ void LiveSource2::entityText(const Bytes &external, uint64_t id, const std::stri
             entry["source"] = name;
             entry["url"] = b["SourceUrl"].toJson();
             entry["author"] = b["Author"].toJson();
+            // Roon's localized text picker ("About this album" languages) and "Mentioned in this review" (docs "Detail pages").
+            entry["language"] = lang;
+            entry["sourceId"] = idStr;
+            entry["mentions"] = textMentions(text);
             ranked.push_back({rank < 0 ? 1000 : rank, std::move(entry)});
         }
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) { return a.first < b.first; });

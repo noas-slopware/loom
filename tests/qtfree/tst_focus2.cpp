@@ -368,42 +368,82 @@ TEST_CASE(browserAndTrackColumns)
 
     const Json tracks = trackFocusColumns(g, info, Json::array({f("inspector", "banned", true)}), name, &complete);
     CHECK(!complete);   // none of the histograms exist on this info
-    CHECK(ids(tracks) == (std::vector<std::string>{"genres", "decade", "performers", "composers", "production", "mostplayed", "played", "added",
-                                                    "rating", "other", "labels", "storage", "inspector", "format", "samplerate", "bitdepth",
-                                                    "channels"}));
+    // Roon's Tracks panel (LB-59): no Most played, Rating or Labels; Picks and Lyrics under Other; Tags last.
+    CHECK(ids(tracks) == (std::vector<std::string>{"genres", "decade", "performers", "composers", "production", "played", "added",
+                                                    "other", "storage", "inspector", "format", "samplerate", "bitdepth",
+                                                    "channels", "tags"}));
     const Json *other = column(tracks, "other");
     REQUIRE(other);
-    REQUIRE((*other)["all"].size() == 1);   // MQA only: Live has no count, compilation and bootleg are album-only
+    REQUIRE((*other)["all"].size() == 2);   // MQA and Lyrics: Live and Picks have no count, compilation and bootleg are album-only
     CHECK_EQ(loom::base::jstr((*other)["all"][0], "id"), "mqa");
+    CHECK_EQ(loom::base::jstr((*other)["all"][1], "id"), "lyrics");
+    CHECK_EQ(loom::base::jint((*other)["all"][1], "count"), 7);
+    CHECK_EQ(loom::base::jstr(*other, "empty"), "Nothing to show");
     const Json *inspector = column(tracks, "inspector");
     REQUIRE(inspector);
-    REQUIRE((*inspector)["all"].size() == 6);
+    REQUIRE((*inspector)["all"].size() == 5);   // Exportable, Banned (in library), Identified, Corrupt, Available
     CHECK_EQ(loom::base::jstr((*inspector)["all"][1], "id"), "banned");
     CHECK_EQ(loom::base::jbool((*inspector)["all"][1], "exclude"), true);
     CHECK_EQ(loom::base::jint((*inspector)["all"][1], "count"), -1);
-    CHECK_EQ(loom::base::jstr((*inspector)["all"][5], "id"), "lyrics");
-    CHECK_EQ(loom::base::jint((*inspector)["all"][5], "count"), 7);
+    CHECK_EQ(loom::base::jstr((*inspector)["all"][4], "id"), "available");
+    CHECK_EQ(loom::base::jstr(*column(tracks, "storage"), "empty"), "No Storage locations");
+    CHECK_EQ(loom::base::jstr(*column(tracks, "format"), "empty"), "None available");
+    // The Tracks criteria: Picks and Lyrics under Other, Available, the Tags picker and the lossy bitrate limits.
+    {
+        const auto c = trackFocusCriteria(Json::array({f("other", "picks"), f("other", "lyrics", true), f("inspector", "available"),
+                                                       f("tags", "901"), Json{{"column", "bitrate"}, {"id", ""}, {"min", 128}, {"max", 320}}}),
+                                          Json::object());
+        allKnown(c, "TrackQueryCriteria");
+        CHECK_EQ(member(c, "RequireIsPick").toBool(), true);
+        CHECK_EQ(member(c, "ExcludeHasLyrics").toBool(), true);
+        CHECK_EQ(member(c, "RequireIsAvailable").toBool(), true);
+        CHECK_EQ(hex(member(c, "RequireTags")), "03018705");
+        CHECK_EQ(member(c, "MinLossyBitRate").toInt(), 128);
+        CHECK_EQ(member(c, "MaxLossyBitRate").toInt(), 320);
+        const auto a = focusCriteria(Json::array({f("tags", "901", true)}), Json::object());
+        allKnown(a, "AlbumQueryCriteria");
+        CHECK_EQ(hex(member(a, "ExcludeTags")), "03018705");
+        CHECK_EQ(focusMoreMethod("tags").method, "GetTags");
+        // The album inspector's Available (LB-122): IsAvailableTrack.
+        CHECK_EQ(member(focusCriteria(Json::array({f("inspector", "available")}), Json::object()), "RequireIsAvailableTrack").toBool(), true);
+    }
     // The album panel keeps its own columns.
     const Json albums = focusColumns(g, info, Json::array(), name, &complete);
     CHECK(column(albums, "types") && column(albums, "inspector2"));
+    {
+        bool hasAvailable = false;
+        for (const Json &v : (*column(albums, "inspector"))["all"])
+            hasAvailable = hasAvailable || loom::base::jstr(v, "id") == "available";
+        CHECK(hasAvailable);
+    }
     REQUIRE(column(albums, "other"));
     CHECK_EQ((*column(albums, "other"))["all"].size(), size_t(2));   // MQA and Compilation
 
     // Artists, Composers, Compositions: the spec columns, then the fixed ones, in this order.
+    // Roon's Artists (LB-43): Countries, Genres, Performer type, Storage locations, Inspector (Album count + flags), Tags.
     const Json artists = performerFocusColumns(false, g, info, Json::array({f("flags", "hasgenres")}), name, &complete);
-    CHECK(ids(artists) == (std::vector<std::string>{"genres", "types", "countries", "periods", "birthplaces", "deathplaces", "tags", "storage",
-                                                     "albumcount", "flags"}));
+    CHECK(ids(artists) == (std::vector<std::string>{"countries", "genres", "types", "storage", "albumcount", "flags", "tags"}));
+    CHECK_EQ(loom::base::jstr(*column(artists, "types"), "title"), "Performer type");
+    CHECK_EQ(loom::base::jstr(*column(artists, "countries"), "title"), "Countries");
+    CHECK_EQ(loom::base::jstr((*column(artists, "flags"))["all"][1], "text"), "Export supported");
+    // Composers (LB-48): Periods, Countries, Birth places, Death places, Genres, Storage locations, Inspector, Tags.
+    const Json composers = performerFocusColumns(true, g, info, Json::array(), name, &complete);
+    CHECK(ids(composers) == (std::vector<std::string>{"periods", "countries", "birthplaces", "deathplaces", "genres", "storage", "flags",
+                                                       "tags"}));
+    CHECK_EQ((*column(composers, "flags"))["all"].size(), size_t(2));
     const Json *flags = column(artists, "flags");
     REQUIRE(flags);
-    CHECK_EQ(loom::base::jbool((*flags)["values"][2], "selected"), true);
-    CHECK_EQ(loom::base::jbool((*flags)["values"][0], "selected"), false);
+    CHECK_EQ(loom::base::jbool((*flags)["values"][0], "selected"), true);   // Has genres comes first in Roon's Inspector
+    CHECK_EQ(loom::base::jbool((*flags)["values"][2], "selected"), false);
     const Json *albumCount = column(artists, "albumcount");
     REQUIRE(albumCount);
     CHECK_EQ(loom::base::jint((*albumCount)["values"][0], "rangeMin"), 1);
     CHECK_EQ(loom::base::jint((*albumCount)["values"][0], "rangeMax"), 50);
     const Json works = workFocusColumns(g, info, Json::array(), name, &complete);
-    CHECK(ids(works) == (std::vector<std::string>{"composers", "periods", "forms", "instrumentations", "tags", "storage", "compositiondate",
-                                                   "performancecount"}));
+    // Compositions (LB-68): Periods, Instrumentations, Forms, Composers, Storage locations, Inspector (Recording count, Banned), Tags.
+    CHECK(ids(works) == (std::vector<std::string>{"periods", "instrumentations", "forms", "composers", "storage", "performancecount", "flags",
+                                                   "tags"}));
+    CHECK_EQ(member(workFocusCriteria(Json::array({f("flags", "banned")}), Json::object()), "RequireIsBanned").toBool(), true);
     CHECK_EQ(loom::base::jstr(*column(works, "composers"), "more"), "remote");
     CHECK_EQ(loom::base::jstr(*column(works, "periods"), "more"), "");
 }

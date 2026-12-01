@@ -17,6 +17,7 @@
 #include "roon2/intern/Localization.h"
 #include "roon2/intern/MoreCalls.h"
 #include "roon2/intern/ObjectGraph.h"
+#include "roon2/intern/PageCalls.h"
 #include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Remoting.h"
@@ -649,6 +650,73 @@ TEST_CASE(dryRunReadList)
         CHECK_MSG(!Session::isReadOnlyMethod(m), m);
 }
 
+// The parity batches 4 to 6 (PageCalls.h): signatures exactly as the client's TypeDirectory.cs has them, argument bytes as the
+// client's Roon.Broker.Api.Remote proxies write them (RemotingUtils: BeginLengthPrefix + count + items, a char as an integer,
+// a ByRef object as its oid). None of the mutations here was ever sent to a real Core while testing.
+TEST_CASE(pageCallsMatchCatalog)
+{
+    const Json doc = readJsonFile(LOOM_TEST_DATA "/catalog_page_signatures.json");
+    std::set<std::string> catalog;
+    for (const Json &v : loom::base::jget(doc, "signatures"))
+        catalog.insert(loom::base::jstr(v));
+    CHECK(catalog.size() > 30);
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    const Bytes prof = fromHex("00112233445566778899aabbccddeeff");
+    const Bytes folder = fromHex("0102030405060708090a0b0c0d0e0f1011");
+    const Bytes dest = fromHex("01aabbccddeeff00112233445566778899");
+    const std::vector<Call> all{
+        alphaNavNextChars("VirtualAlbumLiteQuery", "ab"), alphaNavIndexOf("VirtualAlbumLiteQuery", "ab"),
+        alphaIndexOf("VirtualAlbumLiteQuery", "1990/01", 0), numericIndexOf("VirtualAlbumLiteQuery", 5),
+        alphaIndexOf("VirtualTrackLiteQuery", "x", 1), alphaIndexOf("VirtualHistoryPlayQuery", "2020/01", 0),
+        alphaNavNextChars("VirtualPerformerLiteQuery", "a"), numericIndexOf("VirtualWorkLiteQuery", 3),
+        dismissRecommendations("NewReleasesForYou", {901}), getRecentsV2(7, "played", {"en"}),
+        getNewReleasesForYouLocalized(prof, "Wikipedia:en"), getOneBoxGenresForYou(prof), getOneBoxRecommendedPerformers(prof, {"en"}),
+        profileListeningDetails(3, 9), getMix(prof, {"en"}), performersByKeyName("x"), streamingAlbum("Tidal", 5),
+        streamingAlbum("Qobuz", 5), favoriteOrBanFolder(prof, 901, FavBan::Ban), favoriteOrBanOne(prof, "AlbumBase", 901, FavBan::Ban),
+        getPlaylistFolder(folder), moveFolder(folder, dest), updatePlaylist(rem, 50, {{"ClearCoverImage", Value(true)}}),
+        addImage(Bytes("png")), commitImprovements({901}), checkDuplicate(rem, 50, "media", {1523250})};
+    for (const Call &c : all)
+        CHECK_MSG(catalog.contains(c.signature()), c.signature());
+
+    // AlphaNavPrefix("Ab"): lower-cased, one IList<char> { c } per character: list(2) of list(1) of integer(char).
+    CHECK_EQ(toHex(alphaNavNextChars("VirtualAlbumLiteQuery", "Ab").args), "07" "02" "020161" "020162");
+    CHECK_EQ(toHex(alphaNavIndexOf("VirtualAlbumLiteQuery", "").args), "0100");
+    // A character outside the BMP goes as its two UTF-16 units (C# chars): U+1F3B5 = D83C DFB5.
+    CHECK_EQ(alphaNavPrefix("\xF0\x9F\x8E\xB5"),
+             Args().collection({Args().collection({BinaryWriter().integer(0xD83C).data()}).data(),
+                                Args().collection({BinaryWriter().integer(0xDFB5).data()}).data()}).data());
+    // AlphaIndexOf(string, AlphaIndexOfMode FirstGreaterThanOrEqual 0 | FirstPrefixMatch 1); NumericIndexOf(int).
+    CHECK_EQ(alphaIndexOf("VirtualAlbumLiteQuery", "x", 1).args, Args().str("x").enumValue(1).data());
+    CHECK_EQ(toHex(numericIndexOf("VirtualAlbumLiteQuery", 5).args), "05");
+    // DismissRecommendations: str(rectype) + list(1) of ref(901 = 0x8705) (Library proxy: PutObject per item).
+    CHECK_EQ(dismissRecommendations("NewReleasesForYou", {901}).args, Args().str("NewReleasesForYou").data() + fromHex("03018705"));
+    // GetRecentsv2: ref(profile) + str(type) + list of str.
+    CHECK_EQ(toHex(getRecentsV2(7, "played", {"en"}).args), "07" "06706c61796564" "04" "01" "02656e");
+    CHECK_EQ(toHex(profileListeningDetails(3, 9).args), "0309");
+    CHECK_EQ(moveFolder(folder, dest).args, Args().sooid(folder).sooid(dest).data());
+    CHECK_EQ(toHex(commitImprovements({901}).args), "03018705");
+    CHECK_EQ(favoriteOrBanFolder(prof, 901, FavBan::Ban).args, Args().sooid(prof).data() + fromHex("8705" "02"));
+    // UpdatePlaylist: ref(playlist) + the PlaylistParameters struct with only ClearCoverImage (member 9, bool) or CoverImageId
+    // (member 8, long?): never an empty struct (both members are in the compiled schema).
+    {
+        const Bytes clear = updatePlaylist(rem, 50, {{"ClearCoverImage", Value(true)}}).args;
+        CHECK_EQ(clear.substr(0, 1), Bytes(fromHex("32")));
+        CHECK_EQ(clear.substr(1), buildStruct(rem, "Sooloos.Broker.Api.PlaylistParameters", {{"ClearCoverImage", Value(true)}}));
+        CHECK(contains(toHex(clear), "0901" "00"));   // member 9 = true, then the end marker
+        const Bytes cover = updatePlaylist(rem, 50, {{"CoverImageId", Value(uint64_t(77))}}).args;
+        CHECK(contains(toHex(cover), "08" "01" "4d" "00"));   // member 8: has-value true, flexLong 77, end
+    }
+    // CheckDuplicate: the Playlist member (1) as an object ref, MediaIds (2) as a list of longs.
+    CHECK(contains(toHex(checkDuplicate(rem, 50, "media", {1523250}).args), "0132"));
+    // Images::AddImage(byte[]): a length-prefixed byte array (the Images proxy's WriteBytes).
+    CHECK_EQ(addImage(Bytes("png")).args, Args().bytes("png").data());
+    // The mutations never pass as read-only in a dry run (Session::isReadOnlyMethod).
+    for (const char *m : {"DismissRecommendations", "MoveFolder", "UpdatePlaylist", "CommitImprovements", "AddImage", "FavoriteOrBan"})
+        CHECK_MSG(!Session::isReadOnlyMethod(m), m);
+}
+
 // Every ⋯-menu / queue mutation DuxRoon sends: signature exactly as Roon.Broker.Api's catalog
 // has it, argument bytes as deep-roon's working calls (or the official client's call site) build them.
 TEST_CASE(menuCallsMatchCatalog)
@@ -792,7 +860,9 @@ TEST_CASE(playlistEditEncoding)
     CHECK_EQ(toHex(create.args), "0101260262030d536f6e677320666f7220e5a49c05120a01db43bd2f2833144591b53303e447c95c00");
     const auto *pp = structSchema("Sooloos.Broker.Api.PlaylistParameters");
     REQUIRE(pp);
-    CHECK_EQ(pp->size(), size_t(7));   // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria
+    // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria, and (struct-schemas-extra.json,
+    // TypeDirectory.cs:8127-8128) CoverImageId, ClearCoverImage.
+    CHECK_EQ(pp->size(), size_t(9));
     CHECK_EQ(pp->at(1).shortName, "Profile");
     CHECK_EQ(pp->at(1).propType, 23);
     CHECK_EQ(pp->at(2).shortName, "Name");

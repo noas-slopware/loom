@@ -729,7 +729,9 @@ private slots:
         QCOMPARE(create.args.toHex(), QByteArray("0101260262030d536f6e677320666f7220e5a49c05120a01db43bd2f2833144591b53303e447c95c00"));
         const auto *pp = structSchema(QStringLiteral("Sooloos.Broker.Api.PlaylistParameters"));
         QVERIFY(pp);
-        QCOMPARE(pp->size(), 7);   // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria
+        // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria; struct-schemas-extra.json adds
+        // CoverImageId and ClearCoverImage (TypeDirectory.cs:8127-8128, loomd2's playlist cover).
+        QCOMPARE(pp->size(), 9);
         QCOMPARE(pp->at(1).shortName, QStringLiteral("Profile"));
         QCOMPARE(pp->at(1).propType, 23);
         QCOMPARE(pp->at(2).shortName, QStringLiteral("Name"));

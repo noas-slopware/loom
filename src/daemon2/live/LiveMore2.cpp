@@ -921,6 +921,7 @@ void LiveSource2::loadDiscover(int birthYearArg, int maxCountArg)
                 row["people"] = people;
                 return row;
             });
+            discoverCaptions(gr, shelves);   // Roon's box captions (LiveHomeMore2.cpp)
             m_roon.setDiscover(Json::object({{"loading", !complete}, {"birthYear", birthYear}, {"shelves", shelves}}));
             return complete;
         }, 20);

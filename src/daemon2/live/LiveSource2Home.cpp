@@ -9,6 +9,7 @@
 #include "daemon2/Controller.h"
 
 #include "roon2/intern/GapCalls.h"
+#include "roon2/intern/PageCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Session.h"
 
@@ -564,15 +565,33 @@ void LiveSource2::loadHome()
         m_session->call(library, "Library", method, types, args, std::move(cb), 20000);
     };
     const Bytes sooid = Args().sooid(m_session->profileId()).data();
-    call("GetRecents", {"Profile", "string", "ResultCallback<DataList<RecentItem>>"},
-         Args().ref(profile).str("played").data(), keep("recentPlayed"));
-    call("GetRecents", {"Profile", "string", "ResultCallback<DataList<RecentItem>>"},
-         Args().ref(profile).str("added").data(), keep("recentAdded"));
+    // Roon's method_get_recents / method_get_new_releases_for_you: GetRecentsv2 (name languages) and
+    // GetNewReleasesForYouLocalized (the editorial sources) where the Core supports them (docs "Home").
+    const RoonObject *libObj = m_session->graph().first("Library");
+    const bool recentsV2 = libObj && libObj->field("SupportsGetRecentsv2").toBool();
+    const bool nrfyLocalized = libObj && libObj->field("SupportsGetNewReleasesForYouLocalized").toBool();
+    std::vector<std::string> nameLanguages = m_roon.enabledNameLanguages();
+    nameLanguages.push_back(">en");
+    for (const char *mode : {"played", "added"}) {
+        const std::string section = std::string(mode) == "played" ? "recentPlayed" : "recentAdded";
+        if (recentsV2) {
+            const Call c = calls::getRecentsV2(profile, mode, nameLanguages);
+            call(c.method, c.types, c.args, keep(section));
+        } else {
+            call("GetRecents", {"Profile", "string", "ResultCallback<DataList<RecentItem>>"}, Args().ref(profile).str(mode).data(),
+                 keep(section));
+        }
+    }
     call("GetDailyPicks", {"Sooid", "DailyPicksParameters", "ResultCallback<DataList<DailyPicksBox>>"},
          sooid + buildStruct(m_session->remoting(), "Sooloos.Broker.Api.DailyPicksParameters",
                              {{"LocalTime", Value(localTime)}, {"OverrideCache", Value(false)}}),
          keep("dailyPicks"));
-    call("GetNewReleasesForYou", {"Sooid", "ResultCallback<DataList<AlbumWithExtras>>"}, sooid, keep("newReleases"));
+    if (nrfyLocalized) {
+        const Call c = calls::getNewReleasesForYouLocalized(m_session->profileId(), loom::base::join(m_roon.editorialSources(), ","));
+        call(c.method, c.types, c.args, keep("newReleases"));
+    } else {
+        call("GetNewReleasesForYou", {"Sooid", "ResultCallback<DataList<AlbumWithExtras>>"}, sooid, keep("newReleases"));
+    }
     // Daily Mixes: the Core asks Roon's servers with the client's name languages and hands back
     // PerformerName already localized (湊あくあ for her en,ko,ja; "Minato Aqua" without them).
     // Same call as the official client (brooexposure_BROKERLibrary.method_get_mixes):
@@ -598,6 +617,7 @@ void LiveSource2::loadHome()
     m_session->call(m_session->serviceOid("Radio"), "Radio", "BrowseChannels",
                     {"Sooid", "RadioBrowseCriteria", "int?", "ResultCallback<DataList<Channel>>"},
                     sooid + crit + Args().boolean(true).integer(6).data(), keep("stations"), 20000);
+    loadHomeMore();   // Genres for you, Recommended artists, the Daily Picks day rollover (LiveHomeMore2.cpp)
     buildHome();
 }
 
@@ -961,6 +981,7 @@ bool LiveSource2::buildHome()
         }
     }
     h["featured"] = featured;
+    buildHomeMore(h, &complete);   // recents of every kind, Daily Picks boxes, donut, genres for you ... (LiveHomeMore2.cpp)
     m_roon.setHome(h);
     return complete;
 }

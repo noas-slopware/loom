@@ -71,10 +71,16 @@ const std::map<std::string, std::vector<SortOption>> &sortTable()
                     // The gear menu's extra columns (TrackOrdering: TrackMainPerformer, TrackComposer, ImportDate, LoudnessRange, PlayCount, LastPlayed, Path)
                     {"artist", "Artist", "", true}, {"composer", "Composer", "", true}, {"added", "Date added", "", false},
                     {"dynamic_range", "Dynamic range", "", true}, {"plays", "Plays", "", false},
-                    {"last_played", "Last played", "", false}, {"path", "Path", "", true}}},
+                    {"last_played", "Last played", "", false}, {"path", "Path", "", true},
+                    // loomd2: the mini-focus editor's other sorts (dialog_trackfocus "Sort by": Track number, Random) and
+                    // TrackOrdering.Format (the shared summary's "Sorted by format").
+                    {"track_number", "Track number", "", true}, {"format", "Format", "", true},
+                    {"random", "Random", "", true, false}}},
         {"works", {{"title", "Composition", "", true}, {"composer", "Composer", "", true},
                    {"date", "Date", "", true}, {"period", "Period", "", true},
-                   {"form", "Form", "", true}, {"instrumentation", "Instrumentation", "", true}}},
+                   {"form", "Form", "", true}, {"instrumentation", "Instrumentation", "", true},
+                   // loomd2: workbrowser_spreadsheet_menu's "Recordings" (WorkOrdering.PerformanceCount).
+                   {"recordings", "Recordings", "", false}}},
     };
     return t;
 }

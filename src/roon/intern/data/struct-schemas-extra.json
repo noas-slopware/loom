@@ -1,5 +1,5 @@
 {
-  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels). Also the two closed edit types whose EditValue member differs from the open-generic default (TypeDirectory.cs:6254, 6083): EditOptionalVal<bool> (bool?, NullableBool) and EditOptionalRef<Sooloos.NullDate> (LengthPrefixed custom value). LibrarySettingsEdit in full (44 members, TypeDirectory.cs:8582): the 2.73 catalog lacks the three Disc* members. Editors (TypeDirectory.cs of 2.75 build 1728): AlbumEdit in full (the 2.73 catalog lacks Discs), DiscEdit, and the closed edit types the open-generic fallback gets wrong: EditList<long> / <CreditEdit> / <Image> (IList members LengthPrefixed), EditOptionalVal<AlbumType> / <PerformerType> (NullableEnum), EditRequiredVal<System.DateTime> (NullableDateTime). ImageShareParameters has no members (TypeDirectory.cs, Sharing::NewImageShare).",
+  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels). Also the two closed edit types whose EditValue member differs from the open-generic default (TypeDirectory.cs:6254, 6083): EditOptionalVal<bool> (bool?, NullableBool) and EditOptionalRef<Sooloos.NullDate> (LengthPrefixed custom value). LibrarySettingsEdit in full (44 members, TypeDirectory.cs:8582): the 2.73 catalog lacks the three Disc* members. Editors (TypeDirectory.cs of 2.75 build 1728): AlbumEdit in full (the 2.73 catalog lacks Discs), DiscEdit, and the closed edit types the open-generic fallback gets wrong: EditList<long> / <CreditEdit> / <Image> (IList members LengthPrefixed), EditOptionalVal<AlbumType> / <PerformerType> (NullableEnum), EditRequiredVal<System.DateTime> (NullableDateTime). ImageShareParameters has no members (TypeDirectory.cs, Sharing::NewImageShare). PlaylistParameters in full (9 members, TypeDirectory.cs:8120-8128): the 2.73 catalog lacks CoverImageId and ClearCoverImage (brooexposure_Playlists._UpdatePlaylistCover / method_remove_playlist_cover).",
   "Sooloos.Broker.Api.ImageShareParameters": [],
   "Sooloos.Broker.Api.DailyPicksParameters": [
     [
@@ -655,6 +655,53 @@
       "System.DateTime? Sooloos.Broker.Api.EditRequiredVal<System.DateTime>::EditValue",
       "EditValue",
       18
+      ]
+    ],
+  "Sooloos.Broker.Api.PlaylistParameters": [
+    [
+      "System.Sooid? Sooloos.Broker.Api.PlaylistParameters::PlaylistId",
+      "PlaylistId",
+      14
+    ],
+    [
+      "Sooloos.Broker.Api.Profile Sooloos.Broker.Api.PlaylistParameters::Profile",
+      "Profile",
+      23
+    ],
+    [
+      "string Sooloos.Broker.Api.PlaylistParameters::Name",
+      "Name",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.PlaylistParameters::Description",
+      "Description",
+      20
+    ],
+    [
+      "System.Sooid? Sooloos.Broker.Api.PlaylistParameters::PlaylistFolderId",
+      "PlaylistFolderId",
+      14
+    ],
+    [
+      "Sooloos.Broker.Api.AlbumQueryCriteria Sooloos.Broker.Api.PlaylistParameters::AlbumCriteria",
+      "AlbumCriteria",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.TrackQueryCriteria Sooloos.Broker.Api.PlaylistParameters::TrackCriteria",
+      "TrackCriteria",
+      23
+    ],
+    [
+      "long? Sooloos.Broker.Api.PlaylistParameters::CoverImageId",
+      "CoverImageId",
+      11
+    ],
+    [
+      "bool Sooloos.Broker.Api.PlaylistParameters::ClearCoverImage",
+      "ClearCoverImage",
+      2
     ]
   ]
 }

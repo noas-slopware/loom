@@ -52,9 +52,11 @@ const OrderTable &orderings()
         {"tracks", {"TrackQueryOrdering",
                     {{"title", 0}, {"date", 1}, {"album_artist", 4}, {"album", 5}, {"length", 6},
                      {"plays", 2}, {"last_played", 3}, {"added", 7}, {"path", 8},
-                     {"dynamic_range", 9}, {"artist", 10}, {"composer", 11}}}},
+                     {"dynamic_range", 9}, {"artist", 10}, {"composer", 11}, {"track_number", 13}, {"format", 15},
+                     {"random", 16}}}},
         {"works", {"WorkQueryOrdering",
-                   {{"title", 0}, {"composer", 1}, {"instrumentation", 2}, {"date", 3}, {"period", 4}, {"form", 8}}}},
+                   {{"title", 0}, {"composer", 1}, {"instrumentation", 2}, {"date", 3}, {"period", 4}, {"form", 8},
+                    {"recordings", 5}}}},
     };
     return t;
 }

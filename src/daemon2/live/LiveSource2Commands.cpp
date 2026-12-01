@@ -73,6 +73,10 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     // The editors of batch 8 / 14 (LiveEditors2.h): their own commands, and editLoad / editSave of artists, composers, works.
     if (EditorsImpl::handle(*this, command, args))
         return;
+    // Parity batches 4 to 6 (LiveBrowse2.cpp, LiveHomeMore2.cpp, LiveDetail2.cpp): only their own names, and albumAction's
+    // ban / unban / removeListenLater / addLibrary.
+    if (handleBrowseCommand(command, args) || handleHomeMoreCommand(command, args) || handleDetailCommand(command, args))
+        return;
     // Selections first: they take `oids` (or a browser's Select all) on commands that otherwise take one `oid`.
     if (handleTransportCommand(command, args))   // zones and outputs through Roon's Transport (LiveTransport2.cpp)
         return;

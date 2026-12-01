@@ -61,6 +61,8 @@ const std::vector<std::pair<const char *, const char *>> kInspectorFlags = {
     {"corrupt", "HasCorruptTracks"}, {"multiformat", "MultipleFileFormats"}, {"contiguous", "ContiguousTracks"},
     {"hasgenres", "HasGenres"}, {"hascover", "HasMainImage"}, {"hasdate", "HasDate"},
     {"backcover", "HasBackCover"}, {"linernotes", "HasLinerNotes"}, {"pdf", "HasPdf"}, {"images", "HasAdditionalImages"},
+    // menu_focus_inspector's "Available" (shown when the Core has smart playlists): albums with available tracks.
+    {"available", "IsAvailableTrack"},
 };
 const std::unordered_map<std::string, int> kImageSizes = {{"small", 0}, {"medium", 1}, {"large", 2}};
 const std::unordered_map<std::string, const char *> kOtherFlags = {
@@ -112,6 +114,15 @@ Fields focusCriteriaImpl(bool track, const Json &filters, const Json &modes)
                 refs[pm(ex, "Production")].push_back(toULongLong(id));
             else if (col == "storage")
                 refs[pm(ex, "Locations")].push_back(toULongLong(id));
+            else if (col == "tags")   // the Tags picker (menu_focus_tags): RequireTags / ExcludeTags
+                refs[pm(ex, "Tags")].push_back(toULongLong(id));
+            else if (col == "bitrate") {
+                // "Restrict lossy files to bitrate" (menu_focus_sample_rate): Min / MaxLossyBitRate, kbps.
+                if (const int lo = jint(f, "min"); lo > 0)
+                    out.push_back({"MinLossyBitRate", lo});
+                if (const int hi = jint(f, "max"); hi > 0)
+                    out.push_back({"MaxLossyBitRate", hi});
+            }
             else if (col == "types") {
                 if (!track)
                     ints[pm(ex, "Types")].push_back(toInt(id));
@@ -171,6 +182,9 @@ Fields focusCriteriaImpl(bool track, const Json &filters, const Json &modes)
                     for (int x = toInt(id); x <= 10; ++x)
                         r.push_back(x);
                 }
+            } else if (col == "other" && track && (id == "picks" || id == "lyrics")) {
+                // Roon's Tracks "Other": MQA, Live, Picks, Lyrics.
+                out.push_back({pm(ex, id == "picks" ? "IsPick" : "HasLyrics"), true});
             } else if (col == "other") {
                 if (const auto it = kOtherFlags.find(id); it != kOtherFlags.end())
                     if (!track || id == "mqa" || id == "live")
@@ -190,6 +204,8 @@ Fields focusCriteriaImpl(bool track, const Json &filters, const Json &modes)
                     out.push_back({pm(ex, "IsCorrupt"), true});
                 else if (id == "lyrics")
                     out.push_back({pm(ex, "HasLyrics"), true});
+                else if (id == "available")   // "Available" when the Core has smart playlists ($playlists.supports_smart_playlists)
+                    out.push_back({pm(ex, "IsAvailable"), true});
             } else if (col == "inspector" || col == "inspector2") {
                 if (id == "duplicates")
                     out.push_back({"RequireDuplicates", true});
@@ -250,7 +266,7 @@ Bytes trackSmartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::stri
 
 std::vector<uint64_t> focusFilterOids(const Json &filters)
 {
-    static const std::unordered_set<std::string> refColumns = {"performers", "composers", "production", "storage"};
+    static const std::unordered_set<std::string> refColumns = {"performers", "composers", "production", "storage", "tags"};
     std::vector<uint64_t> out;
     if (!filters.is_array())
         return out;
@@ -346,7 +362,7 @@ std::string objectName(const ObjectGraph &g, const Value &v, const NameFn &name,
         const std::string shown = trimmed(o->str("DisplayName"));
         return shown.empty() ? o->str("Name") : shown;
     }
-    if (column == "genres")
+    if (column == "genres" || column == "tags")
         return o->str("Name");
     return name(*o);
 }
@@ -380,6 +396,21 @@ Json slice(const Json &arr, size_t from, size_t to)
 } // namespace
 
 namespace {
+// The list dialogs' headings (focus_list: menu_focus_genres, menu_focus_countries, ...) by column.
+const char *dialogTitleOf(const std::string &id)
+{
+    static const std::pair<const char *, const char *> t[] = {
+        {"genres", "Genres"}, {"composers", "Composers"}, {"performers", "Performers"}, {"production", "Production"},
+        {"labels", "Labels"}, {"storage", "Storage locations"}, {"countries", "Countries"}, {"birthplaces", "Birth/formed places"},
+        {"deathplaces", "Death/disbanded places"}, {"periods", "Periods"}, {"forms", "Forms"}, {"instrumentations", "Instrumentations"},
+        {"tags", "Focus on tags"}, {"format", "Format"}, {"samplerate", "Sample rate"}, {"bitdepth", "Bit depth"},
+        {"channels", "Channels"}, {"decade", "Year"}, {"added", "Import date"}};
+    for (const auto &[k, v] : t)
+        if (id == k)
+            return v;
+    return nullptr;
+}
+
 Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
 {
     std::unordered_map<std::string, Json> applied;   // "column/id" -> filter
@@ -443,11 +474,19 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
                 rows.push_back(value(std::to_string(d), std::format("{}s", d), -1));
         }
         add("decade", "Release date", rows, 6, false, false);
+        // menu_focus_year's histogram: the count per year (stats.years), oldest first.
+        Json years = Json::array();
+        std::vector<Hist> ys = hist(g, info, "Years", complete);
+        std::stable_sort(ys.begin(), ys.end(), [](const Hist &x, const Hist &y) { return x.value.toInt() < y.value.toInt(); });
+        for (const Hist &h : ys)
+            if (h.count > 0 && h.value.toInt() > 0)
+                years.push_back(Json{{"year", h.value.toInt()}, {"count", h.count}});
+        cols.back()["years"] = years;
     }
     add("performers", "Performers", named("performers", "Performers"), 6, true, true);
     add("composers", "Composers", named("composers", "Composers"), 6, true, true);
     add("production", "Production", named("production", "Production"), 6, true, true);
-    {
+    if (!track) {   // Albums only: Roon's Tracks have no Most played column
         Json rows = Json::array();
         for (int n : {25, 50, 100, 250, 500, 1000})
             rows.push_back(value(std::to_string(n), std::format("Top {} played", n), -1));
@@ -466,6 +505,7 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
         add("added", "Added in the last", rows, 6, false, false);
         // Custom import date range bounds (from ImportDate histogram) for "Added in the last" View more.
         Date minImp, maxImp;
+        Json days = Json::array();   // menu_focus_added's heat map: one block per import day (stats.added)
         for (const Hist &h : hist(g, info, "ImportDate", complete)) {
             if (h.count <= 0)
                 continue;
@@ -479,6 +519,7 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
             const Date d{int(v >> 16), std::max(1, int((v >> 8) & 0xff)), std::max(1, int(v & 0xff))};
             if (!d.isValid())
                 continue;
+            days.push_back(Json{{"date", d.toIsoString()}, {"count", h.count}});
             if (!minImp.isValid() || d < minImp) minImp = d;
             if (!maxImp.isValid() || d > maxImp) maxImp = d;
         }
@@ -486,9 +527,11 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
         addedCol["more"] = "daterange";
         addedCol["minDate"] = (minImp.isValid() ? minImp : Date::currentDate().addYears(-1)).toIsoString();
         addedCol["maxDate"] = (maxImp.isValid() ? maxImp : Date::currentDate()).toIsoString();
+        addedCol["days"] = days;
     }
-    // RATING: AlbumFocusStats buckets (rating r counts for every bucket up to (r < 4 ? 1 : r / 2) - 1).
-    {
+    // RATING: AlbumFocusStats buckets (rating r counts for every bucket up to (r < 4 ? 1 : r / 2) - 1). Albums only: Roon's
+    // Tracks have Picks under Other.
+    if (!track) {
         int buckets[5] = {0, 0, 0, 0, 0};
         for (const Hist &h : hist(g, info, "Ratings", complete)) {
             const int r = h.value.toInt();
@@ -528,30 +571,35 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
         Json rows = Json::array();
         for (const auto &[id, text, field] : std::vector<std::tuple<const char *, const char *, const char *>>{
                  {"mqa", "MQA", "IsMQACount"}, {"live", "Live", "IsLiveCount"},
-                 {"compilation", "Compilation", "IsCompilationCount"}, {"bootleg", "Bootleg", "IsBootlegCount"}}) {
-            if (track && (std::string_view(id) == "compilation" || std::string_view(id) == "bootleg"))
+                 {"compilation", "Compilation", "IsCompilationCount"}, {"bootleg", "Bootleg", "IsBootlegCount"},
+                 {"picks", "Picks", "IsPickCount"}, {"lyrics", "Lyrics", "HasLyricsCount"}}) {
+            const std::string_view i = id;
+            if (track && (i == "compilation" || i == "bootleg"))
                 continue;   // TrackQueryInfo has no such counts
+            if (!track && (i == "picks" || i == "lyrics"))
+                continue;   // Albums: Picks is under Rating
             const int n = info.field(field).toInt();
             if (n > 0 || applied.contains(std::string("other/") + id))
                 rows.push_back(value(id, text, n));
         }
         add("other", "Other", rows, 6, false, false);
     }
-    add("labels", "Labels", named("labels", "Labels"), 6, true, true);
+    if (!track)   // Roon's Tracks have no Labels column
+        add("labels", "Labels", named("labels", "Labels"), 6, true, true);
     add("storage", "Storage locations", named("storage", "Locations"), 6, false, false);
     if (track) {
         // TrackFocusStats' inspector: the flags TrackFocus.ToQueryCriteria turns into Require/Exclude members.
         Json a = Json::array();
         for (const auto &[id, text, field] : std::vector<std::tuple<const char *, const char *, const char *>>{
                  {"exportable", "Exportable", nullptr}, {"banned", "Banned (in library)", nullptr}, {"identified", "Identified", nullptr},
-                 {"corrupt", "Corrupt", nullptr}, {"hidden", "Hidden", nullptr}, {"lyrics", "Has lyrics", "HasLyricsCount"}})
+                 {"corrupt", "Corrupt", nullptr}, {"available", "Available", nullptr}})
             a.push_back(value(id, text, field ? info.field(field).toInt() : -1));
         add("inspector", "Inspector", a, 6, false, false);
     } else {
         Json a = Json::array(), b = Json::array();
         for (const auto &[id, text] : std::vector<std::pair<const char *, const char *>>{
                  {"exportable", "Exportable"}, {"banned", "Banned (in library)"}, {"identified", "Identified"},
-                 {"corrupt", "Corrupt"}, {"duplicates", "Duplicates"}, {"hidden", "Hidden"},
+                 {"corrupt", "Corrupt"}, {"duplicates", "Duplicates"}, {"available", "Available"}, {"hidden", "Hidden"},
                  {"multiformat", "Multiple audio formats"}, {"contiguous", "Contiguous tracks"},
                  {"hasgenres", "Has genres"}, {"hascover", "Has cover"}, {"hasdate", "Has date"}})
             a.push_back(value(id, text, -1));
@@ -639,6 +687,42 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
                 rows.push_back(value(h.value.toString(), h.value.toString().empty() ? "Other" : h.value.toString(), h.count));
         add("channels", "Channel layout", rows, 6, false, false);
     }
+    // Tags (menu_focus_tags, "Focus on tags"): the info's Tags histogram; the picker lists them all through GetTags.
+    {
+        std::vector<Row> rows;
+        for (const Hist &h : hist(g, info, "Tags", complete)) {
+            if (h.count < 1 || !h.value.isRef())
+                continue;
+            const std::string text = objectName(g, h.value, name, "tags", complete);
+            if (!text.empty())
+                rows.push_back({value(std::to_string(h.value.refOid()), text, h.count), h.priority});
+        }
+        add("tags", "Tags", byCount(rows), 6, false, true);
+    }
+    // The sample rate dialog's "Restrict lossy files to bitrate": the lossy bitrates the view has (kbps) and the applied limits.
+    for (Json &c : cols)
+        if (jstr(c, "id") == "samplerate") {
+            int lo = INT_MAX, hi = INT_MIN;
+            for (const Hist &h : hist(g, info, "LossyBitRate", complete))
+                if (h.count > 0 && h.value.toInt() > 0) {
+                    lo = std::min(lo, h.value.toInt());
+                    hi = std::max(hi, h.value.toInt());
+                }
+            Json limit = Json::object({{"min", lo == INT_MAX ? 0 : lo}, {"max", hi == INT_MIN ? 0 : hi}});
+            for (const auto &[k, f] : applied)
+                if (jstr(f, "column") == "bitrate")
+                    limit["applied"] = Json::object({{"min", jint(f, "min")}, {"max", jint(f, "max")}});
+            c["bitrate"] = limit;
+        }
+    // Roon's empty lines: "No <column>" for the lists, "Nothing to show" under Other, "None available" for the quality columns.
+    for (Json &c : cols) {
+        const std::string id = jstr(c, "id");
+        c["empty"] = id == "other" ? std::string("Nothing to show")
+                   : (id == "format" || id == "samplerate" || id == "bitdepth" || id == "channels") ? std::string("None available")
+                   : "No " + jstr(c, "title");
+        if (const char *t = dialogTitleOf(id))
+            c["dialogTitle"] = t;
+    }
     return cols;
 }
 } // namespace
@@ -660,6 +744,7 @@ FocusMore focusMoreMethod(const std::string &column)
     if (column == "composers") return {"GetComposers", "PerformerLite"};
     if (column == "production") return {"GetProduction", "PerformerLite"};
     if (column == "labels") return {"GetLabels", "string"};
+    if (column == "tags") return {"GetTags", "TagLite"};
     return {};
 }
 

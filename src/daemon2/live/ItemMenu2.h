@@ -24,6 +24,10 @@ struct MenuFacts {
     std::string context;   // hint.context: albumPage albumTrack tracks folder queue nowPlaying playlistItem tagItem listenLater
                            // history artistPage workPage workRecording credits home search grid stationPage ("" = a plain list)
     bool smallscreen = false;
+    // hint.dismissList: the recommendation list the album was shown in (Roon's `dismiss_list` + `showdismiss`), one of the
+    // Core's RecommendationList keys (NewReleasesForYou, GenreNewReleases, PerformerNewReleases, AlbumNewReleases,
+    // PerformerRecommendedAlbums, PerformerLatestAlbums, PerformerAppearsOnAlbums); "" = no "Dismiss from this list".
+    std::string dismissList;
 
     // the item
     bool libraryObject = false;   // Roon source == 'Local'
@@ -62,6 +66,9 @@ struct MenuFacts {
     bool linkSharing = false;         // Roon's enable_link_sharing bit (off on her Core: the lab's order)
     bool reportJunkBit = false;       // Roon's can_report_junk_content (a staff bit)
 };
+
+// The Core's recommendation list key for a hint.dismissList, "" when it is not one of them.
+std::string recommendationListKey(const std::string &name);
 
 // {header:{heart}, quick:[{id,label,enabled,selected}], entries:[{id,label,call?,open?}]}
 loom::base::Json buildItemMenu(const MenuFacts &f);

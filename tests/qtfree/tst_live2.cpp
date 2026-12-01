@@ -30,6 +30,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <set>
 #include <signal.h>
 #include <sys/wait.h>
@@ -734,6 +735,14 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //                            catalogs and Live Radio pages"
 //   labels, nugsSongs, nugsVenues, isClassical   searchView: UnifiedSearchResults' other lists (docs "Streaming catalogs ...")
 //   playActions, radioPopups Settings > Play actions and Roon Radio's popup settings (docs "Play actions", "Roon Radio popups")
+//   the parity batches 4 to 6 (docs "Library browsers", "Home", "Detail pages"):
+//     album prop: version, releaseDate, originalReleaseDate, recordingStartDate, recordingEndDate, catalogNumber, productCode,
+//     country, labels, explicit, available, isLive, isBootleg, isCompilation, isShow, isVariousArtists, type, loudnessRange,
+//     source, typeLine, banned, listenLater, inLibrary, missingTracks, completeAlbum, imageCount, documents, status,
+//     statusText; disc headers: image, date, memberAlbumKey, memberAlbumTitle, memberAlbumArtist; track rows:
+//     librettistsBy, conductedBy, ensembles, location, performanceDate, performanceEndDate, hasLyrics, hasLrc, playable,
+//     corrupt, kbps, sectionName, partName; Roon texts (reviews, bios, descriptions): language, sourceId, mentions; the new
+//     props and the home, genre and history keys listed below
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
@@ -776,7 +785,38 @@ const std::set<std::string> &loomd2Additions()
                                              // queue rows (docs "Roon Radio and the queue")
                                              "secondsPlayed", "playedPercent", "lastPlayed", "playedBy", "corrupt", "favorite",
                                              "hasLyrics", "artists", "lyricsCredit", "author", "publisher", "radioRecommendation",
-                                             "currentPart", "currentPartCount", "bubble", "modeName", "manualLinks"};
+                                             "currentPart", "currentPartCount", "bubble", "modeName", "manualLinks",
+                                             // parity batches 4 to 6
+                                             "version", "releaseDate", "originalReleaseDate", "recordingStartDate",
+                                             "recordingEndDate", "catalogNumber", "productCode", "country", "labels", "explicit",
+                                             "available", "isLive", "isBootleg", "isCompilation", "isShow", "isVariousArtists",
+                                             "type", "loudnessRange", "source", "typeLine", "banned", "listenLater", "inLibrary",
+                                             "missingTracks", "completeAlbum", "imageCount", "documents", "status", "statusText",
+                                             "image", "date", "memberAlbumKey", "memberAlbumTitle", "memberAlbumArtist",
+                                             "librettistsBy", "conductedBy", "ensembles", "location", "performanceDate",
+                                             "performanceEndDate", "hasLyrics", "hasLrc", "playable", "corrupt", "kbps",
+                                             "sectionName", "partName", "language", "sourceId", "mentions",
+                                             // new props (never seeded)
+                                             "nowPlayingFile", "mix", "playlistExtras", "playlistImproverItems",
+                                             "playlistDuplicates", "artistPicker", "listeningDetails", "browserSections",
+                                             "browserAlphaNav", "browserJump", "genreTree", "smartPlaylistFocus",
+                                             // home: recents, radio, dailyPicksBoxes, genresForYou, recommendedArtists; stats7:
+                                             // genresDonut, isProfileEmpty, albums' inLibrary / formatLine
+                                             "recents", "radio", "dailyPicksBoxes", "genresForYou", "recommendedArtists",
+                                             "genresDonut", "isProfileEmpty", "formatLine",
+                                             // the genre page's classical one-boxes
+                                             "topComposers", "worksByForm",
+                                             // history rows
+                                             "playedAt", "secondsPlayed", "playedText", "fromRadio", "fromMix",
+                                             // library:tracks and folder rows: the heart, marks and service; aux and skipped files
+                                             "favorite", "service", "auxFileId", "auxType", "reason", "reasonText",
+                                             // artist page / Now Playing artist, tag page, album page, playlist extras
+                                             "relatives", "related", "heyday", "alsoFrom", "featuredCollaboration",
+                                             "coveredPerformer", "topConductors", "topEnsembles", "parts", "tags",
+                                             "sampleImages", "countsText", "moreFromCollaborators", "similarPerformers",
+                                             // Discover captions, focus dialog titles
+                                             "caption", "daysAgo", "genreTitle", "dialogTitle", "years", "days", "bitrate",
+                                             "empty", "group"};
     return names;
 }
 
@@ -794,6 +834,68 @@ void dropAddedRoles(const Json &oracle, Json &mine)
             if (!loomd2Additions().contains(jstr(r)) || std::find(theirs.begin(), theirs.end(), r) != theirs.end())
                 kept.push_back(r);
         model["meta"]["roles"] = kept;
+    }
+}
+
+// Core calls (and the struct types they define) that loomd2 makes where the Qt loomd made none: loomd2's recording of a step
+// keeps as many of each as the oracle's step has, the rest are dropped. Each is a read the parity batches added
+// (docs/roon-parity.md backend batches 4 to 6: the genre page's classical one-boxes, Now Playing's file facts and full album);
+// the argument bytes are checked in tst_intern2.
+const std::vector<std::string> &loomd2CallAdditions()
+{
+    static const std::vector<std::string> calls{"::GetOneBoxGenreTopComposers(", "::GetOneBoxGenreWorksByForm(",
+                                                "::GetExtendedTrackInfo(", "::GetAlbum(", "::GetOneBoxHeydayAlbums(",
+                                                "::GetOneBoxPerformerAlsoFrom(", "::GetOneBoxPerformerFeaturedCollaboration(",
+                                                "::GetOneBoxPerformerFeaturedCoveredPerformer(", "::GetOneBoxWorkTopConductors(",
+                                                "::GetOneBoxWorkTopEnsembles(", "::GetOneBoxAlbumMoreFromCollaborators(",
+                                                "::GetOneBoxAlbumSimilarPerformers("};
+    return calls;
+}
+
+void dropCallAdditions(const Json &oracle, Json &mine)
+{
+    for (const char *key : {"calls", "types"}) {
+        if (!mine.contains(key) || !mine[key].is_array())
+            continue;
+        std::map<std::string, int> allowed;   // per pattern: how many the oracle made
+        for (const std::string &extra : loomd2CallAdditions())
+            for (const Json &c : jget(oracle, key).is_array() ? jget(oracle, key) : Json::array())
+                if (contains(c.is_string() ? c.get<std::string>() : c.dump(), extra))
+                    ++allowed[extra];
+        Json kept = Json::array();
+        for (const Json &c : mine[key]) {
+            const std::string s = c.is_string() ? c.get<std::string>() : c.dump();
+            bool drop = false;
+            for (const std::string &extra : loomd2CallAdditions())
+                if (contains(s, extra) && allowed[extra]-- <= 0)
+                    drop = true;
+            if (!drop)
+                kept.push_back(c);
+        }
+        mine[key] = kept;
+    }
+}
+
+// Sort options loomd2 adds to Roon's lists (props.sortOptionsAll): the Tracks editor's Track number / Format / Random and the
+// Compositions' Recordings (docs "Library browsers"). Dropped from loomd2's list where the oracle's list doesn't have them.
+void dropSortAdditions(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("props") || !mine["props"].contains("sortOptionsAll") || !mine["props"]["sortOptionsAll"].is_object())
+        return;
+    static const std::set<std::string> added{"track_number", "format", "random", "recordings"};
+    const Json &theirs = jget(jget(oracle, "props"), "sortOptionsAll");
+    for (auto &[page, options] : mine["props"]["sortOptionsAll"].items()) {
+        if (!options.is_array())
+            continue;
+        const std::string theirPage = jget(theirs, page).dump();
+        Json kept = Json::array();
+        for (const Json &o : options) {
+            const std::string k = jstr(o, "key");
+            if (added.contains(k) && !contains(theirPage, "\"" + k + "\""))
+                continue;
+            kept.push_back(o);
+        }
+        options = kept;
     }
 }
 
@@ -948,6 +1050,8 @@ TEST_CASE(loomd2AgainstQtLoomd)
     for (size_t i = 0; i < mine.size(); ++i) {
         dropAddedRoles(oracle[i]["state"], mineCompared[i]["state"]);
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
+        dropCallAdditions(oracle[i]["state"], mineCompared[i]["state"]);
+        dropSortAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
         acceptSignalPathTexts(oracle[i]["state"], mineCompared[i]["state"]);
     }
@@ -1241,6 +1345,67 @@ TEST_CASE(loomd2ItemMenus)
     CHECK(contains(jget(state(3), "calls").dump(), "Library::ReportJunkContent(System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumBase>, Base.ResultCallback)"));
     CHECK(contains(jget(state(4), "calls").dump(), "Library::SetMainImage(Sooloos.Broker.Api.AlbumBase, Sooloos.Broker.Api.AuxFileBase, Base.ResultCallback)"));
     CHECK(contains(jget(state(6), "calls").dump(), "Radio::RemoveFromLibrary(System.Collections.Generic.IList<Sooloos.Broker.Api.Channel>, Base.ResultCallback)"));
+}
+
+// ---- loomd2 only: the parity batches 4 to 6 (docs "Library browsers", "Home", "Detail pages") -------------------------------
+// Type-to-jump on a sort Roon can't jump in (no Core call, Roon's alert texts) and on one it can (AlphaNavIndexOf on the
+// running VirtualAlbumLiteQuery with the lower-cased letter path), "Dismiss from this list" in the item menu and its call, the
+// album page's ban and load status, and a mix the Core doesn't know.
+TEST_CASE(loomd2PageCalls)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"fetch albums", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        {"sort random", callArgs("chooseSort", Json{{"page", "albums"}, {"key", "random"}})},
+        {"jump random", callArgs("browserJump", Json{{"page", "albums"}, {"text", "b"}})},
+        {"sort title", callArgs("chooseSort", Json{{"page", "albums"}, {"key", "title"}})},
+        {"fetch again", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        {"alpha jump", callArgs("browserAlphaNavJump", Json{{"page", "albums"}, {"prefix", "Bl"}})},
+        {"menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oid", "1110"},
+                                           {"hint", Json{{"context", "grid"}, {"dismissList", "NewReleasesForYou"}}}})},
+        {"dismiss", callArgs("dismissRecommendations", Json{{"list", "NewReleasesForYou"}, {"oids", Json::array({"1110"})}})},
+        {"open album", callArgs("openAlbum", Json{{"key", "7001"}})},
+        {"ban", callArgs("albumAction", Json{{"action", "ban"}})},
+        {"mix", callArgs("openMix", Json{{"oid", "99999"}})},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+
+    // Random: Roon's "Can't jump" without asking the Core.
+    const Json &cant = jget(jget(state(3), "props"), "browserJump");
+    CHECK_EQ(jstr(cant, "status"), std::string("cannotJump"));
+    CHECK_EQ(jstr(cant, "title"), std::string("Can't jump"));
+    CHECK_EQ(jstr(cant, "message"), std::string("You can't quick jump using this sort method."));
+    CHECK(!contains(jget(state(3), "calls").dump(), "IndexOf("));
+    // By title: AlphaNavIndexOf with ["b"], ["l"] (list(2) of list(1) of char).
+    const std::string jump = jget(state(6), "calls").dump();
+    CHECK(contains(jump, "VirtualAlbumLiteQuery::AlphaNavIndexOf(System.Collections.Generic.IList<System.Collections.Generic.IList<char>>, "
+                         "Base.ResultCallback<int>) 070202016202016c"));
+    // The menu offers Dismiss from this list for the album; the call names the list and the album (1110 = 0x8856).
+    std::vector<std::string> labels;
+    for (const Json &e : jget(jget(jget(jget(state(7), "props"), "trackMenu"), "menu"), "entries"))
+        labels.push_back(jstr(e, "label"));
+    CHECK(contains(join(labels, " | "), "Dismiss from this list"));
+    const std::string dismiss = jget(state(8), "calls").dump();
+    CHECK(contains(dismiss, "Library::DismissRecommendations(string, System.Collections.Generic.IList<System.Object>, Base.ResultCallback)"));
+    CHECK(contains(dismiss, toHex(loom::intern2::Args().str("NewReleasesForYou").data()) + "03018856"));
+    // The album page: Loaded, then Ban (FavoriteBanState Ban = 2).
+    CHECK_EQ(jstr(jget(jget(state(9), "props"), "album"), "status"), std::string("Loaded"));
+    CHECK(contains(jget(state(10), "calls").dump(), "Library::FavoriteOrBan(System.Sooid, Sooloos.Broker.Api.AlbumBase, Sooloos.Broker.Api.FavoriteBanState, "
+                                                    "Base.ResultCallback)"));
+    // A mix the Core doesn't know: Roon's error text.
+    CHECK_EQ(jstr(jget(jget(state(11), "props"), "mix"), "error"), std::string("There was an error loading your mix."));
 }
 
 // ---- loomd2 only: item menu calls by object (docs "Item menus": openArtist {oid}, tags and genres by oid / key / name,

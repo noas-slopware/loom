@@ -45,6 +45,7 @@ add_library(loom_roon2 STATIC
     intern/PlaylistCalls.h intern/PlaylistCalls.cpp
     intern/TagCalls.h intern/TagCalls.cpp
     intern/TransportCalls.h intern/TransportCalls.cpp
+    intern/PageCalls.h intern/PageCalls.cpp
     moo/MooClient.h moo/MooClient.cpp
 )
 

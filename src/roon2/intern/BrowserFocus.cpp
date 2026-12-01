@@ -116,30 +116,66 @@ std::string typeName(int t)
 }
 
 // ---- Artists / Composers ---------------------------------------------------------------------------------------
+// Roon's columns (artistbrowser / composerbrowser focus rows, headers from the generic list at focus.broo:785): Artists have
+// Countries, Genres, Performer type, Storage locations, Inspector and Tags; Composers Periods, Countries, Birth places, Death
+// places, Genres, Storage locations, Inspector and Tags.
 std::vector<ColSpec> performerSpecs(bool composer)
+{
+    const ColSpec genres{"genres", "Genres", "ToplevelGenres", Vt::Genre, "Genres", "GenresMode", "genres", "GetGenres", "GenreLite"};
+    const ColSpec countries{"countries", "Countries", "Countries", Vt::String, "Countries", "CountriesMode", "countries", "GetCountries", "string"};
+    const ColSpec tags{"tags", "Tags", composer ? "ComposerTags" : "PerformerTags", Vt::Object, composer ? "ComposerTags" : "PerformerTags",
+                       nullptr, nullptr, composer ? "GetComposerTags" : "GetPerformerTags", "TagLite"};
+    const ColSpec storage{"storage", "Storage locations", "Locations", Vt::Object, "Locations", nullptr, nullptr, nullptr, nullptr};
+    if (!composer)
+        return {countries, genres, {"types", "Performer type", "Types", Vt::Int, "Types", nullptr, nullptr, nullptr, nullptr}, storage, tags};
+    return {
+        {"periods", "Periods", "Periods", Vt::String, "Periods", "PeriodsMode", "periods", nullptr, nullptr},
+        countries,
+        {"birthplaces", "Birth places", "BirthPlaces", Vt::String, "BirthPlaces", "BirthPlacesMode", "birthplaces", "GetBirthPlaces", "string"},
+        {"deathplaces", "Death places", "DeathPlaces", Vt::String, "DeathPlaces", "DeathPlacesMode", "deathplaces", "GetDeathPlaces", "string"},
+        genres, storage, tags,
+    };
+}
+// What the criteria are built from: every column PerformerFocus.ToQueryCriteria knows, in its order (one PerformerFocus
+// serves both pages, so the *Mode members of the columns a page doesn't show still go out, as the client sends them).
+std::vector<ColSpec> performerCriteriaSpecs(bool composer)
 {
     return {
         {"genres", "Genres", "ToplevelGenres", Vt::Genre, "Genres", "GenresMode", "genres", "GetGenres", "GenreLite"},
-        {"types", "Type", "Types", Vt::Int, "Types", nullptr, nullptr, nullptr, nullptr},
-        {"countries", "Country", "Countries", Vt::String, "Countries", "CountriesMode", "countries", "GetCountries", "string"},
-        {"periods", "Period", "Periods", Vt::String, "Periods", "PeriodsMode", "periods", nullptr, nullptr},
-        {"birthplaces", "Birth place", "BirthPlaces", Vt::String, "BirthPlaces", "BirthPlacesMode", "birthplaces", "GetBirthPlaces", "string"},
-        {"deathplaces", "Death place", "DeathPlaces", Vt::String, "DeathPlaces", "DeathPlacesMode", "deathplaces", "GetDeathPlaces", "string"},
+        {"types", "Performer type", "Types", Vt::Int, "Types", nullptr, nullptr, nullptr, nullptr},
+        {"countries", "Countries", "Countries", Vt::String, "Countries", "CountriesMode", "countries", "GetCountries", "string"},
+        {"periods", "Periods", "Periods", Vt::String, "Periods", "PeriodsMode", "periods", nullptr, nullptr},
+        {"birthplaces", "Birth places", "BirthPlaces", Vt::String, "BirthPlaces", "BirthPlacesMode", "birthplaces", "GetBirthPlaces", "string"},
+        {"deathplaces", "Death places", "DeathPlaces", Vt::String, "DeathPlaces", "DeathPlacesMode", "deathplaces", "GetDeathPlaces", "string"},
         {"tags", "Tags", composer ? "ComposerTags" : "PerformerTags", Vt::Object, composer ? "ComposerTags" : "PerformerTags", nullptr, nullptr,
          composer ? "GetComposerTags" : "GetPerformerTags", "TagLite"},
         {"storage", "Storage locations", "Locations", Vt::Object, "Locations", nullptr, nullptr, nullptr, nullptr},
     };
 }
-std::vector<ColSpec> workSpecs()
+// WorkFocus.ToQueryCriteria's columns, in its order.
+std::vector<ColSpec> workCriteriaSpecs()
 {
     return {
         {"composers", "Composers", "Composers", Vt::Object, "Composers", "ComposersMode", "composers", "GetComposers", "PerformerLite"},
-        {"periods", "Period", "Periods", Vt::String, "Periods", "PeriodsMode", "periods", nullptr, nullptr},
-        {"forms", "Form", "Forms", Vt::String, "Forms", "FormsMode", "forms", "GetForms", "string"},
-        {"instrumentations", "Instrumentation", "Instrumentations", Vt::String, "Instrumentations", "InstrumentationsMode", "instrumentations",
-         "GetInstrumentations", "string"},
+        {"periods", "Periods", "Periods", Vt::String, "Periods", "PeriodsMode", "periods", nullptr, nullptr},
+        {"forms", "Forms", "Forms", Vt::String, "Forms", "FormsMode", "forms", "GetForms", "string"},
+        {"instrumentations", "Instrumentations", "Instrumentations", Vt::String, "Instrumentations", "InstrumentationsMode",
+         "instrumentations", "GetInstrumentations", "string"},
         {"tags", "Tags", "Tags", Vt::Object, "Tags", nullptr, nullptr, "GetTags", "TagLite"},
         {"storage", "Storage locations", "Locations", Vt::Object, "Locations", nullptr, nullptr, nullptr, nullptr},
+    };
+}
+// Compositions: Periods, Instrumentations, Forms, Composers, Storage locations, Inspector, Tags (no Genres).
+std::vector<ColSpec> workSpecs()
+{
+    return {
+        {"periods", "Periods", "Periods", Vt::String, "Periods", "PeriodsMode", "periods", nullptr, nullptr},
+        {"instrumentations", "Instrumentations", "Instrumentations", Vt::String, "Instrumentations", "InstrumentationsMode",
+         "instrumentations", "GetInstrumentations", "string"},
+        {"forms", "Forms", "Forms", Vt::String, "Forms", "FormsMode", "forms", "GetForms", "string"},
+        {"composers", "Composers", "Composers", Vt::Object, "Composers", "ComposersMode", "composers", "GetComposers", "PerformerLite"},
+        {"storage", "Storage locations", "Locations", Vt::Object, "Locations", nullptr, nullptr, nullptr, nullptr},
+        {"tags", "Tags", "Tags", Vt::Object, "Tags", nullptr, nullptr, "GetTags", "TagLite"},
     };
 }
 
@@ -184,6 +220,21 @@ Fields specCriteria(const std::vector<ColSpec> &specs, const Json &filters, cons
         if (s.modeMember)
             out.push_back({s.modeMember, jstrOr(modes, s.modeId, "all") == "any" ? 1 : 0});
     return out;
+}
+
+// The list dialogs' headings (focus_list: menu_focus_genres, menu_focus_countries, ...) by column.
+const char *dialogTitleOf(const std::string &id)
+{
+    static const std::pair<const char *, const char *> t[] = {
+        {"genres", "Genres"}, {"composers", "Composers"}, {"performers", "Performers"}, {"production", "Production"},
+        {"labels", "Labels"}, {"storage", "Storage locations"}, {"countries", "Countries"}, {"birthplaces", "Birth/formed places"},
+        {"deathplaces", "Death/disbanded places"}, {"periods", "Periods"}, {"forms", "Forms"}, {"instrumentations", "Instrumentations"},
+        {"tags", "Focus on tags"}, {"format", "Format"}, {"samplerate", "Sample rate"}, {"bitdepth", "Bit depth"},
+        {"channels", "Channels"}, {"decade", "Year"}, {"added", "Import date"}};
+    for (const auto &[k, v] : t)
+        if (id == k)
+            return v;
+    return nullptr;
 }
 
 // A range row ("Album count…", "Performance count…"): kind "range" with the limits the histogram shows.
@@ -254,8 +305,9 @@ Json specColumns(const std::vector<ColSpec> &specs, const ObjectGraph &g, const 
         for (size_t i = limit; i < values.size(); ++i)
             if (jbool(values[i], "selected"))
                 shown.push_back(values[i]);
+        // Roon's empty line per column ("No Storage locations", "No Countries", ...: focus_list_data_option).
         cols.push_back(Json{{"id", id}, {"title", title}, {"multi", multi}, {"values", shown}, {"all", values},
-                            {"more", remote ? "remote" : values.size() > limit ? "local" : ""}});
+                            {"more", remote ? "remote" : values.size() > limit ? "local" : ""}, {"empty", "No " + title}});
     };
     for (const ColSpec &s : specs) {
         using Row = std::pair<Json, bool>;
@@ -289,9 +341,20 @@ Json specColumns(const std::vector<ColSpec> &specs, const ObjectGraph &g, const 
             values.push_back(r.first);
         add(s.id, s.title, values, 6, s.modeMember != nullptr, s.moreMethod != nullptr);
     }
+    // The extra columns (Inspector and its range link) go before Tags, as Roon draws them.
+    Json ordered = Json::array();
+    for (const Json &c : cols)
+        if (jstr(c, "id") != "tags")
+            ordered.push_back(c);
     for (const Json &c : extra)
-        cols.push_back(c);
-    return cols;
+        ordered.push_back(c);
+    for (const Json &c : cols)
+        if (jstr(c, "id") == "tags")
+            ordered.push_back(c);
+    for (Json &c : ordered)
+        if (const char *t = dialogTitleOf(jstr(c, "id")))
+            c["dialogTitle"] = t;
+    return ordered;
 }
 
 } // namespace
@@ -313,7 +376,7 @@ Fields performerFocusCriteria(bool composer, const Json &filters, const Json &mo
                 if (hi > 0)
                     out.push_back({"MaxAlbumCount", hi});
             } else if (col == "flags") {
-                // PerformerFocus: Exportable, Banned, Has genres (HasGenresFocusUnit).
+                // PerformerFocus: Export supported, Banned (in library), Has genres (HasGenresFocusUnit).
                 const std::string id = jstr(f, "id");
                 if (id == "exportable")
                     out.push_back({pm(ex, composer ? "IsComposerExportSupported" : "IsExportSupported"), true});
@@ -326,31 +389,35 @@ Fields performerFocusCriteria(bool composer, const Json &filters, const Json &mo
             }
         }
     }
-    return specCriteria(performerSpecs(composer), plain, modes, std::move(out));
+    return specCriteria(performerCriteriaSpecs(composer), plain, modes, std::move(out));
 }
 
 Json performerFocusColumns(bool composer, const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name,
                            bool *complete)
 {
+    // Inspector: Artists have the "Album count" link (number popup) and Has genres, Export supported, Banned (in library);
+    // Composers Export supported and Banned (in library) (menu_focus_artist_inspector / composerbrowser focus row).
     Json extra = Json::array();
-    {
+    if (!composer) {
         const auto [lo, hi] = rangeOf(g, info, "AlbumCount", 1, 50, complete);
-        const Json values = Json::array({rangeRow("albumcount", "Album count…", lo, hi)});
-        extra.push_back(Json{{"id", "albumcount"}, {"title", "Album count"}, {"multi", false}, {"more", ""},
+        const Json values = Json::array({rangeRow("albumcount", "Album count", lo, hi)});
+        extra.push_back(Json{{"id", "albumcount"}, {"title", "Album count"}, {"group", "Inspector"}, {"multi", false}, {"more", ""},
                              {"values", values}, {"all", values}});
     }
     {
-        const Json values = Json::array({value("exportable", "Exportable", -1), value("banned", "Banned (in library)", -1),
-                                         value("hasgenres", "Has genres", -1)});
+        Json values = composer ? Json::array({value("exportable", "Export supported", -1), value("banned", "Banned (in library)", -1)})
+                               : Json::array({value("hasgenres", "Has genres", -1), value("exportable", "Export supported", -1),
+                                              value("banned", "Banned (in library)", -1)});
         const Json marked = markedValues(values, filters, "flags");
-        extra.push_back(Json{{"id", "flags"}, {"title", "Inspector"}, {"multi", false}, {"values", marked}, {"all", marked}, {"more", ""}});
+        extra.push_back(Json{{"id", "flags"}, {"title", "Inspector"}, {"group", "Inspector"}, {"multi", false}, {"values", marked},
+                             {"all", marked}, {"more", ""}});
     }
     return specColumns(performerSpecs(composer), g, info, filters, name, complete, extra);
 }
 
 FocusMore performerFocusMoreMethod(bool composer, const std::string &column)
 {
-    for (const ColSpec &s : performerSpecs(composer))
+    for (const ColSpec &s : performerCriteriaSpecs(composer))
         if (column == s.id && s.moreMethod)
             return {s.moreMethod, s.moreType};
     return {};
@@ -380,51 +447,40 @@ Fields workFocusCriteria(const Json &filters, const Json &modes)
                     out.push_back({"MinPerformanceCount", lo});
                 if (hi > 0)
                     out.push_back({"MaxPerformanceCount", hi});
+            } else if (col == "flags") {
+                // WorkFocus' inspector: Banned (in library).
+                if (id == "banned")
+                    out.push_back({pm(ex, "IsBanned"), true});
             } else {
                 plain.push_back(f);
             }
         }
     }
-    return specCriteria(workSpecs(), plain, modes, std::move(out));
+    return specCriteria(workCriteriaSpecs(), plain, modes, std::move(out));
 }
 
 Json workFocusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
 {
+    // Inspector (menu_focus_work_inspector): the "Recording count" link with its number popup and Banned (in library). Roon's
+    // Compositions have no composition date column (a filter on it from before still applies: workFocusCriteria).
     Json extra = Json::array();
     {
-        // Composition date: decades between the oldest and newest year, oldest first, without counts (like RELEASE DATE).
-        int lo = INT_MAX, hi = INT_MIN;
-        for (const Hist &h : hist(g, info, "CompositionDate", complete)) {
-            if (h.count <= 0)
-                continue;
-            const Bytes raw = h.value.toByteArray();
-            BinaryReader r(raw);
-            const int y = int(r.flexInt() >> 16);
-            if (!r.ok() || y <= 0)
-                continue;
-            lo = std::min(lo, y);
-            hi = std::max(hi, y);
-        }
-        Json values = Json::array();
-        if (lo != INT_MAX)
-            for (int d = lo / 10 * 10; d <= hi; d += 10)
-                values.push_back(value(std::to_string(d), std::format("{}s", d), -1));
-        const Json marked = markedValues(values, filters, "compositiondate");
-        extra.push_back(Json{{"id", "compositiondate"}, {"title", "Composition date"}, {"multi", false}, {"values", slice(marked, 0, 6)},
-                             {"all", marked}, {"more", marked.size() > 6 ? "local" : ""}});
+        const auto [lo, hi] = rangeOf(g, info, "PerformanceCount", 1, 50, complete);
+        const Json values = Json::array({rangeRow("performancecount", "Recording count", lo, hi)});
+        extra.push_back(Json{{"id", "performancecount"}, {"title", "Recording count"}, {"group", "Inspector"}, {"multi", false},
+                             {"values", values}, {"all", values}, {"more", ""}});
     }
     {
-        const auto [lo, hi] = rangeOf(g, info, "PerformanceCount", 1, 50, complete);
-        const Json values = Json::array({rangeRow("performancecount", "Recording count…", lo, hi)});
-        extra.push_back(Json{{"id", "performancecount"}, {"title", "Recordings"}, {"multi", false}, {"values", values}, {"all", values},
-                             {"more", ""}});
+        const Json marked = markedValues(Json::array({value("banned", "Banned (in library)", -1)}), filters, "flags");
+        extra.push_back(Json{{"id", "flags"}, {"title", "Inspector"}, {"group", "Inspector"}, {"multi", false}, {"values", marked},
+                             {"all", marked}, {"more", ""}});
     }
     return specColumns(workSpecs(), g, info, filters, name, complete, extra);
 }
 
 FocusMore workFocusMoreMethod(const std::string &column)
 {
-    for (const ColSpec &s : workSpecs())
+    for (const ColSpec &s : workCriteriaSpecs())
         if (column == s.id && s.moreMethod)
             return {s.moreMethod, s.moreType};
     return {};

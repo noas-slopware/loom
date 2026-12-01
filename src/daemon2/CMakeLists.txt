@@ -58,6 +58,9 @@ add_library(loom_daemon2 STATIC
     live/LivePlay2.cpp
     live/LiveTransport2.cpp
     live/SignalPath2.h live/SignalPath2.cpp live/SignalPathTexts2.inc
+    live/LiveDetail2.cpp
+    live/LiveHomeMore2.cpp
+    live/LiveBrowse2.cpp
 )
 
 # Included as "daemon2/DaemonServer2.h": the include root is src/.

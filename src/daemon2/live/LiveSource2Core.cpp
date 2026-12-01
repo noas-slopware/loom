@@ -682,6 +682,22 @@ Json historyRow(const ObjectGraph &g, const RoonObject &play)
                    : day.year == today.year ? localeDateFormat(day, "dddd d MMMM")
                                             : localeDateFormat(day, "dddd d MMMM yyyy");
     row["trailing"] = replaceAll(localeTimeShort(at.hour, at.minute), " ", " ");
+    // Roon's History columns (historybrowser_row): the play time for Roon's relative "Played" (format_date_time), how much was
+    // played ("x% / m:ss", format_play_pct: seconds_played as a share of the length; " / n/a" without one), the play's
+    // origin, and the row marks (Live, Unavailable, Corrupt, lyrics).
+    const int secs = play.field("SecondsPlayed").toInt();
+    const int len = track->field("LengthSeconds").toInt();
+    row["playedAt"] = dateTimeToJsonString(at);
+    row["secondsPlayed"] = secs;
+    row["playedText"] = len > 0 ? std::format("{}% / {}", std::min(100, int((secs * 100.0) / len + 0.5)), clock(len))
+                                : std::format("{} / n/a", clock(secs));
+    row["fromRadio"] = play.field("IsFromSwim").toBool();
+    row["fromMix"] = play.field("IsFromMix").toBool();
+    row["isLive"] = track->field("IsLive").toBool();
+    row["available"] = track->fields.contains("IsAvailable") ? track->field("IsAvailable").toBool() : true;
+    row["corrupt"] = track->field("IsCorrupt").toBool();
+    row["hasLyrics"] = track->field("HasLyrics").toBool();
+    row["hasLrc"] = track->field("HasLRC").toBool();
     return row;
 }
 

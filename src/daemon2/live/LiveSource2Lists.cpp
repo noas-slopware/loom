@@ -203,9 +203,9 @@ void LiveSource2::openWork(const std::string &key)
     m_workCounted = false;
     const int seq = ++m_workSeq;
     // Roon's defaults: Recordings view, by popularity, only complete recordings.
-    m_roon.setWork(Json{{"key", key},
-                        {"view", Json{{"view", "recordings"}, {"ordering", "Popularity"}, {"complete", true}}},
-                        {"loading", true}});
+    m_roon.setWork(withLoadStatus("work", Json{{"key", key},
+                                               {"view", Json{{"view", "recordings"}, {"ordering", "Popularity"}, {"complete", true}}},
+                                               {"loading", true}}, "InProgress", 0));   // "Loading composition..."
     const auto life = m_life.guard();
     const uint64_t library = m_session->serviceOid("Library");
     // Library::GetWorkLite(long, ResultCallback<WorkLite>): library and streaming WorkIds both answer
@@ -217,7 +217,10 @@ void LiveSource2::openWork(const std::string &key)
             return;
         const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
         if (!v.isRef()) {
-            mergeWork(seq, Json{{"loading", false}, {"error", "Roon doesn't know this composition."}});
+            Json failed = withLoadStatus("work", Json::object(), r.success ? std::string("NotFound") : r.status, 0);
+            failed["loading"] = false;
+            failed["error"] = "Roon doesn't know this composition.";
+            mergeWork(seq, failed);
             return;
         }
         const uint64_t lite = v.refOid();
@@ -246,7 +249,8 @@ void LiveSource2::openWork(const std::string &key)
                                 {"minutes", length > 0 ? std::max(1, int(length / 60.0 + 0.5)) : 0},
                                 {"image", jget(card, "image")},
                                 {"blurb", jget(card, "description")},
-                                {"favorite", profileFlag(w->field("IsFavorite"), m_session->profileId())}});
+                                {"favorite", profileFlag(w->field("IsFavorite"), m_session->profileId())},
+                                {"status", "Loaded"}, {"statusText", ""}});
             return complete;
         });
         // Description: GetWork(WorkBase) carries ExternalWorkId for GetLocalizedEntityText(..., "description", ...)
@@ -306,6 +310,7 @@ void LiveSource2::openWork(const std::string &key)
             return Json{{"moreForm", Json{{"form", v.get("Form").toJson()}, {"works", works}}}};
         }, apply);
         loadWorkBrowser();
+        loadWorkMore(seq, lite);   // conductors, ensembles, parts, tags (LiveDetail2.cpp)
     }, 15000);
 }
 
@@ -1033,10 +1038,31 @@ void LiveSource2::openTag(const std::string &idHex)
         const bool smart = tg && tg->typeName.find("SmartTag") != std::string::npos;
         auto info = [this, idHex, tagOid, smart](const Json &counts, int count) {
             const RoonObject *t = m_session->graph().object(tagOid);
+            // The header (tag_detail): up to four covers of Tag.SampleImages and the non-zero counts in Roon's order
+            // (label__n_albums, n_artists, n_composers, n_tracks, n_compositions, n_genres, n_tags, n_playlists).
+            Json samples = Json::array();
+            if (t)
+                for (const Value &im : m_session->graph().object(t->ref("SampleImages")) ? m_session->graph().object(t->ref("SampleImages"))->items
+                                                                                         : ValueList()) {
+                    const RoonObject *io = m_session->graph().object(im.refOid());
+                    const std::string url = io ? io->str("Url") : std::string();
+                    const size_t dot = url.find('.', 16);
+                    if (url.starts_with("broker:///image/") && dot != std::string::npos && samples.size() < 4)
+                        samples.push_back(url.substr(16, dot - 16));
+                }
+            std::vector<std::string> parts;
+            const std::pair<const char *, std::pair<const char *, const char *>> nouns[] = {
+                {"album", {"album", "albums"}}, {"artist", {"artist", "artists"}}, {"composer", {"composer", "composers"}},
+                {"track", {"track", "tracks"}}, {"work", {"composition", "compositions"}}, {"genre", {"genre", "genres"}},
+                {"tag", {"tag", "tags"}}, {"playlist", {"playlist", "playlists"}}};
+            for (const auto &[kind, noun] : nouns)
+                if (const int n = jint(counts, kind); n > 0)
+                    parts.push_back(std::format("{} {}", n, n == 1 ? noun.first : noun.second));
             m_roon.setTagInfo(Json{{"id", idHex}, {"oid", std::to_string(tagOid)},
                                    {"name", t ? t->str("Name") : std::string()},
                                    {"smart", smart}, {"shared", t && !t->ref("Profile")},
                                    {"count", count}, {"counts", counts},
+                                   {"sampleImages", samples}, {"countsText", loom::base::join(parts, ", ")},
                                    {"state", "ready"}});
         };
         if (smart) {
