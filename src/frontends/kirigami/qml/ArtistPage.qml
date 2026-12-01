@@ -2,7 +2,9 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import QtCore
 import LoomKirigami
+import "artist/ArtistRows.js" as Rows
 
 // Artist page, Roon's: a 16:7 banner (or a portrait) with the name, native name and where from;
 // Play split, heart, Listen Later, ⋮; tabs Overview / Discography / Compositions. Overview: facts,
@@ -10,7 +12,7 @@ import LoomKirigami
 Kirigami.ScrollablePage {
     id: page
     property var navArgs: ({})
-    property string tab: "overview"
+    property string tab: ""
     property string trackTab: ""
     property bool tracksExpanded: false
 
@@ -21,6 +23,16 @@ Kirigami.ScrollablePage {
     readonly property bool hasBanner: !!ar.banner && bannerImage.status !== Image.Error   // a banner the Core can't serve falls back to the portrait hero
 
     title: ar.name || "Artist"
+    // Roon's pinned title bar line (DT-130): the name slides in once the header has scrolled away; a click glides to the top.
+    titleDelegate: Component { PinnedTitle { flickable: page.flickable; title: page.ar.name || "" } }
+
+    // The first tab shown is chosen from what loaded (Roon's has_overview_data): Overview, else the first tab with content.
+    readonly property bool hasOverview: popularTracks.length + libraryTracks.length + libMain.length + libTabs.length
+                                        + (ar.recommended || []).length + (ar.latest || []).length + (ar.newReleases || []).length + (ar.similar || []).length > 0
+    readonly property bool hasDiscography: (ar.discography || []).length > 0 || !!ar.discographyStatusText || ar.discographyLoading === true
+    readonly property bool hasShows: ((ar.shows || {}).rows || []).length > 0
+    readonly property string shownTab: tab !== "" ? tab : (hasOverview || !loaded ? "overview" : hasDiscography ? "discography" : ar.hasWorks ? "compositions" : hasShows ? "shows" : "overview")
+    readonly property bool statusError: !loaded && !!ar.status && ar.status !== "InProgress" && ar.status !== "Loaded"
 
     function reload() {
         if (navArgs && navArgs.key)
@@ -39,7 +51,7 @@ Kirigami.ScrollablePage {
         }
     }
     function selectTab(id) {
-        if (id === tab)
+        if (id === shownTab)
             return;
         tab = id;
         Router.window.setArgs({ key: navArgs ? navArgs.key : "", tab: id });
@@ -74,14 +86,64 @@ Kirigami.ScrollablePage {
                 continue;
             const title = g.type === "WithCollaboratorAlbums" ? "Appearances" : g.title;
             if (!byTitle[title]) {
-                byTitle[title] = { id: title, label: title, albums: [] };
+                byTitle[title] = { id: title, label: title.replace("&", "and"), albums: [] };
                 tabs.push(byTitle[title]);
             }
             byTitle[title].albums = byTitle[title].albums.concat(g.albums || []);
         }
-        const order = ["Singles & EPs", "Appearances", "Compilations"];
+        const order = ["Singles and EPs", "Singles & EPs", "Appearances", "Compilations"];
         return tabs.sort((x, y) => (order.indexOf(x.label) + 1 || 99) - (order.indexOf(y.label) + 1 || 99));
     }
+
+    // The artist's PerformerLite oid, read off its own track rows (the artist prop has no oid of its own).
+    readonly property string performerOid: {
+        const key = String(ar.key || "");
+        for (const t of popularTracks.concat(libraryTracks))
+            for (const q of (t.artists || []))
+                if (String(q.key) === key && q.oid)
+                    return String(q.oid);
+        return "";
+    }
+    // "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip).
+    Settings { id: libPrefs; category: "artist"; property string libSort: "Popularity"; property string libAsc: "" }
+    readonly property bool libAscending: libPrefs.libAsc === "" ? Rows.defaultAscending(libPrefs.libSort) : libPrefs.libAsc === "1"
+    readonly property var libMainSorted: Rows.sortAlbums(libMain, libPrefs.libSort, libAscending)
+    // Every person of the related-artists sections once (the one-box strip).
+    readonly property var relatedPeople: {
+        const seen = {}, out = [];
+        for (const sec of (ar.related || []))
+            for (const q of (sec.people || []))
+                if (!seen[q.key]) { seen[q.key] = true; out.push(q); }
+        return out;
+    }
+    function viewAll(kind, group) { Router.window.openArtistViewAll(kind, group === undefined ? "" : group, ar.key); }
+
+    // Screenshot hooks ("artist@shotX@arg").
+    function shotTab(id) { selectTab(id || "overview"); }
+    property real scrollTarget: 0
+    function shotScroll(y) { scrollTarget = Number(y) || 0; scrollTimer.restart(); }
+    Timer { id: scrollTimer; interval: 1200; onTriggered: if (page.flickable) page.flickable.contentY = page.scrollTarget }
+    function shotDeck(i) { selectTab("overview"); essentials.shotDeck(i); }
+    function shotDeckMenu() { selectTab("overview"); essentials.shotDeckMenu(); }
+    function shotDeckInfo() { selectTab("overview"); essentials.shotDeckInfo(); }
+    function shotDeckLast() { selectTab("overview"); essentials.shotDeckLast(); }
+    function shotCreate() { selectTab("overview"); essentials.shotCreate(); }
+    function shotViewMenu() { viewAllMenu.openMenu(); }
+    function shotDisco(fn, arg) { selectTab("discography"); Qt.callLater(() => { const d = discoLoader.item; if (d && typeof d[fn] === "function") d[fn](arg); }); }
+    function shotFocus() { shotDisco("shotFocus"); }
+    function shotRecordings() { shotDisco("shotRecordings"); }
+    function shotRecFocus() { shotDisco("shotRecordings"); Qt.callLater(() => shotDisco("shotFocus")); }
+    function shotSort() { shotDisco("shotSort"); }
+    function shotDiscoView() { shotDisco("shotView"); }
+    function shotMoreDialog() { shotDisco("shotMoreDialog"); }
+    function shotApply() { shotDisco("shotApply"); }
+    function shotDeckLater() { selectTab("overview"); essentials.shotDeckLater(); }
+    function shotDeckStep() { selectTab("overview"); essentials.shotDeckStep(); }
+    // Components other pages mount (the metadata editors' artist picker, Now Playing's bio selector), made here for screenshots only.
+    Component { id: pickerComp; ArtistPickerPopup { } }
+    function shotPicker() { pickerComp.createObject(page).shotFilter("pet"); }
+    function shotShows() { selectTab("shows"); }
+    function shotInfoTab() { selectTab("info"); }
 
     // Compositions: Roon's orderings (WorkOrderingFactory) and their default directions, plus the
     // catalogue numbers this performer's works carry ("HWV number").
@@ -103,14 +165,22 @@ Kirigami.ScrollablePage {
         }
         Roon.setArtistWorksView(v);
     }
+    function maybeMoreRows() {
+        if (!flickable || flickable.contentY + flickable.height < flickable.contentHeight - 800)
+            return;
+        if (shownTab === "shows" && (ar.shows || {}).more && !(ar.shows || {}).loading)
+            Roon.muse("artistShowsMore", {});
+        else if (shownTab === "discography" && discoLoader.item && discoLoader.item.recordings && ar.recordingsMore && !ar.recordingsLoading)
+            Roon.muse("artistRecordingsMore", {});
+    }
     function maybeMoreWorks() {
-        if (tab === "compositions" && ar.worksMore && !ar.worksLoading && flickable
+        if (shownTab === "compositions" && ar.worksMore && !ar.worksLoading && flickable
                 && flickable.contentY + flickable.height > flickable.contentHeight - 800)
             Roon.moreArtistWorks();
     }
     Connections {
         target: page.flickable
-        function onContentYChanged() { page.maybeMoreWorks(); }
+        function onContentYChanged() { page.maybeMoreWorks(); page.maybeMoreRows(); }
         function onContentHeightChanged() { page.maybeMoreWorks(); }
     }
     function plural(form) {
@@ -134,6 +204,27 @@ Kirigami.ScrollablePage {
         ["allmusic.com", "AllMusic", "media-optical"], ["pixiv.net", "pixiv", "applications-graphics"],
         ["linktr.ee", "Linktree", "globe"]]
 
+    // Roon's genre chips, facts and biography: in the Overview on a wide page, in the Info tab on a small one.
+    component ArtistInfoBlock: ColumnLayout {
+        Layout.fillWidth: true
+        spacing: Kirigami.Units.largeSpacing * 1.5
+        Flow {
+            Layout.fillWidth: true
+            visible: (page.ar.genres || []).length > 0
+            spacing: Kirigami.Units.smallSpacing
+            Repeater {
+                model: page.ar.genres || []
+                delegate: Kirigami.Chip {
+                    required property string modelData
+                    text: modelData
+                    closable: false
+                    onClicked: Router.go("genre", modelData)
+                }
+            }
+        }
+        ArtistFacts { Layout.fillWidth: true; ar: page.ar }
+        ArtistBio { Layout.fillWidth: true; texts: page.ar.bioSources || (page.ar.bio && page.ar.bio.text ? [page.ar.bio] : []); compact: page.narrow }
+    }
     component SectionHeading: Kirigami.Heading {
         Layout.fillWidth: true
         level: 2
@@ -154,7 +245,7 @@ Kirigami.ScrollablePage {
         Kirigami.Heading {
             Layout.fillWidth: true
             level: 1
-            text: page.loaded ? page.ar.name : "Loading the artist…"
+            text: page.loaded ? page.ar.name : "Loading artist..."
             color: parent.fg
             wrapMode: Text.Wrap
             maximumLineCount: 3
@@ -231,6 +322,18 @@ Kirigami.ScrollablePage {
             }
         }
 
+        EmptyState {
+            Layout.fillWidth: true
+            visible: page.statusError
+            iconName: "dialog-warning"
+            text: page.ar.statusText || ""
+        }
+        EssentialsStrip {
+            id: essentials
+            Layout.fillWidth: true
+            enabledSetting: Roon.prefs.showEssentials !== false
+        }
+
         Flow {
             Layout.fillWidth: true
             visible: page.loaded
@@ -262,15 +365,22 @@ Kirigami.ScrollablePage {
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: Router.window.openContextMenu("artist", "", { context: "artistPage", header: true, title: page.ar.name || "", image: page.ar.image || "", round: true })
             }
+            ArtistViewAllMenu {
+                id: viewAllMenu
+                performerOid: page.performerOid
+                performerName: page.ar.name || ""
+            }
         }
 
         PageTabs {
             Layout.fillWidth: true
-            currentId: page.tab
+            currentId: page.shownTab
             tabs: [
                 { id: "overview", label: "Overview" },
-                { id: "discography", label: "Discography" },
-                { id: "compositions", label: "Compositions", visible: !!page.ar.hasWorks }
+                { id: "info", label: "Info", visible: page.narrow },
+                { id: "discography", label: "Discography", visible: page.hasDiscography },
+                { id: "compositions", label: "Compositions", visible: !!page.ar.hasWorks },
+                { id: "shows", label: "Shows", visible: page.hasShows }
             ]
             onSelected: id => page.selectTab(id)
         }
@@ -281,92 +391,22 @@ Kirigami.ScrollablePage {
             running: visible
         }
 
+        // ------------------------------------------------------------ Info (small screens)
+        ColumnLayout {
+            Layout.fillWidth: true
+            visible: page.shownTab === "info" && page.loaded
+            spacing: Kirigami.Units.largeSpacing * 1.5
+            ArtistInfoBlock { }
+        }
+
         // ------------------------------------------------------------ Overview
         ColumnLayout {
             id: overview
             Layout.fillWidth: true
-            visible: page.tab === "overview" && page.loaded
+            visible: page.shownTab === "overview" && page.loaded
             spacing: Kirigami.Units.largeSpacing * 1.5
 
-            Flow {
-                Layout.fillWidth: true
-                visible: (page.ar.genres || []).length > 0
-                spacing: Kirigami.Units.smallSpacing
-                Repeater {
-                    model: page.ar.genres || []
-                    delegate: Kirigami.Chip {
-                        required property string modelData
-                        text: modelData
-                        closable: false
-                        onClicked: Router.go("genre", modelData)
-                    }
-                }
-            }
-
-            EssentialsStrip {
-                Layout.fillWidth: true
-                enabledSetting: Roon.prefs.showEssentials !== false
-            }
-
-            Flow {
-                id: facts
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.gridUnit * 1.5
-                visible: !!(page.ar.born || page.ar.from || page.ar.died || page.ar.aka
-                            || (page.ar.memberOf || []).length || (page.ar.members || []).length || (page.ar.links || []).length)
-                Fact { label: page.ar.isGroup ? "Formed" : "Born"; value: [page.ar.born || "", page.ar.from || ""].filter(x => x).join(" · ") }
-                Fact { label: "Died"; value: [page.ar.died || "", page.ar.diedPlace || ""].filter(x => x).join(" · ") }
-                Fact { label: "Also known as"; value: page.ar.aka || "" }
-                ColumnLayout {
-                    visible: (page.ar.memberOf || []).length > 0
-                    width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 24, facts.width)
-                    spacing: 0
-                    Controls.Label { text: "Member of"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
-                    LinkLine {
-                        Layout.fillWidth: true
-                        links: page.people(page.ar.memberOf)
-                        color: Kirigami.Theme.textColor
-                    }
-                }
-                ColumnLayout {
-                    visible: !!page.ar.isGroup && (page.ar.members || []).length > 0
-                    width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 24, facts.width)
-                    spacing: 0
-                    Controls.Label { text: "Members"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
-                    LinkLine {
-                        Layout.fillWidth: true
-                        links: page.people(page.ar.members)
-                        color: Kirigami.Theme.textColor
-                    }
-                }
-                ColumnLayout {
-                    visible: (page.ar.links || []).length > 0
-                    width: Math.min(implicitWidth, Kirigami.Units.gridUnit * 24, facts.width)
-                    spacing: Kirigami.Units.smallSpacing
-                    Controls.Label { text: "Around the web"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
-                    Flow {
-                        Layout.preferredWidth: Math.min(Kirigami.Units.gridUnit * 36, facts.width)
-                        spacing: Kirigami.Units.smallSpacing
-                        Repeater {
-                            model: page.ar.links || []
-                            delegate: Kirigami.Chip {
-                                required property string modelData
-                                readonly property string host: modelData.replace(/^https?:\/\/(www\.)?/, "").split("/")[0].toLowerCase()
-                                readonly property var site: page.siteNames.find(s => host === s[0] || host.endsWith("." + s[0])) || [host, host, "globe"]
-                                text: site[1]
-                                icon.name: site[2]
-                                closable: false
-                                onClicked: Qt.openUrlExternally(modelData)
-                            }
-                        }
-                    }
-                }
-            }
-
-            EditorialCard {
-                Layout.fillWidth: true
-                texts: page.ar.bioSources || []
-            }
+            ArtistInfoBlock { visible: !page.narrow }
 
             // Tracks: POPULAR | MY LIBRARY
             ColumnLayout {
@@ -377,6 +417,7 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.largeSpacing
                     SectionHeading { text: page.popularTracks.length > 0 ? "Tracks" : "My library" }
+                    Controls.ToolButton { text: "View all"; onClicked: Router.window.openArtistViewAll("tracks", "", page.ar.key) }
                     PageTabs {
                         visible: page.popularTracks.length > 0 && page.libraryTracks.length > 0
                         Layout.maximumWidth: Kirigami.Units.gridUnit * 16
@@ -393,77 +434,11 @@ Kirigami.ScrollablePage {
                     rowSpacing: 0
                     Repeater {
                         model: page.tracksExpanded ? page.trackRows : page.trackRows.slice(0, 6)
-                        delegate: Controls.ItemDelegate {
-                            id: trackItem
+                        delegate: ArtistTrackRow {
                             required property var modelData
-                            readonly property bool playing: !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            onPressed: hold.consumed = false
-                            onClicked: if (!hold.consumed) Roon.trackAction(modelData.oid, "now")
-                            ContextTrigger {
-                                id: hold
-                                menuKind: "track"
-                                menuOid: trackItem.modelData.oid || ""
-                                menuContext: "search"
-                                menuHint: ({ title: trackItem.modelData.title || "", subtitle: trackItem.modelData.subtitle || "", image: trackItem.modelData.image || "" })
-                            }
-                            contentItem: RowLayout {
-                                spacing: Kirigami.Units.largeSpacing
-                                Item {
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                                    NowPlayingBars { anchors.centerIn: parent; visible: trackItem.playing }
-                                    Kirigami.Icon {
-                                        anchors.fill: parent
-                                        visible: !trackItem.playing
-                                        source: "media-playback-start"
-                                        color: Kirigami.Theme.highlightColor
-                                        isMask: true
-                                    }
-                                }
-                                CoverImage {
-                                    Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
-                                    Layout.preferredHeight: Kirigami.Units.gridUnit * 2.6
-                                    imageKey: trackItem.modelData.image || ""
-                                    requestSize: 120
-                                }
-                                ColumnLayout {
-                                    Layout.fillWidth: true
-                                    spacing: 0
-                                    Controls.Label {
-                                        Layout.fillWidth: true
-                                        text: trackItem.modelData.title || ""
-                                        elide: Text.ElideRight
-                                        color: trackItem.playing ? Kirigami.Theme.linkColor : Kirigami.Theme.textColor
-                                    }
-                                    LinkLine {
-                                        Layout.fillWidth: true
-                                        label: "on"
-                                        kind: "album"
-                                        links: trackItem.modelData.albumKey ? [{ key: trackItem.modelData.albumKey, name: trackItem.modelData.albumTitle || trackItem.modelData.detail || "" }] : []
-                                        font: Ui.smallFont
-                                        wrapMode: Text.NoWrap
-                                        elide: Text.ElideRight
-                                        maximumLineCount: 1
-                                    }
-                                }
-                                Controls.Label {
-                                    text: Ui.formatTime(trackItem.modelData.length)
-                                    color: Kirigami.Theme.disabledTextColor
-                                    font.features: { "tnum": 1 }
-                                }
-                                Controls.ToolButton {
-                                    icon.name: "overflow-menu"
-                                    text: "More"
-                                    display: Controls.AbstractButton.IconOnly
-                                    Controls.ToolTip.visible: hovered
-                                    Controls.ToolTip.text: text
-                                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                                    onClicked: Router.window.openContextMenu("track", trackItem.modelData.oid, {
-                                        context: "search", title: trackItem.modelData.title || "", subtitle: trackItem.modelData.subtitle || "", image: trackItem.modelData.image || "" })
-                                }
-                            }
+                            track: modelData
                         }
                     }
                 }
@@ -482,10 +457,28 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 visible: page.libMain.length > 0
                 spacing: Kirigami.Units.smallSpacing
-                SectionHeading { text: "Albums in my library" }
+                RowLayout {
+                    Layout.fillWidth: true
+                    SectionHeading { text: "Albums in my library" }
+                    OptionsMenuButton {
+                        text: "Sort by " + libPrefs.libSort.toLowerCase()
+                        showDirection: true
+                        ascending: page.libAscending
+                        sections: [{ id: "sort", title: "SORT BY", options: ["Popularity", "Release date", "Title"].map(t => ({
+                            text: t, value: t, selected: t === libPrefs.libSort, ascending: t === libPrefs.libSort ? page.libAscending : undefined })) }]
+                        onChosen: (section, value) => {
+                            if (value === libPrefs.libSort) {
+                                libPrefs.libAsc = page.libAscending ? "0" : "1";
+                            } else {
+                                libPrefs.libSort = value;
+                                libPrefs.libAsc = "";
+                            }
+                        }
+                    }
+                }
                 AlbumFlowGrid {
                     Layout.fillWidth: true
-                    rows: page.libMain
+                    rows: page.libMainSorted
                     limitRows: 2
                 }
             }
@@ -529,11 +522,77 @@ Kirigami.ScrollablePage {
 
             TabCarousel {
                 Layout.fillWidth: true
-                title: (page.ar.recommended || []).length > 0 ? "Recommended albums" : "Latest releases"
+                title: "Albums"
                 buttonText: "Discography"
                 onButton: page.selectTab("discography")
-                tabs: [{ id: "recommended", label: "Albums", albums: page.ar.recommended || [] },
-                       { id: "latest", label: "Latest", albums: page.ar.latest || [] }]
+                tabs: [{ id: "recommended", label: "Recommended", albums: page.ar.recommended || [] },
+                       { id: "latest", label: "Latest", albums: page.ar.latest || [] },
+                       { id: "appearsOn", label: "Appearances", albums: page.ar.appearsOn || [] }]
+            }
+
+            // The one-boxes: In their prime, the featured collaboration, "Performing the music of", shows
+            AlbumCarousel {
+                Layout.fillWidth: true
+                title: (page.ar.heyday || {}).title || "In their prime"
+                rows: (page.ar.heyday || {}).albums || []
+                showMore: true
+                moreText: "View all"
+                onMore: page.viewAll("heyday")
+                Controls.Label { text: [page.ar.name || "", (page.ar.heyday || {}).subtitle || ""].filter(x => x !== "").join(" · "); color: Kirigami.Theme.disabledTextColor }
+            }
+            TabCarousel {
+                Layout.fillWidth: true
+                title: (page.ar.nugsRecent || {}).title || "Shows"
+                tabs: [{ id: "latest", label: ((page.ar.nugsRecent || {}).tabs || ["Latest"])[0], albums: (page.ar.nugsRecent || {}).latest || [] },
+                       { id: "popular", label: ((page.ar.nugsRecent || {}).tabs || ["", "Popular"])[1], albums: (page.ar.nugsRecent || {}).popular || [] }]
+            }
+            Shelf {
+                id: collabShelf
+                Layout.fillWidth: true
+                title: ((page.ar.featuredCollaboration || {}).people || []).map(q => q.name).join(" & ")
+                visible: count > 0
+                showMore: true
+                moreText: "View all"
+                onMore: page.viewAll("collabTracks")
+                itemHeight: itemWidth + Kirigami.Units.gridUnit * 3
+                model: (page.ar.featuredCollaboration || {}).tracks || []
+                delegate: AlbumCell {
+                    required property var modelData
+                    width: collabShelf.itemWidth
+                    height: collabShelf.itemHeight
+                    imageKey: modelData.image || ""
+                    title: modelData.title || ""
+                    subtitle: modelData.subtitle || modelData.artist || ""
+                    playable: true
+                    menuKind: "track"
+                    menuOid: modelData.oid || ""
+                    onClicked: Roon.trackAction(modelData.oid, "now")
+                    onPlayClicked: Roon.trackAction(modelData.oid, "now")
+                }
+            }
+            Shelf {
+                id: coveredShelf
+                Layout.fillWidth: true
+                title: (page.ar.coveredPerformer || {}).title || ""
+                visible: count > 0
+                showMore: true
+                moreText: "View all"
+                onMore: page.viewAll("performingMusicOf")
+                itemHeight: itemWidth + Kirigami.Units.gridUnit * 3
+                model: (page.ar.coveredPerformer || {}).tracks || []
+                delegate: AlbumCell {
+                    required property var modelData
+                    width: coveredShelf.itemWidth
+                    height: coveredShelf.itemHeight
+                    imageKey: modelData.image || ""
+                    title: modelData.title || ""
+                    subtitle: modelData.subtitle || modelData.artist || ""
+                    playable: true
+                    menuKind: "track"
+                    menuOid: modelData.oid || ""
+                    onClicked: Roon.trackAction(modelData.oid, "now")
+                    onPlayClicked: Roon.trackAction(modelData.oid, "now")
+                }
             }
 
             Shelf {
@@ -541,6 +600,9 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 title: "New releases for fans of " + (page.ar.name || "")
                 visible: count > 0
+                showMore: true
+                moreText: "View all"
+                onMore: page.viewAll("newReleases")
                 itemWidth: Math.min(Kirigami.Units.gridUnit * 24, Math.max(Kirigami.Units.gridUnit * 18, page.width - Kirigami.Units.gridUnit * 4))
                 itemHeight: Kirigami.Units.gridUnit * 9.5
                 model: page.ar.newReleases || []
@@ -571,52 +633,42 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
-            PeopleCarousel { Layout.fillWidth: true; title: "Similar composers"; rows: page.ar.similarComposers || [] }
-            PeopleCarousel { Layout.fillWidth: true; title: "Top conductors"; rows: page.ar.topConductors || [] }
-            PeopleCarousel { Layout.fillWidth: true; title: "Top performers"; rows: page.ar.topPerformers || [] }
-            AlbumCarousel { Layout.fillWidth: true; title: "Appears on"; rows: page.ar.appearsOn || [] }
-            PeopleCarousel { Layout.fillWidth: true; title: "Key members"; rows: page.ar.members || []; subtitleLines: 1 }
-            PeopleCarousel { Layout.fillWidth: true; title: "Similar artists"; rows: page.ar.similar || [] }
+            PeopleCarousel { Layout.fillWidth: true; title: "Similar composers"; rows: page.ar.similarComposers || []; showMore: true; moreText: "View all"; onMore: page.viewAll("similarComposers") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Top performers"; rows: page.ar.topPerformers || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topPerformers") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Top conductors of " + (page.ar.name || ""); rows: page.ar.topConductors || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topConductors") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Top ensembles of " + (page.ar.name || ""); rows: page.ar.topEnsembles || []; showMore: true; moreText: "View all"; onMore: page.viewAll("topEnsembles") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Key members"; rows: page.ar.members || []; subtitleLines: 1; showMore: true; moreText: "View all"; onMore: page.viewAll("members") }
+            PeopleCarousel { Layout.fillWidth: true; title: (page.ar.alsoFrom || {}).title || ""; rows: (page.ar.alsoFrom || {}).people || []; subtitleLines: 1; showMore: true; moreText: "View all"; onMore: page.viewAll("alsoFrom") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Related artists"; rows: page.relatedPeople; subtitleLines: 1; showMore: true; moreText: "View all"; onMore: page.viewAll("related") }
+            PeopleCarousel { Layout.fillWidth: true; title: "Similar artists"; rows: page.ar.similar || []; showMore: true; moreText: "View all"; onMore: page.viewAll("similar") }
         }
 
         ConcertsSection {
             Layout.fillWidth: true
-            visible: page.tab === "overview" && page.loaded && Roon.artistExtras && Roon.artistExtras.concerts !== undefined
+            visible: page.shownTab === "overview" && page.loaded && Roon.artistExtras && Roon.artistExtras.concerts !== undefined
         }
 
         // ------------------------------------------------------------ Discography
-        ColumnLayout {
+        Loader {
+            id: discoLoader
             Layout.fillWidth: true
-            visible: page.tab === "discography" && page.loaded
-            spacing: Kirigami.Units.largeSpacing * 1.5
-            EmptyState {
-                Layout.fillWidth: true
-                visible: (page.ar.discography || []).length === 0
-                iconName: "media-optical-audio"
-                text: page.ar.discography === undefined ? "Loading the discography…" : "Roon has no discography for this artist."
-            }
-            Repeater {
-                model: page.ar.discography || []
-                delegate: ColumnLayout {
-                    id: group
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
-                    SectionHeading { text: group.modelData.title + " · " + (group.modelData.albums || []).length }
-                    AlbumFlowGrid {
-                        Layout.fillWidth: true
-                        rows: group.modelData.albums || []
-                        limitRows: 2
-                    }
-                }
-            }
+            active: page.shownTab === "discography" && page.loaded
+            visible: active
+            sourceComponent: ArtistDiscography { ar: page.ar }
+        }
+
+        // ------------------------------------------------------------ Shows
+        ArtistShows {
+            Layout.fillWidth: true
+            visible: page.shownTab === "shows" && page.loaded
+            ar: page.ar
         }
 
         // ------------------------------------------------------------ Compositions
         ColumnLayout {
             id: works
             Layout.fillWidth: true
-            visible: page.tab === "compositions" && page.loaded
+            visible: page.shownTab === "compositions" && page.loaded
             spacing: Kirigami.Units.smallSpacing
 
             Flow {
@@ -683,7 +735,7 @@ Kirigami.ScrollablePage {
                 }
             }
             Repeater {
-                model: page.tab === "compositions" ? (page.ar.works || []) : []
+                model: page.shownTab === "compositions" ? (page.ar.works || []) : []
                 delegate: CompositionCard {
                     required property var modelData
                     Layout.fillWidth: true
