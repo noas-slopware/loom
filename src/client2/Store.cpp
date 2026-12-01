@@ -234,7 +234,7 @@ void Store::applyRows(const std::string &id, int start, const Json &rows)
             if (full)
                 m->pendingBlocks.erase(b);
         }
-    modelChanged.emit(id, ModelChange{false, start, int(rows.size())});
+    modelChanged.emit(id, ModelChange{false, start, int(rows.size()), true});
 }
 
 void Store::handle(const std::string &ev, const Json &msg)

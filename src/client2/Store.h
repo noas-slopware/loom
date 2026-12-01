@@ -34,7 +34,8 @@ struct Model {
 struct ModelChange {
     bool reset = false;   // everything may differ
     int start = 0;        // rows [start, start+n) arrived or changed
-    int n = 0;            // 0 and !reset: only meta (total / loading)
+    int n = 0;            // 0 and !reset: only meta (total / loading), unless rowsEvent
+    bool rowsEvent = false;   // a modelRows answer (n == 0: loomd had no rows there)
 };
 
 class Store {

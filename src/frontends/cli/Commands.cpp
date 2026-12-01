@@ -86,7 +86,7 @@ public:
         m_conn = a.store.modelChanged.connect([this](const std::string &id, const client2::ModelChange &c) {
             if (id != m_id || m_done)
                 return;
-            if (!c.reset && c.n == 0 && m_waitingAt >= c.start && !m_a.store.model(m_id)->hasRow(m_waitingAt)) {
+            if (c.rowsEvent && c.n == 0 && m_waitingAt >= c.start && !m_a.store.model(m_id)->hasRow(m_waitingAt)) {
                 // An empty answer: loomd has no more rows to give (a mock or a model that shrank).
                 finish(false);
                 return;
@@ -1266,7 +1266,7 @@ int cmdSignalPath(App &a)
             a.done(Ok);
             return;
         }
-        a.out(a.toneDot(jstr(sp, "tone")) + " " + a.bold("Signal path: " + jstr(sp, "label")));
+        a.out(a.toneDot(jstr(sp, "tone")) + " " + a.bold(jstr(sp, "label").empty() ? std::string("Signal path") : "Signal path: " + jstr(sp, "label")));
         if (jint(sp, "dropoutCount") > 0)
             a.out(a.rgb(0xE02954, std::to_string(jint(sp, "dropoutCount")) + " dropouts"));
         for (const auto &ep : jget(sp, "endpoints")) {
