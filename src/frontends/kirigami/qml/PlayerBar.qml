@@ -8,7 +8,10 @@ import LoomKirigami
 // opens Now Playing, title opens the album, every performer a link), transport in the middle
 // (the signal path light, previous, play/pause, next, loop, shuffle, mirroring the zone) over a seek slider
 // that seeks when released, with times; zone button, volume button (level or "Fixed"), lyrics
-// (only when the track has lyrics) and queue on the right.
+// (only when the track has lyrics) and queue on the right. Roon's footer rules: a live radio channel or an audio input
+// shows its own title lines, transport buttons follow the zone's flags (Stop for live streams, Skip for skip-only
+// streams, a long press on Pause stops), loop and shuffle show as status icons by the times, and with no zones at all
+// the bar is only "No audio devices found" and "Audio".
 Controls.ToolBar {
     id: bar
     position: Controls.ToolBar.Footer
@@ -23,6 +26,7 @@ Controls.ToolBar {
     signal openZones
     signal openVolume
     signal openSignalPath
+    signal openZoneMenu
 
     readonly property var zone: Roon.currentZone
     readonly property var np: Roon.nowPlaying
@@ -30,6 +34,14 @@ Controls.ToolBar {
     readonly property bool hasTrack: !!np.title
     readonly property real trackLen: Number(np.length) || 0
     readonly property string loopMode: zone.loop || "disabled"
+    readonly property string mode: zone.mode || "Track"
+    readonly property var channel: mode === "Channel" ? (zone.channel || null) : null
+    readonly property var audioInput: mode.indexOf("AudioInput") === 0 ? (zone.audioInput || null) : null
+    readonly property bool live: !!channel || !!audioInput
+    readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.publicLink === "connected"
+    // Title lines per mode (Roon: channel name + subtitle, the audio input's two lines, else the track).
+    readonly property string titleText: channel ? (channel.name || "") : audioInput ? (audioInput.twoLine1 || audioInput.oneLine1 || audioInput.displayName || "") : (np.title || "")
+    readonly property string subtitleText: channel ? (channel.subtitle || channel.title || "") : audioInput ? (mode === "AudioInputTrack" ? (audioInput.twoLine2 || "") : "") : ""
     // Side columns get what the centre leaves them, equally, so the transport stays centred.
     readonly property real sideWidth: Math.max(Kirigami.Units.gridUnit * 8, (width - leftPadding - rightPadding - centre.implicitWidth) / 2 - Kirigami.Units.largeSpacing)
 
@@ -49,9 +61,16 @@ Controls.ToolBar {
             CoverImage {
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 3
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 3
-                visible: bar.hasTrack
-                imageKey: bar.np.image || ""
+                visible: bar.hasTrack || bar.live
+                imageKey: bar.channel ? (bar.channel.image || bar.channel.trackImage || "") : bar.audioInput ? (bar.audioInput.image || "") : (bar.np.image || "")
                 requestSize: 160
+                Kirigami.Icon {
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.smallSpacing
+                    visible: bar.live && parent.imageKey === ""
+                    source: bar.channel ? "radio" : "audio-input-line"
+                    color: Kirigami.Theme.disabledTextColor
+                }
                 MouseArea {
                     anchors.fill: parent
                     cursorShape: Qt.PointingHandCursor
@@ -67,15 +86,15 @@ Controls.ToolBar {
                 spacing: 0
                 LinkText {
                     Layout.fillWidth: true
-                    text: bar.np.title || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" ? "Nothing playing" : "Connecting to Roon…")
-                    href: bar.hasTrack && Roon.nowPlayingInfo.albumKey ? Router.href("album", Roon.nowPlayingInfo.albumKey) : ""
+                    text: bar.titleText || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" ? "Nothing playing" : "Connecting to Roon…")
+                    href: !bar.live && bar.hasTrack && Roon.nowPlayingInfo.albumKey ? Router.href("album", Roon.nowPlayingInfo.albumKey) : ""
                     font.weight: Font.DemiBold
                     baseColor: bar.hasTrack ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                 }
                 CreditLine {
                     id: people
                     Layout.fillWidth: true
-                    visible: bar.hasTrack && (Roon.nowPlayingInfo.performedBy || []).length > 0
+                    visible: !bar.live && bar.hasTrack && (Roon.nowPlayingInfo.performedBy || []).length > 0
                     people: bar.hasTrack ? Roon.nowPlayingInfo.performedBy || [] : []
                     secondary: true
                     wrapMode: Text.NoWrap
@@ -85,7 +104,7 @@ Controls.ToolBar {
                 Controls.Label {
                     Layout.fillWidth: true
                     visible: !people.visible && text !== ""
-                    text: bar.hasTrack ? bar.np.artist || "" : Roon.publicLink === "pairing" ? "Settings › Extensions › Loom › Enable" : ""
+                    text: bar.live ? bar.subtitleText : bar.hasTrack ? bar.np.artist || "" : Roon.publicLink === "pairing" ? "Settings › Extensions › Loom › Enable" : ""
                     color: Kirigami.Theme.disabledTextColor
                     elide: Text.ElideRight
                 }
@@ -113,35 +132,44 @@ Controls.ToolBar {
                     onClicked: Roon.previous()
                 }
                 Controls.RoundButton {
-                    icon.name: Roon.playing ? "media-playback-pause" : "media-playback-start"
+                    id: playBtn
+                    readonly property bool pauses: Roon.playing
+                    icon.name: pauses ? "media-playback-pause" : "media-playback-start"
                     icon.width: Kirigami.Units.iconSizes.medium
                     icon.height: Kirigami.Units.iconSizes.medium
-                    text: Roon.playing ? "Pause" : "Play"
+                    text: pauses ? "Pause" : "Play"
                     display: Controls.AbstractButton.IconOnly
                     highlighted: true
                     flat: false
+                    // Roon: Play follows the zone's play flag, Pause its pause flag.
+                    enabled: pauses ? bar.zone.canPause !== false : bar.zone.canPlay !== false
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.text: text + " (Space)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                    onClicked: Roon.playPause()
+                    property bool held: false
+                    onPressAndHold: if (pauses) { held = true; Roon.stop(); }   // long press on Pause stops
+                    onClicked: { if (held) { held = false; return; } Roon.playPause(); }
+                }
+                // Stop: live streams (a radio channel, an audio input).
+                Tool {
+                    visible: bar.live
+                    icon.name: "media-playback-stop"
+                    text: "Stop"
+                    onClicked: Roon.stop()
+                }
+                // A skip-only stream has Skip instead of Next.
+                Tool {
+                    visible: !!bar.zone.canSkip && bar.zone.canNext === false
+                    icon.name: "media-seek-forward"
+                    text: "Skip"
+                    onClicked: Roon.muse("skip", { zone: Roon.currentZoneId })
                 }
                 Tool {
+                    visible: !(!!bar.zone.canSkip && bar.zone.canNext === false)
                     icon.name: "media-skip-forward"
                     text: "Next (Ctrl+K)"
                     enabled: bar.zone.canNext !== false
                     onClicked: Roon.next()
-                }
-                Tool {
-                    icon.name: bar.loopMode === "loop_one" ? "media-repeat-single" : "media-repeat-all"
-                    text: bar.loopMode === "loop_one" ? "Loop one" : bar.loopMode === "loop" ? "Loop" : "Loop off"
-                    checked: bar.loopMode !== "disabled"
-                    onClicked: Roon.setLoop(bar.loopMode === "disabled" ? "loop" : bar.loopMode === "loop" ? "loop_one" : "disabled")
-                }
-                Tool {
-                    icon.name: "media-playlist-shuffle"
-                    text: "Shuffle"
-                    checked: !!bar.zone.shuffle
-                    onClicked: Roon.setShuffle(!bar.zone.shuffle)
                 }
             }
             RowLayout {
@@ -149,6 +177,12 @@ Controls.ToolBar {
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 34
                 Layout.alignment: Qt.AlignHCenter
                 spacing: Kirigami.Units.smallSpacing
+                // Roon's loop status icon before the elapsed time (Track mode).
+                StatusIcon {
+                    visible: bar.mode === "Track" && bar.loopMode !== "disabled"
+                    source: bar.loopMode === "loop_one" ? "media-repeat-single" : "media-repeat-all"
+                    tip: bar.loopMode === "loop_one" ? "Loop one" : "Loop"
+                }
                 Controls.Label {
                     Layout.minimumWidth: Kirigami.Units.gridUnit * 2.5
                     horizontalAlignment: Text.AlignRight
@@ -171,6 +205,12 @@ Controls.ToolBar {
                     font: Ui.smallFont
                     color: Kirigami.Theme.disabledTextColor
                 }
+                // and the shuffle status icon after the duration.
+                StatusIcon {
+                    visible: bar.mode === "Track" && !!bar.zone.shuffle
+                    source: "media-playlist-shuffle"
+                    tip: "Shuffle"
+                }
             }
         }
 
@@ -192,10 +232,23 @@ Controls.ToolBar {
                 Controls.ToolTip.text: "Zones: " + text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: bar.openZones()
+                // Roon's zone menu: right click, or a long press on touch.
+                onPressAndHold: bar.openZoneMenu()
+                TapHandler { acceptedButtons: Qt.RightButton; onTapped: bar.openZoneMenu() }
             }
             Controls.ToolButton {
                 id: volBtn
                 visible: !!bar.output
+                // Roon's sleep_badge: the sleep timer stops playback at the end of this track.
+                Kirigami.Icon {
+                    visible: !!bar.zone.sleepPendingAtTrackEnd
+                    anchors.top: parent.top
+                    anchors.right: parent.right
+                    width: Kirigami.Units.iconSizes.small
+                    height: width
+                    source: "chronometer"
+                    color: Kirigami.Theme.highlightColor
+                }
                 icon.name: Ui.volumeIcon(bar.output)
                 text: Ui.volumeText(bar.output)
                 display: bar.sideWidth > Kirigami.Units.gridUnit * 16 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
@@ -222,6 +275,31 @@ Controls.ToolBar {
         }
     }
 
+    // No zones at all: Roon's footer shows only this (footer.broo:28-43); "Audio" opens the zone picker, which sends
+    // you on to Settings > Audio.
+    Rectangle {
+        parent: bar
+        anchors.fill: parent
+        visible: bar.noZones
+        z: 3
+        color: Kirigami.Theme.backgroundColor
+        RowLayout {
+            anchors.centerIn: parent
+            spacing: Kirigami.Units.largeSpacing
+            Controls.Label { text: "No audio devices found"; color: Kirigami.Theme.disabledTextColor }
+            Controls.Button { icon.name: "audio-speakers"; text: "Audio"; onClicked: bar.openZones() }
+        }
+    }
+
+    component StatusIcon: Kirigami.Icon {
+        property string tip
+        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+        Layout.preferredHeight: Kirigami.Units.iconSizes.small
+        color: Kirigami.Theme.disabledTextColor
+        HoverHandler { id: sh }
+        Controls.ToolTip.visible: sh.hovered
+        Controls.ToolTip.text: tip
+    }
     component Tool: Controls.ToolButton {
         display: Controls.AbstractButton.IconOnly
         Controls.ToolTip.visible: hovered

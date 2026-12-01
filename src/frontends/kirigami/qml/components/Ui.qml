@@ -30,6 +30,12 @@ QtObject {
         return m + ":" + ss;
     }
     // "1 hr 5 min" / "42 min" (album and disc lengths).
+    function queueLabel() {
+        const qi = Roon.queueInfo || {};
+        if (!Roon.currentZoneId || qi.lengthSecondsRemaining === undefined)
+            return "Queue";
+        return "Queue (" + formatTime(Math.max(0, Number(qi.lengthSecondsRemaining) - (Number(Roon.position) || 0))) + ")";
+    }
     function lengthText(secs) {
         const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
         return h > 0 ? h + " hr " + m + " min" : m + " min";

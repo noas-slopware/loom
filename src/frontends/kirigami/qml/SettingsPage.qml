@@ -46,7 +46,7 @@ FormCard.FormCardPage {
         languages: "general", editorial: "general", raatname: "audio", raatflector: "audio", zone: "audio",
         storage: "storage", storageedit: "storage", storagepicker: "storage", storageshare: "storage" })
     function openDialog(which) {
-        const s = page.dialogSection[which];
+        const s = page.dialogSection[which] || (String(which).startsWith("dev-") ? "audio" : "");
         if (!s)
             return;
         page.section = s;
@@ -958,6 +958,7 @@ FormCard.FormCardPage {
                 if (which === "raatname") raatNameDialog.open();
                 if (which === "raatflector") raatflectorDialog.open();
                 if (which === "zone") renameZoneDialog.open();
+                if (which.startsWith("dev-")) audioDevices.shotDialog(which.substring(4));
             }
             FormCard.FormHeader { title: "Built-in audio output (RAAT)" }
             FormCard.FormCard {
@@ -1012,106 +1013,8 @@ FormCard.FormCardPage {
                 }
             }
 
-            // ------------------------------------------------------------------ Audio outputs
-            FormCard.FormHeader { title: "Audio outputs" }
-            FormCard.FormCard {
-                visible: (Roon.audioDevices || []).length === 0
-                FormCard.FormTextDelegate {
-                    text: Roon.internalLink === "connected" ? "No audio devices reported by Roon Core." : "Audio devices appear once Loom is connected to your Roon Core."
-                }
-            }
-            Repeater {
-                model: Roon.audioDevices || []
-                delegate: ColumnLayout {
-                    id: hostSec
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 0
-                    FormCard.FormHeader {
-                        title: hostSec.modelData.host
-                            + (hostSec.modelData.ip ? " · " + hostSec.modelData.ip : "")
-                            + (hostSec.modelData.version ? " · RAAT " + hostSec.modelData.version : "")
-                    }
-                    FormCard.FormCard {
-                        Repeater {
-                            id: devRep
-                            model: hostSec.modelData.devices || []
-                            delegate: ColumnLayout {
-                                id: devWrap
-                                required property var modelData
-                                required property int index
-                                readonly property bool devEnabled: !!modelData.enabled
-                                readonly property bool devHasZone: !!modelData.hasZone
-                                readonly property bool devStuck: devEnabled && !devHasZone
-                                readonly property bool canUse: devHasZone && !!modelData.zoneId && modelData.zoneId !== Roon.currentZoneId
-                                readonly property bool canRename: devHasZone && !!modelData.zoneOid
-                                Layout.fillWidth: true
-                                spacing: 0
-                                FormCard.FormDelegateSeparator { visible: devWrap.index > 0 }
-                                FormCard.FormTextDelegate {
-                                    text: devWrap.modelData.zoneName ? devWrap.modelData.zoneName + " (" + devWrap.modelData.name + ")" : devWrap.modelData.name
-                                    description: {
-                                        const parts = [];
-                                        if (devWrap.modelData.kind) parts.push(devWrap.modelData.kind);
-                                        if (devWrap.modelData.ip) parts.push(devWrap.modelData.ip);
-                                        if (devWrap.devStuck) parts.push("Enabling… (stuck)");
-                                        else if (devWrap.devEnabled) parts.push("Enabled");
-                                        else parts.push("Disabled");
-                                        return parts.join(" · ");
-                                    }
-                                    trailing: RowLayout {
-                                        spacing: Kirigami.Units.smallSpacing
-                                        Controls.Button {
-                                            text: devWrap.devEnabled ? "Disable" : "Enable"
-                                            highlighted: !devWrap.devEnabled
-                                            onClicked: devWrap.devEnabled
-                                                ? Roon.disableAudioDevice(devWrap.modelData.oid, devWrap.modelData.deviceType)
-                                                : Roon.enableAudioDevice(devWrap.modelData.oid, devWrap.modelData.deviceType)
-                                        }
-                                        Controls.ToolButton {
-                                            visible: devWrap.canUse || devWrap.canRename || devWrap.devStuck
-                                            icon.name: "overflow-menu"
-                                            display: Controls.AbstractButton.IconOnly
-                                            text: "More"
-                                            Controls.ToolTip.visible: hovered
-                                            Controls.ToolTip.text: text
-                                            onClicked: devMenu.popup(this, 0, height)
-                                            SheetMenu {
-                                                id: devMenu
-                                                Controls.MenuItem {
-                                                    visible: devWrap.canUse
-                                                    height: visible ? implicitHeight : 0
-                                                    text: "Use zone"
-                                                    icon.name: "media-playback-start"
-                                                    onTriggered: Roon.currentZoneId = devWrap.modelData.zoneId
-                                                }
-                                                Controls.MenuItem {
-                                                    visible: devWrap.canRename
-                                                    height: visible ? implicitHeight : 0
-                                                    text: "Rename zone"
-                                                    icon.name: "document-edit"
-                                                    onTriggered: {
-                                                        page.renameZoneOid = String(devWrap.modelData.zoneOid);
-                                                        renameZoneDialog.value1 = devWrap.modelData.zoneName || devWrap.modelData.name || "";
-                                                        renameZoneDialog.open();
-                                                    }
-                                                }
-                                                Controls.MenuItem {
-                                                    visible: devWrap.devStuck
-                                                    height: visible ? implicitHeight : 0
-                                                    text: "Reset"
-                                                    icon.name: "view-refresh"
-                                                    onTriggered: Roon.resetAudioDevice(devWrap.modelData.oid, devWrap.modelData.deviceType)
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            // ------------------------------------------------------------------ Audio outputs (Roon's device list)
+            AudioDevicesSection { id: audioDevices; Layout.fillWidth: true }
 
             SettingsFieldsDialog {
                 id: raatNameDialog

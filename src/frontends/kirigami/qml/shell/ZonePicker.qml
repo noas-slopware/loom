@@ -3,27 +3,27 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
+import "ZoneIcons.js" as ZoneIcons
 
-// Roon's zone picker (DMS ZonePicker): pick the zone you control, Transfer the current zone's
-// playback to another, or Group: tick zones (all their outputs) and Save. Ungroup only when the
-// current zone has more than one output. The RAAT endpoint of this device can be switched here.
+// Roon's zone picker (popup_zone_picker): one row per zone with its icon, name (bold while selected), the now playing
+// title and a line per endpoint (EndpointLines); a tap selects the zone, the right button plays / pauses that zone.
+// Footer: "Pause all" and, when the selected zone can be linked to another, "Group" (Zone grouping). With no zones Roon
+// sends you to Settings > Audio. The RAAT endpoint of this device can be switched here too (Loom's own output).
 // Placed above anchorItem on desktop, along the bottom of the window on a phone.
 Controls.Popup {
     id: root
     property Item anchorItem: null
     property bool compact: false
     property real barsHeight: 0       // without an anchor: sit above the window's bottom bars
-    property string mode: "select"     // select | transfer | group
-    property var picked: []
+    property var dialogs: null           // ZoneControlDialogs: openGroup()
     function openIn(m, anchor) {
         if (anchor !== undefined)
             anchorItem = anchor;
-        mode = m || "select";
-        picked = mode === "group" ? (Roon.currentZone.outputs || []).map(o => o.id) : [];
         open();
     }
-    onClosed: mode = "select"
 
+    readonly property var zones: Roon.zones || []
+    readonly property var current: zones.find(z => z.id === Roon.currentZoneId) || ({})
     readonly property Item overlay: Controls.Overlay.overlay
     width: compact && overlay ? overlay.width : Kirigami.Units.gridUnit * 22
     x: {
@@ -49,9 +49,21 @@ Controls.Popup {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.smallSpacing
             level: 4
-            text: root.mode === "transfer" ? "Transfer to…" : root.mode === "group" ? "Group zones" : "Zones"
+            text: "Zones"
+        }
+        // No zones: Roon's sentence, the "Audio Setup" part goes to Settings > Audio.
+        Controls.Label {
+            visible: root.zones.length === 0
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.smallSpacing
+            wrapMode: Text.Wrap
+            textFormat: Text.StyledText
+            text: "You don't have any zones! Go to <a href=\"audio\">Audio Setup</a> and configure your Audio devices."
+            onLinkActivated: { root.close(); if (Router.window) Router.window.go("settings", { section: "audio" }); }
+            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }
         Controls.ScrollView {
+            visible: root.zones.length > 0
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(zoneCol.implicitHeight, (root.overlay ? root.overlay.height * 0.55 : 400))
             Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
@@ -61,60 +73,54 @@ Controls.Popup {
                 width: parent.width
                 spacing: 0
                 Repeater {
-                    model: Roon.zones
+                    model: root.zones
                     delegate: Controls.ItemDelegate {
                         id: zoneRow
                         required property var modelData
                         readonly property bool current: modelData.id === Roon.currentZoneId
-                        readonly property var outputIds: (modelData.outputs || []).map(o => o.id)
-                        readonly property bool ticked: outputIds.length > 0 && outputIds.every(id => root.picked.indexOf(id) >= 0)
-                        visible: !(root.mode === "transfer" && current)
-                        rightPadding: root.mode === "select" ? Kirigami.Units.gridUnit * 3 : leftPadding
+                        rightPadding: Kirigami.Units.gridUnit * 3
                         Layout.fillWidth: true
-                        highlighted: current && root.mode === "select"
+                        highlighted: current
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
-                            Controls.CheckBox {
-                                visible: root.mode === "group"
-                                checked: zoneRow.ticked
-                                onToggled: zoneRow.clicked()
-                            }
                             Kirigami.Icon {
+                                Layout.alignment: Qt.AlignTop
                                 Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                                source: zoneRow.modelData.device === "computer" ? "computer" : "audio-speakers"
+                                source: ZoneIcons.iconFor(zoneRow.modelData.iconKey)
+                                color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                             }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 0
-                                RowLayout {
+                                Controls.Label {
                                     Layout.fillWidth: true
-                                    Controls.Label {
-                                        Layout.fillWidth: true
-                                        text: zoneRow.modelData.name || ""
-                                        elide: Text.ElideRight
-                                        font.weight: zoneRow.current ? Font.DemiBold : Font.Normal
-                                        color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
-                                    }
-                                    NowPlayingBars {
-                                        visible: zoneRow.modelData.state === "playing" && root.mode !== "select"
-                                        color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.highlightColor
-                                    }
+                                    text: zoneRow.modelData.name || ""
+                                    elide: Text.ElideRight
+                                    font.weight: zoneRow.current ? Font.Bold : Font.Normal
+                                    color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                                 }
                                 Controls.Label {
                                     Layout.fillWidth: true
                                     readonly property var np: zoneRow.modelData.nowPlaying || ({})
-                                    text: np.title ? np.title + (np.artist ? " · " + np.artist : "") : Ui.zoneStateText(zoneRow.modelData.state)
+                                    readonly property var ch: zoneRow.modelData.channel || null
+                                    visible: text !== ""
+                                    text: zoneRow.modelData.mode === "Channel" && ch ? (ch.name || "") : (np.title ? np.title + (np.artist ? " · " + np.artist : "") : "")
                                     elide: Text.ElideRight
                                     font: Ui.smallFont
                                     color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.disabledTextColor
+                                }
+                                EndpointLines {
+                                    Layout.fillWidth: true
+                                    Layout.topMargin: Kirigami.Units.smallSpacing / 2
+                                    outputs: zoneRow.modelData.outputs || []
+                                    onHighlight: zoneRow.highlighted
                                 }
                             }
                         }
                         // Per-zone play / pause: the transport command names the zone, so it acts on this row, not the selected zone.
                         Controls.ToolButton {
                             id: zonePlay
-                            visible: root.mode === "select"
                             anchors.right: parent.right
                             anchors.rightMargin: Kirigami.Units.smallSpacing
                             anchors.verticalCenter: parent.verticalCenter
@@ -128,18 +134,7 @@ Controls.Popup {
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: Roon.muse("playpause", { zone: zoneRow.modelData.id })
                         }
-                        onClicked: {
-                            if (root.mode === "transfer") {
-                                Roon.transferZone(modelData.id);
-                                root.close();
-                            } else if (root.mode === "group") {
-                                const ids = root.picked.filter(id => outputIds.indexOf(id) < 0);
-                                root.picked = ticked ? ids : ids.concat(outputIds);
-                            } else {
-                                Roon.currentZoneId = modelData.id;
-                                root.close();
-                            }
-                        }
+                        onClicked: { Roon.currentZoneId = modelData.id; root.close(); }
                     }
                 }
             }
@@ -147,11 +142,11 @@ Controls.Popup {
         Kirigami.Separator {
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.smallSpacing
-            visible: root.mode === "select" && !!Roon.raatEndpoint.compiled
+            visible: !!Roon.raatEndpoint.compiled
         }
         Controls.SwitchDelegate {
             Layout.fillWidth: true
-            visible: root.mode === "select" && !!Roon.raatEndpoint.compiled
+            visible: !!Roon.raatEndpoint.compiled
             icon.name: "audio-headphones"
             text: "This device (RAAT)"
             checked: !!Roon.raatEndpoint.enabled
@@ -183,36 +178,24 @@ Controls.Popup {
             Layout.margins: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
             Controls.Button {
-                visible: root.mode === "select"
+                visible: root.zones.length > 0
                 icon.name: "media-playback-pause"
                 text: "Pause all"
                 onClicked: { Roon.muse("pauseAllZones"); root.close(); }
             }
             Item { Layout.fillWidth: true }
             Controls.Button {
-                visible: root.mode === "select" && (Roon.currentZone.outputs || []).length > 1
+                visible: (Roon.currentZone.outputs || []).length > 1
                 icon.name: "object-ungroup"
                 text: "Ungroup"
                 onClicked: { Roon.ungroupCurrent(); root.close(); }
             }
+            // Roon: shown when the zone's first endpoint has a link candidate.
             Controls.Button {
-                visible: root.mode === "select" && (Roon.zones || []).length > 1
+                visible: !!root.current.canGroup
                 icon.name: "object-group"
-                text: "Group zones"
-                onClicked: root.openIn("group")
-            }
-            Controls.Button {
-                visible: root.mode !== "select"
-                text: "Cancel"
-                onClicked: root.close()
-            }
-            Controls.Button {
-                visible: root.mode === "group"
-                highlighted: true
-                icon.name: "dialog-ok"
-                text: "Save"
-                enabled: root.picked.length > 1
-                onClicked: { Roon.groupOutputs(root.picked); root.close(); }
+                text: "Group"
+                onClicked: { root.close(); if (root.dialogs) root.dialogs.openGroup(); }
             }
         }
     }

@@ -300,6 +300,8 @@ Item {
         return out;
     }
 
+    readonly property var playIcons: ({ now: "media-playback-start", next: "media-skip-forward", queue: "media-playlist-append", shuffle: "media-playlist-shuffle",
+                                        radio: "radio", nowFromHere: "media-playback-start", nextFromHere: "media-skip-forward", queueFromHere: "media-playlist-append" })
     // Roon's play actions on rows that have no play button of their own; Roon's own entries stay first and unbroken.
     function playExtras(k) {
         const ctx = host.context, x = [];
@@ -308,6 +310,17 @@ Item {
         const hasPlay = !!host.hint.header || ctx === "albumPage" || ctx === "albumTrack" || ctx === "workPage" || ctx === "nowPlaying" || ctx === "queue";
         if (hasPlay)
             return x;
+        // Roon's own list for this item (play_button_logic, loomd's trackMenu.menu.play): labels, order, from-here.
+        const rp = host.menuData && host.menuData.play;
+        if (Array.isArray(rp)) {
+            if (rp.length === 0 && k !== "queue") {
+                x.push({ id: "x:noplay", label: "No Play actions available", enabled: false });
+                x.push({ id: "x:playsettings", label: "Visit Settings to customize Play actions.", icon: "configure" });
+            }
+            for (const e of rp)
+                x.push({ id: "x:play:" + e.how, label: e.how === "queue" ? Ui.queueLabel() : e.label, icon: host.playIcons[e.how] || "media-playback-start" });
+            return x;
+        }
         if (k === "track") {
             x.push({ id: "x:play:now", label: "Play now", icon: "media-playback-start" });
             x.push({ id: "x:play:next", label: "Add next", icon: "media-skip-forward" });
@@ -406,6 +419,7 @@ Item {
         if (host.isSel) { host.triggerSel(entry); return; }
         if (entry.picker === "queueScope" || id.startsWith("radio")) { host.queueEntry(id, entry); return; }
         if (id.startsWith("x:play:")) { host.play(id.substring(7)); return; }
+        if (id === "x:playsettings") { host.closeMenu(); if (Router.window) Router.window.go("settings", { section: "playactions" }); return; }
         switch (id) {
         case "addTag":
             tagPicker.openFor("", k === "composer" ? "artist" : k, oid);
