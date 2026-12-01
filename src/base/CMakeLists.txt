@@ -18,6 +18,7 @@ add_library(loom_base STATIC
     Paths.h Paths.cpp
     System.h System.cpp
     Unicode.h Unicode.cpp UnicodeData.inc
+    Locale.h Locale.cpp
 )
 
 # Included as "base/Loop.h": the include root is src/.

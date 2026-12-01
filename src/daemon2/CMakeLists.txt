@@ -24,6 +24,27 @@ add_library(loom_daemon2 STATIC
     MprisService2.h MprisService2.cpp
     RaatEndpointManager2.h RaatEndpointManager2.cpp
     Daemon2.h Daemon2.cpp
+    Controller.h Controller.cpp
+    live/PagedQuery2.h live/PagedQuery2.cpp
+    live/LiveRows2.h
+    live/LiveSource2.h
+    live/LiveSource2Core.cpp
+    live/LiveSource2Connect.cpp
+    live/LiveSource2Lists.cpp
+    live/LiveSource2Home.cpp
+    live/LiveSource2Commands.cpp
+    live/LiveSource2Search.cpp
+    live/LiveSource2Folders.cpp
+    live/LiveMuse2.cpp
+    live/LiveCoreSettings2.cpp
+    live/LiveMore2.cpp
+    live/LiveUpdates2.cpp
+    live/LiveEdit2.cpp
+    live/LiveRadio2.cpp
+    live/LiveStorage2.cpp
+    live/LiveDiscover2.cpp
+    live/LiveViews2.cpp
+    live/LiveFocus2.cpp
 )
 
 # Included as "daemon2/DaemonServer2.h": the include root is src/.

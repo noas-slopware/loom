@@ -29,7 +29,11 @@ target_compile_definitions(tst_daemon2 PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CU
                                                LOOMD2_PATH="$<TARGET_FILE:loomd2>")
 add_dependencies(tst_daemon2 loomd2)
 set_target_properties(tst_daemon2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
-add_test(NAME tst_daemon2 COMMAND tst_daemon2)
+# loomd2 starts Roon discovery (SOOD multicast + broadcast): every test that runs it does so inside a
+# private network namespace (netns-run.sh; exit 77 = skipped when user namespaces are unavailable).
+set(LOOM_NETNS_RUN ${CMAKE_CURRENT_SOURCE_DIR}/netns-run.sh)
+add_test(NAME tst_daemon2 COMMAND ${LOOM_NETNS_RUN} $<TARGET_FILE:tst_daemon2>)
+set_tests_properties(tst_daemon2 PROPERTIES SKIP_RETURN_CODE 77)
 
 add_executable(tst_publiclink2 tst_publiclink2.cpp Harness.h)
 target_link_libraries(tst_publiclink2 PRIVATE loom_daemon2)
@@ -57,7 +61,29 @@ if(TARGET loom_daemon_lib)
              COMMAND ipc_golden_qt ${CMAKE_CURRENT_SOURCE_DIR}/data/ipc-golden-script.jsonl
                      ${CMAKE_CURRENT_BINARY_DIR}/ipc-golden-fresh.jsonl /tmp)
     set_tests_properties(ipc_golden_record PROPERTIES FIXTURES_SETUP ipc_golden)
-    add_test(NAME ipc_golden COMMAND tst_daemon2 goldenTranscript)
-    set_tests_properties(ipc_golden PROPERTIES FIXTURES_REQUIRED ipc_golden
+    add_test(NAME ipc_golden COMMAND ${LOOM_NETNS_RUN} $<TARGET_FILE:tst_daemon2> goldenTranscript)
+    set_tests_properties(ipc_golden PROPERTIES FIXTURES_REQUIRED ipc_golden SKIP_RETURN_CODE 77
                          ENVIRONMENT LOOM_GOLDEN=${CMAKE_CURRENT_BINARY_DIR}/ipc-golden-fresh.jsonl)
 endif()
+
+# A fake Roon Core (SOOD, broker, extension API) on 127.0.0.1 for process tests.
+add_library(loom_fakecore STATIC fakecore/FakeCore.h fakecore/FakeCore.cpp fakecore/Scenario.h fakecore/Scenario.cpp)
+target_include_directories(loom_fakecore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(loom_fakecore PUBLIC loom_roon2)
+set_target_properties(loom_fakecore PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+
+# loomd2 against the fake Core, compared step by step with the Qt loomd (when it is built) or with
+# data/live-golden.json (the Qt recording). Inside a private network namespace only.
+add_executable(tst_live2 tst_live2.cpp Harness.h)
+target_link_libraries(tst_live2 PRIVATE loom_fakecore)
+set(LOOM_QT_LOOMD_PATH "")
+if(TARGET loomd)
+    set(LOOM_QT_LOOMD_PATH "$<TARGET_FILE:loomd>")
+    add_dependencies(tst_live2 loomd)
+endif()
+target_compile_definitions(tst_live2 PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
+                                             LOOMD2_PATH="$<TARGET_FILE:loomd2>" LOOM_QT_LOOMD="${LOOM_QT_LOOMD_PATH}")
+add_dependencies(tst_live2 loomd2)
+set_target_properties(tst_live2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME tst_live2 COMMAND ${LOOM_NETNS_RUN} $<TARGET_FILE:tst_live2>)
+set_tests_properties(tst_live2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)

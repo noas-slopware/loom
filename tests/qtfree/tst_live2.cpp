@@ -1,0 +1,774 @@
+// loomd2 as a process against a fake Core, side by side with the Qt loomd (the oracle).
+//
+// Both daemons run the same script over IPC v1 against the same fake Core (tests/qtfree/fakecore):
+// SOOD on 127.0.0.1:9003, the broker on :9332 with a small synthetic library and a MUSE-capable zone,
+// the extension API on :9330 with one zone. After every step the test waits until the daemon has
+// been quiet for a while and records what a frontend would hold: every prop, every model (meta and
+// the rows it was sent) and the messages of that step. The two recordings must be equal, up to the
+// masks listed in maskVolatile().
+//
+// Never on the host network: the test refuses to start a daemon unless it runs in a private network
+// namespace (only `lo`), which tests/qtfree/netns-run.sh provides; MPRIS gets a bus address that leads
+// nowhere; config, state and runtime dirs are private.
+//
+// Without the Qt loomd (LOOM_QT_LOOMD unset) loomd2 is compared with tests/qtfree/data/live-golden.json,
+// the Qt recording checked in. LOOM_LIVE_RECORD=<file> writes the Qt recording there (regenerate it).
+#include "Harness.h"
+
+#include "fakecore/FakeCore.h"
+#include "fakecore/Scenario.h"
+
+#include "base/IniSettings.h"
+#include "base/JsonWriter.h"
+#include "base/Loop.h"
+#include "base/Socket.h"
+#include "base/Strings.h"
+#include "base/System.h"
+
+#include <fcntl.h>
+#include <filesystem>
+#include <set>
+#include <signal.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+using namespace loom::base;
+using loom::fake::FakeCore;
+using loom::fake::fieldsWith;
+using loom::fake::membersWith;
+using loom::intern2::BinaryReader;
+using loom::intern2::BinaryWriter;
+using loom::intern2::ObjRef;
+using loom::intern2::PropType;
+using loom::intern2::Value;
+
+namespace {
+
+void spin(int ms)
+{
+    const int64_t until = Loop::nowMs() + ms;
+    while (Loop::nowMs() < until)
+        Loop::instance().processEvents(5);
+}
+
+// Only a loopback interface: inside netns-run.sh's private network namespace. /proc/self/net/dev is
+// per network namespace (/sys/class/net shows whatever namespace mounted /sys, i.e. the host's).
+bool privateNetwork()
+{
+    const auto dev = loom::base::readFile("/proc/self/net/dev");
+    if (!dev)
+        return false;
+    int interfaces = 0;
+    bool onlyLo = true;
+    for (const std::string &line : loom::base::split(*dev, '\n')) {
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos)
+            continue;
+        ++interfaces;
+        if (loom::base::trimmed(line.substr(0, colon)) != "lo")
+            onlyLo = false;
+    }
+    return interfaces > 0 && onlyLo;
+}
+
+const std::string kZoneIdHex = "0110203040506070809000aabbccddeeff";
+constexpr int kTracks = 2500;
+
+// ---- the scenario --------------------------------------------------------------------------------
+
+void setupScenario(FakeCore &core)
+{
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    core.simpleType(api + "RootService", {{"Library", PT::Object}, {"Transport", PT::Object}, {"Profiles", PT::Object}, {"Extras", PT::Object}});
+    core.dataListType(api + "Extra");
+    core.simpleType(api + "Profile", membersWith("Profile", {{"ProfileId", PT::Sooid}, {"Name", PT::String}}));
+    core.dataListType(api + "Profile");
+    core.simpleType(api + "Library", membersWith("Library", {{"AlbumCount", PT::Int}, {"TrackCount", PT::Int}, {"MainPerformerCount", PT::Int},
+                                      {"ComposerCount", PT::Int}, {"ClassicalComposerCount", PT::Int}}));
+    core.simpleType(api + "Transport", membersWith("Transport", {{"Zones", PT::Object}}));
+    core.dataListType(api + "Zone");
+    core.simpleType(api + "Zone", membersWith("Zone", {{"ZoneId", PT::Sooid}, {"DisplayName", PT::String}, {"Endpoints", PT::Object}}));
+    core.dataListType(api + "Endpoint");
+    core.simpleType(api + "Endpoint", membersWith("Endpoint", {{"DisplayName", PT::String}, {"Device", PT::Object}}));
+    core.simpleType(api + "AudioDevice", {{"DisplayName", PT::String}, {"CommonConfig", PT::Object}});
+    core.simpleType(api + "AudioDeviceCommonConfig", {{"SupportsDspConfig", PT::Bool}});
+    core.simpleType(api + "DspConfig", {{"IsEnabled", PT::Bool}, {"AutoApply", PT::Bool}});
+    core.simpleType(api + "Image", {{"Url", PT::String}});
+    core.simpleType(api + "AlbumFormat", {{"FormatString", PT::String}});
+    core.simpleType(api + "AlbumLite", membersWith("AlbumLite", {{"AlbumId", PT::Long}, {"Title", PT::String}, {"PerformedBy", PT::String},
+                                        {"IsCompilation", PT::Bool}, {"Image", PT::Object}, {"AlbumFormat", PT::Object},
+                                        {"LoudnessRange", PT::Double}}));
+    core.simpleType(api + "PerformerLite", membersWith("PerformerLite", {{"PerformerId", PT::Long}, {"Name", PT::String}}));
+    core.simpleType(api + "VirtualQueryElement", {{"Data", PT::Object}});
+    for (const char *kind : {"Album", "Performer", "Track", "Work", "HistoryPlay"})
+        core.simpleType(api + "Virtual" + kind + (std::string(kind) == "HistoryPlay" ? "Query" : "LiteQuery"), {{"Count", PT::Int}});
+
+    // Settings, displays, devices, extensions, updates, storage, the queue (fakecore/Scenario.cpp),
+    // hung off the root so the session's sweep keeps them.
+    std::vector<uint64_t> extras;
+    loom::fake::addCoreObjects(core, extras);
+    const Value profile(fromHex("0104f8f025da53d0498315a4c56ec489e8"));
+    core.initial(core.pushObject(3, api + "RootService", {{"Library", ObjRef{10}}, {"Transport", ObjRef{11}}, {"Profiles", ObjRef{6}},
+                                                        {"Extras", ObjRef{1999}}}));
+    core.initial(core.pushList(1999, api + "DataList<" + api + "Extra>", extras));
+    core.initial(core.pushList(6, api + "DataList<" + api + "Profile>", {5}));
+    core.initial(core.pushObject(5, api + "Profile", fieldsWith("Profile", {{"ProfileId", profile}, {"Name", "Test Profile"}})));
+    core.initial(core.pushObject(10, api + "Library", fieldsWith("Library", {{"AlbumCount", 3}, {"TrackCount", 30}, {"MainPerformerCount", 2},
+                                                     {"ComposerCount", 4}, {"ClassicalComposerCount", 1}})));
+    core.initial(core.pushObject(11, api + "Transport", fieldsWith("Transport", {{"Zones", ObjRef{12}}})));
+    core.initial(core.pushList(12, api + "DataList<" + api + "Zone>", {20}));
+    core.initial(core.pushObject(20, api + "Zone", fieldsWith("Zone", {{"ZoneId", Value(fromHex(kZoneIdHex))}, {"DisplayName", "Living Room"},
+                                                  {"Endpoints", ObjRef{21}}})));
+    core.initial(core.pushList(21, api + "DataList<" + api + "Endpoint>", {22}));
+    core.initial(core.pushObject(22, api + "Endpoint", fieldsWith("Endpoint", {{"DisplayName", "DAC"}, {"Device", ObjRef{23}}})));
+    core.initial(core.pushObject(23, api + "AudioDevice", {{"DisplayName", "USB DAC"}, {"CommonConfig", ObjRef{24}}}));
+    core.initial(core.pushObject(24, api + "AudioDeviceCommonConfig", {{"SupportsDspConfig", true}}));
+
+    // MUSE: the zone's DSP configuration.
+    core.on("AudioDeviceCommonConfig::GetDspConfig(", [&core, api](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before = core.pushObject(500, api + "DspConfig", {{"IsEnabled", true}, {"AutoApply", false}}) + FakeCore::flush();
+        r.payload = BinaryWriter().flexLong(500).data();
+        return r;
+    });
+
+    // Library browsers: Virtual<Kind>Query -> a query object, RetainPage -> the page's elements + the Page event.
+    struct Row {
+        uint64_t id;
+        std::string title, by;
+        double dr;
+    };
+    static const std::vector<Row> albums = {{7001, "Blue Train", "[[11|John Coltrane]]", 12.4},
+                                            {7002, "Kind of Blue", "[[12|Miles Davis]]", 11.0},
+                                            {7003, "Giant Steps", "[[11|John Coltrane]] & Friends", 0}};
+    static const std::vector<Row> artists = {{11, "John Coltrane", "", 0}, {12, "Miles Davis", "", 0}};
+    auto nextQuery = std::make_shared<uint64_t>(10000);
+    auto queryKind = std::make_shared<std::map<uint64_t, std::string>>();
+    for (const char *kind : {"Album", "Performer", "Track", "Work"}) {
+        const std::string k = kind;
+        core.on("Library::Virtual" + k + "Query(", [&core, api, k, nextQuery, queryKind](const FakeCore::Call &) {
+            const uint64_t q = (*nextQuery += 100);
+            (*queryKind)[q] = k;
+            // My Tracks is long (25 pages): two clients reading far apart must not make pages thrash.
+            const int count = k == "Album" ? int(albums.size()) : k == "Performer" ? int(artists.size()) : k == "Track" ? kTracks : 0;
+            FakeCore::Reply r;
+            r.before = core.pushObject(q, api + "Virtual" + k + "LiteQuery", {{"Count", count}});
+            r.payload = BinaryWriter().flexLong(q).data();
+            r.after = FakeCore::flush();
+            return r;
+        });
+        core.on("Virtual" + k + "LiteQuery::RetainPage(", [&core, api, k, queryKind](const FakeCore::Call &c) {
+            BinaryReader rd(c.args);
+            const int page = rd.integer();
+            FakeCore::Reply r;
+            std::vector<uint64_t> elements;
+            if (k == "Track") {
+                const uint64_t base = 1000000 + (c.oid - 10000) / 100 * 100000 + uint64_t(page) * 1000;
+                for (int i = 0; i < 100 && page * 100 + i < kTracks; ++i) {
+                    const uint64_t obj = base + uint64_t(i) * 2, el = obj + 1;
+                    r.before += core.pushObject(obj, api + "TrackLite", {{"Title", std::format("Track {:04}", page * 100 + i)},
+                                                                         {"LengthSeconds", 120 + i}});
+                    r.before += core.pushObject(el, api + "VirtualQueryElement", {{"Data", ObjRef{obj}}});
+                    elements.push_back(el);
+                }
+            } else if (page == 0) {
+                const auto &rows = k == "Album" ? albums : k == "Performer" ? artists : std::vector<Row>();
+                for (size_t i = 0; i < rows.size(); ++i) {
+                    const uint64_t obj = c.oid + 10 + i * 4, el = obj + 1, img = obj + 2, fmt = obj + 3;
+                    if (k == "Album") {
+                        r.before += core.pushObject(img, api + "Image", {{"Url", std::format("broker:///image/img{}.__ROON_IMAGE_SIZE__.jpg", rows[i].id)}});
+                        r.before += core.pushObject(fmt, api + "AlbumFormat", {{"FormatString", i == 1 ? "FLAC 96kHz 24bit" : "FLAC 44.1/16"}});
+                        std::vector<std::pair<std::string, Value>> f = {{"AlbumId", Value(uint64_t(rows[i].id))}, {"Title", rows[i].title},
+                                                                         {"PerformedBy", rows[i].by}, {"IsCompilation", i == 2},
+                                                                         {"Image", ObjRef{img}}, {"AlbumFormat", ObjRef{fmt}}};
+                        if (rows[i].dr > 0)
+                            f.emplace_back("LoudnessRange", rows[i].dr);
+                        r.before += core.pushObject(obj, api + "AlbumLite", f);
+                    } else {
+                        r.before += core.pushObject(obj, api + "PerformerLite", {{"PerformerId", Value(uint64_t(rows[i].id))}, {"Name", rows[i].title}});
+                    }
+                    r.before += core.pushObject(el, api + "VirtualQueryElement", {{"Data", ObjRef{obj}}});
+                    elements.push_back(el);
+                }
+            }
+            BinaryWriter body;
+            body.flexInt(int64_t(elements.size()));
+            for (uint64_t e : elements)
+                body.flexLong(e);
+            const Bytes args = BinaryWriter().integer(page).flexInt(int64_t(body.size())).raw(body.data()).data();
+            r.before += core.event(c.oid, api + "Virtual" + k + "LiteQuery::Page", args) + FakeCore::flush();
+            return r;
+        });
+    }
+
+    core.zones = Json::array({Json{
+        {"zone_id", kZoneIdHex},
+        {"display_name", "Living Room"},
+        {"state", "paused"},
+        {"is_seek_allowed", true},
+        {"is_next_allowed", true},
+        {"is_previous_allowed", true},
+        {"is_play_allowed", true},
+        {"is_pause_allowed", false},
+        {"settings", Json{{"loop", "disabled"}, {"shuffle", false}, {"auto_radio", true}}},
+        {"outputs", Json::array({Json{{"output_id", "out-1"},
+                                      {"zone_id", kZoneIdHex},
+                                      {"display_name", "DAC"},
+                                      {"volume", Json{{"type", "number"}, {"min", 0}, {"max", 100}, {"value", 37}, {"step", 1}, {"is_muted", false}}}}})},
+        {"now_playing", Json{{"seek_position", 12},
+                             {"length", 245},
+                             {"image_key", "nowimg"},
+                             {"one_line", Json{{"line1", "Moment's Notice - John Coltrane"}}},
+                             {"two_line", Json{{"line1", "Moment's Notice"}, {"line2", "John Coltrane"}}},
+                             {"three_line", Json{{"line1", "Moment's Notice"}, {"line2", "John Coltrane"}, {"line3", "Blue Train"}}}}},
+    }});
+}
+
+// ---- a frontend's view of the daemon ----------------------------------------------------------------
+
+struct View {
+    Json props = Json::object();
+    std::map<std::string, Json> meta;                 // id -> {total, count, loading, roles (sorted)}
+    std::map<std::string, std::map<int, Json>> rows;  // id -> index -> row
+    std::vector<std::string> messages;
+    std::string version;
+    int64_t lastEvent = 0;
+    int rowEvents = 0;   // modelRows events in the current step
+    bool gotSnapshot = false;
+
+    void apply(const Json &e)
+    {
+        const std::string ev = jstr(e, "event");
+        if (ev == "position")
+            return;   // the playback clock: not part of the comparison
+        lastEvent = Loop::nowMs();
+        if (ev == "hello") {
+            version = jstr(e, "version");
+        } else if (ev == "snapshot") {
+            gotSnapshot = true;
+            props = jget(e, "props");
+            for (const auto &[id, m] : jget(e, "models").items())
+                applyModel(id, m, true);
+        } else if (ev == "props") {
+            for (const auto &[k, v] : jget(e, "changes").items())
+                props[k] = v;
+        } else if (ev == "modelReset" || ev == "modelMeta") {
+            applyModel(jstr(e, "id"), e, ev == "modelReset" || jbool(e, "reset"));
+        } else if (ev == "modelRows") {
+            ++rowEvents;
+            const std::string id = jstr(e, "id");
+            int i = jint(e, "start");
+            for (const Json &r : jget(e, "rows"))
+                rows[id][i++] = r;
+        } else if (ev == "message") {
+            messages.push_back(jstr(e, "text"));
+        }
+    }
+    void applyModel(const std::string &id, const Json &m, bool reset)
+    {
+        std::vector<std::string> roles = jstringList(jget(m, "roles"));
+        std::sort(roles.begin(), roles.end());
+        meta[id] = Json{{"total", jget(m, "total")}, {"count", jget(m, "count")}, {"loading", jget(m, "loading")}, {"roles", roles}};
+        if (reset)
+            rows[id].clear();
+        if (m.contains("rows")) {
+            rows[id].clear();
+            int i = 0;
+            for (const Json &r : m["rows"])
+                rows[id][i++] = r;
+        }
+    }
+    Json state() const
+    {
+        Json models = Json::object();
+        for (const auto &[id, m] : meta) {
+            Json r = Json::object();
+            if (const auto it = rows.find(id); it != rows.end())
+                for (const auto &[i, row] : it->second)
+                    r[std::to_string(i)] = row;
+            models[id] = Json{{"meta", m}, {"rows", r}};
+        }
+        Json msgs = Json::array();
+        for (const std::string &s : messages)
+            msgs.push_back(s);
+        return Json{{"props", props}, {"models", models}, {"messages", msgs}};
+    }
+};
+
+int64_t g_idleTicks = -1;   // the last record()'s daemon CPU over its idle window
+bool g_cleanExit = false;   // the last record()'s daemon quit on SIGTERM with exit code 0
+
+// A Core call as the recordings compare it: the signature and the argument bytes. Two exceptions:
+//  - calls with *QueryCriteria: the Qt loomd wrote AlbumFocus's *Mode members in QHash order, so the
+//    member order inside these structs is not part of the contract (bytes compared sorted);
+//  - calls that carry the local time or a fresh UUID (the autocomplete cancel key): the signature
+//    and the length.
+std::string callText(const FakeCore::Call &c)
+{
+    for (const char *timed : {"::GetDailyPicks(", "::GetMixes(", "::GetProfileListening(", "::UnifiedAutocomplete("})
+        if (contains(c.signature, timed))
+            return std::format("{} [{} bytes, local time or uuid]", c.signature, c.args.size());
+    if (contains(c.signature, "QueryCriteria")) {
+        std::string bytes = c.args;
+        std::sort(bytes.begin(), bytes.end());
+        return std::format("{} [{} bytes, sorted] {}", c.signature, c.args.size(), toHex(bytes));
+    }
+    return c.signature + " " + toHex(c.args);
+}
+
+// This machine's name (the extension id and display name carry it): "<host>" in recordings.
+void maskHost(Json &v, const std::string &host)
+{
+    if (v.is_string()) {
+        const std::string s = v.get<std::string>();
+        if (!host.empty() && contains(s, host))
+            v = replaceAll(s, host, "<host>");
+    } else if (v.is_structured()) {
+        for (auto &[k, child] : v.items())
+            maskHost(child, host);
+    }
+}
+
+// What differs between two runs of the same daemon on purpose.
+void maskVolatile(Json &state)
+{
+    char host[256] = {};
+    gethostname(host, sizeof host - 1);
+    maskHost(state, host);
+    Json &props = state["props"];
+    // codes.noa.loom.<this host>: the same in both daemons, but no host name in a checked-in file.
+    if (props.contains("selfExtensionId"))
+        props["selfExtensionId"] = "<extension id>";
+    if (props.contains("sorts") && props["sorts"].is_object())
+        for (auto &[page, s] : props["sorts"].items())
+            if (s.is_object() && s.contains("seed"))
+                s["seed"] = "<random>";
+}
+
+struct Step {
+    std::string label;
+    Json request;   // null: just wait
+};
+
+// Generic args every swept command gets: an existing object (the now-playing queue item), the open
+// album / artist keys, and a value of each common kind.
+Json sweepArgs()
+{
+    return Json{{"oid", "5600"}, {"key", "7001"}, {"kind", "album"}, {"how", "now"}, {"id", "1"}, {"name", "Sweep name"},
+                {"on", true}, {"value", true}, {"enabled", true}, {"active", true}, {"page", "albums"}, {"index", 0},
+                {"terms", "coltrane"}, {"action", "favorite"}, {"prop", "IsEnabled"}, {"scope", "all"}, {"mode", "display"}};
+}
+
+const std::vector<std::string> &sweepGroups()
+{
+    static const std::vector<std::string> groups = {
+        "activateRow addRadioStation addRecentSearch albumAction albumPick albumRating",
+        "albumsView alertsSnooze analysisSet artistExtrasLoad artistWorksMore artistWorksView",
+        "authorizeExtension autoApproveChanged backupNowAutomatic backupNowManual backupsFind browserView",
+        "clearDeletePreview clearQueue clearQueueAuto clearRecentSearches composersView confirmDelete",
+        "coreAddHqPlayer coreLoad corePref coreSetEnableServer coreSetEnableSqueezebox coreSetMachineName",
+        "coreSetSongcastSubnet coreSetUpdateMode createPlaylist createPlaylistFolder createProfile createSmartPlaylist",
+        "createTag createTrackSmartPlaylist deauthorizeExtension deletePlaylist deletePlaylistFolder deleteProfile",
+        "deleteTag disableAudioDevice discoverClear discoverLoad dspAddItem dspApply",
+        "dspBypass dspConvolutionClear dspConvolutionUpload dspDeletePreset dspEqDeletePreset dspEqLoadPreset",
+        "dspEqRenamePreset dspEqReset dspEqSavePreset dspHeadphoneBrowse dspHeadphoneExport dspHeadphoneLoad",
+        "dspHeadphoneSetCustomUrl dspHeadphoneSetPreset dspMoveItem dspPeqAddFilter dspPeqMoveFilter dspPeqRemoveFilter",
+        "dspRemixAddRule dspRemixRemoveRule dspRemoveItem dspRenamePreset dspReset dspRestore",
+        "dspRevert dspSaveActive dspSavePreset dspSelectEndpoint dspSet dspSetAutoApply",
+        "dspSetSpec editClear editLoad editSave enableAudioDevice endRadio",
+        "essentialsHiddenCount essentialsHide essentialsShowAll focusMore folderView genreAlbums",
+        "genreArtists goToFolder historyDelete historyMove homeStatsMore homeStatsMoreClear",
+        "homeStatsPeriod importSettingsLoad importSettingsSet itemAction itemMenu languagesChanged",
+        "libHide libraryCleanUp libReAnalyze libReIdentify libReScan listenLaterClearPlayed",
+        "listenLaterMarkAllUnplayed listenLaterSetState listenLaterThreshold liveRadioLanguages liveRadioStationClose liveRadioStationEdit",
+        "liveRadioStationSave loadDspPreset loadGenreEdit loadHome loadList loadPlaylistImprover",
+        "loadRecentSearches loadTags loadTagsFor loadZoneDsp maintenanceLoad movePlaylist",
+        "movePlaylistItem moveQueueItem museDump muteAll nowPlayingDetails openAlbum",
+        "openArtist openFolder openGenre openPlaylist openTag openWork",
+        "pairExtension pauseAllZones playAlbum playAlbumDisc playAlbumsView playAlbumTrack",
+        "playArtist playBrowserView playFolder playGenre playHome playPlaylist",
+        "playRecording playTag playWork prefsChanged previewDelete queueExport",
+        "queueExportClear queueFrom queueMoveTo radio radioFeedback radioThumb",
+        "radioThumbDown releasePlaylistImprover removeListenLater removeQueueItem removeRecentSearch renameAudioZone",
+        "renameDisplay renamePlaylist renamePlaylistFolder renameProfile renameTag resetAudioDevice",
+        "revokeAuthorization saveDailyMix saveGenreEdit search searchSuggest searchSuggestClear",
+        "setDeleteSelection setDisplayActive setDisplayEnabled setDisplayLyrics setDisplayMode setDspEnabled",
+        "setDspItemEnabled setPlaylistOwner setRadioExplicitFilter setRadioLibraryOnly setTagOwner shareLink",
+        "shelf skippedFilesLoad sort storageAdd storageAddShare storageCloseBrowse",
+        "storageDisable storageDrives storageEdit storageEnable storageEntries storageNewFolder",
+        "storageRefresh storageRemove storageRemoveShare storageRescan tagAlbum tagItem",
+        "tagTarget trackAction updatesCheck updatesInstall updatesRelaunch versionsGroup",
+        "versionsMakePrimary versionsRemove watchFocus workMore workView zoneIcon",
+        "zoneSetting zoneSetupAutoStandby zoneSetupBegin zoneSetupCancel zoneSetupIdentify zoneSetupLoad",
+        "zoneSetupProducts zoneSetupSave zoneSetupVolumeLimits",
+    };
+    return groups;
+}
+
+const std::vector<Step> &script()
+{
+    static const std::vector<Step> all = [] {
+    std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"fetch albums", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        {"fetch artists", Json{{"cmd", "fetchRows"}, {"id", "artists"}, {"start", 0}, {"count", 50}}},
+        {"sort albums by title", Json{{"cmd", "call"}, {"method", "chooseSort"}, {"args", Json{{"page", "albums"}, {"key", "title"}}}}},
+        {"fetch albums again", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        {"album format off", Json{{"cmd", "call"}, {"method", "setSetting"}, {"args", Json{{"key", "prefs.albumFormat"}, {"value", false}}}}},
+        {"fetch albums plain", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        {"reload MUSE", Json{{"cmd", "call"}, {"method", "loadZoneDsp"}, {"args", Json::object()}}},
+        // Areas the fake Core does not serve: the daemon's failure paths (messages, cleared props)
+        // must match too.
+        {"search", Json{{"cmd", "call"}, {"method", "search"}, {"args", Json{{"terms", "coltrane"}}}}},
+        {"open album", Json{{"cmd", "call"}, {"method", "openAlbum"}, {"args", Json{{"key", "7001"}}}}},
+        {"open artist", Json{{"cmd", "call"}, {"method", "openArtist"}, {"args", Json{{"key", "11"}}}}},
+        {"tags list", Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "tags"}}}}},
+        {"listen later", Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "listenlater"}}}}},
+        {"genre", Json{{"cmd", "call"}, {"method", "openGenre"}, {"args", Json{{"name", "Jazz"}}}}},
+        {"shelf", Json{{"cmd", "call"}, {"method", "shelf"}, {"args", Json{{"service", "tidal"}, {"method", "GetNewAlbums"}, {"key", "tidal/GetNewAlbums"}}}}},
+        {"tags view", Json{{"cmd", "setProp"}, {"name", "tagsView"}, {"value", Json{{"sort", "created"}}}}},
+        {"folder view", Json{{"cmd", "setProp"}, {"name", "folderView"}, {"value", Json{{"sort", 3}, {"direction", 2}}}}},
+        {"sort artists", Json{{"cmd", "call"}, {"method", "chooseSort"}, {"args", Json{{"page", "artists"}, {"key", "albums"}}}}},
+        {"name languages", Json{{"cmd", "call"}, {"method", "setSetting"},
+                                {"args", Json{{"key", "nameLanguages"}, {"value", Json::array({Json{{"tag", "ja"}, {"native", "日本語"}, {"enabled", true}},
+                                                                                                Json{{"tag", "en"}, {"native", "English"}, {"enabled", true}}})}}}}},
+        {"home stats period", Json{{"cmd", "call"}, {"method", "setSetting"}, {"args", Json{{"key", "homeStatsPeriod"}, {"value", "month"}}}}},
+        {"bad setting", Json{{"cmd", "call"}, {"method", "setSetting"}, {"args", Json{{"key", "prefs.nope"}, {"value", true}}}}},
+        {"manual host", Json{{"cmd", "setProp"}, {"name", "manualCoreHost"}, {"value", " 127.0.0.1 "}}},
+        {"track menu", Json{{"cmd", "call"}, {"method", "itemMenu"}, {"args", Json{{"kind", "album"}, {"oid", "1110"}}}}},
+        {"now playing details", Json{{"cmd", "call"}, {"method", "nowPlayingDetails"}, {"args", Json{{"on", true}}}}},
+        {"zone settings", Json{{"cmd", "call"}, {"method", "loadServerSettings"}, {"args", Json::object()}}},
+        // Two readers far apart in one long list (PagedQuery's LRU): both regions load, then nothing
+        // more happens (the old "near the last page" rule released and re-requested pages forever).
+        {"tracks top", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 0}, {"count", 50}}},
+        {"tracks far", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 2400}, {"count", 50}}},
+        {"tracks top again", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 0}, {"count", 50}}},
+        {"tracks settled", nullptr},
+        // Every daemon command once (after the areas above loaded their pages), with the same args.
+        // Answers the fake Core lacks come back NotFound: the calls each command makes, their bytes and
+        // the messages and props that follow are compared. Commands that change the link
+        // (reconnect, rescan, chooseCore, connectManualCore, forgetPairing, profile) are left out:
+        // the broker drop below covers a reconnect.
+        {"sweep", Json{{"sweep", true}}},
+        // The Core hangs up: offline, the retry, a new session, the library again.
+        {"reconnect", Json{{"fake", "dropBroker"}}},
+        {"fetch albums after reconnect", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+    };
+    // The sweep marker becomes one step per group of commands.
+    std::vector<Step> out;
+    for (Step &st : steps) {
+        if (!jbool(st.request, "sweep")) {
+            out.push_back(std::move(st));
+            continue;
+        }
+        for (const std::string &group : sweepGroups()) {
+            Json batch = Json::array();
+            for (const std::string &method : split(group, ' ', true))
+                batch.push_back(Json{{"cmd", "call"}, {"method", method}, {"args", sweepArgs()}});
+            out.push_back({"sweep: " + group, Json{{"batch", batch}}});
+        }
+    }
+    return out;
+    }();
+    return all;
+}
+
+std::string makeDir()
+{
+    const char *base = std::getenv("LOOM_TEST_TMPDIR");
+    std::string tmpl = std::string(base && *base ? base : std::filesystem::temp_directory_path().c_str()) + "/loom-live2-XXXXXX";
+    char *d = mkdtemp(tmpl.data());
+    return d ? std::string(d) : std::string();
+}
+
+// The daemons' time zone: UTC, or LOOM_LIVE_TZ (Asia/Seoul shows local/UTC mix-ups in date texts).
+std::string tz()
+{
+    const char *z = std::getenv("LOOM_LIVE_TZ");
+    return z && *z ? z : "UTC";
+}
+
+pid_t spawnDaemon(const std::string &binary, const std::string &dir, const std::string &sock)
+{
+    std::vector<std::string> env = {"XDG_CONFIG_HOME=" + dir + "/config", "XDG_STATE_HOME=" + dir + "/state",
+                                    "XDG_DATA_HOME=" + dir + "/data", "XDG_CACHE_HOME=" + dir + "/cache",
+                                    "XDG_RUNTIME_DIR=" + dir + "/run", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + dir + "/no-bus",
+                                    "HOME=" + dir + "/home", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "TZ=" + tz(),
+                                    "QT_HASH_SEED=0", "QT_LOGGING_RULES=*.debug=false", "QT_FORCE_STDERR_LOGGING=1"};
+    for (const char *pass : {"ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS"})   // sanitizer builds
+        if (const char *v = std::getenv(pass))
+            env.push_back(std::string(pass) + "=" + v);
+    const pid_t pid = fork();
+    if (pid == 0) {
+        const int log = ::open((dir + "/daemon.log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+        if (log >= 0) {
+            dup2(log, 1);
+            dup2(log, 2);
+        }
+        std::vector<char *> argv{const_cast<char *>(binary.c_str()), const_cast<char *>("--socket"), const_cast<char *>(sock.c_str()), nullptr};
+        std::vector<char *> envp;
+        for (const std::string &e : env)
+            envp.push_back(const_cast<char *>(e.c_str()));
+        envp.push_back(nullptr);
+        execve(binary.c_str(), argv.data(), envp.data());
+        _exit(127);
+    }
+    return pid;
+}
+
+// Runs the script against `binary`; the recording: [{label, state}] (null when the run failed).
+Json record(const std::string &binary, std::string *log)
+{
+    const std::string dir = makeDir();
+    if (dir.empty())
+        return nullptr;
+    for (const char *sub : {"/config/noa.codes", "/state", "/data", "/cache", "/run", "/home"})
+        mkpath(dir + sub, 0700);
+    {
+        IniSettings s(dir + "/config/noa.codes/Loom.conf");
+        s.setValue("core/manualHost", "127.0.0.1");
+        s.setValue("mpris/enabled", false);
+    }
+    FakeCore core;
+    core.soodAnswers = false;   // until our client has its snapshot
+    setupScenario(core);
+    if (!core.start()) {
+        *log = "fake core: " + core.error();
+        return nullptr;
+    }
+    const std::string sock = dir + "/loomd.sock";
+    const pid_t pid = spawnDaemon(binary, dir, sock);
+    UnixConnection conn;
+    bool connected = false;
+    for (int i = 0; i < 250 && !connected; ++i) {
+        spin(20);
+        connected = fileExists(sock) && conn.connectToPath(sock);
+    }
+    Json out = Json::array();
+    if (connected) {
+        View view;
+        std::string buf;
+        conn.onData = [&](const Bytes &data) {
+            buf += data;
+            size_t nl;
+            while ((nl = buf.find('\n')) != std::string::npos) {
+                const std::string line = buf.substr(0, nl);
+                buf.erase(0, nl + 1);
+                bool ok = false;
+                const Json e = parseJson(line, &ok);
+                if (ok)
+                    view.apply(e);
+            }
+        };
+        conn.write(dumpJsonQtCompact(Json{{"cmd", "hello"}, {"client", "tst_live2"}, {"role", "cli"}, {"subscribe", "full"}}) + "\n");
+        for (const int64_t until = Loop::nowMs() + 10000; !view.gotSnapshot && Loop::nowMs() < until;)
+            Loop::instance().processEvents(10);
+        core.soodAnswers = true;
+        for (const Step &step : script()) {
+            view.messages.clear();
+            view.rowEvents = 0;
+            const size_t callsBefore = core.calls().size();
+            const size_t typesBefore = core.clientTypes().size();
+            if (step.request.is_null()) {
+                // Connected: both links up, zones in, the initial loads settled.
+                const int64_t until = Loop::nowMs() + 15000;
+                while (Loop::nowMs() < until && !(jstr(view.props, "internalLink") == "connected" && jstr(view.props, "publicLink") == "connected"
+                                                  && !jget(view.props, "zones").empty()))
+                    Loop::instance().processEvents(10);
+            } else if (jstr(step.request, "fake") == "dropBroker") {
+                // Wait for the link to go down and come back (the first retry is 1 s later).
+                bool sawOffline = false;
+                core.dropBroker();
+                const int64_t until = Loop::nowMs() + 15000;
+                while (Loop::nowMs() < until && !(sawOffline && jstr(view.props, "internalLink") == "connected")) {
+                    Loop::instance().processEvents(10);
+                    if (jstr(view.props, "internalLink") != "connected")
+                        sawOffline = true;
+                }
+            } else if (step.request.contains("batch")) {
+                for (const Json &r : step.request["batch"])
+                    conn.write(dumpJsonQtCompact(r) + "\n");
+            } else {
+                conn.write(dumpJsonQtCompact(step.request) + "\n");
+            }
+            view.lastEvent = Loop::nowMs();
+            const int64_t until = Loop::nowMs() + 15000;
+            while (Loop::nowMs() < until && Loop::nowMs() - view.lastEvent < 700)
+                Loop::instance().processEvents(10);
+            Json st = view.state();
+            // The Core calls of this step, in order (method signature and argument bytes).
+            Json calls = Json::array();
+            for (size_t i = callsBefore; i < core.calls().size(); ++i)
+                calls.push_back(callText(core.calls()[i]));
+            st["calls"] = calls;
+            Json types = Json::array();
+            for (size_t i = typesBefore < core.clientTypes().size() ? typesBefore : core.clientTypes().size(); i < core.clientTypes().size(); ++i)
+                types.push_back(core.clientTypes()[i]);
+            st["types"] = types;
+            st["rowEvents"] = view.rowEvents;
+            maskVolatile(st);
+            out.push_back(Json{{"label", step.label}, {"state", st}});
+        }
+        out.push_back(Json{{"label", "hello"}, {"state", Json{{"version", !view.version.empty()}, {"snapshot", view.gotSnapshot}}}});
+    } else {
+        out = nullptr;
+    }
+    // Idle: with nothing asked, the daemon must not burn CPU (clock ticks over 3 s; 1 tick = 10 ms).
+    auto cpuTicks = [pid] {
+        const std::string stat = readFile(std::format("/proc/{}/stat", pid)).value_or(Bytes());
+        const size_t close = stat.rfind(')');
+        const auto f = split(close == std::string::npos ? std::string() : stat.substr(close + 2), ' ');
+        return f.size() > 12 ? parseInt64(f[11]).value_or(0) + parseInt64(f[12]).value_or(0) : int64_t(-1);
+    };
+    const int64_t before = cpuTicks();
+    spin(3000);
+    g_idleTicks = before < 0 ? -1 : cpuTicks() - before;
+    conn.close();
+    ::kill(pid, SIGTERM);
+    int status = 0;
+    bool exited = false;
+    for (int i = 0; i < 250 && !exited; ++i) {
+        exited = waitpid(pid, &status, WNOHANG) == pid;
+        if (!exited)
+            spin(20);
+    }
+    if (!exited) {
+        ::kill(pid, SIGKILL);
+        waitpid(pid, &status, 0);
+    }
+    // SIGTERM: a clean quit (pages and queries given back, links closed), exit code 0.
+    g_cleanExit = exited && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    if (!g_cleanExit)
+        std::fprintf(stderr, "    %s: %s\n", binary.c_str(),
+                     !exited ? "still running 5 s after SIGTERM (killed)"
+                     : WIFSIGNALED(status) ? std::format("died of signal {}", WTERMSIG(status)).c_str()
+                                           : std::format("exit code {}", WEXITSTATUS(status)).c_str());
+    if (const auto l = readFile(dir + "/daemon.log"))
+        *log = *l;
+    if (out.is_array()) {
+        // What the daemon left in Loom.conf (shared with the Qt frontends) and the pairing file.
+        IniSettings conf(dir + "/config/noa.codes/Loom.conf");
+        Json keys = Json::object();
+        for (const std::string &k : conf.allKeys()) {
+            // The value and how QSettings typed it on disk (a string, a list, @ByteArray, ...).
+            const auto raw = conf.rawValue(k);
+            keys[k] = Json{{"value", conf.value(k)}, {"kind", raw ? int(raw->kind) : -1}};
+        }
+        Json pairing = parseJson(readFile(dir + "/state/Loom/pairing.json").value_or(Bytes()));
+        Json files{{"Loom.conf", keys}, {"pairing.json", pairing}};
+        char host[256] = {};
+        gethostname(host, sizeof host - 1);
+        maskHost(files, host);
+        out.push_back(Json{{"label", "files"}, {"state", files}});
+    }
+    std::error_code ec;
+    if (!std::getenv("LOOM_LIVE_KEEP"))
+        std::filesystem::remove_all(dir, ec);
+    return out;
+}
+
+// Paths where a and b differ ("props.album.title: "x" != "y"").
+void diff(const Json &a, const Json &b, const std::string &path, std::vector<std::string> &out)
+{
+    if (out.size() > 60)
+        return;
+    if (a.is_object() && b.is_object()) {
+        std::set<std::string> keys;
+        for (const auto &[k, v] : a.items())
+            keys.insert(k);
+        for (const auto &[k, v] : b.items())
+            keys.insert(k);
+        for (const std::string &k : keys)
+            diff(jget(a, k), jget(b, k), path.empty() ? k : path + "." + k, out);
+        return;
+    }
+    if (a.is_array() && b.is_array() && a.size() == b.size()) {
+        for (size_t i = 0; i < a.size(); ++i)
+            diff(a[i], b[i], std::format("{}[{}]", path, i), out);
+        return;
+    }
+    if (a != b)
+        out.push_back(std::format("{}: {} != {}", path, dumpJson(a).substr(0, 300), dumpJson(b).substr(0, 300)));
+}
+
+} // namespace
+
+TEST_CASE(loomd2AgainstQtLoomd)
+{
+    if (!privateNetwork()) {
+        // Under netns-run.sh the namespace must be private: a skip there would hide a broken setup.
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    std::string log2;
+    const Json mine = record(LOOMD2_PATH, &log2);
+    if (mine.is_null())
+        std::fprintf(stderr, "%s\n", log2.c_str());
+    REQUIRE(mine.is_array());
+    const int64_t idle = g_idleTicks;
+    std::printf("    loomd2 idle: %lld clock ticks in 3 s\n", (long long)idle);
+    CHECK(idle >= 0 && idle <= (std::getenv("LOOM_LIVE_SLOW") ? 150 : 15));   // under 5% of a core while nothing happens
+    CHECK(g_cleanExit);
+
+    // loomd2 on its own: the basics a frontend needs.
+    const Json &connected = jget(jget(jat(mine, 0), "state"), "props");
+    CHECK_EQ(jstr(connected, "internalLink"), std::string("connected"));
+    CHECK_EQ(jstr(connected, "publicLink"), std::string("connected"));
+    CHECK_EQ(jget(connected, "zones").size(), size_t(1));
+    CHECK_EQ(jstr(connected, "currentZoneId"), kZoneIdHex);
+    CHECK(!jget(connected, "zoneDsp").empty());
+    const Json &albums = jget(jget(jget(jat(mine, 1), "state"), "models"), "albums");
+    CHECK_EQ(jint(jget(albums, "meta"), "total"), 3);
+    CHECK_EQ(jstr(jget(jget(albums, "rows"), "0"), "title"), std::string("Blue Train"));
+    CHECK(jbool(jget(jat(mine, script().size()), "state"), "version"));
+    // Two readers far apart in My Tracks: both regions arrive, then the list is quiet.
+    for (const Json &step : mine) {
+        const std::string label = jstr(step, "label");
+        const Json &st = jget(step, "state");
+        if (label == "tracks far")
+            CHECK_EQ(jstr(jget(jget(jget(jget(st, "models"), "library:tracks"), "rows"), "2400"), "title"), std::string("Track 2400"));
+        if (label == "tracks top again")
+            CHECK_EQ(jstr(jget(jget(jget(jget(st, "models"), "library:tracks"), "rows"), "0"), "title"), std::string("Track 0000"));
+        if (label == "tracks settled") {
+            CHECK_EQ(jint(st, "rowEvents"), 0);
+            CHECK(jget(st, "calls").empty());
+        }
+    }
+    
+
+    Json oracle;
+    std::string source;
+    const std::string qt = LOOM_QT_LOOMD;
+    if (!qt.empty() && fileExists(qt)) {
+        std::string logQt;
+        oracle = record(qt, &logQt);
+        // The oracle's own shutdown is not under test (it was seen once, of ~10 runs, still running
+        // 5 s after SIGTERM); record() reports it above when it happens.
+        if (oracle.is_null())
+            std::fprintf(stderr, "%s\n", logQt.c_str());
+        source = "the Qt loomd";
+        if (const char *rec = std::getenv("LOOM_LIVE_RECORD"); rec && *rec && oracle.is_array())
+            writeFileAtomic(rec, dumpJson(oracle) + "\n");
+    } else {
+        oracle = parseJson(readFile(std::string(LOOM_QTFREE_TEST_DATA) + "/live-golden.json").value_or(Bytes()));
+        source = "data/live-golden.json";
+    }
+    REQUIRE(oracle.is_array());
+    REQUIRE(oracle.size() == mine.size());
+    if (const char *out = std::getenv("LOOM_LIVE_OUT"); out && *out)
+        writeFileAtomic(out, dumpJsonIndented(mine));
+    for (size_t i = 0; i < mine.size(); ++i) {
+        std::vector<std::string> d;
+        diff(oracle[i]["state"], mine[i]["state"], "", d);
+        if (!d.empty()) {
+            std::fprintf(stderr, "    step \"%s\" differs from %s (oracle != loomd2):\n", jstr(mine[i], "label").c_str(), source.c_str());
+            for (const std::string &s : d)
+                std::fprintf(stderr, "      %s\n", s.c_str());
+        }
+        CHECK(d.empty());
+    }
+}
+
+HARNESS_MAIN()

@@ -302,17 +302,35 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
         std::fprintf(stderr, "loomd: failed to listen on %s\n", sockName.c_str());
         return 1;
     }
-    server.quitRequested.connect([&loop] { loop.quit(); });
-    loop.quitOnSignals({SIGINT, SIGTERM});
+    // QCoreApplication::aboutToQuit (stop RAAT, give the Core its pages and queries back, close the
+    // links), run while the loop still turns: the objects shutdown hands to deleteLater (the closed
+    // session, its socket) are deleted on the next turns, then the loop quits. Qt deleted them with
+    // the application; a loop that had already quit would leave them to leak.
+    bool stopping = false;
+    auto stop = [&] {
+        if (stopping)
+            return;
+        stopping = true;
+        raat.stop();
+        if (source)
+            source->shutdown();
+        loop.invokeLater([&loop] { loop.invokeLater([&loop] { loop.quit(); }); });
+    };
+    server.quitRequested.connect(stop);
+    loop.quitOnSignals({SIGINT, SIGTERM}, [&](int) {
+        stop();
+        return false;   // quit after the deferred deletes, above
+    });
 
     raat.startIfEnabled();
     if (source)
         source->start();
     const int rc = loop.run();
-    // QCoreApplication::aboutToQuit.
-    raat.stop();
-    if (source)
-        source->shutdown();
+    if (!stopping) {
+        raat.stop();
+        if (source)
+            source->shutdown();
+    }
     return rc;
 }
 

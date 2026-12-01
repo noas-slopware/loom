@@ -1,0 +1,288 @@
+#include "PagedQuery2.h"
+
+#include "roon2/intern/Session.h"
+
+#include "base/Log.h"
+
+#include <algorithm>
+#include <cstdlib>
+#include <vector>
+
+namespace loom::daemon2 {
+
+using namespace loom::intern2;
+using loom::base::Bytes;
+
+PagedQuery2::PagedQuery2(std::string kind, std::vector<std::string> roles, RowMapper mapper, loom::base::Loop &loop)
+    : Model(std::move(roles))
+    , m_loop(loop)
+    , m_kind(std::move(kind))
+    , m_mapper(std::move(mapper))
+{
+}
+
+PagedQuery2::~PagedQuery2()
+{
+    clear();
+    m_life.reset();
+}
+
+void PagedQuery2::setLoading(bool on)
+{
+    if (m_loading == on)
+        return;
+    m_loading = on;
+    loadingChanged.emit();
+}
+
+void PagedQuery2::clear()
+{
+    if (sessionAlive() && m_queryOid && m_session->state() == Session::State::Ready) {
+        const std::string liteType = this->liteType();
+        for (int page : m_retained) {
+            // ReleasePage only answers NotFound (VirtualQuery`4 in Roon.Broker.Core): no rid.
+            m_session->callNoReply(m_queryOid, liteType, "ReleasePage", {"int", "ResultCallback"}, Args().integer(page).data());
+        }
+        m_session->callNoReply(m_queryOid, liteType, "Dispose", {}, {});
+        for (const auto &[page, oids] : m_pageElements)
+            for (uint64_t oid : oids)
+                m_session->release(oid);
+        m_session->release(m_queryOid);
+    }
+    m_eventConn.disconnect();
+    m_closedConn.disconnect();
+    m_flushConn.disconnect();
+    m_dirtyPages.clear();
+    m_lastUse.clear();
+    m_pageElements.clear();
+    m_retained.clear();
+    m_wanted.clear();
+    m_queryOid = 0;
+    m_session = nullptr;
+    m_sessionAlive = {};
+    m_rows.clear();
+    m_total = 0;
+    modelReset.emit();
+    countChanged.emit();
+    totalChanged.emit();
+}
+
+void PagedQuery2::start(Session *session, const Fields &criteria)
+{
+    clear();
+    m_session = session;
+    m_sessionAlive = session->lifeGuard();
+    setLoading(true);
+    m_closedConn = session->closed.scoped([this](const std::string &) {
+        // The session is gone with everything it held; just drop our view of it.
+        m_eventConn.disconnect();
+        m_session = nullptr;
+        m_sessionAlive = {};
+        m_queryOid = 0;
+        m_pageElements.clear();
+        m_retained.clear();
+        setLoading(false);
+    });
+
+    Fields c = criteria;
+    if (m_criteriaType.empty())
+        c.insert(c.begin(), {"UiLanguage", Value("en")});
+    Remoting &rem = session->remoting();
+    const std::string critType = m_criteriaType.empty() ? m_kind + "QueryCriteria" : m_criteriaType;
+    const Bytes crit = buildStruct(rem, "Sooloos.Broker.Api." + critType, c);
+    const Bytes params = buildStruct(rem, "Sooloos.Broker.Api.VirtualQueryParameters", {{"PageSize", Value(kPageSize)}});
+    Args args;
+    args.sooid(session->profileId());
+    std::vector<std::string> types{"Sooid"};
+    if (!m_subjectType.empty()) {
+        args.ref(m_subjectOid);
+        types.push_back(m_subjectType);
+    }
+    args.raw(crit).raw(params);
+    types.push_back(critType);
+    types.push_back("VirtualQueryParameters");
+    types.push_back("ResultCallback<" + liteType() + ">");
+    const loom::base::Guard self = m_life.guard();
+    const loom::base::Guard sessionAlive = session->lifeGuard();
+    const uint64_t generation = ++m_generation;
+    session->call(session->serviceOid("Library"), "Library", m_method.empty() ? "Virtual" + m_kind + "Query" : m_method, types,
+                  args.data(), [this, self, sessionAlive, session, generation](const CallResult &r) {
+        if (!self || !sessionAlive || m_session != session || !m_sessionAlive)
+            return;
+        if (generation != m_generation) {
+            if (r.success) {
+                BinaryReader rd(r.payload);
+                const uint64_t stale = rd.flexLong();
+                if (stale)
+                    session->callNoReply(stale, liteType(), "Dispose", {}, {});
+            }
+            return;
+        }
+        setLoading(false);
+        if (!r.success) {
+            loom::base::logWarning("loom: Virtual{}Query failed: {}", m_kind, r.status);
+            return;
+        }
+        BinaryReader rd(r.payload);
+        m_queryOid = rd.flexLong();
+        session->retain(m_queryOid);
+        const RoonObject *q = session->graph().object(m_queryOid);
+        const int total = q ? q->field("Count").toInt() : 0;
+        m_eventConn = session->graph().eventReceived.scoped([this](uint64_t oid, const std::string &name, const Bytes &a) {
+            onEvent(oid, name, a);
+        });
+        m_flushConn = session->graph().flushed.scoped([this] {
+            const std::set<int> dirty = std::exchange(m_dirtyPages, {});
+            for (int page : dirty)
+                remap(page);
+        });
+        m_total = total;
+        m_rows.assign(size_t(std::max(0, total)), Json::object());
+        modelReset.emit();
+        countChanged.emit();
+        totalChanged.emit();
+    }, 30000);
+}
+
+Json PagedQuery2::get(int row) const
+{
+    if (row < 0 || row >= int(m_rows.size()))
+        return Json::object();
+    return m_rows[size_t(row)];
+}
+
+void PagedQuery2::ensureRange(int start, int count)
+{
+    if (count <= 0 || m_rows.empty())
+        return;
+    const int firstPage = std::max(0, start) / kPageSize;
+    const int lastPage = std::min(int(m_rows.size()) - 1, start + count - 1) / kPageSize;
+    for (int p = firstPage; p <= lastPage; ++p)
+        requestPage(p);
+}
+
+void PagedQuery2::requestPage(int page)
+{
+    m_lastUse[page] = ++m_useTick;
+    if (m_retained.contains(page) || m_wanted.contains(page))
+        return;
+    const bool first = m_wanted.empty();
+    m_wanted.insert(page);
+    if (first)   // batch every page the views ask for during this turn of the loop
+        loom::base::Timer::singleShot(0, [this] { flushRequests(); }, m_life.guard(), m_loop);
+}
+
+void PagedQuery2::flushRequests()
+{
+    if (!sessionAlive() || !m_queryOid) {
+        m_wanted.clear();
+        return;
+    }
+    const std::string liteType = this->liteType();
+    const std::set<int> wanted = std::exchange(m_wanted, {});
+    for (int page : wanted) {
+        m_retained.insert(page);
+        setLoading(true);
+        const loom::base::Guard self = m_life.guard();
+        m_session->call(m_queryOid, liteType, "RetainPage", {"int", "ResultCallback"}, Args().integer(page).data(),
+                        [this, self](const CallResult &) {
+            if (self)
+                setLoading(false);
+        });
+    }
+    // Over the cap: let go of the least recently asked-for pages, never one asked for just now.
+    if (int(m_retained.size()) > kMaxPages) {
+        std::vector<int> byAge(m_retained.begin(), m_retained.end());
+        auto lastUse = [this](int p) {
+            const auto it = m_lastUse.find(p);
+            return it == m_lastUse.end() ? uint64_t(0) : it->second;
+        };
+        std::sort(byAge.begin(), byAge.end(), [&](int a, int b) { return lastUse(a) < lastUse(b); });
+        for (int page : byAge) {
+            if (int(m_retained.size()) <= kMaxPages)
+                break;
+            if (!wanted.contains(page))
+                releasePage(page);
+        }
+    }
+}
+
+void PagedQuery2::releasePage(int page)
+{
+    if (!m_retained.erase(page))
+        return;
+    m_lastUse.erase(page);
+    m_session->callNoReply(m_queryOid, liteType(), "ReleasePage", {"int", "ResultCallback"}, Args().integer(page).data());
+    const auto it = m_pageElements.find(page);
+    if (it != m_pageElements.end()) {
+        for (uint64_t oid : it->second)
+            m_session->release(oid);
+        m_pageElements.erase(it);
+    }
+    const int first = page * kPageSize;
+    const int last = std::min(first + kPageSize, int(m_rows.size())) - 1;
+    for (int i = first; i <= last; ++i)
+        m_rows[size_t(i)] = Json::object();
+    if (last >= first)
+        dataChanged.emit(first, last);
+}
+
+void PagedQuery2::onEvent(uint64_t oid, const std::string &name, const Bytes &argsBytes)
+{
+    if (oid != m_queryOid || !name.ends_with("::Page"))
+        return;
+    BinaryReader r(argsBytes);
+    const int page = r.integer();
+    r.flexInt();   // collection body length
+    const uint32_t n = r.flexInt();
+    std::vector<uint64_t> elements;
+    for (uint32_t i = 0; i < n && r.ok(); ++i)
+        elements.push_back(r.flexLong());
+    if (!r.ok() || !m_retained.contains(page) || !sessionAlive())
+        return;
+
+    for (uint64_t e : elements)
+        m_session->retain(e);
+    if (const auto it = m_pageElements.find(page); it != m_pageElements.end())
+        for (uint64_t e : it->second)
+            m_session->release(e);
+    m_pageElements[page] = elements;
+
+    remap(page);
+}
+
+void PagedQuery2::remap(int page)
+{
+    if (!sessionAlive())
+        return;
+    const auto it = m_pageElements.find(page);
+    const std::vector<uint64_t> elements = it != m_pageElements.end() ? it->second : std::vector<uint64_t>();
+    const ObjectGraph &g = m_session->graph();
+    const int first = page * kPageSize;
+    bool complete = true;
+    for (size_t i = 0; i < elements.size(); ++i) {
+        const int row = first + int(i);
+        if (row >= int(m_rows.size()))
+            break;
+        const RoonObject *el = g.object(elements[i]);
+        const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
+        if (data && data->loaded) {
+            Json mapped = m_mapper(g, *data);
+            // QVariantMap::take("_incomplete").toBool()
+            if (mapped.is_object() && mapped.contains("_incomplete")) {
+                if (loom::base::jbool(mapped["_incomplete"]))
+                    complete = false;
+                mapped.erase("_incomplete");
+            }
+            m_rows[size_t(row)] = std::move(mapped);
+        } else {
+            complete = false;
+        }
+    }
+    if (!complete)
+        m_dirtyPages.insert(page);
+    if (!elements.empty())
+        dataChanged.emit(first, std::min(first + int(elements.size()), int(m_rows.size())) - 1);
+}
+
+} // namespace loom::daemon2
