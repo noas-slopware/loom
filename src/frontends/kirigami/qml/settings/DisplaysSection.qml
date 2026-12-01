@@ -43,7 +43,42 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             spacing: 0
-            FormCard.FormHeader { title: card.modelData.name || "Display" }
+            FormCard.FormHeader {
+                title: card.modelData.name || "Display"
+                // Roon's menu_display_settings: Rename display, Disable / Enable display, Enable lyrics.
+                trailing: Controls.ToolButton {
+                    id: displayMore
+                    icon.name: "overflow-menu"
+                    text: "Display menu"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    onClicked: displayMenu.popup(displayMore, displayMore.width - displayMenu.width, displayMore.height)
+                    SheetMenu {
+                        id: displayMenu
+                        Controls.MenuItem {
+                            text: "Rename display"
+                            icon.name: "edit-rename"
+                            onTriggered: { renameDialog.oid = card.modelData.oid; renameField.text = card.modelData.name || ""; renameDialog.open(); }
+                        }
+                        Controls.MenuItem {
+                            visible: !!card.modelData.supportsEnabled
+                            height: visible ? implicitHeight : 0
+                            text: card.modelData.enabled ? "Disable display" : "Enable display"
+                            icon.name: card.modelData.enabled ? "process-stop" : "dialog-ok"
+                            onTriggered: Roon.setDisplayEnabled(card.modelData.oid, !card.modelData.enabled)
+                        }
+                        Controls.MenuItem {
+                            visible: !!card.modelData.supportsLyrics
+                            height: visible ? implicitHeight : 0
+                            text: "Enable lyrics"
+                            checkable: true
+                            checked: !!card.modelData.lyrics
+                            onTriggered: Roon.setDisplayLyrics(card.modelData.oid, !card.modelData.lyrics)
+                        }
+                    }
+                }
+            }
             FormCard.FormCard {
                 FormCard.FormTextDelegate {
                     text: root.statusText(card.modelData)
@@ -62,32 +97,24 @@ ColumnLayout {
                     currentIndex: card.modelData.automatic ? 0 : 1
                     onActivated: idx => Roon.setDisplayMode(card.modelData.oid, idx === 0 ? "start" : "manual")
                 }
-                FormCard.FormSwitchDelegate {
-                    visible: !!card.modelData.supportsEnabled
-                    text: "Enabled"
-                    checked: !!card.modelData.enabled
-                    onToggled: Roon.setDisplayEnabled(card.modelData.oid, checked)
-                }
-                FormCard.FormSwitchDelegate {
-                    visible: !!card.modelData.supportsLyrics
-                    text: "Show lyrics"
-                    checked: !!card.modelData.lyrics
-                    onToggled: Roon.setDisplayLyrics(card.modelData.oid, checked)
-                }
-                FormCard.FormButtonDelegate {
-                    text: "Rename display"
-                    icon.name: "edit-rename"
-                    onClicked: { renameDialog.oid = card.modelData.oid; renameField.text = card.modelData.name || ""; renameDialog.open(); }
-                }
             }
         }
+    }
+
+    ClipHelper { id: clip }
+    // Screenshot and deep-link hook: "displayrename" opens the rename dialog of the first display.
+    function openDialog(which) {
+        if (which === "displayrename" && list.length > 0) { renameDialog.oid = list[0].oid; renameField.text = list[0].name || ""; renameDialog.open(); }
     }
 
     FormCard.FormHeader { visible: Roon.webDisplayUrl !== ""; title: "Web display" }
     FormCard.FormCard {
         visible: Roon.webDisplayUrl !== ""
-        FormCard.FormTextDelegate { text: Roon.webDisplayUrl; description: "Open this address in a browser to use it as a display." }
-        FormCard.FormButtonDelegate { text: "Open"; icon.name: "document-open-remote"; onClicked: Qt.openUrlExternally(Roon.webDisplayUrl) }
+        FormCard.FormSectionText { text: "Launch a Roon web display in a supported browser. See this article for more information." }
+        FormCard.FormLinkDelegate { text: "See this article"; url: "https://go.roonlabs.com/Roon/kbzonedisplay" }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormTextDelegate { text: "Web display URL"; description: Roon.webDisplayUrl; descriptionItem.wrapMode: Text.WrapAnywhere }
+        FormCard.FormButtonDelegate { text: "Copy link"; icon.name: "edit-copy"; onClicked: clip.copyText(Roon.webDisplayUrl, "URL") }
     }
 
     SheetDialog {

@@ -112,12 +112,16 @@ Kirigami.ScrollablePage {
         onActivated: page.focusFilter()
     }
 
-    Kirigami.PromptDialog {
+    // Roon's dialog_delete_folder: the question, how many playlists and subfolders the folder holds, and the warning in bold.
+    SheetDialog {
         id: deleteFolder
         property string folderId
         property string name
+        readonly property int playlistCount: { const f = page.folders.find(x => x.id === folderId); return f ? (f.count || 0) : 0; }
+        readonly property int subfolderCount: page.folders.filter(x => x.parentId === folderId).length
         title: "Delete folder"
-        subtitle: "Are you sure you want to delete the folder \"" + name + "\"?"
+        preferredWidth: Kirigami.Units.gridUnit * 24
+        padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: deleteFolder.close() },
@@ -127,6 +131,18 @@ Kirigami.ScrollablePage {
                 onTriggered: { Roon.deletePlaylistFolder(deleteFolder.folderId); deleteFolder.close(); }
             }
         ]
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Controls.Label { Layout.fillWidth: true; Layout.maximumWidth: Kirigami.Units.gridUnit * 22; wrapMode: Text.Wrap; text: "Are you sure you want to delete the folder \"" + deleteFolder.name + "\"?" }
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+                text: "This folder contains " + Ui.plural(deleteFolder.playlistCount, "playlist") + " and " + Ui.plural(deleteFolder.subfolderCount, "subfolder") + "."
+            }
+            Controls.Label { Layout.fillWidth: true; Layout.maximumWidth: Kirigami.Units.gridUnit * 22; wrapMode: Text.Wrap; font.weight: Font.Bold; text: "Playlists and subfolders will be permanently deleted." }
+        }
     }
 
     ListView {

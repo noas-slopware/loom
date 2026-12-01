@@ -5,13 +5,69 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
-// Settings > Services, read-only: which streaming and scrobbling services the server is connected
-// to and how each login stands. Roon's wording for the status; signing in or out stays in Roon.
+// Settings > Services: Roon's two lists, "Connected to your server" (TIDAL, Qobuz, KKBOX, nugs) and "Connected to
+// your profile" (Last.fm, ListenBrainz, headed by the profile's name), each row with Roon's status text. A signed-in
+// row opens its account dialog (last library sync, streaming quality, scrobbling from Live Radio). Signing in and
+// out stays in Roon: serviceLogins has no login or logout call.
 ColumnLayout {
     id: root
     readonly property var logins: Roon.serviceLogins || []
+    readonly property var serverRows: logins.filter(l => l.connectedTo !== "profile")
+    readonly property var profileRows: logins.filter(l => l.connectedTo === "profile")
+    readonly property string profileName: profileRows.length > 0 ? (profileRows[0].profileName || "") : ""
     spacing: 0
     Component.onCompleted: Roon.muse("coreLoad")
+
+    // Screenshot and deep-link hook: "service" opens the first signed-in service that has an account dialog.
+    function openDialog(which) {
+        if (which === "service") {
+            const s = logins.find(l => l.signedIn && l.id === "qobuz") || logins.find(l => l.signedIn);
+            if (s) account.openFor(s.id);
+        } else if (which === "servicescrobble") {
+            const s = logins.find(l => l.signedIn && l.id === "lastfm") || logins.find(l => l.id === "lastfm");
+            if (s) account.openFor(s.id);
+        }
+    }
+
+    function icon(s) {
+        if (s.signedIn) return "emblem-ok-symbolic";
+        if (s.status === "LoginFailed" || s.status === "Suspended" || s.status === "InvalidSubscription" || s.status === "AttemptExpired") return "dialog-warning-symbolic";
+        return "";
+    }
+    function line(s) {
+        return [s.statusText || (s.signedIn ? "Signed in" : ""), s.username, s.upgradeText].filter(x => !!x).join(" · ");
+    }
+
+    Component {
+        id: serviceRow
+        ColumnLayout {
+            id: svc
+            required property var modelData
+            required property int index
+            Layout.fillWidth: true
+            spacing: 0
+            FormCard.FormDelegateSeparator { visible: svc.index > 0 }
+            FormCard.FormButtonDelegate {
+                visible: !!svc.modelData.signedIn
+                text: svc.modelData.name || svc.modelData.id
+                description: root.line(svc.modelData)
+                icon.name: root.icon(svc.modelData)
+                onClicked: account.openFor(svc.modelData.id)
+            }
+            FormCard.FormTextDelegate {
+                visible: !svc.modelData.signedIn
+                text: svc.modelData.name || svc.modelData.id
+                description: root.line(svc.modelData)
+                trailing: Kirigami.Icon {
+                    visible: source !== ""
+                    implicitWidth: Kirigami.Units.iconSizes.smallMedium
+                    implicitHeight: implicitWidth
+                    source: root.icon(svc.modelData)
+                    color: Kirigami.Theme.negativeTextColor
+                }
+            }
+        }
+    }
 
     FormCard.FormHeader { title: "Connected to your server" }
     FormCard.FormCard {
@@ -20,26 +76,20 @@ ColumnLayout {
             text: "No services reported yet."
             description: "They appear once Loom is connected to your Roon Core."
         }
-        Repeater {
-            model: root.logins
-            delegate: ColumnLayout {
-                id: svc
-                required property var modelData
-                required property int index
-                Layout.fillWidth: true
-                spacing: 0
-                FormCard.FormDelegateSeparator { visible: svc.index > 0 }
-                FormCard.FormTextDelegate {
-                    text: svc.modelData.name || svc.modelData.id
-                    description: [svc.modelData.statusText || (svc.modelData.signedIn ? "Signed in" : ""), svc.modelData.username].filter(x => !!x).join(" · ")
-                    trailing: Kirigami.Icon {
-                        implicitWidth: Kirigami.Units.iconSizes.smallMedium
-                        implicitHeight: implicitWidth
-                        source: svc.modelData.signedIn ? "emblem-ok-symbolic" : (svc.modelData.status === "LoginFailed" || svc.modelData.status === "Suspended" || svc.modelData.status === "InvalidSubscription" ? "dialog-warning-symbolic" : "")
-                        color: svc.modelData.signedIn ? Kirigami.Theme.positiveTextColor : Kirigami.Theme.negativeTextColor
-                    }
-                }
-            }
-        }
+        Repeater { model: root.serverRows; delegate: serviceRow }
     }
+
+    FormCard.FormHeader { title: "Connected to your profile"; visible: root.profileRows.length > 0 }
+    FormCard.FormCard {
+        visible: root.profileRows.length > 0
+        FormCard.FormTextDelegate {
+            visible: root.profileName !== ""
+            text: root.profileName
+            description: "Last.fm and ListenBrainz belong to this profile."
+        }
+        FormCard.FormDelegateSeparator { visible: root.profileName !== "" }
+        Repeater { model: root.profileRows; delegate: serviceRow }
+    }
+
+    ServiceAccountDialog { id: account }
 }
