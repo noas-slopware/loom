@@ -68,7 +68,10 @@ GtkWidget *cellsFlow();
 GtkWidget *sourceBadges(JsonArray *sources);
 
 // Roon's "Edit station" dialog for a station row's key (liveRadioStationEdit / Save / Close).
-void openStationEditor(const std::string &key);
+void openStationEditor(const std::string &key);   // "" = the editor loomd opened in create mode (Add station)
+// Roon's Add station: "Live Radio browser" / "Manually add station", then "Enter station URL".
+void openAddStation();
+void openAddStationUrl();
 
 // --- misc ------------------------------------------------------------------------------------
 // A search entry that reports its text after `delayMs` of quiet. setText never reports.

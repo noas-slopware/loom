@@ -65,6 +65,7 @@ add_executable(loom-gtk
     pages/tables.cpp
     pages/radio.cpp
     pages/radio_edit.cpp
+    pages/radio_pages.cpp
     pages/tags.cpp
     pages/genres.cpp
     pages/playlists.cpp

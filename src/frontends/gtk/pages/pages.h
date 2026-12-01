@@ -105,7 +105,11 @@ AdwNavigationPage *pageCompositions(const NavArgs &);
 AdwNavigationPage *pageHistory(const NavArgs &);
 AdwNavigationPage *pageListenLater(const NavArgs &);
 AdwNavigationPage *pageMyLiveRadio(const NavArgs &);
-AdwNavigationPage *pageLiveRadio(const NavArgs &);
+// Live Radio (radio_pages.cpp): the browser, a section's More page (args: section, title, category), a category (key, title), a station (key)
+AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &);
+AdwNavigationPage *pageRadioAll(const NavArgs &);
+AdwNavigationPage *pageRadioCategory(const NavArgs &);
+AdwNavigationPage *pageRadioStation(const NavArgs &);
 AdwNavigationPage *pageTags(const NavArgs &);
 AdwNavigationPage *pageTag(const NavArgs &);
 AdwNavigationPage *pageGenres(const NavArgs &);

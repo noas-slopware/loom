@@ -17,6 +17,7 @@
 #include <adwaita.h>
 
 #include <algorithm>
+#include <map>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -850,6 +851,20 @@ void shotNavigate(App &a)
     }
     if (hasPrefix(p, "service:")) {   // a streaming service page: --key <tab id>
         a.go(p, {{"section", k}});
+        return;
+    }
+    if (findPage(p) && k.find('=') != std::string::npos) {   // --key "name=value;name=value": the page's own arguments
+        std::map<std::string, std::string> args;
+        for (size_t at = 0; at < k.size();) {
+            size_t end = k.find(';', at);
+            if (end == std::string::npos)
+                end = k.size();
+            const std::string kv = k.substr(at, end - at);
+            if (const size_t eq = kv.find('='); eq != std::string::npos)
+                args[kv.substr(0, eq)] = kv.substr(eq + 1);
+            at = end + 1;
+        }
+        a.go(p, args);
         return;
     }
     if (findPage(p))
