@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import QtQuick.Dialogs
 import Loom
 
@@ -31,6 +32,13 @@ Column {
     }
     readonly property var serviceName: ({ tidal: "TIDAL", qobuz: "Qobuz", kkbox: "KKBOX", itunes: "iTunes" })[String(ex.type || "").toLowerCase()] || ""
 
+    // Roon's loading state until the playlist arrives.
+    Row {
+        visible: !root.info.oid
+        spacing: Ui.spacingM
+        BusyIndicator { running: parent.visible; width: 32; height: 32 }
+        StyledText { text: "Loading playlist..."; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+    }
     Row {
         spacing: Ui.spacingL
         Item {

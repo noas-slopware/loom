@@ -120,6 +120,7 @@ ApplicationWindow {
         case "nowplaying": return nowPlayingPage;
         case "settings": return settingsPage;
         case "mix": return mixPage;
+        case "viewall": return viewAllPage;
         case "folders": return foldersPage;
         case "folder": return folderPage;
         case "servicemore": return serviceMorePage;
@@ -1500,7 +1501,7 @@ ApplicationWindow {
     }
     Component { id: albumsPage; AlbumsPage { onOpenAlbum: key => win.openAlbum(key) } }
     Component { id: artistsPage; ArtistsPage { browserPage: "artists"; onOpenArtist: key => win.openArtist(key) } }
-    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("homemore", { title: title, rows: rows }) } }
+    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("viewall", { title: title, rows: rows }) } }
     Component {
         id: workPage
         WorkPage {
@@ -1769,6 +1770,7 @@ ApplicationWindow {
         }
     }
     Component { id: mixPage; MixPage { oid: win.current.args.oid || "" } }
+    Component { id: viewAllPage; ViewAllPage { title: win.current.args.title || ""; rows: win.current.args.rows || []; onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenPlaylist: oid => win.openPlaylist(oid) } }
     Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open() } }
     Component { id: foldersPage; FoldersPage { onOpenFolder: (location, path) => win.openFolder(location, path) } }
     Component {

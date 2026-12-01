@@ -248,13 +248,15 @@ Flickable {
                     spacing: Ui.spacingM
                     visible: !!root.album.oid
                     StyledText { height: stars.height; verticalAlignment: Text.AlignVCenter; text: "Rating"; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+                    // The stars (hers, else the editorial one) open Roon's rating menu (menu_albumdetails_rating).
                     StarRating {
                         id: stars
-                        value: root.album.profileRating !== undefined ? root.album.profileRating : -1
-                        onRated: n => Roon.muse("albumRating", n > 0 ? { oid: root.album.oid, stars: n } : { oid: root.album.oid, clear: true })
+                        editable: false
+                        value: root.album.profileRating > 0 ? root.album.profileRating : (root.album.rating !== undefined ? root.album.rating : -1)
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: ratingMenu.open() }
                     }
                     DButton {
-                        visible: stars.value > 0
+                        visible: root.album.profileRating > 0
                         variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Clear"
                         onClicked: Roon.muse("albumRating", { oid: root.album.oid, clear: true })
                     }
@@ -414,6 +416,7 @@ Flickable {
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: discVersions.close() } ]
         }
         EditorialCard {
+            visible: !Ui.compact || root.tab === "info"
             width: parent.width
             texts: root.album.reviews || []
             onOpenArtist: key => root.openArtist(key)
@@ -452,7 +455,7 @@ Flickable {
                 anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 Repeater {
-                    model: [{ id: "tracks", text: "Tracks" }, { id: "credits", text: "Credits" }].concat(
+                    model: [{ id: "tracks", text: "Tracks" }].concat(Ui.compact ? [{ id: "info", text: "Info" }] : []).concat([{ id: "credits", text: "Credits" }]).concat(
                                (root.album.versions || []).length > 1 ? [{ id: "versions", text: "Versions" }] : [])
                     delegate: Item {
                         id: tab
@@ -648,6 +651,13 @@ Flickable {
                 }
             }
         }
+        property bool creditsOpen: false
+        DButton {
+            visible: root.tab === "credits" && (root.album.credited || []).length > creditGrid.columns
+            variant: "text"; buttonHeight: Ui.buttonHeightXS
+            text: col.creditsOpen ? "Show less" : "Show more"
+            onClicked: col.creditsOpen = !col.creditsOpen
+        }
         Grid {
             id: creditGrid
             visible: root.tab === "credits" && (root.album.credited || []).length > 0
@@ -659,6 +669,7 @@ Flickable {
             rowSpacing: Ui.spacingS
             Repeater {
                 model: (root.album.credited || []).filter(p => col.creditQuery === "" || ((p.name || "") + " " + (p.role || "")).toLowerCase().indexOf(col.creditQuery) >= 0)
+                       .slice(0, col.creditsOpen ? 100000 : creditGrid.columns)
                 delegate: Rectangle {
                     id: person
                     required property var modelData
@@ -711,7 +722,7 @@ Flickable {
                                 anchors.fill: parent
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
-                                onClicked: { root.creditFilter = { key: person.modelData.key, name: person.modelData.name }; root.tab = "tracks"; }
+                                onClicked: creditedOn.openFor(person.modelData)
                             }
                         }
                     }
@@ -779,6 +790,29 @@ Flickable {
                     onClicked: trackSel.toggleMode()
                 }
                 DChip {
+                    id: focusChip
+                    iconName: "filter_alt"
+                    text: "Focus"
+                    onClicked: focusMenu.open()
+                    DMenu {
+                        id: focusMenu
+                        y: focusChip.height
+                        items: {
+                            const seen = {}, out = [];
+                            const groups = [["Composers", "composedBy"], ["Performers", "performedBy"], ["Conductors", "conductedBy"], ["Ensembles", "ensembles"]];
+                            for (const g of groups) {
+                                const ppl = [];
+                                for (const t of (root.album.tracks || []))
+                                    for (const p of (t[g[1]] || []))
+                                        if (p && p.key && !seen[g[1] + p.key]) { seen[g[1] + p.key] = true; ppl.push(p); }
+                                if (ppl.length) { out.push({ header: true, text: g[0] }); for (const p of ppl) out.push({ text: p.name, action: String(p.key) + "\u0001" + p.name, checked: !!root.creditFilter && root.creditFilter.key === p.key }); }
+                            }
+                            return out;
+                        }
+                        onTriggered: a => { const i = a.indexOf("\u0001"); root.creditFilter = { key: a.slice(0, i), name: a.slice(i + 1) }; }
+                    }
+                }
+                DChip {
                     visible: !!root.creditFilter
                     text: root.creditFilter ? root.creditFilter.name : ""
                     iconName: "badge"
@@ -787,6 +821,13 @@ Flickable {
                     onClicked: root.creditFilter = null
                     onRemoved: root.creditFilter = null
                 }
+            }
+            // A focus that hides tracks: "N tracks with <name>" and "View complete album".
+            Row {
+                visible: !!root.creditFilter
+                spacing: Ui.spacingL
+                StyledText { text: root.creditFilter ? (root.shownTracks.length === 1 ? "1 track with " : root.shownTracks.length + " tracks with ") + root.creditFilter.name : ""; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                LinkText { text: "View complete album"; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter; onActivated: root.creditFilter = null }
             }
             StyledText {
                 visible: root.shownTracks.length === 0 && (root.album.tracks || []).length > 0
@@ -1028,6 +1069,8 @@ Flickable {
                                 spacing: 2
                                 DIcon { name: "play_arrow"; filled: true; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
                                 StyledText { text: tr.modelData.plays || 0; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; anchors.verticalCenter: parent.verticalCenter; font.features: { "tnum": 1 } }
+                                MouseArea { id: playsHover; width: 44; height: parent.height; hoverEnabled: true; acceptedButtons: Qt.NoButton }
+                                Loader { active: playsHover.containsMouse && !!tr.modelData.lastPlayed; sourceComponent: Item { DTooltip { target: playsHover; text: "Last played " + tr.modelData.lastPlayed } } }
                             }
                         }
                         DIconButton { id: more; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "more_horiz"; tooltip: "More"; onClicked: root.trackMenu(tr.modelData.oid, more, root.trackHint(tr.modelData)) }
@@ -1076,6 +1119,50 @@ Flickable {
     }
 
     TagPicker { id: tagPicker }
+    // dialog_credits_track_listing: the person, "Credited on <album>", their tracks (a tap plays from there).
+    DDialog {
+        id: creditedOn
+        property var person: ({})
+        function openFor(p) { person = p || ({}); open(); }
+        heading: person.name || ""
+        dialogWidth: 520
+        StyledText { text: "Credited on " + (root.album.title || ""); color: Theme.onSurfaceVariant }
+        Repeater {
+            model: (root.album.tracks || []).map((t, i) => Object.assign({ _i: i }, t)).filter(t => creditedOn.person.key && root.personIn(t, creditedOn.person.key))
+            delegate: ListRow {
+                required property var modelData
+                width: parent.width
+                height: 56
+                onClicked: { Roon.playAlbumTrack(modelData._i, "now"); creditedOn.close(); }
+                Row {
+                    anchors.fill: parent
+                    spacing: Ui.spacingM
+                    StyledText { width: 28; text: String(modelData.number || modelData._i + 1); color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                    Column {
+                        width: parent.width - 28 - 60 - Ui.spacingM * 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: modelData.title || ""; font.weight: Ui.fontWeightMedium }
+                    }
+                    StyledText { width: 60; horizontalAlignment: Text.AlignRight; text: Ui.formatTime(modelData.length || 0); color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: creditedOn.close() } ]
+    }
+    // menu_albumdetails_rating: "Editorial rating" and "Your rating" (a second tap on the same value clears it).
+    DDialog {
+        id: ratingMenu
+        heading: "Rating"
+        dialogWidth: 340
+        StyledText { text: "Editorial rating"; color: Theme.onSurfaceVariant }
+        StarRating { editable: false; value: root.album.rating !== undefined ? root.album.rating : -1 }
+        StyledText { text: "Your rating"; color: Theme.onSurfaceVariant }
+        StarRating {
+            value: root.album.profileRating !== undefined ? root.album.profileRating : -1
+            onRated: n => Roon.muse("albumRating", n > 0 && n !== root.album.profileRating ? { oid: root.album.oid, stars: n } : { oid: root.album.oid, clear: true })
+        }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: ratingMenu.close() } ]
+    }
     // Fixed over the page (a Flickable's children scroll): the selection bar sits in the page's own parent.
     SelectionBar { parent: root.parent; sel: trackSel; visible: trackSel.active }
 }

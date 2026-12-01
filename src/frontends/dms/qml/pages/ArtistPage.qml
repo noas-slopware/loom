@@ -352,6 +352,13 @@ Flickable {
                 text: discoBar.dv.text || ""
                 onAccepted: discoBar.send({ text: text.trim() })
             }
+            // Roon's Focus panel (discography_focus_row): the columns of discographyFocus / recordingsFocus.
+            DetailFocus {
+                width: discoBar.width
+                columns: (discoBar.recordings ? root.artist.recordingsFocus : root.artist.discographyFocus) || []
+                picks: discoBar.dv.focus || []
+                onChanged: f => discoBar.send({ focus: f })
+            }
         }
         StyledText {
             visible: root.tab === "discography" && !discoBar.recordings && !!root.artist.discographyStatusText
@@ -906,16 +913,42 @@ Flickable {
             const order = ["Singles & EPs", "Appearances", "Compilations"];
             return tabs.sort((a, b) => (order.indexOf(a.text) + 1 || 99) - (order.indexOf(b.text) + 1 || 99));
         }
+        // Roon's "Sort by" (Popularity, Release date, Title) with its direction, and Show more / Show less.
+        property string libSort: "date"
+        property bool libFlip: false
+        property bool libOpen: false
+        function sortAlbums(list) {
+            const s = list.slice();
+            const key = a => libSort === "title" ? String(a.title || "").toLowerCase() : libSort === "date" ? String(a.releaseDate || a.date || a.year || "") : -(a.popularity || 0);
+            s.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (libFlip ? -1 : 1); });
+            return s;
+        }
         Column {
             visible: overview.libMain.length > 0
             width: parent.width
             spacing: Ui.spacingM
-            StyledText { text: "Albums in my library"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            Row {
+                spacing: Ui.spacingM
+                StyledText { text: "Albums in my library"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+                ChoiceField {
+                    fieldWidth: 160
+                    value: overview.libSort
+                    options: [{ value: "popularity", label: "Popularity" }, { value: "date", label: "Release date" }, { value: "title", label: "Title" }]
+                    onChoose: v => overview.libSort = v
+                }
+                DIconButton { icon: overview.libFlip ? "arrow_upward" : "arrow_downward"; tooltip: "Direction"; onClicked: overview.libFlip = !overview.libFlip }
+                DButton {
+                    visible: overview.libMain.length > 12
+                    variant: "text"; buttonHeight: Ui.buttonHeightXS
+                    text: overview.libOpen ? "Show less" : "Show more"
+                    onClicked: overview.libOpen = !overview.libOpen
+                }
+            }
             Flow {
                 width: parent.width
                 spacing: root.gap
                 Repeater {
-                    model: overview.libMain
+                    model: overview.sortAlbums(overview.libMain).slice(0, overview.libOpen ? 100000 : 12)
                     delegate: AlbumCell {
                         required property var modelData
                         width: root.cell
@@ -1043,9 +1076,29 @@ Flickable {
                 MouseArea { id: rca; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openAlbum(rcard.modelData.key) }
             }
         }
-        AlbumShelf { title: "Latest releases"; rows: root.artist.latest || [] }
+
         ReleaseShelf { title: "New releases for fans of " + (root.artist.name || ""); rows: root.artist.newReleases || [] }
-        AlbumShelf { title: "Recommended albums"; rows: root.artist.recommended || [] }
+        // performer_recommended_albums: tabs Recommended / Latest / Appearances (when they have items) and "Discography".
+        Column {
+            id: recTabs
+            readonly property var tabs: [["Recommended", root.artist.recommended || []], ["Latest", root.artist.latest || []], ["Appearances", root.artist.appearsOn || []]].filter(t => t[1].length > 0)
+            property string pick: ""
+            readonly property var cur: tabs.find(t => t[0] === pick) || tabs[0] || ["", []]
+            visible: tabs.length > 0
+            width: overview.width
+            spacing: Ui.spacingS
+            Row {
+                spacing: Ui.spacingM
+                ConnectedButtonGroup {
+                    buttonHeight: Ui.buttonHeightXS
+                    value: recTabs.cur[0]
+                    options: recTabs.tabs.map(t => ({ text: t[0], value: t[0] }))
+                    onSelected: v => recTabs.pick = v
+                }
+                DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Discography"; onClicked: root.tab = "discography" }
+            }
+            AlbumShelf { title: ""; rows: recTabs.cur[1] }
+        }
         // Composer overview (Roon's composer page): Notable compositions by form, then the people.
         Repeater {
             model: root.artist.worksByForm || []
@@ -1069,7 +1122,7 @@ Flickable {
         PeopleShelf { title: "Similar composers"; rows: root.artist.similarComposers || [] }
         PeopleShelf { title: "Top conductors"; moreTitle: "Top conductors of " + (root.artist.name || ""); rows: root.artist.topConductors || [] }
         PeopleShelf { title: "Top performers"; moreTitle: "Top performers of " + (root.artist.name || ""); rows: root.artist.topPerformers || [] }
-        AlbumShelf { title: "Appears on"; moreTitle: "All appearances"; rows: root.artist.appearsOn || [] }
+
         PeopleShelf { title: "Members"; rows: root.artist.members || [] }
         PeopleShelf { title: "Similar artists"; rows: root.artist.similar || [] }
         // "In their prime" (heyday_albums): the start - end years, the albums, a view-all by year.

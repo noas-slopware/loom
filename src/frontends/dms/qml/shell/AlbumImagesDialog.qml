@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Loom
 
 // An album's images (Roon's image gallery, popup_image_info): every image the Core has for the album, one big, the rest as
@@ -24,6 +25,10 @@ DDialog {
     }
     onClosed: Roon.muse("albumImagesClear")
     // The thumbnail of an image: the Core scales it (docs: albumImages.url, ?scale=<px>sq).
+    // Roon's gallery pages its thumbnails (previous / next page) and counts "x of y images".
+    property int page: 0
+    readonly property int perPage: 12
+    readonly property int pages: Math.max(1, Math.ceil(images.length / perPage))
     function thumb(url) { return url ? url + (url.indexOf("?") >= 0 ? "&" : "?") + "scale=192sq" : ""; }
     // Screenshot hook: the confirm question.
     function shotConfirm() { coverConfirm.open(); }
@@ -60,6 +65,14 @@ DDialog {
             sourceSize.width: 1000
             sourceSize.height: 1000
         }
+        // A tap shows the image full screen (dialog_album_fullscreen).
+        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: fullView.open() }
+    }
+    Row {
+        visible: !!root.current
+        spacing: Ui.spacingL
+        StyledText { text: root.images.length === 1 ? "1 of 1 image" : (root.picked + 1) + " of " + root.images.length + " images"; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+        LinkText { text: "Image info"; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter; onActivated: imageInfo.open() }
     }
     Column {
         visible: !!root.current
@@ -77,25 +90,33 @@ DDialog {
             font.pixelSize: Ui.fontSizeSmall
         }
     }
+    Row {
+        visible: root.pages > 1
+        spacing: Ui.spacingS
+        DIconButton { icon: "chevron_left"; tooltip: "Previous page"; enabled: root.page > 0; onClicked: root.page-- }
+        StyledText { text: (root.page + 1) + " / " + root.pages; anchors.verticalCenter: parent.verticalCenter; color: Theme.onSurfaceVariant }
+        DIconButton { icon: "chevron_right"; tooltip: "Next page"; enabled: root.page < root.pages - 1; onClicked: root.page++ }
+    }
     Flow {
         visible: root.images.length > 1
         width: parent.width
         spacing: Ui.spacingS
         Repeater {
-            model: root.images
+            model: root.images.slice(root.page * root.perPage, (root.page + 1) * root.perPage)
             delegate: Rectangle {
                 id: th
                 required property var modelData
                 required property int index
+                readonly property int abs: root.page * root.perPage + index
                 width: 72
                 height: 72
                 radius: Theme.radius("s")
                 color: Theme.surfaceContainerHighest
-                border.width: index === root.picked ? 2 : 0
+                border.width: abs === root.picked ? 2 : 0
                 border.color: Theme.primary
                 clip: true
                 activeFocusOnTab: true
-                Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.picked = th.index; ev.accepted = true; } }
+                Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.picked = th.abs; ev.accepted = true; } }
                 Accessible.role: Accessible.Button
                 Accessible.name: modelData.title || "Image " + (index + 1)
                 Image {
@@ -108,7 +129,7 @@ DDialog {
                     sourceSize.height: 192
                 }
                 StateLayer { hovered: tm.containsMouse; pressed: tm.pressed; focused: th.activeFocus }
-                MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.picked = th.index }
+                MouseArea { id: tm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.picked = th.abs }
             }
         }
     }
@@ -123,9 +144,35 @@ DDialog {
             onClicked: coverConfirm.open()
         }
     ]
+    // popup_image_info: the file's path, its format and size, and "Set as album cover".
+    DDialog {
+        id: imageInfo
+        heading: "Image info"
+        dialogWidth: 400
+        StyledText { width: parent.width; text: root.current ? root.current.subtitle || root.current.title || "" : ""; wrapMode: Text.WrapAnywhere }
+        StyledText { text: root.current && root.current.width ? [root.current.format || "", root.current.width + " x " + root.current.height, root.current.bpp ? root.current.bpp + "bpp" : ""].filter(x => !!x).join(" · ") : ""; color: Theme.onSurfaceVariant }
+        buttons: [
+            DButton { variant: "text"; text: "Close"; onClicked: imageInfo.close() },
+            DButton { visible: !!root.g.supportsSetMain; variant: "tonal"; text: "Set as album cover"; onClicked: { imageInfo.close(); coverConfirm.open(); } }
+        ]
+    }
+    // dialog_album_fullscreen: the image on black, scaled to fit.
+    Popup {
+        id: fullView
+        parent: Overlay.overlay
+        x: 0; y: 0
+        width: Overlay.overlay ? Overlay.overlay.width : 800
+        height: Overlay.overlay ? Overlay.overlay.height : 600
+        modal: true
+        padding: 0
+        background: Rectangle { color: "black" }
+        Image { anchors.fill: parent; anchors.margins: Ui.spacingXL; source: root.current ? root.current.url : ""; fillMode: Image.PreserveAspectFit; asynchronous: true }
+        BusyIndicator { anchors.centerIn: parent; running: fullView.visible && !!root.current && parent.children[0].status === Image.Loading }
+        DIconButton { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingL; icon: "close"; iconColor: "white"; tooltip: "Close"; onClicked: fullView.close() }
+    }
     ConfirmDialog {
         id: coverConfirm
-        heading: "Set as album cover"
+        heading: "Are you sure?"
         message: "Are you sure you want to set this image as the album cover?"
         confirmText: "Yes"
         cancelText: "No"

@@ -115,6 +115,8 @@ qt_add_qml_module(loom-dms
         qml/pages/DropsInfoDialog.qml
         qml/pages/PlaylistHead.qml
         qml/pages/ImproverDialog.qml
+        qml/pages/DetailFocus.qml
+        qml/pages/ViewAllPage.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml

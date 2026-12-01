@@ -21,6 +21,7 @@ QtObject {
         case "audio": win.navigate("settings", { tab: "audio" }); break;
         case "mix": win.openMix("5001"); break;
         case "playlist": win.openPlaylist("1003"); break;
+        case "viewall": win.navigate("viewall", { title: "All Main albums", rows: (Roon.artist.discography || []).reduce((a, g) => a.concat(Array.prototype.slice.call(g.albums || []).map(x => Object.assign({ kind: "album" }, x))), []).concat(Array.prototype.slice.call(Roon.artist.similar || []).map(x => Object.assign({ kind: "artist" }, x))) }); break;
         case "improver": win.openPlaylist("1003"); pending = "improver"; later.start(); break;
         case "deck": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "deck"; later.start(); break;
         case "credits":

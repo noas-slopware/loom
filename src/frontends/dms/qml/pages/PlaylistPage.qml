@@ -18,6 +18,17 @@ LibraryListPage {
     function openPlaylistMenu() { if (moreButton) root.itemMenu("playlist", root.info.oid || "", moreButton, { play: false, title: root.info.title }); }
     function openImprove() { improveDialog.open(); }
     rows: Roon.list("playlist")
+    // Roon's playlist filter (track / artist / album text) and column chooser, through the list page's hooks.
+    property string filterText: ""
+    property var columns: ({ artist: true, album: true, length: true })
+    rowFilter: filterText === "" ? null : (r => [r.title, r.subtitle, r.detail, r.artist, r.album].join(" ").toLowerCase().indexOf(filterText) >= 0)
+    subtitleOf: r => [columns.artist ? r.subtitle || r.artist || "" : "", columns.album ? r.detail || r.album || "" : "", columns.length ? r.trailing || (r.length ? Ui.formatTime(r.length) : "") : ""].filter(s => s !== "").join(" · ")
+    function shownCount() {
+        if (filterText === "") return rows ? rows.count : 0;
+        let n = 0;
+        for (let i = 0; rows && i < rows.count; i++) if (rowFilter(rows.get(i))) n++;
+        return n;
+    }
     title: info.title || ""
     noun: "tracks"
     subtitleText: info.subtitle || ""
@@ -67,6 +78,40 @@ LibraryListPage {
                 showLabel: !Ui.compact
                 tooltip: "Select"
                 onClicked: root.sel.toggleMode()
+            }
+            DTextField {
+                width: 200
+                anchors.verticalCenter: play.verticalCenter
+                placeholder: "Filter"
+                onEdited: root.filterText = text.trim().toLowerCase()
+            }
+            StyledText {
+                visible: root.filterText !== ""
+                anchors.verticalCenter: play.verticalCenter
+                text: root.shownCount() + " of " + (root.rows ? root.rows.count : 0) + " Tracks"
+                color: Theme.onSurfaceVariant
+            }
+            // playlist_spreadsheet_menu: the columns the rows carry, and Restore defaults.
+            DIconButton {
+                id: colsBtn
+                anchors.verticalCenter: play.verticalCenter
+                icon: "view_column"
+                tooltip: "Columns"
+                onClicked: colsMenu.open()
+                DMenu {
+                    id: colsMenu
+                    y: colsBtn.height
+                    items: [{ text: "Track name", checked: true, enabled: false, action: "title" },
+                            { text: "Artist", checked: !!root.columns.artist, action: "artist" },
+                            { text: "Album", checked: !!root.columns.album, action: "album" },
+                            { text: "Length", checked: !!root.columns.length, action: "length" },
+                            { separator: true },
+                            { text: "Restore defaults", action: "reset" }]
+                    onTriggered: a => {
+                        if (a === "reset") root.columns = { artist: true, album: true, length: true };
+                        else { const c = Object.assign({}, root.columns); c[a] = !c[a]; root.columns = c; }
+                    }
+                }
             }
             DIconButton {
                 id: plMore

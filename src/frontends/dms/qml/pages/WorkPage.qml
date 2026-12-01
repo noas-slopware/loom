@@ -325,6 +325,13 @@ Flickable {
                 }
             }
         }
+        // Roon's Focus panel for the recordings / albums (work.focus with its counts).
+        DetailFocus {
+            width: col.width
+            columns: root.work.focus || []
+            picks: root.view.focus || []
+            onChanged: f => root.change({ focus: f })
+        }
         OptionMenu {
             id: viewMenu
             parent: root
