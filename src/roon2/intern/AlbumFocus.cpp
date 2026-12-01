@@ -82,7 +82,11 @@ uint64_t toULongLong(const std::string &s) { return parseUInt64(s).value_or(0); 
 
 } // namespace
 
-Fields focusCriteria(const Json &filters, const Json &modes)
+namespace {
+// Albums and tracks share most member names (TrackQueryCriteria.RequireGenres, RequireComposers, MinDate...); the
+// album-only columns (type, cover sizes, track / disc counts, compilation, bootleg, the album inspector) are left out for tracks:
+// TrackQueryCriteria has no such members, and buildStruct would drop them silently.
+Fields focusCriteriaImpl(bool track, const Json &filters, const Json &modes)
 {
     // Lists are collected per member, then written once each.
     std::map<std::string, std::vector<std::string>> strings;
@@ -108,8 +112,10 @@ Fields focusCriteria(const Json &filters, const Json &modes)
                 refs[pm(ex, "Production")].push_back(toULongLong(id));
             else if (col == "storage")
                 refs[pm(ex, "Locations")].push_back(toULongLong(id));
-            else if (col == "types")
-                ints[pm(ex, "Types")].push_back(toInt(id));
+            else if (col == "types") {
+                if (!track)
+                    ints[pm(ex, "Types")].push_back(toInt(id));
+            }
             else if (col == "format")
                 ints[pm(ex, "FileFormats")].push_back(toInt(id));
             else if (col == "samplerate")
@@ -140,6 +146,8 @@ Fields focusCriteria(const Json &filters, const Json &modes)
                 } else {
                     out.push_back({pm(ex, "ImportedInLastNDays"), toInt(id)});
                 }
+            } else if (track && (col == "trackcount" || col == "disccount")) {
+                continue;   // album-only
             } else if (col == "trackcount") {
                 const int lo = jint(f, "min");
                 const int hi = jint(f, "max");
@@ -165,7 +173,23 @@ Fields focusCriteria(const Json &filters, const Json &modes)
                 }
             } else if (col == "other") {
                 if (const auto it = kOtherFlags.find(id); it != kOtherFlags.end())
-                    out.push_back({pm(ex, it->second), true});
+                    if (!track || id == "mqa" || id == "live")
+                        out.push_back({pm(ex, it->second), true});
+            } else if (track && (col == "inspector" || col == "inspector2")) {
+                // TrackFocus.ToQueryCriteria: Exportable, Banned, Identified, Corrupt, Has lyrics.
+                if (id == "hidden") {
+                    out.push_back({"IncludeHidden", true});
+                    out.push_back({"RequireHidden", true});
+                } else if (id == "exportable")
+                    out.push_back({pm(ex, "IsExportSupported"), true});
+                else if (id == "banned")
+                    out.push_back({pm(ex, "IsBanned"), true});
+                else if (id == "identified")
+                    out.push_back({pm(ex, "IsIdentified"), true});
+                else if (id == "corrupt")
+                    out.push_back({pm(ex, "IsCorrupt"), true});
+                else if (id == "lyrics")
+                    out.push_back({pm(ex, "HasLyrics"), true});
             } else if (col == "inspector" || col == "inspector2") {
                 if (id == "duplicates")
                     out.push_back({"RequireDuplicates", true});
@@ -192,6 +216,17 @@ Fields focusCriteria(const Json &filters, const Json &modes)
         out.push_back({member, jstrOr(modes, column, fallback) == "any" ? 1 : 0});
     }
     return out;
+}
+} // namespace
+
+Fields focusCriteria(const Json &filters, const Json &modes)
+{
+    return focusCriteriaImpl(false, filters, modes);
+}
+
+Fields trackFocusCriteria(const Json &filters, const Json &modes)
+{
+    return focusCriteriaImpl(true, filters, modes);
 }
 
 std::vector<std::string> smartPlaylistParamTypes()
@@ -344,7 +379,8 @@ Json slice(const Json &arr, size_t from, size_t to)
 
 } // namespace
 
-Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
+namespace {
+Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
 {
     std::unordered_map<std::string, Json> applied;   // "column/id" -> filter
     if (filters.is_array())
@@ -470,7 +506,7 @@ Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filt
         add("rating", "Rating", rows, 6, false, false);
     }
     // ALBUM TYPE: a missing Value is the enum's default, Main.
-    {
+    if (!track) {
         // AlbumFocusStats: by count, with Unknown always last.
         std::vector<Row> rows;
         Json unknown;
@@ -493,6 +529,8 @@ Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filt
         for (const auto &[id, text, field] : std::vector<std::tuple<const char *, const char *, const char *>>{
                  {"mqa", "MQA", "IsMQACount"}, {"live", "Live", "IsLiveCount"},
                  {"compilation", "Compilation", "IsCompilationCount"}, {"bootleg", "Bootleg", "IsBootlegCount"}}) {
+            if (track && (std::string_view(id) == "compilation" || std::string_view(id) == "bootleg"))
+                continue;   // TrackQueryInfo has no such counts
             const int n = info.field(field).toInt();
             if (n > 0 || applied.contains(std::string("other/") + id))
                 rows.push_back(value(id, text, n));
@@ -501,7 +539,15 @@ Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filt
     }
     add("labels", "Labels", named("labels", "Labels"), 6, true, true);
     add("storage", "Storage locations", named("storage", "Locations"), 6, false, false);
-    {
+    if (track) {
+        // TrackFocusStats' inspector: the flags TrackFocus.ToQueryCriteria turns into Require/Exclude members.
+        Json a = Json::array();
+        for (const auto &[id, text, field] : std::vector<std::tuple<const char *, const char *, const char *>>{
+                 {"exportable", "Exportable", nullptr}, {"banned", "Banned (in library)", nullptr}, {"identified", "Identified", nullptr},
+                 {"corrupt", "Corrupt", nullptr}, {"hidden", "Hidden", nullptr}, {"lyrics", "Has lyrics", "HasLyricsCount"}})
+            a.push_back(value(id, text, field ? info.field(field).toInt() : -1));
+        add("inspector", "Inspector", a, 6, false, false);
+    } else {
         Json a = Json::array(), b = Json::array();
         for (const auto &[id, text] : std::vector<std::pair<const char *, const char *>>{
                  {"exportable", "Exportable"}, {"banned", "Banned (in library)"}, {"identified", "Identified"},
@@ -594,6 +640,17 @@ Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filt
         add("channels", "Channel layout", rows, 6, false, false);
     }
     return cols;
+}
+} // namespace
+
+Json focusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
+{
+    return focusColumnsImpl(false, g, info, filters, name, complete);
+}
+
+Json trackFocusColumns(const ObjectGraph &g, const RoonObject &info, const Json &filters, const NameFn &name, bool *complete)
+{
+    return focusColumnsImpl(true, g, info, filters, name, complete);
 }
 
 FocusMore focusMoreMethod(const std::string &column)

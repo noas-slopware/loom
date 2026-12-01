@@ -1,0 +1,45 @@
+# loom_daemon2: loomd's services without Qt (phase 2a): the IPC v1 server, props and models, the
+# extension link over moo2, MPRIS on sd-bus, the embedded RAAT endpoint and main's startup logic.
+# The Roon source (LiveSource and the RoonController logic) plugs in through DaemonState.h in
+# phase 2b. Nothing here may link Qt: `readelf -d` on every binary must show no libQt6*.
+
+# libraat-endpoint: found by the top level when the Qt daemon is built; look for it here otherwise.
+if(LOOM_ENABLE_RAAT_ENDPOINT AND NOT LOOM_HAS_RAAT_ENDPOINT)
+    find_library(RAAT_ENDPOINT_LIBRARY NAMES raat-endpoint
+        HINTS "${RAAT_ENDPOINT_DIR}" "${RAAT_ENDPOINT_DIR}/lib" "${RAAT_ENDPOINT_DIR}/build/host" "$ENV{HOME}/.local/lib" /usr/local/lib /usr/lib)
+    find_path(RAAT_ENDPOINT_INCLUDE_DIR NAMES raat_endpoint.h
+        HINTS "${RAAT_ENDPOINT_DIR}" "${RAAT_ENDPOINT_DIR}/include" "$ENV{HOME}/.local/include" /usr/local/include /usr/include)
+    if(RAAT_ENDPOINT_LIBRARY AND RAAT_ENDPOINT_INCLUDE_DIR)
+        set(LOOM_HAS_RAAT_ENDPOINT ON)
+    endif()
+endif()
+
+add_library(loom_daemon2 STATIC
+    Ipc.h Ipc.cpp
+    PropStore.h PropStore.cpp
+    Models.h Models.cpp
+    DaemonState.h DaemonState.cpp
+    DaemonServer2.h DaemonServer2.cpp
+    PublicLink2.h PublicLink2.cpp
+    MprisService2.h MprisService2.cpp
+    RaatEndpointManager2.h RaatEndpointManager2.cpp
+    Daemon2.h Daemon2.cpp
+)
+
+# Included as "daemon2/DaemonServer2.h": the include root is src/.
+target_include_directories(loom_daemon2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
+target_link_libraries(loom_daemon2 PUBLIC loom_roon2)
+if(LOOM_HAS_RAAT_ENDPOINT)
+    target_compile_definitions(loom_daemon2 PRIVATE LOOM_HAS_RAAT_ENDPOINT=1)
+    target_include_directories(loom_daemon2 PRIVATE "${RAAT_ENDPOINT_INCLUDE_DIR}")
+    target_link_libraries(loom_daemon2 PUBLIC "${RAAT_ENDPOINT_LIBRARY}")
+endif()
+target_compile_options(loom_daemon2 PRIVATE -Wall -Wextra)
+set_target_properties(loom_daemon2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
+
+# loomd2: runDaemon without a Roon source until phase 2b. Built for tests and readelf; not installed.
+add_executable(loomd2 main2.cpp)
+target_compile_definitions(loomd2 PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(loomd2 PRIVATE loom_daemon2)
+target_compile_options(loomd2 PRIVATE -Wall -Wextra)
+set_target_properties(loomd2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)

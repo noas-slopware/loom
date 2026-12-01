@@ -1,0 +1,96 @@
+{"op":"prop","name":"zones","value":[{"id":"z1","name":"Kitchen","state":"paused","device":"speaker","loop":"disabled","shuffle":false,"radio":false,"canSeek":true,"canNext":true,"canPrevious":true,"outputs":[{"id":"o1","name":"Kitchen","hasVolume":true,"volumeType":"number","volume":50.0,"min":0.0,"max":100.0,"step":1.0,"muted":false}],"nowPlaying":{"title":"Yuru Yuri","artist":"Nanamori","album":"Gorakubu","image":"api:abc","length":200,"position":12.5}},{"id":"z2","name":"Desk","state":"stopped","device":"speaker","loop":"loop_one","shuffle":true,"radio":false,"canSeek":false,"canNext":false,"canPrevious":false,"outputs":[],"nowPlaying":{}}]}
+{"op":"connect","client":"ui"}
+{"op":"send","client":"ui","msg":{"v":1,"cmd":"hello","client":"loom-dms","role":"ui","subscribe":"full"}}
+{"op":"connect","client":"mini"}
+{"op":"send","client":"mini","msg":{"v":1,"cmd":"hello","client":"dms-plugin-roon","role":"bridge","subscribe":"mini"}}
+{"op":"prop","name":"nowPlayingInfo","value":{"oid":"901","trackKey":"t1","albumKey":"a1","mainPerformers":[{"key":"p1","name":"Akari"}],"performedBy":[{"key":"p2","name":"Kyoko"}],"favorite":false,"listenLater":true,"format":"FLAC 44.1kHz 16bit"}}
+{"op":"prop","name":"zoneDsp","value":{"supported":true,"enabled":false,"activePreset":"Flat","presets":[{"oid":"7","name":"Flat"},{"oid":"8","name":"Warm"}],"signalPath":{"quality":"lossless","steps":[1,2.5,3]}}}
+{"op":"send","client":"ui","msg":{"cmd":"setProp","name":"currentZoneId","value":"z2"}}
+{"op":"prop","name":"nowPlayingInfo","value":{"oid":"902","albumKey":"a2","performedBy":[{"key":"p2","name":"Kyoko"}],"favorite":true}}
+{"op":"rows","model":"queue","rows":[{"id":1,"title":"One","length":181},{"id":2,"title":"Two","length":200},{"id":3,"title":"Three","length":0.5}]}
+{"op":"rows","model":"queue","rows":[{"id":1,"title":"One","length":181},{"id":2,"title":"Two (edit)","length":200},{"id":3,"title":"Three","length":0.5}]}
+{"op":"rows","model":"queue","rows":[{"id":1,"title":"One","length":181},{"id":4,"title":"Four"},{"id":2,"title":"Two (edit)","length":200},{"id":3,"title":"Three","length":0.5}]}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"queue","start":1,"count":2}}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"queue","start":"1","count":2.5}}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"queue","start":-4,"count":1000}}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"list:foo","start":0,"count":10}}
+{"op":"rows","model":"list:foo","rows":[{"key":"k1","title":"Foo 1"},{"key":"k2","title":"Foo 2"}]}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"nope","start":0,"count":10}}
+{"op":"total","model":"queue","total":50}
+{"op":"loading","model":"queue","on":true}
+{"op":"loading","model":"queue","on":false}
+{"op":"rows","model":"shelf:tidal/new","rows":[{"key":"s1","title":"Shelf 1","inLibrary":false}]}
+{"op":"rowsN","model":"list:big","n":205}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"list:big","start":150,"count":100}}
+{"op":"paged","model":"library:tracks","roles":["key","title","artist"]}
+{"op":"pagedMeta","model":"library:tracks","total":250,"loading":true}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"library:tracks","start":0,"count":50}}
+{"op":"pagedRows","model":"library:tracks","start":100,"rows":[{"key":"t100","title":"Hundred"},{"key":"t101","title":"Hundred one","artist":"A"}]}
+{"op":"send","client":"ui","msg":{"cmd":"fetchRows","id":"library:tracks","start":99,"count":3}}
+{"op":"pagedMeta","model":"library:tracks","total":250,"loading":false}
+{"op":"pagedMeta","model":"library:tracks","total":120,"loading":false}
+{"op":"paged","model":"albums","roles":["key","title"]}
+{"op":"pagedMeta","model":"albums","total":3,"loading":false}
+{"op":"connect","client":"late"}
+{"op":"send","client":"late","msg":{"v":1,"cmd":"hello","client":"loom-gtk","role":"ui","subscribe":"full"}}
+{"op":"send","client":"late","msg":{"cmd":"fetchRows","id":"list:big","start":200,"count":10}}
+{"op":"playback","sec":30.0,"playing":false,"exact":false}
+{"op":"playback","sec":31.25,"playing":true,"exact":true}
+{"op":"playback","sec":40,"playing":false,"exact":false}
+{"op":"lyrics","lrc":"[00:01.00]Hi","plain":"Hi","source":"dms"}
+{"op":"message","text":"Roon refused the transfer (Busy)."}
+{"op":"playlistDeleted","oid":"555"}
+{"op":"folderResolved","location":"loc1","path":"/music/a b"}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"albumsView","args":{"filter":"x","favorites":true,"focus":[]}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"browserView","args":{"page":"tracks","view":{"filter":"y"}}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"browserView","args":{"page":"artists","view":"bad"}}}
+{"op":"prop","name":"trackSheet","value":{"kind":"lyrics","title":"T","text":"x"}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"clearTrackSheet"}}
+{"op":"prop","name":"deletePreview","value":{"items":[1,2]}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"clearDeletePreview","args":{"why":"closed"}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"setSetting","args":{"key":"showTrackNumbers","value":true}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"setSetting","args":{"key":"showTrackNumbers","value":true}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"setSetting","args":{"key":"bogus.thing","value":1}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"playpause","args":{"zone":"z1"}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"volume","args":{"output":"o1","value":42.0}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"","args":{"x":1}}}
+{"op":"send","client":"ui","msg":{"cmd":"call","method":"seek","args":"notanobject"}}
+{"op":"send","client":"ui","msg":{"cmd":"setProp","name":"autoApproveExtensions","value":false}}
+{"op":"send","client":"ui","msg":{"cmd":"setProp","name":"albumsView","value":{"filter":"z"}}}
+{"op":"send","client":"ui","msg":{"cmd":"setProp","name":"unknownProp","value":1}}
+{"op":"send","client":"mini","msg":{"cmd":"setZone","zoneId":"z1"}}
+{"op":"send","client":"mini","msg":{"cmd":"setZone","zoneId":""}}
+{"op":"send","client":"mini","msg":{"cmd":"toggleFavorite"}}
+{"op":"send","client":"mini","msg":{"cmd":"addListenLater"}}
+{"op":"send","client":"mini","msg":{"cmd":"loadDsp"}}
+{"op":"send","client":"mini","msg":{"cmd":"setDspEnabled","enabled":true}}
+{"op":"send","client":"mini","msg":{"cmd":"setDspEnabled","enabled":"yes"}}
+{"op":"send","client":"mini","msg":{"cmd":"loadDspPreset","oid":"8"}}
+{"op":"send","client":"mini","msg":{"cmd":"loadDspPreset","oid":8}}
+{"op":"send","client":"mini","msg":{"cmd":"search","query":"  yuru  ","id":42}}
+{"op":"prop","name":"searchView","value":{"loading":true,"terms":"yuru"}}
+{"op":"prop","name":"searchView","value":{"loading":false,"terms":"yuru","albums":[{"key":"a1","title":"Yuru Yuri"}]}}
+{"op":"send","client":"mini","msg":{"cmd":"search","query":"   ","id":43}}
+{"op":"prop","name":"zones","value":[{"id":"z3","name":"Bedroom","state":"playing","loop":"loop","shuffle":false,"outputs":[],"nowPlaying":{"title":"Other","artist":"B","album":"C","image":"img9","length":90}},{"id":"z2","name":"Desk","state":"stopped","loop":"loop_one","shuffle":true,"outputs":[],"nowPlaying":{}}]}
+{"op":"prop","name":"zones","value":[{"id":"z1","name":"Kitchen","state":"playing","loop":"disabled","shuffle":false,"outputs":[],"nowPlaying":{"title":"Yuru Yuri 2","artist":"Nanamori","album":"Gorakubu","image":"api:abd","length":201}},{"id":"z3","name":"Bedroom","state":"playing","loop":"loop","shuffle":false,"outputs":[],"nowPlaying":{}}]}
+{"op":"send","client":"mini","msg":{"cmd":"open","page":"album","album":"a1","zone":"z3"}}
+{"op":"close","client":"ui"}
+{"op":"send","client":"mini","msg":{"cmd":"whatever","raise":true},"wait":400}
+{"op":"send","client":"mini","msg":{"cmd":"open","artist":"p1"},"wait":400}
+{"op":"connect","client":"kde"}
+{"op":"send","client":"kde","msg":{"v":1,"cmd":"hello","client":"loom-kirigami","role":"ui","subscribe":"full"}}
+{"op":"connect","client":"legacy"}
+{"op":"send","client":"legacy","msg":{"cmd":"subscribe"}}
+{"op":"sendRaw","client":"legacy","text":"not json\n[1,2]\n\n   \n{\"cmd\":\"subscri"}
+{"op":"sendRaw","client":"legacy","text":"be\"}\n"}
+{"op":"connect","client":"bare"}
+{"op":"send","client":"bare","msg":{"cmd":"hello"}}
+{"op":"connect","client":"cli"}
+{"op":"send","client":"cli","msg":{"cmd":"hello","client":"loomctl","role":"cli","subscribe":"full"}}
+{"op":"send","client":"cli","msg":{"cmd":"open","search":"x"}}
+{"op":"prop","name":"internalLink","value":"connected"}
+{"op":"prop","name":"coreName","value":"Nanamori-Chu-Seitokai"}
+{"op":"prop","name":"signalPath","value":{"a":"éあ🎵","ctl":"tab\tnl\n\u0001","num":1e-5,"big":10000000.0,"bigger":1e16,"third":0.3333333333333333}}
+{"op":"close","client":"mini"}
+{"op":"prop","name":"nowPlayingInfo","value":{"oid":"903"}}
+{"op":"send","client":"kde","msg":{"cmd":"quit"}}

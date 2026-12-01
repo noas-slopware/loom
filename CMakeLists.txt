@@ -82,6 +82,7 @@ endif()
 if(LOOM_QTFREE_DAEMON)
     add_subdirectory(src/base)
     add_subdirectory(src/roon2)
+    add_subdirectory(src/daemon2)
 endif()
 
 if(LOOM_BUILD_DMS_FRONTEND OR LOOM_BUILD_KIRIGAMI_FRONTEND OR LOOM_BUILD_TESTS)

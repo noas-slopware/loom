@@ -1,5 +1,6 @@
 #include "MooClient.h"
 
+#include "base/JsonWriter.h"
 #include "base/Strings.h"
 #include "base/System.h"
 
@@ -13,7 +14,7 @@ Bytes encode(const std::string &verb, const std::string &name, int requestId, co
 {
     Bytes out = "MOO/1 " + verb + ' ' + name + "\nRequest-Id: " + std::to_string(requestId) + '\n';
     if (body) {
-        const std::string json = dumpJson(*body);   // QJsonDocument::Compact
+        const std::string json = dumpJsonQtCompact(*body);   // QJsonDocument::Compact, byte for byte
         out += "Content-Length: " + std::to_string(json.size()) + "\nContent-Type: application/json\n\n" + json;
     } else {
         out += '\n';
@@ -51,8 +52,10 @@ std::optional<Message> decode(const Bytes &frame)
         else if (key == "Content-Type")
             contentType = value;
     }
-    if (contentType == "application/json" && !body.empty())
+    if (contentType == "application/json" && !body.empty()) {
         m.body = parseJsonObject(body);
+        normalizeQtNumbers(m.body);   // QJsonDocument::fromJson typing
+    }
     return m;
 }
 
@@ -136,7 +139,7 @@ void MooClient::saveToken(const std::string &coreId, const std::string &token)
     tokens[coreId] = token;
     root["tokens"] = tokens;
     mkpath(dirName(m_statePath));
-    writeFileAtomic(m_statePath, dumpJsonIndented(root), mode_t(0600));   // private: it's a credential
+    writeFileAtomic(m_statePath, dumpJsonQtIndented(root), mode_t(0600));   // private: it's a credential
 }
 
 void MooClient::startRegistration()

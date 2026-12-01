@@ -13,6 +13,7 @@
 #include "base/Socket.h"
 #include "base/Strings.h"
 #include "base/System.h"
+#include "base/Unicode.h"
 #include "base/WebSocket.h"
 
 #include <arpa/inet.h>
@@ -20,6 +21,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <format>
 #include <map>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -720,6 +722,85 @@ TEST_CASE(spawnDetachedReaps)
     CHECK(spin([&] { return ::kill(pid, 0) < 0; }));
     CHECK(!spawnDetached("/nonexistent/loom-test-binary", {}));
     CHECK(!findExecutable("sh").empty());
+}
+
+// Unicode.h: the tables are Python's unicodedata (16.0). Expected NFC strings below were computed with
+// unicodedata.normalize('NFC', ...) while writing the test; the whole code point range was also compared
+// offline against unicodedata (classes, combining classes, NFC of every code point, 2M mixed sequences).
+TEST_CASE(unicodeLetterAndDigitClasses)
+{
+    CHECK(std::string_view(unicodeDataVersion()).starts_with("16."));
+    // Letters: Lu Ll Lt Lm Lo.
+    for (const char32_t cp : {U'A', U'z', char32_t(0xE9), char32_t(0x1C5) /*Lt*/, char32_t(0x2B0) /*Lm*/, char32_t(0xAA) /*Lo*/,
+                              char32_t(0x3042) /*hiragana*/, char32_t(0x30A2) /*katakana*/, char32_t(0x4E00) /*CJK*/, char32_t(0xAC00) /*Hangul syllable*/,
+                              char32_t(0x1100) /*jamo*/, char32_t(0xFF21) /*fullwidth A*/, char32_t(0x20BB7) /*non-BMP CJK*/, char32_t(0x10400) /*Deseret*/})
+        CHECK_MSG(isLetter(cp) && isLetterOrNumber(cp) && !isDigit(cp), std::format("U+{:04X}", uint32_t(cp)));
+    // Not letters: combining marks, digits, punctuation, spaces, symbols, surrogates, out of range.
+    for (const char32_t cp : {char32_t(0x0301), char32_t(0x3099), U'5', U'_', U' ', U'-', U'.', char32_t(0x3000), char32_t(0x2167), char32_t(0xB2),
+                              char32_t(0x1F600), char32_t(0xD800), char32_t(0xDFFF), char32_t(0x110000), char32_t(0xFFFFFFFF)})
+        CHECK_MSG(!isLetter(cp), std::format("U+{:04X}", uint32_t(cp)));
+    // Digits: Nd only.
+    for (const char32_t cp : {U'0', U'9', char32_t(0x661) /*Arabic-Indic*/, char32_t(0xFF11) /*fullwidth*/, char32_t(0x1D7CE) /*math bold, non-BMP*/})
+        CHECK_MSG(isDigit(cp) && isLetterOrNumber(cp) && !isLetter(cp), std::format("U+{:04X}", uint32_t(cp)));
+    for (const char32_t cp : {U'a', char32_t(0xB2) /*No*/, char32_t(0xBD) /*No*/, char32_t(0x2167) /*Nl*/, char32_t(0x0301)})
+        CHECK_MSG(!isDigit(cp), std::format("U+{:04X}", uint32_t(cp)));
+    // Letters or numbers adds Nl and No.
+    for (const char32_t cp : {char32_t(0xB2), char32_t(0xBD), char32_t(0x2167), char32_t(0x3007) /*ideographic zero, Nl*/})
+        CHECK_MSG(isLetterOrNumber(cp) && !isLetter(cp) && !isDigit(cp), std::format("U+{:04X}", uint32_t(cp)));
+    for (const char32_t cp : {char32_t(0x0301), U'-', U' ', char32_t(0x1F600), char32_t(0xD800)})
+        CHECK_MSG(!isLetterOrNumber(cp), std::format("U+{:04X}", uint32_t(cp)));
+    // The edges of the table: the last assigned letters, and nothing past U+10FFFF.
+    CHECK(isLetter(0x323AF));
+    CHECK(!isLetter(0x10FFFF) && !isLetterOrNumber(0x10FFFF));
+    // Combining classes: starters 0, below 220, above 230, kana voicing mark 8.
+    CHECK_EQ(combiningClass(U'A'), 0);
+    CHECK_EQ(combiningClass(0x0301), 230);
+    CHECK_EQ(combiningClass(0x0323), 220);
+    CHECK_EQ(combiningClass(0x3099), 8);
+    CHECK_EQ(combiningClass(0x1D165), 216);
+}
+
+TEST_CASE(unicodeNormalizeNfc)
+{
+    // Already NFC (ASCII, precomposed, Hangul syllables, kana) stays byte for byte.
+    CHECK_EQ(normalizeNfc(""), "");
+    CHECK_EQ(normalizeNfc("plain ASCII"), "plain ASCII");
+    CHECK_EQ(normalizeNfc("é각ぱガ"), "é각ぱガ");
+    // Composition: e + acute, A + ring above, kana + (han)dakuten.
+    CHECK_EQ(normalizeNfc("é"), "é");
+    CHECK_EQ(normalizeNfc("Å"), "Å");
+    CHECK_EQ(normalizeNfc("ぱ"), "ぱ");
+    CHECK_EQ(normalizeNfc("ガ"), "ガ");
+    // Singletons: the Angstrom and Ohm signs become the letters.
+    CHECK_EQ(normalizeNfc("Å"), "Å");
+    CHECK_EQ(normalizeNfc("Ω"), "Ω");
+    // Hangul, algorithmically: L + V, LV + T, L + V + T.
+    CHECK_EQ(normalizeNfc("가"), "가");
+    CHECK_EQ(normalizeNfc("각"), "각");
+    CHECK_EQ(normalizeNfc("한"), "한");
+    CHECK_EQ(normalizeNfc("한가"), "한가");
+    // Canonical ordering: dot below (220) goes before circumflex (230) whichever way they come.
+    CHECK_EQ(normalizeNfc("ậ"), "ậ");
+    CHECK_EQ(normalizeNfc("ậ"), "ậ");
+    CHECK_EQ(normalizeNfc("ḍ̇"), "ḍ̇");
+    // Blocked: the second acute can't reach the letter; a leading mark has nothing to compose with.
+    CHECK_EQ(normalizeNfc("á́"), "á́");
+    CHECK_EQ(normalizeNfc("ạ̈̄"), "ạ̈̄");
+    CHECK_EQ(normalizeNfc("́a"), "́a");
+    // A precomposed letter with another mark decomposes and recomposes: e-acute + dot below -> e-dot-below + acute.
+    CHECK_EQ(normalizeNfc("ẹ́"), "ẹ́");
+    // Composition exclusions and non-starter decompositions stay decomposed.
+    CHECK_EQ(normalizeNfc("क़"), "क़");
+    CHECK_EQ(normalizeNfc("̈́"), "̈́");
+    CHECK_EQ(normalizeNfc("ཱི"), "ཱི");
+    CHECK_EQ(normalizeNfc("⫝̸"), "⫝̸");
+    CHECK_EQ(normalizeNfc("יִ"), "יִ");
+    // Outside the BMP: musical symbols are an exclusion, the Gurung Khema vowel sign composes (Unicode 16).
+    CHECK_EQ(normalizeNfc("\U0001d15e"), "\U0001d157\U0001d165");
+    CHECK_EQ(normalizeNfc("\U00016121\U0001611f"), "\U00016126");
+    // Text around it is untouched; invalid UTF-8 becomes U+FFFD first.
+    CHECK_EQ(normalizeNfc("ユル é ユリ"), "ユル é ユリ");
+    CHECK_EQ(normalizeNfc("a\xff"), "a\xef\xbf\xbd");
 }
 
 HARNESS_MAIN()

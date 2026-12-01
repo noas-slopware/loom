@@ -4,6 +4,7 @@
 
 #include "roon2/intern/AlbumFocus.h"
 #include "roon2/intern/Args.h"
+#include "roon2/intern/BrowserFocus.h"
 #include "roon2/intern/Connection.h"
 #include "roon2/intern/Frame.h"
 #include "roon2/intern/ObjectGraph.h"
@@ -233,6 +234,178 @@ TEST_CASE(columnsFromInfo)
     CHECK_EQ(loom::base::jstr(dec[3], "id"), "2000");
     // Picks come from IsPickCount.
     CHECK_EQ(loom::base::jint(loom::base::jat((*rating)["all"], 5), "count"), 4);
+}
+
+// Every member a kind's focus criteria send must exist in the catalog schema: buildStruct drops an unknown one silently.
+static void allKnown(const Fields &c, const std::string &type)
+{
+    const std::vector<StructMember> *schema = structSchema("Sooloos.Broker.Api." + type);
+    CHECK_MSG(schema, type);
+    if (!schema)
+        return;
+    for (const auto &[k, v] : c) {
+        bool found = false;
+        for (const StructMember &m : *schema)
+            found = found || m.shortName == k;
+        CHECK_MSG(found, type + "::" + k);
+    }
+}
+
+TEST_CASE(tracksShareTheAlbumMembers)
+{
+    const Json rangeLive{{"column", "other"}, {"id", "live"}};
+    const auto c = trackFocusCriteria(Json::array({f("genres", "Pop/Rock"), f("composers", "901"), f("rating", "picks"), f("other", "mqa", true), rangeLive,
+                                                   f("other", "bootleg"), f("types", "1"), f("inspector", "lyrics"), f("inspector", "corrupt", true),
+                                                   f("inspector", "hidden"), f("inspector", "duplicates"), f("inspector2", "pdf"), f("format", "1"),
+                                                   f("samplerate", "44100"), f("played", "7")}),
+                                      Json{{"composers", "any"}});
+    allKnown(c, "TrackQueryCriteria");
+    CHECK_EQ(hex(member(c, "RequireGenres")), "0a01" "08506f702f526f636b");
+    CHECK_EQ(hex(member(c, "RequireComposers")), "03018705");
+    CHECK_EQ(member(c, "RequireIsPick").toBool(), true);
+    CHECK_EQ(member(c, "ExcludeIsMQA").toBool(), true);
+    CHECK_EQ(member(c, "RequireIsLive").toBool(), true);
+    CHECK_EQ(member(c, "RequireHasLyrics").toBool(), true);
+    CHECK_EQ(member(c, "ExcludeIsCorrupt").toBool(), true);
+    CHECK_EQ(member(c, "RequireHidden").toBool(), true);
+    CHECK_EQ(member(c, "RequirePlayedInLastNDays").toInt(), 7);
+    CHECK_EQ(hex(member(c, "RequireFileFormats")), "020101");
+    CHECK_EQ(member(c, "ComposersMode").toInt(), 1);
+    CHECK_EQ(member(c, "GenresMode").toInt(), 0);
+    // Album-only values never reach a track query: no album type, compilation, bootleg, duplicates or cover-sized members.
+    for (const char *gone : {"RequireTypes", "RequireIsBootleg", "RequireDuplicates", "RequireHasPdf", "RequireMainImageSizes", "MinTrackCount"})
+        CHECK_MSG(!member(c, gone).isValid(), gone);
+    // The album version still sends them.
+    CHECK(member(focusCriteria(Json::array({f("types", "1")}), Json::object()), "RequireTypes").isValid());
+}
+
+TEST_CASE(performersAndComposers)
+{
+    const Json albums{{"column", "albumcount"}, {"id", "3-9"}, {"min", 3}, {"max", 9}};
+    const Json filters = Json::array({f("genres", "Jazz"), f("types", "2"), f("countries", "Japan", true), f("tags", "777"), f("storage", "888"),
+                                      f("flags", "exportable"), albums, f("periods", "Baroque")});
+    const auto a = performerFocusCriteria(false, filters, Json{{"countries", "any"}});
+    allKnown(a, "PerformerQueryCriteria");
+    CHECK_EQ(hex(member(a, "RequireGenres")), "0601" "044a617a7a");
+    CHECK_EQ(hex(member(a, "RequireTypes")), "020102");
+    CHECK_EQ(hex(member(a, "ExcludeCountries")), "0701" "054a6170616e");
+    CHECK_EQ(hex(member(a, "RequirePerformerTags")), "0301" "8609");   // 777 = 6 * 128 + 9
+    CHECK(!member(a, "RequireComposerTags").isValid());
+    CHECK_EQ(hex(member(a, "RequireLocations")), "0301" "8678");   // 888 = 6 * 128 + 120
+    CHECK_EQ(member(a, "RequireIsExportSupported").toBool(), true);
+    CHECK(!member(a, "RequireIsComposerExportSupported").isValid());
+    CHECK_EQ(member(a, "MinAlbumCount").toInt(), 3);
+    CHECK_EQ(member(a, "MaxAlbumCount").toInt(), 9);
+    CHECK_EQ(member(a, "CountriesMode").toInt(), 1);
+    CHECK_EQ(member(a, "GenresMode").toInt(), 0);
+    // Composers use the composer tags and the composer export flag.
+    const auto c = performerFocusCriteria(true, filters, Json::object());
+    allKnown(c, "PerformerQueryCriteria");
+    CHECK(member(c, "RequireComposerTags").isValid() && !member(c, "RequirePerformerTags").isValid());
+    CHECK_EQ(member(c, "RequireIsComposerExportSupported").toBool(), true);
+    CHECK(!member(c, "RequireIsExportSupported").isValid());
+    // View more methods per kind.
+    CHECK_EQ(performerFocusMoreMethod(false, "tags").method, "GetPerformerTags");
+    CHECK_EQ(performerFocusMoreMethod(true, "tags").method, "GetComposerTags");
+    CHECK_EQ(performerFocusMoreMethod(false, "countries").valueType, "string");
+    CHECK(performerFocusMoreMethod(false, "types").method.empty());
+}
+
+TEST_CASE(works)
+{
+    const Json perf{{"column", "performancecount"}, {"id", "2-5"}, {"min", 2}, {"max", 5}};
+    const auto c = workFocusCriteria(Json::array({f("composers", "901"), f("forms", "Symphony"), f("instrumentations", "Piano", true), f("periods", "Romantic"),
+                                                  f("tags", "5"), f("compositiondate", "1800", true), perf}),
+                                     Json{{"forms", "any"}});
+    allKnown(c, "WorkQueryCriteria");
+    CHECK_EQ(hex(member(c, "RequireComposers")), "03018705");
+    CHECK_EQ(hex(member(c, "RequireForms")), "0a01" "0853796d70686f6e79");
+    CHECK_EQ(hex(member(c, "ExcludeInstrumentations")), "0701" "055069616e6f");
+    CHECK_EQ(member(c, "FormsMode").toInt(), 1);
+    CHECK_EQ(member(c, "ComposersMode").toInt(), 0);
+    CHECK_EQ(member(c, "InvertCompositionDateRange").toBool(), true);
+    CHECK_EQ(member(c, "MinPerformanceCount").toInt(), 2);
+    CHECK_EQ(member(c, "MaxPerformanceCount").toInt(), 5);
+    // 1800-00-00 .. 1809-12-31 as NullDate members.
+    BinaryWriter lo, hi;
+    lo.flexInt(int64_t(1800) << 16);
+    hi.flexInt((int64_t(1809) << 16) | (12 << 8) | 31);
+    CHECK_EQ(member(c, "MinCompositionDate").toByteArray(), BinaryWriter().integer(int64_t(lo.size())).raw(lo.data()).data());
+    CHECK_EQ(member(c, "MaxCompositionDate").toByteArray(), BinaryWriter().integer(int64_t(hi.size())).raw(hi.data()).data());
+    CHECK_EQ(workFocusMoreMethod("composers").valueType, "PerformerLite");
+    CHECK_EQ(workFocusMoreMethod("instrumentations").method, "GetInstrumentations");
+    CHECK(workFocusMoreMethod("periods").method.empty());
+}
+
+TEST_CASE(filterOidsOfEveryKind)
+{
+    const Json fl = Json::array({f("performers", "5"), f("tags", "6"), f("genres", "Jazz"), f("storage", "7")});
+    CHECK(browserFocusFilterOids(fl) == (std::vector<uint64_t>{5, 6, 7}));
+}
+
+// The Qt tests don't cover the columns of the new panels; these are the shapes the ported code is meant to keep.
+TEST_CASE(browserAndTrackColumns)
+{
+    ObjectGraph g;
+    RoonObject info;
+    info.fields["IsMQACount"] = Value(3);
+    info.fields["HasLyricsCount"] = Value(7);
+    info.fields["IsCompilationCount"] = Value(9);   // an album-only count: not shown for tracks
+    bool complete = true;
+    const NameFn name = [](const RoonObject &o) { return o.str("Name"); };
+    auto ids = [](const Json &cols) {
+        std::vector<std::string> out;
+        for (const Json &c : cols)
+            out.push_back(loom::base::jstr(c, "id"));
+        return out;
+    };
+    auto column = [](const Json &cols, const std::string &id) -> const Json * {
+        for (const Json &c : cols)
+            if (loom::base::jstr(c, "id") == id)
+                return &c;
+        return nullptr;
+    };
+
+    const Json tracks = trackFocusColumns(g, info, Json::array({f("inspector", "banned", true)}), name, &complete);
+    CHECK(!complete);   // none of the histograms exist on this info
+    CHECK(ids(tracks) == (std::vector<std::string>{"genres", "decade", "performers", "composers", "production", "mostplayed", "played", "added",
+                                                    "rating", "other", "labels", "storage", "inspector", "format", "samplerate", "bitdepth",
+                                                    "channels"}));
+    const Json *other = column(tracks, "other");
+    REQUIRE(other);
+    REQUIRE((*other)["all"].size() == 1);   // MQA only: Live has no count, compilation and bootleg are album-only
+    CHECK_EQ(loom::base::jstr((*other)["all"][0], "id"), "mqa");
+    const Json *inspector = column(tracks, "inspector");
+    REQUIRE(inspector);
+    REQUIRE((*inspector)["all"].size() == 6);
+    CHECK_EQ(loom::base::jstr((*inspector)["all"][1], "id"), "banned");
+    CHECK_EQ(loom::base::jbool((*inspector)["all"][1], "exclude"), true);
+    CHECK_EQ(loom::base::jint((*inspector)["all"][1], "count"), -1);
+    CHECK_EQ(loom::base::jstr((*inspector)["all"][5], "id"), "lyrics");
+    CHECK_EQ(loom::base::jint((*inspector)["all"][5], "count"), 7);
+    // The album panel keeps its own columns.
+    const Json albums = focusColumns(g, info, Json::array(), name, &complete);
+    CHECK(column(albums, "types") && column(albums, "inspector2"));
+    REQUIRE(column(albums, "other"));
+    CHECK_EQ((*column(albums, "other"))["all"].size(), size_t(2));   // MQA and Compilation
+
+    // Artists, Composers, Compositions: the spec columns, then the fixed ones, in this order.
+    const Json artists = performerFocusColumns(false, g, info, Json::array({f("flags", "hasgenres")}), name, &complete);
+    CHECK(ids(artists) == (std::vector<std::string>{"genres", "types", "countries", "periods", "birthplaces", "deathplaces", "tags", "storage",
+                                                     "albumcount", "flags"}));
+    const Json *flags = column(artists, "flags");
+    REQUIRE(flags);
+    CHECK_EQ(loom::base::jbool((*flags)["values"][2], "selected"), true);
+    CHECK_EQ(loom::base::jbool((*flags)["values"][0], "selected"), false);
+    const Json *albumCount = column(artists, "albumcount");
+    REQUIRE(albumCount);
+    CHECK_EQ(loom::base::jint((*albumCount)["values"][0], "rangeMin"), 1);
+    CHECK_EQ(loom::base::jint((*albumCount)["values"][0], "rangeMax"), 50);
+    const Json works = workFocusColumns(g, info, Json::array(), name, &complete);
+    CHECK(ids(works) == (std::vector<std::string>{"composers", "periods", "forms", "instrumentations", "tags", "storage", "compositiondate",
+                                                   "performancecount"}));
+    CHECK_EQ(loom::base::jstr(*column(works, "composers"), "more"), "remote");
+    CHECK_EQ(loom::base::jstr(*column(works, "periods"), "more"), "");
 }
 
 HARNESS_MAIN()

@@ -12,6 +12,7 @@
 #include "roon2/intern/GapCalls.h"
 #include "roon2/intern/LibraryPrefs.h"
 #include "roon2/intern/Localization.h"
+#include "roon2/intern/MoreCalls.h"
 #include "roon2/intern/ObjectGraph.h"
 #include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
@@ -1492,6 +1493,30 @@ TEST_CASE(gapSchemasHaveEveryMemberWeSend)
         {"BeginSetupParameters", {"AvoidDisruption"}},
         {"LibraryMaintenance", {"CleanUpDeletedTracks", "CleanUpUnconfiguredStorageTracks", "CleanUpDisabledStorageTracks"}},
         {"ProductCriteria", {"TextFilter"}},
+        // round 3: browser views, Play<Kind>Query, radio on a view, Discover
+        {"TrackQueryCriteria", {"UiLanguage", "Ordering", "TextFilter", "TrackTitleTextFilter", "AlbumTitleTextFilter", "AlbumPerformedByTextFilter",
+                                "TrackMainPerformerTextFilter", "TrackComposerTextFilter", "PathTextFilter", "RequireIsFavorite", "RequireGenres",
+                                "RequirePerformers", "RequireComposers", "RequireProduction", "RequireLabels", "RequireLocations", "RequireRatings",
+                                "RequireFileFormats", "RequireSampleRates", "RequireBitsPerSample", "RequireChannelLayout", "MinDate", "MaxDate",
+                                "InvertDateRange", "MinImportDate", "MaxImportDate", "InvertImportDateRange", "RequirePlayedInLastNDays",
+                                "RequireImportedInLastNDays", "RequireInTheMostPlayedN", "RequireIsPick", "RequireIsMQA", "RequireIsLive", "RequireHasLyrics",
+                                "RequireIsCorrupt", "RequireIsIdentified", "RequireIsBanned", "RequireIsExportSupported", "RequireHidden", "IncludeHidden",
+                                "GenresMode", "PerformersMode", "ComposersMode", "ProductionMode", "LabelsMode"}},
+        {"PerformerQueryCriteria", {"UiLanguage", "Ordering", "TextFilter", "RequireIsFavorite", "RequireGenres", "RequireTypes", "RequireCountries",
+                                    "RequirePeriods", "RequireBirthPlaces", "RequireDeathPlaces", "RequireLocations", "RequirePerformerTags",
+                                    "RequireComposerTags", "MinAlbumCount", "MaxAlbumCount", "RequireIsExportSupported", "RequireIsComposerExportSupported",
+                                    "RequireIsBanned", "RequireHasGenres", "GenresMode", "CountriesMode", "PeriodsMode", "BirthPlacesMode", "DeathPlacesMode",
+                                    "RequireIsMainPerformer", "RequireIsComposer", "RequireIsClassicalComposer"}},
+        {"WorkQueryCriteria", {"UiLanguage", "Ordering", "TextFilter", "WorkTitleTextFilter", "WorkComposerTextFilter", "WorkPeriodTextFilter",
+                               "WorkFormTextFilter", "WorkInstrumentationTextFilter", "RequireIsFavorite", "RequireComposers", "RequirePeriods",
+                               "RequireForms", "RequireInstrumentations", "RequireTags", "RequireLocations", "MinCompositionDate", "MaxCompositionDate",
+                               "InvertCompositionDateRange", "MinPerformanceCount", "MaxPerformanceCount", "ComposersMode", "PeriodsMode", "FormsMode",
+                               "InstrumentationsMode"}},
+        {"HistoryQueryCriteria", {"TextFilter"}},
+        {"PlayParameters", {"Priority", "Shuffle"}},
+        {"SwimParameters", {"BrokerId", "Priority", "TrackCriteria", "AlbumCriteria", "PerformerCriteria", "ComposerCriteria", "WorkCriteria",
+                            "LimitToSeed", "LimitToLibrary", "PreplayTrackFromSeed", "IncludeHidden"}},
+        {"GetDiscoverDataParameters", {"ProfileId", "BirthYear", "MaxCount"}},
     };
     for (const auto &[type, members] : need) {
         const auto *s = structSchema(api + type);
@@ -1505,6 +1530,173 @@ TEST_CASE(gapSchemasHaveEveryMemberWeSend)
             CHECK_MSG(found, type + "::" + m);
         }
     }
+}
+
+// ---- round 3 (docs/ipc-protocol.md "Browser views" ... "Round 3 additions"): every signature is the client's TypeDirectory.cs
+// string, verbatim; argument blocks are checked byte for byte. Nothing here is ever sent.
+TEST_CASE(moreSignaturesMatchTypeDirectory)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    const Bytes prof = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string res = "Base.ResultCallback";
+    const std::string en = "System.Collections.Generic.IEnumerable<";
+    auto queryInfo = [&](const std::string &kind) {
+        return api + "Library::Get" + kind + "QueryInfo(System.Sooid, " + api + kind + "QueryCriteria, " + res + "<" + api + kind + "QueryInfo>)";
+    };
+    auto playQ = [&](const std::string &kind, const std::string &crit) {
+        return api + "Transport::Play" + kind + "Query(" + api + "Zone, System.Sooid, " + api + "PlayParameters, " + api + crit + ", " + res + "<" + api + "PlayFeedback>)";
+    };
+    const std::vector<std::pair<Call, std::string>> table{
+        {getQueryInfo("Track", prof, {}), queryInfo("Track")},
+        {getQueryInfo("Performer", prof, {}), queryInfo("Performer")},
+        {getQueryInfo("Work", prof, {}), queryInfo("Work")},
+        {getQueryInfo("History", prof, {}), queryInfo("History")},
+        {getQueryInfo("Album", prof, {}), queryInfo("Album")},
+        {disposeQueryInfo("Track"), api + "TrackQueryInfo::Dispose()"},
+        {disposeQueryInfo("Performer"), api + "PerformerQueryInfo::Dispose()"},
+        {disposeQueryInfo("Work"), api + "WorkQueryInfo::Dispose()"},
+        {playQuery(rem, "Track", 1, prof, "now", {}), playQ("Track", "TrackQueryCriteria")},
+        {playQuery(rem, "Performer", 1, prof, "now", {}), playQ("Performer", "PerformerQueryCriteria")},
+        {playQuery(rem, "Composer", 1, prof, "now", {}), playQ("Composer", "PerformerQueryCriteria")},
+        {playQuery(rem, "Work", 1, prof, "now", {}), playQ("Work", "WorkQueryCriteria")},
+        {playViewRadio(rem, "Track", 1, prof, Bytes(), {}, false),
+         api + "Transport::PlaySwim(" + api + "Zone, System.Sooid, " + api + "SwimParameters, " + res + "<" + api + "PlayFeedback>)"},
+        {zoneDisplaySetName("x"), api + "ZoneDisplay::SetName(string, " + res + ")"},
+        {zoneDisplayAddAutomaticZone(1), api + "ZoneDisplay::AddAutomaticZone(" + api + "Zone, " + res + ")"},
+        {zoneDisplayRemoveAutomaticZone(1), api + "ZoneDisplay::RemoveAutomaticZone(" + api + "Zone, " + res + ")"},
+        {zoneDisplaySetIsEnabled(true), api + "ZoneDisplay::SetIsEnabled(bool, " + res + ")"},
+        {zoneDisplaySetEnableLyrics(true), api + "ZoneDisplay::SetEnableLyrics(bool, " + res + ")"},
+        {getTrackExportInfoForTracks({1}), api + "Library::GetTrackExportInfoForTracks(" + en + api + "TrackBase>, " + res + "<System.Collections.Generic.IList<" + api + "TrackExportInfo>>)"},
+        {getDiscoverData(rem, prof, 1970, 12), api + "Library::GetDiscoverData(" + api + "GetDiscoverDataParameters, " + res + "<" + api + "DiscoverResult>)"},
+        {discoverResultDispose(), api + "DiscoverResult::Dispose()"},
+        {getProfileStats(1, "week"), api + "Library::GetProfileStats(" + api + "Profile, string, " + res + "<" + api + "ProfileStats>)"},
+        {profileStatsDiscard(), api + "ProfileStats::Discard()"},
+        {getShareLink(prof, "AlbumBase", 1), api + "Sharing::GetShareLink(System.Sooid, " + api + "AlbumBase, " + res + "<string>)"},
+        {getShareLink(prof, "TrackBase", 1), api + "Sharing::GetShareLink(System.Sooid, " + api + "TrackBase, " + res + "<string>)"},
+        {getShareLink(prof, "PerformerBase", 1), api + "Sharing::GetShareLink(System.Sooid, " + api + "PerformerBase, " + res + "<string>)"},
+        {showDiscoveryStripForAll(prof), api + "Library::ShowDiscoveryStripForAllPerformers(System.Sooid, " + res + ")"},
+        {getHiddenDiscoveryStripCount(prof), api + "Library::GetHiddenDiscoveryStripCount(System.Sooid, " + res + "<int>)"},
+        {mixGetItems(), api + "Mix::GetItems(" + res + "<" + api + "DataList<" + api + "MixItem>>)"},
+    };
+    for (const auto &[c, expect] : table)
+        CHECK_EQ(c.signature(), expect);
+    // Dispose / Discard have no callback: they go out without a reply id.
+    for (const Call &c : {disposeQueryInfo("Track"), discoverResultDispose(), profileStatsDiscard()})
+        CHECK_MSG(!c.reply, c.signature());
+    CHECK(getQueryInfo("Track", prof, {}).reply && playQuery(rem, "Work", 1, prof, "now", {}).reply);
+}
+
+TEST_CASE(moreArgumentBytes)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    const Bytes prof = fromHex("3f0102030405060708090a0b0c0d0e0f10");
+    // 901 = 0x8705, 902 = 0x8706.
+    CHECK_EQ(toHex(zoneDisplaySetName("Kitchen").args), "07" "4b69746368656e");
+    CHECK_EQ(toHex(zoneDisplayAddAutomaticZone(901).args), "8705");
+    CHECK_EQ(toHex(zoneDisplayRemoveAutomaticZone(901).args), "8705");
+    CHECK_EQ(toHex(zoneDisplaySetIsEnabled(true).args), "01");
+    CHECK_EQ(toHex(zoneDisplaySetEnableLyrics(false).args), "00");
+    CHECK_EQ(toHex(getTrackExportInfoForTracks({901, 902}).args), "05" "02" "8705" "8706");
+    CHECK_EQ(toHex(getProfileStats(901, "week").args), "8705" "04" "7765656b");
+    CHECK_EQ(getShareLink(prof, "AlbumBase", 901).args, Args().sooid(prof).data() + fromHex("8705"));
+    CHECK_EQ(showDiscoveryStripForAll(prof).args, Args().sooid(prof).data());
+    CHECK_EQ(getHiddenDiscoveryStripCount(prof).args, Args().sooid(prof).data());
+    CHECK(mixGetItems().args.empty() && discoverResultDispose().args.empty() && profileStatsDiscard().args.empty());
+
+    // Library::Get<Kind>QueryInfo(Sooid, <Kind>QueryCriteria, cb): the Sooid, then the criteria struct as it is.
+    const Bytes crit = buildStruct(rem, "Sooloos.Broker.Api.TrackQueryCriteria", {{"UiLanguage", "en"}, {"TextFilter", "yuru"}});
+    CHECK_EQ(getQueryInfo("Track", prof, crit).args, Args().sooid(prof).data() + crit);
+
+    // Transport::Play<Kind>Query(Zone, Sooid, PlayParameters, <Kind>QueryCriteria, cb).
+    auto playParams = [&](const std::string &how) { return playQuery(rem, "Track", 901, prof, how, crit).args; };
+    const Bytes head = Args().ref(901).sooid(prof).data();
+    for (const std::string how : {"now", "shuffle", "next", "queue"}) {
+        const Bytes a = playParams(how);
+        CHECK(a.starts_with(head));
+        CHECK(a.ends_with(crit));
+        // PlayParameters, as a struct: flexLong(1) + typeId + bodyLen + [member#, value]* + 0.
+        const Bytes tail = a.mid(head.size());
+        BinaryReader r(tail);
+        CHECK_EQ(r.flexLong(), uint64_t(1));
+        r.flexInt();
+        const uint32_t len = r.flexInt();
+        const int64_t before = r.remaining();
+        std::vector<std::pair<uint32_t, uint32_t>> members;   // (member + 1, value) for the enum / bool ones
+        for (uint32_t idx = r.flexInt(); idx != 0 && r.ok(); idx = r.flexInt()) {
+            const uint32_t v = r.flexInt();
+            members.push_back({idx, v});
+        }
+        CHECK_EQ(int64_t(len), before - r.remaining());
+        // PlayParameters members: Priority 1 (PlayPriority: Now 0, Next 3, Queue 4), Shuffle 2.
+        if (how == "now")
+            CHECK(members.empty());
+        else if (how == "shuffle")
+            CHECK(members == (std::vector<std::pair<uint32_t, uint32_t>>{{2u, 1u}}));
+        else
+            CHECK(members == (std::vector<std::pair<uint32_t, uint32_t>>{{1u, how == "next" ? 3u : 4u}}));
+    }
+    // The composer kind goes to PlayComposerQuery with the performer criteria type.
+    CHECK_EQ(playQuery(rem, "Composer", 901, prof, "now", crit).method, "PlayComposerQuery");
+    // Start radio on a view: SwimParameters carries the criteria as its <Kind>Criteria member and limits nothing to the seed.
+    const Call radio = playViewRadio(rem, "Track", 901, prof, Bytes(16, 'b'), crit, true);
+    CHECK(radio.args.starts_with(head));
+    CHECK(contains(radio.args, crit));
+    CHECK(contains(radio.args, Bytes(16, 'b')));
+
+    // GetDiscoverDataParameters{ProfileId, BirthYear, MaxCount}.
+    const Bytes dd = getDiscoverData(rem, prof, 1970, 12).args;
+    BinaryReader r(dd);
+    CHECK_EQ(r.flexLong(), uint64_t(1));
+    r.flexInt();
+    const uint32_t bodyLen = r.flexInt();
+    CHECK_EQ(int64_t(bodyLen), r.remaining());
+    CHECK_EQ(r.flexInt(), 1u);
+    CHECK_EQ(r.sooid(), prof);
+    CHECK_EQ(r.flexInt(), 2u);
+    CHECK_EQ(r.integer(), 1970);
+    CHECK_EQ(r.flexInt(), 3u);
+    CHECK_EQ(r.integer(), 12);
+    CHECK_EQ(r.flexInt(), 0u);
+    CHECK(r.ok() && r.atEnd());
+}
+
+// ExportTrack's file names (Roon.Client.Models.ExportUtils.CleanPathComponent / ExportTrack._ComputeOutputPath).
+TEST_CASE(exportNaming)
+{
+    using namespace calls;
+    CHECK_EQ(exportCleanPath("AC/DC: Live?"), "AC_DC_ Live_");
+    CHECK_EQ(exportCleanPath("  ..Who's (Next) [1971] & {Co}, a_b-c..  "), "Who's (Next) [1971] & {Co}, a_b-c");
+    CHECK_EQ(exportCleanPath("ゆるゆり 大室櫻子"), "ゆるゆり 大室櫻子");
+    CHECK_EQ(exportCleanPath(std::string(100, 'x')).size(), size_t(70));
+    CHECK_EQ(exportCleanPath("a\u0301b").size(), size_t(3));   // letter + combining mark: the mark is not a letter -> "_"
+    CHECK_EQ(exportOutputPath("Kessoku Band", "Kessoku Band", "Deluxe", "Guitar, Loneliness and Blue Planet", 3, 1, false, "/music/x/y.flac"),
+             "Kessoku Band/Kessoku Band (Deluxe)/1-03 Guitar, Loneliness and Blue Planet.flac");
+    CHECK_EQ(exportOutputPath("A", "B", "", "T", 7, 0, true, "http://core/x/a.b/file"),
+             "A/B/07 T.mqa");   // no extension on the last path segment; MQA adds ".mqa"
+    CHECK_EQ(exportOutputPath(std::nullopt, std::nullopt, "", std::nullopt, 0, 0, false, "C:\\m\\z.M4A"),
+             "Unknown Artist/Unknown Album/00 Unknown Title.M4A");
+
+    // What QChar did per UTF-16 unit, which the port has to spell out: a code point outside the BMP is two surrogates,
+    // each neither letter nor digit, so it becomes two underscores; the 70 is a count of UTF-16 units.
+    CHECK_EQ(exportCleanPath("x\U0001D11Ey"), "x__y");              // MUSICAL SYMBOL G CLEF
+    CHECK_EQ(exportCleanPath("\U0001F600"), "__");                   // emoji
+    CHECK_EQ(exportCleanPath("\U00020BB7"), "__");                   // CJK Extension B letter: still two surrogates
+    CHECK_EQ(exportCleanPath("\u00e9\u3042\u0661\u2167"), "\u00e9\u3042\u0661_");   // é, hiragana, ARABIC-INDIC DIGIT ONE kept; ROMAN NUMERAL EIGHT (Nl) is neither letter nor digit
+    CHECK_EQ(exportCleanPath("\u00b2\u00bd"), "__");                // No is not a digit either
+    CHECK_EQ(exportCleanPath("\u3000a\u3000"), "_a_");              // IDEOGRAPHIC SPACE is cleaned to "_" before trimming sees it
+    CHECK_EQ(exportCleanPath(std::string(60, 'x') + "\U0001F600" + std::string(20, 'y')), std::string(60, 'x') + "__" + std::string(8, 'y'));
+    CHECK_EQ(exportCleanPath(std::string(69, 'x') + "\u3042z"), std::string(69, 'x') + "\u3042");   // 70 units: the cut is after the hiragana
+    CHECK_EQ(exportCleanPath(std::string(70, ' ') + "z"), "");        // 70 spaces, cut, trimmed
+    // Names come out NFC: decomposed Hangul jamo compose, the Angstrom sign becomes A with ring above.
+    CHECK_EQ(exportOutputPath("\u1112\u1161\u11ab", "\u212b", "", "T", 1, 0, false, "/x/y.flac"), "\ud55c/\u00c5/01 T.flac");
+    // Only the extension of the source path is not cleaned: it goes through NFC as it is (a BOM stays, QString::normalized() keeps it too).
+    CHECK_EQ(exportOutputPath("A", "B", "", "T", 1, 0, false, "/x/y.fl\ufeffac"), "A/B/01 T.fl\ufeffac");
+    CHECK_EQ(exportOutputPath("A", "B", "", "T", 1, 0, false, "/x/y.e\u0301"), "A/B/01 T.\u00e9");
 }
 
 TEST_CASE(gapProfileRatingBlob)
