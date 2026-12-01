@@ -58,7 +58,7 @@ ED-049's composer page; those were read and stay `missing`).
 
 | Column | done | partial | missing | excluded | n/a |
 |---|---|---|---|---|---|
-| loomd | 892 | 12 | 11 | 16 | 222 |
+| loomd | 907 | 4 | 0 | 16 | 226 |
 | DMS | 377 | 388 | 323 | 16 | 49 |
 | Kirigami | 383 | 399 | 311 | 16 | 44 |
 | GTK | 386 | 388 | 321 | 16 | 42 |
@@ -68,15 +68,15 @@ Per section (done / partial / missing; excluded and n/a left out):
 | Section | rows | loomd | DMS | Kirigami | GTK |
 |---|---|---|---|---|---|
 | Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard | 103 | 40 / 1 / 0 | 22 / 36 / 30 | 23 / 35 / 30 | 23 / 35 / 30 |
-| Home, Discover, Listen Later, History | 79 | 53 / 3 / 1 | 31 / 26 / 18 | 34 / 24 / 17 | 34 / 24 / 17 |
+| Home, Discover, Listen Later, History | 79 | 56 / 0 / 0 | 31 / 26 / 18 | 34 / 24 / 17 | 34 / 24 / 17 |
 | Library browsers and Focus | 124 | 99 / 0 / 0 | 57 / 44 / 14 | 55 / 47 / 13 | 56 / 49 / 12 |
-| Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 102 / 1 / 5 | 24 / 62 / 41 | 24 / 65 / 39 | 26 / 63 / 39 |
+| Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 105 / 0 / 0 | 24 / 62 / 41 | 24 / 65 / 39 | 26 / 63 / 39 |
 | Streaming services, Live Radio, Search | 99 | 69 / 0 / 0 | 32 / 36 / 25 | 34 / 34 / 25 | 38 / 29 / 26 |
-| Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 93 / 2 / 2 | 37 / 31 / 31 | 37 / 38 / 28 | 34 / 38 / 31 |
+| Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 97 / 0 / 0 | 37 / 31 / 31 | 37 / 38 / 28 | 34 / 38 / 31 |
 | Zones, grouping, transfer, zone settings, audio devices, displays | 133 | 111 / 0 / 0 | 29 / 39 / 61 | 29 / 39 / 61 | 30 / 37 / 62 |
 | MUSE (DSP engine) | 84 | 77 / 0 / 0 | 47 / 29 / 6 | 51 / 26 / 5 | 47 / 29 / 6 |
 | Settings | 140 | 104 / 2 / 0 | 38 / 47 / 40 | 37 / 54 / 34 | 37 / 46 / 42 |
-| Item menus, selection bar, editors, pickers, export, share, delete | 157 | 144 / 3 / 3 | 60 / 38 / 57 | 59 / 37 / 59 | 61 / 38 / 56 |
+| Item menus, selection bar, editors, pickers, export, share, delete | 157 | 149 / 1 / 0 | 60 / 38 / 57 | 59 / 37 / 59 | 61 / 38 / 56 |
 
 ## Sections
 
@@ -449,12 +449,7 @@ A virtual list of plays (`VirtualHistoryQuery`), newest first. Only the plays of
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
-
-- HM-31 Qobuz Playlists shelf: partial `call:shelf` (the Qobuz shelf API exists; Home does not carry it)
-- HM-37 Featured collaboration: partial `prop:home` (label "Collaborators" unverified)
-- HM-52 "Unavailable" boxes: missing
-- HM-68 Select items and bulk actions: partial `call:listenLaterSetState` (the call exists; no Listen Later selection bar surface)
+Backend (loomd): nothing open in this section.
 
 Frontend IDs (generated from the table above):
 
@@ -904,14 +899,7 @@ Notes: the playlist rows of Roon's `playlistdetails.broo` that are not UI (focus
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (6, generated; the loomd cell says what is missing and why):
-
-- DT-40 Big image dialog (`bigger_image_dialog`): missing
-- DT-77 Essentials deck player (`essentials_hero`, `essentials_sheet`): partial `prop:artistExtras` (items carry clipUrl and expiry)
-- DT-78 Card menu (`menu_essentials_card`): missing
-- DT-80 Drops info dialog (`dialog_drops_info`): missing
-- DT-81 Drops create dialog (`dialog_drops_create`) and strings: missing
-- DT-82 Drops license report (`dialog_drops_license_report`): missing
+Backend (loomd): nothing open in this section.
 
 Frontend IDs (generated from the table above):
 
@@ -1349,12 +1337,7 @@ Notes:
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
-
-- NP-29 Album line, show date and location: partial `prop:nowPlayingInfo` (albumTitle, albumKey; missing: show date and location)
-- NP-48 Bio performer selector menu: missing (nowPlayingArtist is the main performer only)
-- NP-50 Rotating album art ("Album art: Cycle through gallery"): missing (no `nowPlayingRotateArt` setting)
-- NP-84 "Be the DJ" (`dialog_mortal_combat`): partial `call:radioPickAnother` `call:radioAddToQueue` `prop:radioRecommendation` (`src/daemon2/live/LiveTransport2.cpp:235` `void LiveSource2::refreshRadioRecommendation`; missing: the second candidate track, the prop carries only the first upcoming item)
+Backend (loomd): nothing open in this section.
 
 Frontend IDs (generated from the table above):
 
@@ -2306,13 +2289,8 @@ Pointers (owned elsewhere, listed so the symbols resolve): `dialog_move_plays` (
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (6, generated; the loomd cell says what is missing and why):
+Backend (loomd) rows still open (1, generated; the loomd cell says what is missing and why):
 
-- ED-014 Entry `goComposer` "Go to composer" (#9): missing
-- ED-015 Entry `goPerformer` "Go to performer" (#10): missing
-- ED-019 Entry `contributeEssentials` "Contribute Essentials" (#14): missing
-- ED-032 Entry `saveLocal` "Save a local copy" (#27): partial `prop:trackMenu` (missing: emitted with no `call`)
-- ED-121 Edit credits popup (`popup_edit_credits`, edit.broo:5443): partial `call:editSave` field `credits` `call:editPicker` kinds artists and roles src/daemon2/live/LiveEditors2.cpp:216 `VK::Credits` (missing: Roon's artist picker is the paged people browser, `VirtualPerformerQuery` Name ascending; loomd sends a plain ...
 - ED-136 Export card "Folder": partial `call:exportRun` `prop:exportRun` (loomd copies over HTTP, re-tags with Roon's MusicTags / ToCleanTags names and the cover, keeps Roon's journal and album folders, writes the M3U, `src/daemon2/live/LiveExport2.cpp:274`; missing: the cover's ...
 
 Frontend IDs (generated from the table above):
@@ -2328,10 +2306,10 @@ Frontend IDs (generated from the table above):
 
 <!-- loomd-status: generated -->
 
-**Status after backend batches 1 to 14** (generated): loomd has 892 done, 12 partial, 11 missing. Still open on loomd:
+**Status after backend batches 1 to 14** (generated): loomd has 907 done, 4 partial, 0 missing. Still open on loomd:
 
-- missing (11): HM-52, DT-40, DT-78, DT-80, DT-81, DT-82, NP-48, NP-50, ED-014, ED-015, ED-019
-- partial (12): SH-84, HM-31, HM-37, HM-68, DT-77, NP-29, NP-84, ST-81, ST-204, ED-032, ED-121, ED-136
+- missing (0): none
+- partial (4): SH-84, ST-81, ST-204, ED-136
 
 Why each is open is in its loomd cell and in the section's gap list. The batch texts below are the plan as written before the backend round.
 
