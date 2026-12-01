@@ -13,7 +13,9 @@
 //    "<name> <yyyy-MM-dd HH:mm:ssZ>.m3u".
 // Prop exportRun; calls exportRun {dest, cleanUp?}, exportCancel. See docs/ipc-protocol.md "Export to a folder".
 #include "LiveSource2.h"
+#include "ExportCover2.h"
 #include "ExportNaming2.h"
+#include "HttpFetch2.h"
 #include "LiveRows2.h"
 #include "MusicTags2.h"
 #include "RoonMedia2.h"
@@ -49,6 +51,7 @@ using loom::base::Json;
 using loom::base::jget;
 using loom::base::jstr;
 namespace media = loom::daemon2::media;
+namespace net = loom::daemon2::net;
 namespace fs = std::filesystem;
 
 namespace {
@@ -65,7 +68,8 @@ struct TrackJob {
     uint64_t releaseDate = 0, originalReleaseDate = 0;   // NullDate binaries
     int64_t albumId = 0;
     std::string artists;      // credits MainPerformer / Ensemble / Conductor, ", "
-    std::string coverUrl;
+    std::string coverUrl;     // Album.Image's Url ("broker://..." or a web URL), __ROON_IMAGE_SIZE__ still in it
+    std::optional<int> coverWidth, coverHeight;   // Image.OriginalWidth / OriginalHeight
     std::string outputPath;   // set by the run
     std::string status = "Pending";
 };
@@ -337,9 +341,14 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                 j.releaseDate = a->field("ReleaseDate").toULongLong();
                 j.originalReleaseDate = a->field("OriginalReleaseDate").toULongLong();
                 j.albumId = int64_t(a->field("AlbumId").toULongLong());
-                const std::string key = imageKeyOf(g, *a);
-                if (!key.empty())
-                    j.coverUrl = m_roon.artUrl(key);
+                // ExportTrack.Init: ImageHelper.GetImageSpec(Album.Image, ORIGINAL_SIZE).
+                if (const RoonObject *im = g.object(a->ref("Image"))) {
+                    j.coverUrl = im->str("Url");
+                    if (im->field("OriginalWidth").isValid() && im->field("OriginalHeight").isValid()) {
+                        j.coverWidth = im->field("OriginalWidth").toInt();
+                        j.coverHeight = im->field("OriginalHeight").toInt();
+                    }
+                }
             }
             std::vector<std::string> names;
             for (const RoonObject *cr : g.resolveItems(g.object(t->ref("Credits")))) {
@@ -500,15 +509,29 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         post(Json{{"completedTrackCount", completed}});
                         continue;
                     }
-                    // The cover (ImageSpec of Album.Image, full size) and the tags.
+                    // The cover: the album's image at its original size (ExportCover2: the bytes as they come, or stretched
+                    // back to the stated aspect and saved as JPEG, or none when that fails), then the tags.
                     Bytes cover;
                     if (!j.coverUrl.empty()) {
                         if (const auto it = covers.find(j.coverUrl); it != covers.end()) {
                             cover = it->second;
                         } else {
-                            std::string st;
-                            if (!httpGet(j.coverUrl, std::string(), &cover, st))
-                                cover.clear();
+                            // BrokerImageHelper.GetImageSpec(image, -2): broker:// on the Core's base URL, the size "original".
+                            std::string url = j.coverUrl;
+                            if (url.starts_with("broker://"))
+                                url = coreBase + url.substr(9);
+                            url = loom::base::replaceAll(url, "__ROON_IMAGE_SIZE__", "original");
+                            if (const auto r = net::httpFetch("GET", url); r && r->status == 200) {
+                                // UriImageSpec: the Original-Size header, when the answer has one, over the Image's own.
+                                std::optional<int> w = j.coverWidth, h = j.coverHeight;
+                                int hw = 0, hh = 0;
+                                if (const auto os = r->headers.find("original-size"); os != r->headers.end() && media::parseOriginalSize(os->second, hw, hh)) {
+                                    w = hw;
+                                    h = hh;
+                                }
+                                if (const auto c = media::exportCover(Bytes(r->body), w, h))
+                                    cover = *c;
+                            }
                             covers[j.coverUrl] = cover;
                         }
                     }

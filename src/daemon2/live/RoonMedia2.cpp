@@ -28,6 +28,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <cstdlib>
@@ -1090,6 +1091,23 @@ std::pair<std::string, std::string> numCount(const std::string &v)
 
 TagLib::String tstr(const std::string &s) { return TagLib::String(s, TagLib::String::UTF8); }
 
+// The cover's MIME type as Roon's writer names it (by the bytes, as Imagoo's DetectFormat): "" for anything else.
+std::string coverMime(const Bytes &c)
+{
+    auto u = [&](size_t i) { return i < c.size() ? uint8_t(c[i]) : uint8_t(0); };
+    if (c.starts_with("\x89PNG\r\n\x1a\n"))
+        return "image/png";
+    if (u(0) == 0xff && u(1) == 0xd8)
+        return "image/jpeg";
+    if (c.starts_with("GIF87a") || c.starts_with("GIF89a"))
+        return "image/gif";
+    if (c.starts_with("BM"))
+        return "image/bmp";
+    if (c.starts_with(std::string_view("II*\0", 4)) || c.starts_with(std::string_view("MM\0*", 4)))
+        return "image/tiff";
+    return {};
+}
+
 void writeId3(TagLib::ID3v2::Tag *tag, const TagPairs &tags, const Bytes *cover)
 {
     for (const auto &[key, values] : grouped(tags)) {
@@ -1116,9 +1134,13 @@ void writeId3(TagLib::ID3v2::Tag *tag, const TagPairs &tags, const Bytes *cover)
         }
     }
     if (cover) {
+        // soom_update_tags (verified with the writer on JPEG, PNG, GIF, BMP and TIFF covers): one APIC, front cover, no
+        // description, Latin-1, the MIME type sniffed from the bytes; anything else fails the write ("image must be in
+        // one of these format: png, jpeg, gif, tiff, bmp").
         tag->removeFrames("APIC");
         auto *p = new TagLib::ID3v2::AttachedPictureFrame;
-        p->setMimeType(cover->starts_with("\x89PNG") ? "image/png" : "image/jpeg");
+        p->setTextEncoding(TagLib::String::Latin1);
+        p->setMimeType(coverMime(*cover));
         p->setType(TagLib::ID3v2::AttachedPictureFrame::FrontCover);
         p->setPicture(TagLib::ByteVector(cover->data(), unsigned(cover->size())));
         tag->addFrame(p);
@@ -1171,6 +1193,64 @@ void writeMp4(TagLib::MP4::Tag *tag, const TagPairs &tags, const Bytes *cover)
     }
 }
 
+// Roon's writer leaves the PICTURE block right after STREAMINFO (where s.flac had it, and there too when the file had
+// none); TagLib appends pictures after the Vorbis comment. The metadata keeps its size, so the blocks are put in that
+// order in place: STREAMINFO, the pictures, the rest as they were (the last-block flag moved to the new last one).
+bool flacPicturesFirst(const std::string &path)
+{
+    std::FILE *f = std::fopen(path.c_str(), "r+b");
+    if (!f)
+        return false;
+    std::string head(4, '\0');
+    struct Block {
+        int type;
+        std::string body;
+    };
+    std::vector<Block> blocks;
+    bool ok = std::fread(head.data(), 1, 4, f) == 4 && head == "fLaC";
+    size_t total = 0;
+    for (bool last = false; ok && !last;) {
+        unsigned char h[4];
+        if (std::fread(h, 1, 4, f) != 4) {
+            ok = false;
+            break;
+        }
+        last = h[0] & 0x80;
+        const size_t len = (size_t(h[1]) << 16) | (size_t(h[2]) << 8) | h[3];
+        Block b{h[0] & 0x7f, std::string(len, '\0')};
+        if (len && std::fread(b.body.data(), 1, len, f) != len) {
+            ok = false;
+            break;
+        }
+        total += 4 + len;
+        blocks.push_back(std::move(b));
+    }
+    if (ok && blocks.size() > 2) {
+        std::vector<Block> ordered;
+        for (int pass = 0; pass < 3; ++pass)
+            for (const Block &b : blocks)
+                if ((pass == 0 && b.type == 0) || (pass == 1 && b.type == 6) || (pass == 2 && b.type != 0 && b.type != 6))
+                    ordered.push_back(b);
+        bool same = true;
+        for (size_t i = 0; i < blocks.size(); ++i)
+            same = same && blocks[i].type == ordered[i].type && blocks[i].body == ordered[i].body;
+        if (!same) {
+            std::string out;
+            out.reserve(total);
+            for (size_t i = 0; i < ordered.size(); ++i) {
+                const size_t len = ordered[i].body.size();
+                out += char((i + 1 == ordered.size() ? 0x80 : 0) | ordered[i].type);
+                out += char((len >> 16) & 0xff);
+                out += char((len >> 8) & 0xff);
+                out += char(len & 0xff);
+                out += ordered[i].body;
+            }
+            ok = std::fseek(f, 4, SEEK_SET) == 0 && std::fwrite(out.data(), 1, out.size(), f) == out.size();
+        }
+    }
+    return std::fclose(f) == 0 && ok;
+}
+
 } // namespace
 
 bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover)
@@ -1182,18 +1262,30 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
             return false;
         writeXiph(f.xiphComment(true), tags);
         if (cover) {
+            // soom_update_tags' PICTURE block (verified with metaflac on what Roon's writer wrote, for JPEG, PNG, GIF and
+            // other bytes alike): picture type 0 (Other), no MIME type, no description, width / height / depth / colours 0,
+            // the bytes as given; the old pictures go.
             f.removePictures();
             auto *p = new TagLib::FLAC::Picture;
-            p->setType(TagLib::FLAC::Picture::FrontCover);
-            p->setMimeType(cover->starts_with("\x89PNG") ? "image/png" : "image/jpeg");
+            p->setType(TagLib::FLAC::Picture::Other);
+            p->setMimeType(TagLib::String());
+            p->setDescription(TagLib::String());
+            p->setWidth(0);
+            p->setHeight(0);
+            p->setColorDepth(0);
+            p->setNumColors(0);
             p->setData(TagLib::ByteVector(cover->data(), unsigned(cover->size())));
             f.addPicture(p);
         }
-        return f.save();
+        if (!f.save())
+            return false;
+        return flacPicturesFirst(path);
     }
     if (ext == ".mp3") {
         TagLib::MPEG::File f(path.c_str());
         if (!f.isValid())
+            return false;
+        if (cover && coverMime(*cover).empty())
             return false;
         writeId3(f.ID3v2Tag(true), tags, cover);
         return f.save(TagLib::MPEG::File::ID3v2, TagLib::File::StripNone);
@@ -1202,6 +1294,8 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
         TagLib::RIFF::WAV::File f(path.c_str());
         if (!f.isValid())
             return false;
+        if (cover && coverMime(*cover).empty())
+            return false;
         writeId3(f.ID3v2Tag(), tags, cover);
         return f.save();
     }
@@ -1209,12 +1303,16 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
         TagLib::RIFF::AIFF::File f(path.c_str());
         if (!f.isValid())
             return false;
+        if (cover && coverMime(*cover).empty())
+            return false;
         writeId3(f.tag(), tags, cover);
         return f.save();
     }
     if (ext == ".dsf") {
         TagLib::DSF::File f(path.c_str());
         if (!f.isValid())
+            return false;
+        if (cover && coverMime(*cover).empty())
             return false;
         writeId3(f.tag(), tags, cover);
         return f.save();

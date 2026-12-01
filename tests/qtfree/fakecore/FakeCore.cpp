@@ -490,8 +490,29 @@ void FakeCore::onMooData(WsClient &c)
         if (c.in.starts_with("GET ") && onHttpGet && !containsIgnoreCaseAscii(c.in.substr(0, end), "Upgrade: websocket")) {
             const std::string target = c.in.substr(4, c.in.find(' ', 4) - 4);
             const std::optional<Bytes> body = onHttpGet(target);
-            writeAll(c.fd, body ? "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body->size()) + "\r\nConnection: close\r\n\r\n" + *body
+            const std::string extra = httpGetHeaders ? httpGetHeaders(target) : std::string();
+            writeAll(c.fd, body ? "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body->size()) + "\r\n" + extra + "Connection: close\r\n\r\n" + *body
                                 : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+            c.watch.reset();
+            ::close(c.fd);
+            c.fd = -1;
+            return;
+        }
+        // A plain HTTP POST (agent I: the internet discovery query): the handler's answer as JSON, or 404.
+        if (c.in.starts_with("POST ")) {
+            size_t length = 0;
+            for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
+                if (startsWithIgnoreCaseAscii(line, "Content-Length:"))
+                    length = size_t(parseUInt64(trimmed(line.substr(15))).value_or(0));
+            if (c.in.size() < end + 4 + length)
+                return;
+            const std::string target = c.in.substr(5, c.in.find(' ', 5) - 5);
+            const Bytes body(c.in.substr(end + 4, length));
+            posts.emplace_back(target, body);
+            const std::optional<Bytes> answer = onHttpPost ? onHttpPost(target, body) : std::nullopt;
+            writeAll(c.fd, answer ? "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " + std::to_string(answer->size()) +
+                                        "\r\nConnection: close\r\n\r\n" + *answer
+                                  : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
             c.watch.reset();
             ::close(c.fd);
             c.fd = -1;

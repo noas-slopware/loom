@@ -57,7 +57,7 @@ add_library(loom_daemon2 STATIC
     live/LiveLink2.cpp
     live/LiveImport2.cpp
     live/LiveExport2.cpp
-    live/RoonMedia2.h live/RoonMedia2.cpp live/ExportNaming2.h live/ExportNaming2.cpp
+    live/RoonMedia2.h live/RoonMedia2.cpp live/ExportNaming2.h live/ExportNaming2.cpp live/ExportCover2.h live/ExportCover2.cpp live/HttpFetch2.h live/HttpFetch2.cpp
     live/MusicTags2.h live/MusicTags2.cpp
     live/LiveBookmarks2.h live/LiveBookmarks2.cpp live/LiveBookmarkPages2.cpp
     live/PlayActions2.h live/PlayActions2.cpp
@@ -77,7 +77,15 @@ target_include_directories(loom_daemon2 PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/..)
 # TagLib: reading and writing file tags for import / export (live/RoonMedia2.cpp).
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(LOOM_TAGLIB REQUIRED IMPORTED_TARGET taglib)
-target_link_libraries(loom_daemon2 PUBLIC loom_roon2 PkgConfig::LOOM_TAGLIB)
+# The export's cover (live/ExportCover2.cpp): Imagoo's decoders and JPEG encoder are libjpeg-turbo, libpng, giflib,
+# libtiff and libwebp in Roon too.
+pkg_check_modules(LOOM_IMAGES REQUIRED IMPORTED_TARGET libjpeg libpng libtiff-4 libwebp)
+# HTTPS (live/HttpFetch2.cpp: covers on web URLs, Roon's internet discovery): OpenSSL with the system CA store.
+pkg_check_modules(LOOM_OPENSSL REQUIRED IMPORTED_TARGET openssl)
+find_library(LOOM_GIF_LIBRARY gif REQUIRED)
+find_path(LOOM_GIF_INCLUDE gif_lib.h REQUIRED)
+target_include_directories(loom_daemon2 PRIVATE ${LOOM_GIF_INCLUDE})
+target_link_libraries(loom_daemon2 PUBLIC loom_roon2 PkgConfig::LOOM_TAGLIB PkgConfig::LOOM_IMAGES PkgConfig::LOOM_OPENSSL ${LOOM_GIF_LIBRARY})
 if(LOOM_HAS_RAAT_ENDPOINT)
     target_compile_definitions(loom_daemon2 PRIVATE LOOM_HAS_RAAT_ENDPOINT=1)
     target_include_directories(loom_daemon2 PRIVATE "${RAAT_ENDPOINT_INCLUDE_DIR}")
