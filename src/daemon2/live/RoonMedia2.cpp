@@ -6,7 +6,6 @@
 #include <taglib/aifffile.h>
 #include <taglib/attachedpictureframe.h>
 #include <taglib/commentsframe.h>
-#include <taglib/dsdifffile.h>
 #include <taglib/dsffile.h>
 #include <taglib/flacfile.h>
 #include <taglib/flacpicture.h>
@@ -24,6 +23,7 @@
 #include <taglib/wavfile.h>
 #include <taglib/wavproperties.h>
 #include <taglib/aiffproperties.h>
+#include <taglib/tbytevectorstream.h>
 #include <taglib/xiphcomment.h>
 
 #include <algorithm>
@@ -503,10 +503,192 @@ bool statTicks(const std::string &path, int64_t &creation, int64_t &lastWrite)
 
 // ---- tags -------------------------------------------------------------------------------------------------------------
 
+namespace {
+
+// What libroonmedia's soom_dump_tags gives for DSF, DSDIFF and Wave64, read from the files themselves: TagLib has no Wave64
+// reader, and for DSF / DSDIFF Roon's numbers are its own (all verified against soom_dump_tags on hand-built files,
+// tests/qtfree/data/media/roon-tags.txt).
+struct RawFacts {
+    int64_t rate = 0, channels = 0, bitrate = 0, lengthMs = 0, bits = 0;
+    int64_t regionOffset = -1, regionLength = 0;   // the audio region audio_signature covers
+    std::vector<std::pair<std::string, std::string>> tagChunks;   // Wave64: (chunk id, body) of "ID3 " / "id3 " / "LIST"
+};
+
+uint64_t le64At(const std::string &s, size_t p)
+{
+    uint64_t v = 0;
+    for (int i = 7; i >= 0; --i)
+        v = (v << 8) | uint8_t(s[p + size_t(i)]);
+    return v;
+}
+uint16_t le16At(const std::string &s, size_t p) { return uint16_t(uint8_t(s[p]) | (uint8_t(s[p + 1]) << 8)); }
+uint64_t be64At(const std::string &s, size_t p)
+{
+    uint64_t v = 0;
+    for (int i = 0; i < 8; ++i)
+        v = (v << 8) | uint8_t(s[p + size_t(i)]);
+    return v;
+}
+
+// DSF: "DSD " (28 bytes), "fmt " (version, format id, channel type, channel count, sampling frequency, bits per sample,
+// sample count, block size per channel), "data". Roon: bitrate = frequency * bits per sample field / 1024 (the channel
+// count left out), bitspersample always 1, lengthms = samples * 1000 / frequency truncated; the signed region is the whole
+// data chunk, its 12-byte header included.
+std::optional<RawFacts> dsfFacts(const Fd &fd)
+{
+    const int64_t size = fd.size();
+    std::string h, f, d;
+    if (!fd.readAt(0, 28, h) || h.compare(0, 4, "DSD ") != 0)
+        return std::nullopt;
+    int64_t p = int64_t(le64At(h, 4));
+    if (!fd.readAt(p, 52, f) || f.compare(0, 4, "fmt ") != 0)
+        return std::nullopt;
+    RawFacts r;
+    r.channels = le32(f, 24);
+    r.rate = le32(f, 28);
+    const int64_t bitsField = le32(f, 32);
+    const uint64_t samples = le64At(f, 36);
+    if (r.rate <= 0)
+        return std::nullopt;
+    r.bits = 1;
+    r.bitrate = r.rate * bitsField / 1024;
+    r.lengthMs = int64_t(samples * 1000 / uint64_t(r.rate));
+    p += int64_t(le64At(f, 4));
+    if (fd.readAt(p, 12, d) && d.compare(0, 4, "data") == 0) {
+        r.regionOffset = p;
+        r.regionLength = std::min(int64_t(le64At(d, 4)), size - p);
+    }
+    return r;
+}
+
+// DSDIFF: FRM8 "DSD ", then chunks (id, 64-bit big-endian size, body padded to even); PROP "SND " holds FS (frequency)
+// and CHNL (channel count), "DSD " the samples. Roon: bitrate = frequency * channels / 1024, bitspersample 1,
+// lengthms = samples per channel * 1000 / frequency truncated, the region the DSD chunk's payload. Roon reads no tags
+// from DSDIFF (neither an "ID3 " chunk nor DIIN).
+std::optional<RawFacts> dffFacts(const Fd &fd)
+{
+    const int64_t size = fd.size();
+    std::string h;
+    if (!fd.readAt(0, 16, h) || h.compare(0, 4, "FRM8") != 0 || h.compare(12, 4, "DSD ") != 0)
+        return std::nullopt;
+    RawFacts r;
+    int64_t p = 16;
+    const int64_t end = std::min(size, int64_t(12 + be64At(h, 4)));
+    while (p + 12 <= end && fd.readAt(p, 12, h)) {
+        const std::string id = h.substr(0, 4);
+        const int64_t len = int64_t(be64At(h, 4));
+        if (id == "PROP") {
+            int64_t q = p + 16;   // after "SND "
+            std::string c, v;
+            while (q + 12 <= p + 12 + len && fd.readAt(q, 12, c)) {
+                const int64_t clen = int64_t(be64At(c, 4));
+                if (c.compare(0, 4, "FS  ") == 0 && fd.readAt(q + 12, 4, v))
+                    r.rate = be32(v, 0);
+                else if (c.compare(0, 4, "CHNL") == 0 && fd.readAt(q + 12, 2, v))
+                    r.channels = (uint8_t(v[0]) << 8) | uint8_t(v[1]);
+                q += 12 + clen + (clen & 1);
+            }
+        } else if (id == "DSD ") {
+            r.regionOffset = p + 12;
+            r.regionLength = std::min(len, size - p - 12);
+        }
+        p += 12 + len + (len & 1);
+    }
+    if (r.rate <= 0 || r.channels <= 0)
+        return std::nullopt;
+    r.bits = 1;
+    r.bitrate = r.rate * r.channels / 1024;
+    if (r.regionOffset >= 0)
+        r.lengthMs = (r.regionLength * 8 / r.channels) * 1000 / r.rate;
+    return r;
+}
+
+// Wave64: the "riff" GUID, a 64-bit size, the "wave" GUID, then chunks of a 16-byte GUID, a 64-bit little-endian size
+// (header included) and the body, each 8-byte aligned. Roon goes by the GUID's first four bytes only (verified: an "id3 "
+// chunk is read whatever the rest of its GUID) and treats the chunks as WAV's: "fmt ", "data", an "ID3 " / "id3 " tag and
+// a "LIST" INFO list. Facts: bitrate = rate * channels * bits / 1000 rounded, lengthms = frames * 1000 / rate rounded, the region
+// the data chunk's payload.
+std::optional<RawFacts> w64Facts(const Fd &fd, std::string &fmtBody)
+{
+    const int64_t size = fd.size();
+    std::string h;
+    if (!fd.readAt(0, 40, h) || h.compare(0, 4, "riff") != 0 || h.compare(24, 4, "wave") != 0)
+        return std::nullopt;
+    RawFacts r;
+    int blockAlign = 0;
+    int64_t dataLen = -1;
+    for (int64_t p = 40; p + 24 <= size && fd.readAt(p, 24, h);) {
+        const std::string id = h.substr(0, 4);
+        const int64_t len = int64_t(le64At(h, 16));
+        if (len < 24)
+            break;
+        if (id == "fmt ") {
+            if (!fd.readAt(p + 24, size_t(std::min<int64_t>(len - 24, 4096)), fmtBody) || fmtBody.size() < 16)
+                return std::nullopt;
+            r.channels = le16At(fmtBody, 2);
+            r.rate = le32(fmtBody, 4);
+            blockAlign = le16At(fmtBody, 12);
+            r.bits = le16At(fmtBody, 14);
+        } else if (id == "data") {
+            r.regionOffset = p + 24;
+            r.regionLength = dataLen = std::min(len - 24, size - p - 24);
+        } else if ((id == "ID3 " || id == "id3 " || id == "LIST") && len - 24 < (64 << 20)) {
+            std::string body;
+            if (fd.readAt(p + 24, size_t(len - 24), body))
+                r.tagChunks.emplace_back(id, body);
+        }
+        p += (len + 7) & ~int64_t(7);
+    }
+    if (r.rate <= 0 || fmtBody.empty())
+        return std::nullopt;
+    r.bitrate = (r.rate * r.channels * r.bits + 500) / 1000;
+    if (dataLen >= 0 && blockAlign > 0)
+        r.lengthMs = int64_t(double(dataLen / blockAlign) * 1000.0 / double(r.rate) + 0.5);
+    return r;
+}
+
+// The same chunks as a RIFF WAVE in memory, so TagLib's WAV reader (ID3v2 + INFO, as for .wav) reads the tags.
+TagLib::ByteVector wavOf(const RawFacts &r, const std::string &fmtBody)
+{
+    auto le32s = [](uint32_t v) {
+        std::string s(4, '\0');
+        for (int i = 0; i < 4; ++i)
+            s[size_t(i)] = char((v >> (8 * i)) & 0xff);
+        return s;
+    };
+    std::string body = "WAVE";
+    auto chunk = [&](const std::string &id, const std::string &b) {
+        body += id + le32s(uint32_t(b.size())) + b;
+        if (b.size() & 1)
+            body += '\0';
+    };
+    chunk("fmt ", fmtBody);
+    for (const auto &[id, b] : r.tagChunks)
+        chunk(id, b);
+    chunk("data", std::string());
+    const std::string all = "RIFF" + le32s(uint32_t(body.size())) + body;
+    return TagLib::ByteVector(all.data(), unsigned(all.size()));
+}
+
+} // namespace
+
 bool readTags(const std::string &path, TagPairs &out, Cover *cover)
 {
     out.clear();
     const std::string ext = extOf(path);
+    std::unique_ptr<TagLib::ByteVectorStream> memory;   // a Wave64 file's tags as WAV (outlives `file`)
+    std::optional<RawFacts> raw;
+    if (ext == ".dsf" || ext == ".dff" || ext == ".w64") {
+        Fd fd(path);
+        if (!fd.ok())
+            return false;
+        std::string fmtBody;
+        raw = ext == ".dsf" ? dsfFacts(fd) : ext == ".dff" ? dffFacts(fd) : w64Facts(fd, fmtBody);
+        if (!raw)
+            return false;
+        if (ext == ".w64")
+            memory = std::make_unique<TagLib::ByteVectorStream>(wavOf(*raw, fmtBody));
+    }
     std::unique_ptr<TagLib::File> file;
     if (ext == ".flac")
         file = std::make_unique<TagLib::FLAC::File>(path.c_str());
@@ -522,13 +704,23 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
         file = std::make_unique<TagLib::RIFF::AIFF::File>(path.c_str());
     else if (ext == ".dsf")
         file = std::make_unique<TagLib::DSF::File>(path.c_str());
-    else if (ext == ".dff")
-        file = std::make_unique<TagLib::DSDIFF::File>(path.c_str());
-    if (!file || !file->isValid())
+    else if (ext == ".w64")
+        file = std::make_unique<TagLib::RIFF::WAV::File>(memory.get(), false);   // the facts are ours (no data to read)
+    if (file && !file->isValid())
+        file.reset();
+    if (!file && !raw)
         return false;
 
     // Format facts.
-    if (const TagLib::AudioProperties *p = file->audioProperties()) {
+    if (raw) {
+        out.emplace_back("bitrate", std::to_string(raw->bitrate));
+        out.emplace_back("samplerate", std::to_string(raw->rate));
+        out.emplace_back("channels", std::to_string(raw->channels));
+        out.emplace_back("length", std::to_string(raw->lengthMs / 1000));
+        out.emplace_back("lengthms", std::to_string(raw->lengthMs));
+        if (raw->bits > 0)
+            out.emplace_back("bitspersample", std::to_string(raw->bits));
+    } else if (const TagLib::AudioProperties *p = file->audioProperties()) {
         out.emplace_back("bitrate", std::to_string(p->bitrate()));
         out.emplace_back("samplerate", std::to_string(p->sampleRate()));
         out.emplace_back("channels", std::to_string(p->channels()));
@@ -551,7 +743,8 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
         Fd fd(path);
         if (!fd.ok())
             return false;
-        const auto region = audioRegion(fd, ext);
+        const auto region = raw ? (raw->regionOffset >= 0 ? std::optional(std::pair(raw->regionOffset, raw->regionLength)) : std::nullopt)
+                                : audioRegion(fd, ext);
         std::optional<Bytes> audioSig = region ? signatureOf(fd, region->first, region->second) : std::nullopt;
         if (audioSig) {
             out.emplace_back("audio_signature", hex(*audioSig));
@@ -567,6 +760,8 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
                 out.emplace_back("pcm_md5", loom::base::toHex(std::string_view(md5.data(), md5.size())));
         }
     }
+    if (!file)
+        return true;   // DSDIFF: no tags
     // The basic fields (TagLib::Tag: what every format has).
     if (const TagLib::Tag *t = file->tag()) {
         auto add = [&](const char *k, const TagLib::String &v) {
@@ -599,8 +794,6 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
         dumpId3(a->hasID3v2Tag() ? a->tag() : nullptr, out, cover);
     } else if (auto *d = dynamic_cast<TagLib::DSF::File *>(file.get())) {
         dumpId3(d->tag(), out, cover);
-    } else if (auto *dd = dynamic_cast<TagLib::DSDIFF::File *>(file.get())) {
-        dumpId3(dd->hasID3v2Tag() ? dd->ID3v2Tag() : nullptr, out, cover);
     } else if (auto *m4 = dynamic_cast<TagLib::MP4::File *>(file.get())) {
         dumpMp4(m4->tag(), out, cover);
     }
