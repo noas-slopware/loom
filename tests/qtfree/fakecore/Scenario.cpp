@@ -414,7 +414,11 @@ void defineBrowseTypes(Br &b)
                     {"Source", PT::Int}, {"IsFavorite", PT::ByteArray}, {"Rating", PT::Int}, {"ProfileRating", PT::ByteArray}, {"IsPick", PT::Bool},
                     {"IsHidden", PT::Bool}, {"IsDuplicate", PT::Bool}, {"Discs", PT::Object}, {"AlternateAlbumVersions", PT::Object}});
     b.def("Disc", {{"MediaNumber", PT::Int}, {"Title", PT::String}});
-    b.def("AlbumVersion", {{"Album", PT::Object}, {"TrackCount", PT::Int}});
+    // AlternateAlbumVersion as Roon_Broker_Api_AlternateAlbumVersion_Adapter reads it (Formats, ContentSources and
+    // ContentLocations are LengthPrefixed lists; a ContentLocation is an inline object).
+    b.def("ContentLocation", {{"LocationId", PT::Guid}, {"RelativePath", PT::String}});
+    b.def("AlbumVersion", {{"Album", PT::Object}, {"Version", PT::String}, {"TrackCount", PT::Int}, {"Formats", PT::LengthPrefixed},
+                           {"ContentSources", PT::LengthPrefixed}, {"ContentLocations", PT::LengthPrefixed}});
     b.def("AlternateAlbumVersions", {{"LibraryGroupVersions", PT::Object}, {"LibraryOtherVersions", PT::Object}, {"StreamingVersions", PT::Object}});
     b.def("Track", {{"Title", PT::String}, {"TrackId", PT::Long}, {"TrackNumber", PT::Int}, {"MediaNumber", PT::Int}, {"LengthSeconds", PT::Int},
                     {"Format", PT::String}, {"PerformedBy", PT::String}, {"Album", PT::Object}, {"Credits", PT::Object}, {"Performance", PT::Object},
@@ -877,7 +881,12 @@ static void addBrowse(FakeCore &core)
         o += b->obj(5272, "AlbumLite", {{"AlbumId", Value(uint64_t(7211))}, {"Title", "Blue Train (Remaster)"}, {"PerformedBy", "[[11|John Coltrane]]"}, {"Source", 1}});
         o += b->obj(5273, "AlbumLite", {{"AlbumId", Value(uint64_t(7212))}, {"Title", "Blue Train (Stream)"}, {"PerformedBy", "[[11|John Coltrane]]"}, {"Source", 0x80}});
         o += b->inlineList(5274, "AlbumVersion", {b->inl("AlbumVersion", {{"Album", ObjRef{5271}}, {"TrackCount", 3}})});
-        o += b->inlineList(5275, "AlbumVersion", {b->inl("AlbumVersion", {{"Album", ObjRef{5272}}, {"TrackCount", 4}})});
+        o += b->inlineList(5275, "AlbumVersion",
+                           {b->inl("AlbumVersion", {{"Album", ObjRef{5272}}, {"Version", "Remaster"}, {"TrackCount", 4},
+                                                    {"Formats", Value(lpStrings({"FLAC 96kHz 24bit", "FLAC 44.1kHz 16bit"}))},
+                                                    {"ContentSources", Value(lpElements({BinaryWriter().integer(0x80).data()}))},
+                                                    {"ContentLocations", Value(lpElements({b->inl("ContentLocation",
+                                                        {{"RelativePath", "Jazz/Coltrane/Blue Train (Remaster)"}})}))}})});
         o += b->inlineList(5276, "AlbumVersion", {b->inl("AlbumVersion", {{"Album", ObjRef{5273}}, {"TrackCount", 3}})});
         o += b->obj(5200, "Album", {{"AlbumId", Value(uint64_t(7001))}, {"Title", "Blue Train"}, {"PerformedBy", "[[11|John Coltrane]]"},
                                     {"Tracks", ObjRef{5201}}, {"Image", ObjRef{5203}}, {"AlbumFormat", ObjRef{5204}}, {"MainPerformers", ObjRef{5205}},

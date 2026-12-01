@@ -1162,3 +1162,85 @@ docs/roon-parity.md "Prioritised gap list", batch 4. loomd2 only; every new prop
 - `clonePlaylistToLocal {oid}` ("Save a local copy": `CreatePlaylistFromPlaylist(profile, pl.Name, null, false, pl)`; a Duplicate answer means it exists already), then opens the copy.
 - `playlistImproverItems {oid}` -> prop `playlistImproverItems {oid, loading, items: [{id, improver, improverOid, label, index, playlistItemId, old, new}]}` (the improver overlay; `label` "Missing track found", "Upgrade quality", "Duplicate track will be removed", "Matched to library"), after `loadPlaylistImprover`. `commitImprovements {oid, items: [ids]}` is "Save N improvements": `PlaylistImprover::CommitImprovements` per improver with its chosen items.
 - `checkPlaylistDuplicates {playlist, kind: media | performers | composers | performances | playlists, oids}` (object oids for every kind; for `media` loomd sends the objects' Core ids, `TrackId` / `AlbumId` / `WorkId`, as Roon does, and drops an oid that has none) -> prop `playlistDuplicates {playlist, name, status, total, duplicates, source, title?, text?, detail?}` (`Playlists::CheckDuplicate`); with duplicates: `title` "Duplicate track found" / "Duplicate tracks found", `text` Roon's sentence (which case gets which is inferred from the counts and `DuplicateSource`), `detail` "including 1 duplicate" / "including N duplicates". `clearPlaylistDuplicates`.
+
+## Artist and composition pages, round 2 (loomd2)
+
+docs/roon-parity.md DT-29, DT-32, DT-41, DT-67, DT-68, DT-69, DT-131, LB-113 (parity round 2, agent F). Everything is additive and
+lives in the existing `artist`, `album`, `work` and `folderInfo` props; no new top-level prop.
+
+**Focus panels of the detail pages.** One shape for every panel, the Albums panel's: `[{id, title, mode?, multi, values, all, more}]`
+with `values [{id, text, count, selected, exclude, icon?}]` (the first six by count plus every applied one), `all` (every value by
+count) and `more` ("local" when there are more than six). Filter rows are the Albums panel's `{column, id, exclude}`; `modes
+{column: "all" | "any"}`, a column's default is Roon's (`mode` on the column). Ids: `format` (Qualities: "cd" "CD Quality",
+"lossy" "Lossy", "mqa" "MQA", "dsd" "DSD", "high" "Hi-Res"), `type` (the discography group: MainAlbums "Main albums", OtherAlbums
+"Singles and EPs", ComposerAlbums "Composed by", ProductionAlbums "Production", AppearanceAlbums "Appearances", Compilations,
+DeemphasizedMainAlbums "More from", Bootlegs), `source` (MediaSource: id the number, text "TIDAL", "Qobuz", "KKBOX", "" for Local,
+`icon` local | tidal | qobuz | kkbox | nugs), `performers`, `composers`, `conductors`, `ensembles`, `producers`, `genre` (id the
+object's oid), `role`, `label`, `instrumentation`, `form`, `period` (the string), `works` (titled "Compositions", the WorkLite oid).
+Column sets and order are Roon's per panel and performer class (artistdetails.broo `$focus_artist_details_*_defaults`,
+workdetails.broo `$focus_work_details_*_defaults`). Each panel comes with `...FocusCounts {inLibrary, notInLibrary, favorite,
+notFavorite, played, notPlayed, live, notLive, complete, notComplete}` from the FilterInfo's Is*Count members. The applied values
+become the browser filter's Require* / Exclude* members, with `<column>Mode` Or for a Match-any column that has values.
+
+**Discography: albums view (DT-68).** `artistDiscographyView {view: {sort, ascending?, text, library, favorites, focus, modes}}`
+stores `artist.discographyView` and reloads `Library::BrowsePerformerAlbums` with Roon's spec: `sort` "Popularity" (default),
+"Date" (Ordering OriginalReleaseDate) or "Title"; `ascending` defaults to false for Popularity, true for the others (picking a sort
+sets the flip that way in Roon); `text` is trimmed; `library` = RequireInLibrary, `favorites` = RequireIsFavorite. Without a
+streaming service the spec also has IncludeHidden = Show hidden and DisableEquivalenceBasedDuplicateHandling (Roon's
+`!has_streaming_service`). Roon's "Library" toggle shows with a streaming service; its count is `discographyFocusCounts.inLibrary`.
+The artist prop carries `discography: [{type, title, viewAllTitle, collaborator, albums}]` (`title`
+Roon's group header, plus " with <collaborator>"; `viewAllTitle` "All Main albums", "All singles and EPs", "All production",
+"All with <names>" or "All appearances"), albums as album rows plus `year`, `releaseDate`, `originalReleaseDate`, `version`,
+`mediaCount` ("Multi-disc set"), `isLive`, `isBootleg`, `isCompilation`, `favorite`, `banned`, `inLibrary`, `service`, `type`,
+`source`, `date` and `showType` (the "More from" group shows each album's type); `discographyCount`, `discographyLoading`,
+`discographyStatus` (InProgress, Loaded, or the Core's status) with `discographyStatusText` "Discography unavailable" and
+`discographyStatusDetail` "Make sure your storage device is connected or check your internet connection and streaming services
+settings." on failure; `discographyFocus` / `discographyFocusCounts`; `discographyViews` (["albums", "recordings"], or ["albums"]
+for a classical composer only: Roon's View menu), `classicalPerformer`, `classicalComposerOnly`.
+
+**Discography: recordings view (DT-69).** `artistRecordingsView {view: {sort, ascending?, complete?, text, library, favorites, focus,
+modes}}` stores `artist.recordingsView` and asks `Library::BrowsePerformerTracks(Profile, PerformerLite, TrackBrowserSpec)` (Grouping
+Performance; `sort` "Popularity" (default), "ReleaseDate" (Ordering OriginalReleaseDate), "Date" (recording date) or "Title";
+`complete` = RequireIsCompletePerformance, "Only complete performances", default the `onlyCompletePerformances` pref).
+`artistRecordingsMore` loads the next 24 groups (`PerformerTracksGroup::Load`). Prop: `recordings: [{index, oid, oids, trackKey,
+performanceOid, title (the work's), tracks, length, complete, image, album, albumKey, performedBy (the album's line),
+performedByPeople, composedBy, conductedBy, featuring, ensembles, mainPerformers ([{key, oid, name}]), performedLabel ("Performed
+at" | "Performed", inferred), performedText, recordingDate, releaseDate, dateText (by the sort), appearsOn}]`, `recordingsTotal`,
+`recordingsMore`, `recordingsLoading`, `recordingsStatus` / `recordingsStatusText` ("Recordings unavailable"), `recordingsFocus` /
+`recordingsFocusCounts`. Roon's rule for the people (artistdetails.broo:5386-5509, over every track of the performance):
+"Performed by" lists `performedByPeople` (the ensembles, else the main performers) and falls back to the `performedBy` line when
+both are empty; "Featuring" is `featuring` (the main performers, only next to ensembles). Roon's texts: "Performed by", "Composed
+by", "Conducted by", "Featuring", "Performed at", "Performed", "Appears on". Play a row with `playSelection {kind: "track", oids,
+how}`; the album link opens the album (Roon highlights the performance: `performanceOid`).
+
+**Compositions tab and composition page Focus.** `artistWorksView` and `workView` take `focus` and `modes` too; the artist prop gets
+`worksFocus` / `worksFocusCounts` (Instrumentation, Form, Period), the work prop `focus` / `focusCounts` (the recordings or albums
+panel: Format, Source, Performers, Conductors / Ensembles for classical works, Composers, Producers, Genre, Label).
+
+**nugs Shows (DT-67).** While nugs is signed in, opening an artist fills `artist.nugsRecent {title "Shows", tabs ["Latest",
+"Popular"], latest, popular}` from `GetArtistRecentReleases` / `GetPopularArtistReleases(performer, 0, 30)`, and, when the account
+can also stream (`IsStreamingCapable`), `artist.shows {loading, loadingText "Loading shows...", empty "No nugs releases found",
+rows (album cards plus `year`, `showDate`, `isShow`), sections [{label: year, count}] (one per run of the same year, as Roon's
+section headers), total, more, status}` from `Nugs::GetArtistReleases(performer, offset, 30)` (Roon shows the Shows tab when
+`rows` is non-empty). `artistShowsMore` loads the next 30.
+
+**Album page sections (DT-32).** `album.moreFromGenre: [{genre, header "Explore", title, startYear, endYear, subheader
+"<start>-<end>", albums}]` (`Library::GetOneBoxMoreFromGenre(AlbumLite, Sooid)`, only on a Core with
+`SupportsOneBoxMoreFromGenre`); with nugs signed in `album.nugsLiveShows {title "More shows from <album artist>", tabs, latest,
+popular}` (`GetArtistRecentReleases` / `GetPopularArtistReleases` of the album's first main performer, 0..100) and
+`album.nugsFansAlsoListenedTo {albums}` (`Nugs::GetSimilarReleases(album, 0, 100)`).
+
+**Versions (DT-29) and disc versions (DT-41).** `album.versions` rows add `version`, `tracksText` ("1 track" / "N tracks"),
+`formats`, `formatText` ("Mixed track formats" or the one format), `onTidal`, `onQobuz`, `onKkbox`, `isLocal`, `dynamicRange`,
+`storageLocations` (relative paths) and `canAddToLibrary` (a streaming version: add it with `itemAction {kind: "album", oid, action:
+"addLibrary"}`). `discVersions {disc, key?}` (key: the disc's `discHeaders[n].memberAlbumKey`, the default) loads the member album
+(`Library::GetAlbum(long)`) and sets `album.discVersions {disc, memberAlbumKey, title "Other versions", loading, status ("loaded" |
+"notfound"), rows}`: its versions ordered as Roon's `by_quality` (library first, primary first, FLAC first, then bit rate, MQA rate,
+explicit), rows as the versions rows above. `discVersionsClear` closes it.
+
+**Folder counts (LB-113).** `folderInfo` adds `folderCount`, `fileCount` and `countText` ("1 folder" / "N folders" and "1 file" /
+"N files" joined by " · ", a part left out when zero) from the running `VirtualFolderItemQuery`'s FolderCount / FileCount, read
+again on every folder query restart. `subtitle` stays the folder's own "N tracks · size".
+
+**View-all lists (DT-71 to DT-74).** Roon's view-all pages take their data from the page that opens them (`GMS_go_viewall*`,
+main.broo:1818-2047); `artist.newReleases` now carries the whole one-box list (it stopped at 30) so its view-all page has it all.

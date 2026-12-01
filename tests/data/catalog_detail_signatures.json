@@ -1,0 +1,17 @@
+{
+ "source": "Roon.Broker.Api.Remote/TypeDirectory.cs of the 2.75 client: the detail-page browsers, nugs and genre calls of parity round 2 (agent F)",
+ "signatures": [
+  "Sooloos.Broker.Api.Library::BrowsePerformerAlbums(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.PerformerLite, Sooloos.Broker.Api.AlbumBrowserSpec, Base.ResultCallback<Sooloos.Broker.Api.PerformerAlbumsBrowser>)",
+  "Sooloos.Broker.Api.Library::BrowsePerformerTracks(Sooloos.Broker.Api.Profile, Sooloos.Broker.Api.PerformerLite, Sooloos.Broker.Api.TrackBrowserSpec, Base.ResultCallback<Sooloos.Broker.Api.PerformerTracksBrowser>)",
+  "Sooloos.Broker.Api.Library::GetAlbum(long, Base.ResultCallback<Sooloos.Broker.Api.Album>)",
+  "Sooloos.Broker.Api.Library::GetOneBoxMoreFromGenre(Sooloos.Broker.Api.AlbumLite, System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.OneBox_MoreFromGenre>>)",
+  "Sooloos.Broker.Api.Nugs::GetArtistRecentReleases(Sooloos.Broker.Api.PerformerLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+  "Sooloos.Broker.Api.Nugs::GetArtistReleases(Sooloos.Broker.Api.PerformerLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+  "Sooloos.Broker.Api.Nugs::GetPopularArtistReleases(Sooloos.Broker.Api.PerformerLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+  "Sooloos.Broker.Api.Nugs::GetSimilarReleases(Sooloos.Broker.Api.AlbumLite, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+  "Sooloos.Broker.Api.PerformerAlbumsGroup::Load(int, int, Base.ResultCallback)",
+  "Sooloos.Broker.Api.PerformerHistogramBrowser::Load(int, int, Base.ResultCallback)",
+  "Sooloos.Broker.Api.PerformerTracksGroup::Load(int, int, Base.ResultCallback)",
+  "Sooloos.Broker.Api.WorkHistogramBrowser::Load(int, int, Base.ResultCallback)"
+ ]
+}

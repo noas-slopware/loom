@@ -844,6 +844,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                             // (the client's show_is_primary; AlbumLite.IsDuplicate, inferred: the script isn't readable).
                             row["isDuplicate"] = va->field("IsDuplicate").toBool();
                             row["primary"] = group == "LibraryGroupVersions" && !va->field("IsDuplicate").toBool();
+                            versionFacts(g, x, *va, row);   // formats, marks, dynamic range, storage (LiveDiscography2.cpp)
                             versions.push_back(row);
                         }
                     }

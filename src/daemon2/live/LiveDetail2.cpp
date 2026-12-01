@@ -1339,7 +1339,7 @@ void LiveSource2::loadArtistMore(const std::string &key, uint64_t lite)
         const bool groups = v["IsGroupsOnly"].toBool();
         return Json::object({{"alsoFrom", Json::object({{"location", where}, {"groupsOnly", groups},
                                                         {"title", (groups ? "Groups formed in " : "Artists born in ") + where},
-                                                        {"people", peopleIn(g, v["Performers"].refOid(), complete)}})}});
+                                                        {"people", alsoFromPeople(g, v["Performers"].refOid(), groups, complete)}})}});
     }, apply);
     oneBox("GetOneBoxPerformerFeaturedCollaboration", "PerformerLite", lite, "ResultCallback<OneBox_FeaturedCollaboration>",
            [](const ObjectGraph &g, const Value &v, bool *complete) -> Json {
@@ -1397,6 +1397,7 @@ void LiveSource2::loadAlbumMore(uint64_t album, std::function<void(const Json &)
            [](const ObjectGraph &g, const Value &v, bool *complete) -> Json {
         return Json::object({{"similarPerformers", peopleIn(g, v.refOid(), complete)}});
     }, apply);
+    loadAlbumSections(album, apply);   // more_from_genre and the nugs boxes (LiveDiscography2.cpp)
 }
 
 // The composition page's other strips (workdetails.broo work_top_conductors, work_top_ensembles), its Parts and tags.
