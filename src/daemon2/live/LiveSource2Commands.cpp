@@ -4,6 +4,7 @@
 // folders, muse) are tried at the same places.
 #include "LiveSource2.h"
 #include "LiveEditors2.h"
+#include "LiveNpEssentials2.h"
 #include "LiveRows2.h"
 
 #include "daemon2/Ipc.h"
@@ -71,7 +72,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     using loom::base::trimmed;
 
     // The editors of batch 8 / 14 (LiveEditors2.h): their own commands, and editLoad / editSave of artists, composers, works.
-    if (EditorsImpl::handle(*this, command, args))
+    if (EditorsImpl::handle(*this, command, args) || NpEssentialsImpl::handle(*this, command, args))
         return;
     // Parity batches 4 to 6 (LiveBrowse2.cpp, LiveHomeMore2.cpp, LiveDetail2.cpp): only their own names, and albumAction's
     // ban / unban / removeListenLater / addLibrary.
@@ -147,7 +148,8 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const std::string key = jstr(args, "key");
         static const std::set<std::string> drawnOnly{"albumCompilation", "albumPick", "albumRating", "albumListenLater", "albumFavorite",
                                                      "albumBanned", "albumQobuz", "albumKkbox", "albumNugs", "albumMqa", "albumLive",
-                                                     "albumBootleg", "albumVersion", "dropsCreationSuggestions", "radioNotifications"};
+                                                     "albumBootleg", "albumVersion", "dropsCreationSuggestions", "radioNotifications",
+                                                     "nowPlayingRotateArt", "nowPlayingRotateArtSpeed"};
         if (drawnOnly.contains(key))
             return;   // badges / stars / notices are drawn from prefs by the frontends; rows don't change
         if (!m_session || m_session->state() != Session::State::Ready)

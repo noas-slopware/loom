@@ -203,7 +203,7 @@ const std::vector<std::string> &boolPrefs()
                                             "onlyCompletePerformances", "folderArt", "showScrollToTop", "albumPick", "albumRating",
                                             "albumListenLater", "albumFavorite", "albumBanned", "albumQobuz", "albumKkbox",
                                             "albumNugs", "albumMqa", "albumLive", "albumBootleg", "albumVersion",
-                                            "dropsCreationSuggestions", "radioNotifications"};
+                                            "dropsCreationSuggestions", "radioNotifications", "nowPlayingRotateArt"};
     return k;
 }
 
@@ -871,6 +871,13 @@ Json Controller::prefs() const
         {"dropsCreationSuggestions", [] { return Json(roonSetting("show_drops_creation_suggestions") != "hide"); }},
         // Settings > Setup "Enable Roon Radio notifications" (settings.broo:2015-2024): hide_radio_popup "true" = off.
         {"radioNotifications", [] { return Json(roonSetting("hide_radio_popup") != "true"); }},
+        // Now Playing's "Album art: Cycle through gallery" (dialog_customize_nowplaying, queue.broo:2705-2712: "true" or "")
+        // and its interval in ms as a string (reset_rotating_art_timer, queue.broo:3809-3813: "" becomes "22000").
+        {"nowPlayingRotateArt", [] { return Json(roonSetting("nowplaying_rotate_art") == "true"); }},
+        {"nowPlayingRotateArtSpeed", [] {
+             const std::string v = roonSetting("nowplaying_rotate_art_speed");
+             return Json(v.empty() ? std::string("22000") : v);
+         }},
     };
     IniSettings s(m_state.settingsFile());
     Json out = Json::object();

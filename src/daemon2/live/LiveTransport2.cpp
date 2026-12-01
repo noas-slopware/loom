@@ -269,14 +269,24 @@ void LiveSource2::refreshRadioRecommendation()
     }
     const std::string status = swim->str("SwimStatus");
     Json item = nullptr;
+    // "Be the DJ" (dialog_mortal_combat, queue.broo:1382-1406): the swim browser's first two items side by side
+    // ($radio_track_1_index 0, $radio_track_2_index 1), the header only with two of them (count >= 2).
+    Json items = Json::array();
     for (const RoonObject *it : g.resolveItems(g.object(m_transport->upcoming))) {
-        item = transportItemCard(g, *it);
-        break;
+        if (item.is_null())
+            item = transportItemCard(g, *it);
+        items.push_back(transportItemCard(g, *it));
+        if (items.size() == 2)
+            break;
     }
+    // "Reload suggestions" shows while Roon Radio is on and the zone isn't playing a live radio channel (zone.swim.is_enabled
+    // && zone.mode != 'Channel', queue.broo:1404).
+    const bool reloadable = zone->field("Mode").toInt() != 1;   // ZoneMode: Track 0, Channel 1
     // Hidden while the swim is loading or recomputing (queue.radio_recommendation_*: is_recomputing, swim_status 'loading').
     m_roon.props().set("radioRecommendation", Json{{"zone", m_roon.currentZoneId()}, {"swim", std::to_string(swimOid)},
                                                     {"loading", status == "loading" || swim->field("IsRecomputing").toBool()},
-                                                    {"status", status}, {"item", item}});
+                                                    {"status", status}, {"item", item}, {"items", items},
+                                                    {"reloadable", reloadable}});
 }
 
 const RoonObject *LiveSource2::zoneObjectFor(const std::string &zoneId) const
@@ -548,11 +558,20 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
         // queue.radio_recommendation_add / _pick_another, radio_alert.add_to_queue / pick_another: swim.add_to_queue(ti) /
         // swim.pick_another(ti) on the recommended TransportItem.
         const uint64_t item = loom::base::parseUInt64(jstr(args, "id")).value_or(0);
+        // radioPickAnother {ids}: Be the DJ's "Reload suggestions" (radio_dj.reload_suggestions) sends both cards in one
+        // swim.pick_another([swimbrowser[1].data, swimbrowser[0].data]), in that order.
+        std::vector<uint64_t> many;
+        if (command == "radioPickAnother")
+            for (const std::string &id : loom::base::jstringList(jget(args, "ids")))
+                if (const auto o = loom::base::parseUInt64(id); o && *o)
+                    many.push_back(*o);
         const RoonObject *zone = internalZone();
         const RoonObject *swim = zone ? g.object(zone->ref("Swim")) : nullptr;
-        if (!swim || !item)
+        if (!swim || (!item && many.empty()))
             return true;
-        const Call c = command == "radioAddToQueue" ? calls::swimAddToQueue({item}) : calls::swimPickAnother({item});
+        const Call c = command == "radioAddToQueue" ? calls::swimAddToQueue({item})
+                       : !many.empty()              ? calls::swimPickAnother(many)
+                                                    : calls::swimPickAnother({item});
         send(swim->oid, c, [this, command](const CallResult &r) {
             if (!r.success)
                 m_roon.notify(std::format("Roon Radio refused that ({}).", r.status));

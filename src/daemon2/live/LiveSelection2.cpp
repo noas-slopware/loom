@@ -394,6 +394,9 @@ void LiveSource2::selectionBar(const std::string &surface, const std::string &ki
     // selectionbar_customcount: "N selected" (the folder browser counts tracks: "N tracks selected").
     bar["countText"] = surface == "folder" ? std::format("{} tracks selected", count) : std::format("{} selected", count);
     // The ▾ menu (menu_selection): "Select all" / "Select none"; has_select_all is the page's own method (the browsers).
+    // Listen Later (surface listenLater, component_view_all_listen_later): the row covers toggle one kind at a time (the
+    // selection's type: album / showalbum, track / showtrack, performer), the page registers no ^A, so no ▾; count, play
+    // and ⋯ (itemMenu with hint.context listenLater) as for any list of that kind.
     bar["selectAll"] = browsers.contains(surface);
     bar["selectMenu"] = Json::array({Json{{"id", "selectAll"}, {"label", "Select all"}}, Json{{"id", "selectNone"}, {"label", "Select none"}}});
     const bool browserSelection = surface == "albums" || surface == "tracks" || surface == "artists" || surface == "composers"

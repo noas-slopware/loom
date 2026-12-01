@@ -387,7 +387,8 @@ void LiveSource2::loadArtistExtras(const std::string &key)
             for (const Value &t : g.decodeInlineList(fy.get("Tracks").toByteArray())) {
                 gap.push_back(Json{{"title", t.get("Title").toString()}, {"album", t.get("AlbumTitle").toString()},
                                    {"image", t.get("ImageUrl").toString()}, {"year", t.get("Year").toJson()},
-                                   {"roonTrackId", t.get("RoonTrackId").toString()}});
+                                   {"roonTrackId", t.get("RoonTrackId").toString()},
+                                   {"mediaTrackId", t.get("MediaTrackId").toString()}});
             }
             const uint64_t ticks = d.get("UrlsExpire").toULongLong() & 0x3FFFFFFFFFFFFFFFull;
             const int64_t epoch = 621355968000000000LL;

@@ -300,6 +300,9 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("zoneOp")) setZoneOp(value.toMap());
     else if (name == QLatin1String("playFeedback")) setPlayFeedback(value.toMap());
     else if (name == QLatin1String("radioRecommendation")) setRadioRecommendation(value.toMap());
+    else if (name == QLatin1String("nowPlayingBio")) setNowPlayingBio(value.toMap());
+    else if (name == QLatin1String("essentialsDeck")) setEssentialsDeck(value.toMap());
+    else if (name == QLatin1String("dropsCreate")) setDropsCreate(value.toMap());
     else if (name == QLatin1String("lyricsCredit")) setLyricsCredit(value.toMap());
     else if (name == QLatin1String("mergeInfo")) setMergeInfo(value.toMap());
     else if (name == QLatin1String("editPicker")) setEditPicker(value.toMap());

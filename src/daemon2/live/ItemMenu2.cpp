@@ -142,6 +142,15 @@ Json buildItemMenu(const MenuFacts &f)
             add("goArtist", "Go to " + a.name, {{"open", open}});
         }
     }
+    // 9. Go to composer (GMS_go_artist_details(data.performers)), 10. Go to performer (GMS_go_artist_details(data.composers)):
+    // the person's own page, from an opener that passes showcomposerlink / showperformerlink (no page of Roon 1728 does).
+    Json self{{"page", "artist"}, {"oid", f.oid}};
+    if (!f.performerKey.empty())
+        self["key"] = f.performerKey;
+    if (k == "artist" && f.showComposerLink && f.composerInteresting)
+        add("goComposer", "Go to composer", {{"open", self}});
+    if (k == "composer" && f.showPerformerLink && f.performerInteresting)
+        add("goPerformer", "Go to performer", {{"open", self}});
     // 11. Go to composition
     if (k == "track" && showworklink && !f.workKey.empty())
         add("goWork", "Go to composition", {{"open", Json{{"page", "work"}, {"key", f.workKey}}}});
@@ -156,7 +165,10 @@ Json buildItemMenu(const MenuFacts &f)
     // 13. Share... (dialog variant)
     if (!f.linkSharing && showshare)
         add("share", "Share...", {{"call", call("shareLink", Json{{"kind", callKind}, {"oid", subjectOid}})}});
-    // 14. Contribute Essentials: not offered by Loom.
+    // 14. Contribute Essentials (drops_available && showcontributeessentials, which only the artist page's ⋯ passes):
+    // drops_show_info('contribute'), Roon's dialog_drops_info (docs "Essentials deck").
+    if (artistPage && k == "artist" && f.essentialsAvailable)
+        add("contributeEssentials", "Contribute Essentials", {{"open", Json{{"dialog", "dropsInfo"}, {"mode", "contribute"}}}});
     // 15. Export...
     const bool exportable = isOneOf(k, {"artist", "composer", "album", "track", "work", "playlist", "mix"})
                             || (k == "performance" && f.exportSupported);
@@ -209,7 +221,7 @@ Json buildItemMenu(const MenuFacts &f)
     if (k == "playlist" && f.playlistParameters)
         add("copy", "Copy...");
     if (k == "playlist" && !f.playlistParameters && f.readOnly)
-        add("saveLocal", "Save a local copy");
+        add("saveLocal", "Save a local copy", {{"call", call("clonePlaylistToLocal", Json{{"oid", f.oid}})}});
     // 28. Save daily mix
     if (k == "mix")
         add("saveMix", "Save daily mix", {{"call", call("saveDailyMix", Json{{"oid", f.oid}})}});
