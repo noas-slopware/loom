@@ -15,7 +15,7 @@ std::string iReadAll(const std::string &p)
 // ED-136: the preview and the export name the file the same way (the file's tags only: DISCNUMBER "1/2" gives "1-03"), and
 // the cover is the album image at its original size: fetched as "<key>.original.jpg", its stated size taken from the
 // Original-Size header over the Image's own, stretched to that aspect and saved as Roon's JPEG, embedded as Roon's writer
-// embeds a picture (FLAC: type Other, no MIME type, sizes 0, right after STREAMINFO).
+// embeds a picture (FLAC: type Other, no MIME type, sizes 0, before the Vorbis comment).
 TEST_CASE(loomd2ExportNamingAndCover)
 {
     if (!privateNetwork()) {

@@ -5,9 +5,11 @@
 
 #include "daemon2/live/ExportCover2.h"
 #include "daemon2/live/ExportNaming2.h"
+#include "daemon2/live/HttpFetch2.h"
 #include "daemon2/live/RoonDiscovery2.h"
 #include "daemon2/live/RoonMedia2.h"
 
+#include "base/IniSettings.h"
 #include "base/Strings.h"
 
 #include <taglib/attachedpictureframe.h>
@@ -17,7 +19,11 @@
 #include <taglib/mpegfile.h>
 #include <taglib/xiphcomment.h>
 
+#include <arpa/inet.h>
 #include <filesystem>
+#include <openssl/ssl.h>
+#include <sys/socket.h>
+#include <thread>
 #include <format>
 #include <fstream>
 #include <unistd.h>
@@ -142,7 +148,7 @@ TEST_CASE(embeddedPictureAsRoonWrites)
         CHECK_EQ(int(p->data().size()), int(gif.size()));
     }
     {
-        // The block order Roon's writer leaves: STREAMINFO, PICTURE, then the rest.
+        // The block order Roon's writer leaves: the PICTURE right before the Vorbis comment (s.flac has no SEEKTABLE: second).
         const Bytes raw = readFile(flac);
         REQUIRE(raw.size() > 50 && raw.starts_with("fLaC"));
         CHECK_EQ(uint8_t(raw[4]) & 0x7f, 0);
@@ -168,6 +174,26 @@ TEST_CASE(embeddedPictureAsRoonWrites)
         CHECK_EQ(int(p->textEncoding()), int(TagLib::String::Latin1));
     }
     CHECK(!writeTags(mp3, {{"TITLE", "y"}}, &junk));
+    // No cover (an album without an image, or one that failed): what the writer did with HasValue false. FLAC: a file with
+    // pictures keeps one empty PICTURE block, one without stays without; MP3 loses its APIC; WAV keeps its own.
+    REQUIRE(writeTags(flac, {{"TITLE", "z"}}, nullptr));
+    {
+        TagLib::FLAC::File f(flac.c_str());
+        REQUIRE(f.pictureList().size() == 1);
+        CHECK_EQ(int(f.pictureList().front()->data().size()), 0);
+        CHECK_EQ(int(f.pictureList().front()->type()), int(TagLib::FLAC::Picture::Other));
+        f.removePictures();
+        REQUIRE(f.save());
+    }
+    REQUIRE(writeTags(flac, {{"TITLE", "w"}}, nullptr));
+    CHECK(TagLib::FLAC::File(flac.c_str()).pictureList().isEmpty());
+    REQUIRE(writeTags(mp3, {{"TITLE", "z"}}, nullptr));
+    CHECK(TagLib::MPEG::File(mp3.c_str()).ID3v2Tag()->frameListMap()["APIC"].isEmpty());
+    const std::string wav = tmpCopy("w_s.wav");
+    REQUIRE(writeTags(wav, {{"TITLE", "z"}}, nullptr));
+    TagPairs t;
+    REQUIRE(readTags(wav, t));
+    CHECK(firstTag(t, "cover_size").has_value());
     std::filesystem::remove_all(std::filesystem::path(flac).parent_path());
 }
 
@@ -208,6 +234,107 @@ TEST_CASE(internetDiscoveryWire)
     // The cache key: sorted ids and domains, SHA-1 in hex.
     CHECK_EQ(cacheId({"b", "a"}, {"d"}), cacheId({"a", "b"}, {"d"}));
     CHECK_EQ(cacheId({"a"}, {"d"}).size(), size_t(40));
+}
+
+namespace {
+
+// A one-shot local server on 127.0.0.1 (TLS with data/tls's throwaway localhost certificate, or plain) that answers one
+// request with "ok" and then keeps the connection open until the client closes it.
+struct LocalServer {
+    int listenFd = -1;
+    uint16_t port = 0;
+    std::thread thread;
+    explicit LocalServer(bool tls)
+    {
+        listenFd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+        sockaddr_in a{};
+        a.sin_family = AF_INET;
+        a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+        ::bind(listenFd, reinterpret_cast<sockaddr *>(&a), sizeof a);
+        ::listen(listenFd, 4);
+        socklen_t len = sizeof a;
+        ::getsockname(listenFd, reinterpret_cast<sockaddr *>(&a), &len);
+        port = ntohs(a.sin_port);
+        thread = std::thread([this, tls] {
+            const int fd = ::accept4(listenFd, nullptr, nullptr, SOCK_CLOEXEC);
+            if (fd < 0)
+                return;
+            const std::string answer = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nOriginal-Size: 3x4\r\n\r\nok";
+            char buf[4096];
+            if (tls) {
+                SSL_CTX *ctx = SSL_CTX_new(TLS_server_method());
+                SSL_CTX_use_certificate_file(ctx, (std::string(LOOM_TEST_DATA) + "/tls/cert.pem").c_str(), SSL_FILETYPE_PEM);
+                SSL_CTX_use_PrivateKey_file(ctx, (std::string(LOOM_TEST_DATA) + "/tls/key.pem").c_str(), SSL_FILETYPE_PEM);
+                SSL *ssl = SSL_new(ctx);
+                SSL_set_fd(ssl, fd);
+                if (SSL_accept(ssl) == 1 && SSL_read(ssl, buf, sizeof buf) > 0) {
+                    SSL_write(ssl, answer.data(), int(answer.size()));
+                    while (SSL_read(ssl, buf, sizeof buf) > 0) {
+                    }
+                }
+                SSL_free(ssl);
+                SSL_CTX_free(ctx);
+            } else if (::recv(fd, buf, sizeof buf, 0) > 0) {
+                (void)!::send(fd, answer.data(), answer.size(), MSG_NOSIGNAL);
+                while (::recv(fd, buf, sizeof buf, 0) > 0) {
+                }
+            }
+            ::close(fd);
+        });
+    }
+    ~LocalServer()
+    {
+        if (thread.joinable())
+            thread.join();
+        ::close(listenFd);
+    }
+};
+
+} // namespace
+
+// HttpFetch2: an answer ends at its Content-Length even when the server keeps the connection open, and https checks the
+// certificate against the CA store (SSL_CERT_FILE here) and the host name.
+TEST_CASE(httpFetchPlainAndTls)
+{
+    using loom::daemon2::net::httpFetch;
+    {
+        LocalServer plain(false);
+        const auto r = httpFetch("GET", std::format("http://127.0.0.1:{}/x", plain.port), {}, {}, 5000);
+        REQUIRE(r.has_value());
+        CHECK_EQ(r->status, 200);
+        CHECK_EQ(r->body, std::string("ok"));
+        CHECK_EQ(r->headers.at("original-size"), std::string("3x4"));
+    }
+    ::setenv("SSL_CERT_FILE", (std::string(LOOM_TEST_DATA) + "/tls/cert.pem").c_str(), 1);
+    {
+        LocalServer tls(true);
+        const auto r = httpFetch("POST", std::format("https://localhost:{}/query", tls.port), {{"Content-Type", "application/json"}}, "{}", 5000);
+        REQUIRE(r.has_value());
+        CHECK_EQ(r->status, 200);
+        CHECK_EQ(r->body, std::string("ok"));
+    }
+    {
+        LocalServer tls(true);   // the certificate names localhost, not 127.0.0.1: refused
+        CHECK(!httpFetch("GET", std::format("https://127.0.0.1:{}/", tls.port), {}, {}, 5000).has_value());
+    }
+    ::unsetenv("SSL_CERT_FILE");
+    {
+        LocalServer tls(true);   // not trusted without the test CA
+        CHECK(!httpFetch("GET", std::format("https://localhost:{}/", tls.port), {}, {}, 5000).has_value());
+    }
+}
+
+// The discovery cache keeps the answer's JSON (commas, quotes, braces) through Loom.conf.
+TEST_CASE(discoveryCacheSurvivesIni)
+{
+    const std::string dir = std::filesystem::temp_directory_path() / ("loom-media2-ini-" + std::to_string(::getpid()));
+    std::filesystem::create_directories(dir);
+    const std::string file = dir + "/Loom.conf";
+    const std::string json = R"({"devices":[{"deviceId":"roonos/A,B","properties":{"model":"Nucleus \"One\"","x":"a=b;c"},"services":[]}]})";
+    loom::base::IniSettings(file).setValue("internetDiscovery/inetqr_abc", json);
+    CHECK_EQ(loom::base::IniSettings(file).stringValue("internetDiscovery/inetqr_abc"), json);
+    CHECK(loom::daemon2::discovery::parseResponse(loom::base::IniSettings(file).stringValue("internetDiscovery/inetqr_abc")).has_value());
+    std::filesystem::remove_all(dir);
 }
 
 HARNESS_MAIN()

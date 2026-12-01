@@ -143,8 +143,8 @@ public:
         }
         return true;
     }
-    // Everything until the peer closes (Connection: close). False on a timeout or an error before any close.
-    bool readAll(std::string &out)
+    // Some bytes into `out`: > 0 read, 0 the peer closed, < 0 a timeout or an error.
+    int readSome(std::string &out)
     {
         char buf[16384];
         for (;;) {
@@ -152,27 +152,27 @@ public:
                 const int r = SSL_read(m_ssl, buf, sizeof buf);
                 if (r > 0) {
                     out.append(buf, size_t(r));
-                    continue;
+                    return r;
                 }
                 const int e = SSL_get_error(m_ssl, r);
                 if (e == SSL_ERROR_ZERO_RETURN)
-                    return true;
+                    return 0;
                 if (e == SSL_ERROR_WANT_READ || e == SSL_ERROR_WANT_WRITE) {
                     if (!wait(e == SSL_ERROR_WANT_READ ? POLLIN : POLLOUT))
-                        return false;
+                        return -1;
                     continue;
                 }
-                return !out.empty();   // a close without close_notify: what came is what there is
+                return 0;   // closed without close_notify: what came is what there is
             }
             const ssize_t r = ::recv(m_fd, buf, sizeof buf, 0);
             if (r > 0) {
                 out.append(buf, size_t(r));
-                continue;
+                return int(r);
             }
             if (r == 0)
-                return true;
+                return 0;
             if ((errno != EAGAIN && errno != EWOULDBLOCK) || !wait(POLLIN))
-                return false;
+                return -1;
         }
     }
 
@@ -240,9 +240,35 @@ std::optional<HttpResponse> httpFetch(const std::string &method, const std::stri
         req += std::format("Content-Length: {}\r\n", body.size());
     req += "\r\n";
     req += body;
+    // Read until the answer is complete (Content-Length reached, the last chunk seen, or the peer closed): a server
+    // that keeps the connection open despite "Connection: close" doesn't cost the timeout.
     std::string raw;
-    if (!c.sendAll(req) || !c.readAll(raw))
+    if (!c.sendAll(req))
         return std::nullopt;
+    for (;;) {
+        const int r = c.readSome(raw);
+        if (r < 0)
+            return std::nullopt;
+        if (r == 0)
+            break;
+        const size_t end = raw.find("\r\n\r\n");
+        if (end == std::string::npos)
+            continue;
+        const std::string head = lower(raw.substr(0, end));
+        if (head.find("\r\ntransfer-encoding:") != std::string::npos && head.find("chunked") != std::string::npos) {
+            if (dechunk(std::string_view(raw).substr(end + 4)))
+                break;
+            continue;
+        }
+        if (const size_t cl = head.find("\r\ncontent-length:"); cl != std::string::npos) {
+            const size_t n = size_t(std::strtoull(head.c_str() + cl + 17, nullptr, 10));
+            if (raw.size() >= end + 4 + n)
+                break;
+            continue;
+        }
+        if (head.starts_with("http/1.1 204") || head.starts_with("http/1.1 304") || method == "HEAD")
+            break;
+    }
     const size_t sep = raw.find("\r\n\r\n");
     if (sep == std::string::npos || !raw.starts_with("HTTP/"))
         return std::nullopt;

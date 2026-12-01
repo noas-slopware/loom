@@ -197,7 +197,7 @@ TEST_CASE(fileSignatureMatchesRoon)
 TEST_CASE(tagsMatchRoonExtractor)
 {
     const auto roon = roonTags();
-    REQUIRE(roon.size() >= 17);
+    REQUIRE(roon.size() >= 20);
     for (const auto &[file, expected] : roon) {
         TagPairs mine;
         REQUIRE(readTags(kMedia + file, mine));

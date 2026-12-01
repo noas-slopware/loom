@@ -618,11 +618,17 @@ std::optional<RawFacts> w64Facts(const Fd &fd, std::string &fmtBody)
     RawFacts r;
     int blockAlign = 0;
     int64_t dataLen = -1;
-    for (int64_t p = 40; p + 24 <= size && fd.readAt(p, 24, h);) {
+    // libroonmedia walks the chunks by their size alone (an odd size skips a zero pad byte), not Wave64's 8-byte
+    // alignment: after a chunk whose size isn't a multiple of 8 it lands in the padding and stops there ("possibly
+    // corrupt", status -6), keeping the tags read so far; when that happens before the data chunk every fact is 0 and
+    // there is no audio_signature (verified with soom_dump_tags on 8-byte padded, even padded and unpadded chunks).
+    for (int64_t p = 40; p + 24 <= size;) {
+        if (!fd.readAt(p, 24, h))
+            break;
         const std::string id = h.substr(0, 4);
         const int64_t len = int64_t(le64At(h, 16));
-        if (len < 24)
-            break;
+        if (len < 24 || len > size - p)
+            break;   // not a chunk: stop here
         if (id == "fmt ") {
             if (!fd.readAt(p + 24, size_t(std::min<int64_t>(len - 24, 4096)), fmtBody) || fmtBody.size() < 16)
                 return std::nullopt;
@@ -632,18 +638,27 @@ std::optional<RawFacts> w64Facts(const Fd &fd, std::string &fmtBody)
             r.bits = le16At(fmtBody, 14);
         } else if (id == "data") {
             r.regionOffset = p + 24;
-            r.regionLength = dataLen = std::min(len - 24, size - p - 24);
+            r.regionLength = dataLen = len - 24;
         } else if ((id == "ID3 " || id == "id3 " || id == "LIST") && len - 24 < (64 << 20)) {
             std::string body;
             if (fd.readAt(p + 24, size_t(len - 24), body))
                 r.tagChunks.emplace_back(id, body);
         }
-        p += (len + 7) & ~int64_t(7);
+        p += len;
+        std::string pad;
+        if ((len & 1) && fd.readAt(p, 1, pad) && pad[0] == '\0')
+            ++p;
     }
-    if (r.rate <= 0 || fmtBody.empty())
+    if (fmtBody.empty())
+        return std::nullopt;
+    if (dataLen < 0) {   // never reached the data: Roon's facts are all 0
+        r = RawFacts{.tagChunks = std::move(r.tagChunks)};
+        return r;
+    }
+    if (r.rate <= 0)
         return std::nullopt;
     r.bitrate = (r.rate * r.channels * r.bits + 500) / 1000;
-    if (dataLen >= 0 && blockAlign > 0)
+    if (blockAlign > 0)
         r.lengthMs = int64_t(double(dataLen / blockAlign) * 1000.0 / double(r.rate) + 0.5);
     return r;
 }
@@ -719,8 +734,7 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
         out.emplace_back("channels", std::to_string(raw->channels));
         out.emplace_back("length", std::to_string(raw->lengthMs / 1000));
         out.emplace_back("lengthms", std::to_string(raw->lengthMs));
-        if (raw->bits > 0)
-            out.emplace_back("bitspersample", std::to_string(raw->bits));
+        out.emplace_back("bitspersample", std::to_string(raw->bits));
     } else if (const TagLib::AudioProperties *p = file->audioProperties()) {
         out.emplace_back("bitrate", std::to_string(p->bitrate()));
         out.emplace_back("samplerate", std::to_string(p->sampleRate()));
@@ -1108,7 +1122,9 @@ std::string coverMime(const Bytes &c)
     return {};
 }
 
-void writeId3(TagLib::ID3v2::Tag *tag, const TagPairs &tags, const Bytes *cover)
+// keepWithoutCover: Roon's writer, given no cover, removes the APICs of MP3, AIFF and DSF files but leaves a WAV file's
+// (soom_update_tags with HasValue false on files that had one).
+void writeId3(TagLib::ID3v2::Tag *tag, const TagPairs &tags, const Bytes *cover, bool keepWithoutCover = false)
 {
     for (const auto &[key, values] : grouped(tags)) {
         const std::string up = toUpperAscii(key);
@@ -1144,6 +1160,8 @@ void writeId3(TagLib::ID3v2::Tag *tag, const TagPairs &tags, const Bytes *cover)
         p->setType(TagLib::ID3v2::AttachedPictureFrame::FrontCover);
         p->setPicture(TagLib::ByteVector(cover->data(), unsigned(cover->size())));
         tag->addFrame(p);
+    } else if (!keepWithoutCover) {
+        tag->removeFrames("APIC");
     }
 }
 
@@ -1190,13 +1208,16 @@ void writeMp4(TagLib::MP4::Tag *tag, const TagPairs &tags, const Bytes *cover)
         arts.append(TagLib::MP4::CoverArt(cover->starts_with("\x89PNG") ? TagLib::MP4::CoverArt::PNG : TagLib::MP4::CoverArt::JPEG,
                                           TagLib::ByteVector(cover->data(), unsigned(cover->size()))));
         tag->setItem("covr", TagLib::MP4::Item(arts));
+    } else {
+        tag->removeItem("covr");   // no cover: Roon's writer drops the file's own
     }
 }
 
-// Roon's writer leaves the PICTURE block right after STREAMINFO (where s.flac had it, and there too when the file had
-// none); TagLib appends pictures after the Vorbis comment. The metadata keeps its size, so the blocks are put in that
-// order in place: STREAMINFO, the pictures, the rest as they were (the last-block flag moved to the new last one).
-bool flacPicturesFirst(const std::string &path)
+// Roon's writer leaves the PICTURE block right before the Vorbis comment (after STREAMINFO and a SEEKTABLE, wherever the
+// old picture was: verified on files with the picture before and after the comment); TagLib appends pictures after the
+// comment. The metadata keeps its size, so the blocks are put in that order in place, the rest as they were (the
+// last-block flag moved to the new last one).
+bool flacPicturesBeforeComment(const std::string &path)
 {
     std::FILE *f = std::fopen(path.c_str(), "r+b");
     if (!f)
@@ -1226,11 +1247,22 @@ bool flacPicturesFirst(const std::string &path)
         blocks.push_back(std::move(b));
     }
     if (ok && blocks.size() > 2) {
-        std::vector<Block> ordered;
-        for (int pass = 0; pass < 3; ++pass)
-            for (const Block &b : blocks)
-                if ((pass == 0 && b.type == 0) || (pass == 1 && b.type == 6) || (pass == 2 && b.type != 0 && b.type != 6))
-                    ordered.push_back(b);
+        std::vector<Block> ordered, pictures;
+        for (const Block &b : blocks)
+            if (b.type == 6)
+                pictures.push_back(b);
+        bool placed = pictures.empty();
+        for (const Block &b : blocks) {
+            if (b.type == 6)
+                continue;
+            if (!placed && (b.type == 4 || b.type == 1)) {   // before the comment (or, without one, the padding)
+                ordered.insert(ordered.end(), pictures.begin(), pictures.end());
+                placed = true;
+            }
+            ordered.push_back(b);
+        }
+        if (!placed)
+            ordered.insert(ordered.end(), pictures.begin(), pictures.end());
         bool same = true;
         for (size_t i = 0; i < blocks.size(); ++i)
             same = same && blocks[i].type == ordered[i].type && blocks[i].body == ordered[i].body;
@@ -1261,10 +1293,11 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
         if (!f.isValid())
             return false;
         writeXiph(f.xiphComment(true), tags);
-        if (cover) {
+        if (cover || !f.pictureList().isEmpty()) {
             // soom_update_tags' PICTURE block (verified with metaflac on what Roon's writer wrote, for JPEG, PNG, GIF and
             // other bytes alike): picture type 0 (Other), no MIME type, no description, width / height / depth / colours 0,
-            // the bytes as given; the old pictures go.
+            // the bytes as given; the old pictures go. Without a cover a file that had pictures gets one such block with
+            // no data; one that had none stays without.
             f.removePictures();
             auto *p = new TagLib::FLAC::Picture;
             p->setType(TagLib::FLAC::Picture::Other);
@@ -1274,12 +1307,12 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
             p->setHeight(0);
             p->setColorDepth(0);
             p->setNumColors(0);
-            p->setData(TagLib::ByteVector(cover->data(), unsigned(cover->size())));
+            p->setData(cover ? TagLib::ByteVector(cover->data(), unsigned(cover->size())) : TagLib::ByteVector());
             f.addPicture(p);
         }
         if (!f.save())
             return false;
-        return flacPicturesFirst(path);
+        return flacPicturesBeforeComment(path);
     }
     if (ext == ".mp3") {
         TagLib::MPEG::File f(path.c_str());
@@ -1296,7 +1329,7 @@ bool writeTags(const std::string &path, const TagPairs &tags, const Bytes *cover
             return false;
         if (cover && coverMime(*cover).empty())
             return false;
-        writeId3(f.ID3v2Tag(), tags, cover);
+        writeId3(f.ID3v2Tag(), tags, cover, true);
         return f.save();
     }
     if (ext == ".aiff" || ext == ".aif") {
