@@ -297,19 +297,24 @@ struct View {
 };
 
 int64_t g_idleTicks = -1;   // the last record()'s daemon CPU over its idle window
+bool g_cleanExit = false;   // the last record()'s daemon quit on SIGTERM with exit code 0
 
-// A Core call as the recordings compare it: the signature and the argument bytes, sorted. The order
-// of a struct's members is not part of the contract (the Qt loomd wrote some in QHash order, e.g.
-// AlbumFocus's *Mode members), their values are. Calls that carry the local time are compared by
-// signature only.
+// A Core call as the recordings compare it: the signature and the argument bytes. Two exceptions:
+//  - calls with *QueryCriteria: the Qt loomd wrote AlbumFocus's *Mode members in QHash order, so the
+//    member order inside these structs is not part of the contract (bytes compared sorted);
+//  - calls that carry the local time or a fresh UUID (the autocomplete cancel key): the signature
+//    and the length.
 std::string callText(const FakeCore::Call &c)
 {
-    for (const char *timed : {"::GetDailyPicks(", "::GetMixes(", "::GetProfileListening("})
+    for (const char *timed : {"::GetDailyPicks(", "::GetMixes(", "::GetProfileListening(", "::UnifiedAutocomplete("})
         if (contains(c.signature, timed))
-            return c.signature + " <local time>";
-    std::string bytes = c.args;
-    std::sort(bytes.begin(), bytes.end());
-    return std::format("{} [{} bytes] {}", c.signature, c.args.size(), toHex(bytes));
+            return std::format("{} [{} bytes, local time or uuid]", c.signature, c.args.size());
+    if (contains(c.signature, "QueryCriteria")) {
+        std::string bytes = c.args;
+        std::sort(bytes.begin(), bytes.end());
+        return std::format("{} [{} bytes, sorted] {}", c.signature, c.args.size(), toHex(bytes));
+    }
+    return c.signature + " " + toHex(c.args);
 }
 
 // This machine's name (the extension id and display name carry it): "<host>" in recordings.
@@ -346,9 +351,65 @@ struct Step {
     Json request;   // null: just wait
 };
 
+// Generic args every swept command gets: an existing object (the now-playing queue item), the open
+// album / artist keys, and a value of each common kind.
+Json sweepArgs()
+{
+    return Json{{"oid", "5600"}, {"key", "7001"}, {"kind", "album"}, {"how", "now"}, {"id", "1"}, {"name", "Sweep name"},
+                {"on", true}, {"value", true}, {"enabled", true}, {"active", true}, {"page", "albums"}, {"index", 0},
+                {"terms", "coltrane"}, {"action", "favorite"}, {"prop", "IsEnabled"}, {"scope", "all"}, {"mode", "display"}};
+}
+
+const std::vector<std::string> &sweepGroups()
+{
+    static const std::vector<std::string> groups = {
+        "activateRow addRadioStation addRecentSearch albumAction albumPick albumRating",
+        "albumsView alertsSnooze analysisSet artistExtrasLoad artistWorksMore artistWorksView",
+        "authorizeExtension autoApproveChanged backupNowAutomatic backupNowManual backupsFind browserView",
+        "clearDeletePreview clearQueue clearQueueAuto clearRecentSearches composersView confirmDelete",
+        "coreAddHqPlayer coreLoad corePref coreSetEnableServer coreSetEnableSqueezebox coreSetMachineName",
+        "coreSetSongcastSubnet coreSetUpdateMode createPlaylist createPlaylistFolder createProfile createSmartPlaylist",
+        "createTag createTrackSmartPlaylist deauthorizeExtension deletePlaylist deletePlaylistFolder deleteProfile",
+        "deleteTag disableAudioDevice discoverClear discoverLoad dspAddItem dspApply",
+        "dspBypass dspConvolutionClear dspConvolutionUpload dspDeletePreset dspEqDeletePreset dspEqLoadPreset",
+        "dspEqRenamePreset dspEqReset dspEqSavePreset dspHeadphoneBrowse dspHeadphoneExport dspHeadphoneLoad",
+        "dspHeadphoneSetCustomUrl dspHeadphoneSetPreset dspMoveItem dspPeqAddFilter dspPeqMoveFilter dspPeqRemoveFilter",
+        "dspRemixAddRule dspRemixRemoveRule dspRemoveItem dspRenamePreset dspReset dspRestore",
+        "dspRevert dspSaveActive dspSavePreset dspSelectEndpoint dspSet dspSetAutoApply",
+        "dspSetSpec editClear editLoad editSave enableAudioDevice endRadio",
+        "essentialsHiddenCount essentialsHide essentialsShowAll focusMore folderView genreAlbums",
+        "genreArtists goToFolder historyDelete historyMove homeStatsMore homeStatsMoreClear",
+        "homeStatsPeriod importSettingsLoad importSettingsSet itemAction itemMenu languagesChanged",
+        "libHide libraryCleanUp libReAnalyze libReIdentify libReScan listenLaterClearPlayed",
+        "listenLaterMarkAllUnplayed listenLaterSetState listenLaterThreshold liveRadioLanguages liveRadioStationClose liveRadioStationEdit",
+        "liveRadioStationSave loadDspPreset loadGenreEdit loadHome loadList loadPlaylistImprover",
+        "loadRecentSearches loadTags loadTagsFor loadZoneDsp maintenanceLoad movePlaylist",
+        "movePlaylistItem moveQueueItem museDump muteAll nowPlayingDetails openAlbum",
+        "openArtist openFolder openGenre openPlaylist openTag openWork",
+        "pairExtension pauseAllZones playAlbum playAlbumDisc playAlbumsView playAlbumTrack",
+        "playArtist playBrowserView playFolder playGenre playHome playPlaylist",
+        "playRecording playTag playWork prefsChanged previewDelete queueExport",
+        "queueExportClear queueFrom queueMoveTo radio radioFeedback radioThumb",
+        "radioThumbDown releasePlaylistImprover removeListenLater removeQueueItem removeRecentSearch renameAudioZone",
+        "renameDisplay renamePlaylist renamePlaylistFolder renameProfile renameTag resetAudioDevice",
+        "revokeAuthorization saveDailyMix saveGenreEdit search searchSuggest searchSuggestClear",
+        "setDeleteSelection setDisplayActive setDisplayEnabled setDisplayLyrics setDisplayMode setDspEnabled",
+        "setDspItemEnabled setPlaylistOwner setRadioExplicitFilter setRadioLibraryOnly setTagOwner shareLink",
+        "shelf skippedFilesLoad sort storageAdd storageAddShare storageCloseBrowse",
+        "storageDisable storageDrives storageEdit storageEnable storageEntries storageNewFolder",
+        "storageRefresh storageRemove storageRemoveShare storageRescan tagAlbum tagItem",
+        "tagTarget trackAction updatesCheck updatesInstall updatesRelaunch versionsGroup",
+        "versionsMakePrimary versionsRemove watchFocus workMore workView zoneIcon",
+        "zoneSetting zoneSetupAutoStandby zoneSetupBegin zoneSetupCancel zoneSetupIdentify zoneSetupLoad",
+        "zoneSetupProducts zoneSetupSave zoneSetupVolumeLimits",
+    };
+    return groups;
+}
+
 const std::vector<Step> &script()
 {
-    static const std::vector<Step> steps = {
+    static const std::vector<Step> all = [] {
+    std::vector<Step> steps = {
         {"connected", nullptr},
         {"fetch albums", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
         {"fetch artists", Json{{"cmd", "fetchRows"}, {"id", "artists"}, {"start", 0}, {"count", 50}}},
@@ -384,11 +445,33 @@ const std::vector<Step> &script()
         {"tracks far", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 2400}, {"count", 50}}},
         {"tracks top again", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 0}, {"count", 50}}},
         {"tracks settled", nullptr},
+        // Every daemon command once (after the areas above loaded their pages), with the same args.
+        // Answers the fake Core lacks come back NotFound: the calls each command makes, their bytes and
+        // the messages and props that follow are compared. Commands that change the link
+        // (reconnect, rescan, chooseCore, connectManualCore, forgetPairing, profile) are left out:
+        // the broker drop below covers a reconnect.
+        {"sweep", Json{{"sweep", true}}},
         // The Core hangs up: offline, the retry, a new session, the library again.
         {"reconnect", Json{{"fake", "dropBroker"}}},
         {"fetch albums after reconnect", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
     };
-    return steps;
+    // The sweep marker becomes one step per group of commands.
+    std::vector<Step> out;
+    for (Step &st : steps) {
+        if (!jbool(st.request, "sweep")) {
+            out.push_back(std::move(st));
+            continue;
+        }
+        for (const std::string &group : sweepGroups()) {
+            Json batch = Json::array();
+            for (const std::string &method : split(group, ' ', true))
+                batch.push_back(Json{{"cmd", "call"}, {"method", method}, {"args", sweepArgs()}});
+            out.push_back({"sweep: " + group, Json{{"batch", batch}}});
+        }
+    }
+    return out;
+    }();
+    return all;
 }
 
 std::string makeDir()
@@ -399,13 +482,23 @@ std::string makeDir()
     return d ? std::string(d) : std::string();
 }
 
+// The daemons' time zone: UTC, or LOOM_LIVE_TZ (Asia/Seoul shows local/UTC mix-ups in date texts).
+std::string tz()
+{
+    const char *z = std::getenv("LOOM_LIVE_TZ");
+    return z && *z ? z : "UTC";
+}
+
 pid_t spawnDaemon(const std::string &binary, const std::string &dir, const std::string &sock)
 {
     std::vector<std::string> env = {"XDG_CONFIG_HOME=" + dir + "/config", "XDG_STATE_HOME=" + dir + "/state",
                                     "XDG_DATA_HOME=" + dir + "/data", "XDG_CACHE_HOME=" + dir + "/cache",
                                     "XDG_RUNTIME_DIR=" + dir + "/run", "DBUS_SESSION_BUS_ADDRESS=unix:path=" + dir + "/no-bus",
-                                    "HOME=" + dir + "/home", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "TZ=UTC",
+                                    "HOME=" + dir + "/home", "PATH=/usr/bin", "LANG=en_US.UTF-8", "LC_ALL=en_US.UTF-8", "TZ=" + tz(),
                                     "QT_HASH_SEED=0", "QT_LOGGING_RULES=*.debug=false", "QT_FORCE_STDERR_LOGGING=1"};
+    for (const char *pass : {"ASAN_OPTIONS", "UBSAN_OPTIONS", "LSAN_OPTIONS"})   // sanitizer builds
+        if (const char *v = std::getenv(pass))
+            env.push_back(std::string(pass) + "=" + v);
     const pid_t pid = fork();
     if (pid == 0) {
         const int log = ::open((dir + "/daemon.log").c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
@@ -493,6 +586,9 @@ Json record(const std::string &binary, std::string *log)
                     if (jstr(view.props, "internalLink") != "connected")
                         sawOffline = true;
                 }
+            } else if (step.request.contains("batch")) {
+                for (const Json &r : step.request["batch"])
+                    conn.write(dumpJsonQtCompact(r) + "\n");
             } else {
                 conn.write(dumpJsonQtCompact(step.request) + "\n");
             }
@@ -531,12 +627,23 @@ Json record(const std::string &binary, std::string *log)
     conn.close();
     ::kill(pid, SIGTERM);
     int status = 0;
-    for (int i = 0; i < 250 && waitpid(pid, &status, WNOHANG) == 0; ++i)
-        spin(20);
-    if (waitpid(pid, &status, WNOHANG) == 0) {
+    bool exited = false;
+    for (int i = 0; i < 250 && !exited; ++i) {
+        exited = waitpid(pid, &status, WNOHANG) == pid;
+        if (!exited)
+            spin(20);
+    }
+    if (!exited) {
         ::kill(pid, SIGKILL);
         waitpid(pid, &status, 0);
     }
+    // SIGTERM: a clean quit (pages and queries given back, links closed), exit code 0.
+    g_cleanExit = exited && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+    if (!g_cleanExit)
+        std::fprintf(stderr, "    %s: %s\n", binary.c_str(),
+                     !exited ? "still running 5 s after SIGTERM (killed)"
+                     : WIFSIGNALED(status) ? std::format("died of signal {}", WTERMSIG(status)).c_str()
+                                           : std::format("exit code {}", WEXITSTATUS(status)).c_str());
     if (const auto l = readFile(dir + "/daemon.log"))
         *log = *l;
     if (out.is_array()) {
@@ -602,7 +709,8 @@ TEST_CASE(loomd2AgainstQtLoomd)
     REQUIRE(mine.is_array());
     const int64_t idle = g_idleTicks;
     std::printf("    loomd2 idle: %lld clock ticks in 3 s\n", (long long)idle);
-    CHECK(idle >= 0 && idle <= 15);   // under 5% of a core while nothing happens
+    CHECK(idle >= 0 && idle <= (std::getenv("LOOM_LIVE_SLOW") ? 150 : 15));   // under 5% of a core while nothing happens
+    CHECK(g_cleanExit);
 
     // loomd2 on its own: the basics a frontend needs.
     const Json &connected = jget(jget(jat(mine, 0), "state"), "props");
@@ -636,6 +744,8 @@ TEST_CASE(loomd2AgainstQtLoomd)
     if (!qt.empty() && fileExists(qt)) {
         std::string logQt;
         oracle = record(qt, &logQt);
+        // The oracle's own shutdown is not under test (it was seen once, of ~10 runs, still running
+        // 5 s after SIGTERM); record() reports it above when it happens.
         if (oracle.is_null())
             std::fprintf(stderr, "%s\n", logQt.c_str());
         source = "the Qt loomd";

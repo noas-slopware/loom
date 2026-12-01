@@ -101,6 +101,9 @@ FakeCore::~FakeCore()
         if (c->fd >= 0)
             ::close(c->fd);
     }
+    m_soodWatch.reset();
+    if (m_sood >= 0)
+        ::close(m_sood);
     m_brokerListenWatch.reset();
     m_mooListenWatch.reset();
     if (m_brokerListen >= 0)
@@ -111,11 +114,27 @@ FakeCore::~FakeCore()
 
 bool FakeCore::start()
 {
-    if (!m_sood.bind(m_opt.soodPort)) {
-        m_error = std::format("cannot bind UDP :{}", m_opt.soodPort);
+    // SOOD on the loopback address only (UdpSocket binds the any-address).
+    m_sood = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    sockaddr_in sa{};
+    sa.sin_family = AF_INET;
+    sa.sin_port = htons(m_opt.soodPort);
+    ::inet_pton(AF_INET, m_opt.host.c_str(), &sa.sin_addr);
+    if (m_sood < 0 || ::bind(m_sood, reinterpret_cast<sockaddr *>(&sa), sizeof sa) < 0) {
+        m_error = std::format("cannot bind UDP {}:{}", m_opt.host, m_opt.soodPort);
         return false;
     }
-    m_sood.onDatagram = [this](const Bytes &d, const std::string &sender, uint16_t port) { onSood(d, sender, port); };
+    m_soodWatch = std::make_unique<IoWatch>(m_sood, EPOLLIN, [this](uint32_t) {
+        char buf[2048];
+        sockaddr_in from{};
+        socklen_t len = sizeof from;
+        const ssize_t n = ::recvfrom(m_sood, buf, sizeof buf, 0, reinterpret_cast<sockaddr *>(&from), &len);
+        if (n <= 0)
+            return;
+        char ip[INET_ADDRSTRLEN] = {};
+        ::inet_ntop(AF_INET, &from.sin_addr, ip, sizeof ip);
+        onSood(Bytes(std::string_view(buf, size_t(n))), ip, ntohs(from.sin_port));
+    });
     m_brokerListen = listenTcp(m_opt.host, m_opt.brokerPort, &m_error);
     if (m_brokerListen < 0)
         return false;
@@ -148,7 +167,11 @@ void FakeCore::onSood(const Bytes &data, const std::string &sender, uint16_t por
     prop("name", m_opt.name);
     prop("display_version", m_opt.version);
     prop("http_port", std::to_string(m_opt.mooPort));
-    m_sood.writeDatagram(out, sender, port);
+    sockaddr_in to{};
+    to.sin_family = AF_INET;
+    to.sin_port = htons(port);
+    ::inet_pton(AF_INET, sender.c_str(), &to.sin_addr);
+    ::sendto(m_sood, out.data(), out.size(), 0, reinterpret_cast<sockaddr *>(&to), sizeof to);
 }
 
 // ---- graph -------------------------------------------------------------------------------------------

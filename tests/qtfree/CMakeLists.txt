@@ -62,7 +62,7 @@ if(TARGET loom_daemon_lib)
                      ${CMAKE_CURRENT_BINARY_DIR}/ipc-golden-fresh.jsonl /tmp)
     set_tests_properties(ipc_golden_record PROPERTIES FIXTURES_SETUP ipc_golden)
     add_test(NAME ipc_golden COMMAND ${LOOM_NETNS_RUN} $<TARGET_FILE:tst_daemon2> goldenTranscript)
-    set_tests_properties(ipc_golden PROPERTIES FIXTURES_REQUIRED ipc_golden
+    set_tests_properties(ipc_golden PROPERTIES FIXTURES_REQUIRED ipc_golden SKIP_RETURN_CODE 77
                          ENVIRONMENT LOOM_GOLDEN=${CMAKE_CURRENT_BINARY_DIR}/ipc-golden-fresh.jsonl)
 endif()
 

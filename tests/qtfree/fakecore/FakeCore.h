@@ -125,7 +125,8 @@ private:
 
     Options m_opt;
     std::string m_error;
-    loom::base::UdpSocket m_sood;
+    int m_sood = -1;   // UDP on host:soodPort (loopback only)
+    std::unique_ptr<loom::base::IoWatch> m_soodWatch;
     int m_brokerListen = -1, m_mooListen = -1;
     std::unique_ptr<loom::base::IoWatch> m_brokerListenWatch, m_mooListenWatch;
     // broker client
