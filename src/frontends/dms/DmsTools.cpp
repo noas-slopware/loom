@@ -35,6 +35,11 @@ DmsTools::DmsTools(QObject *parent)
 
 void DmsTools::saveUrl(const QString &url, const QString &fileName)
 {
+    if (sandboxed()) {
+        qWarning("loom: would save %s as %s (sandboxed)", qPrintable(url), qPrintable(fileName));
+        emit saved(fileName, false);
+        return;
+    }
     if (!m_nam)
         m_nam = new QNetworkAccessManager(this);
     QString dir = QStandardPaths::writableLocation(QStandardPaths::DesktopLocation);
@@ -62,6 +67,10 @@ void DmsTools::saveUrl(const QString &url, const QString &fileName)
 
 bool DmsTools::clearImageCache()
 {
+    if (sandboxed()) {
+        qWarning("loom: would clear the image cache (sandboxed)");
+        return true;
+    }
     QDir d(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/art-v2"));
     return !d.exists() || d.removeRecursively();
 }

@@ -24,6 +24,8 @@ DDialog {
     readonly property var failed: result.failed || []
     property string step: "summary"
     property bool understood: false
+    property var kindsOk: ({})         // Roon's per-kind toggles in the confirm step (local, tidal, qobuz, kkbox)
+    readonly property bool allUnderstood: understood && ["local", "tidal", "qobuz", "kkbox"].every(k => !(counts[k] > 0) || kindsOk[k] === true)
     property bool showError: false
     property bool sent: false          // Yes was pressed: the list is the Core's now, nothing to clear
     property bool waiting: false       // the answer (deleteResult) has not come yet
@@ -37,6 +39,7 @@ DDialog {
     function begin() {
         step = "summary";
         understood = false;
+        kindsOk = {};
         showError = false;
         sent = false;
         waiting = false;
@@ -62,7 +65,7 @@ DDialog {
     }
     function cancel() { close(); }
     function confirmYes() {
-        if (!understood) {
+        if (!allUnderstood) {
             showError = true;
             return;
         }
@@ -196,17 +199,24 @@ DDialog {
         spacing: Ui.spacingS
         Repeater {
             model: root.step === "confirm" ? [
-                { n: root.counts.local || 0, one: "1 local file", many: "local files", tail: "These files will be Permanently deleted from your hard drive." },
-                { n: root.counts.tidal || 0, one: "1 TIDAL track", many: "TIDAL tracks", tail: "These tracks will be removed from your TIDAL favorites." },
-                { n: root.counts.qobuz || 0, one: "1 Qobuz track", many: "Qobuz tracks", tail: "These tracks will be removed from your Qobuz favorites." },
-                { n: root.counts.kkbox || 0, one: "1 KKBOX track", many: "KKBOX tracks", tail: "These tracks will be removed from your Qobuz favorites." }
+                { k: "local", n: root.counts.local || 0, one: "1 local file", many: "local files", tail: "These files will be Permanently deleted from your hard drive." },
+                { k: "tidal", n: root.counts.tidal || 0, one: "1 TIDAL track", many: "TIDAL tracks", tail: "These tracks will be removed from your TIDAL favorites." },
+                { k: "qobuz", n: root.counts.qobuz || 0, one: "1 Qobuz track", many: "Qobuz tracks", tail: "These tracks will be removed from your Qobuz favorites." },
+                { k: "kkbox", n: root.counts.kkbox || 0, one: "1 KKBOX track", many: "KKBOX tracks", tail: "These tracks will be removed from your Qobuz favorites." }
             ] : []
             delegate: Column {
                 required property var modelData
                 visible: modelData.n > 0
                 width: parent.width
-                StyledText { width: parent.width; text: root.countLine(modelData.n, modelData.one, modelData.many); font.weight: Ui.fontWeightMedium }
-                StyledText { width: parent.width; text: modelData.tail; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                // One toggle per kind, as Roon's confirm_delete sections.
+                DCheck {
+                    width: parent.width
+                    text: root.countLine(modelData.n, modelData.one, modelData.many)
+                    checked: root.kindsOk[modelData.k] === true
+                    enabled: !root.waiting
+                    onToggled: on => { const o = Object.assign({}, root.kindsOk); o[modelData.k] = on; root.kindsOk = o; }
+                }
+                StyledText { width: parent.width; leftPadding: 40; text: modelData.tail; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             }
         }
         DCheck {
@@ -214,10 +224,10 @@ DDialog {
             text: "This action cannot be undone."
             checked: root.understood
             enabled: !root.waiting
-            onToggled: on => { root.understood = on; if (on) root.showError = false; }
+            onToggled: on => { root.understood = on; }
         }
         StyledText {
-            visible: root.showError && !root.understood
+            visible: root.showError && !root.allUnderstood
             width: parent.width
             text: "Please confirm that you understand this action."
             color: Theme.error

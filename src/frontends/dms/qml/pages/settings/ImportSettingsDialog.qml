@@ -5,6 +5,8 @@ import Loom
 // tracks" (Roon metadata or file per field; artwork adds "Prefer best"; credits add "Merge Roon and file"), "Track import
 // dates", "ReplayGain tags", "Album version settings" and "File tag delimiters". The members are the Core's
 // LibrarySettingsInfo (libraryMaintenance.import after importSettingsLoad); a change is importSettingsSet {changes}.
+// Value names are the Core's strings (LibrarySettings): artwork "metadata" / "local" / "best", credits "metadata" / "local" /
+// "merge", import date "roon_import_time" / "file_creation_time" / "file_modification_time".
 DDialog {
     id: root
     readonly property var imp: Roon.libraryMaintenance.import || ({})
@@ -48,7 +50,7 @@ DDialog {
         StyledText { anchors.left: parent.left; anchors.right: c.left; anchors.verticalCenter: parent.verticalCenter; text: pk.text }
         ChoiceField { id: c; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; fieldWidth: 230; options: pk.options; value: root.imp[pk.key]; placeholder: String(root.imp[pk.key] || ""); onChoose: v => root.set(pk.key, v) }
     }
-    readonly property var creditChoices: [{ value: "product", label: "Prefer Roon metadata" }, { value: "file", label: "Prefer file" }, { value: "merge", label: "Merge Roon and file" }]
+    readonly property var creditChoices: [{ value: "metadata", label: "Prefer Roon metadata" }, { value: "local", label: "Prefer file" }, { value: "merge", label: "Merge Roon and file" }]
 
     Note { text: "Import settings enable you to exercise control over how Roon interprets your music files. After making changes to Import settings, Roon will re-evaluate the data from your files and then apply the updates your library. Depending on the size of your library and the performance of your Roon Server, this process may take some time."; font.pixelSize: Ui.fontSizeMedium }
     Section { text: "Genre settings" }
@@ -56,7 +58,7 @@ DDialog {
     Switch { key: "UseMetadataGenres"; text: "Use genres from Roon's metadata database" }
     Switch { key: "UseLocalGenres"; text: "Use genres extracted from file tags" }
     Section { text: "Metadata preferences for albums" }
-    Pick { key: "AlbumPreferLocalMainImage"; text: "Artwork"; options: [{ value: "product", label: "Prefer Roon metadata" }, { value: "file", label: "Prefer file" }, { value: "best", label: "Prefer best" }] }
+    Pick { key: "AlbumPreferLocalMainImage"; text: "Artwork"; options: [{ value: "metadata", label: "Prefer Roon metadata" }, { value: "local", label: "Prefer file" }, { value: "best", label: "Prefer best" }] }
     Pref { key: "AlbumPreferLocalTitle"; text: "Title" }
     Pref { key: "AlbumPreferLocalPerformedBy"; text: "Album artist" }
     Pref { key: "AlbumPreferLocalPerformanceGrouping"; text: "Composition/part grouping" }
@@ -68,7 +70,7 @@ DDialog {
     Pref { key: "AlbumPreferLocalProductCode"; text: "Product code" }
     Pref { key: "AlbumPreferLocalCatalogNumber"; text: "Catalog number" }
     Section { text: "Metadata preferences for discs" }
-    Pick { key: "DiscPreferLocalImage"; text: "Disc artwork"; options: [{ value: "product", label: "Prefer Roon metadata" }, { value: "file", label: "Prefer file" }, { value: "best", label: "Prefer best" }] }
+    Pick { key: "DiscPreferLocalImage"; text: "Disc artwork"; options: [{ value: "metadata", label: "Prefer Roon metadata" }, { value: "local", label: "Prefer file" }, { value: "best", label: "Prefer best" }] }
     Pref { key: "DiscPreferLocalTitle"; text: "Disc title" }
     Pref { key: "DiscPreferLocalReleaseDate"; text: "Disc year" }
     Section { text: "Metadata preferences for tracks" }

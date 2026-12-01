@@ -14,8 +14,8 @@ DDialog {
     readonly property var exts: ["jpg", "jpeg", "png"]
     function localPath(url) { let p = url.toString(); if (p.startsWith("file://")) p = decodeURIComponent(p.substring(7)); return p; }
     function take(path, failText) {
-        if (exts.indexOf(String(path).split(".").pop().toLowerCase()) < 0) { bad.open(); return; }
         if (path === "") { error = failText; return; }
+        if (exts.indexOf(String(path).split(".").pop().toLowerCase()) < 0) { bad.open(); return; }
         close();
         chosen({ path: path });
     }

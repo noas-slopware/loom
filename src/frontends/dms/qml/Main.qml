@@ -1083,7 +1083,7 @@ ApplicationWindow {
                 return;
             if (which === "items") deleteDlg.step = "items";
             else if (which === "confirm") { deleteDlg.step = "confirm"; deleteDlg.showError = true; }
-            else if (which === "result") { deleteDlg.step = "confirm"; deleteDlg.understood = true; deleteDlg.confirmYes(); }
+            else if (which === "result") { deleteDlg.step = "confirm"; deleteDlg.understood = true; deleteDlg.kindsOk = { local: true, tidal: true, qobuz: true, kkbox: true }; deleteDlg.confirmYes(); }
         }
     }
     Timer {
