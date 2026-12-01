@@ -18,15 +18,20 @@ SheetDialog {
     property int rangeHi: 20
     property string dateFrom: ""
     property string dateTo: ""
+    property var modes: ({})               // the page's column -> "all" | "any" (And / Or of dialog_minifocus_list)
     signal valueClicked(var column, var value)
+    signal modeChosen(string column, string mode)
     signal rangeChosen(string columnId, string id, string text, var extra)
 
     readonly property string mode: column.more === "daterange" ? "daterange" : column.more === "range" ? "range" : "list"
     readonly property bool remote: column.more === "remote"
     readonly property var rawRows: remote ? ((Roon.focusMore.column === column.id ? Roon.focusMore.rows : null) || []) : (column.all || column.values || [])
     readonly property bool loading: remote && (Roon.focusMore.column !== column.id || !!Roon.focusMore.loading)
+    // dialog_minifocus_list's "Filter" box narrows the values already here; remote columns ask the Core instead.
+    readonly property string localFilter: remote ? "" : search.text.trim().toLowerCase()
+    readonly property string modeNow: modes[column.id] || column.mode || (column.id === "labels" ? "any" : "all")
     readonly property var rows: {
-        const list = rawRows;
+        const list = localFilter === "" ? rawRows : rawRows.filter(v => String(v.text || "").toLowerCase().indexOf(localFilter) >= 0);
         if (column.id !== "genres" || genreSort !== "alpha")
             return list;
         return list.slice().sort((a, b) => {
@@ -94,18 +99,28 @@ SheetDialog {
 
         // ---- list
         RowLayout {
-            visible: root.mode === "list" && (root.remote || root.column.id === "genres")
+            visible: root.mode === "list"
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.smallSpacing
             Kirigami.SearchField {
                 id: search
-                visible: root.remote
                 Layout.fillWidth: true
-                placeholderText: "Search " + (root.column.title || "").toLowerCase()
-                onTextChanged: if (visible) searchTimer.restart()
+                placeholderText: "Filter"
+                onTextChanged: if (visible && root.remote) searchTimer.restart()
                 Timer { id: searchTimer; interval: 300; onTriggered: Roon.loadFocusMore(root.column.id, search.text) }
             }
-            Item { visible: !root.remote; Layout.fillWidth: true }
+            Controls.ToolButton {
+                id: modeBtn
+                visible: !!root.column.multi
+                icon.name: root.modeNow === "any" ? "merge" : "view-list-details"
+                text: root.modeNow === "any" ? "Match any" : "Match all"
+                onClicked: modeMenu.popup(modeBtn, 0, modeBtn.height)
+                SheetMenu {
+                    id: modeMenu
+                    Controls.MenuItem { text: "Match all"; checkable: true; checked: root.modeNow === "all"; onTriggered: root.modeChosen(root.column.id, "all") }
+                    Controls.MenuItem { text: "Match any"; checkable: true; checked: root.modeNow === "any"; onTriggered: root.modeChosen(root.column.id, "any") }
+                }
+            }
             Controls.ToolButton {
                 id: genreSortBtn
                 visible: root.column.id === "genres"

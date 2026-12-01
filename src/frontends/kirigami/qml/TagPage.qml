@@ -24,6 +24,34 @@ Kirigami.ScrollablePage {
     readonly property string tagOid: info.oid || info.id || id_
 
     title: current && info.name ? info.name : "Tag"
+    // Roon's pinned title bar line (DT-130, tag_detail.title): the name slides in once the header scrolled away; a click glides to the top.
+    titleDelegate: Component { PinnedTitle { flickable: page.flickable; title: page.info.name || "" } }
+
+    // tag_detail.view_all (DT-105): the browser with this tag as its Focus value ({column: "tags", id: <tag oid>}).
+    readonly property var counts: info.counts || ({})
+    readonly property var viewAllItems: [
+        { kind: "artist", text: "View all artists", page: "artists", browser: "artists" },
+        { kind: "album", text: "View all albums", page: "albums", browser: "albums" },
+        { kind: "track", text: "View all tracks", page: "tracks", browser: "tracks" },
+        { kind: "composer", text: "View all composers", page: "composers", browser: "composers" },
+        { kind: "work", text: "View all compositions", page: "compositions", browser: "works" }
+    ].filter(i => (counts[i.kind] || 0) > 0)
+    readonly property bool hasViewAll: [counts.album, counts.track, counts.composer, counts.work].some(n => (n || 0) > 0)
+    function viewAll(kind) {
+        const item = viewAllItems.find(i => i.kind === kind);
+        if (!item)
+            return;
+        const focus = [{ column: "tags", id: String(tagOid), text: info.name || "", exclude: false }];
+        const it = Router.window.showPage(item.page);
+        if (item.browser === "albums")
+            Roon.setAlbumsView(Object.assign({}, Roon.albumsView || {}, { focus: focus }));
+        else
+            Roon.setBrowserView(item.browser, Object.assign({}, (Roon.browserViews || {})[item.browser] || {}, { focus: focus }));
+        if (it && it.openFocus)
+            it.openFocus();
+    }
+    // Screenshot hook ("tag@shotViewAll").
+    function shotViewAll() { viewAllMenu.popup(viewAllButton, 0, viewAllButton.height); }
 
     // Which tag the Core was last asked for (the id comes from tagId or navArgs, set one after the other).
     property string asked: ""
@@ -93,7 +121,9 @@ Kirigami.ScrollablePage {
         const bits = [];
         if (info.smart) bits.push("Smart tag");
         if (info.shared) bits.push("Shared");
-        if (summary) bits.push(summary);
+        // tag_detail: loomd's countsText is Roon's subtitle (only the non-zero counts, in Roon's order).
+        const text = info.countsText !== undefined ? info.countsText : summary;
+        if (text) bits.push(text);
         return bits.join(" · ");
     }
 
@@ -106,19 +136,54 @@ Kirigami.ScrollablePage {
             columns: page.narrow ? 1 : 2
             columnSpacing: Kirigami.Units.gridUnit * 1.5
             rowSpacing: Kirigami.Units.largeSpacing
-            Rectangle {
+            // Up to four covers of Tag.SampleImages (square), else Roon's generic cover.
+            Item {
+                id: mosaic
+                readonly property var images: (page.info.sampleImages || []).slice(0, 4)
                 Layout.alignment: page.narrow ? Qt.AlignHCenter : Qt.AlignTop
                 Layout.preferredWidth: Kirigami.Units.gridUnit * (page.narrow ? 7 : 9)
                 Layout.preferredHeight: Layout.preferredWidth
-                radius: Kirigami.Units.cornerRadius * 2
-                color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.18)
-                Kirigami.Icon {
-                    anchors.centerIn: parent
-                    width: parent.width * 0.5
-                    height: width
-                    source: page.info.smart ? "tag-symbolic" : "tag"
-                    color: Kirigami.Theme.highlightColor
-                    isMask: true
+                CoverImage {
+                    anchors.fill: parent
+                    visible: mosaic.images.length === 1
+                    imageKey: mosaic.images[0] || ""
+                    requestSize: 360
+                    radius: Kirigami.Units.cornerRadius * 2
+                    fallbackIcon: page.info.smart ? "tag-symbolic" : "tag"
+                }
+                GridLayout {
+                    anchors.fill: parent
+                    visible: mosaic.images.length > 1
+                    columns: 2
+                    rowSpacing: 2
+                    columnSpacing: 2
+                    Repeater {
+                        model: mosaic.images.length > 1 ? mosaic.images : []
+                        delegate: CoverImage {
+                            required property string modelData
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.preferredWidth: 1
+                            Layout.preferredHeight: 1
+                            imageKey: modelData
+                            requestSize: 200
+                            radius: Kirigami.Units.cornerRadius
+                        }
+                    }
+                }
+                Rectangle {
+                    anchors.fill: parent
+                    visible: mosaic.images.length === 0
+                    radius: Kirigami.Units.cornerRadius * 2
+                    color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.highlightColor, 0.18)
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: parent.width * 0.5
+                        height: width
+                        source: page.info.smart ? "tag-symbolic" : "tag"
+                        color: Kirigami.Theme.highlightColor
+                        isMask: true
+                    }
                 }
             }
             ColumnLayout {
@@ -148,6 +213,26 @@ Kirigami.ScrollablePage {
                         visible: !!page.info.smart || (page.info.count || 0) > 0
                         kind: "tag"
                         onPlay: how => Roon.playTag(how)
+                    }
+                    Controls.Button {
+                        id: viewAllButton
+                        visible: page.hasViewAll
+                        text: "View all"
+                        icon.name: "arrow-down"
+                        Accessible.role: Accessible.ButtonMenu
+                        down: viewAllMenu.visible
+                        onClicked: viewAllMenu.popup(viewAllButton, 0, viewAllButton.height)
+                        SheetMenu {
+                            id: viewAllMenu
+                            Repeater {
+                                model: page.viewAllItems
+                                delegate: Controls.MenuItem {
+                                    required property var modelData
+                                    text: modelData.text
+                                    onTriggered: page.viewAll(modelData.kind)
+                                }
+                            }
+                        }
                     }
                     Controls.ToolButton {
                         id: moreButton

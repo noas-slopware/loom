@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import QtQuick.Dialogs
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
@@ -97,6 +98,10 @@ Item {
         property var ownerOptions: []
         property var folderOptions: []
         title: "Edit playlist"
+        readonly property var extras: (Roon.playlistExtras && Roon.playlistExtras.oid === oid) ? Roon.playlistExtras : ({})
+        readonly property bool readOnly: !!extras.readOnly
+        readonly property bool hasCover: !!extras.hasCustomCover
+        readonly property bool coverOk: !!extras.supportsCover && !readOnly
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
@@ -110,7 +115,8 @@ Item {
         readonly property bool changed: nameChanged || ownerChanged || folderChanged
 
         function setup() {
-            const owners = [{ id: "", name: "Shared (all profiles)" }];
+            Roon.muse("playlistExtras", { oid: oid });
+            const owners = [{ id: "", name: "Shared (visible to all profiles)" }];
             for (const p of (Roon.profiles || []))
                 owners.push({ id: String(p.oid || p.id || ""), name: p.name || "" });
             ownerOptions = owners;
@@ -132,6 +138,12 @@ Item {
         }
         customFooterActions: [
             Kirigami.Action {
+                text: "Save a local copy"
+                icon.name: "edit-copy"
+                visible: editDialog.readOnly
+                onTriggered: { Roon.muse("clonePlaylistToLocal", { oid: editDialog.oid }); editDialog.close(); }
+            },
+            Kirigami.Action {
                 text: "Delete playlist"
                 icon.name: "edit-delete"
                 visible: !!editDialog.row.deletable
@@ -142,7 +154,41 @@ Item {
         ]
         onOpened: { editName.forceActiveFocus(); editName.selectAll(); }
         Kirigami.FormLayout {
-            NameField { id: editName; Kirigami.FormData.label: "Name:"; onAccepted: if (editDialog.changed) editDialog.save() }
+            Kirigami.InlineMessage {
+                Kirigami.FormData.isSection: true
+                Layout.fillWidth: true
+                visible: !!editDialog.extras.coverError
+                type: Kirigami.MessageType.Error
+                text: editDialog.extras.coverError || ""
+            }
+            Kirigami.InlineMessage {
+                Kirigami.FormData.isSection: true
+                Layout.fillWidth: true
+                visible: editDialog.readOnly && !!editDialog.extras.readOnlyNote
+                type: Kirigami.MessageType.Information
+                text: editDialog.extras.readOnlyNote || ""
+            }
+            NameField { id: editName; Kirigami.FormData.label: "Rename playlist:"; enabled: !editDialog.readOnly; onAccepted: if (editDialog.changed) editDialog.save() }
+            RowLayout {
+                visible: editDialog.coverOk
+                Kirigami.FormData.label: "Playlist image:"
+                spacing: Kirigami.Units.smallSpacing
+                CoverImage {
+                    visible: editDialog.hasCover
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3
+                    Layout.preferredHeight: Layout.preferredWidth
+                    imageKey: editDialog.extras.cover || ""
+                    requestSize: 160
+                }
+                Controls.Button { text: editDialog.hasCover ? "Change image" : "Add image"; icon.name: "insert-image"; onClicked: coverPicker.open() }
+                Controls.Button { visible: editDialog.hasCover; text: "Remove image"; icon.name: "edit-delete"; onClicked: Roon.muse("playlistCover", { oid: editDialog.oid, remove: true }) }
+            }
+            FileDialog {
+                id: coverPicker
+                title: "Playlist image"
+                nameFilters: ["Images (*.png *.jpg *.jpeg)"]
+                onAccepted: Roon.muse("playlistCover", { oid: editDialog.oid, path: selectedFile.toString().replace(/^file:\/\//, "") })
+            }
             Controls.ComboBox {
                 id: ownerBox
                 Kirigami.FormData.label: "Owner:"
