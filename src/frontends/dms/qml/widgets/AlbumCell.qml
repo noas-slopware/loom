@@ -14,6 +14,12 @@ Item {
     property bool explicitContent: false
     property bool tidal: false         // TIDAL mark in the badge corner
     property bool inLibrary: false     // streaming album also in the user's library
+    // This profile's rating (half stars 0..10, -1 none) and the album Pick: drawn when Customize album
+    // display has "Show album rating" / "Show album pick badge" on (both off by default, like Roon).
+    property int rating: -1
+    property bool isPick: false
+    readonly property bool showRating: rating > 0 && !!Roon.prefs.albumRating && !circle
+    readonly property bool showPick: isPick && !!Roon.prefs.albumPick && !circle
     // The hover Play button exists only where the page wires playClicked to a real play
     // call (an unwired button is a dead control). Artists (circle) never get one.
     property bool playable: false
@@ -75,6 +81,17 @@ Item {
         anchors.top: cover.top
         anchors.margins: Ui.spacingS
     }
+    // The Pick badge sits in the top-right corner (the explicit badge has the top-left).
+    Rectangle {
+        visible: root.showPick
+        anchors.right: cover.right
+        anchors.top: cover.top
+        anchors.margins: Ui.spacingS
+        width: 28; height: 28; radius: 14
+        color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+        Accessible.name: "Pick"
+        DIcon { anchors.centerIn: parent; name: "workspace_premium"; filled: true; size: Ui.iconSizeSmall; color: Theme.tertiary }
+    }
     Row {
         anchors.left: cover.left
         anchors.bottom: cover.bottom
@@ -133,6 +150,14 @@ Item {
             visible: root.detail !== ""
             color: Theme.onSurfaceVariant
             font.pixelSize: Ui.fontSizeSmall
+        }
+        // Roon's album stars, read-only (rate from the album page).
+        StarRating {
+            visible: root.showRating
+            height: visible ? implicitHeight : 0
+            value: root.rating
+            editable: false
+            starSize: 14
         }
     }
     HoverHandler { id: hover }

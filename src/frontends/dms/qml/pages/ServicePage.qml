@@ -153,10 +153,19 @@ Flickable {
                 TidalMark { visible: root.service === "tidal"; size: 42; anchors.verticalCenter: parent.verticalCenter }
                 PageHeader { title: root.serviceName }
             }
-            ConnectedButtonGroup {
-                value: root.activeSection
-                options: root.tabs
-                onSelected: v => root.sectionSelected(v)
+            // The tabs scroll sideways when the window is narrower than they are.
+            Flickable {
+                width: parent.width
+                height: tabGroup.height
+                contentWidth: tabGroup.width
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                ConnectedButtonGroup {
+                    id: tabGroup
+                    value: root.activeSection
+                    options: root.tabs
+                    onSelected: v => root.sectionSelected(v)
+                }
             }
             Row {
                 visible: root.showGenreFilter

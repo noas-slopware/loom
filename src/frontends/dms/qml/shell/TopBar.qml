@@ -16,6 +16,9 @@ Item {
     // Now Playing (Roon's Ctrl+S overlay): ✕ closes it, and the page puts its own switcher
     // where bookmarks and the profile sit.
     property bool closeMode: false
+    // Compact windows: the navigation drawer's button leads the bar.
+    property bool compact: false
+    signal openDrawer
     signal back
     signal close
     signal forward
@@ -36,6 +39,7 @@ Item {
         anchors.leftMargin: Ui.spacingM
         anchors.verticalCenter: parent.verticalCenter
         spacing: Ui.spacingS
+        DIconButton { visible: root.compact && !root.closeMode; icon: "menu"; tooltip: "Navigation"; onClicked: root.openDrawer() }
         DIconButton {
             icon: root.closeMode ? "close" : "arrow_back"
             variant: "tonal"

@@ -68,8 +68,11 @@ Item {
     }
     Settings { id: colStore; category: "tablecols-" + root.sortPage; property string json: "{}" }
     readonly property var colPrefs: { try { return JSON.parse(colStore.json) || ({}); } catch (e) { return ({}); } }
-    readonly property var activeColumns: root.columns.filter(c => (root.colPrefs.off || []).indexOf(c.role) < 0)
+    readonly property var chosenColumns: root.columns.filter(c => (root.colPrefs.off || []).indexOf(c.role) < 0)
         .concat(root.extraColumns.filter(c => (root.colPrefs.on || []).indexOf(c.role) >= 0))
+    // Compact windows show the same columns and scroll the table sideways, so the column chooser,
+    // sort and the per-column search all stay reachable.
+    readonly property var activeColumns: chosenColumns
     function toggleColumn(role, isExtra) {
         const p = { off: (colPrefs.off || []).slice(), on: (colPrefs.on || []).slice() };
         const list = isExtra ? p.on : p.off, at = list.indexOf(role);
@@ -140,7 +143,7 @@ Item {
             property alias browserBar: bar
             PageHeader {
                 title: root.title
-                subtitle: root.rows && root.rows.count > 0 ? root.rows.count + " " + root.noun
+                subtitle: root.rows && root.rows.count > 0 ? Ui.countOf(root.rows.count, root.noun)
                         : root.rows && root.rows.loading ? "Loading…" : "Nothing here yet."
             }
             BrowserBar {
@@ -363,14 +366,17 @@ Item {
                                     NowPlayingBars { anchors.centerIn: parent; color: Theme.onSecondaryContainer }
                                 }
                             }
-                            StyledText {
+                            Column {
                                 width: parent.width - 44 - Ui.spacingM
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: root.cellText(row.model, cell.modelData)
-                                font.pixelSize: Ui.fontSizeLarge
-                                maximumLineCount: 2
-                                wrapMode: Text.Wrap
-                                elide: Text.ElideRight
+                                StyledText {
+                                    width: parent.width
+                                    text: root.cellText(row.model, cell.modelData)
+                                    font.pixelSize: Ui.fontSizeLarge
+                                    maximumLineCount: 2
+                                    wrapMode: Text.Wrap
+                                    elide: Text.ElideRight
+                                }
                             }
                         }
                         StyledText {

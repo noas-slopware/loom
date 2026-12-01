@@ -25,9 +25,13 @@ ApplicationWindow {
     readonly property var current: history[historyIndex]
     property bool railManual: false
     property bool railManualExpanded: true
-    readonly property bool railExpanded: width >= 1100 ? (railManual ? railManualExpanded : Roon.railStartsExpanded) : false
+    readonly property bool compact: width < 600
+    Binding { target: Ui; property: "compact"; value: win.compact }
+    property bool drawerOpen: false
+    onCompactChanged: drawerOpen = false
+    readonly property bool railExpanded: compact ? true : width >= 1100 ? (railManual ? railManualExpanded : Roon.railStartsExpanded) : false
     function setRailExpanded(on) { railManual = true; railManualExpanded = on; }
-    function toggleRail() { setRailExpanded(!railExpanded); }
+    function toggleRail() { if (compact) drawerOpen = !drawerOpen; else setRailExpanded(!railExpanded); }
     Connections {
         target: Roon
         function onPrefsChanged() { win.railManual = false; }
@@ -938,21 +942,39 @@ ApplicationWindow {
         anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: player.top
+        // Compact windows: a modal navigation drawer over the page instead of a permanent rail.
+        modal: win.compact
+        z: win.compact ? 20 : 0
+        anchors.leftMargin: win.compact && !win.drawerOpen ? -width : 0
+        Behavior on anchors.leftMargin { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel } }
+        visible: !win.compact || anchors.leftMargin > -width
         expanded: win.railExpanded
         currentPage: win.current.page
-        onNavigateTo: page => win.navigate(page, {})
-        onSearch: win.navigate("search", { terms: "" })
+        onNavigateTo: page => { win.drawerOpen = false; win.navigate(page, {}); }
+        onSearch: { win.drawerOpen = false; win.navigate("search", { terms: "" }); }
+        onOpenPlaylist: oid => { win.drawerOpen = false; win.openPlaylist(oid); }
         onToggle: win.toggleRail()
-        onOpenPlaylist: oid => win.openPlaylist(oid)
         onNewPlaylist: playlistActions.newPlaylist()
         onNewSmartPlaylist: playlistActions.newSmartPlaylist()
     }
 
+    // The drawer's scrim: a tap outside closes it.
+    Rectangle {
+        anchors.fill: parent
+        z: 19
+        color: Theme.withAlpha(Theme.scrim, 0.32)
+        opacity: win.compact && win.drawerOpen ? 1 : 0
+        visible: opacity > 0
+        Behavior on opacity { NumberAnimation { duration: Ui.fastEffects } }
+        MouseArea { anchors.fill: parent; onClicked: win.drawerOpen = false }
+    }
+
     Rectangle {
         id: pane
-        anchors.left: rail.right
-        anchors.right: queuePane.left
-        anchors.rightMargin: queuePane.width > 0 ? win.inset : 0
+        anchors.left: win.compact ? parent.left : rail.right
+        anchors.leftMargin: win.compact ? win.inset : 0
+        anchors.right: win.compact ? parent.right : queuePane.left
+        anchors.rightMargin: win.compact ? win.inset : queuePane.width > 0 ? win.inset : 0
         anchors.top: parent.top
         anchors.topMargin: win.inset
         anchors.bottom: player.top
@@ -971,6 +993,8 @@ ApplicationWindow {
             onAddBookmark: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); }
             onManageBookmarks: { bookmarksDialog.mode = "manage"; bookmarksDialog.open(); }
             onOpenBookmark: i => { const b = win.bookmarks[i]; if (b) win.go(b.page, b.args); }
+            compact: win.compact
+            onOpenDrawer: win.drawerOpen = true
             canBack: win.historyIndex > 0
             canForward: win.historyIndex < win.history.length - 1
             showRefresh: win.current.page.startsWith("service:") || win.current.page === "servicegenre" || win.current.page === "servicemore"
@@ -1108,7 +1132,9 @@ ApplicationWindow {
         anchors.bottom: player.top
         anchors.bottomMargin: win.inset
         // M3 side sheet, up to 400; never below the 320 its header needs (compact tabs + 4 actions).
-        width: win.queueOpen ? Math.max(320, Math.min(400, win.width * 0.34)) : 0
+        // Compact: a full-width sheet over the page.
+        width: win.queueOpen ? (win.compact ? win.width - win.inset * 2 : Math.max(320, Math.min(400, win.width * 0.34))) : 0
+        z: win.compact ? 10 : 0
         visible: width > 0
         Behavior on width { NumberAnimation { duration: Ui.defaultSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultSpatial } }
         tab: win.sideTab
@@ -1206,7 +1232,7 @@ ApplicationWindow {
             showMore: true
             onMoreRequested: (row, anchor) => myStationActions.openMenu(row, anchor)
             rows: myRadioFiltered.model; title: "My Live Radio"; noun: "stations"; placeholderIcon: "podcasts"
-            emptyTitle: "No saved stations"; emptyText: "Stations you add to your library in Roon show up here."
+            emptyTitle: "You have no radio stations"; emptyText: ""
             emptyActionText: "Browse Live Radio"; onEmptyAction: win.navigate("liveradio", {})
             headerExtra: Component {
                 Row {
@@ -1598,7 +1624,7 @@ ApplicationWindow {
     }
     ShareDialog { id: shareDlg; onToast: text => snackbar.show(text) }
     ExportDialog { id: exportDlg; onToast: text => snackbar.show(text) }
-    // AlertIssued toasts (docs: Alerts): the Core sends a text key and its parameters; only ones newer than what was there
+    // AlertIssued toasts (docs: Alerts): `text` is what Roon shows; only ones newer than what was there
     // when the page opened are shown, so a restart does not replay the last twenty.
     property var seenToasts: ({})
     property bool toastsPrimed: false
@@ -1609,8 +1635,8 @@ ApplicationWindow {
             if (seen[t.id]) continue;
             seen[t.id] = true;
             if (!win.toastsPrimed) continue;
-            const params = Object.keys(t.parameters || {}).map(k => t.parameters[k]).filter(v => !!v).join(", ");
-            snackbar.show(t.name ? t.name + (params ? ": " + params : "") : t.textKey + (params ? ": " + params : ""));
+            // Roon's own words for it (loomd resolves them); Roon's toasts have no title.
+            if (t.text) snackbar.show(t.text);
         }
         win.seenToasts = seen;
         if (Roon.alerts && Roon.alerts.items !== undefined) win.toastsPrimed = true;   // the first alerts the Core sends are history

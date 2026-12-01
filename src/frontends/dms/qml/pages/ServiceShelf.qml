@@ -17,6 +17,8 @@ Column {
     property bool more: kind !== "genres" && kind !== "moods"
     readonly property var model: Roon.shelf(service, method, shelfArgs)
     readonly property bool empty: !!model && !model.loading && model.total === 0
+    // Nothing to draw yet: still loading, or answered empty. The carousel shrinks to a line saying which.
+    readonly property bool bare: !!model && model.count === 0 && !model.loading
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openPlaylist(string oid)
@@ -43,7 +45,8 @@ Column {
         onMoreClicked: root.openMore(root.moreSpec())
         itemWidth: root.kind === "playlists" ? Math.floor((width - 2 * Ui.spacingL) / 3)
                  : root.kind === "genres" || root.kind === "moods" ? 168 : Ui.coverCell
-        itemHeight: root.kind === "playlists" ? Math.round(itemWidth * 0.74)
+        itemHeight: root.bare ? 40
+                  : root.kind === "playlists" ? Math.round(itemWidth * 0.74)
                   : root.kind === "genres" || root.kind === "moods" ? 64
                   : root.kind === "mixes" ? Ui.coverCell + 64 : Ui.coverCell + 92
         model: visible ? root.model : null
@@ -51,6 +54,19 @@ Column {
                 : root.kind === "mixes" ? mixDelegate
                 : root.kind === "genres" || root.kind === "moods" ? chipDelegate
                 : root.kind === "artists" ? artistDelegate : albumDelegate
+        // A shelf the service answered with nothing: a line instead of a blank band (Roon's "Nothing to show").
+        StyledText {
+            visible: root.bare && shelfRow.visible
+            y: 40 + Ui.spacingM + 8
+            text: root.emptyText !== "" ? root.emptyText : "Nothing to show."
+            color: Theme.onSurfaceVariant
+        }
+        StyledText {
+            visible: !!root.model && root.model.count === 0 && root.model.loading && shelfRow.visible
+            y: 40 + Ui.spacingM + 8
+            text: "Loading…"
+            color: Theme.onSurfaceVariant
+        }
     }
     Component {
         id: albumDelegate
@@ -195,7 +211,7 @@ Column {
         visible: root.layout === "grid" && !root.empty
         width: parent.width
         spacing: Ui.spacingL
-        readonly property int columns: Math.max(1, Math.floor((width + spacing) / (Ui.coverCell + spacing)))
+        readonly property int columns: Math.max(Ui.compact ? 2 : 1, Math.floor((width + spacing) / (Ui.coverCell + spacing)))
         readonly property real cellWidth: (width - (columns - 1) * spacing) / columns
         Repeater {
             model: grid.visible ? root.model : null

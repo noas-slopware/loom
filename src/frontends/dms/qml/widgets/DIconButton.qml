@@ -33,6 +33,10 @@ Rectangle {
     }
     Accessible.role: Accessible.Button
     Accessible.name: tooltip || icon
+    // Keyboard: Tab reaches it, Enter and Space press it, a ring shows where it is.
+    activeFocusOnTab: true
+    Keys.onPressed: ev => { if (enabled && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.clicked(); ev.accepted = true; } }
+
     Accessible.checkable: checkable
     Accessible.checked: checked
 
@@ -48,6 +52,15 @@ Rectangle {
         hovered: mouse.containsMouse
         pressed: mouse.pressed
         focused: root.activeFocus
+    }
+    Rectangle {
+        visible: root.activeFocus
+        anchors.fill: parent
+        anchors.margins: -3
+        radius: root.radius + 3
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.primary
     }
     MouseArea {
         id: mouse

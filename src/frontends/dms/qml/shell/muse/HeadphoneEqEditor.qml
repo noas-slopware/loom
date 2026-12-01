@@ -16,17 +16,19 @@ Column {
 
     // The preset in use.
     ListRow {
+        id: presetRow
         width: root.width
-        height: 88
+        // Compact windows put Export under the text.
+        height: Ui.compact ? presetText.implicitHeight + exportBtn.height + Ui.spacingM * 2 + Ui.spacingS : 88
         interactive: false
         first: true
         last: true
         restColor: Theme.surfaceContainerLow
         Column {
-            anchors.left: parent.left
-            anchors.right: exportBtn.left
-            anchors.rightMargin: Ui.spacingL
-            anchors.verticalCenter: parent.verticalCenter
+            id: presetText
+            x: 0
+            width: Ui.compact ? parent.width : parent.width - exportBtn.width - Ui.spacingL
+            y: Ui.compact ? Ui.spacingM : (parent.height - height) / 2
             StyledText { width: parent.width; text: root.sel ? ((root.sel.vendor || "") + " " + (root.sel.product || "")).trim() : "No headphones selected"; font.pixelSize: Ui.fontSizeLarge }
             StyledText { width: parent.width; visible: !!(root.sel && root.sel.author); text: "Preset created by " + (root.sel ? root.sel.author : ""); font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
             StyledText { width: parent.width; text: "Distributed by OPRA from Roon"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
@@ -39,8 +41,8 @@ Column {
         }
         DButton {
             id: exportBtn
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            x: Ui.compact ? 0 : parent.width - width
+            y: Ui.compact ? presetText.y + presetText.height + Ui.spacingS : (parent.height - height) / 2
             variant: "tonal"
             iconName: "ios_share"
             text: "Export to Parametric EQ"

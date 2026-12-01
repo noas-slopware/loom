@@ -19,31 +19,33 @@ Item {
     readonly property alias count: view.count
     signal moreClicked
 
+    // Compact windows put the header's extra (tabs) on a line of its own and swipe instead of arrows.
+    readonly property bool stacked: Ui.compact && headerExtra !== null
     implicitHeight: head.height + Ui.spacingM + itemHeight
 
     Item {
         id: head
         width: parent.width
-        height: 40
+        height: root.stacked ? 40 + 44 : 40
         StyledText {
             id: titleText
             text: root.title
             font.pixelSize: Ui.fontSizeXLarge
             font.weight: Ui.fontWeightMedium
-            anchors.verticalCenter: parent.verticalCenter
+            y: (40 - height) / 2
+            width: Math.min(implicitWidth, parent.width - 90)
         }
         Loader {
-            anchors.left: titleText.right
-            anchors.leftMargin: Ui.spacingL
-            anchors.verticalCenter: parent.verticalCenter
+            x: root.stacked ? 0 : titleText.width + Ui.spacingL
+            y: root.stacked ? 44 : (40 - height) / 2
             sourceComponent: root.headerExtra
         }
         Row {
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            y: (40 - height) / 2
             spacing: 2
-            DIconButton { icon: "chevron_left"; variant: "tonal"; visible: root.showArrows && view.contentWidth > view.width; enabled: !view.atXBeginning; tooltip: "Previous"; onClicked: view.flick(2400, 0) }
-            DIconButton { icon: "chevron_right"; variant: "tonal"; visible: root.showArrows && view.contentWidth > view.width; enabled: !view.atXEnd; tooltip: "Next"; onClicked: view.flick(-2400, 0) }
+            DIconButton { icon: "chevron_left"; variant: "tonal"; visible: !Ui.compact && root.showArrows && view.contentWidth > view.width; enabled: !view.atXBeginning; tooltip: "Previous"; onClicked: view.flick(2400, 0) }
+            DIconButton { icon: "chevron_right"; variant: "tonal"; visible: !Ui.compact && root.showArrows && view.contentWidth > view.width; enabled: !view.atXEnd; tooltip: "Next"; onClicked: view.flick(-2400, 0) }
             Item { width: Ui.spacingS - 2; height: 1; visible: root.showMore }
             DButton {
                 visible: root.showMore

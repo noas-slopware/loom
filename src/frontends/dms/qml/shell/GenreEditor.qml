@@ -38,7 +38,7 @@ Popup {
         spacing: Ui.spacingL
         Column {
             spacing: 2
-            StyledText { text: "Genres editor"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Genres editor"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText { text: root.genre; color: Theme.onSurfaceVariant }
         }
         StyledText {

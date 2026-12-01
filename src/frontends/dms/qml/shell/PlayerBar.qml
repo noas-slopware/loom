@@ -37,7 +37,10 @@ Rectangle {
     }
     function toggleMute() { if (output) Roon.toggleMute(output.id); }
 
-    height: 96
+    // Compact windows stack the bar: what plays and the zone / volume / queue buttons on top,
+    // then the transport, then the seek bar.
+    readonly property bool compact: Ui.compact
+    height: compact ? 156 : 96
     radius: Theme.radius("xl")
     color: Theme.surfaceContainerHigh
 
@@ -46,15 +49,15 @@ Rectangle {
         id: left
         anchors.left: parent.left
         anchors.leftMargin: Ui.spacingM
-        anchors.verticalCenter: parent.verticalCenter
+        y: root.compact ? Ui.spacingM : (parent.height - height) / 2
         // Up to the transport, never under it.
-        width: Math.min(360, root.rightRoom)
-        height: 72
+        width: root.compact ? Math.max(0, root.width - right.width - Ui.spacingM * 3) : Math.min(360, root.rightRoom)
+        height: root.compact ? 48 : 72
 
         CoverArt {
             id: art
-            width: 72
-            height: 72
+            width: root.compact ? 48 : 72
+            height: width
             imageKey: root.np.image || ""
             radius: Theme.radius("l")
             visible: !!root.np.title
@@ -108,8 +111,8 @@ Rectangle {
     Column {
         id: centre
         anchors.horizontalCenter: parent.horizontalCenter
-        anchors.verticalCenter: parent.verticalCenter
-        width: Math.max(transport.implicitWidth, Math.min(parent.width * 0.38, 560))
+        y: root.compact ? Ui.spacingM + 48 + Ui.spacingS : (parent.height - height) / 2
+        width: root.compact ? parent.width - Ui.spacingM * 2 : Math.max(transport.implicitWidth, Math.min(parent.width * 0.38, 560))
         spacing: Ui.spacingXS
 
         Row {
@@ -212,9 +215,9 @@ Rectangle {
     // (the zone name elides first).
     readonly property real rightRoom: Math.max(0, (width - centre.width) / 2 - Ui.spacingM - Ui.spacingL)
     readonly property real fixedRight: 40 + 40 + right.spacing * 3
-    readonly property bool volumeLabel: fixedRight + volumeFull.implicitWidth + zoneFull.implicitWidth <= rightRoom
+    readonly property bool volumeLabel: !compact && fixedRight + volumeFull.implicitWidth + zoneFull.implicitWidth <= rightRoom
     readonly property real zoneRoom: rightRoom - fixedRight - (volumeLabel ? volumeFull.implicitWidth : 40)
-    readonly property bool zoneLabel: zoneRoom >= 112
+    readonly property bool zoneLabel: !compact && zoneRoom >= 112
     TextMetrics { id: volumeMetrics; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium; font.weight: Ui.fontWeightMedium
                   text: root.output && root.output.volumeType === "db" ? "−88.5 dB" : "Fixed" }
     // Unplaced copies, only to measure the labelled widths.
@@ -225,8 +228,8 @@ Rectangle {
         id: right
         anchors.right: parent.right
         anchors.rightMargin: Ui.spacingM
-        anchors.verticalCenter: parent.verticalCenter
-        spacing: Ui.spacingS
+        y: root.compact ? Ui.spacingM + (48 - height) / 2 : (parent.height - height) / 2
+        spacing: root.compact ? 0 : Ui.spacingS
 
         DButton {
             id: zoneButton

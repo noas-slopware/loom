@@ -20,7 +20,7 @@ TablePage {
     ]
     // Off by default (Roon's gear menu); the rows carry them and sorts.tracks has the keys.
     extraColumns: [
-        { role: "artists", title: "Artist", sort: "artist", flex: 2, join: "name", filterKey: "artist" },
+        { role: "artist", title: "Artist", sort: "artist", flex: 2, filterKey: "artist" },
         { role: "composer", title: "Composer", sort: "composer", flex: 2, filterKey: "composer" },
         { role: "dateAdded", title: "Date added", sort: "added", width: 112, tnum: true },
         { role: "dynamicRange", title: "Dynamic range", sort: "dynamic_range", width: 120, tnum: true },

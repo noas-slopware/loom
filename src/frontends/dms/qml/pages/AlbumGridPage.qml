@@ -32,7 +32,7 @@ Item {
             spacing: Ui.spacingXL
             PageHeader {
                 title: root.title
-                subtitle: !root.albums ? "" : root.albums.count > 0 ? root.albums.count + (root.albums.count === 1 ? " album" : " albums")
+                subtitle: !root.albums ? "" : root.albums.count > 0 ? Ui.countOf(root.albums.count, "albums")
                         : root.albums.loading ? "Loading…" : "0 albums"
             }
             // Roon lists every top-level genre, including ones with nothing in the library
@@ -63,12 +63,16 @@ Item {
             required property string image
             required property string format
             required property var model
+            readonly property int rating: model.rating !== undefined ? model.rating : -1
+            readonly property bool isPick: !!model.isPick
             width: grid.cellWidth
             height: grid.cellHeight
             AlbumCell {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width - grid.gap
                 imageKey: cell.image
+                rating: cell.rating
+                isPick: cell.isPick
                 title: cell.title
                 subtitle: cell.artist
                 detail: cell.format

@@ -93,7 +93,9 @@ Flickable {
             width: parent.width
             // Grows with the text: a two-line title, the artist line and the chips can be
             // taller than the cover, and then the card grows instead of the text running out.
-            height: Math.max(cover.height, heroText.height) + Ui.spacingL * 2
+            // Compact windows stack the card: the cover, then the text under it.
+            height: Ui.compact ? cover.height + Ui.spacingL * 3 + heroText.height
+                               : Math.max(cover.height, heroText.height) + Ui.spacingL * 2
             radius: Theme.radius("xl")
             color: Theme.surfaceContainerLow
 
@@ -101,7 +103,7 @@ Flickable {
                 id: cover
                 x: Ui.spacingL
                 y: Ui.spacingL
-                width: Math.min(280, hero.width * 0.32)
+                width: Ui.compact ? Math.min(240, hero.width - Ui.spacingL * 2) : Math.min(280, hero.width * 0.32)
                 height: width
                 imageKey: root.album.image || ""
                 requestSize: 600
@@ -110,11 +112,9 @@ Flickable {
             // Bottom-aligned with the cover when it fits, top-aligned at the card's padding when not.
             Column {
                 id: heroText
-                anchors.left: cover.right
-                anchors.leftMargin: Ui.spacingXL
-                anchors.right: parent.right
-                anchors.rightMargin: Ui.spacingL
-                y: Ui.spacingL + Math.max(0, cover.height - height)
+                x: Ui.compact ? Ui.spacingL : cover.x + cover.width + Ui.spacingXL
+                width: hero.width - x - Ui.spacingL
+                y: Ui.compact ? cover.y + cover.height + Ui.spacingL : Ui.spacingL + Math.max(0, cover.height - height)
                 spacing: Ui.spacingM
                 // Roon puts the release date above the title.
                 StyledText {
@@ -128,10 +128,10 @@ Flickable {
                     text: root.album.title || ""
                     font.family: Ui.displayFamily(text)
                     font.weight: Ui.displayWeight(text)
-                    font.pixelSize: Ui.fontSizeDisplayLarge
+                    font.pixelSize: Ui.compact ? Ui.fontSizeXXLarge : Ui.fontSizeDisplayLarge
                     renderType: Text.QtRendering
                     wrapMode: Text.WordWrap
-                    maximumLineCount: 2
+                    maximumLineCount: Ui.compact ? 3 : 2
                     elide: Text.ElideRight
                 }
                 // The album artist(s), each a link to their page.
@@ -194,7 +194,8 @@ Flickable {
                         onClicked: Roon.muse("albumPick", { oid: root.album.oid, on: !root.album.isPick })
                     }
                 }
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: Ui.spacingS
                     topPadding: Ui.spacingS
                     DSplitButton {
@@ -211,8 +212,6 @@ Flickable {
                     DButton { variant: "tonal"; iconName: "radio"; text: "Start radio"; onClicked: Roon.playAlbum(root.album.key, "radio") }
                     Row {
                         spacing: 2
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: parent.topPadding / 2   // the Row's topPadding is outside its children
                         DIconButton {
                             icon: "favorite"
                             variant: root.album.favorite ? "filled" : "tonal"

@@ -75,7 +75,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Customize album display"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Customize album display"; font.pixelSize: Ui.fontSizeXXLarge }
             Row {
                 width: parent.width
                 spacing: Ui.spacingXL
@@ -98,6 +98,8 @@ Item {
                         explicitContent: true
                         tidal: true
                         inLibrary: true
+                        isPick: true
+                        rating: 7
                     }
                 }
                 Column {
@@ -111,7 +113,9 @@ Item {
                             { key: "albumCompilation", label: "Show compilation badge", on: !!Roon.prefs.albumCompilation },
                             { key: "albumExplicit", label: "Show explicit badge", on: Roon.prefs.albumExplicit !== false },
                             { key: "albumTidal", label: "Show TIDAL badge", on: Roon.prefs.albumTidal !== false },
-                            { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false }
+                            { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false },
+                            { key: "albumPick", label: "Show album pick badge", on: !!Roon.prefs.albumPick },
+                            { key: "albumRating", label: "Show album rating", on: !!Roon.prefs.albumRating }
                         ]
                         delegate: ListRow {
                             id: optRow
@@ -173,7 +177,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingM
-            StyledText { text: "Languages for artist and album names"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Languages for artist and album names"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -275,7 +279,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingM
-            StyledText { text: "Editorial sources"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Editorial sources"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -384,7 +388,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Listen Later"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Listen Later"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -506,7 +510,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: root.profileEditOid !== "" ? "Edit profile" : "Create profile"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.profileEditOid !== "" ? "Edit profile" : "Create profile"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
                 width: parent.width; spacing: Ui.spacingXS
                 StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
@@ -569,7 +573,7 @@ Item {
         width: Math.min(540, parent ? parent.width - 48 : 540)
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Extension authorizations"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Extension authorizations"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -665,7 +669,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Find your Roon Core"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Find your Roon Core"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
@@ -719,7 +723,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "RAAT endpoint name"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "RAAT endpoint name"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
                 text: "How this device appears under Roon's Settings › Audio. Leave blank to use the default hostname."
@@ -756,7 +760,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "RAATflector (Tailscale / VPN)"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "RAATflector (Tailscale / VPN)"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
                 text: "Reflects Roon SOOD discovery across Tailscale or L3 VPNs. Audio and clock traffic still go directly peer-to-peer."
@@ -820,7 +824,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Rename zone"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Rename zone"; font.pixelSize: Ui.fontSizeXXLarge }
             Rectangle {
                 width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
                 border.width: renameZoneInput.activeFocus ? 2 : 0; border.color: Theme.primary

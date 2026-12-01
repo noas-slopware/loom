@@ -206,10 +206,13 @@ Flickable {
             renderType: Text.QtRendering
         }
         Item {
+            id: workBar
+            // Narrow: the filter and sort take a line under the chips.
+            readonly property bool narrow: width < 640
             width: parent.width
-            height: 40
+            height: narrow ? 40 * 2 + Ui.spacingS : 40
             Row {
-                anchors.verticalCenter: parent.verticalCenter
+                y: (40 - height) / 2
                 spacing: Ui.spacingS
                 DChip {
                     iconName: "library_music"
@@ -224,8 +227,9 @@ Flickable {
                 }
             }
             Row {
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
+                id: workTools
+                x: workBar.narrow ? 0 : parent.width - width
+                y: workBar.narrow ? 40 + Ui.spacingS + (40 - height) / 2 : (40 - height) / 2
                 spacing: Ui.spacingXS
                 FilterField {
                     anchors.verticalCenter: parent.verticalCenter
@@ -423,7 +427,7 @@ Flickable {
                     title: modelData.title || ""
                     subtitle: modelData.artist || ""
                     detail: [modelData.year || "", modelData.format || ""].filter(s => s).join(" · ")
-                    compilation: !!modelData.compilation
+                    compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                     onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                     playable: true
                     onPlayClicked: Roon.playAlbum(modelData.key, "now")

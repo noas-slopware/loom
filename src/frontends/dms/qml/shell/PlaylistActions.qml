@@ -134,7 +134,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Create playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Create playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
                 width: parent.width
                 spacing: Ui.spacingXS
@@ -169,7 +169,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Edit playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Edit playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
                 width: parent.width
                 spacing: Ui.spacingXS
@@ -257,7 +257,7 @@ Item {
         }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: root.folderEditId !== "" ? "Rename folder" : "New folder"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.folderEditId !== "" ? "Rename folder" : "New folder"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
                 width: parent.width
                 spacing: Ui.spacingXS
@@ -278,7 +278,7 @@ Item {
         id: moveDialog
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Move playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Move playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 color: Theme.onSurfaceVariant
@@ -325,7 +325,7 @@ Item {
         id: smartPickerDialog
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "New Smart Playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "New Smart Playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 color: Theme.onSurfaceVariant
@@ -403,7 +403,7 @@ Item {
         id: deleteDialog
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Delete playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Delete playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.Wrap

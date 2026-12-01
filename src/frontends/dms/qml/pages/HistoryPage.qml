@@ -11,6 +11,7 @@ LibraryListPage {
     signal trackMenu(string oid, var item, var hint)
     rows: Roon.library("history")
     title: "History"; noun: "plays"; showMore: true; sectionRole: "section"
+    emptyText: "You haven't played anything yet."
     selectRole: "playOid"
     selectionLabel: selectedCount === 1 ? "Editing 1 play" : "Editing " + selectedCount + " plays"
     onActivated: row => root.playTrack(row.oid)

@@ -18,17 +18,19 @@ Column {
             readonly property bool wide: modelData.type === "choice"
             width: root.width
             interactive: modelData.type === "switch"
-            height: Math.max(56, texts.implicitHeight + Ui.spacingM * 2)
+            // Compact windows put a dropdown or number field under its label instead of squeezing the label.
+            readonly property bool stacked: Ui.compact && modelData.type !== "switch"
+            height: stacked ? texts.implicitHeight + ctl.height + Ui.spacingM * 2 + Ui.spacingS
+                            : Math.max(56, texts.implicitHeight + Ui.spacingM * 2)
             first: index === 0
             last: index === root.controls.length - 1
             restColor: Theme.surfaceContainerLow
             onClicked: if (modelData.type === "switch") Roon.muse("dspSet", { oid: modelData.oid, prop: modelData.prop, value: !modelData.value })
             Column {
                 id: texts
-                anchors.left: parent.left
-                anchors.right: ctl.left
-                anchors.rightMargin: Ui.spacingL
-                anchors.verticalCenter: parent.verticalCenter
+                x: 0
+                width: row.stacked ? parent.width : parent.width - ctl.width - Ui.spacingL
+                y: row.stacked ? Ui.spacingM : (parent.height - height) / 2
                 StyledText { width: parent.width; text: row.modelData.label || row.modelData.prop || ""; font.pixelSize: Ui.fontSizeMedium; elide: Text.ElideNone; wrapMode: Text.WordWrap }
                 StyledText {
                     width: parent.width
@@ -42,8 +44,8 @@ Column {
             }
             Loader {
                 id: ctl
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
+                x: row.stacked ? 0 : parent.width - width
+                y: row.stacked ? texts.y + texts.height + Ui.spacingS : (parent.height - height) / 2
                 sourceComponent: row.modelData.type === "switch" ? swComp : row.modelData.type === "number" ? numComp : row.modelData.type === "choice" ? choiceComp : null
             }
             Component {
@@ -67,7 +69,7 @@ Column {
             Component {
                 id: choiceComp
                 ChoiceField {
-                    fieldWidth: 240
+                    fieldWidth: Math.min(240, row.width - Ui.spacingL * 2)
                     options: row.modelData.options || []
                     value: row.modelData.value
                     onChoose: v => Roon.muse("dspSet", { oid: row.modelData.oid, prop: row.modelData.prop, value: v })

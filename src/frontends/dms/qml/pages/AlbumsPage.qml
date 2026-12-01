@@ -113,8 +113,8 @@ Item {
             bottomPadding: Ui.spacingL
             PageHeader {
                 title: "My Albums"
-                subtitle: root.narrowed && root.albumsTotal > 0 ? Roon.albums.total + " of " + root.albumsTotal + " albums"
-                                                                 : Roon.albums.total + " albums"
+                subtitle: root.narrowed && root.albumsTotal > 0 ? Ui.countOf(Roon.albums.total, "albums").replace(/ albums?$/, "") + " of " + Ui.countOf(root.albumsTotal, "albums")
+                                                                 : Ui.countOf(Roon.albums.total, "albums")
             }
             DSplitButton {
                 text: "Play now"
@@ -131,14 +131,18 @@ Item {
             // One toolbar, one shape language: XS pills (DButton) and chips of the same height.
             Item {
                 id: toolbar
+                // Under 700 px the chips take a line and the sort and filter buttons the next (the browsers' bar does the same).
+                readonly property bool narrow: width < 700
                 width: grid.width - grid.gap
-                height: Math.max(Ui.buttonHeightXS, chips.height)
+                height: narrow ? chips.height + Ui.spacingS + tools.height + (root.filtering ? Ui.spacingS + Ui.buttonHeightXS : 0)
+                               : Math.max(Ui.buttonHeightXS, chips.height)
                 Flow {
                     id: chips
                     anchors.left: parent.left
-                    anchors.right: tools.left
-                    anchors.rightMargin: Ui.spacingL
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.right: toolbar.narrow ? parent.right : tools.left
+                    anchors.rightMargin: toolbar.narrow ? 0 : Ui.spacingL
+                    anchors.top: toolbar.narrow ? parent.top : undefined
+                    anchors.verticalCenter: toolbar.narrow ? undefined : parent.verticalCenter
                     spacing: Ui.spacingS
                     DButton {
                         id: focusButton
@@ -186,13 +190,18 @@ Item {
                 }
                 Row {
                     id: tools
-                    anchors.right: parent.right
-                    anchors.top: parent.top
+                    anchors.right: toolbar.narrow ? undefined : parent.right
+                    anchors.left: toolbar.narrow ? parent.left : undefined
+                    anchors.top: toolbar.narrow ? chips.bottom : parent.top
+                    anchors.topMargin: toolbar.narrow ? Ui.spacingS : 0
                     spacing: Ui.spacingS
                     Rectangle {
+                        parent: toolbar.narrow ? toolbar : tools
+                        x: 0
+                        y: toolbar.narrow ? chips.height + Ui.spacingS + tools.height + Ui.spacingS : 0
                         visible: root.filtering
                         onVisibleChanged: if (visible) filterInput.forceActiveFocus()
-                        width: 220
+                        width: toolbar.narrow ? toolbar.width : 220
                         height: Ui.buttonHeightXS
                         radius: height / 2
                         color: Theme.surfaceContainerHighest
@@ -257,12 +266,16 @@ Item {
             required property var model
             readonly property bool compilation: !!model.compilation
             readonly property string format: model.format || ""
+            readonly property int rating: model.rating !== undefined ? model.rating : -1
+            readonly property bool isPick: !!model.isPick
             width: grid.cellWidth
             height: grid.cellHeight
             AlbumCell {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width - grid.gap
                 imageKey: cell.image
+                rating: cell.rating
+                isPick: cell.isPick
                 compilation: cell.compilation
                 title: cell.title
                 subtitle: cell.artist

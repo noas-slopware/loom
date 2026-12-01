@@ -82,7 +82,7 @@ Item {
                 visible: root.title !== ""
                 title: root.title
                 subtitle: root.subtitleText !== "" ? root.subtitleText
-                        : root.rows && root.rows.count > 0 ? root.rows.count + " " + root.noun
+                        : root.rows && root.rows.count > 0 ? Ui.countOf(root.rows.count, root.noun)
                         : root.rows && root.rows.loading ? "Loading…" : root.emptyTitle !== "" ? "" : root.emptyText
             }
             Loader { sourceComponent: root.headerExtra; active: root.headerExtra !== null }
@@ -106,7 +106,7 @@ Item {
                     }
                     Item { width: 1; height: Ui.spacingXS }
                     StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyTitle; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
-                    StyledText { width: parent.width; horizontalAlignment: Text.AlignHCenter; text: root.emptyText; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                    StyledText { width: parent.width; visible: text !== ""; horizontalAlignment: Text.AlignHCenter; text: root.emptyText; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     Item { width: 1; height: Ui.spacingS; visible: root.emptyActionText !== "" }
                     DButton {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -191,7 +191,7 @@ Item {
                     StyledText {
                         width: parent.width
                         visible: text !== ""
-                        text: [row.model.subtitle || "", row.model.detail || ""].filter(s => s !== "").join(" · ")
+                        text: [row.model.subtitle || "", row.model.detail || "", Ui.compact ? row.model.trailing || "" : ""].filter(s => s !== "").join(" · ")
                         color: Theme.onSurfaceVariant
                     }
                 }
@@ -237,6 +237,9 @@ Item {
             }
             StyledText {
                 id: trailingText
+                // Compact windows fold it into the second line, where it has room.
+                visible: !Ui.compact
+                width: visible ? implicitWidth : 0
                 anchors.right: root.reorderable ? reorderButtons.left : (root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right))
                 anchors.rightMargin: (root.reorderable || root.showRemove || root.showMore) ? Ui.spacingS : 0
                 anchors.verticalCenter: parent.verticalCenter

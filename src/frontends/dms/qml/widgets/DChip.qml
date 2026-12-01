@@ -18,6 +18,9 @@ Rectangle {
     color: selected ? Theme.secondaryContainer : "transparent"
     border.width: selected ? 0 : 1
     border.color: Theme.outlineVariant
+    // Keyboard: Tab reaches it, Enter and Space press it, a ring shows where it is.
+    activeFocusOnTab: true
+    Keys.onPressed: ev => { if (enabled && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.clicked(); ev.accepted = true; } }
 
     Row {
         id: row
@@ -47,7 +50,17 @@ Rectangle {
             MouseArea { anchors.fill: parent; anchors.margins: -6; cursorShape: Qt.PointingHandCursor; onClicked: root.removed() }
         }
     }
-    StateLayer { stateColor: Theme.onSurfaceVariant; hovered: mouse.containsMouse; pressed: mouse.pressed }
+    StateLayer { stateColor: Theme.onSurfaceVariant; hovered: mouse.containsMouse; pressed: mouse.pressed; focused: root.activeFocus }
+    Rectangle {
+        visible: root.activeFocus
+        anchors.fill: parent
+        anchors.margins: -3
+        radius: root.radius + 3
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.primary
+    }
+
     MouseArea {
         id: mouse
         anchors.fill: parent

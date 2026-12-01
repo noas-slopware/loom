@@ -20,23 +20,24 @@ Column {
 
     ListRow {
         width: root.width
-        height: 72
+        // Compact windows put the buttons under the filter name.
+        height: Ui.compact ? convText.implicitHeight + btns.height + Ui.spacingM * 2 + Ui.spacingS : 72
         interactive: false
         first: true
         last: true
         restColor: Theme.surfaceContainerLow
         Column {
-            anchors.left: parent.left
-            anchors.right: btns.left
-            anchors.rightMargin: Ui.spacingL
-            anchors.verticalCenter: parent.verticalCenter
+            id: convText
+            x: 0
+            width: Ui.compact ? parent.width : parent.width - btns.width - Ui.spacingL
+            y: Ui.compact ? Ui.spacingM : (parent.height - height) / 2
             StyledText { width: parent.width; text: "Currently selected filter"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
             StyledText { width: parent.width; text: root.item && root.item.filterName ? root.item.filterName : "(none)"; font.pixelSize: Ui.fontSizeLarge }
         }
         Row {
             id: btns
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            x: Ui.compact ? 0 : parent.width - width
+            y: Ui.compact ? convText.y + convText.height + Ui.spacingS : (parent.height - height) / 2
             spacing: Ui.spacingS
             DButton { variant: "tonal"; iconName: "upload_file"; text: "Load convolution filter"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.pick() }
             DButton {

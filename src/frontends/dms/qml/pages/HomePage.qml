@@ -60,6 +60,8 @@ Flickable {
         AlbumCell {
             width: parent.width
             imageKey: card.row.image || ""
+            rating: card.row.rating !== undefined && card.row.kind === "album" ? card.row.rating : -1
+            isPick: card.row.kind === "album" && !!card.row.isPick
             title: card.row.title || ""
             // Roon's Recent activity: tracks "on <album>" / "by <artist>", albums artist + format line.
             subtitle: card.row.kind === "track" ? "on " + (card.row.detail || "") : (card.row.artist || card.row.subtitle || "")

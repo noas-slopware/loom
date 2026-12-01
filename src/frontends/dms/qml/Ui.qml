@@ -14,6 +14,9 @@ QtObject {
     property var _clientStore: Settings { id: clientStore; category: "client"; property bool tooltips: true }
     // Screenshot hook (--touch-hook): a held mouse press counts as a touch long-press.
     readonly property bool touchHook: Qt.application.arguments.indexOf("--touch-hook") >= 0
+    // Window size class (M3): compact is under 600 dp wide. The shell drops the permanent rail for a drawer,
+    // stacks the player bar and shows the queue as a full-width sheet; pages read this to reflow.
+    property bool compact: false
     readonly property real spacingXXS: 2
     readonly property real spacingXS: 4
     readonly property real spacingS: 8
@@ -244,5 +247,10 @@ QtObject {
                 html.push('<p style="margin-top:0; margin-bottom:' + mb + ';">' + joined + '</p>');
         }
         return html.join("");
+    }
+    // Counts with grouped thousands and the singular for one: "6,754 tracks", "1 track".
+    function countOf(n, noun) {
+        const c = Math.round(Number(n) || 0);
+        return c.toLocaleString(Qt.locale(), "f", 0) + " " + (c === 1 ? String(noun).replace(/s$/, "") : noun);
     }
 }

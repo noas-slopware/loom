@@ -126,6 +126,11 @@ Item {
                     }
                 }
             }
+            StyledText {
+                visible: !root.view.ready
+                text: "Loading…"
+                color: Theme.onSurfaceVariant
+            }
             EmptyState {
                 visible: !!root.view.ready && root.rows.count === 0
                 width: parent.width

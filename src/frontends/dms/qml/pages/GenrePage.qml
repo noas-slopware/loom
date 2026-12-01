@@ -299,7 +299,7 @@ Flickable {
                 required property string format
                 required property var model
                 width: Ui.coverCell; height: Ui.coverCell + 72
-                AlbumCell { width: parent.width; imageKey: la.image; title: la.title; subtitle: la.artist; detail: la.format; onClicked: root.openAlbum(la.key); menuKind: "album"; menuOid: la.model.oid || ""; menuHint: ({ title: la.title, subtitle: la.artist, image: la.image, albumKey: la.key }); playable: true; onPlayClicked: Roon.playAlbum(la.key, "now") }
+                AlbumCell { width: parent.width; imageKey: la.image; rating: la.model.rating !== undefined ? la.model.rating : -1; isPick: !!la.model.isPick; title: la.title; subtitle: la.artist; detail: la.format; onClicked: root.openAlbum(la.key); menuKind: "album"; menuOid: la.model.oid || ""; menuHint: ({ title: la.title, subtitle: la.artist, image: la.image, albumKey: la.key }); playable: true; onPlayClicked: Roon.playAlbum(la.key, "now") }
             }
         }
         Carousel {

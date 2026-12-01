@@ -9,6 +9,8 @@ Item {
     id: root
     property string currentPage
     property bool expanded: true
+    // Compact windows: shown as a modal navigation drawer with its own surface.
+    property bool modal: false
     signal openPlaylist(string oid)
     signal newPlaylist
     signal newSmartPlaylist
@@ -61,6 +63,15 @@ Item {
         color: Theme.outlineVariant
     }
 
+    Rectangle {
+        visible: root.modal
+        anchors.fill: parent
+        anchors.topMargin: Ui.spacingM
+        anchors.bottomMargin: Ui.spacingM
+        anchors.rightMargin: Ui.spacingM
+        radius: Theme.radius("xl")
+        color: Theme.surfaceContainerLow
+    }
     Column {
         id: top
         width: root.layoutWidth

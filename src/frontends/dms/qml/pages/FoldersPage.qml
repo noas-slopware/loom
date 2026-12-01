@@ -89,12 +89,16 @@ Flickable {
         Section { text: "Favorites" }
         ListRow {
             visible: root.favorites.count === 0
-            width: parent.width; height: 56; first: true; last: true
+            width: parent.width; height: Math.max(56, hint.implicitHeight + Ui.spacingM * 2); first: true; last: true
             enabled: false
             StyledText {
+                id: hint
+                width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
                 text: "Click the heart on a folder's page to add it to your favorites."
                 color: Theme.onSurfaceVariant
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
             }
         }
         Repeater {

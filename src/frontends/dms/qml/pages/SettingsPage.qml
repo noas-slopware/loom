@@ -247,6 +247,8 @@ Flickable {
         if (Roon.prefs.albumExplicit !== false) on.push("Explicit");
         if (Roon.prefs.albumTidal !== false) on.push("TIDAL");
         if (Roon.prefs.albumInLibrary !== false) on.push("In library");
+        if (Roon.prefs.albumPick) on.push("Pick");
+        if (Roon.prefs.albumRating) on.push("Rating");
         return on.length ? on.join(" · ") : "None shown";
     }
     function languagesSummary() {
@@ -295,20 +297,22 @@ Flickable {
         property alias trailing: trail.data
         interactive: false
         width: parent ? parent.width : 0
-        height: Math.max(d.visible ? 72 : 56, texts.implicitHeight + Ui.spacingM * 2)
+        // Compact windows: a control that would crowd the text drops under it, left-aligned.
+        readonly property bool stacked: Ui.compact && trail.width > (width - Ui.spacingL * 2) * 0.4
+        height: stacked ? texts.implicitHeight + trail.height + Ui.spacingM * 2 + Ui.spacingS
+                        : Math.max(d.visible ? 72 : 56, texts.implicitHeight + Ui.spacingM * 2)
         Column {
             id: texts
-            anchors.left: parent.left
-            anchors.right: trail.left
-            anchors.rightMargin: trail.width > 0 ? Ui.spacingL : 0
-            anchors.verticalCenter: parent.verticalCenter
+            x: 0
+            width: stacked ? parent.width : parent.width - (trail.width > 0 ? trail.width + Ui.spacingL : 0)
+            y: stacked ? Ui.spacingM : (parent.height - height) / 2
             StyledText { id: t; width: parent.width; font.pixelSize: Ui.fontSizeLarge }
             StyledText { id: d; width: parent.width; visible: text !== ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
         Row {
             id: trail
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            x: stacked ? 0 : parent.width - width
+            y: stacked ? texts.y + texts.height + Ui.spacingS : (parent.height - height) / 2
             spacing: Ui.spacingS
         }
     }
@@ -1049,8 +1053,122 @@ Flickable {
 
         // --- About ---------------------------------------------------------------------
         Section { text: "About" }
+        // Roon's Roon Server card (docs: Updates (Roon Server)): version, status line, Check for updates,
+        // Update (download, install, relaunch the Core), Relaunch, progress, change log.
         SettingRow {
-            first: true; last: true
+            id: serverCard
+            readonly property var up: Roon.updates || ({})
+            readonly property string st: up.status || ""
+            readonly property bool busy: st === "checking" || st === "downloading" || st === "installing"
+            readonly property bool known: up.supported !== undefined
+            first: true
+            title: "Roon Server" + (up.current ? " " + up.current : "")
+            detail: {
+                if (!known) return "Waiting for Roon Server...";
+                if (up.supported === false) return "This Roon Server does not update from here.";
+                if (up.disabled) return "Updates are turned off on this Roon Server.";
+                switch (st) {
+                case "upToDate": return "You have the latest version installed.";
+                case "checking": return "Checking for an update...";
+                case "available": return "An update is ready to be downloaded." + (up.available ? "\nRoon Server " + up.available + " is available." : "");
+                case "downloading": return "Downloading..." + (up.progress !== null && up.progress !== undefined ? " " + Math.round(up.progress) + "%" : "");
+                case "installing": return "Installing...";
+                case "pending": return "An update is awaiting relaunch.";
+                case "error": return "There was an error checking for an update.";
+                default: return "";
+                }
+            }
+            detailColor: st === "error" && !up.disabled ? Theme.error : Theme.onSurfaceVariant
+            trailing: [
+                DButton {
+                    visible: serverCard.up.hasChangeLog === true && !Ui.compact
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonHeight: Ui.buttonHeightXS; variant: "text"; text: "Read change log"
+                    onClicked: { Roon.muse("updatesChangeLog"); changeLogDlg.open(); }
+                },
+                DButton {
+                    visible: serverCard.st === "available"
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonHeight: Ui.buttonHeightXS; variant: "filled"; iconName: "download"; text: "Update"
+                    onClicked: Roon.muse("updatesInstall")
+                },
+                DButton {
+                    visible: serverCard.st === "pending"
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonHeight: Ui.buttonHeightXS; variant: "filled"; iconName: "restart_alt"; text: "Relaunch"
+                    onClicked: Roon.muse("updatesRelaunch")
+                },
+                DButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "refresh"; text: "Check for updates"
+                    enabled: serverCard.known && serverCard.up.supported !== false && !serverCard.up.disabled && !serverCard.busy
+                    onClicked: Roon.muse("updatesCheck")
+                }
+            ]
+        }
+        // Compact windows: the change log link takes its own line so the card's buttons fit.
+        ListRow {
+            visible: Ui.compact && serverCard.up.hasChangeLog === true
+            interactive: false
+            width: parent.width
+            height: visible ? 48 : 0
+            DButton {
+                anchors.verticalCenter: parent.verticalCenter
+                buttonHeight: Ui.buttonHeightXS; variant: "text"; text: "Read change log"
+                onClicked: { Roon.muse("updatesChangeLog"); changeLogDlg.open(); }
+            }
+        }
+        // Download / install progress: a percentage while Roon reports one, a full bar while it does not.
+        ListRow {
+            readonly property bool shown: serverCard.st === "downloading" || serverCard.st === "installing"
+            visible: shown
+            interactive: false
+            width: parent.width
+            height: shown ? 24 : 0
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                width: parent.width; height: 4; radius: 2
+                color: Theme.surfaceContainerHighest
+                Rectangle {
+                    height: parent.height; radius: 2
+                    color: Theme.primary
+                    width: serverCard.st === "installing" || serverCard.up.progress === null || serverCard.up.progress === undefined
+                           ? parent.width : parent.width * Math.max(0, Math.min(100, serverCard.up.progress)) / 100
+                    Behavior on width { NumberAnimation { duration: Ui.defaultEffects } }
+                }
+            }
+        }
+        // Roon's About > update settings (about_update_auto_all / auto_bugfix / ask_always).
+        SettingRow {
+            id: updMode
+            readonly property var upd: root.setup.update || ({})
+            visible: !!upd.supported
+            title: "Software updates"
+            trailing: ChoiceField {
+                anchors.verticalCenter: parent.verticalCenter
+                fieldWidth: Math.min(360, updMode.width - Ui.spacingL * 2)
+                value: updMode.upd.mode
+                options: [{ value: "AutoAlways", label: "Automatically install all updates" },
+                          { value: "AutoCompatible", label: "Automatically install bugfix and other minor updates" },
+                          { value: "AskAlways", label: "Ask before downloading any updates" }]
+                onChoose: v => Roon.muse("coreSetUpdateMode", { mode: v })
+            }
+        }
+        DDialog {
+            id: changeLogDlg
+            heading: "Change log"
+            dialogWidth: 560
+            readonly property string log: serverCard.up.changeLog || ""
+            StyledText {
+                width: parent.width
+                text: changeLogDlg.log || "Loading the change log..."
+                wrapMode: Text.Wrap; elide: Text.ElideNone
+                color: changeLogDlg.log ? Theme.onSurface : Theme.onSurfaceVariant
+            }
+            buttons: [ DButton { variant: "text"; text: "Close"; onClicked: changeLogDlg.close() } ]
+        }
+        SettingRow {
+            last: true
             title: "Loom " + Qt.application.version
             detail: "A native Roon remote for Linux, by Noa Himesaka. Not made by or affiliated with Roon Labs.\n\n"
                   + "Protocol notes from roon-api-reverse-engineering (MIT), deep-roon-mcp (Apache-2.0) and rust-roon-api (MIT). "
@@ -1105,15 +1223,6 @@ Flickable {
                 detail: "Remotes like Loom connect to your Roon Server this way."
                 checked: !!rm.enabled
                 onToggled: on => { if (on) Roon.muse("coreSetEnableServer", { on: true }); else remotesConfirm.open(); }
-            }
-            ChoiceRow {
-                readonly property var up: root.setup.update || ({})
-                visible: !!up.supported
-                title: "Software updates"
-                detail: value === "AutoAlways" ? "Updates install on their own." : value === "AskAlways" ? "Roon asks before it installs an update." : "Updates that work with your remotes install on their own."
-                value: up.mode
-                options: [{ value: "AutoCompatible", text: "Compatible" }, { value: "AutoAlways", text: "Always" }, { value: "AskAlways", text: "Ask" }]
-                onChosen: v => Roon.muse("coreSetUpdateMode", { mode: v })
             }
             SettingRow {
                 readonly property var sc: root.setup.songcast || ({})

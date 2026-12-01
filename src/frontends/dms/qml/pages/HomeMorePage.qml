@@ -39,6 +39,8 @@ Flickable {
                     width: root.cell
                     circle: kind === "artist"
                     imageKey: modelData.image || ""
+                    rating: modelData.rating !== undefined ? modelData.rating : -1
+                    isPick: !!modelData.isPick
                     title: modelData.title || modelData.name || ""
                     subtitle: kind === "track" ? "on " + (modelData.detail || "") : (modelData.artist || modelData.subtitle || "")
                     detail: kind === "track" ? "by " + (modelData.subtitle || "") : (modelData.format || modelData.when || "")

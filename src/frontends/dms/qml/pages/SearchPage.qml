@@ -669,7 +669,9 @@ Item {
                                        : "Search results for “" + input.text.trim() + "”"
                 font.family: Ui.displayFamily(text)
                 font.weight: Ui.displayWeight(text)
-                font.pixelSize: Ui.fontSizeDisplay
+                font.pixelSize: Ui.compact ? Ui.fontSizeXXLarge : Ui.fontSizeDisplay
+                wrapMode: Text.WordWrap
+                maximumLineCount: 2
                 renderType: Text.QtRendering
             }
             DTextField {

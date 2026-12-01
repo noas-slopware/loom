@@ -30,6 +30,9 @@ Rectangle {
     }
     signal clicked
     signal doubleClicked
+    // Keyboard: an interactive row takes Tab, Enter and Space press it.
+    activeFocusOnTab: interactive
+    Keys.onPressed: ev => { if (interactive && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.clicked(); ev.accepted = true; } }
 
     // Shape changes only on press and selection; hover is the state layer alone (no shape motion).
     readonly property real _state: selected || (interactive && mouse.pressed) ? Theme.radius("l") : Theme.radius("xs")
@@ -51,7 +54,7 @@ Rectangle {
         bottomLeftRadius: root.bottomLeftRadius
         bottomRightRadius: root.bottomRightRadius
         color: root.selected ? Theme.onSecondaryContainer : Theme.onSurface
-        opacity: mouse.pressed ? Ui.pressOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
+        opacity: mouse.pressed ? Ui.pressOpacity : root.activeFocus ? Ui.focusOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
         Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
     }
     MouseArea {

@@ -13,6 +13,19 @@ Item {
     implicitHeight: 48
     Accessible.role: Accessible.CheckBox
     Accessible.checked: checked
+    activeFocusOnTab: true
+    Keys.onPressed: ev => { if (enabled && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.toggled(!root.checked); ev.accepted = true; } }
+    Rectangle {
+        visible: root.activeFocus
+        anchors.verticalCenter: parent.verticalCenter
+        width: 52 + 6
+        height: 32 + 6
+        x: -3
+        radius: height / 2
+        color: "transparent"
+        border.width: 2
+        border.color: Theme.primary
+    }
 
     Rectangle {
         id: track

@@ -11,7 +11,7 @@ Item {
     property string sortPage: "artists"   // Roon's sort for this browser (artists | composers | "" = none)
     // Count line override (Roon's composers: "4 of 879 composers") and a switch next to it
     // ("Show all composers"); emptyText + the switch when there's nothing to show.
-    property string countText: root.artists.count + " " + root.noun
+    property string countText: Ui.countOf(root.artists.count, root.noun)
     property string toggleText
     property string emptyText
     // The browser behind the grid (artists | composers): its toolbar and view (docs: Browser views). "" = a plain grid

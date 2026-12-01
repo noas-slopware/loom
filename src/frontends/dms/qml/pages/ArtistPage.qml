@@ -86,14 +86,19 @@ Flickable {
             // portrait sits in a plain tonal card.
             readonly property bool banner: !!root.artist.banner
             readonly property bool showPortrait: !banner   // Roon draws no avatar over a banner
-            height: banner ? Math.min(width * 7 / 16, 480) : portrait.height + Ui.spacingL * 2
+            // Compact windows stack the card: the photo or portrait on top, the text under it.
+            readonly property bool stacked: Ui.compact
+            readonly property real bannerHeight: Math.min(width * 7 / 16, 480)
+            height: stacked ? heroText.y + heroText.height + Ui.spacingL
+                            : banner ? bannerHeight : portrait.height + Ui.spacingL * 2
             radius: Theme.radius("xl")
             color: Theme.surfaceContainerLow
             clip: true
 
             CoverArt {
                 visible: hero.banner
-                anchors.fill: parent
+                width: parent.width
+                height: hero.stacked ? hero.bannerHeight : hero.height
                 radius: hero.radius
                 aspect: "16by7"
                 requestSize: 2048
@@ -101,7 +106,7 @@ Flickable {
             }
             // Scrim so the name and buttons stay legible on any photo.
             Rectangle {
-                visible: hero.banner
+                visible: hero.banner && !hero.stacked
                 anchors.fill: parent
                 radius: hero.radius
                 gradient: Gradient {
@@ -112,7 +117,8 @@ Flickable {
             // The card's edge: a pale photo otherwise runs straight into the page background.
             Rectangle {
                 visible: hero.banner
-                anchors.fill: parent
+                width: parent.width
+                height: hero.stacked ? hero.bannerHeight : hero.height
                 radius: hero.radius
                 color: "transparent"
                 border.width: 1
@@ -124,8 +130,8 @@ Flickable {
                 id: portrait
                 visible: hero.showPortrait
                 x: Ui.spacingL
-                y: hero.banner ? hero.height - height - Ui.spacingL : Ui.spacingL
-                width: hero.banner ? Math.min(160, hero.width * 0.16) : Math.min(240, hero.width * 0.28)
+                y: hero.banner && !hero.stacked ? hero.height - height - Ui.spacingL : Ui.spacingL
+                width: hero.stacked ? Math.min(160, hero.width * 0.4) : hero.banner ? Math.min(160, hero.width * 0.16) : Math.min(240, hero.width * 0.28)
                 height: width
                 circle: true
                 requestSize: 480
@@ -135,20 +141,19 @@ Flickable {
             }
             Column {
                 id: heroText
-                readonly property color fg: hero.banner ? "#ffffff" : Theme.onSurface
-                readonly property color fgDim: hero.banner ? Theme.withAlpha("#ffffff", 0.82) : Theme.onSurfaceVariant
-                anchors.left: hero.showPortrait ? portrait.right : parent.left
-                anchors.leftMargin: hero.showPortrait ? Ui.spacingXL : Ui.spacingXL
-                anchors.right: parent.right
-                anchors.rightMargin: Ui.spacingL
-                y: hero.banner ? hero.height - height - Ui.spacingL : portrait.y + (portrait.height - height) / 2
+                readonly property color fg: hero.banner && !hero.stacked ? "#ffffff" : Theme.onSurface
+                readonly property color fgDim: hero.banner && !hero.stacked ? Theme.withAlpha("#ffffff", 0.82) : Theme.onSurfaceVariant
+                x: hero.stacked ? Ui.spacingL : hero.showPortrait ? portrait.x + portrait.width + Ui.spacingXL : Ui.spacingXL
+                width: hero.width - x - Ui.spacingL
+                y: hero.stacked ? (hero.banner ? hero.bannerHeight : portrait.y + portrait.height) + Ui.spacingL
+                   : hero.banner ? hero.height - height - Ui.spacingL : portrait.y + (portrait.height - height) / 2
                 spacing: Ui.spacingM
                 StyledText {
                     width: parent.width
                     text: root.artist.name || ""
                     font.family: Ui.displayFamily(text)
                     font.weight: Ui.displayWeight(text)
-                    font.pixelSize: Ui.fontSizeDisplayLarge
+                    font.pixelSize: Ui.compact ? Ui.fontSizeDisplay : Ui.fontSizeDisplayLarge
                     color: heroText.fg
                     renderType: Text.QtRendering
                     wrapMode: Text.WordWrap
@@ -169,7 +174,8 @@ Flickable {
                     text: [root.artist.from || "", root.artist.country || ""].filter((s, i, all) => s !== "" && !(i === 1 && all[0].indexOf(s) >= 0)).join(" · ")
                     color: heroText.fgDim
                 }
-                Row {
+                Flow {
+                    width: parent.width
                     spacing: Ui.spacingS
                     topPadding: Ui.spacingS
                     DSplitButton {
@@ -187,8 +193,6 @@ Flickable {
                     // Roon's hero heart and Listen Later (the daemon resolves the open artist).
                     DIconButton {
                         id: artistHeart
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: parent.topPadding / 2
                         icon: "favorite"
                         variant: root.artist.favorite ? "filled" : "tonal"
                         tooltip: root.artist.favorite ? "Remove from favourites" : "Add to favourites"
@@ -196,8 +200,6 @@ Flickable {
                     }
                     DIconButton {
                         id: artistLater
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: parent.topPadding / 2
                         icon: "schedule"
                         variant: "tonal"
                         tooltip: "Listen Later"
@@ -206,8 +208,6 @@ Flickable {
                     // Roon's artist ⋯ (survey [N9b]); same height as the pills, centred on them.
                     DIconButton {
                         id: artistMore
-                        anchors.verticalCenter: parent.verticalCenter
-                        anchors.verticalCenterOffset: parent.topPadding / 2   // the Row's topPadding is outside its children
                         icon: "more_horiz"
                         variant: "tonal"
                         tooltip: "More"
@@ -287,7 +287,7 @@ Flickable {
                                 title: modelData.title || ""
                                 subtitle: modelData.artist || ""
                                 detail: modelData.format || ""
-                                compilation: !!modelData.compilation
+                                compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                                 onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                                 playable: true
                                 onPlayClicked: Roon.playAlbum(modelData.key, "now")
@@ -706,7 +706,7 @@ Flickable {
                         title: modelData.title || ""
                         subtitle: modelData.artist || ""
                         detail: modelData.format || ""
-                        compilation: !!modelData.compilation
+                        compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                         onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                         playable: true
                         onPlayClicked: Roon.playAlbum(modelData.key, "now")
@@ -733,7 +733,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 184; height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
 

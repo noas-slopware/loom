@@ -31,7 +31,7 @@ Row {
 
             height: root.buttonHeight
             readonly property bool showText: !!modelData.text && (root.labelMode === "all" || (root.labelMode === "selected" && isSelected) || !modelData.icon)
-            width: Math.max(48, content.implicitWidth + (showText ? Ui.spacingL : Ui.spacingM) * 2)
+            width: Math.max(Ui.compact ? 40 : 48, content.implicitWidth + (showText ? (Ui.compact ? Ui.spacingM : Ui.spacingL) : Ui.spacingM) * 2)
             Behavior on width { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
             color: isSelected ? Theme.secondary : Theme.secondaryContainer
             topLeftRadius: isFirst ? full : inner

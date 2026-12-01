@@ -216,7 +216,7 @@ Flickable {
             elide: Text.ElideNone
             color: Theme.onSurfaceVariant
             text: Roon.playlistsFilter !== "" ? "No playlists or folders match \"" + Roon.playlistsFilter + "\""
-                : Roon.playlistFolderId !== "" ? "No playlists in this folder yet."
+                : Roon.playlistFolderId !== "" ? "No playlists here yet! Create a new playlist, or browse to another folder!"
                 : "Your playlists will go here. Create one to get started!"
         }
         Column {
