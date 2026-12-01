@@ -899,10 +899,12 @@ int main(int argc, char **argv)
     std::vector<char *> gtkArgv{argv[0]};
     for (int i = 1; i < argc; ++i) {
         auto arg = [&](const char *name) { return std::strcmp(argv[i], name) == 0 && i + 1 < argc; };
-        if (arg("--socket"))
+        if (arg("--socket")) {
             a->store.ipc().setSocketName(argv[++i]);
-        else if (std::strcmp(argv[i], "--dry-run") == 0)
-            a->store.ipc().setDryRun(true);
+            if (std::strstr(argv[i], "mock"))
+                g_setenv("LOOM_NO_EXTERNAL", "1", TRUE);   // a mock daemon: URLs are only logged
+        } else if (std::strcmp(argv[i], "--dry-run") == 0)
+            a->store.ipc().setDryRun(true), g_setenv("LOOM_NO_EXTERNAL", "1", TRUE);   // test runs never open URLs
         else if (arg("--page"))
             a->shot.page = argv[++i];
         else if (arg("--key")) {

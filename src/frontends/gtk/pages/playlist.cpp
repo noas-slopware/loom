@@ -2,6 +2,7 @@
 // Improve (editable playlists) and ⋯, then the track table: play / now playing, cover, Track,
 // Length, Artist, Album with a column chooser. Rows play from there; their ⋯ has Remove from playlist.
 #include "pages.h"
+#include "detail_more.h"
 
 #include "../menus.h"
 #include "../selection.h"
@@ -475,6 +476,8 @@ void renderHero(Pp *s)
         gtk_box_append(GTK_BOX(top), info_);
         gtk_box_append(GTK_BOX(s->hero), top);
     }
+    // Roon's playlist extras: the custom cover, the folder link, the read-only note, the curated texts, the smart Focus
+    gtk_box_append(GTK_BOX(s->hero), playlistHeaderExtras(s->oid));
 }
 
 void updateState(Pp *s)

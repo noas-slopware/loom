@@ -2,6 +2,7 @@
 #include "selection.h"
 
 #include "menus.h"
+#include "pages/settings.h"
 
 #include <algorithm>
 #include <cmath>
@@ -1268,9 +1269,18 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     }
     const std::string oid = jstr(t, "oid");
     if (opts.showHeart && !oid.empty()) {
-        GtkWidget *heart = heartButton(jbool(t, "favorite"), [oid](bool on) {
-            app().store.call("trackAction", J{{"oid", oid}, {"action", on ? "favorite" : "unfavorite"}});
+        // Roon's heart / ban toggle: favorite, then banned, then none (rows that carry `banned`)
+        const bool fav = jbool(t, "favorite"), banned = jbool(t, "banned"), bans = jhas(t, "banned");
+        GtkWidget *heart = heartButton(fav || banned, [oid, fav, banned, bans](bool) {
+            const char *act = banned ? "unban" : fav ? (bans ? "ban" : "unfavorite") : "favorite";
+            if (banned || (fav && bans))
+                app().store.call("itemAction", J{{"kind", "track"}, {"oid", oid}, {"action", act}, {"args", J()}});
+            else
+                app().store.call("trackAction", J{{"oid", oid}, {"action", act}});
         }, true);
+        gtk_widget_set_tooltip_text(heart, banned ? "Banned" : fav ? "Favorite" : "Add to favorites");
+        if (banned)
+            gtk_widget_add_css_class(heart, "error");
         gtk_box_append(GTK_BOX(end), heart);
     }
     std::string len = jstr(t, "trailing");
@@ -1324,46 +1334,123 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
 // ============================================================================================
 // play split
 // ============================================================================================
+// Roon's play button (pawmasher_menu): the category's actions from prop playActions (Settings > Play actions), the first
+// one on the button, every one in the menu; "Queue (<time>)" with the queue's remaining time; with none, "No Play
+// actions available" and the way to Settings.
+namespace {
+const char *playCategory(const std::string &kind)
+{
+    if (kind == "album" || kind == "albums")
+        return "albums";
+    if (kind == "playlist" || kind == "folder" || kind == "mix")
+        return "playlists";
+    if (kind == "artist" || kind == "composer")
+        return "composers_artists";
+    if (kind == "work")
+        return "compositions";
+    if (kind == "tag")
+        return "tags";
+    if (kind == "label")
+        return "labels";
+    return nullptr;
+}
+std::vector<std::string> playItems(const std::string &kind)
+{
+    std::vector<std::string> items;
+    if (const char *cat = playCategory(kind)) {
+        JsonArray *cats = jarr(app().store.propObj("playActions"), "categories");
+        for (guint i = 0; i < jlen(cats); ++i)
+            if (jstr(jat(cats, i), "id") == cat) {
+                JsonArray *it = jarr(jat(cats, i), "items");
+                for (guint k = 0; k < jlen(it); ++k)
+                    items.push_back(jstrAt(it, k));
+                // Roon drops Shuffle for performers that aren't local; the rest as the category says
+                return items;
+            }
+    }
+    if (kind == "album" || kind == "albums")
+        return {"now", "shuffle", "next", "queue", "radio"};
+    if (kind == "artist")
+        return {"now", "radio"};
+    if (kind == "work")
+        return {"now", "next", "queue"};
+    if (kind == "genre" || kind == "tag")
+        return {"shuffle", "radio"};
+    return {"now", "shuffle", "next", "queue"};
+}
+std::string playLabel(const std::string &how)
+{
+    if (how == "now")
+        return "Play now";
+    if (how == "next")
+        return "Add next";
+    if (how == "queue") {
+        const gint64 rem = jint(app().store.propObj("queueInfo"), "lengthSecondsRemaining", 0);
+        return rem > 0 ? "Queue (" + fmtTime(double(rem)) + ")" : "Queue";
+    }
+    if (how == "shuffle")
+        return "Shuffle";
+    if (how == "radio")
+        return "Start radio";
+    return how;
+}
+} // namespace
+
 GtkWidget *playSplit(const std::string &kind, std::function<void(const std::string &)> play)
 {
     GtkWidget *split = adw_split_button_new();
-    adw_split_button_set_label(ADW_SPLIT_BUTTON(split), "Play now");
     gtk_widget_add_css_class(split, "suggested-action");
     gtk_widget_set_valign(split, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(split, "play-split");
     adw_split_button_set_dropdown_tooltip(ADW_SPLIT_BUTTON(split), "More play options");
-    GMenu *menu = g_menu_new();
-    std::vector<std::pair<const char *, const char *>> items;
-    if (kind == "album" || kind == "albums")
-        items = {{"Shuffle", "shuffle"}, {"Add next", "next"}, {"Queue", "queue"}, {"Start radio", "radio"}};
-    else if (kind == "artist")
-        items = {{"Start radio", "radio"}};
-    else if (kind == "work")
-        items = {{"Add next", "next"}, {"Queue", "queue"}};
-    else if (kind == "genre")
-        items = {{"Shuffle", "shuffle"}, {"Start radio", "radio"}};
-    else if (kind == "playlist" || kind == "folder")
-        items = {{"Shuffle", "shuffle"}, {"Add next", "next"}, {"Queue", "queue"}};
-    else if (kind == "tag")
-        items = {{"Shuffle", "shuffle"}, {"Start radio", "radio"}};
-    for (const auto &[text, how] : items) {
-        GMenuItem *it = g_menu_item_new(text, nullptr);
-        g_menu_item_set_action_and_target_value(it, "split.play", g_variant_new_string(how));
-        g_menu_append_item(menu, it);
-        g_object_unref(it);
-    }
-    adw_split_button_set_menu_model(ADW_SPLIT_BUTTON(split), G_MENU_MODEL(menu));
-    g_object_unref(menu);
     GSimpleActionGroup *group = g_simple_action_group_new();
     GSimpleAction *act = g_simple_action_new("play", G_VARIANT_TYPE_STRING);
     auto *fn = new std::function<void(const std::string &)>(play);
     g_signal_connect_data(act, "activate", cb(+[](GSimpleAction *, GVariant *param, gpointer ud) {
-        (*static_cast<std::function<void(const std::string &)> *>(ud))(g_variant_get_string(param, nullptr));
+        const std::string how = g_variant_get_string(param, nullptr);
+        if (how == "settings") {
+            openSettings("general");
+            return;
+        }
+        (*static_cast<std::function<void(const std::string &)> *>(ud))(how);
     }), fn, +[](gpointer p, GClosure *) { delete static_cast<std::function<void(const std::string &)> *>(p); }, GConnectFlags(0));
     g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(act));
-    g_object_unref(act);
+    GSimpleAction *noop = g_simple_action_new("none", nullptr);
+    g_simple_action_set_enabled(noop, FALSE);
+    g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(noop));
+    g_object_unref(noop);
     gtk_widget_insert_action_group(split, "split", G_ACTION_GROUP(group));
     g_object_unref(group);
-    onClick(split, [play] { play("now"); });
+    auto *first = new std::string;
+    g_object_set_data_full(G_OBJECT(split), "first", first, +[](gpointer p) { delete static_cast<std::string *>(p); });
+    auto build = [split, kind, first] {
+        const std::vector<std::string> items = playItems(kind);
+        GMenu *menu = g_menu_new();
+        for (const std::string &how : items) {
+            GMenuItem *it = g_menu_item_new(playLabel(how).c_str(), nullptr);
+            g_menu_item_set_action_and_target_value(it, "split.play", g_variant_new_string(how.c_str()));
+            g_menu_append_item(menu, it);
+            g_object_unref(it);
+        }
+        if (items.empty()) {
+            g_menu_append(menu, "No Play actions available", "split.none");
+            GMenuItem *it = g_menu_item_new("Visit Settings to customize Play actions.", nullptr);
+            g_menu_item_set_action_and_target_value(it, "split.play", g_variant_new_string("settings"));
+            g_menu_append_item(menu, it);
+            g_object_unref(it);
+        }
+        adw_split_button_set_menu_model(ADW_SPLIT_BUTTON(split), G_MENU_MODEL(menu));
+        g_object_unref(menu);
+        *first = items.empty() ? std::string() : items.front();
+        adw_split_button_set_label(ADW_SPLIT_BUTTON(split), items.empty() ? "Play" : playLabel(items.front()).c_str());
+    };
+    app().store.watchMany(split, {"playActions", "queueInfo"}, build);
+    onClick(split, [play, first] {
+        if (first->empty())
+            app().toast("No Play actions available - Please visit Settings to customize Play actions");
+        else
+            play(*first);
+    });
     return split;
 }
 
@@ -1703,7 +1790,8 @@ void edShow(EdState *e)
         return;
     const auto &[text, source, author] = e->srcs[std::min(e->cur, e->srcs.size() - 1)];
     const std::string md = e->open ? text : leadParagraph(text);
-    linkLabelSet(e->body, markdownToPango(md));
+    // the text ends with "\n\n - " and the author (Roon's review / biography byline)
+    linkLabelSet(e->body, markdownToPango(md) + (e->open && !author.empty() ? "\n\n - " + esc(author) : std::string()));
     gtk_label_set_lines(GTK_LABEL(e->body), e->open ? -1 : 4);
     gtk_label_set_ellipsize(GTK_LABEL(e->body), e->open ? PANGO_ELLIPSIZE_NONE : PANGO_ELLIPSIZE_END);
     gtk_label_set_text(GTK_LABEL(e->source), ("From " + source + (author.empty() ? "" : " · " + author)).c_str());
@@ -1720,7 +1808,10 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
         const std::string t = jstr(o, "text");
         if (t.empty())
             continue;
-        const std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+        // Roon's source picker names the source and its language
+        std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+        if (!jstr(o, "language").empty())
+            src += " " + jstr(o, "language");
         e->srcs.emplace_back(t, src, jstr(o, "author"));
     }
     bool anyFact = false;

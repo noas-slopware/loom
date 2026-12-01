@@ -6,6 +6,8 @@
 
 #include <glib/gstdio.h>
 
+#include <cstdlib>
+
 namespace loom::gtk {
 
 static App *g_app = nullptr;
@@ -191,6 +193,9 @@ void App::openUri(const std::string &uri)
     // Test runs (screenshots, --dry-run, a mock loomd) never open a browser: they only log the link.
     if (!shot.out.empty() || store.ipc().dryRun() || store.ipc().socketName().find("mock") != std::string::npos) {
         g_printerr("openUri (not opened in a test run): %s\n", uri.c_str());
+    // Test runs (screenshots, scripted steps, a mock or dry daemon) never leave the sandbox: log the URL only.
+    if (!shot.out.empty() || !shot.page.empty() || std::getenv("LOOM_NO_EXTERNAL")) {
+        g_printerr("loom-gtk: openUri (not opened in a test run): %s\n", uri.c_str());
         return;
     }
     GtkUriLauncher *l = gtk_uri_launcher_new(uri.c_str());

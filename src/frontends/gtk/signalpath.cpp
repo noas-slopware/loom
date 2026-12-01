@@ -166,6 +166,38 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
     addClasses(btn, {"flat", "stage-row"});
     gtk_widget_set_name(btn, "sp-stage");
     GtkWidget *row = hbox(10);
+    // Roon's leading bubble per stage (st.bubble): the streaming kind of an output, MQA, the last stage's output, or
+    // for the source the format in caps
+    {
+        const std::string b = jstr(st, "bubble");
+        static const struct {
+            const char *key, *text;
+        } kBubbles[] = {{"signal_path_meridian", "MERIDIAN"}, {"signal_path_airplay", "AIRPLAY"}, {"signal_path_devialet", "DEVIALET"}, {"signal_path_sonos", "SONOS"},
+                        {"signal_path_kef", "KEF"}, {"signal_path_songcast_direct", "SONGCAST"}, {"signal_path_roonspeakers", "RAAT"}, {"signal_path_mqa", "MQA"}};
+        std::string text;
+        for (const auto &k : kBubbles)
+            if (b == k.key)
+                text = k.text;
+        GtkWidget *bubble = nullptr;
+        if (b == "signal_path_default_output")
+            bubble = gtk_image_new_from_icon_name("audio-speakers-symbolic");
+        else {
+            if (text.empty() && first) {
+                const std::string sub = jstr(st, "subtitle");
+                text = sub.substr(0, sub.find(' '));
+                for (char &c : text)
+                    c = char(g_ascii_toupper(c));
+            }
+            if (!text.empty())
+                bubble = label(text, {"caption-heading", "sp-bubble"}, 0.5f);
+        }
+        if (bubble) {
+            gtk_widget_set_size_request(bubble, 64, -1);
+            gtk_widget_set_valign(bubble, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(bubble, "sp-bubble");
+            gtk_box_append(GTK_BOX(row), bubble);
+        }
+    }
     GtkWidget *text = vbox(1);
     gtk_widget_set_hexpand(text, TRUE);
     gtk_widget_set_valign(text, GTK_ALIGN_CENTER);

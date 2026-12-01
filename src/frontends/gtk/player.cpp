@@ -8,6 +8,11 @@
 #include "queue.h"
 #include "signalpath.h"
 #include "widgets.h"
+#include "zones.h"
+#include "nowplaying.h"
+#include "queueextras.h"
+#include "pages/detail_more.h"
+#include "pages/pages.h"
 
 #include <algorithm>
 #include <cmath>
@@ -100,6 +105,35 @@ GtkWidget *transportButton(const char *icon, const char *tooltip, std::function<
     GtkWidget *b = iconButton(icon, tooltip, {"circular", "flat"});
     onClick(b, std::move(fn));
     return b;
+}
+
+// Roon's footer: a long press on Play / Pause stops the zone.
+void holdToStop(GtkWidget *b)
+{
+    GtkGesture *lp = gtk_gesture_long_press_new();
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(lp), GTK_PHASE_CAPTURE);
+    g_signal_connect(lp, "pressed", cb(+[](GtkGestureLongPress *g, double, double, gpointer) {
+        gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+        S().call("stop");
+    }), nullptr);
+    gtk_widget_add_controller(b, GTK_EVENT_CONTROLLER(lp));
+    setStepAction(b, [](const std::string &) { S().call("stop"); });
+}
+
+// Each transport button follows the zone's flags (canPlay, canPause, canPrevious, canNext, canSkip); Next turns into
+// Skip on a skip-only stream and into the Back placeholder when neither is allowed; Stop shows for live radio and inputs.
+void applyTransport(JsonObject *z, GtkWidget *play, GtkWidget *prev, GtkWidget *next, GtkWidget *stop)
+{
+    const bool playing = jstr(z, "state") == "playing";
+    gtk_button_set_icon_name(GTK_BUTTON(play), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+    gtk_widget_set_tooltip_text(play, playing ? "Pause (Space)" : "Play (Space)");
+    gtk_widget_set_sensitive(play, z && (playing ? jbool(z, "canPause", true) || jbool(z, "canPlay", true) : jbool(z, "canPlay", true)));
+    gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));
+    const bool canNext = jbool(z, "canNext", true), canSkip = jbool(z, "canSkip");
+    gtk_widget_set_sensitive(next, canNext || canSkip);
+    gtk_widget_set_tooltip_text(next, canNext ? "Next (Ctrl+K)" : canSkip ? "Skip" : "Back");
+    const std::string mode = jstr(z, "mode");
+    gtk_widget_set_visible(stop, mode == "Channel" || hasPrefix(mode, "AudioInput"));
 }
 
 // --- seek ------------------------------------------------------------------------------------
@@ -208,8 +242,29 @@ GtkWidget *seekBar()
     s->remain = label("", {"caption", "numeric", "dim-label"}, 1.0f);
     gtk_widget_set_hexpand(s->remain, TRUE);
     setMargins(times, 0, 10, 0, 10);
+    GtkWidget *loopIcon = gtk_image_new_from_icon_name("media-playlist-repeat-symbolic");
+    GtkWidget *shuffleIcon = gtk_image_new_from_icon_name("media-playlist-shuffle-symbolic");
+    for (GtkWidget *i : {loopIcon, shuffleIcon}) {
+        gtk_image_set_pixel_size(GTK_IMAGE(i), 12);
+        addClasses(i, {"dim-label"});
+    }
+    gtk_widget_set_name(loopIcon, "np-loop-status");
+    gtk_widget_set_name(shuffleIcon, "np-shuffle-status");
+    gtk_widget_set_margin_end(loopIcon, 4);
+    gtk_widget_set_margin_start(shuffleIcon, 4);
+    gtk_box_append(GTK_BOX(times), loopIcon);
     gtk_box_append(GTK_BOX(times), s->elapsed);
     gtk_box_append(GTK_BOX(times), s->remain);
+    gtk_box_append(GTK_BOX(times), shuffleIcon);
+    S().watch(times, "currentZone", [loopIcon, shuffleIcon] {
+        JsonObject *z = S().currentZone();
+        const std::string lp = jstr(z, "loop");
+        const bool track = jstr(z, "mode").empty() || jstr(z, "mode") == "Track";
+        gtk_widget_set_visible(loopIcon, track && (lp == "loop" || lp == "loop_one"));
+        gtk_image_set_from_icon_name(GTK_IMAGE(loopIcon), lp == "loop_one" ? "media-playlist-repeat-song-symbolic" : "media-playlist-repeat-symbolic");
+        gtk_widget_set_tooltip_text(loopIcon, lp == "loop_one" ? "Loop one" : "Loop");
+        gtk_widget_set_visible(shuffleIcon, track && jbool(z, "shuffle"));
+    });
     gtk_box_append(GTK_BOX(box), times);
     // The user moves the knob: show where it is, send one seek once it rests.
     g_signal_connect(s->scale, "change-value", cb(+[](GtkRange *, GtkScrollType, double v, gpointer ud) -> gboolean {
@@ -253,173 +308,9 @@ GtkWidget *seekBar()
 // --- zone popover ----------------------------------------------------------------------------
 struct ZonePop {
     GtkWidget *pop, *box;
-    std::string mode = "select";
-    std::set<std::string> picked;
 };
 
-std::string stateText(const std::string &st)
-{
-    if (st == "playing")
-        return "Playing";
-    if (st == "paused")
-        return "Paused";
-    if (st == "loading")
-        return "Loading…";
-    return "Stopped";
-}
-
-void zonePopRebuild(ZonePop *z)
-{
-    clearChildren(z->box);
-    Store &s = S();
-    const std::string cur = s.propStr("currentZoneId");
-    GtkWidget *head = label(z->mode == "transfer" ? "Transfer to…" : z->mode == "group" ? "Group zones" : "Zones", {"heading"});
-    setMargins(head, 6, 6, 6, 6);
-    gtk_box_append(GTK_BOX(z->box), head);
-    GtkWidget *list = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(list, "boxed-list");
-    JsonArray *zones = s.propArr("zonesStable");
-    for (guint i = 0; i < jlen(zones); ++i) {
-        JsonObject *zo = jat(zones, i);
-        const std::string id = jstr(zo, "id");
-        const bool isCur = id == cur;
-        if (z->mode == "transfer" && isCur)
-            continue;
-        std::vector<std::string> outs;
-        for (guint k = 0; k < jlen(jarr(zo, "outputs")); ++k)
-            outs.push_back(jstr(jat(jarr(zo, "outputs"), k), "id"));
-        GtkWidget *row = adw_action_row_new();
-        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(zo, "name").c_str());
-        JsonObject *np = jobj(zo, "nowPlaying");
-        const std::string sub = np && !jstr(np, "title").empty() ? jstr(np, "title") + " · " + jstr(np, "artist") : stateText(jstr(zo, "state"));
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
-        adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 1);
-        GtkWidget *icon = gtk_image_new_from_icon_name(jstr(zo, "device") == "computer" ? "computer-symbolic" : "audio-speakers-symbolic");
-        adw_action_row_add_prefix(ADW_ACTION_ROW(row), icon);
-        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-        if (z->mode == "group") {
-            GtkWidget *check = gtk_check_button_new();
-            const bool ticked = !outs.empty() && std::all_of(outs.begin(), outs.end(), [z](const std::string &o) { return z->picked.count(o) > 0; });
-            gtk_check_button_set_active(GTK_CHECK_BUTTON(check), ticked);
-            gtk_widget_set_can_target(check, FALSE);
-            adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
-            on(row, "activated", [z, outs, ticked] {
-                for (const auto &o : outs) {
-                    if (ticked)
-                        z->picked.erase(o);
-                    else
-                        z->picked.insert(o);
-                }
-                zonePopRebuild(z);
-            });
-        } else {
-            if (z->mode == "select") {
-                const bool playing = jstr(zo, "state") == "playing";
-                GtkWidget *pp = iconButton(playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", playing ? "Pause" : "Play", {"flat", "circular"});
-                gtk_widget_set_sensitive(pp, np != nullptr);
-                // pauses or plays that zone where it is: the selected zone stays what it was
-                onClick(pp, [id] { S().call("playpause", J{{"zone", id}}); });
-                adw_action_row_add_suffix(ADW_ACTION_ROW(row), pp);
-                if (isCur) {
-                    GtkWidget *check = gtk_image_new_from_icon_name("object-select-symbolic");
-                    gtk_widget_add_css_class(check, "accent");
-                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), check);
-                }
-            }
-            on(row, "activated", [z, id] {
-                if (z->mode == "transfer")
-                    S().call("transfer", J{{"to", id}});
-                else
-                    S().setProp("currentZoneId", Jv(id));
-                gtk_popover_popdown(GTK_POPOVER(z->pop));
-            });
-        }
-        gtk_list_box_append(GTK_LIST_BOX(list), row);
-    }
-    gtk_box_append(GTK_BOX(z->box), list);
-
-    JsonObject *raat = s.propObj("raatEndpoint");
-    if (z->mode == "select" && jbool(raat, "compiled")) {
-        GtkWidget *rl = gtk_list_box_new();
-        gtk_list_box_set_selection_mode(GTK_LIST_BOX(rl), GTK_SELECTION_NONE);
-        gtk_widget_add_css_class(rl, "boxed-list");
-        GtkWidget *row = adw_switch_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "This device (RAAT)");
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jbool(raat, "running") ? ("Active · " + (jstr(raat, "backend").empty() ? std::string("pipewire") : jstr(raat, "backend"))).c_str() : "Off");
-        adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("audio-headphones-symbolic"));
-        adw_switch_row_set_active(ADW_SWITCH_ROW(row), jbool(raat, "enabled"));
-        on(row, "notify::active", [row] { S().call("setRaatEndpoint", J{{"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(row)))}}); });
-        gtk_list_box_append(GTK_LIST_BOX(rl), row);
-        gtk_box_append(GTK_BOX(z->box), rl);
-    }
-
-    GtkWidget *btns = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(btns), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(btns), 6);   // wraps on a phone instead of asking for more width
-    adw_wrap_box_set_justify_last_line(ADW_WRAP_BOX(btns), ADW_JUSTIFY_NONE);
-    gtk_widget_set_halign(btns, GTK_ALIGN_END);
-    gtk_widget_set_margin_top(btns, 6);
-    JsonObject *cz = s.currentZone();
-    if (z->mode == "select") {
-        if (jlen(jarr(cz, "outputs")) > 1) {
-            GtkWidget *b = gtk_button_new_with_label("Ungroup");
-            onClick(b, [z] {
-                S().call("ungroup");
-                gtk_popover_popdown(GTK_POPOVER(z->pop));
-            });
-            adw_wrap_box_append(ADW_WRAP_BOX(btns), b);
-        }
-        GtkWidget *tr = gtk_button_new_with_label("Transfer");
-        gtk_widget_set_sensitive(tr, jlen(zones) > 1 && cz);
-        onClick(tr, [z] {
-            z->mode = "transfer";
-            zonePopRebuild(z);
-        });
-        adw_wrap_box_append(ADW_WRAP_BOX(btns), tr);
-        GtkWidget *gr = gtk_button_new_with_label("Group zones");
-        onClick(gr, [z] {
-            z->mode = "group";
-            z->picked.clear();
-            JsonObject *cz = S().currentZone();
-            for (guint k = 0; k < jlen(jarr(cz, "outputs")); ++k)
-                z->picked.insert(jstr(jat(jarr(cz, "outputs"), k), "id"));
-            zonePopRebuild(z);
-        });
-        adw_wrap_box_append(ADW_WRAP_BOX(btns), gr);
-        // every zone that can pause, at once
-        bool anyPlaying = false;
-        for (guint i = 0; i < jlen(zones); ++i)
-            anyPlaying = anyPlaying || jstr(jat(zones, i), "state") == "playing";
-        GtkWidget *pa = gtk_button_new_with_label("Pause all");
-        gtk_widget_set_name(pa, "zones-pause-all");
-        gtk_widget_set_sensitive(pa, anyPlaying);
-        onClick(pa, [z] {
-            S().call("pauseAllZones");
-            gtk_popover_popdown(GTK_POPOVER(z->pop));
-        });
-        adw_wrap_box_prepend(ADW_WRAP_BOX(btns), pa);
-    } else {
-        GtkWidget *cancel = gtk_button_new_with_label("Cancel");
-        onClick(cancel, [z] {
-            z->mode = "select";
-            zonePopRebuild(z);
-        });
-        adw_wrap_box_append(ADW_WRAP_BOX(btns), cancel);
-        if (z->mode == "group") {
-            GtkWidget *save = gtk_button_new_with_label("Save");
-            gtk_widget_add_css_class(save, "suggested-action");
-            gtk_widget_set_sensitive(save, z->picked.size() > 1);
-            onClick(save, [z] {
-                S().call("group", J{{"outputs", Jv::strings(std::vector<std::string>(z->picked.begin(), z->picked.end()))}});
-                gtk_popover_popdown(GTK_POPOVER(z->pop));
-            });
-            adw_wrap_box_append(ADW_WRAP_BOX(btns), save);
-        }
-    }
-    gtk_box_append(GTK_BOX(z->box), btns);
-}
+void zonePopRebuild(ZonePop *z) { fillZonePicker(z->box, z->pop); }
 
 // --- volume popover --------------------------------------------------------------------------
 
@@ -432,162 +323,9 @@ void volPopRebuild(VolPop *v)
 {
     if (g_get_monotonic_time() < v->userUntil)
         return;   // she is dragging a slider: don't rebuild under her pointer
-    clearChildren(v->box);
-    JsonObject *z = S().currentZone();
-    GtkWidget *head = hbox(2);
-    GtkWidget *name = label(jstr(z, "name"), {"heading"});
-    gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
-    gtk_widget_set_hexpand(name, TRUE);
-    gtk_box_append(GTK_BOX(head), name);
-    JsonObject *zs = S().propObj("zoneSettings");
-    auto tool = [&](const char *icon, const char *tip, std::function<void()> fn) {
-        GtkWidget *b = iconButton(icon, tip, {"flat", "circular"});
-        onClick(b, [v, fn] {
-            gtk_popover_popdown(GTK_POPOVER(v->pop));
-            fn();
-        });
-        gtk_box_append(GTK_BOX(head), b);
-        return b;
-    };
-    GtkWidget *sleep = tool(jbool(zs, "sleepOn") ? "night-light-symbolic" : "night-light-disabled-symbolic", "Sleep timer", openSleepTimer);
-    if (jbool(zs, "sleepOn"))
-        gtk_widget_add_css_class(sleep, "accent");
-    GtkWidget *transfer = tool("send-to-symbolic", "Transfer zone", openTransfer);
-    gtk_widget_set_sensitive(transfer, jlen(S().propArr("zones")) > 1);
-    tool("emblem-system-symbolic", "Zone settings", openZoneSettings);
-    gtk_box_append(GTK_BOX(v->box), head);
-
-    JsonArray *outs = jarr(z, "outputs");
-    for (guint i = 0; i < jlen(outs); ++i) {
-        JsonObject *o = jat(outs, i);
-        const std::string oid = jstr(o, "id");
-        if (jlen(outs) > 1)
-            gtk_box_append(GTK_BOX(v->box), label(jstr(o, "name"), {"dim-label", "caption-heading"}));
-        GtkWidget *row = hbox(6);
-        const bool hasVol = jbool(o, "hasVolume");
-        GtkWidget *mute = iconButton(jbool(o, "muted") ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic", jbool(o, "muted") ? "Unmute" : "Mute", {"flat", "circular"});
-        gtk_widget_set_sensitive(mute, hasVol);
-        onClick(mute, [oid] { S().call("mute", J{{"output", oid}}); });
-        gtk_box_append(GTK_BOX(row), mute);
-        if (!hasVol) {
-            GtkWidget *fixed = label("Volume control is fixed", {"dim-label"});
-            gtk_widget_set_hexpand(fixed, TRUE);
-            gtk_box_append(GTK_BOX(row), fixed);
-        } else {
-            const double mn = jnum(o, "min"), mx = jnum(o, "max", 100), step = std::max(0.5, jnum(o, "step", 1));
-            GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, mn, mx, step);
-            gtk_scale_set_draw_value(GTK_SCALE(scale), FALSE);
-            gtk_range_set_value(GTK_RANGE(scale), jnum(o, "volume"));
-            gtk_widget_set_hexpand(scale, TRUE);
-            gtk_widget_set_size_request(scale, 200, -1);
-            GtkWidget *val = label(volumeText(o), {"numeric"}, 1.0f);
-            gtk_widget_set_size_request(val, 64, -1);
-            struct VolCtx {
-                VolPop *v;
-                std::string oid;
-                GtkWidget *val;
-                JsonObject *o;
-                guint timer;
-                double pending;
-            };
-            auto *ctx = new VolCtx{v, oid, val, json_object_ref(o), 0, 0};
-            g_object_set_data_full(G_OBJECT(scale), "ctx", ctx, +[](gpointer p) {
-                auto *c = static_cast<VolCtx *>(p);
-                if (c->timer)
-                    g_source_remove(c->timer);
-                json_object_unref(c->o);
-                delete c;
-            });
-            g_signal_connect(scale, "change-value", cb(+[](GtkRange *, GtkScrollType, double value, gpointer ud) -> gboolean {
-                auto *c = static_cast<VolCtx *>(ud);
-                c->v->userUntil = g_get_monotonic_time() + 800000;
-                c->pending = value;
-                J fake(c->o);
-                fake.set("volume", value);
-                gtk_label_set_text(GTK_LABEL(c->val), volumeText(fake.obj()).c_str());
-                if (!c->timer)
-                    c->timer = g_timeout_add(120, +[](gpointer ud) -> gboolean {
-                        auto *c = static_cast<VolCtx *>(ud);
-                        c->timer = 0;
-                        S().call("volume", J{{"output", c->oid}, {"value", int(std::lround(c->pending))}});
-                        return G_SOURCE_REMOVE;
-                    }, c);
-                return FALSE;
-            }), ctx);
-            gtk_box_append(GTK_BOX(row), scale);
-            gtk_box_append(GTK_BOX(row), val);
-        }
-        gtk_box_append(GTK_BOX(v->box), row);
-    }
-    if (!jlen(outs))
-        gtk_box_append(GTK_BOX(v->box), label("No zone selected", {"dim-label"}));
-    if (jlen(outs) > 1) {
-        // a grouped zone: every output at once (Roon's casing: "Mute all" / "UnMute all")
-        bool allMuted = true;
-        for (guint i = 0; i < jlen(outs); ++i)
-            allMuted = allMuted && jbool(jat(outs, i), "muted");
-        GtkWidget *all = gtk_button_new_with_label(allMuted ? "UnMute all" : "Mute all");
-        addClasses(all, {"flat"});
-        gtk_widget_set_name(all, "volume-mute-all");
-        gtk_widget_set_halign(all, GTK_ALIGN_START);
-        onClick(all, [allMuted] { S().call("muteAll", J{{"on", !allMuted}}); });
-        gtk_box_append(GTK_BOX(v->box), all);
-    }
-    {
-        // "Volume limits ensure your music doesn't get too loud." until some are set
-        JsonArray *eps = jarr(S().propObj("zoneSetup"), "endpoints");
-        for (guint i = 0; i < jlen(eps); ++i) {
-            JsonObject *ep = jat(eps, i);
-            const bool untouched = !jmember(ep, "volumeSoftLimit") && jnum(ep, "volumeHardLimitMin", jnum(ep, "minVolume")) <= jnum(ep, "minVolume")
-                                   && jnum(ep, "volumeHardLimitMax", jnum(ep, "maxVolume")) >= jnum(ep, "maxVolume");
-            if (!jbool(ep, "supportsVolumeLimits") || !untouched)
-                continue;
-            GtkWidget *hint = hbox(8);
-            GtkWidget *txt = label("Volume limits ensure your music doesn't get too loud.", {"dim-label", "caption"});
-            gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
-            gtk_label_set_max_width_chars(GTK_LABEL(txt), 28);
-            gtk_widget_set_hexpand(txt, TRUE);
-            gtk_box_append(GTK_BOX(hint), txt);
-            GtkWidget *setNow = gtk_button_new_with_label("Set limits now");
-            addClasses(setNow, {"pill-small"});
-            gtk_widget_set_name(setNow, "volume-set-limits");
-            gtk_widget_set_valign(setNow, GTK_ALIGN_CENTER);
-            const std::string oid = jstr(ep, "oid");
-            onClick(setNow, [v, oid] {
-                gtk_popover_popdown(GTK_POPOVER(v->pop));
-                openVolumeLimitsFor(oid);
-            });
-            gtk_box_append(GTK_BOX(hint), setNow);
-            gtk_box_append(GTK_BOX(v->box), hint);
-            break;
-        }
-    }
-
-    gtk_box_append(GTK_BOX(v->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
-    GtkWidget *row = hbox(6);
-    gtk_box_set_homogeneous(GTK_BOX(row), TRUE);
-    auto wide = [&](const char *icon, const char *text, bool active, std::function<void()> fn) {
-        GtkWidget *b = gtk_button_new();
-        GtkWidget *c = adw_button_content_new();
-        adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(c), icon);
-        adw_button_content_set_label(ADW_BUTTON_CONTENT(c), text);
-        gtk_button_set_child(GTK_BUTTON(b), c);
-        if (active)
-            gtk_widget_add_css_class(b, "suggested-action");
-        onClick(b, [v, fn] {
-            gtk_popover_popdown(GTK_POPOVER(v->pop));
-            fn();
-        });
-        gtk_box_append(GTK_BOX(row), b);
-    };
-    bool anyDisplay = false;
-    JsonArray *ds = S().propArr("displays");
-    for (guint i = 0; i < jlen(ds); ++i)
-        anyDisplay = anyDisplay || jbool(jat(ds, i), "activeOnCurrent");
-    wide("tv-symbolic", "Displays", anyDisplay, openDisplays);
-    JsonObject *museCfg = jobj(S().propObj("zoneDsp"), "config");
-    wide("multimedia-volume-control-symbolic", "MUSE", museCfg && !jbool(museCfg, "isBypass"), openDsp);
-    gtk_box_append(GTK_BOX(v->box), row);
+    if (auto *until = static_cast<gint64 *>(g_object_get_data(G_OBJECT(v->pop), "vol-busy-until")); until && g_get_monotonic_time() < *until)
+        return;
+    fillVolumePopup(v->box, v->pop);
 }
 
 } // namespace
@@ -607,21 +345,18 @@ GtkWidget *zoneButton(bool showName)
     gtk_popover_set_child(GTK_POPOVER(z->pop), z->box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), z->pop);
     g_object_set_data_full(G_OBJECT(mb), "zonepop", z, +[](gpointer p) { delete static_cast<ZonePop *>(p); });
-    on(z->pop, "show", [z] {
-        z->mode = "select";
-        zonePopRebuild(z);
-    });
+    on(z->pop, "show", [z] { zonePopRebuild(z); });
     auto update = [mb, content, z, showName] {
         JsonObject *cz = S().currentZone();
         const std::string name = cz ? jstr(cz, "name") : "No zone";
-        adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), jstr(cz, "device") == "computer" ? "computer-symbolic" : "audio-speakers-symbolic");
+        adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), zoneIconName(jstr(cz, "iconKey")));
         adw_button_content_set_label(ADW_BUTTON_CONTENT(content), showName ? name.c_str() : "");
         adw_button_content_set_can_shrink(ADW_BUTTON_CONTENT(content), TRUE);
         gtk_widget_set_tooltip_text(mb, name.c_str());
         if (gtk_widget_get_visible(z->pop))
             zonePopRebuild(z);
     };
-    S().watchMany(mb, {"currentZone", "zonesStable", "raatEndpoint"}, update);
+    S().watchMany(mb, {"currentZone", "zonesStable", "zones", "raatEndpoint"}, update);
     return mb;
 }
 
@@ -649,7 +384,12 @@ GtkWidget *volumeButton(bool showLabel)
         gtk_widget_set_sensitive(mb, o != nullptr);
         adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), volumeIcon(o));
         adw_button_content_set_label(ADW_BUTTON_CONTENT(content), showLabel ? volumeText(o).c_str() : "");
-        gtk_widget_set_tooltip_text(mb, ("Volume " + volumeText(o)).c_str());
+        const bool sleepBadge = jbool(S().currentZone(), "sleepPendingAtTrackEnd");
+        gtk_widget_set_tooltip_text(mb, ("Volume " + volumeText(o) + (sleepBadge ? ". Playback will stop at the end of this track" : "")).c_str());
+        if (sleepBadge)
+            gtk_widget_add_css_class(mb, "sleep-badge");
+        else
+            gtk_widget_remove_css_class(mb, "sleep-badge");
         if (gtk_widget_get_visible(v->pop))
             volPopRebuild(v);
     };
@@ -674,164 +414,7 @@ AdwDialog *simpleDialog(const char *title, int width, GtkWidget **contentOut)
     *contentOut = page;
     return dlg;
 }
-
-GtkWidget *toggleGroup(const std::vector<std::pair<std::string, std::string>> &opts)
-{
-    GtkWidget *g = adw_toggle_group_new();
-    adw_toggle_group_set_homogeneous(ADW_TOGGLE_GROUP(g), TRUE);
-    for (const auto &[text, name] : opts) {
-        AdwToggle *t = adw_toggle_new();
-        adw_toggle_set_label(t, text.c_str());
-        adw_toggle_set_name(t, name.c_str());
-        adw_toggle_group_add(ADW_TOGGLE_GROUP(g), t);
-    }
-    return g;
-}
-
-GtkWidget *groupWith(GtkWidget *page, const char *title, const char *description = nullptr)
-{
-    GtkWidget *g = adw_preferences_group_new();
-    if (title)
-        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), title);
-    if (description)
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), description);
-    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
-    return g;
-}
 } // namespace
-
-void openTransfer()
-{
-    GtkWidget *page;
-    AdwDialog *dlg = simpleDialog("Transfer to…", 400, &page);
-    GtkWidget *g = groupWith(page, nullptr, esc("Move the queue and playback of " + jstr(S().currentZone(), "name") + " to another zone.").c_str());
-    JsonArray *zones = S().propArr("zonesStable");
-    const std::string cur = S().propStr("currentZoneId");
-    for (guint i = 0; i < jlen(zones); ++i) {
-        JsonObject *z = jat(zones, i);
-        const std::string id = jstr(z, "id");
-        if (id == cur)
-            continue;
-        GtkWidget *row = adw_action_row_new();
-        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(z, "name").c_str());
-        adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name(jstr(z, "device") == "computer" ? "computer-symbolic" : "audio-speakers-symbolic"));
-        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-        on(row, "activated", [dlg, id] {
-            S().call("transfer", J{{"to", id}});
-            adw_dialog_close(dlg);
-        });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-    }
-    app().present(dlg);
-}
-
-void openZoneSettings()
-{
-    GtkWidget *page;
-    AdwDialog *dlg = simpleDialog("Zone settings", 440, &page);
-    GtkWidget *g1 = groupWith(page, nullptr);
-    GtkWidget *name = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Zone name");
-    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(name), TRUE);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), name);
-    auto commit = [name] {
-        const std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
-        const std::string cur = jstr(S().propObj("zoneSettings"), "name");
-        if (!n.empty() && n != cur && g_object_get_data(G_OBJECT(name), "edited"))
-            S().call("zoneSetting", J{{"key", "name"}, {"value", n}});
-        g_object_set_data(G_OBJECT(name), "edited", nullptr);
-    };
-    on(name, "apply", commit);
-    on(name, "changed", [name] {
-        if (!g_object_get_data(G_OBJECT(name), "updating"))
-            g_object_set_data(G_OBJECT(name), "edited", GINT_TO_POINTER(1));
-    });
-    on(dlg, "closed", commit);
-
-    GtkWidget *g2 = groupWith(page, "Crossfade");
-    GtkWidget *cross = toggleGroup({{"Off", "0"}, {"2 s", "2"}, {"4 s", "4"}, {"6 s", "6"}, {"8 s", "8"}, {"10 s", "10"}});
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), cross);
-    GtkWidget *g3 = groupWith(page, "Volume leveling");
-    GtkWidget *lev = toggleGroup({{"Off", "0"}, {"Track", "1"}, {"Album", "2"}, {"Auto", "3"}});
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), lev);
-
-    auto *updating = new bool(false);
-    g_object_set_data_full(G_OBJECT(page), "upd", updating, +[](gpointer p) { delete static_cast<bool *>(p); });
-    on(cross, "notify::active-name", [cross, updating] {
-        if (!*updating)
-            S().call("zoneSetting", J{{"key", "crossfade"}, {"value", atoi(adw_toggle_group_get_active_name(ADW_TOGGLE_GROUP(cross)))}});
-    });
-    on(lev, "notify::active-name", [lev, updating] {
-        if (!*updating)
-            S().call("zoneSetting", J{{"key", "leveling"}, {"value", atoi(adw_toggle_group_get_active_name(ADW_TOGGLE_GROUP(lev)))}});
-    });
-    S().watch(page, "zoneSettings", [name, cross, lev, updating] {
-        JsonObject *zs = S().propObj("zoneSettings");
-        *updating = true;
-        if (!g_object_get_data(G_OBJECT(name), "edited")) {
-            g_object_set_data(G_OBJECT(name), "updating", GINT_TO_POINTER(1));
-            gtk_editable_set_text(GTK_EDITABLE(name), jstr(zs, "name").c_str());
-            g_object_set_data(G_OBJECT(name), "updating", nullptr);
-        }
-        adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(cross), std::to_string(jint(zs, "crossfade", 0)).c_str());
-        adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(lev), std::to_string(jint(zs, "leveling", 0)).c_str());
-        *updating = false;
-    });
-    addZoneSetupGroups(page);
-    adw_dialog_set_focus(dlg, cross);   // not the Zone name entry: nothing selected, no keyboard, on open
-    app().present(dlg);
-}
-
-void openSleepTimer()
-{
-    GtkWidget *page;
-    AdwDialog *dlg = simpleDialog("Sleep timer", 440, &page);
-    GtkWidget *g = groupWith(page, nullptr);
-    GtkWidget *box = vbox(12);
-    GtkWidget *text = label("", {"dim-label"});
-    GtkWidget *tg = toggleGroup({{"15 min", "15"}, {"30 min", "30"}, {"45 min", "45"}, {"1 hr", "60"}, {"2 hrs", "120"}});
-    GtkWidget *off = gtk_button_new_with_label("Turn off");
-    gtk_widget_add_css_class(off, "pill");
-    gtk_widget_set_halign(off, GTK_ALIGN_CENTER);
-    gtk_box_append(GTK_BOX(box), text);
-    gtk_box_append(GTK_BOX(box), tg);
-    gtk_box_append(GTK_BOX(box), off);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), box);
-    auto *updating = new bool(false);
-    g_object_set_data_full(G_OBJECT(box), "upd", updating, +[](gpointer p) { delete static_cast<bool *>(p); });
-    on(tg, "notify::active-name", [tg, updating] {
-        const char *n = adw_toggle_group_get_active_name(ADW_TOGGLE_GROUP(tg));
-        if (!*updating && n)
-            S().call("zoneSetting", J{{"key", "sleep"}, {"value", atoi(n)}});
-    });
-    onClick(off, [] { S().call("zoneSetting", J{{"key", "sleep"}, {"value", 0}}); });
-    S().watch(box, "zoneSettings", [text, tg, off, updating] {
-        JsonObject *zs = S().propObj("zoneSettings");
-        const bool onTimer = jbool(zs, "sleepOn");
-        std::string t = "Playback stops after:";
-        if (onTimer) {
-            const std::string until = jstr(zs, "sleepUntil");
-            GDateTime *dt = until.empty() ? nullptr : g_date_time_new_from_iso8601(until.c_str(), nullptr);
-            if (dt) {
-                GDateTime *local = g_date_time_to_local(dt);
-                gchar *f = g_date_time_format(local, "%H:%M");
-                t = std::string("Stops at ") + f + ".";
-                g_free(f);
-                g_date_time_unref(local);
-                g_date_time_unref(dt);
-            }
-        }
-        gtk_label_set_text(GTK_LABEL(text), t.c_str());
-        gtk_widget_set_visible(off, onTimer);
-        *updating = true;
-        adw_toggle_group_set_active(ADW_TOGGLE_GROUP(tg), GTK_INVALID_LIST_POSITION);
-        if (onTimer)
-            adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(tg), std::to_string(jint(zs, "sleepMinutes", 0)).c_str());
-        *updating = false;
-    });
-    app().present(dlg);
-}
 
 // Roon's Displays: one expander per display with "Display on" (Display now / Stop display for the selected zone), the
 // start mode (Start on playback / Don't start on playback), enabled and lyrics switches and Rename display.
@@ -893,16 +476,17 @@ void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows,
     adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), start);
 
     if (jbool(d, "supportsEnabled")) {
-        GtkWidget *en = adw_switch_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(en), "Enabled");
+        // Roon's menu_display_settings: "Disable display" while enabled, "Enable display" while not
+        const bool enabled = jbool(d, "enabled", true);
+        GtkWidget *en = adw_button_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(en), enabled ? "Disable display" : "Enable display");
         gtk_widget_set_name(en, ("display-enabled-" + oid).c_str());
-        adw_switch_row_set_active(ADW_SWITCH_ROW(en), jbool(d, "enabled", true));
-        on(en, "notify::active", [en, oid] { S().call("setDisplayEnabled", J{{"oid", oid}, {"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(en)))}}); });
+        on(en, "activated", [oid, enabled] { S().call("setDisplayEnabled", J{{"oid", oid}, {"enabled", !enabled}}); });
         adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), en);
     }
     if (jbool(d, "supportsLyrics")) {
         GtkWidget *ly = adw_switch_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ly), "Show lyrics");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ly), "Enable lyrics");
         gtk_widget_set_name(ly, ("display-lyrics-" + oid).c_str());
         adw_switch_row_set_active(ADW_SWITCH_ROW(ly), jbool(d, "lyrics"));
         on(ly, "notify::active", [ly, oid] { S().call("setDisplayLyrics", J{{"oid", oid}, {"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(ly)))}}); });
@@ -929,6 +513,14 @@ void buildDisplaysPage(GtkWidget *page, bool showType)
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), "Displays");
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), "Web display");
+    {
+        GtkWidget *about = linkLabel("Launch a Roon web display in a supported browser. See <a href=\"http://go.roonlabs.com/Roon/kbzonedisplay\">this article</a> for more information.", {"dim-label"});
+        gtk_label_set_wrap(GTK_LABEL(about), TRUE);
+        gtk_widget_set_margin_bottom(about, 6);
+        adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g2), nullptr);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), about);
+    }
     S().watchMany(page, {"displays", "currentZone", "webDisplayUrl", "artBase"}, [g, g2, showType] {
         JsonObject *cz = S().currentZone();
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), cz ? esc("Show " + jstr(cz, "name") + " on a display.").c_str() : nullptr);
@@ -971,6 +563,15 @@ void buildDisplaysPage(GtkWidget *page, bool showType)
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Web display URL");
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(url).c_str());
             adw_action_row_set_subtitle_selectable(ADW_ACTION_ROW(row), TRUE);
+            // "Copy link" puts the URL on the clipboard ("Copied to clipboard")
+            GtkWidget *copy = gtk_button_new_with_label("Copy link");
+            gtk_widget_set_valign(copy, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(copy, "web-display-copy");
+            onClick(copy, [copy, url] {
+                gdk_clipboard_set_text(gtk_widget_get_clipboard(copy), url.c_str());
+                app().toast("Copied to clipboard");
+            });
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), copy);
             GtkWidget *open = gtk_button_new_with_label("Open");
             gtk_widget_set_valign(open, GTK_ALIGN_CENTER);
             onClick(open, [url] { app().openUri(url); });
@@ -1084,9 +685,16 @@ GtkWidget *lyricsPage()
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(l->scroll), l->list);
     gtk_widget_set_vexpand(l->scroll, TRUE);
     GtkEventController *sc = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
-    on(sc, "scroll-begin", [l] { l->userUntil = g_get_monotonic_time() + 4000000; });
+    on(sc, "scroll-begin", [l] {
+        l->userUntil = g_get_monotonic_time() + 4000000;
+        if (auto *j = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(l->scroll), "jump")))
+            gtk_widget_set_visible(j, !l->lines.empty());
+    });
     g_signal_connect(sc, "scroll", cb(+[](GtkEventControllerScroll *, double, double, gpointer ud) -> gboolean {
-        static_cast<LyricsView *>(ud)->userUntil = g_get_monotonic_time() + 4000000;
+        auto *l = static_cast<LyricsView *>(ud);
+        l->userUntil = g_get_monotonic_time() + 4000000;
+        if (auto *j = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(l->scroll), "jump")))
+            gtk_widget_set_visible(j, !l->lines.empty());
         return FALSE;
     }), l);
     gtk_widget_add_controller(l->scroll, sc);
@@ -1099,7 +707,32 @@ GtkWidget *lyricsPage()
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(plainScroll), l->plain);
     l->stack = stateStack(l->scroll, statusPage("loom-lyrics-symbolic", "No lyrics for this track."));
     gtk_stack_add_named(GTK_STACK(l->stack), plainScroll, "plain");
-    gtk_box_append(GTK_BOX(l->root), l->stack);
+    GtkWidget *lyHead = label("Lyrics", {"title-2"});
+    setMargins(lyHead, 6, 12, 0, 12);
+    gtk_box_append(GTK_BOX(l->root), lyHead);
+    GtkWidget *lyOv = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(lyOv), l->stack);
+    gtk_widget_set_vexpand(lyOv, TRUE);
+    // after the user scrolls, a button brings the current line back
+    GtkWidget *jump = gtk_button_new();
+    GtkWidget *jc = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(jc), "find-location-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(jc), "Jump to current line");
+    gtk_button_set_child(GTK_BUTTON(jump), jc);
+    addClasses(jump, {"pill", "osd"});
+    gtk_widget_set_halign(jump, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(jump, GTK_ALIGN_END);
+    gtk_widget_set_margin_bottom(jump, 12);
+    gtk_widget_set_name(jump, "lyrics-jump");
+    gtk_widget_set_visible(jump, FALSE);
+    onClick(jump, [l, jump] {
+        l->userUntil = 0;
+        gtk_widget_set_visible(jump, FALSE);
+        lyricsFollow(l, true);
+    });
+    gtk_overlay_add_overlay(GTK_OVERLAY(lyOv), jump);
+    g_object_set_data(G_OBJECT(l->scroll), "jump", jump);
+    gtk_box_append(GTK_BOX(l->root), lyOv);
     l->source = label("", {"dim-label", "caption"}, 0.5f);
     setMargins(l->source, 6);
     gtk_box_append(GTK_BOX(l->root), l->source);
@@ -1116,29 +749,13 @@ GtkWidget *lyricsPage()
 }
 
 // --- credits / text pages ------------------------------------------------------------------
-GtkWidget *creditsPage()
-{
-    GtkWidget *sw = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(18);
-    setMargins(box, 18);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
-    S().watchMany(box, {"nowPlayingInfo", "composerCredits"}, [box] {
-        clearChildren(box);
-        for (const auto &[lbl, people] : creditGroups()) {
-            GtkWidget *g = vbox(4);
-            gtk_box_append(GTK_BOX(g), label(lbl, {"dim-label", "caption-heading"}));
-            if (GtkWidget *cl = creditLine(people, ""))
-                gtk_widget_add_css_class(cl, "title-3"), gtk_box_append(GTK_BOX(g), cl);
-            gtk_box_append(GTK_BOX(box), g);
-        }
-    });
-    return sw;
-}
 
 struct TextPage {
-    GtkWidget *root, *overline, *heading, *chips, *body, *source;
+    GtkWidget *root, *overline, *heading, *about, *chips, *body, *source, *mentions;
+    std::string mentionsHeading;
     std::vector<std::tuple<std::string, std::string, std::string>> texts;
+    std::vector<JsonArray *> mentionLists;
+    JsonArray *raw = nullptr;
     guint cur = 0;
 };
 
@@ -1149,12 +766,17 @@ void textPageShow(TextPage *t)
         gtk_label_set_text(GTK_LABEL(t->source), "");
         return;
     }
-    const auto &[text, src, author] = t->texts[std::min<size_t>(t->cur, t->texts.size() - 1)];
-    linkLabelSet(t->body, markdownToPango(text));
-    gtk_label_set_text(GTK_LABEL(t->source), ("From " + src + (author.empty() ? "" : " · " + author)).c_str());
+    const size_t at = std::min<size_t>(t->cur, t->texts.size() - 1);
+    const auto &[text, src, author] = t->texts[at];
+    linkLabelSet(t->body, markdownToPango(text) + (author.empty() ? "" : "\n\n - " + esc(author)));
+    gtk_label_set_text(GTK_LABEL(t->source), ("From " + src).c_str());
+    clearChildren(t->mentions);
+    if (GtkWidget *m = npMentions(t->mentionsHeading, at < t->mentionLists.size() ? t->mentionLists[at] : nullptr))
+        gtk_box_append(GTK_BOX(t->mentions), m);
 }
 
-GtkWidget *textPage(const char *overline, std::initializer_list<const char *> props, std::function<std::pair<std::string, JsonArray *>()> data)
+GtkWidget *textPage(const char *overline, std::initializer_list<const char *> props, const char *aboutHeading, const char *mentionsHeading, GtkWidget *extra,
+                    std::function<std::pair<std::string, JsonArray *>()> data)
 {
     auto *t = new TextPage;
     GtkWidget *sw = gtk_scrolled_window_new();
@@ -1166,13 +788,20 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
     t->overline = label(overline, {"accent", "caption-heading"});
     t->heading = label("", {"title-1"});
     gtk_label_set_wrap(GTK_LABEL(t->heading), TRUE);
+    t->about = label(aboutHeading, {"heading"});
+    t->mentionsHeading = mentionsHeading;
+    t->mentions = vbox(0);
     t->chips = adw_toggle_group_new();
     gtk_widget_set_halign(t->chips, GTK_ALIGN_START);
     t->body = linkLabel("", {"np-text"});
     gtk_label_set_max_width_chars(GTK_LABEL(t->body), 1);
     t->source = label("", {"dim-label", "caption"});
-    for (GtkWidget *w : {t->overline, t->heading, t->chips, t->body, t->source})
+    if (std::string(overline) == "Artist bio")
+        gtk_box_append(GTK_BOX(t->root), npBioHeader());
+    for (GtkWidget *w : {t->overline, t->heading, t->about, t->chips, t->body, t->source, t->mentions})
         gtk_box_append(GTK_BOX(t->root), w);
+    if (extra)
+        gtk_box_append(GTK_BOX(t->root), extra);
     on(t->chips, "notify::active", [t] {
         t->cur = adw_toggle_group_get_active(ADW_TOGGLE_GROUP(t->chips));
         textPageShow(t);
@@ -1181,10 +810,14 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
         auto [heading, arr] = data();
         gtk_label_set_text(GTK_LABEL(t->heading), heading.c_str());
         t->texts.clear();
+        t->mentionLists.clear();
         for (guint i = 0; i < jlen(arr); ++i) {
             JsonObject *o = jat(arr, i);
-            if (!jstr(o, "text").empty())
-                t->texts.emplace_back(jstr(o, "text"), jstr(o, "source").empty() ? "Roon" : jstr(o, "source"), jstr(o, "author"));
+            if (jstr(o, "text").empty())
+                continue;
+            const std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+            t->texts.emplace_back(jstr(o, "text"), jstr(o, "language").empty() ? src : src + " " + jstr(o, "language"), jstr(o, "author"));
+            t->mentionLists.push_back(jarr(o, "mentions"));
         }
         adw_toggle_group_remove_all(ADW_TOGGLE_GROUP(t->chips));
         for (const auto &tx : t->texts) {
@@ -1193,6 +826,7 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
             adw_toggle_group_add(ADW_TOGGLE_GROUP(t->chips), tg);
         }
         gtk_widget_set_visible(t->chips, t->texts.size() > 1);
+        gtk_widget_set_visible(t->about, t->texts.size() > 1);
         t->cur = 0;
         textPageShow(t);
     });
@@ -1280,25 +914,64 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(row), m_wideOnly);
     GtkWidget *prev = transportButton("media-skip-backward-symbolic", "Previous", [] { S().call("previous"); });
     GtkWidget *play = iconButton("media-playback-start-symbolic", "Play", {"circular", "play-button"});
+    gtk_widget_set_name(play, "mini-play");
     onClick(play, [] { S().call("playpause"); });
-    GtkWidget *next = transportButton("media-skip-forward-symbolic", "Next", [] { S().call("next"); });
+    holdToStop(play);
+    // Roon's Next is Skip on a skip-only stream and a Back placeholder when neither is allowed
+    GtkWidget *next = transportButton("media-skip-forward-symbolic", "Next", [] {
+        JsonObject *z = S().currentZone();
+        S().call(!jbool(z, "canNext", true) && jbool(z, "canSkip") ? "skip" : "next");
+    });
+    gtk_widget_set_name(next, "mini-next");
+    GtkWidget *stop = transportButton("media-playback-stop-symbolic", "Stop", [] { S().call("stop"); });
+    gtk_widget_set_name(stop, "mini-stop");
     gtk_box_append(GTK_BOX(row), signalDot());
     gtk_box_append(GTK_BOX(row), prev);
     gtk_box_append(GTK_BOX(row), play);
+    gtk_box_append(GTK_BOX(row), stop);
     gtk_box_append(GTK_BOX(row), next);
+    // NP-03 / ZN-13: with no zone at all, only "No audio devices found" and "Audio"
+    GtkWidget *noAudio = hbox(12);
+    gtk_widget_set_name(noAudio, "mini-no-audio");
+    gtk_widget_set_halign(noAudio, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(noAudio, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(noAudio), label("No audio devices found", {"heading"}));
+    GtkWidget *audioBtn = gtk_button_new_with_label("Audio");
+    addClasses(audioBtn, {"pill-small"});
+    gtk_widget_set_name(audioBtn, "mini-audio");
+    onClick(audioBtn, [this] { popupZones(); });
+    gtk_box_append(GTK_BOX(noAudio), audioBtn);
+    gtk_widget_set_visible(noAudio, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(m_bar), noAudio);
     GtkWidget *progress = gtk_progress_bar_new();
     gtk_widget_add_css_class(progress, "mini-progress");
     gtk_widget_set_valign(progress, GTK_ALIGN_START);
     gtk_widget_set_can_target(progress, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(m_bar), progress);
+    installRadioAlerts(m_bar);   // the "Coming up" bar and the play toast with Undo
+    installPlaylistDuplicateWarning();
 
-    auto updateBar = [art, title, artists, play, prev, next] {
+    auto updateBar = [art, title, artists, play, prev, next, stop, noAudio, row] {
         Store &s = S();
         JsonObject *np = s.nowPlaying();
         JsonObject *info = s.propObj("nowPlayingInfo");
         const std::string t = jstr(np, "title");
         const std::string link = s.propStr("publicLink");
-        if (t.empty()) {
+        JsonObject *zz = s.currentZone();
+        const std::string mode = jstr(zz, "mode");
+        const bool noZones = link == "connected" && !jlen(s.propArr("zones"));
+        gtk_widget_set_visible(noAudio, noZones);
+        gtk_widget_set_opacity(row, noZones ? 0.0 : 1.0);
+        gtk_widget_set_can_target(row, !noZones);
+        if (mode == "Channel") {   // NP-02: a live radio channel
+            JsonObject *ch = jobj(zz, "channel");
+            linkLabelSet(title, esc(jstr(ch, "name")));
+            linkLabelSet(artists, esc(jstr(ch, "subtitle").empty() ? jstr(ch, "title") : jstr(ch, "subtitle")));
+        } else if (hasPrefix(mode, "AudioInput")) {
+            JsonObject *in = jobj(zz, "audioInput");
+            linkLabelSet(title, esc(jstr(in, "twoLine1").empty() ? jstr(in, "displayName") : jstr(in, "twoLine1")));
+            linkLabelSet(artists, esc(jstr(in, "twoLine2")));
+        } else if (t.empty()) {
             const char *msg = link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
             linkLabelSet(title, esc(msg));
             linkLabelSet(artists, link == "pairing" ? esc("Settings › Extensions › Loom › Enable") : std::string());
@@ -1312,16 +985,10 @@ Player::Player(App &a)
             linkLabelPeopleMenu(artists, perf);
         }
         gtk_widget_set_visible(artists, !std::string(gtk_label_get_text(GTK_LABEL(artists))).empty());
-        coverSetKey(art, jstr(np, "image"));
-        JsonObject *z = s.currentZone();
-        const bool playing = jstr(z, "state") == "playing";
-        gtk_button_set_icon_name(GTK_BUTTON(play), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
-        gtk_widget_set_tooltip_text(play, playing ? "Pause (Space)" : "Play (Space)");
-        gtk_widget_set_sensitive(play, z != nullptr);
-        gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));
-        gtk_widget_set_sensitive(next, jbool(z, "canNext", true));
+        coverSetKey(art, mode == "Channel" ? jstr(jobj(zz, "channel"), "image") : hasPrefix(mode, "AudioInput") ? jstr(jobj(zz, "audioInput"), "image") : jstr(np, "image"));
+        applyTransport(zz, play, prev, next, stop);
     };
-    s.watchMany(m_bar, {"nowPlaying", "nowPlayingInfo", "publicLink", "currentZone"}, updateBar);
+    s.watchMany(m_bar, {"nowPlaying", "nowPlayingInfo", "publicLink", "currentZone", "zones"}, updateBar);
     auto updateProgress = [progress] {
         const double len = jnum(S().nowPlaying(), "length");
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), len > 0 ? std::clamp(S().position() / len, 0.0, 1.0) : 0.0);
@@ -1383,8 +1050,17 @@ Player::Player(App &a)
     gtk_aspect_frame_set_child(GTK_ASPECT_FRAME(frame), npCover);
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     gtk_widget_set_vexpand(clamp, TRUE);
-    gtk_box_append(GTK_BOX(pcol), clamp);
+    // the gallery strip beside the cover (images and PDFs; rotates the art when that setting is on)
+    GtkWidget *artRow = hbox(8);
+    gtk_widget_set_hexpand(clamp, TRUE);
+    gtk_box_append(GTK_BOX(artRow), clamp);
+    gtk_box_append(GTK_BOX(artRow), npGalleryStrip(npCover));
+    gtk_widget_set_vexpand(artRow, TRUE);
+    gtk_box_append(GTK_BOX(pcol), artRow);
     GtkWidget *info = vbox(4);
+    GtkWidget *modeHeader = npModeHeader();
+    gtk_box_append(GTK_BOX(info), modeHeader);
+    gtk_box_append(GTK_BOX(info), npStatusLine());
     GtkWidget *tRow = hbox(6);
     GtkWidget *npTitle = linkLabel("", {"title-2", "np-title"}, 0.5f);
     gtk_label_set_justify(GTK_LABEL(npTitle), GTK_JUSTIFY_CENTER);
@@ -1392,11 +1068,20 @@ Player::Player(App &a)
     gtk_label_set_lines(GTK_LABEL(npTitle), 3);
     gtk_label_set_ellipsize(GTK_LABEL(npTitle), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(npTitle, TRUE);
-    GtkWidget *heart = heartButton(false, [](bool on) {
-        const std::string oid = jstr(S().propObj("nowPlayingInfo"), "oid");
-        if (!oid.empty())
-            S().call("trackAction", J{{"oid", oid}, {"action", on ? "favorite" : "unfavorite"}});
+    // Roon's heart cycles favorite, then banned (where bans are supported), then none
+    GtkWidget *heart = heartButton(false, [](bool) {
+        JsonObject *info = S().propObj("nowPlayingInfo");
+        const std::string oid = jstr(info, "oid");
+        if (oid.empty())
+            return;
+        if (jbool(info, "banned"))
+            S().call("trackAction", J{{"oid", oid}, {"action", "unban"}});
+        else if (jbool(info, "favorite"))
+            S().call("trackAction", J{{"oid", oid}, {"action", jbool(info, "supportsBans", true) ? "ban" : "unfavorite"}});
+        else
+            S().call("trackAction", J{{"oid", oid}, {"action", "favorite"}});
     });
+    gtk_widget_set_name(heart, "np-heart");
     GtkWidget *npMore = iconButton("view-more-symbolic", "More", {"flat", "circular"});
     onClick(npMore, [npMore] {
         JsonObject *info = S().propObj("nowPlayingInfo");
@@ -1416,6 +1101,13 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(info), onAlbum);
     GtkWidget *credits = vbox(2);
     gtk_box_append(GTK_BOX(info), credits);
+    GtkWidget *morePeople = gtk_button_new_with_label("More...");
+    addClasses(morePeople, {"flat", "caption"});
+    gtk_widget_set_halign(morePeople, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(morePeople, "np-performers-more");
+    onClick(morePeople, [morePeople] { npPerformersMenu(morePeople); });
+    gtk_box_append(GTK_BOX(info), morePeople);
+    gtk_box_append(GTK_BOX(info), npInfoExtras());
     GtkWidget *fmt = label("", {"format-chip"});
     gtk_widget_set_halign(fmt, GTK_ALIGN_CENTER);
     gtk_widget_set_margin_top(fmt, 4);
@@ -1433,12 +1125,17 @@ Player::Player(App &a)
     GtkWidget *bigPrev = transportButton("media-skip-backward-symbolic", "Previous (Ctrl+J)", [] { S().call("previous"); });
     GtkWidget *bigPlay = iconButton("media-playback-start-symbolic", "Play", {"circular", "suggested-action", "np-play"});
     onClick(bigPlay, [] { S().call("playpause"); });
-    GtkWidget *bigNext = transportButton("media-skip-forward-symbolic", "Next (Ctrl+K)", [] { S().call("next"); });
+    holdToStop(bigPlay);
+    GtkWidget *bigNext = transportButton("media-skip-forward-symbolic", "Next (Ctrl+K)", [] {
+        JsonObject *z = S().currentZone();
+        S().call(!jbool(z, "canNext", true) && jbool(z, "canSkip") ? "skip" : "next");
+    });
+    GtkWidget *bigStop = transportButton("media-playback-stop-symbolic", "Stop", [] { S().call("stop"); });
     GtkWidget *loop = gtk_toggle_button_new();
     gtk_button_set_icon_name(GTK_BUTTON(loop), "media-playlist-repeat-symbolic");
     addClasses(loop, {"flat", "circular"});
     gtk_widget_set_valign(loop, GTK_ALIGN_CENTER);
-    for (GtkWidget *w : {shuffle, signalDot(), bigPrev, bigPlay, bigNext, loop})
+    for (GtkWidget *w : {shuffle, signalDot(), bigPrev, bigPlay, bigStop, bigNext, loop})
         gtk_box_append(GTK_BOX(transport), w);
     gtk_box_append(GTK_BOX(pcol), transport);
     g_signal_connect(loop, "clicked", cb(+[](GtkButton *b, gpointer) {
@@ -1458,26 +1155,50 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(tools), npVolume);
     gtk_box_append(GTK_BOX(pcol), tools);
 
-    auto updateNp = [npCover, npTitle, heart, npMore, onAlbum, credits, fmt, backdrop] {
+    auto updateNp = [npCover, npTitle, heart, npMore, onAlbum, credits, fmt, backdrop, tRow, morePeople] {
         Store &s = S();
         JsonObject *np = s.nowPlaying();
         JsonObject *info = s.propObj("nowPlayingInfo");
         const std::string t = jstr(np, "title");
-        coverSetKey(npCover, jstr(np, "image"));
-        linkLabelSet(npTitle, t.empty() ? esc("Nothing playing") : titleMarkup(t, jstr(info, "albumKey")));
-        heartSet(heart, jbool(info, "favorite"));
+        JsonObject *zz = s.currentZone();
+        const std::string mode = jstr(zz, "mode");
+        const bool special = mode == "Channel" || hasPrefix(mode, "AudioInput");
+        gtk_widget_set_visible(tRow, !special);
+        coverSetKey(npCover, mode == "Channel" ? jstr(jobj(zz, "channel"), "image") : hasPrefix(mode, "AudioInput") ? jstr(jobj(zz, "audioInput"), "image") : jstr(np, "image"));
+        // an interesting performance shows the work's title as a link (NP-28)
+        JsonObject *comp = jobj(info, "composition");
+        if (!jstr(comp, "key").empty() && !jstr(comp, "title").empty() && !t.empty())
+            linkLabelSet(npTitle, "<a href=\"" + esc(href("work", jstr(comp, "key"))) + "\">" + esc(jstr(comp, "title")) + "</a>");
+        else
+            linkLabelSet(npTitle, t.empty() ? esc("Nothing playing") : titleMarkup(t, jstr(info, "albumKey")));
+        heartSet(heart, jbool(info, "favorite") || jbool(info, "banned"));
+        gtk_widget_set_tooltip_text(heart, jbool(info, "banned") ? "Banned" : jbool(info, "favorite") ? "Favorite" : "Add to favorites");
+        if (jbool(info, "banned"))
+            gtk_widget_add_css_class(heart, "error");
+        else
+            gtk_widget_remove_css_class(heart, "error");
         gtk_widget_set_visible(heart, !jstr(info, "oid").empty() && !t.empty());
         gtk_widget_set_visible(npMore, !jstr(info, "oid").empty() && !t.empty());
         const std::string albumTitle = jstr(info, "albumTitle").empty() ? jstr(np, "album") : jstr(info, "albumTitle");
-        if (!albumTitle.empty() && !t.empty()) {
+        JsonObject *npf = s.propObj("nowPlayingFile");
+        if (!albumTitle.empty() && !t.empty() && jbool(npf, "isShow")) {
+            // a live show: "<artist> - <album>" (the show line follows in the extras)
+            const std::string key = jstr(info, "albumKey");
+            JsonArray *mp = jarr(info, "mainPerformers");
+            linkLabelSet(onAlbum, (jlen(mp) ? peopleMarkup(mp) + " - " : std::string()) + (key.empty() ? esc(albumTitle) : "<a href=\"" + esc(href("album", key)) + "\">" + esc(albumTitle) + "</a>"));
+        } else if (!albumTitle.empty() && !t.empty()) {
             const std::string key = jstr(info, "albumKey");
             linkLabelSet(onAlbum, "On " + (key.empty() ? esc(albumTitle) : "<a href=\"" + esc(href("album", key)) + "\">" + esc(albumTitle) + "</a>"));
         } else {
             linkLabelSet(onAlbum, "");
         }
-        gtk_widget_set_visible(onAlbum, !albumTitle.empty() && !t.empty());
+        gtk_widget_set_visible(onAlbum, !albumTitle.empty() && !t.empty() && !special);
         clearChildren(credits);
-        if (!t.empty()) {
+        guint people = 0;
+        for (const char *f : {"performedBy", "composedBy", "arrangedBy", "lyricsBy"})
+            people += jlen(jarr(info, f));
+        gtk_widget_set_visible(morePeople, !t.empty() && !special && people > 3);
+        if (!t.empty() && !special) {
             auto groups = creditGroups();
             for (const auto &[lbl, people] : groups)
                 if (GtkWidget *cl = creditLine(people, lbl)) {
@@ -1492,7 +1213,7 @@ Player::Player(App &a)
         }
         const std::string f = jstr(info, "format").empty() ? jstr(np, "format") : jstr(info, "format");
         gtk_label_set_text(GTK_LABEL(fmt), f.c_str());
-        gtk_widget_set_visible(fmt, !f.empty() && !t.empty() && s.propBool("nowPlayingFormat", true));
+        gtk_widget_set_visible(fmt, !f.empty() && !t.empty() && s.propBool("nowPlayingFormat", true) && !jobj(npf, "file") && !special);
         // Backdrop: the cover, or the artist's photo when Now playing's background is "Artist".
         std::string bg = jstr(np, "image");
         JsonArray *pages = s.propArr("nowPlayingPages");
@@ -1508,19 +1229,15 @@ Player::Player(App &a)
         else
             app().art.loadInto(GTK_PICTURE(backdrop), bg, 400);
     };
-    s.watchMany(pcol, {"nowPlaying", "nowPlayingInfo", "composerCredits", "nowPlayingFormat", "nowPlayingPages", "nowPlayingArtist"}, updateNp);
-    s.watch(pcol, "currentZone", [bigPlay, loop, shuffle, bigPrev, bigNext] {
+    s.watchMany(pcol, {"nowPlaying", "nowPlayingInfo", "composerCredits", "nowPlayingFormat", "nowPlayingPages", "nowPlayingArtist", "nowPlayingFile", "currentZone"}, updateNp);
+    s.watch(pcol, "currentZone", [bigPlay, loop, shuffle, bigPrev, bigNext, bigStop] {
         JsonObject *z = S().currentZone();
-        const bool playing = jstr(z, "state") == "playing";
-        gtk_button_set_icon_name(GTK_BUTTON(bigPlay), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
-        gtk_widget_set_tooltip_text(bigPlay, playing ? "Pause (Space)" : "Play (Space)");
+        applyTransport(z, bigPlay, bigPrev, bigNext, bigStop);
         const std::string lp = jstr(z, "loop");
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(loop), !lp.empty() && lp != "disabled");
         gtk_button_set_icon_name(GTK_BUTTON(loop), lp == "loop_one" ? "media-playlist-repeat-song-symbolic" : "media-playlist-repeat-symbolic");
         gtk_widget_set_tooltip_text(loop, lp == "loop_one" ? "Loop one" : lp == "loop" ? "Loop" : "Loop off");
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(shuffle), jbool(z, "shuffle"));
-        gtk_widget_set_sensitive(bigPrev, jbool(z, "canPrevious", true));
-        gtk_widget_set_sensitive(bigNext, jbool(z, "canNext", true));
     });
 
     // details: Queue / Lyrics / Credits / Composition / Review / Artist bio
@@ -1545,19 +1262,21 @@ Player::Player(App &a)
     auto *specs = new std::vector<PageSpec>{
         {"queue", "Queue", "view-list-symbolic", "", queuePage()},
         {"lyrics", "Lyrics", "loom-lyrics-symbolic", "Lyrics", lyricsPage()},
-        {"credits", "Credits", "system-users-symbolic", "Credits", creditsPage()},
+        {"credits", "Credits", "system-users-symbolic", "Credits", npCreditsPage()},
+        {"disc", "Disc art", "media-optical-symbolic", "Disc", npDiscPage()},
+        {"photo", "Artist photo", "camera-photo-symbolic", "Clean", npArtistPhotoPage()},
         {"composition", "Composition", "audio-x-generic-symbolic", "Composition",
-         textPage("Composition", {"nowPlayingInfo", "nowPlaying"}, [] {
+         textPage("Composition", {"nowPlayingInfo", "nowPlaying"}, "About this composition", "Mentioned in this description", nullptr, [] {
              JsonObject *c = jobj(S().propObj("nowPlayingInfo"), "composition");
              return std::make_pair(jstr(c, "title").empty() ? jstr(S().nowPlaying(), "title") : jstr(c, "title"), jarr(c, "texts"));
          })},
         {"review", "Review", "document-edit-symbolic", "Review",
-         textPage("Album review", {"nowPlayingInfo", "nowPlaying"}, [] {
+         textPage("Album review", {"nowPlayingInfo", "nowPlaying"}, "About this album", "Mentioned in this review", npReviewFacts(), [] {
              JsonObject *i = S().propObj("nowPlayingInfo");
              return std::make_pair(jstr(i, "albumTitle").empty() ? jstr(S().nowPlaying(), "album") : jstr(i, "albumTitle"), jarr(i, "review"));
          })},
         {"bio", "Artist bio", "avatar-default-symbolic", "Bio",
-         textPage("Artist bio", {"nowPlayingArtist"}, [] {
+         textPage("Artist bio", {"nowPlayingArtist"}, "About this artist", "Mentioned in this biography", npBioFacts(), [] {
              JsonObject *a = S().propObj("nowPlayingArtist");
              return std::make_pair(jstr(a, "name"), jarr(a, "bioSources"));
          })},
@@ -1596,7 +1315,11 @@ Player::Player(App &a)
             if (type == "Bio")
                 return jlen(jarr(s.propObj("nowPlayingArtist"), "bioSources")) > 0;
             if (type == "Credits")
-                return !creditGroups().empty();
+                return !creditGroups().empty() || jlen(jarr(s.propObj("nowPlayingFile"), "credits")) > 0;
+            if (type == "Disc")
+                return !jstr(s.propObj("nowPlayingFile"), "discImage").empty();
+            if (type == "Clean")
+                return jlen(jarr(s.propObj("nowPlayingFile"), "performers")) > 0;
             return true;
         };
         const char *visible = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(details));
@@ -1637,7 +1360,53 @@ Player::Player(App &a)
         else
             adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(details), "queue");
     };
-    s.watchMany(m_details, {"nowPlayingPages", "nowPlayingInfo", "nowPlayingArtist", "composerCredits"}, updatePages);
+    s.watchMany(m_details, {"nowPlayingPages", "nowPlayingInfo", "nowPlayingArtist", "composerCredits", "nowPlayingFile"}, updatePages);
+    // NP-25: Right / Page Down the next page, Left / Page Up the one before, Home / End the first / last, Escape closes
+    {
+        GtkEventController *keys = gtk_event_controller_key_new();
+        g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint key, guint, GdkModifierType mods, gpointer ud) -> gboolean {
+            auto *stack = ADW_VIEW_STACK(ud);
+            if (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK))
+                return FALSE;
+            if (key == GDK_KEY_Escape) {
+                app().closeNowPlaying();
+                return TRUE;
+            }
+            int dir = 0;
+            if (key == GDK_KEY_Page_Down || key == GDK_KEY_Right)
+                dir = 1;
+            else if (key == GDK_KEY_Page_Up || key == GDK_KEY_Left)
+                dir = -1;
+            else if (key == GDK_KEY_Home)
+                dir = -1000;
+            else if (key == GDK_KEY_End)
+                dir = 1000;
+            if (!dir)
+                return FALSE;
+            GtkWidget *focus = gtk_root_get_focus(gtk_widget_get_root(GTK_WIDGET(stack)));
+            if (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_RANGE(focus) || GTK_IS_TEXT(focus)))
+                return FALSE;
+            std::vector<std::string> names;
+            GListModel *pages = G_LIST_MODEL(adw_view_stack_get_pages(stack));
+            for (guint i = 0; i < g_list_model_get_n_items(pages); ++i) {
+                auto *pg = ADW_VIEW_STACK_PAGE(g_list_model_get_item(pages, i));
+                if (adw_view_stack_page_get_visible(pg))
+                    names.push_back(adw_view_stack_page_get_name(pg));
+                g_object_unref(pg);
+            }
+            g_object_unref(pages);
+            const char *cur = adw_view_stack_get_visible_child_name(stack);
+            int at = 0;
+            for (size_t i = 0; i < names.size(); ++i)
+                if (cur && names[i] == cur)
+                    at = int(i);
+            const int to = std::clamp(at + dir, 0, int(names.size()) - 1);
+            if (!names.empty())
+                adw_view_stack_set_visible_child_name(stack, names[size_t(to)].c_str());
+            return TRUE;
+        }), m_details);
+        gtk_widget_add_controller(m_sheet, keys);
+    }
     s.onEvent(m_details, "lyrics", [updatePages](JsonObject *) { updatePages(); });
 
     // layouts: wide = player | details, narrow = one of them (header toggle)
@@ -1709,11 +1478,16 @@ void Player::sheetOpened(bool open)
 
 void Player::nudgeVolume(int dir)
 {
-    JsonObject *o = m_app.store.currentOutput();
-    if (!o || !jbool(o, "hasVolume"))
-        return;
-    const double v = std::clamp(jnum(o, "volume") + dir * 2.0, jnum(o, "min"), jnum(o, "max", 100));
-    m_app.store.call("volume", J{{"output", jstr(o, "id")}, {"value", int(std::lround(v))}});
+    JsonArray *outs = jarr(m_app.store.currentZone(), "outputs");
+    for (guint i = 0; i < jlen(outs); ++i) {
+        JsonObject *o = jat(outs, i);
+        if (!jbool(o, "hasVolume") && jstr(o, "controlType") != "Incremental")
+            continue;
+        const double soft = jnum(o, "softLimit", jnum(o, "hardMax", 100));
+        const bool toSoft = dir > 0 && soft < jnum(o, "hardMax", 100) && jnum(o, "volume") < soft;
+        m_app.store.call("volumeStep", J{{"output", jstr(o, "id")}, {"dir", dir > 0 ? "up" : "down"}, {"limit", toSoft ? "softlimit" : "hardlimit"}});
+    }
+    showVolumeOsd(dir > 0 ? "up" : "down");
 }
 
 void Player::popupZones() { gtk_menu_button_popup(GTK_MENU_BUTTON(m_zoneBtn)); }
@@ -1721,8 +1495,10 @@ void Player::popupVolume() { gtk_menu_button_popup(GTK_MENU_BUTTON(m_volBtn)); }
 
 void Player::toggleMute()
 {
-    if (JsonObject *o = m_app.store.currentOutput())
+    if (JsonObject *o = m_app.store.currentOutput()) {
         m_app.store.call("mute", J{{"output", jstr(o, "id")}});
+        showVolumeOsd("mute");
+    }
 }
 
 
@@ -1740,12 +1516,12 @@ const char *npPageName(const std::string &type)
 {
     static const struct {
         const char *type, *name;
-    } names[] = {{"Nowplaying", "Now playing"}, {"Lyrics", "Lyrics"}, {"Composition", "Composition description"},
-                 {"Review", "Album review"}, {"Bio", "Artist bio"}, {"Credits", "Track credits"}};
+    } names[] = {{"Nowplaying", "Album art"}, {"Disc", "Disc art"}, {"Lyrics", "Lyrics"}, {"Composition", "Composition description"},
+                 {"Review", "Album review"}, {"Bio", "Artist bio"}, {"Credits", "Track credits"}, {"Clean", "Artist photo"}};
     for (const auto &n : names)
         if (type == n.type)
             return n.name;
-    return nullptr;   // "Clean" stays in the list so the order round-trips, but is not offered
+    return nullptr;
 }
 
 std::vector<NpPage> npPages()
@@ -1858,6 +1634,8 @@ void openNpCustomize()
     GtkWidget *fmt = sui::group(page);
     sui::switchRow(fmt, "Show track format", "The format chip under the title.", [] { return S().propBool("nowPlayingFormat", true); },
                    [](bool on) { S().setSetting("nowPlayingFormat", Jv(on)); }, {"nowPlayingFormat"});
+    sui::switchRow(fmt, "Album art: Cycle through gallery", "Steps the cover through the album's images.", [] { return S().pref("nowPlayingRotateArt", false); },
+                   [](bool on) { S().setSetting("prefs.nowPlayingRotateArt", Jv(on)); }, {"prefs"});
     sui::presentOver(dlg);
 }
 

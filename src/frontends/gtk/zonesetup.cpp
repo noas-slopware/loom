@@ -5,6 +5,8 @@
 
 #include "app.h"
 #include "widgets.h"
+#include "zones.h"
+#include "pages/pages.h"
 
 #include <adwaita.h>
 
@@ -66,7 +68,7 @@ std::string standbyText(gint64 seconds)
 struct Txn {
     std::string endpoint, kind;
     AdwDialog *dlg = nullptr;
-    GtkWidget *save = nullptr, *stack = nullptr, *body = nullptr, *error = nullptr;
+    GtkWidget *save = nullptr, *stack = nullptr, *body = nullptr, *error = nullptr, *header = nullptr;
     bool saved = false, built = false;
     std::function<void(Txn *, JsonObject *setup)> build;   // fills body from the open transaction
 };
@@ -94,7 +96,7 @@ void txnRender(Txn *t)
     gtk_widget_set_sensitive(t->save, jbool(setup, "hasUnsavedChanges"));
 }
 
-void openTxn(const std::string &title, const std::string &kind, const std::string &endpoint, std::function<void(Txn *, JsonObject *)> build, int height = 460)
+Txn *openTxn(const std::string &title, const std::string &kind, const std::string &endpoint, std::function<void(Txn *, JsonObject *)> build, int height = 460)
 {
     auto *t = new Txn;
     t->endpoint = endpoint;
@@ -118,6 +120,7 @@ void openTxn(const std::string &title, const std::string &kind, const std::strin
     gtk_widget_set_sensitive(t->save, FALSE);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), t->save);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    t->header = hb;
     t->stack = adw_view_stack_new();
     t->body = vbox(0);
     t->error = label("", {"dim-label"}, 0.5f);
@@ -141,6 +144,7 @@ void openTxn(const std::string &title, const std::string &kind, const std::strin
     });
     g_object_set_data_full(G_OBJECT(t->dlg), "txn", t, +[](gpointer p) { delete static_cast<Txn *>(p); });
     app().present(t->dlg);
+    return t;
 }
 
 Jv nullOr(bool isNull, double v)
@@ -193,67 +197,117 @@ void openAutoStandby(const std::string &endpoint)
     }, 340);
 }
 
-// --- Volume limits -----------------------------------------------------------------------------
+// --- Volume limits (popup_audio_device_volume_limits) ---------------------------------------------
+JsonObject *zoneOutputOf(const std::string &endpointOid)
+{
+    JsonArray *zones = S().propArr("zones");
+    for (guint i = 0; i < jlen(zones); ++i) {
+        JsonArray *outs = jarr(jat(zones, i), "outputs");
+        for (guint k = 0; k < jlen(outs); ++k)
+            if (jstr(jat(outs, k), "endpointOid") == endpointOid)
+                return jat(outs, k);
+    }
+    return nullptr;
+}
+
 void openVolumeLimits(const std::string &endpoint)
 {
-    openTxn("Volume limits", "volumeLimits", endpoint, [endpoint](Txn *t, JsonObject *setup) {
+    Txn *txn = openTxn("Volume limits", "volumeLimits", endpoint, [endpoint](Txn *t, JsonObject *setup) {
         JsonObject *vl = jobj(setup, "volumeLimits");
         JsonObject *ep = endpointOf(endpoint);
         const double lo = jnum(ep, "minVolume", -80), hi = jnum(ep, "maxVolume", 0);
-        const std::string unit = lo < 0 ? " dB" : "";
+        const bool db = jstr(zoneOutputOf(endpoint), "controlType") == "DigitalAttenuationDb";
+        auto fmt = [db](double v) {
+            char b[32];
+            std::snprintf(b, sizeof b, db ? "%g dB" : "%g", std::round(v * 10) / 10);
+            return std::string(b);
+        };
         GtkWidget *page = adw_preferences_page_new();
         GtkWidget *intro = adw_preferences_group_new();
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(intro), "Set volume limits for safe and comfortable listening.");
+        GtkWidget *introText = linkLabel("Set volume limits for safe and comfortable listening. <a href=\"https://go.roonlabs.com/Roon/Volume_Limits\">Learn more.</a>", {"dim-label"});
+        gtk_label_set_wrap(GTK_LABEL(introText), TRUE);
+        gtk_widget_set_name(introText, "zonesetup-limits-intro");
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(intro), introText);
+        GtkWidget *devRow = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(devRow), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(devRow), jstr(ep, "name").empty() ? "Unnamed" : jstr(ep, "name").c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(devRow), jstr(jobj(ep, "product"), "name").c_str());
+        adw_action_row_add_prefix(ADW_ACTION_ROW(devRow), cover(jstr(jobj(ep, "product"), "lineArt"), 40, CoverShape::Square, "audio-speakers-symbolic"));
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(intro));
+        GtkWidget *devGroup = adw_preferences_group_new();
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(devGroup), devRow);
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(devGroup));
 
         struct State {
-            GtkWidget *comfortSwitch, *comfort, *min, *max;
+            GtkWidget *comfort, *comfortValue, *min, *max;
             bool updating = false;
+            guint timer = 0;
+            std::function<void()> send;
         };
         auto *st = new State;
-        g_object_set_data_full(G_OBJECT(page), "state", st, +[](gpointer p) { delete static_cast<State *>(p); });
-        auto send = [st] {
+        g_object_set_data_full(G_OBJECT(page), "state", st, +[](gpointer p) {
+            auto *s = static_cast<State *>(p);
+            if (s->timer)
+                g_source_remove(s->timer);
+            delete s;
+        });
+        st->send = [st] {
             if (st->updating)
                 return;
-            const bool comfortOn = adw_switch_row_get_active(ADW_SWITCH_ROW(st->comfortSwitch));
-            S().call("zoneSetupVolumeLimits", J{{"hardMin", adw_spin_row_get_value(ADW_SPIN_ROW(st->min))},
-                                                {"hardMax", adw_spin_row_get_value(ADW_SPIN_ROW(st->max))},
-                                                {"soft", nullOr(!comfortOn, adw_spin_row_get_value(ADW_SPIN_ROW(st->comfort)))}});
+            const double mn = adw_spin_row_get_value(ADW_SPIN_ROW(st->min)), mx = adw_spin_row_get_value(ADW_SPIN_ROW(st->max));
+            const double soft = std::clamp(gtk_range_get_value(GTK_RANGE(st->comfort)), mn, mx);
+            S().call("zoneSetupVolumeLimits", J{{"hardMin", mn}, {"hardMax", mx}, {"soft", soft}});
         };
         auto spin = [&](const char *title, double value, const char *name) {
             GtkWidget *row = adw_spin_row_new_with_range(lo, hi, 1);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
             adw_spin_row_set_value(ADW_SPIN_ROW(row), std::clamp(value, lo, hi));
             gtk_widget_set_name(row, name);
-            if (!unit.empty())
+            if (db)
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), label("dB", {"dim-label"}));
-            on(row, "notify::value", send);
+            on(row, "notify::value", [st] { st->send(); });
             return row;
         };
+        const double hMin = jmember(vl, "hardMin") ? jnum(vl, "hardMin") : lo, hMax = jmember(vl, "hardMax") ? jnum(vl, "hardMax") : hi;
         GtkWidget *g1 = adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g1), "Comfort limit");
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g1),
             "Set a limit here to ensure the volume slider can't be raised above a comfortable level. Only the + and - buttons can be used above this limit.");
-        st->comfortSwitch = adw_switch_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(st->comfortSwitch), "Comfort limit");
-        gtk_widget_set_name(st->comfortSwitch, "zonesetup-comfort-on");
-        const bool hasSoft = jmember(vl, "soft") != nullptr;
-        adw_switch_row_set_active(ADW_SWITCH_ROW(st->comfortSwitch), hasSoft);
-        st->comfort = spin("Maximum on the slider", hasSoft ? jnum(vl, "soft") : hi, "zonesetup-comfort");
-        gtk_widget_set_sensitive(st->comfort, hasSoft);
-        on(st->comfortSwitch, "notify::active", [st, send] {
-            gtk_widget_set_sensitive(st->comfort, adw_switch_row_get_active(ADW_SWITCH_ROW(st->comfortSwitch)));
-            send();
+        // the comfort handle between the safety limits; past it the slider is red (style.cpp .comfort-limit)
+        GtkWidget *sbox = vbox(2);
+        st->comfort = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, hMin, std::max(hMin + 1, hMax), 1);
+        gtk_scale_set_draw_value(GTK_SCALE(st->comfort), FALSE);
+        gtk_widget_add_css_class(st->comfort, "comfort-limit");
+        gtk_widget_set_name(st->comfort, "zonesetup-comfort");
+        gtk_range_set_value(GTK_RANGE(st->comfort), jmember(vl, "soft") ? jnum(vl, "soft") : hMax);
+        gtk_scale_add_mark(GTK_SCALE(st->comfort), hMin, GTK_POS_BOTTOM, fmt(hMin).c_str());
+        gtk_scale_add_mark(GTK_SCALE(st->comfort), std::max(hMin + 1, hMax), GTK_POS_BOTTOM, fmt(hMax).c_str());
+        st->comfortValue = label(fmt(gtk_range_get_value(GTK_RANGE(st->comfort))), {"numeric", "heading"}, 0.5f);
+        gtk_box_append(GTK_BOX(sbox), st->comfortValue);
+        gtk_box_append(GTK_BOX(sbox), st->comfort);
+        setMargins(sbox, 6);
+        on(st->comfort, "value-changed", [st, fmt] {
+            gtk_label_set_text(GTK_LABEL(st->comfortValue), fmt(gtk_range_get_value(GTK_RANGE(st->comfort))).c_str());
+            if (st->updating)
+                return;
+            if (st->timer)
+                g_source_remove(st->timer);
+            st->timer = g_timeout_add(250, +[](gpointer p) -> gboolean {
+                auto *s = static_cast<State *>(p);
+                s->timer = 0;
+                s->send();
+                return G_SOURCE_REMOVE;
+            }, st);
         });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), st->comfortSwitch);
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), st->comfort);
+        setStepAction(st->comfort, [st](const std::string &arg) { gtk_range_set_value(GTK_RANGE(st->comfort), std::atof(arg.c_str())); });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), sbox);
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g1));
 
         GtkWidget *g2 = adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), "Safety limits");
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g2), "Set limits for minimum and maximum volume that reflect the usable volume range for this device.");
-        st->min = spin("Minimum volume", jmember(vl, "hardMin") ? jnum(vl, "hardMin") : lo, "zonesetup-min");
-        st->max = spin("Maximum volume", jmember(vl, "hardMax") ? jnum(vl, "hardMax") : hi, "zonesetup-max");
+        st->min = spin("Min", hMin, "zonesetup-min");
+        st->max = spin("Max", hMax, "zonesetup-max");
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), st->min);
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), st->max);
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
@@ -261,101 +315,41 @@ void openVolumeLimits(const std::string &endpoint)
         GtkWidget *g3 = adw_preferences_group_new();
         adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g3), "Device limits");
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g3), "These are the minimum and maximum Volume limits as reported by your device.");
-        GtkWidget *dev = adw_action_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(dev), "Range");
-        char buf[64];
-        std::snprintf(buf, sizeof buf, "%g to %g%s", lo, hi, unit.c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(dev), buf);
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), dev);
-        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g3));
-        gtk_box_append(GTK_BOX(t->body), page);
-        gtk_widget_set_vexpand(page, TRUE);
-    }, 640);
-}
-
-// --- Device Setup: Identify this device ----------------------------------------------------------
-void openDeviceSetup(const std::string &endpoint)
-{
-    openTxn("Device Setup", "device", endpoint, [endpoint](Txn *t, JsonObject *setup) {
-        JsonObject *dev = jobj(setup, "device");
-        JsonObject *ep = endpointOf(endpoint);
-        GtkWidget *page = adw_preferences_page_new();
-        GtkWidget *g1 = adw_preferences_group_new();
-        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g1), "Identify this device");
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g1),
-            jstr(dev, "product").empty() ? "Unidentified device" : "Not your device? Search for the right one below.");
-        GtkWidget *cur = adw_action_row_new();
-        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cur), FALSE);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cur), jstr(ep, "name").c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), jstr(dev, "product").empty() ? "Unidentified device" : jstr(dev, "product").c_str());
-        gtk_widget_set_name(cur, "zonesetup-product");
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), cur);
-        if (!jstr(dev, "bridgedProduct").empty()) {
-            GtkWidget *bridge = adw_action_row_new();
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(bridge), "Bridge device");
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(bridge), jstr(dev, "bridgedProduct").c_str());
-            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), bridge);
+        for (auto [title, v] : {std::pair<const char *, double>{"Min", lo}, {"Max", hi}}) {
+            GtkWidget *row = adw_action_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(fmt(v), {"title-3", "numeric"}));
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), row);
         }
-        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g1));
-
-        GtkWidget *g2 = adw_preferences_group_new();
-        GtkWidget *search = adw_entry_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(search), "Search for your device");
-        gtk_widget_set_name(search, "zonesetup-search");
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), search);
-        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
-        GtkWidget *results = adw_preferences_group_new();
-        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(results));
-        auto *timer = new guint(0);
-        g_object_set_data_full(G_OBJECT(page), "timer", timer, +[](gpointer p) {
-            if (*static_cast<guint *>(p))
-                g_source_remove(*static_cast<guint *>(p));
-            delete static_cast<guint *>(p);
-        });
-        struct Ask {
-            GtkWidget *entry;
-            guint *timer;
-        };
-        auto *ask = new Ask{search, timer};
-        g_object_set_data_full(G_OBJECT(search), "ask", ask, +[](gpointer p) { delete static_cast<Ask *>(p); });
-        on(search, "changed", [ask] {
-            if (*ask->timer)
-                g_source_remove(*ask->timer);
-            *ask->timer = g_timeout_add(250, +[](gpointer p) -> gboolean {
-                auto *a = static_cast<Ask *>(p);
-                *a->timer = 0;
-                S().call("zoneSetupProducts", J{{"filter", std::string(gtk_editable_get_text(GTK_EDITABLE(a->entry)))}});
-                return G_SOURCE_REMOVE;
-            }, ask);
-        });
-        S().call("zoneSetupProducts", J{{"filter", ""}});
-        auto *rows = new std::vector<GtkWidget *>;
-        g_object_set_data_full(G_OBJECT(results), "rows", rows, +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
-        S().watch(results, "zoneSetup", [results, rows] {
-            for (GtkWidget *r : *rows)
-                adw_preferences_group_remove(ADW_PREFERENCES_GROUP(results), r);
-            rows->clear();
-            JsonArray *products = jarr(S().propObj("zoneSetup"), "products");
-            JsonObject *device = jobj(jobj(S().propObj("zoneSetup"), "setup"), "device");
-            for (guint i = 0; i < std::min<guint>(jlen(products), 40); ++i) {
-                JsonObject *p = jat(products, i);
-                GtkWidget *row = adw_action_row_new();
-                adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(p, "name").c_str());
-                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), (jstr(p, "vendor") + (jbool(p, "roonReady") ? " · Roon Ready" : "")).c_str());
-                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-                if (jstr(p, "oid") == jstr(device, "productOid") || jstr(p, "name") == jstr(device, "product"))
-                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("object-select-symbolic"));
-                const std::string oid = jstr(p, "oid");
-                gtk_widget_set_name(row, ("zonesetup-product-" + oid).c_str());
-                on(row, "activated", [oid] { S().call("zoneSetupIdentify", J{{"product", oid}}); });
-                adw_preferences_group_add(ADW_PREFERENCES_GROUP(results), row);
-                rows->push_back(row);
-            }
-        });
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g3));
+        // the transaction's values follow (Reset puts the device range back)
+        S().watch(page, "zoneSetup", [st] {
+            JsonObject *v = jobj(jobj(S().propObj("zoneSetup"), "setup"), "volumeLimits");
+            if (!v)
+                return;
+            st->updating = true;
+            if (jmember(v, "hardMin"))
+                adw_spin_row_set_value(ADW_SPIN_ROW(st->min), jnum(v, "hardMin"));
+            if (jmember(v, "hardMax"))
+                adw_spin_row_set_value(ADW_SPIN_ROW(st->max), jnum(v, "hardMax"));
+            const double mn = adw_spin_row_get_value(ADW_SPIN_ROW(st->min)), mx = adw_spin_row_get_value(ADW_SPIN_ROW(st->max));
+            gtk_range_set_range(GTK_RANGE(st->comfort), mn, std::max(mn + 1, mx));
+            if (jmember(v, "soft"))
+                gtk_range_set_value(GTK_RANGE(st->comfort), jnum(v, "soft"));
+            st->updating = false;
+        }, false);
         gtk_box_append(GTK_BOX(t->body), page);
         gtk_widget_set_vexpand(page, TRUE);
-    }, 600);
+    }, 680);
+    // "Reset": back to the device's own range (sensitive when the limits differ from it)
+    GtkWidget *reset = gtk_button_new_with_label("Reset");
+    gtk_widget_set_name(reset, "zonesetup-reset");
+    adw_header_bar_pack_end(ADW_HEADER_BAR(txn->header), reset);
+    onClick(reset, [] { S().call("zoneSetupVolumeLimitsReset"); });
+    S().watch(reset, "zoneSetup", [reset] {
+        JsonObject *v = jobj(jobj(S().propObj("zoneSetup"), "setup"), "volumeLimits");
+        gtk_widget_set_sensitive(reset, jbool(v, "canReset"));
+    });
 }
 
 // --- zone icons ----------------------------------------------------------------------------------
@@ -396,7 +390,9 @@ void openZoneIcons()
 
 } // namespace
 
-// The rows the zone settings dialog adds under its own: the zone icon, then one group per audio device.
+// The rows the zone settings dialog adds under its own: the zone icon, then the zone's audio devices (Roon's
+// "Audio devices in group" / "Audio device": per endpoint its line art, type, name, extra info and the buttons
+// DEVICE INFO, Auto standby, Volume Limits, Device Setup).
 void addZoneSetupGroups(GtkWidget *page)
 {
     GtkWidget *opts = adw_preferences_group_new();
@@ -412,55 +408,88 @@ void addZoneSetupGroups(GtkWidget *page)
 
     auto *groups = new std::vector<GtkWidget *>;
     g_object_set_data_full(G_OBJECT(page), "device-groups", groups, +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
-    S().watch(page, "zoneSetup", [page, iconRow, groups] {
+    S().watchMany(page, {"zoneSetup", "audioDevices", "zones"}, [page, iconRow, groups] {
         JsonObject *zs = S().propObj("zoneSetup");
         adw_action_row_set_subtitle(ADW_ACTION_ROW(iconRow), iconLabel(jstr(jobj(zs, "zone"), "iconKey")).c_str());
         for (GtkWidget *g : *groups)
             adw_preferences_page_remove(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
         groups->clear();
         JsonArray *eps = jarr(zs, "endpoints");
+        GtkWidget *head = adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(head), jlen(eps) > 1 ? "Audio devices in group" : "Audio device");
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(head));
+        groups->push_back(head);
         for (guint i = 0; i < jlen(eps); ++i) {
             JsonObject *ep = jat(eps, i);
             const std::string oid = jstr(ep, "oid");
-            GtkWidget *g = adw_preferences_group_new();
-            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), jlen(eps) > 1 ? esc(jstr(ep, "name")).c_str() : "Device info");
-            if (jlen(eps) <= 1)
-                adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), esc(jstr(ep, "name")).c_str());
-            auto nav = [&](const char *title, const std::string &subtitle, const char *name, std::function<void()> open) {
+            JsonObject *out = zoneOutputOf(oid);
+            JsonObject *dev = audioDeviceByOid(jstr(ep, "deviceOid"));
+            GtkWidget *g = i == 0 ? head : adw_preferences_group_new();
+            // the card: line art, the type label, the endpoint's name, its device and extra info
+            GtkWidget *card = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(card), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(card), jstr(ep, "name").empty() ? "Unnamed" : jstr(ep, "name").c_str());
+            std::string sub = jstr(out, "typeText");
+            for (const std::string &p : {jstr(out, "device"), jstr(out, "deviceInfo")})
+                if (!p.empty())
+                    sub += (sub.empty() ? "" : "\n") + p;
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(card), sub.c_str());
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(card), 3);
+            adw_action_row_add_prefix(ADW_ACTION_ROW(card), cover(jstr(jobj(ep, "product"), "lineArt"), 56, CoverShape::Square, "audio-speakers-symbolic"));
+            if (jbool(dev, "hasDeviceInfo")) {
+                GtkWidget *info = gtk_button_new_with_label("DEVICE INFO");
+                addClasses(info, {"flat", "caption-heading"});
+                gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
+                gtk_widget_set_name(info, "zone-device-info");
+                const std::string devOid = jstr(ep, "deviceOid");
+                onClick(info, [devOid] { openDeviceInfo(audioDeviceByOid(devOid)); });
+                adw_action_row_add_suffix(ADW_ACTION_ROW(card), info);
+            }
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), card);
+            auto nav = [&](const char *title, const std::string &subtitle, const char *name, bool sensitive, std::function<void()> open) {
                 GtkWidget *row = adw_action_row_new();
                 adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
                 adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
                 adw_action_row_set_subtitle(ADW_ACTION_ROW(row), subtitle.c_str());
                 gtk_widget_set_name(row, name);
                 gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+                gtk_widget_set_sensitive(row, sensitive);
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
                 on(row, "activated", std::move(open));
                 adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
             };
-            bool any = false;
-            if (jbool(ep, "supportsAutoSleep")) {
-                nav("Auto standby", jbool(ep, "autoSleepEnabled") ? "On" : "Never", "zone-autostandby", [oid] { openAutoStandby(oid); });
-                any = true;
-            }
+            if (jbool(ep, "supportsAutoSleep"))
+                nav("Auto standby", jbool(ep, "autoSleepEnabled") ? "On" : "Never", "zone-autostandby", true, [oid] { openAutoStandby(oid); });
             if (jbool(ep, "supportsVolumeLimits")) {
                 char buf[96];
                 std::snprintf(buf, sizeof buf, "%g to %g", jnum(ep, "volumeHardLimitMin"), jnum(ep, "volumeHardLimitMax"));
-                std::string sub = buf;
-                if (jmember(ep, "volumeSoftLimit"))
-                    sub += ", comfort limit " + [&] { char b[32]; std::snprintf(b, sizeof b, "%g", jnum(ep, "volumeSoftLimit")); return std::string(b); }();
-                nav("Volume limits", sub, "zone-volumelimits", [oid] { openVolumeLimits(oid); });
-                any = true;
+                std::string sub2 = buf;
+                if (jmember(ep, "volumeSoftLimit") && jnum(ep, "volumeSoftLimit") < jnum(ep, "volumeHardLimitMax")) {
+                    char b[48];
+                    std::snprintf(b, sizeof b, ", comfort limit %g", jnum(ep, "volumeSoftLimit"));
+                    sub2 += b;
+                }
+                // Roon's Volume Limits button needs a volume control that is neither Fixed nor None
+                const std::string ct = jstr(out, "controlType");
+                nav("Volume Limits", sub2, "zone-volumelimits", ct != "Fixed" && ct != "None", [oid] { openVolumeLimits(oid); });
             }
-            const std::string product = jstr(ep, "product");
-            nav("Device Setup", product.empty() ? "Unidentified device" : product, "zone-devicesetup", [oid] { openDeviceSetup(oid); });
-            any = true;
-            (void)any;
-            adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
-            groups->push_back(g);
+            const std::string product = jstr(jobj(ep, "product"), "name");
+            nav("Device Setup", product.empty() ? "Unidentified device" : product, "zone-devicesetup", true, [oid] { openDeviceSetupFor(oid); });
+            if (g != head) {
+                adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+                groups->push_back(g);
+            }
         }
     });
 }
 
 void openVolumeLimitsFor(const std::string &endpoint) { openVolumeLimits(endpoint); }
+
+namespace {
+const bool kShotHooks = [] {
+    pageShotHooks()["limits"] = [] { openVolumeLimits(jstr(jat(jarr(S().propObj("zoneSetup"), "endpoints"), 0), "oid")); return (GtkWidget *)nullptr; };
+    return true;
+}();
+} // namespace
 
 } // namespace loom::gtk

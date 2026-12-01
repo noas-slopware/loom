@@ -130,5 +130,8 @@ AdwNavigationPage *pageSearch(const NavArgs &);
 AdwNavigationPage *pageService(const NavArgs &);
 AdwNavigationPage *pageServiceMore(const NavArgs &);
 AdwNavigationPage *pageServiceGenre(const NavArgs &);
+// Roon's view-all pages over a list a detail page holds (args prop, field, kind, title) and the Daily Mix page (args oid).
+AdwNavigationPage *pageViewAll(const NavArgs &);
+AdwNavigationPage *pageMix(const NavArgs &);
 
 } // namespace loom::gtk

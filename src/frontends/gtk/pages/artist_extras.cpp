@@ -2,6 +2,7 @@
 // extras"). An Essentials card plays its clip (a plain https audio file) with GtkMediaFile here in the client, not
 // through a zone; one clip at a time.
 #include "browse.h"
+#include "detail_more.h"
 #include "lists.h"
 
 #include <libsoup/soup.h>
@@ -86,13 +87,17 @@ void clipToggle(const std::string &url)
     g_object_unref(msg);
 }
 
-GtkWidget *essentialCard(JsonObject *it)
+GtkWidget *essentialCard(JsonObject *it, int index)
 {
     const std::string url = jstr(it, "clipUrl");
     GtkWidget *card = vbox(4);
     gtk_widget_set_size_request(card, 150, -1);
     GtkWidget *ov = gtk_overlay_new();
-    gtk_overlay_set_child(GTK_OVERLAY(ov), cover(jstr(it, "image"), 150, CoverShape::Square, "audio-x-generic-symbolic"));
+    GtkWidget *art = cover(jstr(it, "image"), 150, CoverShape::Square, "audio-x-generic-symbolic");
+    gtk_widget_set_cursor_from_name(art, "pointer");
+    gtk_widget_set_name(art, ("essential-open-" + std::to_string(index)).c_str());
+    onActivate(art, [index] { openEssentialsDeck(index); });   // Roon's deck at that card (artist_more.cpp)
+    gtk_overlay_set_child(GTK_OVERLAY(ov), art);
     GtkWidget *play = iconButton(clipPlaying(url) ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", "Play the clip", {"circular", "osd"});
     gtk_widget_set_halign(play, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(play, GTK_ALIGN_CENTER);
@@ -183,7 +188,7 @@ GtkWidget *artistEssentials(const std::string &artistKey)
         shelfHeaderInsert(s, menu);
         if (!hidden) {
             for (guint i = 0; i < jlen(items); ++i)
-                s.add(essentialCard(jat(items, i)));
+                s.add(essentialCard(jat(items, i), int(i)));
             if (!jlen(items))
                 s.add(spinnerPage());
         } else {

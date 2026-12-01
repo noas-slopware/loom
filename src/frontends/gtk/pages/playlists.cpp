@@ -334,6 +334,7 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     svc::css();
     auto *s = new Pl;
     s->page = makePage(args, "My Playlists", {true, 1100});
+    s->folderId = args.get("folder");   // a playlist page's folder link opens that folder (group B)
     Page &p = s->page;
     if (!app().shot.out.empty()) {   // screenshot hooks for Roon's folder dialogs
         pageShotHooks()["folder-new"] = []() -> GtkWidget * {

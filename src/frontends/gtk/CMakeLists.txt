@@ -35,6 +35,9 @@ add_executable(loom-gtk
     lyrics.h lyrics.cpp
     player.h player.cpp
     zonesetup.cpp
+    zones.h zones.cpp volume.cpp devicesetup.cpp
+    nowplaying.h nowplaying.cpp
+    queueextras.h queueextras.cpp
     signalpath.h signalpath.cpp
     muse.h muse.cpp muse_eq.cpp
     queue.h queue.cpp
@@ -86,6 +89,9 @@ add_executable(loom-gtk
     pages/settings_sub.cpp
     pages/settings_server.cpp
     pages/storage.cpp
+    pages/settings_audio.cpp
+    pages/viewall.cpp
+    pages/detail_more.h pages/artist_more.cpp pages/album_more.cpp pages/detail_more.cpp pages/focuspanel.cpp
     ${LOOM_GTK_GRESOURCE_C}
 )
 

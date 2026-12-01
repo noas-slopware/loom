@@ -432,6 +432,7 @@ GtkWidget *mixes(JsonArray *rows)
         const J mixHint{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "subtitle")}, {"image", jstr(r, "image")}, {"context", "home"}};
         onClick(more, [more, oid, mixHint] { openItemMenu(more, "mix", oid, mixHint); });
         onContextMenu(ov, [ov, oid, mixHint](double x, double y) { openItemMenuAt(ov, x, y, "mix", oid, mixHint); });
+        onActivate(bg, [oid] { app().go("mix", {{"oid", oid}}); });   // Roon's mix page (pages/viewall.cpp)
         GtkWidget *btns = hbox(6);
         gtk_widget_set_halign(btns, GTK_ALIGN_END);
         gtk_widget_set_valign(btns, GTK_ALIGN_START);
