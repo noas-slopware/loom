@@ -35,6 +35,15 @@ Fields focusCriteria(const loom::base::Json &filters, const loom::base::Json &mo
 loom::base::Json focusColumns(const ObjectGraph &g, const RoonObject &info, const loom::base::Json &filters,
                               const NameFn &name, bool *complete);
 
+// My Tracks: the same panel on TrackQueryInfo / TrackQueryCriteria. Columns and members are the ones the two types share
+// (genres, release date, performers, composers, production, most played, played / added in the last, rating, other: MQA / Live,
+// labels, storage, inspector: Exportable / Banned / Identified / Corrupt / Hidden / Has lyrics, format, sample rate, bit depth,
+// channel layout); the album-only ones (type, cover sizes, track and disc counts, compilation, bootleg) are left out, since
+// TrackQueryCriteria has no such members. Source: TrackFocus.ToQueryCriteria, TrackFocusStats.
+Fields trackFocusCriteria(const loom::base::Json &filters, const loom::base::Json &modes);
+loom::base::Json trackFocusColumns(const ObjectGraph &g, const RoonObject &info, const loom::base::Json &filters,
+                                   const NameFn &name, bool *complete);
+
 // The columns whose View more asks the Core (AlbumQueryInfo::<method>(string textfilter)
 // -> IList<HistogramItem<valueType>>): genres, performers, composers, production, labels.
 struct FocusMore { std::string method; std::string valueType; };

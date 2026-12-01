@@ -28,6 +28,8 @@ add_library(loom_roon2 STATIC
     intern/Args.h intern/Args.cpp
     intern/SchemaData.h ${_schema_cpp}
     intern/AlbumFocus.h intern/AlbumFocus.cpp
+    intern/BrowserFocus.h intern/BrowserFocus.cpp
+    intern/MoreCalls.h intern/MoreCalls.cpp
     intern/Calls.h intern/Calls.cpp
     intern/GapCalls.h intern/GapCalls.cpp
     intern/FolderCalls.h
