@@ -5,6 +5,7 @@
 #include "settings.h"
 #include "lists.h"
 #include "../player.h"
+#include "../zones.h"
 
 #include <algorithm>
 #include <cmath>
@@ -596,75 +597,12 @@ void raatGroup(GtkWidget *page)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), flector);
 }
 
-// One group per Roon host that has audio devices, rebuilt whenever audioDevices changes.
-void outputsGroups(GtkWidget *page)
-{
-    GtkWidget *head = group(page, "Audio outputs");
-    auto *groups = new std::vector<GtkWidget *>;
-    g_object_set_data_full(G_OBJECT(head), "hosts", groups, +[](gpointer d) { delete static_cast<std::vector<GtkWidget *> *>(d); });
-    st().watchMany(head, {"audioDevices", "internalLink", "currentZoneId"}, [head, page, groups] {
-        for (GtkWidget *g : *groups)
-            adw_preferences_page_remove(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
-        groups->clear();
-        JsonArray *hosts = st().propArr("audioDevices");
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(head),
-                                              jlen(hosts) ? "Every device the Roon Core sees, grouped by the machine it is on."
-                                              : st().propStr("internalLink") == "connected" ? "No audio devices reported by Roon Core."
-                                                                                              : "Audio devices appear once Loom is connected to your Roon Core.");
-        for (guint hi = 0; hi < jlen(hosts); ++hi) {
-            JsonObject *h = jat(hosts, hi);
-            std::string desc = jstr(h, "ip");
-            if (!jstr(h, "version").empty())
-                desc += (desc.empty() ? "" : " \u00b7 ") + std::string("RAAT ") + jstr(h, "version");
-            GtkWidget *g = adw_preferences_group_new();
-            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), esc(jstr(h, "host")).c_str());
-            if (!desc.empty())
-                adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), esc(desc).c_str());
-            JsonArray *devs = jarr(h, "devices");
-            for (guint i = 0; i < jlen(devs); ++i) {
-                JsonObject *d = jat(devs, i);
-                const std::string oid = jstr(d, "oid"), type = jstr(d, "deviceType"), zoneId = jstr(d, "zoneId"), zoneOid = jstr(d, "zoneOid");
-                const bool enabled = jbool(d, "enabled"), hasZone = jbool(d, "hasZone"), stuck = enabled && !hasZone;
-                const std::string zone = jstr(d, "zoneName"), dev = jstr(d, "name");
-                std::string sub;
-                for (const std::string &p : {jstr(d, "kind"), jstr(d, "ip"), std::string(stuck ? "Enabling… (stuck)" : enabled ? "Enabled" : "Disabled")})
-                    if (!p.empty())
-                        sub += (sub.empty() ? "" : " \u00b7 ") + p;
-                GtkWidget *row = actionRow(zone.empty() ? dev : zone + " (" + dev + ")", sub);
-                adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
-                if (hasZone && !zoneId.empty() && zoneId != st().propStr("currentZoneId"))
-                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowButton("Use Zone", [zoneId] { st().setProp("currentZoneId", Jv(zoneId)); }, {"flat"}));
-                if (hasZone && !zoneOid.empty()) {
-                    GtkWidget *rn = iconButton("document-edit-symbolic", "Rename zone", {"flat", "circular"});
-                    gtk_widget_set_valign(rn, GTK_ALIGN_CENTER);
-                    onClick(rn, [zoneOid, zone, dev] {
-                        PromptOptions o;
-                        o.heading = "Rename zone";
-                        o.initial = zone.empty() ? dev : zone;
-                        o.onConfirm = [zoneOid](const std::string &n) { st().call("renameAudioZone", J{{"zoneOid", zoneOid}, {"name", n}}); };
-                        prompt(o);
-                    });
-                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), rn);
-                }
-                if (stuck)
-                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowButton("Reset", [oid, type] { st().call("resetAudioDevice", J{{"oid", oid}, {"deviceType", type}}); }));
-                adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowButton(enabled ? "Disable" : "Enable", [oid, type, enabled] {
-                    st().call(enabled ? "disableAudioDevice" : "enableAudioDevice", J{{"oid", oid}, {"deviceType", type}});
-                }));
-                adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-            }
-            adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
-            groups->push_back(g);
-        }
-    });
-}
-
 GtkWidget *audioPage()
 {
     return lazyPage("audio", "Audio", "audio-speakers-symbolic", [](GtkWidget *page) {
         desktopGroup(page);
         raatGroup(page);
-        outputsGroups(page);
+        buildAudioDevicesPage(page);   // pages/settings_audio.cpp
     });
 }
 

@@ -38,6 +38,8 @@ void openDeviceInfo(JsonObject *device);
 JsonObject *audioDeviceByOid(const std::string &deviceOid);
 // The volume OSD (volume_feedback_panel) after a volume key or mute: what = "level" | "up" | "down" | "mute".
 void showVolumeOsd(const std::string &what);
+// Settings > Audio: the audio device groups (pages/settings_audio.cpp).
+void buildAudioDevicesPage(GtkWidget *preferencesPage);
 // A zone's icon (Roon's zone_<key>_icon) as a symbolic icon name.
 const char *zoneIconName(const std::string &iconKey);
 

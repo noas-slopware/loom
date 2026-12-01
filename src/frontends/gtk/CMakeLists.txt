@@ -77,6 +77,7 @@ add_executable(loom-gtk
     pages/settings_sub.cpp
     pages/settings_server.cpp
     pages/storage.cpp
+    pages/settings_audio.cpp
     ${LOOM_GTK_GRESOURCE_C}
 )
 
