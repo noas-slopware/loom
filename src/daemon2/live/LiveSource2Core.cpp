@@ -962,7 +962,8 @@ void LiveSource2::publishProfiles()
         profiles.push_back(Json::object({{"id", loom::base::toHex(p->field("ProfileId").toByteArray())},
                                          {"oid", std::to_string(p->oid)},
                                          {"name", p->str("Name")},
-                                         {"image", imageKeyOf(m_session->graph(), *p)}}));
+                                         {"image", imageKeyOf(m_session->graph(), *p)},
+                                         {"birthDate", p->str("BirthDate")}}));
     m_roon.setProfiles(profiles, loom::base::toHex(m_session->profileId()));
 }
 
@@ -1194,7 +1195,7 @@ void LiveSource2::publishAudioDevices()
             kind = d->str("Model");
         if (kind.empty())
             kind = fallbackKind;
-        return Json::object({
+        Json row = Json::object({
             {"oid", std::to_string(d->oid)},
             {"deviceType", deviceType},
             {"name", name},
@@ -1207,6 +1208,8 @@ void LiveSource2::publishAudioDevices()
             {"zoneId", z ? loom::base::toHex(z->field("ZoneId").toByteArray()) : std::string()},
             {"zoneOid", z ? std::to_string(z->oid) : std::string()},
         });
+        row.update(audioDeviceExtras(d, deviceType));   // Roon's status / connection texts, flags, device info (LiveDeviceSetup2.cpp)
+        return row;
     };
 
     Json groups = Json::array();
@@ -1220,13 +1223,15 @@ void LiveSource2::publishAudioDevices()
         }
         if (devs.empty())
             continue;
-        groups.push_back(Json::object({
+        Json group = Json::object({
             {"host", srv->str("MachineName")},
             {"ip", srv->str("IPAddress")},
             {"os", srv->str("OSVersion")},
             {"version", srv->str("RaatVersion")},
             {"devices", devs},
-        }));
+        });
+        group.update(audioServerExtras(srv));
+        groups.push_back(group);
     }
 
     // 2. Networked / other audio devices (Roon Ready, Squeezebox, AirPlay, Cast, Sonos, KEF, HQPlayer).
@@ -1239,6 +1244,10 @@ void LiveSource2::publishAudioDevices()
         {"SonosAudioDevices", "SonosAudioDevice", "Sonos"},
         {"KefAudioDevices", "KefAudioDevice", "KEF"},
         {"HQPlayerAudioDevices", "HQPlayerAudioDevice", "HQPlayer"},
+        {"DevialetAudioDevices", "DevialetAudioDevice", "Devialet"},
+        {"MeridianAudioDevices", "MeridianAudioDevice", "Meridian"},
+        {"SongcastDirectAudioDevices", "SongcastDirectAudioDevice", "Linn"},
+        {"SonavoxAudioDevices", "SonavoxAudioDevice", "Sonavox"},
     };
     Json otherDevs = Json::array();
     for (const auto &spec : kOtherLists) {
@@ -1297,7 +1306,10 @@ void LiveSource2::publishExtensions()
             {"needsAuthorization", needsAuth},
             {"ipAddress", e->str("IPAddress")},
             {"userDisabled", m_userDisabledExtensions.contains(extId)},
+            {"supportsSettings", e->field("SupportsSettings").toBool()},
         }));
+        if (e->oid == m_extSettingsFor)
+            exts.back()["settings"] = m_extSettings;   // the open settings dialog (extensionSettingsOpen)
         // Auto-approve Loom and DMS Roon extensions when detected on this Core, Enable first (what
         // Roon's own button does for a new extension), then Pair. Never one the user disabled:
         // a disabled extension reconnects as a new object and would otherwise be approved again.

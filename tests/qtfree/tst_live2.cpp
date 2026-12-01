@@ -736,7 +736,27 @@ const std::set<std::string> &loomd2Additions()
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
-                                             "performanceOid"};
+                                             "performanceOid",
+                                             // Settings > Audio (LiveDeviceSetup2.cpp): device rows and RAAT server groups
+                                             "supportsDeviceSetup", "statusText", "statusFailed", "sinkConnected", "listSection",
+                                             "productState", "productOid", "productName", "outputText", "outputName", "isSystemOutput",
+                                             "isHdmiPort", "deviceInfo", "hdmiText", "hasDeviceInfo", "errorMessage", "endpointOid",
+                                             "connectionText", "canRetry", "canRemove", "requiresPassword", "requiresVerification",
+                                             "pinStarted", "notCertified", "supportsForceExit", "machineId", "isThisMachine", "isCore",
+                                             "configVersion", "refreshing", "lineArt",
+                                             // Customize album display and the other client prefs (Controller.cpp prefs()); the
+                                             // Loom.conf keys carry the "prefs/" prefix
+                                             "albumListenLater", "albumFavorite", "albumBanned", "albumQobuz", "albumKkbox", "albumNugs",
+                                             "albumMqa", "albumLive", "albumBootleg", "albumVersion", "dropsCreationSuggestions",
+                                             "radioNotifications", "prefs/albumListenLater", "prefs/albumFavorite", "prefs/albumBanned",
+                                             "prefs/albumQobuz", "prefs/albumKkbox", "prefs/albumNugs", "prefs/albumMqa", "prefs/albumLive",
+                                             "prefs/albumBootleg", "prefs/albumVersion", "prefs/dropsCreationSuggestions",
+                                             "prefs/radioNotifications",
+                                             // Settings that need the Core (LiveSettingsMore2.cpp)
+                                             "streaming", "serialNumber", "vendorVersion", "ipAddress", "testing", "testStatus",
+                                             "connectedTo", "profileName", "scrobbleRadio", "upgradeText", "streamingQuality",
+                                             "librarySync", "restoreSupported", "resultText", "deleting", "itunes", "importLocations",
+                                             "importLocation", "importLocationMissingText", "supportsSettings", "birthDate"};
     return names;
 }
 
@@ -1546,6 +1566,117 @@ TEST_CASE(loomd2SelectionBar)
     // A selection with an item that isn't there any more is refused whole, never acted on in part.
     CHECK(!contains(calls(26), "FavoriteOrBan"));
     CHECK(contains(jget(state(26), "messages").dump(), "Some of the selected items aren't loaded any more"));
+}
+
+// ---- loomd2 only: Device Setup, Settings > Audio actions and the Settings rows that need the Core ---------------------
+//
+// The scenario's USB DAC (RaatServerAudioDevice 2304, endpoint 22) gets its Device ref; the fake Core answers the plain
+// BeginSetup with an AudioDeviceSetup. The other steps check the wire calls (the fake Core answers them NotFound).
+
+TEST_CASE(loomd2DeviceSetupAndSettings)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto extend = [api](FakeCore &core) {
+        core.simpleType(api + "AudioDeviceSetup",
+                        {{"Device", PT::Object}, {"HasUnsavedChanges", PT::Bool}, {"SupportsIsPrivate", PT::Bool}, {"IsPrivate", PT::Bool},
+                         {"SupportsExclusiveMode", PT::Bool}, {"AlwaysExclusiveMode", PT::Bool}, {"ExclusiveMode", PT::Bool},
+                         {"SupportsResyncDelay", PT::Bool}, {"ResyncDelay", PT::Double}, {"Squeezebox_SupportsBrightness", PT::Bool},
+                         {"Squeezebox_Brightness", PT::Int}, {"RAAT_SupportsIntegerMode", PT::Bool}, {"RAAT_IntegerMode", PT::Bool},
+                         {"RAAT_SupportsSyncAdjustment", PT::Bool}, {"RAAT_SyncAdjustment", PT::NullableDouble},
+                         {"SupportsMQACapabilities", PT::Bool}, {"MQACapabilities", PT::String}, {"SupportsVolumeLimits", PT::Bool},
+                         {"VolumeHardLimitMin", PT::Double}, {"VolumeHardLimitMax", PT::Double}, {"VolumeSoftLimit", PT::Double}});
+        core.on("RaatServerAudioDevice::BeginSetup(", [&core, api](const FakeCore::Call &c) {
+            FakeCore::Reply r;
+            r.before += core.pushObject(9600, api + "AudioDeviceSetup",
+                                        {{"Device", ObjRef{c.oid}}, {"HasUnsavedChanges", false}, {"SupportsIsPrivate", true}, {"IsPrivate", false},
+                                         {"SupportsExclusiveMode", true}, {"ExclusiveMode", true}, {"SupportsResyncDelay", true},
+                                         {"ResyncDelay", 0.5}, {"Squeezebox_SupportsBrightness", true}, {"Squeezebox_Brightness", -1},
+                                         {"RAAT_SupportsIntegerMode", true}, {"RAAT_IntegerMode", false}, {"RAAT_SupportsSyncAdjustment", true},
+                                         {"SupportsMQACapabilities", false}, {"SupportsVolumeLimits", true}, {"VolumeHardLimitMin", -60.0},
+                                         {"VolumeHardLimitMax", 0.0}, {"VolumeSoftLimit", -10.0}});
+            r.payload = BinaryWriter().flexLong(9600).data();
+            r.after = FakeCore::flush();
+            return r;
+        });
+    };
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"endpoint device", nullptr, [api](FakeCore &core, const View &) {
+             core.send(core.updateObject(22, api + "Endpoint", {{"Name", "DAC"}, {"IsAvailable", true}, {"Zone", ObjRef{20}}, {"Device", ObjRef{2304}},
+                                                                {"MinVolumeDouble", -80.0}, {"MaxVolumeDouble", 0.0}})
+                       + FakeCore::flush());
+         }},
+        {"device setup", callArgs("zoneSetupBeginDevice", Json{{"oid", "2304"}})},
+        {"set field", callArgs("zoneSetupSet", Json{{"field", "raatIntegerMode"}, {"value", true}})},
+        {"wrong kind", callArgs("zoneSetupSet", Json{{"field", "raatIntegerMode"}, {"value", "yes"}})},
+        {"load defaults", callArgs("zoneSetupRestoreDefaults", Json::object())},
+        {"limits reset", callArgs("zoneSetupVolumeLimitsReset", Json::object())},
+        {"scan", callArgs("audioDeviceRefresh", Json{{"server", "2301"}})},
+        {"retry", callArgs("retryAudioDevice", Json{{"oid", "2304"}})},
+        {"streaming pref", callArgs("corePreferredStreamingService", Json{{"value", "Qobuz"}})},
+        {"badge pref", callArgs("setSetting", Json{{"key", "prefs.albumVersion"}, {"value", true}})},
+        {"arc port", callArgs("arcSetPort", Json{{"port", 55000}})},
+        {"scrobble radio", callArgs("profileScrobbleRadio", Json{{"service", "lastfm"}, {"on", true}})},
+        {"cancel", callArgs("zoneSetupCancel", Json::object())},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+
+    // Settings > Audio rows: Roon's status line, the section, the menu's flags.
+    const Json &groups = jget(jget(state(0), "props"), "audioDevices");
+    REQUIRE(groups.is_array() && !groups.empty());
+    const Json &usb = jget(jat(groups, 0), "devices")[0];
+    CHECK_EQ(jstr(usb, "statusText"), std::string("Enabled"));
+    CHECK_EQ(jstr(usb, "listSection"), std::string("raatServer"));
+    CHECK(jbool(usb, "supportsDeviceSetup") && !jbool(usb, "canRetry"));
+    CHECK_EQ(jstr(jat(groups, 0), "oid"), std::string("2301"));
+
+    // The plain BeginSetup on the device, then every supported field in Roon's order with its texts.
+    CHECK(contains(calls(2), "RaatServerAudioDevice::BeginSetup(Base.ResultCallback<Sooloos.Broker.Api.AudioDeviceSetup>)"));
+    const Json &setup = jget(jget(jget(state(2), "props"), "zoneSetup"), "setup");
+    CHECK(jbool(setup, "active"));
+    CHECK_EQ(jstr(setup, "kind"), std::string("device"));
+    const Json &fields = jget(jget(setup, "device"), "fields");
+    std::vector<std::string> keys;
+    for (const Json &f : fields)
+        keys.push_back(jstr(f, "key"));
+    CHECK_EQ(join(keys, " "), std::string("isPrivate exclusiveMode resyncDelay squeezeboxBrightness raatSyncAdjustment raatIntegerMode"));
+    CHECK_EQ(jstr(fields[0], "label"), std::string("Private zone"));
+    CHECK_EQ(jstr(fields[2], "label"), std::string("Resync Delay"));
+    CHECK_EQ(jget(fields[2], "options").size(), size_t(15));
+    CHECK_EQ(jstr(jget(fields[2], "options")[3], "label"), std::string("500ms"));
+    CHECK_EQ(jstr(jget(fields[3], "options")[0], "label"), std::string("Blank"));
+    CHECK_EQ(jint(fields[3], "value"), -1);
+    CHECK(jget(fields[4], "value").is_null() && jstr(fields[4], "placeholder") == "0.00");
+    CHECK(jbool(fields[5], "advanced") && !jbool(fields[0], "advanced"));
+    CHECK(jbool(jget(setup, "volumeLimits"), "canReset"));
+
+    // The setters as they go out, a wrong kind refused without a call.
+    CHECK(contains(calls(3), "AudioDeviceSetup::RAAT_SetIntegerMode(bool, Base.ResultCallback)"));
+    CHECK(!contains(calls(4), "AudioDeviceSetup::"));
+    CHECK(contains(calls(5), "AudioDeviceSetup::RestoreDefaults(Base.ResultCallback)"));
+    CHECK(contains(calls(6), "AudioDeviceSetup::SetVolumeLimits(double?, double?, double?, Base.ResultCallback)"));
+    CHECK(contains(calls(7), "RaatServer::Refresh(Base.ResultCallback)"));
+    CHECK(contains(calls(8), "RaatServerAudioDevice::Retry(Base.ResultCallback)"));
+    CHECK(contains(calls(9), "Library::SetPreferredStreamingService(string, Base.ResultCallback)"));
+    CHECK(jbool(jget(jget(state(10), "props"), "prefs"), "albumVersion"));
+    CHECK(jget(state(10), "calls").empty());
+    CHECK(contains(calls(11), "Mobile::SetCurrentPort(int?, Base.ResultCallback)"));
+    CHECK(contains(calls(12), "Profile::SetScrobbleRadioTracksLastFm(bool, Base.ResultCallback)"));
+    CHECK(contains(calls(13), "AudioDeviceSetup::Abort(Base.ResultCallback)"));
 }
 
 HARNESS_MAIN()

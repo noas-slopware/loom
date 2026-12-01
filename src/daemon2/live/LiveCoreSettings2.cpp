@@ -10,6 +10,7 @@
 #include "daemon2/Ipc.h"
 
 #include "roon2/intern/Args.h"
+#include "roon2/intern/DeviceCalls.h"
 #include "roon2/intern/GapCalls.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
@@ -141,6 +142,7 @@ Json productMap(const ObjectGraph &g, uint64_t oid)
         {"vendor", v ? (v->str("FriendlyName").empty() ? v->str("Name") : v->str("FriendlyName")) : std::string()},
         {"roonReady", p->field("IsRoonReady").toBool()},
         {"roonTested", p->field("IsRoonTested").toBool()},
+        {"lineArt", imageKeyOf(g, *p, "LineArtImage")},   // the product's line art (device setup header, picker tiles)
     });
 }
 
@@ -232,7 +234,9 @@ void LiveSource2::publishServerSettings()
     arc["natPmp"] = b(mobile, "RouterSupportsNatPmp");
     arc["pcp"] = b(mobile, "RouterSupportsPCP");
 
-    m_roon.setServerSettings(Json::object({{"server", server}, {"account", acc}, {"setup", setup}, {"arc", arc}}));
+    Json out = Json::object({{"server", server}, {"account", acc}, {"setup", setup}, {"arc", arc}});
+    decorateServerSettings(out);   // LiveSettingsMore2.cpp
+    m_roon.setServerSettings(out);
 }
 
 void LiveSource2::publishServiceLogins()
@@ -267,6 +271,7 @@ void LiveSource2::publishServiceLogins()
                                         {"signedIn", st == 4}, {"username", p->str(user)}}));
         }
     }
+    decorateServiceLogins(out);   // LiveSettingsMore2.cpp
     m_roon.setServiceLogins(out);
 }
 
@@ -301,8 +306,10 @@ void LiveSource2::publishBackups()
     if (const RoonObject *rs = bk ? g.object(bk->ref("RestoreProgress")) : nullptr)
         restore = Json::object({{"state", rs->str("ProgressState")}, {"result", rs->str("ResultStatus")},
                                 {"percent", nullableInt(rs, "ProgressPercent")}});
-    m_roon.setBackups(Json::object({{"schedules", schedules}, {"immediate", immediate}, {"restore", restore},
-                                    {"items", m_backupItems}, {"itemsFor", std::to_string(m_backupItemsFor)}}));
+    Json out = Json::object({{"schedules", schedules}, {"immediate", immediate}, {"restore", restore},
+                             {"items", m_backupItems}, {"itemsFor", std::to_string(m_backupItemsFor)}});
+    decorateBackups(out);   // LiveSettingsMore2.cpp
+    m_roon.setBackups(out);
 }
 
 void LiveSource2::loadBackupItems(uint64_t location)
@@ -440,13 +447,14 @@ void LiveSource2::loadImportSettings()
 void LiveSource2::publishZoneSetup()
 {
     const RoonObject *zone = internalZone();
-    if (!zone) {
+    // A Device Setup opened from Settings > Audio (zoneSetupBeginDevice) publishes without a selected zone too.
+    if (!zone && !(m_session && m_setupEndpoint)) {
         m_roon.setZoneSetup(Json::object());
         return;
     }
     const ObjectGraph &g = m_session->graph();
     Json endpoints = Json::array();
-    for (const RoonObject *e : g.resolveItems(g.object(zone->ref("Endpoints")))) {
+    for (const RoonObject *e : g.resolveItems(zone ? g.object(zone->ref("Endpoints")) : nullptr)) {
         const RoonObject *dev = g.object(e->ref("Device"));
         endpoints.push_back(Json::object({
             {"oid", std::to_string(e->oid)},
@@ -482,25 +490,42 @@ void LiveSource2::publishZoneSetup()
             {"supported", b("SupportsAutoSleepSeconds")},
             {"values", values},
             {"seconds", nullableInt(s, "AutoSleepSeconds")}});
+        // "Reset" (device_setup.volume_limits_reset) is sensitive while the hard limits are not the device's own range.
+        const RoonObject *ep = g.object(m_setupEndpoint);
+        const double devMin = ep ? ep->field("MinVolumeDouble").toDouble() : 0, devMax = ep ? ep->field("MaxVolumeDouble").toDouble() : 0;
         setup["volumeLimits"] = Json::object({
             {"supported", b("SupportsVolumeLimits")},
             {"hardMin", s->field("VolumeHardLimitMin").toDouble()},
             {"hardMax", s->field("VolumeHardLimitMax").toDouble()},
-            {"soft", s->field("VolumeSoftLimit").toDouble()}});
+            {"soft", s->field("VolumeSoftLimit").toDouble()},
+            {"canReset", ep && (s->field("VolumeHardLimitMin").toDouble() != devMin || s->field("VolumeHardLimitMax").toDouble() != devMax)}});
+        const RoonObject *setupDev = g.object(s->ref("Device"));
         setup["device"] = Json::object({
             {"supportsProduct", b("SupportsProduct")}, {"product", productMap(g, s->ref("Product"))},
             {"supportsBridgedProduct", b("SupportsBridgedProduct")}, {"bridgedProduct", productMap(g, s->ref("BridgedProduct"))},
-            {"supportsIsPrivate", b("SupportsIsPrivate")}, {"isPrivate", b("IsPrivate")}});
+            {"supportsIsPrivate", b("SupportsIsPrivate")}, {"isPrivate", b("IsPrivate")},
+            // Device Setup (dialog_audio_device_setup): the device's name and type, then every field Roon shows, in
+            // its order with its labels and options (LiveDeviceSetup2.cpp); edit one with zoneSetupSet {field, value}.
+            {"deviceOid", std::to_string(setupDev ? setupDev->oid : 0)},
+            {"deviceType", setupDev ? lastSection(setupDev->typeName) : std::string()},
+            {"deviceName", setupDev ? setupDev->str("Name") : std::string()},
+            {"bridgedDeviceName", setupDev ? setupDev->str("BridgedDeviceName") : std::string()},
+            {"productState", setupDev ? setupDev->str("ProductState") : std::string()},
+            {"bridgedProductState", setupDev ? setupDev->str("BridgedProductState") : std::string()},
+            {"fields", deviceSetupFieldsJson(s)}});
     }
     // Zone::Name is empty while the zone keeps its default name; Roon then shows the name made from
     // its outputs, which is the selected zone's display name (zoneSetup follows the selected zone).
-    std::string zoneName = zone->str("Name");
-    if (zoneName.empty())
+    std::string zoneName = zone ? zone->str("Name") : std::string();
+    if (zone && zoneName.empty())
         zoneName = loom::base::jstr(m_state.currentZone(), "name");
-    m_roon.setZoneSetup(Json::object({
-        {"zone", Json::object({{"oid", std::to_string(zone->oid)}, {"name", zoneName},
-                               {"iconKey", zone->str("IconKey")}})},
-        {"endpoints", endpoints}, {"setup", setup}, {"products", m_products}}));
+    Json out = Json::object({
+        {"zone", Json::object({{"oid", std::to_string(zone ? zone->oid : 0)}, {"name", zoneName},
+                               {"iconKey", zone ? zone->str("IconKey") : std::string()}})},
+        {"endpoints", endpoints}, {"setup", setup}, {"products", m_products}});
+    if (!m_vendors.empty())
+        out["vendors"] = m_vendors;   // the device picker's vendor grid (zoneSetupVendors)
+    m_roon.setZoneSetup(out);
 }
 
 void LiveSource2::beginZoneSetup(uint64_t endpoint, const std::string &kind)
@@ -516,8 +541,10 @@ void LiveSource2::beginZoneSetup(uint64_t endpoint, const std::string &kind)
     m_setupKind = kind;
     m_setupError.clear();
     // The device object's own type picks the BeginSetup overload ("RaatAudioDevice", "SonosAudioDevice", ...). The
-    // Auto standby and Volume limits popups avoid disruption; the full Device Setup dialog does not.
-    const Call c = calls::beginSetup(m_session->remoting(), lastSection(dev->typeName), kind != "device");
+    // Auto standby and Volume limits popups avoid disruption (begin_setup_avoid_disruption); the full Device Setup dialog
+    // calls the plain BeginSetup(ResultCallback<AudioDeviceSetup>) (brooexposure_BROKERAudioDevice.method_begin_setup).
+    const Call c = kind == "device" ? calls::beginSetupPlain(lastSection(dev->typeName))
+                                    : calls::beginSetup(m_session->remoting(), lastSection(dev->typeName), true);
     const auto alive = m_life.guard();
     m_session->call(dev->oid, c.service, c.method, c.types, c.args, [this, alive, seq](const CallResult &r) {
         if (!alive || !m_session)
@@ -579,6 +606,18 @@ void LiveSource2::resetGapState()
     m_setupKind.clear();
     m_productHeld.clear();
     m_products = Json::array();
+    m_vendorHeld.clear();
+    m_vendors = Json::array();
+    m_raatRefreshing.clear();
+    m_airplayPinStarted.clear();
+    m_arcTesting = false;
+    m_arcTestStatus.clear();
+    m_deleteBackupStatus = 0;
+    m_deleteBackupDone = false;
+    m_deleteBackupResult.clear();
+    m_extSettingsFor = 0;
+    m_extSettingsObject = 0;
+    m_extSettings = Json::object();
     m_suggestHeld.clear();
     m_waveList = 0;
     m_waveCount = -1;
@@ -639,7 +678,7 @@ bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Js
         "importSettingsLoad", "importSettingsSet",
         "zoneIcon", "zoneSetupLoad", "zoneSetupBegin", "zoneSetupAutoStandby",
         "zoneSetupVolumeLimits", "zoneSetupProducts", "zoneSetupIdentify",
-        "zoneSetupSave", "zoneSetupCancel", "pauseAllZones", "muteAll",
+        "zoneSetupSave", "zoneSetupCancel", "pauseAllZones", "muteAll", "zoneSetupVolumeLimitsReset",
     };
     if (!mine.contains(command))
         return false;
@@ -793,12 +832,19 @@ bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Js
             send(m_setupOid, calls::setupSetVolumeLimits(opt("hardMin"), opt("hardMax"), opt("soft")), "Roon couldn't set the volume limits (%1).");
         }
     } else if (command == "zoneSetupProducts") {
-        // Identify this device: DeviceDb::GetProducts, then zoneSetupIdentify {product} picks one.
+        // Identify this device: DeviceDb::GetProducts, then zoneSetupIdentify {product} picks one. {filter, vendor?,
+        // device?, bridged?}: a vendor's page (RequireVendors) and the auto-detected matches for a device ("Possible
+        // matches"), as dialog_device_picker asks (settings_audio.broo:280-298).
         const RoonObject *t = g.object(transport);
         const uint64_t deviceDb = t ? t->ref("DeviceDb") : 0;
         if (!deviceDb)
             return true;
-        const Call c = calls::deviceDbGetProducts(m_session->remoting(), trimmed(jstr(args, "filter")));
+        const RoonObject *vendor = g.object(juint64(args, "vendor"));
+        const RoonObject *autodetect = g.object(juint64(args, "device"));
+        const Call c = calls::deviceDbGetProductsBy(m_session->remoting(), trimmed(jstr(args, "filter")),
+                                                    autodetect && endsWithStr(autodetect->typeName, "AudioDevice") ? autodetect->oid : 0,
+                                                    jbool(args, "bridged"),
+                                                    vendor && endsWithStr(vendor->typeName, ".Vendor") ? vendor->oid : 0);
         m_session->call(deviceDb, c.service, c.method, c.types, c.args, [this, alive](const CallResult &r) {
             if (!alive)
                 return;
@@ -836,9 +882,18 @@ bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Js
             }, 10);
         }, 20000);
     } else if (command == "zoneSetupIdentify") {
+        // product null: the picker's "Clear" under "Current device" (SetProduct(null)).
         const RoonObject *p = g.object(juint64(args, "product"));
-        if (m_setupOid && m_setupKind == "device" && p && endsWithStr(p->typeName, ".Product"))
-            send(m_setupOid, calls::setupSetProduct(p->oid), "Roon couldn't identify the device (%1).");
+        const bool clear = jhas(args, "product") && jget(args, "product").is_null();
+        if (m_setupOid && m_setupKind == "device" && (clear || (p && endsWithStr(p->typeName, ".Product"))))
+            send(m_setupOid, calls::setupSetProduct(clear ? 0 : p->oid), "Roon couldn't identify the device (%1).");
+    } else if (command == "zoneSetupVolumeLimitsReset") {
+        // "Reset" (device_setup.volume_limits_reset): the device's own range, the comfort limit at its maximum.
+        const RoonObject *ep = g.object(m_setupEndpoint);
+        if (m_setupOid && ep)
+            send(m_setupOid, calls::setupSetVolumeLimits(ep->field("MinVolumeDouble").toDouble(), ep->field("MaxVolumeDouble").toDouble(),
+                                                         ep->field("MaxVolumeDouble").toDouble()),
+                 "Roon couldn't set the volume limits (%1).");
     } else if (command == "zoneSetupSave") {
         endZoneSetup(true);
     } else if (command == "zoneSetupCancel") {

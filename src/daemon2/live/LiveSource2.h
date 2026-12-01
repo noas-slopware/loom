@@ -420,6 +420,32 @@ private:
     std::vector<uint64_t> m_productHeld;
     std::vector<uint64_t> m_stationHeld;
     Json m_products = Json::array();
+    // ---- LiveDeviceSetup2.cpp (Device Setup fields, the picker's vendors, Settings > Audio device actions) ----
+    bool handleDeviceSetupCommand(const std::string &command, const Json &args);
+    Json deviceSetupFieldsJson(const RoonObject *setup) const;
+    Json audioDeviceExtras(const RoonObject *device, const std::string &deviceType) const;
+    Json audioServerExtras(const RoonObject *server) const;
+    std::set<uint64_t> m_raatRefreshing;
+    std::set<uint64_t> m_airplayPinStarted;
+    std::vector<uint64_t> m_vendorHeld;
+    Json m_vendors = Json::array();
+    // ---- LiveSettingsMore2.cpp (Settings rows that need the Core: streaming preference, import location, service
+    // quality / sync, scrobble radio, ARC port, profile edit, backup schedules / restore / delete, extension settings) ----
+    bool handleSettingsMoreCommand(const std::string &command, const Json &args);
+    void decorateServerSettings(Json &out) const;
+    void decorateServiceLogins(Json &rows) const;
+    void decorateBackups(Json &out) const;
+    void decorateStorage(Json &out) const;
+    void publishExtensionSettings();
+    void closeExtensionSettings();
+    bool m_arcTesting = false;
+    std::string m_arcTestStatus;
+    uint64_t m_deleteBackupStatus = 0;
+    bool m_deleteBackupDone = false;
+    std::string m_deleteBackupResult;
+    uint64_t m_extSettingsFor = 0;      // the RoonApiExtension whose settings dialog is open
+    uint64_t m_extSettingsObject = 0;   // its RoonApiSettings (retained until closed)
+    Json m_extSettings = Json::object();
     // ---- LiveDiscover.cpp ----
     bool handleDiscoverCommand(const std::string &command, const Json &args);
     bool loadDiscoverList(const std::string &name, const Json &args);

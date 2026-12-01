@@ -38,6 +38,8 @@ add_library(loom_daemon2 STATIC
     live/ItemMenu2.h live/ItemMenu2.cpp
     live/LiveMuse2.cpp
     live/LiveCoreSettings2.cpp
+    live/LiveDeviceSetup2.cpp
+    live/LiveSettingsMore2.cpp
     live/LiveMore2.cpp
     live/LiveSelection2.cpp
     live/LiveUpdates2.cpp
