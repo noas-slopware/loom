@@ -9,6 +9,7 @@
 #include "roon2/intern/CatalogCalls.h"
 #include "roon2/intern/EditCalls.h"
 #include "roon2/intern/Connection.h"
+#include "roon2/intern/DetailBrowse.h"
 #include "roon2/intern/DeviceCalls.h"
 #include "roon2/intern/FolderCalls.h"
 #include "roon2/intern/Frame.h"
@@ -2485,6 +2486,102 @@ TEST_CASE(stringPairListDecoding)
     Bytes cut = w.data();
     cut.resize(cut.size() - 3);
     CHECK_EQ(ObjectGraph::decodeStringPairs(cut).size(), size_t(1));
+}
+
+// Parity round 2, agent F (DetailBrowse.h): the detail-page browsers' calls against TypeDirectory.cs, their argument bytes,
+// the Focus values as filter members, and Roon's words (artistdetails.broo, albumdetails.broo, folderbrowser.broo).
+TEST_CASE(detailBrowseCalls)
+{
+    const Json doc = readJsonFile(LOOM_TEST_DATA "/catalog_detail_signatures.json");
+    std::set<std::string> catalog;
+    for (const Json &v : loom::base::jget(doc, "signatures"))
+        catalog.insert(loom::base::jstr(v));
+    CHECK_EQ(catalog.size(), size_t(12));
+    using namespace calls;
+    const Bytes prof = fromHex("00112233445566778899aabbccddeeff");
+    const std::vector<Call> all{browsePerformerTracks(7, 901, Bytes("x")), browsePerformerAlbums(7, 901, Bytes("x")),
+                                browserLoad("PerformerHistogramBrowser", 0, 5), browserLoad("WorkHistogramBrowser", 0, 5),
+                                browserLoad("PerformerTracksGroup", 0, 5), browserLoad("PerformerAlbumsGroup", 0, 5),
+                                nugsArtistAlbums("GetArtistReleases", 901, 0, 30), nugsArtistAlbums("GetArtistRecentReleases", 901, 0, 30),
+                                nugsArtistAlbums("GetPopularArtistReleases", 901, 0, 30), nugsSimilarReleases(901, 0, 100),
+                                oneBoxMoreFromGenre(901, prof), getAlbumById(7211)};
+    for (const Call &c : all) {
+        CHECK_MSG(catalog.contains(c.signature()), c.signature());
+        CHECK_MSG(Session::isReadOnlyMethod(c.method), c.method);   // all of them only read
+    }
+    // PerformerLite as its oid (901 = 0x8705), the ints as the proxies write them; Profile then PerformerLite then the spec.
+    CHECK_EQ(toHex(nugsArtistAlbums("GetArtistReleases", 901, 30, 30).args), "8705" "1e" "1e");
+    CHECK_EQ(toHex(browserLoad("PerformerTracksGroup", 0, 5).args), "00" "05");
+    CHECK_EQ(browsePerformerTracks(7, 901, Bytes("x")).args, Args().ref(7).ref(901).raw("x").data());
+    CHECK_EQ(oneBoxMoreFromGenre(901, prof).args, Args().ref(901).sooid(prof).data());
+    CHECK_EQ(getAlbumById(7211).args, Args().int64(7211).data());
+
+    // Focus values -> *BrowserFilter members: each column's Require / Exclude list, Match any as <stem>Mode Or (1); a column
+    // the browser's filter lacks (Group on tracks, Works on albums) sends nothing; a Match-all column sends no mode.
+    auto names = [](const Fields &f) {
+        std::set<std::string> out;
+        for (const auto &[k, v] : f)
+            out.insert(k);
+        return out;
+    };
+    const Json filters = Json::array({Json{{"column", "format"}, {"id", "high"}},
+                                      Json{{"column", "source"}, {"id", "128"}, {"exclude", true}},
+                                      Json{{"column", "performers"}, {"id", "901"}},
+                                      Json{{"column", "type"}, {"id", "OtherAlbums"}},
+                                      Json{{"column", "works"}, {"id", "905"}},
+                                      Json{{"column", "label"}, {"id", "Blue Note"}}});
+    const Json modes{{"performers", "any"}, {"label", "all"}};
+    const Fields albums = detailFilterFields(DetailFocus::Discography, false, filters, modes);
+    CHECK((names(albums) == std::set<std::string>{"RequireQualities", "ExcludeSources", "RequirePerformers", "RequireGroups",
+                                                   "RequireLabels", "PerformersMode"}));
+    const Fields tracks = detailFilterFields(DetailFocus::Recordings, false, filters, Json::object());
+    // Label defaults to Match any on the recordings panel (artistdetails.broo:3095 'Label' 'Or').
+    CHECK((names(tracks) == std::set<std::string>{"RequireQualities", "ExcludeSources", "RequirePerformers", "RequireWorks",
+                                                   "RequireLabels", "LabelsMode"}));
+    CHECK(detailFilterFields(DetailFocus::Compositions, false, filters, modes).empty());
+    {
+        Connection conn;
+        Remoting rem(conn);
+        CHECK(!buildStruct(rem, "Sooloos.Broker.Api.AlbumBrowserFilter", albums).empty());
+        CHECK(!buildStruct(rem, "Sooloos.Broker.Api.TrackBrowserFilter", tracks).empty());
+        // ExcludeSources: member 15, LengthPrefixed list(1) of integer(128).
+        const Fields one = detailFilterFields(DetailFocus::Discography, false, Json::array({filters[1]}), Json::object());
+        CHECK(contains(toHex(buildStruct(rem, "Sooloos.Broker.Api.AlbumBrowserFilter", one)),
+                       "0f" + toHex(BinaryWriter().integer(int64_t(BinaryWriter().flexInt(1).integer(128).size())).data()) + "01" +
+                           toHex(BinaryWriter().integer(128).data())));
+    }
+    // The panels' columns in Roon's order; Group has no builder case (only Type reads .groups), Works is titled Compositions.
+    std::vector<std::string> ids;
+    for (const DetailColumn &c : detailFocusDefaults(DetailFocus::Discography, true))
+        ids.push_back(c.id);
+    CHECK_EQ(loom::base::join(ids, ","), std::string("type,format,source,performers,conductors,ensembles,label,genre,producers"));
+    ids.clear();
+    for (const DetailColumn &c : detailFocusDefaults(DetailFocus::Recordings, true))
+        ids.push_back(c.id + ":" + c.mode);
+    CHECK_EQ(loom::base::join(ids, ","), std::string("format:,source:,composers:all,instrumentation:all,form:any,period:any,conductors:all,"
+                                                     "ensembles:all,performers:all,producers:all,genre:all,role:all,label:any,works:all"));
+    CHECK_EQ(detailFocusDefaults(DetailFocus::Recordings, false).back().title, std::string("Compositions"));
+    CHECK_EQ(detailHistogramBrowsers(DetailFocus::Compositions, true).size(), size_t(0));
+    CHECK_EQ(detailHistogramBrowsers(DetailFocus::Recordings, false).back().second, std::string("WorkHistogramBrowser"));
+
+    // Roon's words.
+    CHECK_EQ(qualityText("high"), std::string("Hi-Res"));
+    CHECK_EQ(qualityText("cd"), std::string("CD Quality"));
+    CHECK_EQ(mediaSourceText(0x80), std::string("TIDAL"));
+    CHECK_EQ(mediaSourceText(0x800), std::string("KKBOX"));
+    CHECK_EQ(mediaSourceText(1), std::string());
+    CHECK_EQ(discographyGroupText("OtherAlbums"), std::string("Singles and EPs"));
+    CHECK_EQ(discographyGroupText("DeemphasizedMainAlbums"), std::string("More from"));
+    CHECK_EQ(discographyViewAllText("OtherAlbums"), std::string("All singles and EPs"));
+    CHECK_EQ(discographyViewAllText("AppearanceAlbums", "Miles Davis"), std::string("All with Miles Davis"));
+    CHECK_EQ(discographyViewAllText("AppearanceAlbums"), std::string("All appearances"));
+    CHECK_EQ(discographyOrdering(""), std::string("Popularity"));
+    CHECK_EQ(discographyOrdering("Date"), std::string("OriginalReleaseDate"));
+    CHECK_EQ(recordingsOrdering("Date"), std::string("Date"));
+    CHECK_EQ(recordingsOrdering("ReleaseDate"), std::string("OriginalReleaseDate"));
+    CHECK_EQ(folderCountText(1, 0), std::string("1 folder"));
+    CHECK_EQ(folderCountText(3, 1), std::string("3 folders · 1 file"));
+    CHECK_EQ(folderCountText(0, 12), std::string("12 files"));
 }
 
 HARNESS_MAIN()
