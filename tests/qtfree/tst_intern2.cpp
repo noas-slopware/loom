@@ -17,6 +17,7 @@
 #include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Remoting.h"
+#include "roon2/intern/SelectionCalls.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
 #include "roon2/moo/MooClient.h"
@@ -633,7 +634,8 @@ TEST_CASE(dryRunReadList)
     // --dry-run lets reads through and stops everything else, unknown names included.
     for (const char *m : {"GetGenre", "GetGenreEditInfo", "GetAllTagLites", "GetToplevelGenres", "GetOneBoxGenreNewReleases",
                           "BrowsePerformerAlbums", "VirtualAlbumQuery", "UnifiedSearch", "UnifiedAutocomplete", "GetAlbumEditInfo",
-                          "GetArtistDrops", "BrowseChannels", "RetainPage", "ReleasePage", "Dispose", "Load"})
+                          "GetArtistDrops", "BrowseChannels", "RetainPage", "ReleasePage", "Dispose", "Load", "SelectAll", "SelectNone",
+                          "GetSelected"})
         CHECK_MSG(Session::isReadOnlyMethod(m), m);
     for (const char *m : {"PlaySwim", "PlayAlbum", "PlayAlbumQuery", "EditTag", "CreateTag", "Edit", "FavoriteOrBan", "SetListenLaterState",
                           "DeleteHistory", "MoveHistory", "ReScan", "ReIdentify", "ReAnalyze", "SetProfileRating", "Commit", "Abort",
@@ -694,6 +696,60 @@ TEST_CASE(menuCallsMatchCatalog)
     CHECK_EQ(toHex(addToLibrary(7, "TrackBase", 901).args), "07" "8705");
     // Official client Playlists.cs Copy: (profile, name, null description, overwrite, playlist).
     CHECK_EQ(playlistCopy(7, "x", 50).args, Args().ref(7).str("x").nullStr().boolean(false).ref(50).data());
+}
+
+// The selection bar's calls (SelectionCalls.h): signatures exactly as the client's TypeDirectory.cs has them, list
+// arguments as the client adapter writes IEnumerable / IList (collection of refs), the merge mappings as Roon's
+// Library.method_merge_performers / merge_works fill them.
+TEST_CASE(selectionCallsMatchCatalog)
+{
+    using namespace calls;
+    const Bytes prof = fromHex("00112233445566778899aabbccddeeff");
+    CHECK_EQ(setListenLaterList(prof, "AlbumBase", {901, 902}, 1).signature(),
+             "Sooloos.Broker.Api.Library::SetListenLaterState(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, "
+             "Sooloos.Broker.Api.ListenLaterState, Base.ResultCallback)");
+    // sooid + collection(2 refs: 901 = 8705, 902 = 8706) + enum(Pending = 1)
+    CHECK_EQ(setListenLaterList(prof, "AlbumBase", {901, 902}, 1).args, Args().sooid(prof).data() + fromHex("0502" "8705" "8706" "01"));
+    CHECK_EQ(addToLibraryList(7, "TrackBase", {901}).signature(),
+             "Sooloos.Broker.Api.Library::AddToLibrary(Sooloos.Broker.Api.Profile, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TrackBase>)");
+    CHECK(!addToLibraryList(7, "TrackBase", {901}).reply);
+    CHECK_EQ(toHex(addToLibraryList(7, "TrackBase", {901}).args), "07" "03018705");
+    CHECK_EQ(getPerformerLites({901}).signature(),
+             "Sooloos.Broker.Api.Library::GetPerformerLites(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.PerformerBase>, "
+             "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.PerformerLite>>)");
+    CHECK_EQ(getWorkLites({901}).signature(),
+             "Sooloos.Broker.Api.Library::GetWorkLites(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.WorkBase>, "
+             "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.WorkLite>>)");
+    CHECK_EQ(deleteTags({901, 902}).signature(),
+             "Sooloos.Broker.Api.Library::DeleteTags(System.Collections.Generic.IList<Sooloos.Broker.Api.TagBase>, Base.ResultCallback)");
+    CHECK_EQ(toHex(deleteTags({901, 902}).args), "0502" "8705" "8706");
+    CHECK_EQ(getTrackEditInfoList({901}).signature(),
+             "Sooloos.Broker.Api.Library::GetTrackEditInfo(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TrackBase>, "
+             "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.TrackEditInfo>>)");
+    CHECK_EQ(getAlbumEditInfoList({901}).signature(),
+             "Sooloos.Broker.Api.Library::GetAlbumEditInfo(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, "
+             "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumEditInfo>>)");
+    CHECK_EQ(selectionBatch("album"), size_t(10));
+    CHECK_EQ(selectionBatch("artist"), size_t(10));
+    CHECK_EQ(selectionBatch("work"), size_t(50));
+    CHECK_EQ(selectionBatch("track"), size_t(100));
+
+    Connection conn;
+    Remoting rem(conn);
+    CHECK_EQ(getMultiAlbumEditInfo(rem, {901}, {"en"}).signature(),
+             "Sooloos.Broker.Api.Library::GetMultiAlbumEditInfo(Sooloos.Broker.Api.AlbumEditInfoParameters, "
+             "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumEditInfo>>)");
+    const Call m = mergePerformers(rem, {902, 901, 903, 903}, 901);
+    CHECK_EQ(m.signature(), "Sooloos.Broker.Api.Library::EditPerformerMappings(Sooloos.Broker.Api.PerformerMappingEdit, Base.ResultCallback)");
+    // One PerformerMapping per other performer, duplicates dropped, in the selection's order: Source (member 1), Target (member 2).
+    const std::string mh = toHex(m.args);
+    CHECK(contains(mh, "018706028705"));
+    CHECK(contains(mh, "018707028705"));
+    CHECK(mh.find("018706028705") < mh.find("018707028705"));
+    CHECK(mh.find("018707028705") == mh.rfind("018707028705"));
+    CHECK(!contains(mh, "018705028705"));
+    CHECK_EQ(mergeWorks(rem, {902, 901}, 901).signature(),
+             "Sooloos.Broker.Api.Library::EditWorkMappings(Sooloos.Broker.Api.WorkMappingEdit, Base.ResultCallback)");
 }
 
 // Roon's QueueMovePlanner.ToDrop for a single dragged row.

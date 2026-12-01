@@ -440,6 +440,10 @@ void LiveSource2::clearEditInfo()
     m_editInfoRaw.clear();
     m_editOid = 0;
     m_editKind.clear();
+    m_multiEditOids.clear();
+    m_multiEditIds.clear();
+    m_multiEditLoaded = Json::object();
+    m_multiEditMode.clear();
     ++m_editSeq;
     m_roon.setEditInfo(Json::object());
 }

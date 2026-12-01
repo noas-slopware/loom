@@ -367,6 +367,34 @@ private:
     std::string m_editKind;
     uint64_t m_editOid = 0;
     int m_editSeq = 0;
+
+    // ---- LiveSelection2.cpp: Roon's selection bar (docs "Selection bar") ----
+    bool handleSelectionCommand(const std::string &command, const Json &args);
+    std::vector<uint64_t> selectionObjects(const std::string &kind, const Json &args) const;
+    void selectionMenu(const std::string &kind, const std::vector<uint64_t> &oids, const Json &hint);
+    void selectionAction(const std::string &kind, const std::vector<uint64_t> &oids, const std::string &action, const Json &args);
+    void selectionBar(const std::string &surface, const std::string &kind, const std::vector<uint64_t> &oids, const Json &hint);
+    void playSelection(const std::string &kind, const std::vector<uint64_t> &oids, const std::string &how);
+    void previewDeleteMany(const std::string &kind, const std::vector<uint64_t> &oids);
+    void showPreviewDelete(const std::string &kind, const std::string &oid, const std::string &title, const std::vector<uint64_t> &mediaIds);
+    void exportItems(const std::string &kind, const std::vector<uint64_t> &oids);
+    void loadMerge(const std::string &kind, const std::vector<uint64_t> &oids);
+    void commitMerge(uint64_t primary);
+    void loadMultiEdit(const std::string &kind, const std::vector<uint64_t> &oids);
+    void saveMultiEdit(const Json &args);
+    void showFileInfoMany(const std::vector<uint64_t> &tracks);
+    std::vector<uint64_t> m_selectionHeld;   // what a browser's Select all resolved to (GetSelected), held until the next one
+    int m_deleteSeq = 0;              // a later preview (or clearDeletePreview) wins over an earlier one still running
+    int m_mergeSeq = 0;
+    std::string m_mergeKind;           // artist composer work
+    std::vector<uint64_t> m_mergeItems;   // the PerformerLite / WorkLite objects the dialog lists
+    std::vector<uint64_t> m_mergeHeld;
+    // The multi editor (Roon's MultiTrackEdit / MultiAlbumEdit + ManyTrackEdit / ManyAlbumEdit): the items and what each
+    // field was when loaded (mixed or the common value), to save only what changed.
+    std::vector<uint64_t> m_multiEditOids;
+    std::vector<uint64_t> m_multiEditIds;   // TrackId / AlbumId per item
+    Json m_multiEditLoaded = Json::object();
+    std::string m_multiEditMode;            // "multi" (2..999 items) or "many" (1000 or more: preferences and Options only)
     // ---- LiveCoreSettings.cpp ----
     bool handleCoreSettingsCommand(const std::string &command, const Json &args);
     void publishServerSettings();

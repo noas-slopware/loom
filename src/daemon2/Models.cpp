@@ -100,7 +100,7 @@ const std::vector<std::string> &fixedRoles(const std::string &id)
 {
     static const std::map<std::string, std::vector<std::string>> roles = {
         {"queue", {"id", "title", "artist", "album", "image", "length", "played", "current", "fromRadio", "trackOid", "addedBy", "kind",
-                   "thumbsUp"}},
+                   "thumbsUp", "viewParts", "partCount"}},
         {"albums", kAlbumRoles},
         {"artists", {"key", "name", "image", "subtitle"}},
         {"recent", kAlbumRoles},

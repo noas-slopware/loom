@@ -35,6 +35,40 @@ void PagedQuery2::setLoading(bool on)
     loadingChanged.emit();
 }
 
+void PagedQuery2::selectAll(std::function<void(std::vector<uint64_t>)> cb)
+{
+    if (!sessionAlive() || !m_queryOid) {
+        cb({});
+        return;
+    }
+    // VirtualQuery<API_LITE, API_BASE>: GetSelected answers IList<API_BASE> (TypeDirectory: VirtualAlbumLiteQuery ->
+    // AlbumBase, VirtualPerformerLiteQuery -> PerformerBase, VirtualTrackLiteQuery -> TrackBase, VirtualWorkLiteQuery ->
+    // WorkBase, VirtualHistoryPlayQuery -> HistoryPlayBase).
+    const std::string type = liteType();
+    const std::string base = m_kind == "HistoryPlay" || type == "VirtualHistoryPlayQuery" ? std::string("HistoryPlayBase") : m_kind + "Base";
+    const uint64_t query = m_queryOid;
+    const uint64_t generation = m_generation;
+    const loom::base::Guard self = m_life.guard();
+    auto done = std::make_shared<std::function<void(std::vector<uint64_t>)>>(std::move(cb));
+    m_session->call(query, type, "SelectAll", {"ResultCallback"}, {}, [this, self, query, generation, type, base, done](const CallResult &r) {
+        if (!self || !sessionAlive() || generation != m_generation || !r.success) {
+            (*done)({});
+            return;
+        }
+        m_session->call(query, type, "GetSelected", {"ResultCallback<IList<" + base + ">>"}, {},
+                        [this, self, query, generation, type, done](const CallResult &got) {
+            std::vector<uint64_t> oids;
+            if (self && sessionAlive() && got.success)
+                for (const Value &v : m_session->graph().decodeListReturn(got.payload))
+                    if (v.isRef() && v.refOid())
+                        oids.push_back(v.refOid());
+            if (self && sessionAlive() && generation == m_generation)
+                m_session->call(query, type, "SelectNone", {"ResultCallback"}, {}, [](const CallResult &) {});
+            (*done)(std::move(oids));
+        }, 30000);
+    }, 15000);
+}
+
 void PagedQuery2::clear()
 {
     if (sessionAlive() && m_queryOid && m_session->state() == Session::State::Ready) {

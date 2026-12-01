@@ -81,4 +81,41 @@ struct QueueMenuFacts {
 // {header:{title:"Queue", heart:""}, quick:[], entries:[{id,label,...}]}: Roon's queue ⋮ entries, filtered, in order.
 loom::base::Json buildQueueMenu(const QueueMenuFacts &f);
 
+// A selection of two or more objects of one kind (Roon's selection bar ⋯: the same add_menu, opened with lists or a browser
+// selection). Roon's visibility functions read counts over the list (add_menu_show__*: "every item", "any item", "count == 1"),
+// so the facts are counts. One item goes through buildItemMenu.
+struct SelectionFacts {
+    std::string kind;              // track album artist composer work playlist tag
+    std::vector<std::string> oids; // in view order
+    std::string context;           // hint.context of the surface (albumTrack tracks grid tagItem ...)
+    bool smallscreen = false;
+    std::string tagOid;            // rows of a tag's page: Remove from tag
+    bool browserSelection = false; // My Tracks / My Albums / artist, composer, work browsers (Roon's *browserselection)
+
+    int libraryObjects = 0;        // source == 'Local'
+    int favorites = 0, banned = 0, listenLater = 0;
+    int shows = 0;                 // albums: is_show
+    bool firstIsShow = false;
+    int localContent = 0;          // is_local (ContentSource has Local)
+    int blockedForAdd = 0;         // source != 'Local' && (library copy || is_show): add_menu__can_add_to_library
+    int deletable = 0;             // playlists: IsDeletable
+    std::string commonService;     // tidal / qobuz / kkbox when every track's content is that service (file info wording)
+
+    bool supportsGlobalBans = true;
+    bool hasStreamingService = false;
+    bool listenLaterOn = true;
+    bool linkSharing = false;
+};
+
+// {header:{title:"N tracks", heart}, quick:[...], entries:[...], play:[{how,label,default}]} for a selection of count >= 2.
+loom::base::Json buildSelectionMenu(const SelectionFacts &f);
+
+// Roon's play button menu (pawmasher_menu) for a selection: the Settings > Play actions category of the kind
+// (Goverrides_validitems / Gplaybuttons) with Roon's removals (no Start radio for browser selections or more than one item).
+// [{how: now|next|queue|shuffle|radio, label, default}] in Roon's order; `default` false = a valid extra the category allows.
+loom::base::Json selectionPlayActions(const std::string &kind, int count, bool browserSelection);
+
+// "N tracks", "1 album", ...: the header Roon's add_menu draws for a count.
+std::string selectionCountText(const std::string &kind, int count, bool shows);
+
 } // namespace loom::daemon2

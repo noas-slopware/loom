@@ -3,6 +3,10 @@
 // (addmenu.broo:197-940) and the data maps the pages pass to nav.menu(add_menu, ...). docs/ipc-protocol.md "Item menus".
 #include "ItemMenu2.h"
 
+#include <algorithm>
+#include <map>
+#include <set>
+
 namespace loom::daemon2 {
 
 using loom::base::Json;
@@ -245,6 +249,168 @@ Json buildQueueMenu(const QueueMenuFacts &f)
     }
     Json header{{"title", "Queue"}, {"subtitle", ""}, {"image", ""}, {"round", false}, {"heart", ""}};
     return Json{{"header", header}, {"quick", Json::array()}, {"entries", entries}};
+}
+
+// add_menu's header for several objects (header_objectcount + header_type): "1 album" / "N albums", shows, ...
+std::string selectionCountText(const std::string &kind, int count, bool shows)
+{
+    static const std::map<std::string, std::pair<std::string, std::string>> nouns = {
+        {"track", {"track", "tracks"}},         {"album", {"album", "albums"}},
+        {"artist", {"artist", "artists"}},      {"composer", {"composer", "composers"}},
+        {"work", {"composition", "compositions"}}, {"performance", {"recording", "recordings"}},
+        {"playlist", {"playlist", "playlists"}}, {"mix", {"mix", "mixes"}},
+        {"tag", {"tag", "tags"}},               {"genre", {"genre", "genres"}},
+        {"station", {"live radio station", "live radio stations"}}};
+    std::pair<std::string, std::string> n{"item", "items"};
+    if (kind == "album" && shows)
+        n = {"show", "shows"};
+    else if (const auto it = nouns.find(kind); it != nouns.end())
+        n = it->second;
+    return count == 1 ? "1 " + n.first : std::to_string(count) + " " + n.second;
+}
+
+// Goverrides_validitems (Settings > Play actions): per category the buttons shown by default (`items`) and the ones the
+// user may switch on (`validitems`); play_button_logic picks the category from the data map and then removes start_radio
+// for every browser selection and for lists of more than one item (and play_now for anything but one live radio station).
+Json selectionPlayActions(const std::string &kind, int count, bool browserSelection)
+{
+    using L = std::vector<const char *>;
+    struct Category {
+        L items, valid;
+    };
+    static const std::map<std::string, Category> categories = {
+        {"track", {{"play_now", "add_next", "add_to_queue", "start_radio"}, {"play_now", "add_next", "add_to_queue", "start_radio"}}},
+        {"album", {{"play_now", "add_next", "add_to_queue", "start_radio"},
+                   {"shuffle_play", "play_now", "add_next", "add_to_queue", "start_radio"}}},
+        {"artist", {{"play_now", "start_radio"}, {"shuffle_play", "play_now", "start_radio"}}},
+        {"composer", {{"play_now", "start_radio"}, {"shuffle_play", "play_now", "start_radio"}}},
+        {"work", {{"play_now", "add_next", "add_to_queue"}, {"shuffle_play", "play_now", "add_next", "add_to_queue"}}},
+        {"playlist", {{"play_now", "shuffle_play", "add_next", "add_to_queue", "start_radio"},
+                      {"shuffle_play", "play_now", "add_next", "add_to_queue"}}},
+        {"tag", {{"shuffle_play"}, {"shuffle_play"}}},
+    };
+    static const std::map<std::string, std::pair<std::string, std::string>> buttons = {
+        {"play_now", {"now", "Play now"}},  {"add_next", {"next", "Add next"}}, {"add_to_queue", {"queue", "Queue"}},
+        {"shuffle_play", {"shuffle", "Shuffle"}}, {"start_radio", {"radio", "Start radio"}}};
+    const auto it = categories.find(kind);
+    Json out = Json::array();
+    if (it == categories.end())
+        return out;
+    // play_button_logic drops start_radio for: (artist or composer browser selections of more than one), every other browser
+    // selection (albums, tracks, works, history, folders, tags), a composers or works list, and any list of more than one.
+    const bool noRadio = count > 1 || (kind == "artist" ? false : kind == "composer" ? !browserSelection : browserSelection);
+    auto allowed = [&](const char *b) {
+        if (noRadio && std::string(b) == "start_radio")
+            return false;
+        return std::find_if(it->second.valid.begin(), it->second.valid.end(), [b](const char *v) { return std::string(v) == b; })
+               != it->second.valid.end();
+    };
+    std::set<std::string> seen;
+    for (const char *b : it->second.items)
+        if (allowed(b) && seen.insert(b).second)
+            out.push_back(Json{{"how", buttons.at(b).first}, {"label", buttons.at(b).second}, {"default", true}});
+    for (const char *b : it->second.valid)
+        if (allowed(b) && seen.insert(b).second)
+            out.push_back(Json{{"how", buttons.at(b).first}, {"label", buttons.at(b).second}, {"default", false}});
+    return out;
+}
+
+Json buildSelectionMenu(const SelectionFacts &f)
+{
+    const std::string &k = f.kind;
+    const int n = int(f.oids.size());
+    Json oids = Json::array();
+    for (const std::string &o : f.oids)
+        oids.push_back(o);
+    const Json target{{"kind", k}, {"oids", oids}};
+    auto call = [](const std::string &method, Json args) { return Json{{"method", method}, {"args", std::move(args)}}; };
+
+    const bool favKinds = isOneOf(k, {"track", "album", "artist", "composer", "work"});
+    const bool allLibrary = f.libraryObjects == n;
+    // add_menu_show__favorite: not every item a favourite and none outside the library; __unfavorite: any favourite.
+    // Selections pass no hidefav (get_selection_data), so the heart shows on the desktop too.
+    const bool showfav = favKinds && f.favorites != n && allLibrary;
+    const bool showunfav = favKinds && f.favorites > 0;
+    // can_add_to_library: no item blocked; && (has a streaming service && no local content). in_library: every item a
+    // library object.
+    const bool tracksOrAlbums = k == "track" || k == "album";
+    const bool canAdd = tracksOrAlbums && f.blockedForAdd == 0 && f.hasStreamingService && f.localContent == 0;
+    const bool inLibrary = tracksOrAlbums && allLibrary;
+    const bool showaddtoplaylist = !isOneOf(k, {"genre", "tag", "work", "station"}) && f.shows == 0;
+    const bool llKinds = isOneOf(k, {"artist", "composer", "album", "track"});
+    const bool addLL = llKinds && f.listenLater != n;
+    const bool removeLL = llKinds && f.listenLater == n;
+    const bool showaddtotag = isOneOf(k, {"tag", "genre"}) || (isOneOf(k, {"playlist", "artist", "composer", "album", "track", "work"})
+                                                             && f.libraryObjects > 0);
+
+    Json header{{"title", selectionCountText(k, n, f.firstIsShow)}, {"subtitle", ""}, {"image", ""}, {"round", false},
+                {"heart", showfav ? "favorite" : showunfav ? "unfavorite" : ""}, {"count", n}};
+    Json quick = Json::array();
+    quick.push_back(Json{{"id", "library"}, {"label", inLibrary && canAdd ? "Remove from library" : "Add to library"},
+                         {"enabled", canAdd}, {"selected", inLibrary && canAdd},
+                         {"call", inLibrary && canAdd ? call("previewDelete", target)
+                                                      : call("itemAction", Json{{"kind", k}, {"oids", oids}, {"action", "addLibrary"}})}});
+    quick.push_back(Json{{"id", "playlist"}, {"label", "Add to playlist"}, {"enabled", showaddtoplaylist}, {"selected", false}});
+    if (f.listenLaterOn)
+        quick.push_back(Json{{"id", "listenLater"}, {"label", removeLL ? "Remove from Listen Later" : "Add to Listen Later"},
+                             {"enabled", addLL || removeLL}, {"selected", false},
+                             {"call", call("itemAction", Json{{"kind", k}, {"oids", oids},
+                                                              {"action", removeLL ? "removeListenLater" : "listenLater"}})}});
+    else
+        quick.push_back(Json{{"id", "tag"}, {"label", "Add to tag"}, {"enabled", showaddtotag}, {"selected", false}});
+
+    Json entries = Json::array();
+    auto add = [&](const std::string &id, const std::string &label, Json extra = Json::object()) {
+        Json e{{"id", id}, {"label", label}};
+        for (auto it = extra.begin(); it != extra.end(); ++it)
+            e[it.key()] = it.value();
+        entries.push_back(std::move(e));
+    };
+    // 1. Add to tag (Listen Later on, link sharing off): the picker is loadTagsFor {kind, oids}.
+    if (f.listenLaterOn && !f.linkSharing && showaddtotag)
+        add("addTag", "Add to tag", {{"tagTarget", target}});
+    // 2. Share (link sharing) and 13. Share...: exactly one item; 5.-11. lyrics, credits, Go to ...: exactly one item.
+    // 3. Remove from tag
+    if (!f.tagOid.empty())
+        add("removeFromTag", "Remove from tag", {{"tagTarget", target}});
+    // 12. View file info... (not a phone layout; 80 tracks or fewer; any library track)
+    if (!f.smallscreen && k == "track" && n <= 80 && f.libraryObjects > 0) {
+        const std::string label = f.commonService == "tidal"   ? "View TIDAL info..."
+                                  : f.commonService == "qobuz" ? "View Qobuz info..."
+                                  : f.commonService == "kkbox" ? "View KKBOX info..."
+                                                               : "View file info...";
+        add("fileInfo", label, {{"call", call("itemAction", Json{{"kind", k}, {"oids", oids}, {"action", "fileInfo"}})}});
+    }
+    // 15. Export... (spreadsheet / Soundiiz / files): every list kind but tags and genres
+    if (!f.smallscreen && isOneOf(k, {"artist", "composer", "album", "track", "work", "playlist"}))
+        add("export", "Export...", {{"call", call("itemExport", target)}});
+    // 19. Edit...: tracks and albums of the library (any number; Roon's multi editor), the rest only one at a time.
+    if (tracksOrAlbums && !f.smallscreen && allLibrary)
+        add("edit", "Edit...", {{"call", call("editLoad", target)}});
+    // 23. Delete tag (every tag of the list)
+    if (k == "tag")
+        add("deleteTag", "Delete tag", {{"call", call("deleteTags", Json{{"oids", oids}})}, {"confirm", true}});
+    // 29. Delete playlist: every playlist deletable
+    if (k == "playlist" && f.deletable == n)
+        add("deletePlaylist", "Delete playlist", {{"call", call("deletePlaylists", Json{{"oids", oids}})}, {"confirm", true}});
+    // 32. Ban N <kind>s / Unban N <kind>s: Ban while not every item is banned, Unban when all are.
+    if (f.supportsGlobalBans && favKinds) {
+        const std::string noun = selectionCountText(k == "work" ? std::string("work") : k, n, f.firstIsShow);
+        // Roon's ban texts say "works" (not "compositions") and "shows" for shows.
+        std::string what = noun;
+        if (k == "work")
+            what = std::to_string(n) + " works";
+        const bool unban = f.banned == n;
+        add(unban ? "unban" : "ban", (unban ? "Unban " : "Ban ") + what,
+            {{"call", call("itemAction", Json{{"kind", k == "composer" ? std::string("artist") : k}, {"oids", oids},
+                                              {"action", unban ? "unban" : "ban"}})}});
+    }
+    // 33. Add to tag at the bottom (Listen Later on, link sharing on)
+    if (f.listenLaterOn && f.linkSharing && showaddtotag)
+        add("addTag", "Add to tag", {{"tagTarget", target}});
+
+    return Json{{"header", header}, {"quick", quick}, {"entries", entries},
+                {"play", selectionPlayActions(k, n, f.browserSelection)}};
 }
 
 } // namespace loom::daemon2
