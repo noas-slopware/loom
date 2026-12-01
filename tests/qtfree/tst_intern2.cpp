@@ -1754,7 +1754,7 @@ TEST_CASE(valueConversionsFollowQVariant)
     CHECK_EQ(toHex(serializeValue(21, Bytes())), "00");
     // The prop boundary.
     const Value m = ValueMap{{"b", Bytes("x")}, {"r", ObjRef{7}}, {"l", ValueList{1, "two"}}, {"n", Value()}};
-    CHECK_EQ(loom::base::dumpJson(m.toJson()), R"({"b":"x","l":[1,"two"],"n":null,"r":7})");
+    CHECK_EQ(loom::base::dumpJson(m.toJson()), R"({"b":"x","l":[1,"two"],"n":null,"r":null})");
     CHECK(Value::fromJson(Json::parse(R"({"a":[1,-2,2.5,"s",true,null]})")) ==
           Value(ValueMap{{"a", ValueList{1, -2, 2.5, "s", true, Value()}}}));
 }

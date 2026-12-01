@@ -97,7 +97,8 @@ public:
     bool operator==(const Value &o) const;
 
     // The prop boundary: invalid -> null, bytes -> string (UTF-8, invalid sequences replaced when
-    // dumped), refs -> the oid as a number, maps -> objects, lists -> arrays.
+    // dumped), refs -> null (QJsonValue::fromVariant
+    // of the ObjRef custom type; checked against Qt 6.12), maps -> objects, lists -> arrays.
     Json toJson() const;
     // JSON from IPC -> Value: null invalid, numbers Int/UInt/Double, objects maps, binary bytes.
     static Value fromJson(const Json &j);

@@ -214,7 +214,7 @@ Json Value::toJson() const
     case Type::Double: return std::get<double>(m_v);
     case Type::String: return std::get<std::string>(m_v);
     case Type::Bytes: return std::string(std::get<Bytes>(m_v));
-    case Type::Ref: return std::get<ObjRef>(m_v).oid;
+    case Type::Ref: return nullptr;   // QJsonValue::fromVariant of an ObjRef (a custom type): null
     case Type::Map: {
         Json o = Json::object();
         for (const auto &[k, v] : mapRef())
