@@ -143,4 +143,5 @@ Testing rule: on her REAL Core, through a silent raat-endpoint test zone ("Loom 
 - [ ] Then: the three "not now" items above (Flip3 perf, Flip3 miniplayer layout, drop Qt from loomd).
 - [ ] Rewrite the About texts cleanly in all frontends (Noa: no review loop, write it myself).
 - [ ] loomd: when the selected zone disappears for a moment (Core recreates it after a device-setup commit), the selection falls back to another zone and never returns; keep the chosen zone id and return to it when it reappears.
+- [ ] Two more frontends (Noa, 2026-12-01): CLI `loom` and TUI `loom-tui` (Kitty graphics incl. Ghostty, iTerm2 inline, sixel, symbols fallback). The DMS binary becomes `loom-dms` (`loom` is the CLI).
 - [ ] Last: polish UIs of all three frontends (light first), one PDF per frontend, desktop + phone sizes.

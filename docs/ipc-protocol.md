@@ -307,3 +307,4 @@ Inferred, to check with a live Core: which row shows when (the script isn't read
 ## Updates (Roon Server)
 
 Prop `updates {supported, disabled, current, available, status, progress, wasJustUpdated, hasChangeLog, changeLog}` from `Broker.Updates`; `status` is `upToDate`, `checking`, `downloading`, `installing`, `available`, `pending`, `error` (plus the `language*` variants and `indeterminate`); `progress` is a percentage or null. Commands: `updatesCheck` (Roon's "Check for updates"), `updatesInstall` (the "Update" button: download, install, relaunch the Core; Loom reconnects by itself), `updatesRelaunch`, `updatesChangeLog` (fills `changeLog`).
+- `library:tracks` rows also carry `artist` (the track performers, for the Tracks "Artist" column).

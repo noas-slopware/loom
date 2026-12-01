@@ -236,6 +236,8 @@ const QStringList kListRoles = {QStringLiteral("key"), QStringLiteral("oid"), QS
                                 QStringLiteral("period"), QStringLiteral("form"), QStringLiteral("instrumentation"),
                                 // History: the HistoryPlay object of the row (what historyDelete / historyMove take)
                                 QStringLiteral("playOid"),
+                                // Tracks table "Artist" column: the track's own performers (Track.PerformedBy)
+                                QStringLiteral("artist"),
                                 // My Tracks table, extra columns (Roon's gear menu): composer, date added, dynamic range, plays, last played, path
                                 QStringLiteral("composer"), QStringLiteral("dateAdded"), QStringLiteral("dynamicRange"), QStringLiteral("plays"),
                                 QStringLiteral("lastPlayed"), QStringLiteral("path")};
@@ -289,6 +291,7 @@ QVariantMap trackRow(const ObjectGraph &g, const RoonObject &t)
         {QStringLiteral("kind"), QStringLiteral("track")},
         {QStringLiteral("title"), t.str(QStringLiteral("Title"))},
         {QStringLiteral("subtitle"), plainCredits(artist)},
+        {QStringLiteral("artist"), plainCredits(t.str(QStringLiteral("PerformedBy")).isEmpty() ? artist : t.str(QStringLiteral("PerformedBy")))},
         {QStringLiteral("detail"), album ? albumTitle(*album) : QString()},
         {QStringLiteral("length"), t.field(QStringLiteral("LengthSeconds")).toInt()},
         {QStringLiteral("image"), image},
