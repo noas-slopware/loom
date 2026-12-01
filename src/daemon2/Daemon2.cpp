@@ -287,6 +287,17 @@ int runDaemon(int argc, char **argv, const std::string &version, const SourceFac
         if (opt.quit || !haveLock)
             return 0;
     }
+    // One loomd per identity, too. The state dir holds the pairing token (pairing.json) the Core knows this loomd by; a
+    // second loomd on another socket with the same dirs registers with the same token and the Core boots each in turn
+    // ("booting client with duplicate token"), so the user's loomd reconnects every second. Several test instances stay
+    // possible with their own XDG dirs.
+    loom::base::mkpath(loom::base::paths::stateDir(), 0700);
+    InstanceLock identityLock(loom::base::paths::stateDir() + "/loomd.lock");
+    if (!identityLock.tryLock()) {
+        std::fprintf(stderr, "loomd: another loomd already runs with %s (the same Core identity); not starting a second one\n",
+                     loom::base::paths::stateDir().c_str());
+        return 1;
+    }
 
     initCollation();
     DaemonState state;
