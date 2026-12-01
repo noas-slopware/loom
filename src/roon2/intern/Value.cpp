@@ -188,8 +188,12 @@ bool Value::operator==(const Value &o) const
             return false;
         if (type() == Type::Double || o.type() == Type::Double)
             return toDouble() == o.toDouble();
-        if ((type() == Type::Int && toLongLong() < 0) || (o.type() == Type::Int && o.toLongLong() < 0))
-            return toLongLong() == o.toLongLong();
+        // A negative int never equals an unsigned value, however its bits read.
+        const bool neg = type() == Type::Int && toLongLong() < 0, oneg = o.type() == Type::Int && o.toLongLong() < 0;
+        if (neg || oneg)
+            return neg && oneg ? toLongLong() == o.toLongLong()
+                               : (neg ? o.type() != Type::UInt && toLongLong() == o.toLongLong()
+                                      : type() != Type::UInt && toLongLong() == o.toLongLong());
         return toULongLong() == o.toULongLong();
     }
     switch (type()) {

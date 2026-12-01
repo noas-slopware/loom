@@ -55,7 +55,8 @@ bool isDirectory(const std::string &path);
 // QDir().mkpath(): every missing component, mode for the new ones.
 bool mkpath(const std::string &dir, mode_t mode = 0755);
 std::string dirName(const std::string &path);
-// QSaveFile: write a temp file next to `path`, fdatasync, rename over it. The mode is `mode` when
+// QSaveFile: write a temp file next to `path` (its target when it is a symlink, which stays one),
+// fdatasync, rename over it. The mode is `mode` when
 // given, else the existing file's, else 0666 & ~umask.
 bool writeFileAtomic(const std::string &path, std::string_view data, std::optional<mode_t> mode = std::nullopt,
                      std::string *error = nullptr);

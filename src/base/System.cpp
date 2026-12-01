@@ -276,8 +276,17 @@ mode_t currentUmask()
 }
 } // namespace
 
-bool writeFileAtomic(const std::string &path, std::string_view data, std::optional<mode_t> mode, std::string *error)
+bool writeFileAtomic(const std::string &pathIn, std::string_view data, std::optional<mode_t> mode, std::string *error)
 {
+    // A symlinked file stays a symlink: write its target, like QSaveFile (checked with QSettings).
+    std::string path = pathIn;
+    struct stat lst {};
+    if (::lstat(pathIn.c_str(), &lst) == 0 && S_ISLNK(lst.st_mode)) {
+        if (char *real = ::realpath(pathIn.c_str(), nullptr)) {
+            path = real;
+            std::free(real);
+        }
+    }
     auto fail = [&](const char *what) {
         if (error)
             *error = std::format("{}: {}", what, std::strerror(errno));

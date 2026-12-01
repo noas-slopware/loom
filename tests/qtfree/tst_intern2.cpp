@@ -1520,6 +1520,53 @@ TEST_CASE(gapProfileRatingBlob)
     CHECK_EQ(profileRatingFor(Bytes(), a), -1);
 }
 
+// ---- beyond tst_intern: the graph value's QVariant rules. Right-hand sides were printed by Qt 6.12
+// (QVariant(...).toInt() etc. in a scratch oracle) where Qt has an answer.
+TEST_CASE(valueConversionsFollowQVariant)
+{
+    CHECK_EQ(Value("3.7").toInt(), 0);              // QVariant(QString("3.7")).toInt()
+    CHECK_EQ(Value(" 42 ").toInt(), 42);
+    CHECK_EQ(Value(3.7).toInt(), 4);                // doubles round
+    CHECK_EQ(Value("0x10").toInt(), 0);
+    CHECK_EQ(Value(-1).toULongLong(), 18446744073709551615ull);
+    CHECK_EQ(Value("-1").toULongLong(), 0ull);
+    CHECK_EQ(Value("False").toBool(), false);
+    CHECK_EQ(Value("no").toBool(), true);
+    CHECK_EQ(Value("0").toBool(), false);
+    CHECK_EQ(Value(" ").toBool(), true);
+    CHECK_EQ(Value(Bytes("FALSE")).toBool(), false);
+    CHECK_EQ(Value(Bytes(1, '\0')).toBool(), true);
+    CHECK_EQ(Value(5).toByteArray(), Bytes("5"));
+    CHECK_EQ(Value(true).toByteArray(), Bytes("true"));
+    CHECK_EQ(Value(" 2.5 ").toDouble(), 2.5);
+    CHECK_EQ(Value("1e3").toDouble(), 1000.0);
+    CHECK_EQ(toHex(Value(Bytes("\xff" "a")).toString()), "efbfbd61");
+    CHECK_EQ(Value(0.25).toString(), "0.25");
+    CHECK_EQ(Value(uint64_t(11331145572057096311ULL)).toString(), "11331145572057096311");
+    // A ref converts to no number (QVariant::fromValue(ObjRef).toULongLong() is 0), only refOid() reads it.
+    CHECK_EQ(Value(ObjRef{901}).toULongLong(), 0ull);
+    CHECK_EQ(Value(ObjRef{901}).refOid(), 901ull);
+    CHECK_EQ(Value(ObjRef{901}).toString(), "");
+    // Numbers compare across kinds, text and bytes don't.
+    CHECK(Value(1) == Value(true));
+    CHECK(Value(1) == Value(uint64_t(1)));
+    CHECK(Value(2) == Value(2.0));
+    CHECK(!(Value(-1) == Value(uint64_t(18446744073709551615ull))));
+    CHECK(!(Value("a") == Value(Bytes("a"))));
+    CHECK(Value() == Value());
+    CHECK(!Value().isValid());
+    // Text vs bytes pick different encodings in a struct member (propType 23: bytes go raw).
+    CHECK_EQ(toHex(serializeValue(23, Bytes("\x05"))), "05");
+    CHECK_EQ(toHex(serializeValue(23, uint64_t(901))), "8705");
+    CHECK_EQ(toHex(serializeValue(21, Value())), "8fffffff7f");   // a null QByteArray
+    CHECK_EQ(toHex(serializeValue(21, Bytes())), "00");
+    // The prop boundary.
+    const Value m = ValueMap{{"b", Bytes("x")}, {"r", ObjRef{7}}, {"l", ValueList{1, "two"}}, {"n", Value()}};
+    CHECK_EQ(loom::base::dumpJson(m.toJson()), R"({"b":"x","l":[1,"two"],"n":null,"r":7})");
+    CHECK(Value::fromJson(Json::parse(R"({"a":[1,-2,2.5,"s",true,null]})")) ==
+          Value(ValueMap{{"a", ValueList{1, -2, 2.5, "s", true, Value()}}}));
+}
+
 // ---- beyond tst_intern: a whole Session against a fake Core in this process (127.0.0.1) ----------
 // The ROON handshake, ConnectRequest, GETSVC(root) answered after the initial FLUSH (as her Core
 // does), a CALL with its DEFMETHOD, a server PING that wants an answer, then the Core hanging up.

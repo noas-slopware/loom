@@ -19,6 +19,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <filesystem>
 #include <map>
 #include <netinet/in.h>
 #include <sys/socket.h>
@@ -42,8 +43,8 @@ void removeTree(const std::string &dir)
 {
     if (dir.size() < 9 || !dir.starts_with("/tmp/lbt-"))
         return;   // only ever our own mkdtemp directories
-    const std::string cmd = "rm -rf -- '" + dir + "'";
-    (void)!std::system(cmd.c_str());
+    std::error_code ec;
+    std::filesystem::remove_all(dir, ec);
 }
 
 // Run the loop until done() or the deadline.
@@ -381,6 +382,39 @@ TEST_CASE(iniHerLoomConf)
     CHECK_EQ(*after, *data);
     struct stat st {};
     CHECK(::stat((dir + "/Loom.conf").c_str(), &st) == 0 && (st.st_mode & 0777) == 0600);   // mode kept
+    removeTree(dir);
+}
+
+TEST_CASE(iniKeepsSymlinksAndUnreadableFiles)
+{
+    const std::string dir = tempDir();
+    REQUIRE(!dir.empty());
+    // Qt's QSettings keeps a symlinked conf a symlink and writes its target (checked with the oracle).
+    REQUIRE(writeFileAtomic(dir + "/real.ini", "[General]\nb=2\n", mode_t(0644)));
+    REQUIRE(::symlink("real.ini", (dir + "/link.ini").c_str()) == 0);
+    {
+        IniSettings s(dir + "/link.ini");
+        s.setValue("a", 1);
+        CHECK(s.sync());
+    }
+    struct stat st {};
+    CHECK(::lstat((dir + "/link.ini").c_str(), &st) == 0 && S_ISLNK(st.st_mode));
+    CHECK_EQ(readFile(dir + "/real.ini").value_or(Bytes()), Bytes("[General]\na=1\nb=2\n"));
+    // A file that exists but can't be read is never rewritten from what little we know.
+    if (geteuid() != 0) {
+        const std::string path = dir + "/locked.ini";
+        REQUIRE(writeFileAtomic(path, "[a]\nx=1\n", mode_t(0644)));
+        REQUIRE(::chmod(path.c_str(), 0) == 0);
+        IniSettings s(path);
+        s.setValue("a/y", 2);
+        CHECK(!s.sync());
+        CHECK(s.hasPendingChanges());
+        CHECK(!s.errorString().empty());
+        REQUIRE(::chmod(path.c_str(), 0644) == 0);
+        CHECK_EQ(readFile(path).value_or(Bytes()), Bytes("[a]\nx=1\n"));
+        CHECK(s.sync());   // readable again: the pending change goes out, merged
+        CHECK_EQ(readFile(path).value_or(Bytes()), Bytes("[a]\nx=1\ny=2\n"));
+    }
     removeTree(dir);
 }
 

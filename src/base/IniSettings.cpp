@@ -515,6 +515,24 @@ std::string hostName()
     return buf;
 }
 
+// The basename of a process's executable, as QLockFile compares it ("" when unknown).
+std::string processName(pid_t pid)
+{
+    char buf[4096];
+    const std::string link = std::format("/proc/{}/exe", pid);
+    const ssize_t n = ::readlink(link.c_str(), buf, sizeof buf - 1);
+    if (n <= 0)
+        return {};
+    std::string path(buf, size_t(n));
+    if (path.ends_with(" (deleted)"))
+        path.resize(path.size() - 10);
+    const size_t slash = path.rfind('/');
+    return slash == std::string::npos ? path : path.substr(slash + 1);
+}
+
+// QLockFile-compatible "<file>.lock" (checked against Qt 6.12's QSettings: it treats a lock as
+// stale when the holder's pid is dead, or alive but running a program of another name, so the
+// application line must be our real executable name).
 class IniLock {
 public:
     explicit IniLock(std::string path) : m_path(std::move(path)) {}
@@ -527,11 +545,16 @@ public:
         for (;;) {
             const int fd = ::open(m_path.c_str(), O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0666);
             if (fd >= 0) {
-                // QLockFile's content: pid, application name, host name, machine id.
                 std::string machineId;
                 if (auto m = readFile("/etc/machine-id"))
                     machineId = std::string(trimmedAscii(*m));
-                const std::string info = std::format("{}\nloomd\n{}\n{}\n", getpid(), hostName(), machineId);
+                // Exactly what Qt 6.12 writes (strace'd): pid, executable name (not the application
+                // name), host name, machine id, boot id.
+                std::string bootId;
+                if (auto b = readFile("/proc/sys/kernel/random/boot_id"))
+                    bootId = std::string(trimmedAscii(*b));
+                const std::string info = std::format("{}\n{}\n{}\n{}\n{}\n", getpid(), processName(getpid()), hostName(),
+                                                     machineId, bootId);
                 (void)!::write(fd, info.data(), info.size());
                 flock(fd, LOCK_EX | LOCK_NB);
                 fdatasync(fd);
@@ -571,6 +594,10 @@ private:
                 const auto pid = parseInt64(lines[0]);
                 if (pid && *pid > 0 && ::kill(pid_t(*pid), 0) < 0 && errno == ESRCH)
                     return true;   // its owner is dead
+                // Alive but another program (the pid was reused): stale, as QLockFile decides.
+                const std::string name = pid && *pid > 0 ? processName(pid_t(*pid)) : std::string();
+                if (!name.empty() && name != lines[1])
+                    return true;
             }
         }
         // QLockFile's default stale time (QSettings uses it): 30 s.
@@ -772,8 +799,14 @@ bool IniSettings::reload()
 {
     const auto data = readFile(m_path);
     if (!data) {
+        // Only a missing file is an empty one; any other read error keeps what we had, so a
+        // following sync can't rewrite the file from nothing.
+        if (errno != ENOENT) {
+            m_error = std::format("cannot read {}: {}", m_path, std::strerror(errno));
+            return false;
+        }
         m_original.clear();
-        return errno == ENOENT;
+        return true;
     }
     bool ok = true;
     m_original = parse(*data, &ok);
@@ -951,7 +984,10 @@ bool IniSettings::sync()
         m_error = "cannot lock " + m_path + ".lock";
         return false;
     }
-    reload();   // another writer (a Qt frontend) may have changed the file since we read it
+    // Another writer (a Qt frontend) may have changed the file since we read it. If it can't be
+    // read now, writing would drop its contents: keep the pending changes and fail.
+    if (!reload())
+        return false;
     const Map next = merged();
     std::string err;
     if (!writeFileAtomic(m_path, serialize(next), std::nullopt, &err)) {
