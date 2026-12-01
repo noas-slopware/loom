@@ -657,7 +657,7 @@ void convolutionEditor(GtkWidget *box, JsonObject *item)
     GtkWidget *cur = adw_action_row_new();
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cur), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cur), "Currently selected filter");
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), name.empty() ? "(none)" : esc(name).c_str());
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), name.empty() ? "(none)" : name.c_str());
     GtkWidget *clear = gtk_button_new_with_label("Clear");
     gtk_widget_set_valign(clear, GTK_ALIGN_CENTER);
     gtk_widget_set_name(clear, "muse-conv-clear");
@@ -726,7 +726,7 @@ void convolutionEditor(GtkWidget *box, JsonObject *item)
                 if (!jstr(e, "value").empty())
                     detail += ": " + jstr(e, "value");
             }
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(detail).c_str());
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), detail.c_str());
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(eg), row);
         }
         gtk_box_append(GTK_BOX(box), eg);
@@ -814,7 +814,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cur), FALSE);
         gtk_widget_set_name(cur, "muse-hp-selected");
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cur), jstr(selected, "product").c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), esc(jstr(selected, "vendor") + "\nPreset created by " + jstr(selected, "author")).c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), (jstr(selected, "vendor") + "\nPreset created by " + jstr(selected, "author")).c_str());
         adw_action_row_add_suffix(ADW_ACTION_ROW(cur), hpButton("Clear", "muse-hp-clear", [sub] {
             S().call("dspHeadphoneSetPreset", J{{"oid", sub}, {"preset", Jv(json_node_new(JSON_NODE_NULL))}});
         }));
@@ -834,7 +834,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(ur), FALSE);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ur), "There's an updated version of this preset");
             if (!jstr(up, "details").empty())
-                adw_action_row_set_subtitle(ADW_ACTION_ROW(ur), esc(jstr(up, "details")).c_str());
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(ur), jstr(up, "details").c_str());
             adw_action_row_add_prefix(ADW_ACTION_ROW(ur), gtk_image_new_from_icon_name("dialog-information-symbolic"));
             const std::string uoid = jstr(up, "oid");
             adw_action_row_add_suffix(ADW_ACTION_ROW(ur), hpButton("Update", "muse-hp-update", [sub, uoid] {
@@ -892,7 +892,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
             std::string sub2 = n == 1 ? "1 preset" : std::to_string(n) + " presets";
             if (g_hpVendor.empty() && !jstr(p, "vendor").empty())
                 sub2 = jstr(p, "vendor") + " · " + sub2;
-            adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), esc(sub2).c_str());
+            adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), sub2.c_str());
             adw_expander_row_add_prefix(ADW_EXPANDER_ROW(er), avatar(jstr(p, "name"), jstr(p, "image"), 32));
             gtk_widget_set_name(er, "muse-hp-product");
             for (guint k = 0; k < jlen(presets); ++k) {
@@ -904,7 +904,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
                 if (detail.empty())
                     detail = jstr(pr, "type");
                 if (!detail.empty())
-                    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(detail).c_str());
+                    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), detail.c_str());
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), hpButton("Select", "muse-hp-preset", [sub, poid] {
                     S().call("dspHeadphoneSetPreset", J{{"oid", sub}, {"preset", poid}});
                 }));
@@ -960,7 +960,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
         GtkWidget *cr = adw_action_row_new();
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cr), FALSE);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cr), "Custom Repo");
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(cr), esc(custom).c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(cr), custom.c_str());
         GtkWidget *x = iconButton("window-close-symbolic", "Clear Custom Repo", {"flat", "circular"});
         gtk_widget_set_valign(x, GTK_ALIGN_CENTER);
         gtk_widget_set_name(x, "muse-hp-repo-x");

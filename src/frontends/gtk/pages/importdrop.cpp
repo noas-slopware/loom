@@ -2,6 +2,9 @@
 // of the Core (importFiles). Images only are not an import; no import location gives Roon's "Import error".
 #include "settings.h"
 #include "../menus.h"
+#include "../editparts.h"
+#include "../wizards.h"
+#include "pages.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -189,8 +192,45 @@ void watchImportDuplicates()
 
 } // namespace sui
 
+// Screenshot hooks of group C's dialogs (--page home --key "open=<name>"); a hook only opens the dialog.
+static void registerShotHooks()
+{
+    auto &h = pageShotHooks();
+    auto st2 = [] { return &app().store; };
+    h["editor-album"] = [st2]() -> GtkWidget * { openMetadataEditor("album", jstr(st2()->propObj("editInfo"), "oid")); return nullptr; };
+    h["editor-track"] = []() -> GtkWidget * { openMetadataEditor("track", "8208"); return nullptr; };
+    h["editor-artist"] = []() -> GtkWidget * { openMetadataEditor("artist", "26049"); return nullptr; };
+    h["editor-multi"] = []() -> GtkWidget * { openMultiEditor("album", J{{"kind", "album"}, {"oids", Jv::strings({"14129", "14130"})}}); return nullptr; };
+    h["identify"] = []() -> GtkWidget * { openIdentify("14129"); return nullptr; };
+    h["disc-identify"] = []() -> GtkWidget * { openDiscIdentify("14129", 2, 3); return nullptr; };
+    h["albumizer"] = []() -> GtkWidget * { openAlbumizer({"14129"}, {}); return nullptr; };
+    h["sharecard"] = []() -> GtkWidget * { openShareCard("album", "14129"); return nullptr; };
+    h["share-error"] = []() -> GtkWidget * { showShareError("NotAvailableNoServices"); return nullptr; };
+    h["share-link"] = []() -> GtkWidget * { openShareEntry("album", "14129", true); return nullptr; };
+    h["export"] = []() -> GtkWidget * { openExportCards(J{{"kind", "album"}, {"oid", "14129"}}); return nullptr; };
+    h["import"] = []() -> GtkWidget * { sui::importDialog({"/home/user/Music/new album"}); return nullptr; };
+    h["import-location"] = []() -> GtkWidget * { sui::importLocationPicker({}); return nullptr; };
+    h["ext-settings"] = []() -> GtkWidget * { sui::extensionSettingsDialog("61441892"); return nullptr; };
+    h["profile-new"] = []() -> GtkWidget * { sui::profileDialog(nullptr); return nullptr; };
+    h["profile-edit"] = []() -> GtkWidget * { sui::profileDialog(jat(app().store.propArr("profiles"), 0)); return nullptr; };
+    h["image"] = []() -> GtkWidget * { editImageDialog([](const std::string &) {}); return nullptr; };
+    h["credits"] = []() -> GtkWidget * {
+        auto cs = std::make_shared<CreditsState>();
+        JsonArray *b = jarr(jobj(app().store.propObj("editInfo"), "credits"), "base");
+        for (guint i = 0; i < jlen(b); ++i) {
+            cs->base.push_back(J(jat(b, i)));
+            cs->removed.push_back(i == 0);
+        }
+        editCreditsDialog("album", cs, [] {});
+        return nullptr;
+    };
+    h["revert"] = []() -> GtkWidget * { revertEditsDialog(jarr(app().store.propObj("editInfo"), "revert"), [](const std::vector<std::string> &) {}); return nullptr; };
+    h["role"] = []() -> GtkWidget * { pickRole([](const std::string &) {}); return nullptr; };
+}
+
 void installImportDrop(GtkWidget *window)
 {
+    registerShotHooks();
     GtkDropTarget *dt = gtk_drop_target_new(GDK_TYPE_FILE_LIST, GDK_ACTION_COPY);
     g_signal_connect(dt, "drop", cb(+[](GtkDropTarget *, const GValue *value, double, double, gpointer) -> gboolean {
         std::vector<std::string> paths;

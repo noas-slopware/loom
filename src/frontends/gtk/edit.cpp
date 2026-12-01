@@ -604,7 +604,7 @@ void discEditor(Editor *e, JsonObject *disc, int count)
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(idRow), FALSE);
     if (identified) {
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(idRow), "Identified as");
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(idRow), esc(jstr(disc, "memberAlbumTitle").empty() ? "An album in Roon" : jstr(disc, "memberAlbumTitle")).c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(idRow), (jstr(disc, "memberAlbumTitle").empty() ? "An album in Roon" : jstr(disc, "memberAlbumTitle")).c_str());
     } else {
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(idRow), "Not identified");
         adw_action_row_set_subtitle(ADW_ACTION_ROW(idRow), "Match this disc to an album to fill in title, year and artwork.");
@@ -769,7 +769,7 @@ void discList(Editor *e)
             GtkWidget *r = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(r), FALSE);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(r), (std::to_string(n) + "  " + t).c_str());
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(r), esc(sub).c_str());
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(r), sub.c_str());
             adw_action_row_add_prefix(ADW_ACTION_ROW(r), cover(jstr(jobj(dc, "image"), "key").empty() ? jstr(dc, "image") : jstr(jobj(dc, "image"), "key"), 40));
             GtkWidget *edit = iconButton("document-edit-symbolic", "Edit", {"flat", "circular"});
             gtk_widget_set_valign(edit, GTK_ALIGN_CENTER);
@@ -816,7 +816,7 @@ GtkWidget *optionRow(GtkWidget *grp, const std::string &title, const std::string
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(r), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(r), title.c_str());
     if (!text.empty())
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(r), esc(text).c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(r), text.c_str());
     adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(r), 0);
     GtkWidget *b = gtk_button_new_with_label(button);
     gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
@@ -1290,8 +1290,9 @@ void openMetadataEditor(const std::string &kindIn, const std::string &oidIn)
         adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(e->tabs), e->prefsPage, "prefs", "Metadata preference", "emblem-system-symbolic");
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(e->tabs), e->optionsPage, "options",
                                         what == "album" ? "Album options" : what == "track" ? "Track options" : "Options", "view-more-symbolic");
-    e->switcher = adw_inline_view_switcher_new();
-    adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(e->switcher), ADW_VIEW_STACK(e->tabs));
+    e->switcher = adw_view_switcher_new();
+    adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(e->switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
+    adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(e->switcher), ADW_VIEW_STACK(e->tabs));
     gtk_widget_set_name(e->switcher, "edit-tabs");
     gtk_widget_set_halign(e->switcher, GTK_ALIGN_CENTER);
     e->header = hbox(12);
