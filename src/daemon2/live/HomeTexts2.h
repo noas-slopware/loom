@@ -7,9 +7,8 @@
 namespace loom::daemon2 {
 
 // translate_more_from_x (ui.broo:332-360, client 2.75 build 1728), the plain (not clickable) form: one name as it is,
-// "A and B", "A, B, and C", four names as Roon writes them, more joined with ", ". Roon's four-name branch reads
-// names[0], names[1], names[1], names[2] (ui.broo:355-358, both the plain and the clickable form), so the third name
-// repeats the second and the fourth is never shown; kept as Roon draws it.
+// "A and B", "A, B, and C", "A, B, C, and D", more joined with ", ". Roon's four-name branch reads names[0], names[1],
+// names[1], names[2] (ui.broo:355-358), a bug ("A, B, B, and C"); Noa decided (2026-12-02) that Loom names all four.
 inline std::string moreFromNames(const std::vector<std::string> &names)
 {
     switch (names.size()) {
@@ -22,7 +21,7 @@ inline std::string moreFromNames(const std::vector<std::string> &names)
     case 3:
         return names[0] + ", " + names[1] + ", and " + names[2];
     case 4:
-        return names[0] + ", " + names[1] + ", " + names[1] + ", and " + names[2];
+        return names[0] + ", " + names[1] + ", " + names[2] + ", and " + names[3];
     default: {
         std::string out;
         for (size_t i = 0; i < names.size(); ++i)

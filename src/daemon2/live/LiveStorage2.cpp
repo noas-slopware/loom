@@ -4,6 +4,7 @@
 // Port of src/daemon/LiveStorage.cpp. See docs/ipc-protocol.md "Storage".
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -221,12 +222,23 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
         if (jhas(args, "rescanDelay"))
             f.push_back({"RescanDelay", Value(jint(args, "rescanDelay"))});
         const Bytes spec = buildStruct(rem, add ? "Sooloos.Broker.Api.StorageCreate" : "Sooloos.Broker.Api.StorageEdit", f);
+        // dialog_edit_location keeps itself open on a failure and shows Roon's banner: prop callResult (ST-56).
+        auto result = [this, life, command, ok = std::string(add ? "Added the folder. Roon will scan it now." : "Saved.")](const CallResult &r) {
+            if (!life)
+                return;
+            Json prop;
+            publishCallResult(prop, command, r.success, r.success ? std::string() : r.status,
+                              r.success ? std::string() : storageLocationErrorText(r.status));
+            m_roon.props().set("callResult", prop);
+            m_roon.notify(r.success ? ok : storageLocationErrorText(r.status));
+            m_storageTimer.start();
+        };
         if (add)
             m_session->call(locs, "Locations", "AddOrUpdateStorage", {"StorageCreate", "ResultCallback<Location>"},
-                            Args().raw(spec).data(), done("Added the folder. Roon will scan it now."), 30000);
+                            Args().raw(spec).data(), result, 30000);
         else
             m_session->call(locs, "Locations", "EditStorage", {"StorageEdit", cb},
-                            Args().raw(spec).data(), done("Saved."), 30000);
+                            Args().raw(spec).data(), result, 30000);
     } else if (command == "storageDrives") {
         if (!browser)
             return true;
@@ -284,27 +296,42 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
                     return;
                 }
                 const ObjectGraph &g = m_session->graph();
-                std::vector<Json> entries;
+                // Roon's Drive.Cd lists every entry that isn't hidden, folders first, then by name; the rows draw the size
+                // (format_file_size) on files only (filebrowser.broo:476-478). Folders stay in `entries`, files go to `files`.
+                std::vector<Json> entries, fileRows;
                 for (const Value &v : g.decodeListReturn(r.payload)) {
                     const RoonObject *e = v.isRef() ? g.object(v.refOid()) : nullptr;
-                    if (!e || !e->field("IsDirectory").toBool() || e->field("IsHidden").toBool())
+                    if (!e || e->field("IsHidden").toBool())
                         continue;
-                    m_session->retain(e->oid);
-                    m_storageHeld.push_back(e->oid);
+                    const bool dir = e->field("IsDirectory").toBool();
+                    if (dir) {
+                        m_session->retain(e->oid);
+                        m_storageHeld.push_back(e->oid);
+                    }
                     Json row = Json::object();
                     row["oid"] = std::to_string(e->oid);
                     row["name"] = e->str("Name");
                     row["path"] = e->str("DisplayPath");
                     row["restricted"] = e->field("IsRestrictedAccess").toBool();
                     row["readOnly"] = e->field("IsReadOnly").toBool();
-                    entries.push_back(std::move(row));
+                    row["isDirectory"] = dir;
+                    const int64_t size = e->field("Size").toLongLong();
+                    row["size"] = size;
+                    row["sizeText"] = dir ? std::string() : formatFileSize(size);
+                    (dir ? entries : fileRows).push_back(std::move(row));
                 }
-                std::sort(entries.begin(), entries.end(), [](const Json &a, const Json &b) {
+                auto byName = [](const Json &a, const Json &b) {
                     return loom::base::compareCaseInsensitive(jstr(a, "name"), jstr(b, "name")) < 0;
-                });
+                };
+                std::sort(entries.begin(), entries.end(), byName);
+                std::sort(fileRows.begin(), fileRows.end(), byName);
                 Json sorted = Json::array();
                 for (Json &e : entries)
                     sorted.push_back(std::move(e));
+                Json files = Json::array();
+                for (Json &e : fileRows)
+                    files.push_back(std::move(e));
+                b["files"] = files;
                 const RoonObject *cur = g.object(entry);
                 b["drive"] = std::to_string(drive);
                 b["entry"] = std::to_string(entry);
@@ -344,8 +371,13 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
                         Args().raw(cfg).data(), [this, life](const CallResult &r) {
             if (!life)
                 return;
+            // dialog_add_share's banner (ST-62): prop callResult.
+            Json prop;
+            publishCallResult(prop, "storageAddShare", r.success, r.success ? std::string() : r.status,
+                              r.success ? std::string() : addShareErrorText(r.status));
+            m_roon.props().set("callResult", prop);
             if (!r.success)
-                m_roon.notify(storageError(r.status));
+                m_roon.notify(addShareErrorText(r.status));
             handleStorageCommand("storageDrives", Json::object());
         }, 30000);
     } else if (command == "storageRemoveShare") {

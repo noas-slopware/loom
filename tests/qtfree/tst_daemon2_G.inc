@@ -69,7 +69,7 @@ TEST_CASE(roundGTexts)
     CHECK_EQ(moreFromNames({"Ana"}), std::string("Ana"));
     CHECK_EQ(moreFromNames({"Ana", "Ben"}), std::string("Ana and Ben"));
     CHECK_EQ(moreFromNames({"Ana", "Ben", "Cy"}), std::string("Ana, Ben, and Cy"));
-    CHECK_EQ(moreFromNames({"Ana", "Ben", "Cy", "Di"}), std::string("Ana, Ben, Ben, and Cy"));
+    CHECK_EQ(moreFromNames({"Ana", "Ben", "Cy", "Di"}), std::string("Ana, Ben, Cy, and Di"));
     CHECK_EQ(moreFromNames({"Ana", "Ben", "Cy", "Di", "Ed"}), std::string("Ana, Ben, Cy, Di, Ed"));
 
     // DropsDeckRules.Subtitle.

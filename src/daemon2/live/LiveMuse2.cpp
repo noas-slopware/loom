@@ -5,6 +5,7 @@
 // Port of src/daemon/LiveMuse.cpp.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 #include "SignalPath2.h"
 
 #include "daemon2/Ipc.h"
@@ -1165,6 +1166,7 @@ void LiveSource2::publishZoneDsp()
     std::vector<const RoonObject *> zoneEndpoints;
     if (zone)
         zoneEndpoints = refList(g, zone->ref("Endpoints"));
+    const auto audioDevices = audioDevicesOf(g);
     for (const RoonObject *ep : zoneEndpoints) {
         const RoonObject *dev = g.object(ep->ref("Device"));
         const RoonObject *cc = dev ? g.object(dev->ref("CommonConfig")) : nullptr;
@@ -1172,9 +1174,18 @@ void LiveSource2::publishZoneDsp()
             Json e = Json::object();
             e["oid"] = oidStr(ep->oid);
             e["name"] = s(ep, "Name");
+            // MU-04: the picker's device line (settings_dsp.broo:4264-4287) from the endpoint's audio_device, which is
+            // null while the endpoint is unavailable.
+            const std::string type = endpointTypeName(ep->field("Type"));
+            const auto found = audioDevices.find(ep->oid);
+            const bool available = fieldOr(ep, "IsAvailable", Value(true)).toBool();
+            e["type"] = type;
+            e["device"] = museEndpointDevice(type, available && found != audioDevices.end() ? found->second : nullptr);
             eps.push_back(e);
         }
     }
+    // "Grouped zone" heads each endpoint block when the zone has more than one endpoint (settings_dsp.broo:4247).
+    out["groupedZone"] = zoneEndpoints.size() > 1;
     out["endpoints"] = eps;
     out["endpoint"] = oidStr(m_dspEndpointOid);
     const RoonObject *cfg = m_dspConfigOid ? g.object(m_dspConfigOid) : nullptr;

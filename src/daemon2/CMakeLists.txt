@@ -70,6 +70,7 @@ add_library(loom_daemon2 STATIC
     live/LiveBrowse2.cpp
     live/HomeTexts2.h
     live/LiveNpEssentials2.h live/LiveNpEssentials2.cpp
+    live/RowExtras2.h live/RowExtras2.cpp live/Xlsx2.h live/Xlsx2.cpp
 )
 
 # Included as "daemon2/DaemonServer2.h": the include root is src/.

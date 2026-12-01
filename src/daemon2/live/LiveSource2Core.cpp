@@ -3,6 +3,7 @@
 // audio devices and extensions publishers. start() and everything after it are in the other files.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -103,7 +104,9 @@ std::string brokerImageKey(const std::string &url)
 
 } // namespace
 
-const std::vector<std::string> kAlbumRoles = {"key", "oid", "title", "artist", "format", "image", "subtitle", "badge", "compilation"};
+const std::vector<std::string> kAlbumRoles = {"key", "oid", "title", "artist", "format", "image", "subtitle", "badge", "compilation",
+                                               "rating", "isPick", "favorite", "banned", "listenLater", "isTidal", "isQobuz",
+                                               "isKkbox", "isShow", "isMqa", "isLive", "isBootleg", "explicit", "inLibrary", "version"};
 const std::vector<std::string> kArtistRoles = {"key", "oid", "name", "image", "subtitle"};
 
 // The user's name languages, in order (Settings > Languages for artist and album names);
@@ -249,7 +252,7 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
             parts.push_back("∫ " + std::to_string(qRound(lr.toDouble())));   // thin space: ∫ sat on the digit
         return join(parts, " | ");
     }();
-    return Json::object({
+    Json row = Json::object({
         {"key", std::to_string(a.field("AlbumId").toULongLong())},
         {"oid", std::to_string(a.oid)},
         {"title", albumTitle(a)},
@@ -266,6 +269,8 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
         {"rating", profileRatingFor(a.field("ProfileRating").toByteArray(), g_profileId)},
         {"isPick", a.field("IsPick").toBool()},
     });
+    addAlbumBadges(row, g, a, g_profileId);   // the cell's badges (Customize album display)
+    return row;
 }
 
 // Genres/moods: inline structs; show their name.
@@ -1071,6 +1076,7 @@ bool LiveSource2::showHidden() const
 void LiveSource2::restartLibrary()
 {
     g_profileId = m_session->profileId();
+    refreshLibraryFlags(m_session->graph(), m_session->serviceOid("Library"));
     m_albums->start(m_session.get(), albumsCriteria());
     // Roon's My Artists: main performers only. Without it the query returns every
     // credit on every track (2448 here vs 386), test tags in file metadata included.
@@ -1081,8 +1087,10 @@ void LiveSource2::restartLibrary()
     m_libraryConn.disconnect();
     if (const RoonObject *lib = m_session->graph().first("Library"))
         m_libraryConn = m_session->graph().objectChanged.scoped([this, libOid = lib->oid](uint64_t oid, const std::string &, bool) {
-            if (oid == libOid)
+            if (oid == libOid) {
                 updateComposerCounts();
+                refreshLibraryFlags(m_session->graph(), libOid);
+            }
         });
     startBrowser("tracks");
     startBrowser("works");
@@ -1388,6 +1396,7 @@ void LiveSource2::publishExtensions()
             {"lastIp", a->str("LastIPAddress")},
             {"connected", a->ref("Extension") != 0},
         }));
+        addAuthorizationDetails(auths.back(), g, *a);   // ST-193: email, website, services, last seen
     }
     m_roon.setExtensions(exts);
     m_roon.setExtensionAuthorizations(auths);

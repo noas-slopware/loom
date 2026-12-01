@@ -6,6 +6,7 @@
 #include "LiveEditors2.h"
 #include "LiveNpEssentials2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -942,6 +943,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                     {"album", al ? al->str("Title") : std::string()},
                     {"reason", action == 1 ? std::string("In iTunes: delete it from iTunes")
                               : action == 2 ? std::string("File not found") : std::string()}});
+                rows.back().update(deleteViewItem(g, t, al));   // ED-057: kind, artist, source, kindLabel
             }
             if (rows.empty()) {
                 m_roon.notify("Nothing here can be deleted.");
