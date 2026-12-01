@@ -149,6 +149,7 @@ GtkWidget *primaryMenuButton()
     g_shell.fullscreenSection = s2;
     g_menu_append(s2, "Settings", "app.settings");
     g_menu_append(s2, "Keyboard Shortcuts", "app.shortcuts");
+    g_menu_append(s2, "About", "app.about-roon");
     g_menu_append(s2, "About Loom", "app.about");
     g_menu_append_section(menu, nullptr, G_MENU_MODEL(s2));
     g_object_unref(s2);
@@ -418,7 +419,12 @@ void installShortcuts(App &a)
             app().openNowPlaying("queue");
     });
     shortcut(sc, "<Control>s", [] { app().toggleNowPlaying(); });
-    shortcut(sc, "<Control>f", [] { app().search(); });
+    shortcut(sc, "<Control>f", [] {
+        if (GtkWidget *b = findByName(visiblePage(), "topbar-search"); b && gtk_widget_get_mapped(b))
+            gtk_menu_button_popup(GTK_MENU_BUTTON(b));
+        else
+            app().search();   // the Search page itself
+    });
     shortcut(sc, "<Control>b", [] { addBookmarkDialog(); });
     shortcut(sc, "<Control>y", [] { app().go("history"); });
     shortcut(sc, "<Control>Left", [] { app().back(); });
@@ -497,7 +503,21 @@ void manualCoreDialog()
     gtk_editable_set_text(GTK_EDITABLE(entry), S().propStr("manualCoreHost").c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "IP address or hostname   (ex. 1.2.3.4)");
-    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
+    GtkWidget *extra = vbox(6);
+    gtk_box_append(GTK_BOX(extra), entry);
+    // Roon's two links of this window: "Remote connections" (configureserver) and "let us know" (supportforums)
+    GtkWidget *links = hbox(6);
+    gtk_widget_set_halign(links, GTK_ALIGN_CENTER);
+    for (const auto &[text, url] : {std::pair{"Remote connections", "http://go.roonlabs.com/Roon/configureserver"},
+                                    std::pair{"Let us know", "http://go.roonlabs.com/Roon/supportforums"}}) {
+        GtkWidget *b = gtk_button_new_with_label(text);
+        addClasses(b, {"flat", "accent"});
+        const std::string u = url;
+        onClick(b, [u] { app().openUri(u); });
+        gtk_box_append(GTK_BOX(links), b);
+    }
+    gtk_box_append(GTK_BOX(extra), links);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), extra);
     if (!S().propStr("manualCoreHost").empty())
         adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "clear", "Clear");
     adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "connect", "Scan", nullptr);
@@ -519,7 +539,8 @@ void manualCoreDialog()
 
 void updateFallback()
 {
-    const bool connected = S().propStr("internalLink") == "connected" || shellWasConnected();
+    // the connection screen (shell_connect.cpp) covers the first connection; the banner is for a typed-in address
+    const bool connected = S().propStr("internalLink") == "connected" || shellWasConnected() || S().propStr("manualCoreHost").empty();
     if (connected) {
         if (g_shell.fallbackTimer) {
             g_source_remove(g_shell.fallbackTimer);
@@ -542,6 +563,8 @@ void updateFallback()
 }
 
 } // namespace
+
+void openNeedHelpFindingCore() { manualCoreDialog(); }
 
 // ============================================================================================
 bool runShortcut(const std::string &accel)
@@ -573,9 +596,12 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     if (GtkWidget *share = shareButton(args))
         adw_header_bar_pack_end(ADW_HEADER_BAR(header), share);
     if (args.page != "search") {
-        GtkWidget *search = iconButton("system-search-symbolic", "Search (Ctrl+F)", {});
+        // Roon's popup_search over the page (the Search page is "See all results")
+        GtkWidget *search = gtk_menu_button_new();
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(search), "system-search-symbolic");
+        keyTooltip(search, "Search", {"Ctrl", "F"});
         gtk_widget_set_name(search, "topbar-search");
-        onClick(search, [] { app().search(); });
+        gtk_menu_button_set_create_popup_func(GTK_MENU_BUTTON(search), +[](GtkMenuButton *mb, gpointer) { searchPopupFor(GTK_WIDGET(mb)); }, nullptr, nullptr);
         adw_header_bar_pack_end(ADW_HEADER_BAR(header), search);
     }
     if (a.isServicePage(args.page)) {
@@ -678,7 +704,23 @@ void buildShell(App &a)
     // sidebar
     GtkWidget *stv = adw_toolbar_view_new();
     GtkWidget *shdr = adw_header_bar_new();
-    adw_header_bar_set_title_widget(ADW_HEADER_BAR(shdr), adw_window_title_new("Loom", ""));
+    {
+        GtkWidget *title = adw_window_title_new("Loom", "");
+        gtk_widget_set_name(title, "sidebar-header");
+        GtkGesture *g = gtk_gesture_click_new();
+        on(g, "released", [] {
+            for (GtkWidget *w = gtk_widget_get_first_child(GTK_WIDGET(app().sidebar)); w; w = gtk_widget_get_first_child(w))
+                if (GTK_IS_SCROLLED_WINDOW(w)) {
+                    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(w));
+                    scrollTo(adj, w, gtk_adjustment_get_lower(adj), 300);
+                    break;
+                }
+            if (app().current().page == "home")
+                app().go("home");
+        });
+        gtk_widget_add_controller(title, GTK_EVENT_CONTROLLER(g));
+        adw_header_bar_set_title_widget(ADW_HEADER_BAR(shdr), title);
+    }
     adw_header_bar_pack_end(ADW_HEADER_BAR(shdr), primaryMenuButton());
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(stv), shdr);
     a.sidebar = ADW_SIDEBAR(adw_sidebar_new());
@@ -723,7 +765,23 @@ void buildShell(App &a)
         gtk_widget_set_tooltip_text(bm, "Bookmarks");
         gtk_widget_add_css_class(bm, "flat");
         gtk_widget_set_name(bm, "sidebar-bookmarks");
-        adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(stv), sidebarBottomBar(bm, nullptr, nullptr));
+        // Roon's sidebar "More" menu (sidebar_context_menu): Community, Support, Roon Store, Enter / Exit full screen
+        GMenu *more = g_menu_new();
+        GMenu *links = g_menu_new();
+        g_menu_append(links, "Community", "app.community");
+        g_menu_append(links, "Support", "app.support");
+        g_menu_append(links, "Roon Store", "app.store");
+        g_menu_append_section(more, nullptr, G_MENU_MODEL(links));
+        g_object_unref(links);
+        g_menu_append_section(more, nullptr, G_MENU_MODEL(g_shell.fullscreenSection));
+        GtkWidget *mb = gtk_menu_button_new();
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
+        gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(more));
+        g_object_unref(more);
+        gtk_widget_set_tooltip_text(mb, "More");
+        gtk_widget_add_css_class(mb, "flat");
+        gtk_widget_set_name(mb, "sidebar-more");
+        adw_toolbar_view_add_bottom_bar(ADW_TOOLBAR_VIEW(stv), sidebarBottomBar(bm, profileButton(), mb));
     }
     adw_overlay_split_view_set_sidebar(a.split, stv);
 
@@ -788,6 +846,7 @@ void buildShell(App &a)
     addAction("support", [] { openSupportDialog(); });
     addAction("store", [] { app().openUri("https://go.roonlabs.com/Roon/sidebar-roonstore"); });
     addAction("help", [] { app().openUri("http://go.roonlabs.com/Roon/help"); });
+    addAction("about-roon", [] { openSettings("core"); });   // Roon's host menu "About": Settings on the Roon Server's page
     on(a.win, "notify::fullscreened", [] {
         GMenu *fs = g_shell.fullscreenSection;
         if (!fs)

@@ -43,6 +43,8 @@ add_executable(loom-gtk
     alerts.cpp
     shell.h shell.cpp
     shell_more.cpp
+    shell_connect.cpp
+    search_popup.cpp
     bookmarks.cpp
     jump.cpp
     importdrop.cpp

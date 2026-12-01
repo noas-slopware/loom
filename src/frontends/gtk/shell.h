@@ -26,7 +26,15 @@ void addBookmarkDialog();
 void manageBookmarksDialog();
 
 // --- shell_more.cpp: the rest of Roon's shell (notifications, hero, library screens, alert bar, support, keys) ---
-GtkWidget *wrapShellContent(GtkWidget *nav);   // the pages plus the screens and bars over / under them
+GtkWidget *wrapShellContent(GtkWidget *nav);
+// shell_connect.cpp: Roon's connection screen, the busy spinner window, the edge arrows, tooltips with key caps
+GtkWidget *connectScreen();
+void busySpinner(const std::string &text, const char *untilProp);
+void installEdgeArrows(GtkWidget *overlay);
+void keyTooltip(GtkWidget *w, const std::string &text, std::initializer_list<const char *> keys);
+void openNeedHelpFindingCore();   // win_need_help_finding_core
+// search_popup.cpp: Roon's top bar search popup, built into the header search menu button when it opens
+void searchPopupFor(GtkWidget *menuButton);   // the pages plus the screens and bars over / under them
 void installShellMore(GtkShortcutController *sc, const std::function<void(GtkShortcutController *, const char *, std::function<void()>)> &shortcut);
 GtkWidget *notificationsButton();
 GtkWidget *forwardButton();

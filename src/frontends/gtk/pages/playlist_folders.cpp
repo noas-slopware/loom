@@ -7,6 +7,7 @@
 #include "lists.h"
 
 #include "../menus.h"
+#include "../shell.h"
 
 #include <adwaita.h>
 
@@ -211,6 +212,7 @@ void folderNameDialog(const std::string &folderId, const std::string &parentId, 
             S().call("renamePlaylistFolder", J{{"folderId", p->first}, {"name", name}});
         else
             S().call("createPlaylistFolder", J{{"name", name}, {"parentId", p->second}});
+        busySpinner(p->first.empty() ? "Creating..." : "Renaming...", "playlistFolders");
     }), nullptr);
     app().present(d);
     gtk_widget_grab_focus(entry);
@@ -239,8 +241,10 @@ void deleteFolderDialog(const std::string &folderId, const std::string &name)
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
     g_object_set_data_full(G_OBJECT(d), "id", g_strdup(folderId.c_str()), g_free);
     g_signal_connect(d, "response", cb(+[](AdwAlertDialog *dlg, const char *resp, gpointer) {
-        if (g_strcmp0(resp, "delete") == 0)
+        if (g_strcmp0(resp, "delete") == 0) {
             S().call("deletePlaylistFolder", J{{"folderId", static_cast<const char *>(g_object_get_data(G_OBJECT(dlg), "id"))}});
+            busySpinner("Deleting...", "playlistFolders");
+        }
     }), nullptr);
     app().present(d);
 }
@@ -251,7 +255,10 @@ void moveFolderDialog(const std::string &folderId)
     JsonObject *f = folderById(folderId);
     const std::string parent = jstr(f, "parentId");
     folderPicker("Move folder", "Move here", [folderId, parent](const std::string &dest) { return !isInside(dest, folderId) && dest != parent; },
-                 [folderId](const std::string &dest) { S().call("playlistFolderMove", J{{"folder", folderId}, {"destination", dest}}); });
+                 [folderId](const std::string &dest) {
+                     S().call("playlistFolderMove", J{{"folder", folderId}, {"destination", dest}});
+                     busySpinner("Moving...", "playlistFolders");
+                 });
 }
 
 // dialog_playlist_folder_browser: move ("Move here") or copy ("Copy here", smart playlists can only move)

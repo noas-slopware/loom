@@ -6,6 +6,7 @@
 #include "lists.h"
 
 #include "../menus.h"
+#include "../shell.h"
 
 #include <adwaita.h>
 
@@ -431,8 +432,10 @@ void openAddStationUrl()
     onClick(cancel, [d] { adw_dialog_close(d); });
     auto submit = [url] {
         const std::string u = gtk_editable_get_text(GTK_EDITABLE(url));
-        if (!u.empty())
+        if (!u.empty()) {
             S().call("liveRadioStationAdd", J{{"url", u}});
+            busySpinner("Adding...", "liveRadio");
+        }
     };
     onClick(add, submit);
     on(url, "entry-activated", submit);

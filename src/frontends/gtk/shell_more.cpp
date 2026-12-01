@@ -918,6 +918,8 @@ GtkWidget *wrapShellContent(GtkWidget *nav)
         setResuming(g_everConnected && !connected && !jbool(S().propObj("coreVersionMismatch"), "active"));
     });
     installJump(ov);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), connectScreen());
+    installEdgeArrows(ov);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), importStepHook());
     g_volPanel = volumePanel();
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), g_volPanel);

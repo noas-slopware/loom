@@ -124,6 +124,26 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), pb);
             }
         }
+        if (!detail.empty()) {
+            GtkWidget *info = gtk_menu_button_new();
+            gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(info), "help-about-symbolic");
+            addClasses(info, {"flat", "circular"});
+            gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
+            gtk_widget_set_tooltip_text(info, "More information");
+            gtk_widget_set_name(info, ("alert-info-" + id).c_str());
+            GtkWidget *pop = gtk_popover_new();
+            gtk_widget_add_css_class(pop, "osd");
+            GtkWidget *pl = label(detail);
+            gtk_label_set_wrap(GTK_LABEL(pl), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(pl), 40);
+            setMargins(pl, 8);
+            gtk_popover_set_child(GTK_POPOVER(pop), pl);
+            gtk_menu_button_set_popover(GTK_MENU_BUTTON(info), pop);
+            if (ADW_IS_EXPANDER_ROW(row))
+                adw_expander_row_add_suffix(ADW_EXPANDER_ROW(row), info);
+            else
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), info);
+        }
         gtk_widget_set_name(row, ("alert-" + id).c_str());
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
@@ -296,6 +316,10 @@ void installAlerts()
             AdwToast *toast = adw_toast_new(text.c_str());
             if (jbool(t, "sticky"))
                 adw_toast_set_timeout(toast, 0);   // Roon's sync toasts stay until clicked
+            if (lower(jstr(t, "textKey")).find("hqp") != std::string::npos || lower(jstr(t, "type")).find("hqp") != std::string::npos) {
+                adw_toast_set_button_label(toast, "Learn More");
+                g_signal_connect(toast, "button-clicked", cb(+[](AdwToast *, gpointer) { app().openUri("https://go.roonlabs.com/Roon/HQP_Auth"); }), nullptr);
+            }
             if (app().toasts)
                 adw_toast_overlay_add_toast(app().toasts, toast);
         }

@@ -135,6 +135,7 @@ void openImportDialog(const std::vector<std::string> &paths)
         if (!c->second->empty())
             args.set("location", *c->second);
         S().call("importFiles", args);
+        busySpinner("Adding...", "importStatus");
     }), nullptr);
     (void)dirs;
     app().present(d);
