@@ -46,6 +46,12 @@ struct MenuFacts {
     std::vector<MenuArtist> artists;   // Go to <name>: track performers, album main performers, work composers
     bool artistsFromOpener = false;    // the opener's own credit list (no limit of 3)
     std::string roonPerformerId;
+    // Go to composer / Go to performer (add_menu #9 / #10, addmenu.broo:1637-1638): one performer whose
+    // IsComposerInteresting, opened with Roon's showcomposerlink; one composer whose IsPerformerInteresting or
+    // IsProductionInteresting, opened with showperformerlink (hint.showComposerLink / hint.showPerformerLink).
+    bool showComposerLink = false, showPerformerLink = false;
+    bool composerInteresting = false, performerInteresting = false;
+    std::string performerKey;     // the item's own PerformerId (artist / composer kinds)
     // playlists
     bool readOnly = false, deletable = false;
     std::string playlistType;     // Sooloos Smart Tidal Qobuz KKBox RoonEditorial ...

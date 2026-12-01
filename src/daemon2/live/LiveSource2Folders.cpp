@@ -920,6 +920,8 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     f.dismissList = recommendationListKey(jstr(hint, "dismissList"));
     f.smallscreen = jbool(hint, "smallscreen");
     f.tagOid = jstr(hint, "tagOid");
+    f.showComposerLink = jbool(hint, "showComposerLink");
+    f.showPerformerLink = jbool(hint, "showPerformerLink");
     f.favorite = jbool(m, "favorite");
     f.banned = jbool(m, "banned");
     f.listenLater = jbool(m, "listenLater");
@@ -950,6 +952,11 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
             const Value rid = x->field("RoonPerformerId");
             if (rid.isValid() && rid.toULongLong() != 0)
                 f.roonPerformerId = std::to_string(rid.toULongLong());
+            // Go to composer / Go to performer (ItemMenu2.cpp #9 / #10).
+            f.composerInteresting = x->field("IsComposerInteresting").toBool();
+            f.performerInteresting = x->field("IsPerformerInteresting").toBool() || x->field("IsProductionInteresting").toBool();
+            if (x->field("PerformerId").isValid())
+                f.performerKey = std::to_string(x->field("PerformerId").toULongLong());
         }
         if (kind == "playlist") {
             static const std::map<int, std::string> types = {{1, "ITunes"}, {5, "Sooloos"}, {6, "SooloosReadOnly"}, {8, "IPod"},

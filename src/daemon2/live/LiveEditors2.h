@@ -29,6 +29,8 @@ struct EditorsState {
     int pickerSeq = 0;
     uint64_t pickerRoot = 0;
     std::string pickerKind;
+    // popup_artist_picker's people browser (VirtualPeopleBrowser, Name ascending): model library:editPickerArtists
+    std::unique_ptr<class PagedQuery2> pickerArtists;
     // libraryMappings
     int mappingsSeq = 0;
     std::map<std::string, std::vector<uint64_t>> mappingsHeld;   // per list (artists, works, genres)

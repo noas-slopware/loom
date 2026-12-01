@@ -82,7 +82,7 @@ A client should not write a value into its own copy and wait: send `setSetting` 
 | `prefs` | `{<name>: bool \| string}` | Roon's General prefs, see below. |
 | `prefs.<name>` (`setSetting` only) | bool or string, per name | One entry of `prefs`. `setSetting {key: "prefs"}` with an object value takes several at once. |
 
-`prefs` names. Bool: `showHidden`, `albumFormat`, `albumLoudness`, `albumCompilation`, `albumExplicit`, `albumTidal`, `albumInLibrary`, `allowMoreCovers`, `libraryCounts`, `onlyCompletePerformances`, `folderArt`, `showScrollToTop`, `albumPick`, `albumRating`, `albumListenLater`, `albumFavorite`, `albumBanned`, `albumQobuz`, `albumKkbox`, `albumNugs`, `albumMqa`, `albumLive`, `albumBootleg`, `albumVersion`, `dropsCreationSuggestions`, `radioNotifications`. The last twelve are the rest of Customize album display and two General / Setup switches, seeded from Roon's own files the way its toggles write them (settings.broo:269-597, 1621-1635, 2015-2024): on unless "hide" for `show_album_listen_later`, `show_album_favorite`, `show_album_ban`, `show_album_qobuz`, `show_album_kkbox`, `show_album_nugs` and `show_drops_creation_suggestions`; off unless "true" for `show_album_mqa`, `show_album_live`, `show_album_bootleg` and `album_version`; `radioNotifications` is Roon's `hide_radio_popup` inverted ("Enable Roon Radio notifications" - "30 seconds before the next track starts, Roon Radio will let you know what's coming up."). Labels: "Show album listen later badge", "Show album favorite badge", "Show album banned badge" (only with the Core's global bans), "Show Qobuz badge", "Show KKBOX badge" (only while KKBOX is signed in), "Show nugs badge", "Show MQA badge", "Show live badge", "Show bootleg badge", "Show album version" (the text "Album version"), "Show Drops creation suggestions" - "Points out tracks in your library that do not have Drops yet." (under "Show Drops on artist pages"). None of them reruns a library query. String: `albumDates` (`"original"` \| `"release"`), `artistSort` (`"first"` \| `"last"`), `composerSort` (`"last"` \| `"first"`), `compilationSort` (`"title"` \| `"various"`). Changing one reruns the library queries in `loomd` (not `albumCompilation`, `albumPick`, `albumRating`: they only change what a frontend draws). `albumPick` and `albumRating` are Customize album display's "Show album pick badge" and "Show album rating" (Roon's settings `show_album_pick` / `show_album_rating`, written as `"true"` or `""` by the toggles and never set before: off unless Roon's file says `"true"`); with them on, an album cell draws the pick badge when the row's `isPick` is true and `rating` half stars (the `stars_<n>` icons) when `rating` > 0.
+`prefs` names. Bool: `showHidden`, `albumFormat`, `albumLoudness`, `albumCompilation`, `albumExplicit`, `albumTidal`, `albumInLibrary`, `allowMoreCovers`, `libraryCounts`, `onlyCompletePerformances`, `folderArt`, `showScrollToTop`, `albumPick`, `albumRating`, `albumListenLater`, `albumFavorite`, `albumBanned`, `albumQobuz`, `albumKkbox`, `albumNugs`, `albumMqa`, `albumLive`, `albumBootleg`, `albumVersion`, `dropsCreationSuggestions`, `radioNotifications`, `nowPlayingRotateArt`. The twelve before `nowPlayingRotateArt` are the rest of Customize album display and two General / Setup switches, seeded from Roon's own files the way its toggles write them (settings.broo:269-597, 1621-1635, 2015-2024): on unless "hide" for `show_album_listen_later`, `show_album_favorite`, `show_album_ban`, `show_album_qobuz`, `show_album_kkbox`, `show_album_nugs` and `show_drops_creation_suggestions`; off unless "true" for `show_album_mqa`, `show_album_live`, `show_album_bootleg` and `album_version`; `radioNotifications` is Roon's `hide_radio_popup` inverted ("Enable Roon Radio notifications" - "30 seconds before the next track starts, Roon Radio will let you know what's coming up."). Labels: "Show album listen later badge", "Show album favorite badge", "Show album banned badge" (only with the Core's global bans), "Show Qobuz badge", "Show KKBOX badge" (only while KKBOX is signed in), "Show nugs badge", "Show MQA badge", "Show live badge", "Show bootleg badge", "Show album version" (the text "Album version"), "Show Drops creation suggestions" - "Points out tracks in your library that do not have Drops yet." (under "Show Drops on artist pages"). None of them reruns a library query. `nowPlayingRotateArt` is Now Playing's "Album art: Cycle through gallery" (dialog_customize_nowplaying: Roon's `nowplaying_rotate_art`, "true" or ""), with the string `nowPlayingRotateArtSpeed`, the interval in ms (`nowplaying_rotate_art_speed`; Roon writes "22000" when it is empty and has no control for it): while it is on and the album has more than one image (`albumImages`), the Now playing page's cover steps to the next image on a repeating timer of that interval (`reset_rotating_art_timer`, queue.broo:3804-3814); the frontend runs the timer, and stops it when the user picks an image or leaves the page. String: `albumDates` (`"original"` \| `"release"`), `artistSort` (`"first"` \| `"last"`), `composerSort` (`"last"` \| `"first"`), `compilationSort` (`"title"` \| `"various"`). Changing one reruns the library queries in `loomd` (not `albumCompilation`, `albumPick`, `albumRating`: they only change what a frontend draws). `albumPick` and `albumRating` are Customize album display's "Show album pick badge" and "Show album rating" (Roon's settings `show_album_pick` / `show_album_rating`, written as `"true"` or `""` by the toggles and never set before: off unless Roon's file says `"true"`); with them on, an album cell draws the pick badge when the row's `isPick` is true and `rating` half stars (the `stars_<n>` icons) when `rating` > 0.
 
 Read-only props that belong with these:
 - `webDisplayUrl`: string, Roon's web display (`http://<core>:9330/display/`), empty until the Core is known.
@@ -188,7 +188,13 @@ radioRecommendation {on: true}` while a queue page or the bar is showing (`on: f
 browser only then). Prop `radioRecommendation {zone, swim, loading, status, item: {id, trackOid, title, workTitle, artist,
 image, albumKey, length} | null}` (`Swim::UpcomingItemsQuery`, the first item); hide the card while `loading`. Thumbs up
 `call radioAddToQueue {id: item.id}` (`Swim::AddToQueue`; Roon then shows "ADDED TO QUEUE" with the title and an arrow to the
-queue), thumbs down `call radioPickAnother {id}` (`Swim::PickAnother`, then the feedback popup). The bar: "Coming up in
+queue), thumbs down `call radioPickAnother {id}` (`Swim::PickAnother`, then the feedback popup). "Be the DJ"
+(`dialog_mortal_combat`): the prop also has `items` (the first two upcoming items, the same card shape: Roon's
+`$radio_track_1_index` 0 and `$radio_track_2_index` 1; the dialog's header "Be the DJ" shows only with two of them) and
+`reloadable` (Roon Radio on and the zone not on a live radio channel: the "Reload suggestions" link); "Music Similar to" +
+`radioInfo.seed`, "VS" between the cards; a card's cover opens its album (`albumKey`), its add button is `radioAddToQueue
+{id}`; "Reload suggestions" is `radioPickAnother {ids: [items[1].id, items[0].id]}` (one `Swim::PickAnother` with both, in
+Roon's order). The bar: "Coming up in
 <n> seconds" when Roon Radio is on, the zone isn't a live radio channel, loop is off, and
 `queueInfo.lengthSecondsRemaining` minus the position is small; dismiss X. Its popup settings are the `radioPopups` setting:
 after a few bars ("count", raised by the frontend each time one shows) Roon asks "Disable Roon Radio notifications? You
@@ -352,6 +358,58 @@ Prop `waveform` `{available, points:[0..255]}`: the playing track's 2000 display
 
 `call openArtist` now also loads prop `artistExtras` (or send `call artistExtrasLoad {key}`): `{key, essentials:{supported, loading, failed, expiresMs, items:[{image, track, album, year, clipUrl, clipLengthMs, sharer:{name, avatar}, collection, roonTrackId, dropId, dropTrackId}], forYou:{count, headline, clumpLabel, tracks:[{title, album, image, year, roonTrackId}]}}, concerts:{loading, failed, featured:[...], all:[...]}}` with concerts `{id, name, artists, type, url, date, endDate, venue, location, distance, canceled}`. `clipUrl` is a plain https audio clip (m4a): the client plays it itself, not through a zone; refetch after `expiresMs`; `failed` means keep the old strip. `call essentialsHide {hidden}` hides / shows Essentials for the open artist ("Hide Essentials for this artist" / "Show Essentials for this artist"). Texts: "Discover the Essentials", "Essentials to explore", "Unmute your device to play Essentials", settings "Show Essentials on artist pages" - "Shows a strip on artist pages, with quick access to the artist's Essentials.", "Upcoming Concerts", "No upcoming concerts". Whether the strip shows (setting, `supported`, non-empty) is the frontend's call.
 
+### Essentials deck (loomd2)
+
+Roon's deck over the artist page (`essentials_hero` on the desktop, `essentials_sheet` on a phone; client models `DropsDeck` /
+`DropsDeckCard`, rules in `Roon.Essentials`): the clips play on this device, not through a zone ("Drops play on this device, not
+through your Roon zone."), so playback, the card motion, LEFT / RIGHT / ESCAPE and the volume / mute stay in the frontend. loomd
+serves the cards' links:
+
+- `essentialsDeckLoad {focus}` (the open artist's `artistExtras.essentials.items`) -> prop `essentialsDeck {key, focus,
+  listenLaterSupported, cards, outcome}`. Each card's track is looked up with `Library::GetDropsTrack(string RoonTrackId)`, one at a
+  time, nearest the focused card first (later before earlier, `DropsCardLinks.NextToResolve`); send it again with the new `focus`
+  when the user moves, and again after `artistExtras` is refetched (the clip URLs expire: the cards keep their lookups and take the
+  new URLs). The cards follow changes of their tracks and albums at the Core. `essentialsDeckClear` drops it.
+- A card: `{index, dropId, roonTrackId, image, clipUrl, clipMs, trackTitle, albumTitle, subtitle, sharer, sharedBy, resolving,
+  settled, failure ("no_track" | "lookup_failed" | ""), trackOid, albumKey, albumKnown, listenLaterReady, listenLaterTarget
+  ("track" | "album" | "none"), inListenLater, menu}`. `subtitle` is `DropsDeckRules.Subtitle` ("<album> · <year>", the album, the
+  year or ""); `sharedBy` is "Shared by: " + the sharer's name ("" without one; tapping it opens the Drops info dialog); the
+  track title is a link to the album (`albumKey`). The listen-later toggle shows when `listenLaterSupported` and
+  `listenLaterReady`, lit when `inListenLater`.
+- `essentialsListenLater {index}`: `DropsDeckCard.ToggleListenLater`: adds when the card's target is not in Listen Later, removes
+  when it is (`Library::SetListenLaterState(Sooid, TrackBase | AlbumBase, Pending | None)`); a track the Core answers NotFound
+  while adding falls back to its album, which is the card's target from then on. A second tap while one is on its way does
+  nothing. Then `outcome {index, target, change: "added" | "removed" | "none"}` (Roon's `done(target, change)`).
+- `menu` is `menu_essentials_card`: "Go to album" (`goAlbum`, `open {page: "album", key}`, only when `albumKnown`) and "Contribute
+  Essentials" (`contributeEssentials`, `open {dialog: "dropsInfo", mode: "contribute"}`).
+- The Drops info dialog (`dialog_drops_info`, from "Shared by" and "Contribute Essentials"; the two origins differ only in
+  Roon's analytics): the Drops logo, "Share the part that hits.", "Drops is a music discovery app built around short song clips.
+  Each Drop is a 10-30 second clip of a song with visuals and a caption from the person who shared it, so you can hear exactly
+  what they heard in it.", "Make your own Drops, save finds to collections, and follow people whose taste you love.", the pills
+  "No thanks" (closes) and "Get Drops" (opens `https://go.roonlabs.com/Roon/gotdrops`). It has no Core call.
+- Roon's "create" surface (`dialog_drops_create`, opened from the artist page's "For you" nudge) is a web page the Core serves at
+  `<core>/webui/dropscreate/v1/`, driven by Roon's `RoonRuntime` bridge (integration `dropscreate`, contract 1.0.0, hash
+  `ed9c0e2dbf009fe6`): state `{headline, artistName, tracks: [{roonTrackId, title, albumTitle, imageUrl, mediaTrackId}],
+  installed, isDark, isCompact}`, methods `markInstalled`, `markNotInstalled`, `reportCreateIntent {roonTrackId}`,
+  `requestClose`, `reportContentHeight {height}`. `call dropsCreateLoad {dark, compact}` -> prop `dropsCreate {url, integration,
+  contract, hash, key, state}`: the page's URL on the Core and that state for the open artist (`artistExtras.essentials.forYou`:
+  `headline`, the tracks with `imageUrl` resolved as Roon does, 96 px; `forYou.tracks` rows now carry `mediaTrackId`), with
+  `installed` as Roon keeps it per profile; the page's `markInstalled` / `markNotInstalled` are `call dropsCreateInstalled
+  {installed}` (the prop follows). A frontend needs a web view that injects Roon's runtime shim to show the page; loomd does
+  not host or drive it.
+
+## Now Playing: bio performers (loomd2)
+
+Roon's Bio page shows `np.bioperformers[np.bioindex]`: the playing track's `track_performers_summary` (the album's main
+performers, the main-performer credits, conductors on a Classical album, ensembles when the work is interesting; Various Artists
+dropped when anyone else is there) kept to those `IsComposerInteresting` or `IsPerformerInteresting`, then to those whose
+biography Roon has (`Library::GetPerformer`, then `GetLocalizedEntityText(..., "biography", editorial sources)`), in that order.
+While Now Playing's details are on, prop `nowPlayingBio {trackOid, performers: [{key, oid, name}], index}` lists them (it grows as
+the biographies answer) and `nowPlayingArtist` is `performers[index]` (the first one by default; the main performer until one is
+known). With two or more Roon draws a dropdown arrow by the name (`menu_performer_bio_selector`: the list, the current one
+marked); `call nowPlayingBioIndex {index}` picks one and `nowPlayingArtist` follows. The pick is kept by performer (a late
+answer for an earlier person doesn't move it); the list is built again while people of the track are still arriving.
+
 ## Roon Radio feedback
 
 `call radioFeedback {id: <queue row id>, key}` and `call radioThumbDown {id}` (like `radioThumb`; only when `radioInfo.supportsFeedback`). Keys and labels: `dislike` "I don't like this track", `not_right_now` "I don't want to hear this right now", then under "This doesn't fit": `bad_for_seed` "Not related", `bad_for_radio` "Bad for radio", `holiday` "Holiday music". The daemon answers with the message "Got it! your feedback helps improve Roon".
@@ -362,7 +420,7 @@ New `loadList` names (rows are station rows like `myliveradio`): `localradio {ra
 
 ## Streaming shelves: TIDAL, Qobuz, KKBOX, nugs
 
-`shelf {service, method, key}` loads `<Service>::<method>(int offset, int count, ...)` into model `shelf:<key>` (keys are the frontend's; by convention `<service>/<method>`, e.g. `shelf:tidal/GetNewAlbums`). `more: true` loads the next 50. The method names are the Core's; the full table with each method's row type is `allShelfSpecs()` in `intern/GapCalls.h`.
+`shelf {service, method, key}` loads `<Service>::<method>(int offset, int count, ...)` into model `shelf:<key>` (keys are the frontend's; by convention `<service>/<method>`, e.g. `shelf:tidal/GetNewAlbums`). `more: true` loads the next 50; `count` (1..100) sets the first page's size instead of 50. The method names are the Core's; the full table with each method's row type is `allShelfSpecs()` in `intern/GapCalls.h`.
 
 TIDAL, in the order of Roon's TIDAL page (desktoptidal.broo): WHAT'S NEW "Mixes for you" `GetDailyMixes`, "Recommended new tracks" `GetNewTracks`, "Suggested new albums" `GetNewAlbums`, "Popular playlists on TIDAL" `GetPopularPlaylists`, "Your listening history" `GetHistoryMixes`, "Just updated" `GetRecentlyUpdatedPlaylists`; EXPLORE genres (`GetGenres`, then `kind: "genre"` with `name` + `path` for `GetGenreAlbums` / `GetGenrePlaylists` / `GetGenreTracks`), "HiRes: Headphone Classics" `GetHiResHeadphoneClassicsPlaylists`, "Staff Picks: Albums / Playlists / Tracks" `GetRecommendedAlbums` / `GetRecommendedPlaylists` / `GetRecommendedTracks`, moods (`GetMoods`, then `kind: "mood"` for `GetMoodPlaylists`), "Top albums" `GetTopAlbums`, "Top tracks" `GetTopTracks`, "TIDAL rising" `GetRisingAlbums`, "Rising tracks" `GetRisingTracks`; PLAYLISTS "New playlists" `GetNewPlaylists`, "Staff picks" `GetRecommendedPlaylists`, "Popular playlists on TIDAL" `GetPopularPlaylists`, "Essentials to explore" `GetEssentialPlaylists`; MY TIDAL COLLECTION (this is what Roon's help calls TIDAL "Collections": there is no other collection call in the API) "Favorite Artists" `GetFavoriteArtists` (artist rows), "Favorite Albums" `GetFavoriteAlbums`, "Favorite Tracks" `GetFavoriteTracks`, with Roon's empty texts "You don't have any favorited albums" and the load error "Failed to load aritists" (sic). Also in the table: `GetExclusivePlaylists`, `GetMastersPlaylists`, `GetMastersAlbums`, `GetForgottenFavoritePlaylists`.
 
@@ -525,12 +583,12 @@ One menu serves every kind. It has three parts, always in this order:
 | 6 | `credits` | View credits... | one track and the opener passes its credits (album page track rows) |
 | 7 | `goAlbum` | Go to album / Go to show | one track (or recording, playlist row) and the opener doesn't hide it (`hidealbum`: album page, My Tracks, library folders, credits list) |
 | 8 | `goArtist` | Go to <name> | one entry per performer: the opener's credit list, else the album's main performers, the track's performers or the work's composers; name-only credits left out; at most 3 unless the opener gave the list. Hidden by `hideartist` |
-| 9 | `goComposer` | Go to composer | never on her Core (needs an opener flag no page passes) |
-| 10 | `goPerformer` | Go to performer | never on her Core (same) |
+| 9 | `goComposer` | Go to composer | one performer whose `IsComposerInteresting`, opened with Roon's `showcomposerlink` (`hint.showComposerLink`); no page of Roon 1728 passes it, so never in practice |
+| 10 | `goPerformer` | Go to performer | one composer whose `IsPerformerInteresting` or `IsProductionInteresting`, opened with `showperformerlink` (`hint.showPerformerLink`); never in practice, as #9 |
 | 11 | `goWork` | Go to composition | one work with `showworklink`, or one track that has a Performance and the opener passes `showworklink` (album page track rows, credits list) |
 | 12 | `fileInfo` | View file info... / View TIDAL info... / View Qobuz info... / View KKBOX info... | not a phone layout; 80 tracks or fewer; at least one library track. The service text when every track's content is that service |
 | 13 | `share` | Share... | link sharing off; exactly one track, album, artist or playlist row (not a playlist), identified (browser selections: `selection_is_identified_count == 1`) |
-| 14 | `contributeEssentials` | Contribute Essentials | artist page ⋯ only, Essentials available |
+| 14 | `contributeEssentials` | Contribute Essentials | artist page ⋯ only (`showcontributeessentials`), Essentials available (`drops_available`) |
 | 15 | `export` | Export... | not a phone layout (and not iOS/Android) and the item is exportable as a spreadsheet, a Soundiiz CSV or files: tracks, albums, artists, composers, works, recordings, playlists, mixes, playlist rows. Not tags, genres, stations |
 | 16 | `goFolder` | Go to folder... | Core supports the folder browser; one track / album / playlist row whose content is local files (`ContentSource == Local`); opener doesn't hide it (library folder rows do) |
 | 17 | `viewTracks` | View tracks in library | artist page ⋯ only |
@@ -543,7 +601,7 @@ One menu serves every kind. It has three parts, always in this order:
 | 24 | `reportJunk` | Report Junk Content | albums, only with Roon's `can_report_junk_content` bit (a staff bit; off for normal accounts) |
 | 25 | `move` | Move... | Core supports playlist parameters; own playlists only (Roon or Smart) |
 | 26 | `copy` | Copy... | Core supports playlist parameters; any playlist |
-| 27 | `saveLocal` | Save a local copy | one read-only playlist on a Core *without* playlist parameters (never on hers) |
+| 27 | `saveLocal` | Save a local copy | one read-only playlist on a Core *without* playlist parameters (never on hers); calls `clonePlaylistToLocal {oid}` |
 | 28 | `saveMix` | Save daily mix | one daily mix |
 | 29 | `deletePlaylist` | Delete playlist | every playlist is deletable (`IsDeletable`) |
 | 30 | `removeQueue` | Remove from queue | queue rows (the opener passes `showremovequeue`) |
@@ -579,7 +637,7 @@ trackMenu {
 }
 ```
 
-`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). An entry with `call` is sent as `{"cmd": "call", "method": call.method, "args": call.args}` exactly; one with `open` is navigation (`page` `album` + `key`, `artist` + `oid` and, when loomd knows it, `key` (the PerformerId), `work` + `key`, `tracks` / `albums` + `performer` for the Focus, or an external `url`); the rest open the frontend's dialog first (tag picker, playlist picker, folder picker, editors, confirmations). Entries loomd2 cannot serve are left out of `entries` (Contribute Essentials, the artist / composer / work editors); Dismiss from this list is there only when `hint.dismissList` names the recommendation list. `itemMenu` now also takes kinds `composer`, `performance`, `tag`, `genre`, `station` and `mix` (the object's oid); their title is only in `menu.header`. A tag can also be given by `key` (its TagId hex, what `list:tags` rows have always carried) and a genre by `name`; kind `performance` takes a work page recording row's `performanceOid` (the Performance) or its `oid` (the recording's first Track, which is what Roon's work page passes as `trackperformances`): loomd resolves the Performance for Export and its `IsExportSupported`, and the track's album for Go to album (`hint.albumKey` is only a fallback). trackMenu then also has `performanceOid` and `trackOid`; for kind `queue` it has the row's `partCount` and `viewParts` (below). loomd fills the menu from the item and from what the frontend says about where the menu was opened, in `hint`:
+`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). An entry with `call` is sent as `{"cmd": "call", "method": call.method, "args": call.args}` exactly; one with `open` is navigation (`page` `album` + `key`, `artist` + `oid` and, when loomd knows it, `key` (the PerformerId), `work` + `key`, `tracks` / `albums` + `performer` for the Focus, or an external `url`); the rest open the frontend's dialog first (tag picker, playlist picker, folder picker, editors, confirmations). Entries loomd2 cannot serve are left out of `entries`; an `open` may also be `{dialog: "dropsInfo", mode: "contribute"}` (Roon's Drops info dialog, see "Essentials deck"); Dismiss from this list is there only when `hint.dismissList` names the recommendation list. `itemMenu` now also takes kinds `composer`, `performance`, `tag`, `genre`, `station` and `mix` (the object's oid); their title is only in `menu.header`. A tag can also be given by `key` (its TagId hex, what `list:tags` rows have always carried) and a genre by `name`; kind `performance` takes a work page recording row's `performanceOid` (the Performance) or its `oid` (the recording's first Track, which is what Roon's work page passes as `trackperformances`): loomd resolves the Performance for Export and its `IsExportSupported`, and the track's album for Go to album (`hint.albumKey` is only a fallback). trackMenu then also has `performanceOid` and `trackOid`; for kind `queue` it has the row's `partCount` and `viewParts` (below). loomd fills the menu from the item and from what the frontend says about where the menu was opened, in `hint`:
 
 | `hint` key | Roon's opener flag | Who sets it |
 |---|---|---|
@@ -589,6 +647,7 @@ trackMenu {
 | `tagOid` | `showremovetag` | rows on a tag's page |
 | `queueItem` | `queueitems` | queue rows (or `kind: "queue"`, existing) |
 | `credited` | `artistlist` | album page track rows: `[{oid, name}]` of the row's credits, for "Go to <name>" |
+| `showComposerLink`, `showPerformerLink` | `showcomposerlink`, `showperformerlink` | no Roon page (entries #9 / #10) |
 
 Entry ids and the loomd call each one maps to (`frontend` entries need no loomd call; the frontend navigates or opens its own dialog):
 
@@ -605,9 +664,10 @@ Entry ids and the loomd call each one maps to (`frontend` entries need no loomd 
 | `lyrics`, `credits` | `trackAction {oid, action: "lyrics"|"credits"}` |
 | `goAlbum` | frontend: `openAlbum {key: albumKey}` |
 | `goArtist` | frontend: `openArtist {key}` with the entry's `open.key`, or `openArtist {oid}` with `open.oid` (loomd2 reads the PerformerLite's PerformerId; the artist prop's `key` is that PerformerId either way). `openAlbum` and `openWork` keep taking `key`: `goAlbum` / `goWork` carry it, and there is no `openComposer` (a composer's page is the artist page) |
+| `goComposer`, `goPerformer` | frontend: `openArtist` with the entry's `open` (`oid`, and `key` when known): the person's own page (Roon's `GMS_go_artist_details(data.performers / data.composers)`) |
 | `goWork` | frontend: `openWork {key: workKey}` |
 | `fileInfo` | `itemAction {action: "fileInfo"}` |
-| `contributeEssentials` | frontend: Roon's Essentials contribution page (not offered by Loom yet; leave the entry out) |
+| `contributeEssentials` | frontend: Roon's Drops info dialog (`open.dialog` `dropsInfo`, `mode` `contribute`; texts in "Essentials deck"). No Core call |
 | `export` | **new** `itemExport {kind, oid}` -> prop `exportInfo` (below) |
 | `goFolder` | `goToFolder {kind, oid}` |
 | `viewTracks`, `viewAlbums` | frontend: the Tracks / My Albums browser with a Focus on this performer (`browserView` / `albumsView` focus, column `performers`, composers: `composers`) |
@@ -618,7 +678,7 @@ Entry ids and the loomd call each one maps to (`frontend` entries need no loomd 
 | `reportJunk` | **new** `reportJunk {oid}` (Library::ReportJunkContent; only reached with the staff bit) |
 | `move` | `movePlaylist {oid, folderId}` after Roon's folder picker |
 | `copy` | `itemAction {kind: "playlist", action: "copy", args: {name}}` |
-| `saveLocal` | not offered (Cores without playlist parameters only) |
+| `saveLocal` | `clonePlaylistToLocal {oid}` (the entry's `call`; Cores without playlist parameters only) |
 | `saveMix` | `saveDailyMix {oid}` |
 | `deletePlaylist` | `deletePlaylist {oid}` (Roon confirms first: `confirm_and_delete_playlists`) |
 | `removeQueue` | `itemAction {kind: "queue", action: "remove"}` |
@@ -639,7 +699,7 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 
 **Album, streaming** (`grid` / `search` / shelves, not a library object). No heart unless it is a favourite (then "unfavorite"). Tiles: library + (- when its library copy exists), playlist +, Listen Later +. List: Share... (identified), Export..., Ban this album.
 
-**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Contribute Essentials (left out by Loom), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop: `editLoad {kind: artist}`), Improve this artist image... (has `roonPerformerId`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
+**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Contribute Essentials (Essentials available), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop: `editLoad {kind: artist}`), Improve this artist image... (has `roonPerformerId`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
 
 **Composer** (Composers browser row, `context: grid`, kind `composer`). Heart. Tiles: library -, playlist +, Listen Later +. List: Add to tag (library composer), Export... (spreadsheet; file export when `exportSupported`, Roon's `IsComposerExportSupported`), Edit... (desktop, one composer: `editLoad {kind: composer}`), Ban this composer / Unban this composer. A composer's own page is the artist page: its menu is the artist menu.
 
@@ -841,6 +901,16 @@ Roon's selection bar, as its client builds it: `selectionbar_unified` (`selectio
 | count, play, ⋯ | as for tracks | count > 0 | |
 | Edit | "Edit" | always | Roon's history editor: `historyDelete {plays}` / `historyMove {plays, profile}` (Library edits, History); Select all: `page: "history", all: true` fills `plays` |
 
+**Listen Later** (`surface: listenLater`, `component_view_all_listen_later`; kind `album`, `track` or `artist`: the rows' `oid`s)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count | "N selected" | always (no ▾: the page registers no Select all) | frontend |
+| play, ⋯ | as for that kind's list | count > 0 | `playSelection {kind, oids, how}`; `itemMenu {kind, oids, hint: {context: "listenLater"}}` |
+
+Roon's selection holds one type at a time (`album` / `showalbum`, `track` / `showtrack`, `performer`; the row covers toggle it), so
+a Listen Later selection is one kind; removing them is the ⋯ tile "Remove from Listen Later" (every item is in it).
+
 The queue has its own bar (`queue_menu_selection`, see "Item menus", Queue selection).
 
 ### What loomd sends: `selectionBar`
@@ -1013,12 +1083,14 @@ undo the edits you've made in Roon."
 
 ### Pickers
 
-`editPicker {kind, filter}` -> prop `editPicker {kind, filter, loading, failed?, items, total}`; `editPickerClear`. `artists` ("Choose artist",
-`Library::PerformerQuery` with TextFilter, IncludeHidden, LanguagePreferences; items {oid, id, name, image}), `roles` ("Choose role",
+`editPicker {kind, filter}` -> prop `editPicker {kind, filter, loading, failed?, items, total, model?}`; `editPickerClear`. `artists` ("Choose artist",
+Roon's people browser: `app.new_virtual_people_browser()` with a focus ordered by Name, Ascending and the filter as its text filter
+(edit.broo:5233-5248): `Library::VirtualPerformerQuery` paged like the Artists browser into model `library:editPickerArtists`
+(rows {key, oid, name, image, subtitle}); the prop then has `model` and no `items`), `roles` ("Choose role",
 `CreditRoleQuery{Ordering Precedence, TextFilter, IncludeUnreferenced}`; items {name, type}), `genres` (the tree of "Parent genre" and the genre
 mapping dialog: `GenreQuery{Relevance, RequireDirectlyInUse false, MaximumLevel 255}`, the matches with their parents, each subgenre under its
 parent; items {oid, name, level, isDefault, parent}), `places` / `countries` / `labels` (the editors' autocomplete: PlaceQuery / CountryQuery /
-LabelQuery; items {name}). At most 500 rows (`total` is the Core's count). Roon's artist picker pages through the people browser (`VirtualPerformerQuery`, Name ascending); loomd's plain query is the one difference.
+LabelQuery; items {name}). At most 500 rows (`total` is the Core's count) for the lists that are not paged.
 
 ### The multi editor's credits and primary artist links
 
@@ -1158,6 +1230,15 @@ docs/roon-parity.md "Prioritised gap list", batch 4. loomd2 only; every new prop
 - `listeningDetails {first, last, tab?}` -> prop `listeningDetails {first, last, tab, loading, status, timeSpanType, header, range, firstDay, lastDay, genres, performers, albums, maxPerformer, maxAlbum}`: dialog_profile_listening_details for a span of the calendar (`ProfileListening::GetDetails(firstdayidx, lastdayidx)` on Home's `GetProfileListening` answer; the indexes are positions in `home.listening.weeks[*].days`, oldest first). `header` is "Since " + date / the date / "Week of " + date by `TimeSpanType`; rows carry `minutes`. `listeningDetailsClear` closes it.
 - "Dismiss from this list" (item menu #31): `itemMenu` with `hint.dismissList` = the recommendation list the album is shown in offers it for albums. The Core's lists: `NewReleasesForYou` (Home), `GenreNewReleases`, `PerformerNewReleases`, `AlbumNewReleases`, `PerformerRecommendedAlbums`, `PerformerLatestAlbums`, `PerformerAppearsOnAlbums`. The entry calls `dismissRecommendations {list, oids}`: `Library::DismissRecommendations(rectype, albums)`. The Core keeps an album out of that list for 180 days (`Database.DismissRecommendation(..., Now + 180 days)`) and only takes albums.
 - `discover` shelf rows carry `caption`, the box's line in Roon's words: "Featured Artist" (mainPerformers), "Featured Performer" (collaborators), "Featured Composition" (works), "You’ve been listening to a lot of <style>, try this", "Blast from your past", "Released This Week in <year>" / "Released This Month in <year>", "Added Today" / "Added Yesterday" / "Added N days ago" (with `daysAgo`), "Released <short date>", "<decade>s" (decades), "Hot Track", "Featured Collaboration", and "Genre" for the genre boxes with `genreTitle` (the genre, or "<decade>s <genre>").
+- Home's streaming playlist rows (Roon's Home boxes `qobuz` and `tidal`, home.broo:2266-2301): while Qobuz is signed in (`services`
+  has it) "Qobuz Playlists" (header image `detail_header_qobuz`) is `shelf {service: "qobuz", method: "GetAllEditorPickPlaylists",
+  count: 30}` (no genre filter: Roon passes an empty list); while TIDAL is, "TIDAL Playlists" is `shelf {service: "tidal", method:
+  "GetRecommendedPlaylists", count: 30}`. In Roon's order they come after the Discover tile, Qobuz first.
+- `home.featured`: the collaboration card's `label` is Roon's all-caps "Collaborators" (the card template's header,
+  componentlibrary.broo:34389-34391, in Home's copy) and its `title` Roon's `translate_more_from_x` over every performer: one name,
+  "A and B", "A, B, and C", four names as Roon draws them ("A, B, B, and C": its four-name branch reads names 0, 1, 1, 2), more
+  joined with ", ". "Play tracks" plays `tracks`; Roon's "view all tracks" (`GMS_go_viewall_collaboration_tracks`) lists the same
+  `tracks`.
 - History rows (`library:history`) carry `playedAt` (ISO, for Roon's "Just now" / "N minutes ago" / ... "Played" column), `secondsPlayed`, `playedText` ("x% / m:ss": the share of the length played and the length; "m:ss / n/a" without a length), `fromRadio` (`IsFromSwim`), `fromMix`, `isLive`, `available`, `corrupt`, `hasLyrics`, `hasLrc`.
 
 ## Detail pages (parity batch 6)
@@ -1169,7 +1250,7 @@ docs/roon-parity.md "Prioritised gap list", batch 4. loomd2 only; every new prop
 - Track credits (`trackAction {action: "credits"}`): `trackSheet.credits` rows add `oid`, `type` and `section` ("Composers and performers" or "Production"); the sheet adds `albumKey`, `albumTitle`, `mainPerformers` and `releaseInformation: [{role, name, label?}]` (the album's labels, and its country, product code and catalog number when it is the open album page; a `label` row opens the album browser with the label Focus, Roon's DT-28). Lyrics sheets add `author`, `publisher`, `byline` ("-" author " (" publisher ")"), `licensedBy` ("Lyrics Licensed & Provided by LyricFind") and `licenseUrl`. The file info sheet adds `file` (below).
 - `file` (dialog_extended_track_info, from `GetExtendedTrackInfo`): `{source, inLibrary, viewOnServiceUrl, path, localPath, directory, format, formatText, sampleRate, bitsPerSample, channels, bitrate, mqaSampleRate, lossless, corrupt, loudnessRange, created, modified, added, volumeLeveling {label, trackGainDb, albumGainDb, trackPeakDb, albumPeakDb}, fileTags: [{key, value}], comment}`. `volumeLeveling.label` is Roon's "Volume leveling (file tags)" / "(legacy Roon analyzer)" / "(R128)" by the data's source.
 
-**Now Playing.** While `nowPlayingDetails` is on, prop `nowPlayingFile` follows the playing track: `{trackKey, source, isLive, albumKey, isShow, albumInLibrary ("In my library"), showDate, showLocation ("<date> · <location>" for shows), file (as above: the format line, bitrate, MQA, "CORRUPT", dynamic range), performers: [{key, oid, name, photo, avatar}] (the Artist photo page's images), credits: [{key, oid, name, role, type, section}] (the Credits page), discNumber, discImage (the Disc art page), album (the Review page's metadata block: the album fields above plus rating, profileRating, isPick, isDuplicate, lengthSeconds, added, documents), releaseInformation: [{label, value}]}`. `nowPlayingFile {}` (the call) asks again.
+**Now Playing.** While `nowPlayingDetails` is on, prop `nowPlayingFile` follows the playing track: `{trackKey, source, isLive, albumKey, isShow, albumInLibrary ("In my library"), showDate, showLocation, showLine (Roon's second label under a show, verbatim: "<date as words> · <city> <state>"; see NP-29), file (as above: the format line, bitrate, MQA, "CORRUPT", dynamic range), performers: [{key, oid, name, photo, avatar}] (the Artist photo page's images), credits: [{key, oid, name, role, type, section}] (the Credits page), discNumber, discImage (the Disc art page), album (the Review page's metadata block: the album fields above plus rating, profileRating, isPick, isDuplicate, lengthSeconds, added, documents), releaseInformation: [{label, value}]}`. `nowPlayingFile {}` (the call) asks again.
 
 **Artist page.** `artist` (and `nowPlayingArtist`) add `relatives: [{field, heading, people}]` (Roon's "Married to", "Grandchild of", "Grandparent of", "Parent of", "Child of", "Sibling of", "Relative of", "Studied with", "Member of", "Members of <name>") and `related: [{field, heading, people}]` (the related artists view-all: "Influences" (`Influenced`), "Followers" (`Followed`), "Collaborated with <name>", "Associated with <name>", "Studied with <name>", "<name> conducted", "<name> founded", "<name> founders"; which list feeds Influences vs Followers is by Roon's order, inferred). New one-boxes: `heyday {title "In their prime", startYear, endYear, subtitle, albums}` (`GetOneBoxHeydayAlbums`), `alsoFrom {location, groupsOnly, title "Groups formed in <place>" | "Artists born in <place>", people}` (`GetOneBoxPerformerAlsoFrom`), `featuredCollaboration {people, tracks}` (`GetOneBoxPerformerFeaturedCollaboration`), `coveredPerformer {title "Performing the music of <name>", performer, tracks}` (`GetOneBoxPerformerFeaturedCoveredPerformer`). The view-all pages are these lists (and the existing `popularTracks` / `libraryTracks`: "Popular tracks by" / "Top tracks in my library by" + name).
 - `artistPicker {filter}` -> prop `artistPicker {filter, loading, rows}` (popup_artist_picker: `Library::GetPerformersByKeyNameMatchRequest`); `artistPickerClear`.

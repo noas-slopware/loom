@@ -1163,6 +1163,21 @@ void LiveSource2::loadNowPlayingFile()
                 if (!lite->str(k).empty())
                     where.push_back(lite->str(k));
             out["showLocation"] = loom::base::join(where, ", ");
+            // Roon's second label under a show (queue.broo:3031-3037, `showlocationdate`): date_as_words(album.date) (the
+            // album's original release date, else its release date, else the show's date) and show_as_location(album, ' ')
+            // (ui.broo:388-401: city + ' ' + state, else city + ' ' + country, else country, else state, else city), joined
+            // with " · " when both are there.
+            std::string date;
+            for (const char *k : {"OriginalReleaseDate", "ReleaseDate", "ShowPerformanceDate"})
+                if (date.empty() && lite->field(k).isValid())
+                    date = dateWords(lite->field(k));
+            const std::string city = lite->str("ShowVenueCity"), state = lite->str("ShowVenueState"), country = lite->str("ShowVenueCountry");
+            const std::string place = !city.empty() && !state.empty()     ? city + " " + state
+                                      : !city.empty() && !country.empty() ? city + " " + country
+                                      : !country.empty()                  ? country
+                                      : !state.empty()                    ? state
+                                                                          : city;
+            out["showLine"] = !date.empty() && !place.empty() ? date + " · " + place : !date.empty() ? date : place;
         }
         // NP-34 / NP-35: the format line from the file (the album's values until it lands).
         if (const RoonObject *x = gr.object(detail().npFileInfo))

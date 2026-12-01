@@ -243,8 +243,9 @@ TEST_CASE(itemMenuRoonOrder)
     ar.kind = "artist"; ar.oid = "5"; ar.context = "artistPage"; ar.libraryObject = ar.identified = true; ar.roonPerformerId = "123";
     ar.essentialsAvailable = ar.essentialsPopulated = true;
     m = buildItemMenu(ar);
-    CHECK_EQ(labels(m), std::string("Add to tag | Share... | Export... | View tracks in library | View albums in library | "
-                                    "Edit... | Improve this artist image... | Hide Essentials for this artist | Ban this artist"));
+    CHECK_EQ(labels(m), std::string("Add to tag | Share... | Contribute Essentials | Export... | View tracks in library | "
+                                    "View albums in library | Edit... | Improve this artist image... | Hide Essentials for this artist | "
+                                    "Ban this artist"));
     CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Add to Listen Later+"));
     for (const Json &e : jget(m, "entries"))
         if (jstr(e, "id") == "improveImage")
@@ -503,6 +504,8 @@ TEST_CASE(rowModelDiffsLikeQt)
     CHECK(m.loading());
     CHECK_EQ(resets, 0);
 }
+
+#include "tst_daemon2_G.inc"
 
 TEST_CASE(modelStoreIds)
 {

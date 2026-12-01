@@ -371,6 +371,9 @@ private:
     // ---- LiveEditors2.h (LiveEditors2 / LiveMappings2 / LiveIdentify2 / LiveAlbumizer2.cpp): the rest of Roon's editors ----
     friend struct EditorsImpl;
     std::shared_ptr<struct EditorsState> m_editors;
+    // ---- LiveNpEssentials2.h: Now Playing's bio performers, the Essentials deck ----
+    friend struct NpEssentialsImpl;
+    std::shared_ptr<struct NpEssentialsState> m_npEssentials;
 
     // ---- LiveSelection2.cpp: Roon's selection bar (docs "Selection bar") ----
     bool handleSelectionCommand(const std::string &command, const Json &args);

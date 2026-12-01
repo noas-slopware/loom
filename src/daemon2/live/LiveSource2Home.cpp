@@ -5,6 +5,8 @@
 // loadShelf, onClosed, scheduleRetry).
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "HomeTexts2.h"
+#include "LiveNpEssentials2.h"
 
 #include "daemon2/Controller.h"
 
@@ -970,11 +972,12 @@ bool LiveSource2::buildHome()
             who.push_back(personRow(g, *p));
         }
         if (!names.empty()) {
-            const std::vector<std::string> firstTwo(names.begin(), names.begin() + std::min<size_t>(2, names.size()));
+            // The card's all-caps header "Collaborators" (componentlibrary.broo:34389-34391, home's copy verified) over Roon's
+            // translate_more_from_x of every performer (LiveHomeMore2.cpp).
             Json card = Json::object();
             card["kind"] = "collaboration";
             card["label"] = "Collaborators";
-            card["title"] = loom::base::join(firstTwo, " and ");
+            card["title"] = moreFromNames(names);
             card["people"] = who;
             card["tracks"] = tracksOf(c, nullptr);
             featured.push_back(card);
@@ -1127,7 +1130,8 @@ void LiveSource2::followZone()
             const Json mainPerformers = loom::base::jget(info, "mainPerformers");
             const bool mainEmpty = !mainPerformers.is_array() || mainPerformers.empty();
             const Json performers = mainEmpty ? loom::base::jget(info, "performedBy") : mainPerformers;
-            loadNowPlayingDetails(track, loom::base::jstr(loom::base::jat(performers, 0), "key"));
+            // The Bio page's performer: np.bioperformers[np.bioindex] once known (LiveNpEssentials2.cpp).
+            loadNowPlayingDetails(track, NpEssentialsImpl::bioArtistKey(*this, track, loom::base::jstr(loom::base::jat(performers, 0), "key")));
         }
         if (m_npDetailsTrack == track)
             for (auto it = m_npExtra.begin(); it != m_npExtra.end(); ++it)
@@ -1261,7 +1265,9 @@ void LiveSource2::loadShelf(const Json &a)
         return;
     const int offset = more ? int(retainedSize(key)) : 0;
     const int gen = more ? shelfGen(key) : ++m_shelfGen[key];
-    constexpr int kPage = 50;   // Roon's services answer up to 100 per call
+    // Roon's services answer up to 100 per call. `count` (1..100) sets the first page's size: Roon's Home asks Qobuz's
+    // GetAllEditorPickPlaylists and TIDAL's GetRecommendedPlaylists for 30 (home.broo:2270, 2290).
+    const int kPage = !more && loom::base::jint(a, "count") > 0 ? std::min(loom::base::jint(a, "count"), 100) : 50;
     // Qobuz / KKBOX / nugs / TIDAL: the shelf table (intern/GapCalls.h) names each method's element type and, for Qobuz, the
     // genre filter (a comma separated list of Qobuz genre ids in `path`; none = "All genres").
     const bool tidal = type == "Tidal";
@@ -1311,7 +1317,7 @@ void LiveSource2::loadShelf(const Json &a)
     m_roon.shelfModel(key)->setLoading(true);
     const std::string rowKind = method == "GetMoods" ? "mood" : "genre";
     const auto life = m_life.guard();
-    m_session->call(svc, type, method, params, args, [this, life, key, of, lists, gen, offset, rowKind, type, method](const CallResult &r) {
+    m_session->call(svc, type, method, params, args, [this, life, key, of, lists, gen, offset, rowKind, type, method, kPage](const CallResult &r) {
         if (!life || !m_session)
             return;
         {

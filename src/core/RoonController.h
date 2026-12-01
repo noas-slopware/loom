@@ -580,6 +580,17 @@ public:
     Q_PROPERTY(QVariantMap radioRecommendation READ radioRecommendation NOTIFY radioRecommendationChanged)
     QVariantMap radioRecommendation() const { return m_radioRecommendation; }
     void setRadioRecommendation(const QVariantMap &m) { if (m != m_radioRecommendation) { m_radioRecommendation = m; emit radioRecommendationChanged(); } }
+    // Now Playing's Bio performers ({trackOid, performers, index}) and the Essentials deck ({key, focus, cards, outcome}). loomd2 only.
+    Q_PROPERTY(QVariantMap nowPlayingBio READ nowPlayingBio NOTIFY nowPlayingBioChanged)
+    QVariantMap nowPlayingBio() const { return m_nowPlayingBio; }
+    void setNowPlayingBio(const QVariantMap &m) { if (m != m_nowPlayingBio) { m_nowPlayingBio = m; emit nowPlayingBioChanged(); } }
+    Q_PROPERTY(QVariantMap essentialsDeck READ essentialsDeck NOTIFY essentialsDeckChanged)
+    QVariantMap essentialsDeck() const { return m_essentialsDeck; }
+    void setEssentialsDeck(const QVariantMap &m) { if (m != m_essentialsDeck) { m_essentialsDeck = m; emit essentialsDeckChanged(); } }
+    // Roon's Drops create page: {url, integration, contract, hash, key, state}. loomd2 only.
+    Q_PROPERTY(QVariantMap dropsCreate READ dropsCreate NOTIFY dropsCreateChanged)
+    QVariantMap dropsCreate() const { return m_dropsCreate; }
+    void setDropsCreate(const QVariantMap &m) { if (m != m_dropsCreate) { m_dropsCreate = m; emit dropsCreateChanged(); } }
     // Roon's lyrics credit for the playing track: {trackOid, author, publisher}. loomd2 only.
     Q_PROPERTY(QVariantMap lyricsCredit READ lyricsCredit NOTIFY lyricsCreditChanged)
     QVariantMap lyricsCredit() const { return m_lyricsCredit; }
@@ -1229,6 +1240,9 @@ signals:
     void zoneOpChanged();
     void playFeedbackChanged();
     void radioRecommendationChanged();
+    void nowPlayingBioChanged();
+    void essentialsDeckChanged();
+    void dropsCreateChanged();
     void lyricsCreditChanged();
     void mergeInfoChanged();
     void editPickerChanged();
@@ -1371,6 +1385,9 @@ private:
     QVariantMap m_zoneOp;
     QVariantMap m_playFeedback;
     QVariantMap m_radioRecommendation;
+    QVariantMap m_nowPlayingBio;
+    QVariantMap m_essentialsDeck;
+    QVariantMap m_dropsCreate;
     QVariantMap m_lyricsCredit;
     QVariantMap m_mergeInfo;
     QVariantMap m_editPicker;

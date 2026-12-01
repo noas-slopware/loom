@@ -832,7 +832,11 @@ const std::set<std::string> &loomd2Additions()
                                              "recordingsMore", "recordingsFocus", "recordingsFocusCounts", "shows", "nugsRecent",
                                              "moreFromGenre", "nugsLiveShows", "nugsFansAlsoListenedTo", "discVersions", "tracksText",
                                              "formats", "formatText", "onTidal", "onQobuz", "onKkbox", "isLocal", "dynamicRange",
-                                             "storageLocations", "canAddToLibrary", "countText", "folderCount", "fileCount"};
+                                             "storageLocations", "canAddToLibrary", "countText", "folderCount", "fileCount",
+                                             // parity round 2, agent G: Now Playing's bio performers, the Essentials deck, Be the
+                                             // DJ's two cards, rotating album art
+                                             "nowPlayingBio", "essentialsDeck", "dropsCreate", "mediaTrackId", "showLine", "items", "reloadable", "nowPlayingRotateArt",
+                                             "nowPlayingRotateArtSpeed", "prefs/nowPlayingRotateArt", "prefs/nowPlayingRotateArtSpeed"};
     return names;
 }
 
@@ -2030,6 +2034,7 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
 }
 #include "tst_live2_editors.inc"
 #include "tst_live2_h.inc"
+#include "tst_live2_G.inc"
 
 // ---- loomd2 only: backend batches 7, 11, 13 (docs "Streaming catalogs and Live Radio pages", "Shell services",
 // "Export and share") ------------------------------------------------------------------------------------------------

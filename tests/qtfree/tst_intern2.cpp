@@ -8,6 +8,7 @@
 #include "roon2/intern/Calls.h"
 #include "roon2/intern/CatalogCalls.h"
 #include "roon2/intern/EditCalls.h"
+#include "roon2/intern/EssentialsCalls.h"
 #include "roon2/intern/Connection.h"
 #include "roon2/intern/DetailBrowse.h"
 #include "roon2/intern/DeviceCalls.h"
@@ -1292,6 +1293,9 @@ TEST_CASE(gapSignaturesMatchTypeDirectory)
         {libraryEditSettings(rem, Json{{"UseLocalGenres", true}}), api + "Library::EditSettings(" + api + "LibrarySettingsEdit, " + res + ")"},
         {unifiedAutocomplete(rem, prof, "x", 8, false, "k", 8000), api + "Library::UnifiedAutocomplete(" + api + "AutocompleteParameters, " + res + "<" + api + "UnifiedAutocompleteSearchResults>)"},
         {getArtistDrops(1, prof), api + "Library::GetArtistDrops(long, System.Sooid, " + res + "<" + api + "ArtistDrops>)"},
+        {getDropsTrack("x"), api + "Library::GetDropsTrack(string, " + res + "<" + api + "TrackLite>)"},
+        {setListenLaterOne(prof, "TrackBase", 1, 1), api + "Library::SetListenLaterState(System.Sooid, " + api + "TrackBase, " + api + "ListenLaterState, " + res + ")"},
+        {setListenLaterOne(prof, "AlbumBase", 1, 0), api + "Library::SetListenLaterState(System.Sooid, " + api + "AlbumBase, " + api + "ListenLaterState, " + res + ")"},
         {setDiscoveryStripHidden(prof, 1, true), api + "Library::SetDiscoveryStripHidden(System.Sooid, " + api + "PerformerBase, bool, " + res + ")"},
         {songkickArtistEvents(1), api + "Songkick::GetArtistEvents(long, " + res + "<" + api + "SongkickArtistEvents>)"},
         {swimFeedback(1, "bad_for_radio"), api + "Swim::Feedback(" + api + "TransportItem, string)"},
@@ -1339,6 +1343,8 @@ TEST_CASE(gapArgumentBytes)
     CHECK_EQ(toHex(settingsSetAnalysisSpeed(2).args), "02");
     CHECK_EQ(toHex(settingsSetUpdateMode(1).args), "01");
     CHECK_EQ(getArtistDrops(1523250, prof).args, Args().int64(1523250).sooid(prof).data());
+    CHECK_EQ(getDropsTrack("roon:t:12").args, Args().str("roon:t:12").data());
+    CHECK_EQ(setListenLaterOne(prof, "AlbumBase", 77, 1).args, Args().sooid(prof).ref(77).enumValue(1).data());
     CHECK_EQ(setDiscoveryStripHidden(prof, 901, true).args, Args().sooid(prof).data() + fromHex("8705" "01"));
     CHECK_EQ(toHex(songkickArtistEvents(42).args), "2a");
     CHECK_EQ(swimFeedback(901, "bad_for_radio").args, Args().ref(901).str("bad_for_radio").data());

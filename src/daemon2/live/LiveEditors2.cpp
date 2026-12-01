@@ -9,6 +9,7 @@
 
 #include "roon2/intern/Args.h"
 #include "roon2/intern/GapCalls.h"
+#include "roon2/intern/LibraryPrefs.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
 
@@ -1414,6 +1415,8 @@ void EditorsImpl::clearPicker(LiveSource2 &s)
         s.m_session->release(st.pickerRoot);
     st.pickerRoot = 0;
     st.pickerKind.clear();
+    if (st.pickerArtists)
+        st.pickerArtists->clear();
     s.m_roon.setEditPicker(Json::object());
 }
 
@@ -1430,10 +1433,31 @@ void EditorsImpl::picker(LiveSource2 &s, const Json &args)
     const std::string filter = loom::base::trimmed(jstr(args, "filter"));
     Remoting &rem = s.m_session->remoting();
     const Bytes profile = s.m_session->profileId();
+    if (kind == "artists") {
+        // popup_artist_picker (edit.broo:5233-5248): app.new_virtual_people_browser() with a new focus, order 'Name',
+        // direction 'Ascending'; typing sets focus.text_filter and refreshes. Library::VirtualPerformerQuery paged like the
+        // Artists browser, as model library:editPickerArtists (rows {key, oid, name, image, subtitle}).
+        if (!st.pickerArtists) {
+            st.pickerArtists = std::make_unique<PagedQuery2>("Performer", kArtistRoles, artistRow, s.m_loop);
+            s.m_roon.setLibraryModel("editPickerArtists", st.pickerArtists.get());
+        }
+        ++st.pickerSeq;
+        st.pickerKind = kind;
+        Fields order{{"Ordering", Value(0)}, {"Direction", Value(1)}};   // PerformerQueryOrdering Name, Ascending
+        const Fields prefs = performerOrderingFields(s.m_browse);
+        order.insert(order.end(), prefs.begin(), prefs.end());
+        Fields c{{"Ordering", Value(buildStruct(rem, "Sooloos.Broker.Api.PerformerQueryOrdering", order))}};
+        if (!filter.empty())
+            c.emplace_back("TextFilter", Value(filter));
+        if (s.showHidden())
+            c.emplace_back("IncludeHidden", Value(true));
+        st.pickerArtists->start(s.m_session.get(), c);
+        s.m_roon.setEditPicker(Json{{"kind", kind}, {"filter", filter}, {"loading", false}, {"model", "library:editPickerArtists"},
+                                    {"items", Json::array()}});
+        return;
+    }
     Call c;
-    if (kind == "artists")
-        c = C::performerQuery(rem, profile, filter, s.showHidden(), g_nameLanguages);
-    else if (kind == "roles")
+    if (kind == "roles")
         c = C::creditRoleQuery(rem, profile, filter);
     else if (kind == "genres")
         c = C::genreQuery(rem, profile, "en");
