@@ -570,6 +570,9 @@ void LiveSource2::loadDiscover(int birthYearArg, int maxCountArg)
                 Json row = liveArtistRow(gr, *p);
                 row["biography"] = m.get("Biography").toString();
                 row["classicalBiography"] = m.get("ClassicalBiography").toString();
+                // The performer's birth year (PerformerLite.BirthDate, a NullDate); left out when the Core has none.
+                if (const int year = yearOfBlob(p->field("BirthDate")); year > 0)
+                    row["year"] = year;
                 return row;
             };
             shelves["mainPerformers"] = shelf("MainPerformers", performer);
