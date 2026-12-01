@@ -185,6 +185,13 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
                     exceptKeys.insert(k);
             }
             std::erase_if(oids, [&](uint64_t o) { return exceptOids.contains(o) || exceptKeys.contains(stableKey(g.object(o))); });
+            // Nothing else holds what GetSelected sent: keep it while the menu, editor or dialog that follows names it (until
+            // the next Select all or selectionBarClear).
+            for (uint64_t o : std::exchange(m_selectionHeld, std::vector<uint64_t>{}))
+                m_session->release(o);
+            for (uint64_t o : oids)
+                m_session->retain(o);
+            m_selectionHeld = oids;
             Json a = args;
             a.erase("all");
             a.erase("page");
@@ -196,12 +203,21 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
     }
 
     const std::string kind = jstr(args, "kind");
-    if (command == "itemMenu") {
-        const std::vector<uint64_t> oids = selectionObjects(kind, args);
-        if (oids.empty()) {
-            m_roon.notify("That isn't loaded any more; open it again.");
-            return true;
+    // Every named item must still be there: a selection is never acted on in part.
+    auto resolved = [&](const std::string &k, std::vector<uint64_t> &out) {
+        out = selectionObjects(k, args);
+        const std::vector<uint64_t> asked = oidList(args);
+        const size_t distinct = std::set<uint64_t>(asked.begin(), asked.end()).size();
+        if (out.empty() || out.size() < distinct) {
+            m_roon.notify("Some of the selected items aren't loaded any more; select them again.");
+            return false;
         }
+        return true;
+    };
+    std::vector<uint64_t> oids;
+    if (command == "itemMenu") {
+        if (!resolved(kind, oids))
+            return true;
         if (oids.size() == 1)
             itemMenu(kind, oids.front(), asObject(jget(args, "hint")));
         else
@@ -209,7 +225,8 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
         return true;
     }
     if (command == "itemAction") {
-        const std::vector<uint64_t> oids = selectionObjects(kind, args);
+        if (!resolved(kind, oids))
+            return true;
         if (oids.size() == 1)
             itemAction(kind, oids.front(), jstr(args, "action"), asObject(jget(args, "args")));
         else if (!oids.empty())
@@ -217,11 +234,13 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
         return true;
     }
     if (command == "previewDelete") {
-        previewDeleteMany(kind, selectionObjects(kind, args));
+        if (resolved(kind, oids))
+            previewDeleteMany(kind, oids);
         return true;
     }
     if (command == "editLoad") {
-        const std::vector<uint64_t> oids = selectionObjects(kind, args);
+        if (!resolved(kind, oids))
+            return true;
         if (oids.size() == 1)
             loadEditInfo(kind, oids.front());
         else if (!oids.empty())
@@ -233,7 +252,8 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
         return true;
     }
     if (command == "itemExport") {
-        const std::vector<uint64_t> oids = selectionObjects(kind, args);
+        if (!resolved(kind, oids))
+            return true;
         if (oids.size() == 1)
             exportItem(kind, oids.front());
         else if (!oids.empty())
@@ -247,11 +267,8 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
             m_roon.notify("Roon can't tag that.");
             return true;
         }
-        const std::vector<uint64_t> oids = selectionObjects(kind, args);
-        if (oids.empty()) {
-            m_roon.notify("That isn't loaded any more; open it again.");
+        if (!resolved(kind, oids))
             return true;
-        }
         m_tagTargetKind = kind;
         m_tagTargets = oids;
         m_tagTarget = 0;
@@ -262,11 +279,13 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
         || command == "historyDelete" || command == "historyMove" || command == "mergeLoad" || command == "playSelection") {
         // Lists already (or a resolved Select all): the commands' own handlers below / in LiveEdit2.
         if (command == "playSelection") {
-            playSelection(kind, selectionObjects(kind, args), jstr(args, "how"));
+            if (resolved(kind, oids))
+                playSelection(kind, oids, jstr(args, "how"));
             return true;
         }
         if (command == "mergeLoad") {
-            loadMerge(kind, selectionObjects(kind, args));
+            if (resolved(kind, oids))
+                loadMerge(kind, oids);
             return true;
         }
         return false;
@@ -278,14 +297,23 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
             // Select all on a paged browser: the count is the query's; nothing is resolved until a button is pressed.
             std::vector<uint64_t> none;
             Json h = hint;
-            h["count"] = browserQuery(jstr(args, "page"))->total();
+            const std::vector<uint64_t> except = oidList(args, "except");
+            h["count"] = std::max(0, browserQuery(jstr(args, "page"))->total() - int(std::set<uint64_t>(except.begin(), except.end()).size()));
             selectionBar(surface, kind, none, h);
         } else {
-            selectionBar(surface, kind, selectionObjects(kind, args), hint);
+            // The bar counts what the frontend selected, even while a row's object is being reloaded.
+            Json h = hint;
+            if (!jhas(h, "count")) {
+                const std::vector<uint64_t> asked = oidList(args);
+                h["count"] = int(std::set<uint64_t>(asked.begin(), asked.end()).size());
+            }
+            selectionBar(surface, kind, selectionObjects(kind, args), h);
         }
         return true;
     }
     if (command == "selectionBarClear") {
+        for (uint64_t o : std::exchange(m_selectionHeld, std::vector<uint64_t>{}))
+            m_session->release(o);
         m_roon.setSelectionBar(Json::object());
         return true;
     }
@@ -304,14 +332,16 @@ bool LiveSource2::handleSelectionCommand(const std::string &command, const Json 
     }
     if (command == "deletePlaylists") {
         // confirm_and_delete_playlists -> _deleteplaylists: one Playlists delete per playlist, as the single Delete does.
-        for (uint64_t o : selectionObjects("playlist", args))
+        if (!resolved("playlist", oids))
+            return true;
+        for (uint64_t o : oids)
             handleCommand("deletePlaylist", Json::object({{"oid", std::to_string(o)}}));
         return true;
     }
     if (command == "deleteTags") {
         // confirm_and_delete_tags -> Library.method_delete_tags: one Library::DeleteTags with every tag.
-        const std::vector<uint64_t> tags = selectionObjects("tag", args);
-        if (tags.empty())
+        std::vector<uint64_t> tags;
+        if (!resolved("tag", tags))
             return true;
         const auto life = m_life.guard();
         const size_t n = tags.size();
@@ -1175,10 +1205,6 @@ void LiveSource2::saveMultiEdit(const Json &args)
         optionalString("performanceLocation", "PerformanceLocation");
         optionalDate("performanceStartDate", "PerformanceStartDate");
         optionalDate("performanceEndDate", "PerformanceEndDate");
-        if (importDate == "creation")
-            members.push_back({"SetImportDateToFileCreationTime", BinaryWriter().boolean(true).data()});
-        else if (importDate == "modification")
-            members.push_back({"SetImportDateToFileModificationTime", BinaryWriter().boolean(true).data()});
     } else {
         optionalString("version", "Version");
         if (jhas(fields, "performedBy") && changed("performedBy", jget(fields, "performedBy"))) {
@@ -1235,17 +1261,31 @@ void LiveSource2::saveMultiEdit(const Json &args)
             continue;
         prefMembers.push_back({p->second.first, buildStruct(rem, "Sooloos.Broker.Api." + p->second.second, {{"PreferLocalValue", Value(v == "file")}})});
     }
-    if (members.empty() && prefMembers.empty())
+    // TrackEdit.SetImportDateToFileCreationTime / ...ModificationTime: plain bools on the TrackEdit (MultiTrackEdit.method_save).
+    const std::string importFlag = !tracks ? std::string()
+                                   : importDate == "creation" ? std::string("SetImportDateToFileCreationTime")
+                                   : importDate == "modification" ? std::string("SetImportDateToFileModificationTime") : std::string();
+    if (members.empty() && prefMembers.empty() && importFlag.empty())
         return;
     const size_t batch = tracks ? 100 : 10;
     std::vector<Call> cs;
     for (const std::vector<calls::EditMember> *ms : {&members, &prefMembers}) {
-        if (ms->empty())
+        const bool withFlag = ms == &members && !importFlag.empty();
+        if (ms->empty() && !withFlag)
             continue;
         for (size_t i = 0; i < m_multiEditIds.size(); i += batch) {
             std::vector<Bytes> edits;
-            for (size_t j = i; j < std::min(i + batch, m_multiEditIds.size()); ++j)
+            for (size_t j = i; j < std::min(i + batch, m_multiEditIds.size()); ++j) {
+                if (withFlag) {
+                    Fields f{{"TrackId", Value(m_multiEditIds[j])}};
+                    for (const auto &[name, bytes] : *ms)
+                        f.push_back({name, Value(bytes)});
+                    f.push_back({importFlag, Value(true)});
+                    edits.push_back(buildStruct(rem, "Sooloos.Broker.Api.TrackEdit", f));
+                    continue;
+                }
                 edits.push_back(tracks ? calls::trackEditStruct(rem, m_multiEditIds[j], *ms) : calls::albumEditStruct(rem, m_multiEditIds[j], *ms));
+            }
             cs.push_back(tracks ? calls::libraryEdit(rem, {}, edits) : calls::libraryEdit(rem, edits, {}));
         }
     }

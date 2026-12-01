@@ -383,7 +383,8 @@ private:
     void loadMultiEdit(const std::string &kind, const std::vector<uint64_t> &oids);
     void saveMultiEdit(const Json &args);
     void showFileInfoMany(const std::vector<uint64_t> &tracks);
-    int m_deleteSeq = 0;               // a later preview (or clearDeletePreview) wins over an earlier one still running
+    std::vector<uint64_t> m_selectionHeld;   // what a browser's Select all resolved to (GetSelected), held until the next one
+    int m_deleteSeq = 0;              // a later preview (or clearDeletePreview) wins over an earlier one still running
     int m_mergeSeq = 0;
     std::string m_mergeKind;           // artist composer work
     std::vector<uint64_t> m_mergeItems;   // the PerformerLite / WorkLite objects the dialog lists

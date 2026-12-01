@@ -887,8 +887,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const Call c = calls::previewDelete(ids);
         const std::string title = jstr(m_roon.trackMenu(), "title");
         const auto life = m_life.guard();
-        m_session->call(lib, c.service, c.method, c.types, c.args, [this, life, kind, oid, title](const CallResult &r) {
-            if (!life)
+        const int seq = ++m_deleteSeq;   // the newest preview wins (a selection's, LiveSelection2.cpp, bumps it too)
+        m_session->call(lib, c.service, c.method, c.types, c.args, [this, life, seq, kind, oid, title](const CallResult &r) {
+            if (!life || seq != m_deleteSeq)
                 return;
             if (!r.success) {
                 m_roon.notify(std::format("Couldn't check removal ({}).", r.status));

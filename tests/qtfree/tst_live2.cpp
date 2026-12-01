@@ -1368,6 +1368,26 @@ TEST_CASE(loomd2SelectionBar)
             r.after = FakeCore::flush();
             return r;
         });
+        // The multi editor's read: two inline TrackEditInfo, the same MediaNumber (1), different IsUserHidden.
+        auto reqInt = std::make_shared<InlineType>(), optBool = std::make_shared<InlineType>(), info = std::make_shared<InlineType>();
+        reqInt->members = {{"Value", PT::Int}};
+        reqInt->id = core.simpleType(api + "EditRequiredValInfo<int>", reqInt->members);
+        optBool->members = {{"Value", PT::NullableBool}};
+        optBool->id = core.simpleType(api + "EditOptionalValInfo<bool>", optBool->members);
+        info->members = {{"Track", PT::Object}, {"MediaNumber", PT::Object}, {"IsUserHidden", PT::Object}};
+        info->id = core.simpleType(api + "TrackEditInfo", info->members);
+        core.on("Library::GetTrackEditInfo(System.Collections.Generic.IEnumerable", [&core, objects, reqInt, optBool, info](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = objects(core);
+            BinaryWriter body;
+            body.flexInt(2);
+            for (const auto &[track, hidden] : std::vector<std::pair<uint64_t, bool>>{{9811, false}, {9812, true}})
+                body.raw(inlineValue(*info, {{"Track", ObjRef{track}}, {"MediaNumber", Value(inlineValue(*reqInt, {{"Value", 1}}))},
+                                             {"IsUserHidden", Value(inlineValue(*optBool, {{"Value", hidden}}))}}));
+            r.payload = BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+            r.after = FakeCore::flush();
+            return r;
+        });
         core.on("VirtualAlbumLiteQuery::SelectAll(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
         core.on("VirtualAlbumLiteQuery::SelectNone(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
         core.on("VirtualAlbumLiteQuery::GetSelected(", [&core, objects, refList](const FakeCore::Call &) {
@@ -1406,13 +1426,15 @@ TEST_CASE(loomd2SelectionBar)
         push("objects 9"),                                                                                                     // 18
         {"track editor", callArgs("editLoad", Json{{"kind", "track"}, {"oids", tracks}})},                                     // 19
         {"track editor save", callArgs("editSave", Json{{"kind", "track"}, {"oids", tracks},
-                                                         {"fields", Json{{"hidden", true}, {"mediaNumber", 2}}}})},             // 20
+                                                         {"fields", Json{{"hidden", true}, {"mediaNumber", 1}}},
+                                                         {"importDate", "creation"}})},                                         // 20
         {"select all menu", callArgs("itemMenu", Json{{"kind", "album"}, {"page", "albums"}, {"all", true},
                                                       {"hint", Json{{"context", "grid"}}}})},                                  // 21
         push("objects 10"),                                                                                                    // 22
         {"delete tags", callArgs("deleteTags", Json{{"oids", Json::array({"9841", "9842"})}})},                                // 23
         push("objects 11"),                                                                                                    // 24
         {"track menu", callArgs("itemMenu", Json{{"kind", "track"}, {"oids", tracks}, {"hint", Json{{"context", "albumTrack"}}}})}, // 25
+        {"partial", callArgs("itemAction", Json{{"kind", "album"}, {"oids", Json::array({"9801", "99999"})}, {"action", "ban"}})}, // 26
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, extend);
@@ -1486,12 +1508,23 @@ TEST_CASE(loomd2SelectionBar)
     CHECK_EQ(jstr(pb, "confirmText"), std::string("Are you sure you want to delete 2 playlists?\n\nDeleting playlists cannot be undone."));
     CHECK(!jget(props(17), "selectionBar").contains("merge"));
 
-    // The multi editor: GetTrackEditInfo for both (the fake Core refuses it: failed), then a save writes the two fields for each
-    // track in one Library::Edit (TrackIds 8811, 8812: cc..).
+    // The multi editor: GetTrackEditInfo for both; MediaNumber is the same (1), IsUserHidden differs ("Mixed"). The save sends
+    // what changed and isn't mixed any more: IsUserHidden and the import date flag, not MediaNumber (still 1), so its
+    // EditRequiredVal<int> type is never even defined; one Library::Edit for both tracks.
     CHECK(contains(calls(19), "Library::GetTrackEditInfo(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TrackBase>"));
-    CHECK(jbool(jget(props(19), "editInfo"), "multi"));
-    CHECK_EQ(jint(jget(props(19), "editInfo"), "count"), 2);
-    CHECK(contains(calls(20), "Library::Edit(Sooloos.Broker.Api.LibraryEdit, Base.ResultCallback)"));
+    const Json &ei = jget(props(19), "editInfo");
+    CHECK(jbool(ei, "multi"));
+    CHECK_EQ(jstr(ei, "mode"), std::string("multi"));
+    CHECK_EQ(jint(ei, "count"), 2);
+    CHECK(!jbool(ei, "failed"));
+    CHECK(jbool(jget(jget(ei, "fields"), "hidden"), "mixed"));
+    CHECK(!jbool(jget(jget(ei, "fields"), "mediaNumber"), "mixed"));
+    CHECK_EQ(jint(jget(jget(ei, "fields"), "mediaNumber"), "value"), 1);
+    const std::string save = calls(20);
+    CHECK(contains(save, "Library::Edit(Sooloos.Broker.Api.LibraryEdit, Base.ResultCallback)"));
+    CHECK(!contains(jget(state(20), "types").dump(), "EditRequiredVal<int>"));
+    CHECK(contains(jget(state(20), "types").dump(), "EditOptionalVal<bool>"));
+    CHECK(contains(save, "1401"));   // TrackEdit member 20, SetImportDateToFileCreationTime = true
 
     // Select all on My Albums: SelectAll, GetSelected, SelectNone on the album query, then the ⋯ for the two albums.
     const std::string sa = calls(21);
@@ -1509,6 +1542,10 @@ TEST_CASE(loomd2SelectionBar)
     CHECK_EQ(labels(jget(tm, "entries")), std::string("Add to tag | View file info... | Export... | Edit... | Ban 2 tracks"));
     CHECK_EQ(labels(jget(tm, "play")), std::string("Play now | Add next | Queue"));
     CHECK_EQ(jstr(jget(tm, "header"), "title"), std::string("2 tracks"));
+
+    // A selection with an item that isn't there any more is refused whole, never acted on in part.
+    CHECK(!contains(calls(26), "FavoriteOrBan"));
+    CHECK(contains(jget(state(26), "messages").dump(), "Some of the selected items aren't loaded any more"));
 }
 
 HARNESS_MAIN()
