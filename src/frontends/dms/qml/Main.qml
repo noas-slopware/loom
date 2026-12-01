@@ -130,6 +130,8 @@ ApplicationWindow {
     }
     function forward() { if (historyIndex < history.length - 1) historyIndex++; }
     function openAlbum(key) { Roon.openAlbum(key); navigate("album", { key: key }); }
+    // The album with tracks highlighted (AlbumPage.highlight): track oids or keys.
+    function openAlbumAt(key, highlight) { if (!key) return; Roon.openAlbum(key); navigate("album", { key: key, highlight: highlight || [] }); }
     function openPlaylist(oid) { if (!oid) return; Roon.openPlaylist(oid); navigate("playlist", { oid: oid }); }
     // A page opened by object id learns its PerformerId when the artist arrives, so back, forward and bookmarks keep a key, not a session oid.
     Connections {
@@ -150,6 +152,8 @@ ApplicationWindow {
     // A tag's page by its TagId; the page asks the Core for it (so back, forward and Refresh reload it).
     function openTag(id) { if (id) navigate("tag", { id: id }); }
     // Roon's label page: the album browser with the Label Focus (DT-28, DT-129).
+    // An artist opened on a tab with a filter (ArtistPage.entry).
+    function openArtistAt(key, entry) { if (!key) return; Roon.openArtist(key, ""); navigate("artist", { key: key, entry: entry || ({}) }); }
     function openMix(oid) { if (!oid) return; Roon.muse("openMix", { oid: oid }); navigate("mix", { oid: oid }); }
     function openLabel(name) { if (!name) return; Roon.setAlbumsView({ focus: [{ column: "labels", id: name, text: name, exclude: false }], favorites: false, filter: "" }); navigate("albums", {}); }
     // A folder by its ContentLocation; the page asks the Core for it from its args, so back/forward work.
@@ -1501,7 +1505,7 @@ ApplicationWindow {
     }
     Component { id: albumsPage; AlbumsPage { onOpenAlbum: key => win.openAlbum(key) } }
     Component { id: artistsPage; ArtistsPage { browserPage: "artists"; onOpenArtist: key => win.openArtist(key) } }
-    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("viewall", { title: title, rows: rows }) } }
+    Component { id: artistPage; ArtistPage { entry: win.current.args.entry || ({}); onOpenArtistAt: (key, e) => win.openArtistAt(key, e); onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("viewall", { title: title, rows: rows }) } }
     Component {
         id: workPage
         WorkPage {
@@ -1719,7 +1723,7 @@ ApplicationWindow {
             onOpenArtist: key => win.openArtist(key)
         }
     }
-    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: { if (Roon.album.oid) albumImagesDlg.openFor(String(Roon.album.oid), Roon.album.title); } onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
+    Component { id: albumPage; AlbumPage { highlight: win.current.args.highlight || []; onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: { if (Roon.album.oid) albumImagesDlg.openFor(String(Roon.album.oid), Roon.album.title); } onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
     Component {
         id: searchPage
         SearchPage {

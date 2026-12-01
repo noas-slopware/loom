@@ -78,8 +78,10 @@ Popup {
         StyledText { width: parent.width; visible: !!dupDialog.d.detail; text: dupDialog.d.detail || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
         onClosed: { Roon.muse("clearPlaylistDuplicates"); root.pendingPlaylist = ""; }
         buttons: [
-            DButton { variant: "text"; text: "Cancel"; onClicked: dupDialog.close() },
-            DButton { variant: "filled"; text: "Add anyway"; onClicked: { const p = root.pendingPlaylist; dupDialog.close(); root.add(p); } }
+            // Roon's buttons (ui.broox dialog_playlist_duplicate_warning): "Don't add", and "Add anyway" when everything is a
+            // duplicate, else "Add all tracks". Its "Add only new tracks" / "Skip duplicates" need the duplicate items, which loomd doesn't send.
+            DButton { variant: "text"; text: "Don't add"; onClicked: dupDialog.close() },
+            DButton { variant: "filled"; text: (dupDialog.d.duplicates || 0) >= (dupDialog.d.total || 0) ? "Add anyway" : "Add all tracks"; onClicked: { const p = root.pendingPlaylist; dupDialog.close(); root.add(p); } }
         ]
     }
     function add(playlistOid) {

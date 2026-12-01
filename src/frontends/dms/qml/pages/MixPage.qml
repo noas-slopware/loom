@@ -210,4 +210,6 @@ Flickable {
             }
         ]
     }
+    // Roon's pinned title bar (scrolls back to the top).
+    PinnedTitle { flick: root; title: root.mix.title || ""; overline: root.mix.label || "Daily Mix" }
 }

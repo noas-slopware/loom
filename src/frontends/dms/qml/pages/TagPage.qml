@@ -417,4 +417,6 @@ Item {
             Roon.setTagOwner(oid, "");
         }
     }
+    // Roon's pinned title bar (scrolls back to the top).
+    PinnedTitle { flick: flick; title: root.info.name || ""; threshold: 180 }
 }

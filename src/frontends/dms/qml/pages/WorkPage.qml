@@ -180,6 +180,7 @@ Flickable {
 
         // Description: her editorial sources in order; Roon's own blurb when none has text.
         EditorialCard {
+            onOpenAlbum: key => root.openAlbum(key)
             width: parent.width
             texts: (root.work.texts || []).length ? root.work.texts
                    : root.work.blurb ? [{ text: root.work.blurb, source: "Roon", url: "", author: "" }] : []
@@ -228,7 +229,7 @@ Flickable {
                 delegate: Item {
                     required property var modelData
                     width: 160; height: 200
-                    AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
+                    AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; onClicked: Window.window.openArtistAt(modelData.key, { tab: "discography", recordings: true, focus: [{ column: "works", id: String(root.work.oid || ""), text: root.work.title || "", exclude: false }] }); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
                 }
             }
         }
@@ -242,7 +243,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 160; height: 200
-                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
+                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || ""; onClicked: Window.window.openArtistAt(modelData.key, { tab: "discography", recordings: true, focus: [{ column: "works", id: String(root.work.oid || ""), text: root.work.title || "", exclude: false }] }); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
             }
         }
 
@@ -253,6 +254,9 @@ Flickable {
             width: parent.width
             visible: (more.works || []).length > 0
             title: more.form ? "Popular " + root.plural(more.form) + (composer ? " by " + composer : "") : "More by " + composer
+            // "view all": the composer's Compositions tab with this form picked.
+            showMore: !!more.form && (root.work.composers || []).length > 0
+            onMoreClicked: Window.window.openArtistAt(root.work.composers[0].key, { tab: "compositions", worksFocus: [{ column: "form", id: more.form, text: more.form, exclude: false }] })
             itemWidth: Math.min(360, (width - Ui.spacingL) / 2)
             itemHeight: 104
             model: more.works || []
@@ -330,7 +334,8 @@ Flickable {
             width: col.width
             columns: root.work.focus || []
             picks: root.view.focus || []
-            onChanged: f => root.change({ focus: f })
+            modes: root.view.modes || ({})
+            onChanged: (f, m) => root.change({ focus: f, modes: m })
         }
         OptionMenu {
             id: viewMenu
@@ -439,7 +444,7 @@ Flickable {
                             wrapMode: Text.WordWrap
                             maximumLineCount: 2
                             elide: Text.ElideRight
-                            onActivated: root.openAlbum(rr.modelData.albumKey)
+                            onActivated: Window.window.openAlbumAt(rr.modelData.albumKey, rr.modelData.oids || [rr.modelData.oid || rr.modelData.trackKey || ""])
                         }
                     }
                     Column {
@@ -500,4 +505,6 @@ Flickable {
             color: Theme.onSurfaceVariant
         }
     }
+    // Roon's pinned title bar (scrolls back to the top).
+    PinnedTitle { flick: root; title: root.work.title || "" }
 }

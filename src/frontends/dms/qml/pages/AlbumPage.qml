@@ -21,6 +21,12 @@ Flickable {
     property bool onlyFavorites: false
     property int discFilter: 0
     property var creditFilter: null          // {key, name}: only that person's tracks
+    // Highlight entry point (Main.openAlbumAt): track oids or track keys to mark and scroll to, as Roon does with
+    // highlight_track_id / highlight_performance_id (a recording's album link, a share link, the queue's cover).
+    property var highlight: []
+    function isHighlighted(t) { const h = Array.prototype.slice.call(highlight || []); return h.length > 0 && (h.indexOf(String(t.oid || "")) >= 0 || h.indexOf(String(t.key || "")) >= 0); }
+    property bool highlightScrolled: false
+    onHighlightChanged: highlightScrolled = false
     property var picked: ({})                // Versions tab selection: album oid -> true
     // Roon's selection bar on the track list: "Select" ticks tracks (a click picks instead of playing); the bar is loomd's
     // `selectionBar` for the `album` surface (count, play, ⋯; no Select all menu: it is not a browser).
@@ -208,10 +214,17 @@ Flickable {
                 // The album artist(s), each a link to their page.
                 CreditLine {
                     width: parent.width
-                    people: root.album.artists || []
+                    people: (root.album.artists || []).slice(0, 3)
                     fontSize: Ui.fontSizeXLarge
                     nameColor: Theme.onSurfaceVariant
                     onOpenArtist: key => root.openArtist(key)
+                }
+                // More than three: Roon's artist chooser (album_performers_menu).
+                LinkText {
+                    visible: (root.album.artists || []).length > 3
+                    text: "+ " + ((root.album.artists || []).length - 3) + " more"
+                    color: Theme.primary
+                    onActivated: performersMenu.open()
                 }
                 StyledText { width: parent.width; visible: !(root.album.artists || []).length; text: root.album.artist || ""; font.pixelSize: Ui.fontSizeXLarge; color: Theme.primary }
                 // The album type is a plain label (it does nothing), then the genres as chips
@@ -416,6 +429,7 @@ Flickable {
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: discVersions.close() } ]
         }
         EditorialCard {
+            onOpenAlbum: key => root.openAlbum(key)
             visible: !Ui.compact || root.tab === "info"
             width: parent.width
             texts: root.album.reviews || []
@@ -852,6 +866,9 @@ Flickable {
 
                     // Multi-disc section header (Roon's Disc N header + Play disc).
                     Item {
+                        id: discHead
+                        // The ruler jumps here.
+                        Component.onCompleted: if (trackWrap.startsDisc) { const m = Object.assign({}, root.discHeads); m[trackWrap.discNum] = discHead; root.discHeads = m; }
                         visible: trackWrap.startsDisc
                         width: parent.width
                         height: visible ? 64 : 0
@@ -918,12 +935,13 @@ Flickable {
                         last: trackWrap.endsDisc
                         // Roon: a track's play button plays it and the rest of the album after it. While selecting, a click picks.
                         readonly property bool ticked: root.selecting && trackSel.ticked(String(modelData.oid || ""))
+                        Component.onCompleted: if (root.isHighlighted(modelData) && !root.highlightScrolled) { root.highlightScrolled = true; Qt.callLater(() => root.contentY = Math.max(0, Math.min(root.contentHeight - root.height, tr.mapToItem(root.contentItem, 0, 0).y - root.height / 3))); }
                         selectable: true
                         onSelectRequested: { if (!trackSel.active) trackSel.begin(); root.pickTrack(modelData); }
                         onClicked: root.selecting ? root.pickTrack(modelData) : Roon.playAlbumTrack(modelData._i, "from")
                         onContextRequested: (x, y) => root.trackMenu(tr.modelData.oid, tr.pointerAt(x, y), root.trackHint(tr.modelData))
                         readonly property bool nowPlaying: !!tr.modelData.key && tr.modelData.key === Roon.nowPlayingInfo.trackKey
-                        selected: nowPlaying || ticked
+                        selected: nowPlaying || ticked || root.isHighlighted(modelData)
                         opacity: tr.modelData.hidden ? 0.55 : 1
                         // Fixed leading column like Roon: ▶ always (the bars while it plays), then the
                         // "disc - track" number when that setting is on. Nothing appears or moves on hover.
@@ -1119,6 +1137,49 @@ Flickable {
     }
 
     TagPicker { id: tagPicker }
+    // album_performers_menu: every album artist, each a link (a name without an id is plain).
+    DDialog {
+        id: performersMenu
+        dialogWidth: 360
+        Repeater {
+            model: root.album.artists || []
+            delegate: LinkText {
+                required property var modelData
+                text: modelData.name || ""
+                linkEnabled: !!modelData.key
+                color: linkEnabled ? Theme.primary : Theme.onSurface
+                onActivated: { performersMenu.close(); root.openArtist(modelData.key); }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: performersMenu.close() } ]
+    }
+    // Roon's box-set ruler: a rail of "Disc N" labels on the right; a tap jumps to that disc, the current one is bold.
+    property var discHeads: ({})
+    Column {
+        parent: root
+        visible: !!root.album.multiDisc && Object.keys(root.discHeads).length > 2 && root.tab === "tracks"
+        z: 40
+        anchors.right: parent.right
+        anchors.rightMargin: Ui.spacingXS
+        anchors.verticalCenter: parent.verticalCenter
+        spacing: 2
+        Repeater {
+            model: Object.keys(root.discHeads).map(Number).sort((a, b) => a - b)
+            delegate: Rectangle {
+                required property var modelData
+                readonly property Item head: root.discHeads[modelData] || null
+                readonly property real headY: head ? head.mapToItem(root.contentItem, 0, 0).y : 0
+                readonly property bool current: !!head && root.contentY + 80 >= headY
+                                                && !(root.discHeads[modelData + 1] && root.contentY + 80 >= root.discHeads[modelData + 1].mapToItem(root.contentItem, 0, 0).y)
+                width: lbl.implicitWidth + Ui.spacingS * 2
+                height: 22
+                radius: 11
+                color: current ? Theme.secondaryContainer : Theme.withAlpha(Theme.surfaceContainerHigh, 0.9)
+                StyledText { id: lbl; anchors.centerIn: parent; text: "Disc " + modelData; font.pixelSize: Ui.fontSizeSmall; font.weight: parent.current ? Ui.fontWeightBold : Theme.fontWeight }
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: if (parent.head) root.contentY = Math.max(0, Math.min(root.contentHeight - root.height, parent.headY - Ui.spacingS)) }
+            }
+        }
+    }
     // dialog_credits_track_listing: the person, "Credited on <album>", their tracks (a tap plays from there).
     DDialog {
         id: creditedOn
@@ -1165,4 +1226,6 @@ Flickable {
     }
     // Fixed over the page (a Flickable's children scroll): the selection bar sits in the page's own parent.
     SelectionBar { parent: root.parent; sel: trackSel; visible: trackSel.active }
+    // Roon's pinned title bar (scrolls back to the top).
+    PinnedTitle { flick: root; title: root.album.title || "" }
 }

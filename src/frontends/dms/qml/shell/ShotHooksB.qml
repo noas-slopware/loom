@@ -21,6 +21,10 @@ QtObject {
         case "audio": win.navigate("settings", { tab: "audio" }); break;
         case "mix": win.openMix("5001"); break;
         case "playlist": win.openPlaylist("1003"); break;
+        case "entry": win.openArtistAt(String(Roon.artist.key || ""), { tab: "discography", recordings: true, focus: [{ column: "composers", id: "26012", text: "をとは", exclude: false }] }); break;
+        case "highlight": { const t = Array.prototype.slice.call(Roon.album.tracks || [])[2] || {}; win.openAlbumAt(String(Roon.album.key || ""), [String(t.oid || "")]); break; }
+        case "pinned": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "pinned"; later.start(); break;
+        case "fpicker": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "fpicker"; later.start(); break;
         case "viewall": win.navigate("viewall", { title: "All Main albums", rows: (Roon.artist.discography || []).reduce((a, g) => a.concat(Array.prototype.slice.call(g.albums || []).map(x => Object.assign({ kind: "album" }, x))), []).concat(Array.prototype.slice.call(Roon.artist.similar || []).map(x => Object.assign({ kind: "artist" }, x))) }); break;
         case "improver": win.openPlaylist("1003"); pending = "improver"; later.start(); break;
         case "deck": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "deck"; later.start(); break;
@@ -47,6 +51,8 @@ QtObject {
         else if (pending === "advanced") player.zoneHook("advanced");
         else if (pending === "deck") { const d = win.findObj(win.contentItem, "artistPage"); if (d) d.openDeckHook(); }
         else if (pending === "improver") { const pl = win.findObj(win.contentItem, "playlistPage"); if (pl) pl.openImproverHook(); }
+        else if (pending === "pinned") { const a = win.findObj(win.contentItem, "artistPage"); if (a) a.contentY = 900; }
+        else if (pending === "fpicker") { const a = win.findObj(win.contentItem, "artistPage"); if (a) { a.tab = "discography"; a.openFocusPickerHook(); } }
         else if (pending === "disco") { const p = win.findObj(win.contentItem, "artistPage"); if (p) p.tab = "discography"; }
         else if (pending === "audioall") { const s = win.findObj(win.contentItem, "audioSettings"); if (s) s.showAll(); }
         pending = "";

@@ -117,6 +117,7 @@ qt_add_qml_module(loom-dms
         qml/pages/ImproverDialog.qml
         qml/pages/DetailFocus.qml
         qml/pages/ViewAllPage.qml
+        qml/widgets/PinnedTitle.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml
