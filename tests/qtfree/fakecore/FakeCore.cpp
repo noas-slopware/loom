@@ -285,6 +285,7 @@ void FakeCore::onBrokerAccept()
     m_parser = FrameParser();
     m_brokerReady = false;
     m_methods.clear();
+    m_clientTypes.clear();
     m_eventIds.clear();
     m_brokerWatch = std::make_unique<IoWatch>(fd, EPOLLIN, [this](uint32_t) { onBrokerData(); });
 }
@@ -385,8 +386,15 @@ void FakeCore::onBrokerFrame(const Frame &f)
             send(encodeResponse(*f.rid, BinaryWriter().string("NotFound").data()));
         return;
     }
+    case CmdDefType: {
+        BinaryReader r(f.body);
+        r.flexInt();
+        if (const auto name = r.string())
+            m_clientTypes.push_back(*name);
+        return;
+    }
     default:
-        return;   // DEFTYPE, GCOBJS
+        return;   // GCOBJS
     }
 }
 

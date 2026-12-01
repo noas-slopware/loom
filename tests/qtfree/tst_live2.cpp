@@ -72,6 +72,7 @@ bool privateNetwork()
 }
 
 const std::string kZoneIdHex = "0110203040506070809000aabbccddeeff";
+constexpr int kTracks = 2500;
 
 // ---- the scenario --------------------------------------------------------------------------------
 
@@ -149,7 +150,8 @@ void setupScenario(FakeCore &core)
         core.on("Library::Virtual" + k + "Query(", [&core, api, k, nextQuery, queryKind](const FakeCore::Call &) {
             const uint64_t q = (*nextQuery += 100);
             (*queryKind)[q] = k;
-            const int count = k == "Album" ? int(albums.size()) : k == "Performer" ? int(artists.size()) : 0;
+            // My Tracks is long (25 pages): two clients reading far apart must not make pages thrash.
+            const int count = k == "Album" ? int(albums.size()) : k == "Performer" ? int(artists.size()) : k == "Track" ? kTracks : 0;
             FakeCore::Reply r;
             r.before = core.pushObject(q, api + "Virtual" + k + "LiteQuery", {{"Count", count}});
             r.payload = BinaryWriter().flexLong(q).data();
@@ -161,7 +163,16 @@ void setupScenario(FakeCore &core)
             const int page = rd.integer();
             FakeCore::Reply r;
             std::vector<uint64_t> elements;
-            if (page == 0) {
+            if (k == "Track") {
+                const uint64_t base = 1000000 + (c.oid - 10000) / 100 * 100000 + uint64_t(page) * 1000;
+                for (int i = 0; i < 100 && page * 100 + i < kTracks; ++i) {
+                    const uint64_t obj = base + uint64_t(i) * 2, el = obj + 1;
+                    r.before += core.pushObject(obj, api + "TrackLite", {{"Title", std::format("Track {:04}", page * 100 + i)},
+                                                                         {"LengthSeconds", 120 + i}});
+                    r.before += core.pushObject(el, api + "VirtualQueryElement", {{"Data", ObjRef{obj}}});
+                    elements.push_back(el);
+                }
+            } else if (page == 0) {
                 const auto &rows = k == "Album" ? albums : k == "Performer" ? artists : std::vector<Row>();
                 for (size_t i = 0; i < rows.size(); ++i) {
                     const uint64_t obj = c.oid + 10 + i * 4, el = obj + 1, img = obj + 2, fmt = obj + 3;
@@ -223,6 +234,7 @@ struct View {
     std::vector<std::string> messages;
     std::string version;
     int64_t lastEvent = 0;
+    int rowEvents = 0;   // modelRows events in the current step
     bool gotSnapshot = false;
 
     void apply(const Json &e)
@@ -244,6 +256,7 @@ struct View {
         } else if (ev == "modelReset" || ev == "modelMeta") {
             applyModel(jstr(e, "id"), e, ev == "modelReset" || jbool(e, "reset"));
         } else if (ev == "modelRows") {
+            ++rowEvents;
             const std::string id = jstr(e, "id");
             int i = jint(e, "start");
             for (const Json &r : jget(e, "rows"))
@@ -282,6 +295,20 @@ struct View {
         return Json{{"props", props}, {"models", models}, {"messages", msgs}};
     }
 };
+
+// A Core call as the recordings compare it: the signature and the argument bytes, sorted. The order
+// of a struct's members is not part of the contract (the Qt loomd wrote some in QHash order, e.g.
+// AlbumFocus's *Mode members), their values are. Calls that carry the local time are compared by
+// signature only.
+std::string callText(const FakeCore::Call &c)
+{
+    for (const char *timed : {"::GetDailyPicks(", "::GetMixes(", "::GetProfileListening("})
+        if (contains(c.signature, timed))
+            return c.signature + " <local time>";
+    std::string bytes = c.args;
+    std::sort(bytes.begin(), bytes.end());
+    return std::format("{} [{} bytes] {}", c.signature, c.args.size(), toHex(bytes));
+}
 
 // This machine's name (the extension id and display name carry it): "<host>" in recordings.
 void maskHost(Json &v, const std::string &host)
@@ -349,6 +376,12 @@ const std::vector<Step> &script()
         {"track menu", Json{{"cmd", "call"}, {"method", "itemMenu"}, {"args", Json{{"kind", "album"}, {"oid", "1110"}}}}},
         {"now playing details", Json{{"cmd", "call"}, {"method", "nowPlayingDetails"}, {"args", Json{{"on", true}}}}},
         {"zone settings", Json{{"cmd", "call"}, {"method", "loadServerSettings"}, {"args", Json::object()}}},
+        // Two readers far apart in one long list (PagedQuery's LRU): both regions load, then nothing
+        // more happens (the old "near the last page" rule released and re-requested pages forever).
+        {"tracks top", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 0}, {"count", 50}}},
+        {"tracks far", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 2400}, {"count", 50}}},
+        {"tracks top again", Json{{"cmd", "fetchRows"}, {"id", "library:tracks"}, {"start", 0}, {"count", 50}}},
+        {"tracks settled", nullptr},
         // The Core hangs up: offline, the retry, a new session, the library again.
         {"reconnect", Json{{"fake", "dropBroker"}}},
         {"fetch albums after reconnect", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
@@ -439,6 +472,9 @@ Json record(const std::string &binary, std::string *log)
         core.soodAnswers = true;
         for (const Step &step : script()) {
             view.messages.clear();
+            view.rowEvents = 0;
+            const size_t callsBefore = core.calls().size();
+            const size_t typesBefore = core.clientTypes().size();
             if (step.request.is_null()) {
                 // Connected: both links up, zones in, the initial loads settled.
                 const int64_t until = Loop::nowMs() + 15000;
@@ -463,6 +499,16 @@ Json record(const std::string &binary, std::string *log)
             while (Loop::nowMs() < until && Loop::nowMs() - view.lastEvent < 700)
                 Loop::instance().processEvents(10);
             Json st = view.state();
+            // The Core calls of this step, in order (method signature and argument bytes).
+            Json calls = Json::array();
+            for (size_t i = callsBefore; i < core.calls().size(); ++i)
+                calls.push_back(callText(core.calls()[i]));
+            st["calls"] = calls;
+            Json types = Json::array();
+            for (size_t i = typesBefore < core.clientTypes().size() ? typesBefore : core.clientTypes().size(); i < core.clientTypes().size(); ++i)
+                types.push_back(core.clientTypes()[i]);
+            st["types"] = types;
+            st["rowEvents"] = view.rowEvents;
             maskVolatile(st);
             out.push_back(Json{{"label", step.label}, {"state", st}});
         }
@@ -554,6 +600,19 @@ TEST_CASE(loomd2AgainstQtLoomd)
     CHECK_EQ(jint(jget(albums, "meta"), "total"), 3);
     CHECK_EQ(jstr(jget(jget(albums, "rows"), "0"), "title"), std::string("Blue Train"));
     CHECK(jbool(jget(jat(mine, script().size()), "state"), "version"));
+    // Two readers far apart in My Tracks: both regions arrive, then the list is quiet.
+    for (const Json &step : mine) {
+        const std::string label = jstr(step, "label");
+        const Json &st = jget(step, "state");
+        if (label == "tracks far")
+            CHECK_EQ(jstr(jget(jget(jget(jget(st, "models"), "library:tracks"), "rows"), "2400"), "title"), std::string("Track 2400"));
+        if (label == "tracks top again")
+            CHECK_EQ(jstr(jget(jget(jget(jget(st, "models"), "library:tracks"), "rows"), "0"), "title"), std::string("Track 0000"));
+        if (label == "tracks settled") {
+            CHECK_EQ(jint(st, "rowEvents"), 0);
+            CHECK(jget(st, "calls").empty());
+        }
+    }
     
 
     Json oracle;
@@ -566,7 +625,7 @@ TEST_CASE(loomd2AgainstQtLoomd)
             std::fprintf(stderr, "%s\n", logQt.c_str());
         source = "the Qt loomd";
         if (const char *rec = std::getenv("LOOM_LIVE_RECORD"); rec && *rec && oracle.is_array())
-            writeFileAtomic(rec, dumpJsonIndented(oracle));
+            writeFileAtomic(rec, dumpJson(oracle) + "\n");
     } else {
         oracle = parseJson(readFile(std::string(LOOM_QTFREE_TEST_DATA) + "/live-golden.json").value_or(Bytes()));
         source = "data/live-golden.json";

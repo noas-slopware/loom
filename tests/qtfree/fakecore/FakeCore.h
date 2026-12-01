@@ -95,6 +95,8 @@ public:
     void on(const std::string &signaturePart, Handler h) { m_handlers.emplace_back(signaturePart, std::move(h)); }
     // Every call the client made, in order (signatures), for assertions.
     const std::vector<Call> &calls() const { return m_calls; }
+    // The struct types the client defined (DEFTYPE), in order: their ids are the order of first use.
+    const std::vector<std::string> &clientTypes() const { return m_clientTypes; }
     // Send frames to the connected broker client now.
     void send(const Bytes &frames);
     bool brokerConnected() const { return m_broker >= 0 && m_brokerReady; }
@@ -135,6 +137,7 @@ private:
     bool m_brokerReady = false;
     std::map<int, std::string> m_methods;   // method id -> signature
     std::vector<Call> m_calls;
+    std::vector<std::string> m_clientTypes;
     std::vector<std::pair<std::string, Handler>> m_handlers;
     // graph
     std::vector<loom::intern2::TypeDef> m_types;
