@@ -72,14 +72,14 @@ Popup {
                         anchors.verticalCenter: parent.verticalCenter
                         StyledText {
                             text: zoneRow.modelData.name
-                            width: root.availableWidth - 90
+                            width: root.availableWidth - 90 - (playPause.visible ? playPause.width : 0)
                             font.weight: Ui.fontWeightMedium
                             color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurface
                         }
                         StyledText {
                             text: zoneRow.modelData.nowPlaying && zoneRow.modelData.nowPlaying.title ? zoneRow.modelData.nowPlaying.title + " · " + zoneRow.modelData.nowPlaying.artist
                                                                : root.stateText(zoneRow.modelData.state)
-                            width: root.availableWidth - 90
+                            width: root.availableWidth - 90 - (playPause.visible ? playPause.width : 0)
                             font.pixelSize: Ui.fontSizeSmall
                             color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
                         }
@@ -103,6 +103,18 @@ Popup {
                             root.close();
                         }
                     }
+                }
+                // Play / pause this zone, whichever zone is selected (the transport commands take a zone).
+                DIconButton {
+                    id: playPause
+                    visible: root.mode === "select"
+                    anchors.right: parent.right
+                    anchors.rightMargin: Ui.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: zoneRow.modelData.state === "playing" || zoneRow.modelData.state === "loading" ? "pause" : "play_arrow"
+                    iconFilled: true
+                    tooltip: (zoneRow.modelData.state === "playing" ? "Pause " : "Play ") + zoneRow.modelData.name
+                    onClicked: Roon.muse("playpause", { zone: zoneRow.modelData.id })
                 }
             }
         }

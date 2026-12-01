@@ -10,6 +10,9 @@ Popup {
     property string target: "album"
     property string kind: ""   // "" = the open album/target page
     property string oid: ""
+    // The queue's Add to tag (docs: Queue tags and export): kind "queueAll" with scope previous | upcoming | all.
+    property string scope: "all"
+    readonly property bool forQueue: kind === "queueAll"
     width: 320
     height: Math.min(480, content.implicitHeight + padding * 2)
     padding: Ui.spacingS
@@ -20,7 +23,7 @@ Popup {
         border.width: 1
         border.color: Theme.withAlpha(Theme.outlineVariant, 0.5)
     }
-    onAboutToShow: kind ? Roon.loadTagsFor(kind, oid) : (target && target !== "album" ? Roon.loadTagsFor(target, "") : Roon.loadTags())
+    onAboutToShow: forQueue ? Roon.loadTagsForQueue(scope) : kind ? Roon.loadTagsFor(kind, oid) : (target && target !== "album" ? Roon.loadTagsFor(target, "") : Roon.loadTags())
 
     contentItem: Column {
         id: content
@@ -28,8 +31,9 @@ Popup {
         StyledText { leftPadding: Ui.spacingS; topPadding: Ui.spacingXS; text: "Tags"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
         // New tag: type a name, Enter or Add creates it and tags the target.
         Rectangle {
+            visible: !root.forQueue
             width: parent.width
-            height: 44
+            height: visible ? 44 : 0
             radius: Theme.radius("s")
             color: Theme.surfaceContainerHighest
             TextInput {
@@ -75,16 +79,17 @@ Popup {
                 height: 48
                 first: index === 0
                 last: index === ListView.view.count - 1
-                selected: modelData.checked
+                selected: modelData.checked || !!modelData.partial
                 enabled: modelData.editable
                 opacity: modelData.editable ? 1 : 0.6
+                // A tag only some of the tracks have (partial) goes onto all of them.
                 onClicked: Roon.tagTarget(modelData.oid, !modelData.checked)
                 DIcon {
                     id: check
                     anchors.verticalCenter: parent.verticalCenter
-                    name: tagRow.modelData.checked ? "check_box" : "check_box_outline_blank"
-                    filled: tagRow.modelData.checked
-                    color: tagRow.modelData.checked ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                    name: tagRow.modelData.checked ? "check_box" : tagRow.modelData.partial ? "indeterminate_check_box" : "check_box_outline_blank"
+                    filled: tagRow.modelData.checked || !!tagRow.modelData.partial
+                    color: tagRow.modelData.checked || tagRow.modelData.partial ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
                 }
                 StyledText {
                     anchors.left: check.right

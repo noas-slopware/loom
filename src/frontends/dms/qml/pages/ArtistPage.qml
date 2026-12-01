@@ -13,6 +13,8 @@ Flickable {
     signal openGenre(string name)
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
     signal openSearch(string terms)
+    // Roon's banner pages for a composer's Top conductors / Top performers: every person in a grid.
+    signal openPeople(string title, var rows)
     readonly property var artist: Roon.artist
     property string tab: "overview"
     onArtistChanged: if (artist.key !== shownKey) { shownKey = artist.key || ""; tab = "overview"; }
@@ -24,8 +26,9 @@ Flickable {
     readonly property var concerts: extras.concerts || ({})
     // "Show Essentials on artist pages" (client setting) and the per-artist hide (essentialsHide).
     Settings { id: artistPrefs; category: "artist"; property bool showEssentials: true }
-    property var hiddenEssentials: ({})
-    readonly property bool essentialsHidden: !artistPrefs.showEssentials || !!hiddenEssentials[String(artist.key)]
+    // Hidden for this artist: the Core's flag (artist.essentialsHidden, kept up to date by essentialsHide).
+    readonly property bool coreHidden: !!artist.essentialsHidden || !!extras.essentialsHidden
+    readonly property bool essentialsHidden: !artistPrefs.showEssentials || coreHidden
     readonly property real margin: Ui.spacingXL
     readonly property real gap: Ui.spacingXL
     readonly property int columns: Math.max(2, Math.floor((width - margin * 2 + gap) / (Ui.coverCell + gap)))
@@ -400,7 +403,7 @@ Flickable {
         // dependencies, so a click opens the item instead of playing the clip: a search for it.
         Column {
             id: essentialsStrip
-            visible: root.essentials.supported === true && root.essentialItems.length > 0
+            visible: (root.essentials.supported === true && root.essentialItems.length > 0) || root.coreHidden
             width: parent.width
             spacing: Ui.spacingM
             DMenu {
@@ -413,15 +416,15 @@ Flickable {
                 }
                 parent: root
                 items: [
-                    { text: root.hiddenEssentials[String(root.artist.key)] ? "Show Essentials for this artist" : "Hide Essentials for this artist", icon: root.hiddenEssentials[String(root.artist.key)] ? "visibility" : "visibility_off", action: "artist" },
+                    { text: root.coreHidden ? "Show Essentials for this artist" : "Hide Essentials for this artist", icon: root.coreHidden ? "visibility" : "visibility_off", action: "artist" },
+                    { text: "Show Essentials for all artists", icon: "visibility", action: "everyone" },
                     { text: "Show Essentials on artist pages", toggle: true, checked: artistPrefs.showEssentials, action: "all", keepOpen: true }
                 ]
                 onTriggered: a => {
                     if (a === "artist") {
-                        const k = String(root.artist.key), h = Object.assign({}, root.hiddenEssentials), hide = !h[k];
-                        h[k] = hide;
-                        root.hiddenEssentials = h;
-                        Roon.muse("essentialsHide", { hidden: hide });
+                        Roon.muse("essentialsHide", { hidden: !root.coreHidden });
+                    } else if (a === "everyone") {
+                        Roon.showEssentialsForAllArtists();
                     } else if (a === "all") {
                         artistPrefs.showEssentials = !artistPrefs.showEssentials;
                     }
@@ -775,6 +778,9 @@ Flickable {
         }
         component PeopleShelf: Carousel {
             property var rows: []
+            property string moreTitle: ""
+            showMore: moreTitle !== "" && rows.length > 0
+            onMoreClicked: root.openPeople(moreTitle, rows.map(r => Object.assign({ kind: "artist" }, r)))
             width: parent ? parent.width : 0
             visible: rows.length > 0
             itemWidth: 160
@@ -841,8 +847,8 @@ Flickable {
             }
         }
         PeopleShelf { title: "Similar composers"; rows: root.artist.similarComposers || [] }
-        PeopleShelf { title: "Top conductors"; rows: root.artist.topConductors || [] }
-        PeopleShelf { title: "Top performers"; rows: root.artist.topPerformers || [] }
+        PeopleShelf { title: "Top conductors"; moreTitle: "Top conductors of " + (root.artist.name || ""); rows: root.artist.topConductors || [] }
+        PeopleShelf { title: "Top performers"; moreTitle: "Top performers of " + (root.artist.name || ""); rows: root.artist.topPerformers || [] }
         AlbumShelf { title: "Appears on"; rows: root.artist.appearsOn || [] }
         PeopleShelf { title: "Members"; rows: root.artist.members || [] }
         PeopleShelf { title: "Similar artists"; rows: root.artist.similar || [] }

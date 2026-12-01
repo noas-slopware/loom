@@ -27,6 +27,10 @@ Popup {
     signal askName(string kind, string oid, string action, string title, string name)
     signal confirmDelete(string kind, string oid, string name)
     signal toast(string text)
+    // Share… (docs: Share link) for an album, track or artist; the queue's Add to tag and Export per scope (docs: Queue tags and export).
+    signal shareRequested(string kind, string oid, string title)
+    signal queueTags(string scope)
+    signal queueExport(string scope)
     // Edit album… / Edit track…: the metadata editor (shell/EditorDialog.qml) for this item's object id.
     signal editRequested(string kind, string oid)
     // The menu map has no `hidden`: the page that opened it hands it over in the hint, else it is read from
@@ -194,6 +198,7 @@ Popup {
             e.push({ icon: "block", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
             if (kind === "queue")
                 return e;   // a queue row plays from the entries at the top
+            e.push({ icon: "share", text: "Get sharable link", action: "share" });
             if (t.inLibrary && !streaming)
                 libraryEntries(e, "track");
             sep();
@@ -209,6 +214,7 @@ Popup {
                 e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
             if (t.local)
                 e.push({ icon: "delete_forever", text: "Delete…", action: "removeLibrary" });
+            e.push({ icon: "share", text: "Get sharable link", action: "share" });
             e.push({ icon: "block", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
             if (t.inLibrary && !t.service)
                 libraryEntries(e, "album");
@@ -227,7 +233,15 @@ Popup {
                 e.push({ icon: "album", text: "View albums in library", action: "artistAlbums" });
             if (t.artistName)
                 e.push({ icon: "music_note", text: "View tracks in library", action: "artistTracks" });
+            e.push({ icon: "share", text: "Get sharable link", action: "share" });
             e.push({ icon: "block", text: t.banned ? "Unban this artist" : "Ban this artist", action: t.banned ? "unban" : "ban" });
+        } else if (kind === "mix") {
+            // A Daily Mix: play it, or keep it as a playlist (Roon's "Save daily mix").
+            e.push({ icon: "play_arrow", text: "Play now", action: "mix:now" });
+            e.push({ icon: "playlist_play", text: "Add next", action: "mix:next" });
+            e.push({ icon: "queue_music", text: "Queue", action: "mix:queue" });
+            e.push({ separator: true });
+            e.push({ icon: "playlist_add", text: "Save daily mix", action: "saveMix" });
         } else if (kind === "work") {
             e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
             e.push({ icon: "block", text: t.banned ? "Unban this composition" : "Ban this composition", action: t.banned ? "unban" : "ban" });
@@ -276,6 +290,16 @@ Popup {
             Roon.muse(a === "hide" ? "libHide" : a, a === "hide" ? { kind: lk, oids: [root.editOid], hide: !root.hiddenNow } : { kind: lk, oids: [root.editOid] });
             return;
         }
+        if (a === "share") {
+            close();
+            const sk = k === "queue" ? "track" : k, soid = k === "queue" ? (root.t.trackOid || "") : oid;
+            root.shareRequested(sk, soid, root.t.title || "");
+            return;
+        }
+        if (a.startsWith("mix:")) { close(); Roon.playHome("mix", oid, a.substring(4)); return; }
+        if (a === "saveMix") { close(); Roon.saveDailyMix(oid, ""); root.toast("Saving the mix as a playlist."); return; }
+        if (a.startsWith("tagScope:")) { close(); root.queueTags(a.substring(9)); return; }
+        if (a.startsWith("exportScope:")) { close(); root.queueExport(a.substring(12)); return; }
         if (a === "radioExplicit") { close(); Roon.muse("setRadioExplicitFilter", { on: !Roon.radioInfo.explicitFilter }); return; }
         if (a === "radioLibrary") { close(); Roon.muse("setRadioLibraryOnly", { on: !Roon.radioInfo.libraryOnly }); return; }
         if (a === "radioDebug") { close(); root.copyText(Roon.radioInfo.debugId || ""); return; }
@@ -394,7 +418,7 @@ Popup {
                     circle: !!root.t.round
                     radius: Theme.radius("s")
                     requestSize: 96
-                    placeholderIcon: root.kind === "artist" ? "person" : root.kind === "playlist" ? "queue_music" : root.kind === "queueAll" ? "queue_music" : "album"
+                    placeholderIcon: root.kind === "artist" ? "person" : root.kind === "playlist" ? "queue_music" : root.kind === "queueAll" || root.kind === "mix" ? "queue_music" : "album"
                 }
                 Column {
                     anchors.left: headCover.right
@@ -428,7 +452,7 @@ Popup {
             // Quick actions: Roon's three, an M3E connected button group.
             Row {
                 id: quick
-                visible: root.kind !== "queueAll"
+                visible: root.kind !== "queueAll" && root.kind !== "mix"
                 x: root.inset
                 width: parent.width - root.inset * 2
                 spacing: 2
@@ -499,6 +523,33 @@ Popup {
                     required property var modelData
                     visible: modelData.n > 0
                     entry: ({ icon: "playlist_add", text: "Add " + modelData.text.replace(/^E/, "e") + " to a playlist…", action: "addScope:" + modelData.scope })
+                }
+            }
+            // ... and to a tag, and Export: the same three parts of the queue.
+            Repeater {
+                model: root.kind === "queueAll" ? [
+                    { scope: "upcoming", n: root.t.upcoming || 0, text: (root.t.upcoming === 1 ? "1 upcoming item" : (root.t.upcoming || 0) + " upcoming items") },
+                    { scope: "previous", n: root.t.previous || 0, text: (root.t.previous === 1 ? "1 previously queued item" : (root.t.previous || 0) + " previously queued items") },
+                    { scope: "all", n: (root.t.upcoming || 0) + (root.t.previous || 0) + 1, text: "everything in the queue" }
+                ] : []
+                delegate: Entry {
+                    required property var modelData
+                    visible: modelData.n > 0
+                    height: visible ? 44 : 0
+                    entry: ({ icon: "sell", text: "Add " + modelData.text + " to a tag…", action: "tagScope:" + modelData.scope })
+                }
+            }
+            Repeater {
+                model: root.kind === "queueAll" ? [
+                    { scope: "upcoming", n: root.t.upcoming || 0, text: (root.t.upcoming === 1 ? "1 upcoming item" : (root.t.upcoming || 0) + " upcoming items") },
+                    { scope: "previous", n: root.t.previous || 0, text: (root.t.previous === 1 ? "1 previously queued item" : (root.t.previous || 0) + " previously queued items") },
+                    { scope: "all", n: (root.t.upcoming || 0) + (root.t.previous || 0) + 1, text: "everything in the queue" }
+                ] : []
+                delegate: Entry {
+                    required property var modelData
+                    visible: modelData.n > 0
+                    height: visible ? 44 : 0
+                    entry: ({ icon: "file_download", text: "Export " + modelData.text + "…", action: "exportScope:" + modelData.scope })
                 }
             }
             Entry { visible: root.kind === "queueAll"; entry: ({ separator: true }) }

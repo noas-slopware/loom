@@ -1,0 +1,156 @@
+.TH LOOM 1 "December 2026" "Loom 0.1.0" "User Commands"
+.SH NAME
+loom \- control Roon from the command line through loomd
+.SH SYNOPSIS
+.B loom
+[\fIOPTIONS\fR] \fICOMMAND\fR [\fIARGS\fR]
+.SH DESCRIPTION
+.B loom
+is the command-line client of
+.BR loomd ,
+Loom's Roon backend daemon. It connects to loomd's socket once, sends what the command needs,
+prints the answer and exits. When loomd is not running it is started (unless
+.B \-\-no\-spawn
+is given). Asking for help never starts loomd.
+.PP
+Output is meant for people by default (colours only on a terminal; NO_COLOR is honoured) and
+for scripts with
+.BR \-\-json .
+.SH OPTIONS
+.TP
+.B \-\-json
+Print JSON instead of text.
+.TP
+.BI \-\-zone " NAME"
+Act on this zone (name, a unique prefix of it, or the zone id) instead of the zone selected in Loom.
+.TP
+.BI \-\-socket " NAME"
+loomd's socket: a name in /tmp or an absolute path. Default: $LOOM_DAEMON_SOCKET, else codes.noa.Loomd-\fIuid\fR.
+.TP
+.B \-\-no\-spawn
+Don't start loomd when it isn't running; fail with status 3 instead.
+.TP
+.BI \-\-timeout " SECONDS"
+How long to wait for loomd and its answers (default 10).
+.TP
+.BI \-\-color " WHEN"
+auto (default), always or never.
+.TP
+.BR \-h ", " \-\-help
+Help; \fBloom\fR \fICOMMAND\fR \fB\-\-help\fR for one command.
+.TP
+.B \-\-version
+Print the version.
+.SH COMMANDS
+.TP
+.BR status " [\-\-zone NAME]"
+The zone, its play state, what plays (title, artist, album, position), the volume of each output,
+the signal path quality and the format.
+.TP
+.BR play " [\-\-zone NAME]"
+Resume playback (nothing is sent when the zone already plays).
+.TP
+.BR play " album|artist|playlist|track \fIKEY\fR|\fITITLE\fR [\-\-now|\-\-next|\-\-queue|\-\-shuffle|\-\-radio]"
+Play an item in the selected zone. \fIKEY\fR is the ID column of \fBloom search\fR and
+\fBloom library\fR (album and artist keys, playlist and track object ids); anything else is
+searched for and the best title match of that kind is played. \fB\-\-mode\fR \fIHOW\fR is the same
+as the flags. Artists play through the artist page, which loomd opens first. Roon cannot start
+radio from a playlist.
+.TP
+.BR pause ", " toggle ", " next ", " previous ", " stop " [\-\-zone NAME]"
+Transport. \fBpause\fR sends nothing when the zone is not playing.
+.TP
+.BR seek " \fIPOSITION\fR [\-\-zone NAME]"
+Seconds (90), minutes and seconds (1:30), or relative (+10, \-10).
+.TP
+.BR volume " [+\fIN\fR|\-\fIN\fR|\fIN\fR|mute|unmute] [\-\-zone NAME]"
+Show or change the volume of every output of the zone that has volume control.
+.TP
+.BR zone " [list|use \fINAME\fR] [\-\-names]"
+List the zones (the selected one marked *), or select the zone every Loom frontend controls.
+.TP
+.BR queue " [list|clear|play \fIN\fR|remove \fIN\fR|move \fIN\fR \fIM\fR] [\-\-all] [\-\-limit \fIN\fR]"
+The queue of the selected zone, with its Roon Radio state. \fIN\fR is the position shown by
+\fBloom queue\fR. \fBclear\fR does what Roon's Clear link does; \fBclear \-\-all\fR empties the queue.
+.TP
+.BR radio " [on|off|end]"
+Show Roon Radio, switch it on or off, or end the running radio.
+.TP
+.BR search " \fITEXT\fR [\-\-kind album|artist|track|playlist] [\-\-limit \fIN\fR]"
+Search the library and the streaming services. The search also shows in the Loom windows'
+search pages.
+.TP
+.BR library " albums|artists|tracks [\-\-filter \fITEXT\fR] [\-\-limit \fIN\fR]"
+List the library. The filter is applied by loom, so the other frontends' views do not change.
+.TP
+.BR favorite " [on|off|toggle|show]"
+The heart of the playing track (default: toggle).
+.TP
+.BR lyrics " [\-\-follow]"
+The lyrics of the playing track; \fB\-\-follow\fR prints synced lines as they are sung.
+.TP
+.BR muse " [show|bypass|restore|on|off|preset \fINAME\fR|set \fIOID PROP VALUE\fR]"
+MUSE, the zone's DSP: a summary, Bypass all / Restore, on / off, load a preset, or change one
+control (oids and props from \fBloom muse show \-\-json\fR).
+.TP
+.B signal-path
+The signal path of the selected zone, stage by stage, with Roon's quality colours.
+.TP
+.BR history " [\-\-limit \fIN\fR]"
+The play history, newest first (30 rows by default).
+.TP
+.BR listen-later " [list|add]"
+The Listen Later list, or add the playing track to it.
+.TP
+.BR open " [\fIPAGE\fR] [\-\-album \fIKEY\fR] [\-\-artist \fIKEY\fR] [\-\-search \fITEXT\fR]"
+Raise a Loom window (loomd starts one when none runs), optionally on a page.
+.TP
+.B watch
+Print changes (track, play state, zone, volume, signal path, Roon Radio, messages) until
+interrupted. With \fB\-\-json\fR, every event loomd sends, one JSON object per line.
+.TP
+.BR core " [status|update-check]"
+The Roon Core Loom is connected to, or ask it to check for updates.
+.TP
+.BR raw " \fIMETHOD\fR [\fIARGS_JSON\fR] [\-\-wait\-prop \fINAME\fR]"
+Send any IPC call (see docs/ipc-protocol.md); \fB\-\-wait\-prop\fR prints a prop after it changes.
+\fBraw \-\-send\fR \fIJSON\fR sends a whole command object.
+.SH EXIT STATUS
+.TP
+.B 0
+Done.
+.TP
+.B 1
+loomd or the Core refused, or there was nothing to act on (no such zone, nothing playing, no match).
+.TP
+.B 2
+Usage error.
+.TP
+.B 3
+loomd could not be reached or started.
+.TP
+.B 4
+Timed out waiting for an answer.
+.SH ENVIRONMENT
+.TP
+.B LOOM_DAEMON_SOCKET
+loomd's socket name or path.
+.TP
+.B LOOM_DAEMON_BINARY
+The loomd to start (default: ~/.local/bin/loomd, /usr/local/bin/loomd, /usr/bin/loomd, then $PATH).
+.TP
+.B NO_COLOR
+No colours.
+.SH EXAMPLES
+.nf
+loom status
+loom volume \-5
+loom play album "Kessoku Band" \-\-shuffle
+loom search bocchi \-\-kind track
+loom zone use kitchen
+loom lyrics \-\-follow
+loom watch \-\-json | jq .event
+.fi
+.SH SEE ALSO
+.BR loom-tui (1),
+.BR loomd (1)

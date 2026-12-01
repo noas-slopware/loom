@@ -576,10 +576,10 @@ Transcript playScript(const std::vector<std::string> &script, const Json &initia
     std::filesystem::create_directories(work + "/bin");
     std::filesystem::create_directories(work + "/config/noa.codes");
     {
-        std::ofstream fake(work + "/bin/loom");
+        std::ofstream fake(work + "/bin/loom-dms");
         fake << "#!/bin/sh\necho launched >> \"$LOOM_GOLDEN_LAUNCH_LOG\"\n";
     }
-    ::chmod((work + "/bin/loom").c_str(), 0700);
+    ::chmod((work + "/bin/loom-dms").c_str(), 0700);
     ::setenv("PATH", (work + "/bin").c_str(), 1);
     ::setenv("XDG_CURRENT_DESKTOP", "", 1);
     ::setenv("LOOM_GOLDEN_LAUNCH_LOG", (work + "/launches.log").c_str(), 1);

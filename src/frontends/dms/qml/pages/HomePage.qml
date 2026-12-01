@@ -14,6 +14,7 @@ Flickable {
     signal openArtist(string key)
     signal openPlaylist(string oid)
     signal openMore(string title, var rows)
+    signal openGenre(string name)
     signal navigateTo(string page)
     readonly property var h: Roon.home
     readonly property real margin: Ui.spacingXL
@@ -21,6 +22,7 @@ Flickable {
     property bool singles: false
     property int pick: 0
 
+    function openStatsMore(kind) { statsMore.openFor(kind); }
     Component.onCompleted: Roon.loadHome()
     contentHeight: col.height + Ui.spacingXXL
     clip: true
@@ -90,6 +92,7 @@ Flickable {
                 font.pixelSize: Ui.fontSizeDisplayLarge
                 renderType: Text.QtRendering
             }
+            DButton { variant: "tonal"; iconName: "explore"; text: "Discover"; buttonHeight: Ui.buttonHeightS; onClicked: root.navigateTo("discover") }
             Grid {
                 id: statGrid
                 width: parent.width
@@ -374,6 +377,22 @@ Flickable {
                         FontMetrics { id: mixLine; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium }
                     }
                 }
+                // Right-click / long-press and the ⋯: the mix menu (Play now, Add next, Queue, Save daily mix).
+                ContextTap {
+                    onRequested: (x, y) => Ui.contextMenu("mix", mix.modelData.oid || "", mix, x, y, { title: mix.modelData.title || "", subtitle: mix.modelData.subtitle || "", image: mix.modelData.image || "" })
+                }
+                DIconButton {
+                    id: mixMore
+                    anchors.right: mixPlay.left
+                    anchors.top: parent.top
+                    anchors.topMargin: Ui.spacingL
+                    anchors.rightMargin: Ui.spacingXS
+                    z: 1001
+                    icon: "more_horiz"
+                    variant: "tonal"
+                    tooltip: "More"
+                    onClicked: Ui.contextMenu("mix", mix.modelData.oid || "", mixMore, 0, mixMore.height, { title: mix.modelData.title || "", subtitle: mix.modelData.subtitle || "", image: mix.modelData.image || "" })
+                }
                 // Play sits in the top corner, clear of the text.
                 DIconButton {
                     id: mixPlay
@@ -540,6 +559,7 @@ Flickable {
                     readonly property var steps: [1.0, 0.74, 0.54, 0.38, 0.26, 0.17]
                     readonly property var colors: steps.map(a => Qt.tint(genreCard.color, Theme.withAlpha(Theme.primary, a)))
                     StyledText { id: genreTitle; x: Ui.spacingL; y: Ui.spacingL; text: "Genres"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                    DButton { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingM; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "More"; onClicked: statsMore.openFor("genres") }
                     // Donut and legend as one block, centred in the space under the title.
                     Column {
                         anchors.horizontalCenter: parent.horizontalCenter
@@ -605,6 +625,11 @@ Flickable {
                         height: 360
                         radius: Theme.radius("l")
                         color: Theme.surfaceContainerLow
+                        DButton {
+                            anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingM
+                            variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "More"
+                            onClicked: statsMore.openFor(topCard.modelData.round ? "artists" : "albums")
+                        }
                         Column {
                             x: Ui.spacingL; y: Ui.spacingL
                             width: parent.width - Ui.spacingL * 2
@@ -747,13 +772,24 @@ Flickable {
                         spacing: Ui.spacingL
                         Repeater {
                             model: feat.modelData.people || []
-                            delegate: Column {
+                            delegate: Item {
                                 id: who
                                 required property var modelData
-                                spacing: Ui.spacingXS
-                                CoverArt { width: 140; height: 140; imageKey: who.modelData.image || ""; circle: feat.modelData.kind === "collaboration"; radius: Theme.radius("l"); placeholderText: Ui.initials(who.modelData.title || who.modelData.name); requestSize: 280 }
-                                LinkText { width: 140; text: who.modelData.title || who.modelData.name || ""; font.weight: Ui.fontWeightMedium; color: feat.ink; onActivated: root.openArtist(who.modelData.key) }
-                                StyledText { width: 140; visible: !!who.modelData.subtitle; text: who.modelData.subtitle || ""; color: feat.ink; opacity: 0.8; font.pixelSize: Ui.fontSizeSmall }
+                                width: 140
+                                height: whoCol.height
+                                Column {
+                                    id: whoCol
+                                    width: 140
+                                    spacing: Ui.spacingXS
+                                    CoverArt { width: 140; height: 140; imageKey: who.modelData.image || ""; circle: feat.modelData.kind === "collaboration"; radius: Theme.radius("l"); placeholderText: Ui.initials(who.modelData.title || who.modelData.name); requestSize: 280 }
+                                    LinkText { width: 140; text: who.modelData.title || who.modelData.name || ""; font.weight: Ui.fontWeightMedium; color: feat.ink; onActivated: { if (!whoCtx.consumeClick()) root.openArtist(who.modelData.key); } }
+                                    StyledText { width: 140; visible: !!who.modelData.subtitle; text: who.modelData.subtitle || ""; color: feat.ink; opacity: 0.8; font.pixelSize: Ui.fontSizeSmall }
+                                }
+                                // Right-click / long-press: the artist menu (the featured person's oid).
+                                ContextTap {
+                                    id: whoCtx
+                                    onRequested: (x, y) => { if (who.modelData.oid) Ui.contextMenu("artist", String(who.modelData.oid), who, x, y, { title: who.modelData.title || who.modelData.name || "", image: who.modelData.image || "", round: true }); }
+                                }
                             }
                         }
                     }
@@ -782,5 +818,12 @@ Flickable {
                 AlbumCell { width: parent.width; imageKey: tp.image; title: tp.title; subtitle: "TIDAL"; onClicked: root.openPlaylist(tp.oid); menuKind: "playlist"; menuOid: tp.oid; menuHint: ({ title: tp.title, subtitle: "TIDAL" }); playable: !!tp.oid; onPlayClicked: Roon.playHome("playlist", tp.oid) }
             }
         }
+    }
+    // Roon's MORE on the listening stats: the full top lists, each with its own period.
+    StatsMoreDialog {
+        id: statsMore
+        onOpenAlbum: key => root.openAlbum(key)
+        onOpenArtist: key => root.openArtist(key)
+        onOpenGenre: name => root.openGenre(name)
     }
 }

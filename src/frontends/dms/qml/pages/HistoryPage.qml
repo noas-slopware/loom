@@ -16,13 +16,26 @@ LibraryListPage {
     onActivated: row => root.playTrack(row.oid)
     onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { title: row.title, subtitle: row.subtitle, image: row.image })
     readonly property var otherProfiles: (Roon.profiles || []).filter(p => p.id !== Roon.profileId)
+    // The text filter (docs: Browser views: History has the filter only, no heart, no Focus and no play) and the editor.
+    property var bar: null
+    function focusFilter() { if (bar) bar.focusFilter(); }
+    function shotFilter(t) { if (bar) bar.shotFilter(t); }
     headerExtra: Component {
-        DButton {
-            variant: root.selecting ? "filled" : "tonal"
-            iconName: "edit"
-            text: "History editor"
-            buttonHeight: Ui.buttonHeightS
-            onClicked: { root.selecting = !root.selecting; root.clearSelection(); }
+        BrowserBar {
+            id: historyBar
+            page: "history"
+            hasFocus: false; hasHeart: false; hasPlay: false
+            barWidth: root.width - root.margin * 2
+            Component.onCompleted: root.bar = historyBar
+            tools: Component {
+                DButton {
+                    variant: root.selecting ? "filled" : "tonal"
+                    iconName: "edit"
+                    text: "History editor"
+                    buttonHeight: Ui.buttonHeightXS
+                    onClicked: { root.selecting = !root.selecting; root.clearSelection(); }
+                }
+            }
         }
     }
     selectionActions: Component {

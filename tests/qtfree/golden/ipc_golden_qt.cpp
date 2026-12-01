@@ -5,7 +5,7 @@
 //
 //   ipc_golden_qt <script.jsonl> <out.jsonl> <parent dir>
 //
-// A fresh work dir under <parent dir> gets the private config (XDG_CONFIG_HOME), the socket, and bin/loom: a stand-in
+// A fresh work dir under <parent dir> gets the private config (XDG_CONFIG_HOME), the socket, and bin/loom-dms: a stand-in
 // frontend that only appends a line to its launches.log, so open requests can start "it".
 // Nothing here talks to a Core, the session bus or the user's loomd.
 #include "DaemonServer.h"
@@ -57,7 +57,7 @@ int main(int argc, char **argv)
     QDir().mkpath(work + QStringLiteral("/config"));
     QDir().mkpath(work + QStringLiteral("/bin"));
     {
-        QFile fake(work + QStringLiteral("/bin/loom"));
+        QFile fake(work + QStringLiteral("/bin/loom-dms"));
         if (!fake.open(QIODevice::WriteOnly))
             return 1;
         fake.write("#!/bin/sh\necho launched >> \"$LOOM_GOLDEN_LAUNCH_LOG\"\n");

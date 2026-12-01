@@ -380,8 +380,14 @@ Flickable {
                                 anchors.left: vcov.right; anchors.leftMargin: Ui.spacingM
                                 anchors.right: vmeta.left; anchors.rightMargin: Ui.spacingM
                                 anchors.verticalCenter: parent.verticalCenter
-                                StyledText { width: parent.width; text: vrow.modelData.title; font.weight: Ui.fontWeightMedium }
-                                StyledText { width: parent.width; text: [vrow.modelData.artist || "", vrow.modelData.grouped ? "Grouped" : ""].filter(x => x !== "").join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                Row {
+                                    width: parent.width
+                                    spacing: Ui.spacingXS
+                                    // Round 3: `primary` marks the version of the group that is not a duplicate of another (inferred by loomd).
+                                    DIcon { visible: !!vrow.modelData.primary; anchors.verticalCenter: parent.verticalCenter; name: "star"; size: Ui.iconSizeSmall; filled: true; color: Theme.primary }
+                                    StyledText { width: parent.width - (vrow.modelData.primary ? Ui.iconSizeSmall + Ui.spacingXS : 0); text: vrow.modelData.title; font.weight: Ui.fontWeightMedium }
+                                }
+                                StyledText { width: parent.width; text: [vrow.modelData.artist || "", vrow.modelData.primary ? "Primary version" : "", vrow.modelData.grouped ? "Grouped" : ""].filter(x => x !== "").join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                             }
                             Column {
                                 id: vmeta
@@ -500,7 +506,12 @@ Flickable {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openArtist(person.modelData.key)
+                        onClicked: { if (!personCtx.consumeClick()) root.openArtist(person.modelData.key); }
+                    }
+                    // Right-click / long-press: the artist menu (the tile's oid is the PerformerLite object).
+                    ContextTap {
+                        id: personCtx
+                        onRequested: (x, y) => { if (person.modelData.oid) Ui.contextMenu("artist", String(person.modelData.oid), person, x, y, { title: person.modelData.name || "", image: person.modelData.image || "", round: true }); }
                     }
                 }
             }

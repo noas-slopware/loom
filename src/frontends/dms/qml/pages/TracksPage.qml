@@ -8,18 +8,25 @@ TablePage {
     id: root
     signal trackMenu(string oid, var item, var hint)
     rows: Roon.library("tracks"); title: "My Tracks"; noun: "tracks"; showMore: true; sortPage: "tracks"
+    browserPage: "tracks"; smartPlaylist: true
+    // Roon's defaults; filterKey is the column's own text search (docs: Browser views, view.columns).
     columns: [
         { role: "number", title: "#", sort: "", width: 32, tnum: true },
-        { role: "title", title: "Track", sort: "title", flex: 3, art: true },
+        { role: "title", title: "Track", sort: "title", flex: 3, art: true, filterKey: "title" },
         { role: "trailing", title: "Length", sort: "length", width: 64, tnum: true },
-        { role: "subtitle", title: "Album artist", sort: "album_artist", flex: 2 },
-        { role: "albumTitle", title: "Album", sort: "album", flex: 2 },
+        { role: "subtitle", title: "Album artist", sort: "album_artist", flex: 2, filterKey: "albumArtist" },
+        { role: "albumTitle", title: "Album", sort: "album", flex: 2, filterKey: "album" },
         { role: "date", title: "Release date", sort: "date", width: 96, tnum: true }
     ]
-    // Off by default (Roon): only the ones loomd's track rows carry. Date added, Dynamic range, Plays, Last played, Path
-    // and Composer are not in the rows (see the report).
+    // Off by default (Roon's gear menu); the rows carry them and sorts.tracks has the keys.
     extraColumns: [
-        { role: "artists", title: "Artist", sort: "", flex: 2, join: "name" }
+        { role: "artists", title: "Artist", sort: "artist", flex: 2, join: "name", filterKey: "artist" },
+        { role: "composer", title: "Composer", sort: "composer", flex: 2, filterKey: "composer" },
+        { role: "dateAdded", title: "Date added", sort: "added", width: 112, tnum: true },
+        { role: "dynamicRange", title: "Dynamic range", sort: "dynamic_range", width: 120, tnum: true },
+        { role: "plays", title: "Plays", sort: "plays", width: 64, tnum: true },
+        { role: "lastPlayed", title: "Last played", sort: "last_played", width: 112 },
+        { role: "path", title: "Path", sort: "path", flex: 3, filterKey: "path" }
     ]
     selectRole: "oid"
     onActivated: row => Roon.trackAction(row.oid, "now")

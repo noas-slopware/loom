@@ -109,10 +109,16 @@ Popup {
                 iconName: "sort"
                 text: root.genreSort === "alpha" ? "Sort alphabetically" : "Sort by library"
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: genreSortMenu.openAt(sortBtn, [
-                    { action: "library", text: "Sort by library", checked: root.genreSort === "library" },
-                    { action: "alpha", text: "Sort alphabetically", checked: root.genreSort === "alpha" }
-                ])
+                onClicked: {
+                    genreSortMenu.items = [
+                        { action: "library", text: "Sort by library", checked: root.genreSort === "library" },
+                        { action: "alpha", text: "Sort alphabetically", checked: root.genreSort === "alpha" }
+                    ];
+                    const p = sortBtn.mapToItem(genreSortMenu.parent, 0, sortBtn.height + Ui.spacingXS);
+                    genreSortMenu.x = Math.max(0, p.x - Math.max(0, genreSortMenu.implicitWidth - sortBtn.width));
+                    genreSortMenu.y = p.y;
+                    genreSortMenu.open();
+                }
             }
         }
         DMenu {
@@ -303,7 +309,7 @@ Popup {
             spacing: Ui.spacingL
             readonly property int loBound: root.column.rangeMin || 1
             readonly property int hiBound: Math.max(loBound + 1, root.column.rangeMax || 50)
-            readonly property string unit: root.column.id === "disccount" ? "discs" : "tracks"
+            readonly property string unit: ({ disccount: "discs", albumcount: "albums", performancecount: "recordings" })[root.column.id] || "tracks"
             StyledText {
                 text: root.rangeLo + " – " + root.rangeHi + " " + parent.unit
                 font.pixelSize: Ui.fontSizeLarge
@@ -368,7 +374,8 @@ Popup {
                 visible: root.mode === "range"
                 text: "Apply"
                 onClicked: {
-                    const label = (root.column.id === "disccount" ? "Discs: " : "Tracks: ") + root.rangeLo + "–" + root.rangeHi;
+                    const unitName = ({ disccount: "Discs", albumcount: "Albums", performancecount: "Recordings" })[root.column.id] || "Tracks";
+                    const label = unitName + ": " + root.rangeLo + "–" + root.rangeHi;
                     root.rangeChosen(root.column.id, root.rangeLo + "-" + root.rangeHi, label, { min: root.rangeLo, max: root.rangeHi });
                     root.close();
                 }

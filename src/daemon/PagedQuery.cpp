@@ -5,6 +5,8 @@
 #include <QPointer>
 #include <QTimer>
 
+#include <algorithm>
+
 namespace loom {
 
 using namespace intern;
@@ -48,6 +50,7 @@ void PagedQuery::clear()
     disconnect(m_closedConn);
     disconnect(m_flushConn);
     m_dirtyPages.clear();
+    m_lastUse.clear();
     m_pageElements.clear();
     m_retained.clear();
     m_wanted.clear();
@@ -143,16 +146,14 @@ QVariant PagedQuery::data(const QModelIndex &index, int role) const
 {
     if (!index.isValid() || index.row() >= m_rows.size())
         return {};
-    const QVariantMap &row = m_rows.at(index.row());
-    if (row.isEmpty())
-        requestPage(index.row() / kPageSize);
-    return row.value(roleName(role), QString());
+    // Reading never asks the Core for a page: loomd serialises rows to clients (also right after a
+    // page was released), and a read that re-requested would evict another client's page in turn.
+    // Clients ask with fetchRows -> ensureRange.
+    return m_rows.at(index.row()).value(roleName(role), QString());
 }
 
 QVariantMap PagedQuery::get(int row) const
 {
-    if (row >= 0 && row < m_rows.size() && m_rows.at(row).isEmpty())
-        requestPage(row / kPageSize);
     return row >= 0 && row < m_rows.size() ? m_rows.at(row) : QVariantMap();
 }
 
@@ -168,6 +169,7 @@ void PagedQuery::ensureRange(int start, int count) const
 
 void PagedQuery::requestPage(int page) const
 {
+    m_lastUse.insert(page, ++m_useTick);
     if (m_retained.contains(page) || m_wanted.contains(page))
         return;
     const bool first = m_wanted.isEmpty();
@@ -186,7 +188,6 @@ void PagedQuery::flushRequests()
     const QSet<int> wanted = std::exchange(m_wanted, {});
     for (int page : wanted) {
         m_retained.insert(page);
-        m_lastPage = page;
         setLoading(true);
         QPointer<PagedQuery> self(this);
         m_session->call(m_queryOid, liteType, QStringLiteral("RetainPage"),
@@ -196,17 +197,24 @@ void PagedQuery::flushRequests()
                 self->setLoading(false);
         });
     }
-    // Let go of pages far from where the view is.
-    const QList<int> retained = m_retained.values();
-    for (int page : retained)
-        if (std::abs(page - m_lastPage) > kKeepPages)
-            releasePage(page);
+    // Over the cap: let go of the least recently asked-for pages, never one asked for just now.
+    if (m_retained.size() > kMaxPages) {
+        QList<int> byAge = m_retained.values();
+        std::sort(byAge.begin(), byAge.end(), [this](int a, int b) { return m_lastUse.value(a) < m_lastUse.value(b); });
+        for (int page : std::as_const(byAge)) {
+            if (m_retained.size() <= kMaxPages)
+                break;
+            if (!wanted.contains(page))
+                releasePage(page);
+        }
+    }
 }
 
 void PagedQuery::releasePage(int page)
 {
     if (!m_retained.remove(page))
         return;
+    m_lastUse.remove(page);
     m_session->callNoReply(m_queryOid, liteType(), QStringLiteral("ReleasePage"),
                            {QStringLiteral("int"), QStringLiteral("ResultCallback")}, Args().integer(page).data());
     for (quint64 oid : m_pageElements.take(page))

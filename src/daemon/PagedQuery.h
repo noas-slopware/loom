@@ -50,7 +50,9 @@ public:
     void ensureRange(int start, int count) const override;
 
     static constexpr int kPageSize = 100;
-    static constexpr int kKeepPages = 4;   // pages kept on each side of the last one asked for
+    // Pages kept retained at the Core: the least recently asked-for ones go first. Every client
+    // (several GUIs, the CLI, the TUI) shares one query, so this is LRU, not "near the last page".
+    static constexpr int kMaxPages = 16;
 
 private:
     void requestPage(int page) const;
@@ -77,7 +79,8 @@ private:
     QSet<int> m_retained;
     QSet<int> m_dirtyPages;                    // mapped before all rows' objects arrived
     void remap(int page);
-    int m_lastPage = 0;
+    mutable QHash<int, quint64> m_lastUse;     // page -> m_useTick when last asked for
+    mutable quint64 m_useTick = 0;
     QMetaObject::Connection m_eventConn;
     QMetaObject::Connection m_closedConn;
     QMetaObject::Connection m_flushConn;

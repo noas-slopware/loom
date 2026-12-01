@@ -17,6 +17,8 @@ StyledText {
     property color nameColor: Theme.onSurface
     property color labelColor: Theme.onSurfaceVariant
     signal activated(string key)
+    // "artist" (or another menu kind): right-click / long-press on a link whose part has an `oid` opens that item's menu.
+    property string menuKind: ""
 
     // How many links are shown (all unless eliding cut some).
     property int fitted: links.length
@@ -107,8 +109,18 @@ StyledText {
     color: labelColor
     linkColor: nameColor
     text: compose(Math.min(fitted, links.length), hoveredLink, fittedChars)
-    onLinkActivated: link => root.activated(link)
+    onLinkActivated: link => { if (!linkCtx.consumeClick()) root.activated(link); }
     HoverHandler { cursorShape: root.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+    ContextTap {
+        id: linkCtx
+        enabled: root.menuKind !== ""
+        onRequested: (x, y) => {
+            const k = root.linkAt(x, y);
+            const part = k !== "" ? root.links.find(l => String(l.key) === k) : null;
+            if (part && part.oid)
+                Ui.contextMenu(root.menuKind, String(part.oid), root, x, y, { title: part.name || "", round: root.menuKind === "artist" });
+        }
+    }
 
     // Lays out candidate texts for refit(); never shown.
     Text {

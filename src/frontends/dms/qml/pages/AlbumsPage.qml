@@ -234,7 +234,7 @@ Item {
                 visible: root.focusOpen
                 width: grid.width - grid.gap
                 height: visible ? implicitHeight : 0
-                columns: Roon.focusColumns
+                columns: Roon.focusPage === "albums" ? Roon.focusColumns : []
                 applied: root.applied
                 modes: root.view.modes || ({})
                 onValueClicked: (column, value) => root.toggleValue(column, value)

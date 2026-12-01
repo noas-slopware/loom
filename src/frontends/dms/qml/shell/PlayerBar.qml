@@ -26,6 +26,7 @@ Rectangle {
     function openZoneDialog(m) { zoneDialog.mode = m; zoneDialog.open(); }
     function zoneHook(which) { zoneDialog.mode = "settings"; zoneDialog.open(); zoneDialog.hook(which); }
     function openDisplays() { displaysDialog.open(); }
+    function displaysShot(what) { if (what === "menu") displaysDialog.shotMenu(); else displaysDialog.shotRename(); }
     function openDsp() { dspDialog.open(); }
     // Screenshot hook: open MUSE on the first filter of this kind.
     function selectDspKind(k) { const it = (Roon.zoneDsp.items || []).find(i => i.kind === k); if (it) dspDialog.pick(it.oid); }

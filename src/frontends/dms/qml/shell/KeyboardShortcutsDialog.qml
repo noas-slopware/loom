@@ -15,7 +15,7 @@ DDialog {
             ["Space", "Play or pause"], ["Ctrl+J / Ctrl+K", "Previous / next"], ["Ctrl+T", "Stop"],
             ["Ctrl+Up / Ctrl+Down", "Volume up / down"], ["Ctrl+M", "Mute"] ] },
         { title: "Browsing", rows: [
-            ["/", "Filter the page"], ["Ctrl+G", "Focus"], ["Ctrl+I", "Editor"] ] }
+            ["/", "Filter the page"], ["Ctrl+G", "Focus"], ["Ctrl+I", "Editor"], ["Ctrl+A / Ctrl+D", "Select all or none, while selecting"] ] }
     ]
     Repeater {
         model: root.groups

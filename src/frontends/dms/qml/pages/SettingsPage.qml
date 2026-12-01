@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import Loom
 
 // DuxRoon's settings: things a remote decides (which Core, which profile, how
@@ -10,9 +11,22 @@ Flickable {
     signal showShortcuts
     // Tabs (Roon's Settings tabs): General is the page as it was; the rest come from the Core.
     property string tab: "general"
+    // Where an alert's action sent us (settings/<tab>): a tab, or the Storage section of General.
+    property string target: ""
+    // An alert's action while Settings is already open: the page is kept, so the new target arrives as a change.
+    onTargetChanged: if (target !== "") targetTimer.restart()
+    Component.onCompleted: { Roon.muse("coreLoad"); Roon.loadEssentialsHiddenCount(); if (target !== "") targetTimer.start(); }
+    Timer {
+        id: targetTimer
+        interval: 350
+        onTriggered: {
+            if (root.target === "storage") root.openDialog("storageSection");
+            else if (root.tabs.some(t => t.id === root.target)) root.setTab(root.target);
+        }
+    }
     readonly property var tabs: [
         { id: "general", text: "General" }, { id: "setup", text: "Setup" }, { id: "arc", text: "Roon ARC" },
-        { id: "backups", text: "Backups" }, { id: "library", text: "Library" }, { id: "services", text: "Services" }
+        { id: "backups", text: "Backups" }, { id: "library", text: "Library" }, { id: "displays", text: "Displays" }, { id: "services", text: "Services" }
     ]
     // docs: Core settings. The server settings, backups, library counts and logins arrive as props after coreLoad.
     readonly property var server: Roon.serverSettings || ({})
@@ -24,17 +38,21 @@ Flickable {
     readonly property var maint: Roon.libraryMaintenance || ({})
     readonly property var counts: maint.counts || ({})
     readonly property var analysis: maint.analysis || ({})
+    // The same client setting the artist page's menu flips, and how many artists the Core has Essentials hidden for.
+    Settings { id: essPrefs; category: "artist"; property bool showEssentials: true }
+    readonly property var extrasMap: Roon.artistExtras
+    readonly property int hiddenEssentialsCount: extrasMap.essentialsHiddenCount || 0
     function setTab(t) {
         tab = t;
         contentY = 0;
         if (t === "library") { Roon.muse("maintenanceLoad"); Roon.muse("importSettingsLoad"); }
         if (t === "backups") findBackups();
+        if (t === "general") Roon.loadEssentialsHiddenCount();
     }
     function findBackups() {
         const sch = (backups.schedules || [])[0];
         if (sch && sch.location) Roon.muse("backupsFind", { location: sch.location.oid });
     }
-    Component.onCompleted: Roon.muse("coreLoad")
     function when(ms) { return ms > 0 ? new Date(ms).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""; }
     function clock(sec) { const h = Math.floor(sec / 3600) % 24, m = Math.floor(sec % 3600 / 60); return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m; }
     function every(sec) {
@@ -1003,6 +1021,24 @@ Flickable {
             }
         }
 
+        // --- Artist pages: Essentials (docs: Share link and Essentials settings) -------------
+        Section { text: "Artist pages" }
+        ToggleRow {
+            width: parent.width; first: true
+            title: "Show Essentials on artist pages"; detail: "Roon's short clips picked for the artist."
+            checked: essPrefs.showEssentials; onToggled: on => essPrefs.showEssentials = on
+        }
+        SettingRow {
+            last: true
+            title: "Show Essentials for all artists"
+            detail: hiddenEssentialsCount > 0 ? (hiddenEssentialsCount === 1 ? "1 artist has Essentials hidden." : hiddenEssentialsCount + " artists have Essentials hidden.") : "No artist has Essentials hidden."
+            trailing: DButton {
+                buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "visibility"; text: "Show for all"
+                enabled: root.hiddenEssentialsCount > 0
+                onClicked: { Roon.showEssentialsForAllArtists(); Roon.loadEssentialsHiddenCount(); }
+            }
+        }
+
         // --- Library -------------------------------------------------------------------
         Section { text: "Library" }
         ToggleRow {
@@ -1310,6 +1346,25 @@ Flickable {
                 detail: "Settings relating to how your music files are imported into Roon."
                 onClicked: importDlg.open()
                 trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "tune"; text: "Edit"; onClicked: importDlg.open() }
+            }
+        }
+
+        // ================================ Displays =============================================
+        Column {
+            id: displaysCol
+            visible: root.tab === "displays"
+            width: parent.width
+            spacing: 2
+            Section { text: "Displays" }
+            Note { text: "Send now playing from " + (Roon.currentZone.name || "the selected zone") + " to a display." }
+            DisplayRows { width: parent.width }
+            Section { visible: Roon.webDisplayUrl !== ""; text: "Web display" }
+            SettingRow {
+                visible: Roon.webDisplayUrl !== ""
+                first: true; last: true
+                title: "Web display URL"
+                detail: Roon.webDisplayUrl
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "open_in_new"; text: "Open"; onClicked: Qt.openUrlExternally(Roon.webDisplayUrl) }
             }
         }
 

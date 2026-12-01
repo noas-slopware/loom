@@ -68,7 +68,7 @@ ApplicationWindow {
         case "servicemore": return (a.spec && a.spec.title) || "TIDAL";
         case "servicegenre": return (a.spec && a.spec.name) || "TIDAL";
         default: {
-            const names = { home: "Home", albums: "My Albums", artists: "My Artists", tracks: "My Tracks",
+            const names = { home: "Home", discover: "Discover", albums: "My Albums", artists: "My Artists", tracks: "My Tracks",
                             compositions: "Compositions", composers: "Composers", history: "History",
                             listenlater: "Listen Later", tags: "Tags", myliveradio: "My Live Radio",
                             liveradio: "Live Radio", genres: "Genres", playlists: "Playlists", settings: "Settings" };
@@ -103,6 +103,7 @@ ApplicationWindow {
         case "myliveradio": return myRadioPage;
         case "liveradio": return radioPage;
         case "homemore": return homeMorePage;
+        case "discover": return discoverPage;
         case "genres": return genresPage;
         case "genre": return genrePage;
         case "genrealbums": return genreAlbumsPage;
@@ -177,6 +178,15 @@ ApplicationWindow {
         if (name.endsWith("-sortmenu")) { navigate(name.slice(0, -9), {}); pendingShot.action = "sortmenu"; pendingShot.start(); return; }
         if (name.startsWith("albums-focus")) {
             navigate("albums", {});
+            focusShot.start();
+            const plus = name.indexOf("+");
+            if (plus > 0) { pendingShot.action = name.slice(plus + 1); pendingShot.start(); }
+            return;
+        }
+        // Browser Focus panels: tracks-focus, artists-focus, composers-focus, compositions-focus (+more-<col>).
+        const fm = /^(tracks|artists|composers|compositions)-focus/.exec(name);
+        if (fm) {
+            navigate(fm[1], {});
             focusShot.start();
             const plus = name.indexOf("+");
             if (plus > 0) { pendingShot.action = name.slice(plus + 1); pendingShot.start(); }
@@ -348,6 +358,27 @@ ApplicationWindow {
         case "album-hidden": navigate("albums", {}); libShot.what = "hidden"; libShot.start(); break;
         case "edit-album": case "edit-track": case "edit-genre": case "edit-revert": navigate("albums", {}); libShot.what = name; libShot.start(); break;
         case "history-select": case "history-delete": case "history-move": navigate("history", {}); libShot.what = name; libShot.start(); break;
+        // Round 2c hooks (shot2c): alerts, alerts-open (details open), share, export, queue-tags, stats-more-<artists|albums|genres>,
+        // displays-menu / displays-rename (volume popup dialog), settings-displays, browser filters (tracks-filter, genres-filter, history-filter, ...).
+        case "alerts": case "alerts-open": case "share": case "export": case "queue-tags": case "stats-more-artists": case "stats-more-albums": case "stats-more-genres":
+        case "displays-menu": case "displays-rename": case "tracks-filter": case "tracks-columns": case "artists-filter": case "composers-filter": case "compositions-filter": case "history-filter":
+        case "listenlater-menu": case "queue-menu-all": case "menu-mix": case "menu-queueall-scope":
+            shot2c.what = name;
+            if (name.startsWith("stats-more")) navigate("home", {});
+            else if (name === "tracks-filter" || name === "tracks-columns") navigate("tracks", {});
+            else if (name === "artists-filter") navigate("artists", {});
+            else if (name === "composers-filter") navigate("composers", {});
+            else if (name === "compositions-filter") navigate("compositions", {});
+            else if (name === "history-filter") navigate("history", {});
+            else if (name === "listenlater-menu") navigate("listenlater", {});
+            else if (name === "menu-mix") navigate("home", {});
+            else if (name === "queue-menu-all" || name === "menu-queueall-scope" || name === "queue-tags") { sideTab = "queue"; queueOpen = true; }
+            else if (name === "displays-menu" || name === "displays-rename") navigate("albums", {});
+            shot2c.start();
+            break;
+        case "people-more": navigate("homemore", { title: "Top conductors of Kessoku Band", rows: [0, 1, 2, 3, 4, 5, 6].map(i => Object.assign({ kind: "artist" }, Roon.artists.get(i))) }); break;
+        case "settings-displays": navigate("settings", { tab: "displays" }); break;
+        case "settings-library": navigate("settings", { tab: "library" }); break;
         case "menu-album-lib": case "menu-track-lib": navigate("albums", {}); libShot.what = name; libShot.start(); break;
         default:
             if (name.startsWith("np-")) {
@@ -692,6 +723,37 @@ ApplicationWindow {
             else if (what === "menu-track-lib") win.openTrackMenu(tr.oid, shotAnchor, { context: "album" });
         }
     }
+    Timer {
+        id: shot2c
+        property string what
+        interval: 1800
+        onTriggered: {
+            const page = pageLoader.item;
+            switch (what) {
+            case "alerts": alertsDlg.open(); break;
+            case "alerts-open": alertsDlg.open(); alertsDlg.shotExpand(); break;
+            case "share": shareDlg.openFor("album", "14671", "Order the songs"); break;
+            case "export": exportDlg.openFor("upcoming"); break;
+            case "queue-tags": trackMenu.queueTags("upcoming"); break;
+            case "stats-more-artists": case "stats-more-albums": case "stats-more-genres": if (page && page.openStatsMore) page.openStatsMore(what.substring(11)); break;
+            case "displays-menu": player.openDisplays(); displaysShot.what = "menu"; displaysShot.start(); break;
+            case "displays-rename": player.openDisplays(); displaysShot.what = "rename"; displaysShot.start(); break;
+            case "tracks-filter": if (page && page.shotColumnFilter) page.shotColumnFilter("title", "kessoku"); break;
+            case "tracks-columns": if (page && page.shotColumns) page.shotColumns(); break;
+            case "artists-filter": case "composers-filter": case "history-filter": if (page && page.shotFilter) page.shotFilter("kess"); break;
+            case "compositions-filter": if (page && page.shotColumnFilter) page.shotColumnFilter("title", "symph"); break;
+            case "listenlater-menu": if (page && page.shotMenu) page.shotMenu(); break;
+            case "menu-mix": win.openItemMenu("mix", Roon.home.mixes && Roon.home.mixes.length ? Roon.home.mixes[0].oid : "1", shotAnchor, { title: "Mix", subtitle: "Featuring", image: "" }); break;
+            case "queue-menu-all": case "menu-queueall-scope": win.openItemMenu("queueAll", "", shotAnchor, {}); break;
+            }
+        }
+    }
+    Timer {
+        id: displaysShot
+        property string what
+        interval: 800
+        onTriggered: player.displaysShot(what)
+    }
     Timer { id: libShot2; interval: 1500; onTriggered: editorDlg.confirmRevert = true }
     Timer {
         id: deleteShot
@@ -915,6 +977,7 @@ ApplicationWindow {
             onBack: win.back()
             onForward: win.forward()
             onOpenSettings: win.navigate("settings")
+            onOpenAlerts: alertsDlg.open()
             fullScreen: win.visibility === Window.FullScreen
             onToggleFullScreen: win.toggleFullScreen()
             onShowShortcuts: shortcutsDlg.open()
@@ -1062,7 +1125,16 @@ ApplicationWindow {
             onOpenArtist: key => win.openArtist(key)
             onOpenPlaylist: oid => win.openPlaylist(oid)
             onNavigateTo: page => win.navigate(page, {})
+            onOpenGenre: name => win.navigate("genre", { name: name })
             onOpenMore: (title, rows) => win.navigate("homemore", { title: title, rows: rows })
+        }
+    }
+    Component {
+        id: discoverPage
+        DiscoverPage {
+            onOpenAlbum: key => win.openAlbum(key)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenWork: key => win.openWork(key)
         }
     }
     Component {
@@ -1076,8 +1148,8 @@ ApplicationWindow {
         }
     }
     Component { id: albumsPage; AlbumsPage { onOpenAlbum: key => win.openAlbum(key) } }
-    Component { id: artistsPage; ArtistsPage { onOpenArtist: key => win.openArtist(key) } }
-    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); } } }
+    Component { id: artistsPage; ArtistsPage { browserPage: "artists"; onOpenArtist: key => win.openArtist(key) } }
+    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("homemore", { title: title, rows: rows }) } }
     Component {
         id: workPage
         WorkPage {
@@ -1186,21 +1258,20 @@ ApplicationWindow {
     Component {
         id: genresPage
         LibraryListPage {
-            FilteredRows { id: genresFiltered; source: Roon.list("genres") }
-            rows: genresFiltered.model; title: "Genres"; noun: "genres"; placeholderIcon: "category"
             id: genresList
-            function focusFilter() { genresFiltered.focusRequested(); }
-            function setFilterText(t) { genresFiltered.text = t; }
-            // The page's sort, right-aligned under the title (the list's width less its margins); Filter on the left.
+            rows: Roon.list("genres"); title: "Genres"; noun: "genres"; placeholderIcon: "category"
+            // The text filter is Roon's own client-side one, run by loomd (docs: Browser views: Genres has the filter only).
+            property var bar: null
+            function focusFilter() { if (bar) bar.focusFilter(); }
+            function setFilterText(t) { if (bar) bar.shotFilter(t); }
             headerExtra: Component {
-                Item {
-                    width: genresList.width - genresList.margin * 2; height: Ui.buttonHeightXS
-                    FilterField {
-                        id: genresFilterField
-                        anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: genresFiltered.text; onChanged: t => genresFiltered.text = t
-                        Connections { target: genresFiltered; function onFocusRequested() { genresFilterField.open = true; } }
-                    }
-                    SortButton { anchors.right: parent.right; page: "genres" }
+                BrowserBar {
+                    id: genresBar
+                    page: "genres"
+                    hasFocus: false; hasHeart: false; hasPlay: false
+                    barWidth: genresList.width - genresList.margin * 2
+                    Component.onCompleted: genresList.bar = genresBar
+                    tools: Component { SortButton { page: "genres" } }
                 }
             }
             Component.onCompleted: Roon.loadList("genres")
@@ -1249,14 +1320,15 @@ ApplicationWindow {
         id: worksPage
         TablePage {
             rows: Roon.library("works"); title: "My Compositions"; noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
-            // [N5b]: Composition ascending by default.
+            browserPage: "works"
+            // [N5b]: Composition ascending by default. filterKey: Roon's per-column search (view.columns).
             columns: [
-                { role: "title", title: "Composition", sort: "title", flex: 3, art: true },
-                { role: "subtitle", title: "Composer", sort: "composer", flex: 2 },
+                { role: "title", title: "Composition", sort: "title", flex: 3, art: true, filterKey: "title" },
+                { role: "subtitle", title: "Composer", sort: "composer", flex: 2, filterKey: "composer" },
                 { role: "date", title: "Date", sort: "date", width: 104, tnum: true },
-                { role: "period", title: "Period", sort: "period", flex: 1 },
-                { role: "form", title: "Form", sort: "form", flex: 1 },
-                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5 }
+                { role: "period", title: "Period", sort: "period", flex: 1, filterKey: "period" },
+                { role: "form", title: "Form", sort: "form", flex: 1, filterKey: "form" },
+                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5, filterKey: "instrumentation" }
             ]
             onActivated: row => win.openWork(row.key)
         }
@@ -1278,6 +1350,7 @@ ApplicationWindow {
             title: classical ? "My Classical Composers" : "My Composers"
             noun: "composers"
             sortPage: "composers"
+            browserPage: "composers"
             countText: classical && Roon.composerCounts.all !== undefined
                 ? artists.count + " of " + Roon.composerCounts.all + " composers" : artists.count + " composers"
             toggleText: classical ? "Show all composers" : "Show only classical composers"
@@ -1335,7 +1408,7 @@ ApplicationWindow {
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
         }
     }
-    Component { id: settingsPage; SettingsPage { onShowShortcuts: shortcutsDlg.open() } }
+    Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open() } }
     Component { id: foldersPage; FoldersPage { onOpenFolder: (location, path) => win.openFolder(location, path) } }
     Component {
         id: folderPage
@@ -1477,9 +1550,10 @@ ApplicationWindow {
             Roon.setAlbumsView({ focus: [{ column: "performers", id: oid, text: name, exclude: false }], favorites: false, filter: "" });
             win.navigate("albums", {});
         }
+        // The Tracks browser is view-driven (docs: Browser views): the artist column's text filter, nothing else.
         onViewArtistTracks: name => {
+            Roon.setBrowserView("tracks", { columns: { artist: name }, favorites: false, focus: [], filter: "" });
             win.navigate("tracks", {});
-            Roon.loadList("tracks", { filter: name });
         }
         onEditPlaylist: oid => playlistActions.edit(oid)
         onMovePlaylist: oid => playlistActions.move(oid)
@@ -1494,6 +1568,16 @@ ApplicationWindow {
         onAskName: (kind, oid, action, title, name) => nameDialog.ask(kind, oid, action, title, name)
         onToast: text => snackbar.show(text)
         onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
+        onShareRequested: (kind, oid, title) => shareDlg.openFor(kind, oid, title)
+        onQueueExport: scope => exportDlg.openFor(scope)
+        onQueueTags: scope => {
+            menuTags.kind = "queueAll";
+            menuTags.scope = scope;
+            menuTags.oid = "";
+            menuTags.x = Math.max(Ui.spacingS, Math.min(trackMenu.x, win.width - menuTags.width - Ui.spacingS));
+            menuTags.y = Math.max(Ui.spacingS, Math.min(trackMenu.y, win.height - menuTags.height - Ui.spacingS));
+            menuTags.open();
+        }
         onEditRequested: (kind, oid) => win.openEditor(kind, oid)
     }
     // Right-click / long-press on any row or cell with a menu (widgets/ContextTap.qml).
@@ -1507,6 +1591,32 @@ ApplicationWindow {
         function onFolderResolved(location, path) { win.openFolder(location, path); }
         function onDeletePreviewChanged() { if (Roon.deletePreview.open && !deleteDlg.visible) deleteDlg.begin(); }
     }
+    // The top bar's warning triangle (shell/AlertsDialog.qml): an action goes to its Settings page (docs: Alerts).
+    AlertsDialog {
+        id: alertsDlg
+        onOpenTarget: target => win.navigate("settings", { tab: target.indexOf("settings/") === 0 ? target.substring(9) : "" })
+    }
+    ShareDialog { id: shareDlg; onToast: text => snackbar.show(text) }
+    ExportDialog { id: exportDlg; onToast: text => snackbar.show(text) }
+    // AlertIssued toasts (docs: Alerts): the Core sends a text key and its parameters; only ones newer than what was there
+    // when the page opened are shown, so a restart does not replay the last twenty.
+    property var seenToasts: ({})
+    property bool toastsPrimed: false
+    function showToasts() {
+        const list = (Roon.alerts || {}).toasts || [];
+        const seen = Object.assign({}, win.seenToasts);
+        for (const t of list) {
+            if (seen[t.id]) continue;
+            seen[t.id] = true;
+            if (!win.toastsPrimed) continue;
+            const params = Object.keys(t.parameters || {}).map(k => t.parameters[k]).filter(v => !!v).join(", ");
+            snackbar.show(t.name ? t.name + (params ? ": " + params : "") : t.textKey + (params ? ": " + params : ""));
+        }
+        win.seenToasts = seen;
+        if (Roon.alerts && Roon.alerts.items !== undefined) win.toastsPrimed = true;   // the first alerts the Core sends are history
+    }
+    Connections { target: Roon; function onAlertsChanged() { win.showToasts(); } }
+    Component.onCompleted: win.showToasts()
     // Delete / Remove from library: Roon's multi-step flow, one dialog (shell/DeleteDialog.qml).
     DeleteDialog { id: deleteDlg }
     // Edit album… / Edit track… (Ctrl+I): the metadata editor.
