@@ -10,6 +10,7 @@ import Loom
 // with new args, and each change asks the Core for that folder again.
 Item {
     id: root
+    SelectionState { id: folderSel; surface: "folder"; kind: "track"; context: "list" }
     property var args: ({})
     signal openFolder(string location, string path)
     signal openFolders
@@ -396,11 +397,15 @@ Item {
             height: 64
             first: index === 0
             last: index === list.count - 1
-            selected: nowPlaying
+            selected: nowPlaying || (folderSel.active && folderSel.ticked(String(row.model.oid || "")))
+            // Roon's folder browser selection (surface folder: "N tracks selected"): Ctrl+click starts it, a click then picks.
+            selectable: isFolder || isTrack
+            onSelectRequested: { if (!folderSel.active) folderSel.begin(); folderSel.toggle(String(row.model.oid || ""), { oid: String(row.model.oid || "") }); }
             // Booklets, scans and skipped files: listed like Roon does, nothing to open or play.
             enabled: isFolder || isTrack
             onContextRequested: (x, y) => { if (isTrack) root.trackMenu(root.items.get(index).oid, row.pointerAt(x, y)); }
             onClicked: {
+                if (folderSel.active) { folderSel.toggle(String(row.model.oid || ""), { oid: String(row.model.oid || "") }); return; }
                 const r = root.items.get(index);
                 if (isFolder)
                     root.openFolder(r.location, r.path);
@@ -495,4 +500,5 @@ Item {
                 root.toggleColumn(action);
         }
     }
+    SelectionBar { sel: folderSel; visible: folderSel.active }
 }

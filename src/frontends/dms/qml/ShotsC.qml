@@ -38,8 +38,22 @@ QtObject {
         // Item-menu dialogs: export cards (+folder, +exports), the share link.
         if (head === "ed-export") { exportDlg.openForItem("album", "14671", "Order the songs"); if (hook !== "") Qt.callLater(() => exportDlg.hook(hook)); return; }
         if (head === "ed-share") { shareDlg.openFor("album", "14671", "Order the songs", { subtitle: "Kessoku Band", image: "" }); return; }
+        // Editors: c-ed-editor-<kind>[+<hook>] opens the single editor on the snapshot's editInfo (album oid 14129).
+        if (head.startsWith("ed-editor-")) {
+            const k = head.slice(10), o = String(Roon.editInfo.oid || "14129");
+            editorDlg.openFor(k, o);
+            if (hook !== "") { const t = Qt.createQmlObject('import QtQuick; Timer { interval: 900 }', root); t.triggered.connect(() => editorDlg.hook(hook)); t.start(); }
+            return;
+        }
+        if (head === "ed-multi") { multiEditDlg.openFor(hook === "tracks" ? "track" : "album", ["1", "2", "3"]); if (hook === "options") Qt.callLater(() => multiEditDlg.tab = "options"); return; }
+        if (head === "ed-sharecard") { shareCardDlg.begin(hook || "album", "14129", hook === "artist" ? Roon.artist : Roon.album); if (hook === "preview") shareCardDlg.page = 2; return; }
+        if (head === "ed-import") { importDlgs.hook(hook || "drop"); return; }
         Ui.cHook = name;
     }
     property var exportDlg
     property var shareDlg
+    property var shareCardDlg
+    property var importDlgs
+    property var editorDlg
+    property var multiEditDlg
 }

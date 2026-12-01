@@ -15,9 +15,16 @@ Rectangle {
     // Only the answer for this surface counts (the prop is shared, and it arrives after the selection changed).
     readonly property var bar: sel && Roon.selectionBar && Roon.selectionBar.surface === sel.surface ? Roon.selectionBar : ({})
     readonly property bool answered: !!bar.surface
-    // Roon's play buttons that are on by default (Settings > Play actions); Loom has no such settings page, so the ones the
-    // user may add (`default: false`, Shuffle on albums...) stay off, as they do in a fresh Roon.
-    readonly property var plays: (bar.play || []).filter(p => p.default !== false)
+    // Roon's play buttons: loomd sends the user's saved list for the kind (Settings > Play actions), in its order.
+    readonly property var plays: bar.play || []
+    // The kind's Play actions list was saved empty (not a selection that can't play).
+    readonly property bool noActions: {
+        const cat = ({ album: "albums", track: "tracks_and_performances", playlist: "playlists", tag: "tags", work: "compositions", artist: "composers_artists", composer: "composers_artists" })[bar.kind || ""];
+        const c = (Roon.playActions.categories || []).find(x => x.id === cat);
+        return !!c && (c.items || []).length === 0;
+    }
+    // Roon registers Escape to the same clear as ✕ (selectionbars.broo:111), on every page with a bar.
+    Shortcut { sequence: "Escape"; enabled: root.visible && !!root.sel && root.sel.active; onActivated: root.sel.close() }
     readonly property string countText: answered && bar.countText ? bar.countText : (sel && sel.all ? "All selected" : (sel ? sel.localCount : 0) + " selected")
     readonly property bool hasSelectMenu: answered && !!bar.selectAll && !!bar.selectMenu
     readonly property var del: bar.delete || null
@@ -161,6 +168,17 @@ Rectangle {
             menuItems: root.plays.map(p => ({ text: p.label, icon: root.playIcon(p.how), action: p.how }))
             onClicked: root.play(root.plays[0].how)
             onMenuTriggered: a => root.play(a)
+        }
+        // Roon's line when Settings > Play actions left nothing for this kind (the bar's `play` is empty but the kind plays).
+        StyledText {
+            visible: root.answered && root.plays.length === 0 && root.noActions
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(260, implicitWidth)
+            text: "No Play actions available - Please visit Settings to customize Play actions"
+            font.pixelSize: Ui.fontSizeSmall
+            color: Theme.onSecondaryContainer
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
         }
         DIconButton {
             id: moreButton

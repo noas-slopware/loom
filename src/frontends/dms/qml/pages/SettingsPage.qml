@@ -22,6 +22,7 @@ Flickable {
         onTriggered: {
             if (root.target === "storage") root.openDialog("storageSection");
             else if (root.tabs.some(t => t.id === root.target)) root.setTab(root.target);
+            else root.openDialog(root.target);   // a dialog of a tab ("storage-add" from the importer)
         }
     }
     // Roon's tab list and order (settings.broo:3969); Displays only when the Core has zone displays.
@@ -268,41 +269,7 @@ Flickable {
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: skipPath.close() } ]
         }
     }
-    DDialog {
-        id: importDlg
-        readonly property var imp: root.maint.import || ({})
-        onAboutToShow: Roon.muse("importSettingsLoad")
-        heading: "Import settings"
-        dialogWidth: 640
-        StyledText { width: parent.width; text: "Settings relating to how your music files are imported into Roon."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        Repeater {
-            model: Object.keys(importDlg.imp).filter(k => typeof importDlg.imp[k] === "boolean")
-            delegate: Item {
-                id: impRow
-                required property string modelData
-                width: parent.width
-                height: 48
-                StyledText { anchors.left: parent.left; anchors.right: impSw.left; anchors.rightMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: root.humanize(impRow.modelData) }
-                DToggle { id: impSw; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: !!importDlg.imp[impRow.modelData]; onToggled: on => { const c = {}; c[impRow.modelData] = on; Roon.muse("importSettingsSet", { changes: c }); } }
-            }
-        }
-        Repeater {
-            model: ["ArtistTagDelimiters", "GenreTagDelimiters"].filter(k => importDlg.imp[k] !== undefined)
-            delegate: Column {
-                id: delRow
-                required property string modelData
-                width: parent.width
-                spacing: Ui.spacingXS
-                StyledText { text: root.humanize(delRow.modelData); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                DTextField {
-                    width: parent.width
-                    text: String(importDlg.imp[delRow.modelData] || "")
-                    onAccepted: { const c = {}; c[delRow.modelData] = text; Roon.muse("importSettingsSet", { changes: c }); }
-                }
-            }
-        }
-        buttons: [ DButton { variant: "text"; text: "Done"; onClicked: importDlg.close() } ]
-    }
+    ImportSettingsDialog { id: importDlg }
     ConfirmDialog {
         id: removeFolder
         property var target: null
@@ -535,9 +502,15 @@ Flickable {
             detail: root.account.status === "LoggedIn" ? ((root.account.firstName || "") + " " + (root.account.lastName || "")).trim() : "Not signed in"
         }
         SettingRow {
-            last: true
             title: "Account"
             detail: [root.account.email, root.account.country].filter(x => !!x).join(" · ")
+        }
+        // Roon's server card button: leave this Core and go back to choosing one.
+        SettingRow {
+            last: true
+            title: root.serverInfo.name || Roon.coreName || ""
+            detail: root.serverInfo.ipAddress || ""
+            trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "outlined"; iconName: "logout"; text: "Disconnect"; onClicked: Roon.forgetPairing() }
         }
 
         // --- Roon Core ----------------------------------------------------------------
@@ -770,6 +743,20 @@ Flickable {
             trailing: DButton { variant: "tonal"; iconName: "create_new_folder"; text: "Add folder"; buttonHeight: Ui.buttonHeightXS; onClicked: storageDlg.addFolder() }
         }
         // Roon's legacy iTunes list (only while the Core still has such locations).
+        // Where copied-in music goes (win_importlocation_picker), and Roon's "Add a folder" (dialog_add_music).
+        Section { text: "Import" }
+        SettingRow {
+            first: true; last: true
+            interactive: true
+            title: "Import location"
+            detail: { const l = (Roon.importLocations.items || []).find(x => x.current); return l ? l.name + " · " + (l.freeText || "") : (Roon.storage.importLocationMissingText || ""); }
+            onClicked: importUi.openLocationPicker()
+            trailing: [
+                DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "text"; text: "Add music"; onClicked: importUi.openAddMusic() },
+                DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Change"; onClicked: importUi.openLocationPicker() }
+            ]
+        }
+        ImportDialogs { id: importUi; width: 0; height: 0; storageDialog: storageDlg }
         Section { visible: itunesList.count > 0; text: "iTunes Libraries (Roon 1.2 and older)" }
         Repeater {
             id: itunesList
@@ -1026,6 +1013,43 @@ Flickable {
             detail: "Hover your mouse over a control to see its label and keyboard shortcut."
             checked: Ui.tooltips
             onToggled: on => Ui.setTooltips(on)
+        }
+        SettingRow {
+            title: "Text size"
+            trailing: ChoiceField {
+                anchors.verticalCenter: parent.verticalCenter
+                fieldWidth: 160
+                options: [{ value: "default", label: "Default" }, { value: "large", label: "Large" }, { value: "verylarge", label: "Very Large" }]
+                value: Ui.textSize
+                onChoose: v => Ui.setTextSize(v)
+            }
+        }
+        ToggleRow {
+            title: "Hide mouse pointer"
+            detail: "Be careful, you won't be able to see the mouse pointer after turning this on. This feature is meant for touchscreens."
+            checked: Tools.pointerHidden
+            onToggled: on => { if (on) hidePointerAsk.open(); else Tools.pointerHidden = false; }
+        }
+        ConfirmDialog {
+            id: hidePointerAsk
+            heading: "Do you want to hide the mouse cursor?"
+            message: "This will hide the mouse cursor when using Roon. This is only recommended for touch screen devices."
+            confirmText: "OK"
+            onConfirmed: Tools.pointerHidden = true
+        }
+        SettingRow {
+            title: "Clear image cache"
+            detail: "Erases Roon's cache on this device. This requires a restart to take effect."
+            trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "delete_sweep"; text: "Clear"; onClicked: clearCacheAsk.open() }
+        }
+        DDialog {
+            id: clearCacheAsk
+            heading: "Clear local cache"
+            StyledText { width: parent.width; text: "Roon must restart in order to clear the local cache."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            buttons: [
+                DButton { variant: "text"; text: "Restart later"; onClicked: { Tools.clearImageCache(); clearCacheAsk.close(); } },
+                DButton { variant: "filled"; text: "Restart now"; onClicked: { Tools.clearImageCache(); clearCacheAsk.close(); Tools.restart(); } }
+            ]
         }
         SettingRow {
             last: true
@@ -1773,7 +1797,44 @@ Flickable {
             spacing: 2
             Section { text: "Displays" }
             Note { text: "Send now playing from " + (Roon.currentZone.name || "the selected zone") + " to a display." }
-            DisplayRows { width: parent.width }
+            // Roon's Settings > Displays rows, each with menu_display_settings: "Rename display", "Disable display" /
+            // "Enable display", "Enable lyrics" (checked while lyrics are on).
+            StyledText { visible: (Roon.displays || []).length === 0; width: parent.width; text: "No available displays."; color: Theme.onSurfaceVariant }
+            Repeater {
+                id: dispRep
+                model: Roon.displays || []
+                delegate: SettingRow {
+                    id: dispRow
+                    required property var modelData
+                    required property int index
+                    first: index === 0
+                    last: index === dispRep.count - 1
+                    title: modelData.name
+                    detail: modelData.type + (modelData.supportsEnabled && !modelData.enabled ? " · Disabled" : "")
+                    trailing: DIconButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "more_vert"; tooltip: "More"
+                        onClicked: dispMenu.open()
+                        DMenu {
+                            id: dispMenu
+                            y: parent.height + 2; x: parent.width - width
+                            items: {
+                                const d = dispRow.modelData, m = [{ text: "Rename display", icon: "edit", action: "rename" }];
+                                if (d.supportsEnabled) m.push({ text: d.enabled ? "Disable display" : "Enable display", icon: d.enabled ? "block" : "check_circle", action: "enable" });
+                                if (d.supportsLyrics) m.push({ text: "Enable lyrics", icon: "lyrics", action: "lyrics", checked: !!d.lyrics });
+                                return m;
+                            }
+                            onTriggered: a => {
+                                const d = dispRow.modelData;
+                                if (a === "rename") { dispRename.oid = d.oid; dispRename.ask(d.name); }
+                                else if (a === "enable") Roon.setDisplayEnabled(d.oid, !d.enabled);
+                                else Roon.setDisplayLyrics(d.oid, !d.lyrics);
+                            }
+                        }
+                    }
+                }
+            }
+            TextPrompt { id: dispRename; property string oid; heading: "Rename display"; label: "Display name"; confirmText: "Save"; onAccepted: text => Roon.renameDisplay(oid, text) }
             Section { visible: Roon.webDisplayUrl !== ""; text: "Web display" }
             Note {
                 visible: Roon.webDisplayUrl !== ""

@@ -22,6 +22,13 @@ Popup {
         }
         return out;
     }
+    property string tab: "recent"
+    property string folder: ""
+    property string filter: ""
+    readonly property var shown: tab === "recent" ? targets.slice().sort((a, b) => (b.modified || 0) - (a.modified || 0)).slice(0, 12)
+                               : tab === "all" ? targets.filter(p => (p.folderId || "") === folder).sort((a, b) => String(a.title).localeCompare(String(b.title)))
+                               : targets.filter(p => filter === "" || String(p.title).toLowerCase().indexOf(filter.toLowerCase()) >= 0)
+    onAboutToShow: { tab = "recent"; folder = ""; filter = ""; }
     function openForMany(kind, oids) {
         root.kind = kind;
         root.oid = "";
@@ -67,6 +74,29 @@ Popup {
         Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: "Add to playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+        // Roon's v2 picker: "Recent", "All" (folders, then playlists by name) and "Search".
+        Row {
+            spacing: Ui.spacingS
+            Repeater { model: [{ id: "recent", t: "Recent" }, { id: "all", t: "All" }, { id: "search", t: "Search" }]; delegate: DChip { required property var modelData; text: modelData.t; selected: root.tab === modelData.id; onClicked: { root.tab = modelData.id; root.folder = ""; } } }
+        }
+        DTextField { visible: root.tab === "search"; width: parent.width; placeholder: "Filter"; onEdited: root.filter = text.trim() }
+        Row {
+            visible: root.tab === "all" && root.folder !== ""
+            spacing: Ui.spacingS
+            DIconButton { icon: "arrow_back"; tooltip: "Back"; buttonSize: 32; onClicked: root.folder = ((Roon.playlistFolders || []).find(f => f.id === root.folder) || {}).parentId || "" }
+            StyledText { anchors.verticalCenter: parent.verticalCenter; text: ((Roon.playlistFolders || []).find(f => f.id === root.folder) || {}).name || ""; font.weight: Ui.fontWeightMedium }
+        }
+        Column {
+            visible: root.tab === "all"
+            width: parent.width
+            spacing: 2
+            Repeater {
+                model: root.tab === "all" ? (Roon.playlistFolders || []).filter(f => (f.parentId || "") === root.folder && !f.tidal).sort((a, b) => String(a.name).localeCompare(String(b.name))) : []
+                delegate: ListRow { required property var modelData; width: parent.width; height: 48; onClicked: root.folder = modelData.id
+                    DIcon { id: fic; anchors.verticalCenter: parent.verticalCenter; name: "folder"; color: Theme.primary }
+                    StyledText { anchors.left: fic.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name } }
+            }
+        }
         // New playlist: name it, Enter or Create makes it with this item in it.
         Rectangle {
             visible: root.canCreate
@@ -117,7 +147,7 @@ Popup {
             height: Math.min(contentHeight, 360)
             clip: true
             spacing: 2
-            model: root.targets
+            model: root.shown
             boundsBehavior: Flickable.StopAtBounds
             SmoothWheel {}
             delegate: ListRow {

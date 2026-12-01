@@ -36,6 +36,7 @@ Popup {
     signal toast(string text)
     // Share... and Export... of one item; the queue's own Add to a playlist / tag / Export open Roon's queue picker first.
     signal shareRequested(string kind, string oid, string title, var hint)
+    signal shareCardRequested(string kind, string oid, string title)
     signal exportRequested(string kind, string oid, string title)
     signal queuePicker(string what)
     // The menu of a selection (the bar's ⋯): its pickers and dialogs take the list. Roon's list menu has no per-item entries.
@@ -331,9 +332,9 @@ Popup {
         if (id === "viewAlbums") { root.viewArtistAlbums(en.open && en.open.performer ? String(en.open.performer) : (root.t.artistOid || ""), title); return; }
         if (id === "improveImage") {
             const url = en.open && en.open.url ? en.open.url : (root.t.improveImageUrl || "");
-            // Screenshot / mock runs must not start a browser.
+            // Screenshot / mock / dry runs must not start a browser (Ui.openWebLink only logs in test runs).
             if (Roon.mock || Qt.application.arguments.indexOf("--dry-run") >= 0) console.log("loom: would open " + url);
-            else Qt.openUrlExternally(url);
+            else Ui.openWebLink(url);
             return;
         }
         // Dialogs of the frontend's own.
@@ -344,10 +345,13 @@ Popup {
             return;
         }
         if (id === "removeFromPlaylist") { Roon.itemAction(root.callKind, oid, "removeFromPlaylist", { item: root.hint.playlistItem || "" }); return; }
+        // "Share..." without the Core's link sharing is Roon's image card (dialog_share_album / _track / _artist).
+        if (id === "share" && !Roon.shareSupport.linkSharing && ["album", "track", "artist"].indexOf(en.call ? en.call.args.kind : root.trackKind) >= 0) { root.shareCardRequested(en.call ? en.call.args.kind : root.trackKind, en.call ? String(en.call.args.oid) : root.trackOid, title); return; }
         if (id === "share" || id === "shareLink") { root.shareRequested(en.call ? en.call.args.kind : root.trackKind, en.call ? String(en.call.args.oid) : root.trackOid, title, { image: root.head.image || "", subtitle: root.head.subtitle || "" }); return; }
         if (id === "export") { root.exportRequested(en.call ? en.call.args.kind : k, en.call ? String(en.call.args.oid) : oid, title); return; }
         if (id === "edit") {
             if (k === "track" || k === "album") root.editRequested(k, root.editOid);
+            else if (k === "artist" || k === "composer" || k === "work") root.editRequested(k, oid);
             else if (k === "queue") root.editRequested("track", root.t.trackOid || "");
             else if (k === "playlist") root.editPlaylist(oid);
             else if (k === "tag") root.renameTag(oid, title);

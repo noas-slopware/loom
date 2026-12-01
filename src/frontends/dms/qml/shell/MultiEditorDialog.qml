@@ -37,6 +37,7 @@ DDialog {
         oids = (o || []).map(x => String(x));
         edits = ({}); prefDraft = ({}); importDraft = "";
         listEdits = { genres: { adds: [], removes: [] }, labels: { adds: [], removes: [] } };
+        objEdits = { credits: { adds: [], removes: [] }, mainPerformers: { adds: [], removes: [] } };
         listText = { genres: "", labels: "" };
         tab = "metadata";
         Roon.muse("editLoad", { kind: k, oids: oids });
@@ -48,6 +49,7 @@ DDialog {
     onReadyChanged: if (ready) {
         edits = ({}); prefDraft = ({}); importDraft = "";
         listEdits = { genres: { adds: [], removes: [] }, labels: { adds: [], removes: [] } };
+        objEdits = { credits: { adds: [], removes: [] }, mainPerformers: { adds: [], removes: [] } };
         tab = many ? (info.page === "Options" ? "options" : "preferences") : (tab === "options" ? "options" : "metadata");
     }
     onManyChanged: if (many && tab === "metadata") tab = "preferences"
@@ -61,7 +63,7 @@ DDialog {
         { key: "live", label: "Live", type: "bool" },
         { key: "pick", label: "Pick", type: "bool" },
         { key: "explicit", label: "Contains explicit lyrics", type: "bool" },
-        { key: "hidden", label: "Hidden track", type: "bool" }
+        { key: "pick", label: "Pick", type: "bool", dup: true }
     ]
     readonly property var albumFields: [
         { key: "version", label: "Version", type: "text" },
@@ -76,11 +78,11 @@ DDialog {
         { key: "bootleg", label: "Bootleg", type: "bool" },
         { key: "pick", label: "Pick", type: "bool" },
         { key: "explicit", label: "Contains explicit lyrics", type: "bool" },
-        { key: "hidden", label: "Hidden album", type: "bool" }
+        { key: "pick", label: "Pick", type: "bool", dup: true }
     ]
     readonly property var listFields: isAlbum ? [{ key: "genres", label: "Genres", hint: "Search for genre" }, { key: "labels", label: "Labels", hint: "Search for label" }] : []
     readonly property var prefFields: isAlbum
-        ? [["title", "Title"], ["performedBy", "Performed by"], ["originalReleaseDate", "Original release date"], ["releaseDate", "Release date"],
+        ? [["title", "Title"], ["performedBy", "Album artist"], ["originalReleaseDate", "Original release date"], ["releaseDate", "Release date"],
            ["compilation", "Compilation"], ["labels", "Labels"], ["country", "Release country"], ["productCode", "Product code"], ["catalogNumber", "Catalog number"]]
         : [["title", "Title"], ["mediaNumber", "Media number"], ["trackNumber", "Track number"], ["live", "Live"], ["performanceLocation", "Recording location"],
            ["performanceStartDate", "Recording start date"], ["performanceEndDate", "Recording end date"]]
@@ -119,7 +121,7 @@ DDialog {
         }
         return out;
     }
-    readonly property var allFields: isAlbum ? albumFields : trackFields
+    readonly property var allFields: (isAlbum ? albumFields : trackFields).filter(f => !f.dup)
     readonly property bool datesValid: {
         for (const f of allFields) if (f.type === "date" && touched(f.key) && !validDate(edits[f.key])) return false;
         return true;
@@ -135,7 +137,41 @@ DDialog {
             const e = listEdits[l.key];
             if (e.adds.length || e.removes.length) out[l.key] = { adds: e.adds, removes: e.removes };
         }
+        for (const k of ["credits", "mainPerformers"]) {
+            const e = objEdits[k];
+            if (e.adds.length || e.removes.length)
+                out[k] = { adds: e.adds.map(x => k === "credits" ? { performer: x.performer.id ? { id: x.performer.id } : { name: x.performer.name }, role: x.role } : (x.id ? { id: x.id } : { name: x.name })),
+                           removes: e.removes.map(x => k === "credits" ? { performer: { id: x.performer.id }, role: x.role } : { id: x.id }) };
+        }
         return out;
+    }
+    // Credits and primary artist links of the multi editor: adds and removes.
+    property var objEdits: ({ credits: { adds: [], removes: [] }, mainPerformers: { adds: [], removes: [] } })
+    function setObj(k, part, v) { const o = Object.assign({}, objEdits); o[k] = Object.assign({}, o[k]); o[k][part] = v; objEdits = o; }
+    AlbumizerDialog { id: multiAlbumizer }
+    ArtistPicker {
+        id: multiPick
+        property string forKey
+        onPicked: p => { if (forKey === "credits") { rolePick.performer = p; rolePick.begin(); } else root.setObj("mainPerformers", "adds", root.objEdits.mainPerformers.adds.concat([p])); }
+    }
+    RemoveObjectsPicker { id: removePick; property string forKey; onDone: values => root.setObj(forKey, "removes", values) }
+    // popup_role_picker for a credit added here.
+    DDialog {
+        id: rolePick
+        property var performer
+        readonly property var items: Roon.editPicker.kind === "roles" ? Roon.editPicker.items || [] : []
+        heading: "Choose role"
+        bodySpacing: 2
+        function begin() { Roon.muse("editPicker", { kind: "roles", filter: "" }); open(); }
+        DTextField { width: parent.width; placeholder: "Filter"; onEdited: Roon.muse("editPicker", { kind: "roles", filter: text.trim() }) }
+        Repeater {
+            model: rolePick.items
+            delegate: ListRow { required property var modelData; width: rolePick.availableWidth; height: 44
+                onClicked: { rolePick.close(); root.setObj("credits", "adds", root.objEdits.credits.adds.concat([{ performer: rolePick.performer, role: modelData.name }])); }
+                StyledText { anchors.verticalCenter: parent.verticalCenter; text: modelData.name } }
+        }
+        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: rolePick.close() } ]
+        onClosed: Roon.muse("editPickerClear")
     }
     function changedPrefs() {
         const out = {};
@@ -170,7 +206,7 @@ DDialog {
     StyledText { visible: root.failed; width: parent.width; text: "Roon didn't send the editor."; color: Theme.error }
     ConnectedButtonGroup {
         visible: root.ready
-        options: (root.many ? [] : [{ text: "Metadata", value: "metadata" }]).concat([{ text: "Preferences", value: "preferences" }, { text: root.isAlbum ? "Album options" : "Track options", value: "options" }])
+        options: [{ text: root.isAlbum ? "Album options" : "Track options", value: "options" }, { text: "Metadata preference", value: "preferences" }].concat(root.many ? [] : [{ text: root.isAlbum ? "Edit albums" : "Edit tracks", value: "metadata" }])
         value: root.tab
         labelMode: "all"
         onSelected: v => root.tab = v
@@ -262,6 +298,42 @@ DDialog {
                 }
             }
         }
+        // Credits and (albums) primary artist links: what is added goes to every item, "Remove ..." takes it off every item.
+        Repeater {
+            model: root.ready ? ["credits"].concat(root.isAlbum ? ["mainPerformers"] : []).filter(k => !!root.fields[k]) : []
+            delegate: Column {
+                id: obj
+                required property string modelData
+                readonly property bool cred: modelData === "credits"
+                readonly property var ed: root.objEdits[modelData]
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: obj.cred ? "Credits" : "Primary artist links"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                StyledText { text: (root.fields[obj.modelData].values || []).length + (obj.cred ? " credits" : " primary artist links"); color: Theme.onSurfaceVariant }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingXS
+                    Repeater {
+                        model: obj.ed.adds
+                        delegate: DChip { required property var modelData; required property int index; text: obj.cred ? modelData.performer.name + " (" + modelData.role + ")" : modelData.name; selected: true; removable: true
+                            onRemoved: root.setObj(obj.modelData, "adds", obj.ed.adds.filter((x, i) => i !== index)) }
+                    }
+                    Repeater {
+                        model: obj.ed.removes
+                        delegate: DChip { required property var modelData; required property int index; text: (obj.cred ? modelData.performer.name + " (" + modelData.role + ")" : modelData.name) + " removed"; removable: true
+                            onRemoved: root.setObj(obj.modelData, "removes", obj.ed.removes.filter((x, i) => i !== index)) }
+                    }
+                }
+                Row {
+                    spacing: Ui.spacingS
+                    DButton { variant: "tonal"; iconName: "add"; text: "Add"; buttonHeight: Ui.buttonHeightXS; onClicked: { multiPick.forKey = obj.modelData; multiPick.begin(); } }
+                    DButton { variant: "text"; iconName: "remove"; text: obj.cred ? "Remove credits" : "Remove primary artist links"; buttonHeight: Ui.buttonHeightXS
+                        onClicked: { removePick.forKey = obj.modelData; removePick.begin(obj.cred ? "Remove credits" : "Remove primary artist links",
+                            (root.fields[obj.modelData].values || []).map((v, i) => ({ key: String(i), image: obj.cred ? v.performer.image : v.image, title: obj.cred ? v.performer.name : v.name, subtitle: obj.cred ? v.role : "", value: v })), []); }
+                    }
+                }
+            }
+        }
         // Tracks: the import date from the files (Roon's "Set from file creation date" / "Set from file modification date").
         Column {
             visible: !root.isAlbum && !!root.info.importDate
@@ -302,19 +374,25 @@ DDialog {
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
+        StyledText { text: "Set preference for " + (root.info.count || root.editOids.length) + " " + root.noun + ":"; font.weight: Ui.fontWeightMedium }
+        // Roon's two links per field ("Prefer Roon" / "Prefer file") and the checkmark that clears the choice.
         Repeater {
             model: root.ready ? root.prefFields : []
-            delegate: Row {
+            delegate: Item {
                 id: pref
                 required property var modelData
+                readonly property string cur: root.prefDraft[modelData[0]] || ""
+                function pick(v) { const d = Object.assign({}, root.prefDraft); if (v === "") delete d[pref.modelData[0]]; else d[pref.modelData[0]] = v; root.prefDraft = d; }
                 width: parent.width
-                StyledText { width: parent.width - prefChoice.width; anchors.verticalCenter: parent.verticalCenter; text: "Set preference for " + pref.modelData[1] }
-                ChoiceField {
-                    id: prefChoice
-                    fieldWidth: 170
-                    value: root.prefDraft[pref.modelData[0]] || ""
-                    options: [{ value: "", label: "Unchanged" }, { value: "meta", label: "Roon" }, { value: "file", label: "Your files" }]
-                    onChoose: v => { const d = Object.assign({}, root.prefDraft); if (v === "") delete d[pref.modelData[0]]; else d[pref.modelData[0]] = v; root.prefDraft = d; }
+                height: 40
+                StyledText { anchors.left: parent.left; anchors.right: prefBtns.left; anchors.verticalCenter: parent.verticalCenter; text: pref.modelData[1] }
+                Row {
+                    id: prefBtns
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    spacing: Ui.spacingXS
+                    DButton { variant: pref.cur === "meta" ? "tonal" : "text"; text: "Prefer Roon"; buttonHeight: Ui.buttonHeightXS; onClicked: pref.pick("meta") }
+                    DButton { variant: pref.cur === "file" ? "tonal" : "text"; text: "Prefer file"; buttonHeight: Ui.buttonHeightXS; onClicked: pref.pick("file") }
+                    DIconButton { visible: pref.cur !== ""; icon: "check"; tooltip: "Clear"; buttonSize: 32; onClicked: pref.pick("") }
                 }
             }
         }
@@ -337,17 +415,32 @@ DDialog {
               text: "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis.",
               albumText: "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis." }
         ]
-        // Hide / Unhide for the selection that has no field list to set it in (1000 or more).
+        // Roon's grouping options: "Merge albums" / "Group alternate versions" (albums), "Group tracks" (tracks).
         Column {
-            visible: root.many
             width: parent.width
             spacing: 2
-            StyledText { text: "Visibility in Roon"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
-            Row {
-                spacing: Ui.spacingS
-                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "visibility_off"; text: "Hide " + root.noun; onClicked: Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: true }) }
-                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "visibility"; text: "Unhide " + root.noun; onClicked: Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: false }) }
-            }
+            StyledText { text: root.isAlbum ? "Merge albums" : "Group tracks"; font.weight: Ui.fontWeightMedium }
+            StyledText { width: parent.width; text: root.isAlbum ? "Merges the selected albums into one new album." : "Opens the track grouping editor, where you can confirm the track list and create a new album."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "call_merge"; text: root.isAlbum ? "Merge albums" : "Group tracks"
+                onClicked: { const o = root.editOids, a = root.isAlbum; root.close(); multiAlbumizer.begin(a ? { albums: o } : { tracks: o }); } }
+        }
+        Column {
+            visible: root.isAlbum
+            width: parent.width
+            spacing: 2
+            StyledText { text: "Group alternate versions"; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
+            StyledText { width: parent.width; text: "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking “Other versions of this album”."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "library_books"; text: "Group alternate versions"; onClicked: { Roon.muse("versionsGroup", { oids: root.editOids }); root.close(); } }
+        }
+        // Roon's "Visibility in Roon": Hide and Unhide, each with its text; they act at once and close the editor.
+        Column {
+            width: parent.width
+            spacing: 2
+            StyledText { text: "Visibility in Roon"; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
+            DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility_off"; text: "Hide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: true }); root.close(); } }
+            StyledText { width: parent.width; text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility"; text: "Unhide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: false }); root.close(); } }
+            StyledText { width: parent.width; text: root.isAlbum ? "Unhides albums you’ve previously hidden in Roon. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Roon. To see all hidden tracks, visit Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
         StyledText { text: "Your file"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
         Repeater {
