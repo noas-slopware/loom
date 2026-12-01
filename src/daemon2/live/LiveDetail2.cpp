@@ -941,10 +941,25 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
         const RoonObject *p = g.object(pl);
         const RoonObject *svc = g.first("Playlists");
         const std::string kind = jstrOr(args, "kind", "media");
+        // Roon passes the Core's own ids for media (album_id / track_id / work_id, addmenu.broo:1003, 1066, 1176) and the
+        // objects for the others. Frontends send object oids as everywhere else; loomd maps them. The Core never answers a
+        // CheckDuplicate whose media ids are not real ids, so an oid without one is dropped, never sent as an id.
         std::vector<uint64_t> items;
-        for (const Json &o : asArray(jget(args, "oids")))
-            if (const uint64_t v = loom::base::parseUInt64(jstr(o)).value_or(0))
+        for (const Json &o : asArray(jget(args, "oids"))) {
+            const uint64_t v = loom::base::parseUInt64(jstr(o)).value_or(0);
+            const RoonObject *x = v ? g.object(v) : nullptr;
+            if (!x)
+                continue;
+            if (kind != "media") {
                 items.push_back(v);
+                continue;
+            }
+            for (const char *idField : {"TrackId", "AlbumId", "WorkId"})
+                if (const int64_t id = x->field(idField).toLongLong()) {
+                    items.push_back(uint64_t(id));
+                    break;
+                }
+        }
         if (!p || !svc || items.empty())
             return true;
         const std::string name = p->str("Name");
