@@ -182,6 +182,47 @@ Kirigami.ApplicationWindow {
         }
     }
 
+    // Roon's GMS_save / GMS_restore keep a page's scroll position: the page left records its own in its entry, the
+    // page come back to gets it again once its rows are there again (Back / Forward reload the page). Selections and
+    // filters live in the page objects, which stay in the stack.
+    property int lastIndex: 0
+    Connections {
+        target: pageStack
+        function onCurrentIndexChanged() {
+            const prev = root.lastIndex;
+            const pi = pageStack.get(prev);
+            if (pi && pi.flickable && root.navMeta[prev])
+                root.navMeta[prev].scroll = pi.flickable.contentY - pi.flickable.originY;
+            root.lastIndex = pageStack.currentIndex;
+            if (root.pushing)
+                return;
+            const it = pageStack.currentItem, m = root.navMeta[pageStack.currentIndex];
+            if (it && it.flickable && m && m.scroll > 0)
+                scrollRestore.restore(it.flickable, m.scroll);
+        }
+    }
+    Connections {
+        id: scrollRestore
+        property real want: 0
+        target: null
+        function restore(f, y) {
+            want = y;
+            target = f;
+            apply();
+        }
+        function apply() {
+            const f = target;
+            if (!f)
+                return;
+            if (f.contentHeight - f.height >= want) {
+                f.contentY = f.originY + want;
+                target = null;
+            }
+        }
+        function onContentHeightChanged() { apply(); }
+        function onMovementStarted() { target = null; }
+    }
+
     // Reopen a page from {page, args} exactly (bookmarks, deep links).
     function go(page, args) {
         args = args || {};
@@ -562,6 +603,12 @@ Kirigami.ApplicationWindow {
         case "alerts": hookTimer.run(() => root.openAlerts()); return true;
         case "searchpopup": hookTimer.run(() => shell.openSearchPopup()); return true;
         case "searchtype": hookTimer.run(() => shell.searchShot("cho")); return true;
+        case "addmusic": hookTimer.run(() => shell.openAddMusic()); return true;
+        // Scroll restore check: My Albums scrolled down, an album opened, then Back.
+        case "scrollback": showPage("albums"); hookTimer.run(() => { scrollPage(1400); Qt.callLater(() => { shotFirst("album"); backTimer.start(); }); }); return true;
+        case "wizard-folders": hookTimer.run(() => shell.openWizard("folders")); return true;
+        case "wizard-audio": hookTimer.run(() => shell.openWizard("audio")); return true;
+        case "addedtoast": hookTimer.run(() => Roon.itemAction("album", "14129", "addLibrary", { title: "HAPPY ICECREAM BOX" })); return true;
         case "notifications": hookTimer.run(() => shell.openNotifications(null)); return true;
         case "support": hookTimer.run(() => shell.openSupport()); return true;
         case "busy": hookTimer.run(() => shell.busy("Loading...")); return true;
@@ -609,6 +656,7 @@ Kirigami.ApplicationWindow {
             else if (Router.selBar) Router.selBar.press(w);
         }
     }
+    Timer { id: backTimer; interval: 1500; onTriggered: root.goBack() }
     Timer {
         id: hookTimer
         property var step: null
@@ -670,6 +718,12 @@ Kirigami.ApplicationWindow {
     function openSignalPath(anchor) { zoneDialogs.openSignalPath(anchor || (playerBar.visible ? playerBar.signalButton : null)); }
     function openDisplays() { zoneDialogs.openDisplays(); }
     function openAlerts() { alertsLoader.active = true; alertsLoader.item.open(); }
+    // Roon's Add Music dialog and the add-folder dialog of Settings > Folders.
+    function openAddMusic() { shell.openAddMusic(); }
+    function openAddFolder() {
+        go("settings", { section: "storage" });
+        Qt.callLater(() => { const it = pageStack.currentItem; if (it && typeof it.openDialog === "function") it.openDialog("storage"); });
+    }
     // An alert's action target is a Settings page ("settings/backups"): that category's page.
     function openSettingsTarget(target) { go("settings", { section: String(target).split("/")[1] || "" }); }
     Loader {
@@ -695,7 +749,10 @@ Kirigami.ApplicationWindow {
                 if (root.seenToasts[k])
                     continue;
                 root.seenToasts[k] = true;
-                if (x.text && x.sticky)
+                // HQPlayer authorization and signature errors carry Roon's "Learn More" (HQP_Auth).
+                if (x.text && /^(auth|sig)_error_hqplayer$/.test(x.textKey || ""))
+                    root.showPassiveNotification(x.text, "long", "Learn More", () => Qt.openUrlExternally("https://go.roonlabs.com/Roon/HQP_Auth"));
+                else if (x.text && x.sticky)
                     root.showPassiveNotification(x.text, 86400000, "OK", () => {});
                 else if (x.text)
                     root.showPassiveNotification(x.text);

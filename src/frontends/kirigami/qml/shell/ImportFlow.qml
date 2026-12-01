@@ -157,6 +157,13 @@ Item {
         standardButtons: Kirigami.Dialog.Ok
     }
 
+    // The existing track's file info (Roon: dialog_extended_track_info), shown by the item menu's track sheet.
+    function trackInfo(t) {
+        if (!t || !t.oid)
+            return;
+        Roon.itemMenu("track", String(t.oid), {});
+        Roon.itemAction("track", String(t.oid), "fileInfo", {});
+    }
     // win_import_dups.
     property var dupTicked: ({})
     Connections {
@@ -223,13 +230,27 @@ Item {
                     Layout.fillWidth: true
                     checked: !!flow.dupTicked[modelData.path]
                     onToggled: { const t = Object.assign({}, flow.dupTicked); if (checked) t[modelData.path] = true; else delete t[modelData.path]; flow.dupTicked = t; }
+                    onDoubleClicked: flow.trackInfo(dr.ex)
                     contentItem: GridLayout {
                         columns: flow.window && flow.window.compact ? 1 : 3
                         columnSpacing: Kirigami.Units.largeSpacing
                         rowSpacing: 0
                         Controls.Label { Layout.fillWidth: true; Layout.preferredWidth: 3; text: dr.modelData.fileName || dr.modelData.path; elide: Text.ElideMiddle }
                         Controls.Label { Layout.fillWidth: true; Layout.preferredWidth: 3; text: [dr.ex.title, dr.ex.artist].filter(x => !!x).join(" · "); elide: Text.ElideRight }
-                        Controls.Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: dr.ex.contentSource || dr.ex.source || "Local"; elide: Text.ElideRight; color: Kirigami.Theme.disabledTextColor }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Controls.Label { Layout.fillWidth: true; text: dr.ex.contentSource || dr.ex.source || "Local"; elide: Text.ElideRight; color: Kirigami.Theme.disabledTextColor }
+                            Controls.ToolButton {
+                                visible: !!dr.ex.oid
+                                icon.name: "documentinfo"
+                                text: "Track info"
+                                display: Controls.AbstractButton.IconOnly
+                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.text: text
+                                onClicked: flow.trackInfo(dr.ex)
+                            }
+                        }
                     }
                 }
             }

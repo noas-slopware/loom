@@ -229,6 +229,49 @@ Kirigami.ScrollablePage {
     title: pageTitle !== "" ? pageTitle : (sortPage === "tracks" ? "My Tracks"
         : sortPage === "works" ? (classical ? "My Classical Compositions" : "My Compositions") : "My History")
 
+    // Where a track's file is: the storage location whose path it starts with (or the only enabled one) and the path under it.
+    function locationOf(path) {
+        const p = String(path || "");
+        const locs = Roon.storage.locations || [];
+        let hit = null;
+        for (const l of locs)
+            if (l.path && p.startsWith(l.path) && (!hit || l.path.length > hit.path.length))
+                hit = l;
+        if (!hit) {
+            const on = locs.filter(l => !!l.isEnabled);
+            if (on.length === 1)
+                hit = on[0];
+        }
+        const rel = hit && hit.path && p.startsWith(hit.path) ? p.substring(hit.path.length).replace(/^[\/\\]+/, "") : p;
+        return { name: hit ? hit.name || "" : "", relative: rel };
+    }
+    // Roon's popup_skipped_path_location: the track's "Storage location" and "Path to file" (the row's location link opens it).
+    SheetPopup {
+        id: pathPop
+        property string filePath: ""
+        readonly property var where: pg.locationOf(filePath)
+        function openFor(anchor, path) {
+            filePath = path;
+            parent = anchor;
+            y = anchor.height + Kirigami.Units.smallSpacing;
+            open();
+        }
+        padding: Kirigami.Units.largeSpacing
+        closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
+        contentItem: ColumnLayout {
+            implicitWidth: Kirigami.Units.gridUnit * 22
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label { visible: pathPop.where.name !== ""; text: "Storage location"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
+            Controls.Label { visible: pathPop.where.name !== ""; Layout.fillWidth: true; text: pathPop.where.name; wrapMode: Text.Wrap }
+            Controls.Label { text: "Path to file"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
+            Controls.Label { Layout.fillWidth: true; text: pathPop.where.relative; wrapMode: Text.WrapAnywhere }
+        }
+    }
+    // Screenshot hook: the events of a double click on row 3 (click, double click, click), the synthetic tap has no double click.
+    function shotDouble() { dblTimer.start(); }
+    Timer { id: dblTimer; interval: 800; onTriggered: { const it = list.itemAtIndex(2); if (it) { it.clicked(); it.doubleClicked(); it.clicked(); } } }
+    function shotPath() { const c = columns.find(x => x.id === "path"); if (c) store.extra = JSON.stringify([c.id]); }
+
     // Roon's per-column filter popup (popup_spreadsheet_filter): an input with "Filter", applied after a short delay, Enter or Esc closes.
     Controls.Popup {
         id: colFilter
@@ -535,13 +578,34 @@ Kirigami.ScrollablePage {
             bottomPadding: Kirigami.Units.smallSpacing
             highlighted: selState.active && selState.isPicked(pg.rowKey(row.model))
             onPressed: hold.consumed = false
+            // Roon's track rows (LB-58): a click selects (browser.select_toggle), a double click plays. Compositions open on a click.
+            property bool wasActive: false
+            property bool dbl: false
             onClicked: {
                 if (hold.consumed)
                     return;
-                if (selState.active)
+                if (dbl) {
+                    dbl = false;
+                    return;
+                }
+                if (pg.menuKind === "track" && pg.libraryBar) {
+                    wasActive = selState.active;
                     pg.tickRow(index);
-                else
+                } else if (selState.active) {
+                    pg.tickRow(index);
+                } else {
                     pg.activate(pg.rows.get(index));
+                }
+            }
+            onDoubleClicked: {
+                if (hold.consumed || pg.menuKind !== "track" || !pg.libraryBar)
+                    return;
+                // The first click ticked the row: put the selection back as it was, then play.
+                dbl = true;
+                pg.tickRow(index);
+                if (!wasActive && !selState.has)
+                    selState.end();
+                pg.activate(pg.rows.get(index));
             }
             // Ctrl+click ticks the row (and starts selecting), as in any file list.
             TapHandler {
@@ -629,8 +693,12 @@ Kirigami.ScrollablePage {
                             text: cell.modelData.format === "time" ? (row.model[cell.modelData.role] > 0 ? Ui.formatTime(row.model[cell.modelData.role]) : "")
                                   : cell.modelData.format === "ago" ? pg.agoText(row.rd.playedAt)
                                   : cell.modelData.format === "rd" ? String(row.rd[cell.modelData.role] === undefined ? "" : row.rd[cell.modelData.role])
+                                  : cell.modelData.id === "path" ? pg.locationOf(row.rd.path).relative
                                   : (row.model[cell.modelData.role] || "")
-                            href: cell.modelData.link && row.model.albumKey ? Router.href("album", row.model.albumKey) : ""
+                            href: cell.modelData.id === "path" ? (text !== "" ? "x" : "")
+                                  : cell.modelData.link && row.model.albumKey ? Router.href("album", row.model.albumKey) : ""
+                            routed: cell.modelData.id !== "path"
+                            onActivated: if (cell.modelData.id === "path") pathPop.openFor(cell, row.rd.path || "")
                             baseColor: Kirigami.Theme.disabledTextColor
                             font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
                         }

@@ -118,6 +118,40 @@ Item {
         }
     }
 
+    // ------------------------------------------------------------ "Added to ..." toasts (alerts.broo win_alert_*)
+    // Roon makes these in the client after its own actions; Loom makes them from the command it sends.
+    function countText(n, noun) { return n === 1 ? "1 " + noun : n + " " + noun + "s"; }
+    function addedToast(command, a) {
+        a = a || {};
+        const n = (a.oids && a.oids.length) || 0;
+        const tm = Roon.trackMenu || ({});
+        const what = a.title || (a.args && a.args.title) || (tm.oid && String(tm.oid) === String(a.oid) ? tm.title || "" : "") || a.name || (n > 1 ? countText(n, a.kind === "track" ? "track" : a.kind === "artist" ? "artist" : a.kind === "station" ? "live radio station" : a.kind === "album" ? "album" : "item") : "");
+        switch (command) {
+        case "itemAction":
+            if (a.action === "addLibrary") return ["Added to library", what];
+            if (a.action === "listenLater") return ["Added to Listen Later", what];
+            if (a.action === "playlist") return ["Added to playlist", (a.args && a.args.playlistName) || what];
+            if (a.action === "newPlaylist") return ["Created playlist", (a.args && a.args.name) || what];
+            return null;
+        case "createPlaylist": return ["Created playlist", a.name || ""];
+        case "createTag": return ["Created tag", a.name || ""];
+        case "tagItem": return [a.on === false ? "Removed tag" : "Added to tag", a.tagName || a.name || ""];
+        case "copyPlaylistToFolder": return ["Copied playlist", a.name || ""];
+        case "movePlaylist": return ["Moved playlist", a.name || ""];
+        case "playlistFolderMove": return ["Moved folder", a.name || ""];
+        case "deletePlaylistFolder": return ["Deleted folder", a.name || ""];
+        }
+        return null;
+    }
+    Connections {
+        target: Roon
+        function onCommandRequested(command, args) {
+            const t = shell.addedToast(command, args);
+            if (t && shell.window)
+                shell.window.showPassiveNotification(t[1] ? t[0] + "\n" + t[1] : t[0], "short");
+        }
+    }
+
     // ------------------------------------------------------------ busy window (win_spinner, ui.broo:1526)
     // Roon's spinner window with one of its label__spinner_* texts ("Loading...", "Saving...", ...).
     function busy(text) { busyPopup.text = text || "Loading..."; busyPopup.open(); }
@@ -261,6 +295,26 @@ Item {
     function openNotifications(anchor) { notifications.openAt(anchor); }
     NotificationsPopup { id: notifications }
     MessageHero { id: hero; window: shell.window }
+
+    // ------------------------------------------------------------ Add Music, onboarding wizards
+    function openAddMusic() { addMusicLoader.active = true; addMusicLoader.item.open(); }
+    Loader { id: addMusicLoader; active: false; sourceComponent: AddMusicDialog { parent: Controls.Overlay.overlay; window: shell.window } }
+    function openWizard(step) { wizardLoader.active = true; wizardLoader.item.openAt(step); }
+    Loader { id: wizardLoader; active: false; sourceComponent: OnboardingWizard { parent: Controls.Overlay.overlay; window: shell.window } }
+    // Roon runs the wizards when a Core is set up; Loom offers them once per Core when it has no enabled music
+    // location at all (not in mock or screenshot runs).
+    Settings {
+        id: wizardStore
+        category: "onboarding"
+        property string doneCores: ""
+    }
+    readonly property bool needsWizard: !Roon.mock && !!shell.window && !shell.window.shotRun && Roon.internalLink === "connected"
+        && !!Roon.coreId && (Roon.storage.locations || []).length > 0 && !(Roon.storage.locations || []).some(l => l.isEnabled)
+        && wizardStore.doneCores.split(",").indexOf(Roon.coreId) < 0
+    onNeedsWizardChanged: if (needsWizard) {
+        wizardStore.doneCores = (wizardStore.doneCores ? wizardStore.doneCores + "," : "") + Roon.coreId;
+        openWizard("folders");
+    }
 
     // ------------------------------------------------------------ support dialog (dialog_settings_help)
     function openSupport() { supportLoader.active = true; supportLoader.item.open(); }

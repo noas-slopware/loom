@@ -192,6 +192,8 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/shell/ConnectionScreen.qml
     qml/shell/RoonOsDialog.qml
     qml/shell/ImportFlow.qml
+    qml/shell/OnboardingWizard.qml
+    qml/shell/AddMusicDialog.qml
 )
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/DailyPicksPage.qml
@@ -213,6 +215,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/FocusNumberDialog.qml
     qml/components/LibraryEmptyState.qml
     qml/components/TrackMarks.qml
+    qml/components/FolderTypeIcon.qml
     qml/components/JumpPanel.qml
     qml/components/SectionScrollBar.qml
 )

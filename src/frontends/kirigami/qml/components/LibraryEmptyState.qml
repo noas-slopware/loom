@@ -35,10 +35,10 @@ Kirigami.PlaceholderMessage {
         icon.name: "drive-harddisk"
         onTriggered: Router.window.openSettingsTarget("settings/storage")
     }
-    // Roon's "Add Music" dialog is the Storage settings' folder picker.
+    // Roon's "Add Music" dialog (dialog_add_music).
     readonly property Kirigami.Action addAction: Kirigami.Action {
         text: "Add Music"
         icon.name: "list-add"
-        onTriggered: Router.window.openSettingsTarget("settings/storage")
+        onTriggered: Router.window.openAddMusic()
     }
 }

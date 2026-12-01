@@ -51,6 +51,8 @@ Kirigami.ScrollablePage {
         for (let i = 0; i < folders.length; i++)
             if ((folders[i].parentId || "") === folderId)
                 out.push(folders[i]);
+        // Roon sorts folders by name always (FOLDER_SORT_STRATEGY 'NameA'), its own folders before the restricted ones.
+        out.sort((a, b) => (!!b.custom - !!a.custom) || String(a.name || "").localeCompare(String(b.name || "")));
         return out;
     }
     function playlistCountText(n) { return Ui.plural(n, "playlist"); }
@@ -78,6 +80,14 @@ Kirigami.ScrollablePage {
     function openSmartDialog() { root.openCreateSmartPlaylist(); }
     function openFolderDialog() { root.openCreateFolder(""); }
     function openFirst() { if (Roon.playlists.count) Router.window.openPlaylist(Roon.playlists.get(0).oid); }
+    // Screenshot hook "playlists@shotMove[@<id>]": the Move folder dialog for Openings, with the tree opened at <id> and it picked.
+    function shotMove(id) {
+        folderMover.openFolder("f2");
+        if (id) {
+            folderMover.toggleOpen(id);
+            folderMover.target = id;
+        }
+    }
     function openFolderFirst() {
         const f = folders.find(x => !!x.custom);
         if (f)
@@ -367,13 +377,11 @@ Kirigami.ScrollablePage {
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.huge
                                 radius: Kirigami.Units.cornerRadius
                                 color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.08)
-                                ServiceMark { anchors.centerIn: parent; visible: !!frow.modelData.tidal; size: Kirigami.Units.gridUnit * 1.4 }
-                                Kirigami.Icon {
+                                // Roon's type icon (playlistbrowser_folder_tile): default, TIDAL, Qobuz, KKBox, Imported, iTunes.
+                                FolderTypeIcon {
                                     anchors.centerIn: parent
-                                    visible: !frow.modelData.tidal
-                                    width: Kirigami.Units.iconSizes.medium
-                                    height: width
-                                    source: "folder"
+                                    folderType: Number(frow.modelData.folderType || 0)
+                                    size: Kirigami.Units.iconSizes.medium
                                 }
                             }
                             ColumnLayout {

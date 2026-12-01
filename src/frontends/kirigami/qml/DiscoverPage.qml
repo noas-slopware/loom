@@ -133,7 +133,7 @@ Kirigami.ScrollablePage {
             helpfulAction: Kirigami.Action {
                 text: "Add Music"
                 icon.name: "list-add"
-                onTriggered: Router.window.go("settings", { section: "storage" })
+                onTriggered: Router.window.openAddMusic()
             }
         }
         Repeater {
