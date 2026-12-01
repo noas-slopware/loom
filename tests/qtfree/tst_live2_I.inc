@@ -127,3 +127,97 @@ TEST_CASE(loomd2ExportNamingAndCover)
     CHECK(file.substr(p + 32, len) == expected);
     std::filesystem::remove_all(dest);
 }
+
+// ST-81 / ST-204: Roon's internet discovery (pointed at the fake Core). The bridge query goes out at start, the Roon OS
+// one with "Find Roon OS"; a "roonos/" device adds a row (a LAN answer with the same serial keeps its own row), a
+// "roonbridge/" device is connected to like a SOOD one and marked as found on the internet.
+TEST_CASE(loomd2InternetDiscovery)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto bridge = std::make_shared<FakeBridge>();
+    REQUIRE(bridge->start());
+    auto posts = std::make_shared<std::vector<std::pair<std::string, Bytes>>>();
+    auto extend = [=](FakeCore &core) {
+        core.onOtherSood = [](const Json &q) -> std::vector<std::vector<std::pair<std::string, std::string>>> {
+            if (jstr(q, "who_has_service_id") == "ecb37afa-665f-4693-9fba-54823b6f1ff1")
+                return {{{"service_id", "ecb37afa-665f-4693-9fba-54823b6f1ff1"}, {"http_port", "80"}, {"display_version", "2.0 (build 300)"},
+                         {"device_vendor", "Roon Labs"}, {"device_model", "Nucleus"}, {"serial_number", "NU-TEST-1"}}};
+            return {};
+        };
+        core.onHttpPost = [bridge](const std::string &target, const Bytes &body) -> std::optional<Bytes> {
+            if (target != "/discovery/query")
+                return std::nullopt;
+            const Json q = parseJson(body);
+            Json devices = Json::array();
+            if (contains(dumpJson(q), "com.roonlabs.roonos.config.http")) {
+                // The LAN's Nucleus again (its LAN row stays) and one only the internet knows.
+                for (const auto &[serial, ip] : {std::pair{"NU-TEST-1", "127.0.0.9"}, std::pair{"NU-INET-2", "127.0.0.7"}})
+                    devices.push_back(Json{{"deviceId", std::string("roonos/") + serial}, {"expiration", "2026-12-03T00:00:00Z"},
+                                           {"domains", Json::array({"addr:203.0.113.5"})},
+                                           {"properties", Json{{"displayVersion", "2.0 (build 400)"}, {"vendor", "Roon Labs"}, {"model", "Nucleus+"},
+                                                               {"serialNumber", serial}}},
+                                           {"services", Json::array({Json{{"serviceId", "com.roonlabs.roonos.config.http"},
+                                                                          {"localEndpoints", Json::array({std::format("http://{}:8080/", ip)})},
+                                                                          {"publicEndpoints", Json::array()},
+                                                                          {"properties", Json::object()}}})}});
+            } else {
+                devices.push_back(Json{{"deviceId", "roonbridge/bridge-inet"}, {"expiration", "2026-12-03T00:00:00Z"},
+                                       {"domains", Json::array({"addr:203.0.113.5"})},
+                                       {"properties", Json{{"machineName", "attic-pi"}, {"machineId", "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"},
+                                                           {"osVersion", "Linux 6.6"}}},
+                                       {"services", Json::array({Json{{"serviceId", "com.roonlabs.roonbridge.tcp"},
+                                                                      {"localEndpoints", Json::array({std::format("tcp://127.0.0.1:{}", bridge->port)})},
+                                                                      {"publicEndpoints", Json::array()},
+                                                                      {"properties", Json{{"protocolVersion", 1}}}}})}});
+            }
+            return Bytes(dumpJson(Json{{"devices", devices}}));
+        };
+    };
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    auto waitFor = [](std::function<bool(const View &)> cond) {
+        return [cond](FakeCore &, const View &v) { hWait([&] { return cond(v); }); };
+    };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},                                                                                              // 0
+        {"bridge up", nullptr, waitFor([](const View &v) { return !jget(jget(v.props, "roonBridges"), "items").empty(); })},    // 1
+        {"roon os", callArgs("roonOsScan", Json::object())},                                                                  // 2
+        {"two boxes", nullptr, waitFor([](const View &v) { return jget(jget(v.props, "roonOs"), "items").size() >= 2; })},     // 3
+        {"collect", nullptr, [posts](FakeCore &core, const View &) { *posts = core.posts; }},                                  // 4
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto props = [&](size_t i) -> const Json & { return jget(jget(rec[i], "state"), "props"); };
+    // The queries as Roon's DiscoveryService proxy sends them.
+    std::vector<std::string> bodies;
+    for (const auto &[target, body] : *posts) {
+        CHECK_EQ(target, std::string("/discovery/query"));
+        bodies.push_back(body);
+    }
+    CHECK(std::find(bodies.begin(), bodies.end(), R"({"domains":["addr:__ADDR__"],"serviceIds":["com.roonlabs.roonbridge.tcp"]})") != bodies.end());
+    CHECK(std::find(bodies.begin(), bodies.end(), R"({"domains":["addr:__ADDR__"],"serviceIds":["com.roonlabs.roonos.config.http"]})") != bodies.end());
+    // The bridge found on the internet, connected, its updates read.
+    const Json &br = jget(jget(props(1), "roonBridges"), "items");
+    REQUIRE(br.size() == 1);
+    CHECK_EQ(jstr(br[0], "uniqueId"), std::string("bridge-inet"));
+    CHECK_EQ(jstr(br[0], "machineName"), std::string("attic-pi"));
+    CHECK_EQ(jbool(br[0], "isInternetDiscovery"), true);
+    CHECK_EQ(jstr(jget(br[0], "updates"), "status"), std::string("available"));
+    // Roon OS: the LAN Nucleus keeps its LAN row (internet data never replaces LAN data), the other comes from the internet.
+    const Json &boxes = jget(jget(props(3), "roonOs"), "items");
+    REQUIRE(boxes.size() == 2);
+    CHECK_EQ(jstr(boxes[0], "serial"), std::string("NU-TEST-1"));
+    CHECK_EQ(jstr(boxes[0], "url"), std::string("http://127.0.0.1:80/"));
+    CHECK_EQ(jbool(boxes[0], "isInternetDiscovery"), false);
+    CHECK_EQ(jstr(boxes[1], "serial"), std::string("NU-INET-2"));
+    CHECK_EQ(jstr(boxes[1], "url"), std::string("http://127.0.0.7:8080/"));
+    CHECK_EQ(jstr(boxes[1], "model"), std::string("Nucleus+"));
+    CHECK_EQ(jbool(boxes[1], "isInternetDiscovery"), true);
+}

@@ -5,6 +5,7 @@
 
 #include "daemon2/live/ExportCover2.h"
 #include "daemon2/live/ExportNaming2.h"
+#include "daemon2/live/RoonDiscovery2.h"
 #include "daemon2/live/RoonMedia2.h"
 
 #include "base/Strings.h"
@@ -168,6 +169,45 @@ TEST_CASE(embeddedPictureAsRoonWrites)
     }
     CHECK(!writeTags(mp3, {{"TITLE", "y"}}, &junk));
     std::filesystem::remove_all(std::filesystem::path(flac).parent_path());
+}
+
+// RoonDiscovery2: the query Roon's DiscoveryService proxy posts and the answer's shape (QueryResponse / Device / Service).
+TEST_CASE(internetDiscoveryWire)
+{
+    using namespace loom::daemon2::discovery;
+    CHECK_EQ(queryBody({"com.roonlabs.roonbridge.tcp"}, {"addr:__ADDR__"}),
+             std::string(R"({"domains":["addr:__ADDR__"],"serviceIds":["com.roonlabs.roonbridge.tcp"]})"));
+    ::unsetenv("LOOM_DISCOVERY_URL");
+    CHECK_EQ(queryUrl(), std::string("https://discovery.roonlabs.net/1/query"));
+    ::setenv("LOOM_DISCOVERY_URL", "http://127.0.0.1:9330/discovery/", 1);
+    CHECK_EQ(queryUrl(), std::string("http://127.0.0.1:9330/discovery/query"));
+    ::unsetenv("LOOM_DISCOVERY_URL");
+    const auto d = parseResponse(R"({"devices":[{"deviceId":"roonos/ABC","expiration":"2026-12-03T00:00:00Z","domains":["addr:1.2.3.4"],)"
+                                 R"("properties":{"model":"Nucleus","serialNumber":"ABC"},"services":[{"serviceId":"com.roonlabs.roonos.config.http",)"
+                                 R"("localEndpoints":["http://192.168.1.20:80/"],"publicEndpoints":[],"properties":{}}]}]})");
+    REQUIRE(d.has_value());
+    REQUIRE(d->size() == 1);
+    CHECK_EQ((*d)[0].deviceId, std::string("roonos/ABC"));
+    CHECK_EQ(loom::base::jstr((*d)[0].properties, "serialNumber"), std::string("ABC"));
+    REQUIRE((*d)[0].services.size() == 1);
+    CHECK_EQ((*d)[0].services[0].localEndpoints.at(0), std::string("http://192.168.1.20:80/"));
+    CHECK(!parseResponse("not json").has_value());
+    CHECK(!parseResponse("{}").has_value());
+    std::string host;
+    int port = 0;
+    CHECK(endpointHostPort("tcp://10.0.0.5:9200", host, port));
+    CHECK_EQ(host, std::string("10.0.0.5"));
+    CHECK_EQ(port, 9200);
+    CHECK(endpointHostPort("http://10.0.0.6/", host, port));
+    CHECK_EQ(port, 80);
+    CHECK(endpointHostPort("http://[fe80::1]:81/", host, port));
+    CHECK_EQ(host, std::string("fe80::1"));
+    CHECK(!isIpv4(host));
+    CHECK(isIpv4("10.0.0.6"));
+    CHECK(!endpointHostPort("10.0.0.6:80", host, port));
+    // The cache key: sorted ids and domains, SHA-1 in hex.
+    CHECK_EQ(cacheId({"b", "a"}, {"d"}), cacheId({"a", "b"}, {"d"}));
+    CHECK_EQ(cacheId({"a"}, {"d"}).size(), size_t(40));
 }
 
 HARNESS_MAIN()
