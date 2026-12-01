@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Loom
 
-// Roon's Displays picker (from the volume popup): activate or stop any ZoneDisplay
-// (Web display, Chromecast) for the current zone, plus the Core's Web display URL.
+// Roon's Displays dialog (from the volume popup): per display Display now / Start on playback / Don't start on playback,
+// rename, and the Core's enabled and lyrics switches (shell/DisplayRows.qml), plus the Core's Web display URL.
 Popup {
     id: root
     modal: true
@@ -21,6 +21,8 @@ Popup {
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects } }
 
     readonly property var zone: Roon.currentZone
+    function shotMenu() { rowsView.shotMenu(); }
+    function shotRename() { rowsView.shotRename(); }
 
     contentItem: Column {
         spacing: Ui.spacingL
@@ -37,69 +39,15 @@ Popup {
                 elide: Text.ElideNone
             }
         }
-        StyledText {
-            visible: (Roon.displays || []).length === 0
+        Flickable {
             width: parent.width
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            color: Theme.onSurfaceVariant
-            text: "No displays found. Open the Web display URL below in a browser or enable a Chromecast in Roon."
-        }
-        Column {
-            visible: (Roon.displays || []).length > 0
-            width: parent.width
-            spacing: 2
-            Repeater {
-                id: dispRep
-                model: Roon.displays || []
-                delegate: ListRow {
-                    id: dr
-                    required property var modelData
-                    required property int index
-                    width: parent.width
-                    height: 72
-                    first: index === 0
-                    last: index === dispRep.count - 1
-                    restColor: Theme.surfaceContainerLow
-                    selected: !!modelData.activeOnCurrent
-                    onClicked: Roon.setDisplayActive(modelData.oid, !modelData.activeOnCurrent)
-                    DIcon {
-                        id: di
-                        anchors.verticalCenter: parent.verticalCenter
-                        name: dr.modelData.type === "Chromecast" ? "cast" : "tv"
-                        color: dr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
-                    }
-                    Column {
-                        anchors.left: di.right
-                        anchors.leftMargin: Ui.spacingM
-                        anchors.right: dsw.left
-                        anchors.rightMargin: Ui.spacingM
-                        anchors.verticalCenter: parent.verticalCenter
-                        StyledText {
-                            width: parent.width
-                            text: dr.modelData.name
-                            font.pixelSize: Ui.fontSizeLarge
-                            font.weight: Ui.fontWeightMedium
-                            color: dr.selected ? Theme.onSecondaryContainer : Theme.onSurface
-                        }
-                        StyledText {
-                            width: parent.width
-                            text: dr.modelData.activeOnCurrent ? "Showing now · " + dr.modelData.type
-                                : dr.modelData.activeZoneName ? "Showing " + dr.modelData.activeZoneName + " · " + dr.modelData.type
-                                : dr.modelData.type
-                            font.pixelSize: Ui.fontSizeSmall
-                            color: dr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
-                        }
-                    }
-                    DToggle {
-                        id: dsw
-                        anchors.right: parent.right
-                        anchors.verticalCenter: parent.verticalCenter
-                        checked: !!dr.modelData.activeOnCurrent
-                        onToggled: on => Roon.setDisplayActive(dr.modelData.oid, on)
-                    }
-                }
-            }
+            height: Math.min(rowsView.height, (root.parent ? root.parent.height : 800) - 380)
+            contentHeight: rowsView.height
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            ScrollBar.vertical: ScrollBar { policy: parent.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            DisplayRows { id: rowsView; width: parent.width }
         }
         ListRow {
             visible: Roon.webDisplayUrl !== ""

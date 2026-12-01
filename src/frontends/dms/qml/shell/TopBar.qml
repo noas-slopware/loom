@@ -25,6 +25,7 @@ Item {
     property bool fullScreen: false
     signal toggleFullScreen
     signal showShortcuts
+    signal openAlerts
     function openProfileMenu() { profileMenu.open(); }
     function openMoreMenu() { moreMenu.open(); }
 
@@ -51,6 +52,33 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Ui.spacingXS
         visible: !root.closeMode
+        // Roon's warning triangle (docs: Alerts): shown while the Core has anything to say; the badge counts what needs attention.
+        Item {
+            id: alertButton
+            visible: (Roon.alerts.total || 0) > 0
+            width: visible ? 48 : 0
+            height: 48
+            anchors.verticalCenter: parent.verticalCenter
+            readonly property int attention: Roon.alerts.count || 0
+            DIconButton {
+                anchors.centerIn: parent
+                icon: alertButton.attention > 0 ? "warning" : "notifications"
+                iconFilled: alertButton.attention > 0
+                iconColor: alertButton.attention > 0 ? Theme.error : Theme.onSurfaceVariant
+                tooltip: alertButton.attention > 0 ? "Alerts (" + alertButton.attention + ")" : "Alerts"
+                onClicked: root.openAlerts()
+            }
+            Rectangle {
+                visible: alertButton.attention > 0
+                x: parent.width - width - 4
+                y: 4
+                width: Math.max(18, badgeText.implicitWidth + 8)
+                height: 18
+                radius: 9
+                color: Theme.error
+                StyledText { id: badgeText; anchors.centerIn: parent; text: alertButton.attention; font.pixelSize: Ui.fontSizeSmall - 1; font.weight: Ui.fontWeightBold; color: Theme.onError }
+            }
+        }
         // Roon's ⋯: Community, Support, Roon Store, Enter / Exit full screen (plus the shortcuts list).
         DIconButton {
             id: moreButton

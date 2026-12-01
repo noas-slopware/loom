@@ -7,5 +7,6 @@ LinkLine {
     property var people: []
     signal openArtist(string key)
     links: people
+    menuKind: "artist"
     onActivated: key => openArtist(key)
 }

@@ -113,6 +113,9 @@ Popup {
                         first: index === 0
                         last: index === people.count - 1
                         restColor: Theme.surfaceContainerHigh
+                        menuKind: modelData.oid ? "artist" : ""
+                        menuOid: modelData.oid ? String(modelData.oid) : ""
+                        menuHint: ({ title: modelData.name || "", round: true })
                         onClicked: { root.close(); root.openArtist(modelData.key); }
                         Column {
                             width: parent.width

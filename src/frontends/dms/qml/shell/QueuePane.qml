@@ -29,6 +29,14 @@ Rectangle {
         picked = p;
     }
     function clearPicks() { picked = ({}); }
+    // Ctrl+A / Ctrl+D while rows are selected: every row of the queue, or none.
+    function pickAll() {
+        const p = {};
+        for (let i = 0; i < list.count; i++) { const r = list.model.get(i); if (r && r.id) p[r.id] = true; }
+        picked = p;
+    }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.pickedCount > 0 && root.visible; onActivated: root.pickAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.pickedCount > 0 && root.visible; onActivated: root.clearPicks() }
     // The selected ids in queue order (what Roon sends), without the playing row, which never moves.
     function pickedIds(skipCurrent) {
         const ids = [];

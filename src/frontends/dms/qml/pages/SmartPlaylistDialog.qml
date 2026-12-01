@@ -3,10 +3,12 @@ import QtQuick.Controls.Basic
 import Loom
 
 // Create Smart Playlist from the current Focus: name it, and Roon keeps it filled with the
-// albums those values match (Playlists::CreatePlaylistFromParameters with the view's criteria).
+// albums (or tracks) those values match (Playlists::CreatePlaylistFromParameters with the view's criteria).
 Popup {
     id: root
     property var applied: []
+    property string page: "albums"
+    property string noun: "albums"
     modal: true
     anchors.centerIn: Overlay.overlay
     width: Math.min(480, parent ? parent.width - 48 : 480)
@@ -17,7 +19,7 @@ Popup {
     function create() {
         if (nameField.text.trim() === "")
             return;
-        Roon.createSmartPlaylist(nameField.text.trim());
+        Roon.createSmartPlaylist(nameField.text.trim(), root.page);
         root.close();
     }
 
@@ -28,7 +30,7 @@ Popup {
             width: parent.width
             wrapMode: Text.Wrap
             color: Theme.onSurfaceVariant
-            text: "Albums matching " + root.applied.map(f => (f.exclude ? "not " : "") + f.text).join(", ") + "."
+            text: root.noun.charAt(0).toUpperCase() + root.noun.slice(1) + " matching " + root.applied.map(f => (f.exclude ? "not " : "") + f.text).join(", ") + "."
         }
         Rectangle {
             width: parent.width; height: 48

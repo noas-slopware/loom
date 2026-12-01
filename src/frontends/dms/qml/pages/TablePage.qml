@@ -13,6 +13,33 @@ Item {
     property string title
     property string noun
     property string sortPage
+    // The library browser behind the table (tracks | works): its toolbar (Play now split, Focus, heart, chips) and the
+    // per-column text filters live in Roon.browserViews[browserPage]. "" = a plain table.
+    property string browserPage: ""
+    property bool smartPlaylist: false
+    readonly property var colFilters: (Roon.browserViews[browserPage] || ({})).columns || ({})
+    // A column with `filterKey` has Roon's search icon in its header (the view's `columns` member).
+    function setColumnFilter(key, text) {
+        const v = Object.assign({}, Roon.browserViews[browserPage] || ({}));
+        const c = Object.assign({}, v.columns || ({}));
+        if (text === "") delete c[key]; else c[key] = text;
+        v.columns = c;
+        Roon.setBrowserView(browserPage, v);
+    }
+    function barItem() { return list.headerItem ? list.headerItem.browserBar : null; }
+    // The page's own "/" (the first searchable column) and Ctrl+G (Focus).
+    function focusFilter() {
+        const c = root.activeColumns.find(x => !!x.filterKey);
+        if (c) root.searchOpen = c.filterKey;
+    }
+    function toggleFocus() { const b = barItem(); if (b && root.browserPage !== "") b.toggleFocus(); }
+    property string searchOpen: ""
+    // Screenshot hooks (Main.showPage): a column's text filter, every extra column on.
+    function shotColumnFilter(key, text) { root.searchOpen = key; root.setColumnFilter(key, text); }
+    function shotColumns() { for (const c of root.extraColumns) if ((root.colPrefs.on || []).indexOf(c.role) < 0) root.toggleColumn(c.role, true); }
+    function shotFocus() { const b = barItem(); if (b) b.shotFocus(); }
+    function shotApply(c, v) { const b = barItem(); if (b) b.shotApply(c, v); }
+    function shotMore(c) { const b = barItem(); if (b) b.shotMore(c); }
     property var columns: []          // the page's default columns
     // Roon's column chooser (the gear): `extraColumns` are off by default, the defaults can be switched off, "Restore defaults"
     // puts it all back. Remembered per page. Same shape as `columns`; a column's `join: "name"` joins a list of {name}.
@@ -33,6 +60,12 @@ Item {
     function clearSelection() { selection = ({}); }
     function closeSelection() { selection = ({}); selecting = false; }
     function selectedKeys() { return Object.keys(selection); }
+    function selectAllLoaded() {
+        if (!rows || !selectRole || rows.count > 1000) return;
+        const s = {};
+        for (let i = 0; i < rows.count; i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
+        selection = s;
+    }
     Settings { id: colStore; category: "tablecols-" + root.sortPage; property string json: "{}" }
     readonly property var colPrefs: { try { return JSON.parse(colStore.json) || ({}); } catch (e) { return ({}); } }
     readonly property var activeColumns: root.columns.filter(c => (root.colPrefs.off || []).indexOf(c.role) < 0)
@@ -45,7 +78,12 @@ Item {
     }
     function cellText(row, col) {
         const v = row[col.role];
-        if (Array.isArray(v)) return v.map(x => col.join ? x[col.join] : x).join(", ");
+        // A list role reaches QML as a list wrapper, not a JS array.
+        if (v && typeof v === "object" && typeof v.length === "number") {
+            const out = [];
+            for (let i = 0; i < v.length; i++) out.push(col.join ? v[i][col.join] : v[i]);
+            return out.join(", ");
+        }
         return v === undefined || v === null ? "" : String(v);
     }
     property bool showMore: false
@@ -56,6 +94,13 @@ Item {
     readonly property real margin: Ui.spacingXL
     readonly property var sort: Roon.sorts[sortPage] || ({})
     readonly property real moreWidth: (showMore ? 40 + Ui.spacingS : 0) + (selecting ? 44 : 0)
+    // The least width the active columns need: fixed ones as they are, every flex column at least 120. A wider table than
+    // the page scrolls sideways (the header and the rows move together).
+    readonly property real neededWidth: {
+        let w = root.moreWidth + Ui.spacingL * (root.activeColumns.length + 1);
+        for (const c of root.activeColumns) w += c.width ? c.width : 120;
+        return w;
+    }
     // Fixed columns keep their width, the rest share what's left by flex.
     function widths(total) {
         const gaps = Ui.spacingL * (root.activeColumns.length - 1);
@@ -76,18 +121,76 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         SmoothWheel {}
-        readonly property var colWidths: root.widths(width)
+        // The header (toolbar, chips, Focus panel) changes height: keep the top in view unless the user scrolled away.
+        property bool atTop: true
+        onMovementEnded: atTop = atYBeginning
+        Connections {
+            target: list.headerItem
+            function onHeightChanged() { if (list.atTop) Qt.callLater(() => list.positionViewAtBeginning()); }
+        }
+        readonly property real rowWidth: Math.max(width, root.neededWidth)
+        contentWidth: rowWidth
+        flickableDirection: Flickable.AutoFlickDirection
+        ScrollBar.horizontal: ScrollBar { policy: list.contentWidth > list.width ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+        readonly property var colWidths: root.widths(rowWidth)
         header: Column {
-            width: list.width
+            width: list.rowWidth
             bottomPadding: Ui.spacingS
             spacing: Ui.spacingL
+            property alias browserBar: bar
             PageHeader {
                 title: root.title
                 subtitle: root.rows && root.rows.count > 0 ? root.rows.count + " " + root.noun
                         : root.rows && root.rows.loading ? "Loading…" : "Nothing here yet."
             }
+            BrowserBar {
+                id: bar
+                visible: root.browserPage !== ""
+                page: root.browserPage
+                hasFilter: false
+                hasSmart: root.smartPlaylist
+                noun: root.noun
+                barWidth: list.width
+                empty: !!root.rows && root.rows.count === 0 && !root.rows.loading
+                tools: Component {
+                    Row {
+                        spacing: Ui.spacingS
+                        DButton {
+                            visible: root.selectRole !== ""
+                            variant: root.selecting ? "filled" : "tonal"
+                            iconName: "checklist"
+                            text: "Select"
+                            buttonHeight: Ui.buttonHeightXS
+                            onClicked: { root.selecting = !root.selecting; root.clearSelection(); }
+                        }
+                        // Roon's column chooser: the defaults can go, the extra columns come in; Restore defaults.
+                        DIconButton {
+                            id: gear
+                            buttonSize: Ui.buttonHeightXS
+                            iconSize: Ui.iconSizeMedium
+                            variant: "tonal"
+                            icon: "settings"
+                            tooltip: "Choose columns"
+                            onClicked: colMenu.open()
+                            DMenu {
+                                id: colMenu
+                                y: gear.height + Ui.spacingXS
+                                x: gear.width - width
+                                items: [{ header: true, text: "COLUMNS" }]
+                                    .concat(root.columns.map(c => ({ text: c.title, toggle: true, checked: (root.colPrefs.off || []).indexOf(c.role) < 0, action: "d:" + c.role, keepOpen: true })))
+                                    .concat(root.extraColumns.map(c => ({ text: c.title, toggle: true, checked: (root.colPrefs.on || []).indexOf(c.role) >= 0, action: "x:" + c.role, keepOpen: true })))
+                                    .concat([{ separator: true }, { text: "Restore defaults", icon: "restart_alt", action: "reset" }])
+                                onTriggered: a => {
+                                    if (a === "reset") colStore.json = "{}";
+                                    else root.toggleColumn(a.substring(2), a.charAt(0) === "x");
+                                }
+                            }
+                        }
+                    }
+                }
+            }
             Row {
-                visible: root.selectRole !== ""
+                visible: root.selectRole !== "" && root.browserPage === ""
                 spacing: Ui.spacingS
                 DButton {
                     variant: root.selecting ? "filled" : "tonal"
@@ -101,28 +204,6 @@ Item {
             Item {
                 width: parent.width
                 height: 36
-                DIconButton {
-                    id: gear
-                    z: 2
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "settings"
-                    tooltip: "Choose columns"
-                    onClicked: colMenu.open()
-                    DMenu {
-                        id: colMenu
-                        y: gear.height
-                        x: gear.width - width
-                        items: [{ header: true, text: "COLUMNS" }]
-                            .concat(root.columns.map(c => ({ text: c.title, toggle: true, checked: (root.colPrefs.off || []).indexOf(c.role) < 0, action: "d:" + c.role, keepOpen: true })))
-                            .concat(root.extraColumns.map(c => ({ text: c.title, toggle: true, checked: (root.colPrefs.on || []).indexOf(c.role) >= 0, action: "x:" + c.role, keepOpen: true })))
-                            .concat([{ separator: true }, { text: "Restore defaults", icon: "restart_alt", action: "reset" }])
-                        onTriggered: a => {
-                            if (a === "reset") colStore.json = "{}";
-                            else root.toggleColumn(a.substring(2), a.charAt(0) === "x");
-                        }
-                    }
-                }
                 Row {
                     x: Ui.spacingL
                     anchors.verticalCenter: parent.verticalCenter
@@ -144,8 +225,57 @@ Item {
                                 color: headMouse.pressed ? Theme.withAlpha(Theme.onSurface, Ui.pressOpacity)
                                      : headMouse.containsMouse ? Theme.withAlpha(Theme.onSurface, Ui.hoverOpacity) : "transparent"
                             }
+                            readonly property string fkey: modelData.filterKey || ""
+                            readonly property bool searching: fkey !== "" && (root.searchOpen === fkey || !!root.colFilters[fkey])
+                            Rectangle {
+                                visible: head.searching
+                                anchors.fill: parent
+                                anchors.topMargin: 2
+                                anchors.bottomMargin: 2
+                                radius: height / 2
+                                color: Theme.surfaceContainerHighest
+                                DIcon { id: fIcon; x: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; name: "search"; size: Ui.iconSizeSmall; color: Theme.primary }
+                                TextInput {
+                                    id: fInput
+                                    anchors.left: fIcon.right
+                                    anchors.leftMargin: Ui.spacingXS
+                                    anchors.right: fClose.left
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    font.family: Theme.fontFamily
+                                    font.pixelSize: Ui.fontSizeMedium
+                                    color: Theme.onSurface
+                                    clip: true
+                                    text: root.colFilters[head.fkey] || ""
+                                    onVisibleChanged: if (visible && root.searchOpen === head.fkey) forceActiveFocus()
+                                    onTextEdited: fDelay.restart()
+                                    Keys.onEscapePressed: { text = ""; root.searchOpen = ""; root.setColumnFilter(head.fkey, ""); }
+                                    Accessible.name: "Search " + head.modelData.title
+                                    Timer { id: fDelay; interval: 300; onTriggered: root.setColumnFilter(head.fkey, fInput.text) }
+                                }
+                                DIconButton {
+                                    id: fClose
+                                    anchors.right: parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    buttonSize: 24
+                                    iconSize: Ui.iconSizeSmall
+                                    icon: "close"
+                                    tooltip: "Clear"
+                                    onClicked: { fInput.text = ""; root.searchOpen = ""; root.setColumnFilter(head.fkey, ""); }
+                                }
+                            }
+                            DIconButton {
+                                visible: head.fkey !== "" && !head.searching
+                                x: headRow.x + headRow.width + Ui.spacingXS
+                                anchors.verticalCenter: parent.verticalCenter
+                                buttonSize: 28
+                                iconSize: Ui.iconSizeSmall
+                                icon: "search"
+                                tooltip: "Search " + head.modelData.title.toLowerCase()
+                                onClicked: root.searchOpen = head.fkey
+                            }
                             Row {
                                 id: headRow
+                                visible: !head.searching
                                 anchors.verticalCenter: parent.verticalCenter
                                 spacing: Ui.spacingXS
                                 StyledText {
@@ -181,7 +311,7 @@ Item {
             id: row
             required property int index
             required property var model
-            width: list.width
+            width: list.rowWidth
             height: 60
             first: index === 0
             last: index === list.count - 1
@@ -190,11 +320,11 @@ Item {
             selected: nowPlaying || ticked
             onClicked: root.selecting ? root.toggleSelected(root.rows.get(index)) : root.activated(root.rows.get(index))
             onContextRequested: (x, y) => { if (root.showMore) root.moreRequested(root.rows.get(index), row.pointerAt(x, y)); }
+            // The select box and the ⋯ stay at the visible right edge when the table scrolls sideways.
             DCheck {
                 visible: root.selecting
                 width: 40
-                anchors.right: parent.right
-                anchors.rightMargin: root.showMore ? 44 : 0
+                x: list.contentX + list.width - width - (root.showMore ? 44 : 0) - Ui.spacingL * 2
                 anchors.verticalCenter: parent.verticalCenter
                 checked: row.ticked
                 onToggled: root.toggleSelected(root.rows.get(row.index))
@@ -258,7 +388,7 @@ Item {
             DIconButton {
                 id: moreButton
                 visible: root.showMore
-                anchors.right: parent.right
+                x: list.contentX + list.width - width - Ui.spacingL * 2   // inside the row's own 16 px side padding
                 anchors.verticalCenter: parent.verticalCenter
                 icon: "more_horiz"
                 tooltip: "More"
@@ -266,6 +396,7 @@ Item {
             }
         }
     }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: root.selectAllLoaded() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: root.clearSelection() }
     SelectionBar {
         visible: root.selecting

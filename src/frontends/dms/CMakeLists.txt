@@ -79,6 +79,10 @@ qt_add_qml_module(loom
         qml/shell/ZoneSettingsDialog.qml
         qml/shell/SettingsDialogs.qml
         qml/shell/DisplaysDialog.qml
+        qml/shell/DisplayRows.qml
+        qml/shell/AlertsDialog.qml
+        qml/shell/ShareDialog.qml
+        qml/shell/ExportDialog.qml
         qml/shell/DspDialog.qml
         qml/shell/DeviceSetupDialog.qml
         qml/shell/KeyboardShortcutsDialog.qml
@@ -107,6 +111,9 @@ qt_add_qml_module(loom
         qml/pages/HomePage.qml
         qml/pages/AlbumsPage.qml
         qml/pages/AlbumFocusPanel.qml
+        qml/pages/BrowserBar.qml
+        qml/pages/DiscoverPage.qml
+        qml/pages/StatsMoreDialog.qml
         qml/pages/FocusMoreDialog.qml
         qml/pages/SmartPlaylistDialog.qml
         qml/pages/TablePage.qml
