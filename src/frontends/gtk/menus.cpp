@@ -9,6 +9,8 @@
 
 #include <adwaita.h>
 
+#include <algorithm>
+
 #include <map>
 #include <memory>
 #include <vector>
@@ -522,7 +524,7 @@ void entryChosen(Menu *m, const J &entry)
             JsonObject *hint = m->hint.obj();
             openTagEditor(oid, title, jhas(hint, "shared") ? (jbool(hint, "shared") ? 1 : 0) : -1);
         } else if (kind == "genre") {
-            openGenreEditor(title, oid);
+            openGenreEditorRoon(title, oid);
         } else if (kind == "station") {
             openStationEditor(jstr(m->hint.obj(), "stationKey"));
         }
@@ -1111,32 +1113,129 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
     }
-    GtkWidget *g = adw_preferences_group_new();
-    JsonArray *rows = S().propArr("playlistRows");
-    int added = 0;
-    for (guint i = 0; i < jlen(rows); ++i) {
-        JsonObject *p = jat(rows, i);
-        if (!jbool(p, "editable", true) || jbool(p, "smart"))
-            continue;
+    // dialog_playlist_picker_v2: tabs "Recent" and "All" (folders, then playlists by name; a folder opens in place) and a
+    // search ("Filter"). Only playlists you can add to are listed.
+    auto pick = [d, kind, oid, args, target, many](const std::string &poid) {
+        J a(args.obj());
+        a.set("playlist", poid);
+        S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a));
+        adw_dialog_close(d);
+    };
+    auto playlistRow = [pick](JsonObject *p) {
         GtkWidget *row = adw_action_row_new();
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(p, "title").c_str());
         adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(p, "subtitle").c_str());
         adw_action_row_add_prefix(ADW_ACTION_ROW(row), cover(jstr(p, "image"), 40, CoverShape::Square, "view-list-symbolic"));
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        gtk_widget_set_name(row, "picker-playlist");
         const std::string poid = jstr(p, "oid");
-        on(row, "activated", [d, kind, oid, args, poid, target, many] {
-            J a(args.obj());
-            a.set("playlist", poid);
-            S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a));
-            adw_dialog_close(d);
-        });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-        ++added;
-    }
-    if (!added)
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), canCreate ? "No playlists here yet. Name a new one above." : "No playlists here yet.");
-    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+        on(row, "activated", [pick, poid] { pick(poid); });
+        return row;
+    };
+    auto addable = [](JsonObject *p) { return jbool(p, "editable", true) && !jbool(p, "smart"); };
+    GtkWidget *stack = adw_view_stack_new();
+    GtkWidget *switcher = adw_view_switcher_new();
+    adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);
+    adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_STACK(stack));
+    gtk_widget_set_name(switcher, "picker-tabs");
+    GtkWidget *sg = adw_preferences_group_new();
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), switcher);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(sg));
+    // Recent: the latest changed first
+    GtkWidget *recent = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(recent), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(recent, "boxed-list");
+    std::vector<JsonObject *> sorted;
+    JsonArray *rows = S().propArr("playlistRows");
+    for (guint i = 0; i < jlen(rows); ++i)
+        if (addable(jat(rows, i)))
+            sorted.push_back(jat(rows, i));
+    std::vector<JsonObject *> byTime = sorted;
+    std::stable_sort(byTime.begin(), byTime.end(), [](JsonObject *x, JsonObject *y) { return jint(x, "modified", 0) > jint(y, "modified", 0); });
+    for (size_t i = 0; i < byTime.size() && i < 20; ++i)
+        gtk_list_box_append(GTK_LIST_BOX(recent), playlistRow(byTime[i]));
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), recent, "recent", "Recent", "document-open-recent-symbolic");
+    // All: folders then playlists, by name, one folder at a time
+    GtkWidget *all = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(all), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(all, "boxed-list");
+    auto folder = std::make_shared<std::string>();
+    auto renderAll = std::make_shared<std::function<void()>>();
+    *renderAll = [all, folder, renderAll, playlistRow, addable] {
+        clearChildren(all);
+        JsonArray *folders = S().propArr("playlistFolders");
+        if (!folder->empty()) {
+            std::string parent;
+            for (guint i = 0; i < jlen(folders); ++i)
+                if (jstr(jat(folders, i), "id") == *folder)
+                    parent = jstr(jat(folders, i), "parentId");
+            GtkWidget *up = adw_action_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(up), "Back");
+            adw_action_row_add_prefix(ADW_ACTION_ROW(up), gtk_image_new_from_icon_name("go-previous-symbolic"));
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(up), TRUE);
+            on(up, "activated", [folder, parent, renderAll] {
+                *folder = parent;
+                (*renderAll)();
+            });
+            gtk_list_box_append(GTK_LIST_BOX(all), up);
+        }
+        std::vector<JsonObject *> fs;
+        for (guint i = 0; i < jlen(folders); ++i)
+            if (jstr(jat(folders, i), "parentId") == *folder && !jbool(jat(folders, i), "tidal"))
+                fs.push_back(jat(folders, i));
+        std::sort(fs.begin(), fs.end(), [](JsonObject *x, JsonObject *y) { return lower(jstr(x, "name")) < lower(jstr(y, "name")); });
+        for (JsonObject *f : fs) {
+            GtkWidget *r = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(r), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(r), jstr(f, "name").c_str());
+            adw_action_row_add_prefix(ADW_ACTION_ROW(r), gtk_image_new_from_icon_name("folder-symbolic"));
+            adw_action_row_add_suffix(ADW_ACTION_ROW(r), gtk_image_new_from_icon_name("go-next-symbolic"));
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), TRUE);
+            gtk_widget_set_name(r, "picker-folder");
+            const std::string id = jstr(f, "id");
+            on(r, "activated", [folder, id, renderAll] {
+                *folder = id;
+                (*renderAll)();
+            });
+            gtk_list_box_append(GTK_LIST_BOX(all), r);
+        }
+        std::vector<JsonObject *> ps;
+        JsonArray *rows2 = S().propArr("playlistRows");
+        for (guint i = 0; i < jlen(rows2); ++i)
+            if (addable(jat(rows2, i)) && jstr(jat(rows2, i), "folderId") == *folder)
+                ps.push_back(jat(rows2, i));
+        std::sort(ps.begin(), ps.end(), [](JsonObject *x, JsonObject *y) { return jstr(x, "sortKey") < jstr(y, "sortKey"); });
+        for (JsonObject *pl : ps)
+            gtk_list_box_append(GTK_LIST_BOX(all), playlistRow(pl));
+    };
+    (*renderAll)();
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), all, "all", "All", "view-list-symbolic");
+    // Search
+    GtkWidget *sbox = vbox(12);
+    GtkWidget *filter = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Filter");
+    gtk_widget_set_name(filter, "picker-filter");
+    gtk_box_append(GTK_BOX(sbox), filter);
+    GtkWidget *found = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(found), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(found, "boxed-list");
+    gtk_box_append(GTK_BOX(sbox), found);
+    on(filter, "search-changed", [filter, found, sorted, playlistRow] {
+        clearChildren(found);
+        const std::string q = lower(gtk_editable_get_text(GTK_EDITABLE(filter)));
+        if (q.empty())
+            return;
+        for (JsonObject *pl : sorted)
+            if (lower(jstr(pl, "title")).find(q) != std::string::npos)
+                gtk_list_box_append(GTK_LIST_BOX(found), playlistRow(pl));
+    });
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), sbox, "search", "Search", "system-search-symbolic");
+    GtkWidget *holder = adw_preferences_group_new();
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(holder), stack);
+    if (sorted.empty())
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(holder), canCreate ? "No playlists here yet. Name a new one above." : "No playlists here yet.");
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(holder));
     app().present(d);
 }
 
@@ -1152,80 +1251,8 @@ void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string
     } else {
         S().call("loadTagsFor", J{{"kind", kind}, {"oid", oid}});
     }
-    GtkWidget *pop = gtk_popover_new();
-    if (!app().shot.out.empty())
-        gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // headless screenshots have no seat to grab
-    if (anchor && gtk_widget_get_root(anchor))
-        gtk_widget_set_parent(pop, anchor);
-    else
-        gtk_widget_set_parent(pop, GTK_WIDGET(app().win));
-    GtkWidget *box = vbox(8);
-    setMargins(box, 6);
-    gtk_widget_set_size_request(box, 300, -1);
-    gtk_box_append(GTK_BOX(box), label("Tags", {"heading"}));
-    GtkWidget *entryRow = hbox(6);
-    GtkWidget *entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "New tag");
-    gtk_widget_set_hexpand(entry, TRUE);
-    GtkWidget *addB = iconButton("list-add-symbolic", "Create and add", {"suggested-action"});
-    gtk_widget_set_sensitive(addB, FALSE);
-    on(entry, "changed", [entry, addB] { gtk_widget_set_sensitive(addB, gtk_editable_get_text(GTK_EDITABLE(entry))[0] != 0); });
-    auto create = [entry] {
-        const std::string n = gtk_editable_get_text(GTK_EDITABLE(entry));
-        if (n.empty())
-            return;
-        S().call("createTag", J{{"name", n}, {"forAlbum", true}});
-        gtk_editable_set_text(GTK_EDITABLE(entry), "");
-    };
-    onClick(addB, create);
-    on(entry, "activate", create);
-    gtk_box_append(GTK_BOX(entryRow), entry);
-    gtk_box_append(GTK_BOX(entryRow), addB);
-    gtk_box_append(GTK_BOX(box), entryRow);
-    GtkWidget *sw = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
-    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 360);
-    GtkWidget *list = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(list, "boxed-list");
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), list);
-    gtk_box_append(GTK_BOX(box), sw);
-    GtkWidget *empty = label("No tags yet. Name one above.", {"dim-label"});
-    gtk_box_append(GTK_BOX(box), empty);
-    gtk_popover_set_child(GTK_POPOVER(pop), box);
-    S().watch(list, "tags", [list, empty] {
-        clearChildren(list);
-        JsonArray *tags = S().propArr("tags");
-        for (guint i = 0; i < jlen(tags); ++i) {
-            JsonObject *tg = jat(tags, i);
-            const bool editable = jbool(tg, "editable", true), checked = jbool(tg, "checked");
-            GtkWidget *row = adw_action_row_new();
-            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), (jstr(tg, "name") + (editable ? "" : " · smart")).c_str());
-            GtkWidget *check = gtk_check_button_new();
-            gtk_check_button_set_active(GTK_CHECK_BUTTON(check), checked);
-            gtk_widget_set_can_target(check, FALSE);
-            adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
-            if (jint(tg, "count", 0) > 0)
-                adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(std::to_string(jint(tg, "count", 0)), {"dim-label", "numeric"}));
-            gtk_widget_set_sensitive(row, editable);
-            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), editable);
-            const std::string toid = jstr(tg, "oid");
-            on(row, "activated", [toid, checked] { S().call("tagTarget", J{{"tag", toid}, {"on", !checked}}); });
-            gtk_list_box_append(GTK_LIST_BOX(list), row);
-        }
-        gtk_widget_set_visible(empty, jlen(tags) == 0);
-        gtk_widget_set_visible(gtk_widget_get_parent(gtk_widget_get_parent(list)), jlen(tags) > 0);
-    });
-    on(pop, "closed", [pop] {
-        g_idle_add_once(+[](gpointer p) {
-            if (gtk_widget_get_parent(GTK_WIDGET(p)))
-                gtk_widget_unparent(GTK_WIDGET(p));
-            g_object_unref(p);
-        }, g_object_ref(pop));
-    });
-    gtk_popover_popup(GTK_POPOVER(pop));
+    (void)anchor;
+    tagPickerForm();   // popup_tag_picker: "Manage tags"
 }
 
 // ============================================================================================

@@ -1235,6 +1235,8 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     }
     for (const auto &[lbl, items] : opts.links) {
         if (GtkWidget *cl = creditLine(items.first, lbl, items.second)) {
+            if (items.second == "tag")
+                tagLinksRemoveMenu(cl, items.first, jstr(t, "oid"));   // popup_remove_tag
             gtk_widget_add_css_class(cl, "caption");
             gtk_box_append(GTK_BOX(text), cl);
         }

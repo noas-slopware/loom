@@ -64,6 +64,12 @@ void openExportCards(const J &itemExportArgs);
 void openShareEntry(const std::string &kind, const std::string &oid, bool linkEntry);
 void watchShareErrors();
 void exportsList();   // dialog_exports
+// pickers2.cpp: Roon's "Manage tags" form (after loadTagsFor / loadTags), the "Remove tag" popup on a track's tag links,
+// and the Genres editor.
+void tagPickerForm();
+void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string &tagName, const std::string &kind, const std::string &oid);
+void tagLinksRemoveMenu(GtkWidget *label, JsonArray *tags, const std::string &trackOid);
+void openGenreEditorRoon(const std::string &name, const std::string &oid);
 
 // Playlist actions (rail +, My Playlists, ⋯ menus).
 void newPlaylist();

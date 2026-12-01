@@ -51,6 +51,7 @@ struct PeopleField {
 
 struct PrefRow {
     std::string key, title;
+    std::vector<std::string> values;   // the choices after "No change" (Roon's checkmark that clears)
     GtkWidget *row = nullptr;   // an AdwComboRow: No change / Prefer Roon's data / Prefer file data
 };
 
@@ -192,8 +193,8 @@ J savePrefs(MEditor *e)
 {
     J prefs;
     for (const PrefRow &p : e->prefs)
-        if (const guint s = adw_combo_row_get_selected(ADW_COMBO_ROW(p.row)); s != 0)
-            prefs.set(p.key.c_str(), s == 1 ? "meta" : "file");
+        if (const guint s = adw_combo_row_get_selected(ADW_COMBO_ROW(p.row)); s != 0 && s <= p.values.size())
+            prefs.set(p.key.c_str(), p.values[s - 1]);
     return prefs;
 }
 
@@ -349,47 +350,73 @@ void addList(MEditor *e, GtkWidget *page, JsonObject *fields, const char *key, c
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(gg));
 }
 
-GtkWidget *prefsGroup(MEditor *e)
+// Roon's "Metadata preference" tab: "Set preference for N albums:" with Prefer Roon / Prefer file per field (Artwork also
+// Prefer best), then the tracks' import date; "No change" is Roon's checkmark that clears a choice.
+GtkWidget *prefsPage(MEditor *e, int count)
 {
-    // Roon's "Metadata preference" panel: per field, Roon's data or the file's, for every selected item.
     struct P {
         const char *key, *title;
+        int set;   // 0 Roon / file, 1 + best, 2 import date
     };
-    static const P tracks[] = {{"title", "Title"}, {"mediaNumber", "Media number"}, {"trackNumber", "Track number"}, {"live", "Live"},
-                               {"performanceLocation", "Recording location"}, {"performanceStartDate", "Recording start date"},
-                               {"performanceEndDate", "Recording end date"}};
-    static const P albums[] = {{"title", "Title"}, {"performedBy", "Album artist"}, {"originalReleaseDate", "Original release date"},
-                               {"releaseDate", "Release date"}, {"compilation", "Compilation"}, {"labels", "Labels"}, {"country", "Release country"},
-                               {"productCode", "Product code"}, {"catalogNumber", "Catalog number"}};
-    GtkWidget *g = adw_preferences_group_new();
-    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), "Metadata preference");
-    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g),
+    static const P tracks[] = {{"title", "Title", 0}, {"mediaNumber", "Media number", 0}, {"trackNumber", "Track number", 0},
+                               {"performanceLocation", "Recording location", 0}, {"performanceStartDate", "Recording start date", 0},
+                               {"performanceEndDate", "Recording end date", 0}, {"live", "Live", 0}};
+    static const P albums[] = {{"mainImage", "Artwork", 1}, {"title", "Title", 0}, {"performedBy", "Album artist", 0},
+                               {"originalReleaseDate", "Original release date", 0}, {"releaseDate", "Release date", 0}, {"compilation", "Compilation", 0},
+                               {"labels", "Labels", 0}, {"country", "Release country", 0}, {"productCode", "Product code", 0}, {"catalogNumber", "Catalog number", 0}};
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *intro = adw_preferences_group_new();
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(intro),
                                           "Roon uses data from its own metadata databases and your files to present you with the data you see. If you prefer some fields to come from files vs Roon, you can set that up here.");
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(intro));
+    const bool trk = e->kind == "track";
+    const std::string n = std::to_string(count);
+    GtkWidget *g = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), ("Set preference for " + n + (trk ? " tracks:" : " albums:")).c_str());
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
     e->prefs.clear();
-    auto add = [&](const P &p) {
+    auto add = [&](GtkWidget *grp, const char *key, const char *title, int set) {
         PrefRow pr;
-        pr.key = p.key;
-        pr.title = std::string("Set preference for ") + p.title;
+        pr.key = key;
+        pr.title = title;
         pr.row = adw_combo_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pr.row), pr.title.c_str());
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pr.row), title);
         GtkStringList *items = gtk_string_list_new(nullptr);
         gtk_string_list_append(items, "No change");
-        gtk_string_list_append(items, "Prefer Roon's data");
-        gtk_string_list_append(items, "Prefer file data");
+        if (set == 2) {
+            gtk_string_list_append(items, "Prefer file modification date");
+            gtk_string_list_append(items, "Prefer file creation date");
+            gtk_string_list_append(items, "Prefer Roon import time");
+            pr.values = {"modification", "creation", "roon"};
+        } else {
+            gtk_string_list_append(items, "Prefer Roon");
+            gtk_string_list_append(items, "Prefer file");
+            pr.values = {"meta", "file"};
+            if (set == 1) {
+                gtk_string_list_append(items, "Prefer best");
+                pr.values.push_back("base");
+            }
+        }
         adw_combo_row_set_model(ADW_COMBO_ROW(pr.row), G_LIST_MODEL(items));
         g_object_unref(items);
-        gtk_widget_set_name(pr.row, (std::string("medit-pref-") + p.key).c_str());
+        gtk_widget_set_name(pr.row, (std::string("medit-pref-") + key).c_str());
         on(pr.row, "notify::selected", [e] { refreshState(e); });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pr.row);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), pr.row);
         e->prefs.push_back(std::move(pr));
     };
-    if (e->kind == "track")
+    if (trk) {
         for (const P &p : tracks)
-            add(p);
-    else
+            add(g, p.key, p.title, p.set);
+        add(g, "importDate", "Import date", 2);
+    } else {
         for (const P &p : albums)
-            add(p);
-    return g;
+            add(g, p.key, p.title, p.set);
+        GtkWidget *g2 = adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), ("Set preference for the tracks of " + n + " albums").c_str());
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
+        add(g2, "trackImportDate", "Import date", 2);
+    }
+    return page;
 }
 
 GtkWidget *optionsPage(MEditor *e)
@@ -647,11 +674,11 @@ void build(MEditor *e, JsonObject *info)
             }
         }
     }
-    adw_preferences_page_add(ADW_PREFERENCES_PAGE(edit), ADW_PREFERENCES_GROUP(prefsGroup(e)));
 
     // the two tabs of Roon's editor: the fields, and Options
     GtkWidget *stack = adw_view_stack_new();
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), edit, "edit", "Edit");
+    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), edit, "edit", e->kind == "track" ? "Edit tracks" : "Edit albums");
+    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), prefsPage(e, std::max<int>(int(e->oids.size()), int(jint(info, "count", 0)))), "prefs", "Metadata preference");
     adw_view_stack_add_titled(ADW_VIEW_STACK(stack), optionsPage(e), "options", "Options");
     adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(e->tabs), ADW_VIEW_STACK(stack));
     gtk_widget_set_vexpand(stack, TRUE);

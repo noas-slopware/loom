@@ -95,6 +95,7 @@ void editorSync(Editor *e)
 
 void openGenreEditor(const std::string &name, const std::string &oid)
 {
+    if (true) { openGenreEditorRoon(name, oid); return; }   // dialog_genre_edit (pickers2.cpp); the form below is the older one
     S().call("loadGenreEdit", oid.empty() ? J{{"name", name}} : J{{"oid", oid}});
     auto *e = new Editor;
     e->name = name;
