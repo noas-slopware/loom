@@ -8,8 +8,8 @@ import LoomKirigami
 // add menu for the item, its header with the heart, the three quick tiles and the flat entry list in Roon's order,
 // labels verbatim (docs/ipc-protocol.md "Item menus"). This file only maps each entry's id to what it does:
 // a `call` goes out as it came, a link navigates, the rest open this frontend's dialogs. Desktop gets a Controls.Menu
-// at the pointer or under its ⋯ button, phones the bottom drawer. The queue's own ⋮ is the one menu loomd builds no
-// `menu` for: its three entries and the queue picker are Roon's fixed texts, drawn here.
+// at the pointer or under its ⋯ button, phones the bottom drawer. The queue's own ⋮ is drawn the same way (kind queueAll:
+// loomd builds its entries, the radio switches included); only Roon's queue picker is this frontend's dialog.
 Item {
     id: host
 
@@ -20,11 +20,11 @@ Item {
     readonly property string menuKind: t.kind || kind
     readonly property string context: String(t.context || hint.context || "")
     readonly property var menuData: t.menu ? t.menu : ({})
-    // loomd's menu has arrived (the Core fills it in a moment after the bare hint; the queue ⋮ has none).
-    readonly property bool ready: !!t.menu || menuKind === "queueAll"
+    // loomd's menu has arrived (the Core fills it in a moment after the bare hint).
+    readonly property bool ready: !!t.menu
     readonly property bool phone: !!Router.window && (Router.window.compact || Kirigami.Settings.isMobile)
     // Roon's entries, then (after a rule) what Loom keeps of its own for rows that have no play button.
-    readonly property var entries: normalize(t.menu, menuKind, phone, menuKind === "queueAll" ? Roon.radioInfo : null)
+    readonly property var entries: normalize(t.menu, menuKind)
 
     // anchor: the ⋯ button the menu came from. Without one the focused button (the one just
     // clicked) is used, or the window's top centre.
@@ -74,9 +74,10 @@ Item {
         // Dialogs that hang off the menus, for screenshots: x-export | x-scope | x-gallery | x-gallery-confirm | x-stationremove
         if (name.startsWith("x-")) {
             xTimer.what = name.substring(2);
-            if (xTimer.what === "scope") Roon.itemMenu("queueAll", "", { title: "Queue" });
+            if (xTimer.what === "scope") Roon.itemMenu("queueAll", "", { title: "Queue", smallscreen: host.phone });
             if (xTimer.what === "export") Roon.muse("itemExport", { kind: "album", oid: "m1" });
-            if (xTimer.what.startsWith("gallery")) { w.showPage("album", "182319"); editor.openFor("album", "13863"); }
+            if (xTimer.what.startsWith("gallery") || xTimer.what === "editor-file") { w.showPage("album", "182319"); editor.openFor("album", "13863"); }
+            if (xTimer.what === "track-file") { w.showPage("album", "182319"); editor.openFor("track", "7000"); }
             xTimer.restart();
             return;
         }
@@ -125,13 +126,8 @@ Item {
             if (what === "scope") queueScope.openFor("playlist");
             else if (what === "export") { exportLoader.active = true; exportLoader.item.open(); }
             else if (what === "stationremove") host.confirmStationRemove("o1");
-            else if (what.startsWith("gallery")) {
-                editor.galleryTest = { oid: "13863", loading: false, supportsSetMain: true, images: [
-                    { id: "a0", url: "", title: "cover.jpg", subtitle: "Folder image", width: 1200, height: 1200 },
-                    { id: "a1", url: "", title: "back.jpg", subtitle: "Folder image", width: 1000, height: 1000 },
-                    { id: "a2", url: "", title: "booklet-01.jpg", subtitle: "Embedded image", width: 1600, height: 1131 }] };
-                if (what === "gallery-confirm") editor.shotConfirm();
-            }
+            else if (what === "gallery-confirm") editor.shotConfirm();
+            else if (what === "editor-file" || what === "track-file") editor.shotBottom();
         }
     }
     // Test hook: wait for the menu, then trigger the heart, each enabled tile and each entry, one every half second.
@@ -242,33 +238,30 @@ Item {
         ban: "dialog-cancel", unban: "dialog-ok-apply"
     })
 
-    // Roon's entries as drawn: { id, label, icon, call, link }. `link` is Roon's `open` (navigation).
-    function normalize(menu, k, phone, ri) {
-        if (k === "queueAll")
-            return host.queueAllEntries(phone, ri);
+    // Roon's entries as drawn: { id, label, icon, call, link, ... }. `link` is Roon's `open` (navigation); the queue ⋮'s
+    // switches bring checkable / checked / enabled, its pickers `picker`, the debug id `copy`.
+    function normalize(menu, k) {
         const out = [];
         const src = menu && menu.entries ? menu.entries : [];
         for (let i = 0; i < src.length; i++) {
             const e = src[i];
-            out.push({ id: e.id, label: e.label || "", icon: host.icons[e.id] || "", call: e["call"] ? e["call"] : null, link: e["open"] ? e["open"] : null });
+            out.push({ id: e.id, label: e.label || "", icon: host.icons[e.id] || "", call: e["call"] ? e["call"] : null, link: e["open"] ? e["open"] : null,
+                       checkable: !!e.checkable, checked: !!e.checked, enabled: e.enabled !== false, picker: e.picker || "", copy: e.copy || "" });
         }
         if (!menu)
             return out;
-        const x = host.extras(k);
-        if (x.length) {
+        // After Roon's list, Roon's play actions for rows that have no play button of their own (the doc allows them there).
+        const x = host.playExtras(k);
+        if (x.length)
             out.push({ separator: true });
-            for (let j = 0; j < x.length; j++)
-                out.push(x[j]);
-        }
+        for (let j = 0; j < x.length; j++)
+            out.push(x[j]);
         return out;
     }
 
-    // What Loom keeps beside Roon's list, after it: Delete for local files (Roon's library tile is greyed for them,
-    // and this is the one way into the delete flow), and Roon's play actions on rows that have no play button of their own.
-    function extras(k) {
-        const t = host.t, ctx = host.context, x = [];
-        if (!!t.local && (k === "track" || k === "album"))
-            x.push({ id: "x:delete", label: "Delete...", icon: "edit-delete" });
+    // Roon's play actions on rows that have no play button of their own; Roon's own entries stay first and unbroken.
+    function playExtras(k) {
+        const ctx = host.context, x = [];
         const hasPlay = !!host.hint.header || ctx === "albumPage" || ctx === "albumTrack" || ctx === "workPage" || ctx === "nowPlaying" || ctx === "queue";
         if (hasPlay)
             return x;
@@ -299,32 +292,6 @@ Item {
         return x;
     }
 
-    // The queue's own ⋮ (Roon's queue_add_menu; loomd builds no menu for it): the three entries, each through the
-    // queue picker. On a phone Roon's radio entries follow (on the desktop they are the radio panel's own ⋮).
-    function queueAllEntries(phone, ri) {
-        const e = [
-            { id: "q:playlist", label: "Add to a playlist...", icon: "media-playlist-append" },
-            { id: "q:tag", label: "Add to tag...", icon: "tag" }
-        ];
-        if (!phone)
-            e.push({ id: "q:export", label: "Export...", icon: "document-export" });
-        if (phone && ri) {
-            const radio = [];
-            if (ri.supportsExplicitFilter)
-                radio.push({ id: "q:radioExplicit", label: "Filter explicit content in Roon Radio", icon: "dialog-cancel", checkable: true, checked: !!ri.explicitFilter });
-            if (ri.supportsLibraryOnly)
-                radio.push({ id: "q:radioLibrary", label: "Limit Roon Radio to library", icon: "folder-music", checkable: true, checked: !!ri.libraryOnly });
-            if (ri.debugId)
-                radio.push({ id: "q:radioDebug", label: "Copy Roon Radio Debug ID", icon: "edit-copy" });
-            if (radio.length) {
-                e.push({ separator: true });
-                for (let i = 0; i < radio.length; i++)
-                    e.push(radio[i]);
-            }
-        }
-        return e;
-    }
-
     // ---------------------------------------------------------------------------------- what an entry does
     // The menu's item: its oid (an empty one is the open page's own item, which loomd resolves), its kind for calls
     // that take Roon's kinds (a composer is an artist), and the track a queue row stands for.
@@ -337,30 +304,17 @@ Item {
     function send(call) { if (call) Roon.muse(call.method, call.args || ({})); }
     function name() { return host.menuData.header && host.menuData.header.title ? String(host.menuData.header.title) : String(host.t.title || host.hint.title || ""); }
 
-    // Go to <name> carries the performer's object id; the artist page opens by the PerformerId key, which the
-    // menu's own `artists` list pairs with the name.
-    function artistKey(link, label) {
-        const list = host.t.artists || [];
-        for (let i = 0; i < list.length; i++)
-            if (list[i].oid !== undefined && String(list[i].oid) === String(link.oid))
-                return String(list[i].key);
-        const who = String(label || "").replace(/^Go to /, "");
-        for (let i = 0; i < list.length; i++)
-            if (list[i].name === who)
-                return String(list[i].key);
-        return "";
-    }
     function navigate(entry) {
         const l = entry.link;
         if (!l)
             return;
-        if (l.url) { Qt.openUrlExternally(l.url); return; }
+        if (l.url) { Qt.openUrlExternally(l.url); return; }   // test runs only log it (main.cpp)
         if (l.page === "album") Router.go("album", String(l.key));
         else if (l.page === "work") Router.go("work", String(l.key));
         else if (l.page === "artist") {
-            const key = host.artistKey(l, entry.label);
-            if (key !== "") Router.go("artist", key);
-            else console.warn("Go to artist: no PerformerId for object", l.oid);
+            // loomd names the PerformerId (`key`) when it knows it, else the object (`oid`) and the page opens through that.
+            if (l.key) Router.go("artist", String(l.key));
+            else Router.window.openArtistByOid(String(l.oid));
         } else if (l.page === "tracks" || l.page === "albums") {
             const view = { focus: [{ column: host.menuKind === "composer" ? "composers" : "performers", id: String(l.performer), text: host.name(), exclude: false }], favorites: false, filter: "" };
             if (l.page === "albums") Roon.setAlbumsView(view);
@@ -372,19 +326,11 @@ Item {
     function trigger(entry) {
         const id = String(entry.id), k = host.menuKind, t = host.t, oid = host.itemOid();
         if (entry.link) { host.navigate(entry); return; }
-        if (id.startsWith("q:")) { host.queueEntry(id, entry); return; }
+        if (entry.picker === "queueScope" || id.startsWith("radio")) { host.queueEntry(id, entry); return; }
         if (id.startsWith("x:play:")) { host.play(id.substring(7)); return; }
-        if (id === "x:delete") {
-            // The delete flow opens when loomd answers previewDelete with deletePreview; a queue row is its track.
-            const dk = k === "queue" ? "track" : k;
-            if (Roon.mock) Roon.requestRemoveFromLibrary(dk, host.subjectOid());
-            else Roon.muse("previewDelete", { kind: dk, oid: host.subjectOid() });
-            return;
-        }
         switch (id) {
         case "addTag":
-            if (k === "genre") { if (host.hint.fromList) Roon.openGenre(host.name()); tagPicker.openFor("genre", "", ""); }
-            else tagPicker.openFor("", k === "composer" ? "artist" : k, oid);
+            tagPicker.openFor("", k === "composer" ? "artist" : k, oid);
             return;
         case "removeFromTag":
             Roon.loadTagsFor(k, oid);
@@ -431,7 +377,7 @@ Item {
         else if (k === "playlist")
             host.openEditPlaylist(oid);
         else if (k === "genre")
-            genreEditorDlg.openFor(host.name());
+            genreEditorDlg.openFor(host.name(), oid);
         else if (k === "tag")
             host.openRenameTag(oid, host.name());
         else if (k === "station")
@@ -480,23 +426,25 @@ Item {
             else
                 Roon.itemAction(lk, lo, "listenLater", {});
         } else if (id === "tag") {
-            if (k === "genre") { if (host.hint.fromList) Roon.openGenre(host.name()); tagPicker.openFor("genre", "", ""); }
-            else tagPicker.openFor("", host.callKind(), oid);
+            tagPicker.openFor("", host.callKind(), oid);
         }
     }
 
     // ---------------------------------------------------------------------------------- the queue's own ⋮
+    // Roon's queue picker comes first for the three pickers; the radio switches send the call loomd built (it flips the
+    // value); the debug id goes to the clipboard.
     function queueEntry(id, entry) {
-        if (id === "q:playlist") { queueScope.openFor("playlist"); return; }
-        if (id === "q:tag") { queueScope.openFor("tag"); return; }
-        if (id === "q:export") { queueScope.openFor("export"); return; }
-        if (id === "q:radioExplicit") { Roon.muse("setRadioExplicitFilter", { on: !entry.checked }); return; }
-        if (id === "q:radioLibrary") { Roon.muse("setRadioLibraryOnly", { on: !entry.checked }); return; }
-        if (id === "q:radioDebug") {
-            clip.text = (Roon.radioInfo || {}).debugId || "";
+        if (entry.picker === "queueScope") {
+            queueScope.openFor(id === "queuePlaylist" ? "playlist" : id === "queueTag" ? "tag" : "export");
+            return;
+        }
+        if (entry.call) { host.send(entry.call); host.closeMenu(); return; }
+        if (entry.copy) {
+            clip.text = entry.copy;
             clip.selectAll();
             clip.copy();
             if (Router.window) Router.window.showPassiveNotification("Copied to clipboard");
+            host.closeMenu();
         }
     }
     function queueScopeChosen(purpose, scope) {
@@ -504,7 +452,7 @@ Item {
         else if (purpose === "tag") tagPicker.openForQueue(scope);
         else { Roon.exportQueue(scope); exportLoader.active = true; exportLoader.item.open(); }
     }
-    QueueScopeDialog { id: queueScope; previous: host.t.previous || 0; upcoming: host.t.upcoming || 0; onChosen: (purpose, scope) => host.queueScopeChosen(purpose, scope) }
+    QueueScopeDialog { id: queueScope; onChosen: (purpose, scope) => host.queueScopeChosen(purpose, scope) }
 
     ItemMenuDesktop {
         id: desktopMenu

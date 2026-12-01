@@ -32,6 +32,12 @@ Controls.ItemDelegate {
     property string context                // Roon's opener for the track menu: "albumTrack", "tracks", "history", ...
     property var menuHint: ({})
     property bool autoMenu: true
+    // Roon's selection bar: a page that offers it sets selectable; while it selects, the lead column is a tick box and
+    // the row is lit when ticked. Ctrl+click ticks a row (ctrlActivated); the page decides what a click does.
+    property bool selectable: false
+    property bool selectMode: false
+    property bool picked: false
+    signal ctrlActivated
     signal activated
     signal menuRequested(Item anchor)
 
@@ -65,8 +71,15 @@ Controls.ItemDelegate {
     hoverEnabled: true
     topPadding: Kirigami.Units.smallSpacing
     bottomPadding: Kirigami.Units.smallSpacing
+    highlighted: picked
     onPressed: hold.consumed = false
     onClicked: if (!hold.consumed) root.activated()
+    TapHandler {
+        enabled: root.selectable
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        acceptedModifiers: Qt.ControlModifier
+        onTapped: { hold.consumed = true; root.ctrlActivated(); }
+    }
     // Right click / long press: the same menu the ⋮ opens, at the pointer.
     ContextTrigger {
         id: hold
@@ -84,10 +97,17 @@ Controls.ItemDelegate {
             Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
             Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
             Layout.alignment: Qt.AlignVCenter
-            NowPlayingBars { anchors.centerIn: parent; visible: root.nowPlaying }
+            NowPlayingBars { anchors.centerIn: parent; visible: root.nowPlaying && !root.selectMode }
+            Controls.CheckBox {
+                anchors.centerIn: parent
+                visible: root.selectMode
+                checked: root.picked
+                focusPolicy: Qt.NoFocus
+                onClicked: root.activated()
+            }
             Kirigami.Icon {
                 anchors.fill: parent
-                visible: !root.nowPlaying
+                visible: !root.nowPlaying && !root.selectMode
                 source: "media-playback-start"
                 color: Kirigami.Theme.highlightColor
                 isMask: true

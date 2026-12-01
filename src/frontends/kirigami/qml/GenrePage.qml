@@ -371,7 +371,14 @@ Kirigami.ScrollablePage {
                         width: tiles.tileWidth
                         height: Math.round(width * 7 / 16)
                         padding: 0
-                        onClicked: Router.go("genre", modelData.name)
+                        onPressed: tileMenu.consumed = false
+                        onClicked: if (!tileMenu.consumed) Router.go("genre", modelData.name)
+                        ContextTrigger {
+                            id: tileMenu
+                            menuKind: "genre"
+                            menuOid: tile.modelData.oid || ""
+                            menuHint: ({ title: tile.modelData.name || "", image: tile.modelData.image || "" })
+                        }
                         contentItem: Item {
                             CoverImage {
                                 anchors.fill: parent

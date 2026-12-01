@@ -30,6 +30,47 @@ Kirigami.ScrollablePage {
     }
     Component.onCompleted: if (!narrowed) libraryTotal = Roon.albums.total
 
+    // Roon's selection bar: the Select button (or Ctrl+click on a cover) ticks covers; the bar plays, opens the menu of, edits
+    // or deletes the one ticked album. Right click and long press keep opening the album's menu.
+    property bool selectMode: false
+    property var selected: ({})
+    readonly property int selCount: Object.keys(selected).length
+    function toggleSel(oid) {
+        if (!oid)
+            return;
+        const s = Object.assign({}, selected);
+        if (s[oid]) delete s[oid]; else s[oid] = true;
+        selected = s;
+    }
+    function selectAll() {
+        const s = {};
+        for (let i = 0; i < Roon.albums.count; i++) { const o = Roon.albums.get(i).oid; if (o) s[o] = true; }
+        selected = s;
+    }
+    function endSelect() { selected = ({}); selectMode = false; }
+    function selectedRow() {
+        for (let i = 0; i < Roon.albums.count; i++) { const r = Roon.albums.get(i); if (r.oid && selected[r.oid]) return r; }
+        return null;
+    }
+    // Screenshot hook ("albums@shotBar@1"): the selection bar with n covers ticked.
+    function shotBar(n) { selectMode = true; for (let i = 0; i < (Number(n) || 1); i++) toggleSel(Roon.albums.get(i + 1).oid); }
+    Shortcut { sequence: "Ctrl+A"; enabled: pg.selectMode && pg.visible; onActivated: pg.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: pg.selectMode && pg.visible; onActivated: pg.selected = ({}) }
+    header: Controls.ToolBar {
+        visible: pg.selectMode
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar {
+            count: pg.selCount
+            onCleared: pg.endSelect()
+            onSelectAll: pg.selectAll()
+            onPlayClicked: root.selectionAct("play", "album", pg.selectedRow())
+            onMoreClicked: anchor => root.selectionAct("more", "album", pg.selectedRow(), anchor, "grid")
+            onEditClicked: root.selectionAct("edit", "album", pg.selectedRow())
+            onDeleteClicked: root.selectionAct("delete", "album", pg.selectedRow())
+        }
+    }
+
     // Screenshot hooks (Main passes the page's key as navArgs.shot): see BrowserBar.shot.
     onNavArgsChanged: if (navArgs && navArgs.shot) shotTimer.restart()
     Timer {
@@ -71,12 +112,23 @@ Kirigami.ScrollablePage {
                 width: parent.width - Kirigami.Units.smallSpacing * 2
                 spacing: Kirigami.Units.smallSpacing
 
-                Controls.Label {
+                RowLayout {
                     Layout.fillWidth: true
-                    text: pg.narrowed && pg.albumsTotal > 0
-                          ? Roon.albums.total.toLocaleString(Qt.locale(), "f", 0) + " of " + pg.albumsTotal.toLocaleString(Qt.locale(), "f", 0) + " albums"
-                          : Roon.albums.total.toLocaleString(Qt.locale(), "f", 0) + " albums"
-                    color: Kirigami.Theme.disabledTextColor
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: pg.narrowed && pg.albumsTotal > 0
+                              ? Roon.albums.total.toLocaleString(Qt.locale(), "f", 0) + " of " + pg.albumsTotal.toLocaleString(Qt.locale(), "f", 0) + " albums"
+                              : Roon.albums.total.toLocaleString(Qt.locale(), "f", 0) + " albums"
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    Controls.ToolButton {
+                        icon.name: "edit-select-all"
+                        text: "Select"
+                        display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                        onClicked: pg.selectMode = true
+                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.text: "Select albums (or Ctrl+click)"
+                    }
                 }
                 BrowserBar {
                     id: browserBar
@@ -106,7 +158,10 @@ Kirigami.ScrollablePage {
                 menuKind: "album"
                 menuOid: cell.model.oid || ""
                 menuKey: cell.model.key
-                onClicked: root.openAlbum(cell.model.key)
+                selectMode: pg.selectMode
+                picked: !!pg.selected[cell.model.oid || ""]
+                onClicked: pg.selectMode ? pg.toggleSel(cell.model.oid || "") : root.openAlbum(cell.model.key)
+                onCtrlClicked: { pg.selectMode = true; pg.toggleSel(cell.model.oid || ""); }
                 onPlayClicked: Roon.playAlbum(cell.model.key, "now")
             }
         }

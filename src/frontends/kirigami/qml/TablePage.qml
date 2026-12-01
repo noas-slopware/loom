@@ -40,6 +40,10 @@ Kirigami.ScrollablePage {
     }
     function openFocus() { if (list.headerItem && list.headerItem.bar) list.headerItem.bar.focusOpen = true; }
     property bool selectable: false
+    // My Tracks: Roon's selection bar (Select button or Ctrl+click, then Play, ⋯, Edit, Delete); right click and long press
+    // keep opening the item menu there.
+    property bool libraryBar: false
+    property bool selectMode: false
     property string selectRole: "playOid"
     property var selected: ({})
     readonly property int selCount: Object.keys(selected).length
@@ -59,11 +63,18 @@ Kirigami.ScrollablePage {
         selected = s;
     }
     function clearSel() { selected = ({}); }
+    function endSelect() { selected = ({}); selectMode = false; }
+    function selectedRow() {
+        for (let i = 0; i < rows.count; i++) { const r = rows.get(i); if (selected[rowKey(r)]) return r; }
+        return null;
+    }
     // Screenshot hooks ("history@shotSelect", "history@shotEditor"): tick two rows, optionally open the History editor.
     function shotSelect() { for (let i = 0; i < 2; i++) toggleSel(rows.get(i)); }
+    // Screenshot hook ("tracks@shotBar@1"): the selection bar with n tracks ticked.
+    function shotBar(n) { selectMode = true; for (let i = 0; i < (Number(n) || 1); i++) toggleSel(rows.get(i + 1)); }
     function shotEditor() { shotSelect(); historyEditor.plays = Object.keys(selected); historyEditor.open(); }
-    Shortcut { sequence: "Ctrl+A"; enabled: pg.selectable && pg.visible; onActivated: pg.selectAll() }
-    Shortcut { sequence: "Ctrl+D"; enabled: pg.selectable && pg.visible; onActivated: pg.clearSel() }
+    Shortcut { sequence: "Ctrl+A"; enabled: (pg.selectable || pg.selectMode) && pg.visible; onActivated: pg.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: (pg.selectable || pg.selectMode) && pg.visible; onActivated: pg.clearSel() }
 
     readonly property var rows: Roon.library(listName)
     readonly property var sort: Roon.sorts[sortPage] || ({})
@@ -155,6 +166,17 @@ Kirigami.ScrollablePage {
         Kirigami.Theme.inherit: false
         contentItem: ColumnLayout {
             spacing: 0
+            SelectionBar {
+                Layout.fillWidth: true
+                visible: pg.libraryBar && pg.selectMode
+                count: pg.selCount
+                onCleared: pg.endSelect()
+                onSelectAll: pg.selectAll()
+                onPlayClicked: root.selectionAct("play", "track", pg.selectedRow(), null, pg.menuContext)
+                onMoreClicked: anchor => root.selectionAct("more", "track", pg.selectedRow(), anchor, pg.menuContext)
+                onEditClicked: root.selectionAct("edit", "track", pg.selectedRow(), null, pg.menuContext)
+                onDeleteClicked: root.selectionAct("delete", "track", pg.selectedRow(), null, pg.menuContext)
+            }
             RowLayout {
                 Layout.fillWidth: true
                 visible: pg.selectable && pg.selCount > 0
@@ -182,7 +204,7 @@ Kirigami.ScrollablePage {
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: !(pg.selectable && pg.selCount > 0)
+                visible: !(pg.selectable && pg.selCount > 0) && !(pg.libraryBar && pg.selectMode)
                 Controls.Label {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.smallSpacing
@@ -190,6 +212,15 @@ Kirigami.ScrollablePage {
                           : pg.rows && pg.rows.loading ? "Loading…" : ""
                     color: Kirigami.Theme.disabledTextColor
                     elide: Text.ElideRight
+                }
+                Controls.ToolButton {
+                    visible: pg.libraryBar
+                    icon.name: "edit-select-all"
+                    text: "Select"
+                    display: pg.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                    onClicked: pg.selectMode = true
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: "Select tracks (or Ctrl+click)"
                 }
                 Kirigami.SearchField {
                     id: tableFilter
@@ -366,15 +397,22 @@ Kirigami.ScrollablePage {
             rightPadding: pg.rowPad
             topPadding: Kirigami.Units.smallSpacing
             bottomPadding: Kirigami.Units.smallSpacing
-            highlighted: pg.selectable && !!pg.selected[pg.rowKey(row.model)]
+            highlighted: (pg.selectable || pg.selectMode) && !!pg.selected[pg.rowKey(row.model)]
             onPressed: hold.consumed = false
             onClicked: {
                 if (hold.consumed)
                     return;
-                if (pg.selectable && pg.selCount > 0)
+                if ((pg.selectable && pg.selCount > 0) || pg.selectMode)
                     pg.toggleSel(pg.rows.get(index));
                 else
                     pg.activate(pg.rows.get(index));
+            }
+            // Ctrl+click ticks the row (and starts selecting), as in any file list.
+            TapHandler {
+                enabled: pg.libraryBar
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                acceptedModifiers: Qt.ControlModifier
+                onTapped: { hold.consumed = true; pg.selectMode = true; pg.toggleSel(pg.rows.get(row.index)); }
             }
             ContextTrigger {
                 id: hold

@@ -37,7 +37,11 @@ Item {
     property string menuOid
     property string menuKey
     property string menuContext: "grid"   // Roon's opener: grid, home, search
+    // Selecting (Roon's selection bar): the cover shows a tick, ticked ones an outline. The page decides what a click does.
+    property bool selectMode: false
+    property bool picked: false
     signal clicked
+    signal ctrlClicked
     signal playClicked
 
     implicitWidth: Kirigami.Units.gridUnit * 10
@@ -49,7 +53,12 @@ Item {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onPressed: menuTrigger.consumed = false
-        onClicked: if (!menuTrigger.consumed) root.clicked()
+        onClicked: mouse => {
+            if (menuTrigger.consumed)
+                return;
+            if (mouse.modifiers & Qt.ControlModifier) root.ctrlClicked();
+            else root.clicked();
+        }
     }
     ContextTrigger {
         id: menuTrigger
@@ -93,11 +102,45 @@ Item {
                 color: Kirigami.Theme.textColor
                 opacity: hover.hovered ? 0.06 : 0
             }
+            // The tick (only while selecting) and the outline of a ticked cover.
+            Loader {
+                anchors.fill: parent
+                active: root.selectMode
+                sourceComponent: Item {
+                    Rectangle {
+                        anchors.fill: parent
+                        radius: Kirigami.Units.cornerRadius * 2
+                        color: root.picked ? Qt.alpha(Kirigami.Theme.highlightColor, 0.18) : "transparent"
+                        border.width: root.picked ? 3 : 0
+                        border.color: Kirigami.Theme.highlightColor
+                    }
+                    Rectangle {
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Kirigami.Units.smallSpacing * 1.5
+                        width: Kirigami.Units.iconSizes.smallMedium + 2
+                        height: width
+                        radius: width / 2
+                        color: root.picked ? Kirigami.Theme.highlightColor : Qt.rgba(0, 0, 0, 0.45)
+                        border.width: 2
+                        border.color: root.picked ? Kirigami.Theme.highlightColor : "white"
+                        Kirigami.Icon {
+                            anchors.centerIn: parent
+                            width: Kirigami.Units.iconSizes.small
+                            height: width
+                            visible: root.picked
+                            source: "checkmark"
+                            color: Kirigami.Theme.highlightedTextColor
+                            isMask: true
+                        }
+                    }
+                }
+            }
             Loader {
                 anchors.right: parent.right
                 anchors.bottom: parent.bottom
                 anchors.margins: Kirigami.Units.smallSpacing
-                active: hover.hovered && root.playable && !Kirigami.Settings.tabletMode && !Kirigami.Settings.isMobile
+                active: hover.hovered && root.playable && !root.selectMode && !Kirigami.Settings.tabletMode && !Kirigami.Settings.isMobile
                 sourceComponent: Controls.RoundButton {
                     highlighted: true
                     icon.name: "media-playback-start"

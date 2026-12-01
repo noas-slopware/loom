@@ -240,7 +240,7 @@ Kirigami.ScrollablePage {
                                 onPressed: hold.consumed = false
                                 ContextTrigger {
                                     id: hold
-                                    menuKind: section.kind === "track" || section.kind === "playlist" || section.kind === "work" ? section.kind : ""
+                                    menuKind: section.kind === "track" || section.kind === "playlist" || section.kind === "work" || section.kind === "genre" || section.kind === "tag" ? section.kind : ""
                                     menuOid: rowEntry.modelData.oid || ""
                                     menuHint: ({ context: "tagItem", tagOid: page.tagOid, title: rowEntry.modelData.title || "", subtitle: rowEntry.modelData.subtitle || "", image: rowEntry.modelData.image || "" })
                                 }

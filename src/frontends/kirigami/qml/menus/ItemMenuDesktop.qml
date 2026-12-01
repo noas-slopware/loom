@@ -58,7 +58,7 @@ Controls.Menu {
         }
     }
     Item {
-        visible: menu.kind !== "queueAll"
+        visible: !menu.ready || (menu.menuData.quick || []).length > 0
         height: visible ? implicitHeight : 0
         implicitWidth: menu.width
         implicitHeight: (menu.ready ? quick.implicitHeight : Kirigami.Units.gridUnit * 4) + Kirigami.Units.smallSpacing * 2
@@ -84,6 +84,7 @@ Controls.Menu {
             text: entry.label || ""
             checkable: !!entry.checkable
             checked: !!entry.checked
+            enabled: entry.enabled !== false
             icon.name: entry.icon || ""
             icon.color: Kirigami.Theme.textColor
             onTriggered: menu.entryTriggered(entry)

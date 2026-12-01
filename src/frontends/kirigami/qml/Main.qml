@@ -107,7 +107,7 @@ Kirigami.ApplicationWindow {
         const a = meta.args || {};
         switch (meta.page) {
         case "album": if (a.key) Roon.openAlbum(a.key); break;
-        case "artist": if (a.key) Roon.openArtist(a.key); break;
+        case "artist": if (a.key) Roon.openArtist(a.key); else if (a.oid) Roon.openArtist("", a.oid); break;
         case "work": if (a.key) Roon.openWork(a.key); break;
         case "playlist": if (a.oid) Roon.openPlaylist(a.oid); break;
         case "genre": if (a.name) Roon.openGenre(a.name); break;
@@ -135,7 +135,7 @@ Kirigami.ApplicationWindow {
         args = args || {};
         switch (page) {
         case "album": if (args.key) return openAlbum(args.key); break;
-        case "artist": if (args.key) return openArtist(args.key); break;
+        case "artist": if (args.key) return openArtist(args.key); if (args.oid) return openArtistByOid(args.oid); break;
         case "work": if (args.key) return openWork(args.key); break;
         case "playlist": if (args.oid || args.key) return openPlaylist(args.oid || args.key); break;
         case "genre": if (args.name || args.key) return openGenre(args.name || args.key); break;
@@ -188,6 +188,12 @@ Kirigami.ApplicationWindow {
         if (!key) return null;
         Roon.openArtist(String(key));
         return pushNav(artistComp, "artist", { key: String(key) });
+    }
+    // An item menu's "Go to <name>" when loomd has no PerformerId for the entry: it resolves the object itself.
+    function openArtistByOid(oid) {
+        if (!oid) return null;
+        Roon.openArtist("", String(oid));
+        return pushNav(artistComp, "artist", { oid: String(oid) });
     }
     function openWork(key) {
         if (!key) return null;
@@ -461,11 +467,16 @@ Kirigami.ApplicationWindow {
         }
         switch (name) {
         case "editor": showPage("album", "182319"); hookTimer.run(() => root.openEditor("album", Roon.album.oid || "13863")); return true;
+        case "album-select": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(1); }); return true;
+        case "album-select2": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(2); }); return true;
         case "albummenu": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotMenu) it.shotMenu(); }); return true;
         case "trackeditor": hookTimer.run(() => root.openEditor("track", "7000")); return true;
         case "queue": toggleQueue(); return true;
         case "queuelyrics": sideTab = "lyrics"; queueOpen = true; return true;
         case "queue-select": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.selectUpcoming(2); }); return true;
+        case "queue-rowmenu": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotRowMenu(); }); return true;
+        case "queue-parts": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotParts(""); }); return true;
+        case "queue-parts-menu": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotParts("menu"); }); return true;
         case "queue-skipped": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.expandSkipped(); }); return true;
         case "queuemenu": toggleQueue(); hookTimer.run(() => root.openContextMenu("queueAll", "", { title: "Queue" })); return true;
         case "zones": hookTimer.run(() => root.openZones(null)); return true;
@@ -593,6 +604,23 @@ Kirigami.ApplicationWindow {
     }
     function toggleFullScreen() { root.visibility = root.visibility === Window.FullScreen ? Window.AutomaticVisibility : Window.FullScreen; }
     function openEditor(kind, oid) { ctxHost.openEditor(kind, oid); }
+    // Roon's selection bar acting on the one item ticked: kind "track" | "album", row = the list's row (oid, key, title, ...).
+    // Delete is Roon's own flow (preview, items, "are you sure"), the same one the library tile's Remove opens.
+    function selectionAct(action, kind, row, anchor, context) {
+        if (!row || !row.oid)
+            return;
+        const oid = String(row.oid);
+        if (action === "play") {
+            if (kind === "album") Roon.playAlbum(String(row.key || ""), "now");
+            else Roon.trackAction(oid, "now");
+        } else if (action === "more") {
+            openContextMenu(kind, oid, { context: context || "grid", title: row.title || "", subtitle: row.subtitle || row.artist || "", image: row.image || "", albumKey: kind === "album" ? (row.key || "") : (row.albumKey || "") }, anchor);
+        } else if (action === "edit") {
+            openEditor(kind, oid);
+        } else if (action === "delete") {
+            Roon.requestRemoveFromLibrary(kind, oid);
+        }
+    }
     function toggleMute() { if (mainOutput) Roon.toggleMute(mainOutput.id); }
 
     Connections {

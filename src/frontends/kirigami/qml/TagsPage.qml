@@ -35,6 +35,8 @@ Kirigami.ScrollablePage {
         }
     }
     Component.onCompleted: reload()
+    // Screenshot hook ("tags@shotRowMenu"): the first row's right-click menu.
+    function shotRowMenu() { const it = list.itemAtIndex(0); if (it) it.shotMenu(); }
 
     Timer { id: filterTimer; interval: 300; onTriggered: Roon.setTagsView({ filter: filterField.text }) }
 
@@ -132,10 +134,11 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             onPressed: hold.consumed = false
             onClicked: if (!hold.consumed) root.openTag(model.key)
+            function shotMenu() { hold.fireCentre(); }
             ContextTrigger {
                 id: hold
                 menuKind: "tag"
-                menuOid: row.model.oid || row.model.key || ""
+                menuOid: row.model.oid || ""
                 menuHint: ({ title: row.model.title || "" })
             }
             contentItem: RowLayout {

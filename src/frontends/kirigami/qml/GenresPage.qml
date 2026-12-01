@@ -34,6 +34,9 @@ Kirigami.ScrollablePage {
         // The sort lives in loomd; its answer re-lists the genres.
     }
 
+    // Screenshot hook ("genres@shotRowMenu"): the second cover's right-click menu.
+    function shotRowMenu() { const it = grid.itemAtIndex(1); if (it) it.shotMenu(); }
+
     GridView {
         id: grid
         readonly property real gap: Kirigami.Units.largeSpacing
@@ -68,6 +71,7 @@ Kirigami.ScrollablePage {
         delegate: Item {
             id: cell
             required property var modelData
+            function shotMenu() { genreMenu.fireCentre(); }
             width: grid.cellWidth
             height: grid.cellHeight
             Item {
@@ -127,8 +131,8 @@ Kirigami.ScrollablePage {
                 ContextTrigger {
                     id: genreMenu
                     menuKind: "genre"
-                    menuOid: cell.modelData.oid || cell.modelData.title || ""
-                    menuHint: ({ title: cell.modelData.title || "", fromList: true })
+                    menuOid: cell.modelData.oid || ""
+                    menuHint: ({ title: cell.modelData.title || "", image: cell.modelData.image || "" })
                 }
             }
         }

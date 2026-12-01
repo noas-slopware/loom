@@ -27,6 +27,32 @@ Kirigami.ScrollablePage {
     property int discFilter: 0                 // 0 = all discs
     property bool heartOnly: false
     property string trackFilter: ""
+    // Roon's selection bar for the track list: tracks keyed by oid.
+    property bool selectMode: false
+    property var selected: ({})
+    readonly property int selCount: Object.keys(selected).length
+    function toggleSel(oid) {
+        const k = String(oid || "");
+        if (k === "")
+            return;
+        const s = Object.assign({}, selected);
+        if (s[k]) delete s[k]; else s[k] = true;
+        selected = s;
+    }
+    function selectAll() {
+        const s = {};
+        for (const x of shownTracks) if (x.t.oid) s[String(x.t.oid)] = true;
+        selected = s;
+    }
+    function endSelect() { selected = ({}); selectMode = false; }
+    function selectedTrack() {
+        for (const x of shownTracks) if (x.t.oid && selected[String(x.t.oid)]) return Object.assign({ subtitle: a.artist || "", image: a.image || "", albumKey: a.key }, x.t);
+        return null;
+    }
+    // Screenshot hook: the selection bar with n tracks ticked.
+    function shotBar(n) { selectMode = true; for (let i = 0; i < (Number(n) || 1); i++) toggleSel(tracks[i + 1] ? tracks[i + 1].oid : ""); }
+    Shortcut { sequence: "Ctrl+A"; enabled: page.selectMode && page.visible; onActivated: page.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: page.selectMode && page.visible; onActivated: page.selected = ({}) }
     readonly property var shownTracks: tracks.map((t, i) => ({ t: t, i: i }))
         .filter(x => !creditFilter || creditFilter.tracks.indexOf(String(x.t.oid)) >= 0)
         .filter(x => discFilter === 0 || (Number(x.t.disc) || 1) === discFilter)
@@ -268,12 +294,33 @@ Kirigami.ScrollablePage {
             visible: page.tab === "tracks"
             spacing: 0
 
+            // Roon's selection bar once Select (or Ctrl+click) starts it: Play, ⋯, Edit and Delete for the one ticked track.
+            SelectionBar {
+                Layout.fillWidth: true
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                visible: page.selectMode
+                count: page.selCount
+                onCleared: page.endSelect()
+                onSelectAll: page.selectAll()
+                onPlayClicked: root.selectionAct("play", "track", page.selectedTrack())
+                onMoreClicked: anchor => root.selectionAct("more", "track", page.selectedTrack(), anchor, "albumTrack")
+                onEditClicked: root.selectionAct("edit", "track", page.selectedTrack())
+                onDeleteClicked: root.selectionAct("delete", "track", page.selectedTrack())
+            }
             // Roon's track toolbar: Focus (credits), All discs, the heart, Filter.
             Flow {
                 Layout.fillWidth: true
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
-                visible: page.tracks.length > 1
+                visible: page.tracks.length > 1 && !page.selectMode
                 spacing: Kirigami.Units.smallSpacing
+                Controls.ToolButton {
+                    icon.name: "edit-select-all"
+                    text: "Select"
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: "Select tracks (or Ctrl+click)"
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: page.selectMode = true
+                }
                 Controls.ToolButton {
                     id: focusBtn
                     visible: page.credits.length > 0
@@ -400,7 +447,11 @@ Kirigami.ScrollablePage {
                         showFormat: !!page.a.mixedFormats
                         context: "albumTrack"
                         menuHint: ({ subtitle: page.a.artist || "", image: page.a.image || "", albumKey: page.a.key || "" })
-                        onActivated: Roon.playAlbumTrack(entry.modelData.i, "from")
+                        selectable: true
+                        selectMode: page.selectMode
+                        picked: !!page.selected[String(entry.track.oid || "")]
+                        onActivated: page.selectMode ? page.toggleSel(entry.track.oid) : Roon.playAlbumTrack(entry.modelData.i, "from")
+                        onCtrlActivated: { page.selectMode = true; page.toggleSel(entry.track.oid); }
                     }
                     Kirigami.Separator {
                         Layout.fillWidth: true

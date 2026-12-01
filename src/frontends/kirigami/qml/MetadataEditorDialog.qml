@@ -20,7 +20,6 @@ SheetDialog {
     property var draft: ({})
     property var changed: ({})
     property bool revertAsked: false
-    property var galleryTest: null     // screenshot hook: the album images the Core would send
     function shotConfirm() { images.shotConfirm(); }
 
     readonly property var textFields: isAlbum
@@ -29,6 +28,11 @@ SheetDialog {
         : [{ id: "title", label: "Title" },
            { id: "performanceStartDate", label: "Performance start date", date: true }, { id: "performanceEndDate", label: "Performance end date", date: true }]
 
+    // Screenshot hook: scroll the editor to its end ("Your file").
+    function shotBottom() {
+        const f = root.contentItem ? root.contentItem.contentItem : null;
+        if (f && f.contentHeight) f.contentY = Math.max(0, f.contentHeight - f.height);
+    }
     function openFor(k, o) {
         kind = k;
         oid = String(o || "");
@@ -220,7 +224,6 @@ SheetDialog {
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 visible: root.isAlbum
                 oid: root.isAlbum && root.ready ? root.oid : ""
-                testData: root.galleryTest
             }
             // Your file (local files only): rescan, re-identify, re-analyze, with Roon's descriptions.
             ColumnLayout {

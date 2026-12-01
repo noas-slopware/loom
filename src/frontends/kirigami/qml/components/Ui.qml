@@ -34,6 +34,17 @@ QtObject {
         const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
         return h > 0 ? h + " hr " + m + " min" : m + " min";
     }
+    // The queue as Roon's queue picker counts it: rows before the playing one ("previously queued") and after it ("upcoming").
+    function queueCounts() {
+        const m = Roon.queue;
+        let previous = 0, upcoming = 0;
+        for (let i = 0; i < m.count; i++) {
+            const k = m.get(i).kind;
+            if (k === "upcoming") upcoming++;
+            else if (k === "played" || k === "skipped") previous++;
+        }
+        return { previous: previous, upcoming: upcoming };
+    }
     function plural(n, one, many) {
         return n + " " + (n === 1 ? one : (many || one + "s"));
     }

@@ -18,6 +18,9 @@ SheetDialog {
     function items(n, what) { return n === 1 ? "1 " + what + " item" : n + " " + what + " items"; }
     function openFor(p) {
         purpose = p;
+        const c = Ui.queueCounts();
+        previous = c.previous;
+        upcoming = c.upcoming;
         prevBox.checked = false;
         upBox.checked = root.upcoming > 0;
         if (root.upcoming === 0 && root.previous > 0)

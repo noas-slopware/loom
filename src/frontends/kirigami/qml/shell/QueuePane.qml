@@ -124,6 +124,29 @@ Item {
             }
         }
     }
+    // Shot hooks: the click menu of the row that has parts (View parts...), and its parts view (with a part's menu).
+    function partsRowIndex() {
+        for (let i = 0; i < entries.length; i++)
+            if (entries[i].type === "row" && entries[i].row.viewParts)
+                return i;
+        return -1;
+    }
+    function shotRowMenu() {
+        const i = partsRowIndex(), it = i >= 0 ? list.itemAtIndex(i) : null;
+        if (!it)
+            return;
+        rowMenu.qid = String(entries[i].row.id);
+        rowMenu.current = false;
+        rowMenu.viewParts = true;
+        rowMenu.popup(it, Math.max(0, it.width - Kirigami.Units.gridUnit * 13), it.height);
+    }
+    function shotParts(what) {
+        const i = partsRowIndex();
+        if (i >= 0)
+            partsDialog.openFor(String(entries[i].row.id));
+        if (what === "menu")
+            partsDialog.shotMenu();
+    }
     // Shot hook: select the first two upcoming rows, as a right click on each would.
     function selectUpcoming(n) {
         const s = {};
@@ -140,12 +163,14 @@ Item {
         expanded = e;
     }
 
-    // Roon's queue row menu (menu_queue_row), opened by clicking a row. One for the whole pane; "View parts..." is
-    // missing because the queue rows don't say whether a recording has more than one track.
+    // Roon's queue row menu (menu_queue_row), opened by clicking a row. One for the whole pane; "View parts..." shows
+    // for a recording of several tracks (the row's viewParts) and opens Roon's parts view.
+    QueuePartsDialog { id: partsDialog }
     SheetMenu {
         id: rowMenu
         property string qid: ""
         property bool current: false
+        property bool viewParts: false
         Controls.MenuItem {
             text: "Play this now"
             icon.name: "media-playback-start"
@@ -155,6 +180,13 @@ Item {
         }
         Controls.MenuItem { text: "Play from here"; icon.name: "media-seek-forward"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "playFromHere", {}) }
         Controls.MenuItem { text: "Remove"; icon.name: "list-remove"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "remove", {}) }
+        Controls.MenuItem {
+            text: "View parts..."
+            icon.name: "view-list-details"
+            visible: rowMenu.viewParts
+            height: visible ? implicitHeight : 0
+            onTriggered: partsDialog.openFor(rowMenu.qid)
+        }
     }
 
     ColumnLayout {
@@ -333,7 +365,10 @@ Item {
             ListView {
                 id: list
                 currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
-                anchors.fill: parent
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.top: previousHint.visible ? previousHint.bottom : parent.top   // the hint has its own row, never over a label
                 clip: true
                 model: root.entries
                 Controls.ScrollBar.vertical: Controls.ScrollBar {}
@@ -441,6 +476,7 @@ Item {
                                     // Roon's row menu: Play this now / Play from here / Remove.
                                     rowMenu.qid = row.qid;
                                     rowMenu.current = row.current;
+                                    rowMenu.viewParts = !!row.r.viewParts;
                                     rowMenu.popup(row, Math.max(0, row.width - Kirigami.Units.gridUnit * 13), row.height);
                                 }
                             }
@@ -603,12 +639,13 @@ Item {
             readonly property int playedCount: { root.entries; return Math.max(0, list.currentRow() - 1); }
             readonly property int firstShown: { list.contentY; return list.indexAt(list.width / 2, list.contentY + 4); }
             Controls.Button {
+                id: previousHint
                 z: 5
                 visible: !list.userScrolled && qarea.playedCount > 0
                 flat: true
-                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.left: parent.left
+                anchors.right: parent.right
                 anchors.top: parent.top
-                anchors.topMargin: Kirigami.Units.smallSpacing
                 text: "Scroll up to see previously queued items"
                 font: Ui.smallFont
                 onClicked: { list.userScrolled = true; list.positionViewAtBeginning(); }

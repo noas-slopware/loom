@@ -58,7 +58,7 @@ RowLayout {
             Layout.fillWidth: true
             visible: text !== ""
             text: root.kind === "queueAll"
-                  ? (root.t.upcoming === 1 ? "1 upcoming item" : (root.t.upcoming || 0) + " upcoming items")
+                  ? (Ui.queueCounts().upcoming === 1 ? "1 upcoming item" : Ui.queueCounts().upcoming + " upcoming items")
                   : root.subtitle
             color: Kirigami.Theme.disabledTextColor
             elide: Text.ElideRight

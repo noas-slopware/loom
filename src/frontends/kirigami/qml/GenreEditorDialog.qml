@@ -22,9 +22,11 @@ SheetDialog {
     padding: Kirigami.Units.largeSpacing
     preferredWidth: Kirigami.Units.gridUnit * 30
 
-    function openFor(name) {
+    // name is what the dialog shows; the genre is asked for by its object when the row has one.
+    function openFor(name, oid) {
         genre = name;
-        Roon.loadGenreEdit(name);
+        if (oid) Roon.muse("loadGenreEdit", { oid: oid });
+        else Roon.loadGenreEdit(name);
         open();
     }
     function seed() {

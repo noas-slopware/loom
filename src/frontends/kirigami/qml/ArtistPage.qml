@@ -25,6 +25,18 @@ Kirigami.ScrollablePage {
     function reload() {
         if (navArgs && navArgs.key)
             Roon.openArtist(String(navArgs.key));
+        else if (navArgs && navArgs.oid)
+            Roon.openArtist("", String(navArgs.oid));
+    }
+    // A page opened by object id learns its PerformerId once the artist lands, so coming back to it asks for the same artist.
+    property string startKey: ""
+    Connections {
+        target: Roon
+        function onArtistChanged() {
+            const k = String(Roon.artist.key || "");
+            if (navArgs && navArgs.oid && !navArgs.key && k !== "" && k !== page.startKey && Router.window)
+                Router.window.setArgs({ key: k, oid: navArgs.oid, tab: page.tab });
+        }
     }
     function selectTab(id) {
         if (id === tab)
@@ -45,7 +57,7 @@ Kirigami.ScrollablePage {
     readonly property string formsKey: JSON.stringify((ar.worksByForm || []).map(f => [f.form, (f.works || []).length, ((f.works || [])[0] || {}).key]))
     property var forms: []
     onFormsKeyChanged: forms = ar.worksByForm || []
-    Component.onCompleted: forms = ar.worksByForm || []
+    Component.onCompleted: { forms = ar.worksByForm || []; startKey = String(Roon.artist.key || ""); }
     readonly property var popularTracks: ar.popularTracks || []
     readonly property var libraryTracks: ar.libraryTracks || []
     readonly property string shownTrackTab: trackTab !== "" ? trackTab : (popularTracks.length > 0 ? "popular" : "library")

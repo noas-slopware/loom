@@ -36,19 +36,19 @@ Components.BottomDrawer {
             width: scroll.availableWidth
             spacing: 0
             MenuQuickActions {
-                visible: drawer.kind !== "queueAll" && drawer.ready
+                visible: drawer.ready && (drawer.menuData.quick || []).length > 0
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
                 quick: drawer.menuData.quick || []
                 onChosen: id => { drawer.close(); drawer.quickChosen(id); }
             }
             Controls.BusyIndicator {
-                visible: drawer.kind !== "queueAll" && !drawer.ready
+                visible: !drawer.ready
                 running: visible
                 Layout.alignment: Qt.AlignHCenter
                 Layout.margins: Kirigami.Units.largeSpacing
             }
-            Kirigami.Separator { Layout.fillWidth: true; visible: drawer.kind !== "queueAll" }
+            Kirigami.Separator { Layout.fillWidth: true }
             Repeater {
                 model: drawer.entries
                 delegate: Loader {
@@ -60,6 +60,7 @@ Components.BottomDrawer {
                         id: row
                         Controls.ItemDelegate {
                             text: ld.modelData.label || ""
+                            enabled: ld.modelData.enabled !== false
                             highlighted: !!ld.modelData.checked
                             icon.name: ld.modelData.checkable && ld.modelData.checked ? "checkmark" : (ld.modelData.icon || "")
                             icon.color: Kirigami.Theme.textColor

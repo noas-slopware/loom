@@ -4,8 +4,10 @@
 #include "IpcProtocol.h"
 #include "RemoteSource.h"
 #include "RoonController.h"
+#include "UrlGuard.h"
 
 #include <QCommandLineParser>
+#include <QDesktopServices>
 #include <QDir>
 #include <QFont>
 #include <KColorSchemeManager>
@@ -280,6 +282,18 @@ int main(int argc, char **argv)
 #endif
     p.addOption({QStringLiteral("key"), QStringLiteral("Optional album/artist/work key for screenshot."), QStringLiteral("key"), QString()});
     p.process(app);
+
+    // Nothing leaves the sandbox: a screenshot, mock, dry or perf run never opens a URL or a file manager. Qt.openUrlExternally
+    // goes through QDesktopServices, so one handler per scheme covers every call site; it only logs what would have opened.
+    loom::UrlGuard urlGuard;
+    if (p.isSet(QStringLiteral("screenshot")) || p.isSet(QStringLiteral("mock")) || p.isSet(QStringLiteral("dry-run"))
+#ifdef LOOM_PERF
+        || p.isSet(QStringLiteral("perf"))
+#endif
+    ) {
+        for (const char *scheme : {"http", "https", "file", "mailto", "ftp", "tel", "sms"})
+            QDesktopServices::setUrlHandler(QString::fromLatin1(scheme), &urlGuard, "blocked");
+    }
 
     RoonController controller(nullptr);
     std::unique_ptr<RemoteSource> remote;

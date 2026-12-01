@@ -8,6 +8,8 @@ TablePage {
     noun: "tracks"
     menuKind: "track"
     filterable: true
+    libraryBar: true
+    selectRole: "oid"
     placeholderIcon: "audio-x-generic"
     emptyText: "No tracks found."
     columns: [

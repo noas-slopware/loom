@@ -10,8 +10,7 @@ import LoomKirigami
 ColumnLayout {
     id: root
     property string oid: ""
-    property var testData: null     // screenshot hook: stands in for the prop
-    readonly property var gallery: root.testData ? root.testData : Roon.albumImages
+    readonly property var gallery: Roon.albumImages
     readonly property var images: root.gallery && String(root.gallery.oid) === root.oid && root.gallery.images ? root.gallery.images : []
     readonly property bool loading: !root.gallery || String(root.gallery.oid) !== root.oid || !!root.gallery.loading
     readonly property bool canSet: !!(root.gallery && root.gallery.supportsSetMain)
@@ -19,7 +18,8 @@ ColumnLayout {
 
     function load() { if (root.oid !== "") Roon.muse("albumImages", { oid: root.oid }); }
     function clear() { Roon.muse("albumImagesClear"); }
-    function shotConfirm() { root.chosen = "a0"; confirm.open(); }
+    // Screenshot hook: the confirm for the first image of the gallery the Core sent.
+    function shotConfirm() { if (root.images.length > 0) { root.chosen = String(root.images[0].id); confirm.open(); } }
     onOidChanged: load()
     Component.onCompleted: load()
 

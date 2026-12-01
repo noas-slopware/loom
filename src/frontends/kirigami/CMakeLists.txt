@@ -20,6 +20,7 @@ qt_add_qml_module(loom-kirigami
         QmlTypes.h
         ColorSchemes.h
         ClientPrefs.h
+        UrlGuard.h
     QML_FILES
         qml/muse/EqMath.js
         qml/Main.qml
@@ -35,6 +36,7 @@ qt_add_qml_module(loom-kirigami
         qml/DiscoverPage.qml
         qml/QueueExportDialog.qml
         qml/QueueScopeDialog.qml
+        qml/QueuePartsDialog.qml
         qml/BrowserBar.qml
         qml/AlbumPage.qml
         qml/ArtistsPage.qml
@@ -142,6 +144,7 @@ qt_add_qml_module(loom-kirigami
         qml/components/MeterBar.qml
         qml/components/SheetDialog.qml
         qml/components/SheetMenu.qml
+        qml/components/SelectionBar.qml
         qml/components/SheetPopup.qml
         qml/shell/ZonePicker.qml
         qml/shell/VolumePopup.qml
