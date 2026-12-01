@@ -20,6 +20,13 @@ Kirigami.ScrollablePage {
     readonly property bool narrowed: !!bar && bar.narrowed
     readonly property bool focusOpen: !!bar && bar.focusOpen
     function openFocus() { if (bar) bar.focusOpen = true; }
+    // Page keys (Main.qml): "/" opens the filter, Ctrl+A / Ctrl+D select all and none.
+    function activateFilter() { if (bar) bar.activateFilter(); }
+    function selectAll() { selState.selectAll(); }
+    function selectNone() { selState.end(); }
+    readonly property bool selectionActive: selState.active
+    // Screenshot hooks: the type-to-jump panel ("albums@shotJump").
+    function shotJump() { jump.shotType("KA"); }
 
     // "25 of 777 albums": the whole library's count (Home's stats, or the last unnarrowed total).
     property int libraryTotal: 0
@@ -71,6 +78,13 @@ Kirigami.ScrollablePage {
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 4.3
         model: Roon.albums
         boundsBehavior: Flickable.StopAtBounds
+        focus: true
+        Component.onCompleted: forceActiveFocus()
+        Keys.onPressed: ev => ev.accepted = jump.handleKey(ev)
+        onContentYChanged: if (bar) bar.dismissTip()
+        Controls.ScrollBar.vertical: SectionScrollBar { page: "albums"; view: grid }
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: grid.forceActiveFocus() }
+        JumpPanel { id: jump; page: "albums"; view: grid }
 
         // The header changes height (Focus panel, chips); GridView would hold the first cover still
         // and push the header up. Keep the top in view unless the user scrolled away.
@@ -116,6 +130,7 @@ Kirigami.ScrollablePage {
                     id: browserBar
                     Layout.fillWidth: true
                     page: "albums"
+                    editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})
                     Component.onCompleted: pg.bar = browserBar
                 }
             }
@@ -149,13 +164,15 @@ Kirigami.ScrollablePage {
             }
         }
 
-        Kirigami.PlaceholderMessage {
+        LibraryEmptyState {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
-            visible: grid.count === 0 && !Roon.albums.loading && pg.narrowed
-            text: "No albums match"
-            explanation: pg.bar && pg.bar.emptyHint ? pg.bar.emptyHint : "Take a Focus value off, or change the filter."
-            icon.name: "view-filter"
+            visible: grid.count === 0 && !Roon.albums.loading
+            noun: "albums"
+            narrowed: pg.narrowed
+            narrowedTitle: pg.bar ? pg.bar.emptyTitle("albums") : "No albums match"
+            narrowedHint: pg.bar ? pg.bar.emptyHint : ""
+            iconName: "media-optical-audio"
         }
     }
 }

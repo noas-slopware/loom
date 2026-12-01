@@ -19,6 +19,8 @@
 #endif
 #include <QApplication>
 #include <QIcon>
+#include <QMenu>
+#include <QSystemTrayIcon>
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
@@ -320,6 +322,41 @@ int main(int argc, char **argv)
     // Saved client preferences (text size, hidden pointer) apply from the start, not when Settings first opens.
     engine.singletonInstance<QObject *>("LoomKirigami", "ClientPrefs");
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    // Roon's systray entry (hostlabel__pc_systray_*: "Show Roon", "Roon Server Settings", "Quit") with Loom's name. On
+    // Plasma QSystemTrayIcon is a StatusNotifierItem (the KDE platform theme provides it); nothing when there is no tray
+    // or for a screenshot / perf run.
+    std::unique_ptr<QSystemTrayIcon> tray;
+    std::unique_ptr<QMenu> trayMenu;
+    if (win && !p.isSet(QStringLiteral("screenshot")) && QSystemTrayIcon::isSystemTrayAvailable()
+#ifdef LOOM_PERF
+        && !p.isSet(QStringLiteral("perf"))
+#endif
+    ) {
+        trayMenu = std::make_unique<QMenu>();
+        auto showWindow = [win] {
+            win->show();
+            win->raise();
+            win->requestActivate();
+        };
+        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("window")), QStringLiteral("S&how Loom")), &QAction::triggered, win, showWindow);
+        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("configure")), QStringLiteral("Roon Server &Settings")), &QAction::triggered, win,
+                         [win, showWindow] {
+                             showWindow();
+                             const QVariantMap args{{QStringLiteral("section"), QStringLiteral("server")}};
+                             QMetaObject::invokeMethod(win, "go", Q_ARG(QVariant, QStringLiteral("settings")), Q_ARG(QVariant, args));
+                         });
+        trayMenu->addSeparator();
+        QObject::connect(trayMenu->addAction(QIcon::fromTheme(QStringLiteral("application-exit")), QStringLiteral("&Quit")), &QAction::triggered, &app,
+                         &QCoreApplication::quit);
+        tray = std::make_unique<QSystemTrayIcon>(app.windowIcon());
+        tray->setToolTip(QStringLiteral("Loom"));
+        tray->setContextMenu(trayMenu.get());
+        QObject::connect(tray.get(), &QSystemTrayIcon::activated, win, [showWindow](QSystemTrayIcon::ActivationReason r) {
+            if (r == QSystemTrayIcon::Trigger)
+                showWindow();
+        });
+        tray->show();
+    }
     if (remote && win) {
         QObject::connect(remote.get(), &RemoteSource::openRequested, &app, [win](const QVariantMap &req) {
             QMetaObject::invokeMethod(win, "openDeepLink", Q_ARG(QVariant, req));

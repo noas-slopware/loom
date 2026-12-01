@@ -63,7 +63,7 @@ Controls.Popup {
             }
             Tool { icon.name: "chronometer"; text: "Sleep timer"; checked: !!Roon.zoneSettings.sleepOn; onClicked: { root.close(); root.sleepTimer(); } }
             Tool { icon.name: "video-display"; text: "Displays"; checked: root.anyDisplayActive; onClicked: { root.close(); root.openDisplays(); } }
-            Tool { icon.name: "view-media-equalizer"; text: "MUSE"; checked: !!(Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass); onClicked: { root.close(); root.openDsp(); } }
+            Tool { icon.name: "view-media-equalizer"; text: "MUSE"; Controls.ToolTip.text: "MUSE (Ctrl+/)"; checked: !!(Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass); onClicked: { root.close(); root.openDsp(); } }
             Tool { icon.name: "exchange-positions"; text: "Transfer zone"; enabled: (Roon.zones || []).length > 1; onClicked: { root.close(); root.transferZone(); } }
             Tool { icon.name: "configure"; text: "Zone settings"; onClicked: { root.close(); root.zoneSettings(); } }
         }

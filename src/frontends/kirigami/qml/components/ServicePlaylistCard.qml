@@ -13,7 +13,10 @@ Item {
     property string title
     property string service: "tidal"
     property string menuOid
+    property bool selectMode: false
+    property bool picked: false
     signal clicked
+    signal ctrlClicked
     signal playClicked
 
     implicitWidth: Kirigami.Units.gridUnit * 18
@@ -23,7 +26,7 @@ Item {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
         onPressed: hold.consumed = false
-        onClicked: if (!hold.consumed) root.clicked()
+        onClicked: mouse => { if (hold.consumed) return; if (mouse.modifiers & Qt.ControlModifier) root.ctrlClicked(); else root.clicked(); }
     }
     ContextTrigger { id: hold; menuKind: "playlist"; menuOid: root.menuOid; menuHint: ({ title: root.title, image: root.imageKey }) }
     CoverImage {
@@ -85,6 +88,28 @@ Item {
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.playClicked()
+        }
+    }
+    // Selection (the view-all pages): a ticked card shows a check, Ctrl+click ticks.
+    Rectangle {
+        visible: root.selectMode
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.margins: Kirigami.Units.smallSpacing
+        width: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
+        height: width
+        radius: width / 2
+        color: root.picked ? Kirigami.Theme.highlightColor : Qt.rgba(0, 0, 0, 0.45)
+        border.color: "white"
+        border.width: 1
+        Kirigami.Icon {
+            visible: root.picked
+            anchors.centerIn: parent
+            width: Kirigami.Units.iconSizes.small
+            height: width
+            source: "checkmark"
+            color: Kirigami.Theme.highlightedTextColor
+            isMask: true
         }
     }
     HoverHandler { id: hover }

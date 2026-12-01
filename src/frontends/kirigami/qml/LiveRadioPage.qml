@@ -4,16 +4,19 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Live Radio (survey): local stations (the Core's popular ones for her place), Roon's categories
-// as chips, then the stations of the chosen one (Popular by default). A station plays on a click.
+// Live Radio (Roon's radiobrowser.broo): the language picker, then Recently played, Local stations (radius, sort, More),
+// Categories (cards that open the category page) and Popular stations (sort, More). A station tile opens its page, its
+// play button plays it. A network failure shows its own message in place of the sections; a language pick that leaves
+// every list empty says "No stations match the current focus".
 Kirigami.ScrollablePage {
     id: pg
     title: "Live Radio"
     property var navArgs: ({})
-    property string category: ""
     function reload() {
         Roon.loadList("radiocategories");
-        Roon.loadList("liveradio", category !== "" ? { category: category } : {});
+        Roon.loadList("liveradio");
+        loadLocal();
+        Roon.loadList("recentradio");
     }
 
     readonly property var rows: Roon.list("liveradio")
@@ -26,8 +29,11 @@ Kirigami.ScrollablePage {
     readonly property var radii: [25, 50, 100, 250, 500]
     readonly property var localRows: Roon.list("localradio")
     readonly property var recentRows: Roon.list("recentradio")
-    readonly property var local: localRows.count > 0 ? snapLocal.items : ((Roon.home && Roon.home.stations) || [])
-    readonly property var recent: snapRecent.items
+    readonly property bool wide: width >= Kirigami.Units.gridUnit * 40
+    readonly property int cols: Math.max(2, Math.floor((width - Kirigami.Units.largeSpacing * 2) / (Kirigami.Units.gridUnit * 10)))
+    readonly property string langText: langs.length > 0 ? langs.join(", ") : "Languages"
+    readonly property var allLangs: (Roon.liveRadio && Roon.liveRadio.languages) || []
+
     function loadLocal() {
         Roon.muse("liveRadioLanguages", { radius: radius });
         const a = { radius: radius };
@@ -35,215 +41,236 @@ Kirigami.ScrollablePage {
             a.languages = langs;
         Roon.loadList("localradio", a);
     }
-    RowSnapshot { id: snapLocal; rows: pg.localRows }
-    RowSnapshot { id: snapRecent; rows: pg.recentRows }
-    readonly property string categoryTitle: {
-        for (let i = 0; i < cats.count; i++) {
-            const c = cats.get(i);
-            if (c.key === category)
-                return c.title;
-        }
-        return "Popular";
+    function toggleLang(l) {
+        langs = langs.indexOf(l) >= 0 ? langs.filter(x => x !== l) : langs.concat([l]);
+        loadLocal();
     }
-    RowSnapshot { id: snap; rows: pg.rows; filter: filterField.text; fields: ["title", "subtitle", "detail"] }
+    function activateFilter() { filterField.forceActiveFocus(); }
+    // Screenshot hook ("liveradio@shotLanguages"): the picker open.
+    function shotLanguages() { langDialog.open(); }
+
+    RowSnapshot { id: snapLocal; rows: pg.localRows; filter: filterField.text; fields: ["title", "subtitle", "detail"] }
+    RowSnapshot { id: snapRecent; rows: pg.recentRows; filter: filterField.text; fields: ["title", "subtitle", "detail"] }
+    RowSnapshot { id: snapPopular; rows: pg.rows; filter: filterField.text; fields: ["title", "subtitle", "detail"] }
+    RowSnapshot { id: snapCats; rows: pg.cats; filter: filterField.text; fields: ["title", "description"] }
+    readonly property var homeStations: (Roon.home && Roon.home.stations) || []
+    readonly property var localItems: { sortLocal.signature; return sortLocal.apply(pg.localRows.count > 0 ? snapLocal.items : pg.homeStations); }
+    readonly property var popularItems: { sortPopular.signature; return sortPopular.apply(snapPopular.items); }
+    readonly property var recentItems: snapRecent.items
+
+    // Failures of the page's lists (SV-59).
+    readonly property var statuses: Roon.modelStatus || ({})
+    readonly property bool networkError: ["radiocategories", "liveradio", "localradio", "recentradio"].some(n => !!statuses["list:" + n] && statuses["list:" + n].network === true)
+    readonly property bool loadingAny: pg.rows.loading && pg.cats.loading && pg.localRows.loading
+    readonly property bool everythingEmpty: localItems.length === 0 && recentItems.length === 0 && popularItems.length === 0 && snapCats.items.length === 0
+    readonly property bool focusEmpty: everythingEmpty && langs.length > 0 && filterField.text === "" && !loadingAny
 
     Component.onCompleted: {
         Roon.loadHome();
         reload();
-        loadLocal();
-        Roon.loadList("recentradio");
     }
     Connections {
         target: Roon
         function onConnectionChanged() { if (Roon.internalLink === "connected") pg.reload(); }
     }
 
+    // Roon's language / region picker (SV-56): "Languages" with Reset, one entry per language of the Core's list.
+    SheetDialog {
+        id: langDialog
+        title: "Languages"
+        preferredWidth: Kirigami.Units.gridUnit * 22
+        standardButtons: Kirigami.Dialog.NoButton
+        padding: Kirigami.Units.largeSpacing
+        customFooterActions: [
+            Kirigami.Action { text: "Reset"; icon.name: "edit-reset"; enabled: pg.langs.length > 0; onTriggered: { pg.langs = []; pg.loadLocal(); } }
+        ]
+        ColumnLayout {
+            spacing: 0
+            Controls.Label {
+                visible: pg.allLangs.length === 0
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+                text: "The Core has no languages for this place."
+            }
+            Repeater {
+                model: pg.allLangs
+                delegate: Controls.CheckDelegate {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    text: String(modelData)
+                    checked: pg.langs.indexOf(String(modelData)) >= 0
+                    onToggled: pg.toggleLang(String(modelData))
+                }
+            }
+        }
+    }
+
+    // A row of station tiles (one row, or as many rows as it takes).
+    component StationRow: GridLayout {
+        id: grid
+        property var rows: []
+        property int limit: 0
+        Layout.fillWidth: true
+        columns: pg.cols
+        columnSpacing: Kirigami.Units.largeSpacing
+        rowSpacing: Kirigami.Units.largeSpacing
+        Repeater {
+            model: grid.limit > 0 ? grid.rows.slice(0, grid.limit) : grid.rows
+            delegate: StationCell {
+                required property var modelData
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                Layout.alignment: Qt.AlignTop
+                row: modelData
+            }
+        }
+    }
+
     ColumnLayout {
         width: pg.width - Kirigami.Units.largeSpacing * 2
         spacing: Kirigami.Units.gridUnit
 
-        GridLayout {
+        // The page's own bar: the language picker and the filter.
+        RowLayout {
             Layout.fillWidth: true
-            columns: pg.width < Kirigami.Units.gridUnit * 30 ? 1 : 2
-            Controls.Label {
-                Layout.fillWidth: true
-                text: pg.rows.count > 0 ? Ui.plural(pg.rows.count, "station") + " · " + pg.categoryTitle : ""
-                color: Kirigami.Theme.disabledTextColor
-                elide: Text.ElideRight
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Button {
+                id: langButton
+                Layout.maximumWidth: pg.width * (pg.wide ? 0.5 : 0.55)
+                icon.name: "globe"
+                text: pg.langText
+                onClicked: { Roon.muse("liveRadioLanguages", { radius: pg.radius }); langDialog.open(); }
+                Controls.ToolTip.text: "Languages"
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
+            Item { Layout.fillWidth: true }
             Kirigami.SearchField {
                 id: filterField
-                Layout.rightMargin: Kirigami.Units.smallSpacing
-                Layout.fillWidth: pg.width < Kirigami.Units.gridUnit * 30
-                Layout.preferredWidth: Kirigami.Units.gridUnit * 12
+                Layout.preferredWidth: Kirigami.Units.gridUnit * (pg.wide ? 14 : 9)
                 placeholderText: "Filter"
             }
         }
 
-        // Local stations: radius and languages, then big logo tiles.
-        RowLayout {
+        // The network failed: that message instead of the sections.
+        Kirigami.InlineMessage {
             Layout.fillWidth: true
-            visible: pg.category === "" && filterField.text === ""
-            spacing: Kirigami.Units.smallSpacing
-            Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Local stations"; elide: Text.ElideRight }
-            Controls.ComboBox {
-                id: radiusBox
-                model: pg.radii.map(r => r + (pg.metric ? " kilometer radius" : " mile radius"))
-                currentIndex: Math.max(0, pg.radii.indexOf(pg.radius))
-                onActivated: index => { pg.radius = pg.radii[index]; pg.loadLocal(); }
-                Controls.ToolTip.text: "Local stations radius"
-                Controls.ToolTip.visible: hovered
-            }
-            Controls.ToolButton {
-                id: langButton
-                icon.name: "preferences-desktop-locale"
-                text: "Languages"
-                display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
-                onClicked: langMenu.popup(langButton, 0, langButton.height)
-                SheetMenu {
-                    id: langMenu
-                    Instantiator {
-                        model: (Roon.liveRadio && Roon.liveRadio.languages) || []
-                        delegate: Controls.MenuItem {
-                            required property var modelData
-                            readonly property string code: String(modelData.code || modelData.id || modelData.tag || modelData.name || modelData)
-                            text: String(modelData.name || modelData.title || modelData.native || modelData)
-                            checkable: true
-                            checked: pg.langs.indexOf(code) >= 0
-                            onTriggered: { pg.langs = checked ? pg.langs.concat([code]) : pg.langs.filter(x => x !== code); pg.loadLocal(); }
-                        }
-                        onObjectAdded: (i, o) => langMenu.insertItem(i, o)
-                        onObjectRemoved: (i, o) => langMenu.removeItem(o)
-                    }
-                }
-            }
-        }
-        Shelf {
-            id: localShelf
-            Layout.fillWidth: true
-            title: ""
-            visible: pg.local.length > 0 && pg.category === "" && filterField.text === ""
-            itemWidth: Kirigami.Units.gridUnit * 9
-            itemHeight: itemWidth + Kirigami.Units.gridUnit * 4.5
-            model: pg.local
-            delegate: AlbumCell {
-                required property var modelData
-                width: localShelf.itemWidth
-                imageKey: modelData.image || ""
-                title: modelData.title || ""
-                subtitle: modelData.subtitle || ""
-                detail: modelData.detail || ""
-                fallbackIcon: "radio"
-                menuKind: "station"
-                menuOid: modelData.oid || ""
-                menuContext: "stationPage"
-                menuKey: modelData.key || ""
-                playable: true
-                onClicked: Roon.activateRow(modelData)
-                onPlayClicked: Roon.activateRow(modelData)
-            }
+            visible: pg.networkError
+            type: Kirigami.MessageType.Warning
+            text: "Can't load Live Radio. Please check your network connection."
+            actions: [ Kirigami.Action { text: "Reload page"; icon.name: "view-refresh"; onTriggered: pg.reload() } ]
         }
 
-        Shelf {
-            id: recentShelf
-            Layout.fillWidth: true
-            title: "Recently played"
-            visible: pg.recent.length > 0 && pg.category === "" && filterField.text === ""
-            itemWidth: Kirigami.Units.gridUnit * 9
-            itemHeight: itemWidth + Kirigami.Units.gridUnit * 4.5
-            model: pg.recent
-            delegate: AlbumCell {
-                required property var modelData
-                width: recentShelf.itemWidth
-                imageKey: modelData.image || ""
-                title: modelData.title || ""
-                subtitle: modelData.subtitle || ""
-                detail: modelData.detail || ""
-                fallbackIcon: "radio"
-                menuKind: "station"
-                menuOid: modelData.oid || ""
-                menuContext: "stationPage"
-                menuKey: modelData.key || ""
-                playable: true
-                onClicked: Roon.activateRow(modelData)
-                onPlayClicked: Roon.activateRow(modelData)
-            }
-        }
-
-        // Categories.
         ColumnLayout {
+            visible: !pg.networkError
             Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
-            visible: pg.cats.count > 0
-            Kirigami.Heading { level: 2; text: "Categories" }
-            Flow {
+            spacing: Kirigami.Units.gridUnit
+
+            // Recently played
+            ColumnLayout {
                 Layout.fillWidth: true
+                visible: pg.recentItems.length > 0
                 spacing: Kirigami.Units.smallSpacing
-                Kirigami.Chip {
-                    text: "Popular"
-                    closable: false
-                    checkable: true
-                    checked: pg.category === ""
-                    onClicked: { pg.category = ""; Roon.loadList("liveradio"); }
-                }
-                Repeater {
-                    model: pg.cats
-                    delegate: Kirigami.Chip {
-                        required property var model
-                        text: model.title || ""
-                        closable: false
-                        checkable: true
-                        checked: pg.category === (model.key || "")
-                        onClicked: { pg.category = model.key || ""; Roon.loadList("liveradio", { category: pg.category }); }
+                RowLayout {
+                    Layout.fillWidth: true
+                    Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Recently played"; elide: Text.ElideRight }
+                    Controls.ToolButton {
+                        visible: pg.recentItems.length > pg.cols
+                        text: "More"
+                        onClicked: Router.window.go("radiostations", { section: "recent" })
                     }
                 }
+                StationRow { rows: pg.recentItems; limit: pg.cols }
             }
-        }
 
-        // Stations.
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
-            visible: snap.items.length > 0
-            Kirigami.Heading { level: 2; text: pg.category === "" ? "Popular stations" : pg.categoryTitle }
-            GridLayout {
-                id: stationGrid
+            // Local stations
+            ColumnLayout {
                 Layout.fillWidth: true
-                readonly property int cols: Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 10)))
-                columns: cols
-                columnSpacing: Kirigami.Units.largeSpacing
-                rowSpacing: Kirigami.Units.largeSpacing
-                Repeater {
-                    model: snap.items
-                    delegate: AlbumCell {
-                        required property var modelData
-                        Layout.fillWidth: true
-                        Layout.preferredWidth: 1
-                        Layout.alignment: Qt.AlignTop
-                        imageKey: modelData.image || ""
-                        title: modelData.title || ""
-                        subtitle: modelData.subtitle || ""
-                        detail: modelData.detail || ""
-                        fallbackIcon: "radio"
-                        menuKind: "station"
-                        menuOid: modelData.oid || ""
-                        menuContext: "stationPage"
-                menuKey: modelData.key || ""
-                        playable: true
-                        onClicked: Roon.activateRow(modelData)
-                        onPlayClicked: Roon.activateRow(modelData)
+                visible: pg.localItems.length > 0
+                spacing: Kirigami.Units.smallSpacing
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Local stations"; elide: Text.ElideRight }
+                    Controls.ComboBox {
+                        id: radiusBox
+                        model: pg.radii.map(r => r + (pg.metric ? " kilometer radius" : " mile radius"))
+                        currentIndex: Math.max(0, pg.radii.indexOf(pg.radius))
+                        onActivated: index => { pg.radius = pg.radii[index]; pg.loadLocal(); }
+                        Controls.ToolTip.text: "Local stations radius"
+                        Controls.ToolTip.visible: hovered
+                    }
+                    StationSort { id: sortLocal; mode: "local" }
+                    Controls.ToolButton {
+                        visible: pg.localItems.length > pg.cols
+                        text: "More"
+                        onClicked: Router.window.go("radiostations", { section: "local", radius: pg.radius, languages: pg.langs })
+                    }
+                }
+                StationRow { rows: pg.localItems; limit: pg.cols }
+            }
+
+            // Categories
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: snapCats.items.length > 0
+                spacing: Kirigami.Units.smallSpacing
+                Kirigami.Heading { level: 2; text: "Categories" }
+                GridLayout {
+                    Layout.fillWidth: true
+                    columns: pg.cols
+                    columnSpacing: Kirigami.Units.largeSpacing
+                    rowSpacing: Kirigami.Units.largeSpacing
+                    Repeater {
+                        model: snapCats.items
+                        delegate: CategoryCard {
+                            required property var modelData
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: 1
+                            Layout.alignment: Qt.AlignTop
+                            imageKey: modelData.image || ""
+                            title: modelData.title || ""
+                            filter: filterField.text
+                            onClicked: Router.window.go("radiostations", { category: modelData.key, title: modelData.title })
+                        }
                     }
                 }
             }
-        }
 
-        EmptyState {
-            Layout.fillWidth: true
-            Layout.topMargin: Kirigami.Units.gridUnit * 2
-            visible: snap.items.length === 0 && !pg.rows.loading
-            iconName: "radio"
-            text: filterField.text !== "" ? "No stations match “" + filterField.text + "”" : "No stations"
-            hint: filterField.text !== "" ? "" : "Roon has no stations in this category."
+            // Popular stations
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: pg.popularItems.length > 0
+                spacing: Kirigami.Units.smallSpacing
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Popular stations"; elide: Text.ElideRight }
+                    StationSort { id: sortPopular; mode: "popular" }
+                    Controls.ToolButton {
+                        visible: pg.popularItems.length > pg.cols * 2
+                        text: "More"
+                        onClicked: Router.window.go("radiostations", { section: "popular" })
+                    }
+                }
+                StationRow { rows: pg.popularItems; limit: pg.cols * 2 }
+            }
+
+            Controls.BusyIndicator {
+                Layout.alignment: Qt.AlignHCenter
+                visible: pg.loadingAny && pg.everythingEmpty
+                running: visible
+            }
+            EmptyState {
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.gridUnit * 2
+                visible: pg.everythingEmpty && !pg.loadingAny
+                iconName: "radio"
+                text: pg.focusEmpty ? "No stations match the current focus"
+                    : filterField.text !== "" ? "No stations match “" + filterField.text + "”" : "No stations"
+                hint: pg.focusEmpty || filterField.text !== "" ? "" : "Roon has no stations here."
+            }
         }
     }
 }

@@ -28,14 +28,12 @@ RowLayout {
         Accessible.role: Accessible.ButtonMenu
         onClicked: root.openMenu()
     }
+    // Random has no direction: Roon swaps the toggle for "Randomize again" (update_random_seed), which reshuffles.
     Controls.ToolButton {
         visible: root.selected.key === "random"
         icon.name: "roll"
-        text: "Randomize"
-        display: Controls.AbstractButton.IconOnly
-        Controls.ToolTip.visible: hovered
-        Controls.ToolTip.text: "Shuffle again"
-        Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+        text: "Randomize again"
+        display: Controls.AbstractButton.TextBesideIcon
         onClicked: Roon.chooseSort(root.page, "random")
     }
 

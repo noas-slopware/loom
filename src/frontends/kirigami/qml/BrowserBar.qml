@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
+import QtCore
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
@@ -18,6 +19,23 @@ ColumnLayout {
     property bool showFilter: true          // false on the table pages: they keep Filter in their own header
     property bool showSort: true
     property bool focusOpen: false
+    property var editSmart: ({})            // {oid, name} while the browser edits a smart playlist's Focus (LB-109)
+    property bool filterOpen: false         // Roon's "Filter" link expanded into the input
+    // The "/" key (Main.qml calls the page's activateFilter(), which calls this): open the input and focus it.
+    function activateFilter() {
+        if (!showFilter)
+            return;
+        filterOpen = true;
+        Qt.callLater(() => { filterField.forceActiveFocus(); filterField.selectAll(); });
+    }
+    function closeFilter() {
+        filterField.text = "";
+        if ((view.filter || "") !== "")
+            setFilter("");
+        filterOpen = false;
+    }
+    // Small screens show the Focus columns as a dialog (dialog_albumbrowser_minifocus and its siblings), wide ones the panel.
+    readonly property bool inlinePanel: focusOpen && !compact
 
     readonly property bool isAlbums: page === "albums"
     readonly property bool canPlay: ["albums", "tracks", "artists", "composers", "works"].indexOf(page) >= 0
@@ -28,11 +46,15 @@ ColumnLayout {
     readonly property var applied: view.focus || []
     readonly property bool narrowed: applied.length > 0 || !!view.favorites || !!(view.filter || "").trim()
     readonly property bool compact: width < Kirigami.Units.gridUnit * 36
-    // Roon's empty-result hints for what is narrowing the list.
+    // Roon's empty-result block (componentlibrary.broo:35091-35118): the title `No albums match "text"`, then the hint for
+    // what is narrowing the list.
     readonly property string emptyHint: !!view.favorites && applied.length > 0 ? "Try turning off favorites, or remove some focus criteria."
         : !!view.favorites ? "Try turning off favorites."
-        : applied.length > 0 ? "Try removing some focus criteria."
-        : (view.filter || "").trim() !== "" ? "Try a different filter." : ""
+        : applied.length > 0 ? "Try removing some focus criteria." : ""
+    function emptyTitle(noun) {
+        const t = (view.filter || "").trim();
+        return t !== "" ? "No " + noun + " match \"" + t + "\"" : "No " + noun + " match";
+    }
     readonly property alias sortButton: sortButton
 
     // One Focus panel is watched at a time: only while this page is on screen and its panel open.
@@ -102,9 +124,9 @@ ColumnLayout {
     // Screenshot hooks: "focus", "apply_<col>_<id>", "more_<col>", "range", "sort", "date", "filter_<text>", "heart".
     function shot(spec) {
         const parts = String(spec).split("_");
-        if (["focus", "apply", "more", "range", "date"].indexOf(parts[0]) >= 0)
+        if (["focus", "apply", "more", "range", "date", "mini"].indexOf(parts[0]) >= 0)
             focusOpen = true;
-        if (parts[0] !== "focus" && Roon.focusColumns.length === 0 && parts[0] !== "filter" && parts[0] !== "heart") {
+        if (parts[0] !== "focus" && Roon.focusColumns.length === 0 && ["filter", "heart", "tip", "esc", "sort"].indexOf(parts[0]) < 0) {
             shotAgain.spec = spec;       // the panel's columns are still on their way
             shotAgain.restart();
             return;
@@ -131,10 +153,19 @@ ColumnLayout {
         } else if (parts[0] === "date") {
             const c = cols.find(x => x.id === "added");
             if (c) showMore(c);
+        } else if (parts[0] === "mini") {
+            openMini();
+        } else if (parts[0] === "tip") {
+            shotTip();
+        } else if (parts[0] === "esc") {
+            filterOpen = true;
         }
     }
 
-    // The View more / range dialog is built the first time one is asked for.
+    function removeColumn(colId) { updateView({ focus: applied.filter(x => x.column !== colId) }); }
+
+    // The Focus dialogs are built the first time one is asked for: the list dialog (View more), the Year histogram,
+    // the Import date heat map, the number popup and, on small screens, the mini-focus dialog.
     Loader {
         id: moreLoader
         active: false
@@ -142,16 +173,91 @@ ColumnLayout {
             applied: bar.applied
             onValueClicked: (column, value) => bar.toggleValue(column, value)
             onRangeChosen: (columnId, id, text, extra) => bar.applyRange(columnId, id, text, extra)
+            onCleared: columnId => bar.removeColumn(columnId)
         }
     }
+    Loader {
+        id: yearLoader
+        active: false
+        sourceComponent: FocusYearDialog {
+            applied: bar.applied
+            onRangeChosen: (columnId, id, text, extra) => bar.applyRange(columnId, id, text, extra)
+            onCleared: columnId => bar.removeColumn(columnId)
+        }
+    }
+    Loader {
+        id: importLoader
+        active: false
+        sourceComponent: FocusImportDialog {
+            applied: bar.applied
+            onRangeChosen: (columnId, id, text, extra) => bar.applyRange(columnId, id, text, extra)
+            onValueChosen: (column, value) => bar.toggleValue(column, value)
+            onCleared: columnId => bar.removeColumn(columnId)
+        }
+    }
+    Loader {
+        id: numberLoader
+        active: false
+        sourceComponent: FocusNumberDialog {
+            onRangeChosen: (columnId, id, text, extra) => bar.applyRange(columnId, id, text, extra)
+            onCleared: columnId => bar.removeColumn(columnId)
+        }
+    }
+    Loader {
+        id: miniLoader
+        active: false
+        sourceComponent: FocusMiniDialog {
+            page: bar.page
+            columns: Roon.focusPage === bar.page ? Roon.focusColumns : []
+            applied: bar.applied
+            modes: bar.view.modes || ({})
+            onValueClicked: (column, value) => bar.toggleValue(column, value)
+            onMoreClicked: column => bar.showMore(column)
+            onModeChosen: (column, mode) => bar.chooseMode(column, mode)
+            onCreateSmart: { close(); root.openCreateSmartPlaylist(bar.applied, bar.page); }
+            onClosed: bar.focusOpen = false
+        }
+    }
+    function toggleFocus() {
+        if (compact) {
+            if (miniLoader.item && miniLoader.item.opened)
+                miniLoader.item.close();
+            else
+                openMini();
+        } else {
+            focusOpen = !focusOpen;
+        }
+    }
+    function chooseMode(column, mode) {
+        const m = Object.assign({}, view.modes || {});
+        m[column] = mode;
+        updateView({ modes: m });
+    }
+    function openMini() {
+        focusOpen = true;
+        miniLoader.active = true;
+        miniLoader.item.open();
+    }
     function showMore(column) {
-        moreLoader.active = true;
-        moreLoader.item.column = column;
-        moreLoader.item.open();
+        if (column.id === "decade" && (column.years || []).length > 0) {
+            yearLoader.active = true;
+            yearLoader.item.column = column;
+            yearLoader.item.prepare();
+            yearLoader.item.open();
+        } else if (column.id === "added" && column.more === "daterange") {
+            importLoader.active = true;
+            importLoader.item.column = column;
+            importLoader.item.prepare();
+            importLoader.item.open();
+        } else {
+            moreLoader.active = true;
+            moreLoader.item.column = column;
+            moreLoader.item.open();
+        }
     }
     function showRange(colId, title, lo, hi, curLo, curHi) {
-        moreLoader.active = true;
-        moreLoader.item.openRange(colId, title, lo, hi, curLo, curHi);
+        numberLoader.active = true;
+        numberLoader.item.openFor(colId, title, lo, hi, curLo, curHi);
     }
     Timer {
         id: shotAgain
@@ -159,10 +265,59 @@ ColumnLayout {
         interval: 600
         onTriggered: bar.shot(spec)
     }
+    // Roon's random-sort launch tip (popup_random_sort_albums_tip, LB-36): a blue nag above the sort bar, shown once
+    // (registry key random_sort_launch_tooltip_albums), dismissed when the page scrolls.
+    Settings {
+        id: tips
+        category: "tips"
+        property bool randomSortAlbums: false
+    }
+    function dismissTip() { if (randomTip.opened) randomTip.close(); }
+    Timer {
+        interval: 1500
+        running: bar.isAlbums && bar.visible && sortButton.visible && !tips.randomSortAlbums
+        onTriggered: {
+            randomTip.open();
+            tips.randomSortAlbums = true;
+        }
+    }
+    Controls.Popup {
+        id: randomTip
+        parent: sortButton
+        x: sortButton.width - width
+        y: -height - Kirigami.Units.smallSpacing
+        padding: Kirigami.Units.largeSpacing
+        closePolicy: Controls.Popup.CloseOnPressOutside | Controls.Popup.CloseOnEscape
+        background: Rectangle {
+            radius: Kirigami.Units.cornerRadius * 2
+            color: Kirigami.Theme.highlightColor
+        }
+        contentItem: ColumnLayout {
+            spacing: 2
+            Controls.Label { text: "New random sort"; font.weight: Font.Bold; color: Kirigami.Theme.highlightedTextColor }
+            Controls.Label { text: "Your collection, reshuffled every time!"; color: Kirigami.Theme.highlightedTextColor }
+        }
+        Timer { interval: 9000; running: randomTip.opened; onTriggered: randomTip.close() }
+    }
+    function shotTip() { randomTip.open(); }
     Timer {
         id: filterTimer
         interval: 300
-        onTriggered: bar.setFilter(filterField.text)
+        onTriggered: bar.setFilter(filterField.text.trim())
+    }
+
+    // Roon's edit mode of the browser (`$Gsmartplaylist_edit`): the Focus now applied replaces the playlist's on Save.
+    RowLayout {
+        visible: !!bar.editSmart && !!bar.editSmart.oid
+        Layout.fillWidth: true
+        Kirigami.Icon { source: "tools-wizard"; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Layout.preferredWidth }
+        Controls.Label { Layout.fillWidth: true; text: "Editing the Focus of " + ((bar.editSmart && bar.editSmart.name) || "this Smart Playlist"); elide: Text.ElideRight; font.weight: Font.DemiBold }
+        Controls.Button {
+            text: "Save"
+            icon.name: "document-save"
+            onClicked: { Roon.muse("updateSmartPlaylist", { oid: bar.editSmart.oid, page: bar.page }); Router.window.openPlaylist(bar.editSmart.oid); }
+        }
+        Controls.Button { text: "Cancel"; onClicked: Router.window.goBack() }
     }
 
     GridLayout {
@@ -181,7 +336,7 @@ ColumnLayout {
             }
             Controls.ToolButton {
                 visible: bar.canFocus
-                icon.name: bar.focusOpen ? "arrow-down" : "arrow-right"
+                icon.name: bar.focusOpen && !bar.compact ? "arrow-down" : "arrow-right"
                 text: "Focus"
                 display: Controls.AbstractButton.TextBesideIcon
                 checkable: true
@@ -189,8 +344,8 @@ ColumnLayout {
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.text: "Focus (Ctrl+G)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: bar.focusOpen = !bar.focusOpen
-                Shortcut { sequence: "Ctrl+G"; enabled: bar.visible && bar.canFocus; onActivated: bar.focusOpen = !bar.focusOpen }
+                onClicked: bar.toggleFocus()
+                Shortcut { sequence: "Ctrl+G"; enabled: bar.visible && bar.canFocus; onActivated: bar.toggleFocus() }
             }
             Controls.ToolButton {
                 visible: bar.canFocus
@@ -243,14 +398,30 @@ ColumnLayout {
                 visible: bar.showSort && options.length > 0
                 page: bar.sortPage
             }
+            // Roon's "Filter" link (atom_filter_link): collapsed it shows the text now applied, a click or "/" expands it into
+            // the input ("Filter" when empty), Esc clears and closes it.
+            Kirigami.LinkButton {
+                id: filterLink
+                visible: bar.showFilter && !bar.filterOpen
+                Layout.alignment: Qt.AlignVCenter
+                text: (bar.view.filter || "").trim() !== "" ? (bar.view.filter || "").trim() : "Filter"
+                font.weight: (bar.view.filter || "").trim() !== "" ? Font.Bold : Font.Normal
+                onClicked: bar.activateFilter()
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: "Filter (/)"
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
             Kirigami.SearchField {
                 id: filterField
-                visible: bar.showFilter
+                visible: bar.showFilter && bar.filterOpen
                 Layout.fillWidth: bar.compact
                 Layout.preferredWidth: bar.compact ? -1 : Kirigami.Units.gridUnit * 12
                 placeholderText: "Filter"
                 text: bar.view.filter || ""
                 onTextEdited: filterTimer.restart()
+                onAccepted: bar.setFilter(text.trim())
+                Keys.onEscapePressed: bar.closeFilter()
+                onActiveFocusChanged: if (!activeFocus && text.trim() === "") bar.filterOpen = false
             }
         }
     }
@@ -260,7 +431,7 @@ ColumnLayout {
         id: panelLoader
         Layout.fillWidth: true
         Layout.topMargin: Kirigami.Units.smallSpacing
-        active: bar.focusOpen
+        active: bar.inlinePanel
         visible: active
         sourceComponent: FocusPanel {
             columns: Roon.focusPage === bar.page ? Roon.focusColumns : []

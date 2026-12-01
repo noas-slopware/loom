@@ -5,15 +5,16 @@ import QtCore
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Roon's Focus panel on My Albums (survey N4): a rounded card of category columns in a horizontal
-// scroller with ‹ › at its sides. Each column has an uppercase header (its menu: Pin, and Match all
-// / Match any where Roon has it), up to six "Name (count)" rows and View more. The counts come from
-// Library::GetAlbumQueryInfo for the current view, so they follow every applied value.
+// Roon's Focus panel on the library browsers (survey N4): a rounded card of category columns in a horizontal
+// scroller with ‹ › at its sides (‹ disabled at the start, › at the end). Each column is a FocusColumn: uppercase header
+// (its menu: Pin, and Match all / Match any where Roon has it), up to six "Name (count)" rows, Roon's empty line and
+// View more. While the info loads the columns are empty: Roon shows no loading text. The counts come from the Core's
+// query info for the current view, so they follow every applied value.
 Rectangle {
     id: root
     property var columns: []          // Roon.focusColumns
-    property var applied: []          // albumsView.focus
-    property var modes: ({})          // albumsView.modes
+    property var applied: []          // the page's view.focus
+    property var modes: ({})          // the page's view.modes
     signal valueClicked(var column, var value)
     signal moreClicked(var column)
     signal modeChosen(string column, string mode)
@@ -31,9 +32,10 @@ Rectangle {
         property string pinned: "[]"
     }
     readonly property var pinned: { try { return JSON.parse(pins.pinned || "[]"); } catch (e) { return []; } }
-    readonly property var ordered: {
-        const head = root.pinned.map(id => root.columns.find(c => c.id === id)).filter(c => !!c);
-        return head.concat(root.columns.filter(c => root.pinned.indexOf(c.id) < 0));
+    FocusLayout {
+        id: lay
+        columns: root.columns
+        pinned: root.pinned
     }
     function togglePin(id) {
         const p = root.pinned.slice();
@@ -44,20 +46,11 @@ Rectangle {
             p.push(id);
         pins.pinned = JSON.stringify(p);
     }
-    function isApplied(col, v) { return root.applied.some(f => f.column === col && f.id === v.id); }
-    function modeOf(col) { return root.modes[col] || (col === "labels" ? "any" : "all"); }
     // Screenshot hook.
     function scrollTo(id) {
-        const i = root.ordered.findIndex(c => c.id === id);
+        const i = lay.display.findIndex(c => c.id === id);
         if (i >= 0)
             strip.positionViewAtIndex(i, ListView.Beginning);
-    }
-
-    Controls.Label {
-        visible: root.columns.length === 0
-        anchors.centerIn: parent
-        text: "Loading Focus…"
-        color: Kirigami.Theme.disabledTextColor
     }
 
     ListView {
@@ -71,7 +64,7 @@ Rectangle {
         spacing: Kirigami.Units.largeSpacing
         clip: true
         boundsBehavior: Flickable.StopAtBounds
-        model: root.ordered
+        model: lay.display
         function page(dir) {
             anim.stop();
             anim.from = contentX;
@@ -80,116 +73,23 @@ Rectangle {
         }
         NumberAnimation { id: anim; target: strip; property: "contentX"; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
 
-        delegate: ColumnLayout {
-            id: col
+        delegate: FocusColumn {
             required property var modelData
-            readonly property bool pinnedHere: root.pinned.indexOf(modelData.id) >= 0
             width: Kirigami.Units.gridUnit * 12
             height: strip.height
-            spacing: 0
-
-            Controls.ToolButton {
-                id: head
-                Layout.fillWidth: true
-                leftPadding: Kirigami.Units.smallSpacing
-                down: colMenu.visible
-                Accessible.role: Accessible.ButtonMenu
-                onClicked: colMenu.popup(head, 0, head.height)
-                contentItem: RowLayout {
-                    spacing: Kirigami.Units.smallSpacing
-                    Kirigami.Icon {
-                        visible: col.pinnedHere
-                        source: "pin"
-                        color: Kirigami.Theme.highlightColor
-                        isMask: true
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                        Layout.preferredHeight: Layout.preferredWidth
-                    }
-                    Controls.Label {
-                        Layout.fillWidth: true
-                        text: (col.modelData.title || "").toUpperCase()
-                        elide: Text.ElideRight
-                        font.pointSize: Ui.smallFont.pointSize
-                        font.weight: Font.Bold
-                        font.letterSpacing: 0.8
-                        color: Kirigami.Theme.disabledTextColor
-                    }
-                    Kirigami.Icon {
-                        visible: !!col.modelData.multi
-                        source: root.modeOf(col.modelData.id) === "any" ? "merge" : "view-list-details"
-                        color: Kirigami.Theme.disabledTextColor
-                        isMask: true
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                        Layout.preferredHeight: Layout.preferredWidth
-                    }
-                    Kirigami.Icon {
-                        source: "arrow-down"
-                        color: Kirigami.Theme.disabledTextColor
-                        isMask: true
-                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
-                        Layout.preferredHeight: Layout.preferredWidth
-                    }
-                }
-                SheetMenu {
-                    id: colMenu
-                    Controls.MenuItem {
-                        text: col.pinnedHere ? "Unpin" : "Pin"
-                        icon.name: "pin"
-                        onTriggered: root.togglePin(col.modelData.id)
-                    }
-                    Controls.MenuSeparator { visible: !!col.modelData.multi }
-                    Controls.MenuItem {
-                        visible: !!col.modelData.multi
-                        height: visible ? implicitHeight : 0
-                        text: "Match all"
-                        checkable: true
-                        checked: root.modeOf(col.modelData.id) === "all"
-                        onTriggered: root.modeChosen(col.modelData.id, "all")
-                    }
-                    Controls.MenuItem {
-                        visible: !!col.modelData.multi
-                        height: visible ? implicitHeight : 0
-                        text: "Match any"
-                        checkable: true
-                        checked: root.modeOf(col.modelData.id) === "any"
-                        onTriggered: root.modeChosen(col.modelData.id, "any")
-                    }
-                }
-            }
-
-            Repeater {
-                model: col.modelData.values || []
-                delegate: Controls.ItemDelegate {
-                    id: valueRow
-                    required property var modelData
-                    readonly property bool on: root.isApplied(col.modelData.id, modelData)
-                    Layout.fillWidth: true
-                    topPadding: Kirigami.Units.smallSpacing
-                    bottomPadding: Kirigami.Units.smallSpacing
-                    enabled: !modelData.disabled
-                    highlighted: on
-                    onClicked: root.valueClicked(col.modelData, modelData)
-                    contentItem: Controls.Label {
-                        text: (valueRow.modelData.text || "") + (valueRow.modelData.count !== undefined && valueRow.modelData.count >= 0 ? "  (" + valueRow.modelData.count + ")" : "")
-                        elide: Text.ElideRight
-                        font.weight: valueRow.on ? Font.Bold : Font.Normal
-                        color: valueRow.on ? Kirigami.Theme.highlightedTextColor : (valueRow.enabled ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor)
-                    }
-                }
-            }
-            Controls.ToolButton {
-                visible: !!col.modelData.more
-                text: "View more"
-                flat: true
-                font.weight: Font.DemiBold
-                Layout.alignment: Qt.AlignLeft
-                onClicked: root.moreClicked(col.modelData)
-            }
-            Item { Layout.fillHeight: true }
+            disp: modelData
+            applied: root.applied
+            modes: root.modes
+            pinnable: true
+            pinned: root.pinned.indexOf(modelData.id) >= 0
+            onPinToggled: root.togglePin(modelData.id)
+            onValueClicked: (column, value) => root.valueClicked(column, value)
+            onMoreClicked: column => root.moreClicked(column)
+            onModeChosen: (column, mode) => root.modeChosen(column, mode)
         }
     }
 
-    // ‹ › at the card's sides (‹ is disabled at the start).
+    // ‹ › at the card's sides.
     Controls.ToolButton {
         anchors.left: parent.left
         anchors.leftMargin: Kirigami.Units.smallSpacing / 2

@@ -299,10 +299,12 @@ Kirigami.ScrollablePage {
                         closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
                         contentItem: ColumnLayout {
                             spacing: 0
-                            Controls.CheckDelegate { Layout.fillWidth: true; text: "Track"; checked: true; enabled: false }
+                            Controls.CheckDelegate { Layout.fillWidth: true; text: "Track name"; checked: true; enabled: false }
                             Controls.CheckDelegate { Layout.fillWidth: true; text: "Length"; checked: page.showLength; onClicked: page.toggleColumn("length") }
                             Controls.CheckDelegate { Layout.fillWidth: true; text: "Artist"; checked: page.showArtist; onClicked: page.toggleColumn("artist") }
                             Controls.CheckDelegate { Layout.fillWidth: true; text: "Album"; checked: page.showAlbum; onClicked: page.toggleColumn("album") }
+                            Kirigami.Separator { Layout.fillWidth: true }
+                            Controls.ItemDelegate { Layout.fillWidth: true; text: "Restore defaults"; icon.name: "edit-undo"; onClicked: columnSettings.columns = "length,artist,album" }
                         }
                     }
                 }

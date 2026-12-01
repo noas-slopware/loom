@@ -38,7 +38,17 @@ Kirigami.ScrollablePage {
     // Screenshot hook ("tags@shotRowMenu"): the first row's right-click menu.
     function shotRowMenu() { const it = list.itemAtIndex(0); if (it) it.shotMenu(); }
 
-    Timer { id: filterTimer; interval: 300; onTriggered: Roon.setTagsView({ filter: filterField.text }) }
+    Timer { id: filterTimer; interval: 300; onTriggered: Roon.setTagsView({ filter: filterField.text.trim() }) }
+    // Roon's "Filter" link (GMS_get_filter): collapsed it shows the text now applied, "/" or a click expands it into the
+    // input, Esc clears and closes it. Ctrl+A / Ctrl+D select all and none.
+    property bool filterOpen: false
+    function activateFilter() {
+        filterOpen = true;
+        Qt.callLater(() => { filterField.forceActiveFocus(); filterField.selectAll(); });
+    }
+    function selectAll() { selState.selectAll(); }
+    function selectNone() { selState.end(); }
+    readonly property bool selectionActive: selState.active
 
     // Roon's selection bar: Select (or Ctrl+click) ticks tags; the bar has Shuffle, ⋯ and Delete (when every tag can be deleted).
     SelectionState {
@@ -141,14 +151,27 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+            Kirigami.LinkButton {
+                visible: !pg.filterOpen
+                text: pg.filtering ? (pg.view.filter || "").trim() : "Filter"
+                font.weight: pg.filtering ? Font.Bold : Font.Normal
+                onClicked: pg.activateFilter()
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: "Filter (/)"
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
             Kirigami.SearchField {
                 id: filterField
+                visible: pg.filterOpen
                 Layout.fillWidth: true
                 Layout.maximumWidth: Kirigami.Units.gridUnit * 12
                 Layout.minimumWidth: Kirigami.Units.gridUnit * 5
                 placeholderText: "Filter"
                 text: pg.view.filter || ""
                 onTextEdited: filterTimer.restart()
+                onAccepted: Roon.setTagsView({ filter: text.trim() })
+                Keys.onEscapePressed: { text = ""; Roon.setTagsView({ filter: "" }); pg.filterOpen = false; }
+                onActiveFocusChanged: if (!activeFocus && text.trim() === "") pg.filterOpen = false
             }
           }
         }
@@ -239,7 +262,7 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: !!pg.view.ready && pg.rows.count === 0
             iconName: "tag"
-            text: pg.filtering ? "No tags match “" + pg.view.filter + "”" : "You have no tags"
+            text: pg.filtering ? "No tags match \"" + pg.view.filter + "\"" : "You have no tags"
             hint: pg.filtering ? "" : "Tag albums, tracks and artists from their pages, or make one here."
             actionText: pg.filtering ? "" : "New Tag…"
             actionIcon: "list-add"

@@ -51,6 +51,8 @@ Kirigami.ScrollablePage {
         for (let i = 0; i < folders.length; i++)
             if ((folders[i].parentId || "") === folderId)
                 out.push(folders[i]);
+        // Roon sorts folders by name always (FOLDER_SORT_STRATEGY 'NameA'), its own folders before the restricted ones.
+        out.sort((a, b) => (!!b.custom - !!a.custom) || String(a.name || "").localeCompare(String(b.name || "")));
         return out;
     }
     function playlistCountText(n) { return Ui.plural(n, "playlist"); }
@@ -62,7 +64,12 @@ Kirigami.ScrollablePage {
         const p = playlistCountText(Roon.playlistCount);
         return folderCount > 0 ? p + " · " + Ui.plural(folderCount, "folder") : p;
     }
-    function focusFilter() { if (list.headerItem) list.headerItem.focusFilter(); }
+    // Page keys (Main.qml): "/" opens the Filter, Ctrl+A / Ctrl+D select all and none (LB-103).
+    property bool filterOpen: false
+    function activateFilter() { if (list.headerItem) list.headerItem.focusFilter(); }
+    function selectAll() { selState.selectAll(); }
+    function selectNone() { selState.end(); }
+    readonly property bool selectionActive: selState.active
 
     // Screenshot hooks (Main: "<page>@<function>"): they only open things.
     function openSortMenu() { if (list.headerItem) list.headerItem.openSort(); }
@@ -73,6 +80,14 @@ Kirigami.ScrollablePage {
     function openSmartDialog() { root.openCreateSmartPlaylist(); }
     function openFolderDialog() { root.openCreateFolder(""); }
     function openFirst() { if (Roon.playlists.count) Router.window.openPlaylist(Roon.playlists.get(0).oid); }
+    // Screenshot hook "playlists@shotMove[@<id>]": the Move folder dialog for Openings, with the tree opened at <id> and it picked.
+    function shotMove(id) {
+        folderMover.openFolder("f2");
+        if (id) {
+            folderMover.toggleOpen(id);
+            folderMover.target = id;
+        }
+    }
     function openFolderFirst() {
         const f = folders.find(x => !!x.custom);
         if (f)
@@ -106,27 +121,43 @@ Kirigami.ScrollablePage {
         }
     }
 
-    Shortcut {
-        sequence: "/"
-        enabled: page.isCurrentPage
-        onActivated: page.focusFilter()
-    }
-
-    Kirigami.PromptDialog {
+    // Roon's delete-folder dialog (dialog_delete_folder, LB-100): the count line in one of its eight forms, the question and
+    // the warning in bold; "Delete" (Roon folders only) and "Cancel".
+    MoveFolderDialog { id: folderMover }
+    SheetDialog {
         id: deleteFolder
         property string folderId
         property string name
+        readonly property var info: page.folderById(folderId) || ({})
+        readonly property int playlists: info.count || 0
+        readonly property int subfolders: page.folders.filter(f => f.parentId === folderId).length
+        readonly property string countLine: {
+            const p = playlists === 1 ? "1 playlist" : playlists + " playlists";
+            const f = subfolders === 1 ? "1 subfolder" : subfolders + " subfolders";
+            if (playlists > 0 && subfolders > 0) return "This folder contains " + p + " and " + f + ".";
+            if (playlists > 0) return "This folder contains " + p + ".";
+            if (subfolders > 0) return "This folder contains " + f + ".";
+            return "";
+        }
         title: "Delete folder"
-        subtitle: "Are you sure you want to delete the folder \"" + name + "\"?"
+        preferredWidth: Kirigami.Units.gridUnit * 24
+        padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: deleteFolder.close() },
             Kirigami.Action {
                 text: "Delete"
                 icon.name: "edit-delete"
+                enabled: !!deleteFolder.info.custom
                 onTriggered: { Roon.deletePlaylistFolder(deleteFolder.folderId); deleteFolder.close(); }
             }
         ]
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Controls.Label { visible: deleteFolder.countLine !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; text: deleteFolder.countLine }
+            Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Are you sure you want to delete the folder " + deleteFolder.name + "?" }
+            Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; font.weight: Font.Bold; text: "Playlists and subfolders will be permanently deleted." }
+        }
     }
 
     ListView {
@@ -139,7 +170,10 @@ Kirigami.ScrollablePage {
         header: ColumnLayout {
             width: list.width
             spacing: Kirigami.Units.largeSpacing
-            function focusFilter() { filterField.forceActiveFocus(); }
+            function focusFilter() {
+                page.filterOpen = true;
+                Qt.callLater(() => { filterField.forceActiveFocus(); filterField.selectAll(); });
+            }
             function openSort() { sortMenu.popup(sortButton, 0, sortButton.height); }
             function openNew() { newMenu.popup(newButton, newButton.width - newMenu.width, newButton.height); }
             function openFolderMenu() {
@@ -156,6 +190,17 @@ Kirigami.ScrollablePage {
                 Layout.leftMargin: Kirigami.Units.largeSpacing
                 Layout.topMargin: Kirigami.Units.smallSpacing
                 spacing: Kirigami.Units.smallSpacing
+                // The up button (folder_up_button_*): one level up.
+                Controls.ToolButton {
+                    icon.name: "go-up"
+                    text: "Up"
+                    display: Controls.AbstractButton.IconOnly
+                    height: Kirigami.Units.gridUnit * 1.6
+                    onClicked: { const c = page.currentFolder(); Roon.playlistFolderId = c && c.parentId ? c.parentId : ""; }
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: "Up"
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
                 LinkText {
                     text: "My Playlists"
                     href: "x"
@@ -186,6 +231,24 @@ Kirigami.ScrollablePage {
                             baseColor: crumb.current ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
                             onActivated: Roon.playlistFolderId = crumb.modelData.id
                         }
+                    }
+                }
+                // The folder's own menu next to its name (playlistbrowser_folder_menu): Rename..., Move..., Delete..., each only for Roon folders.
+                Controls.ToolButton {
+                    visible: !page.compact
+                    icon.name: "overflow-menu"
+                    text: "Folder menu"
+                    display: Controls.AbstractButton.IconOnly
+                    height: Kirigami.Units.gridUnit * 1.6
+                    onClicked: headFolderMenu.popup(this, 0, height)
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    SheetMenu {
+                        id: headFolderMenu
+                        Controls.MenuItem { text: "Rename…"; icon.name: "edit-rename"; enabled: !!(page.currentFolder() || {}).custom; onTriggered: { const f = page.currentFolder(); root.openRenameFolder(f.id, f.name); } }
+                        Controls.MenuItem { text: "Move…"; icon.name: "folder"; enabled: !!(page.currentFolder() || {}).custom; onTriggered: folderMover.openFolder(page.folderId) }
+                        Controls.MenuItem { text: "Delete…"; icon.name: "edit-delete"; enabled: !!(page.currentFolder() || {}).custom; onTriggered: { const f = page.currentFolder(); deleteFolder.folderId = f.id; deleteFolder.name = f.name || ""; deleteFolder.open(); } }
                     }
                 }
             }
@@ -248,8 +311,21 @@ Kirigami.ScrollablePage {
                     }
                 }
                 Item { Layout.row: 0; Layout.column: 1; Layout.fillWidth: true }
+                // Roon's "Filter" link (playlistbrowser_filter_button): shows the text now applied, "/" or a click expands it into the input, Esc clears and closes it.
+                Kirigami.LinkButton {
+                    Layout.row: page.compact ? 1 : 0
+                    Layout.column: page.compact ? 0 : 2
+                    visible: !page.filterOpen
+                    text: page.filtering ? Roon.playlistsFilter : "Filter"
+                    font.weight: page.filtering ? Font.Bold : Font.Normal
+                    onClicked: page.activateFilter()
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: "Filter (/)"
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                }
                 Kirigami.SearchField {
                     id: filterField
+                    visible: page.filterOpen
                     Layout.row: page.compact ? 1 : 0
                     Layout.column: page.compact ? 0 : 2
                     Layout.columnSpan: page.compact ? 3 : 1
@@ -258,7 +334,8 @@ Kirigami.ScrollablePage {
                     placeholderText: "Filter"
                     text: Roon.playlistsFilter
                     onTextChanged: if (text !== Roon.playlistsFilter) Roon.playlistsFilter = text
-                    Keys.onEscapePressed: text = ""
+                    Keys.onEscapePressed: { text = ""; page.filterOpen = false; }
+                    onActiveFocusChanged: if (!activeFocus && text.trim() === "") page.filterOpen = false
                 }
                 Controls.Button {
                     id: newButton
@@ -300,13 +377,11 @@ Kirigami.ScrollablePage {
                                 Layout.preferredHeight: Kirigami.Units.iconSizes.huge
                                 radius: Kirigami.Units.cornerRadius
                                 color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.08)
-                                ServiceMark { anchors.centerIn: parent; visible: !!frow.modelData.tidal; size: Kirigami.Units.gridUnit * 1.4 }
-                                Kirigami.Icon {
+                                // Roon's type icon (playlistbrowser_folder_tile): default, TIDAL, Qobuz, KKBox, Imported, iTunes.
+                                FolderTypeIcon {
                                     anchors.centerIn: parent
-                                    visible: !frow.modelData.tidal
-                                    width: Kirigami.Units.iconSizes.medium
-                                    height: width
-                                    source: "folder"
+                                    folderType: Number(frow.modelData.folderType || 0)
+                                    size: Kirigami.Units.iconSizes.medium
                                 }
                             }
                             ColumnLayout {
@@ -337,12 +412,17 @@ Kirigami.ScrollablePage {
                                 SheetMenu {
                                     id: folderMenu
                                     Controls.MenuItem {
-                                        text: "Rename folder…"
+                                        text: "Rename…"
                                         icon.name: "edit-rename"
                                         onTriggered: root.openRenameFolder(frow.modelData.id, frow.modelData.name)
                                     }
                                     Controls.MenuItem {
-                                        text: "Delete folder"
+                                        text: "Move…"
+                                        icon.name: "folder"
+                                        onTriggered: folderMover.openFolder(frow.modelData.id)
+                                    }
+                                    Controls.MenuItem {
+                                        text: "Delete…"
                                         icon.name: "edit-delete"
                                         onTriggered: {
                                             deleteFolder.folderId = frow.modelData.id;
@@ -364,14 +444,20 @@ Kirigami.ScrollablePage {
                 }
             }
 
+            // Roon's texts (LB-104); "No playlists here yet!." keeps its stray full stop, as Roon prints it.
+            readonly property bool gone: page.folderId !== "" && !page.currentFolder() && page.folders.length > 0
             EmptyState {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.gridUnit * 2
                 visible: Roon.playlists.count === 0 && page.folderCount === 0
                 iconName: page.filtering ? "edit-find" : "view-media-playlist"
-                text: page.filtering ? "No playlists or folders match \"" + Roon.playlistsFilter + "\""
-                    : page.folderId !== "" ? "No playlists in this folder yet."
+                text: page.gone ? "This folder has been deleted. Please select another."
+                    : page.filtering ? "No playlists or folders match \"" + Roon.playlistsFilter + "\""
+                    : page.folderId !== "" ? "No playlists here yet!. Create a new playlist, or browse to another folder!"
                     : "Your playlists will go here. Create one to get started!"
+                actionText: page.gone ? "My Playlists" : ""
+                actionIcon: "go-home"
+                onAction: Roon.playlistFolderId = ""
             }
         }
 
@@ -418,11 +504,21 @@ Kirigami.ScrollablePage {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 0
-                    Controls.Label {
+                    RowLayout {
                         Layout.fillWidth: true
-                        text: pRow.model.title || ""
-                        elide: Text.ElideRight
-                        font.weight: Font.DemiBold
+                        spacing: Kirigami.Units.smallSpacing
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: pRow.model.title || ""
+                            elide: Text.ElideRight
+                            font.weight: Font.DemiBold
+                        }
+                        Controls.Label {
+                            visible: !!pRow.model.smart
+                            text: "Smart"
+                            font: Ui.smallFont
+                            color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.highlightColor, Kirigami.Theme.textColor, 0.3)
+                        }
                     }
                     Controls.Label {
                         Layout.fillWidth: true

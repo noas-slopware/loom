@@ -20,6 +20,44 @@ Kirigami.ScrollablePage {
     Component.onCompleted: Roon.loadDiscover()
     Component.onDestruction: Roon.clearDiscover()
 
+    // Roon's selection bar: boxes are selectable (one kind at a time).
+    property string selKind: "album"
+    property int pickSeq: 0
+    SelectionState { id: selState; onActiveChanged: if (!active) pg.selKind = "album" }
+    readonly property bool selectionActive: selState.active
+    function pick(kind, oid, key) {
+        if (!oid)
+            return;
+        if (selState.has && selKind !== kind)
+            selState.selectNone();
+        selKind = kind;
+        selState.toggle(oid, ++pickSeq, "", key || "");
+    }
+    function selectNone() { selState.selectNone(); }
+    function shotBar(n) {
+        const rows = pg.sh.releasedInThePast || pg.sh.labels || [];
+        selState.active = true;
+        for (let i = 0; i < (Number(n) || 1) && i < rows.length; i++)
+            pg.pick("album", rows[i].oid, rows[i].key);
+    }
+    actions: [
+        Kirigami.Action {
+            text: "Select"
+            icon.name: "edit-select-all"
+            displayHint: Kirigami.DisplayHint.IconOnly
+            tooltip: "Select items (or Ctrl+click)"
+            onTriggered: selState.active = true
+        }
+    ]
+    header: Controls.ToolBar {
+        visible: selState.active
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar { sel: selState; surface: "discover"; kind: pg.selKind; dropdown: false; menuContext: "grid" }
+    }
+    // The genre boxes of one genre, for the view-all page.
+    function genreBoxOpen(row) { Router.window.go("exploregenre", { genre: row.genre || row.title }); }
+
     readonly property var d: Roon.discover || ({})
     readonly property var sh: d.shelves || ({})
     readonly property bool compact: width < Kirigami.Units.gridUnit * 36
@@ -42,7 +80,7 @@ Kirigami.ScrollablePage {
         ["trackCollaborations", "", "track"],
         ["collaborators", "Featured Performer", "artist"],
         ["labels", "", "album"],
-        ["styleDecades", "", "album"],
+        ["styleDecades", "", "genre"],
         ["labelDecades", "", "album"],
         ["styles", "", "genre"],
         ["decades", "", "decade"]
@@ -57,6 +95,8 @@ Kirigami.ScrollablePage {
     }
     // Roon's per-album labels: "Released This Week/Month in <year>" and "Released <date>".
     function overlineFor(key, r) {
+        if (r.caption && key !== "styles" && key !== "styleDecades")
+            return r.caption;
         if (key === "releasedInThePast") {
             const y = String(r.date || "").match(/(?:1[89]|20)\d\d/);
             return "Released This " + (r.period === "week" ? "Week" : "Month") + (y ? " in " + y[0] : "");
@@ -78,6 +118,7 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
+        UpdateBanner {}
         Controls.BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
             visible: !!pg.d.loading
@@ -89,6 +130,11 @@ Kirigami.ScrollablePage {
             text: "There isn't enough music in your library."
             explanation: ""
             icon.name: "compass"
+            helpfulAction: Kirigami.Action {
+                text: "Add Music"
+                icon.name: "list-add"
+                onTriggered: Router.window.openAddMusic()
+            }
         }
         Repeater {
             model: pg.layout
@@ -96,10 +142,14 @@ Kirigami.ScrollablePage {
                 id: shelf
                 required property var modelData
                 readonly property string kind: modelData[2]
-                readonly property bool labelled: modelData[0] === "releasedInThePast" || modelData[0] === "recentlyReleased" || modelData[0] === "recentlyImported" || modelData[0] === "hotTracks" || modelData[0] === "trackCollaborations"
+                readonly property bool labelled: ["releasedInThePast", "recentlyReleased", "recentlyImported", "hotTracks", "trackCollaborations", "styles", "styleDecades"].indexOf(modelData[0]) >= 0
                 Layout.fillWidth: true
                 showArrows: !pg.compact
                 title: pg.headingFor(modelData[0], modelData[1])
+                readonly property bool genreBox: kind === "genre" && modelData[0] !== "decades"
+                showMore: genreBox
+                moreText: "View all"
+                onMore: pg.genreBoxOpen((pg.sh[modelData[0]] || [])[0] || {})
                 model: pg.sh[modelData[0]] || []
                 visible: modelCount > 0
                 itemWidth: kind === "artist" && pg.compact ? Kirigami.Units.gridUnit * 7.5 : pg.cellWidth
@@ -108,11 +158,11 @@ Kirigami.ScrollablePage {
                     id: c
                     required property var modelData
                     readonly property string rk: shelf.kind
-                    overline: rk === "album" || rk === "track" ? pg.overlineFor(shelf.modelData[0], modelData) : ""
+                    overline: rk === "album" || rk === "track" ? pg.overlineFor(shelf.modelData[0], modelData) : rk === "genre" ? (modelData.caption || "Genre") : rk === "decade" ? (modelData.caption || "") : ""
                     width: shelf.itemWidth
                     circle: rk === "artist"
                     imageKey: modelData.image || modelData.genreImage || ""
-                    title: modelData.title || modelData.name || ""
+                    title: rk === "genre" && shelf.modelData[0] !== "decades" ? (modelData.genreTitle || modelData.genre || "") : (modelData.title || modelData.name || "")
                     subtitle: rk === "artist" ? (modelData.biography || modelData.classicalBiography || "")
                             : rk === "track" ? (modelData.subtitle || "")
                             : rk === "genre" || rk === "decade" ? ""
@@ -125,10 +175,15 @@ Kirigami.ScrollablePage {
                     isPick: rk === "album" && !!modelData.isPick
                     playable: (rk === "album" && !!modelData.key) || (rk === "track" && !!modelData.oid)
                     menuKind: rk === "artist" ? "artist" : rk === "work" ? "work" : rk === "track" ? "track" : rk === "album" ? "album" : ""
-                    menuOid: modelData.oid || ""
+                    menuOid: rk === "genre" ? "" : (modelData.oid || "")
                     menuKey: rk === "track" ? (modelData.albumKey || "") : (modelData.key || "")
+                    selectMode: selState.active
+                    picked: rk !== "genre" && rk !== "decade" && selState.isPicked(modelData.oid || "")
+                    onCtrlClicked: if (rk !== "genre" && rk !== "decade") pg.pick(rk, modelData.oid, rk === "track" ? modelData.albumKey : modelData.key)
                     onClicked: {
-                        if (rk === "artist") root.openArtist(modelData.key);
+                        if (selState.active) {
+                            if (rk !== "genre" && rk !== "decade") pg.pick(rk, modelData.oid, rk === "track" ? modelData.albumKey : modelData.key);
+                        } else if (rk === "artist") root.openArtist(modelData.key);
                         else if (rk === "work") root.openWork(modelData.key);
                         else if (rk === "track") root.openAlbum(modelData.albumKey);
                         else if (rk === "genre") root.openGenre(modelData.genre || modelData.title);

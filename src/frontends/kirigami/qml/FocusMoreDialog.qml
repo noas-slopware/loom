@@ -4,111 +4,120 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Focus "View more" (survey N4), three shapes by what the column offers:
-//  list      every value of the column with its count (remote columns have a search field,
-//            Genres a "Sort by library / alphabetically" switch); a click applies or removes it.
-//  daterange "Added in the last": From / To import dates and quick presets.
-//  range     Inspector track count / disc count: one range slider.
+// Roon's Focus list dialogs (focus_list, LB-17, LB-25, LB-26, LB-29): menu_focus_genres, _composers, _performers,
+// _production, _labels, _storage, _countries, _birth_places, _death_places, _periods, _forms, _instrumentations, _tags and
+// the quality dialogs (Format, Sample rate, Bit depth, Channels). The heading is the column's `dialogTitle`, a "Filter"
+// input narrows the rows, each row is "name (count)" with the applied ones marked, "Done" closes it.
+//  Genres: a "Sort by library" / "Sort alphabetically" dropdown and an expandable tree (the arrow asks genreTree {name}).
+//  Sample rate: "Restrict lossy files to bitrate" with a minimum, a maximum and a clear link on each.
+// The year, import date and number dialogs are FocusYearDialog, FocusImportDialog and FocusNumberDialog.
 SheetDialog {
     id: root
     property var column: ({})
     property var applied: []
     property string genreSort: "library"   // library (Roon's order) | alpha
-    property int rangeLo: 1
-    property int rangeHi: 20
-    property string dateFrom: ""
-    property string dateTo: ""
+    property var expanded: ({})            // genre name -> true
+    property var tree: ({})                // genre name -> [{name, albums, artists, subgenreCount, expandable}]
     signal valueClicked(var column, var value)
     signal rangeChosen(string columnId, string id, string text, var extra)
+    signal cleared(string columnId)
 
-    readonly property string mode: column.more === "daterange" ? "daterange" : column.more === "range" ? "range" : "list"
     readonly property bool remote: column.more === "remote"
+    readonly property bool isGenres: column.id === "genres"
+    readonly property bool hasBitrate: column.id === "samplerate" && !!column.bitrate && column.bitrate.max > 0
     readonly property var rawRows: remote ? ((Roon.focusMore.column === column.id ? Roon.focusMore.rows : null) || []) : (column.all || column.values || [])
     readonly property bool loading: remote && (Roon.focusMore.column !== column.id || !!Roon.focusMore.loading)
+    readonly property string needle: search.text.trim().toLowerCase()
     readonly property var rows: {
-        const list = rawRows;
-        if (column.id !== "genres" || genreSort !== "alpha")
-            return list;
-        return list.slice().sort((a, b) => {
-            const c = String(a.text || "").localeCompare(String(b.text || ""));
-            return c !== 0 ? c : ((b.count || 0) - (a.count || 0));
-        });
+        let list = rawRows;
+        if (!remote && needle !== "")
+            list = list.filter(r => String(r.text || "").toLowerCase().indexOf(needle) >= 0);
+        if (isGenres && genreSort === "alpha")
+            list = list.slice().sort((a, b) => {
+                const c = String(a.text || "").localeCompare(String(b.text || ""));
+                return c !== 0 ? c : ((b.count || 0) - (a.count || 0));
+            });
+        return list;
     }
-    readonly property int loBound: column.rangeMin || 1
-    readonly property int hiBound: Math.max(loBound + 1, column.rangeMax || 50)
-    // The range columns: Inspector disc / track count (albums), Album count (artists, composers), Performance count (compositions).
-    readonly property var rangeNames: ({ disccount: ["discs", "Discs"], albumcount: ["albums", "Albums"], reccount: ["performances", "Performances"] })
-    readonly property string unit: (rangeNames[column.id] || ["tracks", "Tracks"])[0]
-    readonly property bool dateOk: /^\d{4}-\d{2}-\d{2}$/.test(dateFrom) && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)
-
-    function iso(daysAgo) {
-        const d = new Date(Date.now() - daysAgo * 86400000);
-        return Qt.formatDate(d, "yyyy-MM-dd");
-    }
-    function openRange(colId, title, minV, maxV, curMin, curMax) {
-        column = { id: colId, title: title, more: "range", rangeMin: minV, rangeMax: maxV };
-        rangeLo = curMin > 0 ? Math.max(minV, Math.min(maxV, curMin)) : minV;
-        rangeHi = curMax > 0 ? Math.max(rangeLo, Math.min(maxV, curMax)) : maxV;
-        open();
+    // The genres as a tree: each row, then its sub-genres when it is open.
+    readonly property var flat: {
+        const out = [];
+        const walk = (items, depth) => {
+            for (const r of items) {
+                out.push({ row: r, depth: depth, open: !!expanded[r.id] });
+                if (expanded[r.id] && tree[r.id])
+                    walk(tree[r.id].map(s => ({ id: s.name, text: s.name, count: s.albums, expandable: s.expandable })), depth + 1);
+            }
+        };
+        walk(rows, 0);
+        return out;
     }
     function isApplied(v) { return applied.some(f => f.column === column.id && f.id === v.id); }
-
-    title: column.title || "Focus"
-    preferredWidth: Kirigami.Units.gridUnit * 26
-    standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: mode === "list" ? [doneAction] : [cancelAction, applyAction]
-    readonly property Kirigami.Action doneAction: Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() }
-    readonly property Kirigami.Action cancelAction: Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() }
-    readonly property Kirigami.Action applyAction: Kirigami.Action {
-        text: "Apply"
-        icon.name: "dialog-ok-apply"
-        enabled: root.mode === "range" || root.dateOk
-        onTriggered: {
-            if (root.mode === "daterange") {
-                root.rangeChosen("added", root.dateFrom + ".." + root.dateTo, "Added " + root.dateFrom + " to " + root.dateTo, {});
-            } else {
-                root.rangeChosen(root.column.id, root.rangeLo + "-" + root.rangeHi,
-                                 (root.rangeNames[root.column.id] || ["tracks", "Tracks"])[1] + ": " + root.rangeLo + "–" + root.rangeHi,
-                                 { min: root.rangeLo, max: root.rangeHi });
+    function toggleOpen(r) {
+        const e = Object.assign({}, expanded);
+        e[r.id] = !e[r.id];
+        expanded = e;
+        if (e[r.id] && !tree[r.id])
+            Roon.muse("genreTree", { name: r.id });
+    }
+    Connections {
+        target: Roon
+        function onGenreTreeChanged() {
+            const g = Roon.genreTree || ({});
+            if (g.name && g.subgenres) {
+                const t = Object.assign({}, root.tree);
+                t[g.name] = g.subgenres;
+                root.tree = t;
             }
-            root.close();
         }
     }
-
-    onAboutToShow: {
+    function prepare() {
         search.text = "";
-        if (mode === "daterange") {
-            const cur = applied.find(f => f.column === "added" && String(f.id).indexOf("..") >= 0);
-            const parts = cur ? String(cur.id).split("..") : [];
-            dateFrom = parts[0] || column.minDate || iso(365);
-            dateTo = parts[1] || column.maxDate || iso(0);
-            fromField.text = dateFrom;
-            toField.text = dateTo;
-        } else if (remote) {
+        expanded = ({});
+        const b = applied.find(f => f.column === "bitrate");
+        minRate.text = b && b.min > 0 ? String(b.min) : "";
+        maxRate.text = b && b.max > 0 ? String(b.max) : "";
+        if (remote)
             Roon.loadFocusMore(column.id, "");
+    }
+    onAboutToShow: prepare()
+
+    title: column.dialogTitle || column.title || "Focus"
+    preferredWidth: Kirigami.Units.gridUnit * 26
+    standardButtons: Kirigami.Dialog.NoButton
+    customFooterActions: [doneAction]
+    readonly property Kirigami.Action doneAction: Kirigami.Action {
+        text: "Done"
+        icon.name: "dialog-ok"
+        onTriggered: {
+            if (root.hasBitrate) {
+                const lo = parseInt(minRate.text) || 0, hi = parseInt(maxRate.text) || 0;
+                const cur = root.applied.find(f => f.column === "bitrate");
+                if (lo > 0 || hi > 0)
+                    root.rangeChosen("bitrate", "bitrate", "Lossy " + (lo > 0 && hi > 0 ? lo + " - " + hi : hi > 0 ? "≤ " + hi : lo + "+") + " kbps", { min: lo, max: hi });
+                else if (cur)
+                    root.cleared("bitrate");
+            }
+            root.close();
         }
     }
 
     ColumnLayout {
         spacing: Kirigami.Units.smallSpacing
 
-        // ---- list
         RowLayout {
-            visible: root.mode === "list" && (root.remote || root.column.id === "genres")
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.smallSpacing
             Kirigami.SearchField {
                 id: search
-                visible: root.remote
                 Layout.fillWidth: true
-                placeholderText: "Search " + (root.column.title || "").toLowerCase()
-                onTextChanged: if (visible) searchTimer.restart()
-                Timer { id: searchTimer; interval: 300; onTriggered: Roon.loadFocusMore(root.column.id, search.text) }
+                placeholderText: "Filter"
+                onTextChanged: if (visible && root.remote) searchTimer.restart()
+                Timer { id: searchTimer; interval: 300; onTriggered: Roon.loadFocusMore(root.column.id, search.text.trim()) }
             }
-            Item { visible: !root.remote; Layout.fillWidth: true }
             Controls.ToolButton {
                 id: genreSortBtn
-                visible: root.column.id === "genres"
+                visible: root.isGenres
                 icon.name: "view-sort"
                 text: root.genreSort === "alpha" ? "Sort alphabetically" : "Sort by library"
                 onClicked: genreSortMenu.popup(genreSortBtn, 0, genreSortBtn.height)
@@ -121,26 +130,36 @@ SheetDialog {
         }
         ListView {
             id: list
-            visible: root.mode === "list"
             Layout.fillWidth: true
             Layout.preferredHeight: Math.min(Kirigami.Units.gridUnit * 22, Math.max(Kirigami.Units.gridUnit * 6, contentHeight))
             clip: true
             boundsBehavior: Flickable.StopAtBounds
-            model: root.mode === "list" ? root.rows : []
+            model: root.isGenres ? root.flat : root.rows.map(r => ({ row: r, depth: 0, open: false }))
             Controls.ScrollBar.vertical: Controls.ScrollBar {}
             delegate: Controls.ItemDelegate {
-                id: row
+                id: item
                 required property var modelData
-                readonly property bool on: root.isApplied(modelData)
+                readonly property var r: modelData.row
+                readonly property bool on: root.isApplied(r)
                 width: ListView.view.width
+                leftPadding: Kirigami.Units.largeSpacing + modelData.depth * Kirigami.Units.gridUnit * 1.5
                 rightPadding: Kirigami.Units.gridUnit * 1.5
-                enabled: !modelData.disabled
+                enabled: !r.disabled
                 highlighted: on
-                onClicked: root.valueClicked(root.column, modelData)
+                onClicked: root.valueClicked(root.column, r)
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
+                    Controls.ToolButton {
+                        visible: root.isGenres && (item.modelData.depth === 0 || item.r.expandable !== false)
+                        icon.name: item.modelData.open ? "arrow-down" : "arrow-right"
+                        text: item.modelData.open ? "Collapse" : "Expand"
+                        display: Controls.AbstractButton.IconOnly
+                        implicitWidth: Kirigami.Units.iconSizes.medium
+                        implicitHeight: Kirigami.Units.iconSizes.medium
+                        onClicked: root.toggleOpen(item.r)
+                    }
                     Kirigami.Icon {
-                        visible: row.on
+                        visible: item.on
                         source: "checkmark"
                         isMask: true
                         color: Kirigami.Theme.highlightedTextColor
@@ -149,16 +168,10 @@ SheetDialog {
                     }
                     Controls.Label {
                         Layout.fillWidth: true
-                        text: row.modelData.text || ""
+                        text: (item.r.text || "") + (item.r.count !== undefined && item.r.count >= 0 ? " (" + item.r.count + ")" : "")
                         elide: Text.ElideRight
-                        font.weight: row.on ? Font.Bold : Font.Normal
-                        color: row.on ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
-                    }
-                    Controls.Label {
-                        visible: row.modelData.count !== undefined && row.modelData.count >= 0
-                        text: row.modelData.count
-                        color: row.on ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.disabledTextColor
-                        font.features: { "tnum": 1 }
+                        font.weight: item.on ? Font.Bold : Font.Normal
+                        color: item.on ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                     }
                 }
             }
@@ -166,104 +179,50 @@ SheetDialog {
                 anchors.centerIn: parent
                 width: parent.width - Kirigami.Units.gridUnit * 2
                 visible: list.count === 0
-                text: root.loading ? "Loading…" : "Nothing matches."
+                text: root.loading ? "Loading…" : (root.column.empty || "Nothing matches.")
             }
         }
 
-        // ---- date range
+        // Sample rate: "Restrict lossy files to bitrate".
         ColumnLayout {
-            visible: root.mode === "daterange"
+            visible: root.hasBitrate
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.largeSpacing
-            Controls.Label {
-                Layout.fillWidth: true
-                text: "Filter albums imported between two dates (YYYY-MM-DD)."
-                wrapMode: Text.WordWrap
-                color: Kirigami.Theme.disabledTextColor
-            }
-            GridLayout {
-                Layout.fillWidth: true
-                columns: 2
-                columnSpacing: Kirigami.Units.largeSpacing
-                Controls.Label { text: "From"; Layout.fillWidth: true; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
-                Controls.Label { text: "To"; Layout.fillWidth: true; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
-                Controls.TextField {
-                    id: fromField
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    placeholderText: "YYYY-MM-DD"
-                    inputMethodHints: Qt.ImhDate | Qt.ImhNoPredictiveText
-                    onTextChanged: root.dateFrom = text.trim()
-                }
-                Controls.TextField {
-                    id: toField
-                    Layout.fillWidth: true
-                    Layout.preferredWidth: 1
-                    placeholderText: "YYYY-MM-DD"
-                    inputMethodHints: Qt.ImhDate | Qt.ImhNoPredictiveText
-                    onTextChanged: root.dateTo = text.trim()
-                }
-            }
-            Flow {
-                Layout.fillWidth: true
-                spacing: Kirigami.Units.smallSpacing
-                Repeater {
-                    model: [
-                        { label: "Last 30 days", days: 30 },
-                        { label: "Last 6 months", days: 182 },
-                        { label: "This year", days: -1 },
-                        { label: "All time", days: 0 }
-                    ]
-                    delegate: Controls.Button {
-                        required property var modelData
-                        text: modelData.label
-                        onClicked: {
-                            const today = root.iso(0);
-                            if (modelData.days === 0) {
-                                fromField.text = root.column.minDate || root.iso(3650);
-                                toField.text = root.column.maxDate || today;
-                            } else if (modelData.days === -1) {
-                                fromField.text = new Date().getFullYear() + "-01-01";
-                                toField.text = today;
-                            } else {
-                                fromField.text = root.iso(modelData.days);
-                                toField.text = today;
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // ---- int range
-        ColumnLayout {
-            visible: root.mode === "range"
-            Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
-            spacing: Kirigami.Units.largeSpacing
-            Kirigami.Heading {
-                level: 3
-                color: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.highlightColor, Kirigami.Theme.textColor, 0.3)
-                text: root.rangeLo + " – " + root.rangeHi + " " + root.unit
-            }
-            Controls.RangeSlider {
-                id: range
-                Layout.fillWidth: true
-                from: root.loBound
-                to: root.hiBound
-                stepSize: 1
-                snapMode: Controls.RangeSlider.SnapAlways
-                first.value: root.rangeLo
-                second.value: root.rangeHi
-                first.onMoved: root.rangeLo = Math.round(first.value)
-                second.onMoved: root.rangeHi = Math.round(second.value)
-            }
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label { text: "Restrict lossy files to bitrate"; font.weight: Font.DemiBold }
             RowLayout {
                 Layout.fillWidth: true
-                Controls.Label { text: "Minimum " + root.loBound; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
-                Item { Layout.fillWidth: true }
-                Controls.Label { text: "Maximum " + root.hiBound; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
+                spacing: Kirigami.Units.smallSpacing
+                Controls.TextField {
+                    id: minRate
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    placeholderText: root.column.bitrate ? String(root.column.bitrate.min) : ""
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 0; top: 99999 }
+                }
+                Controls.ToolButton {
+                    icon.name: "edit-clear"; text: "Clear minimum"; display: Controls.AbstractButton.IconOnly
+                    enabled: minRate.text !== ""
+                    onClicked: minRate.text = ""
+                    Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                }
+                Controls.Label { text: "-" }
+                Controls.TextField {
+                    id: maxRate
+                    Layout.fillWidth: true
+                    Layout.preferredWidth: 1
+                    placeholderText: root.column.bitrate ? String(root.column.bitrate.max) : ""
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 0; top: 99999 }
+                }
+                Controls.ToolButton {
+                    icon.name: "edit-clear"; text: "Clear maximum"; display: Controls.AbstractButton.IconOnly
+                    enabled: maxRate.text !== ""
+                    onClicked: maxRate.text = ""
+                    Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                }
+                Controls.Label { text: "kbps"; color: Kirigami.Theme.disabledTextColor }
             }
         }
     }

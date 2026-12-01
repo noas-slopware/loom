@@ -18,7 +18,9 @@ Kirigami.ScrollablePage {
 
     readonly property var h: Roon.home || ({})
     property string filterText: ""
-    readonly property var all: h[kind] || []
+    // Every RecentItem kind where loomd has them (home.recents), else the older albums-and-tracks lists.
+    readonly property var all: kind === "recentPlayed" && h.recents && h.recents.played ? h.recents.played
+                             : kind === "recentAdded" && h.recents && h.recents.added ? h.recents.added : (h[kind] || [])
     readonly property var shown: {
         const q = filterText.trim().toLowerCase();
         if (q === "")
@@ -28,6 +30,26 @@ Kirigami.ScrollablePage {
     readonly property bool artists: kind === "recentArtists"
     readonly property bool playlists: kind === "roonPlaylists"
     readonly property bool compact: width < Kirigami.Units.gridUnit * 36
+    // Roon's selection bar on a Home list too: one kind at a time.
+    property string selKind: "album"
+    property int pickSeq: 0
+    readonly property bool selectionActive: selState.active
+    SelectionState { id: selState; onActiveChanged: if (!active) pg.selKind = "album" }
+    function pick(kind, oid, key) {
+        if (!oid)
+            return;
+        if (selState.has && selKind !== kind)
+            selState.selectNone();
+        selKind = kind;
+        selState.toggle(oid, ++pickSeq, "", key || "");
+    }
+    function selectNone() { selState.selectNone(); }
+    header: Controls.ToolBar {
+        visible: selState.active
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar { sel: selState; surface: "home"; kind: pg.selKind; dropdown: false; menuContext: "home" }
+    }
     // Screenshot hook: "filter_<text>".
     onNavArgsChanged: if (navArgs && navArgs.shot && String(navArgs.shot).indexOf("filter_") === 0) filterText = String(navArgs.shot).substring(7)
 
@@ -70,32 +92,14 @@ Kirigami.ScrollablePage {
             readonly property bool isTrack: modelData.kind === "track"
             width: grid.cellWidth
             height: grid.cellHeight
-            AlbumCell {
+            RecentCell {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width - grid.gap
-                circle: pg.artists
-                imageKey: cell.modelData.image || ""
-                title: cell.modelData.title || cell.modelData.name || ""
-                subtitle: pg.artists ? "" : cell.isTrack ? "on " + (cell.modelData.detail || "") : (cell.modelData.artist || cell.modelData.subtitle || "")
-                // "Added 11 days ago" / "Played today" where Home has it, else the album's format line.
-                detail: pg.artists ? "" : cell.isTrack ? "by " + (cell.modelData.subtitle || "") : (cell.modelData.when || cell.modelData.format || "")
-                compilation: !!cell.modelData.compilation
-                rating: cell.modelData.rating === undefined ? -1 : cell.modelData.rating
-                isPick: !!cell.modelData.isPick
-                playable: !pg.artists && (pg.playlists ? !!cell.modelData.oid : cell.isTrack ? !!cell.modelData.oid : !!cell.modelData.key)
-                menuKind: pg.artists ? "artist" : pg.playlists ? "playlist" : cell.isTrack ? "track" : "album"
-                menuOid: cell.modelData.oid || ""
-                menuKey: cell.isTrack ? (cell.modelData.albumKey || "") : (cell.modelData.key || "")
-                onClicked: {
-                    if (pg.artists) root.openArtist(cell.modelData.key);
-                    else if (pg.playlists) root.openPlaylist(cell.modelData.oid);
-                    else root.openAlbum(cell.isTrack ? cell.modelData.albumKey : cell.modelData.key);
-                }
-                onPlayClicked: {
-                    if (pg.playlists) Roon.playHome("playlist", cell.modelData.oid);
-                    else if (cell.isTrack) Roon.trackAction(cell.modelData.oid, "now");
-                    else Roon.playAlbum(cell.modelData.key, "now");
-                }
+                row: cell.modelData
+                forceKind: pg.artists ? "artist" : pg.playlists ? "playlist" : ""
+                selectMode: selState.active
+                picked: selState.isPicked(selOid)
+                onToggled: (kind, oid, key) => pg.pick(kind, oid, key)
             }
         }
 

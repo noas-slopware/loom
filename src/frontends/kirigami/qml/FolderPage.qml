@@ -171,11 +171,60 @@ Kirigami.ScrollablePage {
         }
     }
     function openChooser() { if (list.headerItem) list.headerItem.openChooser(); }
-    Shortcut {
-        sequence: "/"
-        enabled: page.isCurrentPage
-        onActivated: if (list.headerItem) list.headerItem.focusFilter()
+    // Page keys (Main.qml): "/" opens the filter, Ctrl+A / Ctrl+D tick every folder and track or none (LB-120). loomd has no
+    // selection bar for a folder's rows, so the page keeps the ticks itself.
+    property var picked: ({})
+    readonly property int pickedCount: Object.keys(picked).length
+    function activateFilter() { if (list.headerItem) list.headerItem.focusFilter(); }
+    function selectAll() {
+        const p = {};
+        for (let i = 0; i < items.count; i++) {
+            const k = items.get(i).kind;
+            if (k === "folder" || k === "track")
+                p[i] = true;
+        }
+        picked = p;
     }
+    function selectNone() { picked = ({}); }
+    function toggleRow(i) {
+        const p = Object.assign({}, picked);
+        if (p[i]) delete p[i]; else p[i] = true;
+        picked = p;
+    }
+    // "Open file" and the image viewer (LB-119): documents go to the system, images to the viewer with the folder's other images.
+    function auxUrl(r) { return Roon.artBase + "/auxfile/" + r.auxFileId; }
+    function openAux(i) {
+        const r = items.get(i);
+        if (r.auxType === "image") {
+            const urls = [];
+            let at = 0;
+            for (let n = 0; n < items.count; n++) {
+                const q = items.get(n);
+                if (q.kind === "file" && q.auxType === "image") {
+                    if (n === i) at = urls.length;
+                    urls.push(auxUrl(q));
+                }
+            }
+            viewer.show(urls, at);
+        } else {
+            Qt.openUrlExternally(auxUrl(r));
+        }
+    }
+    // Screenshot hook: the events of a double click on the first track row (click, double click, click); a synthetic tap has no double click.
+    function shotDouble() { dblTimer.start(); }
+    Timer {
+        id: dblTimer
+        interval: 800
+        onTriggered: {
+            for (let i = 0; i < items.count; i++) {
+                const it = items.get(i).kind === "track" ? list.itemAtIndex(i) : null;
+                if (it) { it.clicked(); it.doubleClicked(); it.clicked(); return; }
+            }
+        }
+    }
+    function shotViewer() { for (let i = 0; i < items.count; i++) if (items.get(i).kind === "file" && items.get(i).auxType === "image") { openAux(i); return; } viewer.show([""], 0); }
+    ImageViewerDialog { id: viewer }
+    Keys.onEscapePressed: ev => { if (pickedCount > 0) { selectNone(); ev.accepted = true; } else ev.accepted = false; }
     function openSortMenu() { if (list.headerItem) list.headerItem.openSort(); }
 
     onNavArgsChanged: {
@@ -302,7 +351,7 @@ Kirigami.ScrollablePage {
                     }
                     Controls.Label {
                         Layout.fillWidth: true
-                        text: page.info.error ? page.info.error : page.info.loading ? "Loading…" : page.info.subtitle || ""
+                        text: page.info.error ? page.info.error : page.info.loading ? "Loading…" : page.pickedCount > 0 ? page.pickedCount + " selected" : page.info.countText || page.info.subtitle || ""
                         color: page.info.error ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                         wrapMode: Text.Wrap
                     }
@@ -507,9 +556,19 @@ Kirigami.ScrollablePage {
             readonly property bool nowPlaying: isTrack && !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
             width: list.width
             hoverEnabled: true
-            highlighted: nowPlaying
             // Booklets, scans and skipped files: listed like Roon does, nothing to open or play.
-            enabled: isFolder || isTrack
+            readonly property bool isAux: kind === "file"
+            readonly property var rd: { void row.model.name; void row.model.kind; return page.items.get(row.index) || ({}); }
+            readonly property bool openable: isAux && !!rd.auxFileId
+            // A folder's files are on disk: the source icon says Local (loomd's folder rows carry no `service`).
+            readonly property var markData: Object.assign({ service: "" }, rd)
+            enabled: isFolder || isTrack || openable
+            highlighted: nowPlaying || !!page.picked[index]
+            TapHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                acceptedModifiers: Qt.ControlModifier
+                onTapped: { hold.consumed = true; if (row.isFolder || row.isTrack) page.toggleRow(row.index); }
+            }
             onPressed: hold.consumed = false
             ContextTrigger {
                 id: hold
@@ -517,14 +576,32 @@ Kirigami.ScrollablePage {
                 menuOid: row.model.oid || ""
                 menuHint: ({ context: "folder", title: row.model.name || "", subtitle: row.model.artist || "" })
             }
+            // Roon's track rows: a click selects (browser.select_toggle), a double click plays; a folder opens on a click.
+            property bool dbl: false
             onClicked: {
                 if (hold.consumed)
                     return;
+                if (dbl) {
+                    dbl = false;
+                    return;
+                }
                 const r = page.items.get(index);
-                if (isFolder)
-                    Router.window.openFolder(r.location, r.path);
+                if (page.pickedCount > 0 && isFolder)
+                    page.toggleRow(index);
                 else if (isTrack)
-                    Roon.trackAction(r.oid, "now");
+                    page.toggleRow(index);
+                else if (openable)
+                    page.openAux(index);
+                else if (isFolder)
+                    Router.window.openFolder(r.location, r.path);
+            }
+            onDoubleClicked: {
+                if (hold.consumed || !isTrack)
+                    return;
+                // The first click ticked the row: take the tick back, then play.
+                dbl = true;
+                page.toggleRow(index);
+                Roon.trackAction(page.items.get(index).oid, "now");
             }
             contentItem: RowLayout {
                 spacing: page.compact ? Kirigami.Units.largeSpacing : page.cellSpacing
@@ -537,8 +614,15 @@ Kirigami.ScrollablePage {
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
+                        TrackMarks {
+                            Layout.fillWidth: true
+                            visible: row.isTrack
+                            title: row.model.name || ""
+                            rowData: row.markData
+                        }
                         Controls.Label {
                             Layout.fillWidth: true
+                            visible: !row.isTrack
                             text: row.model.name || ""
                             elide: Text.ElideRight
                         }
@@ -574,8 +658,17 @@ Kirigami.ScrollablePage {
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 spacing: 0
+                                // A track: Roon's red tags and the lyrics, source and heart icons (LB-117).
+                                TrackMarks {
+                                    Layout.fillWidth: true
+                                    visible: row.isTrack
+                                    title: row.model.name || ""
+                                    titleColor: row.nowPlaying ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
+                                    rowData: row.markData
+                                }
                                 Controls.Label {
                                     Layout.fillWidth: true
+                                    visible: !row.isTrack
                                     text: row.model.name || ""
                                     elide: Text.ElideRight
                                     color: row.nowPlaying ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
@@ -583,9 +676,9 @@ Kirigami.ScrollablePage {
                                 Controls.Label {
                                     Layout.fillWidth: true
                                     visible: text !== ""
-                                    text: row.isTrack ? "" : row.model.subtitle || ""
+                                    text: row.isTrack ? "" : row.kind === "skipped" ? (row.rd.reasonText || row.model.subtitle || "") : row.model.subtitle || ""
                                     elide: Text.ElideRight
-                                    color: Kirigami.Theme.disabledTextColor
+                                    color: row.kind === "skipped" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
                                     font: Ui.smallFont
                                 }
                             }
@@ -616,7 +709,13 @@ Kirigami.ScrollablePage {
                         Router.window.openContextMenu("track", r.oid, { context: "folder", title: r.name || "", subtitle: r.artist || "" });
                     }
                 }
-                Item { visible: !row.isTrack; Layout.preferredWidth: page.compact ? 0 : page.moreWidth }
+                // "Open file" on a document (folder_browser_open_file), the image viewer on a picture.
+                Controls.Button {
+                    visible: row.openable
+                    text: row.rd.auxType === "image" ? "View" : "Open file"
+                    onClicked: page.openAux(row.index)
+                }
+                Item { visible: !row.isTrack && !row.openable; Layout.preferredWidth: page.compact ? 0 : page.moreWidth }
             }
         }
     }
