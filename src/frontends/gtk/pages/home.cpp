@@ -4,6 +4,7 @@
 #include "home_more.h"
 #include "pages.h"
 #include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 #include <cmath>
@@ -14,6 +15,7 @@ namespace loom::gtk {
 namespace {
 
 Store &S() { return app().store; }
+Selection *g_homeSel = nullptr;   // the Home page's selection (Roon: every Home cell selects)
 // Roon's graph colours for the genres donut (#atom-graph-1..; the exact values are not in the outline: GNOME's palette here).
 const GdkRGBA kGraph[] = {{0.21f, 0.52f, 0.89f, 1}, {0.15f, 0.64f, 0.41f, 1}, {0.90f, 0.65f, 0.04f, 1}, {0.85f, 0.38f, 0.10f, 1},
                           {0.57f, 0.25f, 0.67f, 1}, {0.60f, 0.60f, 0.60f, 1}};
@@ -102,7 +104,11 @@ GtkWidget *recentShelf(JsonObject *h, std::string *tab)
             const std::string kind = jstr(r, "kind");
             const bool person = kind == "artist" || kind == "composer";
             const bool albumLike = kind == "album" || kind == "show" || kind == "track";
-            auto *cell = new AlbumCell(CellOptions{person, person ? 150 : 168, albumLike, person ? "artist" : kind == "show" ? "album" : kind});
+            CellOptions co{person, person ? 150 : 168, albumLike, person ? "artist" : kind == "show" ? "album" : kind};
+            co.select = g_homeSel;
+            co.selectRole = "oid";
+            noteKind(g_homeSel, jstr(r, "oid"), kind);
+            auto *cell = new AlbumCell(co);
             cell->set(r);
             const bool track = kind == "track";
             const std::string when = relativeTime(jstr(r, "time"));
@@ -272,12 +278,9 @@ GtkWidget *dailyPicks(JsonArray *boxes, int *pick, bool narrow)
             line = jstr(box, "releaseLine");
         else if (reason == "new_release" || tpl == "new_release")
             line = "New release today";
-        else if (reason == "recent" || reason == "recently_played")
-            line = "Because you recently played" + (seedName.empty() ? std::string() : " " + seedName);
-        else if (reason == "added" || reason == "recently_added")
-            line = "Because you added" + (seedName.empty() ? std::string() : " " + seedName);
         else
-            line = "Because you played" + (seedName.empty() ? std::string() : " " + seedName);
+            line = reason;   // the Core's `reason` (docs/ipc-protocol.md "Home (parity batch 5)"); which Roon line it maps to is not readable
+        (void)seedName;
         gtk_label_set_text(GTK_LABEL(why), line.c_str());
         gtk_label_set_text(GTK_LABEL(count), (std::to_string(*pick + 1) + " / " + std::to_string(n)).c_str());
         gtk_widget_set_sensitive(prev, *pick > 0);
@@ -1076,6 +1079,8 @@ AdwNavigationPage *pageHome(const NavArgs &args)
 {
     Page p = makePage(args, "Home");
     gtk_widget_set_name(p.overlay, "home-page");
+    g_homeSel = mixedSelection(p, "home", "Select");
+    onDestroy(p.widget(), [] { g_homeSel = nullptr; });
     GtkWidget *holder = vbox(36);
     gtk_box_append(GTK_BOX(p.body), holder);
     gchar *savedTab = g_key_file_get_string(app().state, "home", "recentsTab", nullptr);

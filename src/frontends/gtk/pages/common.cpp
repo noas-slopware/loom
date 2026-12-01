@@ -245,6 +245,7 @@ const PageDef *findPage(const std::string &id)
         {"genre", pageGenre, false},
         {"genrealbums", pageGenreAlbums, false},
         {"genreartists", pageGenreArtists, false},
+        {"genreworks", pageGenreWorks, false},
         {"playlists", pagePlaylists, true},
         {"playlist", pagePlaylist, false},
         {"folders", pageFolders, true},

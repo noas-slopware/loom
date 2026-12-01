@@ -109,6 +109,8 @@ void Selection::setOn(bool on)
 
 void Selection::set(const std::string &id, bool sel)
 {
+    if (sel && beforeSelect)
+        beforeSelect(id);
     if (m_all) {
         if (sel)
             except.erase(id);

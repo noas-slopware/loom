@@ -371,7 +371,8 @@ void updateGenre(const GenreP &st)
                 if (!jlen(works))
                     continue;
                 const std::string title = jstr(f, "title").empty() ? std::string("Notable compositions") : jstr(f, "title");
-                Shelf s = shelf(title, [st] { app().go("compositions"); });
+                const std::string gname = st->name, idx = std::to_string(i);
+                Shelf s = shelf(title, [gname, idx, title] { app().go("genreworks", {{"name", gname}, {"form", idx}, {"title", title}}); });
                 gtk_widget_set_name(s.root, "genre-notable-compositions");
                 for (guint k = 0; k < jlen(works); ++k)
                     s.add(albumCell(jat(works, k), CellOptions{false, 150, false, "work"}));
@@ -520,6 +521,30 @@ AdwNavigationPage *pageGenre(const NavArgs &args)
         if (st->built)
             st->head->refresh();
     });
+    return p.page;
+}
+
+// GMS_go_viewall:work for a genre's form: every work of that form (genre.worksByForm[form]).
+AdwNavigationPage *pageGenreWorks(const NavArgs &args)
+{
+    Page p = makePage(args, args.get("title").empty() ? "Notable compositions" : args.get("title"), {true, 1400});
+    GtkWidget *fb = gtk_flow_box_new();
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_widget_set_name(fb, "genre-works");
+    gtk_box_append(GTK_BOX(p.body), fb);
+    const int form = std::atoi(args.get("form").c_str());
+    auto render = [fb, form] {
+        clearChildren(fb);
+        JsonArray *forms = jarr(S().propObj("genre"), "worksByForm");
+        JsonArray *works = form >= 0 && guint(form) < jlen(forms) ? jarr(jat(forms, guint(form)), "works") : nullptr;
+        for (guint i = 0; i < jlen(works); ++i)
+            flowAppend(fb, albumCell(jat(works, i), CellOptions{false, 150, false, "work"}));
+    };
+    S().watch(fb, "genre", render);
     return p.page;
 }
 

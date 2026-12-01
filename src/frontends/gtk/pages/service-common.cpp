@@ -84,8 +84,10 @@ GtkWidget *coverCell(bool artist)
         gtk_widget_set_size_request(titleLabel, o.size, -1);
         gtk_label_set_max_width_chars(GTK_LABEL(titleLabel), 16);
     }
-    attachSet(root, [ac, date](JsonObject *r) {
+    attachSet(root, [ac, date, artist](JsonObject *r) {
         ac->set(r);
+        if (artist && !jstr(r, "showsText").empty())   // nugs artists: "1 Show" / "N Shows"
+            ac->setLines(jstr(r, "showsText"), "");
         if (date) {
             const std::string d = jstr(r, "date");
             gtk_label_set_text(GTK_LABEL(date), d.c_str());

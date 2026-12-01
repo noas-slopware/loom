@@ -368,7 +368,17 @@ GtkWidget *folderListView(const std::string &modelId)
         JsonObject *r = loom_row_get(w->item);
         const std::string kind = jstr(r, "kind");
         w->lead.set(r);
-        gtk_label_set_text(GTK_LABEL(w->name), jstr(r, "name").c_str());
+        std::string marks;
+        if (kind == "track") {
+            auto tag = [&marks](const char *t) { marks += std::string("  <span foreground=\"#e01b24\" size=\"small\" weight=\"bold\">") + t + "</span>"; };
+            if (jhas(r, "available") && !jbool(r, "available"))
+                tag("Unavailable");
+            if (jbool(r, "corrupt"))
+                tag("Corrupt");
+            if (jbool(r, "isLive"))
+                tag("Live");
+        }
+        gtk_label_set_markup(GTK_LABEL(w->name), (esc(jstr(r, "name")) + marks).c_str());
         if (playable(r))
             gtk_widget_remove_css_class(w->name, "dim-label");
         else
@@ -378,6 +388,17 @@ GtkWidget *folderListView(const std::string &modelId)
             const std::string a = jstr(r, "artist"), b = jstr(r, "album");
             sub = a.empty() ? b : b.empty() ? a : a + " · " + b;
         }
+        if (kind == "skipped" && !jstr(r, "reasonText").empty())
+            sub = jstr(r, "reasonText");
+        if (kind == "skipped") {
+            gtk_widget_add_css_class(w->sub, "error");
+            gtk_widget_remove_css_class(w->sub, "dim-label");
+        } else {
+            gtk_widget_remove_css_class(w->sub, "error");
+            gtk_widget_add_css_class(w->sub, "dim-label");
+        }
+        if (kind == "file" && !jstr(r, "auxFileId").empty() && jstr(r, "auxFileId") != "0")
+            sub = jstr(r, "auxType") == "image" ? "Image" : "Open file";   // a tap opens it (the viewer or the document)
         gtk_label_set_text(GTK_LABEL(w->sub), sub.c_str());
         gtk_widget_set_visible(w->sub, !sub.empty());
         gtk_label_set_text(GTK_LABEL(w->trail), jstr(r, kind == "track" ? "length" : "size").c_str());

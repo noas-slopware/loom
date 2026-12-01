@@ -121,6 +121,7 @@ AdwNavigationPage *pageGenres(const NavArgs &);
 AdwNavigationPage *pageGenre(const NavArgs &);
 AdwNavigationPage *pageGenreAlbums(const NavArgs &);
 AdwNavigationPage *pageGenreArtists(const NavArgs &);
+AdwNavigationPage *pageGenreWorks(const NavArgs &);   // a genre's form: name, form (index in genre.worksByForm), title
 AdwNavigationPage *pagePlaylists(const NavArgs &);
 AdwNavigationPage *pagePlaylist(const NavArgs &);
 AdwNavigationPage *pageFolders(const NavArgs &);

@@ -4,6 +4,9 @@
 
 #include <algorithm>
 #include <map>
+
+#include "home_more.h"
+#include "settings.h"
 #include <memory>
 
 namespace loom::gtk::focus {
@@ -975,12 +978,23 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
                 static const std::map<std::string, std::string> lib{{"albums", "albums"}, {"tracks", "tracks"}, {"works", "compositions"},
                                                                     {"artists", "artists"}, {"composers", "composers"}};
                 auto it = lib.find(page);
+                GtkWidget *btn = nullptr;
                 if (offline) {
                     adw_status_page_set_title(ADW_STATUS_PAGE(bar->empty), "It looks like one of your Storage locations could be offline.");
                     adw_status_page_set_description(ADW_STATUS_PAGE(bar->empty), "Go to Storage settings and make sure everything is connected.");
+                    btn = gtk_button_new_with_label("Storage");
+                    onClick(btn, [] { openSettings("storage"); });
                 } else if (it != lib.end()) {
                     adw_status_page_set_title(ADW_STATUS_PAGE(bar->empty), ("You don't have any " + it->second + " in your library").c_str());
+                    btn = gtk_button_new_with_label("Add Music");
+                    onClick(btn, [] { openAddMusicDialog(); });
                 }
+                if (btn) {
+                    addClasses(btn, {"pill", "suggested-action"});
+                    gtk_widget_set_halign(btn, GTK_ALIGN_CENTER);
+                    gtk_widget_set_name(btn, "empty-library-action");
+                }
+                adw_status_page_set_child(ADW_STATUS_PAGE(bar->empty), btn);
             }
         }
     };

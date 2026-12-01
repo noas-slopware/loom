@@ -4,6 +4,9 @@
 #include "home_more.h"
 
 #include "../menus.h"
+#include "../selection.h"
+
+#include <map>
 
 #include <adwaita.h>
 
@@ -74,6 +77,65 @@ GtkWidget *detailsList(JsonArray *rows, double max, const std::string &kind)
 }
 
 } // namespace
+
+Selection *mixedSelection(const Page &p, const std::string &surface, const char *tip)
+{
+    auto *sel = new Selection;
+    auto *kinds = new std::map<std::string, std::string>;
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    g_object_set_data_full(G_OBJECT(p.page), "selection-kinds", kinds, +[](gpointer d) { delete static_cast<std::map<std::string, std::string> *>(d); });
+    g_object_set_data(G_OBJECT(sel->bar()), "kinds", kinds);
+    sel->surface = surface;
+    sel->kind = "album";
+    sel->context = "grid";
+    sel->allIds = [kinds, sel] {
+        std::vector<std::string> v;
+        for (const auto &[id, k] : *kinds)
+            if (k == sel->kind)
+                v.push_back(id);
+        return v;
+    };
+    sel->beforeSelect = [sel, kinds](const std::string &id) {
+        auto it = kinds->find(id);
+        if (it == kinds->end() || it->second == sel->kind)
+            return;
+        sel->ids.clear();
+        sel->kind = it->second;
+    };
+    attachSelection(p, *sel, tip);
+    return sel;
+}
+
+void noteKind(Selection *sel, const std::string &oid, const std::string &kind)
+{
+    if (!sel || oid.empty())
+        return;
+    auto *kinds = static_cast<std::map<std::string, std::string> *>(g_object_get_data(G_OBJECT(sel->bar()), "kinds"));
+    if (kinds)
+        (*kinds)[oid] = kind == "show" ? "album" : kind == "composer" ? "artist" : kind;
+}
+
+void openAddMusicDialog()
+{
+    AdwDialog *d = adw_alert_dialog_new("Add music", nullptr);
+    GtkWidget *tile = gtk_button_new();
+    addClasses(tile, {"card"});
+    gtk_widget_set_name(tile, "add-music-folder");
+    GtkWidget *tb = vbox(4);
+    setMargins(tb, 14);
+    gtk_box_append(GTK_BOX(tb), label("Add a folder", {"heading"}));
+    GtkWidget *t = label("Choose this option to have Roon import your music, without moving or modifying your files.", {"dim-label"});
+    gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_box_append(GTK_BOX(tb), t);
+    gtk_button_set_child(GTK_BUTTON(tile), tb);
+    onClick(tile, [d] {
+        adw_dialog_close(d);
+        sui::openStorageForm(nullptr);
+    });
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), tile);
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "cancel", "Cancel");
+    app().present(d);
+}
 
 std::string relativeTime(const std::string &iso)
 {
@@ -417,7 +479,21 @@ AdwNavigationPage *pageDailyPicksAll(const NavArgs &args)
     gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
     gtk_widget_set_name(fb, "dailypicks-grid");
     gtk_box_append(GTK_BOX(p.body), fb);
-    auto render = [p, fb, date, entry, index] {
+    auto *sel = new Selection;
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    sel->surface = "dailyPicks";
+    sel->kind = "album";
+    sel->context = "grid";
+    sel->allIds = [index] {
+        std::vector<std::string> v;
+        JsonArray *boxes = jarr(S().propObj("home"), "dailyPicksBoxes");
+        JsonArray *albums = index >= 0 && guint(index) < jlen(boxes) ? jarr(jat(boxes, guint(index)), "albums") : nullptr;
+        for (guint i = 0; i < jlen(albums); ++i)
+            v.push_back(jstr(jat(albums, i), "oid"));
+        return v;
+    };
+    attachSelection(p, *sel, "Select albums");
+    auto render = [p, fb, date, entry, index, sel] {
         clearChildren(fb);
         JsonArray *boxes = jarr(S().propObj("home"), "dailyPicksBoxes");
         JsonObject *box = index >= 0 && guint(index) < jlen(boxes) ? jat(boxes, guint(index)) : nullptr;
@@ -447,7 +523,10 @@ AdwNavigationPage *pageDailyPicksAll(const NavArgs &args)
             if (!filter.empty() && lower(jstr(a, "title") + " " + jstr(a, "artist")).find(filter) == std::string::npos)
                 continue;
             ++shown;
-            flowAppend(fb, albumCell(a, CellOptions{false, 168, true, "album"}));
+            CellOptions o{false, 168, true, "album"};
+            o.select = sel;
+            o.selectRole = "oid";
+            flowAppend(fb, albumCell(a, o));
         }
         if (!shown && !filter.empty())
             flowAppend(fb, label("No albums match \"" + std::string(gtk_editable_get_text(GTK_EDITABLE(entry))) + "\"", {"dim-label"}));

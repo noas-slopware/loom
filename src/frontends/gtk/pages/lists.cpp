@@ -453,14 +453,17 @@ GtkWidget *sourceBadges(JsonArray *sources)
     GtkWidget *box = hbox(4);
     for (guint i = 0; i < jlen(sources); ++i) {
         const std::string s = jstrAt(sources, i);
-        if (s == "library") {
-            GtkWidget *ic = gtk_image_new_from_icon_name("folder-music-symbolic");
-            gtk_widget_set_tooltip_text(ic, "In your library");
-            gtk_widget_add_css_class(ic, "dim-label");
-            gtk_image_set_pixel_size(GTK_IMAGE(ic), 14);
-            gtk_box_append(GTK_BOX(box), ic);
+        if (s == "library") {   // Roon: library copies say "Local"
+            GtkWidget *b = label("Local", {"result-badge"});
+            gtk_widget_set_tooltip_text(b, "In your library");
+            gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+            gtk_box_append(GTK_BOX(box), b);
             continue;
         }
+        // Settings' album badges hide a service's indicator (show_album_tidal / _qobuz / _kkbox / _nugs)
+        const char *pref = s == "tidal" ? "albumTidal" : s == "qobuz" ? "albumQobuz" : s == "kkbox" ? "albumKkbox" : s == "nugs" ? "albumNugs" : nullptr;
+        if (pref && !app().store.pref(pref, true))
+            continue;
         // Roon's indicator names (search results): "Qobuz", "Tidal", "KKBox"; nugs has its own
         const char *name = s == "tidal" ? "Tidal" : s == "qobuz" ? "Qobuz" : s == "kkbox" ? "KKBox" : s == "nugs" ? "nugs.net" : nullptr;
         if (!name)

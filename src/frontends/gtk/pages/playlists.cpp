@@ -239,8 +239,11 @@ void render(Pl *s)
     for (guint i = 0; i < jlen(folders) && !s->folderId.empty(); ++i)
         if (jstr(jat(folders, i), "id") == s->folderId)
             cur = jat(folders, i);
+    const bool gone = !cur && !s->folderId.empty() && jlen(folders) > 0;   // the folder was deleted under us
     if (!cur)
         s->folderId.clear();
+    if (gone)   // Roon's text; the page goes back to the top level, its "select another"
+        app().toast("This folder has been deleted. Please select another.");
 
     JsonObject *sort = S().propObj("playlistsSort");
     const std::string key = jstr(sort, "key").empty() ? "modified" : jstr(sort, "key");
@@ -291,6 +294,15 @@ void render(Pl *s)
             s->folderId.clear();
             render(s);
         });
+        // folder_up_button: one level up
+        GtkWidget *up = iconButton("go-up-symbolic", "Up", {"flat", "circular"});
+        gtk_widget_set_name(up, "playlists-folder-up");
+        const std::string parent = jstr(cur, "parentId");
+        onClick(up, [s, parent] {
+            s->folderId = parent;
+            render(s);
+        });
+        gtk_box_append(GTK_BOX(s->crumbs), up);
         gtk_box_append(GTK_BOX(s->crumbs), home);
         gtk_box_append(GTK_BOX(s->crumbs), gtk_image_new_from_icon_name("go-next-symbolic"));
         gtk_box_append(GTK_BOX(s->crumbs), label(jstr(cur, "name"), {"dim-label", "heading"}));

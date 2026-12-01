@@ -104,21 +104,32 @@ Cell *textCell(std::string role, bool dim = true, bool numeric = false, float xa
 }
 
 // The track's own artists (the row's `artist` text, else its artists array), "A, B": Roon's off-by-default Artist column.
-Cell *artistsCell()
+// People as links, " / " between them (track_browser_track_artists / _composers); the joined text when there is no list.
+Cell *peopleCell(const char *listRole, const char *textRole)
 {
     auto *c = new Cell;
-    c->root = cellLabel(0.0f, true);
-    GtkWidget *l = c->root;
-    c->bind = [l](JsonObject *row, guint) {
-        std::string names = jstr(row, "artist");   // the track's performers, as the Core joins them
-        JsonArray *arr = jarr(row, "artists");
-        if (names.empty())
-            for (guint i = 0; i < jlen(arr); ++i)
-                names += (names.empty() ? "" : ", ") + jstr(jat(arr, i), "name");
-        gtk_label_set_text(GTK_LABEL(l), names.c_str());
+    GtkWidget *l = linkLabel("", {"dim-label"}, 0.0f);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_margin_start(l, 8);
+    gtk_widget_set_margin_end(l, 8);
+    gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
+    c->root = l;
+    const std::string lr = listRole, tr = textRole;
+    c->bind = [l, lr, tr](JsonObject *row, guint) {
+        JsonArray *arr = jarr(row, lr.c_str());
+        std::string markup;
+        for (guint i = 0; i < jlen(arr); ++i) {
+            JsonObject *p = jat(arr, i);
+            const std::string name = jstr(p, "name"), key = jstr(p, "key");
+            markup += (markup.empty() ? "" : " / ") + (key.empty() ? esc(name) : "<a href=\"" + esc(href("artist", key)) + "\">" + esc(name) + "</a>");
+        }
+        linkLabelSet(l, markup.empty() ? esc(jstr(row, tr.c_str())) : markup);
     };
     return c;
 }
+
+Cell *artistsCell() { return peopleCell("artists", "artist"); }
 
 Cell *linkCell(std::string keyRole, std::string textRole, std::string kind)
 {
@@ -274,8 +285,25 @@ Cell *titleCell(const char *placeholder, bool firstOnly = false)
     auto *first = new bool(true);
     g_object_set_data_full(G_OBJECT(box), "track-key", key, +[](gpointer p) { delete static_cast<std::string *>(p); });
     g_object_set_data_full(G_OBJECT(box), "first", first, +[](gpointer p) { delete static_cast<bool *>(p); });
-    c->bind = [art, scrim, t, key, first, firstOnly](JsonObject *row, guint pos) {
+    GtkWidget *icons = hbox(4);
+    gtk_widget_set_valign(icons, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(box), icons);
+    c->bind = [art, scrim, t, key, first, firstOnly, icons](JsonObject *row, guint pos) {
         gtk_label_set_markup(GTK_LABEL(t), (esc(jstr(row, "title")) + rowTags(row)).c_str());
+        clearChildren(icons);   // Roon's inline marks: LRC lyrics, lyrics, Listen Later
+        auto mark = [icons](const char *icon, const char *tip) {
+            GtkWidget *im = gtk_image_new_from_icon_name(icon);
+            gtk_widget_add_css_class(im, "dim-label");
+            gtk_image_set_pixel_size(GTK_IMAGE(im), 14);
+            gtk_widget_set_tooltip_text(im, tip);
+            gtk_box_append(GTK_BOX(icons), im);
+        };
+        if (jbool(row, "hasLrc"))
+            mark("loom-lyrics-symbolic", "Synced lyrics");
+        else if (jbool(row, "hasLyrics"))
+            mark("loom-lyrics-symbolic", "Lyrics");
+        if (jbool(row, "listenLater"))
+            mark("alarm-symbolic", "Listen Later");
         coverSetKey(art, jstr(row, "image"));
         *key = jstr(row, "trackKey");
         *first = !firstOnly || pos == 0;
@@ -967,7 +995,7 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
         {"date", "Release date", "date", 110, false, true, [] { return textCell("date", true, true); }},
         {"artists", "Artist", "artist", 190, false, false, [] { return artistsCell(); }},
         // Roon's gear menu also offers these; off by default
-        {"composer", "Composer", "composer", 190, false, false, [] { return textCell("composer"); }},
+        {"composer", "Composer", "composer", 190, false, false, [] { return peopleCell("composers", "composer"); }},
         {"added", "Date added", "added", 120, false, false, [] { return textCell("dateAdded", true, true); }},
         {"dr", "Dynamic range", "dynamic_range", 130, false, false, [] { return textCell("dynamicRange"); }},
         {"plays", "Plays", "plays", 80, false, false, [] { return textCell("plays", true, true); }},
@@ -1081,6 +1109,8 @@ AdwNavigationPage *pageHistory(const NavArgs &args)
         {"pct", "", "", 120, false, true, [] { return textCell("playedText", true, true); }},
         {"artist", "Artist", "", 0, true, true, [] { return textCell("subtitle"); }},
         {"album", "Album/Show", "", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
+        {"source", "Source", "", 90, false, true, [] { return sourceCell(); }},
+        {"heart", "", "", 44, false, true, [] { return heartCell(); }},
     };
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = play;
