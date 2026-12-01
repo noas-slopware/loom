@@ -475,9 +475,8 @@ void shotNavigate(App &a)
         else if (k == "raatflector") sui::raatflectorDialog();
         else if (k == "address") {
             sui::PromptOptions o;
-            o.heading = "Find your Roon Core";
-            o.body = "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z).";
-            o.confirm = "Connect";
+            o.heading = "Need help finding your Roon Server?";
+            o.confirm = "Scan";
             sui::prompt(o);
         } else if (k == "forget") sui::confirm("Forget pairing?", "Loom stays unpaired until you enable it again in Roon under Settings, Extensions.", "Forget", true, [] {});
         return;

@@ -574,6 +574,7 @@ OptionsButton *optionsButton(const std::string &tooltip)
     gtk_widget_set_tooltip_text(mb, tooltip.c_str());
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
     GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, tooltip);
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
     setMargins(list, 6);

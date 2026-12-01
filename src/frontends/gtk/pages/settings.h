@@ -60,7 +60,7 @@ void keepScroll(GtkWidget *inside, const std::function<void()> &rebuild);
 
 // --- dialogs ----------------------------------------------------------------------------------
 struct PromptOptions {
-    std::string heading, body, initial, confirm = "Save";
+    std::string heading, body, initial, confirm = "Save", placeholder;
     bool allowEmpty = false;
     std::string extraLabel;                       // a second response (Clear, ...)
     std::function<void()> onExtra;

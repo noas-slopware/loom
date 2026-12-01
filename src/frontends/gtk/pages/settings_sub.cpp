@@ -244,6 +244,8 @@ void prompt(const PromptOptions &o)
     GtkWidget *entry = gtk_entry_new();
     gtk_editable_set_text(GTK_EDITABLE(entry), o.initial.c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    if (!o.placeholder.empty())
+        gtk_entry_set_placeholder_text(GTK_ENTRY(entry), o.placeholder.c_str());
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
     adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "cancel", "Cancel");
     if (!o.extraLabel.empty())

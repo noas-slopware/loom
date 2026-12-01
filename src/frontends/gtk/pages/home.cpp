@@ -684,6 +684,7 @@ GtkWidget *statsSection(JsonObject *s7)
     gtk_menu_button_set_label(GTK_MENU_BUTTON(mb), nameOf(period.empty() ? "week" : period).c_str());
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
     GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, "Period");
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
     setMargins(list, 6);

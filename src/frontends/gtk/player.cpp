@@ -355,7 +355,10 @@ void zonePopRebuild(ZonePop *z)
         gtk_box_append(GTK_BOX(z->box), rl);
     }
 
-    GtkWidget *btns = hbox(6);
+    GtkWidget *btns = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(btns), 6);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(btns), 6);   // wraps on a phone instead of asking for more width
+    adw_wrap_box_set_justify_last_line(ADW_WRAP_BOX(btns), ADW_JUSTIFY_NONE);
     gtk_widget_set_halign(btns, GTK_ALIGN_END);
     gtk_widget_set_margin_top(btns, 6);
     JsonObject *cz = s.currentZone();
@@ -366,7 +369,7 @@ void zonePopRebuild(ZonePop *z)
                 S().call("ungroup");
                 gtk_popover_popdown(GTK_POPOVER(z->pop));
             });
-            gtk_box_append(GTK_BOX(btns), b);
+            adw_wrap_box_append(ADW_WRAP_BOX(btns), b);
         }
         GtkWidget *tr = gtk_button_new_with_label("Transfer");
         gtk_widget_set_sensitive(tr, jlen(zones) > 1 && cz);
@@ -374,7 +377,7 @@ void zonePopRebuild(ZonePop *z)
             z->mode = "transfer";
             zonePopRebuild(z);
         });
-        gtk_box_append(GTK_BOX(btns), tr);
+        adw_wrap_box_append(ADW_WRAP_BOX(btns), tr);
         GtkWidget *gr = gtk_button_new_with_label("Group zones");
         onClick(gr, [z] {
             z->mode = "group";
@@ -384,7 +387,7 @@ void zonePopRebuild(ZonePop *z)
                 z->picked.insert(jstr(jat(jarr(cz, "outputs"), k), "id"));
             zonePopRebuild(z);
         });
-        gtk_box_append(GTK_BOX(btns), gr);
+        adw_wrap_box_append(ADW_WRAP_BOX(btns), gr);
         // every zone that can pause, at once
         bool anyPlaying = false;
         for (guint i = 0; i < jlen(zones); ++i)
@@ -396,14 +399,14 @@ void zonePopRebuild(ZonePop *z)
             S().call("pauseAllZones");
             gtk_popover_popdown(GTK_POPOVER(z->pop));
         });
-        gtk_box_prepend(GTK_BOX(btns), pa);
+        adw_wrap_box_prepend(ADW_WRAP_BOX(btns), pa);
     } else {
         GtkWidget *cancel = gtk_button_new_with_label("Cancel");
         onClick(cancel, [z] {
             z->mode = "select";
             zonePopRebuild(z);
         });
-        gtk_box_append(GTK_BOX(btns), cancel);
+        adw_wrap_box_append(ADW_WRAP_BOX(btns), cancel);
         if (z->mode == "group") {
             GtkWidget *save = gtk_button_new_with_label("Save");
             gtk_widget_add_css_class(save, "suggested-action");
@@ -412,7 +415,7 @@ void zonePopRebuild(ZonePop *z)
                 S().call("group", J{{"outputs", Jv::strings(std::vector<std::string>(z->picked.begin(), z->picked.end()))}});
                 gtk_popover_popdown(GTK_POPOVER(z->pop));
             });
-            gtk_box_append(GTK_BOX(btns), save);
+            adw_wrap_box_append(ADW_WRAP_BOX(btns), save);
         }
     }
     gtk_box_append(GTK_BOX(z->box), btns);
@@ -597,6 +600,7 @@ GtkWidget *zoneButton(bool showName)
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
     auto *z = new ZonePop;
     z->pop = gtk_popover_new();
+    adaptivePopover(z->pop, "Zones");
     z->box = vbox(6);
     setMargins(z->box, 6);
     gtk_widget_set_size_request(z->box, 320, -1);
@@ -629,6 +633,7 @@ GtkWidget *volumeButton(bool showLabel)
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
     auto *v = new VolPop;
     v->pop = gtk_popover_new();
+    adaptivePopover(v->pop, "Volume");
     v->box = vbox(8);
     setMargins(v->box, 8);
     gtk_widget_set_size_request(v->box, 320, -1);
@@ -721,18 +726,6 @@ void openTransfer()
     app().present(dlg);
 }
 
-// A settings dialog that opens on an entry would select its text and raise a phone's keyboard: let go of that first focus.
-static void releaseFirstFocus(AdwDialog *dlg)
-{
-    g_timeout_add(300, +[](gpointer p) -> gboolean {
-        auto *d = ADW_DIALOG(p);
-        if (GtkWidget *f = adw_dialog_get_focus(d); f && (GTK_IS_EDITABLE(f) || GTK_IS_TEXT(f)))
-            adw_dialog_set_focus(d, nullptr);
-        g_object_unref(d);
-        return G_SOURCE_REMOVE;
-    }, g_object_ref(dlg));
-}
-
 void openZoneSettings()
 {
     GtkWidget *page;
@@ -786,8 +779,8 @@ void openZoneSettings()
         *updating = false;
     });
     addZoneSetupGroups(page);
+    adw_dialog_set_focus(dlg, cross);   // not the Zone name entry: nothing selected, no keyboard, on open
     app().present(dlg);
-    releaseFirstFocus(dlg);
 }
 
 void openSleepTimer()
@@ -1306,7 +1299,7 @@ Player::Player(App &a)
         const std::string t = jstr(np, "title");
         const std::string link = s.propStr("publicLink");
         if (t.empty()) {
-            const char *msg = link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : "Connecting to Roon…";
+            const char *msg = link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
             linkLabelSet(title, esc(msg));
             linkLabelSet(artists, link == "pairing" ? esc("Settings › Extensions › Loom › Enable") : std::string());
         } else {

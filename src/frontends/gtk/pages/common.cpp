@@ -178,7 +178,8 @@ GtkWidget *cellGrid(const std::string &modelId, const CellOptions &opts, std::fu
         if (d->open)
             cell->onOpen = d->open;
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), cell->widget());
-        gtk_list_item_set_activatable(GTK_LIST_ITEM(obj), FALSE);
+        // The grid's own child takes the keyboard focus (arrows move between cells, Enter opens): the cell is not a second stop.
+        gtk_widget_set_focusable(cell->widget(), FALSE);
     }), gd);
     g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
         auto *item = GTK_LIST_ITEM(obj);
@@ -187,6 +188,19 @@ GtkWidget *cellGrid(const std::string &modelId, const CellOptions &opts, std::fu
     }), nullptr);
     GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(app().store.list(modelId)))));
     GtkWidget *grid = gtk_grid_view_new(sel, f);
+    g_signal_connect(grid, "activate", cb(+[](GtkGridView *gv, guint pos, gpointer ud) {
+        auto *d = static_cast<GridData *>(ud);
+        gpointer item = g_list_model_get_item(gtk_grid_view_get_model(gv) ? G_LIST_MODEL(gtk_grid_view_get_model(gv)) : nullptr, pos);
+        if (!item)
+            return;
+        if (JsonObject *row = loom_row_get(LOOM_ROW(item))) {
+            if (d->open)
+                d->open(row);
+            else
+                openRowDefault(row, d->opts.kind);
+        }
+        g_object_unref(item);
+    }), gd);
     gtk_grid_view_set_max_columns(GTK_GRID_VIEW(grid), 14);
     gtk_grid_view_set_min_columns(GTK_GRID_VIEW(grid), 2);
     gtk_widget_add_css_class(grid, "cell-grid");

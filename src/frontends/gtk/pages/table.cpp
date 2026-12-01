@@ -14,6 +14,10 @@ struct State {
     std::string modelId;
     std::vector<TableColumn> cols;
     std::map<std::string, GtkColumnViewColumn *> byId;
+    // A column the page turns off leaves the view (GtkColumnView measures the cells of an invisible column at width 0 and
+    // warns for every row); `order` keeps every column, a reference each, in definition order.
+    std::vector<GtkColumnViewColumn *> order;
+    std::set<GtkColumnViewColumn *> shown;
     std::set<TableCell *> live;
     std::function<void(JsonObject *, guint)> activate;
     std::function<void(GtkWidget *, JsonObject *)> context;
@@ -62,6 +66,8 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
     g_object_set_data_full(G_OBJECT(view), "table-state", st, +[](gpointer p) {
         auto *s = static_cast<State *>(p);
         g_clear_object(&s->filter);
+        for (GtkColumnViewColumn *c : s->order)
+            g_object_unref(c);
         delete s;
     });
     g_object_set_data_full(G_OBJECT(view), "table-ctx", ctxs, +[](gpointer p) { delete static_cast<std::vector<std::unique_ptr<ColCtx>> *>(p); });
@@ -129,7 +135,8 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
         }
         gtk_column_view_append_column(GTK_COLUMN_VIEW(view), col);
         st->byId[def.id] = col;
-        g_object_unref(col);
+        st->order.push_back(col);
+        st->shown.insert(col);
     }
 
     g_signal_connect(view, "activate", cb(+[](GtkColumnView *v, guint pos, gpointer) {
@@ -203,8 +210,22 @@ void tableSetVisible(const Table &t, const std::string &columnId, bool visible)
     if (!st)
         return;
     auto it = st->byId.find(columnId);
-    if (it != st->byId.end())
-        gtk_column_view_column_set_visible(it->second, visible);
+    if (it == st->byId.end() || (st->shown.count(it->second) > 0) == visible)
+        return;
+    GtkColumnView *cv = GTK_COLUMN_VIEW(t.view);
+    if (!visible) {
+        gtk_column_view_remove_column(cv, it->second);
+        st->shown.erase(it->second);
+        return;
+    }
+    guint pos = 0;
+    for (GtkColumnViewColumn *c : st->order) {
+        if (c == it->second)
+            break;
+        pos += st->shown.count(c) > 0;
+    }
+    gtk_column_view_insert_column(cv, pos, it->second);
+    st->shown.insert(it->second);
 }
 
 void tableShowHeader(const Table &t, bool show)
@@ -221,7 +242,7 @@ void tableSetSort(const Table &t, const std::string &columnId, GtkSortType order
         return;
     auto it = st->byId.find(columnId);
     st->syncing = true;
-    if (it != st->byId.end())
+    if (it != st->byId.end() && st->shown.count(it->second))
         gtk_column_view_sort_by_column(GTK_COLUMN_VIEW(t.view), it->second, order);
     else
         gtk_column_view_sort_by_column(GTK_COLUMN_VIEW(t.view), nullptr, order);

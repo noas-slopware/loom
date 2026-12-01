@@ -14,6 +14,10 @@ constexpr const char *kCss = R"css(
 .cover.round { border-radius: 9999px; }
 .album-cell .cover { box-shadow: 0 1px 3px alpha(black, 0.10); }
 
+/* keyboard: widgets that act on Enter show where the focus is (the keyboard only) */
+.kb-activatable:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; border-radius: 8px; }
+gridview.cell-grid > child:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; }
+
 /* cells */
 .album-cell { padding: 0; }
 .album-cell .cell-title { font-weight: 600; min-height: 2.5em; }

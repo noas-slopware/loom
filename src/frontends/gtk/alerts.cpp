@@ -184,6 +184,8 @@ void installAlerts()
     auto *seen = new std::set<std::string>;
     auto *first = new bool(true);
     S().watch(app().win, "alerts", [seen, first] {
+        if (!S().propObj("alerts"))
+            return;   // the Core's first answer is history: wait for it, then show only what comes after
         JsonArray *toasts = jarr(S().propObj("alerts"), "toasts");
         for (guint i = 0; i < jlen(toasts); ++i) {
             JsonObject *t = jat(toasts, i);

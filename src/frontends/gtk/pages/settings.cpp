@@ -48,7 +48,7 @@ GtkWidget *linkChip(const std::string &state)
     static const struct {
         const char *state, *text, *cls;
     } map[] = {{"connected", "Connected", "success"}, {"connecting", "Connecting", "dim-label"}, {"pairing", "Waiting for Enable", "warning"},
-               {"searching", "Searching", "dim-label"}, {"offline", "Offline", "error"}};
+               {"searching", "Looking for your Roon Server", "dim-label"}, {"offline", "Waiting for your Roon Server", "error"}};
     const char *text = nullptr, *cls = "error";
     for (const auto &m : map)
         if (state == m.state) {
@@ -82,7 +82,7 @@ void coreGroup(GtkWidget *page)
         const std::string name = st().propStr("coreName");
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(core), name.empty() ? "No Core yet" : name.c_str());
         const std::string ver = st().propStr("coreVersion");
-        setSubtitle(core, !ver.empty() ? ver : st().propStr("internalLink") == "searching" ? "Searching for a Roon Core…" : "");
+        setSubtitle(core, !ver.empty() ? ver : st().propStr("internalLink") == "searching" ? "Looking for your Roon Server" : "");
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), core);
 
@@ -102,10 +102,11 @@ void coreGroup(GtkWidget *page)
     GtkWidget *addr = actionRow("Core address");
     auto setAddress = [] {
         PromptOptions o;
-        o.heading = "Find your Roon Core";
-        o.body = "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z).";
+        o.heading = "Need help finding your Roon Server?";
+        o.body = "To connect to a Roon Server on another device, please check that:\n\nThis computer is connected to your network.\n\nThe other device is powered on and connected to your network.\n\nRoon is running on the other device.\n\nRoon on the other device is configured to accept Remote connections.\n\nIf you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan.";
+        o.placeholder = "IP address or hostname   (ex. 1.2.3.4)";
         o.initial = st().propStr("manualCoreHost");
-        o.confirm = "Connect";
+        o.confirm = "Scan";
         if (!o.initial.empty()) {
             o.extraLabel = "Clear";
             o.onExtra = [] { st().call("connectManualCore", J{{"host", ""}}); };
@@ -249,6 +250,19 @@ GtkWidget *corePage()
         coreGroup(page);
         profilesGroup(page);
         extensionsGroup(page);
+        // The dialog would give its first focus to the Server name entry (text selected, a phone's keyboard up): start on
+        // the first row you can open instead.
+        std::function<GtkWidget *(GtkWidget *)> find = [&find](GtkWidget *w) -> GtkWidget * {
+            if (std::string(gtk_widget_get_name(w)) == "settings-first-focus")
+                return w;
+            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+                if (GtkWidget *f = find(c))
+                    return f;
+            return nullptr;
+        };
+        if (dialog())
+            if (GtkWidget *first = find(page))
+                adw_dialog_set_focus(ADW_DIALOG(dialog()), first);
     });
 }
 
@@ -715,13 +729,6 @@ void openSettings(const std::string &where)
         setDialog(d);
         st().call("coreLoad");   // the server, backups, library and service props follow the Core from here
         app().present(ADW_DIALOG(d));
-        // Not an entry: the dialog hands its first focus to the Server name row, which would open with its text selected
-        // (and raise a phone's keyboard). Let go of it once the dialog has taken it.
-        g_timeout_add(400, +[](gpointer) -> gboolean {
-            if (dialog())
-                adw_dialog_set_focus(ADW_DIALOG(dialog()), nullptr);
-            return G_SOURCE_REMOVE;
-        }, nullptr);
     }
     if (!pageName.empty())
         adw_preferences_dialog_set_visible_page_name(d, pageName.c_str());

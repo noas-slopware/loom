@@ -690,7 +690,9 @@ void serverGroups(GtkWidget *page)
     });
 
     GtkWidget *more = group(page, nullptr);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Setup", "Server name, Squeezebox, Linn streaming, HQPlayer", [] { pushSubpage(setupPage()); }));
+    GtkWidget *setupRow = navRow("Setup", "Server name, Squeezebox, Linn streaming, HQPlayer", [] { pushSubpage(setupPage()); });
+    gtk_widget_set_name(setupRow, "settings-first-focus");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), setupRow);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Roon ARC", "Status of remote access", [] { pushSubpage(arcPage()); }));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Backups", "Scheduled backups and Backup now", [] { pushSubpage(backupsPage()); }));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Library", "Maintenance, skipped files, analysis, import settings", [] { pushSubpage(libraryPage()); }));

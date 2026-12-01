@@ -183,6 +183,7 @@ GtkWidget *playlistsSuffix()
     gtk_widget_set_tooltip_text(sort, "Sort");
     gtk_widget_add_css_class(sort, "flat");
     GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, "Sort");
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
     setMargins(list, 6);
@@ -233,9 +234,11 @@ GtkWidget *profileButton()
     gtk_widget_add_css_class(mb, "flat");
     gtk_widget_add_css_class(mb, "circular");
     gtk_widget_add_css_class(mb, "profile-button");
+    gtk_widget_set_name(mb, "profile-button");
     GtkWidget *av = avatar("", "", 24);
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), av);
     GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, "Profile");
     GtkWidget *box = vbox(2);
     setMargins(box, 6);
     gtk_widget_set_size_request(box, 240, -1);
@@ -362,10 +365,13 @@ std::map<std::string, std::function<void()>> &shortcutTable()
 }
 
 // A shortcut that says whether it used the key (false lets the key carry on, e.g. Tab moving the focus).
+// Plain keys (Space, Escape, /) belong to an open dialog: the window's shortcut must not act behind it.
+
 void shortcutIf(GtkShortcutController *c, const char *accel, std::function<bool()> fn)
 {
     shortcutTable()[accel] = [fn] { fn(); };
-    auto *f = new std::function<bool()>(std::move(fn));
+    const bool plain = accel[0] != '<';
+    auto *f = new std::function<bool()>([fn = std::move(fn), plain] { return plain && app().win && adw_application_window_get_visible_dialog(app().win) ? false : fn(); });
     GtkShortcutAction *action = gtk_callback_action_new(+[](GtkWidget *, GVariant *, gpointer ud) -> gboolean {
         return (*static_cast<std::function<bool()> *>(ud))();
     }, f, +[](gpointer p) { delete static_cast<std::function<bool()> *>(p); });
@@ -375,11 +381,16 @@ void shortcutIf(GtkShortcutController *c, const char *accel, std::function<bool(
 void shortcut(GtkShortcutController *c, const char *accel, std::function<void()> fn)
 {
     shortcutTable()[accel] = fn;
-    auto *f = new std::function<void()>(std::move(fn));
+    const bool plain = accel[0] != '<';
+    auto *f = new std::function<bool()>([fn = std::move(fn), plain] {
+        if (plain && app().win && adw_application_window_get_visible_dialog(app().win))
+            return false;
+        fn();
+        return true;
+    });
     GtkShortcutAction *action = gtk_callback_action_new(+[](GtkWidget *, GVariant *, gpointer ud) -> gboolean {
-        (*static_cast<std::function<void()> *>(ud))();
-        return TRUE;
-    }, f, +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+        return (*static_cast<std::function<bool()> *>(ud))();
+    }, f, +[](gpointer p) { delete static_cast<std::function<bool()> *>(p); });
     gtk_shortcut_controller_add_shortcut(c, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(accel), action));
 }
 
@@ -467,14 +478,15 @@ void installShortcuts(App &a)
 // --- core fallback ------------------------------------------------------------------------------
 void manualCoreDialog()
 {
-    AdwDialog *d = adw_alert_dialog_new("Find your Roon Core", "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z).");
+    AdwDialog *d = adw_alert_dialog_new("Need help finding your Roon Server?", "To connect to a Roon Server on another device, please check that:\n\nThis computer is connected to your network.\n\nThe other device is powered on and connected to your network.\n\nRoon is running on the other device.\n\nRoon on the other device is configured to accept Remote connections.\n\nIf you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan.");
     GtkWidget *entry = gtk_entry_new();
     gtk_editable_set_text(GTK_EDITABLE(entry), S().propStr("manualCoreHost").c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "IP address or hostname   (ex. 1.2.3.4)");
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
     if (!S().propStr("manualCoreHost").empty())
         adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "clear", "Clear");
-    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "connect", "Connect", nullptr);
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "connect", "Scan", nullptr);
     adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "connect", ADW_RESPONSE_SUGGESTED);
     adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "connect");
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
@@ -504,8 +516,8 @@ void updateFallback()
     }
     const std::string host = S().propStr("manualCoreHost");
     adw_banner_set_use_markup(g_shell.banner, FALSE);
-    adw_banner_set_title(g_shell.banner, (host.empty() ? std::string("Looking for your Roon Core… Can't find it automatically? Enter its IP address or hostname.")
-                                                       : "Looking for Roon Core at " + host + "…").c_str());
+    adw_banner_set_title(g_shell.banner, (host.empty() ? std::string("Looking for your Roon Server. Make sure your Roon Server is powered on and connected to your network.")
+                                                       : std::string("Connecting")).c_str());
     if (!adw_banner_get_revealed(g_shell.banner) && !g_shell.fallbackTimer)
         g_shell.fallbackTimer = g_timeout_add(4000, +[](gpointer) -> gboolean {
             g_shell.fallbackTimer = 0;
@@ -753,7 +765,7 @@ void buildShell(App &a)
     // content
     GtkWidget *content = vbox(0);
     g_shell.banner = ADW_BANNER(adw_banner_new(""));
-    adw_banner_set_button_label(g_shell.banner, "Specify Core IP");
+    adw_banner_set_button_label(g_shell.banner, "Need help finding your Roon Server?");
     on(g_shell.banner, "button-clicked", [] { manualCoreDialog(); });
     gtk_box_append(GTK_BOX(content), GTK_WIDGET(g_shell.banner));
     a.nav = ADW_NAVIGATION_VIEW(adw_navigation_view_new());

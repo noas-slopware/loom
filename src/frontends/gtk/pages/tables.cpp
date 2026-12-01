@@ -55,9 +55,18 @@ struct Table {
     TableSpec spec;
     GtkWidget *view = nullptr;
     std::map<std::string, GtkColumnViewColumn *> byId;
+    // GtkColumnView measures the cells of an invisible column at width 0 (and warns for every row), so a column the user
+    // turned off is taken out of the view, not hidden. `order` keeps every column (a reference each) in definition order.
+    std::vector<GtkColumnViewColumn *> order;
+    std::set<GtkColumnViewColumn *> shown;
     std::set<Cell *> live;
     bool syncing = false;
     Actions actions;
+    ~Table()
+    {
+        for (GtkColumnViewColumn *c : order)
+            g_object_unref(c);
+    }
 };
 
 Table *tableOf(GtkWidget *view) { return static_cast<Table *>(g_object_get_data(G_OBJECT(view), "lib-table")); }
@@ -158,7 +167,7 @@ Cell *titleCell(const char *placeholder, bool firstOnly = false)
     gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_label_set_lines(GTK_LABEL(t), 2);
-    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD);
     gtk_widget_set_hexpand(t, TRUE);
     gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(box), t);
@@ -217,7 +226,20 @@ void applyVisible(Table *t)
     const auto ids = visibleIds(*t);
     for (const ColDef &c : t->spec.cols) {
         const bool on = c.id == "more" || std::find(ids.begin(), ids.end(), c.id) != ids.end();
-        gtk_column_view_column_set_visible(t->byId[c.id], on);
+        GtkColumnViewColumn *col = t->byId[c.id];
+        if (on && !t->shown.count(col)) {
+            guint pos = 0;
+            for (GtkColumnViewColumn *o : t->order) {
+                if (o == col)
+                    break;
+                pos += t->shown.count(o) > 0;
+            }
+            gtk_column_view_insert_column(GTK_COLUMN_VIEW(t->view), pos, col);
+            t->shown.insert(col);
+        } else if (!on && t->shown.count(col)) {
+            gtk_column_view_remove_column(GTK_COLUMN_VIEW(t->view), col);
+            t->shown.erase(col);
+        }
         t->actions.setToggle(("c_" + c.id).c_str(), on);
     }
 }
@@ -233,7 +255,7 @@ void syncSort(Table *t)
     for (const ColDef &c : t->spec.cols) {
         const bool isSort = !c.sort.empty() && c.sort == key;
         if (isSort)
-            col = t->byId[c.id];
+            col = t->shown.count(t->byId[c.id]) ? t->byId[c.id] : nullptr;
         t->actions.setEnabled(("c_" + c.id).c_str(), !isSort);
     }
     gtk_column_view_sort_by_column(GTK_COLUMN_VIEW(t->view), col, asc ? GTK_SORT_ASCENDING : GTK_SORT_DESCENDING);
@@ -348,7 +370,8 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         }
         gtk_column_view_append_column(GTK_COLUMN_VIEW(view), col);
         t->byId[def.id] = col;
-        g_object_unref(col);
+        t->order.push_back(col);   // the Table keeps this reference
+        t->shown.insert(col);
     }
 
     if (!spec.sectionRole.empty()) {

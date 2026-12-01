@@ -45,9 +45,22 @@ void onActivate(GtkWidget *w, std::function<void()> fn)
 {
     GtkGesture *click = gtk_gesture_click_new();
     gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
-    on(click, "released", std::move(fn));
+    auto *shared = new std::function<void()>(std::move(fn));
+    g_object_set_data_full(G_OBJECT(w), "activate-fn", shared, +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+    g_signal_connect(click, "released", cb(+[](GtkGestureClick *, int, double, double, gpointer ud) { (*static_cast<std::function<void()> *>(ud))(); }), shared);
     gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(click));
     gtk_widget_set_cursor_from_name(w, "pointer");
+    // Keyboard: a Tab stop that Enter and Space press (a ring shows for the keyboard only, style.cpp).
+    gtk_widget_set_focusable(w, TRUE);
+    gtk_widget_add_css_class(w, "kb-activatable");
+    GtkEventController *keys = gtk_event_controller_key_new();
+    g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint keyval, guint, GdkModifierType state, gpointer ud) -> gboolean {
+        if ((state & (GDK_CONTROL_MASK | GDK_ALT_MASK)) || (keyval != GDK_KEY_Return && keyval != GDK_KEY_KP_Enter && keyval != GDK_KEY_space))
+            return FALSE;
+        (*static_cast<std::function<void()> *>(ud))();
+        return TRUE;
+    }), shared);
+    gtk_widget_add_controller(w, keys);
 }
 
 void onContextMenu(GtkWidget *w, std::function<void(double, double)> fn)
@@ -137,6 +150,76 @@ void clearChildren(GtkWidget *c)
 }
 
 bool windowCollapsed() { return app().split && adw_overlay_split_view_get_collapsed(app().split); }
+
+namespace {
+struct SheetState {
+    AdwDialog *dialog = nullptr;
+    GtkWidget *child = nullptr;
+    std::string title;
+};
+} // namespace
+
+void adaptivePopover(GtkWidget *pop, const std::string &title)
+{
+    auto *st = new SheetState{nullptr, nullptr, title};
+    g_object_set_data_full(G_OBJECT(pop), "sheet-state", st, +[](gpointer p) { delete static_cast<SheetState *>(p); });
+    // After the owner's own "show" handler (which fills the content).
+    g_signal_connect_after(pop, "show", cb(+[](GtkWidget *popover, gpointer) {
+        auto *s = static_cast<SheetState *>(g_object_get_data(G_OBJECT(popover), "sheet-state"));
+        if (!s || s->dialog || !windowCollapsed())
+            return;
+        GtkWidget *child = gtk_popover_get_child(GTK_POPOVER(popover));
+        if (!child)
+            return;
+        s->child = GTK_WIDGET(g_object_ref(child));
+        GtkWidget *stub = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);   // a popover with no content cannot be presented
+        gtk_widget_set_size_request(stub, 1, 1);
+        gtk_popover_set_child(GTK_POPOVER(popover), stub);
+        // The popover stays "shown" but invisible, so the content's gtk_popover_popdown() still reaches us.
+        gtk_popover_set_autohide(GTK_POPOVER(popover), FALSE);
+        gtk_widget_set_opacity(popover, 0);
+        gtk_widget_set_can_target(popover, FALSE);
+        AdwDialog *d = adw_dialog_new();
+        adw_dialog_set_title(d, s->title.c_str());
+        GtkWidget *tv = adw_toolbar_view_new();
+        adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+        GtkWidget *sw = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+        gtk_widget_set_size_request(s->child, -1, -1);
+        gtk_widget_set_hexpand(s->child, TRUE);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), s->child);
+        adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
+        adw_dialog_set_child(d, tv);
+        adw_dialog_set_follows_content_size(d, TRUE);
+        s->dialog = d;
+        g_object_ref(popover);
+        g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer ud) {
+            auto *pop = GTK_WIDGET(ud);
+            auto *s = static_cast<SheetState *>(g_object_get_data(G_OBJECT(pop), "sheet-state"));
+            if (s && s->child) {
+                gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(gtk_widget_get_ancestor(s->child, GTK_TYPE_SCROLLED_WINDOW)), nullptr);
+                gtk_popover_set_child(GTK_POPOVER(pop), s->child);
+                g_object_unref(s->child);
+                s->child = nullptr;
+            }
+            if (s)
+                s->dialog = nullptr;
+            gtk_widget_set_opacity(pop, 1);
+            gtk_widget_set_can_target(pop, TRUE);
+            gtk_popover_set_autohide(GTK_POPOVER(pop), TRUE);
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            g_object_unref(pop);
+        }), popover);
+        app().present(d);
+    }), nullptr);
+    // The content asked its popover to close: close the dialog.
+    g_signal_connect(pop, "closed", cb(+[](GtkPopover *popover, gpointer) {
+        auto *s = static_cast<SheetState *>(g_object_get_data(G_OBJECT(popover), "sheet-state"));
+        if (s && s->dialog)
+            adw_dialog_close(s->dialog);
+    }), nullptr);
+}
 
 void onCollapsedChanged(GtkWidget *owner, std::function<void()> fn)
 {
@@ -622,6 +705,8 @@ GtkWidget *nowPlayingBars()
 // ============================================================================================
 // album cell
 // ============================================================================================
+static void defaultOpen(JsonObject *row, const std::string &kind);
+void openRowDefault(JsonObject *row, const std::string &kind) { defaultOpen(row, kind); }
 static void defaultOpen(JsonObject *row, const std::string &kind)
 {
     App &a = app();
@@ -866,6 +951,7 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
     s.header = hbox(12);
     GtkWidget *t = label(title, {"title-4"});
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
+    gtk_widget_set_visible(t, !title.empty());   // a shelf Roon gives no heading keeps its arrows only
     gtk_box_append(GTK_BOX(s.header), t);
     gtk_box_append(GTK_BOX(s.header), spacer());
     GtkWidget *arrows = hbox(4);
@@ -1201,6 +1287,7 @@ GtkWidget *sortButton(const std::string &page)
     gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(mb), TRUE);
     gtk_widget_set_tooltip_text(mb, "Sort by");
     GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, "Sort by");
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
     setMargins(list, 6);

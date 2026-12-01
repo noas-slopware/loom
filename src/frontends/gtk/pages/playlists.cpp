@@ -89,6 +89,7 @@ GtkWidget *sortMenu(Pl *s)
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
     gtk_widget_set_tooltip_text(mb, "Sort by");
     s->sortPop = gtk_popover_new();
+    adaptivePopover(s->sortPop, "Sort by");
     gtk_widget_add_css_class(s->sortPop, "menu");
     s->sortList = vbox(0);
     setMargins(s->sortList, 6);
