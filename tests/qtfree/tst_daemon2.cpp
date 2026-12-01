@@ -16,6 +16,7 @@
 #include "daemon2/Models.h"
 #include "daemon2/PropStore.h"
 #include "daemon2/RaatEndpointManager2.h"
+#include "daemon2/live/ItemMenu2.h"
 #include "daemon2/live/LiveRows2.h"
 
 #include "base/IniSettings.h"
@@ -131,6 +132,187 @@ struct Client {
 };
 
 } // namespace
+
+// ---- Roon's item menu (docs "Item menus (Roon's entries and order)") -------------------------------------------------------
+// Each expectation is Roon's lab order (docs/roon-ui-survey.md N9b, :276-:307) or add_menu's own item order.
+
+namespace {
+
+std::string ids(const Json &menu)
+{
+    std::vector<std::string> out;
+    for (const Json &e : jget(menu, "entries"))
+        out.push_back(jstr(e, "id"));
+    return loom::base::join(out, " ");
+}
+
+std::string labels(const Json &menu)
+{
+    std::vector<std::string> out;
+    for (const Json &e : jget(menu, "entries"))
+        out.push_back(jstr(e, "label"));
+    return loom::base::join(out, " | ");
+}
+
+std::string tiles(const Json &menu)
+{
+    std::vector<std::string> out;
+    for (const Json &t : jget(menu, "quick"))
+        out.push_back(jstr(t, "label") + (jbool(t, "enabled") ? "+" : "-") + (jbool(t, "selected") ? "*" : ""));
+    return loom::base::join(out, ", ");
+}
+
+} // namespace
+
+TEST_CASE(itemMenuRoonOrder)
+{
+    using loom::daemon2::MenuFacts;
+    using loom::daemon2::buildItemMenu;
+    MenuFacts base;
+    base.hasStreamingService = true;
+
+    // Library track, album page row (N9b): no heart on the desktop row menu.
+    MenuFacts t = base;
+    t.kind = "track"; t.oid = "901"; t.context = "albumTrack";
+    t.libraryObject = t.localFiles = t.identified = t.hasCredits = true;
+    t.albumKey = "7001"; t.workKey = "55"; t.artists = {{"11", "John Coltrane"}};
+    Json m = buildItemMenu(t);
+    CHECK_EQ(labels(m), std::string("Add to tag | View credits... | Go to composition | View file info... | Share... | Export... | "
+                                    "Go to folder... | Edit... | Ban this track"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
+    CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Add to Listen Later+"));
+    // Its calls: export and the ban go to loomd as they stand.
+    for (const Json &e : jget(m, "entries")) {
+        if (jstr(e, "id") == "export")
+            CHECK_EQ(dumpJsonQtCompact(jget(e, "call")), std::string("{\"args\":{\"kind\":\"track\",\"oid\":\"901\"},\"method\":\"itemExport\"}"));
+        if (jstr(e, "id") == "ban")
+            CHECK_EQ(jstr(jget(jget(e, "call"), "args"), "action"), std::string("ban"));
+    }
+    // The same on a phone layout: heart, no file info / export / edit.
+    t.smallscreen = true;
+    m = buildItemMenu(t);
+    CHECK_EQ(ids(m), std::string("addTag credits goWork share goFolder ban"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string("favorite"));
+    t.smallscreen = false;
+    // My Tracks (:304).
+    t.context = "tracks";
+    CHECK_EQ(ids(buildItemMenu(t)), std::string("addTag fileInfo share export goFolder edit ban"));
+    // A banned library TIDAL track in History: Go to album and artists, "View TIDAL info...", Unban.
+    t.context = "history"; t.localFiles = false; t.contentService = "tidal"; t.banned = true;
+    m = buildItemMenu(t);
+    CHECK_EQ(labels(m), std::string("Add to tag | Go to album | Go to John Coltrane | View TIDAL info... | Share... | Export... | "
+                                    "Edit... | Unban this track"));
+    CHECK_EQ(tiles(m), std::string("Remove from library+*, Add to playlist+, Add to Listen Later+"));
+
+    // Streaming track from search (:284): Go to album, Go to <artist> (3 at most), Share..., Export..., Ban.
+    MenuFacts s = base;
+    s.kind = "track"; s.oid = "902"; s.context = "search"; s.contentService = "tidal"; s.identified = true; s.albumKey = "7002";
+    s.artists = {{"1", "A"}, {"2", "B"}, {"3", "C"}, {"4", "D"}};
+    m = buildItemMenu(s);
+    CHECK_EQ(ids(m), std::string("goAlbum goArtist goArtist goArtist share export ban"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
+    CHECK_EQ(tiles(m), std::string("Add to library+, Add to playlist+, Add to Listen Later+"));
+    // Its library copy exists: the tile greys out.
+    s.libraryCopy = true;
+    CHECK_EQ(tiles(buildItemMenu(s)), std::string("Add to library-, Add to playlist+, Add to Listen Later+"));
+
+    // Library album, album page header (:306).
+    MenuFacts a = base;
+    a.kind = "album"; a.oid = "1110"; a.context = "albumPage"; a.libraryObject = a.localFiles = a.identified = true;
+    a.artists = {{"11", "John Coltrane"}};
+    m = buildItemMenu(a);
+    CHECK_EQ(labels(m), std::string("Add to tag | Share... | Export... | Go to folder... | Edit... | Ban this album"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string("favorite"));
+    // From Listen Later: Go to <artist> too.
+    a.context = "listenLater"; a.listenLater = true;
+    m = buildItemMenu(a);
+    CHECK_EQ(ids(m), std::string("addTag goArtist share export goFolder edit ban"));
+    CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Remove from Listen Later+"));
+
+    // A TIDAL album on a shelf / grid: no heart, Add to tag or Edit (they need a library object), no Go to <artist>.
+    MenuFacts sa = base;
+    sa.kind = "album"; sa.oid = "1120"; sa.context = "grid"; sa.contentService = "tidal"; sa.identified = true;
+    sa.artists = {{"11", "John Coltrane"}};
+    m = buildItemMenu(sa);
+    CHECK_EQ(labels(m), std::string("Share... | Export... | Ban this album"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
+    CHECK_EQ(tiles(m), std::string("Add to library+, Add to playlist+, Add to Listen Later+"));
+
+    // Artist page (:307); the editor is left out until loomd has one.
+    MenuFacts ar = base;
+    ar.kind = "artist"; ar.oid = "5"; ar.context = "artistPage"; ar.libraryObject = ar.identified = true; ar.roonPerformerId = "123";
+    ar.essentialsAvailable = ar.essentialsPopulated = true;
+    m = buildItemMenu(ar);
+    CHECK_EQ(labels(m), std::string("Add to tag | Share... | Export... | View tracks in library | View albums in library | "
+                                    "Improve this artist image... | Hide Essentials for this artist | Ban this artist"));
+    CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Add to Listen Later+"));
+    for (const Json &e : jget(m, "entries"))
+        if (jstr(e, "id") == "improveImage")
+            CHECK_EQ(jstr(jget(e, "open"), "url"), std::string("https://go.roonlabs.com/Roon/artdirector-artist/123"));
+
+    // Own playlist (:276), TIDAL playlist (:281).
+    MenuFacts p = base;
+    p.kind = "playlist"; p.oid = "77"; p.libraryObject = true; p.playlistType = "Sooloos"; p.deletable = true;
+    m = buildItemMenu(p);
+    CHECK_EQ(labels(m), std::string("Add to tag | Export... | Edit... | Move... | Copy... | Delete playlist"));
+    CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Add to Listen Later-"));
+    p.libraryObject = false; p.playlistType = "Tidal"; p.readOnly = true; p.deletable = false;
+    CHECK_EQ(labels(buildItemMenu(p)), std::string("Export... | Copy..."));
+
+    // Work page (:299): all three tiles greyed.
+    MenuFacts w = base;
+    w.kind = "work"; w.oid = "60"; w.context = "workPage"; w.libraryObject = true; w.artists = {{"8", "Brahms"}};
+    m = buildItemMenu(w);
+    CHECK_EQ(ids(m), std::string("addTag export ban"));
+    CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist-, Add to Listen Later-"));
+    w.context = "grid";
+    CHECK_EQ(labels(buildItemMenu(w)), std::string("Add to tag | Go to Brahms | Export... | Ban this work"));
+
+    // Queue row: Remove from queue right before Ban; the item's own call is the queue item.
+    MenuFacts q = base;
+    q.kind = "queue"; q.oid = "5600"; q.trackOid = "901"; q.context = "queue"; q.libraryObject = q.localFiles = q.identified = true;
+    q.albumKey = "7001"; q.hasLyrics = true;
+    m = buildItemMenu(q);
+    CHECK_EQ(ids(m), std::string("addTag lyrics goAlbum fileInfo share export goFolder edit removeQueue ban"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
+    // The track calls take the row's Track, the row's own calls the queue item.
+    std::map<std::string, std::string> calls;
+    for (const Json &e : jget(m, "entries"))
+        calls[jstr(e, "id")] = dumpJsonQtCompact(jget(e, "call"));
+    CHECK_EQ(calls["lyrics"], std::string("{\"args\":{\"action\":\"lyrics\",\"oid\":\"901\"},\"method\":\"trackAction\"}"));
+    CHECK_EQ(calls["share"], std::string("{\"args\":{\"kind\":\"track\",\"oid\":\"901\"},\"method\":\"shareLink\"}"));
+    CHECK_EQ(calls["goFolder"], std::string("{\"args\":{\"kind\":\"track\",\"oid\":\"901\"},\"method\":\"goToFolder\"}"));
+    CHECK_EQ(calls["fileInfo"], std::string("{\"args\":{\"action\":\"fileInfo\",\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemAction\"}"));
+    CHECK_EQ(calls["export"], std::string("{\"args\":{\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemExport\"}"));
+    CHECK_EQ(calls["removeQueue"], std::string("{\"args\":{\"action\":\"remove\",\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemAction\"}"));
+    CHECK_EQ(calls["ban"], std::string("{\"args\":{\"action\":\"ban\",\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemAction\"}"));
+
+    // Tag, genre, station, mix, recording.
+    MenuFacts tg = base;
+    tg.kind = "tag"; tg.oid = "3";
+    m = buildItemMenu(tg);
+    CHECK_EQ(labels(m), std::string("Add to tag | Edit... | Delete tag"));
+    CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist-, Add to Listen Later-"));
+    tg.kind = "genre";
+    CHECK_EQ(ids(buildItemMenu(tg)), std::string("addTag edit"));
+    MenuFacts st = base;
+    st.kind = "station"; st.oid = "4"; st.stationInLibrary = st.stationEditable = true;
+    m = buildItemMenu(st);
+    CHECK_EQ(ids(m), std::string("edit"));
+    CHECK_EQ(tiles(m), std::string("Remove from library+*, Add to playlist-, Add to Listen Later-"));
+    MenuFacts mx = base;
+    mx.kind = "mix"; mx.oid = "9";
+    CHECK_EQ(labels(buildItemMenu(mx)), std::string("Export... | Save daily mix"));
+    MenuFacts pf = base;
+    pf.kind = "performance"; pf.oid = "10"; pf.albumKey = "7001"; pf.exportSupported = true;
+    CHECK_EQ(ids(buildItemMenu(pf)), std::string("goAlbum export"));
+
+    // Listen Later off (the bit): the third tile is "Add to tag" and the list's first entry goes.
+    t.context = "albumTrack"; t.banned = false; t.listenLaterOn = false;
+    m = buildItemMenu(t);
+    CHECK_EQ(tiles(m), std::string("Remove from library+*, Add to playlist+, Add to tag+"));
+    CHECK(ids(m).find("addTag") == std::string::npos);
+}
 
 // ---- JSON as Qt writes it ------------------------------------------------------------------------
 

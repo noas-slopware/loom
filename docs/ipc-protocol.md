@@ -314,3 +314,191 @@ Inferred, to check with a live Core: which row shows when (the script isn't read
 
 Prop `updates {supported, disabled, current, available, status, progress, wasJustUpdated, hasChangeLog, changeLog}` from `Broker.Updates`; `status` is `upToDate`, `checking`, `downloading`, `installing`, `available`, `pending`, `error` (plus the `language*` variants and `indeterminate`); `progress` is a percentage or null. Commands: `updatesCheck` (Roon's "Check for updates"), `updatesInstall` (the "Update" button: download, install, relaunch the Core; Loom reconnects by itself), `updatesRelaunch`, `updatesChangeLog` (fills `changeLog`).
 - `library:tracks` rows also carry `artist` (the track performers, for the Tracks "Artist" column).
+
+## Item menus (Roon's entries and order)
+
+This is the contract all three frontends implement for right-click / long-press / ⋯ menus. It is read from Roon's own menu, `add_menu` (`addmenu.broo` in `ui.broox`, client 2.75 build 1728): its items, their labels, their visibility functions (`add_menu_show__*`, `add_menu__can_add_to_library`, ...) and the data map every Roon page passes when it opens the menu. The lab survey (`docs/roon-ui-survey.md` N9b, :276-:307) matches it entry for entry where it covers a kind.
+
+### How Roon's menu is built
+
+One menu serves every kind. It has three parts, always in this order:
+
+1. **Header**: the object (cover / round avatar / mosaic, title, subtitle; for several objects "N tracks", "N albums", ...) and, at its right, the **heart** (tooltip "Favorite"). The heart shows when the item can be favourited or is a favourite, unless the opener hides it (`hidefav`).
+2. **Quick-action row**: three tiles, always present, greyed (insensitive) when they don't apply:
+   - "Add to library" / "Remove from library" (the second text, drawn selected, when the item is in the library and can be added/removed),
+   - "Add to playlist",
+   - "Add to Listen Later" / "Remove from Listen Later" (Roon's Listen Later feature bit on, as on her Core). With the bit off this tile is "Add to tag" instead and the list's "Add to tag" goes away.
+3. **The list**: a flat list, no separators and no submenus (every entry navigates, calls, or opens a dialog). Roon filters its fixed item list by visibility and never reorders it. The fixed order, with every label exactly as Roon writes it (`...` is three full stops, appended by Roon; entries without it have none):
+
+| # | id | Label | Shown when (single item; details per kind below) |
+|---|---|---|---|
+| 1 | `addTag` | Add to tag | Listen Later on, link sharing off, and an item is a library object (Roon `source == 'Local'`); tags and genres always |
+| 2 | `shareLink` | Share... | Roon's link-sharing bit on (off on her Core; then #13 instead) |
+| 3 | `removeFromTag` | Remove from tag | opened on an item of a tag's page |
+| 4 | `removeFromPlaylist` | Remove from playlist | opened on a row of an editable playlist (not read-only, not Smart, TIDAL, Qobuz, KKBOX or Roon editorial) |
+| 5 | `lyrics` | View lyrics... | one track, it has lyrics, opener does not hide lyrics |
+| 6 | `credits` | View credits... | one track and the opener passes its credits (album page track rows) |
+| 7 | `goAlbum` | Go to album / Go to show | one track (or recording, playlist row) and the opener doesn't hide it (`hidealbum`: album page, My Tracks, library folders, credits list) |
+| 8 | `goArtist` | Go to <name> | one entry per performer: the opener's credit list, else the album's main performers, the track's performers or the work's composers; name-only credits left out; at most 3 unless the opener gave the list. Hidden by `hideartist` |
+| 9 | `goComposer` | Go to composer | never on her Core (needs an opener flag no page passes) |
+| 10 | `goPerformer` | Go to performer | never on her Core (same) |
+| 11 | `goWork` | Go to composition | one work with `showworklink`, or one track that has a Performance and the opener passes `showworklink` (album page track rows, credits list) |
+| 12 | `fileInfo` | View file info... / View TIDAL info... / View Qobuz info... / View KKBOX info... | not a phone layout; 80 tracks or fewer; at least one library track. The service text when every track's content is that service |
+| 13 | `share` | Share... | link sharing off; exactly one track, album, artist or playlist row (not a playlist), identified (browser selections: `selection_is_identified_count == 1`) |
+| 14 | `contributeEssentials` | Contribute Essentials | artist page ⋯ only, Essentials available |
+| 15 | `export` | Export... | not a phone layout (and not iOS/Android) and the item is exportable as a spreadsheet, a Soundiiz CSV or files: tracks, albums, artists, composers, works, recordings, playlists, mixes, playlist rows. Not tags, genres, stations |
+| 16 | `goFolder` | Go to folder... | Core supports the folder browser; one track / album / playlist row whose content is local files (`ContentSource == Local`); opener doesn't hide it (library folder rows do) |
+| 17 | `viewTracks` | View tracks in library | artist page ⋯ only |
+| 18 | `viewAlbums` | View albums in library | artist page ⋯ only |
+| 19 | `edit` | Edit... | see per kind; tracks, albums, artists, composers and works only as library objects and not on a phone layout |
+| 20 | `improveImage` | Improve this artist image... | artist page ⋯ only, and the artist has a `RoonPerformerId` |
+| 21 | `hideEssentials` | Hide Essentials for this artist | artist page ⋯, Essentials available, the strip is populated and not hidden |
+| 22 | `showEssentials` | Show Essentials for this artist | artist page ⋯, Essentials available, the strip is hidden |
+| 23 | `deleteTag` | Delete tag | a tag (not when the opener hides it) |
+| 24 | `reportJunk` | Report Junk Content | albums, only with Roon's `can_report_junk_content` bit (a staff bit; off for normal accounts) |
+| 25 | `move` | Move... | Core supports playlist parameters; own playlists only (Roon or Smart) |
+| 26 | `copy` | Copy... | Core supports playlist parameters; any playlist |
+| 27 | `saveLocal` | Save a local copy | one read-only playlist on a Core *without* playlist parameters (never on hers) |
+| 28 | `saveMix` | Save daily mix | one daily mix |
+| 29 | `deletePlaylist` | Delete playlist | every playlist is deletable (`IsDeletable`) |
+| 30 | `removeQueue` | Remove from queue | queue rows (the opener passes `showremovequeue`) |
+| 31 | `dismiss` | Dismiss from this list | Home recommendation shelves (opener passes `showdismiss`; that opener isn't readable, inferred) |
+| 32 | `ban` / `unban` | Ban this track / album / show / artist / composer / work; Unban this ... | Core supports global bans; Ban when not every item is banned, Unban when all are. Plural "Ban N works" etc. for selections |
+| 33 | `addTag` | Add to tag | the link-sharing variant of #1 (Listen Later on and link sharing on): Add to tag moves to the bottom |
+
+`smallscreen` (Roon's phone layout) is the frontend's own input: on a phone layout Roon leaves out Export..., View file info..., Edit... (except playlists, tags, genres, stations) and shows the heart even where the desktop row has its own heart.
+
+Right-click in Roon selects the row and the selection bar's ⋯ opens this same menu for the selection (album grids, artist and composer lists, tag lists go only this way). Loom opens the menu directly at the pointer for the clicked item; a frontend that has a multi-selection passes its selection the same way later. Play actions are **not** in this menu: they are the play button's own menu (`pawmasher_menu`), labels "Play now", "Shuffle", "Add next", "Queue" (Roon appends the remaining queue time, "Queue (12:34)"), "Start radio", and for album tracks "Play from here", "Add next from here", "Queue from here"; which of them a page offers is Roon's Settings > Play actions. A frontend that keeps play entries in its item menu (no play button on that row) puts them after Roon's entries, never between them.
+
+### What loomd sends: `trackMenu`
+
+`call itemMenu {kind, oid, hint}` fills prop `trackMenu`. The keys that already existed stay as they were (`kind`, `oid`, `title`, `subtitle`, `image`, `favorite`, `banned`, `listenLater`, `hidden`, `inLibrary`, `local`, `service`, `albumKey`, `workKey`, `artists`, `trackOid`, `hasLyrics`, `editable`, `deletable`, `smart`, `current`, `inEditablePlaylist`, ...). loomd2 adds Roon's inputs and the menu itself:
+
+```
+trackMenu {
+  ...existing keys...,
+  libraryObject: bool,        // Roon source == 'Local' (Source is exactly MediaSource.Local): a library object
+  localFiles: bool,           // Roon is_local: ContentSource has Local (files on disk)
+  contentService: "tidal"|"qobuz"|"kkbox"|"nugs"|"",   // ContentSource's streaming service ("" for files)
+  identified: bool,           // IsIdentified (Share)
+  exportSupported: bool,      // IsExportSupported (IsComposerExportSupported for kind composer)
+  libraryCopy: bool,          // a streaming object whose library copy exists (LibraryAlbumId / LibraryTrackId)
+  roonPerformerId: string,    // artists: PerformerLite.RoonPerformerId ("" when none)
+  improveImageUrl: string,    // "https://go.roonlabs.com/Roon/artdirector-artist/<roonPerformerId>" or ""
+  readOnly: bool, playlistType: string,   // playlists: IsReadOnly, Type ("Sooloos", "Smart", "Tidal", "Qobuz", "KKBox", "RoonEditorial", ...)
+  menu: {
+    header: {title, subtitle, image, round, heart: "favorite" | "unfavorite" | ""},
+    quick: [{id: "library"|"playlist"|"listenLater"|"tag", label, enabled, selected}],
+    entries: [{id, label, call?: {method, args}, open?: {page, key | oid | performer} | {url}}]   // Roon's list, filtered, in order
+  }
+}
+```
+
+`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). An entry with `call` is sent as `{"cmd": "call", "method": call.method, "args": call.args}` exactly; one with `open` is navigation (`page` `album` + `key`, `artist` + `oid`, `work` + `key`, `tracks` / `albums` + `performer` for the Focus, or an external `url`); the rest open the frontend's dialog first (tag picker, playlist picker, folder picker, editors, confirmations). Entries loomd2 cannot serve are left out of `entries` (Contribute Essentials, Dismiss from this list, the artist / composer / work editors). `itemMenu` now also takes kinds `composer`, `performance`, `tag`, `genre`, `station` and `mix` (the object's oid); their title is only in `menu.header`. loomd fills the menu from the item and from what the frontend says about where the menu was opened, in `hint`:
+
+| `hint` key | Roon's opener flag | Who sets it |
+|---|---|---|
+| `context` | which page opened the menu; one of `albumPage` (album header ⋯), `albumTrack` (track row on an album page), `tracks` (My Tracks / track tables), `folder` (library folder rows), `queue`, `nowPlaying`, `playlistItem`, `tagItem`, `listenLater`, `history`, `artistPage` (artist header ⋯), `workPage`, `workRecording`, `credits`, `home` (recommendation shelves), `search`, `grid` (album / artist / composer / work grids and shelves: Roon's browser selection), `stationPage` | every opener |
+| `smallscreen` | `Gsmallscreen` | the frontend when its phone layout is on |
+| `playlistItem` | `playlistitems` + `showremoveplaylist` | playlist page rows (the PlaylistItem oid; existing) |
+| `tagOid` | `showremovetag` | rows on a tag's page |
+| `queueItem` | `queueitems` | queue rows (or `kind: "queue"`, existing) |
+| `credited` | `artistlist` | album page track rows: `[{oid, name}]` of the row's credits, for "Go to <name>" |
+
+Entry ids and the loomd call each one maps to (`frontend` entries need no loomd call; the frontend navigates or opens its own dialog):
+
+| id | loomd call |
+|---|---|
+| heart | `itemAction {kind, oid, action: "favorite"|"unfavorite"}` (track, album, artist, composer as `artist`, work) |
+| quick `library` | add: `itemAction {action: "addLibrary"}` (track, album), stations `stationLibrary {oid, add: true}`; remove (selected tile): `previewDelete {kind, oid}` (Roon's "Remove from library" is the streaming branch of Delete), stations `stationLibrary {oid, add: false}` after Roon's confirm "Delete station" - "Are you sure you want to remove 1 station from your library?" |
+| quick `playlist` | Roon's playlist picker: `itemAction {action: "playlist", args: {playlist}}` / `{action: "newPlaylist", args: {name}}` |
+| quick `listenLater` | add `itemAction {kind, oid, action: "listenLater"}` (track, album, artist; a composer as `artist`); remove `removeListenLater {kind, oid, title}` (`kind` album / artist / track; or `itemOid`, a Listen Later row's `listenLaterOid`) |
+| `addTag` (and quick `tag`) | `loadTagsFor {kind, oid}` (album, artist, track, playlist, work, queue; `genre` takes the open genre page) -> tag picker -> `tagTarget {tag, on}` |
+| `shareLink`, `share` | `shareLink {kind, oid}` (album, track, artist; playlist rows as track) |
+| `removeFromTag` | `loadTagsFor {kind, oid}` (sets the item as the tag target), then `tagItem {tag: hint.tagOid, on: false}` |
+| `removeFromPlaylist` | `itemAction {action: "removeFromPlaylist", args: {item}}` |
+| `lyrics`, `credits` | `trackAction {oid, action: "lyrics"|"credits"}` |
+| `goAlbum` | frontend: `openAlbum {key: albumKey}` |
+| `goArtist` | frontend: `openArtist {oid}` (entry `args.oid`) |
+| `goWork` | frontend: `openWork {key: workKey}` |
+| `fileInfo` | `itemAction {action: "fileInfo"}` |
+| `contributeEssentials` | frontend: Roon's Essentials contribution page (not offered by Loom yet; leave the entry out) |
+| `export` | **new** `itemExport {kind, oid}` -> prop `exportInfo` (below) |
+| `goFolder` | `goToFolder {kind, oid}` |
+| `viewTracks`, `viewAlbums` | frontend: the Tracks / My Albums browser with a Focus on this performer (`browserView` / `albumsView` focus, column `performers`, composers: `composers`) |
+| `edit` | track, album: `editLoad {kind, oid}` (Album / Track editor); playlist: rename (`renamePlaylist`) or the smart playlist editor; tag: `renameTag`; genre: `loadGenreEdit`; station: `liveRadioStationEdit {key}`. Artists, composers and works have no editor in loomd: leave the entry out until they do |
+| `improveImage` | frontend: open `improveImageUrl` in the browser (Roon: `app.open_web_url`; there is no Core call) |
+| `hideEssentials`, `showEssentials` | `essentialsHide {hidden: true|false, performer}` (`performer` is new and optional; default the open artist) |
+| `deleteTag` | `deleteTag {oid}` |
+| `reportJunk` | **new** `reportJunk {oid}` (Library::ReportJunkContent; only reached with the staff bit) |
+| `move` | `movePlaylist {oid, folderId}` after Roon's folder picker |
+| `copy` | `itemAction {kind: "playlist", action: "copy", args: {name}}` |
+| `saveLocal` | not offered (Cores without playlist parameters only) |
+| `saveMix` | `saveDailyMix {oid}` |
+| `deletePlaylist` | `deletePlaylist {oid}` (Roon confirms first: `confirm_and_delete_playlists`) |
+| `removeQueue` | `itemAction {kind: "queue", action: "remove"}` |
+| `dismiss` | not offered (the recommendation type the Core wants is not readable) |
+| `ban`, `unban` | `itemAction {action: "ban"|"unban"}` (track, album, artist, composer as `artist`, work) |
+
+### Per kind
+
+Each table lists what the menu holds for one item of that kind, in order; "tiles" is the quick-action row (`+` enabled, `-` greyed). Conditions not repeated here are the ones in the master table.
+
+**Track, library** (album page row: `context: albumTrack`). Heart: in the menu only on a phone layout (the desktop row has its own). Tiles: library - (local files) or + "Remove from library" (a streaming track in the library), playlist +, Listen Later +. Survey N9b order: Add to tag, View lyrics... (has lyrics), View credits... (row has credits), Go to composition (has a Performance), View file info..., Share... (identified), Export..., Go to folder... (local files), Edit... (desktop), Ban this track / Unban this track.
+
+**Track, library** (My Tracks, history, track tables: `context: tracks` / `history`; Roon passes `hideartist`, `hidealbum`, `hidefav` from My Tracks, nothing from History). My Tracks: Add to tag, View lyrics..., View file info..., Share..., Export..., Go to folder..., Edit..., Ban this track (survey :304). History rows also get Go to album and Go to <artist> (up to 3) after View lyrics..., and the heart.
+
+**Track, streaming** (search, TIDAL/Qobuz/KKBOX shelves, mixes: `context: search`, not a library object). No heart (Roon's heart needs a library object; it shows only to *un*favourite a streaming track that is a favourite). Tiles: library + (- when its library copy exists), playlist +, Listen Later +. List: View lyrics... (has lyrics), Go to album, Go to <artist> (up to 3), Share... (identified), Export..., Ban this track. No Add to tag, credits, file info, folder or Edit (survey :284).
+
+**Album, library** (`context: albumPage` header ⋯, or `grid`). Heart in the header. Tiles: library - (local files) or + selected "Remove from library" (a streaming album in the library), playlist +, Listen Later +. List (survey :306): Add to tag, Share... (identified), Export..., Go to folder... (local files), Edit... (desktop), Ban this album / Unban this album. Shows say "Ban this show". From Listen Later rows (`context: listenLater`) Roon adds Go to <artist> (up to 3) after Add to tag.
+
+**Album, streaming** (`grid` / `search` / shelves, not a library object). No heart unless it is a favourite (then "unfavorite"). Tiles: library + (- when its library copy exists), playlist +, Listen Later +. List: Share... (identified), Export..., Ban this album.
+
+**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Contribute Essentials (left out by Loom), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop; left out until loomd has an artist editor), Improve this artist image... (has `roonPerformerId`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
+
+**Composer** (Composers browser row, `context: grid`, kind `composer`). Heart. Tiles: library -, playlist +, Listen Later +. List: Add to tag (library composer), Export... (spreadsheet; file export when `exportSupported`, Roon's `IsComposerExportSupported`), Edit... (desktop, one composer; left out until loomd has an editor), Ban this composer / Unban this composer. A composer's own page is the artist page: its menu is the artist menu.
+
+**Work / composition** (`context: workPage` header ⋯, Roon passes `hideartist`; or a Compositions grid row, `context: grid`). Heart (library work). Tiles: library -, playlist -, Listen Later - (survey :299: all three greyed). List: Add to tag (library work), Go to <composer> (up to 3; grid rows only, the work page hides it), Export..., Edit... (library work, desktop; left out until loomd has a work editor), Ban this work / Unban this work. "Go to composition" needs `showworklink`, which no work opener passes.
+
+**Performance / recording** (work page recording rows: `context: workRecording`, kind `performance`; Roon passes the recording's first track as `trackperformances`). Header kind "Performance". No heart. Tiles: library -, playlist +, Listen Later -. List: Go to album (that track's album), Export... (file export only, when the recording `IsExportSupported`). Nothing else applies (tags, Share and Ban take tracks / works, not recordings).
+
+**Playlist, own** (Roon or Smart; playlist row ⋯ or the playlist page header). Tiles: library -, playlist + (adds its tracks to another playlist), Listen Later -. List (survey :276): Add to tag, Export..., Edit... (not read-only, or Smart), Move..., Copy..., Delete playlist. No heart, no Share, no Ban.
+
+**Playlist, streaming** (TIDAL / Qobuz / KKBOX / Roon editorial; read-only). Tiles: library -, playlist +, Listen Later -. List (survey :281): Export..., Copy....
+
+**Tag** (tag page header ⋯, tag list rows). No heart. Tiles: library -, playlist -, Listen Later -. List: Add to tag (tags its contents with another tag), Edit... (one tag: rename), Delete tag.
+
+**Genre** (genre page ⋯ / genre list rows). No heart. Tiles: library -, playlist -, Listen Later -. List: Add to tag, Edit... (one genre).
+
+**Live radio station** (station page ⋯ / My Live Radio rows; Roon passes the station and a delete callback). Header kind "Channel" ("live radio station"). No heart. Tiles: library + "Add to library" / selected "Remove from library" (in My Live Radio: `IsInLibrary`), playlist -, Listen Later -. List: Edit... (the station `IsEditable`). Nothing else.
+
+**Queue row** (`context: queue`, kind `queue`). Two menus:
+- Clicking the row opens Roon's row menu (`menu_queue_row`): "Play this now" (an item other than the playing one), "Play from here", "Remove" (not the skipped-group header), "View parts..." (a recording with more than one track). Calls: `itemAction {kind: "queue", action: "playNow"|"playFromHere"|"remove"}`; View parts is frontend-only (the recording's track list).
+- Its ⋯ / right-click opens the item menu for its track with `hidefav` on the desktop and `showremovequeue`: heart only on a phone layout; tiles as for the track; list: as the track's (History form: View lyrics..., Go to album, Go to <artist>, ... ) then **Remove from queue** before Ban.
+
+**Queue ⋮** (queue header, `itemMenu {kind: "queueAll"}`), Roon's `queue_add_menu`, in order: "Add to a playlist...", "Add to tag..." (the queue holds a library track), "Export..." (desktop only). Each opens Roon's queue picker ("N previously queued items", "N upcoming items", "To select individual queue items, right-click or long press them in the queue.", Continue / Cancel) and then the playlist picker / tag picker / export: `itemAction {kind: "queueAll", action: "playlist"|"newPlaylist", args: {scope}}`, `loadTagsFor {kind: "queueAll", scope}`, `queueExport {scope}`. On a phone layout the Roon Radio entries follow. On the desktop they are the radio panel's own ⋮ (`radio_add_menu`): "Filter explicit content in Roon Radio" (switch, `setRadioExplicitFilter {on}`), "Limit Roon Radio to library" (switch, a TIDAL or Qobuz account signed in; `setRadioLibraryOnly {on}`), "Copy Roon Radio Debug ID" (there is a debug id; frontend copies `radioInfo.debugId`).
+
+**Queue selection** (selection bar ▾, `queue_menu_selection`): "Select all", "Select none", "Select played" (any played), "Select skipped" (any skipped), "Select from here" (one selected, not the last), "Select added by me", "Select added by others" (shared zones with both). Move menu (`queue_move_menu`): "Move to next", "Move to end" (`queueMoveTo {ids, to}`). Frontend-only except the move.
+
+**Now playing track** (`context: nowPlaying`). Desktop now-playing screen passes `shownowplayingconfig` (nothing in this menu reads it) and the track: heart, tiles as for the track, list as for a History track (View lyrics..., Go to album, Go to <artist>, View file info..., Share..., Export..., Go to folder..., Edit..., Ban).
+
+**History play** (`context: history`): a track menu as above (History form).
+
+**Daily mix** (Home daily mix card ⋯, kind `mix`). No heart. Tiles: library -, playlist +, Listen Later -. List: Export..., Save daily mix (`saveDailyMix`; Roon names it "Daily Mix: <genre>" / "Daily Mix: <performer>").
+
+**Listen Later item** (`context: listenLater`; Roon passes the track, album or performer). The item's own menu (track / album / artist as above, list-row forms: Go to <artist> included); the tile reads "Remove from Listen Later". The page's bulk actions are not item-menu entries (see Library edits, Listen Later bulk).
+
+**Search results** (`context: search`): each row's own kind (track, album, artist, composer, work, playlist, tag, genre, station) with the grid/list form; streaming rows follow the streaming tables.
+
+**Library folder rows** (Settings > Library > Folders browser): only track rows have a menu, with `hideartist`, `hidealbum`, `hidefav`, `hidegotofolder`: Add to tag, View lyrics..., View file info..., Share..., Export..., Edit..., Ban this track. Folder rows have none. Playlist folders (Playlists page) have their own menu: "Rename...", "Move...", "Delete..." (Roon folders only), and the "+" menu "New playlist", "New Smart Playlist", "New folder".
+
+### New calls for item menus (loomd2)
+
+- `itemExport {kind, oid}`: `kind` `track`, `album`, `artist`, `composer`, `work`, `performance`, `playlist`, `queue` (the queue item's track). Fills `exportInfo` exactly like `queueExport` (same row shape, `scope` = the kind, plus `title`): the Core's `Library::GetTrackExportInfoForTracks` / `ForAlbums` / `ForPerformers` / `ForComposers` / `ForWorks` / `ForPerformances`; a playlist's own items (`Playlist::GetItems`, each item's Track) or a daily mix's (`Mix::GetItems`, kind `mix`) through `GetTrackExportInfoForTracks` (Roon's `Export.ExportPlaylists` sends their track ids to `GetTrackExportInfo(IEnumerable<long>)` in batches of 1000; the answer is the same TrackExportInfo list). Copying the files stays the frontend's (see Queue tags and export). Album grid rows can pass their AlbumLite oid.
+- `albumImages {oid}`: the album's images (Roon's album gallery, "Set as album cover"): prop `albumImages {oid, album, loading, supportsSetMain, images:[{id, auxFileId, url, title, subtitle, width, height}]}` (`album`: the full Album loomd resolved; `id`: the AuxFile object, what `albumSetMainImage` takes; a prop only loomd2 has, not in the snapshot until first used) from `Album.AssociatedImages` (AuxFile); `url` is the Core's `http://<core>:<port>/auxfile/<AuxFileId>` (add `?scale=<px>sq` for a thumbnail, as `RemoteBroker.GetAuxFileUrl`). `supportsSetMain` is `Library.SupportsSetMainImage`. `albumImagesClear` empties it.
+- `albumSetMainImage {oid, image}`: `Library::SetMainImage(AlbumBase, AuxFileBase)` with `image` an `albumImages.images[].id` (the album the gallery was loaded for); confirm first with Roon's text "Are you sure you want to set this image as the album cover?". Message "Set as album cover." and the gallery reloads; the album updates itself.
+- `reportJunk {oid}`: `Library::ReportJunkContent(IList<AlbumBase>)` (albums; Roon: "Reported Junk Content", failure `library.report_junk_failed`).
+- `stationLibrary {oid, add}`: `Radio::AddToLibrary` / `RemoveFromLibrary(IList<Channel>)` for a station row or the open station; My Live Radio reloads.
+- `essentialsHide {hidden, performer?}`: `performer` (a PerformerLite oid) is new and optional.
+
+What "Improve this artist image..." does in Roon: it opens Roon's Art Director web page for the artist (`https://go.roonlabs.com/Roon/artdirector-artist/<RoonPerformerId>`); the client makes no Core call, so loomd only supplies the id and URL. The only image choice the Core itself takes is the album cover from the album's own images (above). Inferred / not read: the `showdismiss` opener and its recommendation type, who passes `showremovetag` (Roon's tag page; the opener isn't readable), the `can_report_junk_content` and `enable_link_sharing` bits' values (her lab shows the link-sharing-off order). Also inferred: `libraryObject` as `Source == 1` (the script compares the enum's string with 'Local', which a .NET flags enum prints only for exactly Local). Checked: `dialog_export` is opened only from this menu and from the queue picker, so tags, genres and stations have no Export.

@@ -132,8 +132,9 @@ bool LiveSource2::handleDiscoverCommand(const std::string &command, const Json &
     } else if (command == "artistExtrasLoad") {
         loadArtistExtras(jstr(args, "key"));
     } else if (command == "essentialsHide") {
-        // Roon's "Hide Essentials for this artist" / "Show Essentials for this artist": the artist page's own performer.
-        const uint64_t performer = m_artistOid;
+        // Roon's "Hide Essentials for this artist" / "Show Essentials for this artist": the artist page's own performer, or
+        // (loomd2) the item menu's `performer`.
+        const uint64_t performer = juint64(args, "performer") ? juint64(args, "performer") : m_artistOid;
         if (!performer)
             return true;
         const Call c = calls::setDiscoveryStripHidden(m_session->profileId(), performer, jboolOr(args, "hidden", true));

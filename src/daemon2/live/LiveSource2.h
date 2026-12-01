@@ -312,6 +312,7 @@ private:
     uint64_t menuTarget(const std::string &kind, uint64_t oid) const;
     std::vector<uint64_t> trackIdsOf(const std::string &kind, uint64_t oid, const Json &args) const;
     void showFileInfo(uint64_t track);
+    void addRoonMenu(Json &m, const std::string &kind, uint64_t oid, const RoonObject *x, const Json &hint, const Json &goArtists);
     uint64_t m_tagTarget = 0;
 
     // ---- LiveViews.cpp ----
@@ -329,6 +330,12 @@ private:
     void loadDiscover(int birthYear = 0, int maxCount = 0);
     void loadHomeStatsMore(const std::string &kind, const std::string &period);
     void exportQueue(const std::string &scope);
+    // Item menus (docs "Item menus"): Export of one item, the album's images, Report Junk Content, stations in the library.
+    void startExport(const std::string &scope, const std::string &title, const intern2::Call &c, int count = -1);
+    void exportItem(const std::string &kind, uint64_t oid);
+    void loadAlbumImages(uint64_t oid);
+    int m_albumImagesSeq = 0;
+    uint64_t m_albumImagesHeld = 0;
     std::vector<uint64_t> queueTrackObjects(const std::string &scope) const;
     std::vector<uint64_t> m_tagTargets;
     std::vector<Json> m_alertToasts;   // Broker::AlertIssued, newest last

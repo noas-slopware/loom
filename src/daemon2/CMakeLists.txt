@@ -35,6 +35,7 @@ add_library(loom_daemon2 STATIC
     live/LiveSource2Commands.cpp
     live/LiveSource2Search.cpp
     live/LiveSource2Folders.cpp
+    live/ItemMenu2.h live/ItemMenu2.cpp
     live/LiveMuse2.cpp
     live/LiveCoreSettings2.cpp
     live/LiveMore2.cpp

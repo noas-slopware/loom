@@ -96,9 +96,71 @@ bool LiveSource2::handleMoreCommand(const std::string &command, const Json &args
         "queueExport", "queueExportClear", "alertsSnooze", "discoverLoad",
         "discoverClear", "homeStatsMore", "homeStatsMoreClear", "shareLink",
         "essentialsShowAll", "essentialsHiddenCount", "saveDailyMix",
+        // item menus (loomd2 only; docs "Item menus")
+        "itemExport", "albumImages", "albumImagesClear", "albumSetMainImage", "reportJunk", "stationLibrary",
     };
     if (!mine.contains(command))
         return false;
+    if (command == "itemExport") {
+        exportItem(jstr(args, "kind"), loom::base::parseUInt64(jstr(args, "oid")).value_or(0));
+        return true;
+    }
+    if (command == "albumImages") {
+        const uint64_t oid = loom::base::parseUInt64(jstr(args, "oid")).value_or(0);
+        if (oid || m_albumOid)
+            loadAlbumImages(oid ? oid : m_albumOid);
+        return true;
+    }
+    if (command == "albumImagesClear") {
+        ++m_albumImagesSeq;
+        if (m_albumImagesHeld && m_session && m_albumImagesHeld != m_albumOid)
+            m_session->release(m_albumImagesHeld);
+        m_albumImagesHeld = 0;
+        m_roon.setAlbumImages(Json::object());
+        return true;
+    }
+    if (command == "albumSetMainImage" || command == "reportJunk" || command == "stationLibrary") {
+        const ObjectGraph &g = m_session->graph();
+        const uint64_t oid = loom::base::parseUInt64(jstr(args, "oid")).value_or(0);
+        const uint64_t library = m_session->serviceOid("Library");
+        if (command == "albumSetMainImage") {
+            // The album the gallery was loaded for (its full Album), else the given one; `image` is an albumImages row id.
+            const uint64_t image = loom::base::parseUInt64(jstr(args, "image")).value_or(0);
+            const uint64_t album = loom::base::parseUInt64(jstr(m_roon.albumImages(), "album")).value_or(0);
+            const uint64_t target = album && jstr(m_roon.albumImages(), "oid") == std::to_string(oid) ? album : (oid ? oid : m_albumOid);
+            if (!target || !image)
+                return true;
+            const auto life = m_life.guard();
+            sendCall(library, calls::setMainImage(target, image), "Set as album cover.", "Roon didn't change the album cover (%1).",
+                     [this, life, target] {
+                if (life && m_albumImagesHeld == target)
+                    loadAlbumImages(loom::base::parseUInt64(jstr(m_roon.albumImages(), "oid")).value_or(target));
+            });
+            return true;
+        }
+        if (command == "reportJunk") {
+            const uint64_t album = oid ? oid : m_albumOid;
+            if (album)
+                sendCall(library, calls::reportJunkContent({album}), "Reported Junk Content", "Roon couldn't report it (%1).");
+            return true;
+        }
+        // stationLibrary {oid, add}: a station row's Channel (or the open station page's).
+        const RoonObject *ch = g.object(oid);
+        if (!ch) {
+            m_roon.notify("That station isn't loaded any more.");
+            return true;
+        }
+        const bool add = !loom::base::jhas(args, "add") || loom::base::jbool(args, "add");
+        const std::string name = loom::base::trimmed(ch->str("Name"));
+        const auto life = m_life.guard();
+        sendCall(m_session->serviceOid("Radio"), calls::radioLibrary(add, {oid}),
+                 add ? std::format("Added {} to My Live Radio.", name) : std::format("Removed {} from your library.", name),
+                 add ? "Roon didn't add the station (%1)." : "Roon didn't remove the station (%1).", [this, life] {
+            if (life)
+                loadList("myliveradio", Json::object());
+        });
+        return true;
+    }
     if (command == "queueExportClear") {
         ++m_exportSeq;
         for (uint64_t o : std::exchange(m_exportHeld, std::vector<uint64_t>{}))
@@ -296,23 +358,40 @@ bool LiveSource2::handleMoreCommand(const std::string &command, const Json &args
 // `outputPath`; none of that happens here, loomd only asks the Core for the same TrackExportInfo and the same naming.
 void LiveSource2::exportQueue(const std::string &scope)
 {
-    const int seq = ++m_exportSeq;
     const std::vector<uint64_t> tracks = queueTrackObjects(scope);
-    for (uint64_t o : std::exchange(m_exportHeld, std::vector<uint64_t>{}))
-        m_session->release(o);
     if (tracks.empty()) {
+        ++m_exportSeq;
+        for (uint64_t o : std::exchange(m_exportHeld, std::vector<uint64_t>{}))
+            m_session->release(o);
         m_roon.setExportInfo(Json::object({{"scope", scope}, {"count", 0}, {"tracks", Json::array()}}));
         m_roon.notify("Nothing to export.");
         return;
     }
-    m_roon.setExportInfo(Json::object({{"scope", scope}, {"loading", true}, {"count", int(tracks.size())}}));
-    const Call c = calls::getTrackExportInfoForTracks(tracks);
+    startExport(scope, std::string(), calls::getTrackExportInfoForTracks(tracks), int(tracks.size()));
+}
+
+// One export: the Core's TrackExportInfo list for `c`, into exportInfo (queueExport and itemExport). `title` (the item's name)
+// goes into the prop when not empty; `count` (the queue's track count) into the loading state when known.
+void LiveSource2::startExport(const std::string &scope, const std::string &title, const Call &c, int count)
+{
+    const int seq = ++m_exportSeq;
+    for (uint64_t o : std::exchange(m_exportHeld, std::vector<uint64_t>{}))
+        m_session->release(o);
+    Json loading = Json::object({{"scope", scope}, {"loading", true}});
+    if (count >= 0)
+        loading["count"] = count;
+    if (!title.empty())
+        loading["title"] = title;
+    m_roon.setExportInfo(loading);
     const auto g = m_life.guard();
-    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args, [this, g, seq, scope](const CallResult &r) {
+    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args, [this, g, seq, scope, title](const CallResult &r) {
         if (!g || seq != m_exportSeq)
             return;
         if (!r.success) {
-            m_roon.setExportInfo(Json::object({{"scope", scope}, {"failed", true}, {"status", r.status}}));
+            Json failed = Json::object({{"scope", scope}, {"failed", true}, {"status", r.status}});
+            if (!title.empty())
+                failed["title"] = title;
+            m_roon.setExportInfo(failed);
             m_roon.notify(std::format("Roon couldn't prepare the export ({}).", r.status));
             return;
         }
@@ -324,7 +403,7 @@ void LiveSource2::exportQueue(const std::string &scope)
         for (uint64_t o : held)
             m_session->retain(o);
         m_exportHeld = held;
-        untilComplete([this, seq, scope, infos] {
+        untilComplete([this, seq, scope, title, infos] {
             if (seq != m_exportSeq)
                 return true;
             const ObjectGraph &gr = m_session->graph();
@@ -380,11 +459,143 @@ void LiveSource2::exportQueue(const std::string &scope)
                                              {"tags", tags}}));
                 csv.push_back(loom::base::join({csvCell(output), csvCell(filePath), csvCell(httpPath), x.get("Format").toString()}, ","));
             }
-            m_roon.setExportInfo(Json::object({{"scope", scope}, {"loading", !complete}, {"count", int(rows.size())},
-                                               {"tracks", rows}, {"manifestCsv", loom::base::join(csv, "\n")}}));
+            Json info = Json::object({{"scope", scope}, {"loading", !complete}, {"count", int(rows.size())},
+                                      {"tracks", rows}, {"manifestCsv", loom::base::join(csv, "\n")}});
+            if (!title.empty())
+                info["title"] = title;
+            m_roon.setExportInfo(info);
             return complete;
         }, 20);
     }, 30000);
+}
+
+// ---- item menus: Export..., album images, Report Junk Content, stations in the library ---------------------------------------
+
+// Export... on one item (Roon.Client.Models.Export): the typed GetTrackExportInfoFor<Kind> call; a playlist's or a daily
+// mix's own tracks (Playlist::GetItems / Mix::GetItems) through GetTrackExportInfoForTracks.
+void LiveSource2::exportItem(const std::string &kind, uint64_t oid)
+{
+    const ObjectGraph &g = m_session->graph();
+    uint64_t target = kind == "queue" ? 0 : menuTarget(kind, oid);
+    if (kind == "queue")
+        if (const RoonObject *t = queueTrack(g, oid))
+            target = t->oid;
+    const RoonObject *o = g.object(target);
+    if (!o) {
+        m_roon.notify("That isn't loaded any more; open it again.");
+        return;
+    }
+    const std::string title = kind == "album" ? albumTitle(*o)
+                              : (kind == "artist" || kind == "composer") ? performerName(*o)
+                              : loom::base::trimmed(o->str(o->fields.contains("Name") ? "Name" : "Title"));
+    static const std::map<std::string, std::string> typed = {{"track", "Tracks"}, {"queue", "Tracks"}, {"album", "Albums"},
+                                                             {"artist", "Performers"}, {"composer", "Composers"},
+                                                             {"work", "Works"}, {"performance", "Performances"}};
+    if (const auto it = typed.find(kind); it != typed.end()) {
+        startExport(kind, title, calls::getTrackExportInfoFor(it->second, {target}));
+        return;
+    }
+    if (kind != "playlist" && kind != "mix") {
+        m_roon.notify("Roon has no export for that.");
+        return;
+    }
+    // A playlist: Query<PlaylistItem> -> each item's Track. A mix: DataList<MixItem> -> each item's Tracks list.
+    const int seq = ++m_exportSeq;
+    m_roon.setExportInfo(Json::object({{"scope", kind}, {"loading", true}, {"title", title}}));
+    const auto life = m_life.guard();
+    const bool mix = kind == "mix";
+    auto got = [this, life, seq, kind, title, mix](const CallResult &r) {
+        if (!life || seq != m_exportSeq)
+            return;
+        const uint64_t list = r.success ? oidOf(m_session->graph().decodeReturnValue(r.payload)) : 0;
+        if (!list) {
+            m_roon.setExportInfo(Json::object({{"scope", kind}, {"failed", true}, {"status", r.status}, {"title", title}}));
+            m_roon.notify(std::format("Roon couldn't prepare the export ({}).", r.status));
+            return;
+        }
+        m_session->retain(list);
+        untilComplete([this, seq, kind, title, mix, list] {
+            const ObjectGraph &gr = m_session->graph();
+            const RoonObject *l = gr.object(list);
+            if (seq != m_exportSeq || !l || !l->loaded)
+                return seq != m_exportSeq;
+            std::vector<uint64_t> tracks;
+            for (const RoonObject *item : gr.resolveItems(l)) {
+                if (mix) {
+                    const RoonObject *tl = gr.object(item->ref("Tracks"));
+                    if (!tl || !tl->loaded)
+                        return false;
+                    for (const RoonObject *t : gr.resolveItems(tl))
+                        tracks.push_back(t->oid);
+                } else if (const uint64_t t = item->ref("Track")) {
+                    tracks.push_back(t);
+                }
+            }
+            m_session->release(list);
+            if (tracks.empty()) {
+                m_roon.setExportInfo(Json::object({{"scope", kind}, {"count", 0}, {"tracks", Json::array()}, {"title", title}}));
+                m_roon.notify("Nothing to export.");
+                return true;
+            }
+            startExport(kind, title, calls::getTrackExportInfoForTracks(tracks), int(tracks.size()));
+            return true;
+        }, 20);
+    };
+    if (mix) {
+        const Call c = calls::mixGetItems();
+        m_session->call(target, c.service, c.method, c.types, c.args, got, 15000);
+    } else {
+        m_session->call(target, "Playlist", "GetItems", {"ResultCallback<Query<PlaylistItem>>"}, {}, got, 15000);
+    }
+}
+
+// albumImages {oid, loading, failed, supportsSetMain, images:[{id, url, title, subtitle, width, height}]}: Album.AssociatedImages
+// (Roon's album gallery). `url` is the Core's /auxfile/<AuxFileId> (RemoteBroker.GetAuxFileUrl; add ?scale=<px>sq).
+void LiveSource2::loadAlbumImages(uint64_t oid)
+{
+    const int seq = ++m_albumImagesSeq;
+    m_roon.setAlbumImages(Json::object({{"oid", std::to_string(oid)}, {"loading", true}}));
+    const auto life = m_life.guard();
+    resolveAlbum(oid, [this, life, seq, oid](uint64_t album) {
+        if (!life || seq != m_albumImagesSeq)
+            return;
+        if (m_albumImagesHeld && m_albumImagesHeld != m_albumOid)
+            m_session->release(m_albumImagesHeld);
+        m_albumImagesHeld = album;
+        m_session->retain(album);
+        untilComplete([this, life, seq, oid, album] {
+            if (!life || seq != m_albumImagesSeq)
+                return true;
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *a = g.object(album);
+            if (!a || !a->loaded)
+                return false;
+            const RoonObject *list = g.object(a->ref("AssociatedImages"));
+            if (a->ref("AssociatedImages") && (!list || !list->loaded))
+                return false;
+            const RoonObject *lib = g.object(m_session->serviceOid("Library"));
+            Json images = Json::array();
+            bool complete = true;
+            for (const RoonObject *x : g.resolveItems(list)) {
+                if (!x->loaded) {
+                    complete = false;
+                    continue;
+                }
+                if (!x->str("Type").empty() && x->str("Type") != "image")
+                    continue;
+                const uint64_t id = x->field("AuxFileId").toULongLong();
+                const Value props = x->field("ImageProperties");
+                images.push_back(Json::object({{"id", std::to_string(x->oid)}, {"auxFileId", std::to_string(id)},
+                                               {"url", std::format("{}/auxfile/{}", m_roon.artBase(), id)},
+                                               {"title", x->str("Title")}, {"subtitle", x->str("Subtitle")},
+                                               {"width", props.get("Width").toInt()}, {"height", props.get("Height").toInt()}}));
+            }
+            m_roon.setAlbumImages(Json::object({{"oid", std::to_string(oid)}, {"album", std::to_string(album)}, {"loading", !complete},
+                                                {"supportsSetMain", lib && lib->field("SupportsSetMainImage").toBool()},
+                                                {"images", images}}));
+            return complete;
+        }, 20);
+    });
 }
 
 // ---- Home statistics lists ---------------------------------------------------------------------------------------------------------
