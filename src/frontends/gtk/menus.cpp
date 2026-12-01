@@ -1,4 +1,5 @@
 #include "menus.h"
+#include "queueextras.h"
 
 #include "app.h"
 #include "pages/browse.h"
@@ -1418,6 +1419,8 @@ static void showTrackSheet()
     JsonObject *s = S().propObj("trackSheet");
     const std::string kind = jstr(s, "kind");
     if (kind.empty())
+        return;
+    if (showTrackWindow(s))   // Roon's lyrics, track credits and file info windows (queueextras.cpp)
         return;
     AdwDialog *d = adw_dialog_new();
     const std::string head = kind == "credits" ? "Credits" : kind == "info" ? (jstr(s, "heading").empty() ? "File info" : jstr(s, "heading")) : "Lyrics";

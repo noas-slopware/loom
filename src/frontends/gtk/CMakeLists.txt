@@ -37,6 +37,7 @@ add_executable(loom-gtk
     zonesetup.cpp
     zones.h zones.cpp volume.cpp devicesetup.cpp
     nowplaying.h nowplaying.cpp
+    queueextras.h queueextras.cpp
     signalpath.h signalpath.cpp
     muse.h muse.cpp muse_eq.cpp
     queue.h queue.cpp

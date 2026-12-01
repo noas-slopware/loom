@@ -407,6 +407,7 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>Up", [] { app().player->nudgeVolume(+1); });
     shortcut(sc, "<Control>Down", [] { app().player->nudgeVolume(-1); });
     shortcut(sc, "<Control>m", [] { app().player->toggleMute(); });
+    shortcut(sc, "<Control>slash", [] { openDsp(); });   // Roon: MUSE, ⌘/
     shortcut(sc, "<Control>e", [] {
         if (adw_bottom_sheet_get_open(app().sheet))
             app().closeNowPlaying();
