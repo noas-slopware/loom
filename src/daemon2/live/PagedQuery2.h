@@ -1,0 +1,106 @@
+// PagedQuery without Qt (src/daemon/PagedQuery.{h,cpp}): a Roon virtual query (VirtualAlbumQuery,
+// VirtualPerformerQuery, ...) whose rows arrive page by page, as a ModelStore model. Same calls, same
+// retain / release bookkeeping, same rows: pages mapped before their objects arrived are mapped again
+// at the next FLUSH (the "dirty page" rule), pages far from the last one asked for are released.
+#pragma once
+
+#include "daemon2/Models.h"
+
+#include "roon2/intern/Args.h"
+#include "roon2/intern/ObjectGraph.h"
+
+#include "base/Loop.h"
+#include "base/Signal.h"
+
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace loom::intern2 {
+class Session;
+}
+
+namespace loom::daemon2 {
+
+class PagedQuery2 : public Model {
+public:
+    using RowMapper = std::function<Json(const intern2::ObjectGraph &, const intern2::RoonObject &)>;
+
+    // kind: "Album", "Performer", ... -> Library::Virtual<kind>Query / Virtual<kind>LiteQuery.
+    PagedQuery2(std::string kind, std::vector<std::string> roles, RowMapper mapper,
+                loom::base::Loop &loop = loom::base::Loop::instance());
+    ~PagedQuery2() override;
+
+    // Runs the query; criteria are short member names of <kind>QueryCriteria.
+    void start(intern2::Session *session, const intern2::Fields &criteria);
+    // History pages differently: Library::VirtualHistoryQuery -> VirtualHistoryPlayQuery,
+    // HistoryQueryCriteria, and its pages list HistoryPlay objects themselves (no Data).
+    void setNames(std::string method, std::string liteType, std::string criteriaType, bool directElements)
+    {
+        m_method = std::move(method);
+        m_liteType = std::move(liteType);
+        m_criteriaType = std::move(criteriaType);
+        m_directElements = directElements;
+    }
+    // Queries about one object take it right after the Sooid, e.g.
+    // Library::VirtualFolderItemQuery(Sooid, Folder, FolderItemQueryCriteria, ...).
+    void setSubject(std::string type, uint64_t oid)
+    {
+        m_subjectType = std::move(type);
+        m_subjectOid = oid;
+    }
+    void clear();
+
+    int count() const override { return int(m_rows.size()); }
+    int total() const override { return m_total; }
+    bool loading() const override { return m_loading; }
+    // {} when out of range or not loaded yet. Reading never asks the Core for a page: loomd
+    // serialises rows to clients (also right after a page was released), and a read that
+    // re-requested would evict another client's page in turn. Clients ask with fetchRows -> ensureRange.
+    Json get(int row) const override;
+    void ensureRange(int start, int count) override;
+
+    static constexpr int kPageSize = 100;
+    // Pages kept retained at the Core: the least recently asked-for ones go first. Every client
+    // (several GUIs, the CLI, the TUI) shares one query, so this is LRU, not "near the last page".
+    static constexpr int kMaxPages = 16;
+
+private:
+    void requestPage(int page);
+    void flushRequests();
+    void onEvent(uint64_t oid, const std::string &name, const loom::base::Bytes &args);
+    void releasePage(int page);
+    void setLoading(bool on);
+    void remap(int page);
+    bool sessionAlive() const { return m_session && m_sessionAlive; }
+    std::string liteType() const { return m_liteType.empty() ? "Virtual" + m_kind + "LiteQuery" : m_liteType; }
+
+    loom::base::Loop &m_loop;
+    std::string m_kind;
+    std::string m_method, m_liteType, m_criteriaType;
+    bool m_directElements = false;
+    std::string m_subjectType;
+    uint64_t m_subjectOid = 0;
+    RowMapper m_mapper;
+    intern2::Session *m_session = nullptr;   // QPointer: valid while m_sessionAlive
+    loom::base::Guard m_sessionAlive;
+    uint64_t m_queryOid = 0;
+    uint64_t m_generation = 0;   // bumped by every start(): answers to an earlier start are stale
+    int m_total = 0;
+    bool m_loading = false;
+    std::vector<Json> m_rows;                           // m_total entries; empty object = not loaded
+    std::map<int, std::vector<uint64_t>> m_pageElements;   // retained element oids per page
+    mutable std::set<int> m_wanted;                     // asked for, not yet sent
+    std::set<int> m_retained;
+    std::set<int> m_dirtyPages;                         // mapped before all rows' objects arrived
+    mutable std::map<int, uint64_t> m_lastUse;   // page -> m_useTick when last asked for
+    mutable uint64_t m_useTick = 0;
+    loom::base::ScopedConnection m_eventConn;
+    loom::base::ScopedConnection m_closedConn;
+    loom::base::ScopedConnection m_flushConn;
+    loom::base::Lifetime m_life;
+};
+
+} // namespace loom::daemon2

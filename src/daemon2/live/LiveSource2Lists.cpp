@@ -1,0 +1,1343 @@
+// LiveSource.cpp lines 2303-3450 without Qt: the Work page (open, recordings browser), the artist's
+// COMPOSITIONS and composer sections, the live queue, tags and the plain lists (loadList / fillList).
+// Same Core calls, rows and props as the Qt code, function for function.
+#include "LiveSource2.h"
+#include "LiveRows2.h"
+
+#include "daemon2/Ipc.h"
+#include "roon2/intern/ProfileData.h"
+#include "roon2/intern/TagCalls.h"
+
+#include "base/Bytes.h"
+#include "base/Log.h"
+#include "base/Strings.h"
+#include "base/Unicode.h"
+
+#include <algorithm>
+#include <format>
+#include <memory>
+#include <unordered_map>
+
+namespace loom::daemon2 {
+
+using namespace loom::intern2;
+using namespace loom::daemon2::live;
+using loom::base::Json;
+using loom::base::jbool;
+using loom::base::jboolOr;
+using loom::base::jget;
+using loom::base::jhas;
+using loom::base::jint;
+using loom::base::jstr;
+using loom::base::parseInt64;
+using loom::base::parseUInt64;
+
+namespace {
+
+// QVariantMap::insert of every entry of `add` into the prop's map.
+Json mergedObject(Json base, const Json &add)
+{
+    if (!base.is_object())
+        base = Json::object();
+    if (add.is_object())
+        for (auto it = add.begin(); it != add.end(); ++it)
+            base[it.key()] = it.value();
+    return base;
+}
+
+// The merge lambdas' `artist().value("key") != key`: an artist without a key never matches.
+bool sameKey(const Json &obj, const std::string &key)
+{
+    return jhas(obj, "key") && jstr(obj, "key") == key;
+}
+
+// connect(&graph, &ObjectGraph::flushed, this, ...) of a step that drops its own connection once it
+// reports done. The slot goes with the graph (the session) or stops acting once the owner is gone.
+void untilFlushDone(ObjectGraph &graph, loom::base::Guard life, std::function<bool()> step)
+{
+    auto conn = std::make_shared<loom::base::ScopedConnection>();
+    *conn = graph.flushed.scoped([conn, life, step = std::move(step)] {
+        if (!life)
+            return;
+        if (step())
+            conn->disconnect();
+    });
+}
+
+// General category Mn (QRegularExpression "\\p{Mn}"), Unicode 16.0 (generated from Python's unicodedata,
+// the same version as base/UnicodeData.inc).
+struct CodeRange {
+    char32_t first, last;
+};
+constexpr CodeRange kNonspacingMarks[] = {
+    {0x300, 0x36F}, {0x483, 0x487}, {0x591, 0x5BD}, {0x5BF, 0x5BF}, {0x5C1, 0x5C2}, {0x5C4, 0x5C5},
+    {0x5C7, 0x5C7}, {0x610, 0x61A}, {0x64B, 0x65F}, {0x670, 0x670}, {0x6D6, 0x6DC}, {0x6DF, 0x6E4},
+    {0x6E7, 0x6E8}, {0x6EA, 0x6ED}, {0x711, 0x711}, {0x730, 0x74A}, {0x7A6, 0x7B0}, {0x7EB, 0x7F3},
+    {0x7FD, 0x7FD}, {0x816, 0x819}, {0x81B, 0x823}, {0x825, 0x827}, {0x829, 0x82D}, {0x859, 0x85B},
+    {0x897, 0x89F}, {0x8CA, 0x8E1}, {0x8E3, 0x902}, {0x93A, 0x93A}, {0x93C, 0x93C}, {0x941, 0x948},
+    {0x94D, 0x94D}, {0x951, 0x957}, {0x962, 0x963}, {0x981, 0x981}, {0x9BC, 0x9BC}, {0x9C1, 0x9C4},
+    {0x9CD, 0x9CD}, {0x9E2, 0x9E3}, {0x9FE, 0x9FE}, {0xA01, 0xA02}, {0xA3C, 0xA3C}, {0xA41, 0xA42},
+    {0xA47, 0xA48}, {0xA4B, 0xA4D}, {0xA51, 0xA51}, {0xA70, 0xA71}, {0xA75, 0xA75}, {0xA81, 0xA82},
+    {0xABC, 0xABC}, {0xAC1, 0xAC5}, {0xAC7, 0xAC8}, {0xACD, 0xACD}, {0xAE2, 0xAE3}, {0xAFA, 0xAFF},
+    {0xB01, 0xB01}, {0xB3C, 0xB3C}, {0xB3F, 0xB3F}, {0xB41, 0xB44}, {0xB4D, 0xB4D}, {0xB55, 0xB56},
+    {0xB62, 0xB63}, {0xB82, 0xB82}, {0xBC0, 0xBC0}, {0xBCD, 0xBCD}, {0xC00, 0xC00}, {0xC04, 0xC04},
+    {0xC3C, 0xC3C}, {0xC3E, 0xC40}, {0xC46, 0xC48}, {0xC4A, 0xC4D}, {0xC55, 0xC56}, {0xC62, 0xC63},
+    {0xC81, 0xC81}, {0xCBC, 0xCBC}, {0xCBF, 0xCBF}, {0xCC6, 0xCC6}, {0xCCC, 0xCCD}, {0xCE2, 0xCE3},
+    {0xD00, 0xD01}, {0xD3B, 0xD3C}, {0xD41, 0xD44}, {0xD4D, 0xD4D}, {0xD62, 0xD63}, {0xD81, 0xD81},
+    {0xDCA, 0xDCA}, {0xDD2, 0xDD4}, {0xDD6, 0xDD6}, {0xE31, 0xE31}, {0xE34, 0xE3A}, {0xE47, 0xE4E},
+    {0xEB1, 0xEB1}, {0xEB4, 0xEBC}, {0xEC8, 0xECE}, {0xF18, 0xF19}, {0xF35, 0xF35}, {0xF37, 0xF37},
+    {0xF39, 0xF39}, {0xF71, 0xF7E}, {0xF80, 0xF84}, {0xF86, 0xF87}, {0xF8D, 0xF97}, {0xF99, 0xFBC},
+    {0xFC6, 0xFC6}, {0x102D, 0x1030}, {0x1032, 0x1037}, {0x1039, 0x103A}, {0x103D, 0x103E}, {0x1058, 0x1059},
+    {0x105E, 0x1060}, {0x1071, 0x1074}, {0x1082, 0x1082}, {0x1085, 0x1086}, {0x108D, 0x108D},
+    {0x109D, 0x109D}, {0x135D, 0x135F}, {0x1712, 0x1714}, {0x1732, 0x1733}, {0x1752, 0x1753},
+    {0x1772, 0x1773}, {0x17B4, 0x17B5}, {0x17B7, 0x17BD}, {0x17C6, 0x17C6}, {0x17C9, 0x17D3},
+    {0x17DD, 0x17DD}, {0x180B, 0x180D}, {0x180F, 0x180F}, {0x1885, 0x1886}, {0x18A9, 0x18A9},
+    {0x1920, 0x1922}, {0x1927, 0x1928}, {0x1932, 0x1932}, {0x1939, 0x193B}, {0x1A17, 0x1A18},
+    {0x1A1B, 0x1A1B}, {0x1A56, 0x1A56}, {0x1A58, 0x1A5E}, {0x1A60, 0x1A60}, {0x1A62, 0x1A62},
+    {0x1A65, 0x1A6C}, {0x1A73, 0x1A7C}, {0x1A7F, 0x1A7F}, {0x1AB0, 0x1ABD}, {0x1ABF, 0x1ACE},
+    {0x1B00, 0x1B03}, {0x1B34, 0x1B34}, {0x1B36, 0x1B3A}, {0x1B3C, 0x1B3C}, {0x1B42, 0x1B42},
+    {0x1B6B, 0x1B73}, {0x1B80, 0x1B81}, {0x1BA2, 0x1BA5}, {0x1BA8, 0x1BA9}, {0x1BAB, 0x1BAD},
+    {0x1BE6, 0x1BE6}, {0x1BE8, 0x1BE9}, {0x1BED, 0x1BED}, {0x1BEF, 0x1BF1}, {0x1C2C, 0x1C33},
+    {0x1C36, 0x1C37}, {0x1CD0, 0x1CD2}, {0x1CD4, 0x1CE0}, {0x1CE2, 0x1CE8}, {0x1CED, 0x1CED},
+    {0x1CF4, 0x1CF4}, {0x1CF8, 0x1CF9}, {0x1DC0, 0x1DFF}, {0x20D0, 0x20DC}, {0x20E1, 0x20E1},
+    {0x20E5, 0x20F0}, {0x2CEF, 0x2CF1}, {0x2D7F, 0x2D7F}, {0x2DE0, 0x2DFF}, {0x302A, 0x302D},
+    {0x3099, 0x309A}, {0xA66F, 0xA66F}, {0xA674, 0xA67D}, {0xA69E, 0xA69F}, {0xA6F0, 0xA6F1},
+    {0xA802, 0xA802}, {0xA806, 0xA806}, {0xA80B, 0xA80B}, {0xA825, 0xA826}, {0xA82C, 0xA82C},
+    {0xA8C4, 0xA8C5}, {0xA8E0, 0xA8F1}, {0xA8FF, 0xA8FF}, {0xA926, 0xA92D}, {0xA947, 0xA951},
+    {0xA980, 0xA982}, {0xA9B3, 0xA9B3}, {0xA9B6, 0xA9B9}, {0xA9BC, 0xA9BD}, {0xA9E5, 0xA9E5},
+    {0xAA29, 0xAA2E}, {0xAA31, 0xAA32}, {0xAA35, 0xAA36}, {0xAA43, 0xAA43}, {0xAA4C, 0xAA4C},
+    {0xAA7C, 0xAA7C}, {0xAAB0, 0xAAB0}, {0xAAB2, 0xAAB4}, {0xAAB7, 0xAAB8}, {0xAABE, 0xAABF},
+    {0xAAC1, 0xAAC1}, {0xAAEC, 0xAAED}, {0xAAF6, 0xAAF6}, {0xABE5, 0xABE5}, {0xABE8, 0xABE8},
+    {0xABED, 0xABED}, {0xFB1E, 0xFB1E}, {0xFE00, 0xFE0F}, {0xFE20, 0xFE2F}, {0x101FD, 0x101FD},
+    {0x102E0, 0x102E0}, {0x10376, 0x1037A}, {0x10A01, 0x10A03}, {0x10A05, 0x10A06}, {0x10A0C, 0x10A0F},
+    {0x10A38, 0x10A3A}, {0x10A3F, 0x10A3F}, {0x10AE5, 0x10AE6}, {0x10D24, 0x10D27}, {0x10D69, 0x10D6D},
+    {0x10EAB, 0x10EAC}, {0x10EFC, 0x10EFF}, {0x10F46, 0x10F50}, {0x10F82, 0x10F85}, {0x11001, 0x11001},
+    {0x11038, 0x11046}, {0x11070, 0x11070}, {0x11073, 0x11074}, {0x1107F, 0x11081}, {0x110B3, 0x110B6},
+    {0x110B9, 0x110BA}, {0x110C2, 0x110C2}, {0x11100, 0x11102}, {0x11127, 0x1112B}, {0x1112D, 0x11134},
+    {0x11173, 0x11173}, {0x11180, 0x11181}, {0x111B6, 0x111BE}, {0x111C9, 0x111CC}, {0x111CF, 0x111CF},
+    {0x1122F, 0x11231}, {0x11234, 0x11234}, {0x11236, 0x11237}, {0x1123E, 0x1123E}, {0x11241, 0x11241},
+    {0x112DF, 0x112DF}, {0x112E3, 0x112EA}, {0x11300, 0x11301}, {0x1133B, 0x1133C}, {0x11340, 0x11340},
+    {0x11366, 0x1136C}, {0x11370, 0x11374}, {0x113BB, 0x113C0}, {0x113CE, 0x113CE}, {0x113D0, 0x113D0},
+    {0x113D2, 0x113D2}, {0x113E1, 0x113E2}, {0x11438, 0x1143F}, {0x11442, 0x11444}, {0x11446, 0x11446},
+    {0x1145E, 0x1145E}, {0x114B3, 0x114B8}, {0x114BA, 0x114BA}, {0x114BF, 0x114C0}, {0x114C2, 0x114C3},
+    {0x115B2, 0x115B5}, {0x115BC, 0x115BD}, {0x115BF, 0x115C0}, {0x115DC, 0x115DD}, {0x11633, 0x1163A},
+    {0x1163D, 0x1163D}, {0x1163F, 0x11640}, {0x116AB, 0x116AB}, {0x116AD, 0x116AD}, {0x116B0, 0x116B5},
+    {0x116B7, 0x116B7}, {0x1171D, 0x1171D}, {0x1171F, 0x1171F}, {0x11722, 0x11725}, {0x11727, 0x1172B},
+    {0x1182F, 0x11837}, {0x11839, 0x1183A}, {0x1193B, 0x1193C}, {0x1193E, 0x1193E}, {0x11943, 0x11943},
+    {0x119D4, 0x119D7}, {0x119DA, 0x119DB}, {0x119E0, 0x119E0}, {0x11A01, 0x11A0A}, {0x11A33, 0x11A38},
+    {0x11A3B, 0x11A3E}, {0x11A47, 0x11A47}, {0x11A51, 0x11A56}, {0x11A59, 0x11A5B}, {0x11A8A, 0x11A96},
+    {0x11A98, 0x11A99}, {0x11C30, 0x11C36}, {0x11C38, 0x11C3D}, {0x11C3F, 0x11C3F}, {0x11C92, 0x11CA7},
+    {0x11CAA, 0x11CB0}, {0x11CB2, 0x11CB3}, {0x11CB5, 0x11CB6}, {0x11D31, 0x11D36}, {0x11D3A, 0x11D3A},
+    {0x11D3C, 0x11D3D}, {0x11D3F, 0x11D45}, {0x11D47, 0x11D47}, {0x11D90, 0x11D91}, {0x11D95, 0x11D95},
+    {0x11D97, 0x11D97}, {0x11EF3, 0x11EF4}, {0x11F00, 0x11F01}, {0x11F36, 0x11F3A}, {0x11F40, 0x11F40},
+    {0x11F42, 0x11F42}, {0x11F5A, 0x11F5A}, {0x13440, 0x13440}, {0x13447, 0x13455}, {0x1611E, 0x16129},
+    {0x1612D, 0x1612F}, {0x16AF0, 0x16AF4}, {0x16B30, 0x16B36}, {0x16F4F, 0x16F4F}, {0x16F8F, 0x16F92},
+    {0x16FE4, 0x16FE4}, {0x1BC9D, 0x1BC9E}, {0x1CF00, 0x1CF2D}, {0x1CF30, 0x1CF46}, {0x1D167, 0x1D169},
+    {0x1D17B, 0x1D182}, {0x1D185, 0x1D18B}, {0x1D1AA, 0x1D1AD}, {0x1D242, 0x1D244}, {0x1DA00, 0x1DA36},
+    {0x1DA3B, 0x1DA6C}, {0x1DA75, 0x1DA75}, {0x1DA84, 0x1DA84}, {0x1DA9B, 0x1DA9F}, {0x1DAA1, 0x1DAAF},
+    {0x1E000, 0x1E006}, {0x1E008, 0x1E018}, {0x1E01B, 0x1E021}, {0x1E023, 0x1E024}, {0x1E026, 0x1E02A},
+    {0x1E08F, 0x1E08F}, {0x1E130, 0x1E136}, {0x1E2AE, 0x1E2AE}, {0x1E2EC, 0x1E2EF}, {0x1E4EC, 0x1E4EF},
+    {0x1E5EE, 0x1E5EF}, {0x1E8D0, 0x1E8D6}, {0x1E944, 0x1E94A}, {0xE0100, 0xE01EF},
+};
+
+bool isNonspacingMark(char32_t cp)
+{
+    if (cp < 0x300)
+        return false;
+    const auto it = std::upper_bound(std::begin(kNonspacingMarks), std::end(kNonspacingMarks), cp,
+                                     [](char32_t c, const CodeRange &r) { return c < r.first; });
+    return it != std::begin(kNonspacingMarks) && cp <= (it - 1)->last;
+}
+
+// The Genres page filter's fold (GenreBrowser._TransformList): NFD, lower case, nonspacing marks removed,
+// so accents are ignored. Works on code points (the regex did too).
+std::string foldGenre(const std::string &x)
+{
+    const std::string d = loom::base::toLowerUnicode(loom::base::normalizeNfd(x));
+    std::string out;
+    for (size_t i = 0; i < d.size();) {
+        const size_t start = i;
+        const char32_t cp = loom::base::utf8Next(d, i);
+        if (!isNonspacingMark(cp))
+            out.append(d, start, i - start);
+    }
+    return out;
+}
+
+// RoonController::tagListRow (src/core/RoonController.cpp), not part of the port's Controller.
+Json tagListRow(const std::string &id, const std::string &name, bool smart, bool shared, int count)
+{
+    std::vector<std::string> sub;
+    if (smart)
+        sub.push_back("Smart tag");
+    if (shared)
+        sub.push_back("Shared");
+    return Json{{"key", id}, {"kind", "tag"}, {"title", name},
+                {"subtitle", loom::base::join(sub, " · ")},
+                {"trailing", count < 0 ? std::string() : count == 1 ? std::string("1 item") : std::format("{} items", count)}};
+}
+
+} // namespace
+
+void LiveSource2::mergeWork(int seq, const Json &add)
+{
+    if (seq != m_workSeq)
+        return;
+    m_roon.setWork(mergedObject(m_roon.work(), add));
+}
+
+void LiveSource2::openWork(const std::string &key)
+{
+    if (!m_session || m_session->state() != Session::State::Ready) {
+        // Opened before the Core answered (a bookmark at startup): onReady asks again.
+        m_roon.setWork(Json{{"key", key}, {"loading", true}});
+        return;
+    }
+    for (uint64_t o : {m_workOid, m_workFull, m_workBrowser})
+        if (o)
+            m_session->release(o);
+    m_workOid = m_workFull = m_workBrowser = 0;
+    m_workCounted = false;
+    const int seq = ++m_workSeq;
+    // Roon's defaults: Recordings view, by popularity, only complete recordings.
+    m_roon.setWork(Json{{"key", key},
+                        {"view", Json{{"view", "recordings"}, {"ordering", "Popularity"}, {"complete", true}}},
+                        {"loading", true}});
+    const auto life = m_life.guard();
+    const uint64_t library = m_session->serviceOid("Library");
+    // Library::GetWorkLite(long, ResultCallback<WorkLite>): library and streaming WorkIds both answer
+    // (probed: 1724334 library, 789116 streaming-only).
+    m_session->call(library, "Library", "GetWorkLite",
+                    {"long", "ResultCallback<WorkLite>"}, Args().int64(uint64_t(parseInt64(key).value_or(0))).data(),
+                    [this, life, seq, key, library](const CallResult &r) {
+        if (!life || seq != m_workSeq)
+            return;
+        const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+        if (!v.isRef()) {
+            mergeWork(seq, Json{{"loading", false}, {"error", "Roon doesn't know this composition."}});
+            return;
+        }
+        const uint64_t lite = v.refOid();
+        m_workOid = lite;
+        m_session->retain(lite);
+        // Header: year, title, composers, meta (period, form, length), heart.
+        untilComplete([this, life, seq, lite] {
+            if (!life || seq != m_workSeq)
+                return true;
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *w = g.object(lite);
+            if (!w || w->str("Title").empty())
+                return false;
+            const Json card = workCard(g, *w);
+            bool complete = true;
+            if (const RoonObject *cl = g.object(w->ref("Composers"))) {
+                const Json &composers = jget(card, "composers");
+                complete = (composers.is_array() ? composers.size() : size_t(0)) >= cl->items.size();
+            }
+            const int length = w->field("LengthSeconds").toInt();
+            mergeWork(seq, Json{{"title", jget(card, "title")},
+                                {"year", jget(card, "years")},
+                                {"composers", jget(card, "composers")},
+                                {"period", jget(card, "period")},
+                                {"form", jget(card, "form")},
+                                {"minutes", length > 0 ? std::max(1, int(length / 60.0 + 0.5)) : 0},
+                                {"image", jget(card, "image")},
+                                {"blurb", jget(card, "description")},
+                                {"favorite", profileFlag(w->field("IsFavorite"), m_session->profileId())}});
+            return complete;
+        });
+        // Description: GetWork(WorkBase) carries ExternalWorkId for GetLocalizedEntityText(..., "description", ...)
+        // with the composition sources in her order (Wikipedia:*, Rovi-compositions:*; deep-roon's work recipe).
+        m_session->call(library, "Library", "GetWork",
+                        {"WorkBase", "ResultCallback<Work>"}, Args().ref(lite).data(),
+                        [this, life, seq, key](const CallResult &r2) {
+            if (!life || seq != m_workSeq || !r2.success)
+                return;
+            const Value fv = m_session->graph().decodeReturnValue(r2.payload);
+            if (!fv.isRef())
+                return;
+            const uint64_t full = fv.refOid();
+            m_workFull = full;
+            m_session->retain(full);
+            std::vector<std::string> sources;
+            for (const std::string &src : m_roon.editorialSources())
+                if (src.starts_with("Wikipedia:") || src.starts_with("Rovi-compositions:"))
+                    sources.push_back(src);
+            untilComplete([this, life, seq, key, full, sources] {
+                if (!life || seq != m_workSeq)
+                    return true;
+                const RoonObject *w = m_session->graph().object(full);
+                const Bytes external = w ? w->field("ExternalWorkId").toByteArray() : Bytes();
+                if (external.empty())
+                    return false;
+                entityText(external, parseUInt64(key).value_or(0), "description", sources, [this, life, seq](const Json &texts) {
+                    if (life)
+                        mergeWork(seq, Json{{"texts", texts}});
+                });
+                return true;
+            }, 10);
+        }, 15000);
+        // Work OneBoxes (Library::GetOneBoxWork*(WorkLite, Sooid, ...), probed on Je te veux):
+        // Top performers, and "Popular <form>s by <composer>" (GetOneBoxWorkMoreForm -> OneBox_WorksByForm).
+        auto apply = [this, life, seq](const Json &add) {
+            if (life)
+                mergeWork(seq, add);
+        };
+        oneBox("GetOneBoxWorkTopPerformers", "WorkLite", lite,
+               "ResultCallback<DataList<PerformerWithExtras>>",
+               [](const ObjectGraph &g, const Value &v, bool *complete) {
+            return Json{{"topPerformers", peopleIn(g, v.refOid(), complete)}};
+        }, apply);
+        oneBox("GetOneBoxWorkMoreForm", "WorkLite", lite, "ResultCallback<OneBox_WorksByForm>",
+               [key](const ObjectGraph &g, const Value &v, bool *complete) {
+            Json works = Json::array();
+            for (const RoonObject *w : g.resolveItems(g.object(v.get("Works").refOid()))) {
+                if (w->str("Title").empty()) {
+                    *complete = false;
+                    continue;
+                }
+                Json card = workCard(g, *w);
+                if (jstr(card, "key") != key)
+                    works.push_back(card);
+            }
+            return Json{{"moreForm", Json{{"form", v.get("Form").toJson()}, {"works", works}}}};
+        }, apply);
+        loadWorkBrowser();
+    }, 15000);
+}
+
+// All recordings. Recordings view: BrowseWorkTracks(Profile, WorkLite, TrackBrowserSpec) -> WorkTracksBrowser
+// {Groups: [WorkTracksGroup {IsCompletePerformance, Items: [TrackBrowserItem {Track}]}], FilterInfo};
+// Albums view: BrowseWorkAlbums(Profile, WorkLite, AlbumBrowserSpec) -> WorkAlbumsBrowser {Items: [AlbumBrowserItem {Album}]}.
+// Orderings from the Core's TrackOrderingFactory (Popularity, Date, ReleaseDate, AlbumTitle) and
+// AlbumOrderingFactory (Popularity, ReleaseDate, Title); null ascending = the Core's default direction.
+void LiveSource2::loadWorkBrowser()
+{
+    if (!m_session || !m_workOid)
+        return;
+    if (m_workBrowser)
+        m_session->release(m_workBrowser);
+    m_workBrowser = 0;
+    m_workLoaded = 0;
+    const int seq = m_workSeq;
+    const int bseq = ++m_workBrowserSeq;
+    const Json work = m_roon.work();
+    const Json view = asObject(jget(work, "view"));
+    const bool albums = jstr(view, "view") == "albums";
+    mergeWork(seq, Json{{"rows", Json::array()}, {"albums", Json::array()},
+                        {"total", -1}, {"loading", true}});
+    Remoting &rem = m_session->remoting();
+    Fields filter;
+    if (!jstr(view, "text").empty())
+        filter.emplace_back("TextFilter", Value(jstr(view, "text")));
+    if (jbool(view, "library"))
+        filter.emplace_back("RequireInLibrary", Value(true));
+    if (jbool(view, "favorites"))
+        filter.emplace_back("RequireIsFavorite", Value(true));
+    Fields spec{{"UiLanguage", Value("en")},
+                {"Ordering", jhas(view, "ordering") ? Value::fromJson(jget(view, "ordering")) : Value("Popularity")}};
+    if (jhas(view, "ascending") && !jget(view, "ascending").is_null())
+        spec.emplace_back("OrderingIsAscending", Value(jbool(view, "ascending")));
+    std::string method, specType, ret;
+    if (albums) {
+        spec.emplace_back("DiscographyVersion", Value(1));
+        spec.emplace_back("Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.AlbumBrowserFilter", filter)));
+        method = "BrowseWorkAlbums";
+        specType = "AlbumBrowserSpec";
+        ret = "ResultCallback<WorkAlbumsBrowser>";
+    } else {
+        if (jboolOr(view, "complete", true))
+            filter.emplace_back("RequireIsCompletePerformance", Value(true));
+        spec.emplace_back("Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.TrackBrowserFilter", filter)));
+        method = "BrowseWorkTracks";
+        specType = "TrackBrowserSpec";
+        ret = "ResultCallback<WorkTracksBrowser>";
+    }
+    const Bytes specBytes = buildStruct(rem, "Sooloos.Broker.Api." + specType, spec);
+    const auto life = m_life.guard();
+    m_session->call(m_session->serviceOid("Library"), "Library", method,
+                    {"Profile", "WorkLite", specType, ret},
+                    Args().ref(profileObjectOid()).ref(m_workOid).raw(specBytes).data(), [this, life, seq, bseq, albums](const CallResult &r) {
+        if (!life || seq != m_workSeq || bseq != m_workBrowserSeq)
+            return;
+        const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+        if (!v.isRef()) {
+            mergeWork(seq, Json{{"loading", false}, {"total", 0}});
+            return;
+        }
+        const uint64_t browser = v.refOid();
+        m_workBrowser = browser;
+        m_session->retain(browser);
+        untilComplete([this, life, seq, bseq, browser, albums] {
+            if (!life || seq != m_workSeq || bseq != m_workBrowserSeq)
+                return true;
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *b = g.object(browser);
+            const RoonObject *list = b ? g.object(b->ref(albums ? "Items" : "Groups")) : nullptr;
+            if (!list)
+                return false;
+            Json add{{"total", int(list->items.size())}};
+            if (!albums && !m_workCounted) {
+                // Roon's header "66 recordings" = this default browser's groups (probed: 66 on Je te veux),
+                // and its one instrumentation ("Mixed Duet") is the TrackBrowserFilterInfo histogram's.
+                m_workCounted = true;
+                add["recordings"] = int(list->items.size());
+                if (const RoonObject *fi = g.object(b->ref("FilterInfo")))
+                    if (const RoonObject *ins = g.object(fi->ref("Instrumentations")))
+                        if (ins->items.size() == 1)
+                            add["instrumentation"] = ins->items.front().get("Value").toJson();
+            }
+            mergeWork(seq, add);
+            moreWork();
+            return true;
+        });
+    }, 20000);
+}
+
+// The next window of All recordings: WorkTracksGroup::Load(int, int, ResultCallback) per group
+// (the client loads each group's tracks the same way), WorkAlbumsBrowser::Load(int, int, ResultCallback).
+void LiveSource2::moreWork()
+{
+    if (!m_session || !m_workBrowser)
+        return;
+    const int seq = m_workSeq, bseq = m_workBrowserSeq;
+    const uint64_t browser = m_workBrowser;
+    const Json work = m_roon.work();
+    const bool albums = jstr(asObject(jget(work, "view")), "view") == "albums";
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *b = g.object(browser);
+    const RoonObject *list = b ? g.object(b->ref(albums ? "Items" : "Groups")) : nullptr;
+    if (!list)
+        return;
+    const int total = int(list->items.size());
+    const int from = m_workLoaded;
+    const int to = std::min(total, from + (albums ? 40 : 24));
+    if (from >= to) {
+        mergeWork(seq, Json{{"loading", false}});
+        return;
+    }
+    m_workLoaded = to;
+    if (albums) {
+        m_session->call(browser, "WorkAlbumsBrowser", "Load",
+                        {"int", "int", "ResultCallback"},
+                        Args().integer(from).integer(to - from).data(), [](const CallResult &) {}, 20000);
+    } else {
+        const std::vector<const RoonObject *> groups = g.resolveItems(list);
+        for (int i = from; i < to && i < int(groups.size()); ++i) {
+            const RoonObject *il = g.object(groups[i]->ref("Items"));
+            m_session->call(groups[i]->oid, "WorkTracksGroup", "Load",
+                            {"int", "int", "ResultCallback"},
+                            Args().integer(0).integer(il ? std::max<int>(int(il->items.size()), 1) : 50).data(), [](const CallResult &) {}, 20000);
+        }
+    }
+    const auto life = m_life.guard();
+    untilComplete([this, life, seq, bseq, browser, albums] {
+        if (!life || seq != m_workSeq || bseq != m_workBrowserSeq)
+            return true;
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *b = g.object(browser);
+        const RoonObject *list = b ? g.object(b->ref(albums ? "Items" : "Groups")) : nullptr;
+        if (!list)
+            return false;
+        const std::vector<const RoonObject *> items = g.resolveItems(list);
+        const Json workNow = m_roon.work();
+        const std::string workTitle = jstr(workNow, "title");
+        bool complete = true;
+        Json rows = Json::array();
+        for (int i = 0; i < m_workLoaded && i < int(items.size()); ++i) {
+            if (albums) {
+                const RoonObject *al = g.object(items[i]->ref("Album"));
+                if (!al || al->str("Title").empty()) {
+                    complete = false;
+                    break;   // keep Roon's order: show rows up to the first one still loading
+                }
+                Json row = albumRow(g, *al);
+                const Ymd rd = ymdOf(al->field("OriginalReleaseDate"));
+                const Ymd rr = rd.y > 0 ? rd : ymdOf(al->field("ReleaseDate"));
+                row["year"] = rr.y > 0 ? std::to_string(rr.y) : std::string();
+                rows.push_back(row);
+            } else {
+                Json row = recordingRow(g, *items[i], workTitle, &complete);
+                if (!complete)
+                    break;
+                row["index"] = i;
+                rows.push_back(row);
+            }
+        }
+        mergeWork(seq, Json{{albums ? "albums" : "rows", rows},
+                            {"loading", !complete},
+                            {"more", m_workLoaded < int(items.size())}});
+        return complete;
+    }, 40);
+}
+
+// COMPOSITIONS tab: BrowsePerformerWorks(Profile, PerformerLite, WorkBrowserSpec) -> PerformerWorksBrowser
+// {Items: [WorkBrowserItem {Work}], FilterInfo {CatalogNumberingSystems, IsInLibraryCount, ...}}
+// (probed on Satie: 160 works, 3 in the library). Orderings from the Core's WorkOrderingFactory:
+// Popularity, CompositionDate, Title, CatalogNumber (+ CatalogNumberingSystem).
+void LiveSource2::loadArtistWorks()
+{
+    if (!m_session || !m_artistOid)
+        return;
+    if (m_artistWorksBrowser)
+        m_session->release(m_artistWorksBrowser);
+    m_artistWorksBrowser = 0;
+    m_artistWorksLoaded = 0;
+    const int seq = ++m_artistWorksSeq;
+    const Json artistNow = m_roon.artist();
+    const std::string key = jstr(artistNow, "key");
+    const Json view = asObject(jget(artistNow, "worksView"));
+    Remoting &rem = m_session->remoting();
+    Fields filter;
+    if (!jstr(view, "text").empty())
+        filter.emplace_back("TextFilter", Value(jstr(view, "text")));
+    if (jbool(view, "library"))
+        filter.emplace_back("RequireInLibrary", Value(true));
+    if (jbool(view, "favorites"))
+        filter.emplace_back("RequireIsFavorite", Value(true));
+    Fields spec{{"Ordering", jhas(view, "ordering") ? Value::fromJson(jget(view, "ordering")) : Value("Popularity")},
+                {"Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.WorkBrowserFilter", filter))}};
+    if (!jstr(view, "catalog").empty())
+        spec.emplace_back("CatalogNumberingSystem", Value(jstr(view, "catalog")));
+    if (jhas(view, "ascending") && !jget(view, "ascending").is_null())
+        spec.emplace_back("OrderingIsAscending", Value(jbool(view, "ascending")));
+    const auto life = m_life.guard();
+    auto merge = [this, life, key](const Json &add) {
+        if (!life || !sameKey(m_roon.artist(), key))
+            return;
+        m_roon.setArtist(mergedObject(m_roon.artist(), add));
+    };
+    merge(Json{{"worksLoading", true}});
+    m_session->call(m_session->serviceOid("Library"), "Library", "BrowsePerformerWorks",
+                    {"Profile", "PerformerLite", "WorkBrowserSpec", "ResultCallback<PerformerWorksBrowser>"},
+                    Args().ref(profileObjectOid()).ref(m_artistOid).raw(buildStruct(rem, "Sooloos.Broker.Api.WorkBrowserSpec", spec)).data(),
+                    [this, life, seq, merge](const CallResult &r) {
+        if (!life || seq != m_artistWorksSeq)
+            return;
+        const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+        if (!v.isRef()) {
+            merge(Json{{"worksLoading", false}, {"works", Json::array()}, {"worksTotal", 0}});
+            return;
+        }
+        const uint64_t browser = v.refOid();
+        m_artistWorksBrowser = browser;
+        m_session->retain(browser);
+        untilComplete([this, life, seq, browser, merge] {
+            if (!life || seq != m_artistWorksSeq)
+                return true;
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *b = g.object(browser);
+            const RoonObject *items = b ? g.object(b->ref("Items")) : nullptr;
+            if (!items)
+                return false;
+            Json add{{"worksTotal", int(items->items.size())}, {"works", Json::array()}};
+            // The tab exists once the performer has works at all (Roon: COMPOSITIONS next to DISCOGRAPHY).
+            if (!items->items.empty())
+                add["hasWorks"] = true;
+            if (const RoonObject *fi = g.object(b->ref("FilterInfo"))) {
+                Json systems = Json::array();
+                if (const RoonObject *cs = g.object(fi->ref("CatalogNumberingSystems")))
+                    for (const Value &h : cs->items)
+                        if (!h.get("Value").toString().empty())
+                            systems.push_back(h.get("Value").toString());
+                add["catalogSystems"] = systems;
+            }
+            merge(add);
+            moreArtistWorks();
+            return true;
+        });
+    }, 20000);
+}
+
+// PerformerWorksBrowser::Load(int, int, ResultCallback), 40 works at a time.
+void LiveSource2::moreArtistWorks()
+{
+    if (!m_session || !m_artistWorksBrowser)
+        return;
+    const uint64_t browser = m_artistWorksBrowser;
+    const int seq = m_artistWorksSeq;
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *b = g.object(browser);
+    const RoonObject *items = b ? g.object(b->ref("Items")) : nullptr;
+    if (!items)
+        return;
+    const int from = m_artistWorksLoaded, to = std::min(int(items->items.size()), from + 40);
+    const std::string key = jstr(m_roon.artist(), "key");
+    const auto life = m_life.guard();
+    auto merge = [this, life, key](const Json &add) {
+        if (!life || !sameKey(m_roon.artist(), key))
+            return;
+        m_roon.setArtist(mergedObject(m_roon.artist(), add));
+    };
+    if (from >= to) {
+        merge(Json{{"worksLoading", false}, {"worksMore", false}});
+        return;
+    }
+    m_artistWorksLoaded = to;
+    m_session->call(browser, "PerformerWorksBrowser", "Load",
+                    {"int", "int", "ResultCallback"},
+                    Args().integer(from).integer(to - from).data(), [](const CallResult &) {}, 20000);
+    untilComplete([this, life, seq, browser, merge] {
+        if (!life || seq != m_artistWorksSeq)
+            return true;
+        const ObjectGraph &g = m_session->graph();
+        const RoonObject *b = g.object(browser);
+        const std::vector<const RoonObject *> items = b ? g.resolveItems(g.object(b->ref("Items"))) : std::vector<const RoonObject *>{};
+        bool complete = true;
+        Json rows = Json::array();
+        for (int i = 0; i < m_artistWorksLoaded && i < int(items.size()); ++i) {
+            const RoonObject *w = g.object(items[i]->ref("Work"));
+            if (!w || w->str("Title").empty()) {
+                complete = false;
+                break;
+            }
+            rows.push_back(workCard(g, *w));
+        }
+        merge(Json{{"works", rows}, {"worksLoading", !complete},
+                   {"worksMore", m_artistWorksLoaded < int(items.size())}});
+        return complete;
+    }, 40);
+}
+
+// Composer overview (Roon's composer page, survey [N1]): Compositions in my library
+// (BrowsePerformerWorks RequireInLibrary), Notable compositions (GetOneBoxComposerWorksByForm),
+// Similar composers, Top conductors, Top performers (GetOneBox*(PerformerLite, Sooid), probed on Satie).
+void LiveSource2::loadComposerSections(const std::string &key, uint64_t lite)
+{
+    const auto life = m_life.guard();
+    auto merge = [this, life, key](const Json &add) {
+        if (!life || !sameKey(m_roon.artist(), key))
+            return;
+        m_roon.setArtist(mergedObject(m_roon.artist(), add));
+    };
+    merge(Json{{"isComposer", true}});
+    // Composer "From my library" arrives via performerAlbums(..., "libraryGroups", true, true)
+    // (BrowsePerformerAlbums returns the ComposedBy group for composers).
+    oneBox("GetOneBoxComposerWorksByForm", "PerformerLite", lite,
+           "ResultCallback<DataList<OneBox_WorksByForm>>", [](const ObjectGraph &g, const Value &v, bool *complete) {
+        Json forms = Json::array();
+        const RoonObject *l = g.object(v.refOid());
+        const ValueList none;
+        for (const Value &f : l ? l->items : none) {
+            Json works = Json::array();
+            for (const RoonObject *w : g.resolveItems(g.object(f.get("Works").refOid()))) {
+                if (w->str("Title").empty()) {
+                    *complete = false;
+                    continue;
+                }
+                works.push_back(workCard(g, *w));
+            }
+            if (!works.empty())
+                forms.push_back(Json{{"form", f.get("Form").toJson()}, {"works", works}});
+        }
+        return Json{{"worksByForm", forms}};
+    }, merge);
+    const std::vector<std::pair<std::string, std::string>> people{{"GetOneBoxSimilarComposers", "similarComposers"},
+                                                                  {"GetOneBoxComposerTopConductors", "topConductors"},
+                                                                  {"GetOneBoxComposerTopPerformers", "topPerformers"}};
+    for (const auto &entry : people) {
+        const std::string method = entry.first;
+        const std::string field = entry.second;
+        oneBox(method, "PerformerLite", lite, "ResultCallback<DataList<PerformerWithExtras>>",
+               [field](const ObjectGraph &g, const Value &v, bool *complete) {
+            Json out = Json::object();
+            out[field] = peopleIn(g, v.refOid(), complete);
+            return out;
+        }, merge);
+    }
+    // Compositions in my library: a second, library-only works browser, all of it.
+    if (m_artistLibraryWorks)
+        m_session->release(m_artistLibraryWorks);
+    m_artistLibraryWorks = 0;
+    Remoting &rem = m_session->remoting();
+    const Bytes spec = buildStruct(rem, "Sooloos.Broker.Api.WorkBrowserSpec",
+        {{"Ordering", Value("Popularity")},
+         {"Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.WorkBrowserFilter", {{"RequireInLibrary", Value(true)}}))}});
+    m_session->call(m_session->serviceOid("Library"), "Library", "BrowsePerformerWorks",
+                    {"Profile", "PerformerLite", "WorkBrowserSpec", "ResultCallback<PerformerWorksBrowser>"},
+                    Args().ref(profileObjectOid()).ref(lite).raw(spec).data(), [this, life, key, merge](const CallResult &r) {
+        if (!life || !r.success || !sameKey(m_roon.artist(), key))
+            return;
+        const Value v = m_session->graph().decodeReturnValue(r.payload);
+        if (!v.isRef())
+            return;
+        const uint64_t browser = v.refOid();
+        m_artistLibraryWorks = browser;
+        m_session->retain(browser);
+        auto loaded = std::make_shared<bool>(false);
+        untilComplete([this, life, key, browser, merge, loaded] {
+            if (!life || !sameKey(m_roon.artist(), key))
+                return true;
+            const ObjectGraph &g = m_session->graph();
+            const RoonObject *b = g.object(browser);
+            const RoonObject *il = b ? g.object(b->ref("Items")) : nullptr;
+            if (!il)
+                return false;
+            if (!*loaded) {
+                *loaded = true;
+                if (!il->items.empty())
+                    m_session->call(browser, "PerformerWorksBrowser", "Load",
+                                    {"int", "int", "ResultCallback"},
+                                    Args().integer(0).integer(int(il->items.size())).data(), [](const CallResult &) {}, 20000);
+            }
+            bool complete = true;
+            Json rows = Json::array();
+            for (const RoonObject *item : g.resolveItems(il)) {
+                const RoonObject *w = g.object(item->ref("Work"));
+                if (!w || w->str("Title").empty()) {
+                    complete = false;
+                    continue;
+                }
+                rows.push_back(workCard(g, *w));
+            }
+            merge(Json{{"libraryWorks", rows}});
+            return complete;
+        }, 40);
+    }, 20000);
+}
+
+void LiveSource2::loadQueue()
+{
+    const RoonObject *zone = internalZone();
+    const uint64_t q = zone ? zone->ref("Queue") : 0;
+    if (q != m_queueOid) {
+        for (uint64_t o : std::exchange(m_queueItems, std::vector<uint64_t>{}))
+            m_session->release(o);
+        m_queueOid = q;
+        m_roon.rowQueue()->setRows(Json::array());
+    }
+    if (!q)
+        return;
+    const auto life = m_life.guard();
+    m_session->call(q, "Queue", "GetItems", {"ResultCallback<IList<TransportItem>>"}, Bytes(),
+                    [this, life, q](const CallResult &r) {
+        if (!life || m_queueOid != q || !r.success)
+            return;
+        std::vector<uint64_t> items;
+        if (r.payload.size() >= 2) {
+            BinaryReader rd(r.payload);
+            rd.integer();
+            const uint32_t n = rd.flexInt();
+            for (uint32_t i = 0; i < n && rd.ok(); ++i)
+                items.push_back(rd.flexLong());
+        }
+        for (uint64_t o : items)
+            m_session->retain(o);
+        for (uint64_t o : std::exchange(m_queueItems, items))
+            m_session->release(o);
+        m_queueFillTries = 0;
+        fillQueue();
+    }, 15000);
+}
+
+void LiveSource2::fillQueue()
+{
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *q = g.object(m_queueOid);
+    // CurrentItemIndex is int?: absent when nothing is current (Roon's "Z" end-of-queue state).
+    const Value curV = q ? q->field("CurrentItemIndex") : Value();
+    const int current = curV.isValid() ? curV.toInt() : (q && q->fields.contains("Count") ? -1 : 0);
+    // Profile names by ProfileId, looked up once: scanning the whole graph per row made a
+    // queue of thousands of tracks take minutes and pinned the event loop.
+    std::unordered_map<std::string, std::string> profileNames;
+    for (const RoonObject *p : g.byType("Profile"))
+        profileNames[p->field("ProfileId").toByteArray()] = p->str("Name");
+    Json rows = Json::array();
+    bool complete = true;
+    for (int i = 0; i < int(m_queueItems.size()); ++i) {
+        const RoonObject *item = g.object(m_queueItems.at(i));
+        const auto tracks = g.resolveItems(item ? g.object(item->ref("Tracks")) : nullptr);
+        const RoonObject *t = tracks.empty() ? nullptr : g.object(tracks.front()->ref("Track"));
+        if (!t || t->str("Title").empty()) {
+            complete = false;
+            continue;
+        }
+        const RoonObject *album = g.object(t->ref("Album"));
+        std::string image = album ? imageKeyOf(g, *album) : std::string();
+        if (image.empty())
+            image = imageKeyOf(g, *t);
+        const Bytes trackProfId = tracks.front()->field("ProfileId").toByteArray();
+        // Roon's QueueItemBrowser: before the current item, "played" when any track has LastPlayed,
+        // otherwise "skipped" (shown grouped); the current one "now"; after it "upcoming".
+        bool anyPlayed = false;
+        for (const RoonObject *tt : tracks)
+            if (tt->field("LastPlayed").isValid())
+                anyPlayed = true;
+        const std::string kind = current < 0 ? "played"
+                               : i == current ? "now"
+                               : i > current ? "upcoming"
+                               : anyPlayed ? "played" : "skipped";
+        std::string addedBy;
+        if (!trackProfId.empty()) {
+            const auto pn = profileNames.find(trackProfId);
+            if (pn != profileNames.end())
+                addedBy = pn->second;
+        }
+        rows.push_back(Json{
+            {"id", std::to_string(m_queueItems.at(i))},
+            {"trackOid", std::to_string(t->oid)},
+            {"title", t->str("Title")},
+            {"artist", plainCredits(album ? album->str("PerformedBy") : t->str("PerformedBy"))},
+            {"album", album ? albumTitle(*album) : std::string()},
+            {"image", image},
+            {"length", t->field("LengthSeconds").toInt()},
+            {"played", current < 0 || i < current},
+            {"current", i == current},
+            {"fromRadio", item->field("IsFromSwim").toBool()},
+            {"addedBy", addedBy},
+            {"kind", kind},
+            {"thumbsUp", item->field("IsThumbsUp").toBool()},
+        });
+    }
+    m_roon.rowQueue()->setRows(rows);
+    publishRadio();   // the Clear label depends on the rows
+    // Tracks land a batch later: fill again once they have, backing off; a row that never
+    // resolves must not keep the queue refetching forever.
+    if (!complete && m_queueFillTries < 8) {
+        m_queueFill.start(250 * (1 << std::min(m_queueFillTries, 4)));
+        ++m_queueFillTries;
+    }
+}
+
+// The Profile object of the profile in use (Library calls that take a Profile ref).
+uint64_t LiveSource2::profileObjectOid() const
+{
+    const Bytes id = m_session->profileId();
+    uint64_t fallback = 0;
+    for (const RoonObject *p : m_session->graph().byType("Profile")) {
+        if (p->field("ProfileId").toByteArray() == id)
+            return p->oid;
+        if (!fallback)
+            fallback = p->oid;
+    }
+    return fallback;
+}
+
+// Library::GetAllTagLites(Profile) -> DataList<TagLite> (deep-roon tags.ts). Explicit tags
+// are editable; smart tags fill themselves. "checked" = the open album carries the tag.
+void LiveSource2::loadTags(std::function<void()> then)
+{
+    const auto life = m_life.guard();
+    m_session->call(m_session->serviceOid("Library"), "Library", "GetAllTagLites",
+                    {"Profile", "ResultCallback<DataList<TagLite>>"}, Args().ref(profileObjectOid()).data(),
+                    [this, life, then](const CallResult &r) {
+        if (!life || !r.success)
+            return;
+        const Value v = m_session->graph().decodeReturnValue(r.payload);
+        if (!v.isRef())
+            return;
+        const uint64_t listOid = v.refOid();
+        m_session->retain(listOid);
+        for (uint64_t o : std::exchange(m_tagOids, std::vector<uint64_t>{listOid}))
+            m_session->release(o);
+        auto fill = [this, listOid]() -> bool {
+            const ObjectGraph &g = m_session->graph();
+            // Checked: the tags the target has (Album.Tags / GenreLite.Tags / Track.Tags / ...).
+            std::set<std::string> albumTags;
+            std::map<std::string, int> tagTargetCount;   // several targets (the queue's "Add to tag"): how many of them carry each tag
+            const uint64_t target = m_tagTarget ? m_tagTarget : m_albumOid;
+            if (!m_tagTargets.empty()) {
+                for (uint64_t o : m_tagTargets)
+                    if (const RoonObject *tr = g.object(o))
+                        for (const RoonObject *t : g.resolveItems(g.object(tr->ref("Tags"))))
+                            ++tagTargetCount[t->str("Name")];
+            } else if (const RoonObject *al = target ? g.object(target) : nullptr) {
+                for (const RoonObject *t : g.resolveItems(g.object(al->ref("Tags"))))
+                    albumTags.insert(t->str("Name"));
+            }
+            const int targetCount = int(m_tagTargets.size());
+            auto countOf = [&](const std::string &name) {
+                const auto it = tagTargetCount.find(name);
+                return it == tagTargetCount.end() ? 0 : it->second;
+            };
+            std::vector<Json> rows;
+            bool complete = true;
+            for (const RoonObject *t : g.resolveItems(g.object(listOid))) {
+                if (t->str("Name").empty()) {
+                    complete = false;
+                    continue;
+                }
+                const bool explicitTag = t->typeName.ends_with("ExplicitTag") || t->typeName.ends_with("ExplicitTagLite");
+                rows.push_back(Json{{"oid", std::to_string(t->oid)},
+                                    {"name", t->str("Name")},
+                                    {"count", t->field("ItemCount").toInt()},
+                                    {"created", t->field("CreatedTime").toLongLong() & ((int64_t(1) << 62) - 1)},
+                                    {"modified", t->field("ModifiedTime").toLongLong() & ((int64_t(1) << 62) - 1)},
+                                    {"editable", explicitTag && !t->field("IsReadOnly").toBool()},
+                                    {"checked", targetCount ? countOf(t->str("Name")) == targetCount
+                                                            : albumTags.contains(t->str("Name"))},
+                                    {"partial", targetCount && countOf(t->str("Name")) > 0
+                                                                   && countOf(t->str("Name")) < targetCount}});
+            }
+            std::sort(rows.begin(), rows.end(), [](const Json &a, const Json &b) {
+                return loom::base::localeAwareCompare(jstr(a, "name"), jstr(b, "name")) < 0;
+            });
+            m_roon.setTags(Json(rows));
+            return complete;
+        };
+        if (!fill())
+            untilFlushDone(m_session->graph(), life, fill);
+        if (then)
+            then();
+    }, 15000);
+}
+
+namespace live {
+
+// One row of a tag's page from a TagItem (exactly one of its refs is set).
+Json tagItemRow(const ObjectGraph &g, const RoonObject &item, bool *complete)
+{
+    auto pending = [complete] {
+        *complete = false;
+        return Json::object();
+    };
+    if (const RoonObject *al = g.object(item.ref("Album"))) {
+        if (albumTitle(*al).empty())
+            return pending();
+        Json row = albumRow(g, *al);
+        row["kind"] = "album";
+        const Json artist = jget(row, "artist");
+        row["subtitle"] = artist;
+        const Json format = jget(row, "format");
+        row["detail"] = format;
+        return row;
+    }
+    if (const RoonObject *t = g.object(item.ref("Track"))) {
+        if (t->str("Title").empty())
+            return pending();
+        Json row = trackRow(g, *t);
+        const bool incomplete = jbool(row, "_incomplete");
+        row.erase("_incomplete");
+        if (incomplete)
+            *complete = false;
+        return row;
+    }
+    for (const char *field : {"Performer", "Composer"}) {
+        if (const RoonObject *p = g.object(item.ref(field))) {
+            if (p->str("Name").empty())
+                return pending();
+            Json row = artistRow(g, *p);
+            row["kind"] = std::string(field) == "Performer" ? "artist" : "composer";
+            const Json name = jget(row, "name");
+            row["title"] = name;
+            return row;
+        }
+    }
+    if (const RoonObject *w = g.object(item.ref("Work"))) {
+        if (w->str("Title").empty())
+            return pending();
+        return Json{{"kind", "work"}, {"key", std::to_string(w->field("WorkId").toULongLong())},
+                    {"oid", std::to_string(w->oid)}, {"title", w->str("Title")},
+                    {"subtitle", loom::base::join(namesIn(g, *w, "Composers"), ", ")}};
+    }
+    if (const RoonObject *pl = g.object(item.ref("Playlist"))) {
+        if (pl->str("Name").empty())
+            return pending();
+        return Json{{"kind", "playlist"}, {"key", std::to_string(pl->oid)},
+                    {"oid", std::to_string(pl->oid)}, {"title", loom::base::trimmed(pl->str("Name"))},
+                    {"image", imageKeyOf(g, *pl)}};
+    }
+    if (const RoonObject *gen = g.object(item.ref("Genre"))) {
+        if (gen->str("Name").empty())
+            return pending();
+        return Json{{"kind", "genre"}, {"key", gen->str("Name")},
+                    {"title", gen->str("Name")}};
+    }
+    if (const RoonObject *tg = g.object(item.ref("Tag"))) {
+        if (tg->str("Name").empty())
+            return pending();
+        return Json{{"kind", "tag"}, {"key", loom::base::toHex(tg->field("TagId").toByteArray())},
+                    {"title", tg->str("Name")}};
+    }
+    return pending();   // refs not pushed yet
+}
+
+} // namespace live
+
+// A tag's page (Roon's tag details): Library::GetTag(Profile, Sooid) -> Tag; an ExplicitTag's
+// items come from ExplicitTag::GetItems(TagItemQueryCriteria) -> Query<TagItem>.
+void LiveSource2::openTag(const std::string &idHex)
+{
+    ++m_listGen["tagItems"];   // the previous tag's items stop refilling now
+    if (!m_session || m_session->state() != Session::State::Ready) {
+        m_pendingTag = idHex;
+        return;
+    }
+    const int seq = ++m_tagSeq;
+    const TagCall c = getTagCall(profileObjectOid(), loom::base::fromHex(idHex));
+    const auto life = m_life.guard();
+    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.paramTypes, c.args,
+                    [this, life, idHex, seq](const CallResult &r) {
+        if (!life || seq != m_tagSeq)
+            return;
+        const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+        const uint64_t tagOid = v.isRef() ? v.refOid() : 0;
+        if (!tagOid) {
+            m_roon.setTagInfo(Json{{"id", idHex},
+                                   {"state", r.status == "NotFound" ? "notfound" : "error"},
+                                   {"status", r.status}});
+            return;
+        }
+        m_session->retain(tagOid);
+        if (const uint64_t old = std::exchange(m_tagOid, tagOid))
+            m_session->release(old);
+        const RoonObject *tg = m_session->graph().object(tagOid);
+        const bool smart = tg && tg->typeName.find("SmartTag") != std::string::npos;
+        auto info = [this, idHex, tagOid, smart](const Json &counts, int count) {
+            const RoonObject *t = m_session->graph().object(tagOid);
+            m_roon.setTagInfo(Json{{"id", idHex}, {"oid", std::to_string(tagOid)},
+                                   {"name", t ? t->str("Name") : std::string()},
+                                   {"smart", smart}, {"shared", t && !t->ref("Profile")},
+                                   {"count", count}, {"counts", counts},
+                                   {"state", "ready"}});
+        };
+        if (smart) {
+            info(Json::object(), -1);   // Roon fills it from its rules; it has no item list to read
+            m_roon.listModel("tagItems")->setRows(Json::array());
+            return;
+        }
+        info(Json::object(), tg ? tg->field("ItemCount").toInt() : 0);
+        const TagCall items = tagItemsCall(m_session->remoting(), m_roon.enabledNameLanguages(), std::string());
+        m_session->call(tagOid, items.service, items.method, items.paramTypes, items.args, [this, life, seq, info](const CallResult &ir) {
+            if (!life || seq != m_tagSeq)
+                return;
+            const Value q = ir.success ? m_session->graph().decodeReturnValue(ir.payload) : Value();
+            if (!q.isRef()) {
+                m_roon.notify(std::format("Roon didn't list what this tag holds ({}).", ir.status));
+                return;
+            }
+            const uint64_t qOid = q.refOid();
+            fillList("tagItems", qOid, [qOid, info](const ObjectGraph &g, bool *complete) {
+                Json out = Json::array();
+                Json counts = Json::object();
+                for (const RoonObject *item : g.resolveItems(g.object(qOid))) {
+                    const Json row = tagItemRow(g, *item, complete);
+                    if (row.empty())
+                        continue;
+                    const std::string kind = jstr(row, "kind");
+                    counts[kind] = jint(counts, kind) + 1;
+                    out.push_back(row);
+                }
+                info(counts, int(out.size()));
+                return out;
+            });
+        }, 15000);
+    }, 15000);
+}
+
+void LiveSource2::fillList(const std::string &name, uint64_t retainRoot, std::function<Json(const ObjectGraph &, bool *)> rows)
+{
+    if (retainRoot)
+        m_session->retain(retainRoot);
+    {
+        const auto old = m_listRoots.find(name);
+        if (old != m_listRoots.end() && old->second)
+            m_session->release(old->second);
+    }
+    m_listRoots[name] = retainRoot;
+    // A newer fill of the same list (or openTag for tagItems) retires this one's refills.
+    const int gen = ++m_listGen[name];
+    const auto life = m_life.guard();
+    auto fill = [this, life, name, rows, gen] {
+        if (!life)
+            return true;   // stop refilling
+        const auto cur = m_listGen.find(name);
+        if ((cur == m_listGen.end() ? 0 : cur->second) != gen)
+            return true;   // stop refilling
+        bool complete = true;
+        const Json r = rows(m_session->graph(), &complete);
+        m_roon.listModel(name)->setRows(r);
+        return complete;
+    };
+    if (!fill()) {
+        auto tries = std::make_shared<int>(0);
+        untilFlushDone(m_session->graph(), life, [fill, tries] {
+            return fill() || ++*tries > 20;   // give up refilling after 20 batches
+        });
+    }
+}
+
+namespace live {
+
+// A station row (deep-roon radio.ts stationRow).
+Json stationRow(const ObjectGraph &g, const RoonObject &c)
+{
+    return Json{{"key", loom::base::toHex(c.field("ChannelId").toByteArray())},
+                {"oid", std::to_string(c.oid)},
+                {"kind", "station"},
+                {"title", c.str("Name")},
+                {"subtitle", c.str("Location")},
+                {"detail", c.str("Frequency")},
+                {"image", imageKeyOf(g, c)}};
+}
+
+// IList<string> as a struct member (propType 23): int(bodyLen) + flexInt(n) + strings.
+Bytes stringListMember(const std::vector<std::string> &xs)
+{
+    BinaryWriter inner;
+    inner.flexInt(int64_t(xs.size()));
+    for (const std::string &x : xs)
+        inner.string(x);
+    BinaryWriter out;
+    out.integer(int64_t(inner.size())).raw(inner.data());
+    return out.data();
+}
+
+std::string relativeDay(const loom::base::DateTime &at)
+{
+    const int64_t days = at.daysTo(loom::base::DateTime::currentDateTime());
+    return days <= 0 ? std::string("Today") : days == 1 ? std::string("Yesterday")
+         : days < 30 ? std::format("{} days ago", days) : loom::base::localeDateShort(at.date);
+}
+
+} // namespace live
+
+void LiveSource2::loadList(const std::string &name, const Json &args)
+{
+    if (!m_session || m_session->state() != Session::State::Ready) {
+        m_pendingLists[name] = args;   // a page opened before the Core answered: ask once ready
+        return;
+    }
+    if (loadDiscoverList(name, args))   // localradio / recentradio (LiveDiscover.cpp)
+        return;
+    const uint64_t library = m_session->serviceOid("Library");
+    const uint64_t radio = m_session->serviceOid("Radio");
+    const auto life = m_life.guard();
+    auto refOf = [this, life](const CallResult &r) -> uint64_t {
+        if (!life || !r.success)
+            return 0;
+        const Value v = m_session->graph().decodeReturnValue(r.payload);
+        return v.isRef() ? v.refOid() : 0;
+    };
+
+    if (name == "folders") {
+        loadFolderToplevel();
+        return;
+    }
+    if (name == "listenlater") {
+        // GetListenLater(Profile, IList<string> languageSettings) -> DataList<ListenLaterItem>
+        m_session->call(library, "Library", "GetListenLater",
+                        {"Profile", "IList<string>", "ResultCallback<DataList<ListenLaterItem>>"},
+                        Args().ref(profileObjectOid()).collection({Args().str("en").data()}).data(),
+                        [this, life, refOf, name](const CallResult &r) {
+            const uint64_t list = refOf(r);
+            if (!list)
+                return;
+            fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
+                std::vector<std::pair<int64_t, Json>> rows;
+                for (const RoonObject *it : g.resolveItems(g.object(list))) {
+                    const int state = it->field("State").toInt();   // 1 waiting, 2 played
+                    if (state != 1 && state != 2)
+                        continue;
+                    const int64_t ticks = it->field("Timestamp").toLongLong() & ((int64_t(1) << 62) - 1);
+                    const loom::base::DateTime at = loom::base::DateTime::fromMSecsSinceEpoch((ticks - 621355968000000000LL) / 10000);
+                    Json row;
+                    if (const RoonObject *al = g.object(it->ref("Album"))) {
+                        if (al->str("Title").empty()) { *complete = false; continue; }
+                        row = albumRow(g, *al);
+                        row["kind"] = "album";
+                        const Json artist = jget(row, "artist");
+                        row["subtitle"] = artist;
+                        row["detail"] = "Album";
+                    } else if (const RoonObject *t = g.object(it->ref("Track"))) {
+                        if (t->str("Title").empty()) { *complete = false; continue; }
+                        row = trackRow(g, *t);
+                        row.erase("_incomplete");
+                        row["detail"] = "Track";
+                    } else if (const RoonObject *p = g.object(it->ref("Performer"))) {
+                        if (p->str("Name").empty()) { *complete = false; continue; }
+                        row = artistRow(g, *p);
+                        row["kind"] = "artist";
+                        const Json name = jget(row, "name");
+                        row["title"] = name;
+                        row["detail"] = "Artist";
+                    } else {
+                        *complete = false;
+                        continue;
+                    }
+                    row["listenLaterOid"] = std::to_string(it->oid);
+                    row["trailing"] = "Added " + relativeDay(at);
+                    row["played"] = state == 2;
+                    rows.emplace_back(ticks, row);
+                }
+                // Roon: waiting items first (newest first), then "N played items".
+                std::sort(rows.begin(), rows.end(), [](const auto &a, const auto &b) {
+                    const bool pa = jbool(a.second, "played");
+                    const bool pb = jbool(b.second, "played");
+                    return pa != pb ? !pa : a.first > b.first;
+                });
+                size_t played = 0;
+                for (const auto &r : rows)
+                    played += jbool(r.second, "played") ? 1 : 0;
+                const std::string playedSection = played == 1 ? std::string("1 played item")
+                                                              : std::format("{} played items", played);
+                Json out = Json::array();
+                for (auto &entry : rows) {
+                    Json &row = entry.second;
+                    row["section"] = jbool(row, "played") ? playedSection : std::string();
+                    out.push_back(row);
+                }
+                return out;
+            });
+        }, 15000);
+        return;
+    }
+    if (name == "tags") {
+        // Roon's TagBrowser: Library::TagQuery(Sooid profile, TagQueryCriteria{Ordering, TextFilter,
+        // IncludeTagsWithNoProfile ("Shared Tags"), RequireProfiles [the profile shown]}) -> Query<Tag>.
+        const Json view = m_roon.tagsView();
+        const std::string sort = jstr(view, "sort");
+        const int ordering = sort == "created" ? 1 : sort == "modified" ? 2 : 0;   // TagOrdering
+        Bytes profile = loom::base::fromHex(jstr(view, "profile"));
+        if (profile.empty())
+            profile = m_session->profileId();
+        const TagCall c = tagQueryCall(m_session->remoting(), m_session->profileId(), ordering, ordering == 0 ? 1 : 2, profile,
+                                       jbool(view, "shared"), jstr(view, "filter"));
+        const int seq = ++m_tagsSeq;
+        m_session->call(library, c.service, c.method, c.paramTypes, c.args, [this, life, refOf, name, seq](const CallResult &r) {
+            if (!life || seq != m_tagsSeq)
+                return;   // a newer sort/filter is on its way
+            const uint64_t q = refOf(r);
+            m_roon.setTagsReady(true);
+            if (!q) {
+                m_roon.notify(std::format("Roon didn't list the tags ({}).", r.status));
+                return;
+            }
+            fillList(name, q, [q](const ObjectGraph &g, bool *complete) {
+                Json out = Json::array();
+                for (const RoonObject *tg : g.resolveItems(g.object(q))) {
+                    if (tg->str("Name").empty()) { *complete = false; continue; }
+                    const bool smart = tg->typeName.find("SmartTag") != std::string::npos;
+                    const Value n = tg->field("ItemCount");   // ExplicitTag only
+                    out.push_back(tagListRow(loom::base::toHex(tg->field("TagId").toByteArray()),
+                                             tg->str("Name"), smart, !tg->ref("Profile"),
+                                             n.isValid() ? n.toInt() : -1));
+                }
+                return out;
+            });
+        }, 15000);
+        return;
+    }
+    if (name == "myliveradio") {
+        // Radio::ChannelQuery(Sooid, ChannelQueryCriteria{RequireInLibrary}) -> Query<Channel>
+        const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.ChannelQueryCriteria",
+                                       {{"RequireInLibrary", Value(true)}});
+        m_session->call(radio, "Radio", "ChannelQuery",
+                        {"Sooid", "ChannelQueryCriteria", "ResultCallback<Query<Channel>>"},
+                        Args().sooid(m_session->profileId()).data() + crit, [this, life, refOf, name](const CallResult &r) {
+            const uint64_t q = refOf(r);
+            if (!q)
+                return;
+            fillList(name, q, [q](const ObjectGraph &g, bool *complete) {
+                Json out = Json::array();
+                for (const RoonObject *c : g.resolveItems(g.object(q))) {
+                    if (c->str("Name").empty()) { *complete = false; continue; }
+                    out.push_back(stationRow(g, *c));
+                }
+                return out;
+            });
+        }, 15000);
+        return;
+    }
+    if (name == "radiocategories") {
+        const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", Fields{});
+        m_session->call(radio, "Radio", "BrowseCategories",
+                        {"Sooid", "RadioBrowseCriteria", "ResultCallback<DataList<RadioCategory>>"},
+                        Args().sooid(m_session->profileId()).data() + crit, [this, life, refOf, name](const CallResult &r) {
+            const uint64_t list = refOf(r);
+            if (!list)
+                return;
+            fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
+                Json out = Json::array();
+                const RoonObject *lo = g.object(list);
+                const ValueList none;
+                for (const Value &v : lo ? lo->items : none) {
+                    Value c = v;   // RadioCategory is a value struct
+                    if (v.isRef()) {
+                        const RoonObject *o = g.object(v.refOid());
+                        if (!o) { *complete = false; continue; }
+                        c = Value(ValueMap{{"CategoryId", o->field("CategoryId")}, {"Name", Value(o->str("Name"))}});
+                    }
+                    out.push_back(Json{{"key", loom::base::toHex(c.get("CategoryId").toByteArray())},
+                                       {"kind", "category"}, {"title", c.get("Name").toJson()}});
+                }
+                return out;
+            });
+        }, 15000);
+        return;
+    }
+    if (name == "liveradio") {
+        // BrowseChannels(Sooid, RadioBrowseCriteria{Category?}, int? count) -> DataList<Channel>
+        Fields m;
+        const std::string category = jstr(args, "category");
+        if (!category.empty())
+            m.emplace_back("Category", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioCategory",
+                                                         {{"CategoryId", Value(loom::base::fromHex(category))}})));
+        const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", m);
+        m_session->call(radio, "Radio", "BrowseChannels",
+                        {"Sooid", "RadioBrowseCriteria", "int?", "ResultCallback<DataList<Channel>>"},
+                        Args().sooid(m_session->profileId()).data() + crit + Args().boolean(true).integer(100).data(),
+                        [this, life, refOf, name](const CallResult &r) {
+            const uint64_t list = refOf(r);
+            if (!list)
+                return;
+            fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
+                Json out = Json::array();
+                for (const RoonObject *c : g.resolveItems(g.object(list))) {
+                    if (c->str("Name").empty()) { *complete = false; continue; }
+                    out.push_back(stationRow(g, *c));
+                }
+                return out;
+            });
+        }, 15000);
+        return;
+    }
+    if (name == "genres") {
+        // GetToplevelGenres(GetGenreParameters{IncludeHidden}) -> ToplevelGenres{Genres: DataList<BrowserGenre>}
+        const Bytes params = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.GetGenreParameters",
+                                         {{"IncludeHidden", Value(showHidden())}});
+        m_session->call(library, "Library", "GetToplevelGenres",
+                        {"GetGenreParameters", "ResultCallback<ToplevelGenres>"}, params,
+                        [this, life, refOf, name](const CallResult &r) {
+            if (life && !r.success)
+                m_roon.notify(std::format("Roon didn't send genres ({}).", r.status));
+            const uint64_t top = refOf(r);
+            if (!top)
+                return;
+            fillList(name, top, [this, life, top](const ObjectGraph &g, bool *complete) {
+                Json out = Json::array();
+                const RoonObject *t = g.object(top);
+                for (const RoonObject *gen : g.resolveItems(t ? g.object(t->ref("Genres")) : nullptr)) {
+                    if (gen->str("Name").empty()) { *complete = false; continue; }
+                    const int albums = gen->field("AlbumCount").toInt();
+                    out.push_back(Json{{"key", gen->str("Name")}, {"oid", std::to_string(gen->oid)},
+                                       {"albums", albums},
+                                       {"kind", "genre"}, {"title", gen->str("Name")},
+                                       {"image", imageKeyOf(g, *gen)},
+                                       {"trailing", albums == 1 ? std::string("1 album") : std::format("{} albums", albums)}});
+                }
+                if (t && !t->ref("Genres"))
+                    *complete = false;
+                if (life) {
+                    // The Genres page's filter box is Roon's own client-side one (GenreBrowser._TransformList): every word of the
+                    // text has to be in the genre's name, ignoring case and accents.
+                    const std::string filter = loom::base::trimmed(jstr(m_roon.browserView("genres"), "filter"));
+                    if (!filter.empty()) {
+                        const std::vector<std::string> words = loom::base::split(foldGenre(filter), ' ', true);
+                        Json kept = Json::array();
+                        for (const Json &v : out) {
+                            const std::string title = foldGenre(jstr(v, "title"));
+                            if (std::ranges::all_of(words, [&](const std::string &w) { return title.find(w) != std::string::npos; }))
+                                kept.push_back(v);
+                        }
+                        out = kept;
+                    }
+                }
+                return life ? sortedRows("genres", out) : out;
+            });
+        }, 15000);
+        return;
+    }
+}
+
+} // namespace loom::daemon2

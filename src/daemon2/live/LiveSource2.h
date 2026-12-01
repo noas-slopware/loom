@@ -1,0 +1,449 @@
+// LiveSource without Qt (src/daemon/LiveSource.h and every Live*.cpp): fills the daemon's props and
+// models from a real Core over the internal protocol (9332): discovery, the session, library pages,
+// search, album pages and the rest. Zones, now playing, volume and transport come over the public
+// API (9330) through PublicLink2; the two links connect and fail independently.
+//
+// Member for member the Qt class. The port's types:
+//   QString -> std::string, QStringList -> std::vector<std::string>, QVariantMap / QVariantList that
+//   end up in props or rows -> Json, graph values -> intern2::Value / ValueMap / ValueList,
+//   QByteArray -> Bytes, quint64 -> uint64_t, QList<quint64> -> std::vector<uint64_t>,
+//   QSet -> std::set, QHash -> std::map, QTimer -> loom::base::Timer,
+//   QMetaObject::Connection -> loom::base::ScopedConnection, QPointer<Session> -> SessionPtr,
+//   RoonController *m_roon -> Controller &m_roon (same method names).
+#pragma once
+
+#include "PagedQuery2.h"
+
+#include "daemon2/Controller.h"
+#include "daemon2/DaemonState.h"
+#include "daemon2/PublicLink2.h"
+
+#include "roon2/Sood.h"
+#include "roon2/intern/Args.h"
+#include "roon2/intern/Calls.h"
+#include "roon2/intern/FolderCalls.h"
+#include "roon2/intern/LibraryPrefs.h"
+#include "roon2/intern/ObjectGraph.h"
+#include "roon2/intern/Remoting.h"
+#include "roon2/intern/Session.h"
+
+#include "base/Bytes.h"
+#include "base/Json.h"
+#include "base/Loop.h"
+#include "base/Signal.h"
+
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <vector>
+
+namespace loom::daemon2 {
+
+// QPointer<intern2::Session>: null once the session starts being destroyed. Comparing two SessionPtrs
+// compares the sessions (a new session at a reused address never equals an old pointer's).
+class SessionPtr {
+public:
+    SessionPtr() = default;
+    SessionPtr(intern2::Session *s) : m_s(s), m_alive(s ? s->lifeGuard() : loom::base::Guard()) {}
+    intern2::Session *get() const { return m_alive ? m_s : nullptr; }
+    intern2::Session *operator->() const { return get(); }
+    explicit operator bool() const { return get() != nullptr; }
+    bool operator==(const SessionPtr &o) const { return get() == o.get(); }
+    bool operator==(const intern2::Session *s) const { return get() == s; }
+
+private:
+    intern2::Session *m_s = nullptr;
+    loom::base::Guard m_alive;
+};
+
+class LiveSource2 : public DaemonSource {
+public:
+    LiveSource2(DaemonState &state, Controller &roon);
+    ~LiveSource2() override;
+    LiveSource2(const LiveSource2 &) = delete;
+    LiveSource2 &operator=(const LiveSource2 &) = delete;
+
+    // DaemonSource
+    DaemonCommands &commands() override { return m_roon; }
+    void start() override;
+    // Quit: give pages and queries back to the Core, then close both links quietly.
+    void shutdown() override;
+
+    // IList<T> of refs as a struct member (propType 23): int(bodyLen) + flexInt(n) + flexLong(oid)...
+    static loom::base::Bytes refListMember(const std::vector<uint64_t> &oids);
+
+private:
+    using Bytes = loom::base::Bytes;
+    using ObjectGraph = intern2::ObjectGraph;
+    using RoonObject = intern2::RoonObject;
+    using Value = intern2::Value;
+    using ValueMap = intern2::ValueMap;
+    using ValueList = intern2::ValueList;
+    using Fields = intern2::Fields;
+    using CallResult = intern2::CallResult;
+    using Session = intern2::Session;
+    using Timer = loom::base::Timer;
+    using ScopedConnection = loom::base::ScopedConnection;
+
+    // ---- LiveSource.cpp ----------------------------------------------------------------------------
+    void discover();
+    void connectTo(const roon2::CoreInfo &core);
+    void onReady();
+    void onClosed(const std::string &reason);
+    void scheduleRetry();
+    void handleCommand(const std::string &command, const Json &args);
+    void search(const std::string &terms);
+    void evaluateSearch();
+    struct ResultRows;
+    // Recent searches (Library::GetRecents "searches", AddRecentSearch, RemoveRecent).
+    void loadRecentSearches();
+    void buildRecents();
+    void resetRecents();
+    void addRecentSearch(const Json &item);
+    void removeRecentSearches(const std::vector<std::string> &ids);
+    void openAlbum(const std::string &key);
+    void showAlbum(uint64_t albumOid, const Json &base);
+    void updateServices();
+    void loadShelf(const Json &args);
+    void followZone();
+    const RoonObject *internalZone() const;
+    void play(const std::string &method, const std::vector<std::string> &extraTypes, const Bytes &extraArgs, const std::string &how,
+              const std::string &what);
+    std::vector<uint64_t> albumTrackOids() const;
+    void publishCores();
+    void publishProfiles();
+    void restartLibrary();
+
+    DaemonState &m_state;
+    loom::base::Loop &m_loop;
+    Controller &m_roon;
+    roon2::Sood m_sood;
+    roon2::CoreInfo m_core;
+    bool m_haveCore = false;
+    // QPointer<Session> m_session: owned here; a replaced session is destroyed at the next turn of
+    // the loop (deleteLater), and m_sessionConns (its signals into us) go with the replacement.
+    std::unique_ptr<Session> m_session;
+    std::vector<ScopedConnection> m_sessionConns;
+    bool m_shuttingDown = false;
+    std::unique_ptr<PagedQuery2> m_albums;
+    std::unique_ptr<PagedQuery2> m_artists;
+    std::unique_ptr<PagedQuery2> m_composers;
+    std::unique_ptr<PagedQuery2> m_tracks;
+    std::unique_ptr<PagedQuery2> m_works;
+    std::unique_ptr<PagedQuery2> m_history;
+    uint64_t m_artistOid = 0;
+    bool m_npIncomplete = false;
+    // Live queue of the current zone: Queue::GetItems -> TransportItem oids (retained).
+    uint64_t m_queueOid = 0;
+    std::vector<uint64_t> m_queueItems;
+    Timer m_queueRefresh;
+    // Re-fills the queue rows while track objects are still arriving (no new GetItems), a few times at most.
+    Timer m_queueFill;
+    int m_queueFillTries = 0;
+    Timer m_followZoneTimer;
+    Timer m_audioDevicesTimer;
+    void loadQueue();
+    // Library::<method>(<argType> target, Sooid profile, <ret>): retain the result, then call read()
+    // on every FLUSH until it reports complete (max 20), handing each result to apply().
+    using OneBoxRead = std::function<Json(const ObjectGraph &, const Value &, bool *)>;
+    void oneBox(const std::string &method, const std::string &argType, uint64_t target, const std::string &ret, OneBoxRead read,
+                std::function<void(const Json &)> apply);
+    // Same with any argument list (the genre OneBoxes take (string genre, Sooid profile)).
+    void oneBoxCall(const std::string &method, const std::vector<std::string> &types, const Bytes &args, OneBoxRead read,
+                    std::function<void(const Json &)> apply);
+    void openGenre(const std::string &name);
+    Fields composersCriteria() const;
+    bool showHidden() const;
+    void updateComposerCounts();
+    ScopedConnection m_libraryConn;
+    void loadGenreEdit(const std::string &name);
+    void saveGenreEdit(const Json &args);
+    uint64_t m_genreEditOid = 0;   // the GenreEditInfo's GenreLite (retained)
+    std::string m_genreName;
+    uint64_t m_genreOid = 0;
+    std::unique_ptr<PagedQuery2> m_genreArtists;
+    std::string m_reviewFor;   // album key whose review was requested
+    // Library::GetLocalizedEntityText(Sooid? external, long id, kind, sources): every text Roon has,
+    // ranked by the user's editorial-source order ({text, source, name, url, author}).
+    void entityText(const Bytes &external, uint64_t id, const std::string &kind, const std::vector<std::string> &sources,
+                    std::function<void(const Json &)> done);
+    void fillQueue();
+    void publishPlaylists();
+    uint64_t profileObjectOid() const;
+    void loadTags(std::function<void()> then = {});
+    std::vector<uint64_t> m_tagOids;   // retained TagLite objects
+    void loadList(const std::string &name, const Json &args);
+    // Refill a list from objects that may still be streaming in; rows -> m_roon.listModel(name).
+    void fillList(const std::string &name, uint64_t retainRoot, std::function<Json(const ObjectGraph &, bool *)> rows);
+    std::map<std::string, uint64_t> m_listRoots;
+    std::map<std::string, int> m_listGen;   // fillList generation per list
+    ScopedConnection m_genreAlbumsConn;
+    int m_tagsSeq = 0;
+    void openTag(const std::string &idHex);
+    uint64_t m_tagOid = 0;
+    int m_tagSeq = 0;
+    std::map<std::string, Json> m_pendingLists;   // loadList() before the session was ready
+    std::string m_pendingTag;
+    Fields albumsCriteria() const;
+    // ---- LiveFocus.cpp ----
+    Value ordering(const std::string &page) const;
+    bool handleFocusCommand(const std::string &command, const Json &args);
+    void queryFocus();
+    void dropFocus();
+    void releaseFocus();
+    void loadFocusMore(const std::string &column, const std::string &filter);
+    Json sortedRows(const std::string &page, Json rows) const;
+    static std::string displayName(const RoonObject &performer);
+    bool m_focusWatched = false;
+    std::string m_focusPage = "albums";
+    std::string m_focusKind = "Album";
+    uint64_t m_focusInfo = 0;
+    std::string m_focusInfoKind = "Album";
+    int m_focusSeq = 0;
+    std::vector<uint64_t> m_focusHeld;
+    std::vector<uint64_t> m_focusMoreHeld;
+    int m_focusMoreSeq = 0;
+    ScopedConnection m_focusConn;
+    // Settings > General browsing/sort prefs, sent with every library query.
+    intern2::BrowsePrefs m_browse;
+    void applyPrefs();
+    Fields withPrefs(const std::string &kind, Fields criteria) const;
+    void publishCorePrefs();
+    void loadListenLaterPrefs();
+    void publishDisplays();
+    void publishAudioDevices();
+    void publishExtensions();
+    std::set<std::string> m_autoPairAttempted;    // "extensionId#oid": one try per extension object
+    std::set<std::string> m_autoAuthAttempted;
+    std::set<std::string> m_userDisabledExtensions;   // extension ids the user disabled (extensions/userDisabled)
+    // ---- LiveMuse.cpp ----
+    void loadZoneDsp();
+    void publishZoneDsp();
+    uint64_t m_dspConfigOid = 0;
+    uint64_t m_dspEndpointOid = 0;
+    bool m_dspLoading = false;
+    int m_dspLoadSeq = 0;
+    std::set<uint64_t> m_dspSubtree;   // everything reachable from the retained DspConfig
+    Timer m_museTimer;                 // coalesces graph updates into one publish
+    void publishSignalPath();
+    // ---- LiveUpdates.cpp ----
+    void publishUpdates();
+    bool handleUpdatesCommand(const std::string &command, const Json &args);
+    std::string m_updatesChangeLog;
+    void refreshAlbumFlags();
+    void refreshArtistFlags();
+    // ---- LiveStorage.cpp ----
+    void publishStorage();
+    bool handleStorageCommand(const std::string &command, const Json &args);
+    Timer m_storageTimer;
+    std::vector<uint64_t> m_storageHeld;
+    void resolveAlbum(uint64_t oid, std::function<void(uint64_t)> fn);
+    // ---- LiveRadio.cpp ----
+    void publishRadio();
+    bool handleRadioCommand(const std::string &command, const Json &args);
+    // ---- LiveMuse.cpp ----
+    void museFollowZone();
+    std::string m_dspZoneKey;
+    void museObjectChanged(uint64_t oid, const std::string &type);
+    bool handleMuseCommand(const std::string &command, const Json &args);
+    Json museDump(uint64_t oid, int depth) const;
+    uint64_t m_playlistOid = 0;
+    Json m_pendingDeletes = Json::array();
+    // Home: retained answers by section, rebuilt into the home prop as objects land.
+    std::map<std::string, uint64_t> m_homeRoots;
+    std::map<std::string, Value> m_homeInline;   // sections answered with inline structs
+    void loadHome();
+    void loadHomeStats();
+    void homeAnswer(const std::string &section, const CallResult &r);
+    int m_statsSeq = 0;
+    bool buildHome();
+    ScopedConnection m_homeConn;
+    int m_homeTries = 0;
+    std::unique_ptr<PagedQuery2> m_genreAlbums;
+    void openArtist(const std::string &key);
+    // Run fill() now and on every FLUSH until it reports complete (at most maxTries flushes).
+    void untilComplete(std::function<bool()> fill, int maxTries = 20);
+    void openWork(const std::string &key);
+    void mergeWork(int seq, const Json &add);
+    void loadWorkBrowser();
+    void moreWork();
+    uint64_t m_workOid = 0;
+    uint64_t m_workFull = 0;
+    uint64_t m_workBrowser = 0;
+    int m_workSeq = 0;
+    int m_workBrowserSeq = 0;
+    int m_workLoaded = 0;
+    bool m_workCounted = false;
+    void loadArtistWorks();
+    void moreArtistWorks();
+    void loadComposerSections(const std::string &key, uint64_t lite);
+    uint64_t m_artistWorksBrowser = 0;
+    uint64_t m_artistLibraryWorks = 0;
+    int m_artistWorksSeq = 0;
+    int m_artistWorksLoaded = 0;
+    void fetchArtistHead(const std::string &key, std::function<bool()> wanted, std::function<void(uint64_t)> onLite,
+                         std::function<void(const Json &)> sink, std::function<void(uint64_t)> retained);
+    bool albumReview(const RoonObject &album, std::function<void(const Json &)> done);
+    void untilDone(std::function<bool()> ask, int tries);
+    void setNowPlayingDetails(bool on);
+    void loadNowPlayingDetails(uint64_t track, const std::string &artistKey);
+    bool m_npDetails = false;
+    uint64_t m_npDetailsTrack = 0;
+    Json m_npExtra = Json::object();
+    std::vector<uint64_t> m_npTrackRetained;
+    std::vector<uint64_t> m_npArtistRetained;
+    void performerAlbums(uint64_t lite, const std::string &key, const std::string &field, bool requireInLibrary, bool disableEquivalence);
+    void trackAction(uint64_t oid, const std::string &action);
+    // ⋯ menus
+    void itemMenu(const std::string &kind, uint64_t oid, const Json &hint);
+    void itemAction(const std::string &kind, uint64_t oid, const std::string &action, const Json &args);
+    void moveQueueItem(uint64_t item, uint64_t onItem);
+    void sendCall(uint64_t target, const intern2::Call &c, const std::string &ok, const std::string &failed, std::function<void()> after = {});
+    Bytes linkFor(const RoonObject &o, const std::string &kind) const;
+    uint64_t menuTarget(const std::string &kind, uint64_t oid) const;
+    std::vector<uint64_t> trackIdsOf(const std::string &kind, uint64_t oid, const Json &args) const;
+    void showFileInfo(uint64_t track);
+    uint64_t m_tagTarget = 0;
+
+    // ---- LiveViews.cpp ----
+    Fields browserCriteria(const std::string &page) const;
+    void startBrowser(const std::string &page);
+    PagedQuery2 *browserQuery(const std::string &page) const;
+    bool handleViewCommand(const std::string &command, const Json &args);
+    void playBrowserView(const std::string &page, const std::string &how);
+    std::map<std::string, std::vector<uint64_t>> m_viewHeld;
+
+    // ---- LiveMore.cpp ----
+    bool handleMoreCommand(const std::string &command, const Json &args);
+    void publishAlerts();
+    void watchAlertEvents();
+    void loadDiscover(int birthYear = 0, int maxCount = 0);
+    void loadHomeStatsMore(const std::string &kind, const std::string &period);
+    void exportQueue(const std::string &scope);
+    std::vector<uint64_t> queueTrackObjects(const std::string &scope) const;
+    std::vector<uint64_t> m_tagTargets;
+    std::vector<Json> m_alertToasts;   // Broker::AlertIssued, newest last
+    uint64_t m_discoverOid = 0;
+    int m_discoverSeq = 0;
+    uint64_t m_statsMoreOid = 0;
+    int m_statsMoreSeq = 0;
+    std::string m_statsMoreKind;
+    int m_exportSeq = 0;
+    std::vector<uint64_t> m_exportHeld;
+    ScopedConnection m_alertConn;   // the Broker::AlertIssued event watch (Qt: connected per session)
+
+    // ---- LiveEdit.cpp ----
+    bool handleEditCommand(const std::string &command, const Json &args);
+    void sendLibraryCalls(const std::vector<intern2::Call> &calls, const std::string &failed, std::function<void()> after = {});
+    void loadEditInfo(const std::string &kind, uint64_t oid);
+    void saveEditInfo(const Json &args);
+    void clearEditInfo();
+    std::vector<uint64_t> m_editHeld;
+    Json m_editLayers = Json::object();
+    ValueMap m_editInfoRaw;   // the received *EditInfo, to tell what changed
+    std::string m_editKind;
+    uint64_t m_editOid = 0;
+    int m_editSeq = 0;
+    // ---- LiveCoreSettings.cpp ----
+    bool handleCoreSettingsCommand(const std::string &command, const Json &args);
+    void publishServerSettings();
+    void publishBackups();
+    void publishLibraryMaintenance();
+    void publishServiceLogins();
+    void publishZoneSetup();
+    void loadMaintenance();
+    void loadSkippedFiles();
+    void loadImportSettings();
+    void loadBackupItems(uint64_t location);
+    void beginZoneSetup(uint64_t endpoint, const std::string &kind);
+    void endZoneSetup(bool commit);
+    Timer m_coreSettingsTimer;
+    Json m_maintenance = Json::object();
+    Json m_backupItems = Json::array();
+    uint64_t m_backupItemsFor = 0;
+    uint64_t m_setupOid = 0;
+    uint64_t m_setupEndpoint = 0;
+    int m_setupSeq = 0;
+    std::string m_setupKind;
+    std::string m_setupError;
+    std::vector<uint64_t> m_productHeld;
+    std::vector<uint64_t> m_stationHeld;
+    Json m_products = Json::array();
+    // ---- LiveDiscover.cpp ----
+    bool handleDiscoverCommand(const std::string &command, const Json &args);
+    bool loadDiscoverList(const std::string &name, const Json &args);
+    void publishWaveform();
+    void loadArtistExtras(const std::string &key);
+    void suggest(const std::string &terms);
+    std::string m_cancelKey;
+    int m_suggestSeq = 0;
+    std::vector<uint64_t> m_suggestHeld;
+    uint64_t m_waveList = 0;
+    int m_waveCount = -1;
+    std::string m_extrasKey;
+    Json m_extras = Json::object();
+    ValueMap m_stationReceived;   // the ChannelData the open station editor was given
+    Json m_liveRadio = Json::object();
+    void resetGapState();
+    PublicLink2 m_public;
+    Timer m_retry;
+    int m_attempt = 0;
+
+    uint64_t m_searchRoot = 0;
+    int m_searchSeq = 0;
+    std::string m_searchTerms;
+    std::set<uint64_t> m_searchWatch;
+    bool m_searchDirty = false;
+    ScopedConnection m_searchConn;
+    ScopedConnection m_searchObjConn;
+    std::string m_pendingSearch;
+    uint64_t m_recentsRoot = 0;
+    bool m_recentsWanted = false;
+    bool m_recentsLoading = false;
+    std::set<uint64_t> m_recentsWatch;
+    bool m_recentsDirty = false;
+    std::map<std::string, ValueMap> m_recentItems;   // RecentId -> the RecentItem as sent
+    ScopedConnection m_recentsConn;
+    ScopedConnection m_recentsObjConn;
+    uint64_t m_albumOid = 0;
+    ScopedConnection m_albumConn;
+    // Album::GetWorkCounts answer for m_workCountsFor (album key): WorkId -> {recordings, libraryRecordings}.
+    std::map<uint64_t, Json> m_workCounts;
+    std::string m_workCountsFor;
+    void loadWorkCounts(const std::string &albumKey);
+    ScopedConnection m_serviceConn;
+    ScopedConnection m_folderConn;   // onReady's second objectChanged watch (the open folder)
+    ScopedConnection m_npFlushConn;  // onReady's FLUSH watch (now playing still incomplete)
+    std::map<std::string, std::vector<uint64_t>> m_shelfRetained;
+    std::map<std::string, int> m_shelfTotal;
+    std::map<std::string, int> m_shelfGen;
+    std::set<std::string> m_shelfLoading;
+    std::map<std::string, Json> m_pendingShelves;
+    uint64_t m_lyricsTrack = 0;
+
+    // Folders (intern2/FolderCalls.h).
+    void setupFolders();
+    bool folderCommand(const std::string &command, const Json &args);
+    void loadFolderToplevel();
+    void openFolder(const std::string &location, const std::string &path, const std::string &filter);
+    void publishFolder();
+    std::string folderRootName(const std::string &location) const;
+    Json folderHeader(const std::string &location, const std::string &path, std::string rootName = {}) const;
+    intern2::folders::FolderQuery folderQuery() const;
+    std::string folderPathText(const RoonObject &folder) const;
+    std::unique_ptr<PagedQuery2> m_folderItems;
+    uint64_t m_folderOid = 0;
+    std::string m_folderFilter;
+    int m_folderSeq = 0;
+
+    // ---- added by the port (members a ported file needed that the Qt header did not have) ----
+
+    bool m_homeWatching = false;             // LiveSource2Home.cpp: Qt's `m_homeConn` truth value (ScopedConnection has none)
+    std::vector<ScopedConnection> m_conns;   // the controller's and Sood's signals into us
+    loom::base::Lifetime m_life;             // last: callbacks see us gone before members go
+};
+
+} // namespace loom::daemon2
