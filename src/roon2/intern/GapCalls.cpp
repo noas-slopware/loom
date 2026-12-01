@@ -413,7 +413,7 @@ Call radioGetChannelData(const Bytes &channelId)
 Call radioEditStation(Remoting &rem, const ValueMap &received, const Json &changes)
 {
     ValueMap m = received;
-    for (const char *k : {"Name", "Description", "Website"})
+    for (const char *k : {"Name", "Description", "Website", "Location", "Frequency", "Band"})
         if (jhas(changes, k))
             m[k] = jstr(jget(changes, k));
     // Received list members are the bodies the graph decoded (the length prefix is consumed): put the prefix back.
@@ -426,6 +426,8 @@ Call radioEditStation(Remoting &rem, const ValueMap &received, const Json &chang
     }
     if (jhas(changes, "MediaUrls"))
         m["MediaUrls"] = memberStrings(jstringList(jget(changes, "MediaUrls")));
+    if (jhas(changes, "Languages"))
+        m["Languages"] = memberStrings(jstringList(jget(changes, "Languages")));
     return mk("Radio", "CreateOrEdit", {"ChannelData", kRes}, rebuildStruct(rem, kApi + "ChannelData", m));
 }
 
