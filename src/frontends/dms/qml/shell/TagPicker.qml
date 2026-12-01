@@ -33,7 +33,8 @@ Popup {
         Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         id: content
         spacing: Ui.spacingS
-        StyledText { leftPadding: Ui.spacingS; topPadding: Ui.spacingXS; text: "Tags"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+        StyledText { leftPadding: Ui.spacingS; topPadding: Ui.spacingXS; text: "Manage tags"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+        DTextField { id: tagFilter; width: parent.width; placeholder: "Filter" }
         // New tag: type a name, Enter or Add creates it and tags the target.
         Rectangle {
             visible: !root.forQueue
@@ -73,7 +74,7 @@ Popup {
             height: Math.min(contentHeight, 360)
             clip: true
             spacing: 2
-            model: Roon.tags
+            model: (Roon.tags || []).filter(t => tagFilter.text.trim() === "" || String(t.name).toLowerCase().indexOf(tagFilter.text.trim().toLowerCase()) >= 0)
             boundsBehavior: Flickable.StopAtBounds
             SmoothWheel {}
             delegate: ListRow {
@@ -84,17 +85,20 @@ Popup {
                 height: 48
                 first: index === 0
                 last: index === ListView.view.count - 1
-                selected: modelData.checked || !!modelData.partial
+                selected: on
                 enabled: modelData.editable
                 opacity: modelData.editable ? 1 : 0.6
                 // A tag only some of the tracks have (partial) goes onto all of them.
-                onClicked: Roon.tagTarget(modelData.oid, !modelData.checked)
+                // Roon applies the picks on Save (gettags / savetags); until then they are kept here.
+                readonly property bool on: root.pending[modelData.oid] !== undefined ? root.pending[modelData.oid] : !!modelData.checked
+                onClicked: { const p = Object.assign({}, root.pending); const v = !on; if (v === !!modelData.checked && !modelData.partial) delete p[modelData.oid]; else p[modelData.oid] = v; root.pending = p; }
                 DIcon {
                     id: check
                     anchors.verticalCenter: parent.verticalCenter
-                    name: tagRow.modelData.checked ? "check_box" : tagRow.modelData.partial ? "indeterminate_check_box" : "check_box_outline_blank"
-                    filled: tagRow.modelData.checked || !!tagRow.modelData.partial
-                    color: tagRow.modelData.checked || tagRow.modelData.partial ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                    readonly property bool some: root.pending[tagRow.modelData.oid] === undefined && !!tagRow.modelData.partial
+                    name: tagRow.on ? "check_box" : some ? "indeterminate_check_box" : "check_box_outline_blank"
+                    filled: tagRow.on || some
+                    color: tagRow.on || some ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
                 }
                 StyledText {
                     anchors.left: check.right
@@ -107,7 +111,7 @@ Popup {
                     id: count
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    text: tagRow.modelData.count || ""
+                    text: tagRow.on ? "All" : check.some ? "Some" : ""
                     color: Theme.onSurfaceVariant
                 }
             }
@@ -119,5 +123,14 @@ Popup {
             text: "You have no tags."
             color: Theme.onSurfaceVariant
         }
+        Row {
+            anchors.right: parent.right
+            spacing: Ui.spacingS
+            DButton { variant: "text"; text: "Cancel"; buttonHeight: Ui.buttonHeightXS; onClicked: root.close() }
+            DButton { variant: "filled"; text: "Save"; buttonHeight: Ui.buttonHeightXS; enabled: Object.keys(root.pending).length > 0
+                onClicked: { for (const k of Object.keys(root.pending)) Roon.tagTarget(k, root.pending[k]); root.pending = ({}); root.close(); } }
+        }
     }
+    property var pending: ({})
+    onClosed: pending = ({})
 }

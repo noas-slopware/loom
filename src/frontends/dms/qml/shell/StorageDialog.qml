@@ -19,6 +19,11 @@ DDialog {
     property var patterns: []
     property var interval: 4             // 0, 1, 2, 4, 8, 12, 24 or "schedule"
     property string problem: ""
+    property var lastInterval: 4
+    property bool shareChosen: false     // the folder picked while adding sits on a network share
+    readonly property bool isShare: mode === "add" ? shareChosen : (!!loc && loc.type === "CIFSShare")
+    // Roon's folder chooser titles: what the caller asks for.
+    property string pickTitle: "Choose music storage folder"
     readonly property bool canLocation: mode === "add" || (!!loc && !!loc.canEditLocation)
     readonly property bool canOptions: mode === "add" || (!!loc && !!loc.canEditOptions)
     readonly property var intervals: [
@@ -32,6 +37,8 @@ DDialog {
         playlists = c.ignorePlaylists === undefined ? true : !c.ignorePlaylists;
         patterns = (c.ignorePatterns || Roon.storage.defaultIgnorePatterns || []).slice();
         interval = c.schedule ? "schedule" : (c.rescanDelay === undefined ? 4 : c.rescanDelay);
+        lastInterval = c.rescanDelay === undefined ? 4 : c.rescanDelay;
+        shareChosen = false;
         problem = "";
     }
     function addFolder() {
@@ -57,14 +64,16 @@ DDialog {
     }
     function save() {
         if (mode === "add" && entryOid === "") {
-            problem = "Choose a folder first.";
+            problem = "Invalid path specified";
             return;
         }
+        // Roon's Save also takes a pattern still sitting in the field.
+        if (patternField.text.trim() !== "") { addPatterns(patternField.text); patternField.text = ""; }
         const args = {
             ignorePatterns: patterns,
             ignoreItunes: !itunes,
             ignorePlaylists: !playlists,
-            rescanDelay: interval === "schedule" ? ((loc && loc.config && loc.config.rescanDelay) || 0) : interval,
+            rescanDelay: interval === "schedule" ? lastInterval : interval,
             schedule: interval === "schedule"
         };
         if (mode === "add") {
@@ -80,8 +89,9 @@ DDialog {
     // Manual backup: the same Core folder picker, no folder dialog around it. picked(entry, path) on Select.
     property bool pickOnly: false
     signal picked(string entry, string path)
-    function pickFolder() { pickOnly = true; picker.begin(); }
+    function pickFolder(title) { pickOnly = true; pickTitle = title || "Choose folder to backup to"; picker.begin(); }
     function openPicker() {
+        pickTitle = "Choose music storage folder";
         picker.begin();
     }
     function openShare() {
@@ -135,13 +145,16 @@ DDialog {
         checked: root.itunes
         onToggled: on => root.itunes = on
     }
+    LinkText { visible: root.canOptions; x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/kbitunes") }
     DCheck {
         visible: root.canOptions
         width: parent.width
         text: "Import other playlists"
+        detail: "If any M3U files are found in this folder, Roon will import them into your library."
         checked: root.playlists
         onToggled: on => root.playlists = on
     }
+    LinkText { visible: root.canOptions; x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/kbplaylist") }
     Column {
         visible: root.canOptions
         width: parent.width
@@ -168,20 +181,23 @@ DDialog {
             label: "Add a pattern"
             onAccepted: { root.addPatterns(text); text = ""; }
         }
+        // Roon's hint under the field, counting what Enter would add.
+        StyledText {
+            readonly property int pending: patternField.text.split(";").map(t => t.trim()).filter(t => t !== "").length
+            width: parent.width
+            text: pending > 1 ? "Enter adds " + pending + " patterns." : "Press Enter to add. Separate several with a semi-colon ( ; )"
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeSmall
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
     }
+    // Network shares only: the rescan interval and the separate Schedule switch.
     Column {
-        visible: root.canOptions
+        visible: root.canOptions && root.isShare
         width: parent.width
         spacing: Ui.spacingXS
         StyledText { text: "Automatic rescan interval"; font.weight: Ui.fontWeightMedium }
-        ChoiceField { width: parent.width; options: root.intervals; value: root.interval; onChoose: v => root.interval = v }
-        StyledText {
-            visible: root.interval === "schedule"
-            width: parent.width
-            text: "Only rescan during scheduled background work."
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
-        }
         StyledText {
             width: parent.width
             text: "Any changes reported by this folder will automatically be reflected in Roon. This setting will determine how often the folder will also be rescanned for changes."
@@ -190,11 +206,20 @@ DDialog {
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
+        ChoiceField { width: parent.width; options: root.intervals.filter(o => o.value !== "schedule"); value: root.interval === "schedule" ? root.lastInterval : root.interval; onChoose: v => { root.interval = v; root.lastInterval = v; } }
+        DCheck {
+            width: parent.width
+            text: "Schedule"
+            detail: "Only rescan during scheduled background work."
+            checked: root.interval === "schedule"
+            onToggled: on => root.interval = on ? "schedule" : root.lastInterval
+        }
+        LinkText { x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/Help_BackgroundWork") }
     }
     StyledText { visible: root.problem !== ""; width: parent.width; text: root.problem; color: Theme.error }
     buttons: [
         DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton { variant: "filled"; text: "Save"; onClicked: root.save() }
+        DButton { variant: "filled"; text: root.mode === "add" ? "Add" : "Save"; onClicked: root.save() }
     ]
 
     // --- the folder picker: the Core's own filesystem -------------------------------------------
@@ -244,6 +269,7 @@ DDialog {
             } else {
                 root.entryOid = entry;
                 root.folderPath = path;
+                root.shareChosen = !!driveInfo && driveInfo.type === 1;
             }
             close();
         }
@@ -270,7 +296,7 @@ DDialog {
             }
         }
         onClosed: { root.pickOnly = false; Roon.muse("storageCloseBrowse"); }
-        heading: root.pickOnly ? "Choose backup folder" : "Choose music storage folder"
+        heading: root.pickTitle
         dialogWidth: 640
         Row {
             width: parent.width
@@ -325,7 +351,7 @@ DDialog {
                 onClicked: removeShare.open()
             },
             DButton { variant: "text"; text: "Cancel"; onClicked: picker.close() },
-            DButton { variant: "filled"; text: "Select"; enabled: picker.entry !== ""; onClicked: { if (picker.restricted) restrictedConfirm.open(); else picker.choose(); } }
+            DButton { variant: "filled"; text: "Select this folder"; enabled: picker.entry !== ""; onClicked: { if (picker.restricted) restrictedConfirm.open(); else picker.choose(); } }
         ]
         TextPrompt {
             id: newFolder
@@ -342,7 +368,7 @@ DDialog {
         ConfirmDialog {
             id: removeShare
             heading: "Remove drive?"
-            message: "Are you sure you want to remove this account information?"
+            message: "Are you sure you want to remove " + (picker.driveInfo ? String(picker.driveInfo.title || "").trim() : "") + "?"
             confirmText: "Remove"
             onConfirmed: {
                 Roon.muse("storageRemoveShare", { drive: picker.drive });
@@ -353,7 +379,7 @@ DDialog {
         ConfirmDialog {
             id: restrictedConfirm
             heading: "Use this folder?"
-            message: "Using this directory is not recommended in Roon. It will most likely cause usability and potentially data loss problems."
+            message: "Using this directory is not recommended in Roon. Using paths in this directory will most likely cause usability and potentially data loss problems now, and in the future."
             confirmText: "Proceed anyway"
             onConfirmed: picker.choose()
         }
@@ -364,11 +390,12 @@ DDialog {
             heading: "Add network share"
             StyledText { width: parent.width; text: "Please enter the location of network share."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             StyledText { width: parent.width; text: "You can specify a directory in the share location as well, but it will be ignored."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-            DTextField { id: netPath; width: parent.width; label: "Network share location, ex: \\\\host\\share or smb://host/share" }
-            DTextField { id: netUser; width: parent.width; label: "Username (only if required)" }
+            DTextField { id: netPath; width: parent.width; label: "Network share location"; placeholder: "ex: \\\\host\\share or smb://host/share" }
+            DTextField { id: netUser; width: parent.width; label: "Username"; placeholder: "only if required" }
             DTextField { id: netPass; width: parent.width; label: "Password"; password: true }
-            DTextField { id: netGroup; width: parent.width; label: "Workgroup" }
+            DTextField { id: netGroup; width: parent.width; label: "Workgroup"; placeholder: "only if required" }
             buttons: [
+                DButton { variant: "text"; text: "Help"; onClicked: Ui.openWebLink("http://go.roonlabs.com/Roon/kbaddingpaths") },
                 DButton { variant: "text"; text: "Cancel"; onClicked: share.close() },
                 DButton {
                     variant: "filled"

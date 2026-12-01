@@ -409,6 +409,21 @@ Flickable {
                 enabled: moveFolderDlg.target !== moveFolderDlg.folder.id && moveFolderDlg.target !== (moveFolderDlg.folder.parentId || "")
                 onClicked: { Roon.muse("playlistFolderMove", { folder: moveFolderDlg.folder.id, destination: moveFolderDlg.target }); moveFolderDlg.close(); }
             }
+    // Roon's dialog_delete_folder: the name, what it holds, and the bold warning.
+    DDialog {
+        id: delFolder
+        property string fid
+        readonly property var f: (Roon.playlistFolders || []).find(x => x.id === fid) || ({})
+        readonly property int lists: f.count || 0
+        readonly property int subs: (Roon.playlistFolders || []).filter(x => (x.parentId || "") === fid).length
+        heading: "Delete folder"
+        StyledText { width: parent.width; text: "Are you sure you want to delete the folder " + (delFolder.f.name || "") + "?"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { width: parent.width; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone
+            text: "This folder contains " + (delFolder.lists === 1 ? "1 playlist" : delFolder.lists + " playlists") + " and " + (delFolder.subs === 1 ? "1 subfolder" : delFolder.subs + " subfolders") + "." }
+        StyledText { width: parent.width; text: "Playlists and subfolders will be permanently deleted."; font.weight: Ui.fontWeightBold; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        buttons: [
+            DButton { variant: "text"; text: "Cancel"; onClicked: delFolder.close() },
+            DButton { variant: "filled"; text: "Delete"; onClicked: { delFolder.close(); Roon.deletePlaylistFolder(delFolder.fid); } }
         ]
     }
 }

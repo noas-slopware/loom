@@ -1,71 +1,61 @@
 import QtQuick
 import Loom
 
-// The "Share" entry of an album, track or artist menu (docs: Share link): Roon's sharable link, to copy.
+// Roon's dialog_share_link (socialshare.broo): "Share album" / "Share track" / "Share artist" with the item's
+// picture and names, "Copy link" and "Email"; the link is fetched when it opens. dialog_share_error's two
+// states when the Core can't make one (shareLinkOpen.error).
 DDialog {
     id: root
     property string kind: "album"
     signal toast(string text)
     property string itemTitle: ""
+    property string itemSubtitle: ""
+    property string image: ""
     readonly property var link: Roon.shareLink || ({})
-    // The link prop belongs to this dialog's item only while its kind and oid match what was asked.
+    readonly property var linkOpen: Roon.shareLinkOpen || ({})
     property string asked: ""
     readonly property bool mine: link.kind === kind && (asked === "" || String(link.oid || "") === asked || asked === "page")
-    heading: "Get sharable link"
-    function openFor(k, oid, title) {
+    readonly property string err: linkOpen.error || ""
+    heading: err === "NotAvailableNoServices" ? "Can't Access this Content" : err === "NotAvailablRegion" ? "Not available in your region"
+           : kind === "artist" ? "Share artist" : kind === "track" ? "Share track" : "Share album"
+    function openFor(k, oid, title, hint) {
         kind = k;
         itemTitle = title || "";
+        itemSubtitle = hint && hint.subtitle ? hint.subtitle : "";
+        image = hint && hint.image ? hint.image : "";
         asked = oid ? String(oid) : "page";
         Roon.loadShareLink(k, oid || "");
         open();
     }
-    StyledText {
-        visible: root.itemTitle !== ""
+    // The header: picture and names.
+    Row {
+        visible: root.err === "" && (root.itemTitle !== "" || root.image !== "")
         width: parent.width
-        text: root.itemTitle
-        font.weight: Ui.fontWeightMedium
-        font.pixelSize: Ui.fontSizeLarge
-    }
-    StyledText {
-        visible: root.mine && !!root.link.loading
-        width: parent.width
-        text: "Getting the link…"
-        color: Theme.onSurfaceVariant
-    }
-    StyledText {
-        visible: root.mine && !!root.link.failed
-        width: parent.width
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
-        text: "Roon couldn't make a link for this."
-        color: Theme.error
-    }
-    Rectangle {
-        visible: root.mine && !!root.link.url
-        width: parent.width
-        height: 56
-        radius: Theme.radius("xs")
-        color: Theme.surfaceContainerHighest
-        TextInput {
-            id: urlField
-            anchors.fill: parent
-            anchors.leftMargin: Ui.spacingL
-            anchors.rightMargin: Ui.spacingL
-            verticalAlignment: TextInput.AlignVCenter
-            readOnly: true
-            selectByMouse: true
-            font.family: Theme.fontFamily
-            font.pixelSize: Ui.fontSizeMedium
-            color: Theme.onSurface
-            clip: true
-            text: root.mine ? (root.link.url || "") : ""
-            Accessible.name: "Link"
+        spacing: Ui.spacingM
+        CoverArt { width: 64; height: 64; imageKey: root.image; visible: root.image !== ""; circle: root.kind === "artist" }
+        Column {
+            width: parent.width - 64 - Ui.spacingM
+            anchors.verticalCenter: parent.verticalCenter
+            StyledText { width: parent.width; text: root.itemTitle; font.weight: Ui.fontWeightMedium; font.pixelSize: Ui.fontSizeLarge; font.family: Ui.displayFamily(text) }
+            StyledText { visible: root.itemSubtitle !== ""; width: parent.width; text: root.itemSubtitle; color: Theme.onSurfaceVariant }
         }
     }
+    StyledText { visible: root.err === "NotAvailableNoServices"; width: parent.width; text: "You don't have access to this content with your current library/streaming services"; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    StyledText { visible: root.err === "" && root.mine && !!root.link.loading; width: parent.width; text: "Getting the link…"; color: Theme.onSurfaceVariant }
+    StyledText { visible: root.err === "" && root.mine && !!root.link.failed; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Roon couldn't make a link for this."; color: Theme.error }
     ClipboardHelper { id: clip }
     buttons: [
-        DButton { variant: "text"; text: "Done"; onClicked: root.close() },
+        DButton { variant: "text"; text: root.err !== "" ? "OK" : "Done"; onClicked: root.close() },
         DButton {
+            visible: root.err === ""
+            variant: "tonal"
+            iconName: "mail"
+            text: "Email"
+            enabled: root.mine && !!root.link.url
+            onClicked: Ui.openWebLink("mailto:?subject=" + encodeURIComponent(root.itemTitle) + "&body=" + encodeURIComponent(root.link.url))
+        },
+        DButton {
+            visible: root.err === ""
             variant: "filled"
             iconName: "content_copy"
             text: "Copy link"

@@ -33,8 +33,8 @@ Popup {
         root.kind = kind;
         root.oid = oid;
         root.action = "delete";
-        root.heading = "Delete playlist";
-        root.message = "Delete “" + name + "”? This can't be undone.";
+        root.heading = "Delete 1 playlist";
+        root.message = "Are you sure you want to delete the playlist \"" + name + "\"?\n\nDeleting playlists cannot be undone.";
         root.confirmText = "Delete";
         open();
     }

@@ -1013,7 +1013,7 @@ Flickable {
                                 color: Theme.onSurfaceVariant
                             }
                             CreditLine { width: parent.width; label: "Playlists:"; people: Roon.showPlaylistLinks ? (tr.modelData.playlists || []) : []; onOpenArtist: key => root.openPlaylist(key) }
-                            CreditLine { width: parent.width; label: "Tags:"; people: Roon.showTagLinks ? (tr.modelData.tags || []) : []; onOpenArtist: key => root.openTag(key) }
+                            TagChipLine { width: parent.width; tags: Roon.showTagLinks ? (tr.modelData.tags || []) : []; itemKind: "track"; itemOid: String(tr.modelData.oid || ""); onOpenTag: key => root.openTag(key) }
                         }
                         // Right side, Roon's order: versions, heart, length, plays, ⋯.
                         Row {

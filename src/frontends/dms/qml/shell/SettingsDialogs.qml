@@ -27,19 +27,10 @@ Item {
             raatflectorTokenInput.text = (Roon.raatEndpoint && Roon.raatEndpoint.raatflectorToken) || "";
             raatflectorDialog.open();
         }
-        else if (which === "createProfile") {
-            profileEditOid = "";
-            profileNameInput.text = "";
-            profileBirthInput.text = "";
-            profileDialog.open();
-        }
+        else if (which === "createProfile") profileDlg.openCreate();
+        else if (which === "editProfile") profileDlg.openEdit((Roon.profiles || [])[0]);
     }
-    function editProfile(profile) {
-        profileEditOid = String(profile.oid || profile.id || "");
-        profileNameInput.text = profile.name || "";
-        profileBirthInput.text = "";
-        profileDialog.open();
-    }
+    function editProfile(profile) { profileDlg.openEdit(profile); }
     function renameZone(zoneOid, currentName) {
         renameZoneOid = String(zoneOid || "");
         renameZoneInput.text = String(currentName || "");
@@ -118,8 +109,19 @@ Item {
                             { key: "albumTidal", label: "Show TIDAL badge", on: Roon.prefs.albumTidal !== false },
                             { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false },
                             { key: "albumPick", label: "Show album pick badge", on: !!Roon.prefs.albumPick },
-                            { key: "albumRating", label: "Show album rating", on: !!Roon.prefs.albumRating }
-                        ]
+                            { key: "albumRating", label: "Show album rating", on: !!Roon.prefs.albumRating },
+                            { key: "albumListenLater", label: "Show album listen later badge", on: Roon.prefs.albumListenLater !== false },
+                            { key: "albumFavorite", label: "Show album favorite badge", on: Roon.prefs.albumFavorite !== false },
+                            { key: "albumBanned", label: "Show album banned badge", on: Roon.prefs.albumBanned !== false },
+                            { key: "albumQobuz", label: "Show Qobuz badge", on: Roon.prefs.albumQobuz !== false },
+                            { key: "albumKkbox", label: "Show KKBOX badge", on: Roon.prefs.albumKkbox !== false, kkbox: true },
+                            { key: "albumNugs", label: "Show nugs badge", on: Roon.prefs.albumNugs !== false },
+                            { key: "albumMqa", label: "Show MQA badge", on: !!Roon.prefs.albumMqa },
+                            { key: "albumLive", label: "Show live badge", on: !!Roon.prefs.albumLive },
+                            { key: "albumBootleg", label: "Show bootleg badge", on: !!Roon.prefs.albumBootleg },
+                            { key: "albumVersion", label: "Show album version", on: !!Roon.prefs.albumVersion }
+                        // Roon lists the KKBOX badge only while KKBOX is signed in.
+                        ].filter(o => !o.kkbox || (Roon.serviceLogins || []).some(s => s.id === "kkbox" && s.signedIn))
                         delegate: ListRow {
                             id: optRow
                             required property var modelData
@@ -506,81 +508,9 @@ Item {
         }
     }
 
-    // --- Create / Edit profile (Account::CreateProfile, Profile::Edit, Profile::Delete) --
-    ModalBox {
-        id: profileDialog
-        focus: true
-        width: Math.min(460, parent ? parent.width - 48 : 460)
-        onOpened: { profileNameInput.forceActiveFocus(); profileNameInput.selectAll(); }
-        function save() {
-            const n = profileNameInput.text.trim();
-            if (n === "") return;
-            if (root.profileEditOid !== "")
-                Roon.renameProfile(root.profileEditOid, n);
-            else
-                Roon.createProfile(n, profileBirthInput.text.trim());
-            close();
-        }
-        contentItem: Column {
-            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-            spacing: Ui.spacingL
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.profileEditOid !== "" ? "Edit profile" : "Create profile"; font.pixelSize: Ui.fontSizeXXLarge }
-            Column {
-                width: parent.width; spacing: Ui.spacingXS
-                StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                Rectangle {
-                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
-                    border.width: profileNameInput.activeFocus ? 2 : 0; border.color: Theme.primary
-                    TextInput {
-                        id: profileNameInput
-                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
-                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
-                        onAccepted: profileDialog.save()
-                    }
-                }
-            }
-            Column {
-                visible: root.profileEditOid === ""
-                width: parent.width; spacing: Ui.spacingXS
-                StyledText { text: "Birth date (optional, YYYY-MM-DD)"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                Rectangle {
-                    width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
-                    border.width: profileBirthInput.activeFocus ? 2 : 0; border.color: Theme.primary
-                    TextInput {
-                        id: profileBirthInput
-                        anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
-                        verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
-                        onAccepted: profileDialog.save()
-                    }
-                }
-            }
-            Item {
-                width: parent.width
-                height: Ui.buttonHeightS
-                DButton {
-                    visible: root.profileEditOid !== "" && (Roon.profiles || []).length > 1
-                    variant: "text"
-                    text: "Delete profile"
-                    anchors.left: parent.left
-                    anchors.leftMargin: -Ui.spacingL
-                    onClicked: { Roon.deleteProfile(root.profileEditOid); profileDialog.close(); }
-                }
-                Row {
-                    anchors.right: parent.right
-                    spacing: Ui.spacingS
-                    DButton { variant: "text"; text: "Cancel"; onClicked: profileDialog.close() }
-                    DButton {
-                        variant: "text"
-                        text: root.profileEditOid !== "" ? "Save" : "Create"
-                        enabled: profileNameInput.text.trim() !== ""
-                        opacity: enabled ? 1 : 0.38
-                        onClicked: profileDialog.save()
-                    }
-                }
-            }
-        }
-    }
+    // --- Create / Edit / Delete profile (Account::CreateProfile, Profile::Edit, Profile::Delete) --
+    signal manageServices
+    ProfileDialog { id: profileDlg; onManageServices: root.manageServices() }
 
     // --- Extension authorizations (RoonApi::Authorizations) -----------------------------
     ModalBox {
@@ -591,14 +521,7 @@ Item {
             Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Extension authorizations"; font.pixelSize: Ui.fontSizeXXLarge }
-            StyledText {
-                width: parent.width
-                wrapMode: Text.WordWrap
-                elide: Text.ElideNone
-                color: Theme.onSurfaceVariant
-                text: "Extensions authorized to connect to this Roon Core. Revoking one removes its token."
-            }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Authorizations"; font.pixelSize: Ui.fontSizeXXLarge }
             Flickable {
                 width: parent.width
                 height: Math.min(authCol.implicitHeight, 360)
@@ -619,35 +542,22 @@ Item {
                             required property var modelData
                             required property int index
                             width: authCol.width
-                            height: 72
+                            height: authText.implicitHeight + Ui.spacingM * 2
                             first: index === 0
                             last: index === authRep.count - 1
                             interactive: false
                             restColor: Theme.surfaceContainerLow
+                            // Roon's row: the publisher (large, in the accent), the name and "Version <v>", where it was last seen.
                             Column {
+                                id: authText
                                 anchors.left: parent.left
                                 anchors.right: revokeBtn.left
                                 anchors.rightMargin: Ui.spacingM
                                 anchors.verticalCenter: parent.verticalCenter
-                                StyledText {
-                                    width: parent.width
-                                    text: (arow.modelData.name || arow.modelData.extensionId || "")
-                                        + (arow.modelData.version ? " · " + arow.modelData.version : "")
-                                    font.pixelSize: Ui.fontSizeLarge
-                                    font.weight: Ui.fontWeightMedium
-                                }
-                                StyledText {
-                                    width: parent.width
-                                    font.pixelSize: Ui.fontSizeSmall
-                                    color: Theme.onSurfaceVariant
-                                    text: {
-                                        const p = [];
-                                        if (arow.modelData.publisher) p.push(arow.modelData.publisher);
-                                        if (arow.modelData.lastIp) p.push(arow.modelData.lastIp);
-                                        p.push(arow.modelData.connected ? "Connected" : "Offline");
-                                        return p.join(" · ");
-                                    }
-                                }
+                                StyledText { width: parent.width; text: arow.modelData.publisher || arow.modelData.extensionId || ""; font.pixelSize: Ui.fontSizeLarge; color: Theme.primary }
+                                StyledText { width: parent.width; text: arow.modelData.name || "" }
+                                StyledText { width: parent.width; visible: !!arow.modelData.version; text: "Version " + (arow.modelData.version || ""); font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                                StyledText { width: parent.width; text: arow.modelData.connected ? "Connected" : (arow.modelData.lastIp ? "Last seen at " + arow.modelData.lastIp : ""); visible: text !== ""; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
                             }
                             DButton {
                                 id: revokeBtn

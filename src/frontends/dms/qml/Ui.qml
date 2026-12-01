@@ -23,7 +23,19 @@ QtObject {
     // Client prefs (Settings > Appearance): hover tooltips. Stored with the other client settings.
     readonly property bool tooltips: clientStore.tooltips
     function setTooltips(on) { clientStore.tooltips = on; }
-    property var _clientStore: Settings { id: clientStore; category: "client"; property bool tooltips: true }
+    property var _clientStore: Settings { id: clientStore; category: "client"; property bool tooltips: true; property string textSize: "default" }
+    // Roon's "Text size" (Settings > General): "Default", "Large", "Very Large".
+    readonly property string textSize: clientStore.textSize
+    function setTextSize(v) { clientStore.textSize = v; }
+    readonly property real textScale: textSize === "verylarge" ? 1.3 : textSize === "large" ? 1.15 : 1.0
+    // Created early so "Hide mouse pointer" applies from the start.
+    readonly property bool pointerHidden: Tools.pointerHidden
+    // Roon's web links (Learn more, store pages, help). Test runs (--screenshot, --mock, a mock socket) only log
+    // them, so nothing leaves the sandbox.
+    readonly property bool sandboxed: { const a = Qt.application.arguments; return a.indexOf("--screenshot") >= 0 || a.indexOf("--mock") >= 0 || a.some(s => String(s).indexOf("loomd-mock") >= 0); }
+    // Screenshot hook (qml/ShotsC.qml): what an opened dialog should do next (a menu, a sub-dialog).
+    property string cHook: ""
+    function openWebLink(url) { if (!url) return; if (sandboxed) console.warn("loom: open link (sandboxed) " + url); else Qt.openUrlExternally(url); }
     // Screenshot hook (--touch-hook): a held mouse press counts as a touch long-press.
     readonly property bool touchHook: Qt.application.arguments.indexOf("--touch-hook") >= 0
     // Test runs (--screenshot, --mock, --dry-run) never leave the sandbox: web links are only logged.
@@ -44,14 +56,14 @@ QtObject {
     readonly property real spacingXL: 24
     readonly property real spacingXXL: 32
 
-    readonly property real fontSizeSmall: 12 * Theme.fontScale
-    readonly property real fontSizeMedium: 14 * Theme.fontScale
-    readonly property real fontSizeLarge: 16 * Theme.fontScale
-    readonly property real fontSizeXLarge: 20 * Theme.fontScale
-    readonly property real fontSizeXXLarge: 28 * Theme.fontScale
-    readonly property real fontSizeDisplay: 36 * Theme.fontScale
-    readonly property real fontSizeDisplayMedium: 45 * Theme.fontScale   // M3 display-medium
-    readonly property real fontSizeDisplayLarge: 57 * Theme.fontScale
+    readonly property real fontSizeSmall: 12 * Theme.fontScale * textScale
+    readonly property real fontSizeMedium: 14 * Theme.fontScale * textScale
+    readonly property real fontSizeLarge: 16 * Theme.fontScale * textScale
+    readonly property real fontSizeXLarge: 20 * Theme.fontScale * textScale
+    readonly property real fontSizeXXLarge: 28 * Theme.fontScale * textScale
+    readonly property real fontSizeDisplay: 36 * Theme.fontScale * textScale
+    readonly property real fontSizeDisplayMedium: 45 * Theme.fontScale * textScale   // M3 display-medium
+    readonly property real fontSizeDisplayLarge: 57 * Theme.fontScale * textScale
     readonly property int fontWeightMedium: Math.min(1000, Theme.fontWeight + 100)
     readonly property int fontWeightBold: Math.min(1000, Theme.fontWeight + 300)
 

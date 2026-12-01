@@ -221,6 +221,7 @@ ApplicationWindow {
             return;
         }
         // Round 6: "r6-<surface>[-<variant>]" selects rows on that page and does what the variant names (selection bar hooks).
+        if (name.startsWith("c-")) { cShots.run(name.slice(2)); return; }   // MUSE, Settings, editors (qml/ShotsC.qml)
         const r6 = /^r6-([a-z]+)(?:-(.+))?$/.exec(name);
         if (r6) { r6Shot.start2(r6[1], r6[2] || ""); return; }
         if (name.startsWith("b-")) { shotB.run(name.substring(2)); return; }
@@ -1094,7 +1095,7 @@ ApplicationWindow {
                 return;
             if (which === "items") deleteDlg.step = "items";
             else if (which === "confirm") { deleteDlg.step = "confirm"; deleteDlg.showError = true; }
-            else if (which === "result") { deleteDlg.step = "confirm"; deleteDlg.understood = true; deleteDlg.confirmYes(); }
+            else if (which === "result") { deleteDlg.step = "confirm"; deleteDlg.understood = true; deleteDlg.kindsOk = { local: true, tidal: true, qobuz: true, kkbox: true }; deleteDlg.confirmYes(); }
         }
     }
     Timer {
@@ -1553,7 +1554,8 @@ ApplicationWindow {
             headerExtra: Component {
                 Row {
                     spacing: Ui.spacingS
-                    DButton { variant: "tonal"; iconName: "add"; text: "Add station"; buttonHeight: Ui.buttonHeightS; onClicked: myStationActions.add() }
+                    DButton { variant: "tonal"; iconName: "add"; text: "Add station"; buttonHeight: Ui.buttonHeightS; onClicked: addOrBrowse.open() }
+                    AddOrBrowseDialog { id: addOrBrowse; onBrowse: win.navigate("liveradio", {}); onManual: myStationActions.add() }
                     FilterField {
                         id: myRadioFilterField
                         anchors.verticalCenter: parent.verticalCenter; text: myRadioFiltered.text; onChanged: t => myRadioFiltered.text = t
@@ -1780,6 +1782,9 @@ ApplicationWindow {
     }
     Component { id: placeholderPage; PlaceholderPage { page: win.current.page } }
 
+    ShotsC { id: cShots; win: win; player: player; pageLoader: pageLoader; exportDlg: exportDlg; shareDlg: shareDlg; shareCardDlg: shareCardDlg; importDlgs: importDlgs; editorDlg: editorDlg; multiEditDlg: multiEditDlg }
+    ShareCardDialog { id: shareCardDlg }
+    ImportDialogs { id: importDlgs; anchors.fill: parent; z: -1; onAddFolderRequested: win.navigate("settings", { tab: "storage-add" }) }
     PlayerBar {
         id: player
         anchors.left: parent.left
@@ -1936,12 +1941,13 @@ ApplicationWindow {
         onAskName: (kind, oid, action, title, name) => nameDialog.ask(kind, oid, action, title, name)
         onToast: text => snackbar.show(text)
         onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
-        onShareRequested: (kind, oid, title) => shareDlg.openFor(kind, oid, title)
+        onShareRequested: (kind, oid, title, hint) => shareDlg.openFor(kind, oid, title, hint)
+        onShareCardRequested: (kind, oid, title) => shareCardDlg.begin(kind, oid, kind === "artist" ? Roon.artist : kind === "album" && String(Roon.album.oid) === oid ? Roon.album : ({ title: title }))
         onExportRequested: (kind, oid, title) => exportDlg.openForItem(kind, oid, title)
         onQueuePicker: what => queuePickerDlg.begin(what)
         onEditRequested: (kind, oid) => win.openEditor(kind, oid)
         onRenameTag: (oid, name) => nameDialog.askCall("Rename tag", name, "Save", n => Roon.renameTag(oid, n))
-        onDeleteTag: (oid, name) => nameDialog.confirmCall("Delete tag", "Are you sure you want to delete the tag \"" + name + "\"?", "Delete", () => Roon.deleteTag(oid))
+        onDeleteTag: (oid, name) => nameDialog.confirmCall("Delete 1 tag", "Are you sure you want to delete the tag \"" + name + "\"?", "Yes", () => Roon.deleteTag(oid))
         onEditGenre: name => { menuGenreEditor.genre = name; menuGenreEditor.open(); }
         onEditStation: key => { if (key) stationEditor.edit(key); }
         onRemoveStation: (oid, title) => nameDialog.confirmCall("Delete station", "Are you sure you want to remove 1 station from your library?", "Delete", () => Roon.muse("stationLibrary", { oid: oid, add: false }))

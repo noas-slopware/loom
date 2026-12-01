@@ -10,6 +10,8 @@ Flickable {
     objectName: "artistPage"
     function openDeckHook() { essentialsDeck.openAt(0); }
     function openFocusPickerHook() { discoFocus.openFirst(); }
+    SelectionState { id: worksSel; surface: "composer"; kind: "work"; context: "list" }
+    SelectionBar { parent: root.parent; sel: worksSel; visible: worksSel.active }
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openWork(string key)
@@ -542,6 +544,8 @@ Flickable {
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Ui.spacingXS
+                    // Roon's selection on a composer page's compositions (surface composer): Merge compositions on the bar.
+                    DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: worksSel.active ? "close" : "checklist"; tooltip: worksSel.active ? "Done" : "Select"; onClicked: worksSel.toggleMode() }
                     FilterField {
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.worksView.text || ""
@@ -590,7 +594,8 @@ Flickable {
                         detailed: true
                         work: modelData
                         radius: index === 0 || index === (root.artist.works || []).length - 1 ? Theme.radius("l") : Theme.radius("xs")
-                        onClicked: root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
+                        onClicked: worksSel.active ? worksSel.toggle(String(modelData.oid || ""), { oid: String(modelData.oid || "") }) : root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
+                        color: worksSel.active && worksSel.ticked(String(modelData.oid || "")) ? Theme.secondaryContainer : Theme.surfaceContainerLow
                     }
                 }
             }
@@ -1062,7 +1067,8 @@ Flickable {
                         required property var modelData
                         width: (libWorks.width - libWorks.columnSpacing * (libWorks.columns - 1)) / libWorks.columns
                         work: modelData
-                        onClicked: root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
+                        onClicked: worksSel.active ? worksSel.toggle(String(modelData.oid || ""), { oid: String(modelData.oid || "") }) : root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
+                        color: worksSel.active && worksSel.ticked(String(modelData.oid || "")) ? Theme.secondaryContainer : Theme.surfaceContainerLow
                     }
                 }
             }
