@@ -311,12 +311,21 @@ GtkWidget *mixes(JsonArray *rows)
         gtk_box_append(GTK_BOX(texts), sub);
         gtk_overlay_add_overlay(GTK_OVERLAY(ov), texts);
         GtkWidget *play = iconButton("media-playback-start-symbolic", ("Play " + jstr(r, "title")).c_str(), {"circular", "suggested-action"});
-        gtk_widget_set_halign(play, GTK_ALIGN_END);
-        gtk_widget_set_valign(play, GTK_ALIGN_START);
-        setMargins(play, 12);
         const std::string oid = jstr(r, "oid");
         onClick(play, [oid] { S().call("playHome", J{{"kind", "mix"}, {"oid", oid}, {"how", "now"}}); });
-        gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
+        // Roon's daily mix menu (Export..., Save daily mix): the ⋯ beside play, or a right-click / long-press on the card
+        GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular", "osd"});
+        gtk_widget_set_name(more, "mix-more");
+        const J mixHint{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "subtitle")}, {"image", jstr(r, "image")}, {"context", "home"}};
+        onClick(more, [more, oid, mixHint] { openItemMenu(more, "mix", oid, mixHint); });
+        onContextMenu(ov, [ov, oid, mixHint](double x, double y) { openItemMenuAt(ov, x, y, "mix", oid, mixHint); });
+        GtkWidget *btns = hbox(6);
+        gtk_widget_set_halign(btns, GTK_ALIGN_END);
+        gtk_widget_set_valign(btns, GTK_ALIGN_START);
+        setMargins(btns, 12);
+        gtk_box_append(GTK_BOX(btns), more);
+        gtk_box_append(GTK_BOX(btns), play);
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), btns);
         s.add(ov);
     }
     return s.root;

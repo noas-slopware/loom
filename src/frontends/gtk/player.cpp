@@ -1401,7 +1401,7 @@ Player::Player(App &a)
     onClick(npMore, [npMore] {
         JsonObject *info = S().propObj("nowPlayingInfo");
         JsonObject *np = S().nowPlaying();
-        openItemMenu(npMore, "track", jstr(info, "oid"), J{{"title", jstr(np, "title")}, {"subtitle", jstr(np, "artist")}, {"image", jstr(np, "image")}});
+        openItemMenu(npMore, "track", jstr(info, "oid"), J{{"title", jstr(np, "title")}, {"subtitle", jstr(np, "artist")}, {"image", jstr(np, "image")}, {"context", "nowPlaying"}});
     });
     // Title centred between the heart and ⋯ (Nocturne / Amberol style).
     gtk_box_append(GTK_BOX(tRow), heart);

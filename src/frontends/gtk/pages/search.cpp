@@ -228,7 +228,7 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
             J copy(r);
             if (row.more) {
                 GtkWidget *more = row.more;
-                onClick(more, [more, copy] { trackMenuFor(more, copy.obj(), ""); });
+                onClick(more, [more, copy] { trackMenuFor(more, copy.obj(), "search"); });
             }
             flowAdd(fb, row.root, [copy] { playTrack(copy.obj()); });
         }

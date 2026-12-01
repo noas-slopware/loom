@@ -153,10 +153,11 @@ GtkWidget *playlistCard(int width, bool tidal)
         if (held->row)
             openRowMenuAt(frame, x, y, "playlist", held->row);
     });
-    attachSet(frame, [held, pic, title, play](JsonObject *r) {
+    attachSet(frame, [held, pic, title, play, frame](JsonObject *r) {
         held->set(r);
         gtk_label_set_text(GTK_LABEL(title), jstr(r, "title").c_str());
         gtk_widget_set_tooltip_text(play, ("Play " + jstr(r, "title")).c_str());
+        setKeyboardStopName(frame, jstr(r, "title"));
         app().art.loadInto(GTK_PICTURE(pic), jstr(r, "image"), 640, "1by1");
     });
     return frame;
@@ -422,6 +423,7 @@ void trackMenu(GtkWidget *anchor, JsonObject *row)
     J hint{{"title", jstr(row, "title")}, {"subtitle", jstr(row, "artist")}, {"image", jstr(row, "image")}};
     if (!jstr(row, "albumKey").empty())
         hint.set("albumKey", jstr(row, "albumKey"));
+    hint.set("context", "search");
     openItemMenu(anchor, "track", jstr(row, "oid"), hint);
 }
 

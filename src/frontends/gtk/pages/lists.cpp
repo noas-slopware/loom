@@ -40,10 +40,32 @@ void activateRow(JsonObject *row)
         S().call("activateRow", J(row));
 }
 
-void trackMenuFor(GtkWidget *anchor, JsonObject *row, const std::string &context)
+void trackMenuFor(GtkWidget *anchor, JsonObject *row, const std::string &context, const J &extra)
 {
-    openItemMenu(anchor, "track", jstr(row, "oid"),
-                 J{{"context", context}, {"title", jstr(row, "title")}, {"subtitle", jstr(row, "subtitle")}, {"image", jstr(row, "image")}});
+    // A row says what it is (Listen Later, tag and search rows mix kinds); tracks are the default.
+    std::string kind = jstr(row, "kind");
+    static const char *kinds[] = {"album", "artist", "composer", "playlist", "work", "tag", "genre", "station", "mix", "performance"};
+    bool known = false;
+    for (const char *k : kinds)
+        known = known || kind == k;
+    if (!known)
+        kind = "track";
+    J hint{{"context", context}, {"title", jstr(row, "title")}, {"subtitle", jstr(row, "subtitle")}, {"image", jstr(row, "image")}};
+    if (kind == "album" && !jstr(row, "key").empty())
+        hint.set("albumKey", jstr(row, "key"));
+    if (kind == "track" && !jstr(row, "albumKey").empty())
+        hint.set("albumKey", jstr(row, "albumKey"));
+    if (kind == "station")
+        hint.set("stationKey", jstr(row, "key"));
+    if (JsonObject *x = extra.obj()) {
+        GList *members = json_object_get_members(x);
+        for (GList *it = members; it; it = it->next) {
+            const char *k = static_cast<const char *>(it->data);
+            hint.set(k, Jv(json_node_copy(json_object_get_member(x, k))));
+        }
+        g_list_free(members);
+    }
+    openItemMenu(anchor, kind, jstr(row, "oid"), hint);
 }
 
 GtkWidget *rowListView(const std::string &modelId, const RowListOptions &opts)

@@ -150,7 +150,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
             gtk_widget_add_css_class(heart, "osd");
         onClick(later, [] { S().call("itemAction", J{{"kind", "artist"}, {"oid", ""}, {"action", "listenLater"}, {"args", J()}}); });
         GtkWidget *more = onImage ? iconButton("view-more-symbolic", "More", {"circular", "osd"}) : iconButton("view-more-symbolic", "More", {"circular"});
-        J hint{{"title", name}, {"image", img}, {"round", true}};
+        J hint{{"title", name}, {"image", img}, {"round", true}, {"context", "artistPage"}};
         onClick(more, [more, hint] { openItemMenu(more, "artist", "", hint); });
         for (GtkWidget *w : {heart, later, more})
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), w);
@@ -275,7 +275,6 @@ GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<voi
         JsonObject *t = jat(rows, i);
         TrackRowOptions o;
         o.showCover = true;
-        o.context = "artist";
         const std::string album = !jstr(t, "albumTitle").empty() ? jstr(t, "albumTitle") : jstr(t, "detail");
         o.subtitle = album.empty() ? std::string() : "on " + album;
         const std::string oid = jstr(t, "oid");

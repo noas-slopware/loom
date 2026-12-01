@@ -55,39 +55,21 @@ GtkWidget *stationRow(JsonObject *r, GtkWidget *flow)
     ResultOpts o;
     o.art = 56;
     o.play = true;
-    o.menu = !jstr(r, "key").empty();
+    o.menu = !jstr(r, "oid").empty();
     o.placeholder = "loom-radio-symbolic";
     ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), join2(jstr(r, "subtitle"), jstr(r, "detail")), o);
     J copy(r);
+    copy.set("kind", "station");
     if (row.more) {
-        // the station's menu: Roon's "Edit station"
+        // the station's menu: Roon's item menu (Add to / Remove from library, Edit...)
         GtkWidget *more = row.more;
-        const std::string key = jstr(r, "key");
         gtk_widget_set_name(more, "station-more");
-        onClick(more, [more, key] {
-            GtkWidget *pop = gtk_popover_new();
-            gtk_widget_set_parent(pop, more);
-            GtkWidget *b = gtk_button_new_with_label("Edit station");
-            addClasses(b, {"flat"});
-            gtk_widget_set_name(b, "station-edit");
-            onClick(b, [pop, key] {
-                gtk_popover_popdown(GTK_POPOVER(pop));
-                openStationEditor(key);
-            });
-            GtkWidget *box = vbox(0);
-            setMargins(box, 4);
-            gtk_box_append(GTK_BOX(box), b);
-            gtk_popover_set_child(GTK_POPOVER(pop), box);
-            on(pop, "closed", [pop] {
-                g_idle_add_once(+[](gpointer p) {
-                    if (gtk_widget_get_parent(GTK_WIDGET(p)))
-                        gtk_widget_unparent(GTK_WIDGET(p));
-                    g_object_unref(p);
-                }, g_object_ref(pop));
-            });
-            gtk_popover_popup(GTK_POPOVER(pop));
-        });
+        onClick(more, [more, copy] { trackMenuFor(more, copy.obj(), "stationPage"); });
     }
+    onContextMenu(row.root, [root = row.root, copy](double x, double y) {
+        if (!jstr(copy.obj(), "oid").empty())
+            atPointer(root, x, y, [&] { trackMenuFor(root, copy.obj(), "stationPage"); });
+    });
     onClick(row.playButton, [copy] { activateRow(copy.obj()); });
     flowAdd(flow, row.root, [copy] { activateRow(copy.obj()); });
     return row.root;
@@ -180,19 +162,13 @@ GtkWidget *listenRow(JsonObject *r, bool played)
         JsonObject *x2 = copy.obj();
         if (jstr(x2, "oid").empty())
             return;
-        if (jstr(x2, "kind") == "track")
-            atPointer(root, x, y, [&] { trackMenuFor(root, x2, ""); });
-        else
-            openItemMenuAt(root, x, y, jstr(x2, "kind"), jstr(x2, "oid"), J{{"title", jstr(x2, "title")}, {"subtitle", jstr(x2, "subtitle")}, {"image", jstr(x2, "image")}});
+        atPointer(root, x, y, [&] { trackMenuFor(root, x2, "listenLater"); });
     });
     if (row.more) {
         GtkWidget *more = row.more;
         onClick(more, [more, copy] {
             JsonObject *x = copy.obj();
-            if (jstr(x, "kind") == "track")
-                trackMenuFor(more, x, "");
-            else
-                openItemMenu(more, jstr(x, "kind"), jstr(x, "oid"), J{{"title", jstr(x, "title")}, {"subtitle", jstr(x, "subtitle")}, {"image", jstr(x, "image")}});
+            trackMenuFor(more, x, "listenLater");
         });
     }
     return row.root;

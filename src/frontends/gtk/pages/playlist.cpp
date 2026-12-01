@@ -285,7 +285,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
             if (!r)
                 return;
             openItemMenu(b, "track", jstr(r, "oid"),
-                         J{{"context", "playlist"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
+                         J{{"context", "playlistItem"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
                            {"image", jstr(r, "image")}, {"albumKey", jstr(r, "albumKey")}});
         });
         return c;
@@ -539,7 +539,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     });
     tableSetContext(s->table, [](GtkWidget *a, JsonObject *r) {
         openItemMenu(a, "track", jstr(r, "oid"),
-                     J{{"context", "playlist"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
+                     J{{"context", "playlistItem"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
                        {"image", jstr(r, "image")}, {"albumKey", jstr(r, "albumKey")}});
     });
     GtkWidget *empty = statusPage("loom-playlist-symbolic", "This playlist is empty.");
@@ -623,7 +623,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
             Model *m = S().model("list:playlist");
             if (JsonObject *r = m->row(1))
                 openItemMenu(s->table.view, "track", jstr(r, "oid"),
-                             J{{"context", "playlist"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
+                             J{{"context", "playlistItem"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
                                {"image", jstr(r, "image")}, {"albumKey", jstr(r, "albumKey")}});
             return lastItemMenu();
         };

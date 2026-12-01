@@ -392,6 +392,7 @@ void genreTileSet(GtkWidget *tile, const std::string &name, const std::string &i
     gtk_label_set_text(GTK_LABEL(sl), sub.c_str());
     gtk_widget_set_visible(sl, !sub.empty());
     g_object_set_data_full(G_OBJECT(tile), "tile-name", g_strdup(name.c_str()), g_free);
+    setKeyboardStopName(tile, name);
     GtkPicture *pic = GTK_PICTURE(g_object_get_data(G_OBJECT(tile), "pic"));
     gtk_picture_set_paintable(pic, ratioPlaceholder());
     if (!image.empty())

@@ -28,6 +28,7 @@ add_executable(loom-gtk
     style.h style.cpp
     widgets.h widgets.cpp
     menus.h menus.cpp
+    albumimages.cpp
     edit.cpp
     selection.h selection.cpp
     deleteflow.cpp

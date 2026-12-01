@@ -882,7 +882,7 @@ AdwNavigationPage *pageCompositions(const NavArgs &args)
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = [](JsonObject *r) { app().openWork(jstr(r, "key")); };
     s.more = [](GtkWidget *a, JsonObject *r) {
-        openItemMenu(a, "work", jstr(r, "oid"), J{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "subtitle")}, {"image", jstr(r, "image")}});
+        openItemMenu(a, "work", jstr(r, "oid"), J{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "subtitle")}, {"image", jstr(r, "image")}, {"context", "grid"}});
     };
     s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), join2(jstr(r, "date"), join2(jstr(r, "period"), jstr(r, "form")))); };
     s.narrowTrail = "";
@@ -909,7 +909,7 @@ AdwNavigationPage *pageHistory(const NavArgs &args)
     };
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = play;
-    s.more = [](GtkWidget *a, JsonObject *r) { trackMenuFor(a, r, ""); };
+    s.more = [](GtkWidget *a, JsonObject *r) { trackMenuFor(a, r, "history"); };
     s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), jstr(r, "albumTitle")); };
     s.narrowTrail = "trailing";
     s.empty = statusPage("document-open-recent-symbolic", "No plays yet", "What you listen to shows up here.");

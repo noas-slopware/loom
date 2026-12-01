@@ -28,6 +28,8 @@ void onDestroy(GtkWidget *w, std::function<void()> fn);
 void onActivate(GtkWidget *w, std::function<void()> fn);
 // A Tab stop over an overlay for a target that is activated with onActivate but cannot take focus itself (an AdwClamp, an AspectFrame).
 void addKeyboardStop(GtkWidget *overlay, GtkWidget *target);
+// The accessible name of that Tab stop (what a screen reader says for the card or tile); call it whenever the cell is bound to a new row.
+void setKeyboardStopName(GtkWidget *target, const std::string &name);
 // What a cell of that kind opens (Enter on a grid cell).
 void openRowDefault(JsonObject *row, const std::string &kind);
 // Secondary click, and a long press on a touch screen: fn(x, y) with the point in the widget's own

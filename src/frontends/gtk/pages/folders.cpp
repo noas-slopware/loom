@@ -202,7 +202,7 @@ std::vector<TableColumn> folderColumns()
         tc->root = b;
         onClick(b, [tc, b] {
             if (tc->row)
-                trackMenuFor(b, tc->row, "");
+                trackMenuFor(b, tc->row, "folder");
         });
         tc->bind = [b](JsonObject *r, guint) { gtk_widget_set_visible(b, jstr(r, "kind") == "track"); };
         return tc;
@@ -239,12 +239,12 @@ GtkWidget *folderListView(const std::string &modelId)
         gtk_box_append(GTK_BOX(row), w->more);
         onClick(w->more, [w] {
             if (JsonObject *r = loom_row_get(w->item))
-                trackMenuFor(w->more, r, "");
+                trackMenuFor(w->more, r, "folder");
         });
         onContextMenu(row, [row, w](double x, double y) {
             JsonObject *r = loom_row_get(w->item);
             if (r && jstr(r, "kind") == "track" && !jstr(r, "oid").empty())
-                atPointer(row, x, y, [&] { trackMenuFor(row, r, ""); });
+                atPointer(row, x, y, [&] { trackMenuFor(row, r, "folder"); });
         });
         g_object_set_data_full(G_OBJECT(row), "roww", w, +[](gpointer p) { delete static_cast<RowW *>(p); });
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), row);
@@ -585,7 +585,7 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
                         });
     tableSetContext(s->table, [](GtkWidget *a, JsonObject *r) {
         if (jstr(r, "kind") == "track")
-            trackMenuFor(a, r, "");
+            trackMenuFor(a, r, "folder");
     });
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(s->table.scroller), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     GtkWidget *listScroller = gtk_scrolled_window_new();

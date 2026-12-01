@@ -70,15 +70,6 @@ Current currentSort(JsonObject *w)
 
 void change(JsonObject *w, const ViewDelta &delta) { S().call("workView", mergedView(jobj(w, "view"), delta)); }
 
-void defer(std::function<void()> fn)
-{
-    g_idle_add_once(+[](gpointer p) {
-        auto *f = static_cast<std::function<void()> *>(p);
-        (*f)();
-        delete f;
-    }, new std::function<void()>(std::move(fn)));
-}
-
 GtkWidget *buildHero(const StateP &st, JsonObject *w)
 {
     if (jstr(w, "title").empty() && !jstr(w, "error").empty())
@@ -124,7 +115,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *w)
         st->heart = heart;
         g_object_add_weak_pointer(G_OBJECT(heart), reinterpret_cast<gpointer *>(&st->heart));
         GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular"});
-        J hint{{"title", jstr(w, "title")}, {"subtitle", jstr(w, "year")}};
+        J hint{{"title", jstr(w, "title")}, {"subtitle", jstr(w, "year")}, {"context", "workPage"}};
         onClick(more, [more, hint] { openItemMenu(more, "work", "", hint); });
         adw_wrap_box_append(ADW_WRAP_BOX(buttons), more);
         gtk_box_append(GTK_BOX(hero), buttons);
@@ -152,64 +143,16 @@ GtkWidget *wrapped(GtkWidget *l)
 GtkWidget *recordingMenu(JsonObject *r, GtkWidget *rowForAnchor)
 {
     (void)rowForAnchor;
+    // Roon's recording menu (kind performance): Go to album, Export...; the play actions follow it.
     const int index = int(jint(r, "index", 0));
-    const std::string oid = jstr(r, "oid"), title = jstr(r, "title"), albumKey = jstr(r, "albumKey"), album = jstr(r, "album");
-    GtkWidget *mb = gtk_menu_button_new();
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-horizontal-symbolic");
-    addClasses(mb, {"flat", "circular"});
-    gtk_widget_set_tooltip_text(mb, "More");
+    const std::string oid = jstr(r, "oid"), title = jstr(r, "title"), albumKey = jstr(r, "albumKey");
+    GtkWidget *mb = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
-    GMenu *menu = g_menu_new();
-    GMenu *play = g_menu_new();
-    for (auto [text, how] : {std::pair<const char *, const char *>{"Play now", "now"}, {"Add next", "next"}, {"Queue", "queue"}}) {
-        GMenuItem *it = g_menu_item_new(text, nullptr);
-        g_menu_item_set_action_and_target_value(it, "rec.play", g_variant_new_string(how));
-        g_menu_append_item(play, it);
-        g_object_unref(it);
-    }
-    g_menu_append_section(menu, nullptr, G_MENU_MODEL(play));
-    g_object_unref(play);
-    GMenu *go = g_menu_new();
-    g_menu_append(go, "Track menu…", "rec.track");
-    if (!albumKey.empty()) {
-        GMenuItem *it = g_menu_item_new(("Go to " + (album.empty() ? std::string("album") : album)).c_str(), nullptr);
-        g_menu_item_set_action_and_target_value(it, "rec.album", g_variant_new_string(albumKey.c_str()));
-        g_menu_append_item(go, it);
-        g_object_unref(it);
-    }
-    JsonArray *people = jarr(r, "performerLinks");
-    for (guint i = 0; i < jlen(people); ++i) {
-        JsonObject *p = jat(people, i);
-        if (jstr(p, "key").empty())
-            continue;
-        GMenuItem *it = g_menu_item_new(("Go to " + jstr(p, "name")).c_str(), nullptr);
-        g_menu_item_set_action_and_target_value(it, "rec.artist", g_variant_new_string(jstr(p, "key").c_str()));
-        g_menu_append_item(go, it);
-        g_object_unref(it);
-    }
-    g_menu_append_section(menu, nullptr, G_MENU_MODEL(go));
-    g_object_unref(go);
-    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
-    g_object_unref(menu);
-
-    GSimpleActionGroup *group = g_simple_action_group_new();
-    auto add = [&](const char *name, const GVariantType *type, std::function<void(const std::string &)> fn) {
-        GSimpleAction *a = g_simple_action_new(name, type);
-        auto *f = new std::function<void(const std::string &)>(std::move(fn));
-        g_signal_connect_data(a, "activate", cb(+[](GSimpleAction *, GVariant *param, gpointer ud) {
-            (*static_cast<std::function<void(const std::string &)> *>(ud))(param ? g_variant_get_string(param, nullptr) : "");
-        }), f, +[](gpointer p, GClosure *) { delete static_cast<std::function<void(const std::string &)> *>(p); }, GConnectFlags(0));
-        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(a));
-        g_object_unref(a);
-    };
-    add("play", G_VARIANT_TYPE_STRING, [index](const std::string &how) { S().call("playRecording", J{{"index", index}, {"how", how}}); });
-    add("album", G_VARIANT_TYPE_STRING, [](const std::string &k) { app().openAlbum(k); });
-    add("artist", G_VARIANT_TYPE_STRING, [](const std::string &k) { app().openArtist(k); });
-    add("track", nullptr, [mb, oid, title](const std::string &) {
-        defer([mb, oid, title] { openItemMenu(mb, "track", oid, J{{"title", title}, {"context", "work"}}); });
-    });
-    gtk_widget_insert_action_group(mb, "rec", G_ACTION_GROUP(group));
-    g_object_unref(group);
+    gtk_widget_set_name(mb, "recording-more");
+    J hint{{"title", title}, {"subtitle", jstr(r, "performers")}, {"image", jstr(r, "image")}, {"context", "workRecording"}, {"albumKey", albumKey},
+           {"recordingIndex", index}};
+    gtk_widget_set_sensitive(mb, !oid.empty());
+    onClick(mb, [mb, oid, hint] { openItemMenu(mb, "performance", oid, hint); });
     return mb;
 }
 

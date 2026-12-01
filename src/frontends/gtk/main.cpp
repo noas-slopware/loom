@@ -294,6 +294,26 @@ gboolean runStep(gpointer u)
     guint next = 700;
     if (op == "wait") {
         next = guint(std::max(100, std::atoi(arg.c_str())));
+    } else if (op == "menu") {
+        // menu:<kind>:<oid>:<context>:<scenario>  an item menu at a fixed point of the window (the mock's scenario picks its facts)
+        std::vector<std::string> f;
+        for (size_t at = 0; at <= arg.size();) {
+            size_t colon = arg.find(':', at);
+            if (colon == std::string::npos)
+                colon = arg.size();
+            f.push_back(arg.substr(at, colon - at));
+            at = colon + 1;
+        }
+        f.resize(5);
+        J hint{{"context", f[2]}, {"scenario", f[3]}};
+        if (f[4] == "x")
+            hint.set("tagOid", "7");
+        if (std::getenv("LOOM_MENU_NOPT")) openItemMenu(GTK_WIDGET(a->player->bottomBar()), f[0], f[1], hint); else
+        openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
+    } else if (op == "queuerow") {
+        openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now");
+    } else if (op == "gallery") {
+        openAlbumImages(arg.empty() ? "1" : arg);
     } else if (op == "respond") {
         // answers the open AdwAlertDialog with response id <arg> and closes it
         if (GtkWidget *d = findType(GTK_WIDGET(a->win), ADW_TYPE_ALERT_DIALOG)) {

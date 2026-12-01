@@ -178,21 +178,10 @@ struct ExportUi {
 };
 } // namespace
 
-void openQueueExportDialog(const std::string &scopeWanted)
+namespace {
+// The export list dialog (exportInfo): `box` holds what goes above the list (the queue's scope toggle, or nothing).
+AdwDialog *exportDialog(GtkWidget *box)
 {
-    const auto scopes = scopesNow();
-    auto scope = std::make_shared<std::string>(pickScope(scopes, scopeWanted));
-    S().call("queueExport", J{{"scope", *scope}});
-
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
-    GtkWidget *sg = scopeGroup(scopes, *scope, [scope](const std::string &id) {
-        if (*scope != id) {
-            *scope = id;
-            S().call("queueExport", J{{"scope", id}});
-        }
-    });
-    gtk_box_append(GTK_BOX(box), sg);
     auto ui = std::make_shared<ExportUi>();
     ui->status = label("", {"heading"}, 0.0f);
     gtk_box_append(GTK_BOX(box), ui->status);
@@ -262,7 +251,34 @@ void openQueueExportDialog(const std::string &scopeWanted)
     });
     AdwDialog *d = dialogWith("Export", 520, 620, box);
     on(d, "closed", [] { S().call("queueExportClear"); });
-    app().present(d);
+    return d;
+}
+} // namespace
+
+void openQueueExportDialog(const std::string &scopeWanted)
+{
+    const auto scopes = scopesNow();
+    auto scope = std::make_shared<std::string>(pickScope(scopes, scopeWanted));
+    S().call("queueExport", J{{"scope", *scope}});
+    GtkWidget *box = vbox(12);
+    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *sg = scopeGroup(scopes, *scope, [scope](const std::string &id) {
+        if (*scope != id) {
+            *scope = id;
+            S().call("queueExport", J{{"scope", id}});
+        }
+    });
+    gtk_box_append(GTK_BOX(box), sg);
+    app().present(exportDialog(box));
+}
+
+// Export... on one item of an item menu (itemExport fills the same exportInfo).
+void openItemExportDialog(const std::string &kind, const std::string &oid)
+{
+    S().call("itemExport", J{{"kind", kind}, {"oid", oid}});
+    GtkWidget *box = vbox(12);
+    setMargins(box, 12, 18, 18, 18);
+    app().present(exportDialog(box));
 }
 
 // --- Share ----------------------------------------------------------------------------------

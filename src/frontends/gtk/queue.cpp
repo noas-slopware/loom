@@ -33,6 +33,7 @@ struct QRow {
     std::string id;
     std::string groupId;
     QueueView *q = nullptr;
+    double lastX = -1, lastY = -1;   // where the row was last pressed (the row menu opens there)
 };
 
 struct QueueView {
@@ -705,6 +706,15 @@ GtkWidget *queuePage()
             if (o)
                 openItemMenu(r->more, "queue", r->id, J{{"title", jstr(o, "title")}, {"subtitle", jstr(o, "artist")}, {"image", jstr(o, "image")}, {"current", kindOf(o) == "now"}});
         });
+        GtkGesture *press = gtk_gesture_click_new();
+        gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(press), GDK_BUTTON_PRIMARY);
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(press), GTK_PHASE_CAPTURE);
+        g_signal_connect(press, "pressed", cb(+[](GtkGestureClick *, int, double x, double y, gpointer ud) {
+            auto *r = static_cast<QRow *>(ud);
+            r->lastX = x;
+            r->lastY = y;
+        }), r);
+        gtk_widget_add_controller(r->box, GTK_EVENT_CONTROLLER(press));
         // Right-click and long-press select the row (Roon's selection bar); ctrl/shift-click too.
         onContextMenu(r->box, [r](double, double) { toggleSelect(r->q, r->id); });
         GtkGesture *mod = gtk_gesture_click_new();
@@ -774,10 +784,21 @@ GtkWidget *queuePage()
         if (s.size() < 3 || s[0] != 'r')
             return;
         const std::string id = s.substr(2);
-        if (!q->sel.empty())
+        if (!q->sel.empty()) {
             toggleSelect(q, id);   // while rows are selected a click picks more
-        else
-            S().call("queueFrom", J{{"id", id}});
+            return;
+        }
+        // Roon: clicking a queue row opens its row menu (Play this now / Play from here / Remove)
+        for (QRow *r : q->bound)
+            if (r->id == id && gtk_widget_get_mapped(r->box)) {
+                const bool pointer = r->lastX >= 0;
+                const double x = pointer ? r->lastX : 24, y = pointer ? r->lastY : gtk_widget_get_height(r->box) / 2.0;
+                r->lastX = r->lastY = -1;
+                auto it = q->index.find(id);
+                JsonObject *o = it == q->index.end() ? nullptr : rowAt(it->second);
+                openQueueRowMenu(r->box, x, y, id, o && kindOf(o) == "now");
+                break;
+            }
     }), q);
     q->scroll = gtk_scrolled_window_new();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(q->scroll), q->list);

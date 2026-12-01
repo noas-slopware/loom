@@ -11,7 +11,7 @@
 
 namespace loom::gtk {
 
-// Any ⋯ menu: kind track | album | artist | playlist | work | queue | queueAll. oid "" = the open
+// Any ⋯ menu: kind track | album | artist | composer | work | performance | playlist | tag | genre | station | mix | queue | queueAll. oid "" = the open
 // album/artist/playlist page. hint: what the row shows ({title, subtitle, image, context,
 // playlistItem, artists, ...}) so the header is there before the Core answers.
 void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J &hint = J());
@@ -21,6 +21,14 @@ void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string 
 void atPointer(GtkWidget *anchor, double x, double y, const std::function<void()> &fn);
 // openItemMenu at a point of the anchor.
 void openItemMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, const std::string &oid, const J &hint = J());
+// Roon's menu_queue_row, opened by clicking a queue row: Play this now / Play from here / Remove. id = the queue item's id.
+void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current);
+
+// Export... on one item (kind track | album | artist | composer | work | performance | playlist | mix | queue): itemExport -> exportInfo.
+void openItemExportDialog(const std::string &kind, const std::string &oid);
+// Roon's album image gallery (the album page's cover): the album's images and "Set as album cover".
+void openAlbumImages(const std::string &albumOid);
+
 // The right-click / long-press menu of a row that shows a cover or text for an item: kind is
 // album, artist, playlist, work or track (anything else has no menu and returns false); `row` is the
 // store row ({oid, key, title, subtitle, image}). Needs the row's oid so the menu acts on that item.

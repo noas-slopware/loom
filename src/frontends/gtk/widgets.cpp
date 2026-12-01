@@ -100,7 +100,14 @@ void addKeyboardStop(GtkWidget *overlay, GtkWidget *target)
         if (auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(target), "activate-fn")))
             (*fn)();
     });
+    g_object_set_data(G_OBJECT(target), "kb-proxy-button", b);
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), b);
+}
+
+void setKeyboardStopName(GtkWidget *target, const std::string &name)
+{
+    if (auto *b = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(target), "kb-proxy-button")))
+        gtk_accessible_update_property(GTK_ACCESSIBLE(b), GTK_ACCESSIBLE_PROPERTY_LABEL, name.c_str(), -1);
 }
 
 void onContextMenu(GtkWidget *w, std::function<void(double, double)> fn)

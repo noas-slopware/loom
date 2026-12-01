@@ -121,8 +121,15 @@ button.stage-row { padding: 6px 8px; min-height: 34px; border-radius: 8px; }
 button.ep-head { padding: 2px 6px; }
 
 /* menus */
-popover.item-menu button.menu-entry { padding: 6px 10px; font-weight: normal; }
-popover.item-menu button.quick-action { padding: 8px 4px; }
+.item-menu-box button.menu-entry { padding: 6px 10px; font-weight: normal; }
+.item-menu-box button.quick-action { padding: 8px 4px; min-height: 44px; }
+.item-menu-box button.quick-action.selected { background-color: alpha(@accent_bg_color, 0.18); color: @accent_color; }
+.item-menu-box button.quick-action:disabled { opacity: 0.4; }
+.narrow .item-menu-box button.menu-entry { min-height: 44px; }
+
+/* album gallery */
+button.gallery-thumb { padding: 3px; border-radius: 10px; }
+button.gallery-thumb.selected { background-color: alpha(@accent_bg_color, 0.25); }
 popover.menu button.sort-row { font-weight: normal; }
 )css";
 } // namespace

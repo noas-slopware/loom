@@ -101,6 +101,14 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     if (narrow)
         gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(row), art);
+    // Roon's album gallery: the cover opens the album's images (and "Set as album cover")
+    if (!jstr(a, "oid").empty()) {
+        const std::string albumOid = jstr(a, "oid");
+        gtk_widget_set_name(art, "album-cover");
+        gtk_widget_set_tooltip_text(art, "Album images");
+        gtk_widget_set_cursor_from_name(art, "pointer");
+        onActivate(art, [albumOid] { openAlbumImages(albumOid); });
+    }
 
     GtkWidget *info = vbox(8);
     gtk_widget_set_valign(info, GTK_ALIGN_END);
@@ -201,7 +209,7 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), tags);
     GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular"});
     gtk_widget_set_name(more, "album-more");
-    J hint{{"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}};
+    J hint{{"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}, {"context", "albumPage"}};
     if (JsonNode *ar = jmember(a, "artists"))
         hint.set("artists", Jv(json_node_copy(ar)));
     onClick(more, [more, hint] { openItemMenu(more, "album", "", hint); });
@@ -360,7 +368,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             lastDisc = disc;
         }
         TrackRowOptions o;
-        o.context = "album";
+        o.context = "albumTrack";
         o.showPlays = !narrow;
         o.showRecordings = !narrow;
         o.credits = trackCredits(t, a);
@@ -377,6 +385,21 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         const int index = int(i);
         o.activate = [index] { S().call("playAlbumTrack", J{{"index", index}, {"how", "from"}}); };
         o.menuHint = J{{"albumKey", albumKey}, {"hidden", jbool(t, "hidden")}};
+        {
+            // Roon's `artistlist`: the credits of this row, for "Go to <name>"
+            std::vector<Jv> credited;
+            std::set<std::string> seen;
+            for (const char *field : {"performedBy", "composedBy", "arrangedBy", "lyricsBy"}) {
+                JsonArray *people = jarr(t, field);
+                for (guint pi = 0; pi < jlen(people); ++pi) {
+                    JsonObject *p = jat(people, pi);
+                    if (!jstr(p, "oid").empty() && !jstr(p, "name").empty() && seen.insert(jstr(p, "oid")).second)
+                        credited.push_back(J{{"oid", jstr(p, "oid")}, {"name", jstr(p, "name")}});
+                }
+            }
+            if (!credited.empty())
+                o.menuHint.set("credited", Jv::array(credited));
+        }
         GtkWidget *row = trackRow(t, o);
         if (jbool(t, "hidden"))
             gtk_widget_add_css_class(row, "track-hidden");

@@ -130,9 +130,9 @@ GtkWidget *hotTracks(const std::string &tag, JsonArray *rows)
         GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
         gtk_widget_set_valign(more, GTK_ALIGN_CENTER);
         J held(r);
-        onClick(more, [more, held] { trackMenuFor(more, held.obj(), ""); });
+        onClick(more, [more, held] { trackMenuFor(more, held.obj(), "home"); });
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), more);
-        onContextMenu(row, [row, held](double x, double y) { atPointer(row, x, y, [&] { trackMenuFor(row, held.obj(), ""); }); });
+        onContextMenu(row, [row, held](double x, double y) { atPointer(row, x, y, [&] { trackMenuFor(row, held.obj(), "home"); }); });
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
         const std::string oid = jstr(r, "oid");
         setRowActivate(row, [oid] { S().call("trackAction", J{{"oid", oid}, {"action", "now"}}); });

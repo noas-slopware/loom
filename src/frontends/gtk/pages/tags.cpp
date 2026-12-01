@@ -195,9 +195,15 @@ AdwNavigationPage *pageTags(const NavArgs &args)
                     tr = "1 item";
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(tr, {"dim-label", "numeric"}));
             }
+            const std::string key = jstr(r, "key"), toid = jstr(r, "oid").empty() ? key : jstr(r, "oid");
+            const J rowHint{{"title", jstr(r, "title")}, {"subtitle", "Tag"}, {"context", "grid"}, {"shared", jbool(r, "shared")}};
+            GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+            gtk_widget_set_valign(more, GTK_ALIGN_CENTER);
+            onClick(more, [more, toid, rowHint] { openItemMenu(more, "tag", toid, rowHint); });
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), more);
+            onContextMenu(row, [row, toid, rowHint](double x, double y) { openItemMenuAt(row, x, y, "tag", toid, rowHint); });
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-            const std::string key = jstr(r, "key");
             setRowActivate(row, [key] { app().openTag(key); });
             gtk_list_box_append(GTK_LIST_BOX(s->list), row);
         }
@@ -304,7 +310,7 @@ GtkWidget *sectionFor(const std::string &kind, const std::string &title, const s
         const bool track = kind == "track";
         ResultOpts o;
         o.art = 48;
-        o.menu = track && !jstr(r, "oid").empty();
+        o.menu = (track || kind == "playlist" || kind == "work") && !jstr(r, "oid").empty();
         o.play = track;
         o.trackKey = track ? jstr(r, "trackKey") : std::string();
         o.placeholder = kind == "playlist" ? "loom-playlist-symbolic" : track ? "audio-x-generic-symbolic" : kind == "work" ? "loom-composition-symbolic"
@@ -320,7 +326,15 @@ GtkWidget *sectionFor(const std::string &kind, const std::string &title, const s
             onClick(row.playButton, [copy] { openRow(copy.obj()); });
         if (row.more) {
             GtkWidget *more = row.more;
-            onClick(more, [more, copy] { trackMenuFor(more, copy.obj(), ""); });
+            auto tagOid = [] {
+                JsonObject *info = S().propObj("tagInfo");
+                return jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
+            };
+            onClick(more, [more, copy, tagOid] { trackMenuFor(more, copy.obj(), "tagItem", J{{"tagOid", tagOid()}}); });
+            onContextMenu(row.root, [root = row.root, copy, tagOid](double x, double y) {
+                if (!jstr(copy.obj(), "oid").empty())
+                    atPointer(root, x, y, [&] { trackMenuFor(root, copy.obj(), "tagItem", J{{"tagOid", tagOid()}}); });
+            });
         }
         gtk_list_box_append(GTK_LIST_BOX(list), row.root);
         setRowActivate(gtk_widget_get_parent(row.root), [copy] { openRow(copy.obj()); });
@@ -395,21 +409,13 @@ void renderTag(const std::shared_ptr<TagPageState> &st)
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("tag", [id](const std::string &how) { S().call("playTag", J{{"id", id}, {"how", how}}); }));
         }
         if (!smart) {
-            GtkWidget *mb = gtk_menu_button_new();
-            gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
-            addClasses(mb, {"circular"});
-            gtk_widget_set_tooltip_text(mb, "More");
+            GtkWidget *mb = iconButton("view-more-symbolic", "More", {"circular"});
             gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
-            GMenu *menu = g_menu_new();
-            menuItem(menu, "Rename tag…", "tag.rename");
-            menuItem(menu, shared ? "Assign to my profile" : "Make shared (all profiles)", "tag.shared");
-            GMenu *danger = g_menu_new();
-            menuItem(danger, "Delete tag…", "tag.delete");
-            g_menu_append_section(menu, nullptr, G_MENU_MODEL(danger));
-            gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
-            g_object_unref(menu);
-            g_object_unref(danger);
-            st->actions.install(mb, "tag");
+            gtk_widget_set_name(mb, "tag-more");
+            const std::string tagOid = jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
+            onClick(mb, [mb, tagOid, name, shared] {
+                openItemMenu(mb, "tag", tagOid, J{{"title", name}, {"subtitle", "Tag"}, {"shared", shared}, {"context", "tagPage"}});
+            });
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), mb);
         }
         gtk_box_append(GTK_BOX(info_), buttons);

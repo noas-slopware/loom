@@ -260,31 +260,11 @@ JsonObject *genreNow(const GenreP &st)
 
 GtkWidget *genreMenu(const std::string &name)
 {
-    GtkWidget *mb = gtk_menu_button_new();
-    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
-    addClasses(mb, {"circular"});
-    gtk_widget_set_tooltip_text(mb, "More");
+    // Roon's genre menu (Add to tag, Edit...): the item menu of the open genre
+    GtkWidget *mb = iconButton("view-more-symbolic", "More", {"circular"});
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
-    GMenu *menu = g_menu_new();
-    g_menu_append(menu, "Add to tag…", "genre.tag");
-    g_menu_append(menu, "Edit…", "genre.edit");
-    gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
-    g_object_unref(menu);
-    GSimpleActionGroup *group = g_simple_action_group_new();
-    for (const char *n : {"tag", "edit"}) {
-        GSimpleAction *a = g_simple_action_new(n, nullptr);
-        const bool tag = std::string(n) == "tag";
-        on(a, "activate", [mb, name, tag] {
-            if (tag)
-                g_idle_add_once(+[](gpointer p) { openTagPicker(GTK_WIDGET(p), "genre", ""); }, mb);
-            else
-                openGenreEditor(name);
-        });
-        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(a));
-        g_object_unref(a);
-    }
-    gtk_widget_insert_action_group(mb, "genre", G_ACTION_GROUP(group));
-    g_object_unref(group);
+    gtk_widget_set_name(mb, "genre-more");
+    onClick(mb, [mb, name] { openItemMenu(mb, "genre", "", J{{"title", name}, {"subtitle", "Genre"}, {"context", "grid"}}); });
     return mb;
 }
 

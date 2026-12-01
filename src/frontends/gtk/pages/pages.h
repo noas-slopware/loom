@@ -70,7 +70,7 @@ Page listPage(const NavArgs &args, const std::string &title, const std::string &
 Page gridPage(const NavArgs &args, const std::string &title, const std::string &modelId, const std::string &noun,
               const CellOptions &cell, GtkWidget *empty, std::function<void()> load, GtkWidget *topBar = nullptr);
 // The ⋯ for a track row in a list.
-void trackMenuFor(GtkWidget *anchor, JsonObject *row, const std::string &context);
+void trackMenuFor(GtkWidget *anchor, JsonObject *row, const std::string &context, const J &extra = J());
 // Listen Later / search / tag rows: what a click does by kind (Roon's activate).
 void activateRow(JsonObject *row);
 
