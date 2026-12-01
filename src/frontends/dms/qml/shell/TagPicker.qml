@@ -7,6 +7,7 @@ import Loom
 // "New tag". M3E menu surface.
 Popup {
     id: root
+    focus: true
     property string target: "album"
     property string kind: ""   // "" = the open album/target page
     property string oid: ""
@@ -26,6 +27,8 @@ Popup {
     onAboutToShow: forQueue ? Roon.loadTagsForQueue(scope) : kind ? Roon.loadTagsFor(kind, oid) : (target && target !== "album" ? Roon.loadTagsFor(target, "") : Roon.loadTags())
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         id: content
         spacing: Ui.spacingS
         StyledText { leftPadding: Ui.spacingS; topPadding: Ui.spacingXS; text: "Tags"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
@@ -111,7 +114,7 @@ Popup {
             visible: Roon.tags.length === 0
             leftPadding: Ui.spacingS
             bottomPadding: Ui.spacingS
-            text: "No tags yet. Name one above."
+            text: "You have no tags."
             color: Theme.onSurfaceVariant
         }
     }

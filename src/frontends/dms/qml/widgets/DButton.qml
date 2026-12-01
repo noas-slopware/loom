@@ -90,6 +90,11 @@ Rectangle {
     MouseArea {
         id: mouse
         anchors.fill: parent
+        // Touch: on compact windows the hit area grows to 44 px each way, the look stays.
+        anchors.topMargin: Ui.compact ? Math.min(0, (44 - root.height) / 2) : 0
+        anchors.bottomMargin: anchors.topMargin
+        anchors.leftMargin: Ui.compact ? Math.min(0, (44 - root.width) / 2) : 0
+        anchors.rightMargin: anchors.leftMargin
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         // A click hides the tooltip until the pointer leaves (it would sit over a menu it opened).

@@ -9,6 +9,7 @@ import Loom
 // hasn't been checked against Roon yet.
 Popup {
     id: root
+    focus: true
     modal: true
     anchors.centerIn: Overlay.overlay
     width: Math.min(440, parent ? parent.width - 48 : 440)
@@ -41,6 +42,8 @@ Popup {
     ListModel { id: pages }
 
     contentItem: Flickable {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         implicitHeight: body.implicitHeight
         contentHeight: body.implicitHeight
         clip: contentHeight > height

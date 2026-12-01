@@ -15,6 +15,7 @@
 #include <QGuiApplication>
 #include <QIcon>
 #include <QJsonDocument>
+#include <QKeyEvent>
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -26,6 +27,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickStyle>
+#include <QQuickItem>
 #include <QQuickWindow>
 #include <QStandardPaths>
 #include <QThread>
@@ -250,9 +252,10 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("hover"), QStringLiteral("Screenshot hook: move pointer to X,Y."), QStringLiteral("x,y")});
     p.addOption({QStringLiteral("touch-hook"), QStringLiteral("Screenshot hook: let a held mouse press act as a touch long-press.")});
     p.addOption({QStringLiteral("click"), QStringLiteral("Screenshot hook (needs --dry-run or --mock)."), QStringLiteral("spec")});
+    p.addOption({QStringLiteral("key"), QStringLiteral("Screenshot hook (needs --dry-run or --mock): press <Key>@<ms>, e.g. Tab@3000, Return@3500, Space@4000, Backtab@4500."), QStringLiteral("spec")});
     p.process(app);
 
-    if (p.isSet(QStringLiteral("click")) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
+    if ((p.isSet(QStringLiteral("click")) || p.isSet(QStringLiteral("key"))) && !p.isSet(QStringLiteral("dry-run")) && !p.isSet(QStringLiteral("mock"))) {
         std::fprintf(stderr, "--click needs --dry-run or --mock: clicks must never reach the Core with a real action.\n");
         return 2;
     }
@@ -475,6 +478,34 @@ int main(int argc, char **argv)
                     });
                 }
             }
+        }
+        for (const QString &k : p.values(QStringLiteral("key"))) {
+            const QStringList at = k.split(QLatin1Char('@'));
+            static const QHash<QString, int> keys{{QStringLiteral("Tab"), Qt::Key_Tab}, {QStringLiteral("Backtab"), Qt::Key_Backtab}, {QStringLiteral("Return"), Qt::Key_Return},
+                                                  {QStringLiteral("Space"), Qt::Key_Space}, {QStringLiteral("Escape"), Qt::Key_Escape}, {QStringLiteral("Down"), Qt::Key_Down}, {QStringLiteral("Up"), Qt::Key_Up}};
+            const int key = keys.value(at.value(0));
+            if (!key)
+                continue;
+            QTimer::singleShot(at.value(1).toInt(), win, [win, key, name = at.value(0)] {
+                qWarning("loom: key %s", qPrintable(name));
+                const Qt::KeyboardModifiers mod = key == Qt::Key_Backtab ? Qt::ShiftModifier : Qt::NoModifier;
+                const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : QString();
+                if (!win->activeFocusItem()) {   // an off-screen window may never have been activated: do what the compositor would
+                    QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
+                    QCoreApplication::sendEvent(win, &in);
+                }
+                QKeyEvent press(QEvent::KeyPress, key, mod, text);
+                QKeyEvent release(QEvent::KeyRelease, key, mod, text);
+                QCoreApplication::sendEvent(win, &press);
+                QCoreApplication::sendEvent(win, &release);
+                // Proof for the keyboard checks: what holds the focus now (its type, text or accessible name).
+                if (QQuickItem *f = win->activeFocusItem())
+                    qWarning("loom: focus -> %s \"%s\" at %.0f,%.0f", f->metaObject()->className(),
+                             qPrintable(f->property("text").toString().isEmpty() ? f->property("tooltip").toString() : f->property("text").toString()),
+                             f->mapToScene(QPointF(0, 0)).x(), f->mapToScene(QPointF(0, 0)).y());
+                else
+                    qWarning("loom: focus -> none");
+            });
         }
         QTimer::singleShot(p.value(QStringLiteral("delay")).toInt(), win, [win, out = parts.value(1)] {
             const QImage img = win->grabWindow();

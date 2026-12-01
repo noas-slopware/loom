@@ -6,11 +6,26 @@ import Loom
 // primary), click another to switch; then Settings. M3E menu container.
 Popup {
     id: root
+    focus: true
+
+    // Compact windows (under 600 dp): a bottom sheet over a scrim instead of a popover at its button.
+    readonly property bool sheet: Ui.compact && !!Overlay.overlay
+    function placeSheet() {
+        if (!sheet || !parent) return;
+        const o = parent.mapFromItem(Overlay.overlay, 0, Overlay.overlay.height - height);
+        x = parent.mapFromItem(Overlay.overlay, 0, 0).x;
+        y = o.y;
+    }
+    modal: sheet
+    dim: sheet
+    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+    onAboutToShow: Qt.callLater(placeSheet)
+    onHeightChanged: if (visible) placeSheet()
     signal openSettings
 
     padding: Ui.spacingXS
     margins: Ui.spacingS
-    width: 280
+    width: sheet ? Overlay.overlay.width : 280
     background: Rectangle {
         color: Theme.surfaceContainerLow
         radius: Theme.radius("l")
@@ -45,6 +60,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: 2
         Repeater {
             id: profiles

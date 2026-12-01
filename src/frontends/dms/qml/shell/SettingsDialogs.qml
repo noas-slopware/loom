@@ -66,6 +66,7 @@ Item {
     // --- Customize album display (live preview tile + switches) -------------------------
     ModalBox {
         id: albumDisplayDialog
+        focus: true
         width: Math.min(680, parent ? parent.width - 48 : 680)
         readonly property string previewDetail: {
             const p = [];
@@ -74,6 +75,8 @@ Item {
             return p.join(" | ");
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Customize album display"; font.pixelSize: Ui.fontSizeXXLarge }
             Row {
@@ -153,6 +156,7 @@ Item {
     // --- Languages for artist and album names ------------------------------------------
     ModalBox {
         id: languagesDialog
+        focus: true
         width: Math.min(540, parent ? parent.width - 48 : 540)
         function enabledCount(list) {
             let n = 0;
@@ -176,6 +180,8 @@ Item {
             });
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingM
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Languages for artist and album names"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -255,6 +261,7 @@ Item {
     // --- Editorial sources --------------------------------------------------------------
     ModalBox {
         id: editorialDialog
+        focus: true
         width: Math.min(560, parent ? parent.width - 48 : 560)
         function enabledCount(list) {
             let n = 0;
@@ -278,6 +285,8 @@ Item {
             });
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingM
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Editorial sources"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -367,6 +376,7 @@ Item {
     // --- Listen Later played thresholds (survey [N8]) -----------------------------------
     ModalBox {
         id: listenLaterDialog
+        focus: true
         width: Math.min(540, parent ? parent.width - 48 : 540)
         readonly property var durationStops: [
             { label: "Never", value: 0 }, { label: "15 min", value: 900 },
@@ -387,6 +397,8 @@ Item {
             return i >= 0 ? i : 1;
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Listen Later"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -497,6 +509,7 @@ Item {
     // --- Create / Edit profile (Account::CreateProfile, Profile::Edit, Profile::Delete) --
     ModalBox {
         id: profileDialog
+        focus: true
         width: Math.min(460, parent ? parent.width - 48 : 460)
         onOpened: { profileNameInput.forceActiveFocus(); profileNameInput.selectAll(); }
         function save() {
@@ -509,6 +522,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.profileEditOid !== "" ? "Edit profile" : "Create profile"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
@@ -570,8 +585,11 @@ Item {
     // --- Extension authorizations (RoonApi::Authorizations) -----------------------------
     ModalBox {
         id: authorizationsDialog
+        focus: true
         width: Math.min(540, parent ? parent.width - 48 : 540)
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Extension authorizations"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -661,25 +679,30 @@ Item {
     // --- Manual Core IP / hostname (for Tailscale / routed subnets) ----------------------
     ModalBox {
         id: manualCoreDialog
+        focus: true
         width: Math.min(480, parent ? parent.width - 48 : 480)
         onOpened: { manualCoreInput.forceActiveFocus(); manualCoreInput.selectAll(); }
+        property bool invalid: false
+        onAboutToShow: invalid = false
         function submit() {
+            if (manualCoreInput.text.trim() === "") { invalid = true; return; }
             Roon.connectManualCore(manualCoreInput.text.trim());
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Find your Roon Core"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Need help finding your Roon Server?"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
                 color: Theme.onSurfaceVariant
-                text: "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z)."
+                text: "To connect to a Roon Server on another device, please check that:\n\n• This Loom is connected to your network.\n• The other device is powered on and connected to your network.\n• Roon Server is running on the other device.\n• Roon Server on the other device is configured to accept Remote connections.\n\nIf you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan."
             }
             Column {
                 width: parent.width; spacing: Ui.spacingXS
-                StyledText { text: "IP address or hostname"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                 Rectangle {
                     width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
                     border.width: manualCoreInput.activeFocus ? 2 : 0; border.color: Theme.primary
@@ -688,8 +711,10 @@ Item {
                         anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
                         verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
                         onAccepted: manualCoreDialog.submit()
+                        Text { visible: parent.text === ""; anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: "IP address or hostname   (ex. 1.2.3.4)"; font: parent.font; color: Theme.onSurfaceVariant }
                     }
                 }
+                StyledText { visible: manualCoreDialog.invalid; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Please enter a valid IP address or hostname to scan"; color: Theme.error }
             }
             Item {
                 width: parent.width
@@ -706,7 +731,7 @@ Item {
                     anchors.right: parent.right
                     spacing: Ui.spacingS
                     DButton { variant: "text"; text: "Cancel"; onClicked: manualCoreDialog.close() }
-                    DButton { variant: "filled"; text: "Connect"; enabled: manualCoreInput.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: manualCoreDialog.submit() }
+                    DButton { variant: "filled"; text: "Scan"; onClicked: manualCoreDialog.submit() }
                 }
             }
         }
@@ -715,6 +740,7 @@ Item {
     // --- RAAT Endpoint Name ---------------------------------------------------------------
     ModalBox {
         id: raatNameDialog
+        focus: true
         width: Math.min(460, parent ? parent.width - 48 : 460)
         onOpened: { raatNameInput.forceActiveFocus(); raatNameInput.selectAll(); }
         function submit() {
@@ -722,6 +748,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "RAAT endpoint name"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -749,6 +777,7 @@ Item {
     // --- RAATflector (Tailscale / L3 VPN playback) ---------------------------------------
     ModalBox {
         id: raatflectorDialog
+        focus: true
         width: Math.min(500, parent ? parent.width - 48 : 500)
         onOpened: { raatflectorServerInput.forceActiveFocus(); raatflectorServerInput.selectAll(); }
         function submit() {
@@ -759,6 +788,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "RAATflector (Tailscale / VPN)"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -814,6 +845,7 @@ Item {
     // --- Rename Audio Zone ----------------------------------------------------------------
     ModalBox {
         id: renameZoneDialog
+        focus: true
         width: Math.min(440, parent ? parent.width - 48 : 440)
         onOpened: { renameZoneInput.forceActiveFocus(); renameZoneInput.selectAll(); }
         function submit() {
@@ -823,6 +855,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Rename zone"; font.pixelSize: Ui.fontSizeXXLarge }
             Rectangle {

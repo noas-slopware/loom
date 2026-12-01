@@ -87,7 +87,7 @@ Item {
                 x: root.expanded ? Ui.spacingM + 16 + Ui.iconSize / 2 - width / 2 : (parent.width - width) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 icon: root.expanded ? "menu_open" : "menu"
-                tooltip: "Navigation (Tab)"
+                tooltip: "Navigation (Ctrl+\\)"
                 onClicked: root.toggle()
             }
             StyledText {
@@ -110,6 +110,9 @@ Item {
             height: 56
             radius: Theme.radius("l")
             color: Theme.primaryContainer
+            activeFocusOnTab: true
+            Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.search(); ev.accepted = true; } }
+            Rectangle { visible: fab.activeFocus; anchors.fill: parent; anchors.margins: -3; radius: Theme.radius("l") + 3; color: "transparent"; border.width: 2; border.color: Theme.primary }
             // Icon at 16, label 8 after it: the same columns as the rail items below.
             Row {
                 id: fabRow

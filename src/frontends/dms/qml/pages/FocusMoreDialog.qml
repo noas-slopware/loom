@@ -9,6 +9,7 @@ import Loom
 // - range mode (Inspector Track count / Disc count): min & max sliders.
 Popup {
     id: root
+    focus: true
     property var column: ({})
     property var applied: []
     property string genreSort: "library"   // "library" (count desc) | "alpha" (A–Z)
@@ -91,6 +92,8 @@ Popup {
     function isApplied(v) { return root.applied.some(f => f.column === root.column.id && f.id === v.id); }
 
     contentItem: Item {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         Row {
             id: headRow
             width: parent.width

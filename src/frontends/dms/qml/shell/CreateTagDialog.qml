@@ -5,6 +5,7 @@ import Loom
 // Roon's "Create tag" popup: a Name field, Create and Cancel. M3 basic dialog, like Add bookmark.
 Popup {
     id: root
+    focus: true
     modal: true
     anchors.centerIn: Overlay.overlay
     width: Math.min(440, parent ? parent.width - 48 : 440)
@@ -21,6 +22,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: "Create tag"; font.pixelSize: Ui.fontSizeXXLarge }
         Column {

@@ -76,7 +76,7 @@ Rectangle {
             // Title opens its album; each artist opens their page (Roon's links).
             LinkText {
                 width: Math.min(implicitWidth, parent.width)
-                text: root.np.title || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" ? "Nothing playing" : "Connecting to Roon…")
+                text: root.np.title || (Roon.publicLink === "pairing" ? "Enable Loom in Roon" : Roon.publicLink === "connected" ? "Nothing playing" : "Connecting...")
                 font.pixelSize: Ui.fontSizeLarge
                 font.weight: Ui.fontWeightMedium
                 linkEnabled: !!Roon.nowPlayingInfo.albumKey

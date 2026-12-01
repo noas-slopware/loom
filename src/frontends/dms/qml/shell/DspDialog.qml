@@ -10,6 +10,7 @@ import Loom
 // (docs/ipc-protocol.md, "MUSE (zone DSP)") and shows what the Core says, never a local guess.
 Popup {
     id: root
+    focus: true
     signal openSignalPath(Item anchor)
 
     readonly property var dsp: Roon.zoneDsp || ({})
@@ -71,6 +72,8 @@ Popup {
     onAboutToShow: { Roon.loadZoneDsp(); showEditor = false; }
 
     contentItem: Item {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         // --- header: MUSE, the endpoint picker, close ---------------------------------------
         Item {
             id: header

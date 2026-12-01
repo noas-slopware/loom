@@ -6,6 +6,21 @@ import Loom
 // zone settings buttons (help: zone).
 Popup {
     id: root
+    focus: true
+
+    // Compact windows (under 600 dp): a bottom sheet over a scrim instead of a popover at its button.
+    readonly property bool sheet: Ui.compact && !!Overlay.overlay
+    function placeSheet() {
+        if (!sheet || !parent) return;
+        const o = parent.mapFromItem(Overlay.overlay, 0, Overlay.overlay.height - height);
+        x = parent.mapFromItem(Overlay.overlay, 0, 0).x;
+        y = o.y;
+    }
+    modal: sheet
+    dim: sheet
+    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+    onAboutToShow: Qt.callLater(placeSheet)
+    onHeightChanged: if (visible) placeSheet()
     signal openZones
     signal transferZone
     signal zoneSettings
@@ -22,7 +37,7 @@ Popup {
     readonly property bool suggestLimits: !!limitEp && (limitEp.volumeSoftLimit >= limitEp.volumeHardLimitMax || limitEp.volumeSoftLimit <= limitEp.volumeHardLimitMin)
     readonly property bool anyDisplayActive: (Roon.displays || []).some(d => !!d.activeOnCurrent)
 
-    width: 360
+    width: sheet ? Overlay.overlay.width : 360
     padding: Ui.spacingL
     background: PopupSurface {}
     enter: Transition {
@@ -31,6 +46,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingM
         Row {
             width: parent.width

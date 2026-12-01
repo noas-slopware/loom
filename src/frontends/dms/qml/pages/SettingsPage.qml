@@ -1063,16 +1063,14 @@ Flickable {
             readonly property bool known: up.supported !== undefined
             first: true
             title: "Roon Server" + (up.current ? " " + up.current : "")
+            // Roon's own status lines (settings_about.broo); a state Roon has no line for shows nothing.
             detail: {
-                if (!known) return "Waiting for Roon Server...";
-                if (up.supported === false) return "This Roon Server does not update from here.";
-                if (up.disabled) return "Updates are turned off on this Roon Server.";
+                if (!known || up.supported === false || up.disabled) return "";
                 switch (st) {
                 case "upToDate": return "You have the latest version installed.";
-                case "checking": return "Checking for an update...";
-                case "available": return "An update is ready to be downloaded." + (up.available ? "\nRoon Server " + up.available + " is available." : "");
-                case "downloading": return "Downloading..." + (up.progress !== null && up.progress !== undefined ? " " + Math.round(up.progress) + "%" : "");
-                case "installing": return "Installing...";
+                case "checking": return "Checking for an update";
+                case "available": return "An update is ready to be downloaded.";
+                case "downloading": return "Downloading";
                 case "pending": return "An update is awaiting relaunch.";
                 case "error": return "There was an error checking for an update.";
                 default: return "";
@@ -1089,18 +1087,18 @@ Flickable {
                 DButton {
                     visible: serverCard.st === "available"
                     anchors.verticalCenter: parent.verticalCenter
-                    buttonHeight: Ui.buttonHeightXS; variant: "filled"; iconName: "download"; text: "Update"
+                    buttonHeight: Ui.buttonHeightXS; variant: "filled"; text: "Click here to install!"
                     onClicked: Roon.muse("updatesInstall")
                 },
                 DButton {
                     visible: serverCard.st === "pending"
                     anchors.verticalCenter: parent.verticalCenter
-                    buttonHeight: Ui.buttonHeightXS; variant: "filled"; iconName: "restart_alt"; text: "Relaunch"
+                    buttonHeight: Ui.buttonHeightXS; variant: "filled"; text: "Click here to relaunch"
                     onClicked: Roon.muse("updatesRelaunch")
                 },
                 DButton {
                     anchors.verticalCenter: parent.verticalCenter
-                    buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "refresh"; text: "Check for updates"
+                    buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Check for updates"
                     enabled: serverCard.known && serverCard.up.supported !== false && !serverCard.up.disabled && !serverCard.busy
                     onClicked: Roon.muse("updatesCheck")
                 }
@@ -1138,30 +1136,29 @@ Flickable {
                 }
             }
         }
-        // Roon's About > update settings (about_update_auto_all / auto_bugfix / ask_always).
-        SettingRow {
-            id: updMode
-            readonly property var upd: root.setup.update || ({})
-            visible: !!upd.supported
-            title: "Software updates"
-            trailing: ChoiceField {
-                anchors.verticalCenter: parent.verticalCenter
-                fieldWidth: Math.min(360, updMode.width - Ui.spacingL * 2)
-                value: updMode.upd.mode
-                options: [{ value: "AutoAlways", label: "Automatically install all updates" },
-                          { value: "AutoCompatible", label: "Automatically install bugfix and other minor updates" },
-                          { value: "AskAlways", label: "Ask before downloading any updates" }]
-                onChoose: v => Roon.muse("coreSetUpdateMode", { mode: v })
+        // Roon's About > update mode: three radio rows, no header (about_update_auto_all / auto_bugfix / ask_always).
+        Repeater {
+            model: (root.setup.update || ({})).supported ? [
+                { value: "AutoAlways", text: "Automatically install all updates" },
+                { value: "AutoCompatible", text: "Automatically install bugfix and other minor updates" },
+                { value: "AskAlways", text: "Ask before downloading any updates" }] : []
+            delegate: ListRow {
+                required property var modelData
+                width: parent.width
+                height: 56
+                readonly property bool on: root.setup.update.mode === modelData.value
+                onClicked: Roon.muse("coreSetUpdateMode", { mode: modelData.value })
+                DIcon { id: radio; anchors.verticalCenter: parent.verticalCenter; name: parent.on ? "radio_button_checked" : "radio_button_unchecked"; color: parent.on ? Theme.primary : Theme.onSurfaceVariant }
+                StyledText { anchors.left: radio.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; font.pixelSize: Ui.fontSizeLarge }
             }
         }
         DDialog {
             id: changeLogDlg
-            heading: "Change log"
             dialogWidth: 560
             readonly property string log: serverCard.up.changeLog || ""
             StyledText {
                 width: parent.width
-                text: changeLogDlg.log || "Loading the change log..."
+                text: changeLogDlg.log || "Loading…"
                 wrapMode: Text.Wrap; elide: Text.ElideNone
                 color: changeLogDlg.log ? Theme.onSurface : Theme.onSurfaceVariant
             }

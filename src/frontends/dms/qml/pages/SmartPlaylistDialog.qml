@@ -6,6 +6,7 @@ import Loom
 // albums (or tracks) those values match (Playlists::CreatePlaylistFromParameters with the view's criteria).
 Popup {
     id: root
+    focus: true
     property var applied: []
     property string page: "albums"
     property string noun: "albums"
@@ -24,6 +25,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: "Create Smart Playlist"; font.pixelSize: Ui.fontSizeXXLarge }
         StyledText {

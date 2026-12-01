@@ -267,6 +267,10 @@ ApplicationWindow {
         case "zs-name": Roon.setZoneSettings({ name: "Gustard R26 with a very long zone name that keeps going and going", crossfade: 4, leveling: 2 }); player.openZoneDialog("settings"); break;
         case "sleep-on": Roon.setZoneSettings({ name: "Gustard R26", sleepOn: true, sleepMinutes: 30, sleepUntil: new Date(Date.now() + 1800000) }); player.openZoneDialog("sleep"); break;
         case "noconn": navigate("home", {}); break;
+        // Roon's "Need help finding your Roon Server?" dialog, and the banner that offers it.
+        case "core-help": navigate("home", {}); globalManualCoreDialog.open(); break;
+        case "core-help-empty": navigate("home", {}); globalManualCoreDialog.open(); globalManualCoreDialog.invalid = true; break;
+        case "core-banner": navigate("home", {}); pane.showCoreFallback = true; break;
         case "newplaylist": setRailExpanded(true); navigate("albums", {}); playlistActions.newPlaylist(); break;
         case "smart-picker": navigate("playlists", {}); playlistActions.newSmartPlaylist(); break;
         case "playlist-improve": navigate("playlist", { oid: "1003" }); improveShot.start(); break;
@@ -788,7 +792,7 @@ ApplicationWindow {
     Timer {
         id: menuShot
         property string what
-        interval: Qt.application.arguments.indexOf("--mock") >= 0 ? 1200 : 8000
+        interval: Qt.application.arguments.indexOf("--mock") >= 0 || Qt.application.arguments.indexOf("--dry-run") >= 0 ? 1500 : 8000
         onTriggered: {
             const tr = (Roon.album.tracks || [])[0];
             if (what.startsWith("prep:")) {   // live data comes slowly: open the page's data first, the menu next round
@@ -1051,14 +1055,14 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 StyledText {
                     width: parent.width
-                    text: Roon.manualCoreHost !== "" ? "Looking for Roon Core at " + Roon.manualCoreHost + "…" : "Looking for your Roon Core…"
+                    text: "Looking for your Roon Server"
                     font.weight: Ui.fontWeightMedium
                 }
                 StyledText {
                     width: parent.width
                     font.pixelSize: Ui.fontSizeSmall
                     color: Theme.onSurfaceVariant
-                    text: "Can't find it automatically? Enter its IP address or hostname."
+                    text: "Make sure your Roon Server is powered on and connected to your network."
                 }
             }
             Row {
@@ -1067,7 +1071,7 @@ ApplicationWindow {
                 anchors.rightMargin: Ui.spacingM
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingS
-                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "lan"; text: "Specify Core IP"; onClicked: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); } }
+                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "help"; text: "Need help finding your Roon Server?"; onClicked: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); } }
             }
         }
         Loader {
@@ -1161,6 +1165,7 @@ ApplicationWindow {
             onOpenAlbum: key => win.openAlbum(key)
             onOpenArtist: key => win.openArtist(key)
             onOpenWork: key => win.openWork(key)
+            onAddMusic: win.navigate("settings", { tab: "storage" })
         }
     }
     Component {
@@ -1249,6 +1254,7 @@ ApplicationWindow {
             onActivated: row => win.activate(row)
             Popup {
                 id: addStationDialog
+                focus: true
                 modal: true; dim: true
                 parent: Overlay.overlay
                 anchors.centerIn: Overlay.overlay
@@ -1525,8 +1531,10 @@ ApplicationWindow {
     Shortcut { sequence: "/"; enabled: win.pageFilters; onActivated: pageLoader.item.focusFilter() }
     Shortcut { sequence: "Ctrl+G"; enabled: win.pageFocuses; onActivated: pageLoader.item.toggleFocus() }
     // Shortcuts from help.roonlabs.com "Roon Keyboard Shortcuts" (Ctrl on Linux).
-    Shortcut { sequence: "Tab"; onActivated: win.toggleRail() }
-    Shortcut { sequence: "Space"; onActivated: Roon.playPause() }
+    // Tab moves keyboard focus like everywhere else; the sidebar has its own key. Space presses the focused
+    // control, and plays or pauses only when nothing that takes Space has the focus.
+    Shortcut { sequence: "Ctrl+\\"; onActivated: win.toggleRail() }
+    Shortcut { sequence: "Space"; enabled: !win.activeFocusItem || !win.activeFocusItem.activeFocusOnTab; onActivated: Roon.playPause() }
     Shortcut { sequence: "Ctrl+J"; onActivated: Roon.previous() }
     Shortcut { sequence: "Ctrl+K"; onActivated: Roon.next() }
     Shortcut { sequence: "Ctrl+T"; onActivated: Roon.stop() }
@@ -1650,6 +1658,7 @@ ApplicationWindow {
     function openEditor(kind, oid) { if (oid) editorDlg.openFor(kind, oid); }
     Popup {
         id: globalManualCoreDialog
+        focus: true
         modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
         width: Math.min(480, parent ? parent.width - 48 : 480)
         padding: Ui.spacingXL
@@ -1665,13 +1674,19 @@ ApplicationWindow {
             NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
         }
         onOpened: { globalManualCoreInput.forceActiveFocus(); globalManualCoreInput.selectAll(); }
-        function submit() { Roon.connectManualCore(globalManualCoreInput.text.trim()); close(); }
+        property bool invalid: false
+        onAboutToShow: invalid = false
+        function submit() {
+            if (globalManualCoreInput.text.trim() === "") { invalid = true; return; }
+            Roon.connectManualCore(globalManualCoreInput.text.trim());
+            close();
+        }
         contentItem: Column {
             spacing: Ui.spacingL
-            StyledText { text: "Find your Roon Core"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Need help finding your Roon Server?"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
-                text: "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z)."
+                text: "To connect to a Roon Server on another device, please check that:\n\n• This Loom is connected to your network.\n• The other device is powered on and connected to your network.\n• Roon Server is running on the other device.\n• Roon Server on the other device is configured to accept Remote connections.\n\nIf you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan."
             }
             Rectangle {
                 width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
@@ -1681,8 +1696,10 @@ ApplicationWindow {
                     anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
                     verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
                     onAccepted: globalManualCoreDialog.submit()
+                    Text { visible: parent.text === ""; anchors.fill: parent; verticalAlignment: Text.AlignVCenter; text: "IP address or hostname   (ex. 1.2.3.4)"; font: parent.font; color: Theme.onSurfaceVariant }
                 }
             }
+            StyledText { visible: globalManualCoreDialog.invalid; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Please enter a valid IP address or hostname to scan"; color: Theme.error }
             Item {
                 width: parent.width; height: Ui.buttonHeightS
                 DButton {
@@ -1693,7 +1710,7 @@ ApplicationWindow {
                 Row {
                     anchors.right: parent.right; spacing: Ui.spacingS
                     DButton { variant: "text"; text: "Cancel"; onClicked: globalManualCoreDialog.close() }
-                    DButton { variant: "filled"; text: "Connect"; enabled: globalManualCoreInput.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: globalManualCoreDialog.submit() }
+                    DButton { variant: "filled"; text: "Scan"; onClicked: globalManualCoreDialog.submit() }
                 }
             }
         }

@@ -7,6 +7,10 @@ Rectangle {
     id: root
     property string text
     signal clicked
+    // Keyboard: Tab reaches it, Enter or Space opens it.
+    activeFocusOnTab: true
+    Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; } }
+    Rectangle { visible: root.activeFocus; z: 5; anchors.fill: parent; anchors.margins: -3; radius: 12; color: "transparent"; border.width: 2; border.color: Theme.primary }
     radius: Theme.radius("l")
     color: Theme.primary
     StateLayer { radius: root.radius; stateColor: Theme.onPrimary; hovered: area.containsMouse; pressed: area.pressed }

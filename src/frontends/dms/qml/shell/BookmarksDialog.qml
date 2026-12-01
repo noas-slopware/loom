@@ -6,6 +6,7 @@ import Loom
 // M3 basic dialog; the list itself lives in Main (win.bookmarks, saved in DuxRoon's settings).
 Popup {
     id: root
+    focus: true
     property string mode: "add"          // "add" | "manage"
     property var bookmarks: []
     property string suggestedName: ""
@@ -28,6 +29,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: root.mode === "add" ? "Add bookmark" : "Bookmarks"; font.pixelSize: Ui.fontSizeXXLarge }
 
@@ -52,7 +55,7 @@ Popup {
 
         StyledText {
             visible: root.mode === "manage" && root.bookmarks.length === 0
-            text: "No bookmarks yet. Press Ctrl+B on any page to add one."
+            text: "You don't have any bookmarks."
             color: Theme.onSurfaceVariant
         }
         Column {

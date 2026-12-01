@@ -6,6 +6,7 @@ import Loom
 // rename, and the Core's enabled and lyrics switches (shell/DisplayRows.qml), plus the Core's Web display URL.
 Popup {
     id: root
+    focus: true
     modal: true
     dim: true
     parent: Overlay.overlay
@@ -25,6 +26,8 @@ Popup {
     function shotRename() { rowsView.shotRename(); }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         Column {
             width: parent.width

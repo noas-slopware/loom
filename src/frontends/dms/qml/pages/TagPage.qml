@@ -94,19 +94,20 @@ Item {
             spacing: Ui.spacingXL
 
             // Hero: big tag icon, name, what it holds, Play + Filter.
-            Row {
+            // Compact windows stack the hero: the tag icon, then the name and the buttons.
+            Flow {
                 width: parent.width
                 spacing: Ui.spacingXL
                 Rectangle {
                     id: badge
-                    width: 160; height: 160
+                    width: Ui.compact ? 96 : 160; height: width
                     radius: Theme.radius("xl")
                     color: Theme.secondaryContainer
                     DIcon { anchors.centerIn: parent; name: root.info.smart ? "auto_awesome" : "sell"; size: 72; color: Theme.onSecondaryContainer }
                 }
                 Column {
-                    width: parent.width - badge.width - Ui.spacingXL
-                    anchors.verticalCenter: badge.verticalCenter
+                    width: Ui.compact ? parent.width : parent.width - badge.width - Ui.spacingXL
+                    topPadding: Ui.compact ? 0 : Math.max(0, (badge.height - childrenRect.height) / 2)
                     spacing: Ui.spacingL
                     PageHeader {
                         width: parent.width
@@ -379,6 +380,7 @@ Item {
     }
     Popup {
         id: renameTagDialog
+        focus: true
         modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
         width: Math.min(440, parent ? parent.width - 48 : 440)
         padding: Ui.spacingXL
@@ -395,6 +397,8 @@ Item {
         }
         onOpened: { renameTagInput.forceActiveFocus(); renameTagInput.selectAll(); }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { text: "Rename tag"; font.pixelSize: Ui.fontSizeXXLarge }
             Rectangle {
@@ -417,6 +421,7 @@ Item {
     }
     Popup {
         id: deleteTagDialog
+        focus: true
         modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
         width: Math.min(440, parent ? parent.width - 48 : 440)
         padding: Ui.spacingXL
@@ -432,6 +437,8 @@ Item {
             NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { text: "Delete tag"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {

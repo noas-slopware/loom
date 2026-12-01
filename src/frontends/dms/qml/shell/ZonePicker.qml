@@ -5,6 +5,21 @@ import Loom
 // Zone picker: pick the zone you control; Group lives here too (help: zone).
 Popup {
     id: root
+    focus: true
+
+    // Compact windows (under 600 dp): a bottom sheet over a scrim instead of a popover at its button.
+    readonly property bool sheet: Ui.compact && !!Overlay.overlay
+    function placeSheet() {
+        if (!sheet || !parent) return;
+        const o = parent.mapFromItem(Overlay.overlay, 0, Overlay.overlay.height - height);
+        x = parent.mapFromItem(Overlay.overlay, 0, 0).x;
+        y = o.y;
+    }
+    modal: sheet
+    dim: sheet
+    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+    onAboutToShow: Qt.callLater(placeSheet)
+    onHeightChanged: if (visible) placeSheet()
     // "select": control another zone; "transfer": move the current zone's playback to the
     // picked one; "group": tick outputs and Save (the current zone's ones start ticked).
     property string mode: "select"
@@ -19,7 +34,7 @@ Popup {
     function stateText(state) {
         return ({ playing: "Playing", paused: "Paused", loading: "Loading…", stopped: "Stopped" })[state] || "Stopped";
     }
-    width: 320
+    width: sheet ? Overlay.overlay.width : 320
     padding: Ui.spacingS
     background: PopupSurface {}
     enter: Transition {
@@ -28,6 +43,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: 2
         StyledText {
             leftPadding: Ui.spacingM

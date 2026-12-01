@@ -10,6 +10,7 @@ import Loom
 // drops what Roon leaves out there (no Go to album on the album page, no credits on My Tracks).
 Popup {
     id: root
+    focus: true
     readonly property var t: Roon.trackMenu
     readonly property string kind: t.kind || "track"
     readonly property string context: t.context || ""
@@ -120,9 +121,9 @@ Popup {
     // Roon's entries for this kind, in its order. Play options stay at the end: DuxRoon rows have no
     // selection bar with a Play now split, so the menu is where Add next / Queue live.
     // Edit, Visibility in Roon and Your file (Roon's library edits; texts verbatim from the docs). `what` is "track" or "album".
-    function libraryEntries(e, what) {
+    function libraryEntries(e, what, skipEdit) {
         const t = root.t, hid = root.hiddenNow, album = what === "album";
-        if (t.local)
+        if (t.local && !skipEdit)
             e.push({ icon: "edit", text: album ? "Edit album…" : "Edit track…", action: "edit" });
         e.push({ separator: true });
         e.push({ header: true, text: "Visibility in Roon" });
@@ -147,8 +148,6 @@ Popup {
         const t = root.t, e = [];
         const sep = () => { if (e.length && !e[e.length - 1].separator) e.push({ separator: true }); };
         if (kind === "queue") {
-            if (!t.current)
-                e.push({ icon: "play_arrow", text: "Play this now", action: "playNow" });
             e.push({ icon: "playlist_play", text: "Play from here", action: "playFromHere" });
             e.push({ icon: "playlist_remove", text: "Remove from queue", action: "remove" });
             sep();
@@ -189,8 +188,11 @@ Popup {
             // showed no answer in a live test, and what else the dialog reads isn't known yet.
             if (!streaming)
                 e.push({ icon: "info", text: "View file info…", action: "fileInfo" });
+            e.push({ icon: "share", text: "Share…", action: "share" });
             if (t.local)
                 e.push({ icon: "folder_open", text: "Go to folder", action: "goFolder" });
+            if (t.inLibrary && !streaming && t.local)
+                e.push({ icon: "edit", text: "Edit track…", action: "edit" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
             if (t.local)
@@ -198,9 +200,8 @@ Popup {
             e.push({ icon: "block", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
             if (kind === "queue")
                 return e;   // a queue row plays from the entries at the top
-            e.push({ icon: "share", text: "Get sharable link", action: "share" });
             if (t.inLibrary && !streaming)
-                libraryEntries(e, "track");
+                libraryEntries(e, "track", true);
             sep();
             e.push({ icon: "play_arrow", text: "Play now", action: "now" });
             e.push({ icon: "playlist_play", text: "Add next", action: "next" });
@@ -208,16 +209,18 @@ Popup {
             e.push({ icon: "radio", text: "Start radio", action: "radio" });
         } else if (kind === "album") {
             e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
+            e.push({ icon: "share", text: "Share…", action: "share" });
             if (t.local)
                 e.push({ icon: "folder_open", text: "Go to folder", action: "goFolder" });
+            if (t.local)
+                e.push({ icon: "edit", text: "Edit album…", action: "edit" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
             if (t.local)
                 e.push({ icon: "delete_forever", text: "Delete…", action: "removeLibrary" });
-            e.push({ icon: "share", text: "Get sharable link", action: "share" });
             e.push({ icon: "block", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
             if (t.inLibrary && !t.service)
-                libraryEntries(e, "album");
+                libraryEntries(e, "album", true);
             sep();
             e.push({ icon: "shuffle", text: "Shuffle", action: "play:shuffle" });
             e.push({ icon: "playlist_play", text: "Add next", action: "play:next" });
@@ -229,11 +232,11 @@ Popup {
                 e.push({ icon: "person", round: true, text: "Go to " + a.name, action: "go:artist:" + a.key });
         } else if (kind === "artist") {
             e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
-            if (t.artistOid)
-                e.push({ icon: "album", text: "View albums in library", action: "artistAlbums" });
+            e.push({ icon: "share", text: "Share…", action: "share" });
             if (t.artistName)
                 e.push({ icon: "music_note", text: "View tracks in library", action: "artistTracks" });
-            e.push({ icon: "share", text: "Get sharable link", action: "share" });
+            if (t.artistOid)
+                e.push({ icon: "album", text: "View albums in library", action: "artistAlbums" });
             e.push({ icon: "block", text: t.banned ? "Unban this artist" : "Ban this artist", action: t.banned ? "unban" : "ban" });
         } else if (kind === "mix") {
             // A Daily Mix: play it, or keep it as a playlist (Roon's "Save daily mix").
@@ -254,7 +257,7 @@ Popup {
                 e.push({ icon: "sell", text: "Add to tag…", action: "tag" });
             if (t.editable) {
                 e.push({ icon: "edit", text: "Edit…", action: "editPlaylist" });
-                e.push({ icon: "drive_file_move", text: "Move to folder…", action: "movePlaylist" });
+                e.push({ icon: "drive_file_move", text: "Move…", action: "movePlaylist" });
             }
             e.push({ icon: "content_copy", text: "Copy…", action: "copy" });
             if (t.deletable)
@@ -393,6 +396,8 @@ Popup {
     }
 
     contentItem: Flickable {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         id: flick
         implicitHeight: body.implicitHeight
         contentHeight: body.implicitHeight

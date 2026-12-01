@@ -6,6 +6,7 @@ import Loom
 // not smart) plus "New playlist" for things that are tracks underneath. M3 basic dialog.
 Popup {
     id: root
+    focus: true
     property string kind
     property string oid
     property var args: ({})
@@ -48,6 +49,8 @@ Popup {
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: "Add to playlist"; font.pixelSize: Ui.fontSizeXXLarge }
         // New playlist: name it, Enter or Create makes it with this item in it.

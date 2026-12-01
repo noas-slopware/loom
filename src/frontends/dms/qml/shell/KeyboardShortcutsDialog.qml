@@ -9,10 +9,10 @@ DDialog {
     dialogWidth: 520
     readonly property var groups: [
         { title: "Navigation", rows: [
-            ["Tab", "Show or hide the sidebar"], ["Ctrl+F", "Search"], ["Ctrl+Left / Ctrl+Right", "Back / forward"],
+            ["Ctrl+\\", "Show or hide the sidebar"], ["Tab / Shift+Tab", "Move between controls"], ["Ctrl+F", "Search"], ["Ctrl+Left / Ctrl+Right", "Back / forward"],
             ["Ctrl+S", "Now Playing"], ["Ctrl+E", "Queue"], ["Ctrl+Y", "History"], ["Ctrl+B", "Add a bookmark"], ["Ctrl+,", "Settings"], ["F1", "Keyboard shortcuts"], ["F11", "Enter or exit full screen"] ] },
         { title: "Playback", rows: [
-            ["Space", "Play or pause"], ["Ctrl+J / Ctrl+K", "Previous / next"], ["Ctrl+T", "Stop"],
+            ["Space", "Play or pause (presses the focused control)"], ["Ctrl+J / Ctrl+K", "Previous / next"], ["Ctrl+T", "Stop"],
             ["Ctrl+Up / Ctrl+Down", "Volume up / down"], ["Ctrl+M", "Mute"] ] },
         { title: "Browsing", rows: [
             ["/", "Filter the page"], ["Ctrl+G", "Focus"], ["Ctrl+I", "Editor"], ["Ctrl+A / Ctrl+D", "Select all or none, while selecting"] ] }

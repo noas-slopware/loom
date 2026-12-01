@@ -6,6 +6,7 @@ import Loom
 // dialog: surfaceContainerHigh, corner XL, headline + sections, text buttons at the end.
 Popup {
     id: root
+    focus: true
     property string mode: "settings"   // "settings" | "sleep"
     readonly property var zs: Roon.zoneSettings
     readonly property var endpoints: Roon.zoneSetup.endpoints || []
@@ -82,6 +83,8 @@ Popup {
     onAboutToHide: commitName()
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { id: title; text: root.mode === "sleep" ? "Sleep timer" : "Zone settings"; font.pixelSize: Ui.fontSizeXXLarge }
 

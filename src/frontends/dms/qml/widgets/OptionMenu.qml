@@ -8,6 +8,7 @@ import Loom
 // sections: [{ title, options: [{ text, value, selected, ascending }] }]; toggles: [{ text, value, checked }].
 Popup {
     id: root
+    focus: true
     property var sections: []
     property var toggles: []
     signal chosen(string section, string value)
@@ -64,6 +65,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         id: column
         spacing: 2
         Repeater {

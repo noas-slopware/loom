@@ -31,6 +31,21 @@ Item {
     signal contextRequested(real x, real y)
     signal clicked
     signal playClicked
+    // Keyboard: Tab reaches the cell, Enter or Space opens it, Menu / Shift+F10 asks for its menu.
+    activeFocusOnTab: true
+    Keys.onPressed: ev => {
+        if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; }
+        else if (ev.key === Qt.Key_Menu || (ev.key === Qt.Key_F10 && (ev.modifiers & Qt.ShiftModifier))) {
+            ctx.requested(cover.width / 2, cover.height / 2); ev.accepted = true;
+        }
+    }
+    Rectangle {
+        visible: root.activeFocus
+        z: 5
+        x: -3; y: -3; width: root.width + 6; height: cover.height + 6
+        radius: (root.circle ? width / 2 : cover.radius) + 3
+        color: "transparent"; border.width: 2; border.color: Theme.primary
+    }
 
     implicitWidth: Ui.coverCell
     implicitHeight: cover.height + Ui.spacingS + texts.implicitHeight

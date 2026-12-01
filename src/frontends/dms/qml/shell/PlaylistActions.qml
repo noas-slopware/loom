@@ -133,6 +133,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Create playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
@@ -168,6 +170,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Edit playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
@@ -256,6 +260,8 @@ Item {
             close();
         }
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.folderEditId !== "" ? "Rename folder" : "New folder"; font.pixelSize: Ui.fontSizeXXLarge }
             Column {
@@ -277,6 +283,8 @@ Item {
     Dialog_ {
         id: moveDialog
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Move playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -324,6 +332,8 @@ Item {
     Dialog_ {
         id: smartPickerDialog
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "New Smart Playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -402,6 +412,8 @@ Item {
     Dialog_ {
         id: deleteDialog
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Delete playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
@@ -424,6 +436,7 @@ Item {
     // --- A playlist's ⋯ menu ---------------------------------------------------------------
     Popup {
         id: menu
+        focus: true
         property bool withPlay: false
         width: 300
         padding: Ui.spacingXS
@@ -464,6 +477,8 @@ Item {
         component Divider: Rectangle { width: parent ? parent.width : 0; height: 1; color: Theme.outlineVariant; opacity: 0.6 }
 
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: 2
             Row {
                 width: parent.width

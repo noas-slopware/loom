@@ -10,14 +10,31 @@ import Loom
 // toggle (a switch item: shows `checked` on DToggle, stays open).
 Popup {
     id: root
+
+    // Compact windows (under 600 dp): a bottom sheet over a scrim instead of a popover at its button.
+    readonly property bool sheet: Ui.compact && !!Overlay.overlay
+    function placeSheet() {
+        if (!sheet || !parent) return;
+        const o = parent.mapFromItem(Overlay.overlay, 0, Overlay.overlay.height - height);
+        x = parent.mapFromItem(Overlay.overlay, 0, 0).x;
+        y = o.y;
+    }
+    modal: sheet
+    dim: sheet
+    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+    onAboutToShow: Qt.callLater(placeSheet)
+    onHeightChanged: if (visible) placeSheet()
     property var items: []   // [{ text, icon, action, separator, keepOpen, header, checked, trailingIcon, enabled, toggle }]
     // Menus with any icon keep an icon column on every item, so the labels line up.
     readonly property bool anyIcon: items.some(i => !!i.icon)
     signal triggered(string action)
 
     padding: Ui.spacingXS
+    focus: true
+    onOpened: { for (let i = 0; i < rep.count; i++) { const r = rep.itemAt(i); if (r && r.clickable) { r.forceActiveFocus(); break; } } }
     margins: Ui.spacingS   // stay inside the window
     implicitWidth: Math.max(200, column.implicitWidth + padding * 2)
+    width: sheet ? Overlay.overlay.width : implicitWidth
     background: Rectangle {
         color: Theme.surfaceContainerLow
         radius: Theme.radius("l")
@@ -35,6 +52,10 @@ Popup {
     contentItem: Column {
         id: column
         spacing: 2
+    // A popup swallows Tab, so it walks its own focus chain (the chain stops at the popup's edge).
+    Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+    Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+
         Repeater {
             id: rep
             model: root.items
@@ -51,6 +72,17 @@ Popup {
                 readonly property bool clickable: !modelData.separator && !isHeader && isEnabled
                 width: Math.max(column.width, rowContent.implicitWidth + Ui.spacingL * 2 + (trailing.visible ? trailing.width + Ui.spacingM : 0) + (isToggle ? switchItem.width + Ui.spacingL : 0))
                 height: modelData.separator ? 9 : isHeader ? 32 : 44
+                // Keyboard: Tab / Shift+Tab (or the arrows) move through the entries, Enter or Space picks one.
+                activeFocusOnTab: clickable
+                function pick() {
+                    if (!row.modelData.keepOpen && !row.isToggle) root.close();
+                    root.triggered(row.modelData.action || "");
+                }
+                Keys.onPressed: ev => {
+                    if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { row.pick(); ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Down) { row.nextItemInFocusChain(true).forceActiveFocus(); ev.accepted = true; }
+                    else if (ev.key === Qt.Key_Up) { row.nextItemInFocusChain(false).forceActiveFocus(); ev.accepted = true; }
+                }
                 color: isChecked ? Theme.tertiaryContainer : "transparent"
                 topLeftRadius: isChecked ? height / 2 : first ? Theme.radius("m") : Theme.radius("xs")
                 topRightRadius: topLeftRadius
@@ -113,7 +145,7 @@ Popup {
                     bottomLeftRadius: parent.bottomLeftRadius
                     bottomRightRadius: parent.bottomRightRadius
                     color: Theme.onSurface
-                    opacity: itemMouse.pressed ? Ui.pressOpacity : itemMouse.containsMouse ? Ui.hoverOpacity : 0
+                    opacity: itemMouse.pressed ? Ui.pressOpacity : row.activeFocus ? Ui.focusOpacity : itemMouse.containsMouse ? Ui.hoverOpacity : 0
                     Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
                 }
                 MouseArea {

@@ -64,6 +64,7 @@ LibraryListPage {
 
     Popup {
         id: improveDialog
+        focus: true
         modal: true
         dim: true
         parent: Overlay.overlay
@@ -92,6 +93,8 @@ LibraryListPage {
         ]
 
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { text: "Improve playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {

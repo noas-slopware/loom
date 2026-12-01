@@ -42,6 +42,7 @@ Row {
 
     Popup {
         id: menu
+        focus: true
         padding: Ui.spacingXS
         implicitWidth: Math.max(220, column.implicitWidth + padding * 2)
         background: Rectangle {
@@ -56,6 +57,8 @@ Row {
         exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects } }
 
         contentItem: Column {
+            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             id: column
             spacing: 2
             StyledText {

@@ -17,7 +17,7 @@ Item {
         return placeholder;
     }
     implicitWidth: fieldWidth
-    implicitHeight: 40
+    implicitHeight: Ui.compact ? 44 : 40
     Rectangle {
         anchors.fill: parent
         radius: Theme.radius("xs")

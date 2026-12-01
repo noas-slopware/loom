@@ -70,6 +70,8 @@ Row {
             MouseArea {
                 id: mouse
                 anchors.fill: parent
+                anchors.topMargin: Ui.compact ? Math.min(0, (44 - seg.height) / 2) : 0
+                anchors.bottomMargin: anchors.topMargin
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 // `value` stays the caller's binding: selected() asks, the binding answers.

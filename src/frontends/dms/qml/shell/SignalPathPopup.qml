@@ -8,6 +8,7 @@ import Loom
 // it. On a phone width it is a bottom sheet (modal, full width) instead of a popup over the bar.
 Popup {
     id: root
+    focus: true
     readonly property var sp: Roon.signalPath || ({})
     readonly property var endpoints: (sp.endpoints || []).filter(e => e.available !== false)
     readonly property bool sheet: parent ? parent.width < 600 : false
@@ -73,6 +74,8 @@ Popup {
     }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingS
         Row {
             width: parent.width

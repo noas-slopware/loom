@@ -43,7 +43,20 @@ Item {
         { id: "LastPlayed", ord: 13, label: "Last Played", menu: "Last played", role: "lastPlayed", width: 104 }
     ]
     readonly property var view: Roon.folderView
-    readonly property var shownColumns: allColumns.filter(c => (view.columns || []).indexOf(c.id) >= 0)
+    readonly property var chosenColumns: allColumns.filter(c => (view.columns || []).indexOf(c.id) >= 0)
+    // Compact windows keep Name (at least its minimum) and as many of the other chosen columns as then fit;
+    // the gear menu still lists all of them.
+    readonly property var shownColumns: {
+        if (!Ui.compact) return chosenColumns;
+        let room = list.width - Ui.spacingL * 2 - 40 - cellSpacing * 2 - 160;
+        return chosenColumns.filter(c => {
+            if (c.id === "Name") return true;
+            const w = c.flex ? c.min : c.width;
+            if (room - w - cellSpacing < 0) return false;
+            room -= w + cellSpacing;
+            return true;
+        });
+    }
     // ComparerFactory.GetFolderItemComparerIsAscending: with no direction set, dates and plays
     // run newest/most first, the rest A-Z.
     readonly property bool ascending: view.direction === 1

@@ -7,6 +7,7 @@ import Loom
 // changed (Library::Edit). M3 basic dialog like Zone settings.
 Popup {
     id: root
+    focus: true
     property string genre
     readonly property var ed: Roon.genreEdit
     readonly property bool ready: ed.name === genre && !ed.loading && !ed.failed
@@ -35,6 +36,8 @@ Popup {
     component Label: StyledText { color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         Column {
             spacing: 2

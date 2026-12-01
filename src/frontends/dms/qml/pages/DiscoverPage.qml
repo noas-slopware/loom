@@ -3,13 +3,14 @@ import QtQuick.Controls.Basic
 import Loom
 
 // Roon's Discover (docs: Discover): shelves loomd builds from Library::GetDiscoverData, in the order the Core's data has them.
-// Titles beyond the ones the docs quote ("Blast from your past", "Hot Track", "Featured Artist", "Featured Performer") are plain descriptions of what each shelf holds.
+// Titles beyond the ones the docs quote ("Blast from your past", "Featured Artist", "Featured Performer", "Featured Composition") are plain descriptions of what each shelf holds.
 Flickable {
     id: root
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openWork(string key)
     signal openGenre(string name)
+    signal addMusic
     readonly property var d: Roon.discover || ({})
     readonly property var shelves: d.shelves || ({})
     readonly property real margin: Ui.spacingXL
@@ -22,37 +23,48 @@ Flickable {
     Component.onCompleted: Roon.loadDiscover()
     Component.onDestruction: Roon.clearDiscover()
 
-    // [key, title, kind] in the order the page shows them; a shelf with no rows is not drawn.
+    // [key, heading, kind] in the order the page shows them; a shelf with no rows is not drawn. Headings are the
+    // captions of Roon's explore boxes (explore.broo); shelves Roon gives no caption of their own have no heading.
     readonly property var order: [
         ["blastFromPast", "Blast from your past", "album"],
-        ["releasedInThePast", "Released in the past", "album"],
+        ["releasedInThePast", "", "album"],
         ["mainPerformers", "Featured Artist", "artist"],
-        ["recentlyReleased", "Recently released", "album"],
-        ["recentlyImported", "Recently added to your library", "album"],
-        ["hotTracks", "Hot Track", "track"],
-        ["fromMuchPlayedStyle", "From styles you play a lot", "album"],
-        ["trackCollaborations", "Collaborations", "track"],
+        ["recentlyReleased", "", "album"],
+        ["recentlyImported", "", "album"],
+        ["hotTracks", "", "track"],
+        ["fromMuchPlayedStyle", "", "album"],
+        ["trackCollaborations", "", "track"],
         ["collaborators", "Featured Performer", "artist"],
-        ["works", "Compositions", "work"],
-        ["labels", "Labels", "album"],
-        ["styles", "Styles", "album"],
-        ["styleDecades", "Styles by decade", "album"],
-        ["labelDecades", "Labels by decade", "album"],
-        ["decades", "Decades", "album"]
+        ["works", "Featured Composition", "work"],
+        ["labels", "", "album"],
+        ["styles", "", "album"],
+        ["styleDecades", "", "album"],
+        ["labelDecades", "", "album"],
+        ["decades", "", "album"]
     ]
-    // The line under a card, from the shelf's own member.
+    function yearOf(r) { const m = /(\d{4})/.exec(String(r.date || r.year || "")); return m ? m[1] : ""; }
+    // The line under a card: Roon's own wording where the explore box has one, else the shelf's own member.
     function caption(key, r) {
         switch (key) {
-        case "releasedInThePast": return r.period === "month" ? "Released in the past month" : "Released in the past week";
-        case "fromMuchPlayedStyle": return r.style || "";
+        case "releasedInThePast": return (r.period === "month" ? "Released This Month in " : "Released This Week in ") + yearOf(r);
+        case "fromMuchPlayedStyle": return "You've been listening to a lot of " + (r.style || "") + ", try this";
+        case "recentlyImported": {
+            // Roon's two labels, by the import day (loomd's `importedMs`); an older import has none.
+            if (!r.importedMs) return "";
+            const day = ms => { const d = new Date(ms); return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(); };
+            const diff = Math.round((day(Date.now()) - day(r.importedMs)) / 86400000);
+            return diff === 0 ? "Added Today" : diff === 1 ? "Added Yesterday" : "";
+        }
+        case "recentlyReleased": return r.date ? "Released " + r.date : "";
         case "labels": return r.label || "";
         case "styles": return r.genre || "";
         case "styleDecades": return (r.genre || "") + (r.decade ? ", " + r.decade + "s" : "");
         case "labelDecades": return (r.label || "") + (r.decade ? ", " + r.decade + "s" : "");
         case "decades": return r.decade ? r.decade + "s" : "";
-        // The performer's birth year when the Core has one, then the biography.
-        case "mainPerformers": case "collaborators": return [r.year ? "Born " + r.year : "", r.biography || r.classicalBiography || ""].filter(s => s !== "").join(" · ");
-        case "trackCollaborations": return (r.people || []).map(p => p.name).join(", ");
+        case "mainPerformers": case "collaborators": return r.biography || r.classicalBiography || "";
+        // Hot Track and Featured Collaboration are the caption on each track row, not shelf headings.
+        case "hotTracks": return "Hot Track";
+        case "trackCollaborations": return "Featured Collaboration";
         default: return r.review ? r.review : "";
         }
     }
@@ -64,7 +76,7 @@ Flickable {
         spacing: Ui.spacingXL
         PageHeader {
             title: "Discover"
-            subtitle: root.d.failed ? "Roon couldn't load Discover." : root.d.loading ? "Loading…" : ""
+            subtitle: root.d.loading ? "Loading…" : ""
         }
         Repeater {
             model: root.order
@@ -111,10 +123,12 @@ Flickable {
                 }
             }
         }
-        StyledText {
-            visible: !root.d.loading && !root.d.failed && Object.keys(root.shelves).length === 0
-            text: "Nothing to discover yet."
-            color: Theme.onSurfaceVariant
+        // Roon's empty explore page: its sentence and the Add Music button (explore.add_music, to the Storage settings).
+        Column {
+            visible: !root.d.loading && Object.keys(root.shelves).length === 0
+            spacing: Ui.spacingM
+            StyledText { text: "There isn't enough music in your library."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeLarge }
+            DButton { variant: "tonal"; text: "Add Music"; onClicked: root.addMusic() }
         }
     }
 }

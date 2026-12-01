@@ -5,6 +5,7 @@ import Loom
 // A small M3 basic dialog for the ⋯ menus: name something (Rename…, Copy…) or confirm a delete.
 Popup {
     id: root
+    focus: true
     property string kind
     property string oid
     property string action          // "rename" | "copy" | "delete"
@@ -48,6 +49,8 @@ Popup {
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
 
     contentItem: Column {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         spacing: Ui.spacingL
         StyledText { text: root.heading; font.pixelSize: Ui.fontSizeXXLarge }
         StyledText {

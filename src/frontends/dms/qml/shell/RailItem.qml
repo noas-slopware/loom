@@ -18,6 +18,8 @@ Item {
     Accessible.role: Accessible.PageTab
     Accessible.name: text
     Accessible.selected: active
+    activeFocusOnTab: true
+    Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.clicked(); ev.accepted = true; } }
 
     readonly property color fg: active ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
 
@@ -48,7 +50,7 @@ Item {
             anchors.fill: parent
             radius: parent.radius
             color: Theme.onSecondaryContainer
-            opacity: mouse.pressed ? Ui.pressOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
+            opacity: mouse.pressed ? Ui.pressOpacity : root.activeFocus ? Ui.focusOpacity : mouse.containsMouse ? Ui.hoverOpacity : 0
             Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
         }
         DIcon {

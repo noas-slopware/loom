@@ -6,6 +6,7 @@ import Loom
 // modal side sheet (max 400 wide).
 Popup {
     id: root
+    focus: true
     readonly property var s: Roon.trackSheet
     signal openArtist(string key)
     modal: true
@@ -21,6 +22,8 @@ Popup {
     exit: Transition { NumberAnimation { property: "x"; to: root.parent.width; duration: Ui.fastEffects } }
 
     contentItem: Flickable {
+        Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+        Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
         id: flick
         clip: true
         contentHeight: body.height

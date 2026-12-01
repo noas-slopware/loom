@@ -16,6 +16,7 @@ Popup {
 
     modal: true
     dim: true
+    focus: true
     parent: Overlay.overlay
     anchors.centerIn: Overlay.overlay
     width: Math.min(dialogWidth, parent ? parent.width - Ui.spacingXL * 2 : dialogWidth)
@@ -34,6 +35,10 @@ Popup {
 
     contentItem: Column {
         spacing: Ui.spacingL
+    // A popup swallows Tab, so it walks its own focus chain (the chain stops at the popup's edge).
+    Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+    Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
+
         StyledText {
             visible: root.heading !== ""
             width: parent.width
