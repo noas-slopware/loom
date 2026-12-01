@@ -11,6 +11,8 @@ void buildShell(App &app);
 // search and the profile menu at the end.
 void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root);
 void showShortcuts();
+// Runs the global shortcut registered for this accelerator string (scripted --steps "key:<accel>").
+bool runShortcut(const std::string &accel);
 void showAbout();
 void addBookmarkDialog();
 void manageBookmarksDialog();

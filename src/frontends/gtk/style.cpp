@@ -30,6 +30,10 @@ gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { back
 
 /* track rows */
 .track-row .track-play { color: var(--accent-color); }
+.track-row.track-hidden .track-title { opacity: 0.5; }
+.star-rating { color: @accent_bg_color; }
+.np-wave { color: @accent_bg_color; }
+.genre-edit-chip { background: alpha(currentColor, 0.10); border-radius: 999px; padding: 0 2px 0 12px; }
 .track-row.now-playing .track-title { color: var(--accent-color); font-weight: 600; }
 .now-playing-bars { color: var(--accent-color); }
 .cover-playing { background-color: alpha(black, 0.45); border-radius: 6px; }

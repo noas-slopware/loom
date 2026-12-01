@@ -28,9 +28,12 @@ add_executable(loom-gtk
     style.h style.cpp
     widgets.h widgets.cpp
     menus.h menus.cpp
+    edit.cpp
+    selection.h selection.cpp
     deleteflow.cpp
     lyrics.h lyrics.cpp
     player.h player.cpp
+    zonesetup.cpp
     signalpath.h signalpath.cpp
     muse.h muse.cpp muse_eq.cpp
     queue.h queue.cpp
@@ -46,10 +49,12 @@ add_executable(loom-gtk
     pages/browse.h pages/browse.cpp
     pages/artists.cpp
     pages/artist.cpp
+    pages/artist_extras.cpp
     pages/work.cpp
     pages/lists.cpp
     pages/tables.cpp
     pages/radio.cpp
+    pages/radio_edit.cpp
     pages/tags.cpp
     pages/genres.cpp
     pages/playlists.cpp
@@ -64,6 +69,7 @@ add_executable(loom-gtk
     pages/settings.cpp
     pages/settings.h
     pages/settings_sub.cpp
+    pages/settings_server.cpp
     pages/storage.cpp
     ${LOOM_GTK_GRESOURCE_C}
 )

@@ -4,6 +4,7 @@
 #include "lists.h"
 
 #include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 #include <map>
@@ -39,6 +40,10 @@ struct TableSpec {
     std::string narrowTrail;       // row role shown at the end of a narrow row
     GtkWidget *empty = nullptr;
     std::function<void()> load;
+    // Multi-select (Roon's selection bar): selectRole names a row (History's playOid); a header toggle turns it on.
+    std::string selectRole, selectTip;
+    std::shared_ptr<Selection> sel;
+    std::function<void(Selection &)> selectSetup;   // titles and actions of the bar
 };
 
 struct Table {
@@ -79,6 +84,22 @@ Cell *textCell(std::string role, bool dim = true, bool numeric = false, float xa
         if (role == "length")
             v = jnum(row, "length") > 0 ? fmtTime(jnum(row, "length")) : std::string();
         gtk_label_set_text(GTK_LABEL(l), v.c_str());
+    };
+    return c;
+}
+
+// The track's own artists (the row's artists array), "A, B": Roon's off-by-default Artist column.
+Cell *artistsCell()
+{
+    auto *c = new Cell;
+    c->root = cellLabel(0.0f, true);
+    GtkWidget *l = c->root;
+    c->bind = [l](JsonObject *row, guint) {
+        std::string names;
+        JsonArray *arr = jarr(row, "artists");
+        for (guint i = 0; i < jlen(arr); ++i)
+            names += (names.empty() ? "" : ", ") + jstr(jat(arr, i), "name");
+        gtk_label_set_text(GTK_LABEL(l), names.c_str());
     };
     return c;
 }
@@ -221,6 +242,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
     GtkWidget *view = gtk_column_view_new(nullptr);
     t->view = view;
     addClasses(view, {"lib-table", "data-table"});
+    gtk_widget_set_name(view, "lib-table-view");
     gtk_column_view_set_single_click_activate(GTK_COLUMN_VIEW(view), TRUE);
     gtk_column_view_set_show_row_separators(GTK_COLUMN_VIEW(view), TRUE);
     gtk_column_view_set_reorderable(GTK_COLUMN_VIEW(view), FALSE);
@@ -256,7 +278,28 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
                         atPointer(w, x, y, [&] { tb->spec.more(w, o); });
                 });
             }
-            gtk_list_item_set_child(GTK_LIST_ITEM(obj), c->root);
+            GtkWidget *child = c->root;
+            if (cc->index == 0 && cc->t->spec.sel) {
+                // the first column leads with the check box of selection mode (hidden until it is on)
+                GtkWidget *wrap = hbox(0);
+                GtkWidget *check = gtk_check_button_new();
+                gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+                gtk_widget_set_margin_start(check, 10);
+                gtk_widget_set_name(check, "row-check");
+                gtk_widget_set_visible(check, cc->t->spec.sel->on());
+                g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+                auto *id = new std::string;
+                g_object_set_data_full(G_OBJECT(wrap), "sel-id", id, +[](gpointer p) { delete static_cast<std::string *>(p); });
+                g_object_set_data(G_OBJECT(wrap), "sel-check", check);
+                cc->t->spec.sel->attach(check, [id] { return *id; });
+                gtk_widget_set_hexpand(c->root, TRUE);
+                gtk_box_append(GTK_BOX(wrap), check);
+                gtk_box_append(GTK_BOX(wrap), c->root);
+                g_object_set_data(G_OBJECT(wrap), "lib-cell", c);   // owned by c->root
+                g_object_set_data(G_OBJECT(wrap), "lib-owner", cc->t);
+                child = wrap;
+            }
+            gtk_list_item_set_child(GTK_LIST_ITEM(obj), child);
         }), ctxs->back().get());
         g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
             GtkWidget *w = gtk_list_item_get_child(GTK_LIST_ITEM(obj));
@@ -265,9 +308,16 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
             if (!c)
                 return;
             owner->live.insert(c);
-            g_object_set_data_full(G_OBJECT(w), "ctx-loomrow", g_object_ref(gtk_list_item_get_item(GTK_LIST_ITEM(obj))), g_object_unref);
+            g_object_set_data_full(G_OBJECT(c->root), "ctx-loomrow", g_object_ref(gtk_list_item_get_item(GTK_LIST_ITEM(obj))), g_object_unref);
             if (c->bind)
                 c->bind(loom_row_get(LOOM_ROW(gtk_list_item_get_item(GTK_LIST_ITEM(obj)))), gtk_list_item_get_position(GTK_LIST_ITEM(obj)));
+            if (auto *id = static_cast<std::string *>(g_object_get_data(G_OBJECT(w), "sel-id"))) {
+                // selection mode: the first column carries the row's check box
+                *id = jstr(loom_row_get(LOOM_ROW(gtk_list_item_get_item(GTK_LIST_ITEM(obj)))), owner->spec.selectRole.c_str());
+                auto *check = GTK_WIDGET(g_object_get_data(G_OBJECT(w), "sel-check"));
+                gtk_widget_set_sensitive(check, !id->empty());
+                gtk_check_button_set_active(GTK_CHECK_BUTTON(check), owner->spec.sel->ids.count(*id) > 0);
+            }
         }), nullptr);
         auto drop = cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
             GtkWidget *w = gtk_list_item_get_child(GTK_LIST_ITEM(obj));
@@ -319,8 +369,12 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         Table *t = tableOf(GTK_WIDGET(v));
         if (!t || !t->spec.activate)
             return;
-        if (JsonObject *row = S().model(t->spec.modelId)->row(int(pos)))
-            t->spec.activate(row);
+        if (JsonObject *row = S().model(t->spec.modelId)->row(int(pos))) {
+            if (t->spec.sel && t->spec.sel->on())
+                t->spec.sel->toggle(jstr(row, t->spec.selectRole.c_str()));
+            else
+                t->spec.activate(row);
+        }
     }), nullptr);
 
     // A header click: the Core decides (it flips the direction of the sorted column).
@@ -353,7 +407,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         GMenu *menu = g_menu_new();
         GMenu *cols = g_menu_new();
         for (const ColDef &c : t->spec.cols) {
-            if (c.id == "more")
+            if (c.id == "more" || c.id == "sel")
                 continue;
             const std::string name = "c_" + c.id;
             const std::string id = c.id;
@@ -400,7 +454,8 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
 
 // --- the phone list --------------------------------------------------------------------------
 struct NCell {
-    GtkWidget *scrim, *art, *title, *sub, *trail, *more;
+    GtkWidget *scrim, *art, *title, *sub, *trail, *more, *check = nullptr;
+    std::string id;
     JsonObject *row = nullptr;
     std::string trackKey;
     bool first = true;
@@ -418,6 +473,14 @@ GtkWidget *narrowList(const TableSpec &spec)
         auto *n = new NCell;
         GtkWidget *box = hbox(12);
         setMargins(box, 6, 8, 6, 12);
+        if (ctx->spec->sel) {
+            n->check = gtk_check_button_new();
+            gtk_widget_set_valign(n->check, GTK_ALIGN_CENTER);
+            gtk_widget_set_visible(n->check, ctx->spec->sel->on());
+            g_object_set_data(G_OBJECT(n->check), "sel-follows-mode", GINT_TO_POINTER(1));
+            gtk_box_append(GTK_BOX(box), n->check);
+            ctx->spec->sel->attach(n->check, [n] { return n->id; });
+        }
         GtkWidget *ov = gtk_overlay_new();
         n->art = cover("", 48, CoverShape::Square, ctx->spec->placeholder.c_str());
         gtk_overlay_set_child(GTK_OVERLAY(ov), n->art);
@@ -470,6 +533,12 @@ GtkWidget *narrowList(const TableSpec &spec)
         JsonObject *o = loom_row_get(LOOM_ROW(gtk_list_item_get_item(item)));
         n->row = o;
         n->trackKey = jstr(o, "trackKey");
+        if (n->check) {
+            n->id = jstr(o, ctx->spec->selectRole.c_str());
+            gtk_widget_set_sensitive(n->check, !n->id.empty());
+            gtk_widget_set_visible(n->check, ctx->spec->sel->on());
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(n->check), ctx->spec->sel->ids.count(n->id) > 0);
+        }
         n->first = ctx->spec->sectionRole.empty() || gtk_list_item_get_position(item) == 0;
         gtk_label_set_text(GTK_LABEL(n->title), jstr(o, "title").c_str());
         const std::string sub = ctx->spec->narrowSub ? ctx->spec->narrowSub(o) : std::string();
@@ -503,9 +572,12 @@ GtkWidget *narrowList(const TableSpec &spec)
     }
     g_signal_connect(lv, "activate", cb(+[](GtkListView *, guint pos, gpointer ud) {
         auto *ctx = static_cast<NarrowCtx *>(ud);
-        if (JsonObject *o = S().model(ctx->spec->modelId)->row(int(pos)))
-            if (ctx->spec->activate)
+        if (JsonObject *o = S().model(ctx->spec->modelId)->row(int(pos))) {
+            if (ctx->spec->sel && ctx->spec->sel->on())
+                ctx->spec->sel->toggle(jstr(o, ctx->spec->selectRole.c_str()));
+            else if (ctx->spec->activate)
                 ctx->spec->activate(o);
+        }
     }), ctx);
     g_object_set_data_full(G_OBJECT(lv), "nctx", ctx, +[](gpointer p) { delete static_cast<NarrowCtx *>(p); });
     return lv;
@@ -559,10 +631,17 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
 {
     listsStyle();
     Page p = makePage(args, spec.title, {false, 0});
+    if (!spec.selectRole.empty()) {
+        spec.sel = std::make_shared<Selection>();
+        if (spec.selectSetup)
+            spec.selectSetup(*spec.sel);
+    }
     auto *keep = new TableSpec(spec);   // the phone list points at it
     g_object_set_data_full(G_OBJECT(p.page), "spec", keep, +[](gpointer d) { delete static_cast<TableSpec *>(d); });
     GtkWidget *chooser = nullptr;
     GtkWidget *view = makeTable(*keep, &chooser);
+    if (keep->sel)
+        applyVisible(tableOf(view));   // the check column waits for select mode
     GtkWidget *wide = scrollerFor(view, 1400);
     GtkWidget *narrowView = narrowList(*keep);
     GtkWidget *narrowScroll = scrollerFor(narrowView, 900);
@@ -591,6 +670,43 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
     }
     if (chooser)
         adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), chooser);
+    if (keep->sel) {
+        // Select mode: a toggle in the header, check boxes in the rows and Roon's selection bar at the bottom.
+        Selection *sel = keep->sel.get();
+        const std::string modelId2 = keep->modelId, role = keep->selectRole;
+        sel->allIds = [modelId2, role] {
+            std::vector<std::string> v;
+            Model *m = S().model(modelId2);
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i))
+                    v.push_back(jstr(r, role.c_str()));
+            return v;
+        };
+        GtkWidget *toggle = gtk_toggle_button_new();
+        gtk_button_set_icon_name(GTK_BUTTON(toggle), "selection-mode-symbolic");
+        gtk_widget_set_name(toggle, "select-toggle");
+        gtk_widget_set_tooltip_text(toggle, keep->selectTip.empty() ? "Select" : keep->selectTip.c_str());
+        adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), toggle);
+        GtkWidget *bar = sel->bar();
+        adw_toolbar_view_add_bottom_bar(p.toolbar, bar);
+        adw_toolbar_view_set_reveal_bottom_bars(p.toolbar, FALSE);
+        auto *tbl = tableOf(view);
+        const AdwToolbarView *tv = p.toolbar;
+        AdwToolbarView *toolbar = const_cast<AdwToolbarView *>(tv);
+        sel->modeChanged = [toggle, toolbar, tbl](bool on) {
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), on);
+            adw_toolbar_view_set_reveal_bottom_bars(toolbar, on);
+            if (tbl) {
+                applyVisible(tbl);
+                // the first column carries the check box: give it room while selecting
+                const ColDef &first = tbl->spec.cols.front();
+                if (first.width > 0)
+                    gtk_column_view_column_set_fixed_width(tbl->byId[first.id], first.width + (on ? 34 : 0));
+            }
+        };
+        on(toggle, "toggled", [toggle, sel] { sel->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
+        onDestroy(p.widget(), [sel] { sel->modeChanged = nullptr; });
+    }
     p.onLayout(stack, [p, views, chooser, sortBtn, wide, narrowScroll](bool narrow) {
         gtk_stack_set_visible_child_name(GTK_STACK(views), narrow ? "narrow" : "wide");
         if (chooser)
@@ -639,6 +755,7 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
         {"artist", "Album artist", "album_artist", 0, true, true, [] { return textCell("subtitle"); }},
         {"album", "Album", "album", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
         {"date", "Release date", "date", 110, false, true, [] { return textCell("date", true, true); }},
+        {"artists", "Artist", "", 190, false, false, [] { return artistsCell(); }},
     };
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = play;
@@ -647,6 +764,28 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
     s.narrowTrail = "trailing";
     s.empty = statusPage("audio-x-generic-symbolic", "No tracks", "Tracks in your library show up here.");
     s.load = [] { S().fetchRows("library:tracks", 0, 125); };
+    // Multi-select: the library edits that take a list of tracks (Roon's selection ⋯ menu).
+    s.selectRole = "oid";
+    s.selectTip = "Select tracks";
+    s.selectSetup = [](Selection &sel) {
+        SelAction act;
+        act.label = "Actions";
+        act.icon = "view-more-symbolic";
+        act.name = "tracks-actions";
+        act.choices = [] {
+            return std::vector<std::pair<std::string, std::string>>{{"Hide tracks", "hide"}, {"Unhide tracks", "unhide"}, {"Rescan tracks", "rescan"},
+                                                                     {"Re-identify tracks", "reidentify"}, {"Re-analyze tracks", "reanalyze"}};
+        };
+        Selection *self = &sel;
+        act.run = [self](const std::vector<std::string> &ids, const std::string &what) {
+            if (what == "hide" || what == "unhide")
+                S().call("libHide", J{{"kind", "track"}, {"oids", Jv::strings(ids)}, {"hide", what == "hide"}});
+            else
+                S().call(what == "rescan" ? "libReScan" : what == "reidentify" ? "libReIdentify" : "libReAnalyze", J{{"kind", "track"}, {"oids", Jv::strings(ids)}});
+            self->setOn(false);
+        };
+        sel.actions = {act};
+    };
     return tablePage(args, std::move(s));
 }
 
@@ -702,6 +841,58 @@ AdwNavigationPage *pageHistory(const NavArgs &args)
     s.narrowTrail = "trailing";
     s.empty = statusPage("document-open-recent-symbolic", "No plays yet", "What you listen to shows up here.");
     s.load = [] { S().fetchRows("library:history", 0, 125); };
+    // Roon's History editor: pick plays, then delete them or move them to another profile.
+    s.selectRole = "playOid";
+    s.selectTip = "History editor";
+    s.selectSetup = [](Selection &sel) {
+        sel.title = [](size_t n) { return n == 0 ? std::string("History editor") : n == 1 ? std::string("Editing 1 play") : "Editing " + std::to_string(n) + " plays"; };
+        Selection *self = &sel;
+        SelAction move;
+        move.label = "Move plays";
+        move.icon = "go-next-symbolic";
+        move.name = "history-move";
+        move.tip = "Move plays to another profile.";
+        move.choices = [] {
+            std::vector<std::pair<std::string, std::string>> v;
+            JsonArray *profiles = S().propArr("profiles");
+            for (guint i = 0; i < jlen(profiles); ++i)
+                if (jstr(jat(profiles, i), "id") != S().propStr("profileId"))
+                    v.emplace_back(jstr(jat(profiles, i), "name"), jstr(jat(profiles, i), "oid"));
+            return v;
+        };
+        move.run = [self](const std::vector<std::string> &ids, const std::string &profile) {
+            S().call("historyMove", J{{"plays", Jv::strings(ids)}, {"profile", profile}});
+            app().toast(ids.size() == 1 ? "Moved 1 play" : "Moved " + std::to_string(ids.size()) + " plays");
+            self->setOn(false);
+        };
+        SelAction del;
+        del.label = "Delete plays";
+        del.icon = "user-trash-symbolic";
+        del.name = "history-delete";
+        del.destructive = true;
+        del.tip = "Remove plays from your history.";
+        del.run = [self](const std::vector<std::string> &ids, const std::string &) {
+            AdwDialog *d = adw_alert_dialog_new("Delete history", ids.size() == 1 ? "Are you sure you want to remove 1 item from your play history?"
+                                                                                  : ("Are you sure you want to remove " + std::to_string(ids.size()) + " items from your play history?").c_str());
+            adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "delete", "Delete plays", nullptr);
+            adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "delete", ADW_RESPONSE_DESTRUCTIVE);
+            adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+            struct Ctx {
+                std::vector<std::string> ids;
+                Selection *sel;
+            };
+            g_object_set_data_full(G_OBJECT(d), "ctx", new Ctx{ids, self}, +[](gpointer p) { delete static_cast<Ctx *>(p); });
+            g_signal_connect(d, "response", cb(+[](AdwAlertDialog *dlg, const char *resp, gpointer) {
+                if (g_strcmp0(resp, "delete") != 0)
+                    return;
+                auto *ctx = static_cast<Ctx *>(g_object_get_data(G_OBJECT(dlg), "ctx"));
+                S().call("historyDelete", J{{"plays", Jv::strings(ctx->ids)}});
+                ctx->sel->setOn(false);
+            }), nullptr);
+            app().present(d);
+        };
+        sel.actions = {move, del};
+    };
     return tablePage(args, std::move(s));
 }
 

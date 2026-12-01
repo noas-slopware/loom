@@ -74,6 +74,13 @@ AdwNavigationPage *authorizationsPage();
 void profileDialog(JsonObject *profile);          // nullptr = create
 void raatflectorDialog();
 GtkWidget *storagePage();                         // Settings > Storage
+// Settings > Roon: the Roon Server card and the rows that open Setup / Roon ARC / Backups / Library / Services.
+void serverGroups(GtkWidget *page);
+// "setup" | "arc" | "backups" | "library" | "services" | "skipped" | "import", or nullptr.
+AdwNavigationPage *serverSubpage(const std::string &name);
+// The folder picker of the Storage page, for anything that needs a folder of the Core's own filesystem
+// (done(entry oid, path)). Sends storageCloseBrowse when it closes.
+void pickCoreFolder(std::function<void(const std::string &entry, const std::string &path)> done);
 void openStorageForm(JsonObject *location);       // Add (nullptr) / Edit dialog
 
 } // namespace sui

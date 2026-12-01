@@ -2,6 +2,7 @@
 // heart, Listen Later and ⋯; Overview / Discography / Compositions tabs. Each section is rebuilt
 // only when its own data changes, because the Core fills the page in over several seconds.
 #include "browse.h"
+#include "lists.h"
 
 #include "../menus.h"
 
@@ -565,6 +566,8 @@ void update(const StateP &st)
             }
             return chips;
         });
+        st->overview->add([st] { return jsonText(S().prop("artistExtras")) + (stateBool("artist", "essentials", true) ? "e" : "-"); },
+                          [st]() -> GtkWidget * { return artistEssentials(st->key); });
         st->overview->add([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "aka", "from", "isGroup", "memberOf", "links"}); },
                           [st]() -> GtkWidget * { return buildFacts(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}) + (st->narrow ? "n" : "w"); },
@@ -594,6 +597,7 @@ void update(const StateP &st)
         });
         st->overview->add([st] { return sigOf(artistNow(st), {"similar"}); },
                           [st]() -> GtkWidget * { return peopleShelf("Similar artists", jarr(artistNow(st), "similar")); });
+        st->overview->add([st] { return jsonText(S().prop("artistExtras")); }, [st]() -> GtkWidget * { return artistConcerts(st->key); });
 
         auto redoDisco = [st] { st->disco->refresh(); };
         st->disco->add([st] {
@@ -646,6 +650,10 @@ AdwNavigationPage *pageArtist(const NavArgs &args)
         st->works.reset();
     });
     S().watch(holder, "artist", [st] { update(st); });
+    S().watch(holder, "artistExtras", [st] {
+        if (st->built && st->overview)
+            st->overview->refresh();
+    }, false);
     S().watch(holder, "trackMenu", [st] { syncHeart(st); }, false);
     p.onLayout(holder, [st](bool narrow) {
         if (st->narrow == narrow)

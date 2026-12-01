@@ -166,6 +166,18 @@ std::string markdownToPango(const std::string &md);
 // facts beside it (label, value).
 GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::string, std::string>> &facts = {}, bool narrow = false);
 
+// --- star rating -----------------------------------------------------------------------------
+// Roon's profile rating: five stars in half steps, value 0..10 (0 or less = none). A click on the
+// star half under the pointer rates (rate(1..10)); a click on the current value asks for 0 (clear).
+// Drawn in the theme's accent colour (dim when empty), so light and dark follow the style.
+GtkWidget *starRating(int value, std::function<void(int)> rate, int starSize = 22);
+void starRatingSet(GtkWidget *stars, int value);
+
+// --- scripted steps ----------------------------------------------------------------------------
+// A widget a --steps script cannot click (drawn, gesture-only) registers what "act:<name>=<arg>" does.
+void setStepAction(GtkWidget *w, std::function<void(const std::string &)> fn);
+bool runStepAction(GtkWidget *w, const std::string &arg);
+
 // --- scrolling -------------------------------------------------------------------------------
 void scrollTo(GtkAdjustment *adj, GtkWidget *owner, double value, guint durationMs = 300);
 GtkWidget *hscroller(GtkWidget *child);

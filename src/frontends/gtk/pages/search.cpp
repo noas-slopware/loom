@@ -1,4 +1,5 @@
-// Search (DMS SearchPage.qml): as-you-type (250 ms), Roon's RECENT list while the field is empty,
+// Search (DMS SearchPage.qml): typing shows Roon's autocomplete dropdown (searchSuggest after 250 ms; Enter or
+// "See all results" runs the search), Roon's RECENT list while nothing is searched,
 // then Top result and the nine sections, each with More (a view-all page: arg "section"). Library
 // only filters client-side and is remembered. Tracks play on a click and have a ⋯ menu; opening
 // a result records it as a recent search.
@@ -7,6 +8,7 @@
 #include "../menus.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 
 namespace loom::gtk {
@@ -32,6 +34,10 @@ const Sec kSections[] = {
 struct State {
     Page page;
     GtkWidget *entry = nullptr, *recents = nullptr, *results = nullptr, *headline = nullptr;
+    GtkWidget *suggest = nullptr, *suggestBox = nullptr;   // the autocomplete dropdown under the entry
+    bool suggestOn = false;                                  // typing: the dropdown follows searchSuggest
+    bool showResults = false;                                // the last submit: results instead of Recent
+    guint dismissTimer = 0;
     std::string section;
     bool libraryOnly = false;
     bool narrow = false;
@@ -307,15 +313,137 @@ GtkWidget *topResult(JsonObject *top)
 
 void render(const std::shared_ptr<State> &st);
 
+void dismissSuggest(const std::shared_ptr<State> &st, bool clear = true)
+{
+    st->suggestOn = false;
+    if (st->suggest && gtk_widget_get_visible(st->suggest))
+        gtk_popover_popdown(GTK_POPOVER(st->suggest));
+    if (clear)
+        S().call("searchSuggestClear");
+}
+
 void submit(const std::shared_ptr<State> &st)
 {
     const std::string t = text(*st);
     if (t.empty())
         return;
+    st->showResults = true;
+    dismissSuggest(st);
     JsonObject *sv = S().propObj("searchView");
     if (jstr(sv, "terms") != gtk_editable_get_text(GTK_EDITABLE(st->entry)) || jstr(sv, "state") == "error")
         S().call("search", J{{"terms", gtk_editable_get_text(GTK_EDITABLE(st->entry))}});
     S().call("addRecentSearch", J{{"kind", "query"}, {"title", t}});
+}
+
+// The dropdown: Roon's autocomplete rows (searchSuggest), ranked, then "See all results".
+void renderSuggest(const std::shared_ptr<State> &st)
+{
+    const std::string t = text(*st);
+    JsonObject *sg = S().propObj("searchSuggest");
+    if (!st->suggestOn || t.empty() || !sg || jstr(sg, "terms") != gtk_editable_get_text(GTK_EDITABLE(st->entry))) {
+        if (t.empty() || !st->suggestOn)
+            if (st->suggest && gtk_widget_get_visible(st->suggest))
+                gtk_popover_popdown(GTK_POPOVER(st->suggest));
+        return;
+    }
+    clearChildren(st->suggestBox);
+    const std::string state = jstr(sg, "state");
+    if (state == "Timeout" || state == "Error") {
+        GtkWidget *n = label(!jstr(sg, "notice").empty() ? jstr(sg, "notice")
+                                                          : state == "Timeout" ? "Can't connect to Roon Search. Library results only." : "Can't connect to Roon Search.",
+                             {"dim-label", "caption"});
+        gtk_label_set_wrap(GTK_LABEL(n), TRUE);
+        gtk_label_set_xalign(GTK_LABEL(n), 0.0f);
+        setMargins(n, 6, 12, 6, 12);
+        gtk_box_append(GTK_BOX(st->suggestBox), n);
+    }
+    JsonArray *rows = jarr(sg, "rows");
+    GtkWidget *list = boxedList();   // runs each row's activate function
+    gtk_widget_remove_css_class(list, "boxed-list");
+    gtk_widget_add_css_class(list, "suggest-list");
+    gtk_widget_set_name(list, "suggest-list");
+    std::weak_ptr<State> weak = st;
+    for (guint i = 0; i < std::min<guint>(jlen(rows), 10); ++i) {
+        JsonObject *r = jat(rows, i);
+        const std::string kind = jstr(r, "suggestKind");
+        GtkWidget *row = gtk_list_box_row_new();
+        gtk_widget_set_focus_on_click(row, FALSE);
+        gtk_widget_set_name(row, ("suggest-" + std::to_string(i)).c_str());
+        GtkWidget *box = hbox(10);
+        setMargins(box, 6, 12, 6, 12);
+        if (kind == "text") {
+            GtkWidget *ic = gtk_image_new_from_icon_name("system-search-symbolic");
+            gtk_widget_add_css_class(ic, "dim-label");
+            gtk_box_append(GTK_BOX(box), ic);
+        } else if (kind == "artist" || kind == "composer") {
+            gtk_box_append(GTK_BOX(box), avatar(jstr(r, "title"), jstr(r, "image"), 32));
+        } else {
+            gtk_box_append(GTK_BOX(box), cover(jstr(r, "image"), 32, CoverShape::Square, placeholderFor(kind == "track" ? "track" : kind == "work" ? "work" : kind == "playlist" ? "playlist" : "album")));
+        }
+        GtkWidget *col = vbox(0);
+        gtk_widget_set_hexpand(col, TRUE);
+        gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
+        GtkWidget *tl = label(jstr(r, "title"));
+        gtk_label_set_ellipsize(GTK_LABEL(tl), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(tl), 1);
+        gtk_box_append(GTK_BOX(col), tl);
+        if (!jstr(r, "subtitle").empty()) {
+            GtkWidget *sl = label(jstr(r, "subtitle"), {"dim-label", "caption"});
+            gtk_label_set_ellipsize(GTK_LABEL(sl), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(sl), 1);
+            gtk_box_append(GTK_BOX(col), sl);
+        }
+        gtk_box_append(GTK_BOX(box), col);
+        if (kind != "text") {
+            static const std::map<std::string, std::string> names = {{"artist", "Artist"}, {"album", "Album"}, {"track", "Track"}, {"work", "Composition"},
+                                                                     {"tag", "Tag"}, {"playlist", "Playlist"}, {"genre", "Genre"}, {"composer", "Composer"}};
+            auto it = names.find(kind);
+            gtk_box_append(GTK_BOX(box), label(it == names.end() ? kind : it->second, {"dim-label", "caption"}, 1.0f));
+        }
+        gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        J copy(r);
+        setRowActivate(row, [copy, weak, kind] {
+            auto s = weak.lock();
+            if (!s)
+                return;
+            JsonObject *o = copy.obj();
+            if (kind == "text") {
+                gtk_editable_set_text(GTK_EDITABLE(s->entry), jstr(o, "title").c_str());
+                gtk_editable_set_position(GTK_EDITABLE(s->entry), -1);
+                g_object_set_data_full(G_OBJECT(s->entry), "search-last", g_strdup(jstr(o, "title").c_str()), g_free);
+                S().call("search", J{{"terms", jstr(o, "title")}});
+                submit(s);
+                render(s);
+            } else {
+                dismissSuggest(s);
+                openItem(o, true);
+            }
+        });
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+    }
+    gtk_box_append(GTK_BOX(st->suggestBox), list);
+    if (!jlen(rows) && !jbool(sg, "loading"))
+        gtk_box_append(GTK_BOX(st->suggestBox), label("No results found", {"dim-label"}, 0.5f));
+    else if (!jlen(rows))
+        gtk_box_append(GTK_BOX(st->suggestBox), spinnerPage());
+    GtkWidget *all = gtk_button_new_with_label("See all results");
+    addClasses(all, {"flat"});
+    gtk_widget_set_focus_on_click(all, FALSE);
+    gtk_widget_set_name(all, "suggest-all");
+    onClick(all, [weak] {
+        if (auto s = weak.lock()) {
+            S().call("search", J{{"terms", std::string(gtk_editable_get_text(GTK_EDITABLE(s->entry)))}});
+            submit(s);
+            render(s);
+        }
+    });
+    gtk_box_append(GTK_BOX(st->suggestBox), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    gtk_box_append(GTK_BOX(st->suggestBox), all);
+    // never wider than the window (a phone is 412 px)
+    gtk_widget_set_size_request(st->suggest, std::clamp(gtk_widget_get_width(GTK_WIDGET(app().win)) - 32, 280, 440), -1);
+    if (!gtk_widget_get_visible(st->suggest))
+        gtk_popover_popup(GTK_POPOVER(st->suggest));
 }
 
 void renderRecents(const std::shared_ptr<State> &st)
@@ -368,8 +496,10 @@ void renderRecents(const std::shared_ptr<State> &st)
                     if (auto s = weak.lock()) {
                         gtk_editable_set_text(GTK_EDITABLE(s->entry), jstr(o, "title").c_str());
                         gtk_editable_set_position(GTK_EDITABLE(s->entry), -1);
+                        s->showResults = true;
                         S().call("search", J{{"terms", jstr(o, "title")}});
                         S().call("addRecentSearch", J{{"kind", "query"}, {"title", jstr(o, "title")}});
+                        render(s);
                     }
                 } else {
                     openItem(o, false);
@@ -481,7 +611,7 @@ void renderResults(const std::shared_ptr<State> &st)
 
 void render(const std::shared_ptr<State> &st)
 {
-    const bool typed = !text(*st).empty();
+    const bool typed = !text(*st).empty() && st->showResults;
     gtk_widget_set_visible(st->recents, !typed);
     gtk_widget_set_visible(st->results, typed);
     if (typed)
@@ -505,6 +635,25 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(st->entry), "Artists, albums, tracks, composers…");
     gtk_search_entry_set_search_delay(GTK_SEARCH_ENTRY(st->entry), 250);
     gtk_widget_set_hexpand(st->entry, TRUE);
+    gtk_widget_set_name(st->entry, "search-entry");
+    // The autocomplete dropdown: not modal and never taking the focus, so typing carries on in the entry.
+    st->suggest = gtk_popover_new();
+    gtk_widget_set_parent(st->suggest, st->entry);
+    gtk_popover_set_autohide(GTK_POPOVER(st->suggest), FALSE);
+    gtk_popover_set_has_arrow(GTK_POPOVER(st->suggest), FALSE);
+    gtk_popover_set_position(GTK_POPOVER(st->suggest), GTK_POS_BOTTOM);
+    gtk_widget_set_can_focus(st->suggest, FALSE);
+    gtk_widget_set_focusable(st->suggest, FALSE);
+    gtk_widget_add_css_class(st->suggest, "suggest-popover");
+    st->suggestBox = vbox(0);
+    gtk_popover_set_child(GTK_POPOVER(st->suggest), st->suggestBox);
+    {
+        GtkWidget *sug = st->suggest;
+        on(st->entry, "destroy", [sug] {
+            if (gtk_widget_get_parent(sug))
+                gtk_widget_unparent(sug);
+        });
+    }
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 520);
     adw_clamp_set_child(ADW_CLAMP(clamp), st->entry);
@@ -549,6 +698,7 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
     g_object_set_data_full(G_OBJECT(p.page), "search-state", new std::shared_ptr<State>(st), +[](gpointer d) { delete static_cast<std::shared_ptr<State> *>(d); });
 
     const std::string terms = args.get("terms");
+    st->showResults = !terms.empty();
     gtk_editable_set_text(GTK_EDITABLE(st->entry), terms.c_str());
 
     // The field reports after 250 ms of quiet (Roon's autocomplete waits too).
@@ -561,8 +711,16 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
         g_object_set_data_full(G_OBJECT(entry), "search-last", g_strdup(now), g_free);
         if (!st->section.empty())
             st->section.clear();   // editing a view-all page goes back to all results
-        S().call("search", J{{"terms", std::string(now)}});
-        render(st);
+        // Roon's flow: typing shows suggestions, Enter or "See all results" runs the search
+        if (!*now) {
+            st->showResults = false;
+            dismissSuggest(st);
+            S().call("search", J{{"terms", ""}});
+            render(st);
+            return;
+        }
+        st->suggestOn = true;
+        S().call("searchSuggest", J{{"terms", std::string(now)}});
     }), new std::shared_ptr<State>(st), +[](gpointer d, GClosure *) { delete static_cast<std::shared_ptr<State> *>(d); }, GConnectFlags(0));
     g_object_set_data_full(G_OBJECT(st->entry), "search-last", g_strdup(terms.c_str()), g_free);
     on(st->entry, "activate", [weak] {
@@ -571,6 +729,8 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
     });
     on(st->entry, "stop-search", [weak] {
         if (auto s = weak.lock()) {
+            dismissSuggest(s);
+            s->showResults = false;
             gtk_editable_set_text(GTK_EDITABLE(s->entry), "");
             S().call("search", J{{"terms", ""}});
             render(s);
@@ -582,6 +742,18 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
             if (!text(*s).empty())
                 render(s);
     }, false);
+    S().watch(st->suggestBox, "searchSuggest", [weak] {
+        if (auto s = weak.lock())
+            renderSuggest(s);
+    }, false);
+    setStepAction(st->entry, [weak](const std::string &) {
+        if (auto s = weak.lock())
+            submit(s);
+    });
+    on(p.widget(), "hidden", [weak] {
+        if (auto s = weak.lock())
+            dismissSuggest(s);
+    });
     S().watch(st->recents, "recentSearches", [weak] {
         if (auto s = weak.lock())
             if (text(*s).empty())
@@ -604,7 +776,7 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
         if (t.empty()) {
             if (!jstr(sv, "terms").empty())
                 S().call("search", J{{"terms", ""}});
-        } else if (jstr(sv, "terms") != gtk_editable_get_text(GTK_EDITABLE(s->entry)) || jstr(sv, "state") == "error") {
+        } else if (s->showResults && (jstr(sv, "terms") != gtk_editable_get_text(GTK_EDITABLE(s->entry)) || jstr(sv, "state") == "error")) {
             S().call("search", J{{"terms", gtk_editable_get_text(GTK_EDITABLE(s->entry))}});
         }
         render(s);

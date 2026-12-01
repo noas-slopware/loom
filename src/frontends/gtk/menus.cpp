@@ -15,7 +15,7 @@ namespace {
 Store &S() { return app().store; }
 
 struct Entry {
-    std::string icon, text, action, image;
+    std::string icon, text, action, image, tip;
     bool round = false;
     bool separator = false;
     J args;
@@ -114,6 +114,15 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         e.push_back(x);
         return &e.back();
     };
+    // A section title (Roon's "Visibility in Roon", "Your file") after a separator.
+    auto head = [&](const char *title) {
+        if (!e.empty() && e.back().separator && e.back().text.empty())
+            e.pop_back();
+        Entry h;
+        h.separator = true;
+        h.text = title;
+        e.push_back(h);
+    };
     const std::string context = jstr(t, "context");
     const bool streaming = !jstr(t, "service").empty() && !jbool(t, "inLibrary");
     if (kind == "queue") {
@@ -153,6 +162,10 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         }
         if (!streaming)
             add("dialog-information-symbolic", "View file info…", "fileInfo");
+        if (jbool(t, "inLibrary")) {
+            Entry *x = add("document-edit-symbolic", "Edit track…", "edit");
+            x->tip = "Ctrl+I";
+        }
         if (jbool(t, "local")) {
             add("folder-open-symbolic", "Go to folder", "goFolder");
             add("user-trash-symbolic", "Delete…", "removeLibrary");
@@ -160,6 +173,19 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         if (jbool(t, "inLibrary") && !jstr(t, "service").empty())
             add("user-trash-symbolic", "Remove from library…", "removeLibrary");
         add("action-unavailable-symbolic", jbool(t, "banned") ? "Unban this track" : "Ban this track", jbool(t, "banned") ? "unban" : "ban");
+        if (jbool(t, "inLibrary")) {
+            head("Visibility in Roon");
+            if (jbool(t, "hidden"))
+                add("view-reveal-symbolic", "Unhide track", "unhide")->tip = "Unhides tracks you've previously hidden in Roon. To see all hidden tracks, visit Settings.";
+            else
+                add("view-conceal-symbolic", "Hide track", "hide")->tip = "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings.";
+        }
+        if (jbool(t, "local")) {
+            head("Your file");
+            add("view-refresh-symbolic", "Rescan track", "rescan")->tip = "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder.";
+            add("system-search-symbolic", "Re-identify track", "reidentify")->tip = "Tries to match these tracks to Roon's database, just like a new import. This will not affect any edits you've made previously.";
+            add("emblem-system-symbolic", "Re-analyze track", "reanalyze")->tip = "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis.";
+        }
         if (kind == "queue")
             return e;
         sep();
@@ -169,6 +195,10 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         add("loom-radio-symbolic", "Start radio", "radio");
     } else if (kind == "album") {
         add("loom-tag-symbolic", "Add to tag…", "tag");
+        if (jbool(t, "inLibrary")) {
+            Entry *x = add("document-edit-symbolic", "Edit album…", "edit");
+            x->tip = "Ctrl+I";
+        }
         if (jbool(t, "local")) {
             add("folder-open-symbolic", "Go to folder", "goFolder");
             add("user-trash-symbolic", "Delete…", "removeLibrary");
@@ -176,6 +206,19 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         if (jbool(t, "inLibrary") && !jstr(t, "service").empty())
             add("user-trash-symbolic", "Remove from library…", "removeLibrary");
         add("action-unavailable-symbolic", jbool(t, "banned") ? "Unban this album" : "Ban this album", jbool(t, "banned") ? "unban" : "ban");
+        if (jbool(t, "inLibrary")) {
+            head("Visibility in Roon");
+            if (jbool(t, "hidden"))
+                add("view-reveal-symbolic", "Unhide album", "unhide")->tip = "Unhides albums you've previously hidden in Roon. To see all hidden albums, visit Settings.";
+            else
+                add("view-conceal-symbolic", "Hide album", "hide")->tip = "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings.";
+        }
+        if (jbool(t, "local")) {
+            head("Your file");
+            add("view-refresh-symbolic", "Rescan album", "rescan")->tip = "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album.";
+            add("system-search-symbolic", "Re-identify album", "reidentify")->tip = "Tries to match these albums to Roon's database, just like a new import. This will not affect any edits you've made previously.";
+            add("emblem-system-symbolic", "Re-analyze album", "reanalyze")->tip = "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis.";
+        }
         sep();
         add("media-playlist-shuffle-symbolic", "Shuffle", "play:shuffle");
         add("media-playlist-consecutive-symbolic", "Add next", "play:next");
@@ -229,6 +272,17 @@ void act(Menu *m, const std::string &action, const J &args = J())
     S().call("itemAction", J{{"kind", kind}, {"oid", oid}, {"action", action}, {"args", args}});
 }
 
+// The object id the library edits of this menu act on: the row's own, a queue item's track, or the open album
+// when the menu came from the album page's header (which has no oid of its own).
+std::string menuTargetOid(Menu *m)
+{
+    if (m->kind == "queue")
+        return jstr(S().propObj("trackMenu"), "trackOid");
+    if (!m->oid.empty())
+        return m->oid;
+    return m->kind == "album" ? jstr(S().propObj("album"), "oid") : std::string();
+}
+
 void trigger(Menu *m, const Entry &e)
 {
     App &a = app();
@@ -247,6 +301,20 @@ void trigger(Menu *m, const Entry &e)
         return;
     }
     if (x == "removeLibrary") { close(); S().call("previewDelete", J{{"kind", kind}, {"oid", oid}}); return; }
+    if (x == "hide" || x == "unhide" || x == "rescan" || x == "reidentify" || x == "reanalyze" || x == "edit") {
+        close();
+        const std::string target = menuTargetOid(m);
+        const std::string what = kind == "album" ? "album" : "track";
+        if (target.empty())
+            return;
+        if (x == "edit")
+            openMetadataEditor(what, target);
+        else if (x == "hide" || x == "unhide")
+            S().call("libHide", J{{"kind", what}, {"oids", Jv::strings({target})}, {"hide", x == "hide"}});
+        else
+            S().call(x == "rescan" ? "libReScan" : x == "reidentify" ? "libReIdentify" : "libReAnalyze", J{{"kind", what}, {"oids", Jv::strings({target})}});
+        return;
+    }
     if (x == "artistAlbums") {
         close();
         const std::string aoid = jstr(t, "artistOid"), name = jstr(t, "artistName");
@@ -301,6 +369,8 @@ GtkWidget *entryButton(Menu *m, const Entry &e)
     GtkWidget *b = gtk_button_new();
     addClasses(b, {"flat", "menu-entry"});
     gtk_widget_set_name(b, ("menu-" + e.action).c_str());
+    if (!e.tip.empty())
+        gtk_widget_set_tooltip_text(b, e.tip.c_str());
     GtkWidget *row = hbox(12);
     GtkWidget *lead;
     if (!e.image.empty() && e.round)
@@ -440,10 +510,16 @@ void menuRebuild(Menu *m)
         gtk_box_append(GTK_BOX(m->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     }
     for (const Entry &e : entriesFor(t, kind)) {
-        if (e.separator)
+        if (e.separator) {
             gtk_box_append(GTK_BOX(m->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
-        else
+            if (!e.text.empty()) {
+                GtkWidget *h = label(e.text, {"dim-label", "caption-heading"});
+                setMargins(h, 6, 10, 2, 10);
+                gtk_box_append(GTK_BOX(m->box), h);
+            }
+        } else {
             gtk_box_append(GTK_BOX(m->box), entryButton(m, e));
+        }
     }
     if (kind == "queueAll") {
         // Roon's radio switches live in the queue's ⋮ menu too

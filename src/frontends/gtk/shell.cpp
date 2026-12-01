@@ -3,10 +3,14 @@
 #include "menus.h"
 #include "pages/pages.h"
 #include "player.h"
+#include "selection.h"
 #include "style.h"
 #include "widgets.h"
 
 #include <adwaita.h>
+
+#include <map>
+#include <functional>
 
 namespace loom::gtk {
 
@@ -138,6 +142,7 @@ GtkWidget *primaryMenuButton()
     g_menu_append_section(menu, nullptr, G_MENU_MODEL(s1));
     g_object_unref(s1);
     GMenu *s2 = g_menu_new();
+    g_menu_append(s2, "Toggle Full Screen", "app.fullscreen");
     g_menu_append(s2, "Settings", "app.settings");
     g_menu_append(s2, "Keyboard Shortcuts", "app.shortcuts");
     g_menu_append(s2, "About Loom", "app.about");
@@ -294,8 +299,74 @@ void addAction(const char *name, std::function<void()> fn, const GVariantType *p
     g_object_unref(a);
 }
 
+GtkWidget *findByName(GtkWidget *w, const char *name)
+{
+    if (!w)
+        return nullptr;
+    if (g_strcmp0(gtk_widget_get_name(w), name) == 0)
+        return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkWidget *f = findByName(c, name))
+            return f;
+    return nullptr;
+}
+
+GtkWidget *findOfType(GtkWidget *w, GType type)
+{
+    if (!w || !gtk_widget_get_mapped(w))
+        return nullptr;
+    if (G_TYPE_CHECK_INSTANCE_TYPE(w, type))
+        return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkWidget *f = findOfType(c, type))
+            return f;
+    return nullptr;
+}
+
+GtkWidget *visiblePage() { return GTK_WIDGET(adw_navigation_view_get_visible_page(app().nav)); }
+
+// "/" : the filter of the page you are on (its search bar opens, else its search entry gets the focus).
+void focusFilter()
+{
+    if (adw_bottom_sheet_get_open(app().sheet))
+        return;
+    if (GtkWidget *bar = findOfType(visiblePage(), GTK_TYPE_SEARCH_BAR)) {
+        gtk_search_bar_set_search_mode(GTK_SEARCH_BAR(bar), TRUE);
+        return;
+    }
+    if (GtkWidget *e = findOfType(visiblePage(), GTK_TYPE_SEARCH_ENTRY))
+        gtk_widget_grab_focus(e);
+}
+
+void toggleFullscreen()
+{
+    GtkWindow *w = GTK_WINDOW(app().win);
+    if (gtk_window_is_fullscreen(w))
+        gtk_window_unfullscreen(w);
+    else
+        gtk_window_fullscreen(w);
+}
+
+std::map<std::string, std::function<void()>> &shortcutTable()
+{
+    static std::map<std::string, std::function<void()>> t;
+    return t;
+}
+
+// A shortcut that says whether it used the key (false lets the key carry on, e.g. Tab moving the focus).
+void shortcutIf(GtkShortcutController *c, const char *accel, std::function<bool()> fn)
+{
+    shortcutTable()[accel] = [fn] { fn(); };
+    auto *f = new std::function<bool()>(std::move(fn));
+    GtkShortcutAction *action = gtk_callback_action_new(+[](GtkWidget *, GVariant *, gpointer ud) -> gboolean {
+        return (*static_cast<std::function<bool()> *>(ud))();
+    }, f, +[](gpointer p) { delete static_cast<std::function<bool()> *>(p); });
+    gtk_shortcut_controller_add_shortcut(c, gtk_shortcut_new(gtk_shortcut_trigger_parse_string(accel), action));
+}
+
 void shortcut(GtkShortcutController *c, const char *accel, std::function<void()> fn)
 {
+    shortcutTable()[accel] = fn;
     auto *f = new std::function<void()>(std::move(fn));
     GtkShortcutAction *action = gtk_callback_action_new(+[](GtkWidget *, GVariant *, gpointer ud) -> gboolean {
         (*static_cast<std::function<void()> *>(ud))();
@@ -328,12 +399,49 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>b", [] { addBookmarkDialog(); });
     shortcut(sc, "<Control>y", [] { app().go("history"); });
     shortcut(sc, "<Control>Left", [] { app().back(); });
+    shortcut(sc, "<Alt>Left", [] { app().back(); });
+    shortcut(sc, "F11", [] { toggleFullscreen(); });
+    shortcut(sc, "F9", [] { adw_overlay_split_view_set_show_sidebar(app().split, !adw_overlay_split_view_get_show_sidebar(app().split)); });
+    // Roon's Tab toggles the sidebar: only while nothing in the window has the focus, so Tab still moves between widgets
+    shortcutIf(sc, "Tab", [] {
+        GtkWidget *f = gtk_window_get_focus(GTK_WINDOW(app().win));
+        if (f && f != GTK_WIDGET(app().win))
+            return false;
+        adw_overlay_split_view_set_show_sidebar(app().split, !adw_overlay_split_view_get_show_sidebar(app().split));
+        return true;
+    });
+    shortcut(sc, "<Control>g", [] {
+        // Focus on My Albums
+        if (app().current().page == "albums")
+            if (GtkWidget *b = findByName(visiblePage(), "albums-focus-toggle"))
+                gtk_widget_activate(b);
+    });
+    shortcutIf(sc, "slash", [] {
+        GtkWidget *f = gtk_window_get_focus(GTK_WINDOW(app().win));
+        if (f && (GTK_IS_EDITABLE(f) || GTK_IS_TEXT(f)))
+            return false;   // typing a slash into a field
+        focusFilter();
+        return true;
+    });
     shortcut(sc, "<Control>Right", [] { app().forward(); });
     shortcut(sc, "<Alt>Right", [] { app().forward(); });
     shortcut(sc, "<Control>comma", [] { app().go("settings"); });
     shortcut(sc, "F5", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>r", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>question", [] { showShortcuts(); });
+    shortcut(sc, "<Control>a", [] {
+        if (Selection *sel = Selection::active())
+            sel->selectAll();
+    });
+    shortcut(sc, "<Control>d", [] {
+        if (Selection *sel = Selection::active())
+            sel->selectNone();
+    });
+    shortcut(sc, "<Control>i", [] {
+        // Roon's editor for what the page shows: the open album (tracks have Edit track… in their ⋯ menu).
+        if (app().current().page == "album")
+            openMetadataEditor("album", "");
+    });
     shortcut(sc, "Escape", [] {
         if (adw_bottom_sheet_get_open(app().sheet))
             app().closeNowPlaying();
@@ -402,6 +510,15 @@ void updateFallback()
 } // namespace
 
 // ============================================================================================
+bool runShortcut(const std::string &accel)
+{
+    auto it = shortcutTable().find(accel);
+    if (it == shortcutTable().end())
+        return false;
+    it->second();
+    return true;
+}
+
 void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
 {
     App &a = app();
@@ -440,8 +557,10 @@ void showShortcuts()
     section("Playback", {{"Play or pause", "space"}, {"Previous track", "<Control>j"}, {"Next track", "<Control>k"}, {"Stop", "<Control>t"},
                          {"Volume up", "<Control>Up"}, {"Volume down", "<Control>Down"}, {"Mute", "<Control>m"}});
     section("Navigation", {{"Back", "<Alt>Left"}, {"Forward", "<Alt>Right"}, {"Search", "<Control>f"}, {"History", "<Control>y"},
-                           {"Now Playing", "<Control>s"}, {"Queue", "<Control>e"}, {"Refresh", "F5"}});
-    section("General", {{"Add bookmark", "<Control>b"}, {"Settings", "<Control>comma"}, {"Keyboard shortcuts", "<Control>question"}});
+                           {"Now Playing", "<Control>s"}, {"Queue", "<Control>e"}, {"Refresh", "F5"}, {"Toggle sidebar", "F9"}});
+    section("Browsing", {{"Filter this page", "slash"}, {"Focus (My Albums)", "<Control>g"}, {"Select all", "<Control>a"}, {"Select none", "<Control>d"},
+                         {"Edit album", "<Control>i"}});
+    section("General", {{"Add bookmark", "<Control>b"}, {"Settings", "<Control>comma"}, {"Toggle full screen", "F11"}, {"Keyboard shortcuts", "<Control>question"}});
     app().present(d);
 }
 
@@ -664,6 +783,7 @@ void buildShell(App &a)
     });
 
     // app actions
+    addAction("fullscreen", [] { toggleFullscreen(); });
     addAction("settings", [] { app().go("settings"); });
     addAction("shortcuts", [] { showShortcuts(); });
     addAction("about", [] { showAbout(); });

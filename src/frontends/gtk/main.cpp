@@ -185,6 +185,21 @@ void emitGesture(GtkWidget *w, bool longPress)
 // --steps "click:name;secondary:name;long:name;text:name=value;spin:name=value;combo:name=index;
 //          scroll:name;wait:ms;shot:tag": runs one step every 700 ms (wait adds more), widgets are
 // found by gtk_widget_set_name. shot:tag saves <out>-<tag>.png (+ -popover.png when one is open).
+// step "tree:<name>": prints the widget tree under the named widget (type, css name, name, mapped, size).
+void dumpTree(GtkWidget *w, int depth, int maxDepth)
+{
+    if (!w || depth > maxDepth)
+        return;
+    graphene_rect_t b;
+    GtkWidget *root = GTK_WIDGET(gtk_widget_get_root(w));
+    if (!root || !gtk_widget_compute_bounds(w, root, &b))
+        b = GRAPHENE_RECT_INIT(0, 0, 0, 0);
+    g_printerr("%*s%s '%s' %s%s [%.0f,%.0f %.0fx%.0f]\n", depth * 2, "", G_OBJECT_TYPE_NAME(w), gtk_widget_get_name(w), gtk_widget_get_mapped(w) ? "mapped" : "-",
+               gtk_widget_get_visible(w) ? "" : " hidden", b.origin.x, b.origin.y, b.size.width, b.size.height);
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        dumpTree(c, depth + 1, maxDepth);
+}
+
 std::vector<std::string> g_steps;
 size_t g_stepAt = 0;
 
@@ -233,6 +248,16 @@ gboolean runStep(gpointer u)
             }
             g_object_unref(ctl);
         }
+    } else if (op == "tab") {
+        // tab:<name> shows that tab of the AdwViewStack on the page (or in the open dialog)
+        GtkWidget *root = GTK_WIDGET(adw_navigation_view_get_visible_page(a->nav));
+        if (AdwViewStack *s = findTabStack(root, arg))
+            adw_view_stack_set_visible_child_name(s, arg.c_str());
+        else
+            g_printerr("step %s: no tab %s\n", st.c_str(), arg.c_str());
+    } else if (op == "key") {
+        if (!runShortcut(arg))
+            g_printerr("step %s: no shortcut %s\n", st.c_str(), arg.c_str());
     } else if (op == "popdown") {
         if (GtkWidget *p = openPopover(GTK_WIDGET(a->win)))
             gtk_popover_popdown(GTK_POPOVER(p));
@@ -254,10 +279,17 @@ gboolean runStep(gpointer u)
                 gtk_switch_set_active(GTK_SWITCH(w), !gtk_switch_get_active(GTK_SWITCH(w)));
             else if (GTK_IS_CHECK_BUTTON(w))
                 gtk_check_button_set_active(GTK_CHECK_BUTTON(w), !gtk_check_button_get_active(GTK_CHECK_BUTTON(w)));
+            else if (ADW_IS_ENTRY_ROW(w))
+                g_signal_emit_by_name(w, "apply");   // an entry row with an apply button: Enter
             else if (GTK_IS_BUTTON(w) && !GTK_IS_TOGGLE_BUTTON(w))
                 g_signal_emit_by_name(w, "clicked");   // works for buttons inside a collapsed expander too
             else if (!gtk_widget_activate(w))
                 g_signal_emit_by_name(w, "clicked");
+        } else if (op == "tree") {
+            dumpTree(w, 0, std::max(2, std::atoi(val.c_str())));
+        } else if (op == "act") {
+            if (!runStepAction(w, val))
+                g_printerr("step %s: widget has no step action\n", st.c_str());
         } else if (op == "secondary") {
             emitGesture(w, false);
         } else if (op == "long") {
@@ -339,10 +371,15 @@ void shotNavigate(App &a)
         return;
     }
     if (p == "servicemore") {
-        // key: <method>/<kind>/<title>
+        // key: [<service>:]<method>/<kind>/<title>
+        std::string service = "tidal";
+        if (const size_t colon = k.find(':'); colon != std::string::npos && colon < k.find('/')) {
+            service = k.substr(0, colon);
+            k = k.substr(colon + 1);
+        }
         const size_t c1 = k.find('/'), c2 = k.find('/', c1 + 1);
         if (c1 != std::string::npos && c2 != std::string::npos) {
-            J spec{{"service", "tidal"}, {"method", k.substr(0, c1)}, {"kind", k.substr(c1 + 1, c2 - c1 - 1)}, {"title", k.substr(c2 + 1)}};
+            J spec{{"service", service}, {"method", k.substr(0, c1)}, {"kind", k.substr(c1 + 1, c2 - c1 - 1)}, {"title", k.substr(c2 + 1)}};
             a.go("servicemore", {{"spec", spec.text()}});
         }
         return;
@@ -506,6 +543,15 @@ void shotNavigate(App &a)
     }
     if (p == "albums" && !k.empty()) {   // key "focus": the Focus panel open
         a.go("albums", {{"focus", "1"}});
+        return;
+    }
+    if (p == "homemore") {   // --key <field>:<kind>, e.g. recentPlayed:activity
+        const size_t c = k.find(':');
+        a.go("homemore", {{"field", k.substr(0, c)}, {"title", "More"}, {"kind", c == std::string::npos ? "release" : k.substr(c + 1)}});
+        return;
+    }
+    if (hasPrefix(p, "service:")) {   // a streaming service page: --key <tab id>
+        a.go(p, {{"section", k}});
         return;
     }
     if (findPage(p))

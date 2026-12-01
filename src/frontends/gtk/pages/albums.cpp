@@ -50,6 +50,7 @@ AdwNavigationPage *pageAlbums(const NavArgs &args)
 
     adw_wrap_box_append(ADW_WRAP_BOX(left), playSplit("albums", [](const std::string &how) { S().call("playAlbumsView", J{{"how", how}}); }));
     GtkWidget *focusBtn = labelledToggle("pan-end-symbolic", "Focus", "Focus (Ctrl+G)");
+    gtk_widget_set_name(focusBtn, "albums-focus-toggle");
     adw_wrap_box_append(ADW_WRAP_BOX(left), focusBtn);
     GtkWidget *fav = gtk_toggle_button_new();
     gtk_button_set_icon_name(GTK_BUTTON(fav), "loom-heart-symbolic");

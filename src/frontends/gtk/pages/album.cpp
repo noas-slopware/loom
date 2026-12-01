@@ -3,15 +3,64 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "browse.h"
 
 #include <algorithm>
 #include <map>
+#include <memory>
+#include <set>
 
 namespace loom::gtk {
 
 namespace {
 
 Store &S() { return app().store; }
+
+// What the page remembers across the renders a prop change causes.
+struct View {
+    std::string tab = "tracks";
+    std::string filter, creditKey, creditName, creditsFilter;
+    bool favorites = false;
+    int disc = 0;   // 0 = all discs
+};
+
+// Whether a track has the person (any of its credit arrays holds their key).
+bool credited(JsonObject *t, const std::string &key)
+{
+    GList *members = json_object_get_members(t);
+    bool found = false;
+    for (GList *it = members; it && !found; it = it->next) {
+        JsonArray *arr = jarr(t, static_cast<const char *>(it->data));
+        for (guint i = 0; i < jlen(arr) && !found; ++i)
+            found = jstr(jat(arr, i), "key") == key;
+    }
+    g_list_free(members);
+    return found;
+}
+
+bool trackMatches(JsonObject *t, const View &v)
+{
+    if (v.favorites && !jbool(t, "favorite"))
+        return false;
+    if (v.disc > 0 && jint(t, "disc", 1) != v.disc)
+        return false;
+    if (!v.creditKey.empty() && !credited(t, v.creditKey))
+        return false;
+    if (!v.filter.empty()) {
+        const std::string n = lower(v.filter);
+        bool hit = lower(jstr(t, "title")).find(n) != std::string::npos || lower(jstr(t, "artist")).find(n) != std::string::npos;
+        GList *members = json_object_get_members(t);
+        for (GList *it = members; it && !hit; it = it->next) {
+            JsonArray *arr = jarr(t, static_cast<const char *>(it->data));
+            for (guint i = 0; i < jlen(arr) && !hit; ++i)
+                hit = lower(jstr(jat(arr, i), "name")).find(n) != std::string::npos;
+        }
+        g_list_free(members);
+        if (!hit)
+            return false;
+    }
+    return true;
+}
 
 bool sameKeys(JsonArray *a, JsonArray *b)
 {
@@ -80,10 +129,20 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
     adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
     std::string meta = jstr(a, "typeName");
+    bool anyChip = false;
     if (!meta.empty()) {
         GtkWidget *t = label(meta, {"dim-label"});
         gtk_widget_set_valign(t, GTK_ALIGN_CENTER);
         adw_wrap_box_append(ADW_WRAP_BOX(chips), t);
+    }
+    if (jbool(a, "hidden")) {
+        GtkWidget *h = label("Hidden", {"dim-label", "caption-heading"});
+        gtk_widget_set_name(h, "album-hidden");
+        gtk_widget_set_valign(h, GTK_ALIGN_CENTER);
+        if (jbool(a, "isDuplicate"))
+            gtk_widget_set_tooltip_text(h, "Roon flagged this album as a duplicate.");
+        adw_wrap_box_append(ADW_WRAP_BOX(chips), h);
+        anyChip = true;
     }
     JsonArray *genres = jarr(a, "genres");
     for (guint i = 0; i < jlen(genres); ++i) {
@@ -93,8 +152,36 @@ GtkWidget *hero(JsonObject *a, bool narrow)
         onClick(b, [g] { app().openGenre(g); });
         adw_wrap_box_append(ADW_WRAP_BOX(chips), b);
     }
-    gtk_widget_set_visible(chips, !meta.empty() || jlen(genres) > 0);
+    gtk_widget_set_visible(chips, !meta.empty() || anyChip || jlen(genres) > 0);
     gtk_box_append(GTK_BOX(info), chips);
+
+    // Roon's rating (this profile's, in half stars) and the album Pick.
+    const std::string oid = jstr(a, "oid");
+    GtkWidget *rateRow = adw_wrap_box_new();   // wraps on a phone: the stars, their clear button and Pick
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(rateRow), 10);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(rateRow), 6);
+    if (narrow)
+        adw_wrap_box_set_justify(ADW_WRAP_BOX(rateRow), ADW_JUSTIFY_NONE);
+    gtk_widget_set_halign(rateRow, narrow ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
+    adw_wrap_box_append(ADW_WRAP_BOX(rateRow), label("Rating", {"dim-label", "caption-heading"}));
+    const int mine = int(jint(a, "profileRating", -1));
+    GtkWidget *stars = starRating(mine > 0 ? mine : 0, [oid](int n) {
+        S().call("albumRating", n > 0 ? J{{"oid", oid}, {"stars", n}} : J{{"oid", oid}, {"stars", 0}, {"clear", true}});
+    });
+    starRatingSet(stars, mine > 0 ? mine : 0);
+    adw_wrap_box_append(ADW_WRAP_BOX(rateRow), stars);
+    GtkWidget *clear = iconButton("edit-clear-symbolic", "Clear rating", {"flat", "circular"});
+    gtk_widget_set_name(clear, "album-rating-clear");
+    gtk_widget_set_visible(clear, mine > 0);
+    onClick(clear, [oid] { S().call("albumRating", J{{"oid", oid}, {"stars", 0}, {"clear", true}}); });
+    adw_wrap_box_append(ADW_WRAP_BOX(rateRow), clear);
+    GtkWidget *pick = toggleButton("starred-symbolic", "Pick", jbool(a, "isPick") ? "Remove the pick from this album" : "Mark this album as a pick",
+                                   [oid, on = jbool(a, "isPick")](bool) { S().call("albumPick", J{{"oid", oid}, {"on", !on}}); });
+    gtk_widget_set_name(pick, "album-pick");
+    toggleButtonSet(pick, jbool(a, "isPick"));
+    adw_wrap_box_append(ADW_WRAP_BOX(rateRow), pick);
+    gtk_widget_set_visible(rateRow, !oid.empty());
+    gtk_box_append(GTK_BOX(info), rateRow);
 
     GtkWidget *buttons = adw_wrap_box_new();
     adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
@@ -113,7 +200,8 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     onClick(tags, [tags] { openTagPicker(tags, "", ""); });
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), tags);
     GtkWidget *more = iconButton("view-more-symbolic", "More", {"circular"});
-    J hint{{"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}};
+    gtk_widget_set_name(more, "album-more");
+    J hint{{"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}};
     if (JsonNode *ar = jmember(a, "artists"))
         hint.set("artists", Jv(json_node_copy(ar)));
     onClick(more, [more, hint] { openItemMenu(more, "album", "", hint); });
@@ -133,8 +221,44 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     return row;
 }
 
-GtkWidget *tracksTab(JsonObject *a, bool narrow)
+GtkWidget *findNamedIn(GtkWidget *w, const char *name)
 {
+    if (!w)
+        return nullptr;
+    if (g_strcmp0(gtk_widget_get_name(w), name) == 0)
+        return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkWidget *f = findNamedIn(c, name))
+            return f;
+    return nullptr;
+}
+
+// A search entry that reports its text after a pause.
+GtkWidget *delayedEntryLocal(const std::string &placeholder, const std::string &initial, std::function<void(const std::string &)> changed)
+{
+    GtkWidget *e = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(e), placeholder.c_str());
+    gtk_search_entry_set_search_delay(GTK_SEARCH_ENTRY(e), 250);
+    gtk_widget_set_name(e, "tracks-filter-entry");
+    gtk_editable_set_text(GTK_EDITABLE(e), initial.c_str());
+    auto *fn = new std::function<void(const std::string &)>(std::move(changed));
+    g_object_set_data_full(G_OBJECT(e), "fn", fn, +[](gpointer p) { delete static_cast<std::function<void(const std::string &)> *>(p); });
+    auto *last = new std::string(initial);
+    g_object_set_data_full(G_OBJECT(e), "last", last, +[](gpointer p) { delete static_cast<std::string *>(p); });
+    on(e, "search-changed", [e, fn, last] {
+        const std::string now = gtk_editable_get_text(GTK_EDITABLE(e));
+        if (now == *last)
+            return;
+        *last = now;
+        auto copy = *fn;   // the handler rebuilds the page and so destroys this entry
+        copy(now);
+    });
+    return e;
+}
+
+GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void()> rerender)
+{
+    GtkWidget *outer = vbox(6);
     GtkWidget *box = vbox(6);
     JsonArray *tracks = jarr(a, "tracks");
     const bool multi = jbool(a, "multiDisc");
@@ -144,8 +268,67 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow)
     const std::string albumKey = jstr(a, "key");
     GtkWidget *list = nullptr;
     int lastDisc = -1;
+    // The toolbar over the list: the text Filter, All discs, the heart (Roon's track list toolbar)
+    {
+        GtkWidget *bar = hbox(8);
+        gtk_widget_set_name(bar, "tracks-toolbar");
+        GtkWidget *filter = delayedEntryLocal("Filter tracks", view->filter, [view, rerender](const std::string &t) {
+            view->filter = t;
+            rerender();
+        });
+        gtk_widget_set_hexpand(filter, TRUE);
+        gtk_box_append(GTK_BOX(bar), filter);
+        if (multi && discs > 1) {
+            GtkStringList *sl = gtk_string_list_new(nullptr);
+            gtk_string_list_append(sl, "All discs");
+            for (int d = 1; d <= discs; ++d)
+                gtk_string_list_append(sl, ("Disc " + std::to_string(d)).c_str());
+            GtkWidget *dd = gtk_drop_down_new(G_LIST_MODEL(sl), nullptr);
+            gtk_widget_set_name(dd, "tracks-discs");
+            gtk_drop_down_set_selected(GTK_DROP_DOWN(dd), guint(std::clamp(view->disc, 0, discs)));
+            on(dd, "notify::selected", [dd, view, rerender] {
+                const int d = int(gtk_drop_down_get_selected(GTK_DROP_DOWN(dd)));
+                if (d != view->disc) {
+                    view->disc = d;
+                    rerender();
+                }
+            });
+            gtk_box_append(GTK_BOX(bar), dd);
+        }
+        GtkWidget *heart = gtk_toggle_button_new();
+        gtk_button_set_icon_name(GTK_BUTTON(heart), "loom-heart-symbolic");
+        gtk_widget_set_tooltip_text(heart, "Favorites only");
+        gtk_widget_set_name(heart, "tracks-favorites");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(heart), view->favorites);
+        on(heart, "toggled", [heart, view, rerender] {
+            view->favorites = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(heart));
+            rerender();
+        });
+        gtk_box_append(GTK_BOX(bar), heart);
+        if (!view->creditKey.empty()) {
+            GtkWidget *chip = gtk_button_new();
+            GtkWidget *cc = adw_button_content_new();
+            adw_button_content_set_label(ADW_BUTTON_CONTENT(cc), view->creditName.c_str());
+            adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(cc), "window-close-symbolic");
+            gtk_button_set_child(GTK_BUTTON(chip), cc);
+            addClasses(chip, {"pill-small", "suggested-action"});
+            gtk_widget_set_name(chip, "credit-chip");
+            gtk_widget_set_tooltip_text(chip, "Show every track again");
+            onClick(chip, [view, rerender] {
+                view->creditKey.clear();
+                view->creditName.clear();
+                rerender();
+            });
+            gtk_box_append(GTK_BOX(bar), chip);
+        }
+        gtk_box_append(GTK_BOX(outer), bar);
+    }
+    bool anyShown = false;
     for (guint i = 0; i < jlen(tracks); ++i) {
         JsonObject *t = jat(tracks, i);
+        if (!trackMatches(t, *view))
+            continue;
+        anyShown = true;
         const int disc = int(jint(t, "disc", 1)) > 0 ? int(jint(t, "disc", 1)) : 1;
         if (!list || (multi && disc != lastDisc)) {
             if (multi) {
@@ -193,22 +376,37 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow)
         }
         const int index = int(i);
         o.activate = [index] { S().call("playAlbumTrack", J{{"index", index}, {"how", "from"}}); };
-        o.menuHint = J{{"albumKey", albumKey}};
+        o.menuHint = J{{"albumKey", albumKey}, {"hidden", jbool(t, "hidden")}};
         GtkWidget *row = trackRow(t, o);
+        if (jbool(t, "hidden"))
+            gtk_widget_add_css_class(row, "track-hidden");
         setRowActivate(row, o.activate);
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
     if (!jlen(tracks))
         gtk_box_append(GTK_BOX(box), spinnerPage());
-    return box;
+    else if (!anyShown)
+        gtk_box_append(GTK_BOX(box), statusPage("system-search-symbolic", "No tracks match."));
+    gtk_box_append(GTK_BOX(outer), box);
+    return outer;
 }
 
-GtkWidget *creditsTab(JsonObject *a)
+GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::string &key, const std::string &name)> showTracks)
 {
-    JsonArray *credited = jarr(a, "credited");
-    if (!jlen(credited))
+    JsonArray *creditedList = jarr(a, "credited");
+    if (!jlen(creditedList))
         return statusPage("system-users-symbolic", jhas(a, "credited") ? "Roon has no credits for this album." : "Loading the credits…");
+    GtkWidget *outer = vbox(12);
+    // "Credits & roles": filter the tiles by name or role
+    GtkWidget *search = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(search), "Credits & roles");
+    gtk_widget_set_name(search, "credits-search");
+    gtk_editable_set_text(GTK_EDITABLE(search), view->creditsFilter.c_str());
+    gtk_widget_set_halign(search, GTK_ALIGN_START);
+    gtk_widget_set_size_request(search, 280, -1);
+    gtk_box_append(GTK_BOX(outer), search);
     GtkWidget *fb = gtk_flow_box_new();
+    JsonArray *credited = creditedList;
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
@@ -216,6 +414,8 @@ GtkWidget *creditsTab(JsonObject *a)
     gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
     gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 18);
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), TRUE);
+    auto *tiles = new std::vector<std::pair<GtkWidget *, std::string>>;
+    g_object_set_data_full(G_OBJECT(fb), "tiles", tiles, +[](gpointer p) { delete static_cast<std::vector<std::pair<GtkWidget *, std::string>> *>(p); });
     for (guint i = 0; i < jlen(credited); ++i) {
         JsonObject *p = jat(credited, i);
         GtkWidget *tile = vbox(4);
@@ -236,18 +436,77 @@ GtkWidget *creditsTab(JsonObject *a)
         gtk_label_set_max_width_chars(GTK_LABEL(role), 1);
         gtk_box_append(GTK_BOX(tile), role);
         const gint64 n = jint(p, "trackCount", 0);
-        gtk_box_append(GTK_BOX(tile), label(n == 1 ? "1 track" : std::to_string(n) + " tracks", {"accent", "caption"}, 0.5f));
-        const std::string key = jstr(p, "key");
+        const std::string key = jstr(p, "key"), pname = jstr(p, "name");
+        // Roon's "N tracks" filters the track list to this person (the tile itself opens the artist)
+        GtkWidget *count = gtk_button_new_with_label(n == 1 ? "1 track" : (std::to_string(n) + " tracks").c_str());
+        addClasses(count, {"flat", "accent", "caption"});
+        gtk_widget_set_halign(count, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(count, ("credit-tracks-" + key).c_str());
+        gtk_widget_set_tooltip_text(count, ("Show only the tracks with " + pname).c_str());
+        onClick(count, [showTracks, key, pname] { showTracks(key, pname); });
+        gtk_box_append(GTK_BOX(tile), count);
         onActivate(tile, [key] { app().openArtist(key); });
         gtk_flow_box_append(GTK_FLOW_BOX(fb), tile);
+        tiles->emplace_back(gtk_widget_get_parent(tile), lower(pname + " " + jstr(p, "role")));
     }
-    return fb;
+    auto apply = [fb, search] {
+        const std::string n = lower(gtk_editable_get_text(GTK_EDITABLE(search)));
+        auto *tl = static_cast<std::vector<std::pair<GtkWidget *, std::string>> *>(g_object_get_data(G_OBJECT(fb), "tiles"));
+        for (auto &[w, text] : *tl)
+            gtk_widget_set_visible(w, n.empty() || text.find(n) != std::string::npos);
+    };
+    on(search, "search-changed", [search, view, apply] {
+        view->creditsFilter = gtk_editable_get_text(GTK_EDITABLE(search));
+        apply();
+    });
+    apply();
+    gtk_box_append(GTK_BOX(outer), fb);
+    return outer;
 }
 
+// Roon's "Other versions of this album": library versions (those grouped with this album first), streaming
+// ones; a row's menu makes it primary or takes it out of the group; ticking two or more rows groups them.
 GtkWidget *versionsTab(JsonObject *a)
 {
     GtkWidget *box = vbox(12);
     JsonArray *versions = jarr(a, "versions");
+    auto selected = std::make_shared<std::set<std::string>>();
+    GtkWidget *bar = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), 8);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), 6);
+    gtk_widget_set_name(bar, "versions-bar");
+    GtkWidget *info = label("", {"dim-label"});
+    gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
+    adw_wrap_box_append(ADW_WRAP_BOX(bar), info);
+    GtkWidget *group = gtk_button_new_with_label("Group selected versions");
+    addClasses(group, {"suggested-action", "pill-small"});
+    gtk_widget_set_name(group, "versions-group");
+    gtk_widget_set_tooltip_text(group, "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking Other versions of this album");
+    adw_wrap_box_append(ADW_WRAP_BOX(bar), group);
+    GtkWidget *all = gtk_button_new_with_label("Group all");
+    addClasses(all, {"pill-small"});
+    gtk_widget_set_name(all, "versions-group-all");
+    adw_wrap_box_append(ADW_WRAP_BOX(bar), all);
+    auto sync = [selected, group, info] {
+        gtk_widget_set_sensitive(group, selected->size() >= 2);
+        gtk_label_set_text(GTK_LABEL(info), selected->empty() ? "Tick two or more versions to group them." : (std::to_string(selected->size()) + " selected").c_str());
+    };
+    std::vector<std::string> libraryOids;
+    for (guint i = 0; i < jlen(versions); ++i)
+        if (jbool(jat(versions, i), "library"))
+            libraryOids.push_back(jstr(jat(versions, i), "oid"));
+    onClick(group, [selected] {
+        std::vector<std::string> oids(selected->begin(), selected->end());
+        S().call("versionsGroup", J{{"oids", Jv::strings(oids)}});
+        selected->clear();
+    });
+    onClick(all, [libraryOids] { S().call("versionsGroup", J{{"oids", Jv::strings(libraryOids)}}); });
+    gtk_widget_set_visible(all, libraryOids.size() >= 2);
+    gtk_widget_set_visible(bar, libraryOids.size() >= 2);
+    gtk_box_append(GTK_BOX(box), bar);
+    sync();
+    if (jlen(versions) <= 1)
+        gtk_box_append(GTK_BOX(box), label("No other versions", {"dim-label"}));
     for (bool lib : {true, false}) {
         std::vector<JsonObject *> rows;
         for (guint i = 0; i < jlen(versions); ++i)
@@ -262,15 +521,66 @@ GtkWidget *versionsTab(JsonObject *a)
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(v, "title").c_str());
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(v, "artist").c_str());
+            const std::string aoid = jstr(v, "oid"), key = jstr(v, "key");
+            const bool current = jbool(v, "current"), grouped = jbool(v, "grouped");
+            if (lib) {
+                GtkWidget *check = gtk_check_button_new();
+                gtk_widget_set_name(check, ("version-check-" + key).c_str());
+                gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+                gtk_widget_set_tooltip_text(check, "Select this version");
+                on(check, "toggled", [check, aoid, selected, sync] {
+                    if (gtk_check_button_get_active(GTK_CHECK_BUTTON(check)))
+                        selected->insert(aoid);
+                    else
+                        selected->erase(aoid);
+                    sync();
+                });
+                adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
+            }
             adw_action_row_add_prefix(ADW_ACTION_ROW(row), cover(jstr(v, "image"), 48));
             GtkWidget *meta = vbox(0);
             gtk_widget_set_valign(meta, GTK_ALIGN_CENTER);
-            const bool current = jbool(v, "current");
-            const gint64 tc = jint(v, "tracks", 0);
-            gtk_box_append(GTK_BOX(meta), label(current ? "Viewing now" : (tc ? std::to_string(tc) + " tracks" : ""), {current ? "accent" : "dim-label", "caption"}, 1.0f));
+            if (jbool(v, "primary"))
+                gtk_box_append(GTK_BOX(meta), label("Primary version", {"accent", "caption"}, 1.0f));
+            if (current)
+                gtk_box_append(GTK_BOX(meta), label("Currently viewing", {"accent", "caption"}, 1.0f));
+            else if (jint(v, "tracks", 0))
+                gtk_box_append(GTK_BOX(meta), label(std::to_string(jint(v, "tracks", 0)) + " tracks", {"dim-label", "caption"}, 1.0f));
             gtk_box_append(GTK_BOX(meta), label(jstr(v, "format"), {"dim-label", "caption"}, 1.0f));
+            if (jbool(v, "mixedFormats"))
+                gtk_box_append(GTK_BOX(meta), label("Mixed track formats", {"dim-label", "caption"}, 1.0f));
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), meta);
-            const std::string key = jstr(v, "key");
+            if (lib && grouped) {
+                // Make primary / Remove from group, the row's menu (the ⋯ and a right-click or long press)
+                GtkWidget *mb = gtk_menu_button_new();
+                gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
+                addClasses(mb, {"flat", "circular"});
+                gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+                gtk_widget_set_tooltip_text(mb, "More");
+                gtk_widget_set_name(mb, ("version-menu-" + key).c_str());
+                GtkWidget *pop = gtk_popover_new();
+                GtkWidget *mbox = vbox(2);
+                setMargins(mbox, 4);
+                auto item = [&](const char *text, const char *tip, const char *name, std::function<void()> fn) {
+                    GtkWidget *b = gtk_button_new_with_label(text);
+                    addClasses(b, {"flat"});
+                    gtk_widget_set_name(b, name);
+                    gtk_widget_set_tooltip_text(b, tip);
+                    onClick(b, [pop, fn] {
+                        gtk_popover_popdown(GTK_POPOVER(pop));
+                        fn();
+                    });
+                    gtk_box_append(GTK_BOX(mbox), b);
+                };
+                item("Make primary", "Makes this the primary version of the group.", ("version-primary-" + key).c_str(),
+                     [aoid] { S().call("versionsMakePrimary", J{{"oid", aoid}}); });
+                item("Remove from group", "Takes this album out of the group.", ("version-remove-" + key).c_str(),
+                     [aoid] { S().call("versionsRemove", J{{"oid", aoid}}); });
+                gtk_popover_set_child(GTK_POPOVER(pop), mbox);
+                gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
+                onContextMenu(row, [mb](double, double) { gtk_menu_button_popup(GTK_MENU_BUTTON(mb)); });
+            }
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), !current);
             if (!current)
                 setRowActivate(row, [key] { app().openAlbum(key); });
@@ -281,8 +591,11 @@ GtkWidget *versionsTab(JsonObject *a)
     return box;
 }
 
-void render(const Page &p, GtkWidget *holder, JsonObject *a, std::string *tab)
+void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view);
+
+void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
 {
+    std::string *tab = &view->tab;
     GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(p.scroll));
     const double keep = gtk_adjustment_get_value(adj);
     clearChildren(holder);
@@ -301,10 +614,30 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, std::string *tab)
 
     GtkWidget *stack = adw_view_stack_new();
     adw_view_stack_set_vhomogeneous(ADW_VIEW_STACK(stack), FALSE);
+    adw_view_stack_set_hhomogeneous(ADW_VIEW_STACK(stack), FALSE);   // a hidden tab must not widen the page
     adw_view_stack_set_enable_transitions(ADW_VIEW_STACK(stack), TRUE);
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), tracksTab(a, p.narrow()), "tracks", "Tracks");
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), creditsTab(a), "credits", "Credits");
-    if (jlen(jarr(a, "versions")) > 1)
+    // a filter, disc or heart change only redraws the track list: the stack's tracks page is rebuilt in place
+    auto rerender = [p, holder, view] {
+        JsonObject *al = S().propObj("album");
+        if (!al)
+            return;
+        // the track list keeps its toolbar, so rebuild the whole page and put the focus back in the filter
+        render(p, holder, al, view);
+        if (GtkWidget *e = findNamedIn(holder, "tracks-filter-entry")) {
+            gtk_widget_grab_focus(e);
+            gtk_editable_set_position(GTK_EDITABLE(e), -1);
+        }
+    };
+    auto showTracks = [p, holder, view](const std::string &key, const std::string &name) {
+        view->creditKey = key;
+        view->creditName = name;
+        view->tab = "tracks";
+        if (JsonObject *al = S().propObj("album"))
+            render(p, holder, al, view);
+    };
+    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), tracksTab(a, p.narrow(), view, rerender), "tracks", "Tracks");
+    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), creditsTab(a, view, showTracks), "credits", "Credits");
+    if (jhas(a, "versions"))
         adw_view_stack_add_titled(ADW_VIEW_STACK(stack), versionsTab(a), "versions", "Versions");
     GtkWidget *sw = adw_inline_view_switcher_new();
     adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(sw), ADW_VIEW_STACK(stack));
@@ -350,8 +683,8 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
     GtkWidget *loading = spinnerPage();
     gtk_box_append(GTK_BOX(p.body), loading);
     gtk_box_append(GTK_BOX(p.body), holder);
-    auto *tab = new std::string("tracks");
-    g_object_set_data_full(G_OBJECT(holder), "tab", tab, +[](gpointer d) { delete static_cast<std::string *>(d); });
+    auto *tab = new View;
+    g_object_set_data_full(G_OBJECT(holder), "tab", tab, +[](gpointer d) { delete static_cast<View *>(d); });
     p.onShowing([key] { S().call("openAlbum", J{{"key", key}}); });
     // The album prop holds whichever album was opened last: only this page's album renders here.
     S().watch(holder, "album", [p, holder, loading, key, tab] {

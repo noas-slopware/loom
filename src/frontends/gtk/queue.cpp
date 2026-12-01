@@ -29,7 +29,7 @@ std::string loopNext(const std::string &cur)
 struct QueueView;
 
 struct QRow {
-    GtkWidget *root, *header, *group, *groupLabel, *groupBtn, *box, *cover, *bars, *title, *sub, *len, *more, *handle, *thumb;
+    GtkWidget *root, *header, *group, *groupLabel, *groupBtn, *box, *cover, *bars, *title, *sub, *len, *more, *handle, *thumb, *thumbDown;
     std::string id;
     std::string groupId;
     QueueView *q = nullptr;
@@ -183,6 +183,8 @@ void bindItem(QRow *r, const std::string &item)
     gtk_widget_set_visible(r->more, o != nullptr);
     const bool thumbable = radio && !current && !skipped;
     gtk_widget_set_visible(r->thumb, thumbable);
+    gtk_widget_set_visible(r->thumbDown, radio && !skipped && jbool(S().propObj("radioInfo"), "supportsFeedback"));
+    gtk_widget_set_name(r->thumbDown, ("queue-thumbdown-" + id).c_str());
     gtk_widget_set_name(r->thumb, ("queue-thumb-" + id).c_str());
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(r->thumb), k == "thumbsUp" || jbool(o, "thumbsUp"));
     auto cls = [&](const char *c, bool on) {
@@ -357,6 +359,64 @@ GtkWidget *yesNoSwitch(bool on, bool sensitive, std::function<void(bool)> set, c
 }
 
 } // namespace
+
+std::string currentRadioRowId()
+{
+    Model *m = S().model("queue");
+    for (int i = 0; i < m->count(); ++i) {
+        JsonObject *o = m->row(i);
+        if (o && kindOf(o) == "now" && jbool(o, "fromRadio"))
+            return jstr(o, "id");
+    }
+    return {};
+}
+
+GtkWidget *radioFeedbackButton(std::function<std::string()> rowId, bool follow)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "loom-thumbs-down-symbolic");
+    addClasses(mb, {"flat", "circular", "thumb"});
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(mb, "I don't like this track");
+    gtk_widget_set_name(mb, "radio-thumbdown");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(2);
+    setMargins(box, 6);
+    auto item = [&](const char *text, const char *key) {
+        GtkWidget *b = gtk_button_new_with_label(text);
+        addClasses(b, {"flat"});
+        gtk_widget_set_name(b, (std::string("radio-feedback-") + key).c_str());
+        const std::string k = key;
+        onClick(b, [pop, rowId, k] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            const std::string id = rowId();
+            if (!id.empty())
+                S().call("radioFeedback", J{{"id", id}, {"key", k}});
+        });
+        if (GtkWidget *l = gtk_button_get_child(GTK_BUTTON(b)); GTK_IS_LABEL(l))
+            gtk_label_set_xalign(GTK_LABEL(l), 0.0f);
+        gtk_box_append(GTK_BOX(box), b);
+    };
+    item("I don't like this track", "dislike");
+    item("I don't want to hear this right now", "not_right_now");
+    GtkWidget *head = label("This doesn't fit", {"dim-label", "caption-heading"});
+    setMargins(head, 8, 10, 2, 10);
+    gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    gtk_box_append(GTK_BOX(box), head);
+    item("Not related", "bad_for_seed");
+    item("Bad for radio", "bad_for_radio");
+    item("Holiday music", "holiday");
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    auto update = [mb, rowId] {
+        gtk_widget_set_visible(mb, jbool(S().propObj("radioInfo"), "supportsFeedback") && !rowId().empty());
+    };
+    if (follow) {
+        S().watchMany(mb, {"radioInfo"}, update);
+        S().watchModel(mb, "queue", [update](const ModelChange &) { update(); });
+    }
+    return mb;
+}
 
 int appendRadioMenuItems(GtkWidget *box, std::function<void()> afterClick)
 {
@@ -605,6 +665,9 @@ GtkWidget *queuePage()
             if (!r->id.empty())
                 S().call("radioThumb", J{{"id", r->id}, {"up", now}});
         }), r);
+        r->thumbDown = radioFeedbackButton([r] { return r->id; }, false);   // the row decides when it shows
+        gtk_widget_set_name(r->thumbDown, "queue-thumbdown");
+        gtk_box_append(GTK_BOX(r->box), r->thumbDown);
         r->more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
         gtk_box_append(GTK_BOX(r->box), r->more);
         r->handle = gtk_image_new_from_icon_name("list-drag-handle-symbolic");

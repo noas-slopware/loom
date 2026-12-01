@@ -1,0 +1,308 @@
+// The artist page's Essentials strip and Upcoming concerts (prop artistExtras, docs/ipc-protocol.md "Artist
+// extras"). An Essentials card plays its clip (a plain https audio file) with GtkMediaFile here in the client, not
+// through a zone; one clip at a time.
+#include "browse.h"
+#include "lists.h"
+
+#include <libsoup/soup.h>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+// --- clip player (one at a time) ----------------------------------------------------------------
+// The clip is fetched with libsoup into memory (a few hundred kB of m4a) and played from there: GTK's own
+// GFile route needs gvfs for https and fails on its first try without it.
+struct Clip {
+    GtkMediaStream *stream = nullptr;
+    std::string url;
+    bool fetching = false;
+    SoupSession *session = nullptr;
+    std::function<void()> changed;   // the cards update their play buttons
+} g_clip;
+
+bool clipPlaying(const std::string &url) { return g_clip.stream && g_clip.url == url && gtk_media_stream_get_playing(g_clip.stream); }
+
+void clipFetched(GObject *src, GAsyncResult *res, gpointer)
+{
+    g_clip.fetching = false;
+    GError *err = nullptr;
+    GBytes *bytes = soup_session_send_and_read_finish(SOUP_SESSION(src), res, &err);
+    if (!bytes || g_bytes_get_size(bytes) == 0) {
+        app().toast("Can't play this clip.");
+        if (err)
+            g_error_free(err);
+        if (bytes)
+            g_bytes_unref(bytes);
+        g_clip.url.clear();
+        if (g_clip.changed)
+            g_clip.changed();
+        return;
+    }
+    GInputStream *in = g_memory_input_stream_new_from_bytes(bytes);
+    g_bytes_unref(bytes);
+    g_clip.stream = gtk_media_file_new_for_input_stream(in);
+    g_object_unref(in);
+    gtk_media_stream_set_muted(g_clip.stream, FALSE);
+    g_signal_connect(g_clip.stream, "notify::playing", cb(+[](GObject *, GParamSpec *, gpointer) {
+        if (g_clip.changed)
+            g_clip.changed();
+    }), nullptr);
+    g_signal_connect(g_clip.stream, "notify::error", cb(+[](GObject *o, GParamSpec *, gpointer) {
+        if (gtk_media_stream_get_error(GTK_MEDIA_STREAM(o)))
+            app().toast("Can't play this clip.");
+    }), nullptr);
+    gtk_media_stream_play(g_clip.stream);
+}
+
+void clipToggle(const std::string &url)
+{
+    if (url.empty() || g_clip.fetching)
+        return;
+    if (g_clip.stream && g_clip.url == url) {
+        if (gtk_media_stream_get_playing(g_clip.stream))
+            gtk_media_stream_pause(g_clip.stream);
+        else
+            gtk_media_stream_play(g_clip.stream);
+        return;
+    }
+    if (g_clip.stream) {
+        gtk_media_stream_pause(g_clip.stream);
+        g_object_unref(g_clip.stream);
+        g_clip.stream = nullptr;
+    }
+    if (!g_clip.session)
+        g_clip.session = soup_session_new();
+    SoupMessage *msg = soup_message_new("GET", url.c_str());
+    if (!msg) {
+        app().toast("Can't play this clip.");
+        return;
+    }
+    g_clip.url = url;
+    g_clip.fetching = true;
+    soup_session_send_and_read_async(g_clip.session, msg, G_PRIORITY_DEFAULT, nullptr, clipFetched, nullptr);
+    g_object_unref(msg);
+}
+
+GtkWidget *essentialCard(JsonObject *it)
+{
+    const std::string url = jstr(it, "clipUrl");
+    GtkWidget *card = vbox(4);
+    gtk_widget_set_size_request(card, 150, -1);
+    GtkWidget *ov = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(ov), cover(jstr(it, "image"), 150, CoverShape::Square, "audio-x-generic-symbolic"));
+    GtkWidget *play = iconButton(clipPlaying(url) ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", "Play the clip", {"circular", "osd"});
+    gtk_widget_set_halign(play, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(play, GTK_ALIGN_CENTER);
+    gtk_widget_set_sensitive(play, !url.empty());
+    gtk_widget_set_name(play, "essential-play");
+    gtk_widget_set_tooltip_text(play, url.empty() ? "No clip for this one." : "Unmute your device to play Essentials");
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
+    gtk_box_append(GTK_BOX(card), ov);
+    onClick(play, [url] { clipToggle(url); });
+    setStepAction(play, [url](const std::string &) { clipToggle(url); });
+    // the button follows the clip (the strip calls every card's sync when the clip starts or stops)
+    GtkWidget *btn = play;
+    auto sync = [btn, url] {
+        if (GTK_IS_BUTTON(btn))
+            gtk_button_set_icon_name(GTK_BUTTON(btn), clipPlaying(url) ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+    };
+    g_object_set_data_full(G_OBJECT(btn), "sync", new std::function<void()>(sync), +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+
+    GtkWidget *title = label(jstr(it, "track"), {"heading"});
+    gtk_label_set_ellipsize(GTK_LABEL(title), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(title), 1);
+    gtk_box_append(GTK_BOX(card), title);
+    std::string sub = jstr(it, "album");
+    if (!jstr(it, "year").empty())
+        sub += (sub.empty() ? "" : " · ") + jstr(it, "year");
+    GtkWidget *sl = label(sub, {"dim-label", "caption"});
+    gtk_label_set_ellipsize(GTK_LABEL(sl), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(sl), 1);
+    gtk_box_append(GTK_BOX(card), sl);
+    JsonObject *sharer = jobj(it, "sharer");
+    if (sharer && !jstr(sharer, "name").empty()) {
+        GtkWidget *who = hbox(6);
+        gtk_box_append(GTK_BOX(who), avatar(jstr(sharer, "name"), jstr(sharer, "avatar"), 18));
+        GtkWidget *nl = label(jstr(sharer, "name"), {"dim-label", "caption"});
+        gtk_label_set_ellipsize(GTK_LABEL(nl), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(nl), 16);
+        gtk_box_append(GTK_BOX(who), nl);
+        gtk_box_append(GTK_BOX(card), who);
+    }
+    return card;
+}
+
+JsonObject *extrasFor(const std::string &key)
+{
+    JsonObject *x = S().propObj("artistExtras");
+    return x && jstr(x, "key") == key ? x : nullptr;
+}
+
+} // namespace
+
+// Roon's "Discover the Essentials": a strip of clips from the artist's essential tracks, shared by listeners.
+GtkWidget *artistEssentials(const std::string &artistKey)
+{
+    if (!stateBool("artist", "essentials", true))
+        return nullptr;
+    JsonObject *x = extrasFor(artistKey);
+    JsonObject *es = jobj(x, "essentials");
+    if (!es || !jbool(es, "supported", true))
+        return nullptr;
+    JsonArray *items = jarr(es, "items");
+    JsonObject *fy = jobj(es, "forYou");
+    const bool hidden = jbool(es, "hidden");
+    if (!jlen(items) && !jlen(jarr(fy, "tracks")) && !jbool(es, "loading"))
+        return nullptr;
+    GtkWidget *root = vbox(18);
+    gtk_widget_set_name(root, "essentials");
+    if (jlen(items) || jbool(es, "loading")) {
+        Shelf s = shelf("Discover the Essentials");
+        GtkWidget *menu = gtk_menu_button_new();
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu), "view-more-symbolic");
+        addClasses(menu, {"flat", "circular"});
+        gtk_widget_set_tooltip_text(menu, "Essentials options");
+        gtk_widget_set_name(menu, "essentials-menu");
+        GtkWidget *pop = gtk_popover_new();
+        GtkWidget *b = gtk_button_new_with_label(hidden ? "Show Essentials for this artist" : "Hide Essentials for this artist");
+        addClasses(b, {"flat"});
+        gtk_widget_set_name(b, "essentials-hide");
+        onClick(b, [pop, hidden] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            S().call("essentialsHide", J{{"hidden", !hidden}});
+        });
+        GtkWidget *pb = vbox(0);
+        setMargins(pb, 4);
+        gtk_box_append(GTK_BOX(pb), b);
+        gtk_popover_set_child(GTK_POPOVER(pop), pb);
+        gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu), pop);
+        shelfHeaderInsert(s, menu);
+        if (!hidden) {
+            for (guint i = 0; i < jlen(items); ++i)
+                s.add(essentialCard(jat(items, i)));
+            if (!jlen(items))
+                s.add(spinnerPage());
+        } else {
+            s.add(label("Essentials are hidden for this artist.", {"dim-label"}));
+        }
+        gtk_box_append(GTK_BOX(root), s.root);
+        // the play buttons follow the clip
+        GtkWidget *rowW = s.row;
+        g_clip.changed = [rowW] {
+            for (GtkWidget *card = gtk_widget_get_first_child(rowW); card; card = gtk_widget_get_next_sibling(card)) {
+                GtkWidget *ov = gtk_widget_get_first_child(card);
+                for (GtkWidget *c = ov ? gtk_widget_get_first_child(ov) : nullptr; c; c = gtk_widget_get_next_sibling(c))
+                    if (auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(c), "sync")))
+                        (*fn)();
+            }
+        };
+        onDestroy(root, [] { g_clip.changed = nullptr; });
+    }
+    if (jlen(jarr(fy, "tracks"))) {
+        Shelf s = shelf("Essentials to explore");
+        for (guint i = 0; i < jlen(jarr(fy, "tracks")); ++i) {
+            JsonObject *t = jat(jarr(fy, "tracks"), i);
+            GtkWidget *card = vbox(4);
+            gtk_widget_set_size_request(card, 150, -1);
+            gtk_box_append(GTK_BOX(card), cover(jstr(t, "image"), 150, CoverShape::Square, "audio-x-generic-symbolic"));
+            GtkWidget *tl = label(jstr(t, "title"), {"heading"});
+            gtk_label_set_ellipsize(GTK_LABEL(tl), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(tl), 1);
+            gtk_box_append(GTK_BOX(card), tl);
+            GtkWidget *al = label(jstr(t, "album") + (jstr(t, "year").empty() ? "" : " · " + jstr(t, "year")), {"dim-label", "caption"});
+            gtk_label_set_ellipsize(GTK_LABEL(al), PANGO_ELLIPSIZE_END);
+            gtk_label_set_max_width_chars(GTK_LABEL(al), 1);
+            gtk_box_append(GTK_BOX(card), al);
+            s.add(card);
+        }
+        if (!jstr(fy, "headline").empty())
+            gtk_box_insert_child_after(GTK_BOX(s.root), label(jstr(fy, "headline") + (jstr(fy, "clumpLabel").empty() ? "" : " · " + jstr(fy, "clumpLabel")), {"dim-label"}),
+                                       gtk_widget_get_first_child(s.root));
+        gtk_box_append(GTK_BOX(root), s.root);
+    }
+    return root;
+}
+
+// Roon's "Upcoming Concerts" (Songkick): the featured ones first, "Show all" for the rest.
+GtkWidget *artistConcerts(const std::string &artistKey)
+{
+    JsonObject *x = extrasFor(artistKey);
+    JsonObject *cs = jobj(x, "concerts");
+    if (!cs)
+        return nullptr;
+    JsonArray *featured = jarr(cs, "featured"), *all = jarr(cs, "all");
+    if (!jlen(featured) && !jlen(all) && jbool(cs, "loading"))
+        return nullptr;
+    GtkWidget *root = vbox(12);
+    gtk_widget_set_name(root, "concerts");
+    gtk_box_append(GTK_BOX(root), sectionHeader("Upcoming Concerts"));
+    JsonArray *shown = jlen(featured) ? featured : all;
+    if (!jlen(shown)) {
+        gtk_box_append(GTK_BOX(root), label("No upcoming concerts", {"dim-label"}));
+        return root;
+    }
+    GtkWidget *list = boxedList();
+    auto addRow = [](GtkWidget *list, JsonObject *c) {
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(c, "name").c_str());
+        std::string sub = jstr(c, "venue");
+        for (const std::string &p : {jstr(c, "location")})
+            if (!p.empty())
+                sub += (sub.empty() ? "" : " · ") + p;
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
+        std::string when = jstr(c, "date");
+        if (!jstr(c, "endDate").empty() && jstr(c, "endDate") != when)
+            when += " to " + jstr(c, "endDate");
+        GtkWidget *w = label(when, {"numeric", "caption-heading"});
+        gtk_widget_set_size_request(w, 90, -1);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), w);
+        if (jbool(c, "canceled")) {
+            GtkWidget *cl = label("Canceled", {"error", "caption-heading"});
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), cl);
+        } else if (!jstr(c, "type").empty()) {
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(jstr(c, "type"), {"dim-label", "caption"}));
+        }
+        const std::string url = jstr(c, "url");
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), !url.empty());
+        if (!url.empty()) {
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("adw-external-link-symbolic"));
+            setRowActivate(row, [url] { app().openUri(url); });
+        }
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+    };
+    for (guint i = 0; i < std::min<guint>(jlen(shown), 5); ++i)
+        addRow(list, jat(shown, i));
+    gtk_box_append(GTK_BOX(root), list);
+    if (jlen(shown) > 5 || jlen(all) > jlen(shown)) {
+        GtkWidget *rest = boxedList();
+        for (guint i = 5; i < jlen(shown); ++i)
+            addRow(rest, jat(shown, i));
+        if (jlen(all) > jlen(shown))
+            for (guint i = 0; i < jlen(all); ++i) {
+                bool dup = false;
+                for (guint k = 0; k < jlen(shown); ++k)
+                    dup = dup || jstr(jat(all, i), "id") == jstr(jat(shown, k), "id");
+                if (!dup)
+                    addRow(rest, jat(all, i));
+            }
+        gtk_widget_set_visible(rest, FALSE);
+        GtkWidget *toggle = gtk_button_new_with_label("Show all concerts");
+        addClasses(toggle, {"flat"});
+        gtk_widget_set_halign(toggle, GTK_ALIGN_START);
+        gtk_widget_set_name(toggle, "concerts-all");
+        onClick(toggle, [rest, toggle] {
+            const bool show = !gtk_widget_get_visible(rest);
+            gtk_widget_set_visible(rest, show);
+            gtk_button_set_label(GTK_BUTTON(toggle), show ? "Show fewer concerts" : "Show all concerts");
+        });
+        gtk_box_append(GTK_BOX(root), toggle);
+        gtk_box_append(GTK_BOX(root), rest);
+    }
+    return root;
+}
+
+} // namespace loom::gtk

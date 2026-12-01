@@ -26,6 +26,10 @@ void openItemMenuAt(GtkWidget *anchor, double x, double y, const std::string &ki
 // store row ({oid, key, title, subtitle, image}). Needs the row's oid so the menu acts on that item.
 bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, JsonObject *row);
 
+// Roon's album / track metadata editor (Edit album… / Edit track…, Ctrl+I): loads editInfo, saves with editSave.
+// kind "album" | "track". Without an oid it edits the open album (the page's album oid).
+void openMetadataEditor(const std::string &kind, const std::string &oid);
+
 // Pickers.
 void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate);
 // kind "" = the open album (Roon's Manage Tags on the album page), "genre" = the open genre page.

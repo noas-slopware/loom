@@ -3,6 +3,7 @@
 // the built-in output, audio outputs). Every row shows the current value of its prop and writes
 // it back through setSetting or the Core's own call.
 #include "settings.h"
+#include "lists.h"
 
 #include <algorithm>
 #include <cmath>
@@ -224,6 +225,7 @@ void extensionsGroup(GtkWidget *page)
 GtkWidget *corePage()
 {
     GtkWidget *page = newPage("core", "Roon", "network-server-symbolic");
+    serverGroups(page);
     coreGroup(page);
     profilesGroup(page);
     extensionsGroup(page);
@@ -300,6 +302,19 @@ void albumPageGroup(GtkWidget *page)
     propSwitch(g, "Show playlist links", "showPlaylistLinks", false, "Under each track: the playlists it is in.");
     propSwitch(g, "Show track tag links", "showTagLinks", false, "Under each track: its tags.");
     prefSwitch(g, "Show library counts for recordings", "libraryCounts", false, "On album tracks: count only the recordings in your library, not streaming ones.");
+}
+
+// Local setting (state.ini): the Essentials strip on artist pages.
+void artistPageGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "Artist page");
+    GtkWidget *row = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Show Essentials on artist pages");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Shows a strip on artist pages, with quick access to the artist's Essentials.");
+    adw_switch_row_set_active(ADW_SWITCH_ROW(row), stateBool("artist", "essentials", true));
+    gtk_widget_set_name(row, "setting-essentials");
+    on(row, "notify::active", [row] { stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row))); });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
 }
 
 void sortGroup(GtkWidget *page)
@@ -409,6 +424,7 @@ GtkWidget *generalPage()
     GtkWidget *page = newPage("general", "General", "preferences-system-symbolic");
     browsingGroup(page);
     albumPageGroup(page);
+    artistPageGroup(page);
     sortGroup(page);
     listenLaterGroup(page);
     streamingGroup(page);
@@ -580,6 +596,7 @@ void openSettings(const std::string &where)
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(audioPage()));
         g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer) { setDialog(nullptr); }), nullptr);
         setDialog(d);
+        st().call("coreLoad");   // the server, backups, library and service props follow the Core from here
         app().present(ADW_DIALOG(d));
     }
     if (!pageName.empty())
@@ -592,6 +609,8 @@ void openSettings(const std::string &where)
         pushSubpage(editorialPage());
     else if (sub == "authorizations")
         pushSubpage(authorizationsPage());
+    else if (AdwNavigationPage *sp = serverSubpage(sub))
+        pushSubpage(sp);
 }
 
 } // namespace loom::gtk

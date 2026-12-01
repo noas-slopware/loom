@@ -88,6 +88,8 @@ const PageDef *findPage(const std::string &id);
 
 // --- factories ---
 AdwNavigationPage *pageHome(const NavArgs &);
+// The MORE of a Home shelf: every row of home.<field> (args: field, title, kind, round).
+AdwNavigationPage *pageHomeMore(const NavArgs &);
 AdwNavigationPage *pageAlbums(const NavArgs &);
 AdwNavigationPage *pageAlbum(const NavArgs &);
 AdwNavigationPage *pageArtists(const NavArgs &);

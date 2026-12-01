@@ -1,11 +1,13 @@
 // Listen Later, Live Radio and My Live Radio (DMS LibraryListPage / LiveRadioPage, Roon's
 // Listen Later and radio pages): rows play or open on a click, ⋯ opens Roon's menu.
 #include "lists.h"
+#include "browse.h"
 
 #include "../menus.h"
 
 #include <algorithm>
 #include <memory>
+#include <set>
 
 namespace loom::gtk {
 
@@ -53,9 +55,39 @@ GtkWidget *stationRow(JsonObject *r, GtkWidget *flow)
     ResultOpts o;
     o.art = 56;
     o.play = true;
+    o.menu = !jstr(r, "key").empty();
     o.placeholder = "loom-radio-symbolic";
     ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), join2(jstr(r, "subtitle"), jstr(r, "detail")), o);
     J copy(r);
+    if (row.more) {
+        // the station's menu: Roon's "Edit station"
+        GtkWidget *more = row.more;
+        const std::string key = jstr(r, "key");
+        gtk_widget_set_name(more, "station-more");
+        onClick(more, [more, key] {
+            GtkWidget *pop = gtk_popover_new();
+            gtk_widget_set_parent(pop, more);
+            GtkWidget *b = gtk_button_new_with_label("Edit station");
+            addClasses(b, {"flat"});
+            gtk_widget_set_name(b, "station-edit");
+            onClick(b, [pop, key] {
+                gtk_popover_popdown(GTK_POPOVER(pop));
+                openStationEditor(key);
+            });
+            GtkWidget *box = vbox(0);
+            setMargins(box, 4);
+            gtk_box_append(GTK_BOX(box), b);
+            gtk_popover_set_child(GTK_POPOVER(pop), box);
+            on(pop, "closed", [pop] {
+                g_idle_add_once(+[](gpointer p) {
+                    if (gtk_widget_get_parent(GTK_WIDGET(p)))
+                        gtk_widget_unparent(GTK_WIDGET(p));
+                    g_object_unref(p);
+                }, g_object_ref(pop));
+            });
+            gtk_popover_popup(GTK_POPOVER(pop));
+        });
+    }
     onClick(row.playButton, [copy] { activateRow(copy.obj()); });
     flowAdd(flow, row.root, [copy] { activateRow(copy.obj()); });
     return row.root;
@@ -162,17 +194,63 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
     Page p = makePage(args, "Listen Later", {true, 900});
     GtkWidget *waiting = boxedList();
     GtkWidget *empty = statusPage("alarm-symbolic", "You’re all caught up", "Go find more stuff to add to Listen Later.");
+    GtkWidget *jump = gtk_button_new_with_label("Jump to played items");
+    addClasses(jump, {"flat", "accent"});
+    gtk_widget_set_halign(jump, GTK_ALIGN_START);
+    gtk_widget_set_name(jump, "listenlater-jump");
     GtkWidget *playedBox = vbox(12);
+    gtk_widget_set_name(playedBox, "listenlater-played");
     gtk_box_append(GTK_BOX(p.body), waiting);
     gtk_box_append(GTK_BOX(p.body), empty);
+    gtk_box_append(GTK_BOX(p.body), jump);
     gtk_box_append(GTK_BOX(p.body), playedBox);
 
-    auto render = [p, waiting, empty, playedBox] {
+    // Roon's bulk actions for the played items: back to the list, or off it.
+    GtkWidget *menuBtn = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menuBtn), "view-more-symbolic");
+    gtk_widget_set_tooltip_text(menuBtn, "Played items");
+    gtk_widget_set_name(menuBtn, "listenlater-menu");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *pbox = vbox(2);
+    setMargins(pbox, 4);
+    GtkWidget *unplay = gtk_button_new_with_label("Mark all as unplayed");
+    GtkWidget *clear = gtk_button_new_with_label("Clear all played");
+    for (GtkWidget *b : {unplay, clear}) {
+        addClasses(b, {"flat"});
+        gtk_box_append(GTK_BOX(pbox), b);
+    }
+    gtk_widget_set_name(unplay, "listenlater-unplayed");
+    gtk_widget_set_name(clear, "listenlater-clear");
+    onClick(unplay, [pop] {
+        gtk_popover_popdown(GTK_POPOVER(pop));
+        S().call("listenLaterMarkAllUnplayed");
+    });
+    onClick(clear, [pop] {
+        gtk_popover_popdown(GTK_POPOVER(pop));
+        S().call("listenLaterClearPlayed");
+    });
+    gtk_popover_set_child(GTK_POPOVER(pop), pbox);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(menuBtn), pop);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), menuBtn);
+
+    GtkWidget *scroll = p.scroll;
+    auto scrollToWidget = [scroll, p](GtkWidget *target) {
+        graphene_point_t pt;
+        graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0);
+        GtkWidget *content = gtk_scrolled_window_get_child(GTK_SCROLLED_WINDOW(scroll));
+        if (content && gtk_widget_compute_point(target, content, &zero, &pt))
+            scrollTo(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(scroll)), scroll, pt.y);
+    };
+    onClick(jump, [playedBox, scrollToWidget] { scrollToWidget(playedBox); });
+
+    auto filter = std::make_shared<std::string>();
+    auto render = [p, waiting, empty, playedBox, jump, unplay, clear, scrollToWidget, filter] {
         clearChildren(waiting);
         clearChildren(playedBox);
         std::vector<JsonObject *> wait, done;
         for (JsonObject *r : modelRows("list:listenlater"))
-            (jbool(r, "played") ? done : wait).push_back(r);
+            if (matches(r, *filter))
+                (jbool(r, "played") ? done : wait).push_back(r);
         Model *m = S().model("list:listenlater");
         gtk_widget_set_visible(waiting, !wait.empty());
         const bool none = wait.empty() && m->known && !m->loading;
@@ -183,6 +261,9 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
             gtk_widget_remove_css_class(empty, "compact");
         else
             gtk_widget_add_css_class(empty, "compact");
+        gtk_widget_set_visible(jump, !wait.empty() && !done.empty());
+        gtk_widget_set_sensitive(unplay, !done.empty());
+        gtk_widget_set_sensitive(clear, !done.empty());
         setCount(p, "Listen Later", wait.size(), wait.size() == 1 ? "item" : "items");
         auto add = [](GtkWidget *list, JsonObject *r, bool played) {
             GtkWidget *row = listenRow(r, played);
@@ -193,10 +274,18 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
         for (JsonObject *r : wait)
             add(waiting, r, false);
         if (!done.empty()) {
-            std::string head = jstr(done.front(), "section");
-            if (head.empty())
-                head = std::to_string(done.size()) + (done.size() == 1 ? " played item" : " played items");
-            gtk_box_append(GTK_BOX(playedBox), label(head, {"title-3"}));
+            const std::string head = std::to_string(done.size()) + (done.size() == 1 ? " played item" : " played items");
+            GtkWidget *hrow = hbox(8);
+            GtkWidget *hl = label(head, {"title-3"});
+            gtk_widget_set_hexpand(hl, TRUE);
+            gtk_box_append(GTK_BOX(hrow), hl);
+            GtkWidget *back = gtk_button_new_with_label("Back to my list");
+            addClasses(back, {"flat", "accent"});
+            gtk_widget_set_name(back, "listenlater-back");
+            gtk_widget_set_visible(back, !wait.empty());
+            onClick(back, [waiting, scrollToWidget] { scrollToWidget(waiting); });
+            gtk_box_append(GTK_BOX(hrow), back);
+            gtk_box_append(GTK_BOX(playedBox), hrow);
             GtkWidget *list = boxedList();
             for (JsonObject *r : done)
                 add(list, r, true);
@@ -204,6 +293,10 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
         }
     };
     S().watchModel(waiting, "list:listenlater", [render](const ModelChange &) { render(); });
+    filterBar(p, "Filter Listen Later", [render, filter](const std::string &t) {
+        *filter = t;
+        render();
+    });
     render();
     p.onShowing([] { loadList("listenlater"); S().fetchRows("list:listenlater", 0, 100); });
     return p.page;
@@ -303,9 +396,30 @@ AdwNavigationPage *pageMyLiveRadio(const NavArgs &args)
 namespace {
 struct RadioState {
     std::string category, filter;
-    GtkWidget *chips = nullptr, *stations = nullptr, *local = nullptr, *heading = nullptr;
+    GtkWidget *chips = nullptr, *stations = nullptr, *local = nullptr, *heading = nullptr, *localBar = nullptr;
     Page page;
+    // Local stations: a radius (miles or kilometers), the languages ticked and the order
+    int radius = 100;
+    bool km = false, popular = false;
+    std::set<std::string> languages;
 };
+
+const int kRadii[] = {25, 50, 100, 250, 500};
+
+std::string modelOf(const RadioState &s)
+{
+    return s.category == "@local" ? "list:localradio" : s.category == "@recent" ? "list:recentradio" : "list:liveradio";
+}
+
+void loadLocal(const RadioState &s)
+{
+    J args{{"name", "localradio"}, {"radius", s.radius}, {"languages", Jv::strings(std::vector<std::string>(s.languages.begin(), s.languages.end()))}};
+    if (s.popular)
+        args.set("ordering", "popular");
+    S().call("loadList", args);
+    S().call("liveRadioLanguages", s.popular ? J{{"ordering", "popular"}} : J{{"radius", s.radius}});
+    S().fetchRows("list:localradio", 0, 100);
+}
 } // namespace
 
 AdwNavigationPage *pageLiveRadio(const NavArgs &args)
@@ -320,8 +434,12 @@ AdwNavigationPage *pageLiveRadio(const NavArgs &args)
     adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(st->chips), 8);
     st->heading = label("", {"title-3"});
     st->stations = vbox(0);
+    st->km = stateBool("radio", "km", !hasPrefix(g_getenv("LC_MEASUREMENT") ? g_getenv("LC_MEASUREMENT") : (g_getenv("LANG") ? g_getenv("LANG") : "en_US"), "en_US"));
+    st->localBar = vbox(8);
+    gtk_widget_set_visible(st->localBar, FALSE);
     gtk_box_append(GTK_BOX(p.body), st->local);
     gtk_box_append(GTK_BOX(p.body), st->chips);
+    gtk_box_append(GTK_BOX(p.body), st->localBar);
     gtk_box_append(GTK_BOX(p.body), st->heading);
     gtk_box_append(GTK_BOX(p.body), st->stations);
     std::weak_ptr<RadioState> weak = st;
@@ -347,20 +465,25 @@ AdwNavigationPage *pageLiveRadio(const NavArgs &args)
         if (!s)
             return;
         clearChildren(s->stations);
-        const auto all = modelRows("list:liveradio");
-        Model *m = S().model("list:liveradio");
+        const auto all = modelRows(modelOf(*s));
+        Model *m = S().model(modelOf(*s));
         std::vector<JsonObject *> rows;
         for (JsonObject *r : all)
             if (matches(r, s->filter))
                 rows.push_back(r);
         std::string name = "Popular stations";
-        if (!s->category.empty()) {
+        if (s->category == "@local")
+            name = "Local stations";
+        else if (s->category == "@recent")
+            name = "Recently played";
+        else if (!s->category.empty()) {
             const auto cats = modelRows("list:radiocategories");
             for (JsonObject *c : cats)
                 if (jstr(c, "key") == s->category)
                     name = jstr(c, "title");
         }
         gtk_label_set_text(GTK_LABEL(s->heading), name.c_str());
+        gtk_widget_set_visible(s->localBar, s->category == "@local");
         gtk_widget_set_margin_top(s->heading, 18);
         gtk_widget_set_margin_bottom(s->heading, 8);
         setCount(s->page, "Live Radio", all.size(), all.size() == 1 ? "station" : "stations");
@@ -386,6 +509,7 @@ AdwNavigationPage *pageLiveRadio(const NavArgs &args)
         auto add = [&](const std::string &title, const std::string &key) {
             GtkWidget *b = gtk_toggle_button_new_with_label(title.c_str());
             addClasses(b, {"pill", "chip-toggle"});
+            gtk_widget_set_name(b, ("radio-chip-" + key).c_str());
             if (first)
                 gtk_toggle_button_set_group(GTK_TOGGLE_BUTTON(b), GTK_TOGGLE_BUTTON(first));
             else
@@ -396,12 +520,22 @@ AdwNavigationPage *pageLiveRadio(const NavArgs &args)
                 if (!sp || !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b)) || sp->category == key)
                     return;
                 sp->category = key;
-                loadList("liveradio", key);
-                S().fetchRows("list:liveradio", 0, 100);
+                if (key == "@local") {
+                    loadLocal(*sp);
+                } else if (key == "@recent") {
+                    loadList("recentradio");
+                    S().fetchRows("list:recentradio", 0, 100);
+                } else {
+                    loadList("liveradio", key);
+                    S().fetchRows("list:liveradio", 0, 100);
+                }
+                sp->filter.clear();
             });
             adw_wrap_box_append(ADW_WRAP_BOX(s->chips), b);
         };
         add("Popular", "");
+        add("Local stations", "@local");
+        add("Recently played", "@recent");
         for (JsonObject *c : modelRows("list:radiocategories"))
             add(jstr(c, "title"), jstr(c, "key"));
         (void)renderStations;
@@ -410,11 +544,116 @@ AdwNavigationPage *pageLiveRadio(const NavArgs &args)
         renderLocal();
         renderStations();
     };
-    S().watchModel(st->stations, "list:liveradio", [renderAll](const ModelChange &) { renderAll(); });
+    for (const char *id : {"list:liveradio", "list:localradio", "list:recentradio"})
+        S().watchModel(st->stations, id, [renderAll](const ModelChange &) { renderAll(); });
     S().watchModel(st->chips, "list:radiocategories", [renderChips, renderStations](const ModelChange &) {
         renderChips();
         renderStations();
     });
+    // Local stations: radius, unit, order and languages (Roon's "Local stations radius" / "Languages").
+    {
+        GtkWidget *row = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(row), 10);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(row), 8);
+        GtkWidget *radiusLabel = label("Local stations radius", {"dim-label"});
+        gtk_widget_set_valign(radiusLabel, GTK_ALIGN_CENTER);
+        adw_wrap_box_append(ADW_WRAP_BOX(row), radiusLabel);
+        GtkWidget *dd = gtk_drop_down_new(nullptr, nullptr);
+        gtk_widget_set_name(dd, "radio-radius");
+        adw_wrap_box_append(ADW_WRAP_BOX(row), dd);
+        GtkWidget *unit = gtk_toggle_button_new_with_label("km");
+        gtk_widget_set_tooltip_text(unit, "Measure the radius in kilometers");
+        gtk_widget_set_name(unit, "radio-unit");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(unit), st->km);
+        adw_wrap_box_append(ADW_WRAP_BOX(row), unit);
+        // "By popularity" is Popular stations without a radius (the Core takes none then), so the radius goes grey
+        GtkWidget *order = segmented({{"frequency", "By frequency"}, {"popular", "By popularity"}}, st->popular ? "popular" : "frequency", [weak, dd](const std::string &v) {
+            if (auto s = weak.lock()) {
+                s->popular = v == "popular";
+                gtk_widget_set_sensitive(dd, !s->popular);
+                loadLocal(*s);
+            }
+        });
+        gtk_widget_set_sensitive(dd, !st->popular);
+        gtk_widget_set_name(order, "radio-order");
+        adw_wrap_box_append(ADW_WRAP_BOX(row), order);
+        GtkWidget *langs = gtk_menu_button_new();
+        gtk_widget_set_name(langs, "radio-languages");
+        GtkWidget *lc = adw_button_content_new();
+        adw_button_content_set_label(ADW_BUTTON_CONTENT(lc), "Languages");
+        adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(lc), "preferences-desktop-locale-symbolic");
+        gtk_menu_button_set_child(GTK_MENU_BUTTON(langs), lc);
+        GtkWidget *pop = gtk_popover_new();
+        gtk_menu_button_set_popover(GTK_MENU_BUTTON(langs), pop);
+        adw_wrap_box_append(ADW_WRAP_BOX(row), langs);
+        gtk_box_append(GTK_BOX(st->localBar), row);
+
+        auto fillRadius = [dd, weak] {
+            auto s = weak.lock();
+            if (!s)
+                return;
+            GtkStringList *sl = gtk_string_list_new(nullptr);
+            guint sel = 0;
+            for (size_t i = 0; i < std::size(kRadii); ++i) {
+                gtk_string_list_append(sl, (std::to_string(kRadii[i]) + (s->km ? " kilometer radius" : " mile radius")).c_str());
+                if (kRadii[i] == s->radius)
+                    sel = guint(i);
+            }
+            gtk_drop_down_set_model(GTK_DROP_DOWN(dd), G_LIST_MODEL(sl));
+            g_object_unref(sl);
+            gtk_drop_down_set_selected(GTK_DROP_DOWN(dd), sel);
+        };
+        fillRadius();
+        on(dd, "notify::selected", [dd, weak] {
+            auto s = weak.lock();
+            const guint i = gtk_drop_down_get_selected(GTK_DROP_DOWN(dd));
+            if (!s || i >= std::size(kRadii) || kRadii[i] == s->radius)
+                return;
+            s->radius = kRadii[i];
+            loadLocal(*s);
+        });
+        on(unit, "toggled", [unit, weak, fillRadius] {
+            if (auto s = weak.lock()) {
+                s->km = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(unit));
+                stateSetBool("radio", "km", s->km);
+                fillRadius();
+            }
+        });
+        // the language list follows liveRadio.languages
+        S().watch(pop, "liveRadio", [pop, weak] {
+            auto s = weak.lock();
+            if (!s)
+                return;
+            GtkWidget *box = vbox(2);
+            setMargins(box, 6);
+            JsonArray *arr = jarr(S().propObj("liveRadio"), "languages");
+            if (!jlen(arr))
+                gtk_box_append(GTK_BOX(box), label("No languages to choose from yet.", {"dim-label"}));
+            for (guint i = 0; i < jlen(arr); ++i) {
+                const std::string lang = jstrAt(arr, i);
+                GtkWidget *cb = gtk_check_button_new_with_label(lang.c_str());
+                gtk_check_button_set_active(GTK_CHECK_BUTTON(cb), s->languages.count(lang) > 0);
+                gtk_widget_set_name(cb, ("radio-lang-" + lang).c_str());
+                on(cb, "toggled", [cb, lang, weak] {
+                    auto sp = weak.lock();
+                    if (!sp)
+                        return;
+                    if (gtk_check_button_get_active(GTK_CHECK_BUTTON(cb)))
+                        sp->languages.insert(lang);
+                    else
+                        sp->languages.erase(lang);
+                    loadLocal(*sp);
+                });
+                gtk_box_append(GTK_BOX(box), cb);
+            }
+            GtkWidget *sw = gtk_scrolled_window_new();
+            gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 320);
+            gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+            gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+            gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
+            gtk_popover_set_child(GTK_POPOVER(pop), sw);
+        });
+    }
     S().watch(st->local, "home", renderLocal, false);
     FilterBar fb = filterBar(p, "Filter stations", [weak, renderAll](const std::string &t) {
         if (auto s = weak.lock())

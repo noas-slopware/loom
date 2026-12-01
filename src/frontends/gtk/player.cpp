@@ -103,11 +103,64 @@ GtkWidget *transportButton(const char *icon, const char *tooltip, std::function<
 
 // --- seek ------------------------------------------------------------------------------------
 struct Seek {
-    GtkWidget *scale = nullptr, *elapsed = nullptr, *remain = nullptr;
+    GtkWidget *scale = nullptr, *elapsed = nullptr, *remain = nullptr, *wave = nullptr, *stack = nullptr;
     guint debounce = 0;
     double pending = -1;
     bool updating = false;
+    std::vector<unsigned char> points;   // Roon's waveform: 2000 display points, 0..255
 };
+
+// A seek by the user (scale knob or waveform): show where it is, send one seek once it rests.
+void seekPending(Seek *s, double v)
+{
+    const double len = jnum(S().nowPlaying(), "length");
+    s->pending = std::clamp(v, 0.0, std::max(0.0, len));
+    gtk_label_set_text(GTK_LABEL(s->elapsed), fmtTime(s->pending).c_str());
+    if (s->debounce)
+        g_source_remove(s->debounce);
+    s->debounce = g_timeout_add(350, +[](gpointer ud) -> gboolean {
+        auto *s = static_cast<Seek *>(ud);
+        s->debounce = 0;
+        if (s->pending >= 0) {
+            S().call("seek", J{{"seconds", s->pending}});
+            S().seekLocal(s->pending);
+        }
+        s->pending = -1;
+        return G_SOURCE_REMOVE;
+    }, s);
+    if (s->wave)
+        gtk_widget_queue_draw(s->wave);
+}
+
+// Roon's waveform seek bar: one bar per few pixels (the mean of the display points under it, never thinner
+// than a hairline), the part before the position in the accent colour.
+void drawWave(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer ud)
+{
+    auto *s = static_cast<Seek *>(ud);
+    if (s->points.empty() || w <= 0)
+        return;
+    GdkRGBA color;
+    gtk_widget_get_color(GTK_WIDGET(area), &color);   // style.cpp: the accent
+    const double len = jnum(S().nowPlaying(), "length");
+    const double pos = s->pending >= 0 ? s->pending : S().position();
+    const double frac = len > 0 ? std::clamp(pos / len, 0.0, 1.0) : 0.0;
+    const int step = 4, barW = 3, n = std::max(1, w / step);
+    const size_t total = s->points.size();
+    for (int i = 0; i < n; ++i) {
+        const size_t a = size_t(double(i) / n * double(total)), b = std::max(a + 1, size_t(double(i + 1) / n * double(total)));
+        double sum = 0;
+        size_t cnt = 0;
+        for (size_t k = a; k < b && k < total; ++k, ++cnt)
+            sum += s->points[k];
+        const double amp = cnt ? sum / double(cnt) / 255.0 : 0.0;
+        const double bh = std::max(2.0, amp * (h - 4));
+        const double x = i * step + (w - n * step + (step - barW)) / 2.0;
+        const bool played = (i + 0.5) / n <= frac;
+        cairo_set_source_rgba(cr, color.red, color.green, color.blue, played ? 1.0 : 0.32);
+        cairo_rectangle(cr, x, (h - bh) / 2.0, barW, bh);
+        cairo_fill(cr);
+    }
+}
 
 GtkWidget *seekBar()
 {
@@ -123,7 +176,32 @@ GtkWidget *seekBar()
     gtk_scale_set_draw_value(GTK_SCALE(s->scale), FALSE);
     gtk_widget_add_css_class(s->scale, "np-seek");
     gtk_widget_set_hexpand(s->scale, TRUE);
-    gtk_box_append(GTK_BOX(box), s->scale);
+    s->stack = gtk_stack_new();
+    gtk_stack_set_vhomogeneous(GTK_STACK(s->stack), FALSE);
+    gtk_stack_add_named(GTK_STACK(s->stack), s->scale, "bar");
+    s->wave = gtk_drawing_area_new();
+    gtk_widget_add_css_class(s->wave, "np-wave");
+    gtk_widget_set_name(s->wave, "np-wave");
+    gtk_widget_set_size_request(s->wave, -1, 44);
+    gtk_widget_set_hexpand(s->wave, TRUE);
+    gtk_widget_set_cursor_from_name(s->wave, "pointer");
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(s->wave), drawWave, s, nullptr);
+    GtkGesture *drag = gtk_gesture_drag_new();
+    auto fromX = [s](GtkGesture *g, double dx) {
+        double sx = 0, sy = 0;
+        gtk_gesture_drag_get_start_point(GTK_GESTURE_DRAG(g), &sx, &sy);
+        const double w = std::max(1, gtk_widget_get_width(s->wave));
+        seekPending(s, std::clamp((sx + dx) / w, 0.0, 1.0) * jnum(S().nowPlaying(), "length"));
+    };
+    using FromX = decltype(fromX);
+    auto *fx = new FromX(fromX);
+    g_object_set_data_full(G_OBJECT(s->wave), "from-x", fx, +[](gpointer p) { delete static_cast<FromX *>(p); });
+    g_signal_connect(drag, "drag-begin", cb(+[](GtkGestureDrag *g, double, double, gpointer ud) { (*static_cast<FromX *>(ud))(GTK_GESTURE(g), 0); }), fx);
+    g_signal_connect(drag, "drag-update", cb(+[](GtkGestureDrag *g, double dx, double, gpointer ud) { (*static_cast<FromX *>(ud))(GTK_GESTURE(g), dx); }), fx);
+    gtk_widget_add_controller(s->wave, GTK_EVENT_CONTROLLER(drag));
+    setStepAction(s->wave, [s](const std::string &arg) { seekPending(s, std::atof(arg.c_str()) * jnum(S().nowPlaying(), "length")); });
+    gtk_stack_add_named(GTK_STACK(s->stack), s->wave, "wave");
+    gtk_box_append(GTK_BOX(box), s->stack);
     GtkWidget *times = hbox(0);
     s->elapsed = label("", {"caption", "numeric", "dim-label"});
     s->remain = label("", {"caption", "numeric", "dim-label"}, 1.0f);
@@ -134,22 +212,7 @@ GtkWidget *seekBar()
     gtk_box_append(GTK_BOX(box), times);
     // The user moves the knob: show where it is, send one seek once it rests.
     g_signal_connect(s->scale, "change-value", cb(+[](GtkRange *, GtkScrollType, double v, gpointer ud) -> gboolean {
-        auto *s = static_cast<Seek *>(ud);
-        const double len = jnum(S().nowPlaying(), "length");
-        s->pending = std::clamp(v, 0.0, std::max(0.0, len));
-        gtk_label_set_text(GTK_LABEL(s->elapsed), fmtTime(s->pending).c_str());
-        if (s->debounce)
-            g_source_remove(s->debounce);
-        s->debounce = g_timeout_add(350, +[](gpointer ud) -> gboolean {
-            auto *s = static_cast<Seek *>(ud);
-            s->debounce = 0;
-            if (s->pending >= 0) {
-                S().call("seek", J{{"seconds", s->pending}});
-                S().seekLocal(s->pending);
-            }
-            s->pending = -1;
-            return G_SOURCE_REMOVE;
-        }, s);
+        seekPending(static_cast<Seek *>(ud), v);
         return FALSE;
     }), s);
     auto update = [s] {
@@ -163,7 +226,23 @@ GtkWidget *seekBar()
         gtk_widget_set_sensitive(s->scale, len > 0 && jbool(S().currentZone(), "canSeek", true));
         gtk_label_set_text(GTK_LABEL(s->elapsed), np ? fmtTime(pos).c_str() : "");
         gtk_label_set_text(GTK_LABEL(s->remain), len > 0 ? ("-" + fmtTime(std::max(0.0, len - pos))).c_str() : "");
+        if (gtk_stack_get_visible_child(GTK_STACK(s->stack)) == s->wave)
+            gtk_widget_queue_draw(s->wave);
     };
+    // Roon's waveform when the Core has analysed the track, the plain bar otherwise.
+    auto waveform = [s] {
+        JsonObject *wf = S().propObj("waveform");
+        JsonArray *pts = jarr(wf, "points");
+        s->points.clear();
+        if (jbool(wf, "available") && jlen(pts)) {
+            s->points.reserve(jlen(pts));
+            for (guint i = 0; i < jlen(pts); ++i)
+                s->points.push_back(static_cast<unsigned char>(std::clamp<gint64>(json_array_get_int_element(pts, i), 0, 255)));
+        }
+        gtk_stack_set_visible_child_name(GTK_STACK(s->stack), s->points.empty() ? "bar" : "wave");
+        gtk_widget_queue_draw(s->wave);
+    };
+    S().watch(box, "waveform", waveform);
     S().onEvent(box, "tick", [update](JsonObject *) { update(); });
     S().onEvent(box, "position", [update](JsonObject *) { update(); });
     S().watch(box, "nowPlaying", update);
@@ -308,6 +387,18 @@ void zonePopRebuild(ZonePop *z)
             zonePopRebuild(z);
         });
         gtk_box_append(GTK_BOX(btns), gr);
+        // every zone that can pause, at once
+        bool anyPlaying = false;
+        for (guint i = 0; i < jlen(zones); ++i)
+            anyPlaying = anyPlaying || jstr(jat(zones, i), "state") == "playing";
+        GtkWidget *pa = gtk_button_new_with_label("Pause all");
+        gtk_widget_set_name(pa, "zones-pause-all");
+        gtk_widget_set_sensitive(pa, anyPlaying);
+        onClick(pa, [z] {
+            S().call("pauseAllZones");
+            gtk_popover_popdown(GTK_POPOVER(z->pop));
+        });
+        gtk_box_prepend(GTK_BOX(btns), pa);
     } else {
         GtkWidget *cancel = gtk_button_new_with_label("Cancel");
         onClick(cancel, [z] {
@@ -429,6 +520,47 @@ void volPopRebuild(VolPop *v)
     }
     if (!jlen(outs))
         gtk_box_append(GTK_BOX(v->box), label("No zone selected", {"dim-label"}));
+    if (jlen(outs) > 1) {
+        // a grouped zone: every output at once (Roon's casing: "Mute all" / "UnMute all")
+        bool allMuted = true;
+        for (guint i = 0; i < jlen(outs); ++i)
+            allMuted = allMuted && jbool(jat(outs, i), "muted");
+        GtkWidget *all = gtk_button_new_with_label(allMuted ? "UnMute all" : "Mute all");
+        addClasses(all, {"flat"});
+        gtk_widget_set_name(all, "volume-mute-all");
+        gtk_widget_set_halign(all, GTK_ALIGN_START);
+        onClick(all, [allMuted] { S().call("muteAll", J{{"on", !allMuted}}); });
+        gtk_box_append(GTK_BOX(v->box), all);
+    }
+    {
+        // "Volume limits ensure your music doesn't get too loud." until some are set
+        JsonArray *eps = jarr(S().propObj("zoneSetup"), "endpoints");
+        for (guint i = 0; i < jlen(eps); ++i) {
+            JsonObject *ep = jat(eps, i);
+            const bool untouched = !jmember(ep, "volumeSoftLimit") && jnum(ep, "volumeHardLimitMin", jnum(ep, "minVolume")) <= jnum(ep, "minVolume")
+                                   && jnum(ep, "volumeHardLimitMax", jnum(ep, "maxVolume")) >= jnum(ep, "maxVolume");
+            if (!jbool(ep, "supportsVolumeLimits") || !untouched)
+                continue;
+            GtkWidget *hint = hbox(8);
+            GtkWidget *txt = label("Volume limits ensure your music doesn't get too loud.", {"dim-label", "caption"});
+            gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(txt), 28);
+            gtk_widget_set_hexpand(txt, TRUE);
+            gtk_box_append(GTK_BOX(hint), txt);
+            GtkWidget *setNow = gtk_button_new_with_label("Set limits now");
+            addClasses(setNow, {"pill-small"});
+            gtk_widget_set_name(setNow, "volume-set-limits");
+            gtk_widget_set_valign(setNow, GTK_ALIGN_CENTER);
+            const std::string oid = jstr(ep, "oid");
+            onClick(setNow, [v, oid] {
+                gtk_popover_popdown(GTK_POPOVER(v->pop));
+                openVolumeLimitsFor(oid);
+            });
+            gtk_box_append(GTK_BOX(hint), setNow);
+            gtk_box_append(GTK_BOX(v->box), hint);
+            break;
+        }
+    }
 
     gtk_box_append(GTK_BOX(v->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     GtkWidget *row = hbox(6);
@@ -518,7 +650,7 @@ GtkWidget *volumeButton(bool showLabel)
         if (gtk_widget_get_visible(v->pop))
             volPopRebuild(v);
     };
-    S().watchMany(mb, {"currentZone", "zoneSettings", "displays", "zoneDsp"}, update);
+    S().watchMany(mb, {"currentZone", "zoneSettings", "displays", "zoneDsp", "zoneSetup"}, update);
     return mb;
 }
 
@@ -643,6 +775,7 @@ void openZoneSettings()
         adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(lev), std::to_string(jint(zs, "leveling", 0)).c_str());
         *updating = false;
     });
+    addZoneSetupGroups(page);
     app().present(dlg);
 }
 
@@ -1184,6 +1317,8 @@ Player::Player(App &a)
     // Title centred between the heart and ⋯ (Nocturne / Amberol style).
     gtk_box_append(GTK_BOX(tRow), heart);
     gtk_box_append(GTK_BOX(tRow), npTitle);
+    // Roon Radio's thumbs down for the playing track (only while radio put it there)
+    gtk_box_append(GTK_BOX(tRow), radioFeedbackButton([] { return currentRadioRowId(); }));
     gtk_box_append(GTK_BOX(tRow), npMore);
     gtk_box_append(GTK_BOX(info), tRow);
     GtkWidget *onAlbum = linkLabel("", {"np-album"}, 0.5f);

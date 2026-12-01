@@ -67,6 +67,9 @@ GtkWidget *cellsFlow();
 // "TIDAL" / the library icon: where a result comes from.
 GtkWidget *sourceBadges(JsonArray *sources);
 
+// Roon's "Edit station" dialog for a station row's key (liveRadioStationEdit / Save / Close).
+void openStationEditor(const std::string &key);
+
 // --- misc ------------------------------------------------------------------------------------
 // A search entry that reports its text after `delayMs` of quiet. setText never reports.
 GtkWidget *delayedEntry(const std::string &placeholder, int delayMs, std::function<void(const std::string &)> changed);

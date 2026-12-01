@@ -194,6 +194,7 @@ const PageDef *findPage(const std::string &id)
 {
     static const std::vector<PageDef> table = {
         {"home", pageHome, true},
+        {"homemore", pageHomeMore, false},
         {"albums", pageAlbums, true},
         {"album", pageAlbum, false},
         {"artists", pageArtists, true},

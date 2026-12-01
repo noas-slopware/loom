@@ -42,6 +42,10 @@ GtkWidget *zoneButton(bool showName);
 GtkWidget *volumeButton(bool showLabel);
 // Roon's zone dialogs.
 void openZoneSettings();
+// Zone settings, the part below name / crossfade / leveling: the zone icon and per device Auto standby, Volume limits,
+// Device Setup (zoneSetup prop, setup transaction).
+void addZoneSetupGroups(GtkWidget *preferencesPage);
+void openVolumeLimitsFor(const std::string &endpointOid);
 void openTransfer();
 void openSleepTimer();
 void openDisplays();

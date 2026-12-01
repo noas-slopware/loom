@@ -115,7 +115,29 @@ struct Picker {
     GtkWidget *content = nullptr, *select = nullptr;
     std::function<void(const std::string &entry, const std::string &path)> done;
     bool askedEntries = false;
+    // "Up" without a parent id from the daemon (storageBrowse has none today): list the drive's root again and
+    // walk down the path's folder names, one storageEntries per answer, until the parent folder is open.
+    std::vector<std::string> walk;
+    std::string walkDrive;
 };
+
+std::vector<std::string> pathParts(const std::string &path)
+{
+    std::vector<std::string> parts;
+    std::string cur;
+    for (char ch : path) {
+        if (ch == '/' || ch == '\\') {
+            if (!cur.empty())
+                parts.push_back(cur);
+            cur.clear();
+        } else {
+            cur += ch;
+        }
+    }
+    if (!cur.empty())
+        parts.push_back(cur);
+    return parts;
+}
 
 void pickerRebuild(const std::shared_ptr<Picker> &p)
 {
@@ -128,6 +150,19 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
         return;
     }
     const std::string drive = jstr(b, "drive");
+    // Walking up: the root has just been listed (or a folder on the way): open the next folder of the path.
+    if (!p->walk.empty() && drive == p->walkDrive) {
+        const std::string want = p->walk.front();
+        for (guint i = 0; i < jlen(jarr(b, "entries")); ++i) {
+            JsonObject *e = jat(jarr(b, "entries"), i);
+            if (jstr(e, "name") == want) {
+                p->walk.erase(p->walk.begin());
+                st().call("storageEntries", J{{"drive", drive}, {"entry", jstr(e, "oid")}});
+                return;
+            }
+        }
+        p->walk.clear();   // the folder is not there: stay where the root listing left us
+    }
     // First answer of this session: open the drive's own start folder.
     if (!p->askedEntries) {
         p->askedEntries = true;
@@ -204,7 +239,18 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
     gtk_widget_set_sensitive(up, !isRoot);
     gtk_widget_set_name(up, "picker-up");
     const std::string rootOid = cur ? jstr(cur, "root") : std::string();
-    onClick(up, [drive, parent, rootOid] { st().call("storageEntries", J{{"drive", drive}, {"entry", parent.empty() ? rootOid : parent}}); });
+    onClick(up, [p, drive, parent, rootOid, path] {
+        if (!parent.empty()) {   // an id from the daemon when it sends one
+            st().call("storageEntries", J{{"drive", drive}, {"entry", parent}});
+            return;
+        }
+        std::vector<std::string> parts = pathParts(path);
+        if (!parts.empty())
+            parts.pop_back();
+        p->walk = parts;
+        p->walkDrive = drive;
+        st().call("storageEntries", J{{"drive", drive}, {"entry", rootOid}});
+    });
     GtkWidget *nf = iconButton("folder-new-symbolic", "New folder", {"flat", "circular"});
     gtk_widget_set_valign(nf, GTK_ALIGN_CENTER);
     gtk_widget_set_name(nf, "picker-new-folder");
@@ -251,7 +297,7 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
     g_object_set_data_full(G_OBJECT(p->select), "pick-path", g_strdup(path.c_str()), g_free);
 }
 
-void openPicker(std::function<void(const std::string &, const std::string &)> done)
+void openPicker(std::function<void(const std::string &, const std::string &)> done, bool closeBrowse = false)
 {
     auto p = std::make_shared<Picker>();
     p->done = std::move(done);
@@ -287,6 +333,8 @@ void openPicker(std::function<void(const std::string &, const std::string &)> do
     });
     st().call("storageDrives");
     st().watch(p->content, "storageBrowse", [p] { pickerRebuild(p); });
+    if (closeBrowse)
+        on(p->dlg, "closed", [] { st().call("storageCloseBrowse"); });
     presentOver(p->dlg);
 }
 
@@ -553,6 +601,8 @@ GtkWidget *storagePage()
 }
 
 void openStorageForm(JsonObject *loc) { openForm(loc); }
+
+void pickCoreFolder(std::function<void(const std::string &, const std::string &)> done) { openPicker(std::move(done), true); }
 
 } // namespace sui
 } // namespace loom::gtk

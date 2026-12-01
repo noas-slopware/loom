@@ -96,7 +96,7 @@ GtkWidget *coverCell(bool artist)
 }
 
 // --- wide playlist card ----------------------------------------------------------------------
-GtkWidget *playlistCard(int width)
+GtkWidget *playlistCard(int width, bool tidal)
 {
     auto held = std::make_shared<Held>();
     GtkWidget *frame = gtk_aspect_frame_new(0.5f, 0.5f, 1.0f / 0.74f, FALSE);
@@ -121,9 +121,11 @@ GtkWidget *playlistCard(int width)
     GtkWidget *content = vbox(8);
     setMargins(content, 16);
     GtkWidget *tag = hbox(6);
-    GtkWidget *mark = tidalMark(14);
-    gtk_widget_add_css_class(mark, "svc-ink");
-    gtk_box_append(GTK_BOX(tag), mark);
+    if (tidal) {   // the TIDAL mark is TIDAL's: other services' cards just say PLAYLIST
+        GtkWidget *mark = tidalMark(14);
+        gtk_widget_add_css_class(mark, "svc-ink");
+        gtk_box_append(GTK_BOX(tag), mark);
+    }
     gtk_box_append(GTK_BOX(tag), label("PLAYLIST", {"svc-tag"}));
     gtk_box_append(GTK_BOX(content), tag);
     GtkWidget *title = label("", {"title-3", "svc-title"});
@@ -145,6 +147,10 @@ GtkWidget *playlistCard(int width)
     onActivate(frame, [held] {
         if (held->row)
             app().openPlaylist(jstr(held->row, "oid"));
+    });
+    onContextMenu(frame, [frame, held](double x, double y) {
+        if (held->row)
+            openRowMenuAt(frame, x, y, "playlist", held->row);
     });
     attachSet(frame, [held, pic, title, play](JsonObject *r) {
         held->set(r);
@@ -189,6 +195,10 @@ GtkWidget *mixCard()
     onActivate(root, [held] {
         if (held->row)
             app().openPlaylist(jstr(held->row, "oid"));
+    });
+    onContextMenu(root, [root, held](double x, double y) {
+        if (held->row)
+            openRowMenuAt(root, x, y, "playlist", held->row);
     });
     attachSet(root, [held, art, title, sub, play](JsonObject *r) {
         held->set(r);
@@ -246,6 +256,8 @@ J Spec::call(bool more) const
         c.set("kind", argKind);
         c.set("name", argName);
         c.set("path", argPath);
+    } else if (!argPath.empty()) {
+        c.set("path", argPath);   // Qobuz: comma separated genre ids
     }
     if (more)
         c.set("more", true);
@@ -255,7 +267,7 @@ J Spec::call(bool more) const
 std::string Spec::json() const
 {
     J o{{"service", service}, {"method", method}, {"title", title}, {"kind", kind}};
-    if (!argKind.empty())
+    if (!argKind.empty() || !argPath.empty())
         o.set("args", J{{"kind", argKind}, {"name", argName}, {"path", argPath}});
     return o.text();
 }
@@ -484,7 +496,7 @@ GtkWidget *cellMake(const std::string &kind, const std::string &service, int wid
     if (kind == "artists")
         return coverCell(true);
     if (kind == "playlists")
-        return playlistCard(width);
+        return playlistCard(width, service == "tidal");
     if (kind == "mixes")
         return mixCard();
     if (kind == "genres" || kind == "moods")

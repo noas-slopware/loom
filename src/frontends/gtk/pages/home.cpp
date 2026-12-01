@@ -58,7 +58,7 @@ GtkWidget *recentShelf(JsonObject *h, std::string *tab)
     JsonArray *played = jarr(h, "recentPlayed"), *added = jarr(h, "recentAdded");
     if (!jlen(played) && !jlen(added))
         return nullptr;
-    Shelf s = shelf("Recent activity");
+    Shelf s = shelf("Recent activity", [tab] { app().go("homemore", {{"field", *tab == "played" ? "recentPlayed" : "recentAdded"}, {"title", "Recent activity"}, {"kind", "activity"}}); });
     GtkWidget *tg = adw_toggle_group_new();
     for (const auto &[text, name] : {std::pair{"Played", "played"}, std::pair{"Added", "added"}}) {
         AdwToggle *t = adw_toggle_new();
@@ -205,7 +205,7 @@ GtkWidget *newReleases(JsonObject *h, bool *singles)
     JsonArray *albums = jarr(h, "newAlbums"), *sing = jarr(h, "newSingles");
     if (!jlen(albums) && !jlen(sing))
         return nullptr;
-    Shelf s = shelf("New releases for you");
+    Shelf s = shelf("New releases for you", [singles] { app().go("homemore", {{"field", *singles ? "newSingles" : "newAlbums"}, {"title", *singles ? "New singles for you" : "New releases for you"}, {"kind", "release"}}); });
     GtkWidget *tg = adw_toggle_group_new();
     for (const auto &[text, name] : {std::pair{"Albums", "albums"}, std::pair{"Singles", "singles"}}) {
         AdwToggle *t = adw_toggle_new();
@@ -727,12 +727,14 @@ AdwNavigationPage *pageHome(const NavArgs &args)
         add(newReleases(h, singles));
         add(mixes(jarr(h, "mixes")));
         if (jlen(jarr(h, "roonPlaylists")))
-            add(rowsShelf("Playlists by Roon", jarr(h, "roonPlaylists"), CellOptions{false, 168, true, "playlist"}));
+            add(rowsShelf("Playlists by Roon", jarr(h, "roonPlaylists"), CellOptions{false, 168, true, "playlist"},
+                          [] { app().go("homemore", {{"field", "roonPlaylists"}, {"title", "Playlists by Roon"}, {"kind", "playlist"}}); }));
         add(recentListening(jobj(h, "listening"), p.narrow()));
         add(statsSection(jobj(h, "stats7")));
         add(stations(jarr(h, "stations")));
         if (jlen(jarr(h, "recentArtists")))
-            add(rowsShelf("Your recent artists", jarr(h, "recentArtists"), CellOptions{true, 150, false, "artist"}));
+            add(rowsShelf("Your recent artists", jarr(h, "recentArtists"), CellOptions{true, 150, false, "artist"},
+                          [] { app().go("homemore", {{"field", "recentArtists"}, {"title", "Your recent artists"}, {"kind", "artist"}}); }));
         add(featured(jarr(h, "featured")));
         add(tidalPlaylists());
         g_idle_add_once(+[](gpointer d) {
@@ -751,6 +753,61 @@ AdwNavigationPage *pageHome(const NavArgs &args)
         else
             render();
     });
+    return p.page;
+}
+
+AdwNavigationPage *pageHomeMore(const NavArgs &args)
+{
+    const std::string field = args.get("field"), kind = args.get("kind");
+    Page p = makePage(args, args.get("title").empty() ? "More" : args.get("title"), {true, 1200});
+    GtkWidget *flow = gtk_flow_box_new();
+    gtk_widget_set_name(flow, "homemore-flow");
+    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(flow), GTK_SELECTION_NONE);
+    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(flow), TRUE);
+    gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(flow), 1);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(flow), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(flow), 18);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(flow), 18);
+    gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(flow), FALSE);
+    gtk_box_append(GTK_BOX(p.body), flow);
+    auto render = [p, flow, field, kind] {
+        clearChildren(flow);
+        JsonArray *rows = jarr(S().propObj("home"), field.c_str());
+        p.setTitle(p.args.get("title").empty() ? "More" : p.args.get("title"), jlen(rows) ? fmtThousands(jlen(rows)) + (jlen(rows) == 1 ? " item" : " items") : "");
+        if (!jlen(rows)) {
+            gtk_flow_box_append(GTK_FLOW_BOX(flow), statusPage("view-list-symbolic", "Nothing here yet."));
+            return;
+        }
+        for (guint i = 0; i < jlen(rows); ++i) {
+            JsonObject *r = jat(rows, i);
+            GtkWidget *cellW;
+            if (kind == "activity") {
+                auto *cell = new AlbumCell(CellOptions{false, 168, true, "album"});
+                cell->set(r);
+                if (jstr(r, "kind") == "track")
+                    cell->setLines("on " + jstr(r, "detail"), "by " + jstr(r, "subtitle"));
+                else
+                    cell->setLines(jstr(r, "artist").empty() ? jstr(r, "subtitle") : jstr(r, "artist"), jstr(r, "format").empty() ? jstr(r, "when") : jstr(r, "format"));
+                cell->onOpen = [](JsonObject *r) { app().openAlbum(jstr(r, "kind") == "track" ? jstr(r, "albumKey") : jstr(r, "key")); };
+                cell->onPlay = [](JsonObject *r) {
+                    if (jstr(r, "kind") == "track")
+                        S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}});
+                    else
+                        S().call("playAlbum", J{{"key", jstr(r, "key")}, {"how", "now"}});
+                };
+                cellW = cell->widget();
+            } else if (kind == "release") {
+                cellW = albumCell(r, CellOptions{false, 168, true, "album"});
+            } else if (kind == "artist") {
+                cellW = albumCell(r, CellOptions{true, 150, false, "artist"});
+            } else {
+                cellW = albumCell(r, CellOptions{false, 168, true, "playlist"});
+            }
+            gtk_flow_box_append(GTK_FLOW_BOX(flow), cellW);
+        }
+    };
+    S().watch(flow, "home", render);
+    p.onShowing([] { S().call("loadHome"); });
     return p.page;
 }
 

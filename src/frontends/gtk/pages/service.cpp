@@ -4,10 +4,13 @@
 #include "service-common.h"
 
 #include <memory>
+#include <set>
 
 namespace loom::gtk {
 
 namespace {
+
+Store &S() { return app().store; }
 
 using svc::Section;
 using svc::Spec;
@@ -17,7 +20,7 @@ struct Tab {
     std::vector<Section> shelves;
 };
 
-const std::vector<Tab> &tabs()
+const std::vector<Tab> &tidalTabs()
 {
     static const std::vector<Tab> t = {
         {"new", "What's new", "star-new-symbolic",
@@ -51,6 +54,83 @@ const std::vector<Tab> &tabs()
     return t;
 }
 
+// Qobuz, KKBOX and nugs: the tabs of Roon's own browsers (qobuz.broo / kkbox.broo / nugs.broo), a shelf per Core call
+// (the table is allShelfSpecs() in intern/GapCalls.h). Qobuz's album and playlist shelves take the page's genre filter.
+const std::vector<Tab> &qobuzTabs()
+{
+    static const std::vector<Tab> t = {
+        {"new", "New releases", "star-new-symbolic",
+         {{"Grand Selection", "GetNewAlbums", "albums", true, false, "", true},
+          {"Still trending", "GetStillTrendingAlbums", "albums", true, false, "", true},
+          {"Press awards", "GetPressAwardsAlbums", "albums", true, false, "", true},
+          {"Top albums", "GetTopAlbums", "albums", true, false, "", true}}},
+        {"playlists", "Playlists", "loom-playlist-symbolic",
+         {{"New playlists", "GetNewPlaylists", "playlists", true, false, "", true},
+          {"Editor picks", "GetAllEditorPickPlaylists", "playlists", true, false, "", true},
+          {"Focus", "GetFocusPlaylists", "playlists", true, false, "", true},
+          {"Listening with", "GetListeningWithPlaylists", "playlists", true, false, "", true},
+          {"Label stories", "GetLabelStoriesPlaylists", "playlists", true, false, "", true},
+          {"Moods", "GetMoodPlaylists", "playlists", true, false, "", true},
+          {"Qobuz artists", "GetArtistPlaylists", "playlists", true, false, "", true},
+          {"Events and media", "GetEventPlaylists", "playlists", true, false, "", true},
+          {"Hi-Fi audio partners", "GetHiFiAudioPartnerPlaylists", "playlists", true, false, "", true}}},
+        {"taste", "Taste of Qobuz", "starred-symbolic",
+         {{"Qobuzissimes", "GetQobuzissimesAlbums", "albums", true, false, "", true},
+          {"Ideal discography", "GetIdealDiscographyAlbums", "albums", true, false, "", true}}},
+        {"my", "My Qobuz", "loom-heart-symbolic",
+         {{"My Qobuz playlists", "GetMyPlaylists", "playlists", true},
+          {"Favorite Artists", "GetFavoriteArtists", "artists", false, true, "You don't have any favorited artists."},
+          {"Favorite Albums", "GetFavoriteAlbums", "albums", false, true, "You don't have any favorited albums."},
+          {"Favorite Tracks", "GetFavoriteTracks", "tracks", false, false, "You don't have any favorited tracks."}}},
+    };
+    return t;
+}
+
+const std::vector<Tab> &kkboxTabs()
+{
+    static const std::vector<Tab> t = {
+        {"foryou", "For you", "star-new-symbolic",
+         {{"Because you listened to", "GetRecommendedSeeds", "playlists", true},
+          {"Featured playlists", "GetFeaturedPlaylists", "playlists", true},
+          {"New hits playlists", "GetNewHitsPlaylists", "playlists", true},
+          {"Session playlists", "GetSessionPlaylists", "playlists", true}}},
+        {"playlists", "Playlists", "loom-playlist-symbolic",
+         {{"Genre playlists", "GetGenres", "playlists", true},
+          {"Mood playlists", "GetMoods", "playlists", true},
+          {"Radio categories", "GetRadioCategories", "playlists", true}}},
+        {"library", "My library", "loom-heart-symbolic",
+         {{"Favorite playlists", "GetCollectedPlaylists", "playlists", false, true, "You don't have any favorited playlists."},
+          {"Favorite albums", "GetFavoriteAlbums", "albums", false, true, "You don't have any favorited albums."},
+          {"Favorite tracks", "GetFavoriteTracks", "tracks", false, false, "You don't have any favorited tracks."}}},
+    };
+    return t;
+}
+
+const std::vector<Tab> &nugsTabs()
+{
+    static const std::vector<Tab> t = {
+        {"new", "What's New", "star-new-symbolic",
+         {{"Featured releases", "GetFeaturedReleases", "albums", true},
+          {"Recently added", "GetRecentReleases", "albums", true},
+          {"Most popular", "GetPopularReleases", "albums", true},
+          {"Recommended releases", "GetRecommendedReleases", "albums", true},
+          {"Artists you might like", "GetRecommendedArtists", "artists", true},
+          {"Featured artists", "GetFeaturedArtists", "artists", true}}},
+        {"browse", "Browse", "web-browser-symbolic",
+         {{"Recent listening", "GetRecentlyPlayedReleases", "albums", true},
+          {"Browse all nugs artists", "GetAllArtists", "artists", true}}},
+        {"my", "My nugs", "loom-heart-symbolic",
+         {{"Favorite releases", "GetFavoriteReleases", "albums", false, true, "You don't have any favorited releases."},
+          {"Followed artists", "GetFavoriteArtists", "artists", false, true, "You don't follow any artists yet."}}},
+    };
+    return t;
+}
+
+const std::vector<Tab> *tabsFor(const std::string &service)
+{
+    return service == "tidal" ? &tidalTabs() : service == "qobuz" ? &qobuzTabs() : service == "kkbox" ? &kkboxTabs() : service == "nugs" ? &nugsTabs() : nullptr;
+}
+
 GtkWidget *tabScroller(GtkWidget **boxOut)
 {
     GtkWidget *sw = gtk_scrolled_window_new();
@@ -67,6 +147,92 @@ GtkWidget *tabScroller(GtkWidget **boxOut)
     return sw;
 }
 
+// "Genres: All genres": the Qobuz filter in the header. Changing it rebuilds the tab you are on and empties the
+// others, which build again when they are shown.
+void qobuzGenreFilter(const Page &p, GtkWidget *stack, const std::shared_ptr<std::set<std::string>> &genres, const std::function<void()> &rebuild)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_widget_set_name(mb, "qobuz-genres");
+    GtkWidget *content = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), "view-filter-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "Genres: All genres");
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
+    GtkWidget *pop = gtk_popover_new();
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), mb);
+    S().call("shelf", J{{"service", "qobuz"}, {"method", "GetGenres"}, {"key", "qobuz/GetGenres"}});
+    auto reload = [stack, rebuild] {
+        GtkSelectionModel *pages = adw_view_stack_get_pages(ADW_VIEW_STACK(stack));
+        for (guint i = 0; i < g_list_model_get_n_items(G_LIST_MODEL(pages)); ++i) {
+            auto *pg = ADW_VIEW_STACK_PAGE(g_list_model_get_item(G_LIST_MODEL(pages), i));
+            GtkWidget *sw = adw_view_stack_page_get_child(pg);
+            if (GtkWidget *box = GTK_WIDGET(g_object_get_data(G_OBJECT(sw), "tab-box")))
+                clearChildren(box);
+            g_object_unref(pg);
+        }
+        g_object_unref(pages);
+        rebuild();
+    };
+    auto retitle = [content, genres] {
+        Model *m = S().model("shelf:qobuz/GetGenres");
+        std::vector<std::string> names;
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i); r && genres->count(jstr(r, "key")))
+                names.push_back(jstr(r, "title"));
+        std::string text = "Genres: ";
+        if (genres->empty())
+            text += "All genres";
+        else if (names.size() == 1 || (names.size() == 2 && genres->size() == 2))
+            text += names.size() == 1 ? names[0] : names[0] + ", " + names[1];
+        else
+            text += std::to_string(genres->size()) + " genres";
+        adw_button_content_set_label(ADW_BUTTON_CONTENT(content), text.c_str());
+    };
+    auto refill = [pop, content, genres, reload, retitle] {
+        Model *m = S().model("shelf:qobuz/GetGenres");
+        GtkWidget *box = vbox(2);
+        setMargins(box, 6);
+        GtkWidget *all = gtk_check_button_new_with_label("All genres");
+        gtk_widget_set_name(all, "qobuz-genre-all");
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(all), genres->empty());
+        on(all, "toggled", [all, genres, reload, retitle] {
+            if (gtk_check_button_get_active(GTK_CHECK_BUTTON(all)) && !genres->empty()) {
+                genres->clear();
+                retitle();
+                reload();
+            }
+        });
+        gtk_box_append(GTK_BOX(box), all);
+        for (int i = 0; i < m->count(); ++i) {
+            JsonObject *r = m->row(i);
+            if (!r)
+                continue;
+            const std::string id = jstr(r, "key"), title = jstr(r, "title");
+            GtkWidget *cb = gtk_check_button_new_with_label(title.c_str());
+            gtk_widget_set_name(cb, ("qobuz-genre-" + id).c_str());
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(cb), genres->count(id) > 0);
+            on(cb, "toggled", [cb, id, genres, reload, retitle] {
+                if (gtk_check_button_get_active(GTK_CHECK_BUTTON(cb)))
+                    genres->insert(id);
+                else
+                    genres->erase(id);
+                retitle();
+                reload();
+            });
+            gtk_box_append(GTK_BOX(box), cb);
+        }
+        retitle();
+        GtkWidget *sw = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 360);
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
+        gtk_popover_set_child(GTK_POPOVER(pop), sw);
+    };
+    refill();
+    S().watchModel(mb, "shelf:qobuz/GetGenres", [refill](const ModelChange &) { refill(); });
+}
+
 } // namespace
 
 AdwNavigationPage *pageService(const NavArgs &args)
@@ -75,15 +241,19 @@ AdwNavigationPage *pageService(const NavArgs &args)
     const std::string service = args.page.substr(8);
     const std::string name = svc::serviceName(service);
     Page p = makePage(args, name, {false, 0});
-    if (service != "tidal") {
-        p.setContent(statusPage("loom-stream-symbolic", name, name + " browsing isn't built yet."));
+    const std::vector<Tab> *tabset = tabsFor(service);
+    if (!tabset) {
+        p.setContent(statusPage("loom-stream-symbolic", name, "Roon has no pages for " + name + "."));
         return p.page;
     }
+    // Qobuz: the genre filter of its album and playlist shelves (comma separated Qobuz genre ids; none = All genres).
+    auto genres = std::make_shared<std::set<std::string>>();
 
     GtkWidget *stack = adw_view_stack_new();
+    gtk_widget_set_name(stack, "svc-stack");
     adw_view_stack_set_vhomogeneous(ADW_VIEW_STACK(stack), FALSE);
     std::string first = args.get("section").empty() ? "new" : args.get("section");
-    for (const Tab &t : tabs()) {
+    for (const Tab &t : *tabset) {
         GtkWidget *box = nullptr;
         GtkWidget *sw = tabScroller(&box);
         g_object_set_data(G_OBJECT(sw), "tab-box", box);
@@ -93,7 +263,7 @@ AdwNavigationPage *pageService(const NavArgs &args)
     if (!adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), first.c_str()))
         first = "new";
 
-    auto populate = [stack, service] {
+    auto populate = [stack, service, tabset, genres] {
         const char *cur = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(stack));
         if (!cur)
             return;
@@ -101,12 +271,20 @@ AdwNavigationPage *pageService(const NavArgs &args)
         GtkWidget *box = GTK_WIDGET(g_object_get_data(G_OBJECT(sw), "tab-box"));
         if (!box || gtk_widget_get_first_child(box))
             return;
-        for (const Tab &t : tabs())
+        std::string path;
+        for (const std::string &g : *genres)
+            path += (path.empty() ? "" : ",") + g;
+        for (const Tab &t : *tabset)
             if (std::string(t.id) == cur)
-                for (const Section &sec : t.shelves) {
+                for (size_t si = 0; si < t.shelves.size(); ++si) {
+                    Section sec = t.shelves[si];
+                    if (si == 0)
+                        sec.hideEmpty = false;   // the first shelf of a tab shows its spinner, so the page is never blank
                     Spec spec;
                     spec.service = service;
                     spec.method = sec.method;
+                    if (sec.filtered)
+                        spec.argPath = path;
                     gtk_box_append(GTK_BOX(box), svc::shelfFor(spec, sec));
                 }
     };
@@ -114,8 +292,8 @@ AdwNavigationPage *pageService(const NavArgs &args)
     p.onLayout(stack, [stack](bool narrow) {
         svc::shelvesCompact(narrow);
         // Four tabs at the bottom of a phone: the long name gets a short one.
-        if (AdwViewStackPage *tab = adw_view_stack_get_page(ADW_VIEW_STACK(stack), adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), "collection")))
-            adw_view_stack_page_set_title(tab, narrow ? "Collection" : "My TIDAL collection");
+        if (GtkWidget *coll = adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), "collection"))
+            adw_view_stack_page_set_title(adw_view_stack_get_page(ADW_VIEW_STACK(stack), coll), narrow ? "Collection" : "My TIDAL collection");
     });
     GtkWidget *overlay = p.overlay;
     auto onTab = [stack, overlay, populate] {
@@ -128,6 +306,8 @@ AdwNavigationPage *pageService(const NavArgs &args)
     adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(stack), first.c_str());
     onTab();
 
+    if (service == "qobuz")
+        qobuzGenreFilter(p, stack, genres, onTab);
     GtkWidget *switcher = g_object_ref_sink(adw_view_switcher_new());
     adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_STACK(stack));
     adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(switcher), ADW_VIEW_SWITCHER_POLICY_WIDE);

@@ -1003,6 +1003,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     }
     if (!oid.empty()) {
         GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        gtk_widget_set_name(more, "track-more");
         J hint = opts.menuHint;
         hint.set("title", jstr(t, "title"));
         if (!opts.context.empty())
@@ -1496,6 +1497,134 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
         gtk_box_append(GTK_BOX(row), grid);
     }
     return card;
+}
+
+// ============================================================================================
+// star rating
+// ============================================================================================
+namespace {
+struct Stars {
+    int value = 0, hover = 0, size = 22;
+    std::function<void(int)> rate;
+};
+
+void starPath(cairo_t *cr, double cx, double cy, double r)
+{
+    const double inner = r * 0.46;
+    for (int i = 0; i < 10; ++i) {
+        const double a = -M_PI / 2 + i * M_PI / 5, rr = i % 2 ? inner : r;
+        const double x = cx + rr * std::cos(a), y = cy + rr * std::sin(a);
+        if (i == 0)
+            cairo_move_to(cr, x, y);
+        else
+            cairo_line_to(cr, x, y);
+    }
+    cairo_close_path(cr);
+}
+
+int starAt(GtkWidget *w, double x)
+{
+    const double cell = double(gtk_widget_get_width(w)) / 5.0;
+    const int i = std::clamp(int(x / cell), 0, 4);
+    return 2 * i + ((x - i * cell) < cell / 2 ? 1 : 2);
+}
+} // namespace
+
+GtkWidget *starRating(int value, std::function<void(int)> rate, int starSize)
+{
+    auto *s = new Stars{std::max(0, value), 0, starSize, std::move(rate)};
+    GtkWidget *da = gtk_drawing_area_new();
+    gtk_widget_add_css_class(da, "star-rating");
+    gtk_widget_set_name(da, "album-rating");
+    gtk_widget_set_size_request(da, starSize * 5 + 4, starSize + 2);
+    gtk_widget_set_cursor_from_name(da, "pointer");
+    gtk_widget_set_valign(da, GTK_ALIGN_CENTER);
+    gtk_accessible_update_property(GTK_ACCESSIBLE(da), GTK_ACCESSIBLE_PROPERTY_LABEL, "Rating", -1);
+    g_object_set_data_full(G_OBJECT(da), "stars", s, +[](gpointer p) { delete static_cast<Stars *>(p); });
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(da), +[](GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer ud) {
+        auto *st = static_cast<Stars *>(ud);
+        // the widget's CSS colour is the accent (style.cpp), so light, dark and the user's accent all follow
+        GdkRGBA accent;
+        gtk_widget_get_color(GTK_WIDGET(area), &accent);
+        const GdkRGBA dim = accent;
+        const double cell = double(w) / 5.0, r = std::min(cell, double(h)) / 2.0 - 1.0;
+        const int shown = st->hover > 0 ? st->hover : st->value;
+        for (int i = 0; i < 5; ++i) {
+            const double cx = cell * i + cell / 2.0, cy = h / 2.0;
+            // empty star: outline in the text colour at low alpha
+            starPath(cr, cx, cy, r);
+            cairo_set_source_rgba(cr, dim.red, dim.green, dim.blue, 0.30);
+            cairo_set_line_width(cr, 1.4);
+            cairo_stroke_preserve(cr);
+            cairo_set_source_rgba(cr, dim.red, dim.green, dim.blue, 0.10);
+            cairo_fill(cr);
+            const int fill = std::clamp(shown - 2 * i, 0, 2);   // 0, half or full
+            if (!fill)
+                continue;
+            cairo_save(cr);
+            cairo_rectangle(cr, cx - cell / 2.0, 0, fill == 2 ? cell : cell / 2.0, h);
+            cairo_clip(cr);
+            starPath(cr, cx, cy, r);
+            cairo_set_source_rgba(cr, accent.red, accent.green, accent.blue, st->hover > 0 ? 0.65 : 1.0);
+            cairo_fill(cr);
+            cairo_restore(cr);
+        }
+    }, s, nullptr);
+    GtkEventController *motion = gtk_event_controller_motion_new();
+    g_signal_connect(motion, "motion", cb(+[](GtkEventControllerMotion *, double x, double, gpointer ud) {
+        auto *da = GTK_WIDGET(ud);
+        static_cast<Stars *>(g_object_get_data(G_OBJECT(da), "stars"))->hover = starAt(da, x);
+        gtk_widget_queue_draw(da);
+    }), da);
+    g_signal_connect(motion, "leave", cb(+[](GtkEventControllerMotion *, gpointer ud) {
+        auto *da = GTK_WIDGET(ud);
+        static_cast<Stars *>(g_object_get_data(G_OBJECT(da), "stars"))->hover = 0;
+        gtk_widget_queue_draw(da);
+    }), da);
+    gtk_widget_add_controller(da, motion);
+    GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
+    g_signal_connect(click, "released", cb(+[](GtkGestureClick *, int, double x, double, gpointer ud) {
+        auto *da = GTK_WIDGET(ud);
+        auto *st = static_cast<Stars *>(g_object_get_data(G_OBJECT(da), "stars"));
+        const int v = starAt(da, x);
+        if (st->rate)
+            st->rate(v == st->value ? 0 : v);
+    }), da);
+    gtk_widget_add_controller(da, GTK_EVENT_CONTROLLER(click));
+    setStepAction(da, [da](const std::string &arg) {
+        auto *st = static_cast<Stars *>(g_object_get_data(G_OBJECT(da), "stars"));
+        const int v = std::clamp(std::atoi(arg.c_str()), 0, 10);
+        if (st->rate)
+            st->rate(v == st->value ? 0 : v);
+    });
+    return da;
+}
+
+void starRatingSet(GtkWidget *stars, int value)
+{
+    if (auto *s = static_cast<Stars *>(g_object_get_data(G_OBJECT(stars), "stars"))) {
+        s->value = std::max(0, value);
+        gtk_widget_queue_draw(stars);
+        const std::string tip = value > 0 ? "Rating: " + std::to_string(value / 2) + (value % 2 ? ".5" : "") + " of 5" : "Rate this album";
+        gtk_widget_set_tooltip_text(stars, tip.c_str());
+    }
+}
+
+void setStepAction(GtkWidget *w, std::function<void(const std::string &)> fn)
+{
+    using F = std::function<void(const std::string &)>;
+    g_object_set_data_full(G_OBJECT(w), "loom-step-action", new F(std::move(fn)), +[](gpointer p) { delete static_cast<F *>(p); });
+}
+
+bool runStepAction(GtkWidget *w, const std::string &arg)
+{
+    using F = std::function<void(const std::string &)>;
+    if (auto *f = static_cast<F *>(g_object_get_data(G_OBJECT(w), "loom-step-action"))) {
+        (*f)(arg);
+        return true;
+    }
+    return false;
 }
 
 } // namespace loom::gtk

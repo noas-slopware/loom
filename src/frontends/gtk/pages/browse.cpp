@@ -1,5 +1,7 @@
 #include "browse.h"
 
+#include "../menus.h"
+
 #include <algorithm>
 #include <map>
 
@@ -248,6 +250,8 @@ GtkWidget *workCard(JsonObject *w, bool detailed, int width)
     gtk_widget_set_valign(b, GTK_ALIGN_START);
     const std::string key = jstr(w, "key");
     onClick(b, [key] { app().openWork(key); });
+    // right-click / long-press: the work's menu (only when the row carries its oid)
+    onContextMenu(b, [b, held = J(w)](double x, double y) { openRowMenuAt(b, x, y, "work", held.obj()); });
     return b;
 }
 
@@ -280,6 +284,7 @@ GtkWidget *releaseCard(JsonObject *a)
     gtk_button_set_child(GTK_BUTTON(b), row);
     const std::string key = jstr(a, "key");
     onClick(b, [key] { app().openAlbum(key); });
+    onContextMenu(b, [b, held = J(a)](double x, double y) { openRowMenuAt(b, x, y, "album", held.obj()); });
     return b;
 }
 

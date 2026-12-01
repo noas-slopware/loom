@@ -124,6 +124,11 @@ J mergedView(JsonObject *view, const ViewDelta &delta);
 // "sonata" -> "sonatas", "symphony" -> "symphonies" (lower case).
 std::string pluralForm(std::string form);
 
+// The artist page's Essentials strip ("Discover the Essentials", clips played here with GtkMediaFile) and Upcoming Concerts;
+// nullptr when there is nothing to show. They read the artistExtras prop of that artist.
+GtkWidget *artistEssentials(const std::string &artistKey);
+GtkWidget *artistConcerts(const std::string &artistKey);
+
 // Roon's genre editor (genre ⋯ > Edit…) as a dialog.
 void openGenreEditor(const std::string &name);
 

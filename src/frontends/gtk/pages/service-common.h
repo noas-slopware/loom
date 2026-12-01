@@ -16,6 +16,7 @@ struct Section {
     bool hideEmpty = false;     // Roon leaves the shelf out when the service has nothing
     bool grid = false;          // My TIDAL collection: every item in a grid, no MORE
     const char *empty = "";     // the sentence for an empty shelf
+    bool filtered = false;      // Qobuz: the page's genre filter applies (the shelf's path = the genre ids)
 };
 
 struct Spec {
