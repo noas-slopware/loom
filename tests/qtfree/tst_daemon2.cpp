@@ -8,6 +8,7 @@
 #include "Harness.h"
 
 
+#include "daemon2/Controller.h"
 #include "daemon2/Daemon2.h"
 #include "daemon2/DaemonServer2.h"
 #include "daemon2/DaemonState.h"
@@ -970,6 +971,27 @@ TEST_CASE(goldenTranscript)
     }
     std::fprintf(stderr, "    golden: %d steps, %d client lines compared (%d byte for byte), %zu command steps, %d mismatching groups\n",
                  qt.steps, lineCount, rawChecked, qt.commands.size(), mismatches);
+}
+
+// A Qt frontend writing Loom.conf itself (QSettings: temp file renamed over it) reaches loomd2's
+// props without a command, as the Qt loomd's re-read at every flush did.
+TEST_CASE(settingsFileWatch)
+{
+    const std::string dir = scratchDir("settingswatch");
+    const std::string file = dir + "/Loom.conf";
+    writeFileAtomic(file, "[ui]\ntrackNumbers=false\n", mode_t(0600));
+    DaemonState state(file);
+    loom::daemon2::Controller ctl(state);
+    CHECK(state.props.get("showTrackNumbers") == Json(false));
+    {
+        IniSettings other(file);
+        other.setValue("ui/trackNumbers", true);
+        CHECK(other.sync());
+    }
+    const uint64_t deadline = Loop::nowUsec() + 2'000'000;
+    while (state.props.get("showTrackNumbers") != Json(true) && Loop::nowUsec() < deadline)
+        Loop::instance().processEvents(100);
+    CHECK(state.props.get("showTrackNumbers") == Json(true));
 }
 
 HARNESS_MAIN()

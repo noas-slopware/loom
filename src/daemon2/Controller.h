@@ -17,7 +17,10 @@
 
 #include "base/Json.h"
 
+#include "base/Loop.h"
+
 #include <functional>
+#include <memory>
 #include <map>
 #include <set>
 #include <string>
@@ -273,12 +276,19 @@ private:
     bool boolSetting(const std::string &key, bool def) const;
     void loadSorts();
     void prefsChanged() { refreshSettingsProps(); }
+    // Qt frontends write some keys straight into Loom.conf (QSettings); the Qt loomd re-read it at
+    // every flush. loomd2 watches the file with inotify and refreshes the derived props on a change.
+    void watchSettingsFile();
+    void onSettingsDirEvent();
 
     DaemonState &m_state;
     std::set<std::string> m_staleShelves;
     std::string m_tagsProfile, m_tagsFilter;
     bool m_tagsReady = false;
     std::vector<loom::base::ScopedConnection> m_conns;
+    int m_inotifyFd = -1;
+    std::string m_settingsBase;   // Loom.conf's file name inside its directory
+    std::unique_ptr<loom::base::IoWatch> m_settingsWatch;
 };
 
 } // namespace loom::daemon2

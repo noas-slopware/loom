@@ -13,6 +13,9 @@
 #include "base/System.h"
 
 #include <algorithm>
+#include <sys/epoll.h>
+#include <sys/inotify.h>
+#include <unistd.h>
 #include <cctype>
 #include <cstdlib>
 #include <filesystem>
@@ -370,9 +373,58 @@ Controller::Controller(DaemonState &state)
         if (name == "artBase")
             set("webDisplayUrl", webDisplayUrl());
     }));
+    watchSettingsFile();
 }
 
-Controller::~Controller() = default;
+Controller::~Controller()
+{
+    m_settingsWatch.reset();
+    if (m_inotifyFd >= 0)
+        ::close(m_inotifyFd);
+}
+
+void Controller::watchSettingsFile()
+{
+    const std::string &file = m_state.settingsFile();
+    const size_t slash = file.rfind('/');
+    if (file.empty() || slash == std::string::npos)
+        return;
+    const std::string dir = file.substr(0, slash);
+    m_settingsBase = file.substr(slash + 1);
+    m_inotifyFd = ::inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    if (m_inotifyFd < 0)
+        return;
+    // QSettings writes a temp file and renames it over Loom.conf (IN_MOVED_TO); plain writers close it.
+    if (::inotify_add_watch(m_inotifyFd, dir.c_str(), IN_CLOSE_WRITE | IN_MOVED_TO) < 0) {
+        ::close(m_inotifyFd);
+        m_inotifyFd = -1;
+        return;
+    }
+    m_settingsWatch = std::make_unique<loom::base::IoWatch>(m_inotifyFd, EPOLLIN, [this](uint32_t) { onSettingsDirEvent(); },
+                                                            m_state.loop());
+}
+
+void Controller::onSettingsDirEvent()
+{
+    alignas(inotify_event) char buf[4096];
+    bool ours = false;
+    for (;;) {
+        const ssize_t n = ::read(m_inotifyFd, buf, sizeof buf);
+        if (n <= 0)
+            break;
+        for (char *p = buf; p < buf + n;) {
+            const auto *ev = reinterpret_cast<const inotify_event *>(p);
+            if (ev->len && m_settingsBase == ev->name)
+                ours = true;
+            p += sizeof(inotify_event) + ev->len;
+        }
+    }
+    if (!ours)
+        return;
+    // Props only change when a value differs, so loomd2's own writes cost a diff and nothing else.
+    refreshSettingsProps();
+    loadSorts();
+}
 
 void Controller::seedProps()
 {
