@@ -1,5 +1,8 @@
 #include "Connection.h"
 
+#include "FseMessage.h"
+#include "Frame.h"
+
 #include "base/Log.h"
 #include "base/Strings.h"
 #include "base/System.h"
@@ -29,6 +32,15 @@ Bytes connectRequest(const Bytes &clientBrokerId)
 }
 
 } // namespace
+
+Json Connection::ourConnectRequest()
+{
+    FrameParser parser;
+    const std::vector<Frame> frames = parser.push(connectRequest(Bytes(16, '\0')));
+    if (frames.empty())
+        return Json::object();
+    return decodeFseMessage(frames.front().body).value_or(Json::object());
+}
 
 Connection::Connection(Loop &loop) : m_loop(loop), m_handshakeTimer(loop)
 {

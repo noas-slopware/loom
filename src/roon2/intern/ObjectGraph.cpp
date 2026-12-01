@@ -379,6 +379,17 @@ std::vector<const RoonObject *> ObjectGraph::byType(const std::string &shortName
     return out;
 }
 
+std::vector<const RoonObject *> ObjectGraph::objectsOfType(const std::string &shortName) const
+{
+    std::vector<const RoonObject *> out;
+    for (const auto &[type, oids] : m_oidsByType)
+        if (typeEndsWith(type, shortName))
+            for (uint64_t oid : oids)
+                if (const RoonObject *o = object(oid))
+                    out.push_back(o);
+    return out;
+}
+
 const RoonObject *ObjectGraph::first(const std::string &shortName) const
 {
     uint64_t best = 0;

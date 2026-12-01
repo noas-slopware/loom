@@ -1,5 +1,7 @@
 #include "FakeCore.h"
 
+#include "roon2/Sood.h"
+
 #include "roon2/intern/Args.h"
 #include "roon2/moo/MooClient.h"
 
@@ -152,6 +154,32 @@ void FakeCore::onSood(const Bytes &data, const std::string &sender, uint16_t por
 {
     if (!soodAnswers || data.size() < 6 || !data.starts_with("SOOD") || data[5] != 'Q')
         return;
+    if (onOtherSood) {
+        // The query's properties, read like a reply's.
+        Bytes asReply = data;
+        asReply[5] = 'R';
+        const auto q = loom::roon2::Sood::parseReply(asReply);
+        if (q && (q->contains("service_id") || q->contains("who_has_service_id"))) {
+            for (const auto &props : onOtherSood(*q)) {
+                Bytes r("SOOD");
+                r += char(2);
+                r += 'R';
+                for (const auto &[k, v] : props) {
+                    r += char(k.size());
+                    r.append(k);
+                    r += char((v.size() >> 8) & 0xff);
+                    r += char(v.size() & 0xff);
+                    r.append(v);
+                }
+                sockaddr_in to{};
+                to.sin_family = AF_INET;
+                to.sin_port = htons(port);
+                ::inet_pton(AF_INET, sender.c_str(), &to.sin_addr);
+                ::sendto(m_sood, r.data(), r.size(), 0, reinterpret_cast<sockaddr *>(&to), sizeof to);
+            }
+            return;
+        }
+    }
     Bytes out("SOOD");
     out += char(2);
     out += 'R';
@@ -356,11 +384,18 @@ void FakeCore::onBrokerFrame(const Frame &f)
     if (f.isResponse || m_broker < 0)
         return;   // the client's acks of our pings / flushes
     switch (f.cmd) {
-    case CmdSendMsg:   // ConnectRequest
+    case CmdSendMsg:   // ConnectRequest (and, refused, the update requests)
+        messages.push_back(f.body);
+        if (onConnectRequest && f.rid) {
+            send(onConnectRequest(*f.rid));
+            return;
+        }
         if (f.rid)
             send(encodeResponse(*f.rid, ""));
         return;
     case CmdGetSvc:
+        if (f.rid && !answerGetSvc)
+            return;
         if (f.rid) {
             // The initial graph and its FLUSH, then the answer (as her Core does).
             send(m_typeFrames + m_initial + flush() + encodeResponse(*f.rid, BinaryWriter().nullString().flexLong(m_opt.rootOid).data()));
@@ -451,6 +486,36 @@ void FakeCore::onMooData(WsClient &c)
         const size_t end = c.in.find("\r\n\r\n");
         if (end == std::string::npos)
             return;
+        // A plain HTTP GET (export's file and image downloads): the handler's bytes, or 404.
+        if (c.in.starts_with("GET ") && onHttpGet && !containsIgnoreCaseAscii(c.in.substr(0, end), "Upgrade: websocket")) {
+            const std::string target = c.in.substr(4, c.in.find(' ', 4) - 4);
+            const std::optional<Bytes> body = onHttpGet(target);
+            writeAll(c.fd, body ? "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body->size()) + "\r\nConnection: close\r\n\r\n" + *body
+                                : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+            c.watch.reset();
+            ::close(c.fd);
+            c.fd = -1;
+            return;
+        }
+        // A plain HTTP PUT (RemoteImport's /import/upload): the body, then the handler's answer, then close.
+        if (c.in.starts_with("PUT ")) {
+            size_t length = 0;
+            for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
+                if (startsWithIgnoreCaseAscii(line, "Content-Length:"))
+                    length = size_t(parseUInt64(trimmed(line.substr(15))).value_or(0));
+            if (c.in.size() < end + 4 + length)
+                return;   // more body to come
+            Upload u;
+            u.target = c.in.substr(4, c.in.find(' ', 4) - 4);
+            u.body = Bytes(c.in.substr(end + 4, length));
+            uploads.push_back(u);
+            const std::string answer = onUpload ? onUpload(u) : std::string("1502") + toHex(std::to_string(uploads.size()));
+            writeAll(c.fd, "HTTP/1.0 200 OK\r\nContent-Length: " + std::to_string(answer.size()) + "\r\n\r\n" + answer);
+            c.watch.reset();
+            ::close(c.fd);
+            c.fd = -1;
+            return;
+        }
         std::string key;
         for (const std::string &line : split(c.in.substr(0, end), "\r\n"))
             if (startsWithIgnoreCaseAscii(line, "Sec-WebSocket-Key:"))

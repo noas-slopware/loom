@@ -300,6 +300,7 @@ std::string formatType(const std::string &tIn)
         {"IDictionary", "System.Collections.Generic.IDictionary"},
         {"Dictionary", "System.Collections.Generic.Dictionary"},
         {"Nullable", "System.Nullable"},
+        {"Tuple", "System.Tuple"},
     };
 
     const std::string t = trimmed(tIn);

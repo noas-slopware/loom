@@ -171,6 +171,8 @@ void LiveSource2::decorateServerSettings(Json &out) const
         out["server"]["serialNumber"] = broker->str("HardwareSerialNumber");
         out["server"]["vendorVersion"] = broker->str("VendorSoftwareDisplayVersion");
         out["server"]["ipAddress"] = m_core.host;
+        // "OS version": RemoteBroker.OSVersion is the Core's SOOD `os_version` (DistributedBroker discovery).
+        out["server"]["osVersion"] = loom::base::jstr(loom::base::jget(m_core.props, "os_version"));
     }
     if (out.contains("arc")) {
         out["arc"]["testing"] = m_arcTesting;

@@ -27,6 +27,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -106,6 +107,23 @@ public:
     // SOOD answers only while this is on (a test turns it on once its IPC client is in, so it sees
     // everything the daemon does from the first discovery on).
     bool soodAnswers = true;
+
+    // ---- agent H (parity round 2): the connect answer, RemoteImport's uploads, SENDMSG bodies ------------------
+    // Frames to answer the ConnectRequest with (rid given), instead of the empty answer; with answerGetSvc false the
+    // root service never comes (a Core refusing our version).
+    std::function<Bytes(uint32_t rid)> onConnectRequest;
+    bool answerGetSvc = true;
+    std::vector<Bytes> messages;   // every SENDMSG body
+    struct Upload {
+        std::string target;   // "/import/upload?transaction_id=...&extension=.flac&..."
+        Bytes body;
+    };
+    std::vector<Upload> uploads;
+    std::function<std::string(const Upload &)> onUpload;   // the answer body (a Sooid in hex); default: a fresh one
+    // Plain HTTP GETs on the HTTP port (not the API's WebSocket): the body, nullopt = 404.
+    std::function<std::optional<Bytes>(const std::string &target)> onHttpGet;
+    // SOOD queries for another service (a `service_id` or `who_has_service_id` property): the replies to send.
+    std::function<std::vector<std::vector<std::pair<std::string, std::string>>>(const Json &query)> onOtherSood;
 
     // ---- the extension API --------------------------------------------------------------------------
     Json zones = Json::array();   // transport:2 zones as the Core sends them

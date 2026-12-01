@@ -457,6 +457,9 @@ Json LiveSource2::audioServerExtras(const RoonObject *srv) const
     x["isThisMachine"] = !srv->str("MachineName").empty()
                       && loom::base::toLowerAscii(srv->str("MachineName")) == loom::base::toLowerAscii(std::string(host));
     x["configVersion"] = srv->field("ConfigVersion").toInt();
+    // ZN-119: Roon's own RAAT config version is the constant 1 (settings: `$ctx.data.config_version > 1` shows
+    // "Warning: The software running on this <device> is older than the software managing your Audio devices.").
+    x["softwareOlder"] = srv->field("ConfigVersion").toInt() > 1;
     x["refreshing"] = m_raatRefreshing.contains(srv->oid);
     return x;
 }

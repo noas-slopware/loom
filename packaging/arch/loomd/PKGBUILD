@@ -6,7 +6,7 @@ pkgdesc='Loom Roon remote backend daemon (loomd) with built-in RAAT audio output
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
-depends=('systemd-libs' 'alsa-lib' 'libpipewire' 'gcc-libs' 'glibc')
+depends=('systemd-libs' 'alsa-lib' 'libpipewire' 'taglib' 'gcc-libs' 'glibc')
 makedepends=('cmake' 'ninja' 'git' 'pkgconf' 'nlohmann-json')
 optdepends=(
     'loom-dms: frontend for Dux Modular Shell'

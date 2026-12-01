@@ -1,5 +1,7 @@
 #include "Session.h"
 
+#include "FseMessage.h"
+
 #include "base/Log.h"
 #include "base/Strings.h"
 
@@ -186,6 +188,19 @@ void Session::open(const std::string &host, const std::string &coreId, uint16_t 
         closed.emit(reason);
     }));
     m_connections.push_back(m_remoting->pingReceived.scoped([this] { ++m_pingsReceived; }));
+    m_connections.push_back(m_remoting->connectReply.scoped([this](const Bytes &body) {
+        const auto msg = decodeFseMessage(body);
+        if (!msg)
+            return;
+        const std::string type = loom::base::jstr(loom::base::jget(*msg, "_type"));
+        if (type.ends_with(".InvalidVersionResponse"))
+            m_invalidVersion = true;
+        const Guard g = m_life.guard();
+        connectMessage.emit(*msg);
+        // RemoteBrokerV2.OnConnectResponse: DisconnectedResponse -> Disconnect().
+        if (g && type.ends_with(".DisconnectedResponse") && m_conn)
+            m_conn->close();
+    }));
     m_connections.push_back(m_remoting->pushed.scoped([this](const Frame &f) {
         const Guard g = m_life.guard();
         m_graph.ingest(f);
@@ -196,7 +211,9 @@ void Session::open(const std::string &host, const std::string &coreId, uint16_t 
     m_connections.push_back(m_graph.objectChanged.scoped([this](uint64_t, const std::string &, bool) { m_changedSinceFlush = true; }));
     m_connections.push_back(m_graph.flushed.scoped([this] {
         m_flushedOnce = true;
-        if (m_state == State::Loading && m_rootResolved) {
+        // A Core that refused our version (InvalidVersionResponse) still answers GETSVC (ServerConnectionV2.OnGetService
+        // isn't gated); Roon's client never asks then, so the link must not become Ready either.
+        if (m_state == State::Loading && m_rootResolved && !m_invalidVersion) {
             setState(State::Ready);
             m_changedSinceFlush = false;
             ready.emit();
@@ -222,6 +239,8 @@ void Session::onEstablished()
     m_remoting->getService(rootServiceGuid(), [this, g = m_life.guard()](bool ok, uint64_t oid, const std::string &status) {
         if (!g)
             return;
+        if (!ok && m_invalidVersion)
+            return;   // the Core refused our version and won't serve objects: stay linked for its updates
         if (!ok) {
             closed.emit(std::format("GETSVC(root) failed: {}", status));
             if (g && m_conn)
@@ -235,11 +254,17 @@ void Session::onEstablished()
         // Core happens to push something else (zone/queue change), which on a quiet Core never
         // comes: the "Connecting to Roon..." stalls. The initial graph is complete at that FLUSH,
         // so with nothing changed since, the session is ready now.
-        if (m_state == State::Loading && m_flushedOnce && !m_changedSinceFlush) {
+        if (m_state == State::Loading && m_flushedOnce && !m_changedSinceFlush && !m_invalidVersion) {
             setState(State::Ready);
             ready.emit();
         }
     });
+}
+
+void Session::sendUpdateRequest(const std::string &shortTypeName)
+{
+    if (m_remoting && m_conn)
+        m_remoting->sendMessage(encodeFseMessage("Sooloos.Msg.DistributedBroker." + shortTypeName));
 }
 
 void Session::armKeepalive()

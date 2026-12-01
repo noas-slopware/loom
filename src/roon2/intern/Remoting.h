@@ -46,6 +46,9 @@ public:
     void ping(Callback cb);
     // GCOBJS: tell the Core we dropped these proxies. No rid, like the official client.
     void gcObjects(const std::vector<uint64_t> &oids);
+    // SENDMSG without a rid: a Sooloos.Msg message the Core needs no answer to (RemoteUpdates'
+    // CheckForUpdatesRequest and friends while the Core refuses our version).
+    void sendMessage(const Bytes &fseMessage);
 
     // One immutable schema per type name for the whole session.
     int defineType(const std::string &typeName, const std::vector<TypeMemberDecl> &members);
@@ -56,6 +59,9 @@ public:
     int pendingCount() const { return int(m_pending.size()); }
 
     loom::base::Signal<const Frame &> pushed;   // every inbound request frame except PING
+    // Every answer to the replayed ConnectRequest (rid 1): ConnectResponse, InvalidVersionResponse,
+    // UpdatesChangedResponse, DisconnectedResponse, as FSE message bytes (FseMessage.h).
+    loom::base::Signal<const Bytes &> connectReply;
     loom::base::Signal<> pingReceived;
 
 private:

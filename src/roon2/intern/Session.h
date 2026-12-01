@@ -7,6 +7,7 @@
 #include "ObjectGraph.h"
 #include "Remoting.h"
 
+#include "base/Json.h"
 #include "base/Loop.h"
 #include "base/Signal.h"
 
@@ -81,6 +82,15 @@ public:
     loom::base::Signal<> ready;                      // root service resolved and the initial push flushed
     loom::base::Signal<const std::string &> closed;
     loom::base::Signal<const Frame &> frameIn;       // every inbound push (diagnostics)
+    // The Core's answers to our ConnectRequest, decoded (FseMessage.h): InvalidVersionResponse
+    // when it refuses our version, then UpdatesChangedResponse with its own update state.
+    loom::base::Signal<const loom::base::Json &> connectMessage;
+    // The Core answered InvalidVersionResponse: the link stays up (so its update state keeps coming
+    // and the update requests can go out, as Roon's RemoteBrokerV2 does) but never gets Ready.
+    bool invalidVersion() const { return m_invalidVersion; }
+    // RemoteUpdates on a refused link: "CheckForUpdatesRequest", "DownloadAndInstallRequest",
+    // "DownloadAndInstallAndRelaunchRequest", "RelaunchRequest" (Sooloos.Msg.DistributedBroker).
+    void sendUpdateRequest(const std::string &shortTypeName);
 
 private:
     void setState(State s);
@@ -97,6 +107,7 @@ private:
     uint64_t m_rootOid = 0;
     bool m_rootResolved = false;
     bool m_flushedOnce = false;   // the initial push's FLUSH has landed
+    bool m_invalidVersion = false;
     loom::base::Timer m_keepalive;
     loom::base::Timer m_sweep;
     std::unordered_map<uint64_t, int> m_retained;

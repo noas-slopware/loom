@@ -636,6 +636,7 @@ Json record(const std::string &binary, std::string *log, const std::vector<Step>
             out.push_back(Json{{"label", step.label}, {"state", st}});
         }
         out.push_back(Json{{"label", "hello"}, {"state", Json{{"version", !view.version.empty()}, {"snapshot", view.gotSnapshot}}}});
+        conn.onData = nullptr;   // `view` and `buf` end here; the idle spin below may still bring data
     } else {
         out = nullptr;
     }
@@ -775,6 +776,10 @@ const std::set<std::string> &loomd2Additions()
                                              "bookmarks", "coreMessages", "libraryStatus", "importLocations", "modelStatus", "shareSupport",
                                              "labels", "nugsSongs", "nugsVenues", "isClassical",
                                              "playActions", "radioPopups",
+                                             // parity round 2, agent H (docs "Version mismatch, Roon OS and Roon Bridges",
+                                             // "Import", "Export to a folder")
+                                             "coreVersionMismatch", "roonOs", "roonBridges", "importStatus", "exportRun",
+                                             "osVersion", "softwareOlder",
                                              // zones / outputs from the internal Transport (docs "Zones and outputs")
                                              "zoneOid", "mode", "canPlay", "canPause", "canSkip", "canUndo", "sleepPendingAtTrackEnd",
                                              "iconKey", "isPrivate", "channel", "audioInput", "supportsLevelingTarget", "levelingTarget",
@@ -2024,6 +2029,7 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
     CHECK(contains(calls(13), "AudioDeviceSetup::Abort(Base.ResultCallback)"));
 }
 #include "tst_live2_editors.inc"
+#include "tst_live2_h.inc"
 
 // ---- loomd2 only: backend batches 7, 11, 13 (docs "Streaming catalogs and Live Radio pages", "Shell services",
 // "Export and share") ------------------------------------------------------------------------------------------------

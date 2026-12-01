@@ -5,6 +5,7 @@
 #pragma once
 
 #include "base/Bytes.h"
+#include "base/Json.h"
 #include "base/Loop.h"
 #include "base/Signal.h"
 #include "base/Socket.h"
@@ -37,6 +38,8 @@ public:
     // core_id ("xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx") -> wire broker id:
     // the first three GUID groups are byte-reversed (.NET Guid.ToByteArray order).
     static Bytes brokerIdFromCoreId(const std::string &coreId);
+    // The ConnectRequest we send, decoded (FseMessage.h): ProtocolVersion, ProtocolHash, ClientBranch, ...
+    static loom::base::Json ourConnectRequest();
 
     loom::base::Signal<> established;
     loom::base::Signal<const Bytes &> dataReceived;   // remoting bytes, after the handshake

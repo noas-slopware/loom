@@ -70,6 +70,8 @@ public:
     // The first object of a type. Qt's QHash gave an arbitrary one; this gives the lowest oid,
     // so the pick is the same every run.
     const RoonObject *first(const std::string &shortName) const;
+    // Every object whose type name ends with ".<shortName>" (or is it), in oid order.
+    std::vector<const RoonObject *> objectsOfType(const std::string &shortName) const;
     std::vector<const RoonObject *> resolveItems(const RoonObject *collection) const;
     size_t objectCount() const { return m_objects.size(); }
     size_t typeCount() const { return m_types.size(); }

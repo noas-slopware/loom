@@ -636,6 +636,23 @@ private:
     struct DiscographyState;
     std::shared_ptr<DiscographyState> m_discography;
     DiscographyState &discography();
+    // ---- parity round 2, agent H: version mismatch, Roon OS / Roon Bridge discovery (LiveLink2.cpp),
+    //      import by copy (LiveImport2.cpp), export to a folder (LiveExport2.cpp) ----
+    bool handleLinkCommand(const std::string &command, const Json &args);
+    void watchConnectVersion(Session *s);   // connectTo: the Core's answer to our ConnectRequest
+    void startNetworkDevices();             // start: Roon Bridges on the network
+    bool handleImportCommand(const std::string &command, const Json &args);
+    bool handleExportCommand(const std::string &command, const Json &args);
+    bool handleBookmarkPageCommand(const std::string &command, const Json &args);   // LiveBookmarkPages2.cpp (SH-45)
+    struct LinkState;
+    std::shared_ptr<LinkState> m_link;
+    LinkState &link();
+    struct ImportState;
+    std::shared_ptr<ImportState> m_import;
+    ImportState &importState();
+    struct ExportState;
+    std::shared_ptr<ExportState> m_export;
+    ExportState &exportState();
 
     // ---- added by the port (members a ported file needed that the Qt header did not have) ----
 

@@ -517,6 +517,32 @@ public:
     Q_PROPERTY(QVariantMap shareLink READ shareLink NOTIFY shareLinkChanged)
     QVariantMap shareLink() const { return m_shareLink; }
     void setShareLink(const QVariantMap &m) { if (m != m_shareLink) { m_shareLink = m; emit shareLinkChanged(); } }
+    // ---- parity round 2, agent H: loomd2 only (docs "Version mismatch, Roon OS and Roon Bridges", "Import",
+    // "Export to a folder", "Bookmarks on the Core") ----
+    // The Core refused our version (SH-75): reason, branches, protocol versions, the Core's updates, Roon's flags.
+    Q_PROPERTY(QVariantMap coreVersionMismatch READ coreVersionMismatch NOTIFY coreVersionMismatchChanged)
+    QVariantMap coreVersionMismatch() const { return m_coreVersionMismatch; }
+    void setCoreVersionMismatch(const QVariantMap &m) { if (m != m_coreVersionMismatch) { m_coreVersionMismatch = m; emit coreVersionMismatchChanged(); } }
+    // Find Roon OS (ST-81): {searching, items:[{ip, webPort, url, version, vendor, model, serial}]}.
+    Q_PROPERTY(QVariantMap roonOs READ roonOs NOTIFY roonOsChanged)
+    QVariantMap roonOs() const { return m_roonOs; }
+    void setRoonOs(const QVariantMap &m) { if (m != m_roonOs) { m_roonOs = m; emit roonOsChanged(); } }
+    // Roon Bridges on the network (ST-203 / ST-204): {searching, items:[{uniqueId, machineName, ipAddress, osVersion, updates}]}.
+    Q_PROPERTY(QVariantMap roonBridges READ roonBridges NOTIFY roonBridgesChanged)
+    QVariantMap roonBridges() const { return m_roonBridges; }
+    void setRoonBridges(const QVariantMap &m) { if (m != m_roonBridges) { m_roonBridges = m; emit roonBridgesChanged(); } }
+    // Import by copy (SH-84 / SH-85): progress, error, the duplicates dialog's rows.
+    Q_PROPERTY(QVariantMap importStatus READ importStatus NOTIFY importStatusChanged)
+    QVariantMap importStatus() const { return m_importStatus; }
+    void setImportStatus(const QVariantMap &m) { if (m != m_importStatus) { m_importStatus = m; emit importStatusChanged(); } }
+    // Export to a folder (ED-136): counts, status, current file, per-track results.
+    Q_PROPERTY(QVariantMap exportRun READ exportRun NOTIFY exportRunChanged)
+    QVariantMap exportRun() const { return m_exportRun; }
+    void setExportRun(const QVariantMap &m) { if (m != m_exportRun) { m_exportRun = m; emit exportRunChanged(); } }
+    // A bookmark resolved for opening (SH-45): {id, page, oid, key, terms, ...}.
+    Q_PROPERTY(QVariantMap bookmarkOpen READ bookmarkOpen NOTIFY bookmarkOpenChanged)
+    QVariantMap bookmarkOpen() const { return m_bookmarkOpen; }
+    void setBookmarkOpen(const QVariantMap &m) { if (m != m_bookmarkOpen) { m_bookmarkOpen = m; emit bookmarkOpenChanged(); } }
     // Album gallery (item menus): {oid, album, loading, supportsSetMain, images:[{id, auxFileId, url, title, subtitle, width, height}]}.
     // loomd2 only (docs "Item menus", albumImages {oid}); empty until first asked for.
     Q_PROPERTY(QVariantMap albumImages READ albumImages NOTIFY albumImagesChanged)
@@ -1190,6 +1216,12 @@ signals:
     void exportInfoChanged();
     void shareLinkChanged();
     void albumImagesChanged();
+    void coreVersionMismatchChanged();
+    void roonOsChanged();
+    void roonBridgesChanged();
+    void importStatusChanged();
+    void exportRunChanged();
+    void bookmarkOpenChanged();
     void queuePartsChanged();
     void selectionBarChanged();
     void playActionsChanged();
@@ -1326,6 +1358,12 @@ private:
     QVariantMap m_exportInfo;
     QVariantMap m_shareLink;
     QVariantMap m_albumImages;
+    QVariantMap m_coreVersionMismatch;
+    QVariantMap m_roonOs;
+    QVariantMap m_roonBridges;
+    QVariantMap m_importStatus;
+    QVariantMap m_exportRun;
+    QVariantMap m_bookmarkOpen;
     QVariantMap m_queueParts;
     QVariantMap m_selectionBar;
     QVariantMap m_playActions;
