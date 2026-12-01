@@ -183,8 +183,9 @@ SceneMembers extraMembers(const std::string &t)
     if (t == "Zone")
         return {{"Name", PT::String}, {"Queue", PT::Object}, {"SignalPath", PT::Object}, {"Swim", PT::Object}, {"Loop", PT::Enum},
                 {"Mode", PT::Enum},   {"AutoSwim", PT::Bool}, {"CanAutoSwimNow", PT::Bool}, {"State", PT::Enum}, {"NowPlaying", PT::Object}};
-    if (t == "Endpoint")
-        return {{"Name", PT::String}, {"IsAvailable", PT::Bool}, {"SignalPath", PT::Object}, {"Zone", PT::Object}};
+    if (t == "Endpoint")   // Device: declared, never set in the scenario (loomd2DeviceSetup pushes it)
+        return {{"Name", PT::String}, {"IsAvailable", PT::Bool}, {"SignalPath", PT::Object}, {"Zone", PT::Object}, {"Device", PT::Object},
+                {"MinVolumeDouble", PT::Double}, {"MaxVolumeDouble", PT::Double}};
     if (t == "Profile")
         return {{"Image", PT::Object},
                 {"LastFmLoginStatus", PT::Enum},

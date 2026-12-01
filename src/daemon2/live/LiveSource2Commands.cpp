@@ -76,7 +76,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     if (handleViewCommand(command, args) || handleMoreCommand(command, args))
         return;
-    if (handleEditCommand(command, args) || handleCoreSettingsCommand(command, args) || handleDiscoverCommand(command, args))
+    if (handleEditCommand(command, args) || handleDeviceSetupCommand(command, args) || handleSettingsMoreCommand(command, args)
+        || handleCoreSettingsCommand(command, args)
+        || handleDiscoverCommand(command, args))
         return;
     if (command == "rescan") {
         std::vector<std::string> hosts;
@@ -130,8 +132,11 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         // changed while connecting is applied now, and onReady() runs the library with it.
         applyPrefs();
         const std::string key = jstr(args, "key");
-        if (key == "albumCompilation" || key == "albumPick" || key == "albumRating")
-            return;   // badges / stars are drawn from prefs by the frontends; rows don't change
+        static const std::set<std::string> drawnOnly{"albumCompilation", "albumPick", "albumRating", "albumListenLater", "albumFavorite",
+                                                     "albumBanned", "albumQobuz", "albumKkbox", "albumNugs", "albumMqa", "albumLive",
+                                                     "albumBootleg", "albumVersion", "dropsCreationSuggestions", "radioNotifications"};
+        if (drawnOnly.contains(key))
+            return;   // badges / stars / notices are drawn from prefs by the frontends; rows don't change
         if (!m_session || m_session->state() != Session::State::Ready)
             return;
         restartLibrary();
@@ -365,20 +370,14 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         }, 10000);
         return;
     }
-    if (command == "enableAudioDevice" || command == "disableAudioDevice" || command == "resetAudioDevice") {
+    // enableAudioDevice (AirPlay password / code, the real device type) is LiveDeviceSetup2.cpp's.
+    if (command == "disableAudioDevice" || command == "resetAudioDevice") {
         const uint64_t oid = oidArg(args, "oid");
         const std::string devType = jstr(args, "deviceType");
         if (!oid || devType.empty() || !m_session || m_session->state() != Session::State::Ready)
             return;
         const auto life = m_life.guard();
-        if (command == "enableAudioDevice") {
-            m_session->call(oid, devType, "Enable", {"ResultCallback<Endpoint>"}, {}, [this, life](const CallResult &r) {
-                if (!life) return;
-                if (!r.success)
-                    m_roon.notify(std::format("Couldn't enable audio device ({}).", r.status));
-                publishAudioDevices();
-            }, 10000);
-        } else if (command == "disableAudioDevice") {
+        if (command == "disableAudioDevice") {
             m_session->call(oid, devType, "Disable", {"ResultCallback"}, {}, [this, life](const CallResult &r) {
                 if (!life) return;
                 if (!r.success)

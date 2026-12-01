@@ -193,7 +193,10 @@ const std::vector<std::string> &boolPrefs()
 {
     static const std::vector<std::string> k{"showHidden", "albumFormat", "albumLoudness", "albumCompilation", "albumExplicit",
                                             "albumTidal", "albumInLibrary", "allowMoreCovers", "libraryCounts",
-                                            "onlyCompletePerformances", "folderArt", "showScrollToTop", "albumPick", "albumRating"};
+                                            "onlyCompletePerformances", "folderArt", "showScrollToTop", "albumPick", "albumRating",
+                                            "albumListenLater", "albumFavorite", "albumBanned", "albumQobuz", "albumKkbox",
+                                            "albumNugs", "albumMqa", "albumLive", "albumBootleg", "albumVersion",
+                                            "dropsCreationSuggestions", "radioNotifications"};
     return k;
 }
 
@@ -844,6 +847,23 @@ Json Controller::prefs() const
         // show_album_rating; the toggles write "true" or "", nothing sets them first: off unless "true").
         {"albumPick", [] { return Json(roonSetting("show_album_pick") == "true"); }},
         {"albumRating", [] { return Json(roonSetting("show_album_rating") == "true"); }},
+        // The rest of Customize album display (settings.broo:269-597): the toggles write "hide" / "" (on unless "hide")
+        // or "true" / "" (off unless "true"), the same way. albumBanned only shows with Broker.SupportsGlobalBans,
+        // albumKkbox only while KKBOX is signed in.
+        {"albumListenLater", [] { return Json(roonSetting("show_album_listen_later") != "hide"); }},
+        {"albumFavorite", [] { return Json(roonSetting("show_album_favorite") != "hide"); }},
+        {"albumBanned", [] { return Json(roonSetting("show_album_ban") != "hide"); }},
+        {"albumQobuz", [] { return Json(roonSetting("show_album_qobuz") != "hide"); }},
+        {"albumKkbox", [] { return Json(roonSetting("show_album_kkbox") != "hide"); }},
+        {"albumNugs", [] { return Json(roonSetting("show_album_nugs") != "hide"); }},
+        {"albumMqa", [] { return Json(roonSetting("show_album_mqa") == "true"); }},
+        {"albumLive", [] { return Json(roonSetting("show_album_live") == "true"); }},
+        {"albumBootleg", [] { return Json(roonSetting("show_album_bootleg") == "true"); }},
+        {"albumVersion", [] { return Json(roonSetting("album_version") == "true"); }},
+        // Settings > General "Show Drops creation suggestions" (settings.broo:1621-1635), under "Show Drops on artist pages".
+        {"dropsCreationSuggestions", [] { return Json(roonSetting("show_drops_creation_suggestions") != "hide"); }},
+        // Settings > Setup "Enable Roon Radio notifications" (settings.broo:2015-2024): hide_radio_popup "true" = off.
+        {"radioNotifications", [] { return Json(roonSetting("hide_radio_popup") != "true"); }},
     };
     IniSettings s(m_state.settingsFile());
     Json out = Json::object();

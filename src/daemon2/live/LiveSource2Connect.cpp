@@ -236,6 +236,8 @@ void LiveSource2::onReady()
             || loom::base::contains(type, "RoonApiExtension>") || loom::base::contains(type, "RoonApiAuthorization>"))
             publishExtensions();
         museObjectChanged(oid, type);
+        if (oid && oid == m_extSettingsObject)
+            publishExtensionSettings();   // the extension changed its settings layout
         if (oid && oid == m_albumOid)
             refreshAlbumFlags();
         if (oid && oid == m_artistOid)

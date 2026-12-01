@@ -151,6 +151,7 @@ void LiveSource2::publishStorage()
     Json out = Json::object();
     out["locations"] = rows;
     out["defaultIgnorePatterns"] = stringArray(defaults);
+    decorateStorage(out);   // legacy iTunes libraries, import locations (LiveSettingsMore2.cpp)
     m_roon.setStorage(out);
 }
 

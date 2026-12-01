@@ -7,6 +7,7 @@
 #include "roon2/intern/Args.h"
 #include "roon2/intern/Calls.h"
 #include "roon2/intern/Connection.h"
+#include "roon2/intern/DeviceCalls.h"
 #include "roon2/intern/FolderCalls.h"
 #include "roon2/intern/Frame.h"
 #include "roon2/intern/GapCalls.h"
@@ -18,6 +19,7 @@
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Remoting.h"
 #include "roon2/intern/SelectionCalls.h"
+#include "roon2/intern/SettingsCalls.h"
 #include "roon2/intern/Session.h"
 #include "roon2/intern/Wire.h"
 #include "roon2/moo/MooClient.h"
@@ -2008,6 +2010,225 @@ TEST_CASE(sessionAgainstFakeCore)
     CHECK_EQ(closedReason, "The remote host closed the connection");
     CHECK(states == (std::vector<Session::State>{Session::State::Connecting, Session::State::Loading, Session::State::Ready,
                                                  Session::State::Closed}));
+}
+
+// ---- Device Setup and Settings > Audio (DeviceCalls.h): every setter of the table against TypeDirectory.cs's
+// AudioDeviceSetup strings (all 41 listed; the table covers every Set* but SetProduct / SetBridgedProduct /
+// SetVolumeLimits, which have their own builders), the device actions, and the argument blocks.
+TEST_CASE(deviceSetupSignaturesMatchTypeDirectory)
+{
+    using namespace calls;
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string res = "Base.ResultCallback";
+    const std::set<std::string> catalog{
+        "Sooloos.Broker.Api.AudioDeviceSetup::Abort(Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::AirPlay_SetIsCompatMode(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Commit(Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Devialet_SetBufferSize(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetBufferSize(double?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetClockMasterPriority(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetDisableMQADeviceSupport(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetEventDrivenMode(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetForceMaxVolume(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetIntegerMode(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetNastyFormatProbe(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetSyncAdjustment(double?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetUseMaxBufferSize(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RAAT_SetUsePowerOfTwoBufferSize(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::RestoreDefaults(Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetAutoSleepSeconds(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetBridgedProduct(Sooloos.Broker.Api.Product, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetDsdStrategy(Sooloos.Broker.Api.DsdStrategy, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetEnableMQACoreDecoder(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetEnableStereoChannelMapping(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetExclusiveMode(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetExternalSourceControls(System.Collections.Generic.IList<Sooloos.Broker.Api.ExternalSourceControl>, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetIsPrivate(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetMaxBitsPerSample(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetMaxDsdSampleRateMultiplier(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetMaxSampleRateMultiplier(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetMQACapabilities(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetOutputChannels(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetOutputMixing(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetProduct(Sooloos.Broker.Api.Product, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetResyncDelay(double, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetSwapRearAndSurroundChannels(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetVolumeControl(Sooloos.Broker.Api.AudioDeviceVolumeControl, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::SetVolumeLimits(double?, double?, double?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetBrightness(int, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetInactiveDisplay(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetNowPlayingDisplay2(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetNowPlayingDisplay(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetTimeZone(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetUse24HourClock(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.AudioDeviceSetup::Squeezebox_SetUseFlacCompression(bool, Base.ResultCallback)",
+    };
+    CHECK_EQ(catalog.size(), size_t(41));
+    std::set<std::string> covered;
+    for (const SetupField &f : setupFields()) {
+        const std::string sig = setupSet(f, {}).signature();
+        CHECK_MSG(catalog.contains(sig), sig);
+        CHECK_MSG(covered.insert(sig).second, sig);   // one row per setter
+        CHECK_MSG(setupField(f.key) == &f, f.key);
+    }
+    for (const Call &c : {setupRestoreDefaults(), setupSetBridgedProduct(1), setupSetProduct(1), setupCommit(), setupAbort(),
+                          setupSetVolumeLimits(0, 0, 0)})
+        covered.insert(c.signature());
+    // Every setter of the catalog is reachable.
+    CHECK_EQ(covered, catalog);
+
+    Connection conn;
+    Remoting rem(conn);
+    const std::vector<std::pair<Call, std::string>> table{
+        {beginSetupPlain("RaatServerAudioDevice"), api + "RaatServerAudioDevice::BeginSetup(" + res + "<" + api + "AudioDeviceSetup>)"},
+        {beginSetupPlain("AirPlayAudioDevice"), api + "AirPlayAudioDevice::BeginSetup(" + res + "<" + api + "AudioDeviceSetup>)"},
+        {deviceEnable("RaatServerAudioDevice"), api + "RaatServerAudioDevice::Enable(" + res + "<" + api + "Endpoint>)"},
+        {deviceEnable("RaatAudioDevice"), api + "RaatAudioDevice::Enable(" + res + "<" + api + "Endpoint>)"},
+        {deviceDisable("RaatServerAudioDevice"), api + "RaatServerAudioDevice::Disable(" + res + ")"},
+        {airplayEnable(std::string("1234")), api + "AirPlayAudioDevice::Enable(string, " + res + "<" + api + "Endpoint>)"},
+        {airplayStartPin(), api + "AirPlayAudioDevice::StartPin(" + res + "<bool>)"},
+        {raatServerRefresh(), api + "RaatServer::Refresh(" + res + ")"},
+        {raatServerDeviceRetry(), api + "RaatServerAudioDevice::Retry(" + res + ")"},
+        {raatDeviceForceExit(), api + "RaatAudioDevice::ForceExit()"},
+        {hqplayerRemove(), api + "HQPlayerAudioDevice::Remove(" + res + ")"},
+        {deviceDbGetVendors(rem, "x", 0, false), api + "DeviceDb::GetVendors(" + api + "VendorCriteria, " + res + "<" + api + "DataList<" + api + "Vendor>>)"},
+        {deviceDbGetProductsBy(rem, "x", 5, true, 7), api + "DeviceDb::GetProducts(" + api + "ProductCriteria, " + res + "<" + api + "DataList<" + api + "Product>>)"},
+    };
+    for (const auto &[c, expect] : table)
+        CHECK_EQ(c.signature(), expect);
+    CHECK(!raatDeviceForceExit().reply);
+    CHECK(raatServerRefresh().reply && hqplayerRemove().reply);
+}
+
+TEST_CASE(deviceSetupArgumentBytes)
+{
+    using namespace calls;
+    using loom::base::Json;
+    // bool, int, int? (null = Default), double, double?, string, enum by name, a ref, a ref list.
+    CHECK_EQ(toHex(*setupArgs(SetupArg::Bool, Json(true))), "01");
+    CHECK_EQ(toHex(*setupArgs(SetupArg::Int, Json(-1))), toHex(BinaryWriter().integer(-1).data()));
+    CHECK_EQ(toHex(*setupArgs(SetupArg::NullableInt, Json(nullptr))), "00");
+    CHECK_EQ(toHex(*setupArgs(SetupArg::NullableInt, Json(4))), "0104");
+    CHECK_EQ(*setupArgs(SetupArg::Double, Json(0.5)), BinaryWriter().f64(0.5).data());
+    CHECK_EQ(*setupArgs(SetupArg::NullableDouble, Json(0.25)), BinaryWriter().boolean(true).f64(0.25).data());
+    CHECK_EQ(toHex(*setupArgs(SetupArg::NullableDouble, Json(nullptr))), "00");
+    CHECK_EQ(toHex(*setupArgs(SetupArg::String, Json("downmix_only"))), toHex(BinaryWriter().string("downmix_only").data()));
+    // DsdStrategy: ConvertToPcm 0, EncapsulateDcs 1, EncapsulateDop 2, Native 3 (Roon.Broker.Api/DsdStrategy.cs).
+    CHECK_EQ(toHex(*setupArgs(SetupArg::DsdStrategy, Json("EncapsulateDop"))), "02");
+    CHECK_EQ(toHex(*setupArgs(SetupArg::DsdStrategy, Json("Native"))), "03");
+    CHECK(!setupArgs(SetupArg::DsdStrategy, Json("Bogus")));
+    CHECK_EQ(toHex(*setupArgs(SetupArg::Ref, Json("901"))), "8705");
+    CHECK_EQ(*setupArgs(SetupArg::RefList, Json::array({"901", "902"})), Args().refCollection({901, 902}).data());
+    // Wrong kinds are refused, not coerced.
+    CHECK(!setupArgs(SetupArg::Bool, Json(1)));
+    CHECK(!setupArgs(SetupArg::String, Json(3)));
+    CHECK(!setupArgs(SetupArg::Ref, Json(nullptr)));
+    CHECK_EQ(toHex(setupSetBridgedProduct(901).args), "8705");
+    CHECK(setupRestoreDefaults().args.empty() && raatServerRefresh().args.empty() && airplayStartPin().args.empty());
+    CHECK_EQ(airplayEnable(std::string("ab")).args, Args().str("ab").data());
+    CHECK_EQ(airplayEnable(std::nullopt).args, Args().nullStr().data());
+    // The picker's criteria: TextFilter, AutodetectDevice / AutodetectBridgedDevice, RequireVendors [vendor].
+    Connection conn;
+    Remoting rem(conn);
+    const Bytes plain = deviceDbGetProductsBy(rem, "dac", 0, false, 0).args;
+    CHECK_EQ(plain, deviceDbGetProducts(rem, "dac").args);   // the same struct the old picker sent
+    const Bytes vendor = deviceDbGetProductsBy(rem, "", 0, false, 901).args;
+    CHECK(contains(vendor, fromHex("0301" "8705")));          // IList member: len 3, count 1, ref 901
+    const Bytes detect = deviceDbGetVendors(rem, "", 901, true).args;
+    CHECK(contains(detect, fromHex("8705")));
+}
+
+// ---- Settings that need the Core (SettingsCalls.h): TypeDirectory.cs strings verbatim, then the argument blocks.
+TEST_CASE(settingsSignaturesMatchTypeDirectory)
+{
+    using namespace calls;
+    Connection conn;
+    Remoting rem(conn);
+    const std::set<std::string> catalog{
+        "Sooloos.Broker.Api.Backups::AddAutomaticBackupDestination(Sooloos.Broker.Api.AutomaticBackupDestinationConfig, Base.ResultCallback<Sooloos.Broker.Api.AutomaticBackupDestination>)",
+        "Sooloos.Broker.Api.Backups::ClearRestoreProgress()",
+        "Sooloos.Broker.Api.Backups::EditAutomaticBackupDestination(Sooloos.Broker.Api.AutomaticBackupDestination, Sooloos.Broker.Api.AutomaticBackupDestinationEditConfig, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Backups::RemoveAutomaticBackupDestination(Sooloos.Broker.Api.AutomaticBackupDestination, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Backups::RemoveBackup(Sooloos.Broker.Api.FileSystemEntry, string, string, Base.ResultCallback<Sooloos.Broker.Api.BackupStatus>)",
+        "Sooloos.Broker.Api.Backups::RestoreBackup2(Sooloos.Broker.Api.FileSystemEntry, string, string)",
+        "Sooloos.Broker.Api.KKBox::SetDesiredStreamFormat(Sooloos.Broker.Api.KKBoxStreamFormat, Base.ResultCallback)",
+        "Sooloos.Broker.Api.KKBox::SyncLibrary()",
+        "Sooloos.Broker.Api.Library::SetPreferredStreamingService(string, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Locations::SetImportLocation(Sooloos.Broker.Api.Location)",
+        "Sooloos.Broker.Api.Mobile::SetCurrentPort(int?, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Mobile::VerifyPortForward(Base.ResultCallback)",
+        "Sooloos.Broker.Api.Nugs::SetDesiredStreamFormat(Sooloos.Broker.Api.NugsStreamFormat, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Profile::Edit(Sooloos.Broker.Api.ProfileEdit, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Profile::SetScrobbleRadioTracksLastFm(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Profile::SetScrobbleRadioTracksListenBrainz(bool, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Qobuz::SetDesiredStreamFormat(Sooloos.Broker.Api.QobuzStreamFormat, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Qobuz::SyncLibrary()",
+        "Sooloos.Broker.Api.RoonApiExtension::GetSettings(Base.ResultCallback<Sooloos.Broker.Api.RoonApiSettings>)",
+        "Sooloos.Broker.Api.RoonApiSettings::ButtonPress(string, string, Base.ResultCallback<Sooloos.Broker.Api.RoonApiSettingsButtonPressResult>)",
+        "Sooloos.Broker.Api.RoonApiSettings::Destroy()",
+        "Sooloos.Broker.Api.RoonApiSettings::SaveSettings(string, bool, Base.ResultCallback<Sooloos.Broker.Api.RoonApiSettingsSaveResult>)",
+        "Sooloos.Broker.Api.Tidal::SetDesiredStreamFormat(Sooloos.Broker.Api.TidalStreamFormat, Base.ResultCallback)",
+        "Sooloos.Broker.Api.Tidal::SyncLibrary()",
+    };
+    ProfileEditArgs pe;
+    pe.name = std::string("Noa");
+    const std::vector<Call> mine{
+        backupsAddDestination(rem, 3600, 86400, 10, 901), backupsClearRestoreProgress(), backupsEditDestination(rem, 900, 3600, 86400, 10, 0),
+        backupsRemoveDestination(900), backupsRemoveBackup(901, "m", "b"), backupsRestore2(901, "m", "b"),
+        serviceSetDesiredStreamFormat("KKBox", 3), serviceSyncLibrary("KKBox"), librarySetPreferredStreamingService("Tidal"),
+        locationsSetImportLocation(901), mobileSetCurrentPort(std::nullopt), mobileVerifyPortForward(),
+        serviceSetDesiredStreamFormat("Nugs", 2), profileEdit(rem, pe), profileSetScrobbleRadio(false, true),
+        profileSetScrobbleRadio(true, true), serviceSetDesiredStreamFormat("Qobuz", 3), serviceSyncLibrary("Qobuz"),
+        extensionGetSettings(), extensionButtonPress("b", "{}"), extensionSettingsDestroy(), extensionSaveSettings("{}", true),
+        serviceSetDesiredStreamFormat("Tidal", 0), serviceSyncLibrary("Tidal"),
+    };
+    std::set<std::string> got;
+    for (const Call &c : mine) {
+        CHECK_MSG(catalog.contains(c.signature()), c.signature());
+        got.insert(c.signature());
+    }
+    CHECK_EQ(got, catalog);
+    // No-callback ones go out without a reply id.
+    for (const Call &c : {backupsClearRestoreProgress(), backupsRestore2(1, "m", "b"), serviceSyncLibrary("Tidal"),
+                          locationsSetImportLocation(1), extensionSettingsDestroy()})
+        CHECK_MSG(!c.reply, c.signature());
+}
+
+TEST_CASE(settingsArgumentBytes)
+{
+    using namespace calls;
+    CHECK_EQ(librarySetPreferredStreamingService("Qobuz").args, Args().str("Qobuz").data());
+    CHECK_EQ(toHex(locationsSetImportLocation(901).args), "8705");
+    CHECK_EQ(toHex(serviceSetDesiredStreamFormat("Tidal", 2).args), "02");
+    CHECK(serviceSyncLibrary("Tidal").args.empty());
+    CHECK_EQ(toHex(profileSetScrobbleRadio(true, false).args), "00");
+    CHECK_EQ(toHex(mobileSetCurrentPort(std::nullopt).args), "00");   // automatic ("Reset")
+    CHECK_EQ(mobileSetCurrentPort(55000).args, BinaryWriter().boolean(true).integer(55000).data());
+    CHECK_EQ(toHex(mobileSetCurrentPort(0).args), "0100");               // remote access off
+    CHECK_EQ(toHex(backupsRemoveDestination(901).args), "8705");
+    CHECK_EQ(backupsRemoveBackup(901, "mid", "bk").args, Args().ref(901).str("mid").str("bk").data());
+    CHECK_EQ(backupsRestore2(901, "mid", "bk").args, Args().ref(901).str("mid").str("bk").data());
+    CHECK_EQ(extensionSaveSettings("{\"values\":{}}", true).args, Args().str("{\"values\":{}}").boolean(true).data());
+    CHECK_EQ(extensionButtonPress("go", "{}").args, Args().str("go").str("{}").data());
+    // Structs: the members the client sets, by name (schema order is the encoder's job).
+    Connection conn;
+    Remoting rem(conn);
+    const Bytes add = backupsAddDestination(rem, 7200, 604800, 5, 901).args;
+    CHECK(contains(add, fromHex("8705")));
+    const Bytes edit = backupsEditDestination(rem, 900, 7200, 604800, 5, 0).args;
+    CHECK(edit.starts_with(fromHex("8704")));                            // the destination ref first, then the struct
+    ProfileEditArgs clear;
+    clear.birthDate = std::string();
+    clear.setImage = true;   // no bytes: "Remove photo"
+    const Bytes ce = profileEdit(rem, clear).args;
+    ProfileEditArgs set;
+    set.birthDate = std::string("19990101");
+    set.setImage = true;
+    set.image = Bytes("\xFF\xD8\xFF\xE0", 4);
+    const Bytes se = profileEdit(rem, set).args;
+    CHECK(contains(se, "19990101"));
+    CHECK(contains(se, std::string_view("\xFF\xD8\xFF\xE0", 4)));
+    CHECK(!contains(ce, "19990101") && ce != se);
 }
 
 HARNESS_MAIN()

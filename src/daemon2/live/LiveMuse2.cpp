@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <cstring>
+#include <ctime>
 #include <format>
 #include <functional>
 #include <iterator>
@@ -118,7 +119,7 @@ const std::map<std::string, std::string> &addTypeLabels()
         {"radiance", "Radiance"},
         {"headroom_adjustment", "Headroom management"},
         {"sample_rate_conversion", "Sample rate conversion"},
-        {"open_headphones", "Headphone EQ"},
+        {"ohd_presets", "Headphone EQ"},
     };
     return t;
 }
@@ -147,7 +148,7 @@ std::string optionLabel(const std::string &prop, const std::string &key)
                             {"lowpass_30khz", "Recommended (30kHz Low pass filter)"},
                             {"lowpass_50khz", "Permissive (50kHz Low pass filter)"},
                             {"none", "Unfiltered (Use with caution)"}}},
-        {"SampleRateConversionMode", {{"none", "Disabled"},
+        {"SampleRateConversionMode", {{"none", "For compatibility only"},
                                       {"power_of_2_upsampling", "Max PCM rate (power of 2)"},
                                       {"max_sample_rate", "Max PCM rate"},
                                       {"dsd", "DSD"},
@@ -158,13 +159,130 @@ std::string optionLabel(const std::string &prop, const std::string &key)
                         {"custom", "Custom"}}},
         {"TargetCurve", {{"flat", "Flat"}, {"harman", "Harman"}}},
         {"AudezeFilterType", {{"lowlatency", "Audeze low-latency"},
-                              {"linear", "Audeze linear"}}},
+                              {"clear", "Audeze linear"}}},
     };
     std::string v;
     if (const auto it = t.find(prop); it != t.end())
         if (const auto jt = it->second.find(key); jt != it->second.end())
             v = jt->second;
+    // settings_dsp.broo:494 / 553 / 2985: a value the client doesn't know reads "Unknown: <key>".
+    if (v.empty() && (prop == "SampleRateConversionMode" || prop == "SRCFilterType" || prop == "TargetCurve"))
+        return "Unknown: " + key;
     return v.empty() ? prettyKey(key) : v;
+}
+
+// "YYYY-MM-DD HH:MM" (UTC) for ms since epoch; empty for 0.
+std::string utcDateTime(int64_t ms)
+{
+    if (ms <= 0)
+        return {};
+    const std::time_t t = std::time_t(ms / 1000);
+    std::tm tm{};
+    gmtime_r(&t, &tm);
+    char buf[32];
+    std::strftime(buf, sizeof buf, "%Y-%m-%d %H:%M", &tm);
+    return buf;
+}
+
+// A ".NET DateTime" field as ms since epoch, 0 when absent.
+int64_t dateMs(const RoonObject *o, const char *name);
+
+// One "see here" style link inside a description (Roon's [r:url:...]see here[/] markup): the frontend links `text`.
+Json descriptionLink(const std::string &text, const std::string &url)
+{
+    Json l = Json::object();
+    l["text"] = text;
+    l["url"] = url;
+    Json out = Json::array();
+    out.push_back(l);
+    return out;
+}
+
+// The Audeze presets list (settings_dsp.broo:7-125, 1954-2001): model names (label__header_audeze_*), the series header
+// Roon shows above that model (the first of its series in the Core's order) and the descriptions (label__desc_audeze_preset).
+struct AudezeModel { const char *key, *name, *series, *description; };
+const AudezeModel *audezeModel(const std::string &key)
+{
+    static const AudezeModel t[] = {
+        {"audeze_isine10", "iSINE10/LX", "", "The iSINE10/LX are the world's first In-Ear Planar Magnetic Headphones from Audeze"},
+        {"audeze_isine20", "iSINE20", "", "The iSINE 20s In-Ear Planar Magnetic Headphones from Audeze are a step up from the iSINE 10, featuring a longer voice-coil that enables better control and responsiveness"},
+        {"audeze_lcdi4", "LCD-i4", "", "Audeze took the award winning LCD-4 design and scaled it down to create an end-game in-ear headphone that is far more portable."},
+        {"audeze_lcd4", "LCD-4", "", "The LCD-4 is our reference headphone featuring unique Double Fluxor magnet arrays for the most powerful magnetic flux density in existence."},
+        {"audeze_lcd5", "LCD-5", "", "Our Latest Flagship, 1/3 Less Weight! For the past decade, Audeze\xE2\x80\x99s LCD series has set the standard for planar magnetic headphone performance. With the LCD-5, everything has been improved \xE2\x80\x93 drivers, earpads, frame design - to set a new standard for performance and comfort."},
+        {"audeze_lcdmx4", "LCD-MX4", "Reference Series", "The LCD-MX4 headphones' lightweight design includes a durable magnesium housing with a carbon fiber headband. At 30% lighter than the LCD4 model, the new MX4 is perfect for long mixing sessions and hours of critical listening."},
+        {"audeze_lcd4z", "LCD-4z", "", "Featuring a new look and greater efficiency, the design and sound of the LCD-4z is sure to thrill! Engineered with a new magnesium housing to produce a light-weight, visually appealing headphone, the LCD-4z maintains the sound signature of LCD-4."},
+        {"audeze_lcd3", "LCD-3", "Origins Series", "The LCD-3 is said to be the best in the world and its natural timbre, especially through the midrange, has been described as a thing of beauty."},
+        {"audeze_lcdx", "LCD-X", "", "The LCD-X is incredibly dynamic, nimble, neutral and transparent, accurately revealing everything on the recording. It quickly became the ultimate tool for recording engineers, musicians and audiophiles alike for its clean, accurate sound."},
+        {"audeze_lcdxc", "LCD-XC", "", "The closed-back LCD-XC offers all the sonic thrills of the LCD Collection\xE2\x80\x99s open designs while isolating the listener and reducing ambient noise."},
+        {"audeze_lcd2", "LCD-2", "", "The LCD-2 is the most forgiving of poor recordings in the LCD Collection with a beautiful, musically rich presentation that communicates the warmth, power and glory of music."},
+        {"audeze_lcd2c", "LCD-2C", "", "Since its release, our original LCD2 headphone has been an industry favorite amongst passionate listeners everywhere. Audeze proudly presents a new take on our classic LCD2 design with a lightweight suspension headband, nylon rings, remodeled audio jacks, and the slightly warm sound signature of the original LCD2 driver."},
+        {"audeze_lcd2cclosed", "LCD-2 Closed-Back", "", "Building on the classic sound of the LCD-2, this closed-backed headphone offers a pure, authentic listening experience but with increased isolation and greatly reduced ambient noise."},
+        {"audeze_euclid", "Euclid", "In-ears", "Our new Euclid combines all of these features to deliver superior detail retrieval and sonic accuracy with a soundstage and dynamic range so robust you'll forget you're listening to a closed-back in-ear."},
+        {"audeze_crbn", "CRBN Electrostatic", "Flagship Series", "Featuring carbon nanotubes to eliminate problems commonly found in previous electrostatic designs. Originally developed for MRI medical applications, top audio professionals have called CRBN the best sounding electrostatic headphone to-date."},
+        {"audeze_el8c", "EL-8 Closed/Ti", "", "The same extreme performance in a closed-back model for greater privacy and isolation from the environment."},
+        {"audeze_el8open", "EL-8 Open", "EL-8 Series", "The EL-8 open is the clear choice for anyone looking for audiophile and pro-grade sound.  in a portable, over-the-ear form factor."},
+        {"audeze_sineclosed", "SINE Closed", "SINE Series", "The SINE Series headphone is the next step up for many conventional headphone users. The world\xE2\x80\x99s first on-ear planar magnetic is a blend of striking modern industrial design, top-quality build, and leading-edge planar magnetic technology."},
+        {"audeze_sineopen", "SINE DX Open", "", "An open-back version of Audeze's critically acclaimed SINE closed-back, with drivers optimized for an open-back headphone offers an amazingly smooth frequency response, an open soundstage."},
+        {"audeze_lcdx_2021", "LCD-X 2021", "", "The LCD-X 2021 is incredibly dynamic, nimble. neutral and transparent, accurately revealing everything on the It recording. It quickly became the ultimate tool for recording engineers, musicians and audiophiles alike for its clean, accurate sound."},
+        {"audeze_lcdxc_2021", "LCD-XC 2021", "", "The closed-back LCD-XC 2021 offers all the sonic thrills of the LCD Collection's open designs while isolating the listener and reducing ambient noise."},
+        {"audeze_lcd1", "LCD-1", "", "Description: A compact, foldable reference headphone on the go; it is easy to drive, and has a neutral sound signature."},
+        {"audeze_lcdgx", "LCD-GX", "Gaming & Multimedia", "The world's first audiophile gaming headphones. LCD-GX advances gaming audio by combining the finest in sound quality with clear voice chat for the serious purist audiophile gamer."},
+    };
+    for (const AudezeModel &m : t)
+        if (key == m.key)
+            return &m;
+    return nullptr;
+}
+
+// label__ohd_custom_repo_error (settings_dsp.broo:42-46): HeadphoneEqItem.LoadStatus -> Roon's error text.
+std::string ohdLoadError(const std::string &status)
+{
+    if (status == "InvalidUrl")
+        return "Invalid URL";
+    if (status == "NotFound")
+        return "Database file not found";
+    if (status == "DatabaseError")
+        return "Invalid database file";
+    return "Can't load repository";
+}
+
+// Convolution filter parse errors (settings_dsp.broo:803-820): ErrorKey -> Roon's sentence, "Unknown <key>" otherwise.
+// cfg_invalid_output_channel reads a string-table entry whose text isn't in the script; its wording here follows the
+// input-channel sentence next to it (inferred).
+std::string convolutionErrorText(const std::string &key, const std::string &value)
+{
+    static const std::map<std::string, std::string> plain{
+        {"cfg_first_line_invalid", "The header line of the config file is not valid"},
+        {"cfg_invalid_input_delay_count", "The number of input delays must match the number of input channels"},
+        {"cfg_invalid_input_delay_value", "Invalid input delay value"},
+        {"cfg_invalid_output_delay_count", "The number of output delays must match the number of output channels"},
+        {"cfg_invalid_output_delay_value", "Invalid output delay value"},
+        {"cfg_invalid_header_section", "Invalid header section"},
+        {"failed_to_parse_audio_file", "Failed to parse audio file"},
+        {"filter_spec_must_have_at_least_one_path_spec", "Filter configuration must have at least one path"},
+        {"failed_to_parse_cfg_file", "Failed to parse configuration file"},
+        {"no_specs_found", "No filter specifications found"},
+        {"unsupported_file_format", "Unsupported file format"},
+        {"unexpected_error", "Unexpected error"},
+        {"unreadable_zip_file", "Unreadable zip file"},
+    };
+    static const std::map<std::string, std::string> withValue{
+        {"cfg_ir_file_not_found", "IR file not found: "},
+        {"cfg_invalid_filter_channel", "Invalid filter channel: "},
+        {"cfg_invalid_input_channel_weights", "Invalid input channel weights: "},
+        {"cfg_invalid_output_channel", "Invalid output channel: "},
+    };
+    if (const auto it = plain.find(key); it != plain.end())
+        return it->second;
+    if (const auto it = withValue.find(key); it != withValue.end())
+        return it->second + value;
+    return "Unknown " + key;
+}
+
+int64_t dateMs(const RoonObject *o, const char *name)
+{
+    const Value v = fieldOr(o, name, Value());
+    return v.isValid() ? loom::base::dotnetBinaryToMsSinceEpoch(v.toULongLong()) : 0;
 }
 
 std::string rateLabel(int64_t r)
@@ -356,6 +474,13 @@ Json peqFilterMap(const ObjectGraph &g, const RoonObject *f)
                 rule["oid"] = oidStr(r->oid);
                 rule["input"] = r->field("InputChannel")["Name"].toJson();
                 rule["output"] = r->field("OutputChannel")["Name"].toJson();
+                // The dropdowns' current values; dspSet {oid: rule, prop: "InputChannel"|"OutputChannel", value: {name, channel}}.
+                for (const auto &[key, member] : {std::pair{"inputChannel", "InputChannel"}, std::pair{"outputChannel", "OutputChannel"}}) {
+                    Json ch = Json::object();
+                    ch["name"] = r->field(member)["Name"].toJson();
+                    ch["channel"] = r->field(member)["Channel"].toJson();
+                    rule[key] = ch;
+                }
                 rule["gainDb"] = d(r, "GainDb");
                 rule["invertPhase"] = b(r, "InvertPhase");
                 rules.push_back(rule);
@@ -384,10 +509,15 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
 {
     Json c = Json::array();
     if (kind == "headroom") {
+        // settings_dsp.broo:2249-2251, verbatim; "see here" is a link (descriptionLinks).
         item["description"] =
-            "Digital signal processing can result in audio samples that exceed the allowed range. When this happens, "
-            "Roon clips outgoing samples to the allowed range, which distorts the audio. If you hear distortion, try "
-            "creating some headroom by applying a small negative gain. Another way to combat clipping is to turn on volume leveling.";
+            "Digital signal processing can result in audio samples that exceed the allowed range.\n\n"
+            "When this happens, Roon clips outgoing samples to the allowed range before sending them to your playback device, "
+            "which introduces distortion.\n\n"
+            "If you find that your MUSE settings are causing clipping, try creating some headroom by applying a small negative "
+            "gain to the signal. Another way to combat clipping is to turn on volume leveling.\n\n"
+            "For more information, see here.";
+        item["descriptionLinks"] = descriptionLink("see here", "http://go.roonlabs.com/Roon/dsp-headroom-adjustment");
         if (b(o, "SupportsGainDb"))
             c.push_back(ctlNumber(o->oid, "GainDb", "Headroom adjustment (dB)", d(o, "GainDb"), Json(d(o, "MinGainDb")),
                                   Json(d(o, "MaxGainDb")), d(o, "GainDbStep", 0.1), "dB", "If you're not sure, start with -3dB."));
@@ -407,16 +537,18 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
                 opt["label"] = rateLabel(r.toLongLong());
                 opts.push_back(opt);
             }
-            c.push_back(ctlChoice(o->oid, "DsdOutputRate", "DSD sample rate", Json(fieldOr(o, "DsdOutputRate", Value(0)).toInt()), opts));
+            c.push_back(ctlChoice(o->oid, "DsdOutputRate", "DSD sample rate", Json(fieldOr(o, "DsdOutputRate", Value(0)).toInt()), opts,
+                                  "Select a sample rate for DSD output"));
         }
-        if (b(o, "SupportsSampleRateConversionRules") || s(o, "SampleRateConversionMode") == "custom") {
+        // settings_dsp.broo:509: the per-rate table only with the Core's flag; the first entry is "Default" (no change).
+        if (b(o, "SupportsSampleRateConversionRules")) {
             Json rules = Json::array();
             for (const RoonObject *r : refList(g, o->ref("SampleRateConversionRules"))) {
                 Json opts = Json::array();
                 {
                     Json none = Json::object();
                     none["value"] = Json(nullptr);
-                    none["label"] = "No change";
+                    none["label"] = "Default";
                     opts.push_back(none);
                 }
                 for (const Value &v : valueList(g, r->ref("SupportedOutputSampleRates"))) {
@@ -434,14 +566,20 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
             }
             item["rules"] = rules;   // rows: input -> dspSet {oid, prop "OutputSampleRate", value int|null}
         }
-        if (b(o, "SupportsSRCFilterType"))
-            c.push_back(ctlChoice(o->oid, "SRCFilterType", "Sample rate conversion filter", Json(s(o, "SRCFilterType")),
-                                  stringOptions(valueList(g, o->ref("SupportedSRCFilterType")), "SRCFilterType"),
-                                  "Choose your preferred filter."));
+        // Sub-titles (settings_dsp.broo:527-564): a control carrying `section` starts one; `sectionHelp` is its note.
+        if (b(o, "SupportsSRCFilterType")) {
+            Json ctl = ctlChoice(o->oid, "SRCFilterType", "Sample rate conversion filter", Json(s(o, "SRCFilterType")),
+                                 stringOptions(valueList(g, o->ref("SupportedSRCFilterType")), "SRCFilterType"),
+                                 "Choose your preferred filter.");
+            ctl["section"] = "Sample rate conversion settings";
+            ctl["sectionHelp"] = "These settings are also taken into account when conversions are performed for compatibility reasons.";
+            c.push_back(ctl);
+        }
+        const size_t dsdFirst = c.size();
         if (b(o, "SupportsDSDModulator"))
-            c.push_back(ctlChoice(o->oid, "DSDModulator", "Sigma Delta modulator", Json(s(o, "DSDModulator")),
+            c.push_back(ctlChoice(o->oid, "DSDModulator", "Sigma-Delta modulator", Json(s(o, "DSDModulator")),
                                   stringOptions(valueList(g, o->ref("SupportedDSDModulator")), "DSDModulator"),
-                                  "The Sigma Delta modulator converts PCM to DSD."));
+                                  "The Sigma Delta modulator converts PCM to DSD"));
         if (b(o, "SupportsDsdOutputGainAdjustmentDb")) {
             Json opts = Json::array();
             for (const Value &v : valueList(g, o->ref("SupportedDsdOutputGainAdjustmentDb"))) {
@@ -454,33 +592,63 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
                                   "Attenuate the signal entering the Sigma Delta modulator in order to manage instability."));
         }
         if (b(o, "SupportsParallelDSDModulator"))
-            c.push_back(ctlSwitch(o->oid, "ParallelDSDModulator", "Parallelize Sigma-Delta modulator", b(o, "ParallelDSDModulator")));
+            c.push_back(ctlSwitch(o->oid, "ParallelDSDModulator", "Parallelize Sigma-Delta modulator", b(o, "ParallelDSDModulator"),
+                                  "Enables the use of multiple CPU cores. This is less efficient overall, but can make more demanding configurations possible."));
         if (b(o, "SupportsAllowDSDProcessing"))
-            c.push_back(ctlSwitch(o->oid, "AllowDSDProcessing", "Enable native DSD processing", b(o, "AllowDSDProcessing")));
+            c.push_back(ctlSwitch(o->oid, "AllowDSDProcessing", "Enable native DSD processing", b(o, "AllowDSDProcessing"),
+                                  "Enables processing and resampling of DSD source material without converting to PCM. It might be necessary to disable this setting on less powerful systems."));
         if (b(o, "SupportsDsdToPcmFilter"))
             c.push_back(ctlChoice(o->oid, "DsdToPcmFilter", "DSD to PCM filter", Json(s(o, "DsdToPcmFilter")),
                                   stringOptions(valueList(g, o->ref("SupportedDsdToPcmFilterValues")), "DsdToPcmFilter")));
-        if (b(o, "SupportsDsdToPcmGain"))
-            c.push_back(ctlNumber(o->oid, "DsdToPcmGain", "DSD to PCM Gain", d(o, "DsdToPcmGain"), Json(0), Json(12), 1, "dB"));
+        if (b(o, "SupportsDsdToPcmGain")) {
+            // settings_dsp.broo:646-647: Roon's fixed list, "+6.0dB" down to "+0.0dB".
+            Json opts = Json::array();
+            for (int gain = 6; gain >= 0; --gain) {
+                Json opt = Json::object();
+                opt["value"] = double(gain);
+                opt["label"] = std::format("+{}.0dB", gain);
+                opts.push_back(opt);
+            }
+            c.push_back(ctlChoice(o->oid, "DsdToPcmGain", "DSD to PCM Gain", Json(d(o, "DsdToPcmGain")), opts));
+        }
+        if (c.size() > dsdFirst) {
+            c[dsdFirst]["section"] = "DSD processing settings";
+            c[dsdFirst]["sectionHelp"] = "";
+        }
     } else if (kind == "crossfeed") {
+        // settings_dsp.broo:2168-2170.
         item["description"] =
             "Crossfeed makes headphone listening feel more like listening to speakers. It makes the largest impact on early "
-            "stereo recordings where instruments are panned hard each side.";
+            "stereo recordings where instruments are panned hard each side.\n\n"
+            "For more information on the implementation that Roon is using, see here";
+        item["descriptionLinks"] = descriptionLink("see here", "http://bs2b.sourceforge.net/");
         if (b(o, "SupportsPreset"))
             c.push_back(ctlChoice(o->oid, "Preset", "Preset", Json(s(o, "Preset")),
                                   stringOptions(valueList(g, o->ref("SupportedPresets")), "BS2BPreset"),
-                                  "Select a preset or \"Custom\"."));
-        const bool custom = !b(o, "SupportsPreset") || s(o, "Preset") == "custom";
-        if (custom && b(o, "SupportsCutFrequency"))
-            c.push_back(ctlNumber(o->oid, "CutFrequency", "Cut frequency (Hz)", d(o, "CutFrequency"), Json(d(o, "MinCutFrequency")),
-                                  Json(d(o, "MaxCutFrequency")), 10, "Hz"));
-        if (custom && b(o, "SupportsFeedLevelDb"))
-            c.push_back(ctlNumber(o->oid, "FeedLevelDb", "Feed level (dB)", d(o, "FeedLevelDb"), Json(d(o, "MinFeedLevelDb")),
-                                  Json(d(o, "MaxFeedLevelDb")), 0.5, "dB"));
+                                  "Select a preset or \"Custom\""));
+        // Both rows are always listed; Roon makes them insensitive unless the Core supports them (the custom preset),
+        // settings_dsp.broo:2198 / 2214 (Widget.set__Sensitivity). The hint under each is the range.
+        Json cut = ctlNumber(o->oid, "CutFrequency", "Cut frequency (Hz)", d(o, "CutFrequency"), Json(d(o, "MinCutFrequency")),
+                             Json(d(o, "MaxCutFrequency")), 10, "Hz");
+        cut["sensitive"] = b(o, "SupportsCutFrequency");
+        cut["rangeHint"] = std::format("{}Hz-{}Hz.", loom::base::formatDoubleG(d(o, "MinCutFrequency"), 10),
+                                       loom::base::formatDoubleG(d(o, "MaxCutFrequency"), 10));
+        c.push_back(cut);
+        Json feed = ctlNumber(o->oid, "FeedLevelDb", "Feed level (dB)", d(o, "FeedLevelDb"), Json(d(o, "MinFeedLevelDb")),
+                              Json(d(o, "MaxFeedLevelDb")), 0.5, "dB");
+        feed["sensitive"] = b(o, "SupportsFeedLevelDb");
+        feed["rangeHint"] = std::format("{}dB-{}dB", loom::base::formatDoubleG(d(o, "MinFeedLevelDb"), 10),
+                                        loom::base::formatDoubleG(d(o, "MaxFeedLevelDb"), 10));
+        c.push_back(feed);
     } else if (kind == "speakerSetup") {
+        // settings_dsp.broo:1833, verbatim (the trailing space after the first paragraph included).
         item["description"] =
-            "Enter the distance from each speaker to your listening position. Delays are computed from the differences, "
-            "so the farthest speaker gets none. Use \"Invert phase\" for speakers that are wired backwards.";
+            "These settings are used to compensate for placement or loudness differences between your speakers. It is best to "
+            "set distances first, then use an SPL meter or calibrated microphone at the listening position to compensate for "
+            "loudness differences. \n\n"
+            "Delays are computed based on the differences in distance between the farthest speaker, which receives no delay, "
+            "and the remaining speakers, which receive positive delays. Delay compensation is bit-perfect.\n\n"
+            "\"Invert phase\" may be useful if a speaker, or your whole system, is wired backwards.";
         Json speakers = Json::array();
         for (const RoonObject *r : refList(g, o->ref("Speakers"))) {
             Json sp = Json::object();
@@ -497,52 +665,99 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
             c.push_back(ctlSwitch(o->oid, "InvertPhase", "Invert phase for all channels", b(o, "InvertPhase"),
                                   "This should only be used if your system requires it."));
     } else if (kind == "convolution") {
+        // settings_dsp.broo:676-689, verbatim; then "Currently selected filter" and the name or "(none)".
         item["description"] =
-            "Load an impulse response as a .wav file, or a .zip with a convolver config (.cfg) and its impulse responses. "
-            "Roon picks the best match for the sample rate and channel layout of what's playing.";
+            "Convolution is a powerful signal processing method that is commonly used for things like room correction, "
+            "headphone listening, or surround processing.\n\n"
+            "Roon does not generate Convolution filters--this is done using an external piece of software.\n\n"
+            "Roon supports Convolution filters in several forms:\n\n"
+            "- An impulse response file, usually in .wav format, that describes the filter\n"
+            "- A .zip file containing one or more impulse response files\n"
+            "- A .zip file containing one or more convolver-style .cfg files and their associated impulse response files\n\n"
+            "In cases where a .zip file with multiple filters is provided, Roon will choose the best match filter by "
+            "considering the sample rate and channel configuration of the source material.\n\n"
+            "For more detailed documentation on Roon's convolution feature, see here.";
+        item["descriptionLinks"] = descriptionLink("see here", "http://go.roonlabs.com/Roon/dsp-convolution");
         item["filterName"] = s(o, "FilterName");
+        item["filterLabel"] = s(o, "FilterName").empty() ? std::string("(none)") : s(o, "FilterName");
         Json ext = Json::array();
         for (const char *e : {"zip", "wav", "flac", "aiff", "pcm", "dbl", "m4a"})
             ext.push_back(std::string(e));
         item["extensions"] = ext;
     } else if (kind == "radiance") {
         Json filters = Json::array();
-        {
-            Json none = Json::object();
-            none["value"] = "";
-            none["label"] = "None";
-            filters.push_back(none);
-        }
+        // settings_dsp.broo:2901: "<broker> - <endpoint> - <measure time>". Roon's script reads `.endpint_display_name`
+        // (sic), a member the client doesn't expose, so its own middle part comes out empty; Loom sends the endpoint name.
+        // measureMs is MeasureTimestamp for the frontend's own date format.
         for (const RoonObject *f : refList(g, o->ref("AvailableFilters"))) {
+            const int64_t ms = dateMs(f, "MeasureTimestamp");
             Json flt = Json::object();
             flt["value"] = oidStr(f->oid);
-            flt["label"] = std::format("{} \xC2\xB7 {}", s(f, "EndpointDisplayName"), s(f, "BrokerDisplayName"));
+            flt["label"] = std::format("{} - {} - {}", s(f, "BrokerDisplayName"), s(f, "EndpointDisplayName"), utcDateTime(ms));
+            flt["measureMs"] = ms;
             filters.push_back(flt);
         }
         item["licensed"] = b(o, "IsLicensed");
-        c.push_back(ctlChoice(o->oid, "Filter", "Choose your measurement", Json(o->ref("Filter") ? oidStr(o->ref("Filter")) : std::string()), filters,
-                              "The first step is to measure your room. To get started, grab the Radiance App."));
+        // settings_dsp.broo:2878-2883: the intro and the app link, then the measurement picker when there are filters.
+        item["description"] = "Roon Radiance is the awesome new Room Correction from Roon!\n\n"
+                              "The first step is to measure your room. To get started, grab the Radiance App.";
+        item["descriptionLinks"] = descriptionLink("Radiance App", "http://go.roonlabs.com/Roon/radianceapp");
+        if (!filters.empty())
+            c.push_back(ctlChoice(o->oid, "Filter", "Choose Your Measurement", Json(o->ref("Filter") ? oidStr(o->ref("Filter")) : std::string()),
+                                  filters, "Choose which measurement to use"));
+        if (b(o, "SupportsMix")) {
+            // A 0..1 slider Roon labels with the percentage, "Dry" at the left and "Wet" at the right.
+            Json mix = ctlNumber(o->oid, "Mix", "Mix", d(o, "Mix"), Json(0), Json(1), 0.01, "%", "Controls the amount of preset applied");
+            mix["percent"] = true;
+            mix["minLabel"] = "Dry";
+            mix["maxLabel"] = "Wet";
+            c.push_back(mix);
+        }
         if (b(o, "SupportsTargetCurve"))
-            c.push_back(ctlChoice(o->oid, "TargetCurve", "Target curve", Json(s(o, "TargetCurve")),
-                                  stringOptions(valueList(g, o->ref("SupportedTargetCurves")), "TargetCurve")));
-        if (b(o, "SupportsMix"))
-            c.push_back(ctlNumber(o->oid, "Mix", "Mix", d(o, "Mix"), Json(0), Json(1), 0.05, std::string()));
+            c.push_back(ctlChoice(o->oid, "TargetCurve", "Target Curve", Json(s(o, "TargetCurve")),
+                                  stringOptions(valueList(g, o->ref("SupportedTargetCurves")), "TargetCurve"),
+                                  "Choose your preferred target curve."));
     } else if (kind == "audezePresets") {
         if (b(o, "SupportsPreset")) {
+            // settings_dsp.broo:1954-2001: one card per supported preset in the Core's order, Roon's model name,
+            // the series header above a series' first model, the description and "More info".
             Json opts = Json::array();
             for (const RoonObject *p : refList(g, o->ref("SupportedPresets"))) {
+                const std::string key = s(p, "PresetKey");
+                const AudezeModel *m = audezeModel(key);
                 Json opt = Json::object();
                 opt["value"] = oidStr(p->oid);
-                opt["label"] = prettyKey(loom::base::toUpperAscii(loom::base::replaceAll(s(p, "PresetKey"), "audeze_", "")));
+                opt["label"] = m ? std::string(m->name)
+                                 : prettyKey(loom::base::toUpperAscii(loom::base::replaceAll(key, "audeze_", "")));
+                opt["presetKey"] = key;
+                opt["series"] = m ? std::string(m->series) : std::string();
+                opt["description"] = m ? std::string(m->description) : std::string();
+                opt["moreInfoUrl"] = "http://go.roonlabs.com/Roon/dsppreset-" + key;
                 opts.push_back(opt);
             }
             c.push_back(ctlChoice(o->oid, "Preset", "Headphones", Json(o->ref("Preset") ? oidStr(o->ref("Preset")) : std::string()), opts));
         }
-        if (b(o, "SupportsMix"))
-            c.push_back(ctlNumber(o->oid, "Mix", "Mix", d(o, "Mix"), Json(0), Json(1), 0.05, std::string(), "Controls the amount of preset applied."));
-        if (b(o, "SupportsFilterType"))
-            c.push_back(ctlChoice(o->oid, "FilterType", "Filter type", Json(s(o, "FilterType")),
-                                  stringOptions(ValueList{Value(std::string("lowlatency")), Value(std::string("linear"))}, "AudezeFilterType")));
+        // The "Customize" expander (when SupportsFilterType): Mix (a 0..1 slider shown as a percentage, "Dry" .. "Wet")
+        // and Filter. Roon's filter values are "lowlatency" and "clear" (settings_dsp.broo:2079-2080).
+        if (b(o, "SupportsMix") && b(o, "SupportsFilterType")) {
+            Json mix = ctlNumber(o->oid, "Mix", "Mix", d(o, "Mix"), Json(0), Json(1), 0.01, "%", "Controls the amount of preset applied");
+            mix["percent"] = true;
+            mix["minLabel"] = "Dry";
+            mix["maxLabel"] = "Wet";
+            mix["section"] = "Customize";
+            mix["sectionHelp"] = "";
+            c.push_back(mix);
+        }
+        if (b(o, "SupportsFilterType")) {
+            Json ft = ctlChoice(o->oid, "FilterType", "Filter", Json(s(o, "FilterType")),
+                                stringOptions(ValueList{Value(std::string("lowlatency")), Value(std::string("clear"))}, "AudezeFilterType"),
+                                "Choose the type of filter used by the preset");
+            if (!(b(o, "SupportsMix"))) {
+                ft["section"] = "Customize";
+                ft["sectionHelp"] = "";
+            }
+            c.push_back(ft);
+        }
     } else if (kind == "parametricEq") {
         item["spec"] = specMap(g, o->field("Spec"));   // dspSetSpec {oid, spec}
     } else if (kind == "peq") {
@@ -582,6 +797,22 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
         }
         item["hasUpdate"] = o->ref("UpdatedPreset") != 0;
         item["customUrl"] = s(o, "CustomUrl");
+        // settings_dsp.broo:3215-3322: an error is any LoadStatus but Success / IsLoading; Roon's sentence names the
+        // custom repo when one is set.
+        const std::string ls = s(o, "LoadStatus");
+        const bool loadFailed = !ls.empty() && ls != "Success" && ls != "IsLoading";
+        item["loadErrorText"] = !loadFailed ? std::string()
+                              : (s(o, "CustomUrl").empty() ? std::string("There was a problem loading the open headphone database: ")
+                                                           : std::string("There was a problem loading your custom repo: "))
+                                    + ohdLoadError(ls);
+        // "There's an updated version of this preset [Update]" selects this one (dspHeadphoneSetPreset {preset}).
+        if (const RoonObject *up = g.object(o->ref("UpdatedPreset"))) {
+            Json u = Json::object();
+            u["oid"] = oidStr(up->oid);
+            u["author"] = s(up, "Author");
+            u["details"] = s(up, "Details");
+            item["updatedPreset"] = u;
+        }
     }
     item["controls"] = c;
 }
@@ -960,7 +1191,7 @@ void LiveSource2::publishZoneDsp()
         const auto lt = addTypeLabels().find(k.toString());
         Json row = Json::object();
         row["value"] = k.toString();
-        row["label"] = lt == addTypeLabels().end() ? prettyKey(k.toString()) : lt->second;
+        row["label"] = lt == addTypeLabels().end() ? std::string("Unknown filter") : lt->second;   // dialog_dsp_add_item
         addTypes.push_back(row);
     }
 
@@ -1131,11 +1362,24 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
         "dspRemixAddRule", "dspRemixRemoveRule", "dspConvolutionUpload",
         "dspConvolutionClear", "dspHeadphoneLoad", "dspHeadphoneSetPreset",
         "dspHeadphoneExport", "dspHeadphoneSetCustomUrl", "dspHeadphoneBrowse",
+        "dspRenameEndpoint",
     };
     if (!mine.contains(command))
         return false;
     if (command == "loadZoneDsp") {
         loadZoneDsp();
+        return true;
+    }
+    if (command == "dspRenameEndpoint") {
+        // The MUSE picker's name field (Endpoint::SetName(string), no callback): only an endpoint of the selected zone.
+        const RoonObject *zone = internalZone();
+        const uint64_t oid = loom::base::juint64(args, "oid");
+        const std::string name = loom::base::trimmed(loom::base::jstr(args, "name"));
+        if (!zone || !m_session || m_session->state() != Session::State::Ready)
+            return true;
+        for (const RoonObject *ep : refList(m_session->graph(), zone->ref("Endpoints")))
+            if (ep->oid == oid)
+                m_session->callNoReply(oid, "Endpoint", "SetName", {"string"}, Args().str(name).data());
         return true;
     }
     if (command == "dspSelectEndpoint") {
@@ -1253,6 +1497,17 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
         }
         const Json &v = loom::base::jget(args, "value");
         Args a;
+        if (mi.csType == "DspChannel") {
+            // By value (PEQRemixRule::SetInputChannel / SetOutputChannel): value {name, channel}, one of the remix's
+            // allChannels, the struct dspRemixAddRule builds too.
+            const Json cv = asObject(v);
+            Fields cf;
+            cf.emplace_back("Name", Value(loom::base::jstr(cv, "name")));
+            cf.emplace_back("Channel", Value(loom::base::jint(cv, "channel")));
+            a.raw(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.DspChannel", cf));
+            m_session->call(o->oid, shortType(o), "Set" + prop, {mi.csType, cb}, a.data(), done(std::format("change {}", prop)), 10000);
+            return true;
+        }
         switch (mi.type) {
         case PropType::Bool: a.boolean(loom::base::jbool(v)); break;
         case PropType::Double: a.f64(loom::base::jdouble(v)); break;
@@ -1394,6 +1649,7 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
                     err["line"] = e["LineNumber"].toJson();
                     err["error"] = e["ErrorKey"].toJson();
                     err["value"] = e["Value"].toJson();
+                    err["text"] = convolutionErrorText(e["ErrorKey"].toString(), e["Value"].toString());
                     errs.push_back(err);
                 }
                 res["ok"] = ok;
@@ -1450,6 +1706,10 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
             m["vendor"] = s(v, "Name");
             m["type"] = s(p, "Type");
             m["presets"] = presets;
+            // Roon's product row: line art and "<n> preset(s)" (the count of Presets).
+            m["count"] = int64_t(presets.size());
+            m["image"] = imageKeyOf(g, *p, "LineArtPng");
+            m["imageSvg"] = imageKeyOf(g, *p, "LineArtSvg");
             return m;
         };
         for (const RoonObject *v : refList(g, o->ref("Vendors"))) {
@@ -1459,6 +1719,7 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
                 vj["oid"] = oidStr(v->oid);
                 vj["name"] = s(v, "Name");
                 vj["count"] = int64_t(prods.size());
+                vj["image"] = imageKeyOf(g, *v, "Logo");   // the vendor card's logo
                 vendors.push_back(vj);
                 continue;
             }
@@ -1467,7 +1728,7 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
             for (const RoonObject *p : prods) {
                 if (!query.empty() && !loom::base::containsCaseInsensitive(s(v, "Name") + ' ' + s(p, "Name"), query))
                     continue;
-                if (products.size() < 100)
+                if (vendor || products.size() < 100)   // a vendor's own list whole (Roon's product list); a search capped
                     products.push_back(productMap(p, v));
             }
         }
@@ -1481,6 +1742,7 @@ bool LiveSource2::handleMuseCommand(const std::string &command, const Json &args
         if (const RoonObject *o = target("oid"))
             m_session->call(o->oid, "HeadphoneEqItem", "Load", {cb}, {}, done("load the headphone database"), 30000);
     } else if (command == "dspHeadphoneSetPreset") {
+        // preset null / absent = "Clear" (SetPreset(null), the selected card's Clear link).
         const RoonObject *o = target("oid");
         const uint64_t p = loom::base::juint64(args, "preset");
         if (o)
