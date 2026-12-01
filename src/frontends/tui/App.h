@@ -79,6 +79,7 @@ private:
     void drawAlbum(const Rect &r);
     void drawArtist(const Rect &r);
     void drawZonePicker();
+    Rect zonePickerBand() const;
     void drawHelp();
     void drawCover(const Rect &r, const std::string &key, int size);
     // A selectable row: highlight + click target (click selects, a second click activates).

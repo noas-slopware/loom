@@ -10,7 +10,7 @@
 namespace loom::tui {
 
 namespace {
-constexpr size_t kDecodedMax = 160;
+constexpr size_t kDecodedMax = 64;   // ~23 MB of 300 px covers
 constexpr size_t kEncodedMax = 96;
 constexpr size_t kKittyMax = 160;
 } // namespace
@@ -171,7 +171,7 @@ Images::Entry *Images::entry(const std::string &url)
             return;
         Entry &en = it2->second;
         en.req = 0;
-        if (resp.status == 200 && decodeJpeg(resp.body, 64, 64, en.px)) {
+        if (resp.status == 200 && decodeJpeg(resp.body, 1 << 16, 1 << 16, en.px)) {
             en.state = Entry::Ready;
             if (m_proto == ImageProtocol::Iterm)
                 en.jpeg = resp.body;

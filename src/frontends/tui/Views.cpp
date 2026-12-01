@@ -78,9 +78,9 @@ void App::render()
         return;
     }
     if (m_help)
-        m_images->addOccluder({2, 1, W - 4, H - 2});
-    if (m_zonePicker)
         m_images->addOccluder({0, 0, W, H});
+    if (m_zonePicker)
+        m_images->addOccluder(zonePickerBand());
     drawTabs();
     const Rect content{0, 1, W, H - 4};
     if (!m_ipc.ready() || !m_store.hasSnapshot()) {
@@ -94,8 +94,8 @@ void App::render()
         case View::Search: drawSearch(content); break;
         case View::Lyrics: drawLyrics(content); break;
         case View::Muse: drawMuse(content); break;
-        case View::Album: drawAlbum(content); break;
-        case View::Artist: drawArtist(content); break;
+        case View::Album: drawAlbum({content.x, content.y + 1, content.w, content.h - 1}); break;
+        case View::Artist: drawArtist({content.x, content.y + 1, content.w, content.h - 1}); break;
         }
     }
     drawPlayer();
@@ -759,8 +759,8 @@ void App::drawSearch(const Rect &r)
         if (rowsAvail >= 4) {
             const int cc = coverCols(rowsAvail);
             drawCover({px, listY, cc, rowsAvail}, jstr(row, "image"), 300);
-            m_screen.text(px, listY + rowsAvail + 1, str(row, "title"), Style{}.with(AttrBold), r.w - px - 1);
-            m_screen.text(px, listY + rowsAvail + 2, str(row, "subtitle"), dim, r.w - px - 1);
+            m_screen.field(px, listY + rowsAvail + 1, str(row, "title"), Style{}.with(AttrBold), r.w - px - 1);
+            m_screen.field(px, listY + rowsAvail + 2, str(row, "subtitle"), dim, r.w - px - 1);
         }
     }
 }
@@ -1037,6 +1037,15 @@ void App::drawArtist(const Rect &r)
 
 // --- overlays --------------------------------------------------------------------------------------------
 
+Rect App::zonePickerBand() const
+{
+    const int W = m_screen.cols(), H = m_screen.rows();
+    const Json &zones = m_store.prop("zones");
+    const int n = zones.is_array() ? int(zones.size()) : 0;
+    const int h = std::min(H - 2, std::max(5, n + 4));
+    return {0, (H - h) / 2 - 1, W, h + 2};
+}
+
 void App::drawZonePicker()
 {
     const int W = m_screen.cols(), H = m_screen.rows();
@@ -1044,7 +1053,8 @@ void App::drawZonePicker()
     const int n = zones.is_array() ? int(zones.size()) : 0;
     const int w = std::min(W - 4, 72), h = std::min(H - 2, std::max(5, n + 4));
     const Rect box{(W - w) / 2, (H - h) / 2, w, h};
-    m_screen.fill(box, Style{});
+    // Blank the whole band of rows under the box: no half lines of the view beside it.
+    m_screen.fill(zonePickerBand(), Style{});
     m_screen.box(box, Style{}.withFg(m_theme.rule));
     m_screen.text(box.x + 2, box.y, " Zones ", Style{}.with(AttrBold));
     m_screen.text(box.x + 2, box.y + h - 1, " Enter select · Space play/pause · Esc close ", Style{}.withFg(m_theme.dim), w - 4);
@@ -1122,14 +1132,14 @@ void App::drawHelp()
         {"q  Ctrl+C", "Quit"},
     };
     const int n = int(sizeof lines / sizeof lines[0]);
-    const int w = std::min(W - 4, 76), h = std::min(H - 2, n + 4);
+    const int w = std::min(W - 2, 78), h = std::min(H, n + 2);
     const Rect box{(W - w) / 2, (H - h) / 2, w, h};
-    m_screen.fill(box, Style{});
+    m_screen.fill({0, box.y, W, box.h}, Style{});
     m_screen.box(box, Style{}.withFg(m_theme.rule));
     m_screen.text(box.x + 2, box.y, " Keys ", Style{}.with(AttrBold));
-    for (int i = 0; i < n && i < h - 4; ++i) {
-        m_screen.field(box.x + 2, box.y + 2 + i, lines[i][0], Style{}.withFg(m_theme.accent), 16);
-        m_screen.text(box.x + 19, box.y + 2 + i, lines[i][1], Style{}, w - 21);
+    for (int i = 0; i < n && i < h - 2; ++i) {
+        m_screen.field(box.x + 2, box.y + 1 + i, lines[i][0], Style{}.withFg(m_theme.accent), 16);
+        m_screen.text(box.x + 19, box.y + 1 + i, lines[i][1], Style{}, w - 21);
     }
     m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &) { m_help = false; }});
 }
