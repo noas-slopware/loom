@@ -93,6 +93,8 @@ void profileDialog(JsonObject *profile);          // nullptr = create
 void raatflectorDialog();
 void extensionSettingsDialog(const std::string &extensionOid);   // settings_ext.cpp
 void importDialog(const std::vector<std::string> &paths);         // win_dragdrop
+void watchBackupProgress();                                      // settings_backups.cpp, app-wide
+void settingsHelpDialog();                                       // dialog_settings_help (settings_tabs.cpp)
 void importLocationPicker(std::function<void(const std::string &oid)> chosen);   // win_importlocation_picker
 GtkWidget *storagePage();                         // Settings > Storage
 // "setup" | "arc" | "backups" | "library" | "services" | "skipped" | "import" | "unmergeArtists" | "unmergeWorks" |

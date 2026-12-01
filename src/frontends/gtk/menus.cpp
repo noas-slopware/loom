@@ -1295,7 +1295,9 @@ void renamePlaylistFolder(const std::string &folderId, const std::string &name)
 
 void confirmDeletePlaylistFolder(const std::string &folderId, const std::string &name)
 {
-    confirm("Delete folder", "Delete the folder \"" + name + "\"?", "Delete", [folderId] { S().call("deletePlaylistFolder", J{{"folderId", folderId}}); });
+    // dialog_delete_folder (the count line needs counts the folder rows don't carry)
+    confirm("Delete folder", "Are you sure you want to delete the folder " + name + "?\n\nPlaylists and subfolders will be permanently deleted.", "Delete",
+            [folderId] { S().call("deletePlaylistFolder", J{{"folderId", folderId}}); });
 }
 
 void editPlaylist(const std::string &oid)

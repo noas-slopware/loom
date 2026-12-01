@@ -50,6 +50,8 @@ std::string pluralKind(const std::string &kind)
     return kind == "artist" ? "artists" : kind == "album" ? "albums" : kind == "track" ? "tracks" : kind == "work" ? "compositions" : kind == "composer" ? "composers" : "items";
 }
 
+} // namespace
+
 // dialog_exports: the running export (exportRun) with Roon's state texts.
 void exportsList()
 {
@@ -96,6 +98,8 @@ void exportsList()
     });
     app().present(d);
 }
+
+namespace {
 
 // dialog_export_to_folder
 void exportToFolder(const std::string &kind)

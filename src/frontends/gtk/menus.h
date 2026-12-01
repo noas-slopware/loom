@@ -63,6 +63,7 @@ void openShareDialog(const std::string &kind, const std::string &oid);
 void openExportCards(const J &itemExportArgs);
 void openShareEntry(const std::string &kind, const std::string &oid, bool linkEntry);
 void watchShareErrors();
+void exportsList();   // dialog_exports
 
 // Playlist actions (rail +, My Playlists, ⋯ menus).
 void newPlaylist();

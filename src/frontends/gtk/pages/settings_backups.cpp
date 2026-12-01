@@ -380,6 +380,8 @@ void watchProgress()
 
 } // namespace
 
+void watchBackupProgress() { watchProgress(); }
+
 GtkWidget *backupsPrefs()
 {
     watchProgress();

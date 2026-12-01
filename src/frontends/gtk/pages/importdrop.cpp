@@ -5,6 +5,7 @@
 #include "../editparts.h"
 #include "../wizards.h"
 #include "pages.h"
+#include "../sandbox.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -210,7 +211,17 @@ static void registerShotHooks()
     h["export"] = []() -> GtkWidget * { openExportCards(J{{"kind", "album"}, {"oid", "14129"}}); return nullptr; };
     h["import"] = []() -> GtkWidget * { sui::importDialog({"/home/user/Music/new album"}); return nullptr; };
     h["import-location"] = []() -> GtkWidget * { sui::importLocationPicker({}); return nullptr; };
-    h["ext-settings"] = []() -> GtkWidget * { sui::extensionSettingsDialog("61441892"); return nullptr; };
+    h["ext-settings"] = []() -> GtkWidget * {
+        JsonArray *ex = app().store.propArr("extensions");
+        for (guint i = 0; i < jlen(ex); ++i)
+            if (jbool(jat(ex, i), "supportsSettings")) {
+                sui::extensionSettingsDialog(jstr(jat(ex, i), "oid"));
+                break;
+            }
+        return nullptr;
+    };
+    h["exports"] = []() -> GtkWidget * { exportsList(); return nullptr; };
+    h["settings-help"] = []() -> GtkWidget * { openSettings("general"); sui::settingsHelpDialog(); return nullptr; };
     h["profile-new"] = []() -> GtkWidget * { sui::profileDialog(nullptr); return nullptr; };
     h["profile-edit"] = []() -> GtkWidget * { sui::profileDialog(jat(app().store.propArr("profiles"), 0)); return nullptr; };
     h["image"] = []() -> GtkWidget * { editImageDialog([](const std::string &) {}); return nullptr; };
@@ -226,6 +237,30 @@ static void registerShotHooks()
     };
     h["revert"] = []() -> GtkWidget * { revertEditsDialog(jarr(app().store.propObj("editInfo"), "revert"), [](const std::vector<std::string> &) {}); return nullptr; };
     h["role"] = []() -> GtkWidget * { pickRole([](const std::string &) {}); return nullptr; };
+    // LOOM_GTK_FIXTURE=<json file> (test runs only): its top-level keys are set as props (the mock echoes setProp) before a
+    // hook opens its dialog, for dialogs whose data only follows a call the mock doesn't answer.
+    if (const char *fx = g_getenv("LOOM_GTK_FIXTURE"); fx && sandboxed()) {
+        for (auto &[name, fn] : h) {
+            auto inner = fn;
+            fn = [inner, path = std::string(fx)]() -> GtkWidget * {
+                if (JsonNode *n = jsonParse([&] {
+                        gchar *t = nullptr;
+                        g_file_get_contents(path.c_str(), &t, nullptr, nullptr);
+                        std::string s = t ? t : "";
+                        g_free(t);
+                        return s;
+                    }())) {
+                    JsonObject *o = json_node_get_object(n);
+                    GList *keys = json_object_get_members(o);
+                    for (GList *k = keys; k; k = k->next)
+                        app().store.setProp(static_cast<const char *>(k->data), Jv(json_node_copy(json_object_get_member(o, static_cast<const char *>(k->data)))));
+                    g_list_free(keys);
+                    json_node_unref(n);
+                }
+                return inner();
+            };
+        }
+    }
 }
 
 void installImportDrop(GtkWidget *window)
@@ -245,6 +280,7 @@ void installImportDrop(GtkWidget *window)
     }), nullptr);
     gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(dt));
     sui::watchImportDuplicates();
+    sui::watchBackupProgress();   // win_backup_in_progress, win_backup_restore, dialog_delete_backup
     watchShareErrors();   // group C's other app-wide dialog
 }
 
