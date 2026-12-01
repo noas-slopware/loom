@@ -483,7 +483,7 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
 QString DaemonServer::frontendToLaunch() const
 {
     static const QHash<QString, QString> byClient{
-        {QStringLiteral("loom-dms"), QStringLiteral("loom")},
+        {QStringLiteral("loom-dms"), QStringLiteral("loom-dms")},
         {QStringLiteral("loom-kirigami"), QStringLiteral("loom-kirigami")},
         {QStringLiteral("loom-gtk"), QStringLiteral("loom-gtk")},
     };
@@ -498,7 +498,7 @@ QString DaemonServer::frontendToLaunch() const
         else if (d.compare(QLatin1String("GNOME"), Qt::CaseInsensitive) == 0)
             order << QStringLiteral("loom-gtk");
     }
-    order << QStringLiteral("loom") << QStringLiteral("loom-kirigami") << QStringLiteral("loom-gtk");
+    order << QStringLiteral("loom-dms") << QStringLiteral("loom-kirigami") << QStringLiteral("loom-gtk");
     const QString appDir = QCoreApplication::applicationDirPath();
     for (const QString &name : std::as_const(order)) {
         QString bin = QStandardPaths::findExecutable(name);

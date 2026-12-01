@@ -2,7 +2,7 @@
 Type=Application
 Name=Loom
 Comment=Native Linux Roon remote
-Exec=loom
+Exec=loom-dms
 Icon=codes.noa.Loom
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;

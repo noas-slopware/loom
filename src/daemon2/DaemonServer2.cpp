@@ -437,7 +437,7 @@ void DaemonServer2::handleOpen(const std::string &cmd, const Json &req)
 std::string DaemonServer2::frontendToLaunch() const
 {
     static const std::map<std::string, std::string> byClient = {
-        {"loom-dms", "loom"}, {"loom-kirigami", "loom-kirigami"}, {"loom-gtk", "loom-gtk"}};
+        {"loom-dms", "loom-dms"}, {"loom-kirigami", "loom-kirigami"}, {"loom-gtk", "loom-gtk"}};
     std::vector<std::string> order;
     {
         const IniSettings s(m_state.settingsFile());
@@ -451,7 +451,7 @@ std::string DaemonServer2::frontendToLaunch() const
         else if (equalsIgnoreCaseAscii(d, "GNOME"))
             order.push_back("loom-gtk");
     }
-    order.insert(order.end(), {"loom", "loom-kirigami", "loom-gtk"});
+    order.insert(order.end(), {"loom-dms", "loom-kirigami", "loom-gtk"});
     const std::string appDir = applicationDirPath();
     for (const std::string &name : order) {
         std::string bin = findExecutable(name);

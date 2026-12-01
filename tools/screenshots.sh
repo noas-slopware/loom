@@ -25,7 +25,7 @@ fi
 
 OUT=$1
 SIZE=${2:-1440x900}
-APP="$(cd "$(dirname "$0")/.." && pwd)/build/src/frontends/dms/loom"
+APP="$(cd "$(dirname "$0")/.." && pwd)/build/src/frontends/dms/loom-dms"
 PAGES="home albums artists album search playlists tidal nowplaying queue lyrics zones volume profile settings rail"
 MOCKFLAG=--mock
 [ "${LIVE:-0}" = 1 ] && MOCKFLAG="--delay 6000"

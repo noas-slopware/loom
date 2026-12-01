@@ -1,10 +1,10 @@
 find_package(Qt6 REQUIRED COMPONENTS Gui Qml Quick QuickControls2)
 
-qt_add_executable(loom main.cpp)
+qt_add_executable(loom-dms main.cpp)
 
 set_source_files_properties(qml/Ui.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
-qt_add_qml_module(loom
+qt_add_qml_module(loom-dms
     URI Loom
     VERSION 1.0
     SOURCES
@@ -148,28 +148,28 @@ qt_add_qml_module(loom
 )
 
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)
-qt_add_shaders(loom "shaders"
+qt_add_shaders(loom-dms "shaders"
     PREFIX "/loom"
     FILES shaders/wave_progress.frag
 )
 
 # DmsTheme reads the fallback palette from here.
-qt_add_resources(loom "theme_data"
+qt_add_resources(loom-dms "theme_data"
     PREFIX "/loom/theme"
     BASE data
     FILES data/fallback-colors.json
 )
 
-qt_add_resources(loom "app_icons"
+qt_add_resources(loom-dms "app_icons"
     PREFIX "/loom/icons"
     BASE ${PROJECT_SOURCE_DIR}/assets/icons
     FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg
 )
 
-target_compile_definitions(loom PRIVATE LOOM_SOURCE_DIR="${PROJECT_SOURCE_DIR}" LOOM_VERSION="${PROJECT_VERSION}")
-target_link_libraries(loom PRIVATE loom_core loom_client Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
-target_compile_options(loom PRIVATE -Wall -Wextra)
+target_compile_definitions(loom-dms PRIVATE LOOM_SOURCE_DIR="${PROJECT_SOURCE_DIR}" LOOM_VERSION="${PROJECT_VERSION}")
+target_link_libraries(loom-dms PRIVATE loom_core loom_client Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2)
+target_compile_options(loom-dms PRIVATE -Wall -Wextra)
 
-install(TARGETS loom RUNTIME DESTINATION bin)
+install(TARGETS loom-dms RUNTIME DESTINATION bin)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/assets/fonts DESTINATION share/loom)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.Loom.desktop DESTINATION share/applications)
