@@ -538,6 +538,18 @@ public:
     Q_PROPERTY(QVariantMap mergeInfo READ mergeInfo NOTIFY mergeInfoChanged)
     QVariantMap mergeInfo() const { return m_mergeInfo; }
     void setMergeInfo(const QVariantMap &m) { if (m != m_mergeInfo) { m_mergeInfo = m; emit mergeInfoChanged(); } }
+    Q_PROPERTY(QVariantMap editPicker READ editPicker NOTIFY editPickerChanged)   // loomd2 only (docs/ipc-protocol.md "Editors")
+    QVariantMap editPicker() const { return m_editPicker; }
+    void setEditPicker(const QVariantMap &m) { if (m != m_editPicker) { m_editPicker = m; emit editPickerChanged(); } }
+    Q_PROPERTY(QVariantMap libraryMappings READ libraryMappings NOTIFY libraryMappingsChanged)   // loomd2 only (docs/ipc-protocol.md "Editors")
+    QVariantMap libraryMappings() const { return m_libraryMappings; }
+    void setLibraryMappings(const QVariantMap &m) { if (m != m_libraryMappings) { m_libraryMappings = m; emit libraryMappingsChanged(); } }
+    Q_PROPERTY(QVariantMap identify READ identify NOTIFY identifyChanged)   // loomd2 only (docs/ipc-protocol.md "Editors")
+    QVariantMap identify() const { return m_identify; }
+    void setIdentify(const QVariantMap &m) { if (m != m_identify) { m_identify = m; emit identifyChanged(); } }
+    Q_PROPERTY(QVariantMap albumizer READ albumizer NOTIFY albumizerChanged)   // loomd2 only (docs/ipc-protocol.md "Editors")
+    QVariantMap albumizer() const { return m_albumizer; }
+    void setAlbumizer(const QVariantMap &m) { if (m != m_albumizer) { m_albumizer = m; emit albumizerChanged(); } }
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
@@ -1055,6 +1067,10 @@ signals:
     void queuePartsChanged();
     void selectionBarChanged();
     void mergeInfoChanged();
+    void editPickerChanged();
+    void libraryMappingsChanged();
+    void identifyChanged();
+    void albumizerChanged();
     void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
@@ -1170,6 +1186,10 @@ private:
     QVariantMap m_queueParts;
     QVariantMap m_selectionBar;
     QVariantMap m_mergeInfo;
+    QVariantMap m_editPicker;
+    QVariantMap m_libraryMappings;
+    QVariantMap m_identify;
+    QVariantMap m_albumizer;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;

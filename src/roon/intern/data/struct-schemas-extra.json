@@ -1,5 +1,5 @@
 {
-  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels). Also the two closed edit types whose EditValue member differs from the open-generic default (TypeDirectory.cs:6254, 6083): EditOptionalVal<bool> (bool?, NullableBool) and EditOptionalRef<Sooloos.NullDate> (LengthPrefixed custom value). LibrarySettingsEdit in full (44 members, TypeDirectory.cs:8582): the 2.73 catalog lacks the three Disc* members.",
+  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels). Also the two closed edit types whose EditValue member differs from the open-generic default (TypeDirectory.cs:6254, 6083): EditOptionalVal<bool> (bool?, NullableBool) and EditOptionalRef<Sooloos.NullDate> (LengthPrefixed custom value). LibrarySettingsEdit in full (44 members, TypeDirectory.cs:8582): the 2.73 catalog lacks the three Disc* members. Editors (TypeDirectory.cs of 2.75 build 1728): AlbumEdit in full (the 2.73 catalog lacks Discs), DiscEdit, and the closed edit types the open-generic fallback gets wrong: EditList<long> / <CreditEdit> / <Image> (IList members LengthPrefixed), EditOptionalVal<AlbumType> / <PerformerType> (NullableEnum), EditRequiredVal<System.DateTime> (NullableDateTime).",
   "Sooloos.Broker.Api.DailyPicksParameters": [
     [
       "string Sooloos.Broker.Api.DailyPicksParameters::LocalTime",
@@ -293,6 +293,367 @@
       "string Sooloos.Broker.Api.LibrarySettingsEdit::GenreTagDelimiters",
       "GenreTagDelimiters",
       20
+    ]
+  ],
+  "Sooloos.Broker.Api.AlbumEdit": [
+    [
+      "long Sooloos.Broker.Api.AlbumEdit::AlbumId",
+      "AlbumId",
+      1
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<long> Sooloos.Broker.Api.AlbumEdit::MetadataAlbumId",
+      "MetadataAlbumId",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditRequiredRef<string> Sooloos.Broker.Api.AlbumEdit::Title",
+      "Title",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate> Sooloos.Broker.Api.AlbumEdit::OriginalReleaseDate",
+      "OriginalReleaseDate",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate> Sooloos.Broker.Api.AlbumEdit::ReleaseDate",
+      "ReleaseDate",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate> Sooloos.Broker.Api.AlbumEdit::RecordingStartDate",
+      "RecordingStartDate",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate> Sooloos.Broker.Api.AlbumEdit::RecordingEndDate",
+      "RecordingEndDate",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditList<long> Sooloos.Broker.Api.AlbumEdit::MainPerformers",
+      "MainPerformers",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditRequiredRef<string> Sooloos.Broker.Api.AlbumEdit::PerformedBy",
+      "PerformedBy",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit> Sooloos.Broker.Api.AlbumEdit::Credits",
+      "Credits",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<bool> Sooloos.Broker.Api.AlbumEdit::ContainsExplicitContent",
+      "ContainsExplicitContent",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<bool> Sooloos.Broker.Api.AlbumEdit::IsCompilation",
+      "IsCompilation",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<bool> Sooloos.Broker.Api.AlbumEdit::IsLive",
+      "IsLive",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<bool> Sooloos.Broker.Api.AlbumEdit::IsBootleg",
+      "IsBootleg",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<bool> Sooloos.Broker.Api.AlbumEdit::IsPick",
+      "IsPick",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType> Sooloos.Broker.Api.AlbumEdit::Type",
+      "Type",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<int> Sooloos.Broker.Api.AlbumEdit::Rating",
+      "Rating",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditList<string> Sooloos.Broker.Api.AlbumEdit::Genres",
+      "Genres",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditList<string> Sooloos.Broker.Api.AlbumEdit::Labels",
+      "Labels",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image> Sooloos.Broker.Api.AlbumEdit::Images",
+      "Images",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.Broker.Api.Image> Sooloos.Broker.Api.AlbumEdit::MainImage",
+      "MainImage",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.AlbumRelationshipEdit> Sooloos.Broker.Api.AlbumEdit::Relationships",
+      "Relationships",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalVal<bool> Sooloos.Broker.Api.AlbumEdit::IsUserHidden",
+      "IsUserHidden",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<string> Sooloos.Broker.Api.AlbumEdit::Version",
+      "Version",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.Broker.Api.AlbumLite> Sooloos.Broker.Api.AlbumEdit::DuplicateOf",
+      "DuplicateOf",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<string> Sooloos.Broker.Api.AlbumEdit::Country",
+      "Country",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<string> Sooloos.Broker.Api.AlbumEdit::CatalogNumber",
+      "CatalogNumber",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<string> Sooloos.Broker.Api.AlbumEdit::ProductCode",
+      "ProductCode",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.Broker.Api.PerformanceGrouping> Sooloos.Broker.Api.AlbumEdit::PerformanceGrouping",
+      "PerformanceGrouping",
+      23
+    ],
+    [
+      "System.Collections.Generic.IList<Sooloos.Broker.Api.DiscEdit> Sooloos.Broker.Api.AlbumEdit::Discs",
+      "Discs",
+      24
+    ],
+    [
+      "bool Sooloos.Broker.Api.AlbumEdit::ClearMetadataEdits",
+      "ClearMetadataEdits",
+      2
+    ]
+  ],
+  "Sooloos.Broker.Api.DiscEdit": [
+    [
+      "int Sooloos.Broker.Api.DiscEdit::MediaNumber",
+      "MediaNumber",
+      0
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<string> Sooloos.Broker.Api.DiscEdit::Title",
+      "Title",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate> Sooloos.Broker.Api.DiscEdit::ReleaseDate",
+      "ReleaseDate",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.EditOptionalRef<Sooloos.Broker.Api.Image> Sooloos.Broker.Api.DiscEdit::Image",
+      "Image",
+      23
+    ],
+    [
+      "Sooloos.Broker.Api.DiscLinkEdit? Sooloos.Broker.Api.DiscEdit::LinkEdit",
+      "LinkEdit",
+      19
+    ],
+    [
+      "long? Sooloos.Broker.Api.DiscEdit::MemberAlbumId",
+      "MemberAlbumId",
+      11
+    ]
+  ],
+  "Sooloos.Broker.Api.EditList<long>": [
+    [
+      "bool? Sooloos.Broker.Api.EditList<long>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditList<long>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditList<long>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditList<long>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "System.Collections.Generic.IList<long> Sooloos.Broker.Api.EditList<long>::AddValues",
+      "AddValues",
+      24
+    ],
+    [
+      "System.Collections.Generic.IList<long> Sooloos.Broker.Api.EditList<long>::RemoveValues",
+      "RemoveValues",
+      24
+    ]
+  ],
+  "Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>": [
+    [
+      "bool? Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "System.Collections.Generic.IList<Sooloos.Broker.Api.CreditEdit> Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>::AddValues",
+      "AddValues",
+      24
+    ],
+    [
+      "System.Collections.Generic.IList<Sooloos.Broker.Api.CreditEdit> Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.CreditEdit>::RemoveValues",
+      "RemoveValues",
+      24
+    ]
+  ],
+  "Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>": [
+    [
+      "bool? Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "System.Collections.Generic.IList<Sooloos.Broker.Api.Image> Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>::AddValues",
+      "AddValues",
+      24
+    ],
+    [
+      "System.Collections.Generic.IList<Sooloos.Broker.Api.Image> Sooloos.Broker.Api.EditList<Sooloos.Broker.Api.Image>::RemoveValues",
+      "RemoveValues",
+      24
+    ]
+  ],
+  "Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType>": [
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "Sooloos.Broker.Api.AlbumType? Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.AlbumType>::EditValue",
+      "EditValue",
+      19
+    ]
+  ],
+  "Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.PerformerType>": [
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.PerformerType>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.PerformerType>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.PerformerType>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.PerformerType>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "Sooloos.Broker.Api.PerformerType? Sooloos.Broker.Api.EditOptionalVal<Sooloos.Broker.Api.PerformerType>::EditValue",
+      "EditValue",
+      19
+    ]
+  ],
+  "Sooloos.Broker.Api.EditRequiredVal<System.DateTime>": [
+    [
+      "bool Sooloos.Broker.Api.EditRequiredVal<System.DateTime>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditRequiredVal<System.DateTime>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditRequiredVal<System.DateTime>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "System.DateTime? Sooloos.Broker.Api.EditRequiredVal<System.DateTime>::EditValue",
+      "EditValue",
+      18
     ]
   ]
 }

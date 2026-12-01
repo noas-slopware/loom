@@ -4,6 +4,7 @@
 // genres). Every call is a builder from roon2/intern/GapCalls.h.
 // Port of src/daemon/LiveEdit.cpp. See docs/ipc-protocol.md "Library edits".
 #include "LiveSource2.h"
+#include "LiveEditors2.h"
 #include "LiveRows2.h"
 
 #include "daemon2/Ipc.h"
@@ -51,14 +52,6 @@ std::string withStatus(const std::string &message, const std::string &status)
     return loom::base::replaceAll(message, "%1", status);
 }
 
-// QVariantMap::value(key) on a decoded graph map: invalid when absent.
-const Value &vat(const ValueMap &m, std::string_view key)
-{
-    static const Value none;
-    const auto it = m.find(std::string(key));
-    return it == m.end() ? none : it->second;
-}
-
 std::vector<uint64_t> oidsOf(const Json &a, const char *list = "oids", const char *one = "oid")
 {
     std::vector<uint64_t> out;
@@ -73,105 +66,6 @@ std::vector<uint64_t> oidsOf(const Json &a, const char *list = "oids", const cha
 
 bool isAlbum(const RoonObject *o) { return o && (o->typeName.ends_with(".AlbumLite") || o->typeName.ends_with(".Album")); }
 bool isTrack(const RoonObject *o) { return o && (o->typeName.ends_with(".TrackLite") || o->typeName.ends_with(".Track")); }
-
-// NullDate blob: flexInt(year << 16 | month << 8 | day); "1999-12-31", "1999-12", "1999" or "".
-std::string dateText(const Value &v)
-{
-    const Bytes b = v.toByteArray();
-    if (b.empty())
-        return {};
-    BinaryReader r(b);
-    const uint32_t n = r.flexInt();
-    const int y = int(n >> 16), m = int((n >> 8) & 0xff), d = int(n & 0xff);
-    if (!r.ok() || y <= 0)
-        return {};
-    std::string s = std::format("{:0>4}", y);
-    if (m)
-        s += std::format("-{:02}", m);
-    if (m && d)
-        s += std::format("-{:02}", d);
-    return s;
-}
-
-// "1999-12-31" -> NullDate bytes; ok=false for text that is no date.
-Bytes dateBlob(const std::string &text, bool *ok)
-{
-    static const std::regex re("^\\s*(\\d{4})(?:-(\\d{1,2}))?(?:-(\\d{1,2}))?\\s*$");
-    *ok = true;
-    if (loom::base::trimmed(text).empty())
-        return {};
-    std::smatch m;
-    if (!std::regex_match(text, m, re) || (m[3].length() && !m[2].length())) {
-        *ok = false;
-        return {};
-    }
-    const int mo = loom::base::parseInt32(m[2].str()).value_or(0), d = loom::base::parseInt32(m[3].str()).value_or(0);
-    if (mo > 12 || d > 31) {
-        *ok = false;
-        return {};
-    }
-    return calls::nullDateValue(loom::base::parseInt32(m[1].str()).value_or(0), mo, d);
-}
-
-std::string prefOf(const ValueMap &i, bool optional)
-{
-    const bool custom = vat(i, "EditValue").isValid() || (optional && vat(i, "ClearBaseValue").toBool());
-    if (custom)
-        return "edit";
-    const Value &pl = vat(i, "PreferLocalValue");
-    const bool preferLocal = pl.isValid() ? pl.toBool() : vat(i, "BasePreferLocalValue").toBool();
-    return vat(i, "HasMetadataLayer").toBool() && !preferLocal ? "meta" : "file";
-}
-
-// One Edit*Info unit (string, bool, int or date) as the editor shows it: the final value, each layer, the
-// layer the value comes from ("edit" | "meta" | "file").
-Json unitOf(const ValueMap &i, bool optional, bool date = false)
-{
-    auto val = [&](const char *k) -> Json { return date ? Json(dateText(vat(i, k))) : vat(i, k).toJson(); };
-    Json u = Json::object();
-    u["value"] = val("Value");
-    u["file"] = val("LocalValue");
-    u["meta"] = val("MetadataValue");
-    u["edit"] = val("EditValue");
-    u["preference"] = prefOf(i, optional);
-    u["hasFile"] = vat(i, "HasLocalLayer").toBool();
-    u["hasMeta"] = vat(i, "HasMetadataLayer").toBool();
-    u["hasEdit"] = vat(i, "HasEditLayer").toBool();
-    return u;
-}
-
-std::vector<std::string> stringsIn(const ObjectGraph &g, const Value &blob)
-{
-    std::vector<std::string> out;
-    for (const Value &s : g.decodeInlineList(blob.toByteArray(), PropType::String))
-        if (!s.toString().empty())
-            out.push_back(s.toString());
-    return out;
-}
-
-Json stringArray(const std::vector<std::string> &l)
-{
-    Json a = Json::array();
-    for (const std::string &s : l)
-        a.push_back(s);
-    return a;
-}
-
-Json listUnitOf(const ObjectGraph &g, const ValueMap &i)
-{
-    Json u = Json::object();
-    u["values"] = stringArray(stringsIn(g, vat(i, "Values")));
-    u["file"] = stringArray(stringsIn(g, vat(i, "LocalValues")));
-    u["meta"] = stringArray(stringsIn(g, vat(i, "MetadataValues")));
-    u["adds"] = stringArray(stringsIn(g, vat(i, "AddValues")));
-    u["removes"] = stringArray(stringsIn(g, vat(i, "RemoveValues")));
-    u["hasFile"] = vat(i, "HasLocalLayer").toBool();
-    u["hasMeta"] = vat(i, "HasMetadataLayer").toBool();
-    u["hasEdit"] = vat(i, "HasEditLayer").toBool();
-    return u;
-}
-
-bool hasString(const std::vector<std::string> &l, const std::string &s) { return std::find(l.begin(), l.end(), s) != l.end(); }
 
 } // namespace
 
@@ -448,221 +342,15 @@ void LiveSource2::clearEditInfo()
     m_roon.setEditInfo(Json::object());
 }
 
-// editInfo {kind, oid, albumId|trackId, loading, failed?, title, version?, originalReleaseDate?, releaseDate?, genres?,
-//           performanceStartDate?, performanceEndDate?, hidden, pick, rating?, header{title, performedBy}}.
-// Units: {value, file, meta, edit, preference: "edit"|"meta"|"file", hasFile, hasMeta, hasEdit}; genres: {values, file,
-// meta, adds, removes, ...}.
+// The single album / track editors live in LiveEditors2.cpp with the artist and composition editors (every field).
 void LiveSource2::loadEditInfo(const std::string &kind, uint64_t oid)
 {
-    if (!m_session || m_session->state() != Session::State::Ready)
-        return;
-    const ObjectGraph &g = m_session->graph();
-    const bool tracks = kind == "track";
-    const RoonObject *target = g.object(oid);
-    if (!(tracks ? isTrack(target) : isAlbum(target)))
-        return;
-    clearEditInfo();
-    m_editKind = tracks ? "track" : "album";
-    m_editOid = oid;
-    const int seq = m_editSeq;
-    {
-        Json loading = Json::object();
-        loading["kind"] = m_editKind;
-        loading["oid"] = std::to_string(oid);
-        loading["loading"] = true;
-        m_roon.setEditInfo(loading);
-    }
-    const Call c = tracks ? calls::getTrackEditInfo(oid) : calls::getAlbumEditInfo(oid);
-    const auto life = m_life.guard();
-    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args, [this, life, seq, tracks, oid](const CallResult &r) {
-        if (!life || seq != m_editSeq)
-            return;
-        const ObjectGraph &g = m_session->graph();
-        const ValueMap info = r.success ? g.decodeReturnValue(r.payload).toMap() : ValueMap();
-        auto failedInfo = [&] {
-            Json f = Json::object();
-            f["kind"] = m_editKind;
-            f["oid"] = std::to_string(oid);
-            f["failed"] = true;
-            m_roon.setEditInfo(f);
-        };
-        if (info.empty()) {
-            failedInfo();
-            m_roon.notify(withStatus("Roon didn't send the editor (%1).", r.status));
-            return;
-        }
-        m_editInfoRaw = info;
-        const Value subject = vat(info, tracks ? "Track" : "Album");
-        if (subject.isRef() && subject.refOid()) {
-            m_session->retain(subject.refOid());
-            m_editHeld.push_back(subject.refOid());
-        }
-        auto m = [&](const char *k) { return vat(info, k).toMap(); };
-        const RoonObject *self_o = g.object(oid);
-        if (!self_o) {
-            failedInfo();
-            return;
-        }
-        Json out = Json::object();
-        out["kind"] = m_editKind;
-        out["oid"] = std::to_string(oid);
-        out["loading"] = false;
-        Json layers = Json::object();
-        auto layer = [&](const std::string &key, const ValueMap &u) {
-            Json l = Json::object();
-            l["file"] = vat(u, "HasLocalLayer").toBool();
-            l["meta"] = vat(u, "HasMetadataLayer").toBool();
-            layers[key] = l;
-        };
-        out["title"] = unitOf(m("Title"), false);
-        layer("title", m("Title"));
-        auto bools = [&](const char *infoKey, const char *key) {
-            const ValueMap u = m(infoKey);
-            Json b = unitOf(u, true);
-            b["value"] = vat(u, "Value").toBool();
-            out[key] = b;
-            layer(key, u);
-        };
-        bools("IsUserHidden", "hidden");
-        bools("IsPick", "pick");
-        if (tracks) {
-            out["trackId"] = self_o->field("TrackId").toString();
-            for (const char *k : {"PerformanceStartDate", "PerformanceEndDate"}) {
-                const std::string key = loom::base::lowerFirst(k);
-                out[key] = unitOf(m(k), true, true);
-                layer(key, m(k));
-            }
-        } else {
-            out["albumId"] = self_o->field("AlbumId").toString();
-            out["version"] = unitOf(m("Version"), true);
-            layer("version", m("Version"));
-            for (const char *k : {"OriginalReleaseDate", "ReleaseDate"}) {
-                const std::string key = loom::base::lowerFirst(k);
-                out[key] = unitOf(m(k), true, true);
-                layer(key, m(k));
-            }
-            out["genres"] = listUnitOf(g, m("Genres"));
-            layer("genres", m("Genres"));
-            out["rating"] = unitOf(m("Rating"), true);
-        }
-        m_editLayers = layers;
-        if (const RoonObject *t = g.object(subject.refOid())) {
-            Json header = Json::object();
-            header["title"] = t->str("Title");
-            header["performedBy"] = t->str("PerformedBy");
-            out["header"] = header;
-        }
-        m_roon.setEditInfo(out);
-    }, 20000);
+    EditorsImpl::load(*this, kind, oid);
 }
 
-// editSave {kind, oid, fields: {title:{pref, value}, version, originalReleaseDate, releaseDate (albums);
-// performanceStartDate, performanceEndDate (tracks); genres:{values:[..]} (albums); hidden: bool; pick:{pref, value}}}.
-// pref "edit" sets value, "meta" / "file" go back to that layer (EditRefUnit / EditValUnit / EditListUnit .Save).
 void LiveSource2::saveEditInfo(const Json &args)
 {
-    if (!m_session || m_session->state() != Session::State::Ready || m_editKind.empty() || m_editOid != juint64(args, "oid"))
-        return;
-    const ObjectGraph &g = m_session->graph();
-    const bool tracks = m_editKind == "track";
-    const RoonObject *o = g.object(m_editOid);
-    const uint64_t id = o ? o->field(tracks ? "TrackId" : "AlbumId").toULongLong() : 0;
-    if (!id)
-        return;
-    Remoting &rem = m_session->remoting();
-    const Json fields = asObject(jget(args, "fields"));
-    std::vector<calls::EditMember> members;
-    bool bad = false;
-    // EditValUnit.Save (bools, ints) sets PreferLocalValue only when the field has both a file and a metadata layer;
-    // EditRefUnit.Save (strings, dates) sets it for every "file" / "meta" choice.
-    auto preferLocalVal = [&](const std::string &key, const std::string &pref) -> Value {
-        const Json l = asObject(jget(m_editLayers, key));
-        return jbool(l, "file") && jbool(l, "meta") && pref != "edit" ? Value(pref == "file") : Value();
-    };
-    auto preferLocalRef = [](const std::string &pref) -> Value { return pref != "edit" ? Value(pref == "file") : Value(); };
-    auto unit = [&](const std::string &, const Json &f, bool required, bool date) -> calls::EditUnit {
-        const std::string pref = jstr(f, "pref");
-        if (pref != "edit") {
-            calls::EditUnit u = calls::revertEdit();
-            u.preferLocal = preferLocalRef(pref);
-            return u;
-        }
-        const Value v = Value::fromJson(jget(f, "value"));
-        if (date) {
-            bool ok = false;
-            const Bytes b = dateBlob(v.toString(), &ok);
-            if (!ok) {
-                m_roon.notify("Roon needs a date like 1999-12-31 (month and day are optional).");
-                bad = true;
-            }
-            return calls::customEdit(b.empty() ? Value() : Value(b));
-        }
-        if (required && loom::base::trimmed(v.toString()).empty()) {
-            m_roon.notify("The title can't be empty.");
-            bad = true;
-        }
-        return calls::customEdit(v.toString().empty() ? Value() : v);
-    };
-    if (jhas(fields, "title"))
-        members.push_back({"Title", calls::editRequiredRefUnit(rem, unit("title", asObject(jget(fields, "title")), true, false))});
-    if (jhas(fields, "hidden"))
-        members.push_back({"IsUserHidden", calls::editOptionalValUnit(rem, "bool",
-                           jbool(fields, "hidden") ? calls::quickEdit(true) : calls::clearEdits())});
-    if (jhas(fields, "pick")) {
-        const Json f = asObject(jget(fields, "pick"));
-        calls::EditUnit u = jstr(f, "pref") == "edit" ? calls::customEdit(jbool(f, "value"))
-                                                      : calls::revertEdit();
-        if (u.kind == calls::EditUnit::Revert)
-            u.preferLocal = preferLocalVal("pick", jstr(f, "pref"));
-        members.push_back({"IsPick", calls::editOptionalValUnit(rem, "bool", u)});
-    }
-    const std::string dateType = "Sooloos.NullDate";
-    if (tracks) {
-        for (const char *k : {"performanceStartDate", "performanceEndDate"})
-            if (jhas(fields, k)) {
-                const std::string member = loom::base::upperFirst(k);
-                members.push_back({member, calls::editOptionalRefUnit(rem, dateType, unit(k, asObject(jget(fields, k)), false, true))});
-            }
-    } else {
-        if (jhas(fields, "version"))
-            members.push_back({"Version", calls::editOptionalRefUnit(rem, "string",
-                               unit("version", asObject(jget(fields, "version")), false, false))});
-        for (const char *k : {"originalReleaseDate", "releaseDate"})
-            if (jhas(fields, k)) {
-                const std::string member = loom::base::upperFirst(k);
-                members.push_back({member, calls::editOptionalRefUnit(rem, dateType, unit(k, asObject(jget(fields, k)), false, true))});
-            }
-        if (jhas(fields, "genres")) {
-            // EditListUnit.Save (only add / remove): ClearEdits, AddValues = chosen ones the layers don't have,
-            // RemoveValues = layer values that were unchosen.
-            const ValueMap genres = vat(m_editInfoRaw, "Genres").toMap();
-            std::vector<std::string> layersHave = stringsIn(g, vat(genres, "MetadataValues"));
-            for (const std::string &s : stringsIn(g, vat(genres, "LocalValues")))
-                if (!hasString(layersHave, s))
-                    layersHave.push_back(s);
-            const Json genreField = asObject(jget(fields, "genres"));
-            const std::vector<std::string> want = jstringList(jget(genreField, "values"));
-            std::vector<std::string> add, remove;
-            for (const std::string &s : want)
-                if (!hasString(layersHave, s) && !hasString(add, s))
-                    add.push_back(s);
-            for (const std::string &s : layersHave)
-                if (!hasString(want, s))
-                    remove.push_back(s);
-            members.push_back({"Genres", calls::editStringListUnit(rem, add, remove)});
-        }
-    }
-    if (bad || members.empty())
-        return;
-    const Bytes edit = tracks ? calls::trackEditStruct(rem, id, members) : calls::albumEditStruct(rem, id, members);
-    const Call c = tracks ? calls::libraryEdit(rem, {}, {edit}) : calls::libraryEdit(rem, {edit}, {});
-    const auto life = m_life.guard();
-    const std::string kind = m_editKind;
-    const uint64_t oid = m_editOid;
-    sendLibraryCalls({c}, "Roon couldn't save the edits (%1).", [this, life, kind, oid] {
-        if (life && m_editOid == oid)
-            loadEditInfo(kind, oid);   // what the editor shows now
-    });
+    EditorsImpl::save(*this, args);
 }
 
 } // namespace loom::daemon2

@@ -7,6 +7,11 @@ target_compile_definitions(tst_intern2 PRIVATE LOOM_TEST_DATA="${CMAKE_CURRENT_S
 set_target_properties(tst_intern2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME tst_intern2 COMMAND tst_intern2)
 
+add_executable(tst_editcalls2 tst_editcalls2.cpp Harness.h)
+target_link_libraries(tst_editcalls2 PRIVATE loom_roon2)
+set_target_properties(tst_editcalls2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+add_test(NAME tst_editcalls2 COMMAND tst_editcalls2)
+
 add_executable(tst_base tst_base.cpp Harness.h)
 target_link_libraries(tst_base PRIVATE loom_base)
 target_compile_definitions(tst_base PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data")

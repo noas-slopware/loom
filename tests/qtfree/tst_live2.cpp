@@ -1548,4 +1548,6 @@ TEST_CASE(loomd2SelectionBar)
     CHECK(contains(jget(state(26), "messages").dump(), "Some of the selected items aren't loaded any more"));
 }
 
+#include "tst_live2_editors.inc"
+
 HARNESS_MAIN()
