@@ -7,6 +7,7 @@
 // bus or a running loomd.
 #include "Harness.h"
 
+
 #include "daemon2/Daemon2.h"
 #include "daemon2/DaemonServer2.h"
 #include "daemon2/DaemonState.h"
@@ -745,6 +746,25 @@ std::map<std::pair<int, std::string>, std::vector<std::string>> normalize(const 
 // ---- loomd2 as a process -------------------------------------------------------------------------
 
 namespace {
+// Only a loopback interface: inside netns-run.sh's private network namespace. /proc/self/net/dev is
+// per network namespace (/sys/class/net shows whatever namespace mounted /sys, i.e. the host's).
+bool privateNetwork()
+{
+    const auto dev = loom::base::readFile("/proc/self/net/dev");
+    if (!dev)
+        return false;
+    int interfaces = 0;
+    bool onlyLo = true;
+    for (const std::string &line : loom::base::split(*dev, '\n')) {
+        const size_t colon = line.find(':');
+        if (colon == std::string::npos)
+            continue;
+        ++interfaces;
+        if (loom::base::trimmed(line.substr(0, colon)) != "lo")
+            onlyLo = false;
+    }
+    return interfaces > 0 && onlyLo;
+}
 // Runs loomd2 with a private config/state/runtime dir and a session bus address that leads
 // nowhere (so MPRIS can never reach the user's bus). Returns the pid, or the exit code via *code.
 pid_t runLoomd2(const std::string &dir, const std::vector<std::string> &args, int *code = nullptr, std::string *out = nullptr)
@@ -804,6 +824,13 @@ bool waitExit(pid_t pid, int ms, int *code)
 
 TEST_CASE(loomd2Process)
 {
+    // loomd2 starts Roon discovery (SOOD multicast + broadcast): never on the host's network.
+    if (!privateNetwork()) {
+        // Under netns-run.sh the namespace must be private: a skip there would hide a broken setup.
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
     const std::string dir = scratchDir("proc");
     const std::string sock = dir + "/d.sock";
     int code = -1;
