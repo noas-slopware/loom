@@ -172,24 +172,13 @@ FileTrack fileTrackOf(const ObjectGraph &g, const RoonObject &eti)
     if (const size_t slash = f.path.find_last_of("/\\"); slash != std::string::npos)
         f.directory = f.path.substr(0, slash);
     // FileTagsMulti: IList<Tuple<string, string>>, keys upper-cased (MusicTags._MakeDictionary).
-    // The adapter writes count, then per tuple a length-prefixed block of two strings (Item1, Item2).
     Tags tags;
-    {
-        const Bytes body = eti.field("FileTagsMulti").toByteArray();
-        BinaryReader r(body);
-        const uint32_t n = body.empty() ? 0 : r.flexInt();
-        for (uint32_t i = 0; i < n && r.ok(); ++i) {
-            const int32_t len = r.integer();
-            const Bytes one = r.bytes(len < 0 ? 0 : len);
-            BinaryReader e(one);
-            std::string k = e.string().value_or(std::string());
-            const std::string v = e.string().value_or(std::string());
-            if (!r.ok() || !e.ok() || k.empty())
-                continue;
-            for (char &c : k)
-                c = char(std::toupper(uint8_t(c)));
-            tags.push_back({k, v});
-        }
+    for (auto [k, v] : ObjectGraph::decodeStringPairs(eti.field("FileTagsMulti").toByteArray())) {
+        if (k.empty())
+            continue;
+        for (char &c : k)
+            c = char(std::toupper(uint8_t(c)));
+        tags.push_back({std::move(k), std::move(v)});
     }
     f.title = first(tags, {"TITLE", "TIT2"});
     f.album = first(tags, {"ALBUM", "TALB"});

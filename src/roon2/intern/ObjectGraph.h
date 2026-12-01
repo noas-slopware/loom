@@ -3,6 +3,8 @@
 // RemotingClientV2.OnPushObj/OnPushStub/OnUpdateObj and PropertyMapping.
 #pragma once
 
+#include <utility>
+
 #include "Frame.h"
 #include "Value.h"
 #include "Wire.h"
@@ -80,6 +82,10 @@ public:
     ValueList decodeListReturn(const Bytes &payload) const;
     // A LengthPrefixed list body of inline value structs: flexInt(count) + count Object values.
     ValueList decodeInlineList(const Bytes &body, PropType element = PropType::Object) const;
+    // A LengthPrefixed IList<Tuple<string, string>> body (ExtendedTrackInfo.FileTagsMulti, TrackExportInfo.FileTags):
+    // flexInt(count), then per tuple an integer the client skips and the two strings in line (the generated adapters,
+    // e.g. Roon_Broker_Api_TrackExportInfo_Adapter.cs case 7). No marker or type id: decodeInlineList does not apply.
+    static std::vector<std::pair<std::string, std::string>> decodeStringPairs(const Bytes &body);
 
     // Drop objects the client released (GCOBJS bookkeeping lives in Session).
     void forget(const std::vector<uint64_t> &oids);

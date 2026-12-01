@@ -342,6 +342,24 @@ ValueList ObjectGraph::decodeInlineList(const Bytes &body, PropType element) con
     return out;
 }
 
+std::vector<std::pair<std::string, std::string>> ObjectGraph::decodeStringPairs(const Bytes &body)
+{
+    std::vector<std::pair<std::string, std::string>> out;
+    if (body.empty())
+        return out;
+    BinaryReader r(body);
+    const uint32_t n = r.flexInt();
+    for (uint32_t i = 0; i < n && r.ok(); ++i) {
+        r.integer();   // RemotingUtils.ReadInteger, unused by the adapter
+        std::optional<std::string> k = r.string();
+        std::optional<std::string> v = r.string();
+        if (!r.ok())
+            break;
+        out.emplace_back(k.value_or(std::string()), v.value_or(std::string()));
+    }
+    return out;
+}
+
 const RoonObject *ObjectGraph::object(uint64_t oid) const
 {
     const auto it = m_objects.find(oid);

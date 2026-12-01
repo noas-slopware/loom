@@ -2468,4 +2468,23 @@ TEST_CASE(transportCallSignatures)
     CHECK_EQ(toHex(swimPickAnother({901}).args), "03" "01" "8705");
 }
 
+// IList<Tuple<string, string>> (ExtendedTrackInfo.FileTagsMulti, TrackExportInfo.FileTags) as the generated adapter writes it:
+// count, then per tuple an integer and the two strings in line. Roon_Broker_Api_TrackExportInfo_Adapter.cs case 7.
+TEST_CASE(stringPairListDecoding)
+{
+    BinaryWriter w;
+    w.flexInt(2).integer(2).string("TITLE").string("One").integer(2).string("ALBUM").string("Harbor Lights");
+    const auto pairs = ObjectGraph::decodeStringPairs(w.data());
+    REQUIRE(pairs.size() == 2);
+    CHECK_EQ(pairs[0].first, std::string("TITLE"));
+    CHECK_EQ(pairs[0].second, std::string("One"));
+    CHECK_EQ(pairs[1].first, std::string("ALBUM"));
+    CHECK_EQ(pairs[1].second, std::string("Harbor Lights"));
+    CHECK(ObjectGraph::decodeStringPairs(Bytes()).empty());
+    // A truncated body keeps what was whole.
+    Bytes cut = w.data();
+    cut.resize(cut.size() - 3);
+    CHECK_EQ(ObjectGraph::decodeStringPairs(cut).size(), size_t(1));
+}
+
 HARNESS_MAIN()

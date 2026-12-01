@@ -1092,11 +1092,7 @@ Json LiveSource2::extendedFileInfo(const RoonObject &x, const RoonObject *t) con
     {
         Json tags = Json::array();
         std::string comment;
-        const Value ft = x.field("FileTagsMulti");
-        const RoonObject *list = ft.isRef() ? m_session->graph().object(ft.refOid()) : nullptr;
-        static const ValueList none;
-        for (const Value &item : list ? list->items : none) {
-            const std::string k = item.get("Item1").toString(), v = item.get("Item2").toString();
+        for (const auto &[k, v] : ObjectGraph::decodeStringPairs(x.field("FileTagsMulti").toByteArray())) {
             if (k.empty())
                 continue;
             tags.push_back(Json::object({{"key", k}, {"value", v}}));

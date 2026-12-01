@@ -430,8 +430,7 @@ void LiveSource2::startExport(const std::string &scope, const std::string &title
                 // FileTags: IList<Tuple<string, string>> (ExportTrack builds MusicTags from them); the tag names are the file's own.
                 Json tags = Json::array();
                 std::map<std::string, std::string> byKey;
-                for (const Value &tm : gr.decodeInlineList(x.get("FileTags").toByteArray())) {
-                    const std::string k = tm.get("Item1").toString(), val = tm.get("Item2").toString();
+                for (const auto &[k, val] : ObjectGraph::decodeStringPairs(x.get("FileTags").toByteArray())) {
                     if (k.empty())
                         continue;
                     tags.push_back(Json::object({{"key", k}, {"value", val}}));
