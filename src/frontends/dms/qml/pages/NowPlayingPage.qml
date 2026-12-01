@@ -656,9 +656,9 @@ Item {
                     const add = (l, v) => { if (v) out.push({ label: l, value: String(v) }); };
                     add(a.isGroup ? "Formed" : "Born", [a.born, a.from].filter(x => !!x).join(", "));
                     add(a.isGroup ? "Disbanded" : "Died", [a.died, a.diedPlace].filter(x => !!x).join(", "));
-                    add("Also known as", (a.aka || []).map(x => x.name || x).join(", "));
+                    add("Also known as", typeof a.aka === "string" ? a.aka : Array.prototype.map.call(a.aka || [], x => x.name || x).join(", "));
                     for (const r of (a.relatives || [])) add(r.heading, (r.people || []).map(p => p.name).join(", "));
-                    add("Around the web", (a.links || []).map(l => l.name || l.label || l.url).join(", "));
+                    add("Around the web", Array.prototype.map.call(a.links || [], l => l.name || l.label || l.url).join(", "));
                     return out;
                 }
             }

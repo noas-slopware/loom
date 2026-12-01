@@ -55,6 +55,8 @@ DDialog {
         return (s / 3600) + (s === 3600 ? " hour" : " hours");
     }
     function limitText(v) { return Math.round(v * 10) / 10 + (dbScale ? " dB" : ""); }
+    // A QVariantList arrives as an array-like, not a JS Array (Array.isArray is false).
+    function listOf(v) { return v && typeof v === "object" && v.length !== undefined ? Array.prototype.slice.call(v) : []; }
     function setField(key, value) { Roon.muse("zoneSetupSet", { field: key, value: value }); }
     function setLimits(min, max, soft) { Roon.muse("zoneSetupVolumeLimits", { hardMin: min, hardMax: max, soft: soft }); }
     component Head: StyledText { font.weight: Ui.fontWeightMedium }
@@ -214,8 +216,6 @@ DDialog {
         width: parent.width
         spacing: Ui.spacingM
         visible: root.kind === "device" && root.ready
-        // Roon's title link "Load defaults".
-        DButton { anchors.right: parent.right; variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "restart_alt"; text: "Load defaults"; onClicked: Roon.muse("zoneSetupRestoreDefaults") }
         // Product header(s): "Audio device" (or "Bridge device"), the product, the device name, Identify.
         Repeater {
             model: [false].concat(root.device.supportsBridgedProduct ? [true] : [])
@@ -323,7 +323,7 @@ DDialog {
             visible: fr.field.kind === "sources"
             width: parent.width
             spacing: Ui.spacingXS
-            readonly property var set: Array.isArray(fr.field.value) ? fr.field.value : []
+            readonly property var set: root.listOf(fr.field.value)
             readonly property var opts: fr.field.options || []
             Repeater {
                 model: parent.set
@@ -333,7 +333,7 @@ DDialog {
                     spacing: Ui.spacingS
                     readonly property var opt: (fr.field.options || []).find(o => o.value === modelData) || ({ label: String(modelData) })
                     StyledText { width: parent.width - 40 - Ui.spacingS; text: opt.label; anchors.verticalCenter: parent.verticalCenter }
-                    DIconButton { icon: "close"; tooltip: "Remove"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setField(fr.field.key, (Array.isArray(fr.field.value) ? fr.field.value : []).filter(v => v !== modelData)) }
+                    DIconButton { icon: "close"; tooltip: "Remove"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setField(fr.field.key, root.listOf(fr.field.value).filter(v => v !== modelData)) }
                 }
             }
             DButton {
@@ -346,10 +346,10 @@ DDialog {
                 DMenu {
                     id: srcMenu
                     y: addSrc.height
-                    items: (fr.field.options || []).filter(o => (Array.isArray(fr.field.value) ? fr.field.value : []).indexOf(o.value) < 0).map(o => ({ text: o.label, action: String(o.value) }))
+                    items: (fr.field.options || []).filter(o => root.listOf(fr.field.value).indexOf(o.value) < 0).map(o => ({ text: o.label, action: String(o.value) }))
                     onTriggered: a => {
                         const o = (fr.field.options || []).find(x => String(x.value) === a);
-                        if (o) root.setField(fr.field.key, (Array.isArray(fr.field.value) ? fr.field.value : []).concat([o.value]));
+                        if (o) root.setField(fr.field.key, root.listOf(fr.field.value).concat([o.value]));
                     }
                 }
             }
@@ -357,6 +357,8 @@ DDialog {
     }
 
     buttons: [
+        // Roon's "Load defaults" title link: the device's defaults into the open setup.
+        DButton { visible: root.kind === "device" && root.ready; variant: "text"; iconName: "restart_alt"; text: "Load defaults"; onClicked: Roon.muse("zoneSetupRestoreDefaults") },
         DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
         DButton { variant: "filled"; text: "Save"; enabled: root.ready && (root.kind === "autoStandby" || !!root.setup.hasUnsavedChanges); onClicked: root.save() }
     ]

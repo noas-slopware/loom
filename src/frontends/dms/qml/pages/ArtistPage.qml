@@ -313,7 +313,8 @@ Flickable {
             readonly property var sorts: recordings ? [["Popularity", "Popularity"], ["ReleaseDate", "Release date"], ["Date", "Recording date"], ["Title", "Title"]]
                                                     : [["Popularity", "Popularity"], ["Date", "Date"], ["Title", "Title"]]
             function send(change) {
-                const v = Object.assign({ sort: dv.sort || "Popularity", text: dv.text || "", library: !!dv.library, favorites: !!dv.favorites, focus: dv.focus || [], modes: dv.modes || [] },
+                const s0 = String(dv.sort || "Popularity");
+                const v = Object.assign({ sort: s0.charAt(0).toUpperCase() + s0.slice(1), text: dv.text || "", library: !!dv.library, favorites: !!dv.favorites, focus: dv.focus || [], modes: dv.modes || [] },
                                         dv.ascending !== undefined ? { ascending: dv.ascending } : {}, recordings ? { complete: dv.complete !== undefined ? !!dv.complete : !!Roon.prefs.onlyCompletePerformances } : {}, change);
                 Roon.muse(recordings ? "artistRecordingsView" : "artistDiscographyView", { view: v });
             }
