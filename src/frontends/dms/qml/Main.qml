@@ -392,6 +392,8 @@ ApplicationWindow {
             if (name.startsWith("np-")) {
                 npPage = name.slice(3);
                 navigate("nowplaying", {});
+            } else if (name.startsWith("m5-")) {
+                menu5Hook(name.slice(3));
             } else if (name.startsWith("pl-")) {
                 // Playlist hooks: "pl-<what>" opens a menu or dialog on My Playlists, the rail or the
                 // first playlist's page. Edits (pl-mock-*) only run on --mock: never sent to a Core.
@@ -402,6 +404,152 @@ ApplicationWindow {
             break;
         }
     }
+    // Round 5 screenshot hooks (m5-<what>): a page, then one item menu / dialog of Roon's menu flow. mockVariant picks the mock loomd's facts
+    // (scratchpad mock2/hooks/0r5-menus.py); a live loomd ignores it.
+    property var menu5Spec: null
+    function menu5Hook(what) {
+        const S = {
+            "album-local": { page: "albums", kind: "album", oid: "14671", hint: { mockVariant: "album-local", context: "grid", title: "Kessoku Band", subtitle: "Kessoku Band", albumKey: "44335" } },
+            "album-tidal-lib": { page: "albums", kind: "album", oid: "14672", hint: { mockVariant: "album-tidal-lib", context: "grid", title: "Sunshine Rainbow", subtitle: "Kessoku Band", albumKey: "44336", inLibrary: true, service: "tidal" } },
+            "album-tidal-only": { page: "search", kind: "album", oid: "14673", hint: { mockVariant: "album-tidal-only", context: "search", title: "Sunshine Rainbow (Deluxe)", subtitle: "Kessoku Band", albumKey: "44337" } },
+            "album-header": { page: "album", open: "44335", kind: "album", oid: "", hint: { mockVariant: "album-local", context: "albumPage", play: false, artists: [{ oid: "7101", name: "Kessoku Band", key: "10186590" }], title: "Kessoku Band", subtitle: "Kessoku Band", albumKey: "44335" } },
+            "track-album": { page: "album", open: "44335", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "albumTrack", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band",
+                             credited: [{ oid: "7101", name: "Kessoku Band", key: "10186590" }, { oid: "7102", name: "Hitori Gotoh", key: "10186591" }] } },
+            "track-mytracks": { page: "tracks", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "tracks", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
+            "track-stream": { page: "search", kind: "track", oid: "9002", hint: { mockVariant: "track-stream", context: "search", title: "Seisyun Complex", subtitle: "Kessoku Band", service: "tidal" } },
+            "track-now": { page: "albums", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "nowPlaying", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
+            "artist": { page: "artists", kind: "artist", oid: "7101", hint: { mockVariant: "artist", context: "artistPage", play: false, title: "Kessoku Band", round: true } },
+            "artist-grid": { page: "artists", kind: "artist", oid: "7101", hint: { mockVariant: "artist", context: "grid", title: "Kessoku Band", round: true } },
+            "composer": { page: "composers", kind: "composer", oid: "7201", hint: { mockVariant: "composer", context: "grid", title: "Ludwig van Beethoven", round: true } },
+            "work": { page: "compositions", kind: "work", oid: "8001", hint: { mockVariant: "work", context: "grid", title: "Symphony No. 5 in C minor, Op. 67", subtitle: "Beethoven" } },
+            "performance": { page: "albums", kind: "performance", oid: "9101", hint: { mockVariant: "performance", context: "workRecording", recIndex: 0, title: "Symphony No. 5 in C minor, Op. 67", subtitle: "Berliner Philharmoniker", albumKey: "44338" } },
+            "playlist-own": { page: "playlists", kind: "playlist", oid: "5001", hint: { mockVariant: "playlist-own", context: "grid", title: "vocaloid", subtitle: "12 tracks" } },
+            "playlist-stream": { page: "playlists", kind: "playlist", oid: "5002", hint: { mockVariant: "playlist-stream", context: "grid", title: "Today's hits", subtitle: "TIDAL" } },
+            "tag": { page: "tags", kind: "tag", oid: "6001", hint: { mockVariant: "tag", context: "grid", title: "Shoegaze", play: false } },
+            "genre": { page: "genres", kind: "genre", oid: "", hint: { mockVariant: "genre", context: "grid", title: "Electronic", genreName: "Electronic", play: false } },
+            "station": { page: "liveradio", kind: "station", oid: "3001", hint: { mockVariant: "station", context: "stationPage", title: "SomaFM Groove Salad", subtitle: "Chillout", key: "ab12" } },
+            "station-lib": { page: "myliveradio", kind: "station", oid: "3002", hint: { mockVariant: "station-lib", context: "stationPage", title: "KEXP 90.3 FM", subtitle: "Seattle", key: "cd34" } },
+            "mix": { page: "home", kind: "mix", oid: "4001", hint: { mockVariant: "mix", context: "home", title: "Daily Mix 1", subtitle: "Kessoku Band, Asian Kung-Fu Generation" } },
+            "track-remove-tag": { page: "tags", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "tagItem", tagOid: "6001", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
+            "track-playlist": { page: "playlists", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "playlistItem", playlistItem: "77", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
+            "queue-row": { page: "albums", queue: true, kind: "queue" },
+            "queue-click": { page: "albums", queue: true, click: true },
+            "queue-all": { page: "albums", queue: true, kind: "queueAll" },
+            "queue-picker": { page: "albums", queue: true, picker: "playlist" },
+            "queue-picker-tag": { page: "albums", queue: true, picker: "tag" },
+            "export-item": { page: "albums", dialog: "export" },
+            "images": { page: "albums", dialog: "images" },
+            "confirm-cover": { page: "albums", dialog: "cover" },
+            "confirm-station": { page: "albums", dialog: "station" },
+            "confirm-tag": { page: "albums", dialog: "tag" },
+            "waiting": { page: "albums", dialog: "waiting" },
+            "calls": { page: "albums", queue: true, calls: true }
+        };
+        // fire-<what>: the same menu, then every tile and entry is triggered once (the mock log shows each call).
+        const fire = what.startsWith("fire-");
+        const spec = Object.assign({}, S[fire ? what.substring(5) : what]);
+        if (!spec.page) return;
+        spec.fire = fire;
+        menu5Shot.spec = spec;
+        if (spec.queue) { sideTab = "queue"; queueOpen = true; }
+        if (spec.open) { openAlbum(spec.open); } else navigate(spec.page, {});
+        menu5Shot.start();
+    }
+    Timer {
+        id: menu5Shot
+        property var spec: null
+        interval: 3200
+        onTriggered: {
+            const sp = spec;
+            if (!sp) return;
+            if (sp.dialog) {
+                if (sp.dialog === "export") exportDlg.openForItem("album", "14671", "Kessoku Band");
+                else if (sp.dialog === "images") {
+                    albumImagesDlg.shot = ({ oid: "14671", supportsSetMain: true, loading: false, images: [
+                        { id: "5001", url: "", title: "Front cover", subtitle: "Embedded in the files", width: 1400, height: 1400 },
+                        { id: "5002", url: "", title: "Back cover", subtitle: "cover.jpg", width: 1200, height: 1200 },
+                        { id: "5003", url: "", title: "Booklet, page 1", subtitle: "booklet.pdf", width: 1000, height: 1400 }] });
+                    albumImagesDlg.openFor("14671", "Kessoku Band");
+                } else if (sp.dialog === "cover") {
+                    albumImagesDlg.shot = ({ oid: "14671", supportsSetMain: true, loading: false, images: [{ id: "5001", url: "", title: "Front cover", width: 1400, height: 1400 }, { id: "5002", url: "", title: "Back cover", width: 1200, height: 1200 }] });
+                    albumImagesDlg.openFor("14671", "Kessoku Band");
+                    albumImagesDlg.picked = 1;
+                    coverShot.start();
+                } else if (sp.dialog === "station") nameDialog.confirmCall("Delete station", "Are you sure you want to remove 1 station from your library?", "Delete", () => {});
+                else if (sp.dialog === "tag") nameDialog.confirmCall("Delete tag", "Are you sure you want to delete the tag \"Shoegaze\"?", "Delete", () => {});
+                else if (sp.dialog === "waiting") { pane.wasConnected = true; pane.showCoreFallback = true; }
+                return;
+            }
+            if (sp.calls) { callsShot.step = 0; callsShot.start(); return; }
+            if (sp.picker) { queuePickerDlg.begin(sp.picker); return; }
+            if (sp.click) { queuePane.shotRowMenu(); return; }
+            if (sp.queue) {
+                if (sp.kind === "queueAll") { win.openItemMenu("queueAll", "", shotAnchor, {}); return; }
+                let pick = -1;
+                for (let i = 0; i < Roon.queue.count && pick < 0; i++) {
+                    const q = Roon.queue.get(i);
+                    if (!q.played && !q.current) pick = i;
+                }
+                if (pick >= 0) { const q = Roon.queue.get(pick); win.openItemMenu("queue", q.id, shotAnchor, { mockVariant: "queue", title: q.title, subtitle: q.artist, image: q.image, trackOid: q.trackOid }); }
+                return;
+            }
+            const h = Object.assign({}, sp.hint);
+            if (Roon.albums.count > 0 && !h.image && sp.kind !== "artist" && sp.kind !== "composer") h.image = Roon.albums.get(0).image;
+            win.openItemMenu(sp.kind, sp.oid, shotAnchor, h);
+            if (sp.fire) fireShot.start();
+        }
+    }
+    Timer {
+        id: fireShot
+        interval: 1500
+        onTriggered: {
+            const rows = trackMenu.rows(), quick = trackMenu.quick.slice();
+            for (const q of quick) if (q.enabled) trackMenu.tileTrigger(q);
+            for (const r of rows) if (r.kind === "entry") trackMenu.trigger(r);
+        }
+    }
+    // m5-calls: every control that ends in a dialog or a picker is driven to its call (heart, tiles, pickers, confirms, queue menus).
+    Timer {
+        id: callsShot
+        property int step: 0
+        interval: 300
+        repeat: true
+        onTriggered: {
+            const A = { mockVariant: "album-local", context: "grid", title: "Kessoku Band", subtitle: "Kessoku Band", albumKey: "44335" };
+            switch (step++) {
+            case 0: win.openItemMenu("album", "14671", shotAnchor, A); break;
+            case 1: trackMenu.heartTrigger(); break;
+            case 2: win.openItemMenu("album", "14671", shotAnchor, Object.assign({ listenLater: true }, A)); break;
+            case 3: trackMenu.tileTrigger(trackMenu.quick[2]); break;
+            case 4: win.openItemMenu("playlist", "5001", shotAnchor, { mockVariant: "playlist-own", context: "grid", title: "vocaloid" }); break;
+            case 5: trackMenu.tileTrigger(trackMenu.quick[1]); break;
+            case 6: playlistPicker.pick("5002"); break;
+            case 7: nameDialog.ask("playlist", "5001", "copy", "Copy playlist", "vocaloid (copy)"); break;
+            case 8: nameDialog.accept(); break;
+            case 9: nameDialog.confirmDelete("playlist", "5001", "vocaloid"); break;
+            case 10: nameDialog.accept(); break;
+            case 11: trackMenu.renameTag("6001", "Shoegaze"); break;
+            case 12: nameDialog.accept(); break;
+            case 13: trackMenu.deleteTag("6001", "Shoegaze"); break;
+            case 14: nameDialog.accept(); break;
+            case 15: trackMenu.removeStation("3002", "KEXP 90.3 FM"); break;
+            case 16: nameDialog.accept(); break;
+            case 17: queuePane.shotRowAction("playNow"); queuePane.shotRowAction("playFromHere"); queuePane.shotRowAction("remove"); break;
+            case 18: queuePickerDlg.chosen("export", "upcoming"); break;
+            case 19: queuePickerDlg.chosen("playlist", "all"); break;
+            case 20: playlistPicker.pick("5002"); break;
+            case 21: queuePickerDlg.chosen("tag", "previous"); break;
+            case 22:
+                albumImagesDlg.shot = ({ oid: "14671", supportsSetMain: true, loading: false, images: [{ id: "5001", url: "", title: "Front" }, { id: "5002", url: "", title: "Back" }] });
+                albumImagesDlg.openFor("14671", "Kessoku Band"); albumImagesDlg.picked = 1; break;
+            case 23: albumImagesDlg.shotYes(); break;
+            case 24: win.openItemMenu("station", "3002", shotAnchor, { mockVariant: "station-lib", context: "stationPage", title: "KEXP 90.3 FM", key: "cd34" }); break;
+            case 25: trackMenu.tileTrigger(trackMenu.quick[0]); break;
+            default: stop();
+            }
+        }
+    }
+    Timer { id: coverShot; interval: 800; onTriggered: albumImagesDlg.shotConfirm() }
     function playlistHook(what) {
         const first = () => Roon.playlists.get(0).oid;
         const page = () => pageLoader.item;
@@ -728,7 +876,7 @@ ApplicationWindow {
             else if (what === "edit-album" || what === "edit-genre" || what === "edit-revert") { win.openEditor("album", Roon.album.oid); if (what === "edit-revert") libShot2.start(); }
             else if (what === "edit-track") win.openEditor("track", tr.oid);
             else if (what === "menu-album-lib") win.openItemMenu("album", Roon.album.oid, shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, albumKey: Roon.album.key, hidden: !!Roon.album.hidden });
-            else if (what === "menu-track-lib") win.openTrackMenu(tr.oid, shotAnchor, { context: "album" });
+            else if (what === "menu-track-lib") win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" });
         }
     }
     Timer {
@@ -803,16 +951,16 @@ ApplicationWindow {
                 return;
             }
             switch (what) {
-            case "menutrack": if (tr) win.openTrackMenu(tr.oid, shotAnchor, { context: "album" }); break;
+            case "menutrack": if (tr) win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); break;
             case "menufileinfo": if (tr) Roon.itemAction("track", tr.oid, "fileInfo", {}); break;
-            case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "album" }); trackMenu.trigger({ action: "tag" }); } break;
+            case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); trackMenu.trigger({ entry: { id: "addTag" } }); } break;
             case "menupicker": if (tr) playlistPicker.openFor("track", tr.oid, {}, true); break;
             case "menualbum": win.openItemMenu("album", "", shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, artists: Roon.album.artists || [] }); break;
             case "menuartist": win.openItemMenu("artist", "", shotAnchor, { title: Roon.artist.name, image: Roon.artist.image, round: true }); break;
             case "menuplaylist": { const p = Roon.playlists.get(0); win.openItemMenu("playlist", p.oid, shotAnchor, { title: p.title, subtitle: p.subtitle }); break; }
             case "menurename": { const p = Roon.playlists.get(0); nameDialog.ask("playlist", p.oid, "rename", "Rename playlist", p.title); break; }
             case "menudelete": { const p = Roon.playlists.get(0); nameDialog.confirmDelete("playlist", p.oid, p.title); break; }
-            case "menuplaylisttrack": { const r = Roon.list("playlist").get(0); if (r.oid) win.openTrackMenu(r.oid, shotAnchor, { context: "playlist", playlistItem: r.key, title: r.title, subtitle: r.subtitle, image: r.image }); break; }
+            case "menuplaylisttrack": { const r = Roon.list("playlist").get(0); if (r.oid) win.openTrackMenu(r.oid, shotAnchor, { context: "playlistItem", playlistItem: r.key, title: r.title, subtitle: r.subtitle, image: r.image }); break; }
             case "menutracks": { const r = Roon.library("tracks").get(0); if (r.oid) win.openTrackMenu(r.oid, shotAnchor, { context: "tracks", title: r.title, subtitle: r.subtitle, image: r.image }); break; }
             case "menuqueue": case "menuqueueradio": {
                 // the first upcoming row (radio: the first Roon Radio row, usually a streaming track)
@@ -1015,6 +1163,9 @@ ApplicationWindow {
         // Roon-style fallback: after a few seconds of searching without finding a Core,
         // offer a manual IP/hostname entry (for Tailscale / routed networks).
         property bool showCoreFallback: false
+        // Roon's window for a server that was there and went away says "Waiting for your Roon Server" (win_localserver_disconnected);
+        // before the first connection it is still "Looking for your Roon Server".
+        property bool wasConnected: false
         Timer {
             id: coreFallbackTimer
             interval: 4000
@@ -1023,9 +1174,12 @@ ApplicationWindow {
         }
         Connections {
             target: Roon
+            Component.onCompleted: if (Roon.internalLink === "connected") pane.wasConnected = true
             function onConnectionChanged() {
-                if (Roon.internalLink === "connected")
+                if (Roon.internalLink === "connected") {
                     pane.showCoreFallback = false;
+                    pane.wasConnected = true;
+                }
             }
         }
         Rectangle {
@@ -1055,7 +1209,7 @@ ApplicationWindow {
                 anchors.verticalCenter: parent.verticalCenter
                 StyledText {
                     width: parent.width
-                    text: "Looking for your Roon Server"
+                    text: pane.wasConnected ? "Waiting for your Roon Server" : "Looking for your Roon Server"
                     font.weight: Ui.fontWeightMedium
                 }
                 StyledText {
@@ -1071,7 +1225,7 @@ ApplicationWindow {
                 anchors.rightMargin: Ui.spacingM
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingS
-                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "help"; text: "Need help finding your Roon Server?"; onClicked: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); } }
+                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "help"; text: "Need help finding your Roon Server?"; showLabel: !Ui.compact; tooltip: "Need help finding your Roon Server?"; onClicked: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); } }
             }
         }
         Loader {
@@ -1223,7 +1377,8 @@ ApplicationWindow {
             onOpenPlaylist: oid => win.openPlaylist(oid)
             onOpenGenre: name => { Roon.openGenre(name); win.navigate("genre", { name: name }); }
             onOpenTag: id => win.openTag(id)
-            onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint)
+            onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
         }
     }
     Component {
@@ -1235,7 +1390,7 @@ ApplicationWindow {
             function focusFilter() { myRadioFiltered.focusRequested(); }
             function openStationEdit(key) { myStationActions.edit(key); }
             showMore: true
-            onMoreRequested: (row, anchor) => myStationActions.openMenu(row, anchor)
+            onMoreRequested: (row, anchor) => Ui.itemMenu("station", row.oid || "", anchor, { context: "stationPage", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "", key: row.key || "" })
             rows: myRadioFiltered.model; title: "My Live Radio"; noun: "stations"; placeholderIcon: "podcasts"
             emptyTitle: "You have no radio stations"; emptyText: ""
             emptyActionText: "Browse Live Radio"; onEmptyAction: win.navigate("liveradio", {})
@@ -1292,6 +1447,10 @@ ApplicationWindow {
         LibraryListPage {
             id: genresList
             rows: Roon.list("genres"); title: "Genres"; noun: "genres"; placeholderIcon: "category"
+            menuKind: "genre"
+            // A genre row has no object id: its name stands in (the tag picker and editor take the open genre by name).
+            menuOidOf: row => row.key || row.title || ""
+            menuHintOf: row => ({ title: row.title || row.key || "", genreName: row.key || row.title || "", play: false })
             // The text filter is Roon's own client-side one, run by loomd (docs: Browser views: Genres has the filter only).
             property var bar: null
             function focusFilter() { if (bar) bar.focusFilter(); }
@@ -1363,6 +1522,8 @@ ApplicationWindow {
                 { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5, filterKey: "instrumentation" }
             ]
             onActivated: row => win.openWork(row.key)
+            showMore: true
+            onMoreRequested: (row, anchor) => Ui.itemMenu("work", row.oid || "", anchor, { context: "grid", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "" })
         }
     }
     Component {
@@ -1391,7 +1552,7 @@ ApplicationWindow {
             onOpenArtist: key => win.openArtist(key)
         }
     }
-    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item) => win.openTrackMenu(oid, item, { context: "album" }); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
+    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: albumImagesDlg.openFor(Roon.album.oid, Roon.album.title); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
     Component {
         id: searchPage
         SearchPage {
@@ -1577,6 +1738,22 @@ ApplicationWindow {
     Shortcut { sequence: "Right"; enabled: win.npKeys; onActivated: if (!win.popupShown()) pageLoader.item.step(1) }
     TrackMenu {
         id: trackMenu
+        // What page this menu came from, in Roon's words (docs: Item menus, hint.context), for rows that don't say.
+        pageContext: {
+            switch (win.current.page) {
+            case "album": return "albumTrack";
+            case "tracks": return "tracks";
+            case "history": return "history";
+            case "folders": case "folder": return "folder";
+            case "playlist": return "playlistItem";
+            case "tag": return "tagItem";
+            case "listenlater": return "listenLater";
+            case "work": return "workRecording";
+            case "nowplaying": return "nowPlaying";
+            case "home": case "homemore": case "discover": return "home";
+            default: return "search";
+            }
+        }
         onOpenAlbum: key => win.openAlbum(key)
         onOpenArtist: key => win.openArtist(key)
         onOpenWork: key => win.openWork(key)
@@ -1603,22 +1780,22 @@ ApplicationWindow {
         onToast: text => snackbar.show(text)
         onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
         onShareRequested: (kind, oid, title) => shareDlg.openFor(kind, oid, title)
-        onQueueExport: scope => exportDlg.openFor(scope)
-        onQueueTags: scope => {
-            menuTags.kind = "queueAll";
-            menuTags.scope = scope;
-            menuTags.oid = "";
-            menuTags.x = Math.max(Ui.spacingS, Math.min(trackMenu.x, win.width - menuTags.width - Ui.spacingS));
-            menuTags.y = Math.max(Ui.spacingS, Math.min(trackMenu.y, win.height - menuTags.height - Ui.spacingS));
-            menuTags.open();
-        }
+        onExportRequested: (kind, oid, title) => exportDlg.openForItem(kind, oid, title)
+        onQueuePicker: what => queuePickerDlg.begin(what)
         onEditRequested: (kind, oid) => win.openEditor(kind, oid)
+        onRenameTag: (oid, name) => nameDialog.askCall("Rename tag", name, "Save", n => Roon.renameTag(oid, n))
+        onDeleteTag: (oid, name) => nameDialog.confirmCall("Delete tag", "Are you sure you want to delete the tag \"" + name + "\"?", "Delete", () => Roon.deleteTag(oid))
+        onEditGenre: name => { menuGenreEditor.genre = name; menuGenreEditor.open(); }
+        onEditStation: key => { if (key) stationEditor.edit(key); }
+        onRemoveStation: (oid, title) => nameDialog.confirmCall("Delete station", "Are you sure you want to remove 1 station from your library?", "Delete", () => Roon.muse("stationLibrary", { oid: oid, add: false }))
     }
     // Right-click / long-press on any row or cell with a menu (widgets/ContextTap.qml).
     Connections {
         target: Ui
         // A cell the daemon gave no oid for can't be resolved to its own item: no menu rather than the open page's.
         function onContextMenu(kind, oid, item, x, y, hint) { if (oid) trackMenu.openAt(kind, oid, item, x, y, hint || {}); }
+        // An empty oid is the open page's own item (genre pages, headers); rows without an id get no menu.
+        function onItemMenu(kind, oid, item, hint) { if (oid || ["genre", "album", "artist", "work", "playlist"].indexOf(kind) >= 0) trackMenu.openFor(kind, oid, item, hint || {}); }
     }
     Connections {
         target: Roon
@@ -1632,6 +1809,28 @@ ApplicationWindow {
     }
     ShareDialog { id: shareDlg; onToast: text => snackbar.show(text) }
     ExportDialog { id: exportDlg; onToast: text => snackbar.show(text) }
+    // The queue's ⋮ asks which items first (Roon's queue picker), then goes on to the playlist picker, the tag picker or Export.
+    QueuePickerDialog {
+        id: queuePickerDlg
+        onChosen: (what, scope) => {
+            if (what === "playlist") {
+                playlistPicker.openFor("queueAll", "", { scope: scope }, true);
+            } else if (what === "tag") {
+                menuTags.kind = "queueAll";
+                menuTags.scope = scope;
+                menuTags.oid = "";
+                menuTags.x = Math.max(Ui.spacingS, (win.width - menuTags.width) / 2);
+                menuTags.y = Math.max(Ui.spacingS, (win.height - menuTags.height) / 3);
+                menuTags.open();
+            } else {
+                exportDlg.openFor(scope);
+            }
+        }
+    }
+    // Item menus' Edit... for a genre and a station (the pages that own them open the same editors).
+    GenreEditor { id: menuGenreEditor }
+    StationActions { id: stationEditor }
+    AlbumImagesDialog { id: albumImagesDlg }
     // AlertIssued toasts (docs: Alerts): `text` is what Roon shows; only ones newer than what was there
     // when the page opened are shown, so a restart does not replay the last twenty.
     property var seenToasts: ({})

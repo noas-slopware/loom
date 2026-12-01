@@ -72,8 +72,19 @@ Flickable {
             return { performed: performed, composed: [], arranged: [], lyrics: [] };
         return { performed: performed, composed: composed, arranged: t.arrangedBy || [], lyrics: lyrics };
     }
-    signal trackMenu(string oid, var anchorItem)
+    signal trackMenu(string oid, var anchorItem, var hint)
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    signal showImages
+    // A track row's menu (Roon's albumTrack opener): the credits the row shows are what its "Go to <name>" entries name.
+    function trackHint(t) {
+        const seen = {}, credited = [];
+        for (const list of [t.performedBy || [], t.composedBy || []])
+            for (const p of list) {
+                const id = String(p.oid || p.key || p.name);
+                if (p.oid && !seen[id]) { seen[id] = true; credited.push({ oid: String(p.oid), name: p.name, key: String(p.key || "") }); }
+            }
+        return { context: "albumTrack", title: t.title || "", credited: credited };
+    }
     readonly property real margin: Ui.spacingXL
 
     contentHeight: col.height + Ui.spacingXXL
@@ -108,6 +119,18 @@ Flickable {
                 imageKey: root.album.image || ""
                 requestSize: 600
                 radius: Theme.radius("l")
+            }
+            // The cover opens the album's images (Roon's gallery, with "Set as album cover").
+            // (Roon.albumImages is loomd's gallery prop; until the controller carries it there is nothing to show, so the cover stays inert.)
+            MouseArea {
+                x: cover.x; y: cover.y; width: cover.width; height: cover.height
+                enabled: typeof Roon.albumImages !== "undefined"
+                cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+                activeFocusOnTab: enabled
+                Accessible.role: Accessible.Button
+                Accessible.name: "Album images"
+                onClicked: root.showImages()
+                Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.showImages(); ev.accepted = true; } }
             }
             // Bottom-aligned with the cover when it fits, top-aligned at the card's padding when not.
             Column {
@@ -241,7 +264,7 @@ Flickable {
                             icon: "more_horiz"
                             variant: "tonal"
                             tooltip: "More"
-                            onClicked: root.itemMenu("album", "", albumMore, { title: root.album.title, subtitle: root.album.artist,
+                            onClicked: root.itemMenu("album", "", albumMore, { context: "albumPage", play: false, title: root.album.title, subtitle: root.album.artist,
                                                                                 image: root.album.image, artists: root.album.artists || [], albumKey: root.album.key, hidden: root.hiddenAlbum })
                         }
                     }
@@ -639,7 +662,7 @@ Flickable {
                         last: trackWrap.endsDisc
                         // Roon: a track's play button plays it and the rest of the album after it.
                         onClicked: Roon.playAlbumTrack(modelData._i, "from")
-                        onContextRequested: (x, y) => root.trackMenu(tr.modelData.oid, tr.pointerAt(x, y))
+                        onContextRequested: (x, y) => root.trackMenu(tr.modelData.oid, tr.pointerAt(x, y), root.trackHint(tr.modelData))
                         readonly property bool nowPlaying: !!tr.modelData.key && tr.modelData.key === Roon.nowPlayingInfo.trackKey
                         selected: nowPlaying
                         opacity: tr.modelData.hidden ? 0.55 : 1
@@ -770,7 +793,7 @@ Flickable {
                                 StyledText { text: tr.modelData.plays || 0; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; anchors.verticalCenter: parent.verticalCenter; font.features: { "tnum": 1 } }
                             }
                         }
-                        DIconButton { id: more; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "more_horiz"; tooltip: "More"; onClicked: root.trackMenu(tr.modelData.oid, more) }
+                        DIconButton { id: more; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "more_horiz"; tooltip: "More"; onClicked: root.trackMenu(tr.modelData.oid, more, root.trackHint(tr.modelData)) }
                     }
                 }
             }

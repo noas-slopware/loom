@@ -111,7 +111,7 @@ Item {
                 title: cell.name
                 circle: true
                 onClicked: root.openArtist(cell.key)
-                menuKind: "artist"
+                menuKind: root.browserPage === "composers" ? "composer" : "artist"
                 menuOid: cell.model.oid || ""
                 menuHint: ({ title: cell.name, image: cell.image, round: true })
             }

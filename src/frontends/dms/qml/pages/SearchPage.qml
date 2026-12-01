@@ -221,6 +221,17 @@ Item {
             }
         }
     }
+    // Right-click / long-press on a result that isn't a track: the item menu of its kind (Roon's search context).
+    function menuKindOf(item) {
+        const k = item ? item.kind : "";
+        if (!item || (!item.oid && k !== "genre")) return "";
+        return ["album", "artist", "playlist", "work", "composer", "tag", "genre", "station"].indexOf(k) >= 0 ? k : "";
+    }
+    function menuAt(item, source, x, y, round) {
+        const k = menuKindOf(item);
+        if (k !== "") Ui.contextMenu(k, item.oid || item.key || "", source, x, y, { context: "search", title: item.title || "", subtitle: item.subtitle || "", image: item.image || "",
+                                                                                   round: !!round, albumKey: k === "album" ? (item.key || "") : "", key: item.key || "", genreName: k === "genre" ? (item.key || item.title || "") : "" });
+    }
     // A compact result row (Roon's album / track cells): art, two or three lines, trailing bits.
     component ResultRow: Rectangle {
         id: rr
@@ -240,7 +251,7 @@ Item {
         Item { id: rrPointer; objectName: "pointer"; width: 1; height: 1 }
         ContextTap {
             id: rrCtx
-            onRequested: (x, y) => { if (rr.menu) { rrPointer.x = x; rrPointer.y = y; rr.menuRequested(rrPointer); } }
+            onRequested: (x, y) => { if (rr.menu) { rrPointer.x = x; rrPointer.y = y; rr.menuRequested(rrPointer); } else root.menuAt(rr.item, rr, x, y, rr.round); }
         }
         CoverArt {
             id: rrArt
@@ -337,7 +348,8 @@ Item {
                 color: Theme.onSurfaceVariant
             }
         }
-        MouseArea { id: ccMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: cc.activated() }
+        MouseArea { id: ccMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ccCtx.consumeClick()) cc.activated(); } }
+        ContextTap { id: ccCtx; onRequested: (x, y) => root.menuAt(cc.item, cc, x, y, cc.round) }
     }
     // One results section: a heading with More, then a preview (or, as a view-all page, everything).
     component ResultSection: Column {
@@ -404,7 +416,8 @@ Item {
                     radius: Theme.radius("m")
                     color: "transparent"
                     StateLayer { visible: !!wk.modelData.key; radius: wk.radius; hovered: wkArea.containsMouse; pressed: wkArea.pressed }
-                    MouseArea { id: wkArea; anchors.fill: parent; enabled: !!wk.modelData.key; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.open(wk.modelData) }
+                    MouseArea { id: wkArea; anchors.fill: parent; enabled: !!wk.modelData.key; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!wkCtx.consumeClick()) root.open(wk.modelData); } }
+                    ContextTap { id: wkCtx; onRequested: (x, y) => root.menuAt(wk.modelData, wk, x, y, false) }
                     CoverArt {
                         id: wkArt
                         x: Ui.spacingS

@@ -53,7 +53,7 @@ Item {
         emptyText: root.filterText !== "" ? "No station matches the filter." : root.category === "@recent" ? "Stations you play show up here." : "Roon has no stations here."
         showMore: true
         onActivated: row => root.activated(row)
-        onMoreRequested: (row, anchor) => actions.openMenu(row, anchor)
+        onMoreRequested: (row, anchor) => Ui.itemMenu("station", row.oid || "", anchor, { context: "stationPage", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "", key: row.key || "" })
     }
     StationActions { id: actions }
     Column {

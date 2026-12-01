@@ -28,6 +28,10 @@ Item {
     signal removeRequested(var row)
     signal moved(var fromRow, var toRow)
     property bool showMore: false
+    // Right-click / long-press opens the item menu of this kind (rows without a ⋯ of their own): the oid is the row's, the hint what it shows.
+    property string menuKind: ""
+    property var menuOidOf: row => row.oid || ""
+    property var menuHintOf: row => ({ title: row.title || "", subtitle: row.subtitle || "", image: row.image || "" })
     property bool showRemove: false
     property bool reorderable: false
     // Extra header content under the title (a playlist's play buttons...).
@@ -150,6 +154,9 @@ Item {
             selected: nowPlaying || ticked
             onClicked: root.selecting ? root.toggleSelected(root.rows.get(index)) : root.activated(root.rows.get(index))
             onContextRequested: (x, y) => { if (root.showMore) root.moreRequested(root.rows.get(index), row.pointerAt(x, y)); }
+            menuKind: root.showMore ? "" : root.menuKind
+            menuOid: root.menuKind !== "" ? root.menuOidOf(row.model) : ""
+            menuHint: root.menuKind !== "" ? root.menuHintOf(row.model) : ({})
             DCheck {
                 visible: root.selecting
                 width: 40

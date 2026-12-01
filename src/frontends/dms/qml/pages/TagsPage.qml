@@ -151,6 +151,10 @@ Item {
             first: index === 0
             last: index === list.count - 1
             onClicked: root.openTag(row.model.key)
+            // Tag rows carry only the TagId so far; loomd's tag calls fall back to the open tag without an object id, so no oid, no menu.
+            menuKind: row.model.oid ? "tag" : ""
+            menuOid: row.model.oid || ""
+            menuHint: ({ title: row.model.title || "", play: false })
             Row {
                 anchors.left: parent.left
                 anchors.right: trailingText.left

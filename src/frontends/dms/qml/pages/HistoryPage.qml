@@ -15,7 +15,7 @@ LibraryListPage {
     selectRole: "playOid"
     selectionLabel: selectedCount === 1 ? "Editing 1 play" : "Editing " + selectedCount + " plays"
     onActivated: row => root.playTrack(row.oid)
-    onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { title: row.title, subtitle: row.subtitle, image: row.image })
+    onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "history", title: row.title, subtitle: row.subtitle, image: row.image })
     readonly property var otherProfiles: (Roon.profiles || []).filter(p => p.id !== Roon.profileId)
     // The text filter (docs: Browser views: History has the filter only, no heart, no Focus and no play) and the editor.
     property var bar: null

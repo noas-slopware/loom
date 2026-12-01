@@ -14,9 +14,12 @@ Item {
     signal openPlaylist(string oid)
     signal openGenre(string name)
     signal openTag(string id)
-    signal trackMenu(string oid, var anchorItem)
+    signal trackMenu(string oid, var anchorItem, var hint)
+    signal itemMenu(string kind, string oid, var anchorItem, var hint)
 
     readonly property var info: Roon.tagInfo
+    // Roon's tag page rows open their menu with the tag, which adds "Remove from tag".
+    function rowHint() { return { context: "tagItem", tagOid: root.info.oid || root.info.id || "" }; }
     readonly property var items: Roon.list("tagItems")
     readonly property real margin: Ui.spacingXL
     property bool filtering: false
@@ -143,16 +146,19 @@ Item {
                             }
                             DIconButton {
                                 id: tagMore
-                                visible: !root.info.smart
                                 anchors.verticalCenter: parent.verticalCenter
                                 icon: "more_horiz"
                                 variant: "tonal"
                                 tooltip: "More"
-                                onClicked: tagMenu.openAt(tagMore, [
-                                    { text: "Rename tag…", icon: "edit", action: "rename" },
-                                    { text: root.info.shared ? "Assign to my profile" : "Make shared (all profiles)", icon: root.info.shared ? "person" : "group", action: "toggleShared" },
-                                    { text: "Delete tag…", icon: "delete", action: "delete" }
-                                ])
+                                onClicked: root.itemMenu("tag", root.info.oid || root.info.id || "", tagMore, { title: root.info.name || "", play: false })
+                            }
+                            DIconButton {
+                                visible: !root.info.smart
+                                anchors.verticalCenter: parent.verticalCenter
+                                icon: root.info.shared ? "person" : "group"
+                                variant: "tonal"
+                                tooltip: root.info.shared ? "Assign to my profile" : "Make shared (all profiles)"
+                                onClicked: root.toggleShared()
                             }
                         }
                         Row {
@@ -260,8 +266,8 @@ Item {
                                 onClicked: section.modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
                                 menuKind: section.modelData.kind === "album" ? "album" : "artist"
                                 menuOid: modelData.oid || ""
-                                menuHint: section.modelData.kind === "album" ? ({ title: modelData.title || "", subtitle: modelData.subtitle || "", image: modelData.image || "", albumKey: modelData.key })
-                                                                             : ({ title: modelData.title || "", image: modelData.image || "", round: true })
+                                menuHint: section.modelData.kind === "album" ? ({ context: "tagItem", tagOid: root.info.oid || root.info.id || "", title: modelData.title || "", subtitle: modelData.subtitle || "", image: modelData.image || "", albumKey: modelData.key })
+                                                                             : ({ context: "tagItem", tagOid: root.info.oid || root.info.id || "", title: modelData.title || "", image: modelData.image || "", round: true })
                                 onPlayClicked: Roon.playAlbum(modelData.key, "now")   // albums only: portraits have no play button
                             }
                         }
@@ -284,7 +290,7 @@ Item {
                                 readonly property string kind: section.modelData.kind
                                 // Compositions have no page here yet: their rows only show what is tagged.
                                 enabled: kind !== "work"
-                                onContextRequested: (x, y) => { if (kind === "track") root.trackMenu(modelData.oid, row.pointerAt(x, y)); }
+                                onContextRequested: (x, y) => { if (kind === "track") root.trackMenu(modelData.oid, row.pointerAt(x, y), root.rowHint()); }
                                 selected: kind === "track" && !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                                 onClicked: {
                                     switch (row.kind) {
@@ -349,7 +355,7 @@ Item {
                                         visible: row.kind === "track"
                                         icon: "more_horiz"
                                         tooltip: "More"
-                                        onClicked: root.trackMenu(row.modelData.oid, moreButton)
+                                        onClicked: root.trackMenu(row.modelData.oid, moreButton, root.rowHint())
                                     }
                                 }
                             }
@@ -359,97 +365,14 @@ Item {
             }
         }
     }
-    DMenu {
-        id: tagMenu
-        onTriggered: action => {
-            const oid = root.info.oid || root.info.id || "";
-            if (action === "rename") {
-                renameTagInput.text = root.info.name || "";
-                renameTagDialog.open();
-            } else if (action === "toggleShared") {
-                if (root.info.shared) {
-                    const prof = (Roon.profiles || []).find(p => p.active);
-                    Roon.setTagOwner(oid, prof ? String(prof.oid || prof.id || "") : "");
-                } else {
-                    Roon.setTagOwner(oid, "");
-                }
-            } else if (action === "delete") {
-                deleteTagDialog.open();
-            }
-        }
-    }
-    Popup {
-        id: renameTagDialog
-        focus: true
-        modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
-        width: Math.min(440, parent ? parent.width - 48 : 440)
-        padding: Ui.spacingXL
-        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
-                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-            }
-        }
-        exit: Transition {
-            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
-        }
-        onOpened: { renameTagInput.forceActiveFocus(); renameTagInput.selectAll(); }
-        contentItem: Column {
-            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-            spacing: Ui.spacingL
-            StyledText { text: "Rename tag"; font.pixelSize: Ui.fontSizeXXLarge }
-            Rectangle {
-                width: parent.width; height: 48; radius: Theme.radius("xs"); color: Theme.surfaceContainerHighest
-                border.width: renameTagInput.activeFocus ? 2 : 0
-                border.color: Theme.primary
-                TextInput {
-                    id: renameTagInput
-                    anchors.fill: parent; anchors.leftMargin: Ui.spacingL; anchors.rightMargin: Ui.spacingL
-                    verticalAlignment: TextInput.AlignVCenter; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurface; clip: true
-                    onAccepted: if (text.trim() !== "") { Roon.renameTag(root.info.oid || root.info.id || "", text.trim()); renameTagDialog.close(); }
-                }
-            }
-            Row {
-                anchors.right: parent.right; spacing: Ui.spacingS
-                DButton { variant: "text"; text: "Cancel"; onClicked: renameTagDialog.close() }
-                DButton { variant: "text"; text: "Save"; enabled: renameTagInput.text.trim() !== ""; onClicked: { Roon.renameTag(root.info.oid || root.info.id || "", renameTagInput.text.trim()); renameTagDialog.close(); } }
-            }
-        }
-    }
-    Popup {
-        id: deleteTagDialog
-        focus: true
-        modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
-        width: Math.min(440, parent ? parent.width - 48 : 440)
-        padding: Ui.spacingXL
-        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
-                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-            }
-        }
-        exit: Transition {
-            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
-        }
-        contentItem: Column {
-            Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-            Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
-            spacing: Ui.spacingL
-            StyledText { text: "Delete tag"; font.pixelSize: Ui.fontSizeXXLarge }
-            StyledText {
-                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
-                text: "Are you sure you want to delete the tag \"" + (root.info.name || "") + "\"?"
-            }
-            Row {
-                anchors.right: parent.right; spacing: Ui.spacingS
-                DButton { variant: "text"; text: "Cancel"; onClicked: deleteTagDialog.close() }
-                DButton { variant: "text"; text: "Delete"; onClicked: { Roon.deleteTag(root.info.oid || root.info.id || ""); deleteTagDialog.close(); } }
-            }
+    // Profile ownership of the tag (Make shared / Assign to my profile).
+    function toggleShared() {
+        const oid = root.info.oid || root.info.id || "";
+        if (root.info.shared) {
+            const prof = (Roon.profiles || []).find(p => p.active);
+            Roon.setTagOwner(oid, prof ? String(prof.oid || prof.id || "") : "");
+        } else {
+            Roon.setTagOwner(oid, "");
         }
     }
 }

@@ -83,6 +83,8 @@ qt_add_qml_module(loom-dms
         qml/shell/AlertsDialog.qml
         qml/shell/ShareDialog.qml
         qml/shell/ExportDialog.qml
+        qml/shell/QueuePickerDialog.qml
+        qml/shell/AlbumImagesDialog.qml
         qml/shell/DspDialog.qml
         qml/shell/DeviceSetupDialog.qml
         qml/shell/KeyboardShortcutsDialog.qml

@@ -8,6 +8,8 @@ QtObject {
     // A row or cell asks for its ⋯ menu at the pointer (right-click, touch long-press):
     // Main.qml opens it (the item's own ⋯ button asks the same way).
     signal contextMenu(string kind, string oid, var item, real x, real y, var hint)
+    // A ⋯ button asks for its row's item menu (anchored under the button) without the page having to pass it up.
+    signal itemMenu(string kind, string oid, var anchorItem, var hint)
     // Client prefs (Settings > Appearance): hover tooltips. Stored with the other client settings.
     readonly property bool tooltips: clientStore.tooltips
     function setTooltips(on) { clientStore.tooltips = on; }

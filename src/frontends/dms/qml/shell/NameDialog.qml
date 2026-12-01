@@ -12,8 +12,11 @@ Popup {
     property string heading
     property string message         // the delete question
     property string confirmText: "Save"
-    readonly property bool asksName: action !== "delete"
+    readonly property bool asksName: action !== "delete" && action !== "confirm"
+    // Set by askCall / confirmCall: what to do instead of an itemAction (a tag's rename, a station's removal, ...).
+    property var acceptFn: null
     function ask(kind, oid, action, heading, name) {
+        root.acceptFn = null;
         root.kind = kind;
         root.oid = oid;
         root.action = action;
@@ -26,6 +29,7 @@ Popup {
         field.forceActiveFocus();
     }
     function confirmDelete(kind, oid, name) {
+        root.acceptFn = null;
         root.kind = kind;
         root.oid = oid;
         root.action = "delete";
@@ -34,10 +38,41 @@ Popup {
         root.confirmText = "Delete";
         open();
     }
+    // A name to type, then fn(name).
+    function askCall(heading, name, confirmText, fn) {
+        root.acceptFn = fn;
+        root.kind = "";
+        root.oid = "";
+        root.action = "name";
+        root.heading = heading;
+        root.message = "";
+        root.confirmText = confirmText;
+        field.text = name;
+        open();
+        field.selectAll();
+        field.forceActiveFocus();
+    }
+    // A question to answer, then fn().
+    function confirmCall(heading, message, confirmText, fn) {
+        root.acceptFn = fn;
+        root.kind = "";
+        root.oid = "";
+        root.action = "confirm";
+        root.heading = heading;
+        root.message = message;
+        root.confirmText = confirmText;
+        open();
+    }
     function accept() {
         if (root.asksName && field.text.trim() === "")
             return;
         close();
+        if (root.acceptFn) {
+            const fn = root.acceptFn;
+            root.acceptFn = null;
+            fn(root.asksName ? field.text.trim() : undefined);
+            return;
+        }
         Roon.itemAction(root.kind, root.oid, root.action, root.asksName ? { name: field.text.trim() } : {});
     }
 

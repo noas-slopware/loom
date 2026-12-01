@@ -211,7 +211,7 @@ Flickable {
                         icon: "more_horiz"
                         variant: "tonal"
                         tooltip: "More"
-                        onClicked: root.itemMenu("artist", "", artistMore, { title: root.artist.name, image: root.artist.image, round: true })
+                        onClicked: root.itemMenu("artist", "", artistMore, { context: "artistPage", play: false, title: root.artist.name, image: root.artist.image, round: true })
                     }
                 }
             }

@@ -147,7 +147,7 @@ Flickable {
                         icon: "more_horiz"
                         variant: "tonal"
                         tooltip: "More"
-                        onClicked: root.itemMenu("work", "", workMore, { title: root.work.title || "", subtitle: root.work.year || "" })
+                        onClicked: root.itemMenu("work", "", workMore, { context: "workPage", play: false, title: root.work.title || "", subtitle: root.work.year || "", artists: root.work.composers || [] })
                     }
                 }
             }
@@ -299,6 +299,11 @@ Flickable {
                     height: Math.max(cover.height, titleCol.implicitHeight, perfCol.implicitHeight, albumCol.implicitHeight, whenCol.implicitHeight) + Ui.spacingM * 2
                     selected: !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                     onClicked: Roon.playRecording(modelData.index, "now")
+                    // Roon's recording menu (kind performance): the same at the pointer and on the ⋯. recIndex is the row's place, for its play actions.
+                    function menuHintFor() { return { context: "workRecording", title: rr.modelData.title || "", subtitle: rr.modelData.performers || "", image: rr.modelData.image || "", albumKey: rr.modelData.albumKey || "", recIndex: rr.modelData.index }; }
+                    menuKind: rr.modelData.oid ? "performance" : ""
+                    menuOid: rr.modelData.oid || ""
+                    menuHint: rr.menuHintFor()
                     readonly property real colWidth: (width - Ui.spacingL * 2 - 56 - Ui.spacingM - recs.lead - tail.width - Ui.spacingL * 4) / 3
                     CoverArt { id: cover; y: Ui.spacingM; width: 56; height: 56; imageKey: rr.modelData.image || ""; requestSize: 120; radius: Theme.radius("s") }
                     Column {
@@ -379,37 +384,10 @@ Flickable {
                             anchors.verticalCenter: parent.verticalCenter
                             icon: "more_horiz"
                             tooltip: "More"
-                            onClicked: {
-                                recMenu.row = rr.modelData;
-                                recMenu.anchor = moreButton;
-                                const p = moreButton.mapToItem(root, moreButton.width, moreButton.height);
-                                recMenu.x = Math.max(Ui.spacingS, p.x - recMenu.width);
-                                recMenu.y = p.y + Ui.spacingXS;
-                                recMenu.open();
-                            }
+                            onClicked: root.itemMenu("performance", rr.modelData.oid || "", moreButton, rr.menuHintFor())
                         }
                     }
                 }
-            }
-        }
-        DMenu {
-            id: recMenu
-            parent: root
-            property var row: ({})
-            property Item anchor: null
-            items: [
-                { text: "Play now", icon: "play_arrow", action: "now" },
-                { text: "Add next", icon: "playlist_play", action: "next" },
-                { text: "Queue", icon: "queue_music", action: "queue" },
-                { separator: true },
-                { text: "Track menu…", icon: "more_horiz", action: "track" }
-            ].concat(row.albumKey ? [{ text: "Go to " + (row.album || "album"), icon: "album", action: "album" }] : [])
-             .concat((row.performerLinks || []).map(p => ({ text: "Go to " + p.name, icon: "person", action: "artist:" + p.key })))
-            onTriggered: action => {
-                if (action === "album") root.openAlbum(row.albumKey);
-                else if (action === "track") root.trackMenu(row.oid, anchor);
-                else if (action.startsWith("artist:")) root.openArtist(action.slice(7));
-                else Roon.playRecording(row.index, action);
             }
         }
 

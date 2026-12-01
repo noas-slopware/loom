@@ -13,7 +13,7 @@ LibraryListPage {
     readonly property var improver: Roon.playlistImprover
     property Item moreButton: null
     // Screenshot hooks.
-    function openPlaylistMenu() { if (moreButton) root.itemMenu("playlist", root.info.oid || "", moreButton, { title: root.info.title }); }
+    function openPlaylistMenu() { if (moreButton) root.itemMenu("playlist", root.info.oid || "", moreButton, { play: false, title: root.info.title }); }
     function openImprove() { improveDialog.open(); }
     rows: Roon.list("playlist")
     title: info.title || ""
@@ -24,7 +24,7 @@ LibraryListPage {
     onActivated: row => Roon.playPlaylist("now", row.key)
     onMoved: (fromRow, toRow) => Roon.movePlaylistItem(fromRow.key || "", toRow.key || "")
     // Roon's playlist track ⋯ adds Remove from playlist (the row's key is its PlaylistItem).
-    onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "playlist", playlistItem: row.key, title: row.title, subtitle: row.subtitle, image: row.image })
+    onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "playlistItem", playlistItem: row.key, title: row.title, subtitle: row.subtitle, image: row.image })
     headerExtra: Component {
         Row {
             spacing: Ui.spacingS
@@ -57,7 +57,7 @@ LibraryListPage {
                 variant: "tonal"
                 tooltip: "More"
                 Component.onCompleted: root.moreButton = plMore
-                onClicked: root.itemMenu("playlist", root.info.oid || "", plMore, { title: root.info.title })
+                onClicked: root.itemMenu("playlist", root.info.oid || "", plMore, { play: false, title: root.info.title })
             }
         }
     }

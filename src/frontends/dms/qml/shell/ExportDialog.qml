@@ -2,8 +2,8 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Loom
 
-// The queue ⋮ menu's Export (docs: Queue tags and export): what Roon would export for the chosen part of the queue, each file
-// with the path Roon names it. loomd asks the Core for it and names the files; copying and re-tagging are the client's job,
+// Export... of the queue's chosen part (docs: Queue tags and export) or of one item (docs: Item menus, itemExport): what Roon
+// would export, each file with the path Roon names it. loomd asks the Core for it and names the files; copying and re-tagging are the client's job,
 // and Loom does not do them, so this lists the files and offers the list to copy.
 DDialog {
     id: root
@@ -14,12 +14,22 @@ DDialog {
     dialogWidth: 640
     heading: "Export"
     onClosed: Roon.clearExportInfo()
+    // The item's name when this is one item's Export..., "" for a part of the queue.
+    property string itemTitle: ""
     function openFor(s) {
         scope = s;
+        itemTitle = "";
         Roon.exportQueue(s);
         open();
     }
-    readonly property string scopeText: scope === "upcoming" ? "the upcoming items" : scope === "previous" ? "the previously queued items" : "everything in the queue"
+    function openForItem(k, oid, title) {
+        scope = k;
+        itemTitle = title || "";
+        Roon.muse("itemExport", { kind: k, oid: oid });
+        open();
+    }
+    readonly property string scopeText: itemTitle !== "" || (info.title || "") !== "" ? (info.title || itemTitle)
+        : scope === "upcoming" ? "the upcoming items" : scope === "previous" ? "the previously queued items" : "everything in the queue"
     StyledText {
         width: parent.width
         wrapMode: Text.WordWrap

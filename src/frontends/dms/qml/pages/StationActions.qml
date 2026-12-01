@@ -63,7 +63,7 @@ Item {
         id: dialog
         heading: "Edit station"
         dialogWidth: 480
-        onClosed: Roon.muse("liveRadioStationClose", {})
+        onClosed: { Roon.muse("liveRadioStationClose", {}); root.pendingKey = ""; }
         StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
         DTextField { id: name; width: parent.width; error: text.trim() === "" }
         StyledText { text: "Description"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }

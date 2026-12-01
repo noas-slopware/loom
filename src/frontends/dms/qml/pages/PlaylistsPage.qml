@@ -241,7 +241,7 @@ Flickable {
                     menuKind: "playlist"
                     menuOid: pl.oid
                     menuHint: ({ title: pl.title, subtitle: pl.subtitle })
-                    function openMore() { root.playlistMenu(pl.oid, plMore); }
+                    function openMore() { root.itemMenu("playlist", pl.oid, plMore, { title: pl.title, subtitle: pl.subtitle }); }
                     Rectangle {
                         id: icon
                         anchors.verticalCenter: parent.verticalCenter

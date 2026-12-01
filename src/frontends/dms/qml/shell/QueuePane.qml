@@ -56,6 +56,22 @@ Rectangle {
             return "Nothing queued";
         return (n === 1 ? "1 track" : n + " tracks") + " remaining (" + Ui.formatTime(qi.lengthSecondsRemaining || 0) + ")";
     }
+    // Screenshot hook: the click menu of the first upcoming row.
+    function shotRowMenu() {
+        for (let i = 0; i < list.count; i++) {
+            const it = list.itemAtIndex(i);
+            const r = list.model.get(i);
+            if (it && r && !r.played && !r.current) { it.shotMenu(); return; }
+        }
+    }
+    // Screenshot hook: pick an entry of the first upcoming row's click menu (the mock log shows the call).
+    function shotRowAction(a) {
+        for (let i = 0; i < list.count; i++) {
+            const it = list.itemAtIndex(i);
+            const r = list.model.get(i);
+            if (it && r && !r.played && !r.current) { it.shotAction(a); return; }
+        }
+    }
     // Screenshot hook: row `from` held over row `to`, or dropped there.
     function shotDrag(from, to, drop) {
         if (drop) {
@@ -361,6 +377,8 @@ Rectangle {
                 readonly property bool blockLast: index === list.count - 1 || list.groupOf(next) !== block
                 width: list.width
                 spacing: 2
+                function shotMenu() { rowMenu.openFor(cell.id, cell.current); }
+                function shotAction(a) { rowMenu.itemId = cell.id; rowMenu.triggered(a); }
 
                 // The block's heading (Played / Now playing / Upcoming).
                 StyledText {
@@ -415,8 +433,30 @@ Rectangle {
                     readonly property bool picked: !!root.picked[cell.id]
                     opacity: held ? 1 : cell.kind === "skipped" ? 0.45 : cell.played ? 0.6 : 1
                     restColor: held ? Theme.surfaceContainerHighest : picked ? Theme.tertiaryContainer : Theme.surfaceContainerLow
-                    // With a selection going, a click picks or unpicks (as on a phone); otherwise it plays from here.
-                    onClicked: { if (root.pickedCount > 0) root.togglePick(cell.id); else Roon.playQueueFrom(cell.id); }
+                    // With a selection going, a click picks or unpicks (as on a phone); otherwise it opens Roon's row menu
+                    // (menu_queue_row): Play this now, Play from here, Remove.
+                    onClicked: { if (root.pickedCount > 0) root.togglePick(cell.id); else rowMenu.openFor(cell.id, cell.current); }
+                    DMenu {
+                        id: rowMenu
+                        property string itemId: ""
+                        property bool isNow: false
+                        function openFor(id, now) {
+                            itemId = id;
+                            isNow = now;
+                            x = Math.max(Ui.spacingS, row.width - Ui.spacingL * 2 - implicitWidth);
+                            y = row.height - Ui.spacingS;
+                            open();
+                        }
+                        items: {
+                            const l = [];
+                            if (!isNow)
+                                l.push({ text: "Play this now", icon: "play_arrow", action: "playNow" });
+                            l.push({ text: "Play from here", icon: "playlist_play", action: "playFromHere" });
+                            l.push({ text: "Remove", icon: "playlist_remove", action: "remove" });
+                            return l;
+                        }
+                        onTriggered: a => Roon.itemAction("queue", itemId, a, {})
+                    }
                     // Right-click / long press selects the row (Roon's selection bar).
                     onContextRequested: root.togglePick(cell.id)
                     // The held row follows the pointer above the others.
@@ -628,7 +668,8 @@ Rectangle {
                                     l.push({ text: "Filter explicit content in Roon Radio", toggle: true, checked: !!root.radio.explicitFilter, action: "explicit" });
                                 if (root.radio.supportsLibraryOnly)
                                     l.push({ text: "Limit Roon Radio to library", toggle: true, checked: !!root.radio.libraryOnly, action: "library" });
-                                l.push({ text: "Copy Roon Radio Debug ID", icon: "content_copy", action: "debug", enabled: !!root.radio.debugId });
+                                if (root.radio.debugId)
+                                    l.push({ text: "Copy Roon Radio Debug ID", icon: "content_copy", action: "debug" });
                                 return l;
                             }
                             onTriggered: a => {

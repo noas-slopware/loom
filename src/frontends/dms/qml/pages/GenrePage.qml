@@ -143,12 +143,7 @@ Flickable {
                         icon: "more_horiz"
                         variant: "tonal"
                         tooltip: "More"
-                        onClicked: {
-                            const p = genreMore.mapToItem(root, 0, genreMore.height + Ui.spacingXS);
-                            genreMenu.x = p.x;
-                            genreMenu.y = p.y;
-                            genreMenu.open();
-                        }
+                        onClicked: Ui.itemMenu("genre", "", genreMore, { context: "grid", play: false, title: root.name, genreName: root.name })
                     }
                 }
             }
@@ -459,25 +454,4 @@ Flickable {
         }
     }
 
-    // Roon's genre ⋯ (lab, Pop/Rock): Add to tag, Edit... (its Add to library / playlist / Listen
-    // Later quick actions are always disabled for a genre, so they're left out).
-    DMenu {
-        id: genreMenu
-        parent: root
-        items: [
-            { text: "Add to tag", icon: "sell", action: "tag" },
-            { text: "Edit…", icon: "edit", action: "edit" }
-        ]
-        onTriggered: action => {
-            if (action === "tag") {
-                genreTags.x = genreMenu.x;
-                genreTags.y = genreMenu.y;
-                genreTags.open();
-            } else if (action === "edit") {
-                genreEditor.open();
-            }
-        }
-    }
-    TagPicker { id: genreTags; parent: root; target: "genre" }
-    GenreEditor { id: genreEditor; genre: root.name }
 }
