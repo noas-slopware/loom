@@ -779,23 +779,33 @@ void App::drawLyrics(const Rect &r)
     const bool synced = m_lines.front().time >= 0;
     const int idx = synced ? client2::lyricIndexAt(m_lines, m_store.position()) : -1;
     const int n = int(m_lines.size());
-    int top;
+    // Synced: the sung line sits in the middle row, the others above and below it.
+    // Plain: a scrollable list.
+    const int rowsAvail = r.h - 1;
+    int first, yOf0;
     if (synced) {
-        top = std::clamp(idx - r.h / 2 + 1, 0, std::max(0, n - r.h + 1));
+        const int mid = rowsAvail / 2;
+        first = std::max(0, idx - mid);
+        yOf0 = r.y + mid - std::max(0, idx);   // row of line 0
     } else {
-        m_lyrics.clamp(n, r.h - 1);
-        top = m_lyrics.top;
+        m_lyrics.clamp(n, rowsAvail);
+        first = m_lyrics.top;
+        yOf0 = r.y - first;
         scrollTarget(r, m_lyrics, n);
     }
-    for (int i = 0; i < r.h - 1 && top + i < n; ++i) {
-        const int li = top + i;
+    for (int li = first; li < n; ++li) {
+        const int y = yOf0 + li;
+        if (y < r.y)
+            continue;
+        if (y >= r.y + rowsAvail)
+            break;
         const std::string t = sanitize(m_lines[size_t(li)].text);
         const bool cur = li == idx;
         const int w = std::min(r.w - 4, displayWidth(t));
-        m_screen.text(std::max(2, (r.w - w) / 2), r.y + i, t, cur ? Style{}.withFg(m_theme.accent).with(AttrBold) : synced && li < idx ? dim : Style{}, r.w - 4);
+        m_screen.text(std::max(2, (r.w - w) / 2), y, t, cur ? Style{}.withFg(m_theme.accent).with(AttrBold) : synced && li < idx ? dim : Style{}, r.w - 4);
         if (synced) {
             const double time = m_lines[size_t(li)].time;
-            m_hits.push_back({{0, r.y + i, r.w, 1}, [this, time](const InputEvent &e) {
+            m_hits.push_back({{0, y, r.w, 1}, [this, time](const InputEvent &e) {
                                   if (e.button == 0)
                                       seekTo(time);
                               }});
