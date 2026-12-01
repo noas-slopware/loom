@@ -633,7 +633,7 @@ Rectangle {
                     Column {
                         anchors.left: thumb.right
                         anchors.leftMargin: Ui.spacingM
-                        anchors.right: thumbDownBtn.visible ? thumbDownBtn.left : lyricsBtn.visible ? lyricsBtn.left : heart.left
+                        anchors.right: lyricsBtn.visible ? lyricsBtn.left : heart.visible ? heart.left : thumbDownBtn.visible ? thumbDownBtn.left : len.left
                         anchors.rightMargin: Ui.spacingS
                         anchors.verticalCenter: parent.verticalCenter
                         // The title, then Roon's red "Unavailable" / "Corrupt" after it.
@@ -683,7 +683,7 @@ Rectangle {
                     DIconButton {
                         id: heart
                         visible: !!cell.trackOid
-                        anchors.right: thumbBtn.visible ? thumbBtn.left : len.left
+                        anchors.right: thumbDownBtn.visible ? thumbDownBtn.left : len.left
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "favorite"
                         iconFilled: !!cell.rowData.favorite

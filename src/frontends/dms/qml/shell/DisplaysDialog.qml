@@ -76,7 +76,7 @@ Popup {
                 iconName: "open_in_new"
                 text: "Open"
                 buttonHeight: Ui.buttonHeightXS
-                onClicked: Qt.openUrlExternally(Roon.webDisplayUrl)
+                onClicked: Ui.openWeb(Roon.webDisplayUrl)
             }
         }
         DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: root.close() }

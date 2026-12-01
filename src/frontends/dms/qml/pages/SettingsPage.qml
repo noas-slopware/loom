@@ -1379,12 +1379,24 @@ Flickable {
             Note { text: "Send now playing from " + (Roon.currentZone.name || "the selected zone") + " to a display." }
             DisplayRows { width: parent.width }
             Section { visible: Roon.webDisplayUrl !== ""; text: "Web display" }
+            // Roon's Web display block: the explanation with its article link, the URL and "Copy link".
+            Note {
+                visible: Roon.webDisplayUrl !== ""
+                textFormat: Text.StyledText
+                text: "Launch a Roon web display in a supported browser. See <a href=\"http://go.roonlabs.com/Roon/kbzonedisplay\">this article</a> for more information."
+                linkColor: Theme.primary
+                onLinkActivated: link => Ui.openWeb(link)
+            }
             SettingRow {
                 visible: Roon.webDisplayUrl !== ""
                 first: true; last: true
                 title: "Web display URL"
                 detail: Roon.webDisplayUrl
-                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "open_in_new"; text: "Open"; onClicked: Qt.openUrlExternally(Roon.webDisplayUrl) }
+                trailing: [
+                    DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "content_copy"; text: "Copy link"; onClicked: { webClip.copy(Roon.webDisplayUrl); Roon.message("Copied to clipboard"); } },
+                    DButton { buttonHeight: Ui.buttonHeightXS; variant: "text"; iconName: "open_in_new"; text: "Open"; onClicked: Ui.openWeb(Roon.webDisplayUrl) }
+                ]
+                ClipboardHelper { id: webClip }
             }
         }
 

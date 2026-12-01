@@ -651,7 +651,7 @@ Flickable {
                     width: concertsBox.width
                     height: 64
                     first: true; last: true
-                    onClicked: if (modelData.url) Qt.openUrlExternally(modelData.url)
+                    onClicked: if (modelData.url) Ui.openWeb(modelData.url)
                     Rectangle {
                         id: dateBadge
                         x: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
@@ -757,7 +757,7 @@ Flickable {
                             }
                             text: site.name
                             iconName: site.icon
-                            onClicked: Qt.openUrlExternally(modelData)
+                            onClicked: Ui.openWeb(modelData)
                         }
                     }
                 }

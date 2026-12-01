@@ -17,9 +17,9 @@ Rectangle {
         if (/^\d+$/.test(link))
             root.openArtist(link);
         else if (/^https?:\/\//i.test(link))
-            Qt.openUrlExternally(link);
+            Ui.openWeb(link);
         else if (/^\/\//.test(link))
-            Qt.openUrlExternally("https:" + link);
+            Ui.openWeb("https:" + link);
         else
             console.warn("EditorialCard: unhandled link", link);
     }
