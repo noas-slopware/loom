@@ -816,7 +816,11 @@ const std::set<std::string> &loomd2Additions()
                                              "sampleImages", "countsText", "moreFromCollaborators", "similarPerformers",
                                              // Discover captions, focus dialog titles
                                              "caption", "daysAgo", "genreTitle", "dialogTitle", "years", "days", "bitrate",
-                                             "empty", "group"};
+                                             "empty", "group",
+                                             // parity round 2, agent G: Now Playing's bio performers, the Essentials deck, Be the
+                                             // DJ's two cards, rotating album art
+                                             "nowPlayingBio", "essentialsDeck", "dropsCreate", "mediaTrackId", "showLine", "items", "reloadable", "nowPlayingRotateArt",
+                                             "nowPlayingRotateArtSpeed", "prefs/nowPlayingRotateArt", "prefs/nowPlayingRotateArtSpeed"};
     return names;
 }
 
@@ -2010,6 +2014,7 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
     CHECK(contains(calls(13), "AudioDeviceSetup::Abort(Base.ResultCallback)"));
 }
 #include "tst_live2_editors.inc"
+#include "tst_live2_G.inc"
 
 // ---- loomd2 only: backend batches 7, 11, 13 (docs "Streaming catalogs and Live Radio pages", "Shell services",
 // "Export and share") ------------------------------------------------------------------------------------------------
