@@ -245,3 +245,10 @@ New `loadList` names (rows are station rows like `myliveradio`): `localradio {ra
 ## Streaming shelves: Qobuz, KKBOX, nugs
 
 `shelf` works for `qobuz`, `kkbox` and `nugs` as it does for `tidal` (the method names are the Core's: `GetNewAlbums`, `GetCollectedPlaylists`, `GetFeaturedReleases`, ...; the full table is `allShelfSpecs()` in `intern/GapCalls.h`). They are listed in `services` only while signed in. Qobuz album and playlist shelves take a genre filter: pass `path` = comma separated Qobuz genre ids (none = "All genres"; it is part of the shelf key). The ids come from the shelf `qobuz`/`GetGenres` (`parent` = a genre id for its children, none for the top level; rows `{key: <genre id>, title}`). nugs artist shelves show the performer of each `NugsArtist`. Not wired: nugs artist / year / venue / song pages and `GetPlaylistTrackLites`.
+
+## Small additions (round 2b)
+
+- `playpause`, `next`, `previous`, `stop` take an optional `zone` (a zone id): the zone picker's per-zone play/pause. Without it they act on the selected zone.
+- Work cards and person rows (artist sections, Home recent artists, similar artists, members, top performers/conductors) carry `oid`, so item menus work on them.
+- The item menu map (`trackMenu`) carries `hidden` for tracks and albums (Hide vs Unhide).
+- The artist prop carries `favorite`, `listenLater`, `banned` from the start and follows updates.

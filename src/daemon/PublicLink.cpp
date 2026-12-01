@@ -277,7 +277,9 @@ void PublicLink::handleCommand(const QString &command, const QVariantMap &args)
 {
     if (!m_moo || m_moo->state() != moo::MooClient::State::Registered)
         return;
-    const QString zone = m_roon->currentZoneId();
+    // Transport commands may name a zone (the zone picker's per-zone play/pause); else the selected one.
+    const QString given = args.value(QStringLiteral("zone")).toString();
+    const QString zone = given.isEmpty() ? m_roon->currentZoneId() : given;
     if (zone.isEmpty())
         return;
     static const QHash<QString, QString> controls = {

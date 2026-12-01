@@ -174,6 +174,7 @@ private:
     QTimer m_museTimer;            // coalesces graph updates into one publish
     void publishSignalPath();
     void refreshAlbumFlags();
+    void refreshArtistFlags();
     void publishStorage();
     bool handleStorageCommand(const QString &command, const QVariantMap &args);
     QTimer m_storageTimer;

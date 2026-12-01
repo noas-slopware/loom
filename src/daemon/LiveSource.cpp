@@ -373,6 +373,7 @@ QVariantMap workCard(const ObjectGraph &g, const RoonObject &w)
         blurb += QStringLiteral("\u2026");
     return {
         {QStringLiteral("key"), QString::number(w.field(QStringLiteral("WorkId")).toLongLong())},
+        {QStringLiteral("oid"), QString::number(w.oid)},   // item menus act on this work
         {QStringLiteral("kind"), QStringLiteral("work")},
         {QStringLiteral("title"), w.str(QStringLiteral("Title"))},
         {QStringLiteral("form"), w.str(QStringLiteral("Form"))},
@@ -582,6 +583,21 @@ QVariantMap historyRow(const ObjectGraph &g, const RoonObject &play)
 }
 
 } // namespace
+
+void LiveSource::refreshArtistFlags()
+{
+    const RoonObject *p = m_artistOid ? m_session->graph().object(m_artistOid) : nullptr;
+    if (!p || !p->loaded)
+        return;
+    QVariantMap a = m_roon->artist();
+    if (a.isEmpty())
+        return;
+    a.insert(QStringLiteral("favorite"), profileFlag(p->field(QStringLiteral("IsFavorite")), m_session->profileId()));
+    a.insert(QStringLiteral("listenLater"), profileFlag(p->field(QStringLiteral("IsListenLater")), m_session->profileId()));
+    a.insert(QStringLiteral("banned"), profileFlag(p->field(QStringLiteral("IsBanned")), m_session->profileId()));
+    if (a != m_roon->artist())
+        m_roon->setArtist(a);
+}
 
 void LiveSource::refreshAlbumFlags()
 {
@@ -1294,7 +1310,9 @@ void LiveSource::onReady()
             publishExtensions();
         museObjectChanged(oid, type);
         if (oid && oid == m_albumOid)
-            refreshAlbumFlags();   // hide / pick / rating / heart edits arrive as updates of the open Album
+            refreshAlbumFlags();
+        if (oid && oid == m_artistOid)
+            refreshArtistFlags();   // hide / pick / rating / heart edits arrive as updates of the open Album
         if (type.endsWith(QLatin1String(".Location")) || type.endsWith(QLatin1String(".StorageConfig"))
             || type.contains(QLatin1String("DataList<Sooloos.Broker.Api.Location>")))
             m_storageTimer.start();
@@ -1553,6 +1571,7 @@ void LiveSource::openArtist(const QString &key)
             const RoonObject *p = self->m_session->graph().object(lite);
             if (!p || p->str(QStringLiteral("Name")).isEmpty())
                 return false;
+            self->refreshArtistFlags();   // hero heart / Listen Later know their state at open
             if (p->field(QStringLiteral("IsClassicalComposer")).toBool() || p->field(QStringLiteral("Classicalness")).toDouble() > 0.8)
                 self->loadComposerSections(key, lite);
             return true;
@@ -3368,6 +3387,7 @@ QVariantMap personRow(const ObjectGraph &g, const RoonObject &p)
 {
     QString image = imageKeyOf(g, p, QStringLiteral("Avatar"));
     return {{QStringLiteral("key"), QString::number(p.field(QStringLiteral("PerformerId")).toULongLong())},
+            {QStringLiteral("oid"), QString::number(p.oid)},   // item menus act on this person
             {QStringLiteral("kind"), QStringLiteral("artist")},
             {QStringLiteral("title"), performerName(p)},
             {QStringLiteral("image"), image},
@@ -7525,6 +7545,8 @@ void LiveSource::itemMenu(const QString &kind, quint64 oid, const QVariantMap &h
         m.insert(QStringLiteral("favorite"), profileFlag(x.field(QStringLiteral("IsFavorite")), profile));
         m.insert(QStringLiteral("banned"), profileFlag(x.field(QStringLiteral("IsBanned")), profile));
         m.insert(QStringLiteral("listenLater"), profileFlag(x.field(QStringLiteral("IsListenLater")), profile));
+        // Hide / Unhide (docs "Library edits"): IsHidden covers user-hidden and auto-flagged duplicates.
+        m.insert(QStringLiteral("hidden"), x.field(QStringLiteral("IsHidden")).toBool());
     };
     auto trackFacts = [&](const RoonObject &t) {
         bool complete = true;
