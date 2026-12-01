@@ -1187,7 +1187,8 @@ stores `artist.discographyView` and reloads `Library::BrowsePerformerAlbums` wit
 "Date" (Ordering OriginalReleaseDate) or "Title"; `ascending` defaults to false for Popularity, true for the others (picking a sort
 sets the flip that way in Roon); `text` is trimmed; `library` = RequireInLibrary, `favorites` = RequireIsFavorite. Without a
 streaming service the spec also has IncludeHidden = Show hidden and DisableEquivalenceBasedDuplicateHandling (Roon's
-`!has_streaming_service`). The artist prop carries `discography: [{type, title, viewAllTitle, collaborator, albums}]` (`title`
+`!has_streaming_service`). Roon's "Library" toggle shows with a streaming service; its count is `discographyFocusCounts.inLibrary`.
+The artist prop carries `discography: [{type, title, viewAllTitle, collaborator, albums}]` (`title`
 Roon's group header, plus " with <collaborator>"; `viewAllTitle` "All Main albums", "All singles and EPs", "All production",
 "All with <names>" or "All appearances"), albums as album rows plus `year`, `releaseDate`, `originalReleaseDate`, `version`,
 `mediaCount` ("Multi-disc set"), `isLive`, `isBootleg`, `isCompilation`, `favorite`, `banned`, `inLibrary`, `service`, `type`,
@@ -1202,21 +1203,26 @@ modes}}` stores `artist.recordingsView` and asks `Library::BrowsePerformerTracks
 Performance; `sort` "Popularity" (default), "ReleaseDate" (Ordering OriginalReleaseDate), "Date" (recording date) or "Title";
 `complete` = RequireIsCompletePerformance, "Only complete performances", default the `onlyCompletePerformances` pref).
 `artistRecordingsMore` loads the next 24 groups (`PerformerTracksGroup::Load`). Prop: `recordings: [{index, oid, oids, trackKey,
-title (the work's), tracks, length, complete, image, album, albumKey, performedBy, composedBy, conductedBy, featuring, ensembles
-([{key, oid, name}]), performedLabel ("Performed at" | "Performed"), performedText, recordingDate, releaseDate, dateText (by the
-sort), appearsOn}]`, `recordingsTotal`, `recordingsMore`, `recordingsLoading`, `recordingsStatus` / `recordingsStatusText`
-("Recordings unavailable"), `recordingsFocus` / `recordingsFocusCounts`. Roon's texts: "Performed by", "Composed by", "Conducted
-by", "Featuring", "Performed at", "Performed", "Appears on". Play a row with the existing track calls on its `oids`.
+performanceOid, title (the work's), tracks, length, complete, image, album, albumKey, performedBy (the album's line),
+performedByPeople, composedBy, conductedBy, featuring, ensembles, mainPerformers ([{key, oid, name}]), performedLabel ("Performed
+at" | "Performed", inferred), performedText, recordingDate, releaseDate, dateText (by the sort), appearsOn}]`, `recordingsTotal`,
+`recordingsMore`, `recordingsLoading`, `recordingsStatus` / `recordingsStatusText` ("Recordings unavailable"), `recordingsFocus` /
+`recordingsFocusCounts`. Roon's rule for the people (artistdetails.broo:5386-5509, over every track of the performance):
+"Performed by" lists `performedByPeople` (the ensembles, else the main performers) and falls back to the `performedBy` line when
+both are empty; "Featuring" is `featuring` (the main performers, only next to ensembles). Roon's texts: "Performed by", "Composed
+by", "Conducted by", "Featuring", "Performed at", "Performed", "Appears on". Play a row with `playSelection {kind: "track", oids,
+how}`; the album link opens the album (Roon highlights the performance: `performanceOid`).
 
 **Compositions tab and composition page Focus.** `artistWorksView` and `workView` take `focus` and `modes` too; the artist prop gets
 `worksFocus` / `worksFocusCounts` (Instrumentation, Form, Period), the work prop `focus` / `focusCounts` (the recordings or albums
 panel: Format, Source, Performers, Conductors / Ensembles for classical works, Composers, Producers, Genre, Label).
 
-**nugs Shows (DT-67).** While nugs is signed in and can stream, opening an artist fills `artist.shows {loading, loadingText "Loading
-shows...", empty "No nugs releases found", rows (album cards plus `year`, `showDate`, `isShow`), sections [{label: year, count}],
-total, more, status}` from `Nugs::GetArtistReleases(performer, offset, 30)` (Roon shows the Shows tab when `rows` is non-empty) and
-`artist.nugsRecent {title "Shows", tabs ["Latest", "Popular"], latest, popular}` from `GetArtistRecentReleases` /
-`GetPopularArtistReleases(performer, 0, 30)`. `artistShowsMore` loads the next 30.
+**nugs Shows (DT-67).** While nugs is signed in, opening an artist fills `artist.nugsRecent {title "Shows", tabs ["Latest",
+"Popular"], latest, popular}` from `GetArtistRecentReleases` / `GetPopularArtistReleases(performer, 0, 30)`, and, when the account
+can also stream (`IsStreamingCapable`), `artist.shows {loading, loadingText "Loading shows...", empty "No nugs releases found",
+rows (album cards plus `year`, `showDate`, `isShow`), sections [{label: year, count}] (one per run of the same year, as Roon's
+section headers), total, more, status}` from `Nugs::GetArtistReleases(performer, offset, 30)` (Roon shows the Shows tab when
+`rows` is non-empty). `artistShowsMore` loads the next 30.
 
 **Album page sections (DT-32).** `album.moreFromGenre: [{genre, header "Explore", title, startYear, endYear, subheader
 "<start>-<end>", albums}]` (`Library::GetOneBoxMoreFromGenre(AlbumLite, Sooid)`, only on a Core with

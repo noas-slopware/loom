@@ -626,6 +626,7 @@ private:
     void loadAlbumSections(uint64_t album, std::function<void(const Json &)> apply);
     void loadDiscVersions(int disc, const std::string &memberKey);
     void watchFolderCounts();
+    void dropDiscography();   // the session closed: forget its oids (LiveDiscography2.cpp)
     static void versionFacts(const ObjectGraph &g, const ValueMap &v, const RoonObject &album, Json &row);
     static Json alsoFromPeople(const ObjectGraph &g, uint64_t list, bool groups, bool *complete);
     Fields detailFocusFields(const std::string &panel, const Json &view);

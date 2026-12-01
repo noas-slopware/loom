@@ -1534,6 +1534,7 @@ void LiveSource2::onClosed(const std::string &reason)
     m_listRoots.clear();
     resetGapState();
     dropFocus();
+    dropDiscography();   // LiveDiscography2.cpp
     m_sessionConns.clear();
     m_loop.deleteLater(std::move(m_session));
     publishCorePrefs();

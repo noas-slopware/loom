@@ -245,6 +245,13 @@ TEST_CASE(loomd2AgentF)
         } else {
             CHECK(!jbool(v, "canAddToLibrary"));
         }
+        if (jstr(v, "key") == "7211") {   // the scenario's version with Formats, ContentSources, ContentLocations
+            CHECK_EQ(jstr(v, "version"), std::string("Remaster"));
+            CHECK_EQ(jstr(v, "formatText"), std::string("Mixed track formats"));
+            CHECK_EQ(jstr(v, "tracksText"), std::string("4 tracks"));
+            CHECK(jbool(v, "onTidal"));
+            CHECK_EQ(jget(v, "storageLocations").dump(), std::string("[\"Jazz/Coltrane/Blue Train (Remaster)\"]"));
+        }
     }
     CHECK(sawStreaming);
 
@@ -255,4 +262,5 @@ TEST_CASE(loomd2AgentF)
     CHECK_EQ(jstr(dv, "status"), std::string("loaded"));
     CHECK_EQ(jget(dv, "rows").size(), size_t(3));
     CHECK_EQ(jstr(jat(jget(dv, "rows"), 0), "tracksText"), std::string("3 tracks"));
+    CHECK_EQ(jstr(jat(jget(dv, "rows"), 1), "formatText"), std::string("Mixed track formats"));
 }

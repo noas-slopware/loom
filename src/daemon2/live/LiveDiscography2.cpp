@@ -155,6 +155,7 @@ struct LiveSource2::DiscographyState {
         uint64_t browser = 0;           // the Core's browser, retained
         int seq = 0;                    // bumped by every reload: answers to an older one are dropped
         int loaded = 0;                 // groups asked to Load (recordings: a window at a time)
+        std::string key;                // the artist the browser belongs to
         std::vector<uint64_t> held;     // the applied filter objects, retained while the view applies them
     };
     Panel disco, recordings, works, work;
@@ -455,9 +456,11 @@ void LiveSource2::loadRecordings()
     const int seq = ++p.seq;
     const Json artistNow = m_roon.artist();
     const std::string key = jstr(artistNow, "key");
+    p.key = key;
     const Json view = asObject(jget(artistNow, "recordingsView"));
     const std::string sort = jstrOr(view, "sort", "Popularity");
-    const bool ascending = jhas(view, "ascending") && !jget(view, "ascending").is_null() ? jbool(view, "ascending") : sort == "Title";
+    // Picking a sort sets the flip: Popularity descending, the others ascending (artistdetails.broo:5240).
+    const bool ascending = jhas(view, "ascending") && !jget(view, "ascending").is_null() ? jbool(view, "ascending") : sort != "Popularity";
     Remoting &rem = m_session->remoting();
     Fields filter;
     if (const std::string text = loom::base::trimmed(jstr(view, "text")); !text.empty())
@@ -525,10 +528,12 @@ void LiveSource2::moreRecordings()
     const RoonObject *list = b ? g.object(b->ref("Groups")) : nullptr;
     if (!list)
         return;
+    const std::string key = jstr(m_roon.artist(), "key");
+    if (key != p.key)
+        return;   // the browser is another artist's (the page moved on): artistRecordingsView asks again
     const std::vector<const RoonObject *> groups = g.resolveItems(list);
     const int from = p.loaded, to = std::min(int(groups.size()), from + 24);
     const int seq = p.seq;
-    const std::string key = jstr(m_roon.artist(), "key");
     const auto life = m_life.guard();
     auto wanted = [this, life, seq, key] { return life && seq == discography().recordings.seq && hasKey(m_roon.artist(), key); };
     p.loaded = to;
@@ -560,10 +565,10 @@ void LiveSource2::moreRecordings()
     }, 40);
 }
 
-// One `recording` row (artistdetails.broo:5368-5600): the work's title (or the track's), "Performed by" (the album's
-// performers), "Composed by", "Conducted by", "Featuring" (the main performers), "Performed at" / "Performed" (location and
-// recording date), "Appears on" + the album, the date the sort uses (release date for "ReleaseDate", else the recording
-// date) and the length. performertracksgroup selection: the group's tracks (`oids`).
+// One `recording` row (artistdetails.broo:5368-5600): the work's title (or the track's), "Performed by", "Composed by",
+// "Conducted by", "Featuring", "Performed at" / "Performed" (location and recording date; which of the two labels goes with
+// what is inferred: the outline only shows `.date`), "Appears on" + the album, the date the sort uses (release date for
+// "ReleaseDate", else the recording date) and the length. performertracksgroup selection: the group's tracks (`oids`).
 Json LiveSource2::artistRecordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &sort, bool *complete) const
 {
     const RoonObject *t0 = nullptr;
@@ -597,14 +602,33 @@ Json LiveSource2::artistRecordingRow(const ObjectGraph &g, const RoonObject &gro
         return row;
     if (!workTitle.empty())
         row["title"] = workTitle;
+    // The people of every track of the performance, each list distinct (artistdetails.broo:5386-5389 $ensembles,
+    // $conductors, $composers, $mainpeformers). "Performed by" is the ensembles, else the main performers, else the album's
+    // performed-by line (5456-5463); "Featuring" is the main performers next to ensembles (5504-5509).
+    std::vector<const RoonObject *> tracks;
+    for (const RoonObject *item : g.resolveItems(g.object(group.ref("Items"))))
+        if (const RoonObject *t = g.object(item->ref("Track")))
+            tracks.push_back(t);
+    auto people = [&](int type) {
+        Json out = Json::array();
+        std::set<std::string> seen;
+        for (const RoonObject *t : tracks)
+            for (const Json &p : creditPeople(g, *t, {type}))
+                if (seen.insert(jstr(p, "oid")).second)
+                    out.push_back(p);
+        return out;
+    };
     if (composers.empty())
-        composers = creditPeople(g, *t0, {1});
+        composers = people(1);
+    const Json ensembles = people(5), mainPerformers = people(3);
     const RoonObject *album = g.object(t0->ref("Album"));
     row["performedBy"] = album ? albumArtistText(*album) : plainCredits(t0->str("PerformedBy"));
+    row["performedByPeople"] = !ensembles.empty() ? ensembles : mainPerformers;
     row["composedBy"] = composers;
-    row["conductedBy"] = creditPeople(g, *t0, {2});
-    row["featuring"] = creditPeople(g, *t0, {3});
-    row["ensembles"] = creditPeople(g, *t0, {5});
+    row["conductedBy"] = people(2);
+    row["featuring"] = !ensembles.empty() ? mainPerformers : Json::array();
+    row["ensembles"] = ensembles;
+    row["mainPerformers"] = mainPerformers;
     const Ymd start = ymdOf(t0->field("PerformanceStartDate"));
     const Ymd end = ymdOf(t0->field("PerformanceEndDate"));
     const std::string location = t0->str("PerformanceLocation");
@@ -648,10 +672,13 @@ void LiveSource2::loadArtistShows(bool more)
         d.showsTotal = 0;
         d.showsLoading = false;
     }
-    // Without a nugs session that can stream the browser stays empty (Status NotLoggedIn), so Roon shows no Shows tab.
-    if (!loggedIn || !nugs || !nugs->field("IsStreamingCapable").toBool())
+    // Without a nugs session Roon makes neither the Shows browser nor the strip (artistdetails.broo:956, 2604). The grid's
+    // pages also need an account that can stream (VirtualNugsAlbumBrowserGeneric.LoadPage: else Status NotLoggedIn, the
+    // browser stays empty and there is no Shows tab); the strip only needs the session.
+    if (!loggedIn || !nugs)
         return;
-    if (d.showsLoading || (more && int(d.shows.size()) >= d.showsTotal))
+    const bool grid = nugs->field("IsStreamingCapable").toBool() && !d.showsLoading && !(more && int(d.shows.size()) >= d.showsTotal);
+    if (more && !grid)
         return;
     const int seq = d.showsSeq;
     auto wanted = [this, life, seq, key] { return life && seq == discography().showsSeq && hasKey(m_roon.artist(), key); };
@@ -662,8 +689,8 @@ void LiveSource2::loadArtistShows(bool more)
         const ObjectGraph &g = m_session->graph();
         bool complete = true;
         Json rows = Json::array();
-        std::map<std::string, int> years;
-        std::vector<std::string> order;
+        // method_get_sections: one section per run of shows with the same performance year, in the order loaded.
+        Json sections = Json::array();
         for (uint64_t oid : oids) {
             const RoonObject *a = g.object(oid);
             if (!a || a->str("Title").empty()) {
@@ -677,15 +704,13 @@ void LiveSource2::loadArtistShows(bool more)
             row["isShow"] = true;
             if (sd.y > 0) {
                 const std::string y = std::to_string(sd.y);
-                if (!years.contains(y))
-                    order.push_back(y);
-                ++years[y];
+                if (!sections.empty() && jstr(sections.back(), "label") == y)
+                    sections.back()["count"] = jint(sections.back(), "count") + 1;
+                else
+                    sections.push_back(Json{{"label", y}, {"count", 1}});
             }
             rows.push_back(row);
         }
-        Json sections = Json::array();
-        for (const std::string &y : order)
-            sections.push_back(Json{{"label", y}, {"count", years[y]}});
         Json obj = merged(asObject(jget(m_roon.artist(), field)), extra);
         obj["rows"] = rows;
         if (field == "shows")
@@ -719,31 +744,33 @@ void LiveSource2::loadArtistShows(bool more)
         return refs;
     };
     const int offset = more ? int(d.shows.size()) : 0;
-    d.showsLoading = true;
-    if (!more)
-        m_roon.setArtist(merged(m_roon.artist(), Json{{"shows", Json{{"loading", true}, {"loadingText", "Loading shows..."}, {"rows", Json::array()},
-                                                                     {"empty", "No nugs releases found"}, {"total", -1}}}}));
-    const Call c = calls::nugsArtistAlbums("GetArtistReleases", m_artistOid, offset, 30);
-    m_session->call(nugs->oid, c.service, c.method, c.types, c.args, [this, wanted, publish, partial](const CallResult &r) {
-        if (!wanted())
-            return;
-        DiscographyState &d = discography();
-        d.showsLoading = false;
-        if (!r.success) {
-            m_roon.setArtist(merged(m_roon.artist(), Json{{"shows", merged(asObject(jget(m_roon.artist(), "shows")),
-                                                                           Json{{"loading", false}, {"status", r.status}})}}));
-            return;
-        }
-        int total = 0;
-        const std::vector<uint64_t> refs = partial(r, &total);
-        for (uint64_t o : refs)
-            m_session->retain(o);
-        d.shows.insert(d.shows.end(), refs.begin(), refs.end());
-        d.showsTotal = refs.size() < 30 ? int(d.shows.size()) : std::max(total, int(d.shows.size()));
-        const std::vector<uint64_t> oids = d.shows;
-        const Json extra{{"loading", false}, {"total", d.showsTotal}, {"more", int(oids.size()) < d.showsTotal}, {"status", "Loaded"}};
-        untilComplete([publish, oids, extra] { return publish("shows", oids, extra); });
-    }, 20000);
+    if (grid) {
+        d.showsLoading = true;
+        if (!more)
+            m_roon.setArtist(merged(m_roon.artist(), Json{{"shows", Json{{"loading", true}, {"loadingText", "Loading shows..."}, {"rows", Json::array()},
+                                                                         {"empty", "No nugs releases found"}, {"total", -1}}}}));
+        const Call c = calls::nugsArtistAlbums("GetArtistReleases", m_artistOid, offset, 30);
+        m_session->call(nugs->oid, c.service, c.method, c.types, c.args, [this, wanted, publish, partial](const CallResult &r) {
+            if (!wanted())
+                return;
+            DiscographyState &d = discography();
+            d.showsLoading = false;
+            if (!r.success) {
+                m_roon.setArtist(merged(m_roon.artist(), Json{{"shows", merged(asObject(jget(m_roon.artist(), "shows")),
+                                                                               Json{{"loading", false}, {"status", r.status}})}}));
+                return;
+            }
+            int total = 0;
+            const std::vector<uint64_t> refs = partial(r, &total);
+            for (uint64_t o : refs)
+                m_session->retain(o);
+            d.shows.insert(d.shows.end(), refs.begin(), refs.end());
+            d.showsTotal = refs.size() < 30 ? int(d.shows.size()) : std::max(total, int(d.shows.size()));
+            const std::vector<uint64_t> oids = d.shows;
+            const Json extra{{"loading", false}, {"total", d.showsTotal}, {"more", int(oids.size()) < d.showsTotal}, {"status", "Loaded"}};
+            untilComplete([publish, oids, extra] { return publish("shows", oids, extra); });
+        }, 20000);
+    }
     if (more)
         return;
     // The strip: both tabs, 30 each.
@@ -1104,6 +1131,34 @@ Json LiveSource2::alsoFromPeople(const ObjectGraph &g, uint64_t list, bool group
     return rows;
 }
 
+// ---- the session went away ---------------------------------------------------------------------------------------------------
+
+// Every oid held here belonged to the closed session: forget them without releasing (the next session has its own), and bump
+// the sequence numbers so nothing still in flight writes into a page.
+void LiveSource2::dropDiscography()
+{
+    if (!m_discography)
+        return;
+    DiscographyState &d = *m_discography;
+    for (DiscographyState::Panel *p : {&d.disco, &d.recordings, &d.works, &d.work}) {
+        p->browser = 0;
+        p->held.clear();
+        p->key.clear();
+        p->loaded = 0;
+        ++p->seq;
+    }
+    d.shows.clear();
+    d.strips.clear();
+    d.showsTotal = 0;
+    d.showsLoading = false;
+    ++d.showsSeq;
+    d.albumHeld.clear();
+    ++d.albumSeq;
+    d.discAlbum = 0;
+    ++d.discSeq;
+    ++d.folderSeq;
+}
+
 // ---- the folder page's counts line (LB-113) -------------------------------------------------------------------------------
 
 // component_phone_folder_browser's $count_string (folderbrowser.broo:1136-1145): "1 folder" / "N folders" and "1 file" /
@@ -1115,15 +1170,12 @@ void LiveSource2::watchFolderCounts()
         return;
     const int seq = ++discography().folderSeq;
     const uint64_t folder = m_folderOid;
-    const uint64_t before = m_folderItems->queryOid();
     const auto life = m_life.guard();
-    auto tries = std::make_shared<int>(0);
-    untilComplete([this, life, seq, folder, before, tries] {
+    untilComplete([this, life, seq, folder] {
         if (!life || seq != discography().folderSeq || folder != m_folderOid)
             return true;
-        const uint64_t q = m_folderItems->queryOid();
-        // The query started before this call may still be the old one for a FLUSH or two.
-        if (!q || (q == before && ++*tries < 3))
+        const uint64_t q = m_folderItems->queryOid();   // PagedQuery2::start zeroed it: nonzero is the new query
+        if (!q)
             return false;
         const RoonObject *o = m_session->graph().object(q);
         if (!o || !o->loaded)
