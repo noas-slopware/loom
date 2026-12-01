@@ -1,7 +1,7 @@
 # Loom
 
-A native Linux remote for [Roon](https://roon.app). No Wine, no Bottles, no .NET: a small Qt backend
-that talks to your Core, plus a frontend that fits your desktop.
+A native Linux remote for [Roon](https://roon.app). No Wine, no Bottles, no .NET: a small backend
+that talks to your Core, plus a frontend that fits your desktop or your terminal.
 
 Loom is unofficial and not made by Roon Labs. Besides Roon's public extension API it speaks the
 Core's internal protocol (the one Roon's own apps use), so a Roon update can break things until Loom
@@ -11,13 +11,16 @@ catches up.
 
 | Part | Binary | Package | What |
 |---|---|---|---|
-| Backend | `loomd` | `loomd` | Headless daemon. Finds the Core, keeps the session, serves frontends over a Unix socket, exposes MPRIS, and can be a Roon audio output itself (built-in RAAT endpoint via [raat-endpoint](https://github.com/noas-slopware/raat-endpoint), ALSA or PipeWire, RAATflector for Tailscale and other L3 VPNs). |
-| Dux Modular Shell | `loom` | `loom-dms` | Material 3 Expressive frontend in Qt Quick, themed from DMS, with DMS's lyrics engine. |
+| Backend | `loomd` | `loomd` | Headless daemon, no Qt (systemd's sd-event and sd-bus). Finds the Core, keeps the session, serves frontends over a Unix socket, exposes MPRIS, and can be a Roon audio output itself (built-in RAAT endpoint via [raat-endpoint](https://github.com/noas-slopware/raat-endpoint), ALSA or PipeWire, RAATflector for Tailscale and other L3 VPNs). |
+| Dux Modular Shell | `loom-dms` | `loom-dms` | Material 3 Expressive frontend in Qt Quick, themed from DMS, with DMS's lyrics engine. |
 | KDE Plasma / Plasma Mobile | `loom-kirigami` | `loom-qt` | Kirigami frontend. Follows Breeze and your color scheme, adapts to phones. |
 | GNOME | `loom-gtk` | `loom-gtk` | GTK4 + libadwaita frontend, no Qt at all. |
+| Command line | `loom` | `loom-cli` | `loom status`, `loom play album …`, `loom volume +5`, `loom watch`, `--json` for scripts. Completions for fish, bash and zsh, man page `loom(1)`. |
+| Terminal | `loom-tui` | `loom-tui` | Full-screen terminal app with cover art over the Kitty graphics protocol (Kitty, Ghostty, WezTerm, Konsole), iTerm2 inline images or sixel, and Unicode blocks everywhere else. |
 
 Install one frontend, the one for your desktop. They all show up as "Loom" in your launcher and
-share the same backend, settings and state, so you can switch whenever you like.
+share the same backend, settings and state, so you can switch whenever you like. The command line
+and terminal ones go with any of them.
 
 It follows how the official Roon app works: library, artists, albums, works, genres, tags, playlists,
 the streaming services your Core is signed in to, search, queue, zones and grouping, volume, DSP,
@@ -30,7 +33,7 @@ PKGBUILDs live in `packaging/arch/`. Build the backend first, then your frontend
 ```sh
 git clone https://github.com/noas-slopware/loom
 cd loom/packaging/arch/loomd && makepkg -si
-cd ../loom-dms && makepkg -si     # or ../loom-qt, or ../loom-gtk
+cd ../loom-dms && makepkg -si     # or ../loom-qt, ../loom-gtk, ../loom-cli, ../loom-tui
 ```
 
 The `loomd` package builds and ships `libraat-endpoint.so`, so the built-in audio output works out of
@@ -54,9 +57,10 @@ The [DMS Roon plugin](https://github.com/NoaHimesaka1873/dms-plugin-roon) knows 
 
 ## Building from source
 
-Needs CMake 3.28+, Ninja and Qt 6.8+ (`qt6-base`, `qt6-websockets`; `qt6-declarative` and
-`qt6-shadertools` for the DMS frontend; KF6 Kirigami, Kirigami Addons, KConfig, KColorScheme and
-KIconThemes for Plasma; GTK4, libadwaita, json-glib and libsoup 3 for GNOME).
+Needs CMake 3.28+, Ninja, libsystemd and nlohmann-json for the backend, the command line and the
+terminal frontend (plus chafa and libjpeg-turbo for the terminal one). The Qt frontends need Qt 6.8+
+(`qt6-base`, `qt6-declarative`; `qt6-shadertools` for DMS; KF6 Kirigami, Kirigami Addons, KConfig,
+KColorScheme and KIconThemes for Plasma); GNOME needs GTK4, libadwaita, json-glib and libsoup 3.
 
 ```sh
 cmake -B build -G Ninja -DRAAT_ENDPOINT_DIR=/path/to/raat-endpoint/src
@@ -65,7 +69,9 @@ cmake --build build
 
 Everything builds by default; turn parts off with `-DLOOM_BUILD_DAEMON=OFF`,
 `-DLOOM_BUILD_DMS_FRONTEND=OFF`, `-DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF`, `-DLOOM_BUILD_GTK_FRONTEND=OFF`,
-`-DLOOM_BUILD_TOOLS=OFF`, `-DLOOM_BUILD_TESTS=OFF`. Without `libraat-endpoint.so` the backend still
+`-DLOOM_BUILD_CLI_FRONTEND=OFF`, `-DLOOM_BUILD_TUI_FRONTEND=OFF`, `-DLOOM_BUILD_TESTS=OFF`.
+`-DLOOM_BUILD_QT_DAEMON=ON` also builds the old Qt backend as `loomd-qt`, which the tests compare the
+current one against. Without `libraat-endpoint.so` the backend still
 builds, just without the built-in audio output (`make lib PIPEWIRE=1 RAATFLECTOR=1` in
 raat-endpoint's `src/` builds it).
 

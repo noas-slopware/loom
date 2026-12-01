@@ -10,19 +10,25 @@ if(CCACHE_PROGRAM)
     set(CMAKE_CXX_COMPILER_LAUNCHER "${CCACHE_PROGRAM}")
 endif()
 
-option(LOOM_BUILD_DAEMON "Build headless loomd backend daemon" ON)
-option(LOOM_BUILD_DMS_FRONTEND "Build DMS M3E Qt Quick frontend (loom)" ON)
+option(LOOM_BUILD_DAEMON "Build the loomd backend daemon (Qt-free: sd-event, sd-bus, nlohmann-json)" ON)
+option(LOOM_BUILD_QT_DAEMON "Build the old Qt loomd as loomd-qt (not installed): the Qt-free daemon's test oracle" OFF)
+option(LOOM_BUILD_DMS_FRONTEND "Build DMS M3E Qt Quick frontend (loom-dms)" ON)
 option(LOOM_BUILD_KIRIGAMI_FRONTEND "Build unified Kirigami (KDE Plasma + Plasma Mobile) frontend (loom-kirigami)" ON)
 option(LOOM_BUILD_GTK_FRONTEND "Build pure GTK4 / libadwaita GNOME frontend (loom-gtk)" ON)
 option(LOOM_BUILD_CLI_FRONTEND "Build the Qt-free command-line client (loom, target loom-cli)" ON)
 option(LOOM_BUILD_TUI_FRONTEND "Build the Qt-free terminal UI (loom-tui)" ON)
-option(LOOM_BUILD_TOOLS "Build diagnostic probe tools" ON)
+option(LOOM_BUILD_TOOLS "Build diagnostic probe tools (need the Qt daemon library)" OFF)
 option(LOOM_BUILD_TESTS "Build unit tests" ON)
-option(LOOM_QTFREE_DAEMON "Build the Qt-free loomd foundation (src/base, src/roon2) and its tests" OFF)
 option(LOOM_ENABLE_RAAT_ENDPOINT "Embed libraat-endpoint.so for native RAAT audio playback" ON)
 set(RAAT_ENDPOINT_DIR "" CACHE PATH "Optional prefix or build directory for libraat-endpoint.so and raat_endpoint.h")
 
-if(LOOM_BUILD_DAEMON AND LOOM_ENABLE_RAAT_ENDPOINT)
+# The old Qt daemon and what is built on its library (tools, its Qt tests).
+set(_LOOM_QT_DAEMON OFF)
+if(LOOM_BUILD_QT_DAEMON OR LOOM_BUILD_TOOLS)
+    set(_LOOM_QT_DAEMON ON)
+endif()
+
+if((LOOM_BUILD_DAEMON OR _LOOM_QT_DAEMON) AND LOOM_ENABLE_RAAT_ENDPOINT)
     find_library(RAAT_ENDPOINT_LIBRARY
         NAMES raat-endpoint
         HINTS
@@ -55,21 +61,23 @@ else()
     set(LOOM_HAS_RAAT_ENDPOINT OFF)
 endif()
 
+# Qt: the Qt frontends (DMS, Kirigami) and the old Qt daemon only. loomd, loom-gtk, loom and
+# loom-tui never link it.
 set(_LOOM_NEED_QT OFF)
-if(LOOM_BUILD_DAEMON OR LOOM_BUILD_DMS_FRONTEND OR LOOM_BUILD_KIRIGAMI_FRONTEND OR LOOM_BUILD_TOOLS OR LOOM_BUILD_TESTS)
+if(LOOM_BUILD_DMS_FRONTEND OR LOOM_BUILD_KIRIGAMI_FRONTEND OR _LOOM_QT_DAEMON)
     set(_LOOM_NEED_QT ON)
 endif()
 
 if(_LOOM_NEED_QT)
     set(_LOOM_QT_COMPS Core Network)
-    if(LOOM_BUILD_DAEMON OR LOOM_BUILD_TOOLS OR LOOM_BUILD_TESTS)
+    if(_LOOM_QT_DAEMON)
         list(APPEND _LOOM_QT_COMPS WebSockets DBus)
     endif()
     find_package(Qt6 6.8 REQUIRED COMPONENTS ${_LOOM_QT_COMPS})
     qt_standard_project_setup(REQUIRES 6.8)
 endif()
 
-if(LOOM_BUILD_DAEMON OR LOOM_BUILD_TOOLS OR LOOM_BUILD_TESTS)
+if(_LOOM_QT_DAEMON)
     add_subdirectory(src/roon)
 endif()
 
@@ -77,15 +85,15 @@ if(_LOOM_NEED_QT)
     add_subdirectory(src/core)
 endif()
 
-if(LOOM_BUILD_DAEMON OR LOOM_BUILD_TOOLS OR LOOM_BUILD_TESTS)
+if(_LOOM_QT_DAEMON)
     add_subdirectory(src/daemon)
 endif()
 
-if(LOOM_QTFREE_DAEMON OR LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
+if(LOOM_BUILD_DAEMON OR LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
     add_subdirectory(src/base)
 endif()
 
-if(LOOM_QTFREE_DAEMON)
+if(LOOM_BUILD_DAEMON)
     add_subdirectory(src/roon2)
     add_subdirectory(src/daemon2)
 endif()
@@ -94,7 +102,7 @@ if(LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
     add_subdirectory(src/client2)
 endif()
 
-if(LOOM_BUILD_DMS_FRONTEND OR LOOM_BUILD_KIRIGAMI_FRONTEND OR LOOM_BUILD_TESTS)
+if(LOOM_BUILD_DMS_FRONTEND OR LOOM_BUILD_KIRIGAMI_FRONTEND OR (LOOM_BUILD_TESTS AND _LOOM_QT_DAEMON))
     add_subdirectory(src/client)
 endif()
 
@@ -124,12 +132,12 @@ if(LOOM_BUILD_TUI_FRONTEND)
     add_subdirectory(src/frontends/tui)
 endif()
 
-if(LOOM_BUILD_TESTS)
+if(LOOM_BUILD_TESTS AND _LOOM_NEED_QT)
     enable_testing()
     add_subdirectory(tests)
 endif()
 
-if(LOOM_QTFREE_DAEMON)
+if(LOOM_BUILD_TESTS AND LOOM_BUILD_DAEMON)
     enable_testing()
     add_subdirectory(tests/qtfree)
 endif()

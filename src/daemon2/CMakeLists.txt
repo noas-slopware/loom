@@ -58,9 +58,14 @@ endif()
 target_compile_options(loom_daemon2 PRIVATE -Wall -Wextra)
 set_target_properties(loom_daemon2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF POSITION_INDEPENDENT_CODE ON)
 
-# loomd2: runDaemon without a Roon source until phase 2b. Built for tests and readelf; not installed.
+# loomd (target loomd2 so the old Qt daemon's loomd-qt can sit next to it in a test build).
 add_executable(loomd2 main2.cpp)
 target_compile_definitions(loomd2 PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
 target_link_libraries(loomd2 PRIVATE loom_daemon2)
 target_compile_options(loomd2 PRIVATE -Wall -Wextra)
-set_target_properties(loomd2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
+set_target_properties(loomd2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF OUTPUT_NAME loomd)
+
+install(TARGETS loomd2 RUNTIME DESTINATION bin)
+install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/codes.noa.Loom.svg DESTINATION share/icons/hicolor/scalable/apps)
+install(FILES ${PROJECT_SOURCE_DIR}/assets/icons/LICENSE.lucide DESTINATION share/licenses/loomd)
+install(FILES ${PROJECT_SOURCE_DIR}/packaging/systemd/loomd.service DESTINATION lib/systemd/user)

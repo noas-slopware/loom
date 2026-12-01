@@ -1,4 +1,4 @@
-# Qt-free tests (LOOM_QTFREE_DAEMON). Nothing here may link Qt: `readelf -d` on each binary must
+# Qt-free tests (built with loomd, LOOM_BUILD_DAEMON). Nothing here may link Qt: `readelf -d` on each binary must
 # show no libQt6*.
 
 add_executable(tst_intern2 tst_intern2.cpp Harness.h)
@@ -77,9 +77,9 @@ set_target_properties(loom_fakecore PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC O
 add_executable(tst_live2 tst_live2.cpp Harness.h)
 target_link_libraries(tst_live2 PRIVATE loom_fakecore)
 set(LOOM_QT_LOOMD_PATH "")
-if(TARGET loomd)
-    set(LOOM_QT_LOOMD_PATH "$<TARGET_FILE:loomd>")
-    add_dependencies(tst_live2 loomd)
+if(TARGET loomd-qt)
+    set(LOOM_QT_LOOMD_PATH "$<TARGET_FILE:loomd-qt>")
+    add_dependencies(tst_live2 loomd-qt)
 endif()
 target_compile_definitions(tst_live2 PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/data"
                                              LOOMD2_PATH="$<TARGET_FILE:loomd2>" LOOM_QT_LOOMD="${LOOM_QT_LOOMD_PATH}")

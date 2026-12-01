@@ -6,8 +6,8 @@ pkgdesc='Loom Roon remote backend daemon (loomd) with built-in RAAT audio output
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
-depends=('qt6-base' 'qt6-websockets' 'alsa-lib' 'libpipewire')
-makedepends=('cmake' 'ninja' 'git' 'pkgconf')
+depends=('systemd-libs' 'alsa-lib' 'libpipewire' 'gcc-libs' 'glibc')
+makedepends=('cmake' 'ninja' 'git' 'pkgconf' 'nlohmann-json')
 optdepends=(
     'loom-dms: frontend for Dux Modular Shell'
     'loom-qt: frontend for KDE Plasma and Plasma Mobile'
@@ -45,8 +45,10 @@ build() {
         -DRAAT_ENDPOINT_DIR="$srcdir/raat-endpoint/src"
     cmake --build build
 
-    readelf -d build/src/daemon/loomd | grep -q 'NEEDED.*libraat-endpoint.so' \
+    readelf -d build/src/daemon2/loomd | grep -q 'NEEDED.*libraat-endpoint.so' \
         || { echo 'loomd is not linked against libraat-endpoint.so' >&2; return 1; }
+    ! readelf -d build/src/daemon2/loomd | grep -q 'NEEDED.*libQt6' \
+        || { echo 'loomd links Qt' >&2; return 1; }
 }
 
 package() {
