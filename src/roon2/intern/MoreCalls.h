@@ -57,6 +57,12 @@ std::string exportCleanPath(std::string_view text);
 // "<album artist>/<album>[ (<version>)]/<[<disc>-]NN title><.mqa>.<extension of the source file>", NFC-normalised.
 // The Qt version told a null QString from an empty one for the three names: nullopt is the null one ("Unknown Artist" /
 // "Unknown Album" / "Unknown Title"), an empty string stays empty. A plain std::string converts to a non-null one.
+// Its two halves: the album folder "<album artist>/<album>[ (<version>)]" before ExportUtils.MakePathUnique, and the
+// file name "<[<disc>-]NN title><.mqa>.<extension>" (neither NFC-normalised: _ComputeOutputPath normalises the joined path).
+std::string exportOutputDir(const std::optional<std::string> &albumArtist, const std::optional<std::string> &album,
+                            const std::string &albumVersion);
+std::string exportOutputFile(const std::optional<std::string> &title, int trackNumber, int mediaNumber, bool mqa,
+                             const std::string &sourcePath);
 std::string exportOutputPath(const std::optional<std::string> &albumArtist, const std::optional<std::string> &album,
                              const std::string &albumVersion, const std::optional<std::string> &title, int trackNumber,
                              int mediaNumber, bool mqa, const std::string &sourcePath);
