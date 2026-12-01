@@ -161,8 +161,9 @@ private:
     void publishDisplays();
     void publishAudioDevices();
     void publishExtensions();
-    QSet<quint64> m_autoPairAttempted;
-    QSet<quint64> m_autoAuthAttempted;
+    QSet<QString> m_autoPairAttempted;    // "extensionId#oid": one try per extension object
+    QSet<QString> m_autoAuthAttempted;
+    QSet<QString> m_userDisabledExtensions; // extension ids the user disabled (QSettings extensions/userDisabled)
     void loadZoneDsp();
     void publishZoneDsp();
     quint64 m_dspConfigOid = 0;

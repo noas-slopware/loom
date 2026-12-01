@@ -587,6 +587,8 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
     , m_history(new PagedQuery(QStringLiteral("History"), kListRoles, historyRow, this))
     , m_public(roon)
 {
+    for (const QString &id : QSettings().value(QStringLiteral("extensions/userDisabled")).toStringList())
+        m_userDisabledExtensions.insert(id);
     m_roon->setSelfExtensionId(PublicLink::extensionId());
     m_retry.setSingleShot(true);
     connect(&m_retry, &QTimer::timeout, this, [this] {
@@ -1028,23 +1030,16 @@ void LiveSource::publishExtensions()
             {QStringLiteral("needsPairing"), needsPairing},
             {QStringLiteral("needsAuthorization"), needsAuth},
             {QStringLiteral("ipAddress"), e->str(QStringLiteral("IPAddress"))},
+            {QStringLiteral("userDisabled"), m_userDisabledExtensions.contains(extId)},
         });
-        // Auto-approve DuxRoon and DMS Roon extensions when detected on this Core.
-        if (allowAuto && isAutoApprovedExtension(extId)) {
-            if (needsPairing && !m_autoPairAttempted.contains(e->oid)) {
-                m_autoPairAttempted.insert(e->oid);
-                const Call c = calls::extensionPair();
-                QPointer<LiveSource> self(this);
-                const QString label = name.isEmpty() ? extId : name;
-                m_session->call(e->oid, c.service, c.method, c.types, c.args, [self, label](const CallResult &r) {
-                    if (!self)
-                        return;
-                    if (!r.success)
-                        qWarning("duxroon: auto-pair %s failed: %s", qPrintable(label), qPrintable(r.status));
-                    self->publishExtensions();
-                }, 10000);
-            } else if ((needsAuth || !isEnabled) && !needsPairing && !m_autoAuthAttempted.contains(e->oid)) {
-                m_autoAuthAttempted.insert(e->oid);
+        // Auto-approve Loom and DMS Roon extensions when detected on this Core, Enable first (what
+        // Roon's own button does for a new extension), then Pair. Never one the user disabled:
+        // a disabled extension reconnects as a new object and would otherwise be approved again.
+        // One attempt per extension object (id + oid), so a failing call doesn't loop.
+        const QString attemptKey = extId + QLatin1Char('#') + QString::number(e->oid);
+        if (allowAuto && isAutoApprovedExtension(extId) && !m_userDisabledExtensions.contains(extId)) {
+            if (needsAuth && !m_autoAuthAttempted.contains(attemptKey)) {
+                m_autoAuthAttempted.insert(attemptKey);
                 const Call c = calls::extensionAuthorize();
                 QPointer<LiveSource> self(this);
                 const QString label = name.isEmpty() ? extId : name;
@@ -1054,7 +1049,19 @@ void LiveSource::publishExtensions()
                     if (r.success)
                         self->m_roon->notify(QStringLiteral("Auto-approved %1.").arg(label));
                     else
-                        qWarning("duxroon: auto-approve %s failed: %s", qPrintable(label), qPrintable(r.status));
+                        qWarning("loomd: auto-approve %s failed: %s", qPrintable(label), qPrintable(r.status));
+                    self->publishExtensions();
+                }, 10000);
+            } else if (!needsAuth && needsPairing && !m_autoPairAttempted.contains(attemptKey)) {
+                m_autoPairAttempted.insert(attemptKey);
+                const Call c = calls::extensionPair();
+                QPointer<LiveSource> self(this);
+                const QString label = name.isEmpty() ? extId : name;
+                m_session->call(e->oid, c.service, c.method, c.types, c.args, [self, label](const CallResult &r) {
+                    if (!self)
+                        return;
+                    if (!r.success)
+                        qWarning("duxroon: auto-pair %s failed: %s", qPrintable(label), qPrintable(r.status));
                     self->publishExtensions();
                 }, 10000);
             }
@@ -4817,13 +4824,20 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
         const quint64 oid = args.value(QStringLiteral("oid")).toString().toULongLong();
         if (!oid)
             return;
-        if (command == QLatin1String("deauthorizeExtension") || command == QLatin1String("revokeAuthorization")) {
-            if (const RoonObject *obj = m_session->graph().object(oid))
-                if (obj->str(QStringLiteral("ExtensionId")) == m_roon->selfExtensionId())
-                    return;
+        const RoonObject *obj = m_session->graph().object(oid);
+        const QString extId = obj ? obj->str(QStringLiteral("ExtensionId")) : QString();
+        const bool removing = command == QLatin1String("deauthorizeExtension") || command == QLatin1String("revokeAuthorization");
+        if (removing && extId == m_roon->selfExtensionId())
+            return;   // Loom's own link stays
+        // Remember what the user turned off (by extension id, across reconnects and restarts) so
+        // auto-approve leaves it alone; turning it back on forgets that.
+        if (!extId.isEmpty()) {
+            if (removing)
+                m_userDisabledExtensions.insert(extId);
+            else
+                m_userDisabledExtensions.remove(extId);
+            QSettings().setValue(QStringLiteral("extensions/userDisabled"), QStringList(m_userDisabledExtensions.cbegin(), m_userDisabledExtensions.cend()));
         }
-        if (command == QLatin1String("deauthorizeExtension"))
-            m_autoAuthAttempted.insert(oid);
         const Call c = command == QLatin1String("authorizeExtension") ? calls::extensionAuthorize()
                      : command == QLatin1String("deauthorizeExtension") ? calls::extensionDeauthorize()
                      : command == QLatin1String("pairExtension") ? calls::extensionPair()
