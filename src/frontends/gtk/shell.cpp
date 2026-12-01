@@ -452,10 +452,17 @@ void showAbout()
     adw_about_dialog_set_application_icon(ADW_ABOUT_DIALOG(d), "codes.noa.Loom");
     adw_about_dialog_set_version(ADW_ABOUT_DIALOG(d), LOOM_VERSION);
     adw_about_dialog_set_developer_name(ADW_ABOUT_DIALOG(d), "Noa Himesaka");
-    adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(d), "A native Roon remote for Linux.");
+    adw_about_dialog_set_comments(ADW_ABOUT_DIALOG(d), "A native Roon remote for Linux.\n\nNot made by or affiliated with Roon Labs.");
+    adw_about_dialog_set_website(ADW_ABOUT_DIALOG(d), "https://github.com/noas-slopware/loom");
+    adw_about_dialog_set_issue_url(ADW_ABOUT_DIALOG(d), "https://github.com/noas-slopware/loom/issues");
     adw_about_dialog_set_license_type(ADW_ABOUT_DIALOG(d), GTK_LICENSE_GPL_3_0);
-    adw_about_dialog_set_copyright(ADW_ABOUT_DIALOG(d), "© Noa Himesaka");
-    adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Lucide", "App icon: Lucide Spool.", GTK_LICENSE_CUSTOM, "ISC License");
+    adw_about_dialog_set_copyright(ADW_ABOUT_DIALOG(d), "© 2026 Noa Himesaka");
+    static const char *protocol[] = {"roon-api-reverse-engineering", "deep-roon-mcp", "rust-roon-api", nullptr};
+    adw_about_dialog_add_credit_section(ADW_ABOUT_DIALOG(d), "Protocol notes", protocol);
+    adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Protocol notes",
+        "roon-api-reverse-engineering and rust-roon-api are MIT licensed, deep-roon-mcp is Apache-2.0.", GTK_LICENSE_CUSTOM, nullptr);
+    adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "raat-endpoint", "Built-in audio output.", GTK_LICENSE_GPL_3_0, nullptr);
+    adw_about_dialog_add_legal_section(ADW_ABOUT_DIALOG(d), "Lucide", "App icon: Spool.", GTK_LICENSE_CUSTOM, "ISC License");
     app().present(d);
 }
 
