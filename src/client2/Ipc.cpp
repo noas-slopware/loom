@@ -123,9 +123,12 @@ IpcClient::IpcClient(base::Loop &loop)
         if (connected())
             return;
         if (m_opts.reconnect) {
-            // Keep waiting, but say so once.
+            // Keep waiting, without retrying on a timer: the socket appearing (inotify) wakes us.
+            m_retry.stop();
+            if (m_inotify < 0)
+                m_retry.start(5000);   // no inotify: a slow retry is all there is
             if (onFailure)
-                onFailure("loomd is not answering on " + m_path);
+                onFailure("loomd is not answering on " + m_path + " (waiting for it)");
             return;
         }
         fail(m_spawned ? "started loomd, but it did not open " + m_path + " in time"
@@ -196,7 +199,12 @@ void IpcClient::armWait()
             }
         }
         if (hit)
-            m_loop.invokeLater([this] { tryConnect(); }, m_life.guard());
+            m_loop.invokeLater([this] {
+                // A fresh window of retries: the socket may be bound a moment before listen().
+                if (!m_deadline.isActive())
+                    m_deadline.start(m_opts.connectTimeoutMs);
+                tryConnect();
+            }, m_life.guard());
     }, m_loop);
 }
 
@@ -227,8 +235,12 @@ void IpcClient::tryConnect()
             return;
         }
         armWait();
-        // The socket file can exist before loomd listens (or inotify may be unavailable): retry slowly too.
-        m_retry.start(m_spawned ? 250 : 1000);
+        // The socket file can exist a moment before loomd listens: retry on a timer, but only
+        // within the connect window. After it, only the socket appearing (inotify) tries again.
+        if (m_deadline.isActive())
+            m_retry.start(m_spawned ? 250 : 1000);
+        else if (m_inotify < 0)
+            m_retry.start(5000);
         return;
     }
     m_conn = std::move(conn);
@@ -302,6 +314,7 @@ void IpcClient::onDropped(const std::string &why)
         return;
     if (m_opts.reconnect && m_started) {
         m_spawned = false;   // a crashed loomd may be started again
+        m_deadline.start(m_opts.connectTimeoutMs);
         m_retry.start(500);
         return;
     }

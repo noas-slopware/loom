@@ -501,13 +501,14 @@ void App::drawLibrary(const Rect &r)
         m_hits.push_back({{x, r.y, w, 1}, [this, i](const InputEvent &e) {
                               if (e.button == 0 && m_libTab != i) {
                                   m_libTab = i;
-                                  m_filterText = m_filterApplied = "";
+                                  m_filterText = currentFilter();
                               }
                           }});
         x += w + 3;
     }
     // Filter field.
-    std::string f = m_filterEditing ? "Filter: " + m_filterText + "█" : !m_filterApplied.empty() ? "Filter: " + m_filterApplied : "/ filter";
+    const std::string applied = currentFilter();
+    std::string f = m_filterEditing ? "Filter: " + m_filterText + "█" : !applied.empty() ? "Filter: " + sanitize(applied) + "  (Esc clears)" : "/ filter";
     f = client2::truncateCols(f, std::max(10, r.w - x - 2));
     m_screen.text(r.w - displayWidth(f) - 1, r.y, f, m_filterEditing ? Style{}.withFg(m_theme.accent) : dim);
     const Rect body{0, r.y + 2, r.w, r.h - 2};
@@ -529,7 +530,7 @@ void App::drawAlbums(const Rect &r)
         return;
     }
     if (!count) {
-        m_screen.text(2, r.y, m_filterApplied.empty() ? "No albums." : "No albums match the filter.", dim);
+        m_screen.text(2, r.y, currentFilter().empty() ? "No albums." : "No albums match the filter.", dim);
         return;
     }
     const int coverRows = r.h >= 26 ? 8 : r.h >= 18 ? 6 : 4;
@@ -1259,18 +1260,18 @@ bool App::handleView(const InputEvent &e)
     case View::Library: {
         if (k == '/') {
             m_filterEditing = true;
-            m_filterText = m_filterApplied;
+            m_filterText = currentFilter();
             return true;
         }
         if (k == 'a' || k == 'i' || k == 't') {
             const int tab = k == 'a' ? 0 : k == 'i' ? 1 : 2;
             if (tab != m_libTab) {
                 m_libTab = tab;
-                m_filterText = m_filterApplied = "";
+                m_filterText = currentFilter();
             }
             return true;
         }
-        if (k == KeyEscape && !m_filterApplied.empty()) {
+        if (k == KeyEscape && !currentFilter().empty()) {
             m_filterText.clear();
             applyFilter();
             return true;

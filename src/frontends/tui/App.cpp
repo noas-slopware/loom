@@ -423,7 +423,7 @@ void App::handle(const InputEvent &e)
             applyFilter();
         }, [this] {
             m_filterEditing = false;
-            m_filterText = m_filterApplied;
+            m_filterText = currentFilter();
         });
         scheduleRender();
         return;
@@ -475,7 +475,7 @@ void App::go(View v)
     if (v == View::Search && m_searchText.empty())
         m_searchEditing = true;
     if (v == View::Library)
-        m_filterText = m_filterApplied;
+        m_filterText = currentFilter();
 }
 
 void App::back()
@@ -591,14 +591,22 @@ void App::seekBy(double delta)
     seekTo(m_store.position() + delta);
 }
 
+std::string App::currentFilter() const
+{
+    if (m_libTab == 0)
+        return jstr(m_store.prop("albumsView"), "filter");
+    return jstr(jget(m_store.prop("browserViews"), m_libTab == 1 ? "artists" : "tracks"), "filter");
+}
+
 void App::applyFilter()
 {
-    m_filterApplied = base::trimmed(m_filterText);
+    // The same view state the GUI frontends use: loomd reruns the library query with it.
+    const std::string filter = base::trimmed(m_filterText);
     if (m_libTab == 0) {
         Json v = m_store.prop("albumsView");
         if (!v.is_object())
             v = Json::object();
-        v["filter"] = m_filterApplied;
+        v["filter"] = filter;
         m_ipc.setProp("albumsView", v);
         m_albums = {};
     } else {
@@ -606,7 +614,7 @@ void App::applyFilter()
         Json v = jget(m_store.prop("browserViews"), page);
         if (!v.is_object())
             v = Json::object();
-        v["filter"] = m_filterApplied;
+        v["filter"] = filter;
         m_ipc.call("browserView", Json{{"page", page}, {"view", v}});
         (m_libTab == 1 ? m_artists : m_tracks) = {};
     }

@@ -852,10 +852,12 @@ int cmdPlayItem(App &a)
         return Usage;
     }
     return a.run("full", [&a, kind, target, how] {
-        auto playIt = [&a, kind, how](const std::string &id, const std::string &title) {
+        auto playIt = [&a, kind, how](const std::string &id, const std::string &title, bool inGraph) {
             const std::string what = title.empty() ? kind + " " + id : title;
             if (kind == "album") {
-                if (how == "radio") {
+                // Radio needs the album in loomd's object graph: a search result is, the open album
+                // page is; anything else is opened first.
+                if (how == "radio" && !inGraph && jstr(a.store.prop("album"), "key") != id) {
                     // Radio from an album needs it open in loomd.
                     auto conn = std::make_shared<uint64_t>(0);
                     *conn = a.store.propChanged.connect([&a, id, how, what, conn](const std::string &n) {
@@ -873,6 +875,14 @@ int cmdPlayItem(App &a)
                 a.ipc.call("playAlbum", Json{{"key", id}, {"how", how}});
                 awaitPlayResult(a, what, how);
             } else if (kind == "artist") {
+                // playArtist plays the open artist page: open it unless it already is (a loaded page
+                // has its name; loomd knows the artist object before the name arrives).
+                const Json &cur = a.store.prop("artist");
+                if (jstr(cur, "key") == id && !jstr(cur, "name").empty()) {
+                    a.ipc.call("playArtist", Json{{"how", how}});
+                    awaitPlayResult(a, jstr(cur, "name"), how);
+                    return;
+                }
                 auto conn = std::make_shared<uint64_t>(0);
                 *conn = a.store.propChanged.connect([&a, id, how, what, conn](const std::string &n) {
                     const Json &ar = a.store.prop("artist");
@@ -894,7 +904,7 @@ int cmdPlayItem(App &a)
             }
         };
         if (allDigits(target)) {
-            playIt(target, {});
+            playIt(target, {}, false);
             return;
         }
         auto w = std::make_shared<std::unique_ptr<SearchWait>>();
@@ -910,7 +920,7 @@ int cmdPlayItem(App &a)
             std::string title = jstr(*hit, "title");
             if (!jstr(*hit, "subtitle").empty() && kind != "playlist")
                 title += " — " + jstr(*hit, "subtitle");
-            playIt(idOf(kind, *hit), sanitize(title));
+            playIt(idOf(kind, *hit), sanitize(title), true);
         });
         (*w)->start();
     });

@@ -9,6 +9,7 @@ namespace loom::client2 {
 namespace {
 const Json kNull;
 constexpr int kBlock = 100;
+constexpr uint64_t kPendingMs = 5000;
 } // namespace
 
 const Json &Model::row(int i) const
@@ -18,7 +19,10 @@ const Json &Model::row(int i) const
 
 int Model::loadedCount() const
 {
-    return int(std::count_if(rows.begin(), rows.end(), [](const Json &r) { return !r.is_null(); }));
+    int n = 0;
+    for (int i = 0; i < count(); ++i)
+        n += hasRow(i) ? 1 : 0;
+    return n;
 }
 
 Json stripPositions(const Json &v)
@@ -104,16 +108,21 @@ const Model *Store::findModel(const std::string &id) const
 
 void Store::ensureRows(const std::string &id, int start, int count)
 {
+    // A block stays pending until all its rows are here (loomd answers fetchRows with the rows it
+    // has, the others as {} that arrive later as modelRows), so redraws don't repeat the request;
+    // a block still missing rows after kPendingMs is asked again.
     constexpr int block = kBlock;
     Model *m = model(id);
     const int end = std::min(start + count, m->count());
+    const uint64_t now = base::Loop::nowUsec() / 1000;
     for (int i = std::max(0, start); i < end; ++i) {
         if (m->hasRow(i))
             continue;
         const int b = i / block;
-        if (!m->pendingBlocks.count(b)) {
-            m->pendingBlocks.insert(b);
-            m_ipc.fetchRows(id, b * block, block);
+        auto it = m->pendingBlocks.find(b);
+        if (it == m->pendingBlocks.end() || now - it->second > kPendingMs) {
+            m->pendingBlocks[b] = now;
+            m_ipc.fetchRows(id, b * block, std::min(block, m->count() - b * block));
         }
         i = (b + 1) * block - 1;
     }
@@ -188,7 +197,8 @@ void Store::applyModel(const Json &m, bool withRows)
         const Json &rows = base::jget(m, "rows");
         mod->rows.assign(size_t(std::max(count, int(rows.size()))), Json());
         for (size_t i = 0; i < rows.size(); ++i)
-            mod->rows[i] = rows[i];
+            if (!(rows[i].is_object() && rows[i].empty()))
+                mod->rows[i] = rows[i];
         mod->pendingBlocks.clear();
         c.reset = true;
     } else if (reset) {
@@ -205,16 +215,25 @@ void Store::applyModel(const Json &m, bool withRows)
 void Store::applyRows(const std::string &id, int start, const Json &rows)
 {
     Model *m = model(id);
-    if (!rows.is_array())
+    if (!rows.is_array() || start < 0)
         return;
     const int need = start + int(rows.size());
     if (need > m->count())
         m->rows.resize(size_t(need));
-    for (size_t i = 0; i < rows.size(); ++i)
+    for (size_t i = 0; i < rows.size(); ++i) {
+        // {} is a row loomd hasn't loaded yet: never let it replace one we have.
+        if (rows[i].is_object() && rows[i].empty())
+            continue;
         m->rows[size_t(start) + i] = rows[i];
+    }
     if (!rows.empty())
-        for (int b = start / kBlock; b <= (need - 1) / kBlock; ++b)
-            m->pendingBlocks.erase(b);
+        for (int b = start / kBlock; b <= (need - 1) / kBlock; ++b) {
+            bool full = true;
+            for (int i = b * kBlock; i < std::min(m->count(), (b + 1) * kBlock) && full; ++i)
+                full = m->hasRow(i);
+            if (full)
+                m->pendingBlocks.erase(b);
+        }
     modelChanged.emit(id, ModelChange{false, start, int(rows.size())});
 }
 

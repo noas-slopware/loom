@@ -20,10 +20,14 @@ struct Model {
     bool loading = false;
     bool known = false;               // announced by loomd (snapshot, modelReset or modelMeta)
     std::vector<Json> rows;           // null = not fetched yet
-    std::set<int> pendingBlocks;
+    std::map<int, uint64_t> pendingBlocks;   // block -> when asked (ms, monotonic)
     int count() const { return int(rows.size()); }
     const Json &row(int i) const;
-    bool hasRow(int i) const { return i >= 0 && i < count() && !rows[size_t(i)].is_null(); }
+    // Fetched: not null and not the {} loomd sends for a row it hasn't loaded.
+    bool hasRow(int i) const
+    {
+        return i >= 0 && i < count() && !rows[size_t(i)].is_null() && !(rows[size_t(i)].is_object() && rows[size_t(i)].empty());
+    }
     int loadedCount() const;
 };
 

@@ -102,6 +102,8 @@ private:
     void seekBy(double delta);
     void seekTo(double sec);
     void applyFilter();
+    // The filter loomd applies to the open library tab (albumsView / browserViews[page]).
+    std::string currentFilter() const;
     void confirm(const std::string &text, std::function<void()> yes);
 
     // --- data helpers ---
@@ -136,7 +138,7 @@ private:
     int m_gridCols = 1;
     bool m_help = false, m_zonePicker = false;
     bool m_searchEditing = false, m_filterEditing = false;
-    std::string m_searchText, m_filterText, m_filterApplied;
+    std::string m_searchText, m_filterText;
     std::string m_albumKey, m_artistKey;
     std::string m_message;
     std::string m_confirmText;
