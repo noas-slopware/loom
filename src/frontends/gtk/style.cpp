@@ -79,6 +79,11 @@ button.np-play { min-width: 56px; min-height: 56px; -gtk-icon-size: 24px; }
 scale.np-seek { padding-left: 0; padding-right: 0; }
 .np-details listview.queue-list { background: none; }
 .queue-row.played { opacity: 0.6; }
+.queue-row.selected { background-color: alpha(@accent_bg_color, 0.22); border-radius: 10px; }
+.queue-group { opacity: 0.8; }
+button.queue-clear { color: var(--accent-color); padding: 2px 8px; min-height: 24px; font-weight: normal; }
+button.thumb:checked { color: var(--accent-color); }
+.radio-panel { padding: 10px 12px; }
 .queue-row.current .queue-title { color: var(--accent-color); font-weight: 700; }
 .queue-row:drop(active) { box-shadow: inset 0 2px var(--accent-bg-color); }
 .lyrics, .lyrics > row:not(:hover) { background: none; }
@@ -92,6 +97,14 @@ scale.np-seek { padding-left: 0; padding-right: 0; }
 .quality-chip { border-radius: 9999px; padding: 2px 12px; background-color: alpha(currentColor, 0.1); font-weight: 600; }
 .quality-chip.lossless, .signal-dot.lossless { color: var(--accent-color); }
 .signal-dot.enhanced { color: var(--purple-3, #9141ac); }
+
+/* signal path */
+button.signal-dot-button { min-width: 36px; min-height: 36px; padding: 0; }
+button.signal-dot-button.static:hover, button.signal-dot-button.static:active { background: none; }
+button.stage-row { padding: 6px 8px; min-height: 34px; border-radius: 8px; }
+.stage-title { font-weight: 500; }
+.stage-learn { padding: 2px 8px 8px 8px; }
+button.ep-head { padding: 2px 6px; }
 
 /* menus */
 popover.item-menu button.menu-entry { padding: 6px 10px; font-weight: normal; }

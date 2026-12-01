@@ -449,6 +449,10 @@ GtkWidget *trackCellMake()
     gtk_box_append(GTK_BOX(root), more);
 
     onClick(more, [held, more] { trackMenu(more, held->row); });
+    onContextMenu(root, [held, root](double x, double y) {
+        if (held->row && !jstr(held->row, "oid").empty())
+            atPointer(root, x, y, [&] { trackMenu(root, held->row); });
+    });
     onActivate(root, [held] { playTrack(held->row); });
     attachSet(root, [held, art, title, album, artist, length, marks](JsonObject *r) {
         held->set(r);

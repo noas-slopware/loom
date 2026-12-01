@@ -1,5 +1,7 @@
 #include "table.h"
 
+#include "../menus.h"
+
 #include <map>
 #include <memory>
 #include <set>
@@ -14,6 +16,7 @@ struct State {
     std::map<std::string, GtkColumnViewColumn *> byId;
     std::set<TableCell *> live;
     std::function<void(JsonObject *, guint)> activate;
+    std::function<void(GtkWidget *, JsonObject *)> context;
     std::function<void(const std::string &, GtkSortType)> onSort;
     bool syncing = false;
 };
@@ -56,6 +59,15 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
             TableCell *c = cc->st->cols[cc->index].make();
             g_object_set_data_full(G_OBJECT(c->root), "table-cell", c, +[](gpointer p) { delete static_cast<TableCell *>(p); });
             g_object_set_data(G_OBJECT(c->root), "table-state", cc->st);
+            gtk_widget_set_name(c->root, "table-cell");
+            {
+                GtkWidget *w = c->root;
+                State *stp = cc->st;
+                onContextMenu(w, [w, c, stp](double x, double y) {
+                    if (stp->context && c->row && !jstr(c->row, "oid").empty())
+                        atPointer(w, x, y, [&] { stp->context(w, c->row); });
+                });
+            }
             gtk_list_item_set_child(GTK_LIST_ITEM(obj), c->root);
         }), ctxs->back().get());
         g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
@@ -148,6 +160,12 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
     gtk_widget_set_vexpand(t.scroller, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(t.scroller), clamp);
     return t;
+}
+
+void tableSetContext(const Table &t, std::function<void(GtkWidget *, JsonObject *)> fn)
+{
+    if (State *st = stateOf(t.view))
+        st->context = std::move(fn);
 }
 
 void tableSetVisible(const Table &t, const std::string &columnId, bool visible)

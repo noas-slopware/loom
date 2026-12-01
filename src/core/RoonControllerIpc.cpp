@@ -164,6 +164,16 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("signalPath"), m_signalPath},
         {QStringLiteral("storage"), m_storage},
         {QStringLiteral("storageBrowse"), m_storageBrowse},
+        {QStringLiteral("editInfo"), m_editInfo},
+        {QStringLiteral("serverSettings"), m_serverSettings},
+        {QStringLiteral("backups"), m_backups},
+        {QStringLiteral("libraryMaintenance"), m_libraryMaintenance},
+        {QStringLiteral("serviceLogins"), m_serviceLogins},
+        {QStringLiteral("zoneSetup"), m_zoneSetup},
+        {QStringLiteral("searchSuggest"), m_searchSuggest},
+        {QStringLiteral("waveform"), m_waveform},
+        {QStringLiteral("artistExtras"), m_artistExtras},
+        {QStringLiteral("liveRadio"), m_liveRadio},
         {QStringLiteral("radioInfo"), m_radioInfo},
         {QStringLiteral("queueInfo"), m_queueInfo},
         {QStringLiteral("dspUploadResult"), m_dspUploadResult},
@@ -253,6 +263,16 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("signalPath")) setSignalPath(value.toMap());
     else if (name == QLatin1String("storage")) setStorage(value.toMap());
     else if (name == QLatin1String("storageBrowse")) setStorageBrowse(value.toMap());
+    else if (name == QLatin1String("editInfo")) setEditInfo(value.toMap());
+    else if (name == QLatin1String("serverSettings")) setServerSettings(value.toMap());
+    else if (name == QLatin1String("backups")) setBackups(value.toMap());
+    else if (name == QLatin1String("libraryMaintenance")) setLibraryMaintenance(value.toMap());
+    else if (name == QLatin1String("serviceLogins")) setServiceLogins(value.toList());
+    else if (name == QLatin1String("zoneSetup")) setZoneSetup(value.toMap());
+    else if (name == QLatin1String("searchSuggest")) setSearchSuggest(value.toMap());
+    else if (name == QLatin1String("waveform")) setWaveform(value.toMap());
+    else if (name == QLatin1String("artistExtras")) setArtistExtras(value.toMap());
+    else if (name == QLatin1String("liveRadio")) setLiveRadio(value.toMap());
     else if (name == QLatin1String("radioInfo")) setRadioInfo(value.toMap());
     else if (name == QLatin1String("queueInfo")) setQueueInfo(value.toMap());
     else if (name == QLatin1String("dspUploadResult")) setDspUploadResult(value.toMap());

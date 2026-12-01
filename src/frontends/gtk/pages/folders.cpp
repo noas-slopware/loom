@@ -4,6 +4,7 @@
 // the gear picks columns, subfolders open and tracks play. Narrow windows get two-line rows.
 #include "pages.h"
 
+#include "../menus.h"
 #include "table.h"
 
 #include <algorithm>
@@ -239,6 +240,11 @@ GtkWidget *folderListView(const std::string &modelId)
         onClick(w->more, [w] {
             if (JsonObject *r = loom_row_get(w->item))
                 trackMenuFor(w->more, r, "");
+        });
+        onContextMenu(row, [row, w](double x, double y) {
+            JsonObject *r = loom_row_get(w->item);
+            if (r && jstr(r, "kind") == "track" && !jstr(r, "oid").empty())
+                atPointer(row, x, y, [&] { trackMenuFor(row, r, ""); });
         });
         g_object_set_data_full(G_OBJECT(row), "roww", w, +[](gpointer p) { delete static_cast<RowW *>(p); });
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), row);
@@ -577,6 +583,10 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
                                 S().setSetting("folderView", J{{"sort", ord}, {"direction", 0}});
                             applyView(s);
                         });
+    tableSetContext(s->table, [](GtkWidget *a, JsonObject *r) {
+        if (jstr(r, "kind") == "track")
+            trackMenuFor(a, r, "");
+    });
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(s->table.scroller), GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
     GtkWidget *listScroller = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(listScroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);

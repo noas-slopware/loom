@@ -383,6 +383,7 @@ Item {
             selected: nowPlaying
             // Booklets, scans and skipped files: listed like Roon does, nothing to open or play.
             enabled: isFolder || isTrack
+            onContextRequested: (x, y) => { if (isTrack) root.trackMenu(root.items.get(index).oid, row.pointerAt(x, y)); }
             onClicked: {
                 const r = root.items.get(index);
                 if (isFolder)

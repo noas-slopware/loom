@@ -74,6 +74,8 @@ Kirigami.ScrollablePage {
                 circle: true
                 imageKey: cell.model.image || ""
                 title: cell.model.name || cell.model.title || ""
+                menuKind: "artist"
+                menuOid: cell.model.oid || ""
                 onClicked: root.openArtist(cell.model.key)
             }
         }

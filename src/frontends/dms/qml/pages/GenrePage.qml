@@ -212,7 +212,7 @@ Flickable {
                     imageKey: modelData.image || ""
                     title: modelData.title || modelData.name || ""
                     subtitle: modelData.subtitle || ""
-                    onClicked: root.openArtist(modelData.key)
+                    onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true })
                 }
             }
         }
@@ -297,8 +297,9 @@ Flickable {
                 required property string artist
                 required property string image
                 required property string format
+                required property var model
                 width: Ui.coverCell; height: Ui.coverCell + 72
-                AlbumCell { width: parent.width; imageKey: la.image; title: la.title; subtitle: la.artist; detail: la.format; onClicked: root.openAlbum(la.key); playable: true; onPlayClicked: Roon.playAlbum(la.key, "now") }
+                AlbumCell { width: parent.width; imageKey: la.image; title: la.title; subtitle: la.artist; detail: la.format; onClicked: root.openAlbum(la.key); menuKind: "album"; menuOid: la.model.oid || ""; menuHint: ({ title: la.title, subtitle: la.artist, image: la.image, albumKey: la.key }); playable: true; onPlayClicked: Roon.playAlbum(la.key, "now") }
             }
         }
         Carousel {
@@ -314,8 +315,9 @@ Flickable {
                 required property string key
                 required property string name
                 required property string image
+                required property var model
                 width: 160; height: 160 + 60
-                AlbumCell { width: parent.width; circle: true; imageKey: lp.image; title: lp.name; onClicked: root.openArtist(lp.key) }
+                AlbumCell { width: parent.width; circle: true; imageKey: lp.image; title: lp.name; onClicked: root.openArtist(lp.key); menuKind: "artist"; menuOid: lp.model.oid || ""; menuHint: ({ title: lp.name, image: lp.image, round: true }) }
             }
         }
         ReleaseShelf { title: "New releases for fans of " + root.name; rows: root.genre.newReleases || [] }

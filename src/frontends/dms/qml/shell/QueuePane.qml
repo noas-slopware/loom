@@ -4,17 +4,51 @@ import Loom
 
 // The docked side pane (M3 standard side sheet: pushes content, max 400) with
 // the queue and the lyrics as two tabs of a connected button group.
-// Queue: Loop + Shuffle on top, history above Now playing, Roon Radio at the bottom
-// (docs/roon-app-reference.md, help: the-queue). Rows are an expressive segmented list.
+// Queue: "N tracks remaining (m:ss)" with Roon's clear link, history above Now playing,
+// consecutive skipped rows folded into one, Roon Radio at the bottom (docs/ipc-protocol.md,
+// "Roon Radio and the queue"). Rows are an expressive segmented list. Right-click or a touch
+// long press selects a row; the selection bar moves or removes the selected rows.
 Rectangle {
     id: root
     property string tab: "queue"
     signal close
     signal tabSelected(string tab)
+    signal toast(string text)
     // ⋯ menus: "queue" for a row, "queueAll" for the queue itself (TrackMenu.qml).
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
     readonly property var zone: Roon.currentZone
-    // Screenshot hook (--mock): row `from` held over row `to`, or dropped there.
+    readonly property var qi: Roon.queueInfo || ({})
+    readonly property var radio: Roon.radioInfo || ({})
+    // Selected rows (id -> true) and folded skipped groups that are open (first id -> true).
+    property var picked: ({})
+    property var expanded: ({})
+    readonly property int pickedCount: Object.keys(picked).length
+    function togglePick(id) {
+        const p = Object.assign({}, picked);
+        if (p[id]) delete p[id]; else p[id] = true;
+        picked = p;
+    }
+    function clearPicks() { picked = ({}); }
+    // The selected ids in queue order (what Roon sends), without the playing row, which never moves.
+    function pickedIds(skipCurrent) {
+        const ids = [];
+        for (let i = 0; i < list.count; i++) {
+            const r = list.model.get(i);
+            if (picked[r.id] && !(skipCurrent && r.current))
+                ids.push(r.id);
+        }
+        return ids;
+    }
+    // Roon: "8 tracks remaining (30:47)" / "1 track remaining (3:20)" / "Nothing queued".
+    readonly property string headerText: {
+        if (qi.liveRadio)
+            return "Live radio playing";
+        const n = qi.trackCountRemaining || 0;
+        if (n === 0)
+            return "Nothing queued";
+        return (n === 1 ? "1 track" : n + " tracks") + " remaining (" + Ui.formatTime(qi.lengthSecondsRemaining || 0) + ")";
+    }
+    // Screenshot hook: row `from` held over row `to`, or dropped there.
     function shotDrag(from, to, drop) {
         if (drop) {
             Roon.moveQueueItem(list.model.get(from).id, list.model.get(to).id);
@@ -25,6 +59,7 @@ Rectangle {
         const a = list.itemAtIndex(from), b = list.itemAtIndex(to);
         list.dragDy = a && b ? b.y - a.y + 8 : 0;
     }
+    ClipboardHelper { id: clip }
 
     radius: Theme.radius("xl")
     color: Theme.surface
@@ -91,6 +126,98 @@ Rectangle {
             fontSize: Ui.fontSizeXLarge
         }
 
+        // "N tracks remaining (m:ss)" with the clear link; the selection bar takes its place
+        // while rows are selected.
+        Item {
+            id: summary
+            visible: root.tab === "queue" && root.pickedCount === 0
+            anchors.top: head.bottom
+            anchors.topMargin: Ui.spacingXS
+            width: parent.width
+            height: visible ? 40 : 0
+            StyledText {
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.spacingS
+                anchors.right: clearLink.visible ? clearLink.left : parent.right
+                anchors.rightMargin: Ui.spacingS
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.headerText
+                font.family: Theme.displayFontFamily
+                font.weight: Ui.displayWeight(text)
+                font.pixelSize: Ui.fontSizeXLarge
+            }
+            // Click and long press both do what Roon's "auto" clear does; the Core decides what to drop.
+            StyledText {
+                id: clearLink
+                visible: !!root.qi.clearLabel
+                anchors.right: parent.right
+                anchors.rightMargin: Ui.spacingS
+                anchors.verticalCenter: parent.verticalCenter
+                text: root.qi.clearLabel || ""
+                color: Theme.primary
+                font.underline: clearMouse.containsMouse
+                font.weight: Ui.fontWeightMedium
+                property bool held: false
+                MouseArea {
+                    id: clearMouse
+                    anchors.fill: parent
+                    anchors.margins: -Ui.spacingS
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { if (clearLink.held) { clearLink.held = false; return; } Roon.muse("clearQueueAuto"); }
+                    onPressAndHold: { clearLink.held = true; Roon.muse("clearQueueAuto"); }
+                }
+            }
+        }
+        Rectangle {
+            id: selectionBar
+            visible: root.tab === "queue" && root.pickedCount > 0
+            anchors.top: head.bottom
+            anchors.topMargin: Ui.spacingXS
+            width: parent.width
+            height: visible ? selCol.implicitHeight + Ui.spacingS * 2 : 0
+            radius: Theme.radius("l")
+            color: Theme.tertiaryContainer
+            Column {
+                id: selCol
+                anchors.fill: parent
+                anchors.margins: Ui.spacingS
+                spacing: Ui.spacingXS
+                Row {
+                    spacing: Ui.spacingS
+                    DIconButton { icon: "close"; tooltip: "Clear selection"; buttonSize: 36; iconColor: Theme.onTertiaryContainer; anchors.verticalCenter: parent.verticalCenter; onClicked: root.clearPicks() }
+                    StyledText { text: root.pickedCount + " selected"; color: Theme.onTertiaryContainer; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    DButton {
+                        variant: "tonal"
+                        iconName: "arrow_upward"
+                        text: "Move to next"
+                        buttonHeight: Ui.buttonHeightXS
+                        enabled: root.pickedIds(true).length > 0
+                        onClicked: { Roon.muse("queueMoveTo", { ids: root.pickedIds(true), to: "next" }); root.clearPicks(); }
+                    }
+                    DButton {
+                        variant: "tonal"
+                        iconName: "arrow_downward"
+                        text: "Move to end"
+                        buttonHeight: Ui.buttonHeightXS
+                        enabled: root.pickedIds(true).length > 0
+                        onClicked: { Roon.muse("queueMoveTo", { ids: root.pickedIds(true), to: "end" }); root.clearPicks(); }
+                    }
+                    DButton {
+                        variant: "outlined"
+                        iconName: "playlist_remove"
+                        text: "Remove from queue"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: { for (const id of root.pickedIds(false)) Roon.removeQueueItem(id); root.clearPicks(); }
+                    }
+                }
+            }
+        }
+
         DButton {
             id: jumpNow
             z: 5
@@ -104,12 +231,21 @@ Rectangle {
             buttonHeight: Ui.buttonHeightXS
             onClicked: { list.userScrolled = false; list.jumpToNow(); }
         }
+        EmptyState {
+            visible: root.tab === "queue" && list.count === 0
+            anchors.top: summary.visible ? summary.bottom : selectionBar.bottom
+            anchors.topMargin: Ui.spacingS
+            width: parent.width
+            icon: "queue_music"
+            text: "Nothing queued"
+            hint: "Go find something to play!"
+        }
         ListView {
             id: list
-            visible: root.tab === "queue"
-            anchors.top: head.bottom
+            visible: root.tab === "queue" && count > 0
+            anchors.top: summary.visible ? summary.bottom : selectionBar.bottom
             anchors.topMargin: Ui.spacingS
-            anchors.bottom: radioRow.top
+            anchors.bottom: radioPanel.top
             anchors.bottomMargin: Ui.spacingS
             width: parent.width
             clip: true
@@ -122,6 +258,36 @@ Rectangle {
             property int dropOn: -1
             property real dragDy: 0
             interactive: dragFrom < 0
+            // Which rows are skipped, and where each run of them starts: index -> {first, count, key}.
+            property var skipGroups: ({})
+            function kindOf(r) { return r.kind || (r.current ? "now" : r.played ? "played" : "upcoming"); }
+            function recompute() {
+                const g = {};
+                const n = model.count;
+                let i = 0;
+                while (i < n) {
+                    if (kindOf(model.get(i)) === "skipped") {
+                        let j = i;
+                        while (j + 1 < n && kindOf(model.get(j + 1)) === "skipped")
+                            j++;
+                        for (let k = i; k <= j; k++)
+                            g[k] = { first: k === i, count: j - i + 1, key: model.get(i).id };
+                        i = j + 1;
+                    } else {
+                        i++;
+                    }
+                }
+                skipGroups = g;
+            }
+            Component.onCompleted: { recompute(); }
+            Connections {
+                target: list.model
+                function onModelReset() { Qt.callLater(list.recompute); }
+                function onRowsInserted() { Qt.callLater(list.recompute); }
+                function onRowsRemoved() { Qt.callLater(list.recompute); }
+                function onDataChanged() { Qt.callLater(list.recompute); }
+                function onLayoutChanged() { Qt.callLater(list.recompute); }
+            }
             function dropIndexAt(yInList) {
                 let i = indexAt(width / 2, contentY + yInList);
                 if (i < 0)
@@ -134,16 +300,6 @@ Rectangle {
                     if (model.get(i).current)
                         return i;
                 return -1;
-            }
-            // Roon: "8 tracks remaining (30:47)", counted from the playing track on.
-            function remainingText() {
-                const at = currentRow();
-                let n = 0, secs = 0;
-                for (let i = Math.max(0, at); i < count; i++) {
-                    n++;
-                    secs += model.get(i).length || 0;
-                }
-                return (n === 1 ? "1 track" : n + " tracks") + " remaining (" + Ui.formatTime(secs) + ")";
             }
             function jumpToNow() {
                 const i = currentRow();
@@ -167,7 +323,7 @@ Rectangle {
             section.property: "played"
             section.delegate: StyledText {
                 required property string section
-                text: section === "true" ? "Played" : "Up next · " + list.remainingText()
+                text: section === "true" ? "Played" : "Upcoming"
                 height: 36
                 leftPadding: Ui.spacingS
                 verticalAlignment: Text.AlignBottom
@@ -176,8 +332,8 @@ Rectangle {
                 font.pixelSize: Ui.fontSizeSmall
                 font.weight: Ui.fontWeightMedium
             }
-            delegate: ListRow {
-                id: row
+            delegate: Column {
+                id: cell
                 required property int index
                 required property string id
                 required property string trackOid
@@ -189,109 +345,177 @@ Rectangle {
                 required property bool current
                 required property bool fromRadio
                 required property string addedBy
+                readonly property var rowData: list.model.get(index)
+                readonly property string kind: list.kindOf(rowData)
+                readonly property var grp: kind === "skipped" ? list.skipGroups[index] : undefined
+                readonly property bool folded: kind === "skipped" && !!grp && !root.expanded[grp.key]
                 readonly property var prev: list.model.get(index - 1)
                 readonly property var next: list.model.get(index + 1)
+                readonly property bool thumbed: !!rowData.thumbsUp || kind === "thumbsUp"
                 width: list.width
-                height: 64
-                first: index === 0 || prev.played !== played
-                last: index === list.count - 1 || next.played !== played
-                selected: current
-                readonly property bool held: list.dragFrom === index
-                opacity: held ? 1 : played ? 0.6 : 1
-                restColor: held ? Theme.surfaceContainerHighest : Theme.surfaceContainerLow
-                onClicked: Roon.playQueueFrom(row.id)
-                // The held row follows the pointer above the others.
-                z: list.dragFrom === index ? 10 : 0
-                transform: Translate { y: list.dragFrom === row.index ? list.dragDy : 0 }
+                spacing: 2
 
-                CoverArt {
-                    id: thumb
-                    width: 44
-                    height: 44
-                    anchors.verticalCenter: parent.verticalCenter
-                    imageKey: row.image
-                    requestSize: 100
-                    radius: Theme.radius("s")
-                    Rectangle { anchors.fill: parent; visible: row.current; radius: Theme.radius("s"); color: Theme.withAlpha(Theme.secondaryContainer, 0.8) }
-                    NowPlayingBars { anchors.centerIn: parent; visible: row.current; color: Theme.onSecondaryContainer }
-                }
-                Column {
-                    anchors.left: thumb.right
-                    anchors.leftMargin: Ui.spacingM
-                    anchors.right: len.left
-                    anchors.rightMargin: Ui.spacingS
-                    anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: row.title; font.weight: Ui.fontWeightMedium; color: row.current ? Theme.onSecondaryContainer : Theme.onSurface }
+                // The fold: "N skipped items" with Expand / Collapse, above the first skipped row.
+                ListRow {
+                    visible: cell.kind === "skipped" && !!cell.grp && cell.grp.first
+                    width: parent.width
+                    height: visible ? 48 : 0
+                    first: true
+                    last: cell.folded
+                    restColor: Theme.surfaceContainerLow
+                    onClicked: { const e = Object.assign({}, root.expanded); if (e[cell.grp.key]) delete e[cell.grp.key]; else e[cell.grp.key] = true; root.expanded = e; }
+                    DIcon { id: skIcon; anchors.verticalCenter: parent.verticalCenter; name: "skip_next" }
                     StyledText {
-                        width: parent.width
-                        readonly property string who: row.fromRadio ? "Roon Radio" : (row.addedBy ? "Added by " + row.addedBy : "")
-                        readonly property string baseSub: row.current ? "Now playing · " + row.artist : row.artist
-                        text: who ? baseSub + " · " + who : baseSub
-                        font.pixelSize: Ui.fontSizeSmall
-                        color: row.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                        anchors.left: skIcon.right
+                        anchors.leftMargin: Ui.spacingM
+                        anchors.right: skToggle.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: cell.grp ? (cell.grp.count === 1 ? "1 skipped item" : cell.grp.count + " skipped items") : ""
+                        color: Theme.onSurfaceVariant
+                    }
+                    StyledText {
+                        id: skToggle
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: cell.folded ? "Expand" : "Collapse"
+                        color: Theme.primary
+                        font.weight: Ui.fontWeightMedium
                     }
                 }
-                StyledText {
-                    id: len
-                    anchors.right: rowMore.left
-                    anchors.rightMargin: Ui.spacingXS
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: Ui.formatTime(row.length)
-                    font.pixelSize: Ui.fontSizeSmall
-                    color: Theme.onSurfaceVariant
-                }
-                DIconButton {
-                    id: rowMore
-                    anchors.right: handle.left
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "more_horiz"
-                    tooltip: "More"
-                    onClicked: root.itemMenu("queue", row.id, rowMore, { title: row.title, subtitle: row.artist, image: row.image, current: row.current })
-                }
-                Item {
-                    id: handle
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
-                    width: Ui.iconSizeMedium
-                    height: parent.height
+                ListRow {
+                    id: row
+                    visible: !cell.folded
+                    width: parent.width
+                    height: visible ? 64 : 0
+                    first: cell.index === 0 || cell.prev.played !== cell.played
+                    last: cell.index === list.count - 1 || cell.next.played !== cell.played
+                    selected: cell.current
+                    readonly property bool held: list.dragFrom === cell.index
+                    readonly property bool picked: !!root.picked[cell.id]
+                    opacity: held ? 1 : cell.kind === "skipped" ? 0.45 : cell.played ? 0.6 : 1
+                    restColor: held ? Theme.surfaceContainerHighest : picked ? Theme.tertiaryContainer : Theme.surfaceContainerLow
+                    // With a selection going, a click picks or unpicks (as on a phone); otherwise it plays from here.
+                    onClicked: { if (root.pickedCount > 0) root.togglePick(cell.id); else Roon.playQueueFrom(cell.id); }
+                    // Right-click / long press selects the row (Roon's selection bar).
+                    onContextRequested: root.togglePick(cell.id)
+                    // The held row follows the pointer above the others.
+                    z: list.dragFrom === cell.index ? 10 : 0
+                    transform: Translate { y: list.dragFrom === cell.index ? list.dragDy : 0 }
+
                     DIcon {
-                        anchors.centerIn: parent
-                        // The playing track stays where it is (Roon's planner refuses to move it).
-                        visible: row.fromRadio || !row.current
-                        name: row.fromRadio ? "radio" : "drag_indicator"
-                        size: Ui.iconSizeMedium
-                        color: dragArea.pressed ? Theme.primary : Theme.onSurfaceVariant
+                        id: pickMark
+                        visible: row.picked
+                        anchors.verticalCenter: parent.verticalCenter
+                        name: "check_circle"
+                        filled: true
+                        color: Theme.onTertiaryContainer
+                        z: 2
                     }
-                    // Its own press area: a press here never reaches the row (which would play from here).
-                    MouseArea {
-                        id: dragArea
-                        anchors.fill: parent
-                        anchors.margins: -Ui.spacingXS
-                        enabled: !row.fromRadio && !row.current
-                        cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
-                        preventStealing: true
-                        property real startY: 0
-                        onPressed: mouse => {
-                            startY = mapToItem(list, mouse.x, mouse.y).y;
-                            list.dragDy = 0;
-                            list.dragFrom = row.index;
-                            list.dropOn = row.index;
+                    CoverArt {
+                        id: thumb
+                        width: 44
+                        height: 44
+                        anchors.left: row.picked ? pickMark.right : parent.left
+                        anchors.leftMargin: row.picked ? Ui.spacingS : 0
+                        anchors.verticalCenter: parent.verticalCenter
+                        imageKey: cell.image
+                        requestSize: 100
+                        radius: Theme.radius("s")
+                        Rectangle { anchors.fill: parent; visible: cell.current; radius: Theme.radius("s"); color: Theme.withAlpha(Theme.secondaryContainer, 0.8) }
+                        NowPlayingBars { anchors.centerIn: parent; visible: cell.current; color: Theme.onSecondaryContainer }
+                    }
+                    Column {
+                        anchors.left: thumb.right
+                        anchors.leftMargin: Ui.spacingM
+                        anchors.right: thumbBtn.visible ? thumbBtn.left : len.left
+                        anchors.rightMargin: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: cell.title; font.weight: Ui.fontWeightMedium; color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurface }
+                        StyledText {
+                            width: parent.width
+                            readonly property string who: cell.fromRadio ? "Roon Radio" : (cell.addedBy ? "Added by " + cell.addedBy : "")
+                            readonly property string baseSub: cell.current ? "Now playing · " + cell.artist : cell.artist
+                            text: who ? baseSub + " · " + who : baseSub
+                            font.pixelSize: Ui.fontSizeSmall
+                            color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurfaceVariant
                         }
-                        onPositionChanged: mouse => {
-                            if (list.dragFrom < 0)
-                                return;
-                            const yl = mapToItem(list, mouse.x, mouse.y).y;
-                            list.dragDy = yl - startY;
-                            list.dropOn = list.dropIndexAt(yl);
+                    }
+                    // Roon Radio's feedback: a thumbs up on a radio pick (a call per tap, the Core says what is set).
+                    DIconButton {
+                        id: thumbBtn
+                        visible: cell.fromRadio && !!root.radio.supportsFeedback
+                        anchors.right: len.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "thumb_up"
+                        iconFilled: cell.thumbed
+                        iconColor: cell.thumbed ? Theme.primary : Theme.onSurfaceVariant
+                        buttonSize: 32
+                        iconSize: Ui.iconSizeMedium
+                        tooltip: cell.thumbed ? "Remove thumbs up" : "Thumbs up"
+                        onClicked: Roon.muse("radioThumb", { id: cell.id, up: !cell.thumbed })
+                    }
+                    StyledText {
+                        id: len
+                        anchors.right: rowMore.left
+                        anchors.rightMargin: Ui.spacingXS
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: Ui.formatTime(cell.length)
+                        font.pixelSize: Ui.fontSizeSmall
+                        color: Theme.onSurfaceVariant
+                    }
+                    DIconButton {
+                        id: rowMore
+                        anchors.right: handle.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "more_horiz"
+                        tooltip: "More"
+                        onClicked: root.itemMenu("queue", cell.id, rowMore, { title: cell.title, subtitle: cell.artist, image: cell.image, current: cell.current, trackOid: cell.trackOid })
+                    }
+                    Item {
+                        id: handle
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        width: Ui.iconSizeMedium
+                        height: parent.height
+                        DIcon {
+                            anchors.centerIn: parent
+                            // The playing track stays where it is (Roon's planner refuses to move it).
+                            visible: cell.fromRadio || !cell.current
+                            name: cell.fromRadio ? "radio" : "drag_indicator"
+                            size: Ui.iconSizeMedium
+                            color: dragArea.pressed ? Theme.primary : Theme.onSurfaceVariant
                         }
-                        onReleased: {
-                            const from = list.dragFrom, to = list.dropOn;
-                            list.dragFrom = -1;
-                            list.dragDy = 0;
-                            if (from >= 0 && to >= 0 && to !== from)
-                                Roon.moveQueueItem(list.model.get(from).id, list.model.get(to).id);
+                        // Its own press area: a press here never reaches the row (which would play from here).
+                        MouseArea {
+                            id: dragArea
+                            anchors.fill: parent
+                            anchors.margins: -Ui.spacingXS
+                            enabled: !cell.fromRadio && !cell.current
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            preventStealing: true
+                            property real startY: 0
+                            onPressed: mouse => {
+                                startY = mapToItem(list, mouse.x, mouse.y).y;
+                                list.dragDy = 0;
+                                list.dragFrom = cell.index;
+                                list.dropOn = cell.index;
+                            }
+                            onPositionChanged: mouse => {
+                                if (list.dragFrom < 0)
+                                    return;
+                                const yl = mapToItem(list, mouse.x, mouse.y).y;
+                                list.dragDy = yl - startY;
+                                list.dropOn = list.dropIndexAt(yl);
+                            }
+                            onReleased: {
+                                const from = list.dragFrom, to = list.dropOn;
+                                list.dragFrom = -1;
+                                list.dragDy = 0;
+                                if (from >= 0 && to >= 0 && to !== from)
+                                    Roon.moveQueueItem(list.model.get(from).id, list.model.get(to).id);
+                            }
+                            onCanceled: { list.dragFrom = -1; list.dragDy = 0; }
                         }
-                        onCanceled: { list.dragFrom = -1; list.dragDy = 0; }
                     }
                 }
             }
@@ -311,32 +535,121 @@ Rectangle {
             color: Theme.primary
             y: target ? list.y + target.y - list.contentY + (list.dropOn > list.dragFrom ? target.height + 1 : -1) - height / 2 : 0
         }
-        ListRow {
-            id: radioRow
+
+        // --- Roon Radio -----------------------------------------------------------------------
+        // Idle: the switch that keeps the music going from the queue. Running: what it plays from,
+        // the library limit and End.
+        Rectangle {
+            id: radioPanel
             visible: root.tab === "queue"
             anchors.bottom: parent.bottom
             width: parent.width
-            height: 64
-            first: true
-            last: true
-            restColor: Theme.surfaceContainer
-            DIcon { id: radioIcon; name: "radio"; anchors.verticalCenter: parent.verticalCenter }
-            // The text ends at the switch: it elides there instead of running under it.
+            height: visible ? radioCol.implicitHeight + Ui.spacingM * 2 : 0
+            radius: Theme.radius("l")
+            color: Theme.surfaceContainer
             Column {
-                anchors.left: radioIcon.right
-                anchors.leftMargin: Ui.spacingM
-                anchors.right: radioToggle.left
-                anchors.rightMargin: Ui.spacingS
-                anchors.verticalCenter: parent.verticalCenter
-                StyledText { width: parent.width; text: "Roon Radio"; font.weight: Ui.fontWeightMedium }
-                StyledText { width: parent.width; text: "Keeps the music going when the queue ends"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-            }
-            DToggle {
-                id: radioToggle
+                id: radioCol
+                anchors.left: parent.left
                 anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                checked: !!root.zone.radio
-                onToggled: on => Roon.setRadio(on)
+                anchors.top: parent.top
+                anchors.margins: Ui.spacingM
+                spacing: Ui.spacingS
+                Item {
+                    width: parent.width
+                    height: 40
+                    DIcon { id: radioIcon; anchors.verticalCenter: parent.verticalCenter; name: "radio" }
+                    StyledText {
+                        anchors.left: radioIcon.right
+                        anchors.leftMargin: Ui.spacingM
+                        anchors.right: busy.visible ? busy.left : radioMore.left
+                        anchors.rightMargin: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.radio.running ? (root.radio.seed || "Roon Radio") : "Roon Radio"
+                        font.family: Theme.displayFontFamily
+                        font.weight: Ui.displayWeight(text)
+                        font.pixelSize: Ui.fontSizeLarge
+                    }
+                    BusyIndicator {
+                        id: busy
+                        visible: root.radio.status === "loading" || !!root.radio.recomputing
+                        running: visible
+                        width: 28
+                        height: 28
+                        anchors.right: radioMore.left
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    DIconButton {
+                        id: radioMore
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "more_vert"
+                        tooltip: "More"
+                        onClicked: radioMenu.open()
+                        DMenu {
+                            id: radioMenu
+                            y: parent.height + 2
+                            x: parent.width - width
+                            items: {
+                                const l = [];
+                                if (root.radio.supportsExplicitFilter)
+                                    l.push({ text: "Filter explicit content in Roon Radio", toggle: true, checked: !!root.radio.explicitFilter, action: "explicit" });
+                                if (root.radio.supportsLibraryOnly)
+                                    l.push({ text: "Limit Roon Radio to library", toggle: true, checked: !!root.radio.libraryOnly, action: "library" });
+                                l.push({ text: "Copy Roon Radio Debug ID", icon: "content_copy", action: "debug", enabled: !!root.radio.debugId });
+                                return l;
+                            }
+                            onTriggered: a => {
+                                if (a === "explicit") Roon.muse("setRadioExplicitFilter", { on: !root.radio.explicitFilter });
+                                else if (a === "library") Roon.muse("setRadioLibraryOnly", { on: !root.radio.libraryOnly });
+                                else if (a === "debug") { clip.copy(root.radio.debugId || ""); root.toast("Copied to clipboard."); }
+                            }
+                        }
+                    }
+                }
+                // Idle
+                StyledText {
+                    visible: !root.radio.running
+                    width: parent.width
+                    text: root.radio.paused ? "Paused when loop is on" : "Automatically pick music based on your queue"
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Ui.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                Row {
+                    visible: !root.radio.running
+                    spacing: Ui.spacingM
+                    DToggle {
+                        enabled: !root.radio.paused
+                        opacity: enabled ? 1 : 0.5
+                        checked: !!root.radio.auto
+                        onToggled: on => Roon.setRadio(on)
+                    }
+                    StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.radio.auto ? "Yes" : "No" }
+                }
+                // Running
+                Item {
+                    visible: !!root.radio.running && !!root.radio.supportsLibraryOnly
+                    width: parent.width
+                    height: 48
+                    StyledText { anchors.left: parent.left; anchors.right: libSw.left; anchors.rightMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; text: "Limit Roon Radio to library"; elide: Text.ElideRight }
+                    Row {
+                        id: libSw
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingS
+                        StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.radio.libraryOnly ? "Yes" : "No" }
+                        DToggle { checked: !!root.radio.libraryOnly; onToggled: on => Roon.muse("setRadioLibraryOnly", { on: on }) }
+                    }
+                }
+                DButton {
+                    visible: !!root.radio.running
+                    variant: "tonal"
+                    text: "End"
+                    iconName: "stop"
+                    buttonHeight: Ui.buttonHeightXS
+                    onClicked: Roon.muse("endRadio")
+                }
             }
         }
     }

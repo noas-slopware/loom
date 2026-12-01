@@ -8,6 +8,7 @@ qt_add_library(loom_roon STATIC
     intern/Args.h intern/Args.cpp
     intern/AlbumFocus.h intern/AlbumFocus.cpp
     intern/Calls.h intern/Calls.cpp
+    intern/GapCalls.h intern/GapCalls.cpp
     intern/FolderCalls.h
     intern/Session.h intern/Session.cpp
     intern/Localization.h intern/Localization.cpp

@@ -1,4 +1,9 @@
 find_package(Qt6 REQUIRED COMPONENTS Gui Widgets Qml Quick QuickControls2)
+# Synthetic touch for the --tap screenshot hook goes through QPA, which is private Qt API: opt in.
+option(LOOM_KIRIGAMI_TEST_INPUT "loom-kirigami: --tap kind t/s sends touch through QPA (private Qt headers)" OFF)
+if(LOOM_KIRIGAMI_TEST_INPUT)
+    find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
+endif()
 find_package(KF6Config REQUIRED)
 find_package(KF6ColorScheme REQUIRED)
 find_package(KF6IconThemes REQUIRED)
@@ -15,6 +20,7 @@ qt_add_qml_module(loom-kirigami
         QmlTypes.h
         ColorSchemes.h
     QML_FILES
+        qml/muse/EqMath.js
         qml/Main.qml
         qml/PillTabs.qml
         qml/PillButton.qml
@@ -64,6 +70,7 @@ qt_add_qml_module(loom-kirigami
         qml/ServiceMorePage.qml
         qml/ServiceGenrePage.qml
         qml/ContextMenuSheet.qml
+        qml/DeleteFlowDialog.qml
         qml/menus/MenuHeader.qml
         qml/menus/MenuQuickActions.qml
         qml/menus/ItemMenuDesktop.qml
@@ -76,6 +83,9 @@ qt_add_qml_module(loom-kirigami
         qml/settings/SettingsAlbumDisplayDialog.qml
         qml/settings/SettingsListenLaterDialog.qml
         qml/settings/SettingsAuthorizationsDialog.qml
+        qml/settings/SettingsStorageDialog.qml
+        qml/settings/StorageFolderPicker.qml
+        qml/settings/StorageShareDialog.qml
         qml/PlaylistDialogs.qml
         qml/PlaylistEditDialogs.qml
         qml/ZoneControlDialogs.qml
@@ -107,12 +117,29 @@ qt_add_qml_module(loom-kirigami
         qml/shell/VolumePopup.qml
         qml/shell/ZoneSettingsDialog.qml
         qml/shell/DisplaysDialog.qml
-        qml/shell/DspDialog.qml
         qml/shell/NpCustomizeDialog.qml
         qml/shell/BookmarksDialog.qml
         qml/shell/LyricsView.qml
         qml/shell/QueuePane.qml
         qml/shell/MiniPlayer.qml
+        qml/shell/SignalPathPopup.qml
+        qml/components/SignalDot.qml
+        qml/components/ContextTrigger.qml
+        qml/components/SignalDotButton.qml
+        qml/components/SignalPathContent.qml
+        qml/muse/MusePage.qml
+        qml/muse/MuseEditorPage.qml
+        qml/muse/MuseEditor.qml
+        qml/muse/MuseControls.qml
+        qml/muse/MuseDialogs.qml
+        qml/muse/DspNumber.qml
+        qml/muse/EqGraph.qml
+        qml/muse/ParametricEqEditor.qml
+        qml/muse/PeqEditor.qml
+        qml/muse/SpeakerEditor.qml
+        qml/muse/SrcRulesEditor.qml
+        qml/muse/ConvolutionEditor.qml
+        qml/muse/HeadphoneEqEditor.qml
 )
 
 # The QML import scan only exists to link static QML plugins. With a shared Qt there is
@@ -129,6 +156,10 @@ qt_add_resources(loom-kirigami "kirigami_icons"
 )
 
 target_compile_definitions(loom-kirigami PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
+if(LOOM_KIRIGAMI_TEST_INPUT)
+    target_compile_definitions(loom-kirigami PRIVATE LOOM_TEST_INPUT=1)
+    target_link_libraries(loom-kirigami PRIVATE Qt6::GuiPrivate)
+endif()
 target_link_libraries(loom-kirigami PRIVATE loom_core loom_client Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 KF6::ConfigCore KF6::ColorScheme KF6::IconThemes)
 if(KF6ConfigWidgets_FOUND)
     target_compile_definitions(loom-kirigami PRIVATE LOOM_HAS_KSTYLEMANAGER=1)

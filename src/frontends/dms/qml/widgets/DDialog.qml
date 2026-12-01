@@ -1,0 +1,68 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// M3 basic dialog, the shape DMS's other dialogs use: surfaceContainerHigh, corner XL, a
+// heading, scrim. Put the body in as children and the buttons in `buttons`. A body taller than
+// the window scrolls; the buttons stay put.
+Popup {
+    id: root
+    property string heading
+    property real dialogWidth: 440
+    property real bodySpacing: Ui.spacingM
+    default property alias body: bodyCol.data
+    property alias buttons: buttonRow.data
+    property bool showButtons: true
+
+    modal: true
+    dim: true
+    parent: Overlay.overlay
+    anchors.centerIn: Overlay.overlay
+    width: Math.min(dialogWidth, parent ? parent.width - Ui.spacingXL * 2 : dialogWidth)
+    padding: Ui.spacingXL
+    background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+    enter: Transition {
+        ParallelAnimation {
+            NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
+            NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
+        }
+    }
+    exit: Transition {
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
+    }
+
+    contentItem: Column {
+        spacing: Ui.spacingL
+        StyledText {
+            visible: root.heading !== ""
+            width: parent.width
+            text: root.heading
+            font.pixelSize: Ui.fontSizeXXLarge
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
+        Flickable {
+            id: flick
+            width: parent.width
+            height: Math.min(bodyCol.implicitHeight, (root.parent ? root.parent.height : 800) - 260)
+            contentHeight: bodyCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height
+            ScrollBar.vertical: ScrollBar { policy: flick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
+            SmoothWheel {}
+            Column {
+                id: bodyCol
+                width: flick.width
+                spacing: root.bodySpacing
+            }
+        }
+        Row {
+            id: buttonRow
+            visible: root.showButtons
+            anchors.right: parent.right
+            spacing: Ui.spacingS
+        }
+    }
+}

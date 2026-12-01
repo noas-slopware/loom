@@ -193,6 +193,11 @@ GtkWidget *playlistRowWidget(JsonObject *r)
         openItemMenu(more, "playlist", oid, J{{"title", title}, {"subtitle", sub}, {"image", image}});
     });
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), more);
+    gtk_widget_set_name(row, "playlist-row");
+    onContextMenu(row, [row, oid, title, sub, image](double x, double y) {
+        S().call("openPlaylist", J{{"oid", oid}});
+        openItemMenuAt(row, x, y, "playlist", oid, J{{"title", title}, {"subtitle", sub}, {"image", image}});
+    });
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
     setRowActivate(row, [oid] { app().openPlaylist(oid); });
     return row;

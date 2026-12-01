@@ -382,7 +382,14 @@ Kirigami.ScrollablePage {
                             readonly property bool playing: !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
-                            onClicked: Roon.trackAction(modelData.oid, "now")
+                            onPressed: hold.consumed = false
+                            onClicked: if (!hold.consumed) Roon.trackAction(modelData.oid, "now")
+                            ContextTrigger {
+                                id: hold
+                                menuKind: "track"
+                                menuOid: trackItem.modelData.oid || ""
+                                menuHint: ({ title: trackItem.modelData.title || "", subtitle: trackItem.modelData.subtitle || "", image: trackItem.modelData.image || "" })
+                            }
                             contentItem: RowLayout {
                                 spacing: Kirigami.Units.largeSpacing
                                 Item {

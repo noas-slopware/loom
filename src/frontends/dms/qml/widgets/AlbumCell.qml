@@ -17,6 +17,12 @@ Item {
     // The hover Play button exists only where the page wires playClicked to a real play
     // call (an unwired button is a dead control). Artists (circle) never get one.
     property bool playable: false
+    // Right-click / touch long-press: the same menu the ⋯ opens, at the pointer. Set menuKind
+    // (track, album, artist, playlist, work) and the item's oid; menuHint is what the row shows.
+    property string menuKind
+    property string menuOid
+    property var menuHint: ({})
+    signal contextRequested(real x, real y)
     signal clicked
     signal playClicked
 
@@ -25,7 +31,15 @@ Item {
 
     // The click target sits under the content: buttons and links on top take their own
     // clicks (a root TapHandler would fire for them too).
-    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
+    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ctx.consumeClick()) root.clicked(); } }
+    ContextTap {
+        id: ctx
+        onRequested: (x, y) => {
+            root.contextRequested(x, y);
+            if (root.menuKind !== "")
+                Ui.contextMenu(root.menuKind, root.menuOid, root, x, y, root.menuHint);
+        }
+    }
     CoverArt {
         id: cover
         width: parent.width

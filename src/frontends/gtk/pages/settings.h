@@ -13,7 +13,7 @@
 
 namespace loom::gtk {
 
-// where: "" | "core" | "general" | "audio" | "<page>/<subpage>" with the subpages albumDisplay,
+// where: "" | "core" | "storage" | "general" | "audio" | "<page>/<subpage>" with the subpages albumDisplay,
 // languages, editorial (general) and authorizations (core). Opens the dialog, or moves the open one.
 void openSettings(const std::string &where = {});
 // The open Settings dialog, or nullptr (screenshots scroll inside it).
@@ -73,6 +73,8 @@ AdwNavigationPage *editorialPage();
 AdwNavigationPage *authorizationsPage();
 void profileDialog(JsonObject *profile);          // nullptr = create
 void raatflectorDialog();
+GtkWidget *storagePage();                         // Settings > Storage
+void openStorageForm(JsonObject *location);       // Add (nullptr) / Edit dialog
 
 } // namespace sui
 } // namespace loom::gtk

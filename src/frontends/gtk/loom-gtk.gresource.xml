@@ -14,5 +14,6 @@
     <file alias="loom-composition-symbolic.svg">icons/loom-composition-symbolic.svg</file>
     <file alias="loom-tidal-symbolic.svg">icons/loom-tidal-symbolic.svg</file>
     <file alias="loom-improve-symbolic.svg">icons/loom-improve-symbolic.svg</file>
+    <file alias="loom-thumbs-up-symbolic.svg">icons/loom-thumbs-up-symbolic.svg</file>
   </gresource>
 </gresources>

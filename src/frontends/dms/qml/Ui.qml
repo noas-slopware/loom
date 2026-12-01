@@ -4,6 +4,11 @@ import QtQuick
 // Design tokens, copied from Dux Modular Shell's DCommon/Common/Style.qml (MIT).
 // Colours, fonts and shape come from the live Theme singleton.
 QtObject {
+    // A row or cell asks for its ⋯ menu at the pointer (right-click, touch long-press):
+    // Main.qml opens it (the item's own ⋯ button asks the same way).
+    signal contextMenu(string kind, string oid, var item, real x, real y, var hint)
+    // Screenshot hook (--touch-hook): a held mouse press counts as a touch long-press.
+    readonly property bool touchHook: Qt.application.arguments.indexOf("--touch-hook") >= 0
     readonly property real spacingXXS: 2
     readonly property real spacingXS: 4
     readonly property real spacingS: 8

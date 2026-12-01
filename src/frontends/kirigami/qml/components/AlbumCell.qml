@@ -27,6 +27,12 @@ Item {
     property bool inLibrary: false
     property bool playable: false
     property string fallbackIcon: "media-optical-audio"   // stations: "radio", playlists...
+    // Right click / long press opens this item's menu (the one its ⋯ would): the kind ("album",
+    // "artist", "playlist", "work"), the item's oid (a cell without one gets no menu: loomd would
+    // answer for the open page) and, for an album, its key, which the menu's play entries use.
+    property string menuKind
+    property string menuOid
+    property string menuKey
     signal clicked
     signal playClicked
 
@@ -38,7 +44,14 @@ Item {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.clicked()
+        onPressed: menuTrigger.consumed = false
+        onClicked: if (!menuTrigger.consumed) root.clicked()
+    }
+    ContextTrigger {
+        id: menuTrigger
+        menuKind: root.menuKind
+        menuOid: root.menuOid
+        menuHint: ({ title: root.title, subtitle: root.subtitle, image: root.imageKey, round: root.circle, albumKey: root.menuKey })
     }
 
     CoverImage {

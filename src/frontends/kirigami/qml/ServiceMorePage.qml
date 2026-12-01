@@ -178,6 +178,9 @@ Kirigami.ScrollablePage {
                 inLibrary: cell.model.inLibrary === true
                 compilation: cell.model.compilation === true
                 playable: cell.model.kind !== "artist"
+                menuKind: cell.model.kind === "artist" ? "artist" : "album"
+                menuOid: cell.model.oid || ""
+                menuKey: cell.model.key || ""
                 onClicked: cell.model.kind === "artist" ? root.openArtist(cell.model.key) : root.openAlbum(cell.model.key)
                 onPlayClicked: Roon.playAlbum(cell.model.key, "now")
             }
@@ -215,6 +218,7 @@ Kirigami.ScrollablePage {
                 imageKey: cell.model.image
                 title: cell.model.title
                 subtitle: cell.model.subtitle || ""
+                menuOid: cell.model.oid || ""
                 onClicked: root.openPlaylist(cell.model.oid)
                 onPlayClicked: Roon.playHome("playlist", cell.model.oid)
             }
@@ -230,7 +234,14 @@ Kirigami.ScrollablePage {
             hoverEnabled: true
             leftPadding: Kirigami.Units.largeSpacing
             rightPadding: Kirigami.Units.smallSpacing
-            onClicked: if (model.oid) Roon.trackAction(model.oid, "now")
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed && model.oid) Roon.trackAction(model.oid, "now")
+            ContextTrigger {
+                id: hold
+                menuKind: "track"
+                menuOid: row.model.oid || ""
+                menuHint: ({ title: row.model.title, subtitle: row.model.artist || "", image: row.model.image || "" })
+            }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 CoverImage {

@@ -15,6 +15,19 @@ Rectangle {
     property bool interactive: true
     default property alias content: inner.data
     readonly property bool hovered: interactive && mouse.containsMouse
+    // Right-click / touch long-press asks for the row's menu at the pointer: contextRequested
+    // for a page that handles it, or menuKind + menuOid (+ menuHint) for the shared item menu.
+    property string menuKind
+    property string menuOid
+    property var menuHint: ({})
+    signal contextRequested(real x, real y)
+    // For a page that already opens its ⋯ menu from an anchor item: a 1 px anchor placed where
+    // the pointer is, which the item menu reads as "open at this point" (objectName "pointer").
+    function pointerAt(x, y) {
+        ptrAnchor.x = x;
+        ptrAnchor.y = y;
+        return ptrAnchor;
+    }
     signal clicked
     signal doubleClicked
 
@@ -47,9 +60,18 @@ Rectangle {
         enabled: root.interactive
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.clicked()
+        onClicked: { if (!ctx.consumeClick()) root.clicked(); }
         onDoubleClicked: root.doubleClicked()
     }
+    ContextTap {
+        id: ctx
+        onRequested: (x, y) => {
+            root.contextRequested(x, y);
+            if (root.menuKind !== "")
+                Ui.contextMenu(root.menuKind, root.menuOid, root, x, y, root.menuHint);
+        }
+    }
+    Item { id: ptrAnchor; objectName: "pointer"; width: 1; height: 1 }
     Item {
         id: inner
         anchors.fill: parent

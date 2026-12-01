@@ -62,6 +62,7 @@ Item {
             required property string artist
             required property string image
             required property string format
+            required property var model
             width: grid.cellWidth
             height: grid.cellHeight
             AlbumCell {
@@ -72,6 +73,9 @@ Item {
                 subtitle: cell.artist
                 detail: cell.format
                 onClicked: root.openAlbum(cell.key)
+                menuKind: "album"
+                menuOid: cell.model.oid || ""
+                menuHint: ({ title: cell.title, subtitle: cell.artist, image: cell.image, albumKey: cell.key })
                 playable: true
                 onPlayClicked: Roon.playAlbum(cell.key, "now")
             }

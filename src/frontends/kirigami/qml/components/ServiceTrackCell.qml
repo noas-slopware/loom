@@ -22,6 +22,9 @@ Controls.ItemDelegate {
     property bool tidal: false
     property bool inLibrary: false
     property bool compactCell: false
+    // True from a long press or right click until the next press: the call site's onClicked
+    // checks it so the release after a long press doesn't also play the track.
+    readonly property bool holdConsumed: hold.consumed
 
     hoverEnabled: true
     leftPadding: Kirigami.Units.smallSpacing
@@ -29,6 +32,13 @@ Controls.ItemDelegate {
     topPadding: Kirigami.Units.smallSpacing
     bottomPadding: Kirigami.Units.smallSpacing
     implicitHeight: Kirigami.Units.iconSizes.huge + topPadding + bottomPadding
+    onPressed: hold.consumed = false
+    ContextTrigger {
+        id: hold
+        menuKind: "track"
+        menuOid: root.oid
+        menuHint: ({ title: root.title, subtitle: root.artist, image: root.imageKey })
+    }
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing

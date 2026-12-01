@@ -248,6 +248,7 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("dry-run"), QStringLiteral("Test hook: pass --dry-run when spawning loomd.")});
     p.addOption({QStringLiteral("scroll"), QStringLiteral("Screenshot hook: scroll page to <y> 1 s before grab."), QStringLiteral("y")});
     p.addOption({QStringLiteral("hover"), QStringLiteral("Screenshot hook: move pointer to X,Y."), QStringLiteral("x,y")});
+    p.addOption({QStringLiteral("touch-hook"), QStringLiteral("Screenshot hook: let a held mouse press act as a touch long-press.")});
     p.addOption({QStringLiteral("click"), QStringLiteral("Screenshot hook (needs --dry-run or --mock)."), QStringLiteral("spec")});
     p.process(app);
 
@@ -435,13 +436,25 @@ int main(int argc, char **argv)
             });
         for (const QString &c : p.values(QStringLiteral("click"))) {
             if (c.contains(QLatin1Char('@'))) {
+                // "x,y@ms" left click; "R:x,y@ms" right click; "H:x,y@ms" left press held 900 ms (a long
+                // press: add --touch-hook so the shell's touch long-press handlers answer a mouse).
                 const QStringList at = c.split(QLatin1Char('@'));
-                const QPointF pt = pointAt(at.value(0));
-                QTimer::singleShot(at.value(1).toInt(), win, [send, pt] {
-                    qWarning("loom: click %.0f,%.0f", pt.x(), pt.y());
+                QString xy = at.value(0);
+                QChar how = QLatin1Char('L');
+                if (xy.size() > 2 && xy.at(1) == QLatin1Char(':')) {
+                    how = xy.at(0);
+                    xy = xy.mid(2);
+                }
+                const QPointF pt = pointAt(xy);
+                QTimer::singleShot(at.value(1).toInt(), win, [=] {
+                    qWarning("loom: click %c %.0f,%.0f", how.toLatin1(), pt.x(), pt.y());
+                    const Qt::MouseButton b = how == QLatin1Char('R') ? Qt::RightButton : Qt::LeftButton;
                     send(QEvent::MouseMove, pt, Qt::NoButton, Qt::NoButton);
-                    send(QEvent::MouseButtonPress, pt, Qt::LeftButton, Qt::LeftButton);
-                    send(QEvent::MouseButtonRelease, pt, Qt::LeftButton, Qt::NoButton);
+                    send(QEvent::MouseButtonPress, pt, b, b);
+                    if (how == QLatin1Char('H'))
+                        QTimer::singleShot(900, win, [=] { send(QEvent::MouseButtonRelease, pt, b, Qt::NoButton); });
+                    else
+                        send(QEvent::MouseButtonRelease, pt, b, Qt::NoButton);
                 });
             } else {
                 const QStringList points = c.split(QLatin1Char('+'), Qt::SkipEmptyParts);

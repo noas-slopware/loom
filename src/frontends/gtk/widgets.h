@@ -25,6 +25,9 @@ inline gulong onClick(GtkWidget *button, std::function<void()> fn) { return on(b
 void onDestroy(GtkWidget *w, std::function<void()> fn);
 // A press/release on any widget (not a button): left click activates.
 void onActivate(GtkWidget *w, std::function<void()> fn);
+// Secondary click, and a long press on a touch screen: fn(x, y) with the point in the widget's own
+// coordinates. The gesture claims the sequence, so the left-click handlers never see it.
+void onContextMenu(GtkWidget *w, std::function<void(double, double)> fn);
 
 // --- small helpers ---------------------------------------------------------------------------
 GtkWidget *label(const std::string &text, std::initializer_list<const char *> classes = {}, float xalign = 0.0f);

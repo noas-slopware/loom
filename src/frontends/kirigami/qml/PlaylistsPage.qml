@@ -342,7 +342,15 @@ Kirigami.ScrollablePage {
             id: pRow
             required property var model
             width: list.width
-            onClicked: Router.window.openPlaylist(model.oid)
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed) Router.window.openPlaylist(model.oid)
+            ContextTrigger {
+                id: hold
+                menuKind: "playlist"
+                menuOid: pRow.model.oid || ""
+                menuHint: ({ title: pRow.model.title || "", subtitle: pRow.model.subtitle || "", image: pRow.model.image || "" })
+                onRequested: Roon.openPlaylist(pRow.model.oid)
+            }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 CoverImage {

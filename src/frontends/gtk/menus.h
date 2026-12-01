@@ -6,6 +6,7 @@
 
 #include <gtk/gtk.h>
 
+#include <functional>
 #include <string>
 
 namespace loom::gtk {
@@ -14,6 +15,16 @@ namespace loom::gtk {
 // album/artist/playlist page. hint: what the row shows ({title, subtitle, image, context,
 // playlistItem, artists, ...}) so the header is there before the Core answers.
 void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J &hint = J());
+
+// Runs fn (which opens an item menu over `anchor`, e.g. a row's own ⋯ callback) so that the menu
+// points at (x, y) of `anchor`, where the right-click or long-press happened, with no arrow.
+void atPointer(GtkWidget *anchor, double x, double y, const std::function<void()> &fn);
+// openItemMenu at a point of the anchor.
+void openItemMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, const std::string &oid, const J &hint = J());
+// The right-click / long-press menu of a row that shows a cover or text for an item: kind is
+// album, artist, playlist, work or track (anything else has no menu and returns false); `row` is the
+// store row ({oid, key, title, subtitle, image}). Needs the row's oid so the menu acts on that item.
+bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, JsonObject *row);
 
 // Pickers.
 void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate);
@@ -31,8 +42,9 @@ void movePlaylist(const std::string &oid);
 void confirmDeletePlaylist(const std::string &oid);
 JsonObject *playlistRow(const std::string &oid);   // from playlistRows
 
-// The shell's watchers: trackSheet prop -> sheet, deletePreview prop -> confirmation.
+// The shell's watchers: trackSheet prop -> sheet, deletePreview / deleteResult -> the delete flow.
 void installGlobalDialogs();
+void installDeleteFlow();
 // The last ⋯ menu opened (screenshots).
 GtkWidget *lastItemMenu();
 

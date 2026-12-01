@@ -184,6 +184,7 @@ Kirigami.ScrollablePage {
                 required property string artist
                 required property string image
                 required property string format
+                required property string oid
                 width: albumsShelf.itemWidth
                 height: albumsShelf.itemHeight
                 AlbumCell {
@@ -193,6 +194,9 @@ Kirigami.ScrollablePage {
                     subtitle: albumItem.artist
                     detail: albumItem.format
                     playable: true
+                    menuKind: "album"
+                    menuOid: albumItem.oid
+                    menuKey: albumItem.key
                     onClicked: Router.go("album", albumItem.key)
                     onPlayClicked: Roon.playAlbum(albumItem.key, "now")
                 }
@@ -213,6 +217,7 @@ Kirigami.ScrollablePage {
                 required property string key
                 required property string name
                 required property string image
+                required property string oid
                 width: artistsShelf.itemWidth
                 height: artistsShelf.itemHeight
                 AlbumCell {
@@ -220,6 +225,8 @@ Kirigami.ScrollablePage {
                     circle: true
                     imageKey: artistItem.image
                     title: artistItem.name
+                    menuKind: "artist"
+                    menuOid: artistItem.oid
                     onClicked: Router.go("artist", artistItem.key)
                 }
             }

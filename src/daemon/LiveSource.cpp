@@ -1,4 +1,5 @@
 #include "LiveSource.h"
+#include "LiveRows.h"
 #include "RoonController.h"
 
 #include "intern/AlbumFocus.h"
@@ -8,6 +9,7 @@
 #include "intern/ProfileData.h"
 #include "intern/Session.h"
 #include "intern/FolderCalls.h"
+#include "intern/GapCalls.h"
 #include "intern/TagCalls.h"
 
 #include <QCoreApplication>
@@ -193,7 +195,9 @@ QVariantList decodeNamedList(const ObjectGraph &g, const QByteArray &payload)
                 name = it.value().toString();
         // TIDAL's genres/moods: Name is in the account's locale, Path is the id the
         // Get<Genre|Mood><X>(TidalGenre|TidalMood, ...) calls need back.
-        const QString path = m.value(QStringLiteral("Path")).toString();
+        QString path = m.value(QStringLiteral("Path")).toString();
+        if (path.isEmpty())
+            path = m.value(QStringLiteral("GenreId")).toString();   // Qobuz genres (the filter ids of its shelves)
         if (!name.isEmpty())
             rows.append(QVariantMap{{QStringLiteral("kind"), QStringLiteral("genre")}, {QStringLiteral("key"), path.isEmpty() ? name : path},
                                     {QStringLiteral("title"), name}, {QStringLiteral("name"), name}, {QStringLiteral("path"), path}});
@@ -220,7 +224,9 @@ const QStringList kListRoles = {QStringLiteral("key"), QStringLiteral("oid"), QS
                                 QStringLiteral("albumKey"), QStringLiteral("trackKey"), QStringLiteral("section"),
                                 // My Tracks / Compositions table columns
                                 QStringLiteral("number"), QStringLiteral("length"), QStringLiteral("date"), QStringLiteral("albumTitle"),
-                                QStringLiteral("period"), QStringLiteral("form"), QStringLiteral("instrumentation")};
+                                QStringLiteral("period"), QStringLiteral("form"), QStringLiteral("instrumentation"),
+                                // History: the HistoryPlay object of the row (what historyDelete / historyMove take)
+                                QStringLiteral("playOid")};
 
 // The year of a NullDate blob (flexInt(y << 16 | m << 8 | d)); 0 when there is none.
 int yearOfBlob(const QVariant &v)
@@ -558,6 +564,7 @@ QVariantMap historyRow(const ObjectGraph &g, const RoonObject &play)
     if (!track || !track->loaded)
         return {{QStringLiteral("_incomplete"), true}};
     QVariantMap row = trackRow(g, *track);
+    row.insert(QStringLiteral("playOid"), QString::number(play.oid));   // historyDelete / historyMove take these
     // .NET ticks with the DateTimeKind bits on top.
     const qint64 ticks = play.field(QStringLiteral("Time")).toLongLong() & ((qint64(1) << 62) - 1);
     const QDateTime at = QDateTime::fromMSecsSinceEpoch((ticks - 621355968000000000LL) / 10000);
@@ -651,10 +658,29 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
         publishDisplays();
         museFollowZone();   // MUSE reloads only when the zone or its endpoints change
         publishRadio();
+        publishWaveform();
+        publishZoneSetup();
     });
     m_storageTimer.setSingleShot(true);
     m_storageTimer.setInterval(150);
     connect(&m_storageTimer, &QTimer::timeout, this, &LiveSource::publishStorage);
+    // Settings tabs, service logins, backups, zone settings: one coalesced republish on any of their objects' updates.
+    m_coreSettingsTimer.setSingleShot(true);
+    m_coreSettingsTimer.setInterval(150);
+    connect(&m_coreSettingsTimer, &QTimer::timeout, this, [this] {
+        if (!m_session || m_session->state() != Session::State::Ready)
+            return;
+        publishServerSettings();
+        publishServiceLogins();
+        publishBackups();
+        publishLibraryMaintenance();
+        publishZoneSetup();
+    });
+    // A device setup transaction belongs to the zone it was opened for: closing it unsaved when another is picked.
+    connect(roon, &RoonController::currentZoneChanged, this, [this] {
+        if (m_session && (m_setupOid || m_setupEndpoint))
+            endZoneSetup(false);   // also a BeginSetup still in flight
+    });
     m_museTimer.setSingleShot(true);
     m_museTimer.setInterval(60);
     connect(&m_museTimer, &QTimer::timeout, this, &LiveSource::publishZoneDsp);
@@ -1151,6 +1177,7 @@ void LiveSource::connectTo(const CoreInfo &core)
         // A replaced session takes its objects along (see onClosed).
         m_folderOid = 0;
         m_listRoots.clear();
+        resetGapState();
     }
     m_roon->setArtBase(QStringLiteral("http://%1:%2").arg(core.host.toString()).arg(core.httpPort));
     m_roon->setCoreName(core.name);
@@ -1194,6 +1221,8 @@ void LiveSource::onReady()
     publishExtensions();
     museFollowZone();
     publishStorage();
+    m_coreSettingsTimer.start();
+    publishWaveform();
     // Settings can change while DuxRoon is still connecting, when prefsChanged / languagesChanged
     // can't rerun any query, so every (re)connect starts the library with what is set now.
     g_nameLanguages = m_roon->enabledNameLanguages();
@@ -1208,8 +1237,23 @@ void LiveSource::onReady()
             if (!m_followZoneTimer.isActive())
                 m_followZoneTimer.start();
         }
-        if (type.endsWith(QLatin1String(".Tidal")) || type.endsWith(QLatin1String(".Qobuz")))
+        if (type.endsWith(QLatin1String(".Tidal")) || type.endsWith(QLatin1String(".Qobuz"))
+            || type.endsWith(QLatin1String(".KKBox")) || type.endsWith(QLatin1String(".Nugs")))
             updateServices();
+        // Settings tabs, service logins, backups, device setup (LiveCoreSettings.cpp).
+        if (type.endsWith(QLatin1String(".Settings")) || type.endsWith(QLatin1String(".Mobile")) || type.endsWith(QLatin1String(".Accounts"))
+            || type.endsWith(QLatin1String(".Account")) || type.endsWith(QLatin1String(".Transport")) || type.endsWith(QLatin1String(".Backups"))
+            || type.endsWith(QLatin1String(".AutomaticBackupDestination")) || type.endsWith(QLatin1String(".BackupStatus"))
+            || type.endsWith(QLatin1String(".ImmediateBackupDestination")) || type.endsWith(QLatin1String(".RestoreStatus"))
+            || type.endsWith(QLatin1String(".Tidal")) || type.endsWith(QLatin1String(".Qobuz")) || type.endsWith(QLatin1String(".KKBox"))
+            || type.endsWith(QLatin1String(".Nugs")) || type.endsWith(QLatin1String(".Profile")) || type.endsWith(QLatin1String(".Endpoint"))
+            || type.endsWith(QLatin1String(".AudioDeviceSetup")) || (oid && oid == m_setupOid))
+            m_coreSettingsTimer.start();
+        // The waveform list itself changed (a new track's data): the zone's own once-a-second updates don't touch it.
+        if (oid && oid == m_waveList) {
+            m_waveCount = -1;
+            publishWaveform();
+        }
         if (type.endsWith(QLatin1String(".Library")))
             publishCorePrefs();
         if (type.endsWith(QLatin1String(".Zone")) || type.endsWith(QLatin1String(".TransportItem"))
@@ -3059,6 +3103,8 @@ void LiveSource::loadList(const QString &name, const QVariantMap &args)
         m_pendingLists.insert(name, args);   // a page opened before the Core answered: ask once ready
         return;
     }
+    if (loadDiscoverList(name, args))   // localradio / recentradio (LiveDiscover.cpp)
+        return;
     const quint64 library = m_session->serviceOid(QStringLiteral("Library"));
     const quint64 radio = m_session->serviceOid(QStringLiteral("Radio"));
     QPointer<LiveSource> self(this);
@@ -4242,9 +4288,14 @@ void LiveSource::updateServices()
     QVariantList services;
     const ObjectGraph &g = m_session->graph();
     const QList<std::pair<QString, QString>> known = {{QStringLiteral("Tidal"), QStringLiteral("TIDAL")},
-                                                      {QStringLiteral("Qobuz"), QStringLiteral("Qobuz")}};
+                                                      {QStringLiteral("Qobuz"), QStringLiteral("Qobuz")},
+                                                      {QStringLiteral("KKBox"), QStringLiteral("KKBOX")},
+                                                      {QStringLiteral("Nugs"), QStringLiteral("nugs")}};
     for (const auto &[type, name] : known) {
         const RoonObject *o = g.first(type);
+        // nugs also needs an account that can stream (IsStreamingCapable / HasValidSubscription).
+        if (type == QLatin1String("Nugs") && o && !o->field(QStringLiteral("IsStreamingCapable")).toBool() && !o->field(QStringLiteral("HasValidSubscription")).toBool())
+            continue;
         if (o && o->field(QStringLiteral("LoginStatus")).toInt() == 4)
             services.append(QVariantMap{{QStringLiteral("id"), type.toLower()}, {QStringLiteral("name"), name}});
     }
@@ -4266,7 +4317,8 @@ void LiveSource::loadShelf(const QVariantMap &a)
     const QString service = a.value(QStringLiteral("service")).toString();
     const QString method = a.value(QStringLiteral("method")).toString();
     const QString key = a.value(QStringLiteral("key")).toString();
-    const QString type = service == QLatin1String("tidal") ? QStringLiteral("Tidal") : QStringLiteral("Qobuz");
+    const QString type = service == QLatin1String("tidal") ? QStringLiteral("Tidal") : service == QLatin1String("kkbox") ? QStringLiteral("KKBox")
+                       : service == QLatin1String("nugs") ? QStringLiteral("Nugs") : QStringLiteral("Qobuz");
     if (key.isEmpty())
         return;
     const bool ready = m_session && m_session->state() == Session::State::Ready;
@@ -4287,7 +4339,14 @@ void LiveSource::loadShelf(const QVariantMap &a)
     const int offset = more ? int(m_shelfRetained.value(key).size()) : 0;
     const int gen = more ? m_shelfGen.value(key) : ++m_shelfGen[key];
     constexpr int kPage = 50;   // Roon's services answer up to 100 per call
-    const bool lists = method == QLatin1String("GetGenres") || method == QLatin1String("GetMoods");
+    // Qobuz / KKBOX / nugs: the shelf table (intern/GapCalls.h) names each method's element type and, for Qobuz, the
+    // genre filter (a comma separated list of Qobuz genre ids in `path`; none = "All genres").
+    const bool tidal = type == QLatin1String("Tidal");
+    const auto spec = tidal ? std::optional<calls::ShelfSpec>() : calls::shelfSpec(type, method);
+    const bool qobuzGenres = type == QLatin1String("Qobuz") && method == QLatin1String("GetGenres");
+    if (!tidal && !spec && !qobuzGenres)
+        return;
+    const bool lists = tidal ? (method == QLatin1String("GetGenres") || method == QLatin1String("GetMoods")) : qobuzGenres;
     QString of = QStringLiteral("AlbumLite");
     if (method.contains(QLatin1String("Playlists")) || method.contains(QLatin1String("Mixes")))
         of = QStringLiteral("Playlist");
@@ -4295,10 +4354,21 @@ void LiveSource::loadShelf(const QVariantMap &a)
         of = QStringLiteral("PerformerLite");
     else if (method.contains(QLatin1String("Tracks")))
         of = QStringLiteral("TrackLite");
+    if (spec)
+        of = spec->element;
     QStringList params;
     QByteArray args;
     const QString by = a.value(QStringLiteral("kind")).toString();   // genre / mood shelves
-    if (lists) {
+    if (qobuzGenres) {
+        const Call c = calls::qobuzGenres(a.value(QStringLiteral("parent")).toString());
+        params = c.types;
+        args = c.args;
+    } else if (spec) {
+        QStringList genres = a.value(QStringLiteral("path")).toString().split(QLatin1Char(','), Qt::SkipEmptyParts);
+        const Call c = calls::shelfCall(*spec, offset, kPage, genres);
+        params = c.types;
+        args = c.args;
+    } else if (lists) {
         params << QStringLiteral("ResultCallback<IList<%1%2>>").arg(type, method == QLatin1String("GetGenres") ? QStringLiteral("Genre") : QStringLiteral("Mood"));
     } else {
         if (by == QLatin1String("genre") || by == QLatin1String("mood")) {
@@ -4354,6 +4424,13 @@ void LiveSource::loadShelf(const QVariantMap &a)
             if (const RoonObject *list = g.object(items.value<ObjRef>().oid))
                 for (const RoonObject *o : g.resolveItems(list))
                     refs.append(o->oid);
+        } else if (items.metaType() == QMetaType::fromType<QByteArray>() && of == QLatin1String("NugsArtist")) {
+            // PartialList<NugsArtist>: inline {ArtistId, NumShows, NumAlbums, ArtistName, Artist} structs; the shelf shows the PerformerLite.
+            for (const QVariant &v : g.decodeInlineList(items.toByteArray())) {
+                const QVariant ar = v.toMap().value(QStringLiteral("Artist"));
+                if (ar.metaType() == QMetaType::fromType<ObjRef>() && ar.value<ObjRef>().oid)
+                    refs.append(ar.value<ObjRef>().oid);
+            }
         } else if (items.metaType() == QMetaType::fromType<QByteArray>()) {
             BinaryReader rd(items.toByteArray());
             const quint32 n = rd.flexInt();
@@ -4376,7 +4453,9 @@ void LiveSource::loadShelf(const QVariantMap &a)
         if (refs.size() < kPage)
             total = qMin(total, int(kept.size()));
         self->m_shelfTotal.insert(key, total);
-        auto fill = [self, key, of, gen] {
+        const QString rowOf = of == QLatin1String("NugsArtist") ? QStringLiteral("PerformerLite") : of;
+        auto fill = [self, key, rowOf, gen] {
+            const QString &of = rowOf;
             if (!self || !self->m_session || self->m_shelfGen.value(key) != gen)
                 return true;
             const ObjectGraph &g = self->m_session->graph();
@@ -4506,11 +4585,13 @@ void LiveSource::onClosed(const QString &reason)
     // These oids went with the session: never release, Discard or read them on the next one.
     m_folderOid = 0;   // the folder page resolves its location again
     m_listRoots.clear();
+    resetGapState();
     dropFocus();
     if (m_session)
         m_session->deleteLater();
     m_session = nullptr;
     publishCorePrefs();
+    m_coreSettingsTimer.start();
     scheduleRetry();
 }
 
@@ -4524,6 +4605,8 @@ void LiveSource::scheduleRetry()
 void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
 {
     if (handleFocusCommand(command, args))
+        return;
+    if (handleEditCommand(command, args) || handleCoreSettingsCommand(command, args) || handleDiscoverCommand(command, args))
         return;
     if (command == QLatin1String("rescan")) {
         QStringList hosts;
@@ -4611,6 +4694,7 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
     }
     if (command == QLatin1String("openArtist")) {
         openArtist(args.value(QStringLiteral("key")).toString());
+        loadArtistExtras(args.value(QStringLiteral("key")).toString());   // Essentials + upcoming concerts (LiveDiscover.cpp)
         return;
     }
     // Page loads wait for the session themselves (onReady asks again), so they pass the guard.
@@ -6630,6 +6714,8 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                 QVariantMap row = creditsOf(g, *t, &complete);
                 row.insert(QStringLiteral("oid"), QString::number(t->oid));
                 row.insert(QStringLiteral("favorite"), profileFlag(t->field(QStringLiteral("IsFavorite")), self->m_session->profileId()));
+                row.insert(QStringLiteral("hidden"), t->field(QStringLiteral("IsHidden")).toBool());
+                row.insert(QStringLiteral("isPick"), t->field(QStringLiteral("IsPick")).toBool());
                 row.insert(QStringLiteral("albumKey"), base.value(QStringLiteral("key")));
                 row.insert(QStringLiteral("key"), QString::number(t->field(QStringLiteral("TrackId")).toULongLong()));
                 row.insert(QStringLiteral("number"), t->field(QStringLiteral("TrackNumber")));
@@ -6671,6 +6757,13 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
             }
             QVariantMap album = base;
             album.insert(QStringLiteral("favorite"), profileFlag(al->field(QStringLiteral("IsFavorite")), self->m_session->profileId()));
+            // Hide / pick / rating (docs "Library edits"): IsHidden is true for user-hidden and auto-flagged duplicates;
+            // rating and profileRating are half stars 0..10, -1 when there is none.
+            album.insert(QStringLiteral("hidden"), al->field(QStringLiteral("IsHidden")).toBool());
+            album.insert(QStringLiteral("isDuplicate"), al->field(QStringLiteral("IsDuplicate")).toBool());
+            album.insert(QStringLiteral("isPick"), al->field(QStringLiteral("IsPick")).toBool());
+            album.insert(QStringLiteral("rating"), al->field(QStringLiteral("Rating")).isValid() ? al->field(QStringLiteral("Rating")).toInt() : -1);
+            album.insert(QStringLiteral("profileRating"), profileRatingFor(al->field(QStringLiteral("ProfileRating")).toByteArray(), self->m_session->profileId()));
             // Review: same call as the artist bio, kind "review", album-kind editorial sources in her order.
             const QString albumKey = base.value(QStringLiteral("key")).toString();
             if (self->m_reviewFor != albumKey && self->albumReview(*al, [self, albumKey](const QVariantList &texts) {
@@ -6705,6 +6798,7 @@ void LiveSource::showAlbum(quint64 albumLiteOid, const QVariantMap &base)
                             QVariantMap row = albumRow(g, *va);
                             row.insert(QStringLiteral("tracks"), x.value(QStringLiteral("TrackCount")));
                             row.insert(QStringLiteral("library"), inLibrary);
+                            row.insert(QStringLiteral("grouped"), group == QLatin1String("LibraryGroupVersions"));   // already in this album's version group
                             row.insert(QStringLiteral("current"), row.value(QStringLiteral("key")).toString() == selfKey);
                             versions << row;
                         }
@@ -7795,5 +7889,14 @@ void LiveSource::moveQueueItem(quint64 item, quint64 onItem)
         self->loadQueue();
     }, 15000);
 }
+
+// Row builders for LiveEdit.cpp / LiveCoreSettings.cpp / LiveDiscover.cpp (see LiveRows.h).
+QVariantMap liveAlbumRow(const ObjectGraph &g, const RoonObject &a) { return albumRow(g, a); }
+QVariantMap liveArtistRow(const ObjectGraph &g, const RoonObject &p) { return artistRow(g, p); }
+QVariantMap liveTrackRow(const ObjectGraph &g, const RoonObject &t) { return trackRow(g, t); }
+QVariantMap liveWorkRow(const ObjectGraph &g, const RoonObject &w) { return workRow(g, w); }
+QVariantMap liveStationRow(const ObjectGraph &g, const RoonObject &c) { return stationRow(g, c); }
+QString liveImageKey(const ObjectGraph &g, const RoonObject &o, const QString &field) { return imageKeyOf(g, o, field); }
+bool liveHasName(const RoonObject &o) { return hasName(o); }
 
 } // namespace loom

@@ -1,0 +1,558 @@
+// Settings > Storage: Roon's "Folders" page. The watched folders of the Core with their state and
+// row menu, the Add / Edit dialog with the options, the folder picker that browses the Core's own
+// filesystem and the network share dialog.
+#include "settings.h"
+
+#include <adwaita.h>
+
+#include <algorithm>
+#include <memory>
+
+namespace loom::gtk {
+namespace sui {
+
+namespace {
+
+const char *kIntro = "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way, "
+                     "unless you explicitly choose to add or delete them from your library.";
+
+struct Interval {
+    const char *text;
+    int hours;       // -1: "Schedule"
+};
+const Interval kIntervals[] = {{"Only on startup", 0}, {"1 hour", 1},  {"2 hours", 2},  {"4 hours", 4},
+                               {"8 hours", 8},         {"12 hours", 12}, {"24 hours", 24}, {"Schedule", -1}};
+
+std::string lastScanned(double ms)
+{
+    GDateTime *dt = g_date_time_new_from_unix_local(gint64(ms / 1000.0));
+    if (!dt)
+        return "Never scanned";
+    gchar *f = g_date_time_format(dt, "%Y-%m-%d %H:%M");
+    std::string out = std::string("Last scanned: ") + f;
+    g_free(f);
+    g_date_time_unref(dt);
+    return out;
+}
+
+std::string stateText(JsonObject *l)
+{
+    std::vector<std::string> lines;
+    if (!jstr(l, "path").empty())
+        lines.push_back(jstr(l, "path"));
+    if (jbool(l, "isScanning")) {
+        lines.push_back("Scanning now...");
+    } else if (!jbool(l, "isEnabled")) {
+        lines.push_back("Disabled");
+    } else if (!jbool(l, "isOnline")) {
+        lines.push_back("This directory is not available. Check the directory or edit this folder if it's been moved.");
+    } else {
+        if (jbool(l, "realTime"))
+            lines.push_back("Watching for new files in real time");
+        lines.push_back(jnum(l, "lastScanMs") > 0 ? lastScanned(jnum(l, "lastScanMs")) : "Never scanned");
+    }
+    const gint64 n = jint(l, "musicFileCount", 0);
+    lines.push_back(n == 1 ? "1 track imported" : std::to_string(n) + " tracks imported");
+    std::string out;
+    for (const std::string &s : lines)
+        out += (out.empty() ? "" : "\n") + s;
+    return out;
+}
+
+// ============================================================================================
+// network share
+// ============================================================================================
+void shareDialog()
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Add network share");
+    adw_dialog_set_content_width(d, 440);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hdr = adw_header_bar_new();
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+    onClick(cancel, [d] { adw_dialog_close(d); });
+    GtkWidget *ok = gtk_button_new_with_label("Add");
+    gtk_widget_add_css_class(ok, "suggested-action");
+    gtk_widget_set_name(ok, "share-add");
+    adw_header_bar_pack_start(ADW_HEADER_BAR(hdr), cancel);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), ok);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *g = group(page, nullptr, "Please enter the location of network share. You can specify a directory in the share location as well, but it will be ignored.");
+    auto entry = [&](const char *title, const char *name, bool password) {
+        GtkWidget *row = password ? adw_password_entry_row_new() : adw_entry_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
+        gtk_widget_set_name(row, name);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+        return row;
+    };
+    GtkWidget *path = entry("Network share location (ex: \\\\host\\share or smb://host/share)", "share-path", false);
+    GtkWidget *user = entry("Username (only if required)", "share-user", false);
+    GtkWidget *pass = entry("Password", "share-pass", true);
+    GtkWidget *wg = entry("Workgroup", "share-workgroup", false);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
+    adw_dialog_set_child(d, tv);
+    auto refresh = [ok, path] { gtk_widget_set_sensitive(ok, gtk_editable_get_text(GTK_EDITABLE(path))[0] != 0); };
+    refresh();
+    on(path, "changed", refresh);
+    onClick(ok, [d, path, user, pass, wg] {
+        st().call("storageAddShare", J{{"path", std::string(gtk_editable_get_text(GTK_EDITABLE(path)))},
+                                       {"username", std::string(gtk_editable_get_text(GTK_EDITABLE(user)))},
+                                       {"password", std::string(gtk_editable_get_text(GTK_EDITABLE(pass)))},
+                                       {"workgroup", std::string(gtk_editable_get_text(GTK_EDITABLE(wg)))}});
+        adw_dialog_close(d);
+    });
+    presentOver(d);
+}
+
+// ============================================================================================
+// folder picker (the Core's filesystem)
+// ============================================================================================
+struct Picker {
+    AdwDialog *dlg = nullptr;
+    GtkWidget *content = nullptr, *select = nullptr;
+    std::function<void(const std::string &entry, const std::string &path)> done;
+    bool askedEntries = false;
+};
+
+void pickerRebuild(const std::shared_ptr<Picker> &p)
+{
+    clearChildren(p->content);
+    JsonObject *b = st().propObj("storageBrowse");
+    JsonArray *drives = jarr(b, "drives");
+    if (!jlen(drives)) {
+        gtk_box_append(GTK_BOX(p->content), spinnerPage());
+        gtk_widget_set_sensitive(p->select, FALSE);
+        return;
+    }
+    const std::string drive = jstr(b, "drive");
+    // First answer of this session: open the drive's own start folder.
+    if (!p->askedEntries) {
+        p->askedEntries = true;
+        JsonObject *d0 = jat(drives, 0);
+        for (guint i = 0; i < jlen(drives); ++i)
+            if (jstr(jat(drives, i), "oid") == drive)
+                d0 = jat(drives, i);
+        const std::string def = jstr(d0, "default");
+        st().call("storageEntries", J{{"drive", jstr(d0, "oid")}, {"entry", (def.empty() || def == "0") ? jstr(d0, "root") : def}});
+    }
+    GtkWidget *box = vbox(12);
+    setMargins(box, 12);
+    // drive picker, with network shares
+    GtkWidget *dg = adw_preferences_group_new();
+    std::vector<std::string> titles, oids, roots;
+    GtkStringList *sl = gtk_string_list_new(nullptr);
+    guint sel = 0;
+    JsonObject *cur = nullptr;
+    for (guint i = 0; i < jlen(drives); ++i) {
+        JsonObject *dv = jat(drives, i);
+        std::string t = jstr(dv, "title");
+        t.erase(0, t.find_first_not_of(' '));
+        if (t.empty())
+            t = "Drive";
+        if (!jstr(dv, "subtitle").empty())
+            t += " (" + jstr(dv, "subtitle") + ")";
+        gtk_string_list_append(sl, t.c_str());
+        oids.push_back(jstr(dv, "oid"));
+        roots.push_back(jstr(dv, "root"));
+        if (jstr(dv, "oid") == drive) {
+            sel = i;
+            cur = dv;
+        }
+    }
+    GtkWidget *combo = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(combo), "Drive");
+    adw_combo_row_set_model(ADW_COMBO_ROW(combo), G_LIST_MODEL(sl));
+    g_object_unref(sl);
+    adw_combo_row_set_selected(ADW_COMBO_ROW(combo), sel);
+    gtk_widget_set_name(combo, "picker-drive");
+    GtkWidget *share = rowButton("Add network share", [] { shareDialog(); });
+    gtk_widget_set_name(share, "picker-add-share");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(combo), share);
+    if (cur && jint(cur, "type", 0) == 1) {
+        GtkWidget *rm = iconButton("user-trash-symbolic", "Remove drive", {"flat", "circular"});
+        gtk_widget_set_valign(rm, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(rm, "picker-remove-share");
+        const std::string doid = drive;
+        onClick(rm, [doid] {
+            confirm("Remove drive?", "Are you sure you want to remove this account information?", "Remove", true, [doid] { st().call("storageRemoveShare", J{{"drive", doid}}); });
+        });
+        adw_action_row_add_suffix(ADW_ACTION_ROW(combo), rm);
+    }
+    g_signal_connect_data(combo, "notify::selected", cb(+[](GObject *o, GParamSpec *, gpointer ud) {
+        auto *v = static_cast<std::pair<std::vector<std::string>, std::vector<std::string>> *>(ud);
+        const guint i = adw_combo_row_get_selected(ADW_COMBO_ROW(o));
+        if (i < v->first.size() && v->first[i] != jstr(st().propObj("storageBrowse"), "drive"))
+            st().call("storageEntries", J{{"drive", v->first[i]}, {"entry", v->second[i]}});
+    }), new std::pair<std::vector<std::string>, std::vector<std::string>>(oids, roots),
+        +[](gpointer p, GClosure *) { delete static_cast<std::pair<std::vector<std::string>, std::vector<std::string>> *>(p); }, GConnectFlags(0));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(dg), combo);
+    gtk_box_append(GTK_BOX(box), dg);
+
+    // where we are
+    const std::string path = jstr(b, "path"), entry = jstr(b, "entry"), parent = jstr(b, "parent");
+    const bool isRoot = jbool(b, "isRoot");
+    GtkWidget *here = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(here), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(here), "Selected folder");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(here), esc(path.empty() ? "/" : path).c_str());
+    gtk_widget_set_name(here, "picker-path");
+    GtkWidget *up = iconButton("go-up-symbolic", "Up", {"flat", "circular"});
+    gtk_widget_set_valign(up, GTK_ALIGN_CENTER);
+    gtk_widget_set_sensitive(up, !isRoot);
+    gtk_widget_set_name(up, "picker-up");
+    const std::string rootOid = cur ? jstr(cur, "root") : std::string();
+    onClick(up, [drive, parent, rootOid] { st().call("storageEntries", J{{"drive", drive}, {"entry", parent.empty() ? rootOid : parent}}); });
+    GtkWidget *nf = iconButton("folder-new-symbolic", "New folder", {"flat", "circular"});
+    gtk_widget_set_valign(nf, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(nf, "picker-new-folder");
+    onClick(nf, [drive, entry] {
+        PromptOptions o;
+        o.heading = "New folder";
+        o.body = "Please enter the name of the folder you wish to create.";
+        o.confirm = "Create";
+        o.onConfirm = [drive, entry](const std::string &n) { st().call("storageNewFolder", J{{"drive", drive}, {"entry", entry}, {"name", n}}); };
+        prompt(o);
+    });
+    adw_action_row_add_suffix(ADW_ACTION_ROW(here), nf);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(here), up);
+    GtkWidget *hg = adw_preferences_group_new();
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(hg), here);
+    gtk_box_append(GTK_BOX(box), hg);
+
+    // folders
+    JsonArray *entries = jarr(b, "entries");
+    GtkWidget *fg = adw_preferences_group_new();
+    for (guint i = 0; i < jlen(entries); ++i) {
+        JsonObject *e = jat(entries, i);
+        const std::string eoid = jstr(e, "oid");
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(e, "name").c_str());
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("folder-symbolic"));
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
+        if (jbool(e, "restricted"))
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Using this directory is not recommended.");
+        else if (jbool(e, "readOnly"))
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Read-only");
+        gtk_widget_set_name(row, ("picker-entry-" + jstr(e, "name")).c_str());
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        on(row, "activated", [drive, eoid] { st().call("storageEntries", J{{"drive", drive}, {"entry", eoid}}); });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), row);
+    }
+    if (!jlen(entries))
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(fg), "Empty folder.");
+    gtk_box_append(GTK_BOX(box), fg);
+    gtk_box_append(GTK_BOX(p->content), box);
+    gtk_widget_set_sensitive(p->select, !entry.empty());
+    g_object_set_data_full(G_OBJECT(p->select), "pick-entry", g_strdup(entry.c_str()), g_free);
+    g_object_set_data_full(G_OBJECT(p->select), "pick-path", g_strdup(path.c_str()), g_free);
+}
+
+void openPicker(std::function<void(const std::string &, const std::string &)> done)
+{
+    auto p = std::make_shared<Picker>();
+    p->done = std::move(done);
+    p->dlg = adw_dialog_new();
+    adw_dialog_set_title(p->dlg, "Choose music storage folder");
+    adw_dialog_set_content_width(p->dlg, 480);
+    adw_dialog_set_content_height(p->dlg, 620);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hdr = adw_header_bar_new();
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+    AdwDialog *dlg = p->dlg;
+    onClick(cancel, [dlg] { adw_dialog_close(dlg); });
+    p->select = gtk_button_new_with_label("Select");
+    gtk_widget_add_css_class(p->select, "suggested-action");
+    gtk_widget_set_name(p->select, "picker-select");
+    adw_header_bar_pack_start(ADW_HEADER_BAR(hdr), cancel);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), p->select);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    p->content = vbox(0);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), p->content);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
+    adw_dialog_set_child(p->dlg, tv);
+    onClick(p->select, [p] {
+        const char *e = static_cast<const char *>(g_object_get_data(G_OBJECT(p->select), "pick-entry"));
+        const char *pa = static_cast<const char *>(g_object_get_data(G_OBJECT(p->select), "pick-path"));
+        if (e && *e)
+            p->done(e, pa ? pa : "");
+        adw_dialog_close(p->dlg);   // the form's closing sends storageCloseBrowse, not this one
+    });
+    st().call("storageDrives");
+    st().watch(p->content, "storageBrowse", [p] { pickerRebuild(p); });
+    presentOver(p->dlg);
+}
+
+// ============================================================================================
+// Add / Edit dialog
+// ============================================================================================
+struct Form {
+    bool edit = false;
+    std::string oid, entry, path;
+    bool canLocation = true, canOptions = true;
+    std::vector<std::string> patterns;
+    bool iTunes = true, playlists = true, schedule = false;
+    int hours = 4;
+    GtkWidget *folderRow = nullptr, *patternGroup = nullptr, *save = nullptr;
+    std::vector<GtkWidget *> patternRows;
+};
+
+void patternsRebuild(const std::shared_ptr<Form> &f)
+{
+    for (GtkWidget *r : f->patternRows)
+        adw_preferences_group_remove(ADW_PREFERENCES_GROUP(f->patternGroup), r);
+    f->patternRows.clear();
+    for (size_t i = 0; i < f->patterns.size(); ++i) {
+        GtkWidget *row = actionRow(f->patterns[i]);
+        GtkWidget *rm = iconButton("window-close-symbolic", "Remove", {"flat", "circular"});
+        gtk_widget_set_valign(rm, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(rm, ("form-pattern-remove-" + std::to_string(i)).c_str());
+        onClick(rm, [f, i] {
+            if (i < f->patterns.size()) {
+                f->patterns.erase(f->patterns.begin() + long(i));
+                patternsRebuild(f);
+            }
+        });
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), rm);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(f->patternGroup), row);
+        f->patternRows.push_back(row);
+    }
+}
+
+void openForm(JsonObject *loc)
+{
+    auto f = std::make_shared<Form>();
+    JsonObject *cfg = jobj(loc, "config");
+    JsonArray *defaults = jarr(st().propObj("storage"), "defaultIgnorePatterns");
+    f->edit = loc != nullptr;
+    if (loc) {
+        f->oid = jstr(loc, "oid");
+        f->path = jstr(loc, "path");
+        f->canLocation = jbool(loc, "canEditLocation");
+        f->canOptions = jbool(loc, "canEditOptions");
+        JsonArray *pats = jarr(cfg, "ignorePatterns");
+        for (guint i = 0; i < jlen(pats); ++i)
+            f->patterns.push_back(jstrAt(pats, i));
+        f->iTunes = !jbool(cfg, "ignoreItunes");
+        f->playlists = !jbool(cfg, "ignorePlaylists");
+        f->schedule = jbool(cfg, "schedule");
+        f->hours = int(jint(cfg, "rescanDelay", 4));
+    } else {
+        JsonArray *pats = defaults;
+        for (guint i = 0; i < jlen(pats); ++i)
+            f->patterns.push_back(jstrAt(pats, i));
+    }
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, f->edit ? "Edit storage location" : "Add storage location");
+    adw_dialog_set_content_width(d, 520);
+    adw_dialog_set_content_height(d, 720);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hdr = adw_header_bar_new();
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+    gtk_widget_set_name(cancel, "form-cancel");
+    onClick(cancel, [d] { adw_dialog_close(d); });
+    f->save = gtk_button_new_with_label("Save");
+    gtk_widget_add_css_class(f->save, "suggested-action");
+    gtk_widget_set_name(f->save, "form-save");
+    adw_header_bar_pack_start(ADW_HEADER_BAR(hdr), cancel);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), f->save);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
+    GtkWidget *page = adw_preferences_page_new();
+
+    GtkWidget *g1 = group(page, nullptr, "Roon will scan this folder, and any supported files it finds will be added to your library. It will also monitor this folder for future imports.");
+    f->folderRow = actionRow("Folder", f->path.empty() ? "No folder chosen yet." : f->path);
+    gtk_widget_set_name(f->folderRow, "form-folder");
+    GtkWidget *browse = rowButton("Browse…", [f] {
+        openPicker([f](const std::string &entry, const std::string &path) {
+            f->entry = entry;
+            f->path = path;
+            setSubtitle(f->folderRow, path);
+            gtk_widget_set_sensitive(f->save, TRUE);
+        });
+    });
+    gtk_widget_set_name(browse, "form-browse");
+    gtk_widget_set_sensitive(browse, f->canLocation);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(f->folderRow), browse);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), f->folderRow);
+    gtk_widget_set_sensitive(f->save, f->edit);
+
+    GtkWidget *g2 = group(page, "Options");
+    auto sw = [&](const char *title, const char *sub, const char *name, bool active, std::function<void(bool)> set) {
+        GtkWidget *row = adw_switch_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub);
+        adw_switch_row_set_active(ADW_SWITCH_ROW(row), active);
+        gtk_widget_set_name(row, name);
+        gtk_widget_set_sensitive(row, f->canOptions);
+        on(row, "notify::active", [row, set] { set(adw_switch_row_get_active(ADW_SWITCH_ROW(row))); });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), row);
+    };
+    sw("Import iTunes playlists", "If an iTunes XML is found in this folder, Roon will import any iTunes playlists into your library.", "form-itunes", f->iTunes,
+       [f](bool v) { f->iTunes = v; });
+    sw("Import other playlists", "Roon will import M3U playlists it finds in this folder.", "form-playlists", f->playlists, [f](bool v) { f->playlists = v; });
+    GtkWidget *combo = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(combo), "Automatic rescan interval");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(combo), "Any changes reported by this folder will automatically be reflected in Roon. This setting will determine how often the folder will also be rescanned for changes.");
+    GtkStringList *sl = gtk_string_list_new(nullptr);
+    guint selIdx = 3;
+    for (size_t i = 0; i < std::size(kIntervals); ++i) {
+        gtk_string_list_append(sl, kIntervals[i].text);
+        if (f->schedule ? kIntervals[i].hours == -1 : kIntervals[i].hours == f->hours)
+            selIdx = guint(i);
+    }
+    adw_combo_row_set_model(ADW_COMBO_ROW(combo), G_LIST_MODEL(sl));
+    g_object_unref(sl);
+    adw_combo_row_set_selected(ADW_COMBO_ROW(combo), selIdx);
+    gtk_widget_set_name(combo, "form-interval");
+    gtk_widget_set_sensitive(combo, f->canOptions);
+    on(combo, "notify::selected", [combo, f] {
+        const guint i = adw_combo_row_get_selected(ADW_COMBO_ROW(combo));
+        if (i >= std::size(kIntervals))
+            return;
+        f->schedule = kIntervals[i].hours < 0;
+        if (!f->schedule)
+            f->hours = kIntervals[i].hours;
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), combo);
+
+    f->patternGroup = group(page, "Ignored paths", "Folders matching any of these patterns will be skipped when Roon scans.");
+    gtk_widget_set_sensitive(f->patternGroup, f->canOptions);
+    GtkWidget *add = adw_entry_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(add), "Add a pattern (separate several with ;)");
+    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(add), TRUE);
+    gtk_widget_set_name(add, "form-pattern-add");
+    on(add, "apply", [add, f] {
+        std::string t = gtk_editable_get_text(GTK_EDITABLE(add));
+        size_t pos = 0;
+        while (pos <= t.size()) {
+            size_t semi = t.find(';', pos);
+            if (semi == std::string::npos)
+                semi = t.size();
+            std::string one = t.substr(pos, semi - pos);
+            const size_t a = one.find_first_not_of(" \t"), b = one.find_last_not_of(" \t");
+            if (a != std::string::npos && std::find(f->patterns.begin(), f->patterns.end(), one.substr(a, b - a + 1)) == f->patterns.end())
+                f->patterns.push_back(one.substr(a, b - a + 1));
+            pos = semi + 1;
+        }
+        gtk_editable_set_text(GTK_EDITABLE(add), "");
+        patternsRebuild(f);
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(f->patternGroup), add);
+    patternsRebuild(f);
+
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
+    adw_dialog_set_child(d, tv);
+    onClick(f->save, [d, f] {
+        J args{{"ignorePatterns", Jv::strings(f->patterns)}, {"ignoreItunes", !f->iTunes}, {"ignorePlaylists", !f->playlists}, {"rescanDelay", f->hours}, {"schedule", f->schedule}};
+        if (f->edit) {
+            args.set("oid", f->oid);
+            if (!f->entry.empty())
+                args.set("entry", f->entry);
+            st().call("storageEdit", args);
+        } else {
+            if (f->entry.empty())
+                return;
+            args.set("entry", f->entry);
+            st().call("storageAdd", args);
+        }
+        adw_dialog_close(d);
+    });
+    on(d, "closed", [] { st().call("storageCloseBrowse"); });   // after storageAdd / storageEdit
+    presentOver(d);
+}
+
+// ============================================================================================
+// the rows
+// ============================================================================================
+GtkWidget *rowMenu(JsonObject *l)
+{
+    const std::string oid = jstr(l, "oid");
+    struct Item {
+        const char *text, *name;
+        bool show;
+        std::function<void()> fn;
+    };
+    const bool enabled = jbool(l, "isEnabled");
+    auto copy = std::make_shared<J>(l);
+    std::vector<Item> items = {
+        {"Force rescan", "storage-rescan", jbool(l, "canRescan"), [oid] { st().call("storageRescan", J{{"oid", oid}}); }},
+        {enabled ? "Disable" : "Enable", enabled ? "storage-disable" : "storage-enable", jbool(l, "canEnableDisable"),
+         [oid, enabled] { st().call(enabled ? "storageDisable" : "storageEnable", J{{"oid", oid}}); }},
+        {"Edit", "storage-edit", jbool(l, "canEditLocation") || jbool(l, "canEditOptions"), [copy] { openForm(copy->obj()); }},
+        {"Remove", "storage-remove", jbool(l, "canRemove"), [oid, name = jstr(l, "name")] {
+             confirm("Remove folder?", "Roon will stop monitoring " + name + ". Your files are left where they are.", "Remove", true, [oid] { st().call("storageRemove", J{{"oid", oid}}); });
+         }},
+    };
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
+    addClasses(mb, {"flat", "circular"});
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(mb, "More");
+    gtk_widget_set_name(mb, "storage-menu");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(2);
+    setMargins(box, 6);
+    int shown = 0;
+    for (Item &it : items) {
+        if (!it.show)
+            continue;
+        ++shown;
+        GtkWidget *b = gtk_button_new();
+        addClasses(b, {"flat", "menu-entry"});
+        gtk_button_set_child(GTK_BUTTON(b), label(it.text));
+        gtk_widget_set_name(b, it.name);
+        auto fn = it.fn;
+        onClick(b, [pop, fn] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            fn();
+        });
+        gtk_box_append(GTK_BOX(box), b);
+    }
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    gtk_widget_set_visible(mb, shown > 0);
+    return mb;
+}
+
+} // namespace
+
+GtkWidget *storagePage()
+{
+    GtkWidget *page = adw_preferences_page_new();
+    adw_preferences_page_set_name(ADW_PREFERENCES_PAGE(page), "storage");
+    adw_preferences_page_set_title(ADW_PREFERENCES_PAGE(page), "Storage");
+    adw_preferences_page_set_icon_name(ADW_PREFERENCES_PAGE(page), "drive-harddisk-symbolic");
+    GtkWidget *g = group(page, "Folders", kIntro);
+    GtkWidget *add = rowButton("Add folder", [] { openForm(nullptr); }, {"suggested-action"});
+    gtk_widget_set_name(add, "storage-add");
+    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), add);
+    dynamicRows(g, {"storage"}, [](std::vector<GtkWidget *> &rows) {
+        JsonArray *locs = jarr(st().propObj("storage"), "locations");
+        for (guint i = 0; i < jlen(locs); ++i) {
+            JsonObject *l = jat(locs, i);
+            GtkWidget *row = actionRow(jstr(l, "name"), stateText(l));
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name(jstr(l, "type") == "CIFSShare" ? "network-server-symbolic" : "folder-music-symbolic"));
+            gtk_widget_set_name(row, ("storage-row-" + jstr(l, "oid")).c_str());
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), rowMenu(l));
+            rows.push_back(row);
+        }
+        if (!jlen(locs))
+            rows.push_back(actionRow("No folders yet", "Add a folder and Roon starts importing what is in it."));
+    });
+    return page;
+}
+
+void openStorageForm(JsonObject *loc) { openForm(loc); }
+
+} // namespace sui
+} // namespace loom::gtk

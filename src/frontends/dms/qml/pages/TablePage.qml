@@ -120,6 +120,7 @@ Item {
             readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
             selected: nowPlaying
             onClicked: root.activated(root.rows.get(index))
+            onContextRequested: (x, y) => { if (root.showMore) root.moreRequested(root.rows.get(index), row.pointerAt(x, y)); }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingL

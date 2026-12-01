@@ -287,6 +287,9 @@ Kirigami.ScrollablePage {
                 detail: cell.model.format || ""
                 compilation: !!cell.model.compilation
                 playable: true
+                menuKind: "album"
+                menuOid: cell.model.oid || ""
+                menuKey: cell.model.key
                 onClicked: root.openAlbum(cell.model.key)
                 onPlayClicked: Roon.playAlbum(cell.model.key, "now")
             }

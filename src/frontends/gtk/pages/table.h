@@ -36,6 +36,9 @@ struct Table {
 // answer by calling tableSetSort with what it settled on.
 Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std::function<void(JsonObject *, guint)> activate,
                std::function<void(const std::string &, GtkSortType)> onSort = {});
+// Right-click / long-press on any cell of a row runs fn(anchor, row) with the menu pointing at the pointer
+// (fn opens the row's item menu, the same one its ⋯ button opens).
+void tableSetContext(const Table &t, std::function<void(GtkWidget *anchor, JsonObject *row)> fn);
 void tableSetVisible(const Table &t, const std::string &columnId, bool visible);
 void tableSetSort(const Table &t, const std::string &columnId, GtkSortType order);   // "" = no indicator
 // Runs refresh() on every bound cell (a now-playing change).

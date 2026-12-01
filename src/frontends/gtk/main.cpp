@@ -9,12 +9,15 @@
 #include "pages/settings.h"
 #include "player.h"
 #include "menus.h"
+#include "muse.h"
 #include "shell.h"
+#include "signalpath.h"
 
 #include <adwaita.h>
 
 #include <algorithm>
 #include <cstdlib>
+#include <cstdio>
 #include <cstring>
 #include <vector>
 
@@ -110,6 +113,193 @@ GtkWidget *openPopover(GtkWidget *w)
         if (GtkWidget *p = openPopover(c))
             return p;
     return nullptr;
+}
+
+
+// --- screenshots and scripted steps ------------------------------------------------------------
+void saveWidgetPng(GtkWidget *w, GtkNative *native, const std::string &path)
+{
+    const int width = std::max(1, gtk_widget_get_width(w)), height = std::max(1, gtk_widget_get_height(w));
+    GdkPaintable *paintable = gtk_widget_paintable_new(w);
+    GtkSnapshot *snap = gtk_snapshot_new();
+    gdk_paintable_snapshot(paintable, snap, width, height);
+    if (GskRenderNode *node = gtk_snapshot_free_to_node(snap)) {
+        graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, float(width), float(height));
+        if (GdkTexture *tex = gsk_renderer_render_texture(gtk_native_get_renderer(native), node, &bounds)) {
+            gdk_texture_save_to_png(tex, path.c_str());
+            g_object_unref(tex);
+        }
+        gsk_render_node_unref(node);
+    }
+    g_object_unref(paintable);
+}
+
+// The window plus, next to it, any open popover (its own surface).
+void saveShot(App &a, const std::string &path, GtkWidget *popHint)
+{
+    saveWidgetPng(GTK_WIDGET(a.win), GTK_NATIVE(a.win), path);
+    GtkWidget *pop = popHint && gtk_widget_get_visible(popHint) ? popHint : openPopover(GTK_WIDGET(a.win));
+    if (pop && gtk_widget_get_visible(pop))
+        saveWidgetPng(pop, GTK_NATIVE(pop), path.substr(0, path.size() - 4) + "-popover.png");
+}
+
+GtkWidget *findNamed(GtkWidget *w, const std::string &name)
+{
+    if (!w)
+        return nullptr;
+    if (name == gtk_widget_get_name(w))
+        return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkWidget *f = findNamed(c, name))
+            return f;
+    return nullptr;
+}
+
+GtkWidget *findType(GtkWidget *w, GType type)
+{
+    if (!w)
+        return nullptr;
+    if (G_TYPE_CHECK_INSTANCE_TYPE(w, type))
+        return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkWidget *f = findType(c, type))
+            return f;
+    return nullptr;
+}
+
+void emitGesture(GtkWidget *w, bool longPress)
+{
+    GListModel *ctl = gtk_widget_observe_controllers(w);
+    const double x = gtk_widget_get_width(w) / 2.0, y = gtk_widget_get_height(w) / 2.0;
+    for (guint i = 0; i < g_list_model_get_n_items(ctl); ++i) {
+        GObject *o = G_OBJECT(g_list_model_get_item(ctl, i));
+        if (longPress && GTK_IS_GESTURE_LONG_PRESS(o))
+            g_signal_emit_by_name(o, "pressed", x, y);
+        else if (!longPress && GTK_IS_GESTURE_CLICK(o) && gtk_gesture_single_get_button(GTK_GESTURE_SINGLE(o)) == GDK_BUTTON_SECONDARY)
+            g_signal_emit_by_name(o, "pressed", 1, x, y);
+        g_object_unref(o);
+    }
+    g_object_unref(ctl);
+}
+
+// --steps "click:name;secondary:name;long:name;text:name=value;spin:name=value;combo:name=index;
+//          scroll:name;wait:ms;shot:tag": runs one step every 700 ms (wait adds more), widgets are
+// found by gtk_widget_set_name. shot:tag saves <out>-<tag>.png (+ -popover.png when one is open).
+std::vector<std::string> g_steps;
+size_t g_stepAt = 0;
+
+gboolean finishShot(gpointer u);
+
+gboolean runStep(gpointer u)
+{
+    auto *a = static_cast<App *>(u);
+    if (g_stepAt >= g_steps.size()) {
+        if (!a->shot.out.empty())
+            g_timeout_add(900, finishShot, a);
+        return G_SOURCE_REMOVE;
+    }
+    const std::string st = g_steps[g_stepAt++];
+    const size_t c = st.find(':');
+    const std::string op = st.substr(0, c), arg = c == std::string::npos ? "" : st.substr(c + 1);
+    const size_t eq = arg.find('=');
+    const std::string name = arg.substr(0, eq), val = eq == std::string::npos ? "" : arg.substr(eq + 1);
+    guint next = 700;
+    if (op == "wait") {
+        next = guint(std::max(100, std::atoi(arg.c_str())));
+    } else if (op == "respond") {
+        // answers the open AdwAlertDialog with response id <arg> and closes it
+        if (GtkWidget *d = findType(GTK_WIDGET(a->win), ADW_TYPE_ALERT_DIALOG)) {
+            g_signal_emit_by_name(d, "response", arg.c_str());
+            adw_dialog_force_close(ADW_DIALOG(d));
+        } else {
+            g_printerr("step %s: no alert dialog\n", st.c_str());
+        }
+    } else if (op == "drag") {
+        // drag:<name>=x,y,dx,dy (fractions of the widget): a whole drag gesture in one step
+        GtkWidget *w = findNamed(GTK_WIDGET(a->win), name);
+        double v[4] = {0, 0, 0, 0};
+        std::sscanf(val.c_str(), "%lf,%lf,%lf,%lf", &v[0], &v[1], &v[2], &v[3]);
+        if (w) {
+            GListModel *ctl = gtk_widget_observe_controllers(w);
+            const double W = gtk_widget_get_width(w), H = gtk_widget_get_height(w);
+            for (guint i = 0; i < g_list_model_get_n_items(ctl); ++i) {
+                GObject *o = G_OBJECT(g_list_model_get_item(ctl, i));
+                if (GTK_IS_GESTURE_DRAG(o)) {
+                    g_signal_emit_by_name(o, "drag-begin", v[0] * W, v[1] * H);
+                    g_signal_emit_by_name(o, "drag-update", v[2] * W, v[3] * H);
+                    g_signal_emit_by_name(o, "drag-end", v[2] * W, v[3] * H);
+                }
+                g_object_unref(o);
+            }
+            g_object_unref(ctl);
+        }
+    } else if (op == "popdown") {
+        if (GtkWidget *p = openPopover(GTK_WIDGET(a->win)))
+            gtk_popover_popdown(GTK_POPOVER(p));
+    } else if (op == "close") {
+        // closes the topmost dialog (the first AdwDialog found under the window)
+        if (GtkWidget *d = findType(GTK_WIDGET(a->win), ADW_TYPE_DIALOG))
+            adw_dialog_force_close(ADW_DIALOG(d));
+    } else if (op == "shot") {
+        std::string out = a->shot.out;
+        saveShot(*a, out.substr(0, out.size() - 4) + "-" + arg + ".png", g_shotPop);
+    } else {
+        GtkWidget *w = findNamed(GTK_WIDGET(a->win), name);
+        if (!w) {
+            g_printerr("step %s: no widget named %s\n", st.c_str(), name.c_str());
+        } else if (op == "click") {
+            if (GTK_IS_MENU_BUTTON(w))
+                gtk_menu_button_popup(GTK_MENU_BUTTON(w));
+            else if (GTK_IS_SWITCH(w))
+                gtk_switch_set_active(GTK_SWITCH(w), !gtk_switch_get_active(GTK_SWITCH(w)));
+            else if (GTK_IS_CHECK_BUTTON(w))
+                gtk_check_button_set_active(GTK_CHECK_BUTTON(w), !gtk_check_button_get_active(GTK_CHECK_BUTTON(w)));
+            else if (GTK_IS_BUTTON(w) && !GTK_IS_TOGGLE_BUTTON(w))
+                g_signal_emit_by_name(w, "clicked");   // works for buttons inside a collapsed expander too
+            else if (!gtk_widget_activate(w))
+                g_signal_emit_by_name(w, "clicked");
+        } else if (op == "secondary") {
+            emitGesture(w, false);
+        } else if (op == "long") {
+            emitGesture(w, true);
+        } else if (op == "text") {
+            gtk_editable_set_text(GTK_EDITABLE(w), val.c_str());
+        } else if (op == "spin") {
+            if (ADW_IS_SPIN_ROW(w))
+                adw_spin_row_set_value(ADW_SPIN_ROW(w), std::atof(val.c_str()));
+            else if (GTK_IS_SPIN_BUTTON(w))
+                gtk_spin_button_set_value(GTK_SPIN_BUTTON(w), std::atof(val.c_str()));
+        } else if (op == "combo") {
+            if (ADW_IS_COMBO_ROW(w))
+                adw_combo_row_set_selected(ADW_COMBO_ROW(w), guint(std::atoi(val.c_str())));
+        } else if (op == "scroll") {
+            if (GtkScrolledWindow *sw = findScroller(w))
+                gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(sw), std::atof(val.c_str()));
+        }
+    }
+    g_timeout_add(next, runStep, a);
+    return G_SOURCE_REMOVE;
+}
+
+gboolean finishShot(gpointer u)
+{
+    auto *a = static_cast<App *>(u);
+    GtkWidget *w = GTK_WIDGET(a->win);
+    if (std::getenv("LOOM_GTK_DEBUG_MIN")) {
+        dumpWide(w, gtk_widget_get_width(w) - 40, 0);
+        g_printerr("bottom-bar-height=%d split margin=%d split h=%d win h=%d\n", adw_bottom_sheet_get_bottom_bar_height(a->sheet),
+                   gtk_widget_get_margin_bottom(GTK_WIDGET(a->split)), gtk_widget_get_height(GTK_WIDGET(a->split)), gtk_widget_get_height(w));
+    }
+    saveWidgetPng(w, GTK_NATIVE(a->win), a->shot.out);
+    // Popovers are their own surfaces: save the open one next to the window shot.
+    GtkWidget *pop = a->shot.page == "popmenu" ? openPopover(GTK_WIDGET(a->win)) : a->shot.page == "zones" ? a->player->zonePopover() : a->shot.page == "volume" ? a->player->volumePopover()
+                   : (a->shot.page == "trackmenu" || a->shot.page == "albummenu" || a->shot.page == "menulocal") ? lastItemMenu() : g_shotPop;
+    if (!pop || !gtk_widget_get_visible(pop))
+        pop = openPopover(w);
+    if (pop && gtk_widget_get_visible(pop))
+        saveWidgetPng(pop, GTK_NATIVE(pop), a->shot.out.substr(0, a->shot.out.size() - 4) + "-popover.png");
+    g_application_quit(G_APPLICATION(a->gapp));
+    return G_SOURCE_REMOVE;
 }
 
 void shotNavigate(App &a)
@@ -212,12 +402,26 @@ void shotNavigate(App &a)
         } else if (k == "forget") sui::confirm("Forget pairing?", "Loom stays unpaired until you enable it again in Roon under Settings, Extensions.", "Forget", true, [] {});
         return;
     }
+    if (p == "signalpath") {
+        if (GtkWidget *dot = findNamed(GTK_WIDGET(a.win), "signal-dot"))
+            openSignalPath(dot);
+        return;
+    }
+    if (p == "delete") {   // the delete flow over a mock/real preview: --key <kind>:<oid>
+        const size_t c = k.find(':');
+        a.store.call("previewDelete", J{{"kind", c == std::string::npos ? "album" : k.substr(0, c)}, {"oid", c == std::string::npos ? "1" : k.substr(c + 1)}});
+        return;
+    }
+    if (p == "menulocal") {   // an album menu whose map says local: "Delete…" shows
+        openItemMenu(GTK_WIDGET(a.player->bottomBar()), k == "track" ? "track" : "album", "1", J{{"title", "A local album"}, {"subtitle", "Someone"}, {"local", true}, {"albumKey", "44335"}});
+        return;
+    }
     if (p == "zones") { a.player->popupZones(); return; }
     if (p == "volume") { a.player->popupVolume(); return; }
     if (p == "zonesettings") { openZoneSettings(); return; }
     if (p == "sleep") { openSleepTimer(); return; }
     if (p == "displays") { openDisplays(); return; }
-    if (p == "dsp") { openDsp(); return; }
+    if (p == "dsp" || p == "muse") { openMuse(k); return; }
     if (p == "shortcuts") { showShortcuts(); return; }
     if (p == "about") { showAbout(); return; }
     if (p == "bookmarks") { manageBookmarksDialog(); return; }
@@ -335,6 +539,18 @@ int main(int argc, char **argv)
             a->shot.delayMs = std::max(200, std::atoi(argv[++i]));
         else if (arg("--scroll"))
             a->shot.scrollY = std::max(0, std::atoi(argv[++i]));
+        else if (arg("--steps")) {
+            std::string all = argv[++i];
+            size_t pos = 0;
+            while (pos <= all.size()) {
+                size_t semi = all.find(';', pos);
+                if (semi == std::string::npos)
+                    semi = all.size();
+                if (semi > pos)
+                    g_steps.push_back(all.substr(pos, semi - pos));
+                pos = semi + 1;
+            }
+        }
         else if (std::strcmp(argv[i], "--dark") == 0)
             a->shot.dark = true;
         else
@@ -363,6 +579,8 @@ int main(int argc, char **argv)
                 return G_SOURCE_REMOVE;
             }, a);
         }
+        if (!g_steps.empty())
+            g_timeout_add(guint(std::max(300, a->shot.delayMs / 3 + 1500)), runStep, a);
         if (!g_shotTab.empty()) {
             g_timeout_add(guint(std::max(300, a->shot.delayMs - 2500)), +[](gpointer u) -> gboolean {
                 auto *a = static_cast<App *>(u);
@@ -382,52 +600,8 @@ int main(int argc, char **argv)
                 return G_SOURCE_REMOVE;
             }, a);
         }
-        if (!a->shot.out.empty()) {
-            g_timeout_add(guint(a->shot.delayMs), +[](gpointer u) -> gboolean {
-                auto *a = static_cast<App *>(u);
-                GtkWidget *w = GTK_WIDGET(a->win);
-                if (std::getenv("LOOM_GTK_DEBUG_MIN")) {
-                    dumpWide(w, gtk_widget_get_width(w) - 40, 0);
-                    g_printerr("bottom-bar-height=%d split margin=%d split h=%d win h=%d\n", adw_bottom_sheet_get_bottom_bar_height(a->sheet),
-                               gtk_widget_get_margin_bottom(GTK_WIDGET(a->split)), gtk_widget_get_height(GTK_WIDGET(a->split)), gtk_widget_get_height(w));
-                }
-                GdkPaintable *paintable = gtk_widget_paintable_new(w);
-                const int width = std::max(1, gtk_widget_get_width(w)), height = std::max(1, gtk_widget_get_height(w));
-                GtkSnapshot *snap = gtk_snapshot_new();
-                gdk_paintable_snapshot(paintable, snap, width, height);
-                if (GskRenderNode *node = gtk_snapshot_free_to_node(snap)) {
-                    graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, float(width), float(height));
-                    if (GdkTexture *tex = gsk_renderer_render_texture(gtk_native_get_renderer(GTK_NATIVE(a->win)), node, &bounds)) {
-                        gdk_texture_save_to_png(tex, a->shot.out.c_str());
-                        g_object_unref(tex);
-                    }
-                    gsk_render_node_unref(node);
-                }
-                g_object_unref(paintable);
-                // Popovers are their own surfaces: save the open one next to the window shot.
-                GtkWidget *pop = a->shot.page == "popmenu" ? openPopover(GTK_WIDGET(a->win)) : a->shot.page == "zones" ? a->player->zonePopover() : a->shot.page == "volume" ? a->player->volumePopover()
-                               : (a->shot.page == "trackmenu" || a->shot.page == "albummenu") ? lastItemMenu() : g_shotPop;
-                if (pop && gtk_widget_get_visible(pop)) {
-                    const int pw = std::max(1, gtk_widget_get_width(pop)), ph = std::max(1, gtk_widget_get_height(pop));
-                    GdkPaintable *pp = gtk_widget_paintable_new(pop);
-                    GtkSnapshot *ps = gtk_snapshot_new();
-                    gdk_paintable_snapshot(pp, ps, pw, ph);
-                    if (GskRenderNode *node = gtk_snapshot_free_to_node(ps)) {
-                        graphene_rect_t bounds = GRAPHENE_RECT_INIT(0, 0, float(pw), float(ph));
-                        if (GdkTexture *tex = gsk_renderer_render_texture(gtk_native_get_renderer(GTK_NATIVE(pop)), node, &bounds)) {
-                            std::string out = a->shot.out;
-                            out = out.substr(0, out.size() - 4) + "-popover.png";
-                            gdk_texture_save_to_png(tex, out.c_str());
-                            g_object_unref(tex);
-                        }
-                        gsk_render_node_unref(node);
-                    }
-                    g_object_unref(pp);
-                }
-                g_application_quit(G_APPLICATION(a->gapp));
-                return G_SOURCE_REMOVE;
-            }, a);
-        }
+        if (!a->shot.out.empty() && g_steps.empty())
+            g_timeout_add(guint(a->shot.delayMs), finishShot, a);
     }), a);
     const int rc = g_application_run(G_APPLICATION(a->gapp), gtkArgc, gtkArgv.data());
     a->store.ipc().stop();

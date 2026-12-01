@@ -40,6 +40,9 @@ ColumnLayout {
                 inLibrary: !!modelData.inLibrary
                 circle: root.people
                 playable: root.playable && !root.people
+                menuKind: root.people ? "artist" : "album"
+                menuOid: modelData.oid || ""
+                menuKey: modelData.key
                 onClicked: Router.go(root.people ? "artist" : "album", modelData.key)
                 onPlayClicked: Roon.playAlbum(modelData.key, "now")
             }

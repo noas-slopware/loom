@@ -151,6 +151,9 @@ ColumnLayout {
                 inLibrary: cell.model.inLibrary === true
                 compilation: cell.model.compilation === true
                 playable: true
+                menuKind: "album"
+                menuOid: cell.model.oid || ""
+                menuKey: cell.model.key || ""
                 onClicked: root.openItem(cell.model)
                 onPlayClicked: root.playItem(cell.model)
             }
@@ -168,6 +171,8 @@ ColumnLayout {
                 imageKey: cell.model.image
                 title: cell.model.title
                 circle: true
+                menuKind: "artist"
+                menuOid: cell.model.oid || ""
                 onClicked: root.openItem(cell.model)
             }
         }
@@ -181,6 +186,7 @@ ColumnLayout {
             service: root.service
             imageKey: model.image
             title: model.title
+            menuOid: model.oid || ""
             onClicked: root.openItem(model)
             onPlayClicked: root.playItem(model)
         }
@@ -193,6 +199,7 @@ ColumnLayout {
             imageKey: model.image
             title: model.title
             subtitle: model.subtitle || ""
+            menuOid: model.oid || ""
             onClicked: root.openItem(model)
             onPlayClicked: Roon.playHome("playlist", model.oid)
         }
@@ -259,7 +266,7 @@ ColumnLayout {
                 explicitContent: model.explicit === true
                 tidal: model.tidal === true
                 inLibrary: model.inLibrary === true
-                onClicked: if (model.oid) Roon.trackAction(model.oid, "now")
+                onClicked: if (!holdConsumed && model.oid) Roon.trackAction(model.oid, "now")
             }
         }
     }
@@ -293,6 +300,9 @@ ColumnLayout {
                     inLibrary: gcell.model.inLibrary === true
                     compilation: gcell.model.compilation === true
                     playable: gcell.model.kind !== "artist"
+                    menuKind: gcell.model.kind === "artist" ? "artist" : "album"
+                    menuOid: gcell.model.oid || ""
+                    menuKey: gcell.model.key || ""
                     onClicked: root.openItem(gcell.model)
                     onPlayClicked: root.playItem(gcell.model)
                 }

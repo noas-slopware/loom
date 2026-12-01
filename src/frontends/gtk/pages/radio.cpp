@@ -133,6 +133,15 @@ GtkWidget *listenRow(JsonObject *r, bool played)
             else
                 S().call("trackAction", J{{"oid", jstr(x, "oid")}, {"action", "now"}});
         });
+    onContextMenu(row.root, [root = row.root, copy](double x, double y) {
+        JsonObject *x2 = copy.obj();
+        if (jstr(x2, "oid").empty())
+            return;
+        if (jstr(x2, "kind") == "track")
+            atPointer(root, x, y, [&] { trackMenuFor(root, x2, ""); });
+        else
+            openItemMenuAt(root, x, y, jstr(x2, "kind"), jstr(x2, "oid"), J{{"title", jstr(x2, "title")}, {"subtitle", jstr(x2, "subtitle")}, {"image", jstr(x2, "image")}});
+    });
     if (row.more) {
         GtkWidget *more = row.more;
         onClick(more, [more, copy] {

@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Desktop player bar (Elisa-like footer; Roon's transport bar): what plays on the left (cover
 // opens Now Playing, title opens the album, every performer a link), transport in the middle
-// (Roon Radio, previous, play/pause, next, loop, shuffle, mirroring the zone) over a seek slider
+// (the signal path light, previous, play/pause, next, loop, shuffle, mirroring the zone) over a seek slider
 // that seeks when released, with times; zone button, volume button (level or "Fixed"), lyrics
 // (only when the track has lyrics) and queue on the right.
 Controls.ToolBar {
@@ -16,11 +16,13 @@ Controls.ToolBar {
     property bool lyricsOpen: false
     property alias zoneButton: zoneBtn
     property alias volumeButton: volBtn
+    property alias signalButton: spBtn
     signal openNowPlaying
     signal toggleQueue
     signal toggleLyrics
     signal openZones
     signal openVolume
+    signal openSignalPath
 
     readonly property var zone: Roon.currentZone
     readonly property var np: Roon.nowPlaying
@@ -100,11 +102,9 @@ Controls.ToolBar {
                 id: transport
                 Layout.alignment: Qt.AlignHCenter
                 spacing: Kirigami.Units.smallSpacing
-                Tool {
-                    icon.name: "radio"
-                    text: "Roon Radio"
-                    checked: !!bar.zone.radio
-                    onClicked: Roon.setRadio(!bar.zone.radio)
+                SignalDotButton {
+                    id: spBtn
+                    onOpenPopup: bar.openSignalPath()
                 }
                 Tool {
                     icon.name: "media-skip-backward"

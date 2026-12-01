@@ -244,6 +244,18 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
             Cell *c = cc->t->spec.cols[cc->index].make();
             g_object_set_data_full(G_OBJECT(c->root), "lib-cell", c, +[](gpointer p) { delete static_cast<Cell *>(p); });
             g_object_set_data(G_OBJECT(c->root), "lib-owner", cc->t);
+            gtk_widget_set_name(c->root, "table-cell");
+            if (cc->t->spec.more) {
+                // right-click / long-press anywhere on the row: the same menu its ⋯ opens, at the pointer
+                GtkWidget *w = c->root;
+                const Table *tb = cc->t;
+                onContextMenu(w, [w, tb](double x, double y) {
+                    auto *lr = static_cast<LoomRow *>(g_object_get_data(G_OBJECT(w), "ctx-loomrow"));
+                    JsonObject *o = lr ? loom_row_get(lr) : nullptr;
+                    if (o && !jstr(o, "oid").empty())
+                        atPointer(w, x, y, [&] { tb->spec.more(w, o); });
+                });
+            }
             gtk_list_item_set_child(GTK_LIST_ITEM(obj), c->root);
         }), ctxs->back().get());
         g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
@@ -253,6 +265,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
             if (!c)
                 return;
             owner->live.insert(c);
+            g_object_set_data_full(G_OBJECT(w), "ctx-loomrow", g_object_ref(gtk_list_item_get_item(GTK_LIST_ITEM(obj))), g_object_unref);
             if (c->bind)
                 c->bind(loom_row_get(LOOM_ROW(gtk_list_item_get_item(GTK_LIST_ITEM(obj)))), gtk_list_item_get_position(GTK_LIST_ITEM(obj)));
         }), nullptr);
@@ -441,6 +454,11 @@ GtkWidget *narrowList(const TableSpec &spec)
             });
             gtk_box_append(GTK_BOX(box), n->more);
         }
+        if (ctx->spec->more)
+            onContextMenu(box, [box, n, ctx](double x, double y) {
+                if (n->row && !jstr(n->row, "oid").empty())
+                    atPointer(box, x, y, [&] { ctx->spec->more(box, n->row); });
+            });
         S().watch(box, "nowPlayingInfo", [n] { gtk_widget_set_visible(n->scrim, n->first && isNowPlaying(n->trackKey)); }, false);
         g_object_set_data_full(G_OBJECT(box), "ncell", n, +[](gpointer p) { delete static_cast<NCell *>(p); });
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), box);

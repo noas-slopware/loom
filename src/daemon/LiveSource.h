@@ -247,6 +247,62 @@ private:
     QList<quint64> trackIdsOf(const QString &kind, quint64 oid, const QVariantMap &args) const;
     void showFileInfo(quint64 track);
     quint64 m_tagTarget = 0;      // what the tag picker checks against (0 = the open album)
+
+    // ---- LiveEdit.cpp: hide, rescan / re-identify / re-analyze, ratings and pick, versions, history, Listen Later
+    // bulk, metadata editors (docs/ipc-protocol.md "Library edits").
+    bool handleEditCommand(const QString &command, const QVariantMap &args);
+    void sendLibraryCalls(const QList<intern::Call> &calls, const QString &failed, std::function<void()> after = {});
+    void loadEditInfo(const QString &kind, quint64 oid);
+    void saveEditInfo(const QVariantMap &args);
+    void clearEditInfo();
+    QList<quint64> m_editHeld;     // objects the open editor's info points at (retained)
+    QVariantMap m_editLayers;      // field -> {file, meta} layers of the open editor, for Save's PreferLocalValue
+    QVariantMap m_editInfoRaw;     // the received *EditInfo, to tell what changed
+    QString m_editKind;
+    quint64 m_editOid = 0;
+    int m_editSeq = 0;
+    // ---- LiveCoreSettings.cpp: Settings tabs (server, setup, ARC, backups, library), service logins, zone settings
+    // and device setup, pause all / mute all.
+    bool handleCoreSettingsCommand(const QString &command, const QVariantMap &args);
+    void publishServerSettings();
+    void publishBackups();
+    void publishLibraryMaintenance();
+    void publishServiceLogins();
+    void publishZoneSetup();
+    void loadMaintenance();
+    void loadSkippedFiles();
+    void loadImportSettings();
+    void loadBackupItems(quint64 location);
+    void beginZoneSetup(quint64 endpoint, const QString &kind);
+    void endZoneSetup(bool commit);
+    QTimer m_coreSettingsTimer;
+    QVariantMap m_maintenance;     // counts, skipped, import: what the Library tab asked for so far
+    QVariantList m_backupItems;
+    quint64 m_backupItemsFor = 0;
+    quint64 m_setupOid = 0;        // the open AudioDeviceSetup (retained), always committed or aborted
+    quint64 m_setupEndpoint = 0;
+    int m_setupSeq = 0;            // bumped by every begin / end: a late BeginSetup reply for an older one is aborted
+    QString m_setupKind;
+    QString m_setupError;
+    QList<quint64> m_productHeld;
+    QList<quint64> m_stationHeld;
+    QVariantList m_products;
+    // ---- LiveDiscover.cpp: search autocomplete, waveform, artist Essentials + concerts, radio feedback, Live Radio
+    bool handleDiscoverCommand(const QString &command, const QVariantMap &args);
+    bool loadDiscoverList(const QString &name, const QVariantMap &args);
+    void publishWaveform();
+    void loadArtistExtras(const QString &key);
+    void suggest(const QString &terms);
+    QString m_cancelKey;
+    int m_suggestSeq = 0;
+    QList<quint64> m_suggestHeld;
+    quint64 m_waveList = 0;
+    int m_waveCount = -1;
+    QString m_extrasKey;
+    QVariantMap m_extras;
+    QVariantMap m_stationReceived;   // the ChannelData the open station editor was given
+    QVariantMap m_liveRadio;
+    void resetGapState();
     PublicLink m_public;
     QTimer m_retry;
     int m_attempt = 0;

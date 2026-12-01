@@ -1,10 +1,298 @@
 {
-  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels).",
+  "_comment": "Types the generated catalog (2.73) lacks, with only the members deep-roon 0.5.16 sends to 2.75 and the Core accepts: DailyPicksParameters (deep-roon home.ts dailyPicks), RadioCategory (radio.ts BrowseChannels). Also the two closed edit types whose EditValue member differs from the open-generic default (TypeDirectory.cs:6254, 6083): EditOptionalVal<bool> (bool?, NullableBool) and EditOptionalRef<Sooloos.NullDate> (LengthPrefixed custom value). LibrarySettingsEdit in full (44 members, TypeDirectory.cs:8582): the 2.73 catalog lacks the three Disc* members.",
   "Sooloos.Broker.Api.DailyPicksParameters": [
-    ["string Sooloos.Broker.Api.DailyPicksParameters::LocalTime", "LocalTime", 20],
-    ["bool Sooloos.Broker.Api.DailyPicksParameters::OverrideCache", "OverrideCache", 2]
+    [
+      "string Sooloos.Broker.Api.DailyPicksParameters::LocalTime",
+      "LocalTime",
+      20
+    ],
+    [
+      "bool Sooloos.Broker.Api.DailyPicksParameters::OverrideCache",
+      "OverrideCache",
+      2
+    ]
   ],
   "Sooloos.Broker.Api.RadioCategory": [
-    ["Sooid Sooloos.Broker.Api.RadioCategory::CategoryId", "CategoryId", 4]
+    [
+      "Sooid Sooloos.Broker.Api.RadioCategory::CategoryId",
+      "CategoryId",
+      4
+    ]
+  ],
+  "Sooloos.Broker.Api.EditOptionalVal<bool>": [
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<bool>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalVal<bool>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<bool>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalVal<bool>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalVal<bool>::EditValue",
+      "EditValue",
+      12
+    ]
+  ],
+  "Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate>": [
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate>::ClearBaseValue",
+      "ClearBaseValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate>::ClearEdits",
+      "ClearEdits",
+      2
+    ],
+    [
+      "bool? Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate>::PreferLocalValue",
+      "PreferLocalValue",
+      12
+    ],
+    [
+      "bool Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate>::ClearPreferLocalValue",
+      "ClearPreferLocalValue",
+      2
+    ],
+    [
+      "Sooloos.NullDate Sooloos.Broker.Api.EditOptionalRef<Sooloos.NullDate>::EditValue",
+      "EditValue",
+      24
+    ]
+  ],
+  "Sooloos.Broker.Api.LibrarySettingsEdit": [
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::UseMetadataGenres",
+      "UseMetadataGenres",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::UseLocalGenres",
+      "UseLocalGenres",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalTitle",
+      "AlbumPreferLocalTitle",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalOriginalReleaseDate",
+      "AlbumPreferLocalOriginalReleaseDate",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalReleaseDate",
+      "AlbumPreferLocalReleaseDate",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalIsCompilation",
+      "AlbumPreferLocalIsCompilation",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalLabels",
+      "AlbumPreferLocalLabels",
+      12
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalMainImage",
+      "AlbumPreferLocalMainImage",
+      20
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalProductCode",
+      "AlbumPreferLocalProductCode",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalCatalogNumber",
+      "AlbumPreferLocalCatalogNumber",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalCountry",
+      "AlbumPreferLocalCountry",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalPerformedBy",
+      "AlbumPreferLocalPerformedBy",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumPreferLocalPerformanceGrouping",
+      "AlbumPreferLocalPerformanceGrouping",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::DiscPreferLocalTitle",
+      "DiscPreferLocalTitle",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::DiscPreferLocalReleaseDate",
+      "DiscPreferLocalReleaseDate",
+      12
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::DiscPreferLocalImage",
+      "DiscPreferLocalImage",
+      20
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalTitle",
+      "TrackPreferLocalTitle",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalIsLive",
+      "TrackPreferLocalIsLive",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalLyrics",
+      "TrackPreferLocalLyrics",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalLRC",
+      "TrackPreferLocalLRC",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalTrackNumber",
+      "TrackPreferLocalTrackNumber",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalMediaNumber",
+      "TrackPreferLocalMediaNumber",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalPerformanceLocation",
+      "TrackPreferLocalPerformanceLocation",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalPerformanceStartDate",
+      "TrackPreferLocalPerformanceStartDate",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalPerformanceEndDate",
+      "TrackPreferLocalPerformanceEndDate",
+      12
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalMainPerformerCredits",
+      "TrackPreferLocalMainPerformerCredits",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalComposerCredits",
+      "TrackPreferLocalComposerCredits",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalProductionCredits",
+      "TrackPreferLocalProductionCredits",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalPerformerCredits",
+      "TrackPreferLocalPerformerCredits",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalEnsembleCredits",
+      "TrackPreferLocalEnsembleCredits",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferLocalConductorCredits",
+      "TrackPreferLocalConductorCredits",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::TrackImportDateBehavior",
+      "TrackImportDateBehavior",
+      20
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackImportDateUseImportDateTag",
+      "TrackImportDateUseImportDateTag",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackUseReplayGainTags",
+      "TrackUseReplayGainTags",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::TrackPreferReplayGainTags",
+      "TrackPreferReplayGainTags",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionSupportsParens",
+      "AlbumVersionSupportsParens",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionSupportsBrackets",
+      "AlbumVersionSupportsBrackets",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionSupportsBraces",
+      "AlbumVersionSupportsBraces",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionSupportsAngles",
+      "AlbumVersionSupportsAngles",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionExtractFromAlbumTitleTag",
+      "AlbumVersionExtractFromAlbumTitleTag",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionExtractFromVersionTag",
+      "AlbumVersionExtractFromVersionTag",
+      12
+    ],
+    [
+      "bool? Sooloos.Broker.Api.LibrarySettingsEdit::AlbumVersionExtractFromPaths",
+      "AlbumVersionExtractFromPaths",
+      12
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::ArtistTagDelimiters",
+      "ArtistTagDelimiters",
+      20
+    ],
+    [
+      "string Sooloos.Broker.Api.LibrarySettingsEdit::GenreTagDelimiters",
+      "GenreTagDelimiters",
+      20
+    ]
   ]
 }

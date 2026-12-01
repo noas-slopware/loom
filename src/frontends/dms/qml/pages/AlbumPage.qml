@@ -172,7 +172,7 @@ Flickable {
                             variant: "tonal"
                             tooltip: "More"
                             onClicked: root.itemMenu("album", "", albumMore, { title: root.album.title, subtitle: root.album.artist,
-                                                                                image: root.album.image, artists: root.album.artists || [] })
+                                                                                image: root.album.image, artists: root.album.artists || [], albumKey: root.album.key })
                         }
                     }
                 }
@@ -443,6 +443,7 @@ Flickable {
                         last: trackWrap.endsDisc
                         // Roon: a track's play button plays it and the rest of the album after it.
                         onClicked: Roon.playAlbumTrack(index, "from")
+                        onContextRequested: (x, y) => root.trackMenu(tr.modelData.oid, tr.pointerAt(x, y))
                         readonly property bool nowPlaying: !!tr.modelData.key && tr.modelData.key === Roon.nowPlayingInfo.trackKey
                         selected: nowPlaying
                         // Fixed leading column like Roon: ▶ always (the bars while it plays), then the
@@ -575,7 +576,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: Ui.coverCell; height: Ui.coverCell + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
         AlbumShelf {

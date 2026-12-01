@@ -97,6 +97,11 @@ const QList<StructMember> *structSchema(const QString &typeName)
         if (type == QLatin1String("T")) {
             type = arg;
             m.propType = primitive.value(arg, 23);
+        } else if (type == QLatin1String("T?") && primitive.contains(arg) && arg != QLatin1String("string")) {
+            // EditOptionalVal<bool>::EditValue is "bool?" (NullableBool), <int> "int?", <long> "long?": the
+            // Nullable* PropTypes are the primitive's + 10 (the client adapter writes WriteOptionalBoolean).
+            type = arg + QLatin1Char('?');
+            m.propType = primitive.value(arg) + 10;
         }
         m.fullName = type + QLatin1Char(' ') + owner;
         members.append(m);

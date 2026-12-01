@@ -23,6 +23,9 @@ Shelf {
         explicitContent: !!modelData.explicit
         inLibrary: !!modelData.inLibrary
         playable: true
+        menuKind: "album"
+        menuOid: modelData.oid || ""
+        menuKey: modelData.key
         onClicked: Router.go("album", modelData.key)
         onPlayClicked: Roon.playAlbum(modelData.key, "now")
     }

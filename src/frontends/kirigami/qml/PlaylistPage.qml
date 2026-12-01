@@ -289,7 +289,14 @@ Kirigami.ScrollablePage {
             z: dragging ? 2 : 0
             opacity: dragging ? 0.88 : 1
             transform: Translate { y: row.dragging ? list.dragDy : 0 }
-            onClicked: Roon.playPlaylist("now", model.key || "")
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed) Roon.playPlaylist("now", model.key || "")
+            ContextTrigger {
+                id: hold
+                menuKind: "track"
+                menuOid: row.model.oid || ""
+                menuHint: ({ context: "playlist", title: row.model.title || "", subtitle: row.artist, image: row.model.image || "", playlistItem: row.model.key || "" })
+            }
             contentItem: RowLayout {
                 spacing: page.colGap
                 Item {

@@ -2569,6 +2569,13 @@ void RoonController::loadMock()
     };
     if (!albums.isEmpty())
         openAlbum(albums.first().toMap().value(QStringLiteral("key")).toString());
+    // LOOM_MOCK_PROPS=<json>: prop snapshots ({"zoneDsp": {...}, "signalPath": {...}, ...}) captured
+    // from a real loomd, for building and rendering frontends without a Core.
+    if (QFile pf(qEnvironmentVariable("LOOM_MOCK_PROPS")); !pf.fileName().isEmpty() && pf.open(QIODevice::ReadOnly)) {
+        const QJsonObject props = QJsonDocument::fromJson(pf.readAll()).object();
+        for (auto it = props.begin(); it != props.end(); ++it)
+            applyRemoteProperty(it.key(), it.value().toVariant());
+    }
 }
 
 // --- tags ----------------------------------------------------------------------------

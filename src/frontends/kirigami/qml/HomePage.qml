@@ -141,6 +141,9 @@ Kirigami.ScrollablePage {
                 detail: modelData.kind === "track" ? "by " + (modelData.subtitle || "") : (modelData.format || "")
                 compilation: !!modelData.compilation
                 playable: (modelData.kind === "track" && !!modelData.oid) || (modelData.kind !== "track" && !!modelData.key)
+                menuKind: modelData.kind === "track" ? "track" : "album"
+                menuOid: modelData.oid || ""
+                menuKey: modelData.kind === "track" ? (modelData.albumKey || "") : (modelData.key || "")
                 onClicked: root.openAlbum(modelData.kind === "track" ? modelData.albumKey : modelData.key)
                 onPlayClicked: {
                     if (modelData.kind === "track")
@@ -188,6 +191,9 @@ Kirigami.ScrollablePage {
                     title: model.title || ""
                     subtitle: model.subtitle || ""
                     playable: model.kind === "album"
+                    menuKind: model.kind === "album" || model.kind === "artist" ? model.kind : ""
+                    menuOid: model.oid || ""
+                    menuKey: model.key || ""
                     onClicked: Router.go(model.kind === "album" ? "album" : model.kind === "artist" ? "artist" : "", model.key)
                     onPlayClicked: Roon.playAlbum(model.key, "now")
                 }
@@ -275,6 +281,9 @@ Kirigami.ScrollablePage {
                         detail: modelData.format || ""
                         compilation: !!modelData.compilation
                         playable: !!modelData.key
+                        menuKind: "album"
+                        menuOid: modelData.oid || ""
+                        menuKey: modelData.key
                         onClicked: root.openAlbum(modelData.key)
                         onPlayClicked: Roon.playAlbum(modelData.key, "now")
                     }
@@ -444,6 +453,8 @@ Kirigami.ScrollablePage {
                 title: modelData.title || ""
                 subtitle: modelData.subtitle || ""
                 playable: !!modelData.oid
+                menuKind: "playlist"
+                menuOid: modelData.oid || ""
                 onClicked: root.openPlaylist(modelData.oid)
                 onPlayClicked: Roon.playHome("playlist", modelData.oid)
             }
@@ -836,6 +847,8 @@ Kirigami.ScrollablePage {
                 circle: true
                 imageKey: modelData.image || ""
                 title: modelData.title || modelData.name || ""
+                menuKind: "artist"
+                menuOid: modelData.oid || ""
                 onClicked: root.openArtist(modelData.key)
             }
         }
@@ -905,6 +918,8 @@ Kirigami.ScrollablePage {
                                 imageKey: modelData.image || ""
                                 title: modelData.title || modelData.name || ""
                                 subtitle: modelData.subtitle || ""
+                                menuKind: "artist"
+                                menuOid: modelData.oid || ""
                                 onClicked: root.openArtist(modelData.key)
                             }
                         }

@@ -50,6 +50,27 @@ void onActivate(GtkWidget *w, std::function<void()> fn)
     gtk_widget_set_cursor_from_name(w, "pointer");
 }
 
+void onContextMenu(GtkWidget *w, std::function<void(double, double)> fn)
+{
+    using Fn2 = std::function<void(double, double)>;
+    auto *shared = new Fn2(std::move(fn));
+    g_object_set_data_full(G_OBJECT(w), "ctx-menu-fn", shared, +[](gpointer p) { delete static_cast<Fn2 *>(p); });
+    GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_SECONDARY);
+    g_signal_connect(click, "pressed", cb(+[](GtkGestureClick *g, int, double x, double y, gpointer ud) {
+        gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+        (*static_cast<Fn2 *>(ud))(x, y);
+    }), shared);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(click));
+    GtkGesture *press = gtk_gesture_long_press_new();
+    gtk_gesture_single_set_touch_only(GTK_GESTURE_SINGLE(press), TRUE);
+    g_signal_connect(press, "pressed", cb(+[](GtkGestureLongPress *g, double x, double y, gpointer ud) {
+        gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+        (*static_cast<Fn2 *>(ud))(x, y);
+    }), shared);
+    gtk_widget_add_controller(w, GTK_EVENT_CONTROLLER(press));
+}
+
 // ============================================================================================
 // helpers
 // ============================================================================================
@@ -585,6 +606,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
 {
     m_root = vbox(2);
     gtk_widget_add_css_class(m_root, "album-cell");
+    gtk_widget_set_name(m_root, "album-cell");
     if (opts.round)
         gtk_widget_add_css_class(m_root, "round");
     gtk_widget_set_size_request(m_root, opts.size, -1);
@@ -643,6 +665,13 @@ AlbumCell::AlbumCell(const CellOptions &opts)
             onOpen(m_row);
         else
             defaultOpen(m_row, m_opts.kind);
+    });
+    // Right-click and long-press open the same menu the page's ⋯ would, for this cell's item.
+    onContextMenu(m_root, [this](double x, double y) {
+        if (!m_row)
+            return;
+        const std::string k = jstr(m_row, "kind").empty() ? m_opts.kind : jstr(m_row, "kind");
+        openRowMenuAt(m_root, x, y, k, m_row);
     });
     onClick(m_play, [this] {
         if (!m_row)
@@ -851,6 +880,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     App &a = app();
     GtkWidget *row = gtk_list_box_row_new();
     gtk_widget_add_css_class(row, "track-row");
+    gtk_widget_set_name(row, "track-row");
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
     GtkWidget *box = hbox(12);
     setMargins(box, 8, 6, 8, 10);
@@ -980,6 +1010,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         if (!jstr(t, "image").empty())
             hint.set("image", jstr(t, "image"));
         onClick(more, [more, oid, hint] { openItemMenu(more, "track", oid, hint); });
+        onContextMenu(row, [row, oid, hint](double x, double y) { openItemMenuAt(row, x, y, "track", oid, hint); });
         gtk_box_append(GTK_BOX(end), more);
     }
     gtk_box_append(GTK_BOX(box), end);

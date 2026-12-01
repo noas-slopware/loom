@@ -69,7 +69,7 @@ Column {
                 explicitContent: cell.model.explicit === true
                 tidal: cell.model.tidal === true
                 inLibrary: cell.model.inLibrary === true
-                onClicked: root.openAlbum(cell.model.key)
+                onClicked: root.openAlbum(cell.model.key); menuKind: "album"; menuOid: cell.model.oid || ""; menuHint: ({ title: cell.model.title || "", subtitle: cell.model.artist || "", image: cell.model.image || "", albumKey: cell.model.key })
                 playable: true
                 onPlayClicked: Roon.playAlbum(cell.model.key, "now")
             }
@@ -87,7 +87,7 @@ Column {
                 imageKey: cell.model.image
                 title: cell.model.title
                 circle: true
-                onClicked: root.openArtist(cell.model.key)
+                onClicked: root.openArtist(cell.model.key); menuKind: "artist"; menuOid: cell.model.oid || ""; menuHint: ({ title: cell.model.name || cell.model.title || "", image: cell.model.image || "", round: true })
             }
         }
     }
@@ -100,7 +100,7 @@ Column {
             imageKey: model.image
             title: model.title
             tidal: model.tidal === true
-            onClicked: root.openPlaylist(model.oid)
+            onClicked: root.openPlaylist(model.oid); menuKind: "playlist"; menuOid: model.oid || ""; menuHint: ({ title: model.title || "", subtitle: model.subtitle || "" })
             onPlayClicked: Roon.playHome("playlist", model.oid)
         }
     }
@@ -112,7 +112,7 @@ Column {
             imageKey: model.image
             title: model.title
             subtitle: model.subtitle
-            onClicked: root.openPlaylist(model.oid)
+            onClicked: root.openPlaylist(model.oid); menuKind: "playlist"; menuOid: model.oid || ""; menuHint: ({ title: model.title || "", subtitle: model.subtitle || "" })
             onPlayClicked: Roon.playHome("playlist", model.oid)
         }
     }
@@ -175,6 +175,9 @@ Column {
                 onOpenAlbum: if (model.albumKey) root.openAlbum(model.albumKey)
                 onOpenArtist: if (model.artistKey) root.openArtist(model.artistKey)
                 onMenuRequested: anchor => root.trackMenu(model.oid, anchor)
+                menuKind: "track"
+                menuOid: model.oid
+                menuHint: ({ title: model.title, subtitle: model.artist, image: model.image })
             }
         }
     }
@@ -214,6 +217,10 @@ Column {
                     tidal: gcell.model.tidal === true
                     inLibrary: gcell.model.inLibrary === true
                     onClicked: gcell.model.kind === "artist" ? root.openArtist(gcell.model.key) : root.openAlbum(gcell.model.key)
+                    menuKind: gcell.model.kind === "artist" ? "artist" : "album"
+                    menuOid: gcell.model.oid || ""
+                    menuHint: gcell.model.kind === "artist" ? ({ title: gcell.model.title || "", image: gcell.model.image || "", round: true })
+                                                            : ({ title: gcell.model.title || "", subtitle: gcell.model.artist || "", image: gcell.model.image || "", albumKey: gcell.model.key })
                     playable: gcell.model.kind !== "artist"
                     onPlayClicked: Roon.playAlbum(gcell.model.key, "now")
                 }

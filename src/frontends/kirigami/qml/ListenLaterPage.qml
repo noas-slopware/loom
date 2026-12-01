@@ -57,7 +57,14 @@ Kirigami.ScrollablePage {
             id: row
             required property var modelData
             width: ListView.view.width
-            onClicked: pg.activate(modelData)
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed) pg.activate(modelData)
+            ContextTrigger {
+                id: hold
+                menuKind: row.modelData.kind === "artist" ? "artist" : row.modelData.kind === "album" ? "album" : "track"
+                menuOid: row.modelData.oid || ""
+                menuHint: ({ title: row.modelData.title, subtitle: row.modelData.subtitle, image: row.modelData.image, round: row.modelData.kind === "artist", albumKey: row.modelData.kind === "album" ? (row.modelData.key || "") : "" })
+            }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 PersonAvatar {

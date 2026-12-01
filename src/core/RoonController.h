@@ -401,6 +401,46 @@ public:
     Q_PROPERTY(QVariantMap storageBrowse READ storageBrowse NOTIFY storageBrowseChanged)
     QVariantMap storageBrowse() const { return m_storageBrowse; }
     void setStorageBrowse(const QVariantMap &m) { m_storageBrowse = m; emit storageBrowseChanged(); }
+    // Metadata editor read side (Library::GetAlbumEditInfo / GetTrackEditInfo): {kind, oid, loading, failed?, title:{value,meta,file,edit,custom,hasMeta,hasFile}, version, genres:{values,meta,file,adds,removes}, dates..., hidden, pick, rating}. docs: Metadata editors.
+    Q_PROPERTY(QVariantMap editInfo READ editInfo NOTIFY editInfoChanged)
+    QVariantMap editInfo() const { return m_editInfo; }
+    void setEditInfo(const QVariantMap &m) { if (m != m_editInfo) { m_editInfo = m; emit editInfoChanged(); } }
+    // Settings > General / Setup / Roon ARC, read from Settings, Transport, Mobile and Accounts: {server{...}, account{...}, setup{...}, arc{...}}. docs: Core settings.
+    Q_PROPERTY(QVariantMap serverSettings READ serverSettings NOTIFY serverSettingsChanged)
+    QVariantMap serverSettings() const { return m_serverSettings; }
+    void setServerSettings(const QVariantMap &m) { if (m != m_serverSettings) { m_serverSettings = m; emit serverSettingsChanged(); } }
+    // Settings > Backups: {schedules:[...], items:[...], restoreProgress, ...}. docs: Core settings.
+    Q_PROPERTY(QVariantMap backups READ backups NOTIFY backupsChanged)
+    QVariantMap backups() const { return m_backups; }
+    void setBackups(const QVariantMap &m) { if (m != m_backups) { m_backups = m; emit backupsChanged(); } }
+    // Settings > Library: {counts, skipped:[...], analysis{...}, import{...}}. docs: Core settings.
+    Q_PROPERTY(QVariantMap libraryMaintenance READ libraryMaintenance NOTIFY libraryMaintenanceChanged)
+    QVariantMap libraryMaintenance() const { return m_libraryMaintenance; }
+    void setLibraryMaintenance(const QVariantMap &m) { if (m != m_libraryMaintenance) { m_libraryMaintenance = m; emit libraryMaintenanceChanged(); } }
+    // Settings > Services login state per service (read-only): [{id, name, status, statusText, username, ...}]. docs: Core settings.
+    Q_PROPERTY(QVariantList serviceLogins READ serviceLogins NOTIFY serviceLoginsChanged)
+    QVariantList serviceLogins() const { return m_serviceLogins; }
+    void setServiceLogins(const QVariantList &m) { if (m != m_serviceLogins) { m_serviceLogins = m; emit serviceLoginsChanged(); } }
+    // Zone settings: {zone{iconKey,...}, endpoints:[{oid,name,device{...},autoStandby{...},volumeLimits{...}}], setup{...}, products:[...]}. docs: Zone settings.
+    Q_PROPERTY(QVariantMap zoneSetup READ zoneSetup NOTIFY zoneSetupChanged)
+    QVariantMap zoneSetup() const { return m_zoneSetup; }
+    void setZoneSetup(const QVariantMap &m) { if (m != m_zoneSetup) { m_zoneSetup = m; emit zoneSetupChanged(); } }
+    // Top-bar autocomplete: {terms, state, rows:[{kind, ...}]}. docs: Search autocomplete.
+    Q_PROPERTY(QVariantMap searchSuggest READ searchSuggest NOTIFY searchSuggestChanged)
+    QVariantMap searchSuggest() const { return m_searchSuggest; }
+    void setSearchSuggest(const QVariantMap &m) { if (m != m_searchSuggest) { m_searchSuggest = m; emit searchSuggestChanged(); } }
+    // Seek bar waveform of the selected zone's track: {available, points:[0..255 x2000]}. docs: Waveform.
+    Q_PROPERTY(QVariantMap waveform READ waveform NOTIFY waveformChanged)
+    QVariantMap waveform() const { return m_waveform; }
+    void setWaveform(const QVariantMap &m) { if (m != m_waveform) { m_waveform = m; emit waveformChanged(); } }
+    // Artist page Essentials and upcoming concerts: {key, essentials:{...}, concerts:{...}}. docs: Artist extras.
+    Q_PROPERTY(QVariantMap artistExtras READ artistExtras NOTIFY artistExtrasChanged)
+    QVariantMap artistExtras() const { return m_artistExtras; }
+    void setArtistExtras(const QVariantMap &m) { if (m != m_artistExtras) { m_artistExtras = m; emit artistExtrasChanged(); } }
+    // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
+    Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
+    QVariantMap liveRadio() const { return m_liveRadio; }
+    void setLiveRadio(const QVariantMap &m) { if (m != m_liveRadio) { m_liveRadio = m; emit liveRadioChanged(); } }
     Q_PROPERTY(QVariantMap signalPath READ signalPath NOTIFY signalPathChanged)
     QVariantMap signalPath() const { return m_signalPath; }
     void setSignalPath(const QVariantMap &m) { if (m != m_signalPath) { m_signalPath = m; emit signalPathChanged(); } }
@@ -861,6 +901,16 @@ signals:
     void signalPathChanged();
     void storageChanged();
     void storageBrowseChanged();
+    void editInfoChanged();
+    void serverSettingsChanged();
+    void backupsChanged();
+    void libraryMaintenanceChanged();
+    void serviceLoginsChanged();
+    void zoneSetupChanged();
+    void searchSuggestChanged();
+    void waveformChanged();
+    void artistExtrasChanged();
+    void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
     void dspUploadResultChanged();
@@ -955,6 +1005,16 @@ private:
     QVariantMap m_signalPath;
     QVariantMap m_storage;
     QVariantMap m_storageBrowse;
+    QVariantMap m_editInfo;
+    QVariantMap m_serverSettings;
+    QVariantMap m_backups;
+    QVariantMap m_libraryMaintenance;
+    QVariantList m_serviceLogins;
+    QVariantMap m_zoneSetup;
+    QVariantMap m_searchSuggest;
+    QVariantMap m_waveform;
+    QVariantMap m_artistExtras;
+    QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;
     QVariantMap m_dspUploadResult;

@@ -54,6 +54,16 @@ qt_add_qml_module(loom
         qml/widgets/PlaylistCard.qml
         qml/widgets/TrackCell.qml
         qml/widgets/GenreTile.qml
+        qml/widgets/SignalDot.qml
+        qml/widgets/ContextTap.qml
+        qml/widgets/ClipboardHelper.qml
+        qml/widgets/DDialog.qml
+        qml/widgets/DTextField.qml
+        qml/widgets/NumberField.qml
+        qml/widgets/ChoiceField.qml
+        qml/widgets/DCheck.qml
+        qml/widgets/TextPrompt.qml
+        qml/widgets/ConfirmDialog.qml
         qml/shell/NavRail.qml
         qml/shell/RailItem.qml
         qml/shell/TopBar.qml
@@ -68,6 +78,18 @@ qt_add_qml_module(loom
         qml/shell/SettingsDialogs.qml
         qml/shell/DisplaysDialog.qml
         qml/shell/DspDialog.qml
+        qml/shell/SignalPathPopup.qml
+        qml/shell/StorageDialog.qml
+        qml/shell/DeleteDialog.qml
+        qml/shell/muse/MuseControls.qml
+        qml/shell/muse/ParametricEqEditor.qml
+        qml/shell/muse/PeqEditor.qml
+        qml/shell/muse/ChannelPicker.qml
+        qml/shell/muse/PresetManager.qml
+        qml/shell/muse/SpeakerSetupEditor.qml
+        qml/shell/muse/SrcRules.qml
+        qml/shell/muse/ConvolutionEditor.qml
+        qml/shell/muse/HeadphoneEqEditor.qml
         qml/shell/NpCustomizeDialog.qml
         qml/shell/BookmarksDialog.qml
         qml/shell/CreateTagDialog.qml

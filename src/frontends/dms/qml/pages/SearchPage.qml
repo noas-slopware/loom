@@ -202,7 +202,13 @@ Item {
         radius: Theme.radius("m")
         color: "transparent"
         StateLayer { radius: rr.radius; hovered: rrMouse.containsMouse; pressed: rrMouse.pressed }
-        MouseArea { id: rrMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: rr.activated() }
+        MouseArea { id: rrMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!rrCtx.consumeClick()) rr.activated(); } }
+        // Right-click / long-press: the row's ⋯ menu at the pointer.
+        Item { id: rrPointer; objectName: "pointer"; width: 1; height: 1 }
+        ContextTap {
+            id: rrCtx
+            onRequested: (x, y) => { if (rr.menu) { rrPointer.x = x; rrPointer.y = y; rr.menuRequested(rrPointer); } }
+        }
         CoverArt {
             id: rrArt
             x: Ui.spacingS

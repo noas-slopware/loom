@@ -51,7 +51,8 @@ Components.BottomDrawer {
                         id: row
                         Controls.ItemDelegate {
                             text: ld.modelData.text || ""
-                            icon.name: ld.modelData.image ? "" : (ld.modelData.icon || "")
+                            highlighted: !!ld.modelData.checked
+                            icon.name: ld.modelData.image ? "" : (ld.modelData.checkable && ld.modelData.checked ? "checkmark" : (ld.modelData.icon || ""))
                             icon.source: ld.modelData.image ? Roon.artUrl(ld.modelData.image, 64, "1by1") : ""
                             icon.color: ld.modelData.image ? "transparent" : Kirigami.Theme.textColor
                             onClicked: { drawer.close(); drawer.entryTriggered(ld.modelData); }

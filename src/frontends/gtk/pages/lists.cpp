@@ -83,6 +83,12 @@ GtkWidget *rowListView(const std::string &modelId, const RowListOptions &opts)
             });
             gtk_box_append(GTK_BOX(r->box), r->more);
         }
+        if (ld->opts.more)
+            onContextMenu(r->box, [ld, r](double x, double y) {
+                JsonObject *o = loom_row_get(r->item);
+                if (o && !jstr(o, "oid").empty())
+                    atPointer(r->box, x, y, [&] { ld->opts.more(r->box, o); });
+            });
         g_object_set_data_full(G_OBJECT(r->box), "roww", r, +[](gpointer p) { delete static_cast<RowW *>(p); });
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), r->box);
     }), ld);

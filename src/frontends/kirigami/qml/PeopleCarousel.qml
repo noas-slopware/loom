@@ -23,6 +23,8 @@ Shelf {
         title: modelData.title || modelData.name || ""
         subtitle: modelData.subtitle || ""
         subtitleLines: shelf.subtitleLines
+        menuKind: "artist"
+        menuOid: modelData.oid || ""
         onClicked: Router.go("artist", modelData.key)
     }
 }

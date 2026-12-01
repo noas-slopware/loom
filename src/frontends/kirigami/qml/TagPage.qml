@@ -277,9 +277,19 @@ Kirigami.ScrollablePage {
                             Layout.fillWidth: true
                             spacing: 0
                             Controls.ItemDelegate {
+                                id: tagRow
                                 Layout.fillWidth: true
                                 highlighted: rowEntry.playing
+                                onPressed: hold.consumed = false
+                                ContextTrigger {
+                                    id: hold
+                                    menuKind: section.kind === "track" || section.kind === "playlist" || section.kind === "work" ? section.kind : ""
+                                    menuOid: rowEntry.modelData.oid || ""
+                                    menuHint: ({ title: rowEntry.modelData.title || "", subtitle: rowEntry.modelData.subtitle || "", image: rowEntry.modelData.image || "" })
+                                }
                                 onClicked: {
+                                    if (hold.consumed)
+                                        return;
                                     const r = rowEntry.modelData;
                                     switch (section.kind) {
                                     case "track": Roon.trackAction(r.oid, "now"); break;

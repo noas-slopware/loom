@@ -7,6 +7,7 @@
 #include "intern/Connection.h"
 #include "intern/Frame.h"
 #include "intern/FolderCalls.h"
+#include "intern/GapCalls.h"
 #include "intern/LibraryPrefs.h"
 #include "intern/Localization.h"
 #include "intern/PlaylistCalls.h"
@@ -629,9 +630,10 @@ private slots:
     {
         // --dry-run lets reads through and stops everything else, unknown names included.
         for (const char *m : {"GetGenre", "GetGenreEditInfo", "GetAllTagLites", "GetToplevelGenres", "GetOneBoxGenreNewReleases",
-                              "BrowsePerformerAlbums", "VirtualAlbumQuery", "UnifiedSearch", "RetainPage", "ReleasePage", "Dispose", "Load"})
+                              "BrowsePerformerAlbums", "VirtualAlbumQuery", "UnifiedSearch", "UnifiedAutocomplete", "GetAlbumEditInfo", "GetArtistDrops", "BrowseChannels", "RetainPage", "ReleasePage", "Dispose", "Load"})
             QVERIFY2(Session::isReadOnlyMethod(QLatin1String(m)), m);
         for (const char *m : {"PlaySwim", "PlayAlbum", "PlayAlbumQuery", "EditTag", "CreateTag", "Edit", "FavoriteOrBan", "SetListenLaterState",
+                              "DeleteHistory", "MoveHistory", "ReScan", "ReIdentify", "ReAnalyze", "SetProfileRating", "Commit", "Abort", "PerformMaintenance", "EditSettings", "CreateOrEdit", "Feedback", "StartImmediateBackupNow",
                               "PlayFromHere", "RemoveAll", "SetSleepTimer", "Transfer", "Get", "Getaway", "LoadAll", "Something"})
             QVERIFY2(!Session::isReadOnlyMethod(QLatin1String(m)), m);
     }
@@ -1104,6 +1106,432 @@ private slots:
         QVERIFY(rc.args.contains("Yuru FM"));
         QVERIFY(rc.args.contains("https://example.com/stream.mp3"));
         QVERIFY(rc.args.contains("Test station"));
+    }
+
+    // ---- gap features (docs/ipc-protocol.md, gap-calls.md): every signature is the client's TypeDirectory.cs
+    // string, verbatim; argument blocks are checked byte for byte (nothing here is ever sent).
+    void gapSignaturesMatchTypeDirectory()
+    {
+        using namespace calls;
+        Connection conn;
+        Remoting rem(&conn);
+        const QByteArray prof = QByteArray::fromHex("3f0102030405060708090a0b0c0d0e0f10");
+        const QString api = QStringLiteral("Sooloos.Broker.Api.");
+        const QString res = QStringLiteral("Base.ResultCallback");
+        const QString en = QStringLiteral("System.Collections.Generic.IEnumerable<");
+        const QList<std::pair<Call, QString>> table{
+            {hideAlbums(rem, {1}, true).first(), api + "Library::Edit(" + api + "LibraryEdit, " + res + ")"},
+            {libraryRefsCall(QStringLiteral("ReIdentify"), QStringLiteral("AlbumBase"), {1}), api + "Library::ReIdentify(" + en + api + "AlbumBase>, " + res + ")"},
+            {libraryRefsCall(QStringLiteral("ReIdentify"), QStringLiteral("TrackBase"), {1}), api + "Library::ReIdentify(" + en + api + "TrackBase>, " + res + ")"},
+            {libraryRefsCall(QStringLiteral("ReAnalyze"), QStringLiteral("AlbumBase"), {1}), api + "Library::ReAnalyze(" + en + api + "AlbumBase>, " + res + ")"},
+            {libraryRefsCall(QStringLiteral("ReAnalyze"), QStringLiteral("TrackBase"), {1}), api + "Library::ReAnalyze(" + en + api + "TrackBase>, " + res + ")"},
+            {libraryRefsCall(QStringLiteral("ReScan"), QStringLiteral("AlbumBase"), {1}), api + "Library::ReScan(" + en + api + "AlbumBase>, " + res + ")"},
+            {libraryRefsCall(QStringLiteral("ReScan"), QStringLiteral("TrackBase"), {1}), api + "Library::ReScan(" + en + api + "TrackBase>, " + res + ")"},
+            {setProfileRating(prof, 1, 7), api + "Library::SetProfileRating(System.Sooid, " + api + "AlbumBase, int?, " + res + ")"},
+            {getAlternateAlbumVersions({1}), api + "Library::GetAlternateAlbumVersions(" + en + api + "AlbumBase>, " + res + "<System.Collections.Generic.IList<" + api + "AlternateAlbumVersion>>)"},
+            {deleteHistory({1}), api + "Library::DeleteHistory(" + en + api + "HistoryPlayBase>)"},
+            {moveHistory({1}, 2), api + "Library::MoveHistory(" + en + api + "HistoryPlayBase>, " + api + "Profile, " + res + ")"},
+            {setListenLaterBulk(prof, QStringLiteral("AlbumBase"), {1}, 1), api + "Library::SetListenLaterState(System.Sooid, " + en + api + "AlbumBase>, " + api + "ListenLaterState, " + res + ")"},
+            {setListenLaterBulk(prof, QStringLiteral("TrackBase"), {1}, 1), api + "Library::SetListenLaterState(System.Sooid, " + en + api + "TrackBase>, " + api + "ListenLaterState, " + res + ")"},
+            {setListenLaterBulk(prof, QStringLiteral("PerformerBase"), {1}, 1), api + "Library::SetListenLaterState(System.Sooid, " + en + api + "PerformerBase>, " + api + "ListenLaterState, " + res + ")"},
+            {zoneSetIconKey(QStringLiteral("dog")), api + "Zone::SetIconKey(string, " + res + ")"},
+            {beginSetup(rem, QStringLiteral("RaatAudioDevice"), true), api + "RaatAudioDevice::BeginSetup(" + api + "BeginSetupParameters, " + res + "<" + api + "AudioDeviceSetup>)"},
+            {beginSetup(rem, QStringLiteral("AudioDevice"), true), api + "AudioDevice::BeginSetup(" + api + "BeginSetupParameters, " + res + "<" + api + "AudioDeviceSetup>)"},
+            {setupSetAutoSleep(600), api + "AudioDeviceSetup::SetAutoSleepSeconds(int?, " + res + ")"},
+            {setupSetVolumeLimits(-60, 0, -20), api + "AudioDeviceSetup::SetVolumeLimits(double?, double?, double?, " + res + ")"},
+            {setupSetProduct(1), api + "AudioDeviceSetup::SetProduct(" + api + "Product, " + res + ")"},
+            {setupCommit(), api + "AudioDeviceSetup::Commit(" + res + ")"},
+            {setupAbort(), api + "AudioDeviceSetup::Abort(" + res + ")"},
+            {deviceDbGetProducts(rem, QStringLiteral("x")), api + "DeviceDb::GetProducts(" + api + "ProductCriteria, " + res + "<" + api + "DataList<" + api + "Product>>)"},
+            {zonePause(), api + "Zone::Pause()"},
+            {endpointSetMute(true), api + "Endpoint::SetMute(bool)"},
+            {settingsSetMachineName(QStringLiteral("x")), api + "Settings::SetMachineName(string, " + res + ")"},
+            {settingsSetEnableSqueezebox(true), api + "Settings::SetEnableSqueezebox(bool)"},
+            {settingsSetEnableServer(true), api + "Settings::SetEnableServer(bool)"},
+            {settingsSetUpdateMode(1), api + "Settings::SetUpdateMode(" + api + "UpdateMode, " + res + ")"},
+            {transportSetSongcastSubnet(QStringLiteral("x")), api + "Transport::SetSongcastDirectSubnet(string, " + res + ")"},
+            {transportAddHQPlayer(QStringLiteral("x")), api + "Transport::AddHQPlayerAudioDevice(string, " + res + ")"},
+            {settingsSetAnalysisSpeed(1), api + "Settings::SetAnalysisSpeed(" + api + "AnalysisSpeed)"},
+            {settingsSetOnDemandAnalysisSpeed(1), api + "Settings::SetOnDemandAnalysisSpeed(" + api + "AnalysisSpeed)"},
+            {settingsSetParallelAnalysis(2), api + "Settings::SetParallelAnalysis(int)"},
+            {settingsSetBackgroundWorkSchedule(1, 2), api + "Settings::SetBackgroundWorkSchedule(int, int)"},
+            {settingsSetBackgroundWorkSchedulingDisabled(true), api + "Settings::SetBackgroundWorkSchedulingDisabled(bool)"},
+            {backupsGetRestoreItems(1), api + "Backups::GetRestoreItems(" + api + "FileSystemEntry, " + res + "<System.Collections.Generic.IList<" + api + "RestoreItem>>)"},
+            {backupsStartAutomaticNow(1), api + "Backups::StartAutomaticBackupNow(" + api + "AutomaticBackupDestination)"},
+            {backupsStartImmediateNow(1), api + "Backups::StartImmediateBackupNow(" + api + "FileSystemEntry)"},
+            {libraryGetMaintenanceInfo(), api + "Library::GetMaintenanceInfo(" + res + "<" + api + "LibraryMaintenanceInfo>)"},
+            {libraryPerformMaintenance(rem, true, false, false), api + "Library::PerformMaintenance(" + api + "LibraryMaintenance, " + res + ")"},
+            {libraryGetSkippedFiles(), api + "Library::GetSkippedFiles(" + res + "<System.Collections.Generic.IList<" + api + "SkippedFile>>)"},
+            {libraryGetSettingsInfo(), api + "Library::GetSettingsInfo(" + res + "<" + api + "LibrarySettingsInfo>)"},
+            {libraryEditSettings(rem, {{"UseLocalGenres", true}}), api + "Library::EditSettings(" + api + "LibrarySettingsEdit, " + res + ")"},
+            {unifiedAutocomplete(rem, prof, QStringLiteral("x"), 8, false, QStringLiteral("k"), 8000), api + "Library::UnifiedAutocomplete(" + api + "AutocompleteParameters, " + res + "<" + api + "UnifiedAutocompleteSearchResults>)"},
+            {getArtistDrops(1, prof), api + "Library::GetArtistDrops(long, System.Sooid, " + res + "<" + api + "ArtistDrops>)"},
+            {setDiscoveryStripHidden(prof, 1, true), api + "Library::SetDiscoveryStripHidden(System.Sooid, " + api + "PerformerBase, bool, " + res + ")"},
+            {songkickArtistEvents(1), api + "Songkick::GetArtistEvents(long, " + res + "<" + api + "SongkickArtistEvents>)"},
+            {swimFeedback(1, QStringLiteral("bad_for_radio")), api + "Swim::Feedback(" + api + "TransportItem, string)"},
+            {swimThumbsDown(1), api + "Swim::ThumbsDown(" + api + "TransportItem)"},
+            {getAlbumEditInfo(1), api + "Library::GetAlbumEditInfo(" + api + "AlbumBase, " + res + "<" + api + "AlbumEditInfo>)"},
+            {getTrackEditInfo(1), api + "Library::GetTrackEditInfo(" + api + "TrackBase, " + res + "<" + api + "TrackEditInfo>)"},
+            {radioBrowseChannels(rem, prof, 1, 100, {QStringLiteral("en")}, 50), api + "Radio::BrowseChannels(System.Sooid, " + api + "RadioBrowseCriteria, int?, " + res + "<" + api + "DataList<" + api + "Channel>>)"},
+            {radioBrowseLanguages(rem, prof, 1, 100), api + "Radio::BrowseLanguages(System.Sooid, " + api + "RadioBrowseCriteria, " + res + "<" + api + "DataList<string>>)"},
+            {radioRecentlyPlayed(rem, prof), api + "Radio::ChannelQuery(System.Sooid, " + api + "ChannelQueryCriteria, " + res + "<" + api + "Query<" + api + "Channel>>)"},
+            {radioGetChannelData(prof), api + "Radio::GetChannelData(System.Sooid, " + res + "<" + api + "ChannelData>)"},
+            {radioEditStation(rem, {}, {{"Name", "x"}}), api + "Radio::CreateOrEdit(" + api + "ChannelData, " + res + ")"},
+            {qobuzGenres(QString()), api + "Qobuz::GetGenres(string, " + res + "<System.Collections.Generic.IList<" + api + "QobuzGenre>>)"},
+        };
+        for (const auto &[c, expect] : table)
+            QCOMPARE(c.signature(), expect);
+        // The no-callback ones go out without a reply id.
+        for (const Call &c : {deleteHistory({1}), zonePause(), endpointSetMute(true), settingsSetEnableSqueezebox(true), settingsSetEnableServer(true),
+                              settingsSetAnalysisSpeed(1), settingsSetParallelAnalysis(1), backupsStartAutomaticNow(1), backupsStartImmediateNow(1),
+                              swimFeedback(1, QStringLiteral("k")), swimThumbsDown(1)})
+            QVERIFY2(!c.reply, qPrintable(c.signature()));
+        QVERIFY(setupCommit().reply && setProfileRating(prof, 1, {}).reply && moveHistory({1}, 2).reply);
+    }
+
+    void gapArgumentBytes()
+    {
+        using namespace calls;
+        const QByteArray prof = QByteArray::fromHex("3f0102030405060708090a0b0c0d0e0f10");
+        // 901 = 0x8705.
+        QCOMPARE(setProfileRating(prof, 901, 7).args, Args().sooid(prof).data() + QByteArray::fromHex("8705" "01" "07"));
+        QCOMPARE(setProfileRating(prof, 901, std::nullopt).args, Args().sooid(prof).data() + QByteArray::fromHex("8705" "00"));
+        QCOMPARE(libraryRefsCall(QStringLiteral("ReScan"), QStringLiteral("AlbumBase"), {901, 902}).args.toHex(), QByteArray("05" "02" "8705" "8706"));
+        QCOMPARE(deleteHistory({901}).args.toHex(), QByteArray("03" "01" "8705"));
+        QCOMPARE(moveHistory({901}, 7).args.toHex(), QByteArray("03" "01" "8705" "07"));
+        QCOMPARE(setListenLaterBulk(prof, QStringLiteral("AlbumBase"), {901}, 1).args, Args().sooid(prof).data() + QByteArray::fromHex("03" "01" "8705" "01"));
+        QCOMPARE(zoneSetIconKey(QStringLiteral("bed2")).args.toHex(), QByteArray("04" "62656432"));
+        QCOMPARE(endpointSetMute(true).args.toHex(), QByteArray("01"));
+        QVERIFY(zonePause().args.isEmpty() && setupCommit().args.isEmpty() && setupAbort().args.isEmpty());
+        // int? / double?: bool + value; "Never" is null.
+        QCOMPARE(setupSetAutoSleep(600).args.toHex(), QByteArray("01" "8458"));   // 600 = 0x84 0x58
+        QCOMPARE(setupSetAutoSleep(std::nullopt).args.toHex(), QByteArray("00"));
+        BinaryWriter vl;
+        vl.boolean(true).f64(-60.0).boolean(false).boolean(true).f64(-20.0);
+        QCOMPARE(setupSetVolumeLimits(-60.0, std::nullopt, -20.0).args, vl.data());
+        QCOMPARE(settingsSetBackgroundWorkSchedule(3600, 7200).args, BinaryWriter().integer(3600).integer(7200).data());
+        QCOMPARE(settingsSetAnalysisSpeed(2).args.toHex(), QByteArray("02"));
+        QCOMPARE(settingsSetUpdateMode(1).args.toHex(), QByteArray("01"));
+        QCOMPARE(getArtistDrops(1523250, prof).args, Args().int64(1523250).sooid(prof).data());
+        QCOMPARE(setDiscoveryStripHidden(prof, 901, true).args, Args().sooid(prof).data() + QByteArray::fromHex("8705" "01"));
+        QCOMPARE(songkickArtistEvents(42).args.toHex(), QByteArray("2a"));
+        QCOMPARE(swimFeedback(901, QStringLiteral("bad_for_radio")).args, Args().ref(901).str(QStringLiteral("bad_for_radio")).data());
+        QCOMPARE(swimThumbsDown(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(getAlbumEditInfo(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(radioGetChannelData(prof).args, Args().sooid(prof).data());
+        QCOMPARE(backupsStartImmediateNow(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(qobuzGenres(QString()).args.toHex(), QByteArray("8fffffff7f"));   // null string: integer(-1)
+        QCOMPARE(qobuzGenres(QStringLiteral("a")).args.toHex(), QByteArray("0161"));
+        QCOMPARE(setupSetProduct(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(getAlternateAlbumVersions({901, 902}).args.toHex(), QByteArray("05" "02" "8705" "8706"));
+        QCOMPARE(getTrackEditInfo(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(backupsGetRestoreItems(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(backupsStartAutomaticNow(901).args.toHex(), QByteArray("8705"));
+        QCOMPARE(settingsSetMachineName(QStringLiteral("x")).args.toHex(), QByteArray("0178"));
+        QCOMPARE(settingsSetEnableSqueezebox(true).args.toHex(), QByteArray("01"));
+        QCOMPARE(settingsSetEnableServer(false).args.toHex(), QByteArray("00"));
+        QCOMPARE(transportSetSongcastSubnet(QStringLiteral("a")).args.toHex(), QByteArray("0161"));
+        QCOMPARE(transportAddHQPlayer(QStringLiteral("a")).args.toHex(), QByteArray("0161"));
+        QCOMPARE(settingsSetParallelAnalysis(4).args.toHex(), QByteArray("04"));
+        QCOMPARE(settingsSetOnDemandAnalysisSpeed(3).args.toHex(), QByteArray("03"));
+        QCOMPARE(settingsSetBackgroundWorkSchedulingDisabled(true).args.toHex(), QByteArray("01"));
+        QVERIFY(libraryGetMaintenanceInfo().args.isEmpty() && libraryGetSkippedFiles().args.isEmpty() && libraryGetSettingsInfo().args.isEmpty());
+        // NullDate: integer(len) + integer(y << 16 | m << 8 | d); 0 = none.
+        BinaryWriter inner;
+        inner.integer((qint64(2020) << 16) | (3 << 8) | 4);
+        QCOMPARE(nullDateValue(2020, 3, 4), BinaryWriter().integer(inner.size()).raw(inner.data()).data());
+        QCOMPARE(nullDateValue(0, 0, 0).toHex(), QByteArray("01" "00"));
+    }
+
+    // Library::Edit trees, built the way Roon.Client.Models.* save them (client adapters in
+    // Roon.Broker.Api.Remote: members ascending, nested units as inline value structs).
+    void gapLibraryEditEncoding()
+    {
+        using namespace calls;
+        Connection conn;
+        Remoting rem(&conn);
+        auto typeId = [&](const QString &name) {
+            QList<TypeMemberDecl> d;
+            for (const auto &m : *structSchema(name))
+                d.append({m.fullName, m.propType});
+            return rem.defineType(name, d);
+        };
+        auto wrap = [](int tid, const BinaryWriter &f) { return BinaryWriter().flexLong(1).flexInt(tid).flexInt(f.data().size()).raw(f.data()).data(); };
+        auto list = [](const QList<QByteArray> &els) {
+            BinaryWriter inner;
+            inner.flexInt(els.size());
+            for (const QByteArray &e : els)
+                inner.raw(e);
+            return BinaryWriter().integer(inner.size()).raw(inner.data()).data();
+        };
+        const QString api = QStringLiteral("Sooloos.Broker.Api.");
+
+        // Hide an album: AlbumEdit{AlbumId, IsUserHidden: EditOptionalVal<bool>{EditValue = true}}; unhide: {ClearEdits}.
+        const QList<Call> hide = hideAlbums(rem, {77}, true);
+        const QList<Call> unhide = hideAlbums(rem, {77}, false);
+        QCOMPARE(hide.size(), 1);
+        auto albumHide = [&](const BinaryWriter &unitFields) {
+            const QByteArray unit = wrap(typeId(api + "EditOptionalVal<bool>"), unitFields);
+            BinaryWriter ae;
+            ae.flexInt(1).flexLong(77).flexInt(23).raw(unit).flexInt(0);
+            BinaryWriter le;   // LibraryEdit: 2 Albums
+            le.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae)})).flexInt(0);
+            return wrap(typeId(api + "LibraryEdit"), le);
+        };
+        QCOMPARE(hide.first().args.toHex(), albumHide(BinaryWriter().flexInt(5).optionalBoolean(true).flexInt(0)).toHex());
+        QCOMPARE(unhide.first().args.toHex(), albumHide(BinaryWriter().flexInt(2).boolean(true).flexInt(0)).toHex());
+        // Albums go ten to a call, tracks a hundred.
+        QCOMPARE(hideAlbums(rem, QList<quint64>(25, 1), true).size(), 3);
+        QCOMPARE(hideTracks(rem, QList<quint64>(250, 1), true).size(), 3);
+
+        // Hide a track: LibraryEdit member 3 Tracks, TrackEdit{2 TrackId (1 is TracksFromAlbumId), 13 IsUserHidden}.
+        {
+            const QList<Call> th = hideTracks(rem, {55}, true);
+            const QByteArray unit = wrap(typeId(api + "EditOptionalVal<bool>"), BinaryWriter().flexInt(5).optionalBoolean(true).flexInt(0));
+            BinaryWriter te;
+            te.flexInt(2).flexLong(55).flexInt(13).raw(unit).flexInt(0);
+            BinaryWriter le;
+            le.flexInt(3).raw(list({wrap(typeId(api + "TrackEdit"), te)})).flexInt(0);
+            QCOMPARE(th.first().args.toHex(), wrap(typeId(api + "LibraryEdit"), le).toHex());
+        }
+        // Pick (editor save of "Edit"): ClearBaseValue true, ClearEdits true, EditValue true; AlbumEdit member 15.
+        {
+            const Call pick = albumPick(rem, 77, true);
+            const QByteArray unit = wrap(typeId(api + "EditOptionalVal<bool>"),
+                                         BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(5).optionalBoolean(true).flexInt(0));
+            BinaryWriter ae;
+            ae.flexInt(1).flexLong(77).flexInt(15).raw(unit).flexInt(0);
+            BinaryWriter le;
+            le.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae)})).flexInt(0);
+            QCOMPARE(pick.args.toHex(), wrap(typeId(api + "LibraryEdit"), le).toHex());
+            // Back to metadata: ClearBaseValue false, ClearEdits true.
+            const Call back = albumPick(rem, 77, std::nullopt);
+            const QByteArray u2 = wrap(typeId(api + "EditOptionalVal<bool>"), BinaryWriter().flexInt(1).optionalBoolean(false).flexInt(2).boolean(true).flexInt(0));
+            BinaryWriter ae2;
+            ae2.flexInt(1).flexLong(77).flexInt(15).raw(u2).flexInt(0);
+            BinaryWriter le2;
+            le2.flexInt(2).raw(list({wrap(typeId(api + "AlbumEdit"), ae2)})).flexInt(0);
+            QCOMPARE(back.args.toHex(), wrap(typeId(api + "LibraryEdit"), le2).toHex());
+        }
+        // Make primary: P (album id 10, oid 901) is cleared, 11 and 12 point at P; AlbumEdit member 25 DuplicateOf.
+        {
+            const Call mp = versionsMakePrimary(rem, {10, 901}, {{10, 901}, {11, 902}, {12, 903}});
+            const QString dup = api + "EditOptionalRef<" + api + "AlbumLite>";
+            const QByteArray clear = wrap(typeId(dup), BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(0));
+            const QByteArray point = wrap(typeId(dup), BinaryWriter().flexInt(5).flexLong(901).flexInt(0));
+            auto ae = [&](quint64 id, const QByteArray &u) {
+                BinaryWriter b;
+                b.flexInt(1).flexLong(id).flexInt(25).raw(u).flexInt(0);
+                return wrap(typeId(api + "AlbumEdit"), b);
+            };
+            BinaryWriter le;
+            le.flexInt(2).raw(list({ae(10, clear), ae(11, point), ae(12, point)})).flexInt(0);
+            QCOMPARE(mp.args.toHex(), wrap(typeId(api + "LibraryEdit"), le).toHex());
+            // Remove from group: the same "clear" unit, alone.
+            BinaryWriter le2;
+            le2.flexInt(2).raw(list({ae(11, clear)})).flexInt(0);
+            QCOMPARE(versionsRemove(rem, 11).args.toHex(), wrap(typeId(api + "LibraryEdit"), le2).toHex());
+        }
+        // Editor save of album title / version / date / genres (EditRefUnit.Save, EditListUnit.Save):
+        {
+            const QByteArray title = editRequiredRefUnit(rem, customEdit(QStringLiteral("New")));
+            QCOMPARE(title.toHex(), wrap(typeId(api + "EditRequiredRef<string>"), BinaryWriter().flexInt(4).string(QStringLiteral("New")).flexInt(0)).toHex());
+            QCOMPARE(editRequiredRefUnit(rem, revertEdit()).toHex(), wrap(typeId(api + "EditRequiredRef<string>"), BinaryWriter().flexInt(1).boolean(true).flexInt(0)).toHex());
+            const QByteArray version = editOptionalRefUnit(rem, QStringLiteral("string"), customEdit(QStringLiteral("Remaster")));
+            QCOMPARE(version.toHex(), wrap(typeId(api + "EditOptionalRef<string>"),
+                     BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(5).string(QStringLiteral("Remaster")).flexInt(0)).toHex());
+            const QByteArray date = editOptionalRefUnit(rem, QStringLiteral("Sooloos.NullDate"), customEdit(nullDateValue(1999, 12, 31)));
+            QCOMPARE(date.toHex(), wrap(typeId(api + "EditOptionalRef<Sooloos.NullDate>"),
+                     BinaryWriter().flexInt(1).optionalBoolean(true).flexInt(2).boolean(true).flexInt(5).raw(nullDateValue(1999, 12, 31)).flexInt(0)).toHex());
+            const QByteArray genres = editStringListUnit(rem, {QStringLiteral("Jazz")}, {QStringLiteral("Pop")});
+            auto strs = [](const QStringList &xs) {
+                BinaryWriter inner;
+                inner.flexInt(xs.size());
+                for (const QString &x : xs)
+                    inner.string(x);
+                return BinaryWriter().integer(inner.size()).raw(inner.data()).data();
+            };
+            QCOMPARE(genres.toHex(), wrap(typeId(api + "EditList<string>"),
+                     BinaryWriter().flexInt(2).boolean(true).flexInt(5).raw(strs({QStringLiteral("Jazz")})).flexInt(6).raw(strs({QStringLiteral("Pop")})).flexInt(0)).toHex());
+        }
+        // The two closed edit types whose EditValue differs from the open generic's default.
+        QCOMPARE(structSchema(api + "EditOptionalVal<bool>")->at(4).propType, 12);
+        QCOMPARE(structSchema(api + "EditOptionalRef<Sooloos.NullDate>")->at(4).propType, 24);
+        QCOMPARE(structSchema(api + "EditOptionalVal<long>")->at(4).propType, 11);   // the generic T? fallback
+    }
+
+    void gapStructsAndShelves()
+    {
+        using namespace calls;
+        Connection conn;
+        Remoting rem(&conn);
+        auto typeId = [&](const QString &name) {
+            QList<TypeMemberDecl> d;
+            for (const auto &m : *structSchema(name))
+                d.append({m.fullName, m.propType});
+            return rem.defineType(name, d);
+        };
+        auto wrap = [](int tid, const BinaryWriter &f) { return BinaryWriter().flexLong(1).flexInt(tid).flexInt(f.data().size()).raw(f.data()).data(); };
+        const QString api = QStringLiteral("Sooloos.Broker.Api.");
+        const QByteArray prof = QByteArray::fromHex("3f0102030405060708090a0b0c0d0e0f10");
+
+        QCOMPARE(deviceDbGetProducts(rem, QStringLiteral("x")).args.toHex(), wrap(typeId(api + "ProductCriteria"), BinaryWriter().flexInt(3).string(QStringLiteral("x")).flexInt(0)).toHex());
+        const Call bl = radioBrowseLanguages(rem, prof, 1, 100);
+        BinaryWriter lcrit;
+        lcrit.flexInt(1).flexInt(1).flexInt(7).boolean(true).integer(100).flexInt(0);
+        QCOMPARE(bl.args.toHex(), (Args().sooid(prof).data() + wrap(typeId(api + "RadioBrowseCriteria"), lcrit)).toHex());
+        // All 44 members of LibrarySettingsEdit (TypeDirectory.cs:8582), the Disc* ones included.
+        QCOMPARE(structSchema(api + "LibrarySettingsEdit")->size(), 44);
+        const Call bs = beginSetup(rem, QStringLiteral("RaatAudioDevice"), true);
+        QCOMPARE(bs.args.toHex(), wrap(typeId(api + "BeginSetupParameters"), BinaryWriter().flexInt(1).boolean(true).flexInt(0)).toHex());
+        const Call pm = libraryPerformMaintenance(rem, true, false, true);
+        QCOMPARE(pm.args.toHex(), wrap(typeId(api + "LibraryMaintenance"), BinaryWriter().flexInt(1).boolean(true).flexInt(2).boolean(false).flexInt(3).boolean(true).flexInt(0)).toHex());
+        // LibrarySettingsEdit: only what changed, schema order (UseLocalGenres 2, TrackPreferLocalLyrics 19, ArtistTagDelimiters 43: all 44 members of TypeDirectory.cs:8582).
+        const Call es = libraryEditSettings(rem, {{"ArtistTagDelimiters", ";"}, {"TrackPreferLocalLyrics", true}, {"UseLocalGenres", false}});
+        QCOMPARE(es.args.toHex(), wrap(typeId(api + "LibrarySettingsEdit"),
+                 BinaryWriter().flexInt(2).optionalBoolean(false).flexInt(19).optionalBoolean(true).flexInt(43).string(QStringLiteral(";")).flexInt(0)).toHex());
+        // Autocomplete: Sooid, Terms, MaxCount, IncludeHidden, CancelKey, RequestTimeoutInMs 8000.
+        const Call ac = unifiedAutocomplete(rem, prof, QStringLiteral("yuru"), 12, false, QStringLiteral("guid"), 8000);
+        QCOMPARE(ac.args.toHex(), wrap(typeId(api + "AutocompleteParameters"),
+                 BinaryWriter().flexInt(1).sooid(prof).flexInt(2).string(QStringLiteral("yuru")).flexInt(3).integer(12).flexInt(4).boolean(false).flexInt(5).string(QStringLiteral("guid")).flexInt(6).integer(8000).flexInt(0)).toHex());
+        // Live Radio: Local stations = Ordering Location (1), MaxDistance 100, languages; count int?.
+        const Call lr = radioBrowseChannels(rem, prof, 1, 100, {QStringLiteral("en")}, 50);
+        BinaryWriter langs;
+        langs.flexInt(1).string(QStringLiteral("en"));
+        BinaryWriter crit;
+        crit.flexInt(1).flexInt(1).flexInt(6).integer(langs.size()).raw(langs.data()).flexInt(7).boolean(true).integer(100).flexInt(0);
+        QCOMPARE(lr.args.toHex(), (Args().sooid(prof).data() + wrap(typeId(api + "RadioBrowseCriteria"), crit) + QByteArray::fromHex("01" "32")).toHex());
+        // Recently played: Ordering{LastPlayed 3, Descending 2} + RequireIsPlayed.
+        const Call rp = radioRecentlyPlayed(rem, prof);
+        const QByteArray oq = wrap(typeId(api + "ChannelQueryOrdering"), BinaryWriter().flexInt(1).flexInt(3).flexInt(2).flexInt(2).flexInt(0));
+        QCOMPARE(rp.args.toHex(), (Args().sooid(prof).data() + wrap(typeId(api + "ChannelQueryCriteria"), BinaryWriter().flexInt(1).raw(oq).flexInt(3).boolean(true).flexInt(0))).toHex());
+        // Edit station: the received ChannelData with only the Name replaced (id and urls ride along).
+        QVariantMap got{{"ChannelId", prof}, {"Name", "Old"}, {"Description", "d"}, {"MediaUrls", QByteArray::fromHex("01" "0178")}};   // the body the graph decoded
+        const Call es2 = radioEditStation(rem, got, {{"Name", "New"}});
+        QCOMPARE(es2.args.toHex(), wrap(typeId(api + "ChannelData"),
+                 BinaryWriter().flexInt(1).sooid(prof).flexInt(2).string(QStringLiteral("New")).flexInt(4).string(QStringLiteral("d")).flexInt(11).raw(QByteArray::fromHex("03" "01" "0178")).flexInt(0)).toHex());   // length prefix restored
+
+        // Shelves: Qobuz album/playlist shelves take IList<string>, KKBOX / nugs ones don't (TD:1056-1074, 1023-1033, 975-993).
+        QCOMPARE(allShelfSpecs().size(), 19 + 10 + 10);
+        // Every shelf's signature, copied from TypeDirectory.cs (Qobuz 1056-1074, KKBox 1023-1033, nugs 975-993).
+        static const QStringList verbatim{
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetNewAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetStillTrendingAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetPressAwardsAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetTopAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetQobuzissimesAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetIdealDiscographyAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetAllEditorPickPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetNewPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetFocusPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetListeningWithPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetLabelStoriesPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetMoodPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetArtistPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetEventPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetHiFiAudioPartnerPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetMyPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.PerformerLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetFavoriteAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Qobuz::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetFavoriteAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetCollectedPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetNewHitsPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetFeaturedPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetSessionPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetRecommendedSeeds(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetGenres(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetMoods(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.KKBox::GetRadioCategories(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetFeaturedReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetRecentlyPlayedReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetRecentReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetPopularReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetRecommendedReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetFavoriteReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetRecommendedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetFeaturedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)"),
+            QStringLiteral("Sooloos.Broker.Api.Nugs::GetAllArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)")
+        };
+        QStringList built;
+        for (const ShelfSpec &sp : allShelfSpecs())
+            built << shelfCall(sp, 0, 50, {}).signature();
+        built.sort();
+        QStringList want = verbatim;
+        want.sort();
+        QCOMPARE(built, want);
+        const ShelfSpec qn = *shelfSpec(QStringLiteral("qobuz"), QStringLiteral("GetNewAlbums"));
+        QCOMPARE(shelfCall(qn, 0, 50, {}).signature(), QStringLiteral("Sooloos.Broker.Api.Qobuz::GetNewAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"));
+        QCOMPARE(shelfCall(qn, 0, 50, {}).args.toHex(), QByteArray("00" "32" "01" "00"));   // an empty list, never null
+        QCOMPARE(shelfCall(qn, 50, 50, {QStringLiteral("g1"), QStringLiteral("g2")}).args.toHex(), QByteArray("32" "32" "07" "02" "026731" "026732"));
+        QCOMPARE(shelfCall(*shelfSpec(QStringLiteral("Qobuz"), QStringLiteral("GetNewPlaylists")), 0, 50, {}).signature(),
+                 QStringLiteral("Sooloos.Broker.Api.Qobuz::GetNewPlaylists(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"));
+        QCOMPARE(shelfCall(*shelfSpec(QStringLiteral("qobuz"), QStringLiteral("GetMyPlaylists")), 0, 50, {}).signature(),
+                 QStringLiteral("Sooloos.Broker.Api.Qobuz::GetMyPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"));
+        QCOMPARE(shelfCall(*shelfSpec(QStringLiteral("kkbox"), QStringLiteral("GetGenres")), 0, 50, {}).signature(),
+                 QStringLiteral("Sooloos.Broker.Api.KKBox::GetGenres(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"));
+        QCOMPARE(shelfCall(*shelfSpec(QStringLiteral("kkbox"), QStringLiteral("GetFavoriteTracks")), 0, 50, {}).signature(),
+                 QStringLiteral("Sooloos.Broker.Api.KKBox::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)"));
+        QCOMPARE(shelfCall(*shelfSpec(QStringLiteral("nugs"), QStringLiteral("GetFeaturedArtists")), 0, 50, {}).signature(),
+                 QStringLiteral("Sooloos.Broker.Api.Nugs::GetFeaturedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)"));
+        QCOMPARE(shelfCall(*shelfSpec(QStringLiteral("nugs"), QStringLiteral("GetRecentReleases")), 0, 50, {}).signature(),
+                 QStringLiteral("Sooloos.Broker.Api.Nugs::GetRecentReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)"));
+        QVERIFY(!shelfSpec(QStringLiteral("tidal"), QStringLiteral("GetNewAlbums")));   // TIDAL keeps its own path
+        // Every Qobuz album / playlist shelf has the filter, "My Qobuz" has not.
+        for (const ShelfSpec &s : allShelfSpecs())
+            if (s.service == QLatin1String("Qobuz"))
+                QCOMPARE(s.genreFilter, !s.method.startsWith(QLatin1String("GetMy")) && !s.method.startsWith(QLatin1String("GetFavorite")));
+            else
+                QVERIFY(!s.genreFilter);
+    }
+
+    // buildStruct drops a member the catalog schema lacks (with a warning): every member the gap code
+    // sends must be there.
+    void gapSchemasHaveEveryMemberWeSend()
+    {
+        const QString api = QStringLiteral("Sooloos.Broker.Api.");
+        const QList<std::pair<QString, QStringList>> need{
+            {"AlbumEdit", {"AlbumId", "Title", "OriginalReleaseDate", "ReleaseDate", "Genres", "IsPick", "IsUserHidden", "Version", "DuplicateOf"}},
+            {"TrackEdit", {"TrackId", "Title", "PerformanceStartDate", "PerformanceEndDate", "IsUserHidden"}},
+            {"LibraryEdit", {"Albums", "Tracks"}},
+            {"EditList<string>", {"ClearEdits", "AddValues", "RemoveValues"}},
+            {"EditRequiredRef<string>", {"ClearEdits", "PreferLocalValue", "EditValue"}},
+            {"EditOptionalRef<string>", {"ClearBaseValue", "ClearEdits", "PreferLocalValue", "EditValue"}},
+            {"EditOptionalRef<Sooloos.Broker.Api.AlbumLite>", {"ClearBaseValue", "ClearEdits", "EditValue"}},
+            {"AutocompleteParameters", {"ProfileId", "Terms", "MaxCount", "IncludeHidden", "CancelKey", "RequestTimeoutInMs"}},
+            {"RadioBrowseCriteria", {"Ordering", "RequireLanguages", "MaxDistance"}},
+            {"ChannelQueryCriteria", {"Ordering", "RequireIsPlayed"}},
+            {"ChannelQueryOrdering", {"Ordering", "Direction"}},
+            {"ChannelData", {"ChannelId", "Name", "Description", "Website", "MediaUrls"}},
+            {"BeginSetupParameters", {"AvoidDisruption"}},
+            {"LibraryMaintenance", {"CleanUpDeletedTracks", "CleanUpUnconfiguredStorageTracks", "CleanUpDisabledStorageTracks"}},
+            {"ProductCriteria", {"TextFilter"}},
+        };
+        for (const auto &[type, members] : need) {
+            const auto *s = structSchema(api + type);
+            QVERIFY2(s, qPrintable(type));
+            for (const QString &m : members) {
+                bool found = false;
+                for (const StructMember &x : *s)
+                    found = found || x.shortName == m;
+                QVERIFY2(found, qPrintable(type + "::" + m));
+            }
+        }
+    }
+
+    void gapProfileRatingBlob()
+    {
+        // ProfileData<int?>: integer(n), then per profile sooid + optional integer (bool + value).
+        const QByteArray a = QByteArray::fromHex("3f0102030405060708090a0b0c0d0e0f10");
+        const QByteArray b = QByteArray::fromHex("3f1102030405060708090a0b0c0d0e0f10");
+        BinaryWriter w;
+        w.integer(2).sooid(a).boolean(true).integer(7).sooid(b).boolean(false);
+        QCOMPARE(profileRatingFor(w.data(), a), 7);
+        QCOMPARE(profileRatingFor(w.data(), b), -1);
+        QCOMPARE(profileRatingFor(w.data(), QByteArray::fromHex("3fff")), -1);
+        QCOMPARE(profileRatingFor(QByteArray(), a), -1);
     }
 };
 

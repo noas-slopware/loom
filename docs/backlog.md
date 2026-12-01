@@ -125,3 +125,22 @@ DMS values first, then M3E (docs/material3-expressive-reference.md). Every contr
 - [ ] dms-plugin-roon DuxRoon integration (prepared on branch duxroon in ~/dms-plugin-roon-duxroon); push both on "publish DuxRoon".
 
 Recipes: docs/roon-wire-recipes.md.
+
+## To do (Noa, 2026-11-29, "not now")
+- [ ] Performance: loom-qt is laggy on the Z Flip3 (love-me-for-who-i-am, PlaMo), the Settings page worst of all. Profile in simulation (phone-sized window, software/GLES), and check loom-dms and loom-gtk for the same problems.
+- [ ] Mobile layout (loom-qt on the Flip3, screenshot ~/Downloads/Screenshot_20261129_021540.png, kept out of the repo because it shows her library): the miniplayer sits too low and the bottom nav bar covers its lower half, so the artist line ("429 / yume...") is cut off. A round floating button also overlaps the Home tab's label.
+- [ ] Drop Qt from loomd.
+
+## Round 2 (Noa, 2026-12-01: "Work on these + those I mentioned in last chat + polish up UIs for all three frontends after everything's done")
+Testing rule: on her REAL Core, through a silent raat-endpoint test zone ("Loom Test"); never her zones, never her files.
+- [ ] MUSE is completely broken. Survey how MUSE works and looks in Roon proper (lab + decompiled client), then rebuild it.
+- [ ] Extension toggle seems broken (check autoApproveExtensions re-enabling; test with a throwaway extension, never DMS Roon / her Loom).
+- [ ] Library management: add/remove a folder as a library (storage locations), delete file/album with Roon's warning popup.
+- [ ] Right-click on album/track shows no menu (all frontends; long-press on touch).
+- [ ] Roon Radio toggle belongs in the queue (survey Roon proper).
+- [ ] Quality indicator: the signal-path dot left of Previous (purple = lossless, etc.), tap/click opens the Signal path popup (survey Roon proper for colors/states).
+- [ ] "Much more Roon features you have missed": walk the survey + lab against every frontend, list each gap here, close them all.
+- [ ] Then: the three "not now" items above (Flip3 perf, Flip3 miniplayer layout, drop Qt from loomd).
+- [ ] Rewrite the About texts cleanly in all frontends (Noa: no review loop, write it myself).
+- [ ] loomd: when the selected zone disappears for a moment (Core recreates it after a device-setup commit), the selection falls back to another zone and never returns; keep the chosen zone id and return to it when it reappears.
+- [ ] Last: polish UIs of all three frontends (light first), one PDF per frontend, desktop + phone sizes.

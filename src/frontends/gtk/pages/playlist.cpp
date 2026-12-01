@@ -517,6 +517,11 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     s->table = tableNew("list:playlist", playlistColumns(s), [](JsonObject *r, guint) {
         S().call("playPlaylist", J{{"how", "now"}, {"from", jstr(r, "key")}, {"playlist", ""}});
     });
+    tableSetContext(s->table, [](GtkWidget *a, JsonObject *r) {
+        openItemMenu(a, "track", jstr(r, "oid"),
+                     J{{"context", "playlist"}, {"playlistItem", jstr(r, "key")}, {"title", jstr(r, "title")}, {"subtitle", artistOf(r)},
+                       {"image", jstr(r, "image")}, {"albumKey", jstr(r, "albumKey")}});
+    });
     GtkWidget *empty = statusPage("loom-playlist-symbolic", "This playlist is empty.");
     s->stack = stateStack(s->table.scroller, empty);
 

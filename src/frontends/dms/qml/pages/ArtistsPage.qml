@@ -73,6 +73,7 @@ Item {
             required property string key
             required property string name
             required property string image
+            required property var model
             width: grid.cellWidth
             height: grid.cellHeight
             AlbumCell {
@@ -82,6 +83,9 @@ Item {
                 title: cell.name
                 circle: true
                 onClicked: root.openArtist(cell.key)
+                menuKind: "artist"
+                menuOid: cell.model.oid || ""
+                menuHint: ({ title: cell.name, image: cell.image, round: true })
             }
         }
     }

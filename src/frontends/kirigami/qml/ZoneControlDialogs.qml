@@ -16,7 +16,8 @@ Item {
     function openVolume(anchor) { volumePopup.anchorItem = anchor || null; volumePopup.open(); }
     function openZoneSettings() { zoneDialog.mode = "settings"; zoneDialog.open(); }
     function openSleepTimer() { zoneDialog.mode = "sleep"; zoneDialog.open(); }
-    function openDsp() { dspDialog.open(); }
+    function openDsp() { if (Router.window) Router.window.showPage("muse", ""); }
+    function openSignalPath(anchor) { signalPopup.openAt(anchor || null); }
     function openDisplays() { displaysDialog.open(); }
     function openNpCustomize() { npCustomize.open(); }
     // page + args of the page to bookmark (a string third argument = an old-style key).
@@ -53,7 +54,7 @@ Item {
     }
     ZoneSettingsDialog { id: zoneDialog; parent: Controls.Overlay.overlay }
     DisplaysDialog { id: displaysDialog; parent: Controls.Overlay.overlay }
-    DspDialog { id: dspDialog; parent: Controls.Overlay.overlay }
+    SignalPathPopup { id: signalPopup; compact: host.compact; parent: Controls.Overlay.overlay }
     NpCustomizeDialog { id: npCustomize; parent: Controls.Overlay.overlay }
     BookmarksDialog {
         id: bookmarksDialog

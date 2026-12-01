@@ -137,6 +137,10 @@ Item {
                     tidal: cell.model.tidal === true
                     inLibrary: cell.model.inLibrary === true
                     onClicked: cell.model.kind === "artist" ? root.openArtist(cell.model.key) : root.openAlbum(cell.model.key)
+                    menuKind: cell.model.kind === "artist" ? "artist" : "album"
+                    menuOid: cell.model.oid || ""
+                    menuHint: cell.model.kind === "artist" ? ({ title: cell.model.title || "", image: cell.model.image || "", round: true })
+                                                           : ({ title: cell.model.title || "", subtitle: cell.model.artist || "", image: cell.model.image || "", albumKey: cell.model.key })
                     playable: cell.model.kind !== "artist"
                     onPlayClicked: Roon.playAlbum(cell.model.key, "now")
                 }
@@ -149,7 +153,7 @@ Item {
                     imageKey: cell.model.image
                     title: cell.model.title
                     tidal: cell.model.tidal === true
-                    onClicked: root.openPlaylist(cell.model.oid)
+                    onClicked: root.openPlaylist(cell.model.oid); menuKind: "playlist"; menuOid: cell.model.oid || ""; menuHint: ({ title: cell.model.title || "", subtitle: cell.model.subtitle || "" })
                     onPlayClicked: Roon.playHome("playlist", cell.model.oid)
                 }
             }
@@ -160,7 +164,7 @@ Item {
                     imageKey: cell.model.image
                     title: cell.model.title
                     subtitle: cell.model.subtitle || ""
-                    onClicked: root.openPlaylist(cell.model.oid)
+                    onClicked: root.openPlaylist(cell.model.oid); menuKind: "playlist"; menuOid: cell.model.oid || ""; menuHint: ({ title: cell.model.title || "", subtitle: cell.model.subtitle || "" })
                     onPlayClicked: Roon.playHome("playlist", cell.model.oid)
                 }
             }
@@ -198,6 +202,7 @@ Item {
             first: index === 0
             last: index === tracksView.count - 1
             onClicked: Roon.trackAction(row.model.oid, "now")
+            onContextRequested: (x, y) => root.trackMenu(row.model.oid, row.pointerAt(x, y))
             Row {
                 anchors.fill: parent
                 spacing: Ui.spacingM

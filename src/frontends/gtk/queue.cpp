@@ -1,0 +1,776 @@
+#include "queue.h"
+
+#include "app.h"
+#include "menus.h"
+#include "widgets.h"
+
+#include <adwaita.h>
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <unordered_map>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+std::string loopNext(const std::string &cur)
+{
+    if (cur.empty() || cur == "disabled")
+        return "loop";
+    if (cur == "loop")
+        return "loop_one";
+    return "disabled";
+}
+
+struct QueueView;
+
+struct QRow {
+    GtkWidget *root, *header, *group, *groupLabel, *groupBtn, *box, *cover, *bars, *title, *sub, *len, *more, *handle, *thumb;
+    std::string id;
+    std::string groupId;
+    QueueView *q = nullptr;
+};
+
+struct QueueView {
+    GtkWidget *root = nullptr, *list = nullptr, *scroll = nullptr, *jump = nullptr, *count = nullptr, *clear = nullptr, *bars = nullptr, *selLabel = nullptr;
+    GtkWidget *stack = nullptr, *radioBox = nullptr;
+    GtkStringList *items = nullptr;
+    std::vector<std::string> shown;                 // what the list shows: "h:now", "h:upcoming", "g:<id>:<n>", "r:<id>"
+    std::unordered_map<std::string, int> index;     // row id -> index in the queue model
+    std::set<std::string> sel;                      // selected row ids
+    std::set<std::string> expanded;                 // skipped groups (by first row id) that are open
+    std::set<QRow *> bound;
+    bool autoScrolling = false, userScrolled = false;
+    std::string currentId;
+};
+
+JsonObject *rowAt(int i) { return S().model("queue")->row(i); }
+
+std::string kindOf(JsonObject *o)
+{
+    const std::string k = jstr(o, "kind");
+    if (!k.empty())
+        return k;
+    return jbool(o, "current") ? "now" : jbool(o, "played") ? "played" : "upcoming";
+}
+
+int queueCurrent()
+{
+    Model *m = S().model("queue");
+    for (int i = 0; i < m->count(); ++i)
+        if (kindOf(m->row(i)) == "now" || jbool(m->row(i), "current"))
+            return i;
+    return -1;
+}
+
+std::string remainingText()
+{
+    JsonObject *qi = S().propObj("queueInfo");
+    if (jbool(qi, "liveRadio"))
+        return "Live radio playing";
+    const gint64 n = jint(qi, "trackCountRemaining", 0);
+    if (n <= 0)
+        return "Nothing queued";
+    return (n == 1 ? std::string("1 track") : std::to_string(n) + " tracks") + " remaining (" + fmtTime(jnum(qi, "lengthSecondsRemaining")) + ")";
+}
+
+// --- the list ---------------------------------------------------------------------------------
+std::vector<std::string> buildShown(QueueView *q)
+{
+    Model *m = S().model("queue");
+    std::vector<std::string> v;
+    q->index.clear();
+    bool seenNow = false, seenUp = false;
+    for (int i = 0; i < m->count(); ++i) {
+        JsonObject *o = m->row(i);
+        if (!o)
+            continue;
+        const std::string id = jstr(o, "id"), k = kindOf(o);
+        q->index[id] = i;
+        if (k == "skipped") {
+            // consecutive skipped rows are one group
+            int j = i;
+            while (j < m->count() && m->row(j) && kindOf(m->row(j)) == "skipped")
+                ++j;
+            v.push_back("g:" + id + ":" + std::to_string(j - i));
+            for (int t = i; t < j; ++t) {
+                q->index[jstr(m->row(t), "id")] = t;
+                if (q->expanded.count(id))
+                    v.push_back("r:" + jstr(m->row(t), "id"));
+            }
+            i = j - 1;
+            continue;
+        }
+        if (k == "now" && !seenNow) {
+            v.push_back("h:now");
+            seenNow = true;
+        }
+        if ((k == "upcoming" || k == "thumbsUp") && !seenUp) {
+            v.push_back("h:upcoming");
+            seenUp = true;
+        }
+        v.push_back("r:" + id);
+    }
+    return v;
+}
+
+void refreshSelectionUi(QueueView *q);
+
+void updateRow(QRow *r)
+{
+    r->id.clear();
+    r->groupId.clear();
+    gtk_widget_set_visible(r->header, FALSE);
+    gtk_widget_set_visible(r->group, FALSE);
+    gtk_widget_set_visible(r->box, FALSE);
+}
+
+void toggleSelect(QueueView *q, const std::string &id)
+{
+    if (id.empty())
+        return;
+    if (!q->sel.erase(id))
+        q->sel.insert(id);
+    refreshSelectionUi(q);
+}
+
+void bindItem(QRow *r, const std::string &item)
+{
+    QueueView *q = r->q;
+    updateRow(r);
+    if (item.size() < 2)
+        return;
+    if (item[0] == 'h') {
+        gtk_label_set_text(GTK_LABEL(r->header), item == "h:now" ? "Now playing" : "Upcoming");
+        gtk_widget_set_visible(r->header, TRUE);
+        return;
+    }
+    if (item[0] == 'g') {
+        const size_t c = item.find(':', 2);
+        r->groupId = item.substr(2, c - 2);
+        const int n = std::atoi(item.c_str() + c + 1);
+        gtk_label_set_text(GTK_LABEL(r->groupLabel), n == 1 ? "1 skipped item" : (std::to_string(n) + " skipped items").c_str());
+        gtk_button_set_label(GTK_BUTTON(r->groupBtn), q->expanded.count(r->groupId) ? "Collapse" : "Expand");
+        gtk_widget_set_visible(r->group, TRUE);
+        return;
+    }
+    const std::string id = item.substr(2);
+    auto it = q->index.find(id);
+    JsonObject *o = it == q->index.end() ? nullptr : rowAt(it->second);
+    r->id = id;
+    gtk_widget_set_visible(r->box, TRUE);
+    gtk_widget_set_name(r->box, ("q-row-" + id).c_str());
+    const std::string k = kindOf(o);
+    const bool current = k == "now", radio = jbool(o, "fromRadio"), skipped = k == "skipped";
+    gtk_label_set_text(GTK_LABEL(r->title), jstr(o, "title").c_str());
+    std::string sub = jstr(o, "artist");
+    const std::string who = radio ? "Roon Radio" : (!jstr(o, "addedBy").empty() ? "Added by " + jstr(o, "addedBy") : "");
+    if (!who.empty())
+        sub += (sub.empty() ? "" : " · ") + who;
+    if (skipped)
+        sub += (sub.empty() ? "" : " · ") + std::string("Skipped");
+    gtk_label_set_text(GTK_LABEL(r->sub), sub.c_str());
+    gtk_label_set_text(GTK_LABEL(r->len), fmtTime(jnum(o, "length")).c_str());
+    coverSetKey(r->cover, jstr(o, "image"));
+    gtk_widget_set_visible(r->bars, current);
+    gtk_image_set_from_icon_name(GTK_IMAGE(r->handle), radio ? "loom-radio-symbolic" : "list-drag-handle-symbolic");
+    gtk_widget_set_visible(r->handle, !current);
+    gtk_widget_set_tooltip_text(r->handle, radio ? "Roon Radio" : "Drag to reorder");
+    gtk_widget_set_visible(r->more, o != nullptr);
+    const bool thumbable = radio && !current && !skipped;
+    gtk_widget_set_visible(r->thumb, thumbable);
+    gtk_widget_set_name(r->thumb, ("queue-thumb-" + id).c_str());
+    gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(r->thumb), k == "thumbsUp" || jbool(o, "thumbsUp"));
+    auto cls = [&](const char *c, bool on) {
+        if (on)
+            gtk_widget_add_css_class(r->box, c);
+        else
+            gtk_widget_remove_css_class(r->box, c);
+    };
+    cls("played", k == "played" || skipped);
+    cls("current", current);
+    cls("selected", q->sel.count(id) > 0);
+}
+
+void replaceItems(QueueView *q, const std::vector<std::string> &v)
+{
+    if (v == q->shown)
+        return;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(q->scroll));
+    const double keep = gtk_adjustment_get_value(adj);
+    q->shown = v;
+    std::vector<const char *> raw;
+    for (const std::string &s : q->shown)
+        raw.push_back(s.c_str());
+    raw.push_back(nullptr);
+    gtk_string_list_splice(q->items, 0, g_list_model_get_n_items(G_LIST_MODEL(q->items)), raw.data());
+    if (keep > 0) {
+        struct Hold {
+            GtkAdjustment *adj;
+            double v;
+        };
+        g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, +[](gpointer p) -> gboolean {
+            auto *h = static_cast<Hold *>(p);
+            gtk_adjustment_set_value(h->adj, h->v);
+            return G_SOURCE_REMOVE;
+        }, new Hold{GTK_ADJUSTMENT(g_object_ref(adj)), keep}, +[](gpointer p) {
+            auto *h = static_cast<Hold *>(p);
+            g_object_unref(h->adj);
+            delete h;
+        });
+    }
+}
+
+void queueJump(QueueView *q)
+{
+    const int cur = queueCurrent();
+    if (cur < 0)
+        return;
+    const std::string id = jstr(rowAt(cur), "id");
+    int pos = -1;
+    for (size_t i = 0; i < q->shown.size(); ++i)
+        if (q->shown[i] == "r:" + id)
+            pos = int(i);
+    if (pos < 0)
+        return;
+    q->autoScrolling = true;
+    // Roon opens the queue at the playing track with a little of what played above it: scroll so
+    // the target row lands at the bottom and the playing one sits two rows from the top.
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(q->scroll));
+    const int visible = std::max(3, int(gtk_adjustment_get_page_size(adj) / 52.0));
+    const int last = int(q->shown.size()) - 1;
+    gtk_list_view_scroll_to(GTK_LIST_VIEW(q->list), guint(std::min(last, pos + visible - 3)), GTK_LIST_SCROLL_NONE, nullptr);
+    q->userScrolled = false;
+    gtk_widget_set_visible(q->jump, FALSE);
+    g_timeout_add_once(400, +[](gpointer ud) { static_cast<QueueView *>(ud)->autoScrolling = false; }, q);
+}
+
+// --- selection --------------------------------------------------------------------------------
+std::vector<std::string> selectedInOrder(QueueView *q)
+{
+    std::vector<std::string> out;
+    Model *m = S().model("queue");
+    for (int i = 0; i < m->count(); ++i) {
+        const std::string id = jstr(m->row(i), "id");
+        if (q->sel.count(id))
+            out.push_back(id);
+    }
+    return out;
+}
+
+void refreshSelectionUi(QueueView *q)
+{
+    // drop ids that left the queue
+    for (auto it = q->sel.begin(); it != q->sel.end();)
+        it = q->index.count(*it) ? std::next(it) : q->sel.erase(it);
+    const size_t n = q->sel.size();
+    gtk_stack_set_visible_child_name(GTK_STACK(q->bars), n ? "selection" : "header");
+    gtk_label_set_text(GTK_LABEL(q->selLabel), (std::to_string(n) + " selected").c_str());
+    for (QRow *r : q->bound) {
+        if (r->id.empty())
+            continue;
+        if (q->sel.count(r->id))
+            gtk_widget_add_css_class(r->box, "selected");
+        else
+            gtk_widget_remove_css_class(r->box, "selected");
+    }
+}
+
+GtkWidget *selectionBar(QueueView *q)
+{
+    GtkWidget *bar = hbox(4);
+    setMargins(bar, 0, 6, 0, 6);
+    GtkWidget *close = iconButton("window-close-symbolic", "Clear selection", {"flat", "circular"});
+    gtk_widget_set_name(close, "queue-sel-close");
+    onClick(close, [q] {
+        q->sel.clear();
+        refreshSelectionUi(q);
+    });
+    gtk_box_append(GTK_BOX(bar), close);
+    q->selLabel = label("", {"heading"});
+    gtk_widget_set_hexpand(q->selLabel, TRUE);
+    gtk_box_append(GTK_BOX(bar), q->selLabel);
+    GtkWidget *move = gtk_menu_button_new();
+    gtk_widget_set_name(move, "queue-sel-move");
+    GtkWidget *mc = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(mc), "go-down-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(mc), "Move");
+    gtk_menu_button_set_child(GTK_MENU_BUTTON(move), mc);
+    addClasses(move, {"flat"});
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *pb = vbox(2);
+    setMargins(pb, 6);
+    for (const auto &[text, to, name] : {std::tuple<const char *, const char *, const char *>{"Move to next", "next", "queue-move-next"}, {"Move to end", "end", "queue-move-end"}}) {
+        GtkWidget *b = gtk_button_new();
+        addClasses(b, {"flat", "menu-entry"});
+        gtk_button_set_child(GTK_BUTTON(b), label(text));
+        gtk_widget_set_name(b, name);
+        const std::string dest = to;
+        onClick(b, [q, pop, dest] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            const auto ids = selectedInOrder(q);
+            if (!ids.empty())
+                S().call("queueMoveTo", J{{"ids", Jv::strings(ids)}, {"to", dest}});
+        });
+        gtk_box_append(GTK_BOX(pb), b);
+    }
+    gtk_popover_set_child(GTK_POPOVER(pop), pb);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(move), pop);
+    gtk_box_append(GTK_BOX(bar), move);
+    GtkWidget *rm = iconButton("user-trash-symbolic", "Remove from queue", {"flat", "circular"});
+    gtk_widget_set_name(rm, "queue-sel-remove");
+    onClick(rm, [q] {
+        for (const std::string &id : selectedInOrder(q))
+            S().call("itemAction", J{{"kind", "queue"}, {"oid", id}, {"action", "remove"}, {"args", J()}});
+        q->sel.clear();
+        refreshSelectionUi(q);
+    });
+    gtk_box_append(GTK_BOX(bar), rm);
+    return bar;
+}
+
+// ============================================================================================
+// Roon Radio
+// ============================================================================================
+GtkWidget *yesNoSwitch(bool on, bool sensitive, std::function<void(bool)> set, const char *name)
+{
+    GtkWidget *row = hbox(8);
+    GtkWidget *sw = gtk_switch_new();
+    gtk_switch_set_active(GTK_SWITCH(sw), on);
+    gtk_widget_set_sensitive(sw, sensitive);
+    gtk_widget_set_valign(sw, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(sw, name);
+    GtkWidget *txt = label(on ? "Yes" : "No", {"dim-label"});
+    gtk_box_append(GTK_BOX(row), sw);
+    gtk_box_append(GTK_BOX(row), txt);
+    // A click asks Roon for the other state; the radioInfo diff redraws the panel.
+    g_signal_connect_data(sw, "state-set", cb(+[](GtkSwitch *s, gboolean state, gpointer ud) -> gboolean {
+        (*static_cast<std::function<void(bool)> *>(ud))(state);
+        gtk_switch_set_state(s, state);
+        return TRUE;
+    }), new std::function<void(bool)>(std::move(set)), +[](gpointer p, GClosure *) { delete static_cast<std::function<void(bool)> *>(p); }, GConnectFlags(0));
+    return row;
+}
+
+} // namespace
+
+int appendRadioMenuItems(GtkWidget *box, std::function<void()> afterClick)
+{
+    JsonObject *ri = S().propObj("radioInfo");
+    int n = 0;
+    auto toggle = [&](const char *text, const char *name, bool on, const char *method) {
+        GtkWidget *b = gtk_check_button_new_with_label(text);
+        gtk_check_button_set_active(GTK_CHECK_BUTTON(b), on);
+        gtk_widget_set_name(b, name);
+        addClasses(b, {"menu-entry"});
+        setMargins(b, 4, 10, 4, 10);
+        const std::string m = method;
+        g_signal_connect_data(b, "toggled", cb(+[](GtkCheckButton *c, gpointer ud) {
+            auto *p = static_cast<std::pair<std::string, std::function<void()>> *>(ud);
+            S().call(p->first, J{{"on", bool(gtk_check_button_get_active(c))}});
+            if (p->second)
+                p->second();
+        }), new std::pair<std::string, std::function<void()>>(m, afterClick), +[](gpointer p, GClosure *) {
+            delete static_cast<std::pair<std::string, std::function<void()>> *>(p);
+        }, GConnectFlags(0));
+        gtk_box_append(GTK_BOX(box), b);
+        ++n;
+    };
+    if (jbool(ri, "supportsExplicitFilter"))
+        toggle("Filter explicit content in Roon Radio", "radio-explicit", jbool(ri, "explicitFilter"), "setRadioExplicitFilter");
+    if (jbool(ri, "supportsLibraryOnly"))
+        toggle("Limit Roon Radio to library", "radio-library", jbool(ri, "libraryOnly"), "setRadioLibraryOnly");
+    const std::string debug = jstr(ri, "debugId");
+    if (!debug.empty()) {
+        GtkWidget *b = gtk_button_new();
+        addClasses(b, {"flat", "menu-entry"});
+        gtk_button_set_child(GTK_BUTTON(b), label("Copy Roon Radio Debug ID"));
+        gtk_widget_set_name(b, "radio-debug");
+        onClick(b, [debug, afterClick] {
+            gdk_clipboard_set_text(gdk_display_get_clipboard(gdk_display_get_default()), debug.c_str());
+            app().toast("Copied to clipboard.");
+            if (afterClick)
+                afterClick();
+        });
+        gtk_box_append(GTK_BOX(box), b);
+        ++n;
+    }
+    return n;
+}
+
+namespace {
+
+void radioRebuild(QueueView *q)
+{
+    clearChildren(q->radioBox);
+    JsonObject *ri = S().propObj("radioInfo");
+    if (!ri) {
+        gtk_widget_set_visible(q->radioBox, FALSE);
+        return;
+    }
+    gtk_widget_set_visible(q->radioBox, TRUE);
+    const bool running = jbool(ri, "running");
+    GtkWidget *head = hbox(4);
+    GtkWidget *t = label("Roon Radio", {"heading"});
+    gtk_widget_set_hexpand(t, TRUE);
+    gtk_box_append(GTK_BOX(head), t);
+    // the ⋮ menu: Roon's radio switches
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
+    addClasses(mb, {"flat", "circular"});
+    gtk_widget_set_tooltip_text(mb, "More");
+    gtk_widget_set_name(mb, "radio-more");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *pb = vbox(2);
+    setMargins(pb, 6);
+    if (!appendRadioMenuItems(pb, [pop] { gtk_popover_popdown(GTK_POPOVER(pop)); }))
+        gtk_widget_set_visible(mb, FALSE);
+    gtk_popover_set_child(GTK_POPOVER(pop), pb);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    gtk_box_append(GTK_BOX(head), mb);
+    gtk_box_append(GTK_BOX(q->radioBox), head);
+
+    if (!running) {
+        const bool paused = jbool(ri, "paused");
+        GtkWidget *txt = label(paused ? "Paused when loop is on" : "Automatically pick music based on your queue", {"dim-label", "caption"});
+        gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
+        gtk_label_set_max_width_chars(GTK_LABEL(txt), 1);
+        gtk_box_append(GTK_BOX(q->radioBox), txt);
+        gtk_box_append(GTK_BOX(q->radioBox), yesNoSwitch(jbool(ri, "auto"), !paused, [](bool on) { S().call("radio", J{{"on", on}}); }, "radio-auto"));
+        return;
+    }
+    GtkWidget *seed = label(jstr(ri, "seed"), {"dim-label"});
+    gtk_label_set_wrap(GTK_LABEL(seed), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(seed), 1);
+    gtk_widget_set_name(seed, "radio-seed");
+    if (jstr(ri, "status") == "loading") {
+        GtkWidget *row = hbox(8);
+        GtkWidget *sp = adw_spinner_new();
+        gtk_widget_set_size_request(sp, 16, 16);
+        gtk_box_append(GTK_BOX(row), sp);
+        gtk_widget_set_hexpand(seed, TRUE);
+        gtk_box_append(GTK_BOX(row), seed);
+        gtk_box_append(GTK_BOX(q->radioBox), row);
+    } else {
+        gtk_box_append(GTK_BOX(q->radioBox), seed);
+    }
+    GtkWidget *row = hbox(8);
+    if (jbool(ri, "supportsLibraryOnly")) {
+        GtkWidget *lo = label("Limit Roon Radio to library", {"caption"});
+        gtk_widget_set_hexpand(lo, TRUE);
+        gtk_label_set_wrap(GTK_LABEL(lo), TRUE);
+        gtk_label_set_max_width_chars(GTK_LABEL(lo), 1);
+        gtk_box_append(GTK_BOX(row), lo);
+        gtk_box_append(GTK_BOX(row), yesNoSwitch(jbool(ri, "libraryOnly"), true, [](bool on) { S().call("setRadioLibraryOnly", J{{"on", on}}); }, "radio-library-switch"));
+    } else {
+        gtk_box_append(GTK_BOX(row), spacer());
+    }
+    gtk_box_append(GTK_BOX(q->radioBox), row);
+    GtkWidget *end = gtk_button_new_with_label("End");
+    gtk_widget_set_name(end, "radio-end");
+    gtk_widget_set_halign(end, GTK_ALIGN_START);
+    onClick(end, [] { S().call("endRadio"); });
+    gtk_box_append(GTK_BOX(q->radioBox), end);
+}
+
+} // namespace
+
+GtkWidget *queuePage()
+{
+    auto *q = new QueueView;
+    q->root = vbox(6);
+    g_object_set_data_full(G_OBJECT(q->root), "q", q, +[](gpointer p) { delete static_cast<QueueView *>(p); });
+
+    // header: remaining text, Clear upcoming / Clear all, loop, shuffle, ⋮
+    q->bars = gtk_stack_new();
+    GtkWidget *bar = hbox(4);
+    setMargins(bar, 0, 6, 0, 6);
+    q->count = label("", {"heading"});
+    gtk_widget_set_hexpand(q->count, TRUE);
+    gtk_label_set_ellipsize(GTK_LABEL(q->count), PANGO_ELLIPSIZE_END);
+    gtk_label_set_xalign(GTK_LABEL(q->count), 0.0f);
+    gtk_widget_set_name(q->count, "queue-count");
+    gtk_box_append(GTK_BOX(bar), q->count);
+    q->clear = gtk_button_new();
+    addClasses(q->clear, {"flat", "queue-clear"});
+    gtk_widget_set_name(q->clear, "queue-clear");
+    gtk_widget_set_valign(q->clear, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(bar), q->clear);
+    onClick(q->clear, [] { S().call("clearQueueAuto"); });
+    GtkGesture *lp = gtk_gesture_long_press_new();   // long-press clears too, like Roon
+    g_signal_connect(lp, "pressed", cb(+[](GtkGestureLongPress *g, double, double, gpointer) {
+        gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+        S().call("clearQueueAuto");
+    }), nullptr);
+    gtk_widget_add_controller(q->clear, GTK_EVENT_CONTROLLER(lp));
+    GtkWidget *loop = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(loop), "media-playlist-repeat-symbolic");
+    gtk_widget_add_css_class(loop, "flat");
+    GtkWidget *shuf = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(shuf), "media-playlist-shuffle-symbolic");
+    gtk_widget_add_css_class(shuf, "flat");
+    gtk_widget_set_tooltip_text(shuf, "Shuffle");
+    GtkWidget *more = iconButton("view-more-symbolic", "Queue", {"flat"});
+    gtk_widget_set_name(more, "queue-more");
+    onClick(more, [more] { openItemMenu(more, "queueAll", "", J()); });
+    gtk_box_append(GTK_BOX(bar), loop);
+    gtk_box_append(GTK_BOX(bar), shuf);
+    gtk_box_append(GTK_BOX(bar), more);
+    gtk_stack_add_named(GTK_STACK(q->bars), bar, "header");
+    gtk_stack_add_named(GTK_STACK(q->bars), selectionBar(q), "selection");
+    gtk_box_append(GTK_BOX(q->root), q->bars);
+    // A toggle shows the zone's state; clicking asks Roon for the other state (the click's own
+    // toggling is undone, the zone update sets it).
+    g_signal_connect(loop, "clicked", cb(+[](GtkButton *b, gpointer) {
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(b), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b)));
+        S().call("loop", J{{"mode", loopNext(jstr(S().currentZone(), "loop"))}});
+    }), nullptr);
+    g_signal_connect(shuf, "clicked", cb(+[](GtkButton *b, gpointer) {
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(b), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b)));
+        S().call("shuffle", J{{"on", !jbool(S().currentZone(), "shuffle")}});
+    }), nullptr);
+
+    // list
+    q->items = gtk_string_list_new(nullptr);
+    GtkListItemFactory *f = gtk_signal_list_item_factory_new();
+    g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
+        auto *q = static_cast<QueueView *>(ud);
+        auto *r = new QRow;
+        r->q = q;
+        r->root = vbox(0);
+        r->header = label("", {"heading", "dim-label"});
+        setMargins(r->header, 12, 8, 4, 8);
+        gtk_box_append(GTK_BOX(r->root), r->header);
+        // skipped group
+        r->group = hbox(8);
+        setMargins(r->group, 6, 8, 6, 12);
+        gtk_widget_add_css_class(r->group, "queue-group");
+        r->groupLabel = label("", {"dim-label"});
+        gtk_widget_set_hexpand(r->groupLabel, TRUE);
+        gtk_box_append(GTK_BOX(r->group), r->groupLabel);
+        r->groupBtn = gtk_button_new_with_label("Expand");
+        addClasses(r->groupBtn, {"flat"});
+        gtk_widget_set_name(r->groupBtn, "queue-group-toggle");
+        gtk_box_append(GTK_BOX(r->group), r->groupBtn);
+        gtk_box_append(GTK_BOX(r->root), r->group);
+        onClick(r->groupBtn, [r] {
+            if (r->groupId.empty())
+                return;
+            if (!r->q->expanded.erase(r->groupId))
+                r->q->expanded.insert(r->groupId);
+            replaceItems(r->q, buildShown(r->q));
+            refreshSelectionUi(r->q);
+        });
+        // row
+        r->box = hbox(12);
+        gtk_widget_add_css_class(r->box, "queue-row");
+        setMargins(r->box, 6, 4, 6, 8);
+        GtkWidget *ov = gtk_overlay_new();
+        r->cover = cover("", 40);
+        gtk_overlay_set_child(GTK_OVERLAY(ov), r->cover);
+        r->bars = nowPlayingBars();
+        gtk_widget_add_css_class(r->bars, "on-cover");
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), r->bars);
+        gtk_box_append(GTK_BOX(r->box), ov);
+        GtkWidget *text = vbox(0);
+        gtk_widget_set_hexpand(text, TRUE);
+        gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
+        r->title = label("", {"queue-title"});
+        gtk_label_set_ellipsize(GTK_LABEL(r->title), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(r->title), 1);
+        r->sub = label("", {"dim-label", "caption"});
+        gtk_label_set_ellipsize(GTK_LABEL(r->sub), PANGO_ELLIPSIZE_END);
+        gtk_label_set_max_width_chars(GTK_LABEL(r->sub), 1);
+        gtk_box_append(GTK_BOX(text), r->title);
+        gtk_box_append(GTK_BOX(text), r->sub);
+        gtk_box_append(GTK_BOX(r->box), text);
+        r->len = label("", {"dim-label", "caption", "numeric"}, 1.0f);
+        gtk_box_append(GTK_BOX(r->box), r->len);
+        r->thumb = gtk_toggle_button_new();
+        gtk_button_set_icon_name(GTK_BUTTON(r->thumb), "loom-thumbs-up-symbolic");
+        addClasses(r->thumb, {"flat", "circular", "thumb"});
+        gtk_widget_set_tooltip_text(r->thumb, "Thumbs up");
+        gtk_widget_set_valign(r->thumb, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(r->thumb, "queue-thumb");
+        gtk_box_append(GTK_BOX(r->box), r->thumb);
+        // Roon decides: the click asks, the queue diff sets the state.
+        g_signal_connect(r->thumb, "clicked", cb(+[](GtkButton *b, gpointer ud) {
+            auto *r = static_cast<QRow *>(ud);
+            const bool now = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(b));
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(b), !now);
+            if (!r->id.empty())
+                S().call("radioThumb", J{{"id", r->id}, {"up", now}});
+        }), r);
+        r->more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        gtk_box_append(GTK_BOX(r->box), r->more);
+        r->handle = gtk_image_new_from_icon_name("list-drag-handle-symbolic");
+        gtk_widget_add_css_class(r->handle, "dim-label");
+        gtk_widget_set_cursor_from_name(r->handle, "grab");
+        gtk_box_append(GTK_BOX(r->box), r->handle);
+        gtk_box_append(GTK_BOX(r->root), r->box);
+        g_object_set_data_full(G_OBJECT(r->root), "qrow", r, +[](gpointer p) { delete static_cast<QRow *>(p); });
+        onClick(r->more, [r] {
+            auto it = r->q->index.find(r->id);
+            JsonObject *o = it == r->q->index.end() ? nullptr : rowAt(it->second);
+            if (o)
+                openItemMenu(r->more, "queue", r->id, J{{"title", jstr(o, "title")}, {"subtitle", jstr(o, "artist")}, {"image", jstr(o, "image")}, {"current", kindOf(o) == "now"}});
+        });
+        // Right-click and long-press select the row (Roon's selection bar); ctrl/shift-click too.
+        onContextMenu(r->box, [r](double, double) { toggleSelect(r->q, r->id); });
+        GtkGesture *mod = gtk_gesture_click_new();
+        gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(mod), GDK_BUTTON_PRIMARY);
+        gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(mod), GTK_PHASE_CAPTURE);
+        g_signal_connect(mod, "pressed", cb(+[](GtkGestureClick *g, int, double, double, gpointer ud) {
+            auto *r = static_cast<QRow *>(ud);
+            const auto state = gtk_event_controller_get_current_event_state(GTK_EVENT_CONTROLLER(g));
+            if ((state & (GDK_CONTROL_MASK | GDK_SHIFT_MASK)) && !r->id.empty()) {
+                gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+                toggleSelect(r->q, r->id);
+            }
+        }), r);
+        gtk_widget_add_controller(r->box, GTK_EVENT_CONTROLLER(mod));
+        // Drag a row by its handle and drop it on another (Roon's queue reorder).
+        GtkDragSource *src = gtk_drag_source_new();
+        gtk_drag_source_set_actions(src, GDK_ACTION_MOVE);
+        g_signal_connect(src, "prepare", cb(+[](GtkDragSource *, double, double, gpointer ud) -> GdkContentProvider * {
+            auto *r = static_cast<QRow *>(ud);
+            if (r->id.empty() || !gtk_widget_get_visible(r->handle))
+                return nullptr;
+            GValue v = G_VALUE_INIT;
+            g_value_init(&v, G_TYPE_STRING);
+            g_value_set_string(&v, r->id.c_str());
+            GdkContentProvider *p = gdk_content_provider_new_for_value(&v);
+            g_value_unset(&v);
+            return p;
+        }), r);
+        gtk_widget_add_controller(r->handle, GTK_EVENT_CONTROLLER(src));
+        GtkDropTarget *drop = gtk_drop_target_new(G_TYPE_STRING, GDK_ACTION_MOVE);
+        g_signal_connect(drop, "drop", cb(+[](GtkDropTarget *, const GValue *value, double, double, gpointer ud) -> gboolean {
+            auto *r = static_cast<QRow *>(ud);
+            const char *from = g_value_get_string(value);
+            if (!from || r->id.empty() || r->id == from)
+                return FALSE;
+            S().call("moveQueueItem", J{{"id", from}, {"on", r->id}});
+            return TRUE;
+        }), r);
+        gtk_widget_add_controller(r->box, GTK_EVENT_CONTROLLER(drop));
+        gtk_list_item_set_child(GTK_LIST_ITEM(obj), r->root);
+    }), q);
+    g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+        auto *item = GTK_LIST_ITEM(obj);
+        auto *r = static_cast<QRow *>(g_object_get_data(G_OBJECT(gtk_list_item_get_child(item)), "qrow"));
+        const char *s = gtk_string_object_get_string(GTK_STRING_OBJECT(gtk_list_item_get_item(item)));
+        r->q->bound.insert(r);
+        const std::string it = s ? s : "";
+        gtk_list_item_set_activatable(item, it.size() > 1 && it[0] != 'h');
+        bindItem(r, it);
+    }), nullptr);
+    g_signal_connect(f, "unbind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
+        auto *r = static_cast<QRow *>(g_object_get_data(G_OBJECT(gtk_list_item_get_child(GTK_LIST_ITEM(obj))), "qrow"));
+        r->q->bound.erase(r);
+        r->id.clear();
+    }), nullptr);
+    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(q->items))));
+    q->list = gtk_list_view_new(sel, f);
+    gtk_list_view_set_single_click_activate(GTK_LIST_VIEW(q->list), TRUE);
+    gtk_widget_add_css_class(q->list, "queue-list");
+    gtk_widget_add_css_class(q->list, "navigation-sidebar");
+    gtk_widget_set_name(q->list, "queue-list");
+    g_signal_connect(q->list, "activate", cb(+[](GtkListView *, guint pos, gpointer ud) {
+        auto *q = static_cast<QueueView *>(ud);
+        if (pos >= q->shown.size())
+            return;
+        const std::string &s = q->shown[pos];
+        if (s.size() < 3 || s[0] != 'r')
+            return;
+        const std::string id = s.substr(2);
+        if (!q->sel.empty())
+            toggleSelect(q, id);   // while rows are selected a click picks more
+        else
+            S().call("queueFrom", J{{"id", id}});
+    }), q);
+    q->scroll = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(q->scroll), q->list);
+    gtk_widget_set_vexpand(q->scroll, TRUE);
+    GtkWidget *ov = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(ov), q->scroll);
+    q->jump = gtk_button_new_with_label("Jump to now playing");
+    addClasses(q->jump, {"pill", "osd"});
+    gtk_widget_set_halign(q->jump, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(q->jump, GTK_ALIGN_END);
+    gtk_widget_set_margin_bottom(q->jump, 12);
+    gtk_widget_set_visible(q->jump, FALSE);
+    onClick(q->jump, [q] { queueJump(q); });
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->jump);
+    GtkWidget *empty = statusPage("view-list-symbolic", "Nothing queued", "Go find something to play!");
+    q->stack = stateStack(ov, empty);
+    gtk_box_append(GTK_BOX(q->root), q->stack);
+    // Her own scrolling (wheel, touchpad) stops following the playing track until she jumps back.
+    GtkEventController *qsc = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
+    gtk_event_controller_set_propagation_phase(qsc, GTK_PHASE_CAPTURE);
+    on(qsc, "scroll-begin", [q] {
+        q->userScrolled = true;
+        gtk_widget_set_visible(q->jump, queueCurrent() >= 0);
+    });
+    g_signal_connect(qsc, "scroll", cb(+[](GtkEventControllerScroll *, double, double, gpointer ud) -> gboolean {
+        auto *q = static_cast<QueueView *>(ud);
+        q->userScrolled = true;
+        gtk_widget_set_visible(q->jump, queueCurrent() >= 0);
+        return FALSE;
+    }), q);
+    gtk_widget_add_controller(q->scroll, qsc);
+
+    // Roon Radio, at the bottom of the queue
+    q->radioBox = vbox(6);
+    gtk_widget_add_css_class(q->radioBox, "card");
+    gtk_widget_add_css_class(q->radioBox, "radio-panel");
+    gtk_widget_set_name(q->radioBox, "radio-panel");
+    setMargins(q->radioBox, 6, 6, 6, 6);
+    gtk_box_append(GTK_BOX(q->root), q->radioBox);
+    S().watch(q->radioBox, "radioInfo", [q] { radioRebuild(q); });
+
+    S().watch(q->root, "currentZone", [loop, shuf] {
+        JsonObject *z = S().currentZone();
+        const std::string lp = jstr(z, "loop");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(loop), !lp.empty() && lp != "disabled");
+        gtk_button_set_icon_name(GTK_BUTTON(loop), lp == "loop_one" ? "media-playlist-repeat-song-symbolic" : "media-playlist-repeat-symbolic");
+        gtk_widget_set_tooltip_text(loop, lp == "loop_one" ? "Loop one" : lp == "loop" ? "Loop" : "Loop off");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(shuf), jbool(z, "shuffle"));
+    });
+    auto infoUpdate = [q] {
+        gtk_label_set_text(GTK_LABEL(q->count), remainingText().c_str());
+        const std::string cl = jstr(S().propObj("queueInfo"), "clearLabel");
+        gtk_widget_set_visible(q->clear, !cl.empty());
+        gtk_button_set_label(GTK_BUTTON(q->clear), cl.c_str());
+    };
+    S().watch(q->root, "queueInfo", infoUpdate);
+    auto modelUpdate = [q](const ModelChange &c) {
+        Model *m = S().model("queue");
+        if (c.reset)
+            S().ensureAll("queue");
+        replaceItems(q, buildShown(q));
+        refreshSelectionUi(q);
+        stateSet(q->stack, m->count() > 0 ? "content" : (m->known ? "empty" : "loading"));
+        const int cur = queueCurrent();
+        const std::string id = cur >= 0 ? jstr(m->row(cur), "id") : "";
+        if (id != q->currentId) {
+            q->currentId = id;
+            if (!q->userScrolled && cur >= 0)
+                g_idle_add_once(+[](gpointer ud) { queueJump(static_cast<QueueView *>(ud)); }, q);
+        }
+    };
+    S().watchModel(q->root, "queue", modelUpdate);
+    S().ensureAll("queue");
+    modelUpdate(ModelChange{false, 0, 0, 0});
+    on(q->root, "map", [q] {
+        q->userScrolled = false;
+        g_idle_add_once(+[](gpointer ud) { queueJump(static_cast<QueueView *>(ud)); }, q);
+    });
+    return q->root;
+}
+
+} // namespace loom::gtk

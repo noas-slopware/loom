@@ -43,6 +43,17 @@ Item {
         }
         desktopMenu.showAt(a);
     }
+    // From a right click or a long press: where the pointer was on `item`.
+    function openItemMenuAt(kind, oid, hint, item, x, y) {
+        host.kind = kind || "track";
+        host.oid = oid || "";
+        host.hint = hint || ({});
+        Roon.itemMenu(host.kind, host.oid, host.hint);
+        if (host.phone)
+            drawer.open();
+        else
+            desktopMenu.showAtPoint(item, x, y);
+    }
     function closeMenu() {
         desktopMenu.close();
         drawer.close();
@@ -55,6 +66,13 @@ Item {
         const w = Router.window;
         shotStage = name;
         if (name === "clear") { Roon.setTrackSheet({}); return; }
+        // The delete flow, step by step: delete | delete-items | delete-confirm | delete-result.
+        if (name.startsWith("delete")) {
+            Roon.muse("previewDelete", { kind: "album", oid: "1" });
+            deleteTimer.step = name;
+            deleteTimer.restart();
+            return;
+        }
         if (name === "track" || name === "album" || name === "tidal")
             w.openSearch("Mitsukiyo", "");
         else if (name === "artist")
@@ -66,6 +84,16 @@ Item {
         else if (name === "tags" || name === "info" || name === "credits" || name === "picker")
             w.openSearch("Mitsukiyo", "");
         shotTimer.restart();
+    }
+    Timer {
+        id: deleteTimer
+        property string step: ""
+        interval: 1200
+        onTriggered: {
+            if (step === "delete-items") deleteFlow.step = "items";
+            else if (step === "delete-confirm") deleteFlow.step = "confirm";
+            else if (step === "delete-result") { deleteFlow.step = "confirm"; deleteFlow.understood = true; deleteFlow.busy = true; Roon.muse("confirmDelete"); }
+        }
     }
     Timer {
         id: shotTimer
@@ -123,6 +151,7 @@ Item {
     function openMovePlaylist(oid) { plDialogs.openMovePlaylist(oid); }
     function openGenreEditor(genreName) { plDialogs.openGenreEditor(genreName); }
 
+    TextEdit { id: clip; visible: false }
     PlaylistDialogs { id: plDialogs }
     MenuPlaylistPicker { id: picker }
     MenuTagPicker { id: tagPicker }
@@ -140,7 +169,14 @@ Item {
             if (up > 0) adds.push({ icon: "media-playlist-append", text: "Add " + (up === 1 ? "1 upcoming item" : up + " upcoming items") + " to a playlist…", action: "addScope:upcoming" });
             if (prev > 0) adds.push({ icon: "media-playlist-append", text: "Add " + (prev === 1 ? "1 previously queued item" : prev + " previously queued items") + " to a playlist…", action: "addScope:previous" });
             adds.push({ icon: "media-playlist-append", text: "Add everything in the queue to a playlist…", action: "addScope:all" });
-            return adds.concat([{ separator: true }], e);
+            const ri = Roon.radioInfo || ({}), radio = [];
+            if (ri.supportsExplicitFilter)
+                radio.push({ icon: "dialog-cancel", text: "Filter explicit content in Roon Radio", action: "radioExplicit", checkable: true, checked: !!ri.explicitFilter });
+            if (ri.supportsLibraryOnly)
+                radio.push({ icon: "folder-music", text: "Limit Roon Radio to library", action: "radioLibrary", checkable: true, checked: !!ri.libraryOnly });
+            if (ri.debugId)
+                radio.push({ icon: "edit-copy", text: "Copy Roon Radio Debug ID", action: "radioDebug" });
+            return adds.concat([{ separator: true }], e, radio.length ? [{ separator: true }].concat(radio) : []);
         }
         if (k === "queue") {
             if (!t.current)
@@ -170,6 +206,8 @@ Item {
                 e.push({ icon: "documentinfo", text: "View file info…", action: "fileInfo" });
             if (t.local)
                 e.push({ icon: "folder-open", text: "Go to folder", action: "goFolder" });
+            if (t.local)
+                e.push({ icon: "edit-delete", text: "Delete…", action: "previewDelete" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
@@ -184,6 +222,8 @@ Item {
             e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
             if (t.local)
                 e.push({ icon: "folder-open", text: "Go to folder", action: "goFolder" });
+            if (t.local)
+                e.push({ icon: "edit-delete", text: "Delete…", action: "previewDelete" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
@@ -243,7 +283,23 @@ Item {
         if (a.startsWith("go:work:")) { Router.go("work", a.substring(8)); return; }
         if (a === "tag") { tagPicker.openFor("", k, id); return; }
         if (a === "goFolder") { Roon.goToFolder(k === "album" ? "album" : "track", k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id); return; }
-        if (a === "removeLibrary") { Roon.requestRemoveFromLibrary(k, id); return; }
+        if (a === "removeLibrary" || a === "previewDelete") {
+            // The delete flow (DeleteFlowDialog) opens when loomd answers with deletePreview. A queue row
+            // is its track; an empty oid is the open album, which loomd resolves itself.
+            const dk = k === "queue" ? "track" : k, doid = k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id;
+            if (Roon.mock) Roon.requestRemoveFromLibrary(dk, doid);
+            else Roon.muse("previewDelete", { kind: dk, oid: doid });
+            return;
+        }
+        if (a === "radioExplicit") { Roon.muse("setRadioExplicitFilter", { on: !entry.checked }); return; }
+        if (a === "radioLibrary") { Roon.muse("setRadioLibraryOnly", { on: !entry.checked }); return; }
+        if (a === "radioDebug") {
+            clip.text = (Roon.radioInfo || {}).debugId || "";
+            clip.selectAll();
+            clip.copy();
+            if (Router.window) Router.window.showPassiveNotification("Copied to clipboard");
+            return;
+        }
         if (a === "artistAlbums") {
             Roon.setAlbumsView({ focus: [{ column: "performers", id: t.artistOid || "", text: t.artistName || "", exclude: false }], favorites: false, filter: "" });
             Router.window.showPage("albums", "");
@@ -263,9 +319,11 @@ Item {
         if (a === "clearUpcoming" || a === "clearAll") { Roon.clearQueue(a === "clearAll"); return; }
         if (a.startsWith("play:")) {
             const how = a.substring(5);
-            if (k === "album") Roon.playAlbum(Roon.album.key || "", how);
+            // Always the menu's own item, never the open page: the album's key comes with the menu
+            // (or the cell that opened it); an empty oid means the open page's own menu.
+            if (k === "album") Roon.playAlbum(t.albumKey || host.hint.albumKey || (host.oid === "" ? Roon.album.key || "" : ""), how);
             else if (k === "playlist") Roon.playPlaylist(how, "", id);
-            else if (k === "work") Roon.playWork(how);
+            else if (k === "work") Roon.playWork(how, id);
             return;
         }
         host.act(a, entry.args);
@@ -308,7 +366,6 @@ Item {
     Connections {
         target: Roon
         function onFolderResolved(location, path) { if (Router.window) Router.window.openFolder(location, path); }
-        function onDeletePreviewChanged() { if (Roon.deletePreview.open) removeLibDialog.open(); }
     }
 
     // Create tag
@@ -335,18 +392,10 @@ Item {
         }
     }
 
+    // Roon's delete flow: preview, items, "are you sure", results.
+    DeleteFlowDialog { id: deleteFlow }
+
     // Roon's confirmations, in Roon's words.
-    Kirigami.PromptDialog {
-        id: removeLibDialog
-        title: "Remove from library"
-        subtitle: (Roon.deletePreview.title ? "\"" + Roon.deletePreview.title + "\": " : "") + (Roon.deletePreview.summary || "")
-        standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: removeLibDialog.close() },
-            Kirigami.Action { text: "Remove"; icon.name: "edit-delete"; onTriggered: { Roon.confirmRemoveFromLibrary(); removeLibDialog.close(); } }
-        ]
-        onClosed: Roon.clearDeletePreview()
-    }
     function confirmDeletePlaylist(oid, title) {
         deleteDialog.what = "playlist";
         deleteDialog.oid = oid;

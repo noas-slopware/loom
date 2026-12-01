@@ -26,6 +26,10 @@ Rectangle {
     function openZoneDialog(m) { zoneDialog.mode = m; zoneDialog.open(); }
     function openDisplays() { displaysDialog.open(); }
     function openDsp() { dspDialog.open(); }
+    // Screenshot hook: open MUSE on the first filter of this kind.
+    function selectDspKind(k) { const it = (Roon.zoneDsp.items || []).find(i => i.kind === k); if (it) dspDialog.pick(it.oid); }
+    function dspShot(kind, openAll, y) { dspDialog.peqOpenAll = openAll; selectDspKind(kind); Qt.callLater(() => dspDialog.scrollEditor(y)); }
+    function openSignalPath() { signalPopup.openFrom(signalButton); }
     function nudgeVolume(dir) {
         if (output && output.hasVolume) Roon.setVolume(output.id, Math.max(output.min, Math.min(output.max, output.volume + dir * 2)));
     }
@@ -110,16 +114,35 @@ Rectangle {
             id: transport
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: Ui.spacingS
-            // checked mirrors the zone; a click asks Roon for the other state.
-            DIconButton {
-                id: radioButton
-                icon: "radio"
-                iconSize: Ui.iconSizeMedium
-                checkable: true
-                checked: !!root.zone.radio
-                tooltip: "Roon Radio"
+            // Roon's signal path dot, where Roon draws it: left of Previous. Grey and dead when
+            // nothing plays; otherwise a click opens the stage chain.
+            Item {
+                id: signalButton
+                readonly property var sp: Roon.signalPath || ({})
+                readonly property bool live: !!sp.clickable
+                width: 40
+                height: 40
                 anchors.verticalCenter: parent.verticalCenter
-                onClicked: Roon.setRadio(!root.zone.radio)
+                Accessible.role: Accessible.Button
+                Accessible.name: "Signal path" + (sp.label ? ": " + sp.label : "")
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: "transparent"
+                    StateLayer { hovered: signalMouse.containsMouse && signalButton.live; pressed: signalMouse.pressed && signalButton.live }
+                }
+                SignalDot { anchors.centerIn: parent; tone: signalButton.sp.tone || "off"; size: 24 }
+                MouseArea {
+                    id: signalMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: signalButton.live ? Qt.PointingHandCursor : Qt.ArrowCursor
+                    onClicked: if (signalButton.live) signalPopup.openFrom(signalButton)
+                }
+                Loader {
+                    active: !!signalButton.sp.tooltip && signalMouse.containsMouse && !signalMouse.pressed
+                    sourceComponent: Item { DTooltip { target: signalButton; text: signalButton.sp.tooltip } }
+                }
             }
             DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous (Ctrl+J)"; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
             // M3E: the key action is bigger and wider, and squares off while playing.
@@ -303,7 +326,8 @@ Rectangle {
         onOpenDisplays: { close(); displaysDialog.open(); }
         onOpenDsp: { close(); dspDialog.open(); }
     }
+    SignalPathPopup { id: signalPopup }
     ZoneSettingsDialog { id: zoneDialog; parent: Overlay.overlay }
     DisplaysDialog { id: displaysDialog; parent: Overlay.overlay }
-    DspDialog { id: dspDialog; parent: Overlay.overlay }
+    DspDialog { id: dspDialog; parent: Overlay.overlay; onOpenSignalPath: anchor => signalPopup.openFrom(anchor) }
 }

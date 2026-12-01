@@ -254,6 +254,10 @@ Item {
                                 detail: modelData.detail || ""
                                 compilation: !!modelData.compilation
                                 onClicked: section.modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
+                                menuKind: section.modelData.kind === "album" ? "album" : "artist"
+                                menuOid: modelData.oid || ""
+                                menuHint: section.modelData.kind === "album" ? ({ title: modelData.title || "", subtitle: modelData.subtitle || "", image: modelData.image || "", albumKey: modelData.key })
+                                                                             : ({ title: modelData.title || "", image: modelData.image || "", round: true })
                                 onPlayClicked: Roon.playAlbum(modelData.key, "now")   // albums only: portraits have no play button
                             }
                         }
@@ -276,6 +280,7 @@ Item {
                                 readonly property string kind: section.modelData.kind
                                 // Compositions have no page here yet: their rows only show what is tagged.
                                 enabled: kind !== "work"
+                                onContextRequested: (x, y) => { if (kind === "track") root.trackMenu(modelData.oid, row.pointerAt(x, y)); }
                                 selected: kind === "track" && !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                                 onClicked: {
                                     switch (row.kind) {

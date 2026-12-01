@@ -105,7 +105,7 @@ Popup {
             }
             DButton {
                 width: (parent.width - parent.spacing) / 2
-                variant: Roon.zoneDsp.enabled ? "filled" : "tonal"
+                variant: !!Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass ? "filled" : "tonal"
                 iconName: "tune"
                 text: "MUSE"
                 buttonHeight: Ui.buttonHeightXS

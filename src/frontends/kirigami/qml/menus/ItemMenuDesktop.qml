@@ -29,6 +29,19 @@ Controls.Menu {
         }
     }
 
+    // At the pointer: the menu's corner on the point, moved back inside the window when it would run out.
+    function showAtPoint(item, px, py) {
+        const o = Controls.Overlay.overlay;
+        if (!item || !o) {
+            showAt(null);
+            return;
+        }
+        const p = item.mapToItem(o, px, py);
+        const x = Math.max(Kirigami.Units.smallSpacing, Math.min(o.width - width - Kirigami.Units.smallSpacing, p.x));
+        const y = Math.max(Kirigami.Units.smallSpacing, Math.min(o.height - height - Kirigami.Units.smallSpacing, p.y));
+        popup(o, Math.round(x), Math.round(y));
+    }
+
     Item {
         implicitWidth: menu.width
         implicitHeight: header.implicitHeight + Kirigami.Units.largeSpacing * 2
@@ -65,6 +78,8 @@ Controls.Menu {
         Controls.MenuItem {
             property var entry: ({})
             text: entry.text || ""
+            checkable: !!entry.checkable
+            checked: !!entry.checked
             icon.name: entry.image ? "" : (entry.icon || "")
             icon.source: entry.image ? Roon.artUrl(entry.image, 64, "1by1") : ""
             icon.color: entry.image ? "transparent" : Kirigami.Theme.textColor

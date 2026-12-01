@@ -33,6 +33,20 @@ int playCountFor(const QByteArray &blob, const QByteArray &profileId)
     return 0;
 }
 
+int profileRatingFor(const QByteArray &blob, const QByteArray &profileId)
+{
+    BinaryReader r(blob);
+    const qint32 n = r.integer();
+    for (qint32 i = 0; i < n && r.ok(); ++i) {
+        const QByteArray who = r.sooid();
+        const bool has = r.boolean();
+        const qint32 v = has ? r.integer() : -1;
+        if (r.ok() && who == profileId)
+            return has ? v : -1;
+    }
+    return -1;
+}
+
 qint64 lastPlayedFor(const QByteArray &blob, const QByteArray &profileId)
 {
     BinaryReader r(blob);

@@ -255,7 +255,7 @@ Flickable {
                                 subtitle: modelData.artist || ""
                                 detail: modelData.format || ""
                                 compilation: !!modelData.compilation
-                                onClicked: root.openAlbum(modelData.key)
+                                onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                                 playable: true
                                 onPlayClicked: Roon.playAlbum(modelData.key, "now")
                             }
@@ -348,7 +348,7 @@ Flickable {
                         detailed: true
                         work: modelData
                         radius: index === 0 || index === (root.artist.works || []).length - 1 ? Theme.radius("l") : Theme.radius("xs")
-                        onClicked: root.openWork(modelData.key)
+                        onClicked: root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
                     }
                 }
             }
@@ -476,6 +476,9 @@ Flickable {
                         first: true; last: true
                         selected: !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                         onClicked: Roon.trackAction(modelData.oid, "now")
+                        menuKind: "track"
+                        menuOid: modelData.oid || ""
+                        menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "" })
                         CoverArt { id: ptc; width: 44; height: 44; anchors.verticalCenter: parent.verticalCenter; imageKey: pt.modelData.image || ""; requestSize: 100; radius: Theme.radius("s") }
                         Column {
                             anchors.left: ptc.right; anchors.leftMargin: Ui.spacingM
@@ -529,7 +532,7 @@ Flickable {
                         subtitle: modelData.artist || ""
                         detail: modelData.format || ""
                         compilation: !!modelData.compilation
-                        onClicked: root.openAlbum(modelData.key)
+                        onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                         playable: true
                         onPlayClicked: Roon.playAlbum(modelData.key, "now")
                     }
@@ -555,7 +558,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 184; height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; onClicked: root.openAlbum(modelData.key); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
 
@@ -577,7 +580,7 @@ Flickable {
                         required property var modelData
                         width: (libWorks.width - libWorks.columnSpacing * (libWorks.columns - 1)) / libWorks.columns
                         work: modelData
-                        onClicked: root.openWork(modelData.key)
+                        onClicked: root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
                     }
                 }
             }
@@ -595,7 +598,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 184; height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
         component PeopleShelf: Carousel {
@@ -608,7 +611,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 160; height: 160 + 60
-                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; subtitle: modelData.subtitle || ""; onClicked: root.openArtist(modelData.key) }
+                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; subtitle: modelData.subtitle || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
             }
         }
         component ReleaseShelf: Carousel {
@@ -661,7 +664,7 @@ Flickable {
                     width: formShelf.itemWidth
                     height: formShelf.itemHeight
                     work: modelData
-                    onClicked: root.openWork(modelData.key)
+                    onClicked: root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
                 }
             }
         }

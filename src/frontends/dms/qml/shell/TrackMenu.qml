@@ -26,37 +26,61 @@ Popup {
     signal editTags(string kind, string oid)
     signal askName(string kind, string oid, string action, string title, string name)
     signal confirmDelete(string kind, string oid, string name)
+    signal toast(string text)
+    ClipboardHelper { id: clip }
+    function copyText(text) { clip.copy(text); toast("Copied to clipboard."); }
 
     // Where the menu wants its top-right corner (under the ⋯ it came from) and the button's height
     // (to flip above when below doesn't fit). Artist rows arrive after it opens, so x/y are bindings.
     property point anchorPoint
     property real anchorHeight: 0
+    // true: the menu's top-left corner is the pointer (right-click / long-press); false: its
+    // top-right corner hangs under a ⋯ button.
+    property bool atPointer: false
+    // Phone widths: a bottom sheet over a scrim, like the rest of the shell's sheets.
+    readonly property bool sheet: parent ? parent.width < 600 : false
     // anchorItem: the ⋯ button; hint: what the row already shows ({title, subtitle, image, context, playlistItem}).
     function openFor(kind, oid, anchorItem, hint) {
         Roon.itemMenu(kind, oid || "", hint || {});
-        anchorPoint = anchorItem.mapToItem(parent, anchorItem.width, anchorItem.height);
-        anchorHeight = anchorItem.height;
+        // A 1 px item named "pointer" (ListRow.pointerAt) stands for a right-click / long-press spot.
+        atPointer = anchorItem.objectName === "pointer";
+        anchorPoint = atPointer ? anchorItem.mapToItem(parent, 0, 0) : anchorItem.mapToItem(parent, anchorItem.width, anchorItem.height);
+        anchorHeight = atPointer ? 0 : anchorItem.height;
         open();
     }
-    x: parent ? Math.max(margins, Math.min(anchorPoint.x - width, parent.width - width - margins)) : 0
+    // The same menu at the pointer: (x, y) are in `source`'s own coordinates.
+    function openAt(kind, oid, source, x, y, hint) {
+        Roon.itemMenu(kind, oid || "", hint || {});
+        atPointer = true;
+        anchorPoint = source.mapToItem(parent, x, y);
+        anchorHeight = 0;
+        open();
+    }
+    x: !parent ? 0 : sheet ? 0 : Math.max(margins, Math.min(atPointer ? anchorPoint.x : anchorPoint.x - width, parent.width - width - margins))
     y: {
         if (!parent)
             return 0;
-        const below = anchorPoint.y + Ui.spacingXS;
-        const above = anchorPoint.y - anchorHeight - Ui.spacingXS - height;
+        if (sheet)
+            return parent.height - height;
+        const gap = atPointer ? 0 : Ui.spacingXS;
+        const below = anchorPoint.y + gap;
+        const above = anchorPoint.y - anchorHeight - gap - height;
         return below + height <= parent.height - margins ? below : above >= margins ? above : Math.max(margins, parent.height - height - margins);
     }
+    modal: sheet
+    dim: sheet
+    Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
     function act(action, args) {
         const k = root.kind, oid = root.t.oid || "";
         close();
         Roon.itemAction(k, oid, action, args || {});
     }
 
-    readonly property real maxHeight: parent ? parent.height - margins * 2 : 600
-    width: 320
+    readonly property real maxHeight: parent ? (sheet ? parent.height * 0.8 : parent.height - margins * 2) : 600
+    width: sheet ? (parent ? parent.width : 320) : 320
     height: Math.min(implicitHeight, maxHeight)
     padding: Ui.spacingXS
-    margins: Ui.spacingS
+    margins: sheet ? 0 : Ui.spacingS
     background: Rectangle {
         color: Theme.surfaceContainerLow
         radius: Theme.radius("l")
@@ -84,6 +108,16 @@ Popup {
         if (kind === "queueAll") {
             e.push({ icon: "playlist_remove", text: "Clear upcoming", action: "clearUpcoming" });
             e.push({ icon: "clear_all", text: "Clear all", action: "clearAll" });
+            // Roon Radio's items live in the queue's ⋯ too (what the radio panel's ⋯ has).
+            const r = Roon.radioInfo || {};
+            if (r.supportsExplicitFilter || r.supportsLibraryOnly || r.debugId)
+                e.push({ separator: true });
+            if (r.supportsExplicitFilter)
+                e.push({ icon: r.explicitFilter ? "check_box" : "check_box_outline_blank", text: "Filter explicit content in Roon Radio", action: "radioExplicit" });
+            if (r.supportsLibraryOnly)
+                e.push({ icon: r.libraryOnly ? "check_box" : "check_box_outline_blank", text: "Limit Roon Radio to library", action: "radioLibrary" });
+            if (r.debugId)
+                e.push({ icon: "content_copy", text: "Copy Roon Radio Debug ID", action: "radioDebug" });
             return e;
         }
         if (trackLike) {
@@ -111,6 +145,8 @@ Popup {
                 e.push({ icon: "folder_open", text: "Go to folder", action: "goFolder" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
+            if (t.local)
+                e.push({ icon: "delete_forever", text: "Delete…", action: "removeLibrary" });
             e.push({ icon: "block", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
             if (kind === "queue")
                 return e;   // a queue row plays from the entries at the top
@@ -125,6 +161,8 @@ Popup {
                 e.push({ icon: "folder_open", text: "Go to folder", action: "goFolder" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "delete_outline", text: "Remove from library…", action: "removeLibrary" });
+            if (t.local)
+                e.push({ icon: "delete_forever", text: "Delete…", action: "removeLibrary" });
             e.push({ icon: "block", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
             sep();
             e.push({ icon: "shuffle", text: "Shuffle", action: "play:shuffle" });
@@ -174,7 +212,17 @@ Popup {
         if (a.startsWith("go:work:")) { close(); root.openWork(a.substring(8)); return; }
         if (a === "tag") { close(); root.editTags(k, oid); return; }
         if (a === "goFolder") { close(); Roon.goToFolder(k === "album" ? "album" : "track", k === "queue" ? (root.t.trackOid || "") : oid); return; }
-        if (a === "removeLibrary") { close(); Roon.requestRemoveFromLibrary(k, oid); return; }
+        if (a === "removeLibrary") {
+            close();
+            const dk = k === "queue" ? "track" : k, doid = k === "queue" ? (root.t.trackOid || "") : oid;
+            // An empty oid is the open page's own album (its header's ⋯): loomd resolves that itself,
+            // which requestRemoveFromLibrary would refuse to send.
+            if (doid) Roon.requestRemoveFromLibrary(dk, doid); else Roon.muse("previewDelete", { kind: dk, oid: "" });
+            return;
+        }
+        if (a === "radioExplicit") { close(); Roon.muse("setRadioExplicitFilter", { on: !Roon.radioInfo.explicitFilter }); return; }
+        if (a === "radioLibrary") { close(); Roon.muse("setRadioLibraryOnly", { on: !Roon.radioInfo.libraryOnly }); return; }
+        if (a === "radioDebug") { close(); root.copyText(Roon.radioInfo.debugId || ""); return; }
         if (a === "artistAlbums") { close(); root.viewArtistAlbums(root.t.artistOid || "", root.t.artistName || ""); return; }
         if (a === "artistTracks") { close(); root.viewArtistTracks(root.t.artistName || ""); return; }
         if (a === "editPlaylist") { close(); root.editPlaylist(oid); return; }
@@ -189,9 +237,11 @@ Popup {
         if (a === "clearUpcoming" || a === "clearAll") { close(); Roon.clearQueue(a === "clearAll"); return; }
         if (a.startsWith("play:")) {
             close();
-            if (k === "album") Roon.playAlbum(Roon.album.key, a.substring(5));
-            else if (k === "playlist") Roon.playPlaylist(a.substring(5));
-            else if (k === "work") Roon.playWork(a.substring(5));
+            // Always the menu's own item: the album's key, the playlist's or the work's oid.
+            // (An empty oid is the open page's own playlist or work: the menu came from its header.)
+            if (k === "album") { if (root.t.albumKey) Roon.playAlbum(root.t.albumKey, a.substring(5)); }
+            else if (k === "playlist") Roon.playPlaylist(a.substring(5), "", oid);
+            else if (k === "work") Roon.playWork(a.substring(5), oid);
             return;
         }
         act(a, entry.args);

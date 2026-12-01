@@ -1,0 +1,376 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Loom
+
+// Roon's Settings > Storage dialogs: "Add storage location" / "Edit storage location" (the
+// folder, the playlist imports, ignored paths, the rescan interval), the folder picker that
+// browses the CORE's filesystem, "New folder", and "Add network share". Every step is a loomd
+// call (docs/ipc-protocol.md, "Storage"): storageDrives, storageEntries, storageNewFolder,
+// storageAdd, storageEdit, storageAddShare, storageRemoveShare, and storageCloseBrowse when the
+// picker closes.
+DDialog {
+    id: root
+    property string mode: "add"          // "add" | "edit"
+    property var loc: null               // the location being edited
+    property string entryOid: ""         // the chosen folder (an entry object on the Core)
+    property string folderPath: ""
+    property bool itunes: true
+    property bool playlists: true
+    property var patterns: []
+    property var interval: 4             // 0, 1, 2, 4, 8, 12, 24 or "schedule"
+    property string problem: ""
+    readonly property bool canLocation: mode === "add" || (!!loc && !!loc.canEditLocation)
+    readonly property bool canOptions: mode === "add" || (!!loc && !!loc.canEditOptions)
+    readonly property var intervals: [
+        { value: 0, label: "Only on startup" }, { value: 1, label: "1 hour" }, { value: 2, label: "2 hours" },
+        { value: 4, label: "4 hours" }, { value: 8, label: "8 hours" }, { value: 12, label: "12 hours" },
+        { value: 24, label: "24 hours" }, { value: "schedule", label: "Schedule" }
+    ]
+    function seed(defaults) {
+        const c = defaults || {};
+        itunes = c.ignoreItunes === undefined ? true : !c.ignoreItunes;
+        playlists = c.ignorePlaylists === undefined ? true : !c.ignorePlaylists;
+        patterns = (c.ignorePatterns || Roon.storage.defaultIgnorePatterns || []).slice();
+        interval = c.schedule ? "schedule" : (c.rescanDelay === undefined ? 4 : c.rescanDelay);
+        problem = "";
+    }
+    function addFolder() {
+        mode = "add";
+        loc = null;
+        entryOid = "";
+        folderPath = "";
+        seed({});
+        open();
+    }
+    function editLocation(l) {
+        mode = "edit";
+        loc = l;
+        entryOid = "";
+        folderPath = l.path || "";
+        seed(l.config || {});
+        open();
+    }
+    function addPatterns(text) {
+        const add = String(text).split(";").map(t => t.trim()).filter(t => t !== "" && patterns.indexOf(t) < 0);
+        if (add.length)
+            patterns = patterns.concat(add);
+    }
+    function save() {
+        if (mode === "add" && entryOid === "") {
+            problem = "Choose a folder first.";
+            return;
+        }
+        const args = {
+            ignorePatterns: patterns,
+            ignoreItunes: !itunes,
+            ignorePlaylists: !playlists,
+            rescanDelay: interval === "schedule" ? ((loc && loc.config && loc.config.rescanDelay) || 0) : interval,
+            schedule: interval === "schedule"
+        };
+        if (mode === "add") {
+            Roon.muse("storageAdd", Object.assign({ entry: entryOid }, args));
+        } else {
+            const a = Object.assign({ oid: loc.oid }, canOptions ? args : {});
+            if (entryOid !== "")
+                a.entry = entryOid;
+            Roon.muse("storageEdit", a);
+        }
+        close();
+    }
+    function openPicker() {
+        picker.begin();
+    }
+    function openShare() {
+        picker.begin();
+        share.begin();
+    }
+
+    heading: mode === "add" ? "Add storage location" : "Edit storage location"
+    dialogWidth: 580
+    StyledText {
+        width: parent.width
+        text: "Roon will scan this folder, and any supported files it finds will be added to your library. It will also monitor this folder for future imports."
+        color: Theme.onSurfaceVariant
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+    }
+    // The folder
+    Rectangle {
+        width: parent.width
+        height: 56
+        radius: Theme.radius("xs")
+        color: Theme.surfaceContainerHighest
+        StyledText {
+            anchors.left: parent.left
+            anchors.leftMargin: Ui.spacingL
+            anchors.right: browseBtn.left
+            anchors.rightMargin: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.folderPath !== "" ? root.folderPath : "Choose music storage folder"
+            color: root.folderPath !== "" ? Theme.onSurface : Theme.onSurfaceVariant
+        }
+        DButton {
+            id: browseBtn
+            anchors.right: parent.right
+            anchors.rightMargin: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            variant: "tonal"
+            iconName: "folder_open"
+            text: "Browse"
+            buttonHeight: Ui.buttonHeightXS
+            enabled: root.canLocation
+            onClicked: root.openPicker()
+        }
+    }
+    StyledText { text: "Options"; font.weight: Ui.fontWeightMedium; color: Theme.primary; visible: root.canOptions }
+    DCheck {
+        visible: root.canOptions
+        width: parent.width
+        text: "Import iTunes playlists"
+        detail: "If an iTunes XML is found in this folder, Roon will import any iTunes playlists into your library."
+        checked: root.itunes
+        onToggled: on => root.itunes = on
+    }
+    DCheck {
+        visible: root.canOptions
+        width: parent.width
+        text: "Import other playlists"
+        checked: root.playlists
+        onToggled: on => root.playlists = on
+    }
+    Column {
+        visible: root.canOptions
+        width: parent.width
+        spacing: Ui.spacingS
+        StyledText { text: "Ignored paths"; font.weight: Ui.fontWeightMedium }
+        StyledText { width: parent.width; text: "Folders matching any of these patterns will be skipped when Roon scans."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        Flow {
+            width: parent.width
+            spacing: Ui.spacingXS
+            Repeater {
+                model: root.patterns
+                delegate: DChip {
+                    required property string modelData
+                    text: modelData
+                    selected: true
+                    removable: true
+                    onRemoved: root.patterns = root.patterns.filter(p => p !== modelData)
+                }
+            }
+        }
+        DTextField {
+            id: patternField
+            width: parent.width
+            label: "Add a pattern"
+            onAccepted: { root.addPatterns(text); text = ""; }
+        }
+    }
+    Column {
+        visible: root.canOptions
+        width: parent.width
+        spacing: Ui.spacingXS
+        StyledText { text: "Automatic rescan interval"; font.weight: Ui.fontWeightMedium }
+        ChoiceField { width: parent.width; options: root.intervals; value: root.interval; onChoose: v => root.interval = v }
+        StyledText {
+            visible: root.interval === "schedule"
+            width: parent.width
+            text: "Only rescan during scheduled background work."
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeSmall
+        }
+        StyledText {
+            width: parent.width
+            text: "Any changes reported by this folder will automatically be reflected in Roon. This setting will determine how often the folder will also be rescanned for changes."
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeSmall
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+        }
+    }
+    StyledText { visible: root.problem !== ""; width: parent.width; text: root.problem; color: Theme.error }
+    buttons: [
+        DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
+        DButton { variant: "filled"; text: "Save"; onClicked: root.save() }
+    ]
+
+    // --- the folder picker: the Core's own filesystem -------------------------------------------
+    DDialog {
+        id: picker
+        property var drives: []
+        property string drive: ""
+        property string entry: ""        // the folder being shown
+        property string path: ""
+        property bool isRoot: true
+        property var entries: []
+        property var trail: []           // folders entered on the way here (to go up)
+        property bool restricted: false
+        readonly property var driveOptions: drives.map(d => ({ value: d.oid, label: (String(d.title || "").trim() || "Drive") + (d.subtitle ? " (" + d.subtitle + ")" : "") + (d.error ? ": " + d.error : "") }))
+        readonly property var driveInfo: drives.find(d => d.oid === drive) || null
+        function begin() {
+            drives = []; drive = ""; entry = ""; path = ""; entries = []; trail = []; isRoot = true; restricted = false;
+            open();
+            Roon.muse("storageDrives");
+        }
+        function pickDrive(oid) {
+            const d = drives.find(x => x.oid === oid);
+            drive = oid;
+            trail = [];
+            restricted = false;
+            if (d)
+                Roon.muse("storageEntries", { drive: oid, entry: d.root });
+        }
+        function openFolder(e) {
+            trail = trail.concat([{ entry: entry, path: path, restricted: restricted }]);
+            restricted = !!e.restricted;
+            Roon.muse("storageEntries", { drive: drive, entry: e.oid });
+        }
+        function up() {
+            if (!trail.length)
+                return;
+            const p = trail[trail.length - 1];
+            trail = trail.slice(0, -1);
+            restricted = !!p.restricted;
+            Roon.muse("storageEntries", { drive: drive, entry: p.entry });
+        }
+        function choose() {
+            root.entryOid = entry;
+            root.folderPath = path;
+            close();
+        }
+        // A listing, or the list of drives, comes back as the storageBrowse prop.
+        Connections {
+            target: Roon
+            function onStorageBrowseChanged() {
+                const b = Roon.storageBrowse || {};
+                if (!picker.visible)
+                    return;
+                if (b.drives) {
+                    picker.drives = b.drives;
+                    if (picker.drive === "" && b.drives.length) {
+                        const pre = b.drives.find(d => d.default && d.default !== "0") || b.drives[0];
+                        picker.pickDrive(pre.oid);
+                    }
+                }
+                if (b.entries) {
+                    picker.entries = b.entries;
+                    picker.entry = b.entry || picker.entry;
+                    picker.path = b.path || "";
+                    picker.isRoot = !!b.isRoot;
+                }
+            }
+        }
+        onClosed: Roon.muse("storageCloseBrowse")
+        heading: "Choose music storage folder"
+        dialogWidth: 640
+        Row {
+            width: parent.width
+            spacing: Ui.spacingS
+            ChoiceField {
+                width: parent.width - upBtn.width - newBtn.width - shareBtn.width - Ui.spacingS * 3
+                options: picker.driveOptions
+                value: picker.drive
+                onChoose: v => picker.pickDrive(v)
+            }
+            DIconButton { id: upBtn; icon: "arrow_upward"; tooltip: "Up"; enabled: !picker.isRoot && picker.trail.length > 0; anchors.verticalCenter: parent.verticalCenter; onClicked: picker.up() }
+            DIconButton { id: newBtn; icon: "create_new_folder"; tooltip: "New folder"; enabled: picker.entry !== ""; anchors.verticalCenter: parent.verticalCenter; onClicked: newFolder.ask("") }
+            DIconButton { id: shareBtn; icon: "lan"; tooltip: "Add network share"; anchors.verticalCenter: parent.verticalCenter; onClicked: share.begin() }
+        }
+        Column {
+            width: parent.width
+            spacing: 2
+            StyledText { text: "Selected folder"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            StyledText { width: parent.width; text: picker.path !== "" ? picker.path : "/"; font.pixelSize: Ui.fontSizeLarge }
+        }
+        StyledText {
+            visible: picker.drive !== "" && picker.entries.length === 0
+            width: parent.width
+            text: "Empty folder"
+            color: Theme.onSurfaceVariant
+        }
+        Column {
+            width: parent.width
+            spacing: 2
+            Repeater {
+                model: picker.entries
+                delegate: ListRow {
+                    id: er
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    height: 48
+                    first: index === 0
+                    last: index === picker.entries.length - 1
+                    onClicked: picker.openFolder(er.modelData)
+                    DIcon { id: fi; anchors.verticalCenter: parent.verticalCenter; name: "folder"; filled: true; color: Theme.primary }
+                    StyledText { anchors.left: fi.right; anchors.leftMargin: Ui.spacingM; anchors.right: warn.left; anchors.verticalCenter: parent.verticalCenter; text: er.modelData.name }
+                    DIcon { id: warn; visible: !!er.modelData.restricted; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: "warning"; color: Theme.error }
+                }
+            }
+        }
+        buttons: [
+            DButton {
+                visible: !!picker.driveInfo && picker.driveInfo.type === 1
+                variant: "text"
+                text: "Remove drive"
+                onClicked: removeShare.open()
+            },
+            DButton { variant: "text"; text: "Cancel"; onClicked: picker.close() },
+            DButton { variant: "filled"; text: "Select"; enabled: picker.entry !== ""; onClicked: { if (picker.restricted) restrictedConfirm.open(); else picker.choose(); } }
+        ]
+        TextPrompt {
+            id: newFolder
+            heading: "New folder"
+            message: "Please enter the name of the folder you wish to create."
+            label: "Folder name"
+            confirmText: "Create"
+            emptyError: "Please enter the name of the folder you wish to create."
+            onAccepted: text => {
+                Roon.muse("storageNewFolder", { drive: picker.drive, entry: picker.entry, name: text });
+                Roon.muse("storageEntries", { drive: picker.drive, entry: picker.entry });
+            }
+        }
+        ConfirmDialog {
+            id: removeShare
+            heading: "Remove drive?"
+            message: "Are you sure you want to remove this account information?"
+            confirmText: "Remove"
+            onConfirmed: {
+                Roon.muse("storageRemoveShare", { drive: picker.drive });
+                picker.drive = "";
+                Roon.muse("storageDrives");
+            }
+        }
+        ConfirmDialog {
+            id: restrictedConfirm
+            heading: "Use this folder?"
+            message: "Using this directory is not recommended in Roon. It will most likely cause usability and potentially data loss problems."
+            confirmText: "Proceed anyway"
+            onConfirmed: picker.choose()
+        }
+        // --- Add network share ---------------------------------------------------------------
+        DDialog {
+            id: share
+            function begin() { netPath.text = ""; netUser.text = ""; netPass.text = ""; netGroup.text = ""; open(); netPath.focusAndSelect(); }
+            heading: "Add network share"
+            StyledText { width: parent.width; text: "Please enter the location of network share."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            StyledText { width: parent.width; text: "You can specify a directory in the share location as well, but it will be ignored."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            DTextField { id: netPath; width: parent.width; label: "Network share location, ex: \\\\host\\share or smb://host/share" }
+            DTextField { id: netUser; width: parent.width; label: "Username (only if required)" }
+            DTextField { id: netPass; width: parent.width; label: "Password"; password: true }
+            DTextField { id: netGroup; width: parent.width; label: "Workgroup" }
+            buttons: [
+                DButton { variant: "text"; text: "Cancel"; onClicked: share.close() },
+                DButton {
+                    variant: "filled"
+                    text: "Add"
+                    enabled: netPath.text.trim() !== ""
+                    onClicked: {
+                        Roon.muse("storageAddShare", { path: netPath.text.trim(), username: netUser.text, password: netPass.text, workgroup: netGroup.text });
+                        Roon.muse("storageDrives");
+                        share.close();
+                    }
+                }
+            ]
+        }
+    }
+}

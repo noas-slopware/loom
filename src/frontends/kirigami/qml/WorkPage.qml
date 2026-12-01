@@ -286,7 +286,18 @@ Kirigami.ScrollablePage {
                     Controls.ItemDelegate {
                         Layout.fillWidth: true
                         highlighted: entry.playing
-                        onClicked: Roon.playRecording(entry.modelData.index, "now")
+                        onPressed: hold.consumed = false
+                        onClicked: if (!hold.consumed) Roon.playRecording(entry.modelData.index, "now")
+                        // Right click / long press: the recording's own ⋮ menu, at the pointer.
+                        ContextTrigger {
+                            id: hold
+                            menuEnabled: false
+                            alwaysConsume: true
+                            onRequested: (x, y) => {
+                                recMenu.row = entry.modelData;
+                                recMenu.popup(hold.parent, x, y);
+                            }
+                        }
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
                             CoverImage {

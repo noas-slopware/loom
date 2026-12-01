@@ -207,12 +207,29 @@ ApplicationWindow {
         case "zonesettings": player.openZoneDialog("settings"); break;
         case "sleep": player.openZoneDialog("sleep"); break;
         case "displays": player.openDisplays(); break;
+        case "delete-summary": case "delete-items": case "delete-confirm": case "delete-result": case "delete-stream": {
+            // Mock-socket hooks: the album's menu entry sends previewDelete; the mock answers it.
+            navigate("albums", {});
+            deleteShot.which = name.substring(7);
+            deleteShot.start();
+            break;
+        }
+        // The album ⋯ for a local item (Delete… shows), and the same menu for a streaming one (Remove from library…).
+        case "menu-album-local": case "menu-album-stream": navigate("albums", {}); menuLocalShot.stream = name.endsWith("stream"); menuLocalShot.start(); break;
+        // dsp-peqall@<y>: every procedural EQ operation open, the editor scrolled to y.
+        case "dsp-peqall@500": case "dsp-peqall@1100": case "dsp-peqall@1700": case "dsp-peqall@2300": player.openDsp(); player.dspShot("peq", true, parseInt(name.split("@")[1])); break;
         case "dsp": player.openDsp(); break;
+        case "dsp-headroom": case "dsp-src": case "dsp-crossfeed": case "dsp-parametricEq": case "dsp-peq": case "dsp-headphoneEq": case "dsp-convolution": case "dsp-speakerSetup":
+            player.openDsp(); player.selectDspKind(name.substring(4)); break;
+        case "signalpath": player.openSignalPath(); break;
         case "settings-albumdisplay": navigate("settings", {}); settingsDlgShot.which = "albumDisplay"; settingsDlgShot.start(); break;
         case "settings-languages": navigate("settings", {}); settingsDlgShot.which = "languages"; settingsDlgShot.start(); break;
         case "settings-editorial": navigate("settings", {}); settingsDlgShot.which = "editorial"; settingsDlgShot.start(); break;
         case "settings-listenlater": navigate("settings", {}); settingsDlgShot.which = "listenLater"; settingsDlgShot.start(); break;
         case "settings-createprofile": navigate("settings", {}); settingsDlgShot.which = "createProfile"; settingsDlgShot.start(); break;
+        case "settings-storage": navigate("settings", {}); settingsDlgShot.which = "storageSection"; settingsDlgShot.start(); break;
+        case "settings-storage-add": case "settings-storage-edit": case "settings-storage-browse": case "settings-storage-share": case "settings-storage-remove":
+            navigate("settings", {}); settingsDlgShot.which = name.substring(9); settingsDlgShot.start(); break;
         case "settings-authorizations": navigate("settings", {}); settingsDlgShot.which = "authorizations"; settingsDlgShot.start(); break;
         case "rail": setRailExpanded(false); navigate("albums", {}); break;
         // Shell fixtures (mock data; set by hand so every state can be rendered).
@@ -597,6 +614,31 @@ ApplicationWindow {
             }
         }
     }
+    Timer {
+        id: deleteShot
+        property string which
+        interval: 600
+        onTriggered: { Roon.muse("previewDelete", { kind: "album", oid: "1" }); deleteStepShot.start(); }
+    }
+    Timer {
+        id: deleteStepShot
+        interval: 500
+        onTriggered: {
+            const which = deleteShot.which;
+            if (!deleteDlg.visible || which === "summary")
+                return;
+            if (which === "items") deleteDlg.step = "items";
+            else if (which === "confirm") { deleteDlg.step = "confirm"; deleteDlg.showError = true; }
+            else if (which === "result") { deleteDlg.step = "confirm"; deleteDlg.understood = true; deleteDlg.confirmYes(); }
+        }
+    }
+    Timer {
+        id: menuLocalShot
+        property bool stream: false
+        interval: 700
+        onTriggered: win.openItemMenu("album", "14671", shotAnchor, { title: "Example album", subtitle: "Various Artists", image: Roon.albums.get(0).image, albumKey: "44335",
+                                                                    local: !stream, inLibrary: true, service: stream ? "tidal" : "" })
+    }
     Item { id: shotAnchor; x: win.width * 0.55; y: 160; width: 40; height: 40 }
     Timer {
         id: menuShot
@@ -928,6 +970,7 @@ ApplicationWindow {
         onTabSelected: t => win.sideTab = t
         onClose: win.queueOpen = false
         onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
+        onToast: text => snackbar.show(text)
     }
 
     Component {
@@ -1336,44 +1379,22 @@ ApplicationWindow {
             menuTags.open();
         }
         onAskName: (kind, oid, action, title, name) => nameDialog.ask(kind, oid, action, title, name)
+        onToast: text => snackbar.show(text)
         onConfirmDelete: (kind, oid, name) => nameDialog.confirmDelete(kind, oid, name)
+    }
+    // Right-click / long-press on any row or cell with a menu (widgets/ContextTap.qml).
+    Connections {
+        target: Ui
+        // A cell the daemon gave no oid for can't be resolved to its own item: no menu rather than the open page's.
+        function onContextMenu(kind, oid, item, x, y, hint) { if (oid) trackMenu.openAt(kind, oid, item, x, y, hint || {}); }
     }
     Connections {
         target: Roon
         function onFolderResolved(location, path) { win.openFolder(location, path); }
-        function onDeletePreviewChanged() { if (Roon.deletePreview.open) removeLibDialog.open(); }
+        function onDeletePreviewChanged() { if (Roon.deletePreview.open && !deleteDlg.visible) deleteDlg.begin(); }
     }
-    Popup {
-        id: removeLibDialog
-        modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay
-        width: Math.min(460, parent ? parent.width - 48 : 460)
-        padding: Ui.spacingXL
-        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-        enter: Transition {
-            ParallelAnimation {
-                NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Ui.defaultEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveDefaultEffects }
-                NumberAnimation { property: "scale"; from: 0.94; to: 1; duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveEmphasizedDecel }
-            }
-        }
-        exit: Transition {
-            NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Ui.fastEffects; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastEffects }
-        }
-        onClosed: Roon.clearDeletePreview()
-        contentItem: Column {
-            spacing: Ui.spacingL
-            StyledText { text: "Remove from library"; font.pixelSize: Ui.fontSizeXXLarge }
-            StyledText {
-                width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
-                text: (Roon.deletePreview.title ? "\"" + Roon.deletePreview.title + "\": " : "") + (Roon.deletePreview.summary || "")
-            }
-            Row {
-                anchors.right: parent.right; spacing: Ui.spacingS
-                DButton { variant: "text"; text: "Cancel"; onClicked: removeLibDialog.close() }
-                DButton { variant: "text"; text: "Remove"; onClicked: { Roon.confirmRemoveFromLibrary(); removeLibDialog.close(); } }
-            }
-        }
-    }
+    // Delete / Remove from library: Roon's multi-step flow, one dialog (shell/DeleteDialog.qml).
+    DeleteDialog { id: deleteDlg }
     Popup {
         id: globalManualCoreDialog
         modal: true; dim: true; parent: Overlay.overlay; anchors.centerIn: Overlay.overlay

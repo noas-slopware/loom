@@ -87,6 +87,9 @@ ColumnLayout {
             overline: modelData.overline || ""
             compilation: !!modelData.compilation
             playable: true
+            menuKind: "album"
+            menuOid: modelData.oid || ""
+            menuKey: modelData.key
             onClicked: Router.go("album", modelData.key)
             onPlayClicked: Roon.playAlbum(modelData.key, "now")
         }

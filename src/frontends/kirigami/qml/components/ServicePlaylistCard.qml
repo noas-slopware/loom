@@ -12,6 +12,7 @@ Item {
     property string imageKey
     property string title
     property string service: "tidal"
+    property string menuOid
     signal clicked
     signal playClicked
 
@@ -21,8 +22,10 @@ Item {
     MouseArea {
         anchors.fill: parent
         cursorShape: Qt.PointingHandCursor
-        onClicked: root.clicked()
+        onPressed: hold.consumed = false
+        onClicked: if (!hold.consumed) root.clicked()
     }
+    ContextTrigger { id: hold; menuKind: "playlist"; menuOid: root.menuOid; menuHint: ({ title: root.title, image: root.imageKey }) }
     CoverImage {
         id: art
         anchors.fill: parent

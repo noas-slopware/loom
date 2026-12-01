@@ -161,6 +161,7 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     Table table;
     if (tracks) {
         table = tableNew(id, trackColumns(narrow), [](JsonObject *r, guint) { svc::playTrack(r); });
+        tableSetContext(table, [](GtkWidget *a, JsonObject *r) { svc::trackMenu(a, r); });
         scroller = table.scroller;
         view = table.view;
     } else {

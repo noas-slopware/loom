@@ -184,29 +184,33 @@ void extensionsGroup(GtkWidget *page)
             JsonObject *e = jat(arr, i);
             const std::string oid = jstr(e, "oid");
             const bool isSelf = jstr(e, "extensionId") == self;
-            const bool pairing = jbool(e, "needsPairing");
-            const bool needsAction = pairing || jbool(e, "needsAuthorization") || !jbool(e, "isEnabled");
+            // Roon's button: needsAuthorization -> Enable, else needsPairing -> Pair, else Disable (never Loom itself).
+            // userDisabled: the user turned it off, so Enable is what brings it back.
+            const bool enable = jbool(e, "needsAuthorization") || jbool(e, "userDisabled");
+            const bool pair = !enable && jbool(e, "needsPairing");
             std::vector<std::string> parts;
             if (!jstr(e, "publisher").empty())
                 parts.push_back(jstr(e, "publisher"));
             if (!jstr(e, "version").empty())
                 parts.push_back("Version " + jstr(e, "version"));
-            parts.push_back(!jstr(e, "status").empty() ? jstr(e, "status") : pairing ? "Needs pairing" : needsAction ? "Waiting for approval" : "Enabled");
             std::string sub;
             for (const std::string &p : parts)
                 sub += (sub.empty() ? "" : " \u00b7 ") + p;
             GtkWidget *row = actionRow(jstr(e, "name").empty() ? jstr(e, "extensionId") : jstr(e, "name"), sub);
-            const char *text = pairing ? "Pair" : needsAction ? "Enable" : isSelf ? "Required" : "Disable";
-            GtkWidget *b = rowButton(text, [oid, pairing, needsAction, isSelf] {
-                if (pairing)
-                    st().call("pairExtension", J{{"oid", oid}});
-                else if (needsAction)
-                    st().call("authorizeExtension", J{{"oid", oid}});
-                else if (!isSelf)
-                    st().call("deauthorizeExtension", J{{"oid", oid}});
-            }, needsAction ? std::initializer_list<const char *>{"suggested-action"} : std::initializer_list<const char *>{});
-            gtk_widget_set_sensitive(b, !isSelf || needsAction);
-            adw_action_row_add_suffix(ADW_ACTION_ROW(row), b);
+            if (!jstr(e, "status").empty()) {
+                GtkWidget *st2 = label(jstr(e, "status"), {jbool(e, "statusIsError") ? "error" : "dim-label", "caption"}, 1.0f);
+                gtk_widget_set_valign(st2, GTK_ALIGN_CENTER);
+                gtk_widget_set_name(st2, "ext-status");
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), st2);
+            }
+            if (enable || pair || !isSelf) {
+                const char *text = enable ? "Enable" : pair ? "Pair" : "Disable";
+                const char *method = enable ? "authorizeExtension" : pair ? "pairExtension" : "deauthorizeExtension";
+                GtkWidget *b = rowButton(text, [oid, method] { st().call(method, J{{"oid", oid}}); },
+                                         enable ? std::initializer_list<const char *>{"suggested-action"} : std::initializer_list<const char *>{});
+                gtk_widget_set_name(b, "ext-button");
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), b);
+            }
             rows.push_back(row);
         }
         if (jlen(arr) == 0) {
@@ -571,6 +575,7 @@ void openSettings(const std::string &where)
         adw_dialog_set_content_width(ADW_DIALOG(d), 720);
         adw_dialog_set_content_height(ADW_DIALOG(d), 760);
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(corePage()));
+        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(storagePage()));
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(generalPage()));
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(audioPage()));
         g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer) { setDialog(nullptr); }), nullptr);

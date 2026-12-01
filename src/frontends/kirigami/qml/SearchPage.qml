@@ -223,6 +223,9 @@ Kirigami.ScrollablePage {
                     title: modelData.title || ""
                     subtitle: sec.info.style === "circles" ? "" : (modelData.subtitle || "")
                     fallbackIcon: pg.placeholderFor(modelData.kind)
+                    menuKind: ["album", "artist", "work", "playlist"].indexOf(modelData.kind) >= 0 ? modelData.kind : ""
+                    menuOid: modelData.oid || ""
+                    menuKey: modelData.key || ""
                     onClicked: pg.open(modelData)
                 }
             }
@@ -243,7 +246,15 @@ Kirigami.ScrollablePage {
                     readonly property bool isTrack: sec.info.style === "tracks"
                     Layout.preferredWidth: sec.cellW
                     Layout.alignment: Qt.AlignTop
-                    onClicked: pg.open(modelData)
+                    onPressed: hold.consumed = false
+                    onClicked: if (!hold.consumed) pg.open(modelData)
+                    ContextTrigger {
+                        id: hold
+                        readonly property string k: rr.isTrack ? "track" : (["album", "artist", "work", "playlist"].indexOf(rr.modelData.kind) >= 0 ? rr.modelData.kind : "")
+                        menuKind: k
+                        menuOid: rr.modelData.oid || ""
+                        menuHint: ({ title: rr.modelData.title, subtitle: rr.modelData.subtitle, image: rr.modelData.image, albumKey: k === "album" ? (rr.modelData.key || "") : "" })
+                    }
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
                         CoverImage {

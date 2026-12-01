@@ -7,9 +7,48 @@ import Loom
 Flickable {
     id: root
     readonly property real margin: Ui.spacingXL
-    function openDialog(which) { dialogs.open(which); }
+    function openDialog(which) {
+        // Screenshot hooks for the Storage dialogs: storage-add | -edit | -browse | -share | -remove.
+        if (which === "storageSection") { contentY = Math.max(0, storageHead.mapToItem(col, 0, 0).y - Ui.spacingL); return; }
+        if (which.indexOf("storage-") === 0) {
+            const locs = (Roon.storage && Roon.storage.locations) || [];
+            const editable = locs.find(l => l.canEditOptions || l.canEditLocation);
+            if (which === "storage-edit" && editable) storageDlg.editLocation(editable);
+            else if (which === "storage-remove" && locs.length) { removeFolder.target = locs[locs.length - 1]; removeFolder.open(); }
+            else storageDlg.addFolder();
+            if (which === "storage-browse") storageDlg.openPicker();
+            if (which === "storage-share") storageDlg.openShare();
+            return;
+        }
+        dialogs.open(which);
+    }
+    // Roon's state line for a storage location (docs: Settings > Storage).
+    function storageDetail(l) {
+        const lines = [];
+        if (l.path) lines.push(l.path);
+        if (l.isScanning) lines.push("Scanning now...");
+        else if (!l.isEnabled) lines.push("Disabled");
+        else if (!l.isOnline) lines.push(String(l.offlineReason || "").toLowerCase().indexOf("drive") >= 0 ? "This drive is not available. Check the drive or edit this folder if it's been moved."
+                                                                       : "This directory is not available. Check the directory or edit this folder if it's been moved.");
+        else if (l.realTime) lines.push("Watching for new files in real time");
+        if (l.isEnabled) {
+            const last = l.lastScanMs > 0 ? "Last scanned: " + new Date(l.lastScanMs).toLocaleString(Qt.locale(), Locale.ShortFormat) : "Never scanned";
+            const n = l.musicFileCount || 0;
+            lines.push(last + " · " + (n === 1 ? "1 track imported" : n + " tracks imported"));
+        }
+        return lines.join("\n");
+    }
 
     SettingsDialogs { id: dialogs }
+    StorageDialog { id: storageDlg }
+    ConfirmDialog {
+        id: removeFolder
+        property var target: null
+        heading: "Remove " + (target ? target.name || "folder" : "folder") + "?"
+        message: "Roon will stop watching this folder and its tracks leave your library. Your files are not deleted."
+        confirmText: "Remove"
+        onConfirmed: if (target) Roon.muse("storageRemove", { oid: target.oid })
+    }
 
     function albumDisplaySummary() {
         const on = [];
@@ -63,6 +102,7 @@ Flickable {
     component SettingRow: ListRow {
         property alias title: t.text
         property alias detail: d.text
+        property alias detailColor: d.color
         property alias trailing: trail.data
         interactive: false
         width: parent ? parent.width : 0
@@ -268,32 +308,26 @@ Flickable {
                 id: extRow
                 required property var modelData
                 required property int index
+                // Roon's own buttons (docs/ipc-protocol.md, Extensions): Enable when it needs
+                // authorization (or was turned off here), else Pair, else Disable (never Loom itself).
+                readonly property bool isSelf: extRow.modelData.extensionId === Roon.selfExtensionId
+                readonly property bool wantsEnable: !!extRow.modelData.needsAuthorization || (!!extRow.modelData.userDisabled && !extRow.isSelf)
+                readonly property bool wantsPair: !wantsEnable && !!extRow.modelData.needsPairing
                 last: index === extList.count - 1
                 title: (extRow.modelData.name || extRow.modelData.extensionId || "")
                      + (extRow.modelData.version ? " · " + extRow.modelData.version : "")
-                detail: {
-                    const parts = [];
-                    if (extRow.modelData.publisher) parts.push(extRow.modelData.publisher);
-                    if (extRow.modelData.status) parts.push(extRow.modelData.status);
-                    else if (extRow.modelData.needsPairing) parts.push("Needs pairing");
-                    else if (extRow.modelData.needsAuthorization || !extRow.modelData.isEnabled) parts.push("Waiting for approval");
-                    else parts.push("Enabled");
-                    return parts.join(" · ");
-                }
+                     + (extRow.modelData.publisher ? " · " + extRow.modelData.publisher : "")
+                detail: extRow.modelData.status || (extRow.wantsPair ? "Needs pairing" : extRow.wantsEnable ? "Waiting for approval" : "Enabled")
+                detailColor: extRow.modelData.statusIsError ? Theme.error : Theme.onSurfaceVariant
                 trailing: DButton {
-                    readonly property bool isSelf: extRow.modelData.extensionId === Roon.selfExtensionId
-                    readonly property bool needsAction: !!extRow.modelData.needsPairing || !!extRow.modelData.needsAuthorization || !extRow.modelData.isEnabled
                     buttonHeight: Ui.buttonHeightXS
-                    enabled: !isSelf || needsAction
-                    variant: needsAction ? "filled" : "tonal"
-                    text: extRow.modelData.needsPairing ? "Pair"
-                        : needsAction ? "Enable"
-                        : isSelf ? "Required"
-                        : "Disable"
+                    enabled: !extRow.isSelf || extRow.wantsEnable || extRow.wantsPair
+                    variant: extRow.wantsEnable || extRow.wantsPair ? "filled" : "tonal"
+                    text: extRow.wantsEnable ? "Enable" : extRow.wantsPair ? "Pair" : extRow.isSelf ? "Required" : "Disable"
                     onClicked: {
-                        if (extRow.modelData.needsPairing) Roon.pairExtension(extRow.modelData.oid);
-                        else if (needsAction) Roon.authorizeExtension(extRow.modelData.oid);
-                        else if (!isSelf) Roon.deauthorizeExtension(extRow.modelData.oid);
+                        if (extRow.wantsEnable) Roon.authorizeExtension(extRow.modelData.oid);
+                        else if (extRow.wantsPair) Roon.pairExtension(extRow.modelData.oid);
+                        else if (!extRow.isSelf) Roon.deauthorizeExtension(extRow.modelData.oid);
                     }
                 }
             }
@@ -303,6 +337,60 @@ Flickable {
             last: true
             title: "No extensions discovered"
             detail: "Roon extensions running on your network appear here."
+        }
+
+        // --- Storage (Roon's Settings > Storage): the folders the Core watches -----------------------
+        Section { id: storageHead; text: "Folders" }
+        Note { text: "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way, unless you explicitly choose to add or delete them from your library." }
+        Repeater {
+            id: storageList
+            model: (Roon.storage && Roon.storage.locations) || []
+            delegate: SettingRow {
+                id: sr
+                required property var modelData
+                required property int index
+                readonly property var l: modelData
+                first: index === 0
+                title: l.name || l.path || "Folder"
+                detail: root.storageDetail(l)
+                trailing: DIconButton {
+                    id: srMore
+                    icon: "more_vert"
+                    tooltip: "More"
+                    visible: !!(sr.l.canRescan || sr.l.canEnableDisable || sr.l.canEditLocation || sr.l.canEditOptions || sr.l.canRemove)
+                    anchors.verticalCenter: parent.verticalCenter
+                    onClicked: srMenu.open()
+                    DMenu {
+                        id: srMenu
+                        y: parent.height + 2
+                        x: parent.width - width
+                        items: {
+                            const m = [];
+                            if (sr.l.canRescan) m.push({ text: "Force rescan", icon: "refresh", action: "rescan" });
+                            if (sr.l.canEnableDisable) m.push({ text: sr.l.isEnabled ? "Disable" : "Enable", icon: sr.l.isEnabled ? "block" : "check_circle", action: sr.l.isEnabled ? "disable" : "enable" });
+                            if (sr.l.canEditLocation || sr.l.canEditOptions) m.push({ text: "Edit", icon: "edit", action: "edit" });
+                            if (sr.l.canRemove) m.push({ text: "Remove", icon: "delete", action: "remove" });
+                            return m;
+                        }
+                        onTriggered: a => {
+                            if (a === "rescan") Roon.muse("storageRescan", { oid: sr.l.oid });
+                            else if (a === "enable") Roon.muse("storageEnable", { oid: sr.l.oid });
+                            else if (a === "disable") Roon.muse("storageDisable", { oid: sr.l.oid });
+                            else if (a === "edit") storageDlg.editLocation(sr.l);
+                            else if (a === "remove") { removeFolder.target = sr.l; removeFolder.open(); }
+                        }
+                    }
+                }
+            }
+        }
+        SettingRow {
+            first: storageList.count === 0
+            last: true
+            interactive: true
+            title: "Add folder"
+            detail: "Choose a folder on the Core's computer for Roon to watch."
+            onClicked: storageDlg.addFolder()
+            trailing: DButton { variant: "tonal"; iconName: "create_new_folder"; text: "Add folder"; buttonHeight: Ui.buttonHeightXS; onClicked: storageDlg.addFolder() }
         }
 
         // --- Roon's Settings > General, in Roon's order ------------------------------------

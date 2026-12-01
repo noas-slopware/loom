@@ -53,7 +53,17 @@ Controls.ItemDelegate {
     hoverEnabled: true
     topPadding: Kirigami.Units.smallSpacing
     bottomPadding: Kirigami.Units.smallSpacing
-    onClicked: root.activated()
+    onPressed: hold.consumed = false
+    onClicked: if (!hold.consumed) root.activated()
+    // Right click / long press: the same menu the ⋮ opens, at the pointer.
+    ContextTrigger {
+        id: hold
+        menuKind: "track"
+        menuOid: root.track.oid || ""
+        menuEnabled: root.autoMenu
+        menuHint: Object.assign({ context: root.context, title: root.track.title || "", subtitle: root.subtitle, image: root.track.image || "" }, root.menuHint)
+        onRequested: (x, y) => root.menuRequested(more)
+    }
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing

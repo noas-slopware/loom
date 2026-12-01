@@ -7,6 +7,12 @@ Rectangle {
     id: root
     property var work: ({})
     property bool detailed: false   // form line + two lines of the blurb
+    // Right-click / touch long-press: the same menu the ⋯ opens, at the pointer. Set menuKind
+    // (track, album, artist, playlist, work) and the item's oid; menuHint is what the row shows.
+    property string menuKind
+    property string menuOid
+    property var menuHint: ({})
+    signal contextRequested(real x, real y)
     signal clicked
 
     implicitHeight: col.implicitHeight + Ui.spacingL * 2
@@ -52,5 +58,13 @@ Rectangle {
             color: Theme.onSurfaceVariant
         }
     }
-    MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.clicked() }
+    MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ctx.consumeClick()) root.clicked(); } }
+    ContextTap {
+        id: ctx
+        onRequested: (x, y) => {
+            root.contextRequested(x, y);
+            if (root.menuKind !== "")
+                Ui.contextMenu(root.menuKind, root.menuOid, root, x, y, root.menuHint);
+        }
+    }
 }

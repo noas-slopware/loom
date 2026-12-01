@@ -235,6 +235,9 @@ Flickable {
                     first: index === 0
                     last: index === lists.count - 1
                     onClicked: root.openPlaylist(pl.oid)
+                    menuKind: "playlist"
+                    menuOid: pl.oid
+                    menuHint: ({ title: pl.title, subtitle: pl.subtitle })
                     function openMore() { root.playlistMenu(pl.oid, plMore); }
                     Rectangle {
                         id: icon

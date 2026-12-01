@@ -244,7 +244,16 @@ Kirigami.ScrollablePage {
             rightPadding: pg.rowPad
             topPadding: Kirigami.Units.smallSpacing
             bottomPadding: Kirigami.Units.smallSpacing
-            onClicked: pg.activate(pg.rows.get(index))
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed) pg.activate(pg.rows.get(index))
+            ContextTrigger {
+                id: hold
+                menuKind: pg.menuKind
+                menuOid: row.model.oid || ""
+                menuHint: pg.menuKind === "track"
+                    ? { context: pg.menuContext, title: row.model.title, subtitle: row.model.subtitle, image: row.model.image }
+                    : { title: row.model.title, subtitle: row.model.subtitle, image: row.model.image }
+            }
 
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing

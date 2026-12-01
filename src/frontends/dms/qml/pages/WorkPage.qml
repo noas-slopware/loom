@@ -164,7 +164,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 160; height: 200
-                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || ""; onClicked: root.openArtist(modelData.key) }
+                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
             }
         }
 
@@ -183,7 +183,7 @@ Flickable {
                 width: popular.itemWidth
                 height: popular.itemHeight
                 work: modelData
-                onClicked: root.openWork(modelData.key)
+                onClicked: root.openWork(modelData.key); menuKind: "work"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.year || "" })
             }
         }
 
@@ -417,7 +417,7 @@ Flickable {
                     subtitle: modelData.artist || ""
                     detail: [modelData.year || "", modelData.format || ""].filter(s => s).join(" · ")
                     compilation: !!modelData.compilation
-                    onClicked: root.openAlbum(modelData.key)
+                    onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                     playable: true
                     onPlayClicked: Roon.playAlbum(modelData.key, "now")
                 }

@@ -68,6 +68,16 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::signalPathChanged);
     hookProp(&RoonController::storageChanged);
     hookProp(&RoonController::storageBrowseChanged);
+    hookProp(&RoonController::editInfoChanged);
+    hookProp(&RoonController::serverSettingsChanged);
+    hookProp(&RoonController::backupsChanged);
+    hookProp(&RoonController::libraryMaintenanceChanged);
+    hookProp(&RoonController::serviceLoginsChanged);
+    hookProp(&RoonController::zoneSetupChanged);
+    hookProp(&RoonController::searchSuggestChanged);
+    hookProp(&RoonController::waveformChanged);
+    hookProp(&RoonController::artistExtrasChanged);
+    hookProp(&RoonController::liveRadioChanged);
     hookProp(&RoonController::radioInfoChanged);
     hookProp(&RoonController::queueInfoChanged);
     hookProp(&RoonController::dspUploadResultChanged);

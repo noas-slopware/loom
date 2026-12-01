@@ -509,7 +509,16 @@ Kirigami.ScrollablePage {
             highlighted: nowPlaying
             // Booklets, scans and skipped files: listed like Roon does, nothing to open or play.
             enabled: isFolder || isTrack
+            onPressed: hold.consumed = false
+            ContextTrigger {
+                id: hold
+                menuKind: row.isTrack ? "track" : ""
+                menuOid: row.model.oid || ""
+                menuHint: ({ context: "folder", title: row.model.name || "", subtitle: row.model.artist || "" })
+            }
             onClicked: {
+                if (hold.consumed)
+                    return;
                 const r = page.items.get(index);
                 if (isFolder)
                     Router.window.openFolder(r.location, r.path);

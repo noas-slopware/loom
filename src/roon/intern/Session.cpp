@@ -233,7 +233,7 @@ quint64 Session::serviceOid(const QString &shortName) const
 bool Session::isReadOnlyMethod(const QString &method)
 {
     static const QRegularExpression read(QStringLiteral(
-        "^(Get[A-Z]\\w*|Browse[A-Z]\\w*|Load|UnifiedSearch|RetainPage|ReleasePage|Dispose|Destroy|Virtual[A-Za-z]*Query|ChannelQuery|GenreQuery)$"));
+        "^(Get[A-Z]\\w*|Browse[A-Z]\\w*|Load|UnifiedSearch|UnifiedAutocomplete|RetainPage|ReleasePage|Dispose|Destroy|Virtual[A-Za-z]*Query|ChannelQuery|GenreQuery)$"));
     return read.match(method).hasMatch();
 }
 

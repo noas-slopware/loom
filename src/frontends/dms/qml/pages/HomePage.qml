@@ -61,6 +61,9 @@ Flickable {
             detail: card.row.kind === "track" ? "by " + (card.row.subtitle || "") : (card.row.format || card.row.when || "")
             circle: card.round
             onClicked: card.activated()
+            menuKind: card.row.oid && card.row.kind === "album" ? "album" : ""
+            menuOid: card.row.oid || ""
+            menuHint: ({ title: card.row.title || "", subtitle: card.row.artist || "", image: card.row.image || "", albumKey: card.row.key || "" })
             playable: !!card.play
             onPlayClicked: card.play()
         }
@@ -762,7 +765,7 @@ Flickable {
                 required property string oid
                 width: 184
                 height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: tp.image; title: tp.title; subtitle: "TIDAL"; onClicked: root.openPlaylist(tp.oid); playable: !!tp.oid; onPlayClicked: Roon.playHome("playlist", tp.oid) }
+                AlbumCell { width: parent.width; imageKey: tp.image; title: tp.title; subtitle: "TIDAL"; onClicked: root.openPlaylist(tp.oid); menuKind: "playlist"; menuOid: tp.oid; menuHint: ({ title: tp.title, subtitle: "TIDAL" }); playable: !!tp.oid; onPlayClicked: Roon.playHome("playlist", tp.oid) }
             }
         }
     }

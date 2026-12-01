@@ -329,7 +329,7 @@ Kirigami.Page {
                                 Layout.alignment: Qt.AlignHCenter
                                 spacing: Kirigami.Units.smallSpacing
                                 readonly property string loopMode: Roon.currentZone.loop || "disabled"
-                                Controls.ToolButton { icon.name: "radio"; text: "Roon Radio"; display: Controls.AbstractButton.IconOnly; checked: !!Roon.currentZone.radio; onClicked: Roon.setRadio(!Roon.currentZone.radio) }
+                                SignalDotButton { id: npDot; onOpenPopup: if (Router.window) Router.window.openSignalPath(npDot) }
                                 Controls.ToolButton { icon.name: "media-skip-backward"; text: "Previous"; display: Controls.AbstractButton.IconOnly; onClicked: Roon.previous() }
                                 Controls.RoundButton {
                                     icon.name: Roon.playing ? "media-playback-pause" : "media-playback-start"

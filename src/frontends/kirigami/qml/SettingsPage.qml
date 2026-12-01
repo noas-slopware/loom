@@ -19,9 +19,31 @@ FormCard.FormCardPage {
     function openDialog(which) {
         const d = { core: coreDialog, profile: profileDialog, auth: authDialog, album: albumDisplayDialog,
                     listenlater: listenLaterDialog, languages: languagesDialog, editorial: editorialDialog,
-                    raatname: raatNameDialog, raatflector: raatflectorDialog, zone: renameZoneDialog }[which];
-        if (d) d.open();
+                    raatname: raatNameDialog, raatflector: raatflectorDialog, zone: renameZoneDialog,
+                    storage: null, storageedit: null, storagepicker: null, storageshare: null }[which];
+        if (which === "storage") storageDialog.openAdd();
+        else if (which === "storageedit") { const l = (Roon.storage.locations || []).find(x => x.canEditOptions); if (l) storageDialog.openEdit(l); }
+        else if (which === "storagepicker") { storageDialog.openAdd(); storageDialog.openPicker(); }
+        else if (which === "storageshare") storageShare.open();
+        else if (d) d.open();
     }
+    function locationState(l) {
+        if (!l.isEnabled)
+            return "Disabled.";
+        if (!l.isOnline)
+            return "This directory is not available. Check the directory or edit this folder if it's been moved.";
+        const p = [];
+        if (l.isScanning) p.push("Scanning now...");
+        else {
+            if (l.realTime) p.push("Watching for new files in real time");
+            p.push(l.lastScanMs > 0 ? "Last scanned: " + new Date(l.lastScanMs).toLocaleString(Qt.locale(), Locale.ShortFormat) : "Never scanned");
+        }
+        const n = Number(l.musicFileCount) || 0;
+        p.push(n === 1 ? "1 track imported" : n.toLocaleString(Qt.locale(), "f", 0) + " tracks imported");
+        return p.join(" · ");
+    }
+    property var removeLocation: null
+    readonly property var storageInfo: Roon.storage || ({})
     function albumDisplaySummary() {
         const on = [];
         if (Roon.prefs.albumFormat) on.push("Format");
@@ -206,6 +228,107 @@ FormCard.FormCardPage {
         }
     }
 
+    // ------------------------------------------------------------------ Storage
+    FormCard.FormHeader { title: "Folders" }
+    FormCard.FormCard {
+        FormCard.FormTextDelegate {
+            text: "Roon will monitor folders for new music."
+            description: "Your files are left in the folder and won't be copied or modified in any way, unless you explicitly choose to add or delete them from your library."
+        }
+        Repeater {
+            id: locList
+            model: page.storageInfo.locations || []
+            delegate: ColumnLayout {
+                id: loc
+                required property var modelData
+                readonly property bool hasMenu: modelData.canRescan || modelData.canEnableDisable || modelData.canEditLocation || modelData.canEditOptions || modelData.canRemove
+                Layout.fillWidth: true
+                spacing: 0
+                FormCard.FormDelegateSeparator {}
+                FormCard.AbstractFormDelegate {
+                    Layout.fillWidth: true
+                    hoverEnabled: false
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                            source: loc.modelData.type === "CIFSShare" ? "folder-network" : "folder"
+                            opacity: loc.modelData.isEnabled ? 1 : 0.5
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label { Layout.fillWidth: true; text: loc.modelData.name || "Folder"; elide: Text.ElideRight }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                visible: !!loc.modelData.path
+                                text: loc.modelData.path || ""
+                                elide: Text.ElideMiddle
+                                font: Ui.smallFont
+                                color: Kirigami.Theme.disabledTextColor
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: page.locationState(loc.modelData)
+                                wrapMode: Text.Wrap
+                                font: Ui.smallFont
+                                color: !loc.modelData.isOnline && loc.modelData.isEnabled ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+                            }
+                        }
+                        Controls.ToolButton {
+                            id: locMore
+                            visible: loc.hasMenu
+                            icon.name: "overflow-menu"
+                            text: "More"
+                            display: Controls.AbstractButton.IconOnly
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.text: text
+                            onClicked: locMenu.popup(locMore, locMore.width - locMenu.width, locMore.height)
+                            Controls.Menu {
+                                id: locMenu
+                                Controls.MenuItem {
+                                    visible: !!loc.modelData.canRescan
+                                    height: visible ? implicitHeight : 0
+                                    text: "Force rescan"
+                                    icon.name: "view-refresh"
+                                    onTriggered: Roon.muse("storageRescan", { oid: loc.modelData.oid })
+                                }
+                                Controls.MenuItem {
+                                    visible: !!loc.modelData.canEnableDisable
+                                    height: visible ? implicitHeight : 0
+                                    text: loc.modelData.isEnabled ? "Disable" : "Enable"
+                                    icon.name: loc.modelData.isEnabled ? "media-playback-pause" : "media-playback-start"
+                                    onTriggered: Roon.muse(loc.modelData.isEnabled ? "storageDisable" : "storageEnable", { oid: loc.modelData.oid })
+                                }
+                                Controls.MenuItem {
+                                    visible: !!loc.modelData.canEditLocation || !!loc.modelData.canEditOptions
+                                    height: visible ? implicitHeight : 0
+                                    text: "Edit"
+                                    icon.name: "document-edit"
+                                    onTriggered: storageDialog.openEdit(loc.modelData)
+                                }
+                                Controls.MenuItem {
+                                    visible: !!loc.modelData.canRemove
+                                    height: visible ? implicitHeight : 0
+                                    text: "Remove"
+                                    icon.name: "edit-delete"
+                                    onTriggered: { page.removeLocation = loc.modelData; removeStorage.open(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            text: "Add folder"
+            icon.name: "folder-new"
+            onClicked: storageDialog.openAdd()
+        }
+    }
+
     // ------------------------------------------------------------------ Extensions
     FormCard.FormHeader { title: "Extensions" }
     FormCard.FormCard {
@@ -232,30 +355,52 @@ FormCard.FormCardPage {
                 id: extWrap
                 required property var modelData
                 readonly property bool isSelf: modelData.extensionId === Roon.selfExtensionId
-                readonly property bool needsAction: !!modelData.needsPairing || !!modelData.needsAuthorization || !modelData.isEnabled
+                // Roon's rule: Enable when it needs authorizing (or you turned it off here), else Pair when it
+                // needs pairing, else Disable (never for Loom itself).
+                readonly property string action: (modelData.needsAuthorization || modelData.userDisabled) ? "enable"
+                                                : modelData.needsPairing ? "pair" : isSelf ? "" : "disable"
                 Layout.fillWidth: true
                 spacing: 0
                 FormCard.FormDelegateSeparator {}
-                FormCard.FormTextDelegate {
-                    text: (extWrap.modelData.name || extWrap.modelData.extensionId || "")
-                          + (extWrap.modelData.version ? " · " + extWrap.modelData.version : "")
-                    description: {
-                        const parts = [];
-                        if (extWrap.modelData.publisher) parts.push(extWrap.modelData.publisher);
-                        if (extWrap.modelData.status) parts.push(extWrap.modelData.status);
-                        else if (extWrap.modelData.needsPairing) parts.push("Needs pairing");
-                        else if (extWrap.needsAction) parts.push("Waiting for approval");
-                        else parts.push("Enabled");
-                        return parts.join(" · ");
-                    }
-                    trailing: Controls.Button {
-                        enabled: !extWrap.isSelf || extWrap.needsAction
-                        highlighted: extWrap.needsAction
-                        text: extWrap.modelData.needsPairing ? "Pair" : extWrap.needsAction ? "Enable" : extWrap.isSelf ? "Required" : "Disable"
-                        onClicked: {
-                            if (extWrap.modelData.needsPairing) Roon.pairExtension(extWrap.modelData.oid);
-                            else if (extWrap.needsAction) Roon.authorizeExtension(extWrap.modelData.oid);
-                            else if (!extWrap.isSelf) Roon.deauthorizeExtension(extWrap.modelData.oid);
+                FormCard.AbstractFormDelegate {
+                    Layout.fillWidth: true
+                    hoverEnabled: false
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: (extWrap.modelData.name || extWrap.modelData.extensionId || "") + (extWrap.modelData.version ? " · " + extWrap.modelData.version : "")
+                                elide: Text.ElideRight
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                visible: !!extWrap.modelData.publisher
+                                text: extWrap.modelData.publisher || ""
+                                font: Ui.smallFont
+                                color: Kirigami.Theme.disabledTextColor
+                                elide: Text.ElideRight
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: extWrap.modelData.status || (extWrap.action === "pair" ? "Needs pairing" : extWrap.action === "enable" ? "Waiting for approval" : "")
+                                visible: text !== ""
+                                font: Ui.smallFont
+                                color: extWrap.modelData.statusIsError ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+                                wrapMode: Text.Wrap
+                            }
+                        }
+                        Controls.Button {
+                            visible: extWrap.action !== ""
+                            highlighted: extWrap.action === "enable" || extWrap.action === "pair"
+                            text: extWrap.action === "enable" ? "Enable" : extWrap.action === "pair" ? "Pair" : "Disable"
+                            onClicked: {
+                                if (extWrap.action === "enable") Roon.authorizeExtension(extWrap.modelData.oid);
+                                else if (extWrap.action === "pair") Roon.pairExtension(extWrap.modelData.oid);
+                                else if (extWrap.action === "disable") Roon.deauthorizeExtension(extWrap.modelData.oid);
+                            }
                         }
                     }
                 }
@@ -722,6 +867,22 @@ FormCard.FormCardPage {
         onSubmitted: first => { if (page.renameZoneOid) Roon.renameAudioZone(page.renameZoneOid, first); }
     }
     SettingsAuthorizationsDialog { id: authDialog }
+    SettingsStorageDialog { id: storageDialog }
+    StorageShareDialog { id: storageShare }
+    Kirigami.PromptDialog {
+        id: removeStorage
+        title: "Remove folder?"
+        subtitle: page.removeLocation ? "Roon will stop monitoring \"" + (page.removeLocation.name || "this folder") + "\" and remove its tracks from your library. Your files are left in the folder." : ""
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: removeStorage.close() },
+            Kirigami.Action {
+                text: "Remove"
+                icon.name: "edit-delete"
+                onTriggered: { if (page.removeLocation) Roon.muse("storageRemove", { oid: page.removeLocation.oid }); removeStorage.close(); }
+            }
+        ]
+    }
     SettingsAlbumDisplayDialog { id: albumDisplayDialog }
     SettingsListenLaterDialog { id: listenLaterDialog }
     SettingsOrderedDialog {

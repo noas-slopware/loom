@@ -302,6 +302,7 @@ Kirigami.ApplicationWindow {
         case "folders": return pushNav(foldersComp, "folders", args);
         case "playlists": return pushNav(playlistsComp, "playlists", args);
         case "settings": return pushNav(settingsComp, "settings", args);
+        case "muse": return pushNav(museComp, "muse", args);
         case "about": return pushNav(aboutComp, "about", args);
         case "nowplaying": return pushNav(nowPlayingComp, "nowplaying", args);
         case "lyrics": npPage = "Lyrics"; return pushNav(nowPlayingComp, "nowplaying", args);
@@ -447,6 +448,8 @@ Kirigami.ApplicationWindow {
         switch (name) {
         case "queue": toggleQueue(); return true;
         case "queuelyrics": sideTab = "lyrics"; queueOpen = true; return true;
+        case "queue-select": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.selectUpcoming(2); }); return true;
+        case "queue-skipped": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.expandSkipped(); }); return true;
         case "queuemenu": toggleQueue(); hookTimer.run(() => root.openContextMenu("queueAll", "", { title: "Queue" })); return true;
         case "zones": hookTimer.run(() => root.openZones(null)); return true;
         case "group": hookTimer.run(() => zoneDialogs.openZones(playerBar.visible ? playerBar.zoneButton : null, "group")); return true;
@@ -454,7 +457,8 @@ Kirigami.ApplicationWindow {
         case "zonesettings": hookTimer.run(() => zoneDialogs.openZoneSettings()); return true;
         case "sleep": hookTimer.run(() => zoneDialogs.openSleepTimer()); return true;
         case "displays": hookTimer.run(() => zoneDialogs.openDisplays()); return true;
-        case "dsp": hookTimer.run(() => zoneDialogs.openDsp()); return true;
+        case "dsp": showPage("muse"); return true;
+        case "signalpath": hookTimer.run(() => root.openSignalPath(null)); return true;
         case "npcustomize": showPage("nowplaying"); hookTimer.run(() => zoneDialogs.openNpCustomize()); return true;
         case "profile": hookTimer.run(() => profileMenu.popup(root.width - profileMenu.width - Kirigami.Units.largeSpacing, Kirigami.Units.gridUnit * 2.5)); return true;
         case "appmenu": hookTimer.run(() => { if (root.compact) drawer.open(); appMenu.popup(appMenuButton, 0, appMenuButton.height); }); return true;
@@ -507,6 +511,8 @@ Kirigami.ApplicationWindow {
     function artUrl(key, size, aspect) { return Roon.artUrl(key || "", size || 300, aspect || "1by1"); }
     function fmtTime(sec) { return Ui.formatTime(sec || 0); }
     function openContextMenu(kind, oid, hint, anchor) { ctxHost.openItemMenu(kind, oid, hint, anchor); }
+    // Right click / long press: the menu where the pointer is (item, x, y in that item's coordinates).
+    function openContextMenuAt(kind, oid, hint, item, x, y) { ctxHost.openItemMenuAt(kind, oid, hint, item, x, y); }
     function openTagPicker(target, kind, oid) { ctxHost.openTagPicker(target, kind, oid); }
     function openCreateTag() { ctxHost.openCreateTag(); }
     function openCreatePlaylist() { ctxHost.openCreatePlaylist(); }
@@ -523,6 +529,7 @@ Kirigami.ApplicationWindow {
     function openZoneSettings() { zoneDialogs.openZoneSettings(); }
     function openSleepTimer() { zoneDialogs.openSleepTimer(); }
     function openDsp() { zoneDialogs.openDsp(); }
+    function openSignalPath(anchor) { zoneDialogs.openSignalPath(anchor || (playerBar.visible ? playerBar.signalButton : null)); }
     function openDisplays() { zoneDialogs.openDisplays(); }
     function openNpCustomize() { zoneDialogs.openNpCustomize(); }
     readonly property var mainOutput: (Roon.currentZone.outputs || [])[0] || null
@@ -1039,6 +1046,7 @@ Kirigami.ApplicationWindow {
             onToggleLyrics: root.toggleLyrics()
             onOpenZones: zoneDialogs.openZones(playerBar.zoneButton, "select")
             onOpenVolume: zoneDialogs.openVolume(playerBar.volumeButton)
+            onOpenSignalPath: zoneDialogs.openSignalPath(playerBar.signalButton)
         }
         MiniPlayer {
             Layout.fillWidth: true
@@ -1136,4 +1144,5 @@ Kirigami.ApplicationWindow {
     Component { id: nowPlayingComp; NowPlayingPage {} }
     Component { id: settingsComp; SettingsPage {} }
     Component { id: aboutComp; AboutLoomPage {} }
+    Component { id: museComp; MusePage {} }
 }

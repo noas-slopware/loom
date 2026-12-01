@@ -17,13 +17,19 @@
 #endif
 #include <QApplication>
 #include <QIcon>
+#include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
 #include <QQmlApplicationEngine>
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickStyle>
+#include <QPointingDevice>
 #include <QQuickWindow>
+#include <QTouchEvent>
+#ifdef LOOM_TEST_INPUT
+#include <qpa/qwindowsysteminterface.h>
+#endif
 #include <QStandardPaths>
 #include <QThread>
 #include <QTimer>
@@ -105,6 +111,10 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("size"), QStringLiteral("Window size WxH for screenshots."), QStringLiteral("WxH"), QStringLiteral("1280x800")});
     p.addOption({QStringLiteral("delay"), QStringLiteral("Milliseconds to wait before screenshot."), QStringLiteral("ms"), QStringLiteral("1000")});
     p.addOption({QStringLiteral("scroll"), QStringLiteral("Vertical scroll offset in px before screenshot."), QStringLiteral("px"), QStringLiteral("0")});
+    p.addOption({QStringLiteral("tap"),
+                 QStringLiteral("Synthetic input before the screenshot: x,y,delayMs,kind (l = left click, r = right click, t = touch long press, "
+                                "s = short touch tap). Repeatable."),
+                 QStringLiteral("x,y,ms,kind")});
     p.addOption({QStringLiteral("key"), QStringLiteral("Optional album/artist/work key for screenshot."), QStringLiteral("key"), QString()});
     p.process(app);
 
@@ -154,6 +164,51 @@ int main(int argc, char **argv)
         if (scrollPx > 0) {
             QTimer::singleShot(qMax(100, delayMs - 500), win,
                                [win, scrollPx] { QMetaObject::invokeMethod(win, "scrollPage", Q_ARG(QVariant, scrollPx)); });
+        }
+        // Synthetic pointer input for checking right click and long press without a display server's help.
+        for (const QString &spec : p.values(QStringLiteral("tap"))) {
+            const QStringList f = spec.split(QLatin1Char(','));
+            if (f.size() < 4)
+                continue;
+            const QPointF pos(f.value(0).toDouble(), f.value(1).toDouble());
+            const QString kind = f.value(3);
+            QTimer::singleShot(f.value(2).toInt(), win, [win, pos, kind] {
+                if (kind == QLatin1String("l") || kind == QLatin1String("r")) {
+                    const Qt::MouseButton b = kind == QLatin1String("r") ? Qt::RightButton : Qt::LeftButton;
+                    QMouseEvent mv(QEvent::MouseMove, pos, pos, win->mapToGlobal(pos), Qt::NoButton, Qt::NoButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(win, &mv);
+                    QMouseEvent press(QEvent::MouseButtonPress, pos, pos, win->mapToGlobal(pos), b, b, Qt::NoModifier);
+                    QCoreApplication::sendEvent(win, &press);
+                    QMouseEvent rel(QEvent::MouseButtonRelease, pos, pos, win->mapToGlobal(pos), b, Qt::NoButton, Qt::NoModifier);
+                    QCoreApplication::sendEvent(win, &rel);
+                    return;
+                }
+#ifdef LOOM_TEST_INPUT
+                // Through QPA, the way a real touch screen reports: press now, release after the hold.
+                static QPointingDevice *touch = [] {
+                    auto *d = new QPointingDevice(QStringLiteral("synthetic touch"), 1, QInputDevice::DeviceType::TouchScreen,
+                                                  QPointingDevice::PointerType::Finger, QInputDevice::Capability::Position, 5, 0);
+                    QWindowSystemInterface::registerInputDevice(d);
+                    return d;
+                }();
+                auto point = [win, pos](QEventPoint::State st) {
+                    QWindowSystemInterface::TouchPoint tp;
+                    tp.id = 1;
+                    tp.state = st;
+                    tp.area = QRectF(win->mapToGlobal(pos) - QPointF(3, 3), QSizeF(6, 6));
+                    tp.normalPosition = QPointF(pos.x() / win->width(), pos.y() / win->height());
+                    tp.pressure = st == QEventPoint::State::Released ? 0 : 1;
+                    return tp;
+                };
+                QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Pressed)});
+                const int holdMs = kind == QLatin1String("t") ? 800 : 60;
+                QTimer::singleShot(holdMs, win, [win, point] {
+                    QWindowSystemInterface::handleTouchEvent<QWindowSystemInterface::SynchronousDelivery>(win, touch, {point(QEventPoint::State::Released)});
+                });
+#else
+                qWarning() << "--tap kind t/s needs -DLOOM_KIRIGAMI_TEST_INPUT=ON";
+#endif
+            });
         }
         QTimer::singleShot(delayMs, win, [win, out = parts.value(1)] {
             const QImage img = win->grabWindow();

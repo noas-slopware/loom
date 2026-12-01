@@ -14,7 +14,14 @@ Kirigami.AbstractCard {
     property bool showComposers: false
 
     showClickFeedback: true
-    onClicked: if (work.key) Router.go("work", work.key)
+    onPressed: hold.consumed = false
+    onClicked: if (!hold.consumed && work.key) Router.go("work", work.key)
+    ContextTrigger {
+        id: hold
+        menuKind: "work"
+        menuOid: card.work.oid || ""
+        menuHint: ({ title: card.work.title || "", subtitle: card.work.composed || "" })
+    }
 
     contentItem: ColumnLayout {
         spacing: 0

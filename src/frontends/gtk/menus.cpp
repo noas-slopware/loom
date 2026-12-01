@@ -1,6 +1,7 @@
 #include "menus.h"
 
 #include "app.h"
+#include "queue.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -82,9 +83,15 @@ void confirm(const std::string &heading, const std::string &body, const std::str
 // --- the ⋯ menu ----------------------------------------------------------------------------
 struct Menu {
     GtkWidget *pop, *anchor, *box;
-    std::string kind, oid;
+    std::string kind, oid, albumKey;
     J hint;
 };
+
+// Where the next openItemMenu points (set by atPointer for a right-click or long-press).
+struct Pending {
+    GtkWidget *anchor = nullptr;
+    double x = 0, y = 0;
+} g_pending;
 
 bool trackLike(const std::string &k) { return k == "track" || k == "queue"; }
 
@@ -146,8 +153,10 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         }
         if (!streaming)
             add("dialog-information-symbolic", "View file info…", "fileInfo");
-        if (jbool(t, "local"))
+        if (jbool(t, "local")) {
             add("folder-open-symbolic", "Go to folder", "goFolder");
+            add("user-trash-symbolic", "Delete…", "removeLibrary");
+        }
         if (jbool(t, "inLibrary") && !jstr(t, "service").empty())
             add("user-trash-symbolic", "Remove from library…", "removeLibrary");
         add("action-unavailable-symbolic", jbool(t, "banned") ? "Unban this track" : "Ban this track", jbool(t, "banned") ? "unban" : "ban");
@@ -160,8 +169,10 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         add("loom-radio-symbolic", "Start radio", "radio");
     } else if (kind == "album") {
         add("loom-tag-symbolic", "Add to tag…", "tag");
-        if (jbool(t, "local"))
+        if (jbool(t, "local")) {
             add("folder-open-symbolic", "Go to folder", "goFolder");
+            add("user-trash-symbolic", "Delete…", "removeLibrary");
+        }
         if (jbool(t, "inLibrary") && !jstr(t, "service").empty())
             add("user-trash-symbolic", "Remove from library…", "removeLibrary");
         add("action-unavailable-symbolic", jbool(t, "banned") ? "Unban this album" : "Ban this album", jbool(t, "banned") ? "unban" : "ban");
@@ -270,12 +281,16 @@ void trigger(Menu *m, const Entry &e)
     if (hasPrefix(x, "play:")) {
         close();
         const std::string how = x.substr(5);
-        if (kind == "album")
-            S().call("playAlbum", J{{"key", jstr(S().propObj("album"), "key")}, {"how", how}});
-        else if (kind == "playlist")
+        if (kind == "album") {
+            // the album of this menu: its own key, never the open page's (a grid cell's menu is not the page)
+            const std::string key = !m->albumKey.empty() ? m->albumKey : oid.empty() ? jstr(S().propObj("album"), "key") : std::string();
+            if (!key.empty())
+                S().call("playAlbum", J{{"key", key}, {"how", how}});
+        } else if (kind == "playlist") {
             S().call("playPlaylist", J{{"how", how}, {"from", ""}, {"playlist", oid}});
-        else if (kind == "work")
-            S().call("playWork", J{{"how", how}});
+        } else if (kind == "work") {
+            S().call("playWork", J{{"how", how}, {"oid", oid}});
+        }
         return;
     }
     act(m, x, e.args);
@@ -285,6 +300,7 @@ GtkWidget *entryButton(Menu *m, const Entry &e)
 {
     GtkWidget *b = gtk_button_new();
     addClasses(b, {"flat", "menu-entry"});
+    gtk_widget_set_name(b, ("menu-" + e.action).c_str());
     GtkWidget *row = hbox(12);
     GtkWidget *lead;
     if (!e.image.empty() && e.round)
@@ -325,6 +341,7 @@ void menuRebuild(Menu *m)
     }
     JsonObject *t = merged.obj();
     const std::string kind = m->kind;
+    m->albumKey = jstr(t, "albumKey");
 
     // header: cover, title, subtitle, heart
     GtkWidget *head = hbox(12);
@@ -428,6 +445,17 @@ void menuRebuild(Menu *m)
         else
             gtk_box_append(GTK_BOX(m->box), entryButton(m, e));
     }
+    if (kind == "queueAll") {
+        // Roon's radio switches live in the queue's ⋮ menu too
+        GtkWidget *radio = vbox(2);
+        if (appendRadioMenuItems(radio, [m] { gtk_popover_popdown(GTK_POPOVER(m->pop)); })) {
+            gtk_box_append(GTK_BOX(m->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+            gtk_box_append(GTK_BOX(m->box), radio);
+        } else {
+            g_object_ref_sink(radio);
+            g_object_unref(radio);
+        }
+    }
 }
 
 } // namespace
@@ -446,6 +474,14 @@ void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string 
     m->pop = gtk_popover_new();
     gtk_widget_add_css_class(m->pop, "item-menu");
     gtk_widget_set_parent(m->pop, anchor);
+    if (g_pending.anchor == anchor) {
+        // opened by a right-click / long-press: point at the pointer, like a context menu
+        const GdkRectangle r{int(g_pending.x), int(g_pending.y), 1, 1};
+        gtk_popover_set_pointing_to(GTK_POPOVER(m->pop), &r);
+        gtk_popover_set_has_arrow(GTK_POPOVER(m->pop), FALSE);
+        gtk_widget_set_halign(m->pop, GTK_ALIGN_START);
+        g_pending.anchor = nullptr;
+    }
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
@@ -469,6 +505,36 @@ void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string 
     g_lastMenu = m->pop;
     g_object_add_weak_pointer(G_OBJECT(m->pop), reinterpret_cast<gpointer *>(&g_lastMenu));
     gtk_popover_popup(GTK_POPOVER(m->pop));
+}
+
+void atPointer(GtkWidget *anchor, double x, double y, const std::function<void()> &fn)
+{
+    g_pending = {anchor, x, y};
+    fn();
+    g_pending.anchor = nullptr;
+}
+
+void openItemMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, const std::string &oid, const J &hint)
+{
+    atPointer(anchor, x, y, [&] { openItemMenu(anchor, kind, oid, hint); });
+}
+
+bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, JsonObject *row)
+{
+    static const char *kinds[] = {"album", "artist", "playlist", "work", "track"};
+    bool known = false;
+    for (const char *k : kinds)
+        known = known || kind == k;
+    const std::string oid = jstr(row, "oid");
+    if (!known || !row || oid.empty())
+        return false;
+    J hint{{"title", jstr(row, "title").empty() ? jstr(row, "name") : jstr(row, "title")},
+           {"subtitle", jstr(row, "artist").empty() ? jstr(row, "subtitle") : jstr(row, "artist")},
+           {"image", jstr(row, "image")}};
+    if (kind == "album" && !jstr(row, "key").empty())
+        hint.set("albumKey", jstr(row, "key"));
+    openItemMenuAt(anchor, x, y, kind, oid, hint);
+    return true;
 }
 
 // ============================================================================================
@@ -913,14 +979,7 @@ static void showTrackSheet()
 void installGlobalDialogs()
 {
     S().watch(nullptr, "trackSheet", [] { showTrackSheet(); }, false);
-    S().watch(nullptr, "deletePreview", [] {
-        JsonObject *p = S().propObj("deletePreview");
-        if (!jbool(p, "open"))
-            return;
-        const std::string title = jstr(p, "title");
-        confirm("Remove from library", (title.empty() ? std::string() : "\"" + title + "\": ") + jstr(p, "summary"), "Remove",
-                [] { S().call("confirmDelete"); }, [] { S().call("clearDeletePreview"); });
-    }, false);
+    installDeleteFlow();
 }
 
 } // namespace loom::gtk

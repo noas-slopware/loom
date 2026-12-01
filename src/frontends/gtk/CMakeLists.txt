@@ -28,8 +28,12 @@ add_executable(loom-gtk
     style.h style.cpp
     widgets.h widgets.cpp
     menus.h menus.cpp
+    deleteflow.cpp
     lyrics.h lyrics.cpp
     player.h player.cpp
+    signalpath.h signalpath.cpp
+    muse.h muse.cpp muse_eq.cpp
+    queue.h queue.cpp
     shell.h shell.cpp
     LoomIpcClient.h LoomIpcClient.cpp
     ArtLoader.h ArtLoader.cpp
@@ -60,6 +64,7 @@ add_executable(loom-gtk
     pages/settings.cpp
     pages/settings.h
     pages/settings_sub.cpp
+    pages/storage.cpp
     ${LOOM_GTK_GRESOURCE_C}
 )
 
