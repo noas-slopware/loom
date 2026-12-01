@@ -29,7 +29,7 @@ add_executable(loom-gtk
     widgets.h widgets.cpp
     menus.h menus.cpp
     albumimages.cpp
-    edit.cpp
+    edit.cpp edit_multi.cpp
     selection.h selection.cpp selectionbars.cpp
     deleteflow.cpp
     lyrics.h lyrics.cpp

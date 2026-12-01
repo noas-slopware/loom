@@ -229,6 +229,16 @@ void tableSetVisible(const Table &t, const std::string &columnId, bool visible)
     st->shown.insert(it->second);
 }
 
+void tableSetWidth(const Table &t, const std::string &columnId, int width)
+{
+    State *st = stateOf(t.view);
+    if (!st)
+        return;
+    auto it = st->byId.find(columnId);
+    if (it != st->byId.end())
+        gtk_column_view_column_set_fixed_width(it->second, width);
+}
+
 void tableShowHeader(const Table &t, bool show)
 {
     for (GtkWidget *c = gtk_widget_get_first_child(t.view); c; c = gtk_widget_get_next_sibling(c))

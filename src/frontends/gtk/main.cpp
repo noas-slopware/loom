@@ -332,6 +332,41 @@ gboolean runStep(gpointer u)
         } else {
             g_printerr("step %s: no selection is on\n", st.c_str());
         }
+    } else if (op == "multiedit") {
+        // multiedit:<kind>:<n>  opens the multi editor for the first n items of the list in select mode (a phone has no Edit... entry)
+        const size_t colon = arg.find(':');
+        const std::string kind = arg.substr(0, colon);
+        const int n = colon == std::string::npos ? 3 : std::atoi(arg.c_str() + colon + 1);
+        if (Selection *sel = Selection::active(); sel && sel->allIds) {
+            std::vector<std::string> v = sel->allIds();
+            v.resize(size_t(std::min<int>(n, int(v.size()))));
+            openMultiEditor(kind, J{{"kind", kind}, {"oids", Jv::strings(v)}});
+        } else {
+            g_printerr("step %s: no selection is on\n", st.c_str());
+        }
+    } else if (op == "mergedlg") {
+        // mergedlg:<kind>  Merge on the list in select mode (a phone has no Merge button)
+        if (Selection *sel = Selection::active()) {
+            J b{{"kind", arg}, {"label", arg == "work" ? "Merge compositions" : arg == "composer" ? "Merge composers" : "Merge artists"}};
+            selectionMerge(*sel, b.obj());
+        } else {
+            g_printerr("step %s: no selection is on\n", st.c_str());
+        }
+    } else if (op == "deselect") {
+        // deselect:<i>  unticks the i-th loaded item (0-based) of the list in select mode (after Select all: it goes into `except`)
+        if (Selection *sel = Selection::active(); sel && sel->allIds) {
+            const std::vector<std::string> all = sel->allIds();
+            const size_t i = size_t(std::max(0, std::atoi(arg.c_str())));
+            if (i < all.size())
+                sel->set(all[i], false);
+        } else {
+            g_printerr("step %s: no selection is on\n", st.c_str());
+        }
+    } else if (op == "selectall") {
+        if (Selection *sel = Selection::active())
+            sel->selectAll();
+        else
+            g_printerr("step %s: no selection is on\n", st.c_str());
     } else if (op == "respond") {
         // answers the open AdwAlertDialog with response id <arg> and closes it
         if (GtkWidget *d = findType(GTK_WIDGET(a->win), ADW_TYPE_ALERT_DIALOG)) {
@@ -453,7 +488,10 @@ gboolean runStep(gpointer u)
     } else if (op == "tab") {
         // tab:<name> shows that tab of the AdwViewStack on the page (or in the open dialog)
         GtkWidget *root = GTK_WIDGET(adw_navigation_view_get_visible_page(a->nav));
-        if (AdwViewStack *s = findTabStack(root, arg))
+        AdwViewStack *s = findTabStack(GTK_WIDGET(a->win), arg);
+        if (!s)
+            s = findTabStack(root, arg);
+        if (s)
             adw_view_stack_set_visible_child_name(s, arg.c_str());
         else
             g_printerr("step %s: no tab %s\n", st.c_str(), arg.c_str());
@@ -474,8 +512,25 @@ gboolean runStep(gpointer u)
         GtkWidget *w = findNamed(GTK_WIDGET(a->win), name);
         if (!w) {
             g_printerr("step %s: no widget named %s\n", st.c_str(), name.c_str());
+        } else if (op == "popup") {   // popup:<name>  opens the dropdown of a split button or menu button
+            if (ADW_IS_SPLIT_BUTTON(w))
+                adw_split_button_popup(ADW_SPLIT_BUTTON(w));
+            else if (GTK_IS_MENU_BUTTON(w))
+                gtk_menu_button_popup(GTK_MENU_BUTTON(w));
+        } else if (op == "ctrlclick") {   // ctrlclick:<name>  a click on a row or cell with Ctrl held
+            selectionTestCtrl(true);
+            auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(w), "activate-fn"));
+            if (!fn)
+                fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(w), "loom-activate"));
+            if (fn)
+                (*fn)();
+            else
+                g_printerr("step %s: widget has no activate function\n", st.c_str());
+            selectionTestCtrl(false);
         } else if (op == "click") {
-            if (GTK_IS_MENU_BUTTON(w))
+            if (ADW_IS_SPLIT_BUTTON(w))
+                g_signal_emit_by_name(w, "clicked");
+            else if (GTK_IS_MENU_BUTTON(w))
                 gtk_menu_button_popup(GTK_MENU_BUTTON(w));
             else if (GTK_IS_SWITCH(w))
                 gtk_switch_set_active(GTK_SWITCH(w), !gtk_switch_get_active(GTK_SWITCH(w)));

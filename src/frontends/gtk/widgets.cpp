@@ -897,11 +897,15 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     onActivate(m_root, [this] {
         if (!m_row)
             return;
-        if (m_check && m_opts.select->on()) {   // selecting: a click picks the cell instead of opening it
+        if (m_check) {
             const std::string id = jstr(m_row, m_opts.selectRole.empty() ? "oid" : m_opts.selectRole.c_str());
-            if (!id.empty())
-                m_opts.select->toggle(id);
-            return;
+            if (m_opts.select->ctrlClick(id))   // Ctrl+click starts selecting
+                return;
+            if (m_opts.select->on()) {   // selecting: a click picks the cell instead of opening it
+                if (!id.empty())
+                    m_opts.select->toggle(id);
+                return;
+            }
         }
         if (onOpen)
             onOpen(m_row);
@@ -1157,6 +1161,8 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         Selection *sel = opts.select;
         auto act = opts.activate;
         auto *fn = new std::function<void()>([sel, selId, act] {
+            if (sel && !selId.empty() && sel->ctrlClick(selId))   // Ctrl+click starts selecting
+                return;
             if (sel && !selId.empty() && sel->on())   // selecting: a click picks the row instead of playing it
                 sel->toggle(selId);
             else if (act)

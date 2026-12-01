@@ -347,7 +347,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
                 *id = jstr(loom_row_get(LOOM_ROW(gtk_list_item_get_item(GTK_LIST_ITEM(obj)))), owner->spec.selectRole.c_str());
                 auto *check = GTK_WIDGET(g_object_get_data(G_OBJECT(w), "sel-check"));
                 gtk_widget_set_sensitive(check, !id->empty());
-                gtk_check_button_set_active(GTK_CHECK_BUTTON(check), owner->spec.sel->ids.count(*id) > 0);
+                gtk_check_button_set_active(GTK_CHECK_BUTTON(check), owner->spec.sel->selected(*id));
             }
         }), nullptr);
         auto drop = cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
@@ -430,6 +430,8 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         if (!t || !t->spec.activate)
             return;
         if (JsonObject *row = S().model(t->spec.modelId)->row(int(pos))) {
+            if (t->spec.sel && t->spec.sel->ctrlClick(jstr(row, t->spec.selectRole.c_str())))
+                return;
             if (t->spec.sel && t->spec.sel->on())
                 t->spec.sel->toggle(jstr(row, t->spec.selectRole.c_str()));
             else
@@ -597,7 +599,7 @@ GtkWidget *narrowList(const TableSpec &spec)
             n->id = jstr(o, ctx->spec->selectRole.c_str());
             gtk_widget_set_sensitive(n->check, !n->id.empty());
             gtk_widget_set_visible(n->check, ctx->spec->sel->on());
-            gtk_check_button_set_active(GTK_CHECK_BUTTON(n->check), ctx->spec->sel->ids.count(n->id) > 0);
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(n->check), ctx->spec->sel->selected(n->id));
         }
         n->first = ctx->spec->sectionRole.empty() || gtk_list_item_get_position(item) == 0;
         gtk_label_set_text(GTK_LABEL(n->title), jstr(o, "title").c_str());
@@ -633,6 +635,8 @@ GtkWidget *narrowList(const TableSpec &spec)
     g_signal_connect(lv, "activate", cb(+[](GtkListView *, guint pos, gpointer ud) {
         auto *ctx = static_cast<NarrowCtx *>(ud);
         if (JsonObject *o = S().model(ctx->spec->modelId)->row(int(pos))) {
+            if (ctx->spec->sel && ctx->spec->sel->ctrlClick(jstr(o, ctx->spec->selectRole.c_str())))
+                return;
             if (ctx->spec->sel && ctx->spec->sel->on())
                 ctx->spec->sel->toggle(jstr(o, ctx->spec->selectRole.c_str()));
             else if (ctx->spec->activate)
@@ -746,30 +750,19 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
                     v.push_back(jstr(r, role.c_str()));
             return v;
         };
-        GtkWidget *toggle = gtk_toggle_button_new();
-        gtk_button_set_icon_name(GTK_BUTTON(toggle), "selection-mode-symbolic");
-        gtk_widget_set_name(toggle, "select-toggle");
-        gtk_widget_set_tooltip_text(toggle, keep->selectTip.empty() ? "Select" : keep->selectTip.c_str());
-        adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), toggle);
-        GtkWidget *bar = sel->bar();
-        adw_toolbar_view_add_bottom_bar(p.toolbar, bar);
-        adw_toolbar_view_set_reveal_bottom_bars(p.toolbar, FALSE);
+        if (!sel->page.empty())
+            sel->total = [modelId2] { return S().model(modelId2)->total; };
         auto *tbl = tableOf(view);
-        const AdwToolbarView *tv = p.toolbar;
-        AdwToolbarView *toolbar = const_cast<AdwToolbarView *>(tv);
-        sel->modeChanged = [toggle, toolbar, tbl](bool on) {
-            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), on);
-            adw_toolbar_view_set_reveal_bottom_bars(toolbar, on);
-            if (tbl) {
-                applyVisible(tbl);
-                // the first column carries the check box: give it room while selecting
-                const ColDef &first = tbl->spec.cols.front();
-                if (first.width > 0)
-                    gtk_column_view_column_set_fixed_width(tbl->byId[first.id], first.width + (on ? 34 : 0));
-            }
+        sel->modeChanged = [tbl](bool on) {
+            if (!tbl)
+                return;
+            applyVisible(tbl);
+            // the first column carries the check box: give it room while selecting
+            const ColDef &first = tbl->spec.cols.front();
+            if (first.width > 0)
+                gtk_column_view_column_set_fixed_width(tbl->byId[first.id], first.width + (on ? 34 : 0));
         };
-        on(toggle, "toggled", [toggle, sel] { sel->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
-        onDestroy(p.widget(), [sel] { sel->modeChanged = nullptr; });
+        attachSelection(p, *sel, keep->selectTip.empty() ? "Select" : keep->selectTip.c_str());
     }
     p.onLayout(stack, [p, views, chooser, sortBtn, wide, narrowScroll](bool narrow) {
         gtk_stack_set_visible_child_name(GTK_STACK(views), narrow ? "narrow" : "wide");
@@ -836,26 +829,25 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
     s.empty = statusPage("audio-x-generic-symbolic", "No tracks", "Tracks in your library show up here.");
     s.bar = focus::BarSpec{"tracks", "tracks", true, true, true, {}, nullptr, "Tracks in your library show up here."};
     s.load = [] { S().fetchRows("library:tracks", 0, 125); };
-    // Multi-select: the library edits that take a list of tracks (Roon's selection ⋯ menu).
+    // Roon's selection bar on My Tracks: count, Play, ⋯ (Select all = the whole query).
     s.selectRole = "oid";
     s.selectTip = "Select tracks";
     s.selectSetup = [](Selection &sel) {
-        SelectionTarget t;
-        t.kind = "track";
-        t.row = [](const std::string &id) -> JsonObject * {
+        sel.surface = "tracks";
+        sel.kind = "track";
+        sel.page = "tracks";
+        sel.context = "tracks";
+        sel.singleHint = [](const std::string &id) {
+            J h{{"context", "tracks"}};
             Model *m = S().model("library:tracks");
             for (int i = 0; i < m->count(); ++i)
-                if (JsonObject *r = m->row(i); r && jstr(r, "oid") == id)
-                    return r;
-            return nullptr;
+                if (JsonObject *r = m->row(i); r && jstr(r, "oid") == id) {
+                    h.set("title", jstr(r, "title")).set("subtitle", jstr(r, "subtitle")).set("image", jstr(r, "image"));
+                    if (!jstr(r, "albumKey").empty())
+                        h.set("albumKey", jstr(r, "albumKey"));
+                }
+            return h;
         };
-        t.menu = [row = t.row](GtkWidget *anchor, const std::string &id) {
-            if (JsonObject *r = row(id))
-                trackMenuFor(anchor, r, "tracks");
-            else
-                openItemMenu(anchor, "track", id, J{{"context", "tracks"}});
-        };
-        librarySelectionActions(sel, t);
     };
     return tablePage(args, std::move(s));
 }
@@ -888,6 +880,22 @@ AdwNavigationPage *pageCompositions(const NavArgs &args)
     s.empty = statusPage("loom-composition-symbolic", "No compositions", "Compositions in your library show up here.");
     s.bar = focus::BarSpec{"works", "compositions", true, true, true, {}, nullptr, "Compositions in your library show up here."};
     s.load = [] { S().fetchRows("library:works", 0, 125); };
+    s.selectRole = "oid";
+    s.selectTip = "Select compositions";
+    s.selectSetup = [](Selection &sel) {
+        sel.surface = "works";
+        sel.kind = "work";
+        sel.page = "works";
+        sel.context = "grid";
+        sel.singleHint = [](const std::string &id) {
+            J h{{"context", "grid"}};
+            Model *m = S().model("library:works");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "oid") == id)
+                    h.set("title", jstr(r, "title")).set("subtitle", jstr(r, "subtitle")).set("image", jstr(r, "image"));
+            return h;
+        };
+    };
     return tablePage(args, std::move(s));
 }
 
@@ -914,57 +922,33 @@ AdwNavigationPage *pageHistory(const NavArgs &args)
     s.empty = statusPage("document-open-recent-symbolic", "No plays yet", "What you listen to shows up here.");
     s.bar = focus::BarSpec{"history", "plays", false, false, false, {}, nullptr, "What you listen to shows up here."};
     s.load = [] { S().fetchRows("library:history", 0, 125); };
-    // Roon's History editor: pick plays, then delete them or move them to another profile.
+    // Roon's selection bar on History: count, Play, ⋯, Edit (the history editor). The selection is the plays (playOid); Play and ⋯ take their tracks.
     s.selectRole = "playOid";
-    s.selectTip = "History editor";
+    s.selectTip = "Select plays";
     s.selectSetup = [](Selection &sel) {
-        sel.title = [](size_t n) { return n == 0 ? std::string("History editor") : n == 1 ? std::string("Editing 1 play") : "Editing " + std::to_string(n) + " plays"; };
-        Selection *self = &sel;
-        SelAction move;
-        move.label = "Move plays";
-        move.icon = "go-next-symbolic";
-        move.name = "history-move";
-        move.tip = "Move plays to another profile.";
-        move.choices = [] {
-            std::vector<std::pair<std::string, std::string>> v;
-            JsonArray *profiles = S().propArr("profiles");
-            for (guint i = 0; i < jlen(profiles); ++i)
-                if (jstr(jat(profiles, i), "id") != S().propStr("profileId"))
-                    v.emplace_back(jstr(jat(profiles, i), "name"), jstr(jat(profiles, i), "oid"));
-            return v;
+        sel.surface = "history";
+        sel.kind = "track";
+        sel.page = "history";
+        sel.context = "tracks";
+        sel.itemOid = [](const std::string &play) {
+            Model *m = S().model("library:history");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "playOid") == play)
+                    return jstr(r, "oid");
+            return std::string();
         };
-        move.run = [self](const std::vector<std::string> &ids, const std::string &profile) {
-            S().call("historyMove", J{{"plays", Jv::strings(ids)}, {"profile", profile}});
-            app().toast(ids.size() == 1 ? "Moved 1 play" : "Moved " + std::to_string(ids.size()) + " plays");
-            self->setOn(false);
+        sel.singleHint = [](const std::string &play) {
+            J h{{"context", "tracks"}};
+            Model *m = S().model("library:history");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "playOid") == play) {
+                    h.set("title", jstr(r, "title")).set("subtitle", jstr(r, "subtitle")).set("image", jstr(r, "image"));
+                    if (!jstr(r, "albumKey").empty())
+                        h.set("albumKey", jstr(r, "albumKey"));
+                }
+            return h;
         };
-        SelAction del;
-        del.label = "Delete plays";
-        del.icon = "user-trash-symbolic";
-        del.name = "history-delete";
-        del.destructive = true;
-        del.tip = "Remove plays from your history.";
-        del.run = [self](const std::vector<std::string> &ids, const std::string &) {
-            AdwDialog *d = adw_alert_dialog_new("Delete history", ids.size() == 1 ? "Are you sure you want to remove 1 item from your play history?"
-                                                                                  : ("Are you sure you want to remove " + std::to_string(ids.size()) + " items from your play history?").c_str());
-            adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "delete", "Delete plays", nullptr);
-            adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "delete", ADW_RESPONSE_DESTRUCTIVE);
-            adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
-            struct Ctx {
-                std::vector<std::string> ids;
-                Selection *sel;
-            };
-            g_object_set_data_full(G_OBJECT(d), "ctx", new Ctx{ids, self}, +[](gpointer p) { delete static_cast<Ctx *>(p); });
-            g_signal_connect(d, "response", cb(+[](AdwAlertDialog *dlg, const char *resp, gpointer) {
-                if (g_strcmp0(resp, "delete") != 0)
-                    return;
-                auto *ctx = static_cast<Ctx *>(g_object_get_data(G_OBJECT(dlg), "ctx"));
-                S().call("historyDelete", J{{"plays", Jv::strings(ctx->ids)}});
-                ctx->sel->setOn(false);
-            }), nullptr);
-            app().present(d);
-        };
-        sel.actions = {move, del};
+        sel.onEdit = [](Selection &self) { openHistoryEditor(self); };
     };
     return tablePage(args, std::move(s));
 }

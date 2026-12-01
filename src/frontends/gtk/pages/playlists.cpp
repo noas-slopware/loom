@@ -5,6 +5,7 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "../selection.h"
 #include "service-common.h"
 
 #include <algorithm>
@@ -28,6 +29,7 @@ struct Pl {
     GtkWidget *crumbs = nullptr, *sortBtn = nullptr, *sortPop = nullptr, *sortList = nullptr;
     GtkWidget *filterRev = nullptr, *filterEntry = nullptr, *filterToggle = nullptr;
     GtkWidget *folderList = nullptr, *plList = nullptr, *empty = nullptr, *newBtn = nullptr;
+    Selection sel;   // Roon's selection bar on the playlists: Play, ⋯, Delete
 };
 
 const char *kSortKeys[] = {"name", "tracks", "length", "modified"};
@@ -178,7 +180,7 @@ GtkWidget *folderRow(Pl *s, JsonObject *f)
     return row;
 }
 
-GtkWidget *playlistRowWidget(JsonObject *r)
+GtkWidget *playlistRowWidget(Pl *s, JsonObject *r)
 {
     const std::string oid = jstr(r, "oid"), title = jstr(r, "title"), sub = jstr(r, "subtitle"), image = jstr(r, "image");
     GtkWidget *row = adw_action_row_new();
@@ -200,7 +202,27 @@ GtkWidget *playlistRowWidget(JsonObject *r)
         openItemMenuAt(row, x, y, "playlist", oid, J{{"title", title}, {"subtitle", sub}, {"image", image}});
     });
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-    setRowActivate(row, [oid] { app().openPlaylist(oid); });
+    Selection *sel = &s->sel;
+    {
+        // selecting: a check in front of the row, and a click picks the playlist instead of opening it
+        GtkWidget *check = gtk_check_button_new();
+        addClasses(check, {"selection-mode"});
+        gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(check, "row-check");
+        gtk_widget_set_visible(check, sel->on());
+        g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+        gtk_accessible_update_property(GTK_ACCESSIBLE(check), GTK_ACCESSIBLE_PROPERTY_LABEL, ("Select " + title).c_str(), -1);
+        sel->attach(check, [oid] { return oid; });
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
+    }
+    setRowActivate(row, [oid, sel] {
+        if (sel->ctrlClick(oid))
+            return;
+        if (sel->on())
+            sel->toggle(oid);
+        else
+            app().openPlaylist(oid);
+    });
     return row;
 }
 
@@ -273,7 +295,7 @@ void render(Pl *s)
     for (JsonObject *f : shownFolders)
         gtk_list_box_append(GTK_LIST_BOX(s->folderList), folderRow(s, f));
     for (JsonObject *r : shown)
-        gtk_list_box_append(GTK_LIST_BOX(s->plList), playlistRowWidget(r));
+        gtk_list_box_append(GTK_LIST_BOX(s->plList), playlistRowWidget(s, r));
     gtk_widget_set_visible(s->folderList, !shownFolders.empty());
     gtk_widget_set_visible(s->plList, !shown.empty());
 
@@ -297,6 +319,30 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     Page &p = s->page;
     g_object_set_data_full(G_OBJECT(p.page), "pl-state", s, +[](gpointer d) { delete static_cast<Pl *>(d); });
 
+    {
+        Selection &sel = s->sel;
+        sel.surface = "playlists";
+        sel.kind = "playlist";
+        sel.context = "grid";
+        sel.allIds = [s] {   // what the page shows: this folder's playlists, or the ones the filter keeps
+            std::vector<std::string> v;
+            JsonArray *rows = S().propArr("playlistRows");
+            const std::string needle = lower(s->filter);
+            for (guint i = 0; i < jlen(rows); ++i) {
+                JsonObject *r = jat(rows, i);
+                if (needle.empty() ? jstr(r, "folderId") == s->folderId : lower(jstr(r, "title")).find(needle) != std::string::npos)
+                    v.push_back(jstr(r, "oid"));
+            }
+            return v;
+        };
+        sel.singleHint = [](const std::string &oid) {
+            J hint{{"context", "grid"}};
+            if (JsonObject *r = playlistRow(oid))
+                hint.set("title", jstr(r, "title")).set("subtitle", jstr(r, "subtitle")).set("image", jstr(r, "image"));
+            return hint;
+        };
+        attachSelection(p, sel, "Select playlists");
+    }
     gtk_box_set_spacing(GTK_BOX(p.body), 12);
     s->crumbs = hbox(4);
     gtk_box_append(GTK_BOX(p.body), s->crumbs);

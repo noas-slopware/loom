@@ -1,6 +1,9 @@
-// Multi-select the way Roon does it: rows get check boxes, a bar says how many are selected and offers
-// what the selection can do; Ctrl+A selects everything that is loaded, Ctrl+D selects nothing. One
-// Selection per list; the page makes it, the list's rows register their check buttons with it.
+// Roon's selection bar, as loomd serves it (docs/ipc-protocol.md "Selection bar"): rows get check boxes, the bar says how many are
+// selected and draws exactly the buttons the `selectionBar` prop lists (Play split, the ⋯ menu, Edit, Merge, Remove, Delete). One
+// Selection per list; the page makes it and fills the fields below, the list's rows register their check buttons with it.
+//
+// A selection is either a list of ids (`ids`, in view order when sent) or, after "Select all" on a paged browser, "everything the query
+// holds except `except`" ({page, all: true, except}); target() builds whichever it is for every call.
 #pragma once
 
 #include "json.h"
@@ -16,14 +19,7 @@
 
 namespace loom::gtk {
 
-// One button of the bar. With `choices` the button opens a menu of them and run gets the value picked.
-struct SelAction {
-    std::string label, icon, tip, name;
-    bool destructive = false;
-    std::function<std::vector<std::pair<std::string, std::string>>()> choices;   // (label, value)
-    std::function<void(const std::vector<std::string> &ids, const std::string &choice)> run;
-    std::function<bool(size_t count)> enabled;   // default: needs at least one selected
-};
+struct Page;
 
 class Selection {
 public:
@@ -32,55 +28,87 @@ public:
     Selection(const Selection &) = delete;
     Selection &operator=(const Selection &) = delete;
 
-    std::set<std::string> ids;
-    std::function<std::vector<std::string>()> allIds;        // every selectable id that is loaded now
-    std::function<void(bool on)> modeChanged;                // the page shows or hides its check boxes
-    std::function<std::string(size_t)> title;                // "Editing 3 plays"; default "3 selected"
-    std::vector<SelAction> actions;
+    // --- what the page says about its list ---
+    std::string surface, kind;                  // selectionBar's `surface` and `kind` (the rows' own kind)
+    std::string itemKind;                       // the kind play and ⋯ take (default: kind); History / playlist rows are tracks
+    std::string page;                           // a paged browser: Select all is {page, all: true, except}
+    std::string context = "grid";               // the ⋯ menu's hint.context
+    std::function<int()> total;                 // paged browsers: the query's row count
+    std::function<std::vector<std::string>()> allIds;                    // every selectable id that is loaded now, in view order
+    std::function<std::string(const std::string &id)> itemOid;          // selection id -> the oid of the item (play, ⋯); default: the id
+    std::function<J(const std::string &id)> singleHint;                  // one selected item: the hint of its own menu
+    std::function<void(Selection &)> onEdit;                              // the bar's Edit (History's editor)
+    std::function<void(bool on)> modeChanged;                             // the page shows or hides its check boxes
 
+    // --- state ---
     bool on() const { return m_on; }
+    bool all() const { return m_all; }
     void setOn(bool on);
     void set(const std::string &id, bool selected);
-    void toggle(const std::string &id) { set(id, !ids.count(id)); }
-    void selectAll();
+    void toggle(const std::string &id) { set(id, !selected(id)); }
+    bool selected(const std::string &id) const { return m_all ? !except.count(id) : ids.count(id) > 0; }
+    void selectAll();   // a paged browser: the whole query; otherwise every loaded row
     void selectNone();
+    size_t count() const;
+    // The selected ids in the list's own order (allIds order, then the ones not loaded); empty while `all`.
+    std::vector<std::string> ordered() const;
+    // {oids: [...]} or {page, all: true, except: [...]}; item = the oids play and ⋯ take (itemOid applied).
+    J target(bool item = false) const;
 
     // A list's check button: its id is whatever `id()` says when asked; the selection keeps it in step.
     void attach(GtkWidget *check, std::function<std::string()> id);
-    // Roon's selection bar: count, Select all / Deselect all, the actions, close.
-    GtkWidget *bar();
-    std::vector<std::string> list() const { return std::vector<std::string>(ids.begin(), ids.end()); }
-    // The selected ids in the list's own order (allIds order), for actions that play them; falls back to list().
-    std::vector<std::string> ordered() const;
-    // The bar's button named `name` (SelAction::name), or nullptr: where a menu from the bar anchors.
-    GtkWidget *button(const std::string &name) const;
-    // Puts one check button back in step with `ids` (a recycled grid cell was bound to another item).
+    // Puts one check button back in step with the selection (a recycled grid cell was bound to another item).
     void syncCheck(GtkWidget *check);
 
-    // The selection Ctrl+A / Ctrl+D act on (the one in select mode), or nullptr.
+    // The bar (a GtkActionBar for AdwToolbarView's bottom bar). It draws the `selectionBar` prop.
+    GtkWidget *bar();
+    // The bar's widget named `name` (sel-play, sel-more, ...), or nullptr.
+    GtkWidget *button(const std::string &name) const;
+
+    // The selection Ctrl+A / Ctrl+D / Escape act on (the one in select mode, on screen), or nullptr.
     static Selection *active();
+    // Ctrl+click on a row or cell: starts selecting (if it isn't) and toggles that item. True when it was a Ctrl+click.
+    bool ctrlClick(const std::string &id);
+
+    std::set<std::string> ids, except;
 
 private:
+    friend struct SelectionBarCtx;
     void changed();
-    bool m_on = false, m_syncing = false;
+    void sendBar();
+    void redraw(bool force);
+    void sendClear();
+    bool m_on = false, m_syncing = false, m_all = false, m_sent = false;
     struct Check {
         GtkWidget *w;
         std::function<std::string()> id;
     };
     std::vector<Check> m_checks;
-    GtkWidget *m_title = nullptr, *m_bar = nullptr, *m_actions = nullptr, *m_toggleAll = nullptr;
-    std::vector<GtkWidget *> m_buttons;
-    friend struct SelectionBarCtx;
+    GtkWidget *m_bar = nullptr, *m_start = nullptr, *m_end = nullptr, *m_count = nullptr;
+    std::string m_sig;   // what the bar shows now (without the count), to rebuild only when the buttons change
+    guint m_sendTimer = 0;
+    int m_pendingSend = 0;
+    std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 
-// What a library list's selection bar offers (Roon's: count, Select all / Deselect all, Play, Edit, the ⋯ menu, Delete). Items are tracks or
-// albums, named by their object ids. Hide / Unhide, Rescan, Re-identify, Re-analyze and "Group alternate versions" take every selected item;
-// the calls for Edit, ⋯ and Delete take one object, so those buttons wait for exactly one.
-struct SelectionTarget {
-    std::string kind;   // "track" | "album"
-    std::function<JsonObject *(const std::string &id)> row;                // the item's row, when it is loaded
-    std::function<void(GtkWidget *anchor, const std::string &id)> menu;    // the item's ⋯ menu
-};
-void librarySelectionActions(Selection &sel, const SelectionTarget &target);
+// Screenshot runs: act as if Ctrl were held on the next clicks.
+void selectionTestCtrl(bool on);
+
+// The page's header toggle ("Select …"), the bottom bar and the wiring of modeChanged; the selection must outlive the page widgets
+// (own it with g_object_set_data_full on the page). `tip`: the toggle's tooltip.
+GtkWidget *attachSelection(const Page &p, Selection &sel, const char *tip);
+
+// Confirms and dialogs of the bar's buttons (selectionbars.cpp).
+void selectionRemove(Selection &sel, JsonObject *button);    // Roon's confirm, then playlistRemoveItems
+void selectionDelete(Selection &sel, JsonObject *button);    // Roon's confirm, then the button's own call
+void selectionMerge(Selection &sel, JsonObject *button);     // mergeLoad + Roon's merge dialog
+void selectionMore(Selection &sel, GtkWidget *anchor);       // the ⋯: the item menu of the selection
+void selectionPlay(Selection &sel, const std::string &how);
+// Roon's confirm for the list menu's "Delete tag" / "Delete playlist" (same texts as the bar's Delete).
+void confirmDeleteMany(const std::string &kind, int count, const J &call);
+// The ⋯ menu of two or more items (kind, the selection's own args, hint, count).
+void openSelectionMenu(GtkWidget *anchor, const std::string &kind, const J &target, const J &hint, int count);
+// History's editor: delete or move the selected plays.
+void openHistoryEditor(Selection &sel);
 
 } // namespace loom::gtk

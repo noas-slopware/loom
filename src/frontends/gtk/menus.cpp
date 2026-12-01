@@ -4,11 +4,13 @@
 #include "pages/browse.h"
 #include "pages/lists.h"
 #include "queue.h"
+#include "selection.h"
 #include "widgets.h"
 
 #include <adwaita.h>
 
 #include <map>
+#include <memory>
 #include <vector>
 
 namespace loom::gtk {
@@ -186,7 +188,29 @@ struct Menu {
     J hint;
     bool focused = false;
     bool shown = false;
+    // The ⋯ of a selection of two or more (selection bar): `target` is {oids} or {page, all, except}; the answer is trackMenu with
+    // `selection: true` and the same count (loomd doesn't echo hint.req for it).
+    bool selection = false;
+    J target;
+    int count = 0;
 };
+
+// The args an item action takes for this menu's item(s): {kind, oid} or {kind, <the selection's own oids | page + all + except>}.
+J itemArgs(Menu *m, const std::string &kind, const char *oidKey = "oid")
+{
+    if (!m->selection)
+        return J{{"kind", kind}, {oidKey, m->oid}};
+    J a{{"kind", kind}};
+    if (JsonObject *t = m->target.obj()) {
+        GList *members = json_object_get_members(t);
+        for (GList *it = members; it; it = it->next) {
+            const char *k = static_cast<const char *>(it->data);
+            a.set(k, Jv(json_node_copy(json_object_get_member(t, k))));
+        }
+        g_list_free(members);
+    }
+    return a;
+}
 
 // Shows the popover once (a popover is sized when it opens: it waits for the menu so it opens at its real height).
 void showMenu(Menu *m)
@@ -315,10 +339,23 @@ void queueScopePicker(const std::string &then, std::function<void(const std::str
 }
 
 // The tile row: Roon's library / playlist / Listen Later (or tag) buttons.
-void tileClicked(Menu *m, const std::string &id, bool selected, const std::string &title)
+void tileClicked(Menu *m, const std::string &id, bool selected, const std::string &title, const J &tileCall)
 {
     JsonObject *t = S().propObj("trackMenu");
     const std::string kind = m->kind, ck = callKind(kind), oid = m->oid;
+    GtkWidget *anchorW = m->anchor;
+    if (m->selection) {
+        // a list: the tile's own call (loomd built it with the resolved items), or the pickers with the selection's args
+        const J target = m->target;
+        closeMenu(m);
+        if (id == "playlist")
+            openPlaylistPicker(ck, "", J(), kind != "artist" && kind != "playlist", &target);
+        else if (id == "tag")
+            openTagPicker(anchorW, ck, "", &target);
+        else if (JsonObject *c = tileCall.obj(); c && !jstr(c, "method").empty())
+            S().call(jstr(c, "method"), J(jobj(c, "args")));
+        return;
+    }
     closeMenu(m);
     if (id == "library") {
         if (kind == "station") {
@@ -384,6 +421,22 @@ void entryChosen(Menu *m, const J &entry)
         if (call)
             S().call(jstr(call, "method"), J(jobj(call, "args")));
     };
+    if (m->selection) {
+        // the entries of a list carry loomd's own calls (it resolved the items); the pickers and dialogs take them from there
+        const J target = m->target;
+        if (id == "addTag") {
+            openTagPicker(anchor, ck, "", &target);
+        } else if (id == "export") {
+            openItemExportDialogArgs(J(jobj(call, "args")));
+        } else if (id == "edit") {
+            openMultiEditor(jstr(jobj(call, "args"), "kind"), J(jobj(call, "args")));
+        } else if (id == "deleteTag" || id == "deletePlaylist") {
+            confirmDeleteMany(kind, m->count, J(call));
+        } else if (call) {
+            sendCall();
+        }
+        return;
+    }
     if (id == "queuePlaylist") {
         queueScopePicker("select a playlist", [](const std::string &scope) { openPlaylistPicker("queueAll", "", J{{"scope", scope}}, true); });
         return;
@@ -592,8 +645,8 @@ GtkWidget *headerRow(Menu *m, JsonObject *hdr, JsonObject *t)
                                                                               : "media-optical-cd-audio-symbolic";
     const std::string title = jstr(hdr, "title").empty() ? jstr(t, "title") : jstr(hdr, "title");
     const std::string image = jstr(hdr, "image").empty() ? jstr(t, "image") : jstr(hdr, "image");
-    if (kind == "queueAll")
-        ;   // the queue has no picture: just its name
+    if (kind == "queueAll" || m->selection)
+        ;   // the queue and a list of items have no picture: just their name
     else if (jbool(hdr, "round") || jbool(t, "round") || kind == "artist" || kind == "composer")
         gtk_box_append(GTK_BOX(head), avatar(title, image, 48));
     else
@@ -619,7 +672,9 @@ GtkWidget *headerRow(Menu *m, JsonObject *hdr, JsonObject *t)
     const std::string heart = jstr(hdr, "heart");
     if (!heart.empty()) {
         GtkWidget *h = heartButton(heart == "unfavorite", [m, heart](bool) {
-            S().call("itemAction", J{{"kind", callKind(m->kind)}, {"oid", m->oid}, {"action", heart}, {"args", J()}});
+            J a = itemArgs(m, callKind(m->kind));
+            a.set("action", heart).set("args", J());
+            S().call("itemAction", a);
             closeMenu(m);
         });
         gtk_widget_set_name(h, "menu-heart");
@@ -679,7 +734,8 @@ void menuRebuild(Menu *m)
     clearChildren(m->box);
     JsonObject *live = S().propObj("trackMenu");
     // The entries carry calls for one item: draw them only for the answer to this very request (the hint's `req` comes back in the map).
-    const bool fresh = live && jstr(live, "req") == m->token && jstr(live, "kind") == m->kind;
+    const bool fresh = m->selection ? live && jbool(live, "selection") && jstr(live, "kind") == m->kind && int(jint(live, "count", 0)) == m->count
+                                    : live && jstr(live, "req") == m->token && jstr(live, "kind") == m->kind;
     JsonObject *menu = fresh ? jobj(live, "menu") : nullptr;
     J merged(m->hint.obj());
     if (fresh) {
@@ -733,7 +789,8 @@ void menuRebuild(Menu *m)
                 gtk_widget_add_css_class(b, "selected");
             gtk_widget_set_sensitive(b, enabled);
             gtk_widget_set_tooltip_text(b, text.c_str());
-            onClick(b, [m, id, selected, title] { tileClicked(m, id, selected, title); });
+            J tileCall(jobj(q, "call"));
+            onClick(b, [m, id, selected, title, tileCall] { tileClicked(m, id, selected, title, tileCall); });
             gtk_box_append(GTK_BOX(row), b);
         }
         gtk_box_append(GTK_BOX(m->box), row);
@@ -758,7 +815,8 @@ void menuRebuild(Menu *m)
 
     // what this toolkit keeps in the menu beyond Roon's list
     std::vector<Extra> ex;
-    extras(m, t, ex);
+    if (!m->selection)   // a list's Play is the bar's own button
+        extras(m, t, ex);
     bool sepPending = false;
     for (const Extra &x : ex) {
         if (x.header) {
@@ -793,19 +851,42 @@ void menuRebuild(Menu *m)
 static GtkWidget *g_lastMenu = nullptr;
 GtkWidget *lastItemMenu() { return g_lastMenu; }
 
+static void openMenuImpl(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J &hintIn, const J *target, int count);
+
 void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J &hintIn)
+{
+    openMenuImpl(anchor, kind, oid, hintIn, nullptr, 0);
+}
+
+void openSelectionMenu(GtkWidget *anchor, const std::string &kind, const J &target, const J &hint, int count)
+{
+    openMenuImpl(anchor, kind, "", hint, &target, count);
+}
+
+static void openMenuImpl(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J &hintIn, const J *target, int count)
 {
     auto *m = new Menu;
     m->anchor = anchor;
     m->kind = kind;
     m->oid = oid;
+    if (target) {
+        m->selection = true;
+        m->target = *target;
+        m->count = count;
+    }
     m->token = std::to_string(++g_menuToken);
     m->hint = hintIn;
     m->hint.set("smallscreen", windowCollapsed());
     m->hint.set("req", m->token);
     if (kind == "queue" && jstr(m->hint.obj(), "context").empty())
         m->hint.set("context", "queue");
-    S().call("itemMenu", J{{"kind", kind}, {"oid", oid}, {"hint", m->hint}});
+    if (target) {
+        J a = itemArgs(m, kind);
+        a.set("hint", m->hint);
+        S().call("itemMenu", a);
+    } else {
+        S().call("itemMenu", J{{"kind", kind}, {"oid", oid}, {"hint", m->hint}});
+    }
     m->pop = gtk_popover_new();
     gtk_widget_add_css_class(m->pop, "item-menu");
     gtk_widget_set_name(m->pop, "item-menu-pop");
@@ -949,8 +1030,30 @@ JsonObject *playlistRow(const std::string &oid)
     return nullptr;
 }
 
-void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate)
+// The itemAction a picker sends: one item {kind, oid}, or a list {kind, oids | page + all + except}.
+static J pickerAction(const std::string &kind, const std::string &oid, const J *target, const char *action, const J &args)
 {
+    J a{{"kind", kind}};
+    if (target) {
+        if (JsonObject *t = target->obj()) {
+            GList *members = json_object_get_members(t);
+            for (GList *it = members; it; it = it->next) {
+                const char *k = static_cast<const char *>(it->data);
+                a.set(k, Jv(json_node_copy(json_object_get_member(t, k))));
+            }
+            g_list_free(members);
+        }
+    } else {
+        a.set("oid", oid);
+    }
+    a.set("action", action).set("args", args);
+    return a;
+}
+
+void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate, const J *targetIn)
+{
+    auto target = std::make_shared<J>(targetIn ? *targetIn : J());
+    const bool many = targetIn != nullptr;
     AdwDialog *d = adw_dialog_new();
     adw_dialog_set_title(d, "Add to playlist");
     adw_dialog_set_content_width(d, 440);
@@ -970,13 +1073,13 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
         gtk_widget_set_sensitive(create, FALSE);
         adw_entry_row_add_suffix(ADW_ENTRY_ROW(row), create);
         on(row, "changed", [row, create] { gtk_widget_set_sensitive(create, gtk_editable_get_text(GTK_EDITABLE(row))[0] != 0); });
-        auto doCreate = [d, row, kind, oid, args] {
+        auto doCreate = [d, row, kind, oid, args, target, many] {
             const std::string name = gtk_editable_get_text(GTK_EDITABLE(row));
             if (name.empty())
                 return;
             J a(args.obj());
             a.set("name", name);
-            S().call("itemAction", J{{"kind", kind}, {"oid", oid}, {"action", "newPlaylist"}, {"args", a}});
+            S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "newPlaylist", a));
             adw_dialog_close(d);
         };
         onClick(create, doCreate);
@@ -998,10 +1101,10 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
         adw_action_row_add_prefix(ADW_ACTION_ROW(row), cover(jstr(p, "image"), 40, CoverShape::Square, "view-list-symbolic"));
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
         const std::string poid = jstr(p, "oid");
-        on(row, "activated", [d, kind, oid, args, poid] {
+        on(row, "activated", [d, kind, oid, args, poid, target, many] {
             J a(args.obj());
             a.set("playlist", poid);
-            S().call("itemAction", J{{"kind", kind}, {"oid", oid}, {"action", "playlist"}, {"args", a}});
+            S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a));
             adw_dialog_close(d);
         });
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
@@ -1013,12 +1116,18 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
     app().present(d);
 }
 
-void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string &oid)
+void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J *target)
 {
-    if (kind.empty())
+    if (kind.empty()) {
         S().call("loadTags");
-    else
+    } else if (target) {
+        J a = pickerAction(kind, oid, target, "", J());   // loadTagsFor takes the selection like every list call
+        json_object_remove_member(a.obj(), "action");
+        json_object_remove_member(a.obj(), "args");
+        S().call("loadTagsFor", a);
+    } else {
         S().call("loadTagsFor", J{{"kind", kind}, {"oid", oid}});
+    }
     GtkWidget *pop = gtk_popover_new();
     if (!app().shot.out.empty())
         gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // headless screenshots have no seat to grab
@@ -1328,6 +1437,26 @@ static void showTrackSheet()
             GtkWidget *f = label("Lyrics by " + jstr(s, "footer"), {"dim-label"});
             gtk_widget_set_margin_top(f, 12);
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), f);
+        }
+    } else if (kind == "info" && jlen(jarr(s, "items")) > 1) {
+        // several tracks (a list's "View file info..."): one group per track
+        JsonArray *items = jarr(s, "items");
+        for (guint k = 0; k < jlen(items); ++k) {
+            JsonObject *it = jat(items, k);
+            GtkWidget *gk = adw_preferences_group_new();
+            adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(gk), esc(jstr(it, "title")).c_str());
+            JsonArray *rows = jarr(it, "rows");
+            for (guint i = 0; i < jlen(rows); ++i) {
+                JsonObject *r = jat(rows, i);
+                GtkWidget *row = adw_action_row_new();
+                gtk_widget_add_css_class(row, "property");
+                adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(r, "label").c_str());
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(jstr(r, "value")).c_str());
+                adw_action_row_set_subtitle_selectable(ADW_ACTION_ROW(row), TRUE);
+                adw_preferences_group_add(ADW_PREFERENCES_GROUP(gk), row);
+            }
+            adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(gk));
         }
     } else if (kind == "info") {
         JsonArray *rows = jarr(s, "rows");

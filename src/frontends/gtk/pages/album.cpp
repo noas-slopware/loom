@@ -746,16 +746,15 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
                     v.push_back(jstr(jat(tracks, i), "oid"));
             return v;
         };
-        SelectionTarget target;
-        target.kind = "track";
-        target.row = rowFor;
-        target.menu = [rowFor, key](GtkWidget *anchor, const std::string &oid) {
+        sel->surface = "album";
+        sel->kind = "track";
+        sel->context = "albumTrack";
+        sel->singleHint = [rowFor, key](const std::string &oid) {
             J hint{{"context", "albumTrack"}, {"albumKey", key}};
             if (JsonObject *r = rowFor(oid))
                 hint.set("title", jstr(r, "title")).set("image", jstr(r, "image")).set("hidden", jbool(r, "hidden"));
-            openItemMenu(anchor, "track", oid, hint);
+            return hint;
         };
-        librarySelectionActions(*sel, target);
         GtkWidget *bar = sel->bar();
         adw_toolbar_view_add_bottom_bar(p.toolbar, bar);
         adw_toolbar_view_set_reveal_bottom_bars(p.toolbar, FALSE);

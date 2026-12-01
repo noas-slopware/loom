@@ -4,6 +4,7 @@
 #include "lists.h"
 
 #include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 #include <memory>
@@ -56,6 +57,7 @@ struct TagsState {
     GtkWidget *scope = nullptr, *sort = nullptr, *list = nullptr, *empty = nullptr;
     Actions actions;
     bool filtering = false;
+    Selection sel;   // Roon's selection bar on the tags: Play (Shuffle), ⋯, Delete
 };
 
 } // namespace
@@ -104,6 +106,30 @@ AdwNavigationPage *pageTags(const NavArgs &args)
             setView(J{{"filter", ""}});
         }
     });
+
+    {
+        Selection &sel = st->sel;
+        sel.surface = "tags";
+        sel.kind = "tag";
+        sel.context = "grid";
+        sel.allIds = [] {
+            std::vector<std::string> v;
+            Model *m = S().model("list:tags");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i))
+                    v.push_back(jstr(r, "oid"));
+            return v;
+        };
+        sel.singleHint = [](const std::string &oid) {
+            J hint{{"context", "grid"}, {"subtitle", "Tag"}};
+            Model *m = S().model("list:tags");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "oid") == oid)
+                    hint.set("title", jstr(r, "title")).set("shared", jbool(r, "shared"));
+            return hint;
+        };
+        attachSelection(p, sel, "Select tags");
+    }
 
     Actions &a = st->actions;
     a.radio("scope", "", [](const std::string &profile) { setView(J{{"profile", profile}}); });
@@ -206,7 +232,27 @@ AdwNavigationPage *pageTags(const NavArgs &args)
                 onContextMenu(row, [row, toid, rowHint](double x, double y) { openItemMenuAt(row, x, y, "tag", toid, rowHint); });
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-            setRowActivate(row, [key] { app().openTag(key); });
+            Selection *sel = &s->sel;
+            if (!toid.empty()) {
+                // selecting: a check in front of the row, and a click picks the tag instead of opening it
+                GtkWidget *check = gtk_check_button_new();
+                addClasses(check, {"selection-mode"});
+                gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+                gtk_widget_set_name(check, "row-check");
+                gtk_widget_set_visible(check, sel->on());
+                g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+                gtk_accessible_update_property(GTK_ACCESSIBLE(check), GTK_ACCESSIBLE_PROPERTY_LABEL, ("Select " + jstr(r, "title")).c_str(), -1);
+                sel->attach(check, [toid] { return toid; });
+                adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
+            }
+            setRowActivate(row, [key, toid, sel] {
+                if (!toid.empty() && sel->ctrlClick(toid))
+                    return;
+                if (sel->on() && !toid.empty())
+                    sel->toggle(toid);
+                else
+                    app().openTag(key);
+            });
             gtk_list_box_append(GTK_LIST_BOX(s->list), row);
         }
         gtk_widget_set_visible(s->list, n > 0);

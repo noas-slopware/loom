@@ -29,6 +29,8 @@ void openQueueParts(const std::string &itemId);
 
 // Export... on one item (kind track | album | artist | composer | work | performance | playlist | mix | queue): itemExport -> exportInfo.
 void openItemExportDialog(const std::string &kind, const std::string &oid);
+// Export... on several items: args = {kind, oids} (the entry's own call).
+void openItemExportDialogArgs(const J &args);
 // Roon's album image gallery (the album page's cover): the album's images and "Set as album cover".
 void openAlbumImages(const std::string &albumOid);
 
@@ -40,11 +42,14 @@ bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kin
 // Roon's album / track metadata editor (Edit album… / Edit track…, Ctrl+I): loads editInfo, saves with editSave.
 // kind "album" | "track". Without an oid it edits the open album (the page's album oid).
 void openMetadataEditor(const std::string &kind, const std::string &oid);
+// Roon's multi editor (2 or more tracks / albums): editLoad {kind, oids} -> editInfo {multi: true}. `target` = {kind, oids}.
+void openMultiEditor(const std::string &kind, const J &target);
 
 // Pickers.
-void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate);
+// `target` set: a list of items ({oids} or {page, all, except}) instead of one oid.
+void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate, const J *target = nullptr);
 // kind "" = the open album (Roon's Manage Tags on the album page), "genre" = the open genre page.
-void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string &oid);
+void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string &oid, const J *target = nullptr);
 
 // The queue's ⋮ menu: Add to tag (tri-state tag rows) and Export, for the previously queued / upcoming / all items.
 void openQueueTagDialog(const std::string &scope);

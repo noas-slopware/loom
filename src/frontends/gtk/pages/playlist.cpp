@@ -4,6 +4,7 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "../selection.h"
 #include "lists.h"
 #include "table.h"
 
@@ -117,6 +118,7 @@ struct Pp {
     bool filtering = false;   // a text filter is on: rows can't be dragged to a place in a part of the list
     std::set<std::string> columns;
     GtkWidget *moreBtn = nullptr, *improveBtn = nullptr;
+    Selection sel;   // Roon's selection bar on a playlist's page: Play, ⋯, Remove (items are keyed by their PlaylistItem, a track can be there twice)
 };
 
 std::vector<TableColumn> playlistColumns(Pp *s)
@@ -159,8 +161,19 @@ std::vector<TableColumn> playlistColumns(Pp *s)
         gtk_widget_add_controller(img, GTK_EVENT_CONTROLLER(drop));
         return c;
     }});
-    cols.push_back({"play", "", 52, false, false, [] {
+    cols.push_back({"play", "", 52, false, false, [s] {
         auto *c = new TableCell;
+        // the check box of selection mode leads the first visible column (hidden until it is on)
+        GtkWidget *lead = hbox(0);
+        GtkWidget *check = gtk_check_button_new();
+        addClasses(check, {"selection-mode"});
+        gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(check, "row-check");
+        gtk_widget_set_visible(check, s->sel.on());
+        g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+        auto id = std::make_shared<std::string>();
+        s->sel.attach(check, [id] { return *id; });
+        gtk_box_append(GTK_BOX(lead), check);
         GtkWidget *st = gtk_stack_new();
         gtk_widget_set_valign(st, GTK_ALIGN_CENTER);
         gtk_widget_set_halign(st, GTK_ALIGN_CENTER);
@@ -169,7 +182,8 @@ std::vector<TableColumn> playlistColumns(Pp *s)
         GtkWidget *bars = nowPlayingBars();
         gtk_widget_set_halign(bars, GTK_ALIGN_CENTER);
         gtk_stack_add_named(GTK_STACK(st), bars, "playing");
-        c->root = st;
+        gtk_box_append(GTK_BOX(lead), st);
+        c->root = lead;
         onClick(b, [c] {
             if (c->row)
                 S().call("playPlaylist", J{{"how", "now"}, {"from", jstr(c->row, "key")}, {"playlist", ""}});
@@ -178,7 +192,12 @@ std::vector<TableColumn> playlistColumns(Pp *s)
             const bool np = c->row && isNowPlaying(jstr(c->row, "trackKey"));
             gtk_stack_set_visible_child_name(GTK_STACK(st), np ? "playing" : "idle");
         };
-        c->bind = [update](JsonObject *, guint) { update(); };
+        c->bind = [update, s, id, check](JsonObject *r, guint) {
+            *id = jstr(r, "key");
+            gtk_widget_set_sensitive(check, !id->empty());
+            s->sel.syncCheck(check);
+            update();
+        };
         c->refresh = update;
         return c;
     }});
@@ -534,8 +553,15 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     g_object_set_data_full(G_OBJECT(p.page), "pp-state", s, +[](gpointer d) { delete static_cast<Pp *>(d); });
     s->columns = loadColumns();
 
-    s->table = tableNew("list:playlist", playlistColumns(s), [](JsonObject *r, guint) {
-        S().call("playPlaylist", J{{"how", "now"}, {"from", jstr(r, "key")}, {"playlist", ""}});
+    s->table = tableNew("list:playlist", playlistColumns(s), [s](JsonObject *r, guint) {
+        const std::string id = jstr(r, "key");
+        if (s->sel.ctrlClick(id))
+            return;
+        if (s->sel.on()) {   // selecting: a click picks the row instead of playing from it
+            s->sel.toggle(id);
+            return;
+        }
+        S().call("playPlaylist", J{{"how", "now"}, {"from", id}, {"playlist", ""}});
     });
     tableSetContext(s->table, [](GtkWidget *a, JsonObject *r) {
         openItemMenu(a, "track", jstr(r, "oid"),
@@ -578,6 +604,40 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     gtk_box_append(GTK_BOX(root), s->stack);
     p.setContent(root, GTK_SCROLLED_WINDOW(s->table.scroller));
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), columnChooser(s));
+    {
+        Selection &sel = s->sel;
+        sel.surface = "playlist";
+        sel.kind = "playlistItem";
+        sel.itemKind = "track";
+        sel.context = "playlistItem";
+        auto rowFor = [](const std::string &item) -> JsonObject * {
+            Model *m = S().model("list:playlist");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "key") == item)
+                    return r;
+            return nullptr;
+        };
+        sel.allIds = [] {
+            std::vector<std::string> v;
+            Model *m = S().model("list:playlist");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i))
+                    v.push_back(jstr(r, "key"));
+            return v;
+        };
+        sel.itemOid = [rowFor](const std::string &item) {
+            JsonObject *r = rowFor(item);
+            return r ? jstr(r, "oid") : std::string();
+        };
+        sel.singleHint = [rowFor](const std::string &item) {
+            J hint{{"context", "playlistItem"}, {"playlistItem", item}};
+            if (JsonObject *r = rowFor(item))
+                hint.set("title", jstr(r, "title")).set("subtitle", artistOf(r)).set("image", jstr(r, "image")).set("albumKey", jstr(r, "albumKey"));
+            return hint;
+        };
+        sel.modeChanged = [s](bool on) { tableSetWidth(s->table, "play", on ? 86 : 52); };
+        attachSelection(p, sel, "Select tracks");
+    }
 
     p.onShowing([oid = s->oid] {
         S().call("openPlaylist", J{{"oid", oid}});

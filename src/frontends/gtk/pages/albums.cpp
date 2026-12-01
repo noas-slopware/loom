@@ -43,6 +43,11 @@ AdwNavigationPage *pageAlbums(const NavArgs &args)
                 return r;
         return nullptr;
     };
+    sel->surface = "albums";
+    sel->kind = "album";
+    sel->page = "albums";
+    sel->context = "grid";
+    sel->total = [] { return S().model("albums")->total; };
     sel->allIds = [] {
         std::vector<std::string> v;
         Model *m = S().model("albums");
@@ -51,34 +56,16 @@ AdwNavigationPage *pageAlbums(const NavArgs &args)
                 v.push_back(jstr(r, "oid"));
         return v;
     };
-    SelectionTarget target;
-    target.kind = "album";
-    target.row = rowFor;
-    target.menu = [rowFor](GtkWidget *anchor, const std::string &oid) {
+    sel->singleHint = [rowFor](const std::string &oid) {
         J hint{{"context", "grid"}};
         if (JsonObject *r = rowFor(oid)) {
             hint.set("title", jstr(r, "title")).set("subtitle", jstr(r, "artist")).set("image", jstr(r, "image"));
             if (!jstr(r, "key").empty())
                 hint.set("albumKey", jstr(r, "key"));
         }
-        openItemMenu(anchor, "album", oid, hint);
+        return hint;
     };
-    librarySelectionActions(*sel, target);
-    GtkWidget *toggle = gtk_toggle_button_new();
-    gtk_button_set_icon_name(GTK_BUTTON(toggle), "selection-mode-symbolic");
-    gtk_widget_set_name(toggle, "select-toggle");
-    gtk_widget_set_tooltip_text(toggle, "Select albums");
-    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), toggle);
-    GtkWidget *bar = sel->bar();
-    adw_toolbar_view_add_bottom_bar(p.toolbar, bar);
-    adw_toolbar_view_set_reveal_bottom_bars(p.toolbar, FALSE);
-    AdwToolbarView *toolbar = p.toolbar;
-    sel->modeChanged = [toggle, toolbar](bool on) {
-        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), on);
-        adw_toolbar_view_set_reveal_bottom_bars(toolbar, on);
-    };
-    on(toggle, "toggled", [toggle, sel] { sel->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
-    onDestroy(p.widget(), [sel] { sel->modeChanged = nullptr; });
+    attachSelection(p, *sel, "Select albums");
 
     // The grid.
     CellOptions cellOpts{false, 168, true, "album"};

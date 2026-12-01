@@ -2,6 +2,7 @@
 #include "pages.h"
 
 #include "focus.h"
+#include "../selection.h"
 
 namespace loom::gtk {
 
@@ -19,10 +20,50 @@ static GtkWidget *countRow(GtkWidget *count)
     return row;
 }
 
+// Roon's selection bar over a grid of people (My Artists, My Composers): the toggle, checks on the avatars, the bar at the bottom.
+static Selection *peopleSelection(const char *surface, const char *kind, const char *model, const char *page, CellOptions &cell)
+{
+    auto *sel = new Selection;
+    sel->surface = surface;
+    sel->kind = kind;
+    sel->page = page;
+    sel->context = "grid";
+    const std::string modelId = model;
+    sel->total = [modelId] { return S().model(modelId)->total; };
+    sel->allIds = [modelId] {
+        std::vector<std::string> v;
+        Model *m = S().model(modelId);
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i))
+                v.push_back(jstr(r, "oid"));
+        return v;
+    };
+    sel->singleHint = [modelId, kind = std::string(kind)](const std::string &oid) {
+        J hint{{"context", "grid"}};
+        Model *m = S().model(modelId);
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i); r && jstr(r, "oid") == oid)
+                hint.set("title", jstr(r, "name")).set("image", jstr(r, "image"));
+        return hint;
+    };
+    cell.select = sel;
+    cell.selectRole = "oid";
+    return sel;
+}
+
+static void ownSelection(const Page &p, Selection *sel, const char *tip)
+{
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    attachSelection(p, *sel, tip);
+}
+
 AdwNavigationPage *pageArtists(const NavArgs &args)
 {
     GtkWidget *empty = statusPage("avatar-default-symbolic", "No artists");
-    Page p = gridPage(args, "My Artists", "artists", "artists", CellOptions{true, 150, false, "artist"}, empty, [] { S().fetchRows("artists", 0, 125); });
+    CellOptions cell{true, 150, false, "artist"};
+    Selection *sel = peopleSelection("artists", "artist", "artists", "artists", cell);
+    Page p = gridPage(args, "My Artists", "artists", "artists", cell, empty, [] { S().fetchRows("artists", 0, 125); });
+    ownSelection(p, sel, "Select artists");
     focus::BarSpec spec{"artists", "artists", true, true, true, {sortButton("artists")}, empty, ""};
     adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));
     return p.page;
@@ -41,8 +82,10 @@ AdwNavigationPage *pageComposers(const NavArgs &args)
         return TRUE;
     }), new std::function<void()>(toggle));
     GtkWidget *empty = statusPage("loom-composer-symbolic", "", "", "Show all composers", toggle);
-    Page p = gridPage(args, "My Composers", "library:composers", "", CellOptions{true, 150, false, "composer"}, empty,
-                      [] { S().fetchRows("library:composers", 0, 125); });
+    CellOptions cell{true, 150, false, "composer"};
+    Selection *sel = peopleSelection("composers", "composer", "library:composers", "composers", cell);
+    Page p = gridPage(args, "My Composers", "library:composers", "", cell, empty, [] { S().fetchRows("library:composers", 0, 125); });
+    ownSelection(p, sel, "Select composers");
     focus::BarSpec spec{"composers", "composers", true, true, true, {sortButton("composers")}, nullptr, ""};
     adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));
     adw_toolbar_view_add_top_bar(p.toolbar, countRow(count));

@@ -281,6 +281,14 @@ void openItemExportDialog(const std::string &kind, const std::string &oid)
     app().present(exportDialog(box));
 }
 
+void openItemExportDialogArgs(const J &args)
+{
+    S().call("itemExport", args);
+    GtkWidget *box = vbox(12);
+    setMargins(box, 12, 18, 18, 18);
+    app().present(exportDialog(box));
+}
+
 // --- Share ----------------------------------------------------------------------------------
 // The "Share…" menu entry: Roon makes a link for the album, track or artist; copying it is the share.
 void openShareDialog(const std::string &kind, const std::string &oid)
