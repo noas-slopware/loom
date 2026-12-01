@@ -18,6 +18,7 @@ TablePage {
         { id: "album", role: "albumTitle", title: "Album", sort: "album", flex: 2, link: true },
         { id: "date", role: "date", title: "Release date", sort: "date", width: 6, tnum: true },
         // The gear menu's extra columns (Roon's table): off until chosen.
+        { id: "trackArtist", role: "artist", title: "Artist", sort: "artist", flex: 2, off: true },
         { id: "composer", role: "composer", title: "Composer", sort: "composer", flex: 1.5, off: true },
         { id: "added", role: "dateAdded", title: "Date added", sort: "added", width: 7, tnum: true, off: true },
         { id: "dr", role: "dynamicRange", title: "Dynamic range", sort: "dynamic_range", width: 6.5, tnum: true, off: true },

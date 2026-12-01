@@ -80,6 +80,7 @@ Kirigami.ScrollablePage {
             Item { Layout.fillWidth: true }
             Kirigami.SearchField {
                 id: filterField
+                Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 14
                 placeholderText: "Filter"
             }
@@ -88,6 +89,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
         clip: true
         model: snap.items
         boundsBehavior: Flickable.StopAtBounds

@@ -137,6 +137,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         property int dragFrom: -1

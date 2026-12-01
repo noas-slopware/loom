@@ -73,6 +73,7 @@ Kirigami.ScrollablePage {
             }
             Kirigami.SearchField {
                 id: filterField
+                Layout.rightMargin: Kirigami.Units.smallSpacing
                 Layout.fillWidth: pg.width < Kirigami.Units.gridUnit * 30
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 12
                 placeholderText: "Filter"
@@ -123,7 +124,7 @@ Kirigami.ScrollablePage {
             title: ""
             visible: pg.local.length > 0 && pg.category === "" && filterField.text === ""
             itemWidth: Kirigami.Units.gridUnit * 9
-            itemHeight: itemWidth + Kirigami.Units.gridUnit * 3
+            itemHeight: itemWidth + Kirigami.Units.gridUnit * 4.5
             model: pg.local
             delegate: AlbumCell {
                 required property var modelData
@@ -145,7 +146,7 @@ Kirigami.ScrollablePage {
             title: "Recently played"
             visible: pg.recent.length > 0 && pg.category === "" && filterField.text === ""
             itemWidth: Kirigami.Units.gridUnit * 9
-            itemHeight: itemWidth + Kirigami.Units.gridUnit * 3
+            itemHeight: itemWidth + Kirigami.Units.gridUnit * 4.5
             model: pg.recent
             delegate: AlbumCell {
                 required property var modelData

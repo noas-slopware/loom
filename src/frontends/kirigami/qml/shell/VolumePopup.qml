@@ -88,6 +88,8 @@ Controls.Popup {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.smallSpacing
                     Controls.ToolButton {
+                        Layout.preferredWidth: root.compact ? Kirigami.Units.gridUnit * 2.5 : -1
+                        Layout.preferredHeight: root.compact ? Kirigami.Units.gridUnit * 2.5 : -1
                         enabled: !!out.modelData.hasVolume
                         icon.name: Ui.volumeIcon(out.modelData)
                         text: out.modelData.muted ? "Unmute" : "Mute"
@@ -146,6 +148,8 @@ Controls.Popup {
     }
 
     component Tool: Controls.ToolButton {
+        Layout.preferredWidth: root.compact ? Kirigami.Units.gridUnit * 2.5 : -1
+        Layout.preferredHeight: root.compact ? Kirigami.Units.gridUnit * 2.5 : -1
         display: Controls.AbstractButton.IconOnly
         checkable: false
         Controls.ToolTip.visible: hovered

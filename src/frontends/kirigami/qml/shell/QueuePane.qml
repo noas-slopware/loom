@@ -315,6 +315,7 @@ Item {
 
             ListView {
                 id: list
+                currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
                 anchors.fill: parent
                 clip: true
                 model: root.entries

@@ -57,6 +57,7 @@ Kirigami.Dialog {
             }
             Controls.ComboBox {
                 Kirigami.FormData.label: "Crossfade time:"
+                implicitWidth: Kirigami.Units.gridUnit * 10   // a fixed width: Breeze's ComboBox width loops with the FormLayout otherwise
                 readonly property var values: [0, 2, 4, 6, 8, 10]
                 model: values.map(s => s === 0 ? "Off" : s + " seconds")
                 currentIndex: Math.max(0, values.indexOf(Number(root.zs.crossfade || 0)))
@@ -64,6 +65,7 @@ Kirigami.Dialog {
             }
             Controls.ComboBox {
                 Kirigami.FormData.label: "Volume leveling:"
+                implicitWidth: Kirigami.Units.gridUnit * 10
                 model: ["Off", "Track", "Album", "Auto"]
                 currentIndex: Math.max(0, Math.min(3, Number(root.zs.leveling || 0)))
                 onActivated: index => Roon.zoneSetting("leveling", index)
@@ -93,6 +95,9 @@ Kirigami.Dialog {
                     model: [15, 30, 45, 60, 120]
                     delegate: Controls.Button {
                         required property int modelData
+                        // 44 px touch targets on a phone.
+                        implicitHeight: Kirigami.Settings.isMobile ? Kirigami.Units.gridUnit * 2.5
+                                      : Math.max(implicitBackgroundHeight + topInset + bottomInset, implicitContentHeight + topPadding + bottomPadding)
                         text: modelData < 60 ? modelData + " min" : (modelData / 60) + (modelData === 60 ? " hr" : " hrs")
                         checkable: true
                         checked: !!root.zs.sleepOn && Number(root.zs.sleepMinutes) === modelData

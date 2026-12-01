@@ -122,6 +122,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
         clip: true
         model: pg.rows
         boundsBehavior: Flickable.StopAtBounds
@@ -165,6 +166,13 @@ Kirigami.ScrollablePage {
                     font.features: { "tnum": 1 }
                 }
             }
+        }
+
+        Controls.Label {
+            anchors.centerIn: parent
+            visible: !pg.view.ready && pg.rows.count === 0
+            text: "Loading…"
+            color: Kirigami.Theme.disabledTextColor
         }
 
         EmptyState {

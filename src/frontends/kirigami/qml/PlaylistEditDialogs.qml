@@ -146,6 +146,7 @@ Item {
             Controls.ComboBox {
                 id: ownerBox
                 Kirigami.FormData.label: "Owner:"
+                implicitWidth: Kirigami.Units.gridUnit * 14   // a fixed width: Breeze's ComboBox width loops with the FormLayout otherwise
                 Layout.fillWidth: true
                 model: editDialog.ownerOptions
                 textRole: "name"
@@ -154,6 +155,7 @@ Item {
                 id: folderBox
                 visible: editDialog.folderOptions.length > 1
                 Kirigami.FormData.label: "Folder:"
+                implicitWidth: Kirigami.Units.gridUnit * 14
                 Layout.fillWidth: true
                 model: editDialog.folderOptions
                 textRole: "name"

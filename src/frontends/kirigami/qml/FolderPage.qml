@@ -215,6 +215,7 @@ Kirigami.ScrollablePage {
 
     ListView {
         id: list
+        currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         // The header grows while the cover and the folder's details arrive; unless the user has

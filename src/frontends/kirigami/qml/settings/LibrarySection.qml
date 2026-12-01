@@ -38,18 +38,21 @@ ColumnLayout {
         FormCard.FormTextDelegate {
             visible: (root.counts.deleted || 0) > 0
             text: root.n(root.counts.deleted, "Clean up 1 deleted file", "Clean up N deleted files")
+            textItem.wrapMode: Text.Wrap
             description: "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."
         }
         FormCard.FormDelegateSeparator { visible: (root.counts.unconfigured || 0) > 0 }
         FormCard.FormTextDelegate {
             visible: (root.counts.unconfigured || 0) > 0
             text: root.n(root.counts.unconfigured, "Clean up 1 file that is not associated with a storage location", "Clean up N files that are not associated with a storage location")
+            textItem.wrapMode: Text.Wrap
             description: "These files are unavailable because the storage location that they were associated with no longer exists."
         }
         FormCard.FormDelegateSeparator { visible: (root.counts.disabled || 0) > 0 }
         FormCard.FormTextDelegate {
             visible: (root.counts.disabled || 0) > 0
             text: "Clean up " + root.counts.disabled + " files that are associated with disabled storage locations"
+            textItem.wrapMode: Text.Wrap
             description: "These files are unavailable because the storage location or account that they were associated with is disabled."
         }
         FormCard.FormDelegateSeparator {}

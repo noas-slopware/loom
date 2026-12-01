@@ -96,6 +96,7 @@ qt_add_qml_module(loom-kirigami
         qml/settings/SettingsStorageDialog.qml
         qml/settings/ServerSection.qml
         qml/settings/ArcSection.qml
+        qml/settings/UpdatesCard.qml
         qml/settings/DisplaysSection.qml
         qml/settings/BackupsSection.qml
         qml/settings/LibrarySection.qml
@@ -135,6 +136,7 @@ qt_add_qml_module(loom-kirigami
         qml/components/EssentialsPlayer.qml
         qml/components/ConcertsSection.qml
         qml/components/SeekSlider.qml
+        qml/components/MeterBar.qml
         qml/shell/ZonePicker.qml
         qml/shell/VolumePopup.qml
         qml/shell/ZoneSettingsDialog.qml

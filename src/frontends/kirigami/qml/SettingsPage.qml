@@ -32,7 +32,7 @@ FormCard.FormCardPage {
         { id: "displays", title: "Displays", description: "Show Now Playing on a display, and start it with playback.", icon: "video-display" },
         { id: "playactions", title: "Play actions", description: "Which play options each Play button offers.", icon: "media-playback-start" },
         { id: "audio", title: "Audio", description: "Loom's own audio output and the devices Roon sees.", icon: "audio-speakers" },
-        { id: "about", title: "About", description: "Loom " + Qt.application.version + " and credits.", icon: "help-about" }
+        { id: "about", title: "About", description: (Roon.updates && Roon.updates.status === "available") ? "A Roon Server update is ready." : "Roon Server updates, Loom " + Qt.application.version + " and credits.", icon: "help-about" }
     ]
     property string section: ""
     property var navArgs: ({})
@@ -1158,6 +1158,7 @@ FormCard.FormCardPage {
         id: aboutSection
         ColumnLayout {
             spacing: 0
+            UpdatesCard { Layout.fillWidth: true }
             FormCard.FormHeader { title: "About" }
             FormCard.FormCard {
                 FormCard.FormButtonDelegate {

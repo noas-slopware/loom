@@ -80,7 +80,7 @@ Kirigami.Dialog {
                             text: row.modelData.text || ""
                             wrapMode: Text.Wrap
                         }
-                        Controls.ProgressBar {
+                        MeterBar {
                             Layout.fillWidth: true
                             visible: !!row.modelData.progress && !row.modelData.complete && row.modelData.progress.total > 0
                             from: 0
