@@ -1287,7 +1287,7 @@ void LiveSource2::loadShelf(const Json &a)
         RowModel *model = m_roon.shelfModel(key);
         model->setLoading(false);
         if (!r.success) {
-            loom::base::logWarning("duxroon: {}: {}", key, r.status);
+            loom::base::logWarning("loomd: {}: {}", key, r.status);
             if (offset == 0)
                 model->setTotal(model->count());
             return;
@@ -1466,7 +1466,7 @@ void LiveSource2::loadShelf(const Json &a)
 
 void LiveSource2::onClosed(const std::string &reason)
 {
-    loom::base::logWarning("duxroon: internal link closed: {}", reason);
+    loom::base::logWarning("loomd: internal link closed: {}", reason);
     // Shelf items were this session's objects: every shelf asks again on its next showing.
     m_shelfRetained.clear();
     m_shelfTotal.clear();

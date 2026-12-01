@@ -1327,7 +1327,7 @@ void LiveSource2::publishExtensions()
                     if (!self)
                         return;
                     if (!r.success)
-                        loom::base::logWarning("duxroon: auto-pair {} failed: {}", label, r.status);
+                        loom::base::logWarning("loomd: auto-pair {} failed: {}", label, r.status);
                     publishExtensions();
                 }, 10000);
             }
