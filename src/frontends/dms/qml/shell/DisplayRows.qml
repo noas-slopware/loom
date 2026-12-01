@@ -113,26 +113,22 @@ Column {
                         text: "Rename display"
                         onClicked: { rename.oid = dr.d.oid; rename.ask(dr.d.name); }
                     }
-                    Item {
-                        visible: !!dr.d.supportsEnabled
-                        width: enRow.implicitWidth; height: Ui.buttonHeightXS
-                        Row {
-                            id: enRow
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Ui.spacingXS
-                            StyledText { text: "Enabled"; anchors.verticalCenter: parent.verticalCenter; color: Theme.onSurfaceVariant }
-                            DToggle { checked: !!dr.d.enabled; anchors.verticalCenter: parent.verticalCenter; Accessible.name: "Enabled"; onToggled: on => Roon.setDisplayEnabled(dr.d.oid, on) }
-                        }
-                    }
-                    Item {
-                        visible: !!dr.d.supportsLyrics
-                        width: lyRow.implicitWidth; height: Ui.buttonHeightXS
-                        Row {
-                            id: lyRow
-                            anchors.verticalCenter: parent.verticalCenter
-                            spacing: Ui.spacingXS
-                            StyledText { text: "Lyrics"; anchors.verticalCenter: parent.verticalCenter; color: Theme.onSurfaceVariant }
-                            DToggle { checked: !!dr.d.lyrics; anchors.verticalCenter: parent.verticalCenter; Accessible.name: "Lyrics"; onToggled: on => Roon.setDisplayLyrics(dr.d.oid, on) }
+                    // Roon's display settings menu (menu_display_settings): Disable / Enable display, Enable lyrics.
+                    DIconButton {
+                        id: dispMore
+                        visible: !!dr.d.supportsEnabled || !!dr.d.supportsLyrics
+                        icon: "settings"
+                        tooltip: "Display settings"
+                        onClicked: dispMenu.open()
+                        DMenu {
+                            id: dispMenu
+                            y: dispMore.height
+                            items: (dr.d.supportsEnabled ? [dr.d.enabled ? { text: "Disable display", icon: "tv_off", action: "disable" } : { text: "Enable display", icon: "tv", action: "enable" }] : [])
+                                   .concat(dr.d.supportsLyrics ? [{ text: "Enable lyrics", icon: "lyrics", action: "lyrics", checked: !!dr.d.lyrics }] : [])
+                            onTriggered: a => {
+                                if (a === "lyrics") Roon.setDisplayLyrics(dr.d.oid, !dr.d.lyrics);
+                                else Roon.setDisplayEnabled(dr.d.oid, a === "enable");
+                            }
                         }
                     }
                 }

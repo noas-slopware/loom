@@ -117,6 +117,8 @@ ApplicationWindow {
         case "playlists": return playlistsPage;
         case "nowplaying": return nowPlayingPage;
         case "settings": return settingsPage;
+        case "mix": return mixPage;
+        case "viewall": return viewAllPage;
         case "folders": return foldersPage;
         case "folder": return folderPage;
         case "servicemore": return serviceMorePage;
@@ -126,6 +128,8 @@ ApplicationWindow {
     }
     function forward() { if (historyIndex < history.length - 1) historyIndex++; }
     function openAlbum(key) { Roon.openAlbum(key); navigate("album", { key: key }); }
+    // The album with tracks highlighted (AlbumPage.highlight): track oids or keys.
+    function openAlbumAt(key, highlight) { if (!key) return; Roon.openAlbum(key); navigate("album", { key: key, highlight: highlight || [] }); }
     function openPlaylist(oid) { if (!oid) return; Roon.openPlaylist(oid); navigate("playlist", { oid: oid }); }
     // A page opened by object id learns its PerformerId when the artist arrives, so back, forward and bookmarks keep a key, not a session oid.
     Connections {
@@ -145,6 +149,11 @@ ApplicationWindow {
     function openWork(key) { if (!key) return; Roon.openWork(key); navigate("work", { key: key }); }
     // A tag's page by its TagId; the page asks the Core for it (so back, forward and Refresh reload it).
     function openTag(id) { if (id) navigate("tag", { id: id }); }
+    // Roon's label page: the album browser with the Label Focus (DT-28, DT-129).
+    // An artist opened on a tab with a filter (ArtistPage.entry).
+    function openArtistAt(key, entry) { if (!key) return; Roon.openArtist(key, ""); navigate("artist", { key: key, entry: entry || ({}) }); }
+    function openMix(oid) { if (!oid) return; Roon.muse("openMix", { oid: oid }); navigate("mix", { oid: oid }); }
+    function openLabel(name) { if (!name) return; Roon.setAlbumsView({ focus: [{ column: "labels", id: name, text: name, exclude: false }], favorites: false, filter: "" }); navigate("albums", {}); }
     // A folder by its ContentLocation; the page asks the Core for it from its args, so back/forward work.
     function openFolder(location, path) { if (location) navigate("folder", { location: location, path: path || "" }); }
     // Deep-link entry point for CLI flags and dms-plugin-roon IPC.
@@ -214,6 +223,7 @@ ApplicationWindow {
         // Round 6: "r6-<surface>[-<variant>]" selects rows on that page and does what the variant names (selection bar hooks).
         const r6 = /^r6-([a-z]+)(?:-(.+))?$/.exec(name);
         if (r6) { r6Shot.start2(r6[1], r6[2] || ""); return; }
+        if (name.startsWith("b-")) { shotB.run(name.substring(2)); return; }
         switch (name) {
         case "queue": sideTab = "queue"; queueOpen = true; break;
         case "lyrics": sideTab = "lyrics"; queueOpen = true; break;
@@ -617,6 +627,7 @@ ApplicationWindow {
         for (let i = 0; i < it.children.length; i++) { const f = findFlickable(it.children[i]); if (f) return f; }
         return null;
     }
+    ShotHooksB { id: shotB; win: win; player: player }
     // --scroll: the page's own Flickable (the page itself, or the list inside it).
     function scrollPage(y) {
         const f = findFlickable(pageLoader.item);
@@ -1421,6 +1432,7 @@ ApplicationWindow {
 
     QueuePane {
         id: queuePane
+        onOpenAlbum: key => win.openAlbum(key)
         anchors.right: parent.right
         anchors.rightMargin: win.inset
         anchors.top: parent.top
@@ -1477,7 +1489,7 @@ ApplicationWindow {
     }
     Component { id: albumsPage; AlbumsPage { onOpenAlbum: key => win.openAlbum(key) } }
     Component { id: artistsPage; ArtistsPage { browserPage: "artists"; onOpenArtist: key => win.openArtist(key) } }
-    Component { id: artistPage; ArtistPage { onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("homemore", { title: title, rows: rows }) } }
+    Component { id: artistPage; ArtistPage { entry: win.current.args.entry || ({}); onOpenArtistAt: (key, e) => win.openArtistAt(key, e); onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.openGenre(name); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint); onOpenSearch: terms => { win.navigate("search", { terms: terms }); Roon.search(terms); }; onOpenPeople: (title, rows) => win.navigate("viewall", { title: title, rows: rows }) } }
     Component {
         id: workPage
         WorkPage {
@@ -1664,7 +1676,7 @@ ApplicationWindow {
             onOpenArtist: key => win.openArtist(key)
         }
     }
-    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: { if (Roon.album.oid) albumImagesDlg.openFor(String(Roon.album.oid), Roon.album.title); } onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
+    Component { id: albumPage; AlbumPage { highlight: win.current.args.highlight || []; onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: { if (Roon.album.oid) albumImagesDlg.openFor(String(Roon.album.oid), Roon.album.title); } onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
     Component {
         id: searchPage
         SearchPage {
@@ -1713,8 +1725,11 @@ ApplicationWindow {
             onOpenAlbum: key => win.openAlbum(key)
             onOpenArtist: key => win.openArtist(key)
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onViewParts: id => queuePartsDlg.openFor(id)
         }
     }
+    Component { id: mixPage; MixPage { oid: win.current.args.oid || "" } }
+    Component { id: viewAllPage; ViewAllPage { title: win.current.args.title || ""; rows: win.current.args.rows || []; onOpenAlbum: key => win.openAlbum(key); onOpenArtist: key => win.openArtist(key); onOpenPlaylist: oid => win.openPlaylist(oid) } }
     Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open() } }
     Component { id: foldersPage; FoldersPage { onOpenFolder: (location, path) => win.openFolder(location, path) } }
     Component {
@@ -1776,6 +1791,8 @@ ApplicationWindow {
         lyricsOpen: (win.queueOpen && win.sideTab === "lyrics") || (win.nowPlayingOpen && !!pageLoader.item && pageLoader.item.current === "Lyrics")
         onOpenAlbum: key => win.openAlbum(key)
         onOpenArtist: key => win.openArtist(key)
+        onOpenAudioSettings: win.navigate("settings", { tab: "audio" })
+        onOpenQueuePane: { win.sideTab = "queue"; win.queueOpen = true; }
         function showSide(tab) {
             if (win.queueOpen && win.sideTab === tab) {
                 win.queueOpen = false;
@@ -1839,6 +1856,8 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+Left"; onActivated: win.back() }
     Shortcut { sequence: "Ctrl+Right"; onActivated: win.forward() }
+    // Roon: Ctrl+/ opens MUSE (the volume popup names it).
+    Shortcut { sequence: "Ctrl+/"; onActivated: player.openDsp() }
     Shortcut { sequence: "Ctrl+Up"; onActivated: shellA.stepVolume(1, false) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: shellA.stepVolume(-1, false) }
     Shortcut { sequence: "Ctrl+M"; onActivated: shellA.muteAll() }

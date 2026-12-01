@@ -13,9 +13,15 @@ Rectangle {
     // Roon's editorial markdown links its own artists by bare PerformerId ("[まふまふ](819294)");
     // only real web links go to the browser (a bare id handed to the desktop became a qrc: URL).
     signal openArtist(string key)
+    signal openAlbum(string key)
+    // Roon's text links are [[<id>|<name>]]; the id's low byte is its type, so the text's `mentions` (loomd reads the
+    // same links) say which ids are albums. Everything else with a number is a performer.
     function follow(link) {
-        if (/^\d+$/.test(link))
-            root.openArtist(link);
+        if (/^\d+$/.test(link)) {
+            const m = Array.prototype.slice.call((root.shown && root.shown.mentions) || []).find(x => String(x.key) === link);
+            if (m && m.kind === "album") root.openAlbum(link);
+            else root.openArtist(link);
+        }
         else if (/^https?:\/\//i.test(link))
             Ui.openExternal(link);
         else if (/^\/\//.test(link))
@@ -24,7 +30,8 @@ Rectangle {
             console.warn("EditorialCard: unhandled link", link);
     }
     function formatMarkdown(t) {
-        return Ui.formatEditorialHtml(t, Theme.primary);
+        // Headings stay (formatEditorialHtml keeps # lines as headings); Roon's [[id|name]] links become links.
+        return Ui.formatEditorialHtml(String(t).replace(/\[\[(\d+)\|([^\]]+)\]\]/g, "[$2]($1)"), Theme.primary);
     }
     readonly property var shown: texts.length ? texts[Math.min(current, texts.length - 1)] : null
     // Collapsed, Roon shows the article's first paragraph (never a heading or the start of a
@@ -123,7 +130,7 @@ Rectangle {
                     delegate: DChip {
                         required property var modelData
                         required property int index
-                        text: modelData.source
+                        text: modelData.source + (modelData.language ? " · " + modelData.language : "")
                         selected: index === root.current
                         onClicked: root.current = index
                     }

@@ -46,6 +46,8 @@ Item {
     property var headerImages: []
     // Extra header content under the title (a playlist's play buttons...).
     property Component headerExtra: null
+    property var rowFilter: null     // page hooks: which rows show, and the line under the title
+    property var subtitleOf: null
     // Selection mode ("Select", Ctrl+click): rows show a checkbox, a click ticks them, the bar at the bottom is loomd's
     // `selectionBar` for this surface. selectRole is the row role that names a row ("playOid"); a page that sets it also sets
     // selSurface / selKind / selPage ("" when the list has no query behind it: Select all then picks the loaded rows) /
@@ -168,7 +170,8 @@ Item {
             required property int index
             required property var model
             width: list.width
-            height: 64
+            visible: !root.rowFilter || root.rowFilter(row.model)   // page hook: a filter over the rows
+            height: visible ? 64 : 0
             // Segmented groups: outer corners at the list's ends and around each section.
             first: index === 0 || (root.sectionRole !== "" && ListView.section !== ListView.previousSection)
             last: index === list.count - 1 || (root.sectionRole !== "" && ListView.section !== ListView.nextSection)
@@ -240,7 +243,7 @@ Item {
                     StyledText {
                         width: parent.width
                         visible: text !== ""
-                        text: [row.model.subtitle || "", row.model.detail || "", Ui.compact ? (root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || "") : ""].filter(s => s !== "").join(" · ")
+                        text: root.subtitleOf ? root.subtitleOf(row.model) : [row.model.subtitle || "", row.model.detail || "", Ui.compact ? (root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || "") : ""].filter(s => s !== "").join(" · ")
                         color: Theme.onSurfaceVariant
                     }
                 }

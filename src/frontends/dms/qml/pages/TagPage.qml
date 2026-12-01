@@ -106,7 +106,19 @@ Item {
                     width: Ui.compact ? 96 : 160; height: width
                     radius: Theme.radius("xl")
                     color: Theme.secondaryContainer
-                    DIcon { anchors.centerIn: parent; name: root.info.smart ? "auto_awesome" : "sell"; size: 72; color: Theme.onSecondaryContainer }
+                    clip: true
+                    readonly property var samples: root.info.sampleImages || []
+                    DIcon { visible: badge.samples.length === 0; anchors.centerIn: parent; name: root.info.smart ? "auto_awesome" : "sell"; size: 72; color: Theme.onSecondaryContainer }
+                    // Roon's header mosaic: up to four covers of what the tag holds.
+                    Grid {
+                        visible: badge.samples.length > 0
+                        anchors.fill: parent
+                        columns: badge.samples.length > 1 ? 2 : 1
+                        Repeater {
+                            model: badge.samples.length > 1 ? badge.samples.slice(0, 4).concat(badge.samples.length === 3 ? [badge.samples[0]] : []).slice(0, 4) : badge.samples
+                            delegate: CoverArt { required property var modelData; width: badge.samples.length > 1 ? badge.width / 2 : badge.width; height: width; imageKey: modelData; radius: 0 }
+                        }
+                    }
                 }
                 Column {
                     width: Ui.compact ? parent.width : parent.width - badge.width - Ui.spacingXL
@@ -121,7 +133,7 @@ Item {
                             const bits = [];
                             if (root.info.smart) bits.push("Smart tag");
                             if (root.info.shared) bits.push("Shared");
-                            if (root.summary) bits.push(root.summary);
+                            if (root.info.countsText || root.summary) bits.push(root.info.countsText || root.summary);
                             return bits.join(" · ");
                         }
                     }
@@ -143,6 +155,31 @@ Item {
                                 ]
                                 onClicked: Roon.playTag("now")
                                 onMenuTriggered: a => Roon.playTag(a)
+                            }
+                            // Roon's "View all" (menu_view_all_tag): the browsers with this tag as their Focus.
+                            DButton {
+                                id: viewAll
+                                readonly property var c: root.info.counts || ({})
+                                readonly property var entries: [["artists", "View all artists", c.artist], ["albums", "View all albums", c.album], ["tracks", "View all tracks", c.track],
+                                                                ["composers", "View all composers", c.composer], ["compositions", "View all compositions", c.work]].filter(e => (e[2] || 0) > 0)
+                                visible: entries.length > 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                variant: "tonal"
+                                text: "View all"
+                                iconName: "arrow_drop_down"
+                                iconTrailing: true
+                                onClicked: viewAllMenu.open()
+                                DMenu {
+                                    id: viewAllMenu
+                                    y: viewAll.height
+                                    items: viewAll.entries.map(e => ({ text: e[1], action: e[0] }))
+                                    onTriggered: a => {
+                                        const f = [{ column: "tags", id: String(root.info.oid || root.info.id || ""), text: root.info.name || "", exclude: false }];
+                                        if (a === "albums") Roon.setAlbumsView({ focus: f, favorites: false, filter: "" });
+                                        else Roon.setBrowserView(a === "compositions" ? "works" : a, { favorites: false, focus: f, filter: "" });
+                                        Window.window.navigate(a, {});
+                                    }
+                                }
                             }
                             DIconButton {
                                 id: tagMore
@@ -380,4 +417,6 @@ Item {
             Roon.setTagOwner(oid, "");
         }
     }
+    // Roon's pinned title bar (scrolls back to the top).
+    PinnedTitle { flick: flick; title: root.info.name || ""; threshold: 180 }
 }

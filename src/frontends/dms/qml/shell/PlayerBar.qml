@@ -17,14 +17,34 @@ Rectangle {
     signal openArtist(string key)
 
     readonly property var zone: Roon.currentZone
-    readonly property var np: Roon.nowPlaying
+    readonly property var npRaw: Roon.nowPlaying
+    // Roon's footer modes: a live radio channel shows the station, an audio input its own lines.
+    readonly property string mode: zone.mode || "Track"
+    readonly property var channel: zone.channel || ({})
+    readonly property var audioInput: zone.audioInput || ({})
+    readonly property var np: mode === "Channel" && channel.name ? Object.assign({}, npRaw, { title: channel.name, artist: channel.subtitle || channel.title || "", image: channel.image || npRaw.image })
+                            : mode.indexOf("AudioInput") === 0 && (audioInput.twoLine1 || audioInput.oneLine1) ? Object.assign({}, npRaw, { title: audioInput.twoLine1 || audioInput.oneLine1, artist: audioInput.twoLine2 || "", image: audioInput.image || npRaw.image })
+                            : npRaw
+    readonly property bool trackMode: mode === "Track" || mode === ""
     readonly property var output: zone.outputs && zone.outputs.length ? zone.outputs[0] : null
     readonly property bool playing: zone.state === "playing"
+    readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.internalLink === "connected"
+    signal openAudioSettings
 
     function openVolume() { volumePopup.open(); }
     function openZones() { zonePicker.open(); }
     function openZoneDialog(m) { zoneDialog.mode = m; zoneDialog.open(); }
-    function zoneHook(which) { zoneDialog.mode = "settings"; zoneDialog.open(); zoneDialog.hook(which); }
+    // Screenshot hooks (group B): the zone dialogs and the bar's popups.
+    function hookB(which) {
+        if (which === "group") zonePicker.openIn("group");
+        else if (which === "transfer") zonePicker.openIn("transfer");
+        else if (which === "zonemenu") root.openZoneMenu(zoneButton.width / 2, 0);
+        else if (which === "osd") osd.show("volume");
+        else if (which === "toast") playToast.show({ text: "Playing 12 tracks", undo: true, zone: Roon.currentZoneId, seq: 1 });
+        else if (which === "nag") zoneDialog.openNag();
+    }
+    function zoneHook(which) { if (which !== "advanced") { zoneDialog.mode = "settings"; zoneDialog.open(); } zoneDialog.hook(which); }
+    function groupHook(which) { if (which === "why") groupDlg.showWhy(); else groupDlg.showInfo(); }
     function openDisplays() { displaysDialog.open(); }
     function displaysShot(what) { if (what === "menu") displaysDialog.shotMenu(); else displaysDialog.shotRename(); }
     function openDsp() { dspDialog.open(); }
@@ -32,10 +52,14 @@ Rectangle {
     function selectDspKind(k) { const it = (Roon.zoneDsp.items || []).find(i => i.kind === k); if (it) dspDialog.pick(it.oid); }
     function dspShot(kind, openAll, y) { dspDialog.peqOpenAll = openAll; selectDspKind(kind); Qt.callLater(() => dspDialog.scrollEditor(y)); }
     function openSignalPath() { signalPopup.openFrom(signalButton); }
+    // Ctrl+Up / Ctrl+Down: Roon's + / - (volumeStep, the comfort limit first) on every endpoint, then the OSD.
     function nudgeVolume(dir) {
-        if (output && output.hasVolume) Roon.setVolume(output.id, Math.max(output.min, Math.min(output.max, output.volume + dir * 2)));
+        for (const o of (zone.outputs || []))
+            if (o.hasVolume || o.controlType === "Incremental")
+                Roon.muse("volumeStep", { output: o.id, dir: dir > 0 ? "up" : "down", limit: o.softLimit !== undefined && o.softLimit < o.max && (dir < 0 || (o.volume || 0) < o.softLimit) ? "softlimit" : "hardlimit" });
+        osd.show(dir > 0 ? "up" : "down");
     }
-    function toggleMute() { if (output) Roon.toggleMute(output.id); }
+    function toggleMute() { if (output) { Roon.toggleMute(output.id); osd.show(output.muted ? "unmuted" : "muted"); } }
 
     // Compact windows stack the bar: what plays and the zone / volume / queue buttons on top,
     // then the transport, then the seek bar.
@@ -149,23 +173,53 @@ Rectangle {
                     sourceComponent: Item { DTooltip { target: signalButton; text: signalButton.sp.tooltip } }
                 }
             }
-            DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous (Ctrl+J)"; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
-            // M3E: the key action is bigger and wider, and squares off while playing.
+            // Each button follows the zone's flags (canPrevious, canPlay, canPause, canNext, canSkip).
+            DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous (Ctrl+J)"; enabled: root.zone.canPrevious !== false; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
+            // M3E: the key action is bigger and wider, and squares off while playing. A long press on
+            // Pause stops the zone (Roon's footer).
             Rectangle {
                 id: play
+                readonly property bool can: root.playing ? root.zone.canPause !== false : root.zone.canPlay !== false
                 width: 72
                 height: 48
                 anchors.verticalCenter: parent.verticalCenter
                 radius: playMouse.pressed ? Theme.radius("s") : root.playing ? Theme.radius("l") : height / 2
-                color: Theme.primary
+                color: can ? Theme.primary : Theme.withAlpha(Theme.onSurface, 0.12)
                 Behavior on radius { NumberAnimation { duration: Ui.fastSpatial; easing.type: Easing.BezierSpline; easing.bezierCurve: Ui.curveFastSpatial } }
-                DIcon { anchors.centerIn: parent; name: root.playing ? "pause" : "play_arrow"; filled: true; size: 28; color: Theme.onPrimary }
+                DIcon { anchors.centerIn: parent; name: root.playing ? "pause" : "play_arrow"; filled: true; size: 28; color: play.can ? Theme.onPrimary : Theme.withAlpha(Theme.onSurface, 0.38) }
                 StateLayer { stateColor: Theme.onPrimary; hovered: playMouse.containsMouse; pressed: playMouse.pressed }
-                MouseArea { id: playMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Roon.playPause() }
+                MouseArea {
+                    id: playMouse
+                    property bool held: false
+                    anchors.fill: parent
+                    enabled: play.can
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    pressAndHoldInterval: 700
+                    onPressed: held = false
+                    onPressAndHold: if (root.playing) { held = true; Roon.stop(); }
+                    onClicked: if (!held) Roon.playPause()
+                }
+                Loader { active: playMouse.containsMouse && !playMouse.pressed; sourceComponent: Item { DTooltip { target: play; text: (root.playing ? "Pause" : "Play") + " (Space)" } } }
                 Accessible.role: Accessible.Button
                 Accessible.name: root.playing ? "Pause" : "Play"
             }
-            DIconButton { icon: "skip_next"; iconFilled: true; variant: "tonal"; tooltip: "Next (Ctrl+K)"; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.next() }
+            // Roon's Stop: live streams and radio channels (no pause), and audio inputs.
+            DIconButton {
+                visible: root.mode === "Channel" || root.mode.indexOf("AudioInput") === 0 || (root.playing && root.zone.canPause === false)
+                icon: "stop"; iconFilled: true; variant: "tonal"; tooltip: "Stop"
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: Roon.stop()
+            }
+            // Next; a skip-only stream has Skip instead; with neither, a dead placeholder keeps the layout.
+            DIconButton {
+                readonly property bool skipOnly: root.zone.canNext === false && !!root.zone.canSkip
+                icon: skipOnly ? "fast_forward" : "skip_next"; iconFilled: true; variant: "tonal"
+                tooltip: skipOnly ? "Skip" : "Next (Ctrl+K)"
+                enabled: root.zone.canNext !== false || !!root.zone.canSkip
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: skipOnly ? Roon.muse("skip", { zone: Roon.currentZoneId }) : Roon.next()
+            }
             DIconButton {
                 id: loopButton
                 icon: root.zone.loop === "loop_one" ? "repeat_one" : "repeat"
@@ -180,13 +234,23 @@ Rectangle {
         Row {
             width: parent.width
             spacing: Ui.spacingS
+            // Roon's small loop / shuffle status icons beside the times (Track mode).
             StyledText {
+                id: elapsed
                 width: 40
                 horizontalAlignment: Text.AlignRight
                 text: root.np.title ? Ui.formatTime(Roon.position) : ""
                 font.pixelSize: Ui.fontSizeSmall
                 color: Theme.onSurfaceVariant
                 anchors.verticalCenter: parent.verticalCenter
+                DIcon {
+                    visible: root.trackMode && !!root.zone.loop && root.zone.loop !== "disabled"
+                    x: elapsed.width - elapsed.contentWidth - width - 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: root.zone.loop === "loop_one" ? "repeat_one" : "repeat"
+                    size: 14
+                    color: Theme.onSurfaceVariant
+                }
             }
             DSeekbar {
                 width: parent.width - 2 * (40 + Ui.spacingS)
@@ -198,11 +262,20 @@ Rectangle {
                 onSeekRequested: s => Roon.seek(s)
             }
             StyledText {
+                id: duration
                 width: 40
                 text: root.np.length ? Ui.formatTime(root.np.length) : ""
                 font.pixelSize: Ui.fontSizeSmall
                 color: Theme.onSurfaceVariant
                 anchors.verticalCenter: parent.verticalCenter
+                DIcon {
+                    visible: root.trackMode && !!root.zone.shuffle
+                    x: duration.contentWidth + 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    name: "shuffle"
+                    size: 14
+                    color: Theme.onSurfaceVariant
+                }
             }
         }
     }
@@ -241,6 +314,7 @@ Rectangle {
             tooltip: root.zoneLabel && width >= implicitWidth ? "" : text
             anchors.verticalCenter: parent.verticalCenter
             onClicked: zonePicker.open()
+            ContextTap { onRequested: (x, y) => root.openZoneMenu(x, y) }
         }
         DButton {
             id: volumeButton
@@ -257,6 +331,19 @@ Rectangle {
             tooltip: root.volumeLabel ? "Volume" : "Volume " + text
             anchors.verticalCenter: parent.verticalCenter
             onClicked: volumePopup.open()
+            // Roon's sleep_badge: the timer will stop playback at the end of this track.
+            Rectangle {
+                visible: !!root.zone.sleepPendingAtTrackEnd
+                width: 16; height: 16; radius: 8
+                x: 22; y: 2
+                color: root.color
+                Rectangle {
+                    anchors.centerIn: parent
+                    width: 12; height: 12; radius: 6
+                    color: Theme.tertiary
+                    DIcon { anchors.centerIn: parent; name: "bedtime"; size: 10; filled: true; color: Theme.onTertiary }
+                }
+            }
         }
         // Roon shows a lyrics button when the track has lyrics, with a clock badge
         // for real-time (synced) lyrics.
@@ -308,7 +395,12 @@ Rectangle {
 
     // Popups place themselves when they open (the bar's layout is final by then),
     // right-aligned to their button, above the bar; `margins` keeps them inside the window.
+    GroupZonesDialog { id: groupDlg }
+    TransferZoneDialog { id: transferDlg }
     ZonePicker {
+        onOpenAudioSettings: root.openAudioSettings()
+        onGroupRequested: z => groupDlg.begin(z)
+        onTransferRequested: z => transferDlg.begin(z)
         id: zonePicker
         margins: Ui.spacingS
         onAboutToShow: {
@@ -329,11 +421,74 @@ Rectangle {
         onTransferZone: { close(); zonePicker.openIn("transfer"); }
         onZoneSettings: { close(); zoneDialog.mode = "settings"; zoneDialog.open(); }
         onSleepTimer: { close(); zoneDialog.mode = "sleep"; zoneDialog.open(); }
-        onSetLimits: { close(); zoneHook("limits"); }
+        onSetLimits: { close(); zoneDialog.openNag(); }
         onOpenDisplays: { close(); displaysDialog.open(); }
         onOpenDsp: { close(); dspDialog.open(); }
     }
     SignalPathPopup { id: signalPopup }
+
+    // Roon's zone menu (popup_zone_menu) on the zone button's right-click / long-press: Transfer zone,
+    // Zone settings, Device setup (one endpoint: its setup; several: "Choose a zone"), MUSE.
+    function openZoneMenu(x, y) {
+        const p = zoneButton.mapToItem(root, x, y);
+        zoneMenu.x = Math.min(p.x, root.width - zoneMenu.width);
+        zoneMenu.y = p.y - zoneMenu.implicitHeight - Ui.spacingXS;
+        zoneMenu.open();
+    }
+    DMenu {
+        id: zoneMenu
+        items: [
+            { text: "Transfer zone", icon: "swap_horiz", action: "transfer", enabled: (Roon.zones || []).length > 1 && root.mode.indexOf("AudioInput") !== 0 },
+            { text: "Zone settings", icon: "settings", action: "settings" },
+            { text: "Device setup", icon: "tune", action: "device", enabled: (Roon.zoneSetup.endpoints || []).length > 0 },
+            { text: "MUSE", icon: "graphic_eq", action: "muse" }
+        ]
+        onTriggered: a => {
+            if (a === "transfer") zonePicker.openIn("transfer");
+            else if (a === "settings") root.openZoneDialog("settings");
+            else if (a === "device") zoneDialog.deviceSetup();
+            else if (a === "muse") dspDialog.open();
+        }
+    }
+
+    // No zone at all (Roon's footer): "No audio devices found" and the Audio button.
+    Rectangle {
+        visible: root.noZones
+        anchors.fill: parent
+        radius: root.radius
+        color: root.color
+        MouseArea { anchors.fill: parent }
+        Row {
+            anchors.centerIn: parent
+            spacing: Ui.spacingL
+            StyledText { text: "No audio devices found"; font.pixelSize: Ui.fontSizeLarge; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+            DButton { variant: "tonal"; iconName: "speaker"; text: "Audio"; anchors.verticalCenter: parent.verticalCenter; onClicked: zonePicker.open() }
+        }
+    }
+
+    // Roon's volume OSD (volume_feedback_panel) after a volume key or mute.
+    VolumeOsd { id: osd; zone: root.zone }
+    // Roon's play toast (alerts_undo_play): the play action's text and "Undo" while the zone can undo.
+    PlayToast {
+        id: playToast
+        anchors.horizontalCenter: parent.horizontalCenter
+        y: -height - Ui.spacingM
+    }
+    Connections {
+        target: Roon
+        function onPlayFeedbackChanged() { if (Roon.playFeedback.text) playToast.show(Roon.playFeedback); }
+    }
+    // Roon Radio's "Coming up in <n> seconds" bar and its popups, above the bar (not over a phone's queue).
+    signal openQueuePane
+    RadioAlerts {
+        id: barAlerts
+        comingUp: true
+        suppressBar: Ui.compact && root.queueOpen
+        width: Math.min(420, root.width)
+        anchors.right: parent.right
+        y: -height - Ui.spacingM - (playToast.visible ? playToast.height + Ui.spacingS : 0)
+        onOpenQueue: root.openQueuePane()
+    }
     ZoneSettingsDialog { id: zoneDialog; parent: Overlay.overlay }
     DisplaysDialog { id: displaysDialog; parent: Overlay.overlay }
     DspDialog { id: dspDialog; parent: Overlay.overlay; onOpenSignalPath: anchor => signalPopup.openFrom(anchor) }

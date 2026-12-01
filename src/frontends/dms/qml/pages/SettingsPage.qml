@@ -25,7 +25,7 @@ Flickable {
         }
     }
     readonly property var tabs: [
-        { id: "general", text: "General" }, { id: "setup", text: "Setup" }, { id: "arc", text: "Roon ARC" },
+        { id: "general", text: "General" }, { id: "setup", text: "Setup" }, { id: "audio", text: "Audio" }, { id: "arc", text: "Roon ARC" },
         { id: "backups", text: "Backups" }, { id: "library", text: "Library" }, { id: "displays", text: "Displays" }, { id: "services", text: "Services" }
     ]
     // docs: Core settings. The server settings, backups, library counts and logins arrive as props after coreLoad.
@@ -936,95 +936,6 @@ Flickable {
             trailing: DButton { variant: "tonal"; iconName: "vpn_lock"; text: "Configure"; buttonHeight: Ui.buttonHeightXS; onClicked: dialogs.open("raatflector") }
         }
 
-        // --- Audio Outputs (Roon Settings > Audio) -------------------------------------
-        Section { text: "Audio Outputs" }
-        Note {
-            visible: (Roon.audioDevices || []).length === 0
-            text: Roon.internalLink === "connected" ? "No audio devices reported by Roon Core." : "Audio devices appear once Loom is connected to your Roon Core."
-        }
-        Repeater {
-            model: Roon.audioDevices || []
-            delegate: Column {
-                id: hostGroup
-                required property var modelData
-                width: col.width
-                spacing: 2
-                StyledText {
-                    topPadding: Ui.spacingM
-                    bottomPadding: Ui.spacingXS
-                    leftPadding: Ui.spacingS
-                    font.pixelSize: Ui.fontSizeMedium
-                    font.weight: Ui.fontWeightMedium
-                    color: Theme.onSurfaceVariant
-                    text: hostGroup.modelData.host
-                        + (hostGroup.modelData.ip ? " · " + hostGroup.modelData.ip : "")
-                        + (hostGroup.modelData.version ? " · RAAT " + hostGroup.modelData.version : "")
-                }
-                Repeater {
-                    id: devRep
-                    model: hostGroup.modelData.devices || []
-                    delegate: SettingRow {
-                        id: devRow
-                        required property var modelData
-                        required property int index
-                        readonly property bool devEnabled: !!modelData.enabled
-                        readonly property bool devHasZone: !!modelData.hasZone
-                        readonly property bool devStuck: devEnabled && !devHasZone
-                        first: index === 0
-                        last: index === devRep.count - 1
-                        title: modelData.zoneName ? modelData.zoneName + " (" + modelData.name + ")" : modelData.name
-                        detail: {
-                            const parts = [];
-                            if (modelData.kind) parts.push(modelData.kind);
-                            if (modelData.ip) parts.push(modelData.ip);
-                            if (devStuck) parts.push("Enabling… (stuck)");
-                            else if (devEnabled) parts.push("Enabled");
-                            else parts.push("Disabled");
-                            return parts.join(" · ");
-                        }
-                        trailing: [
-                            DButton {
-                                visible: devRow.devHasZone && !!devRow.modelData.zoneId && devRow.modelData.zoneId !== Roon.currentZoneId
-                                variant: "text"
-                                text: "Use"
-                                buttonHeight: Ui.buttonHeightXS
-                                onClicked: Roon.currentZoneId = devRow.modelData.zoneId
-                            },
-                            DIconButton {
-                                visible: devRow.devHasZone && !!devRow.modelData.zoneOid
-                                icon: "edit"
-                                tooltip: "Rename zone"
-                                anchors.verticalCenter: parent.verticalCenter
-                                onClicked: dialogs.renameZone(devRow.modelData.zoneOid, devRow.modelData.zoneName || devRow.modelData.name)
-                            },
-                            DButton {
-                                visible: devRow.devStuck
-                                variant: "tonal"
-                                iconName: "refresh"
-                                text: "Reset"
-                                buttonHeight: Ui.buttonHeightXS
-                                onClicked: Roon.resetAudioDevice(devRow.modelData.oid, devRow.modelData.deviceType)
-                            },
-                            DButton {
-                                visible: !devRow.devEnabled
-                                variant: "tonal"
-                                text: "Enable"
-                                buttonHeight: Ui.buttonHeightXS
-                                onClicked: Roon.enableAudioDevice(devRow.modelData.oid, devRow.modelData.deviceType)
-                            },
-                            DButton {
-                                visible: devRow.devEnabled
-                                variant: "outlined"
-                                text: "Disable"
-                                buttonHeight: Ui.buttonHeightXS
-                                onClicked: Roon.disableAudioDevice(devRow.modelData.oid, devRow.modelData.deviceType)
-                            }
-                        ]
-                    }
-                }
-            }
-        }
-
         // --- Artist pages: Essentials (docs: Share link and Essentials settings) -------------
         Section { text: "Artist pages" }
         ToggleRow {
@@ -1175,6 +1086,9 @@ Flickable {
                   + "Licensed GPL-3.0-or-later. Source: github.com/noas-slopware/loom"
         }
         }   // generalCol
+
+        // Roon's Settings > Audio (pages/AudioSettings.qml).
+        AudioSettings { visible: root.tab === "audio"; width: parent.width; onZoneRenameRequested: (oid, zoneName) => dialogs.renameZone(oid, zoneName) }
 
         // ================================ Setup ================================================
         Column {
@@ -1465,12 +1379,24 @@ Flickable {
             Note { text: "Send now playing from " + (Roon.currentZone.name || "the selected zone") + " to a display." }
             DisplayRows { width: parent.width }
             Section { visible: Roon.webDisplayUrl !== ""; text: "Web display" }
+            // Roon's Web display block: the explanation with its article link, the URL and "Copy link".
+            Note {
+                visible: Roon.webDisplayUrl !== ""
+                textFormat: Text.StyledText
+                text: "Launch a Roon web display in a supported browser. See <a href=\"http://go.roonlabs.com/Roon/kbzonedisplay\">this article</a> for more information."
+                linkColor: Theme.primary
+                onLinkActivated: link => Ui.openWeb(link)
+            }
             SettingRow {
                 visible: Roon.webDisplayUrl !== ""
                 first: true; last: true
                 title: "Web display URL"
                 detail: Roon.webDisplayUrl
-                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "open_in_new"; text: "Open"; onClicked: Ui.openExternal(Roon.webDisplayUrl) }
+                trailing: [
+                    DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "content_copy"; text: "Copy link"; onClicked: { webClip.copy(Roon.webDisplayUrl); Roon.message("Copied to clipboard"); } },
+                    DButton { buttonHeight: Ui.buttonHeightXS; variant: "text"; iconName: "open_in_new"; text: "Open"; onClicked: Ui.openExternal(Roon.webDisplayUrl) }
+                ]
+                ClipboardHelper { id: webClip }
             }
         }
 

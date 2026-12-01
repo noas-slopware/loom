@@ -18,6 +18,7 @@ Rectangle {
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
     // "View parts..." of a row (Roon's parts view, shell/QueuePartsDialog.qml; Main owns it).
     signal viewParts(string id)
+    signal openAlbum(string key)
     readonly property var zone: Roon.currentZone
     readonly property var qi: Roon.queueInfo || ({})
     readonly property var radio: Roon.radioInfo || ({})
@@ -87,6 +88,34 @@ Rectangle {
     }
     ClipboardHelper { id: clip }
     RadioFeedbackMenu { id: feedbackMenu }
+    // Roon builds the radio's next pick only while a queue shows it (radioRecommendation {on}).
+    readonly property bool wantsPick: visible && tab === "queue"
+    onWantsPickChanged: if (wantsPick) Roon.muse("radioRecommendation", { on: true })   // the player bar keeps it on for its "Coming up" bar
+    readonly property var rec: Roon.radioRecommendation || ({})
+    // The profile in use: "Added by" and the selection rules compare against it.
+    readonly property var meRow: (Roon.profiles || []).find(p => p.id === Roon.profileId)
+    readonly property string me: meRow ? meRow.name || "" : ""
+    function rowAt(i) { return list.model.get(i) || ({}); }
+    // Roon's queue_menu_selection rules.
+    function selectWhere(test) {
+        const p = {};
+        for (let i = 0; i < list.count; i++) { const r = rowAt(i); if (r.id && test(r, i)) p[r.id] = true; }
+        picked = p;
+    }
+    function firstPickedIndex() { for (let i = 0; i < list.count; i++) if (picked[rowAt(i).id]) return i; return -1; }
+    readonly property bool othersAdded: { for (let i = 0; i < list.count; i++) { const a = rowAt(i).addedBy; if (a && a !== me) return true; } return false; }
+    function played(r) { return list.kindOf(r) === "played"; }
+    // "Played 100% by Noa 2 hours ago": Roon's third queue line.
+    function ago(iso) {
+        if (!iso) return "";
+        const s = (Date.now() - new Date(iso).getTime()) / 1000;
+        if (!(s >= 0)) return "";
+        if (s < 60) return "just now";
+        if (s < 3600) { const m = Math.round(s / 60); return m === 1 ? "1 minute ago" : m + " minutes ago"; }
+        if (s < 86400) { const h = Math.round(s / 3600); return h === 1 ? "1 hour ago" : h + " hours ago"; }
+        const d = Math.round(s / 86400);
+        return d === 1 ? "yesterday" : d + " days ago";
+    }
 
     radius: Theme.radius("xl")
     color: Theme.surface
@@ -141,16 +170,80 @@ Rectangle {
             }
         }
 
-        LyricsView {
+        // Roon's lyrics window (win_queue_lyrics): "Lyrics for" the track, "on <album>", the text size,
+        // the lyrics, the author / publisher byline and LyricFind's credit.
+        property string lyricsSize: "normal"
+        Column {
+            id: lyricsHead
             visible: root.tab === "lyrics"
             anchors.top: head.bottom
             anchors.topMargin: Ui.spacingS
-            anchors.bottom: parent.bottom
+            width: parent.width
+            leftPadding: Ui.spacingS
+            spacing: 2
+            Row {
+                width: parent.width - Ui.spacingS
+                StyledText {
+                    width: parent.width - sizeChoice.width
+                    text: "Lyrics for " + (Roon.nowPlaying.title || "")
+                    font.pixelSize: Ui.fontSizeLarge
+                    font.weight: Ui.fontWeightMedium
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+                ChoiceField {
+                    id: sizeChoice
+                    fieldWidth: 170
+                    value: lyricsHead.parent.lyricsSize
+                    options: [{ value: "normal", label: "Normal text size" }, { value: "medium", label: "Large text size" }, { value: "big", label: "Extra-large text size" }]
+                    onChoose: v => lyricsHead.parent.lyricsSize = v
+                }
+            }
+            LinkText {
+                visible: !!Roon.nowPlayingInfo.albumTitle
+                text: "on " + (Roon.nowPlayingInfo.albumTitle || "")
+                color: Theme.primary
+                linkEnabled: !!Roon.nowPlayingInfo.albumKey
+                onActivated: root.openAlbum(Roon.nowPlayingInfo.albumKey)
+            }
+        }
+        LyricsView {
+            visible: root.tab === "lyrics"
+            anchors.top: lyricsHead.bottom
+            anchors.topMargin: Ui.spacingS
+            anchors.bottom: lyricsFoot.top
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: Ui.spacingS
             anchors.rightMargin: Ui.spacingS
-            fontSize: Ui.fontSizeXLarge
+            fontSize: parent.lyricsSize === "big" ? Ui.fontSizeXXLarge : parent.lyricsSize === "medium" ? Ui.fontSizeXLarge : Ui.fontSizeLarge
+        }
+        Column {
+            id: lyricsFoot
+            visible: root.tab === "lyrics"
+            anchors.bottom: parent.bottom
+            width: parent.width
+            leftPadding: Ui.spacingS
+            spacing: 2
+            readonly property var credit: Roon.lyricsCredit || ({})
+            StyledText {
+                visible: !!lyricsFoot.credit.author
+                text: " - " + (lyricsFoot.credit.author || "") + (lyricsFoot.credit.publisher ? " (" + lyricsFoot.credit.publisher + ")" : "")
+                color: Theme.onSurfaceVariant
+                font.pixelSize: Ui.fontSizeSmall
+            }
+            StyledText {
+                visible: !!lyricsFoot.credit.author || !!lyricsFoot.credit.trackOid
+                text: "Lyrics Licensed & Provided by LyricFind"
+                color: Theme.onSurfaceVariant
+                font.pixelSize: Ui.fontSizeSmall
+            }
+            LinkText {
+                visible: !!lyricsFoot.credit.author || !!lyricsFoot.credit.trackOid
+                text: "http://www.lyricfind.com"
+                color: Theme.primary
+                font.pixelSize: Ui.fontSizeSmall
+                onActivated: Ui.openWeb("http://www.lyricfind.com")
+            }
         }
 
         // "N tracks remaining (m:ss)" with the clear link; the selection bar takes its place
@@ -214,6 +307,34 @@ Rectangle {
                     spacing: Ui.spacingS
                     DIconButton { icon: "close"; tooltip: "Clear selection"; buttonSize: 36; iconColor: Theme.onTertiaryContainer; anchors.verticalCenter: parent.verticalCenter; onClicked: root.clearPicks() }
                     StyledText { text: root.pickedCount + " selected"; color: Theme.onTertiaryContainer; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+                    // Roon's queue_menu_selection.
+                    DIconButton {
+                        id: selMore
+                        icon: "more_vert"; tooltip: "Select"; buttonSize: 36; iconColor: Theme.onTertiaryContainer
+                        anchors.verticalCenter: parent.verticalCenter
+                        onClicked: selMenu.open()
+                        DMenu {
+                            id: selMenu
+                            y: selMore.height
+                            items: [
+                                { text: "Select all", icon: "select_all", action: "all" },
+                                { text: "Select none", icon: "deselect", action: "none" },
+                                { text: "Select played", icon: "history", action: "played" },
+                                { text: "Select skipped", icon: "skip_next", action: "skipped" },
+                                { text: "Select from here", icon: "vertical_align_bottom", action: "fromHere" }
+                            ].concat(root.othersAdded ? [{ text: "Select added by me", icon: "person", action: "me" }, { text: "Select added by others", icon: "group", action: "others" }] : [])
+                            onTriggered: a => {
+                                const from = root.firstPickedIndex();
+                                if (a === "all") root.pickAll();
+                                else if (a === "none") root.clearPicks();
+                                else if (a === "played") root.selectWhere(r => root.played(r));
+                                else if (a === "skipped") root.selectWhere(r => list.kindOf(r) === "skipped");
+                                else if (a === "fromHere") root.selectWhere((r, i) => i >= from);
+                                else if (a === "me") root.selectWhere(r => !r.addedBy || r.addedBy === root.me);
+                                else if (a === "others") root.selectWhere(r => !!r.addedBy && r.addedBy !== root.me);
+                            }
+                        }
+                    }
                 }
                 Flow {
                     width: parent.width
@@ -427,7 +548,7 @@ Rectangle {
                     id: row
                     visible: !cell.folded
                     width: parent.width
-                    height: visible ? 64 : 0
+                    height: visible ? ((cell.rowData.playedPercent || 0) > 0 && cell.rowData.playedBy ? 78 : 64) : 0
                     first: cell.blockFirst
                     last: cell.blockLast
                     selected: cell.current
@@ -468,10 +589,25 @@ Rectangle {
                     }
                     // Right-click / long press selects the row (Roon's selection bar).
                     onContextRequested: root.togglePick(cell.id)
+                    // Roon: a double tap flips the heart.
+                    onDoubleClicked: if (cell.trackOid) Roon.trackAction(cell.trackOid, cell.rowData.favorite ? "unfavorite" : "favorite")
                     // The held row follows the pointer above the others.
                     z: list.dragFrom === cell.index ? 10 : 0
                     transform: Translate { y: list.dragFrom === cell.index ? list.dragDy : 0 }
 
+                    // Roon's queue_drag_count_pill on the held row of a multi-drag.
+                    Rectangle {
+                        visible: row.held && row.picked && root.pickedCount > 1
+                        z: 3
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.topMargin: -Ui.spacingXS
+                        width: pillText.implicitWidth + Ui.spacingM * 2
+                        height: 22
+                        radius: 11
+                        color: Theme.primary
+                        StyledText { id: pillText; anchors.centerIn: parent; text: root.pickedCount + " selected"; color: Theme.onPrimary; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium }
+                    }
                     DIcon {
                         id: pickMark
                         visible: row.picked
@@ -497,18 +633,65 @@ Rectangle {
                     Column {
                         anchors.left: thumb.right
                         anchors.leftMargin: Ui.spacingM
-                        anchors.right: thumbDownBtn.visible ? thumbDownBtn.left : len.left
+                        anchors.right: lyricsBtn.visible ? lyricsBtn.left : heart.visible ? heart.left : thumbDownBtn.visible ? thumbDownBtn.left : len.left
                         anchors.rightMargin: Ui.spacingS
                         anchors.verticalCenter: parent.verticalCenter
-                        StyledText { width: parent.width; text: cell.title; font.weight: Ui.fontWeightMedium; color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurface }
+                        // The title, then Roon's red "Unavailable" / "Corrupt" after it.
+                        Row {
+                            width: parent.width
+                            spacing: Ui.spacingXS
+                            StyledText { width: Math.min(implicitWidth, parent.width - (flag.visible ? flag.implicitWidth + Ui.spacingXS : 0)); text: cell.title; font.weight: Ui.fontWeightMedium; color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurface }
+                            StyledText {
+                                id: flag
+                                visible: text !== ""
+                                text: cell.rowData.available === false ? "Unavailable" : cell.rowData.corrupt ? "Corrupt" : ""
+                                color: Theme.error
+                                font.pixelSize: Ui.fontSizeSmall
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
                         StyledText {
                             width: parent.width
-                            readonly property string who: cell.fromRadio ? "Roon Radio" : (cell.addedBy ? "Added by " + cell.addedBy : "")
+                            readonly property string who: cell.fromRadio ? "Roon Radio" : (cell.addedBy && cell.addedBy !== root.me ? "Added by " + cell.addedBy : "")
                             readonly property string baseSub: cell.current ? "Now playing · " + cell.artist : cell.artist
                             text: who ? baseSub + " · " + who : baseSub
                             font.pixelSize: Ui.fontSizeSmall
                             color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurfaceVariant
                         }
+                        StyledText {
+                            width: parent.width
+                            visible: text !== ""
+                            text: (cell.rowData.playedPercent || 0) > 0 && cell.rowData.playedBy
+                                  ? "Played " + Math.round(cell.rowData.playedPercent) + "% by " + cell.rowData.playedBy + (cell.rowData.lastPlayed ? " " + root.ago(cell.rowData.lastPlayed) : "") : ""
+                            font.pixelSize: Ui.fontSizeSmall
+                            color: Theme.onSurfaceVariant
+                        }
+                    }
+                    // Roon's "View lyrics" (queue.row_lyrics) and the heart (queue.row_favorite).
+                    DIconButton {
+                        id: lyricsBtn
+                        visible: !!cell.rowData.hasLyrics && !thumbBtn.visible
+                        anchors.right: heart.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "lyrics"
+                        buttonSize: 32
+                        iconSize: Ui.iconSizeMedium
+                        iconColor: Theme.onSurfaceVariant
+                        tooltip: "View lyrics"
+                        onClicked: Roon.trackAction(cell.trackOid, "lyrics")
+                    }
+                    DIconButton {
+                        id: heart
+                        visible: !!cell.trackOid
+                        anchors.right: thumbDownBtn.visible ? thumbDownBtn.left : len.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "favorite"
+                        iconFilled: !!cell.rowData.favorite
+                        iconColor: cell.rowData.favorite ? Theme.primary : Theme.onSurfaceVariant
+                        buttonSize: 32
+                        iconSize: Ui.iconSizeMedium
+                        tooltip: cell.rowData.favorite ? "Remove from favorites" : "Add to favorites"
+                        onClicked: Roon.trackAction(cell.trackOid, cell.rowData.favorite ? "unfavorite" : "favorite")
                     }
                     // Roon Radio's feedback: a thumbs down opens Roon's reasons, a thumbs up is a call per tap (the Core says what is set).
                     DIconButton {
@@ -521,7 +704,7 @@ Rectangle {
                         buttonSize: 32
                         iconSize: Ui.iconSizeMedium
                         tooltip: "Thumbs down"
-                        onClicked: { feedbackMenu.itemId = cell.id; feedbackMenu.parent = thumbDownBtn; feedbackMenu.x = thumbDownBtn.width - feedbackMenu.width; feedbackMenu.y = thumbDownBtn.height + 2; feedbackMenu.open(); }
+                        onClicked: { Roon.muse("radioThumbDown", { id: cell.id }); radioAlerts.thumbDown({ id: cell.id, title: cell.title }); }
                     }
                     DIconButton {
                         id: thumbBtn
@@ -593,7 +776,11 @@ Rectangle {
                                 const from = list.dragFrom, to = list.dropOn;
                                 list.dragFrom = -1;
                                 list.dragDy = 0;
-                                if (from >= 0 && to >= 0 && to !== from)
+                                // A selected row carries the whole selection (Roon's multi-drag: queueMoveItems).
+                                if (from >= 0 && to >= 0 && to !== from && root.picked[list.model.get(from).id] && root.pickedCount > 1) {
+                                    Roon.muse("queueMoveItems", { ids: root.pickedIds(true), where: to > from ? "after" : "before", relativeTo: list.model.get(to).id });
+                                    root.clearPicks();
+                                } else if (from >= 0 && to >= 0 && to !== from)
                                     Roon.moveQueueItem(list.model.get(from).id, list.model.get(to).id);
                             }
                             onCanceled: { list.dragFrom = -1; list.dragDy = 0; }
@@ -617,6 +804,17 @@ Rectangle {
             color: Theme.primary
             y: target ? list.y + target.y - list.contentY + (list.dropOn > list.dragFrom ? target.height + 1 : -1) - height / 2 : 0
         }
+
+        // Roon Radio's alerts over the bottom of the queue (the feedback popup, "ADDED TO QUEUE").
+        RadioAlerts {
+            id: radioAlerts
+            z: 20
+            width: parent.width
+            anchors.bottom: radioPanel.top
+            anchors.bottomMargin: Ui.spacingS
+            onOpenQueue: root.tabSelected("queue")
+        }
+        BeTheDjDialog { id: djDialog; onOpenAlbum: key => root.openAlbum(key) }
 
         // --- Roon Radio -----------------------------------------------------------------------
         // Idle: the switch that keeps the music going from the queue. Running: what it plays from,
@@ -725,13 +923,67 @@ Rectangle {
                         DToggle { checked: !!root.radio.libraryOnly; onToggled: on => Roon.muse("setRadioLibraryOnly", { on: on }) }
                     }
                 }
-                DButton {
-                    visible: !!root.radio.running
-                    variant: "tonal"
-                    text: "End"
-                    iconName: "stop"
-                    buttonHeight: Ui.buttonHeightXS
-                    onClicked: Roon.muse("endRadio")
+                // Roon Radio's next pick (queue.radio_recommendation_*): cover to its album, thumbs up adds it,
+                // thumbs down picks another and asks why. Hidden while the pick loads.
+                Rectangle {
+                    readonly property var it: root.rec.item || null
+                    visible: !!root.radio.running && !!it && !root.rec.loading
+                    width: parent.width
+                    height: 64
+                    radius: Theme.radius("m")
+                    color: Theme.surfaceContainerHigh
+                    CoverArt {
+                        id: recCover
+                        x: Ui.spacingS
+                        width: 48; height: 48
+                        anchors.verticalCenter: parent.verticalCenter
+                        imageKey: parent.it ? parent.it.image || "" : ""
+                        radius: Theme.radius("s")
+                        MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; enabled: !!parent.parent.it && !!parent.parent.it.albumKey; onClicked: root.openAlbum(parent.parent.it.albumKey) }
+                    }
+                    Column {
+                        anchors.left: recCover.right
+                        anchors.leftMargin: Ui.spacingM
+                        anchors.right: recUp.left
+                        anchors.rightMargin: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: parent.parent.it ? (parent.parent.it.workTitle || parent.parent.it.title) : ""; font.weight: Ui.fontWeightBold }
+                        StyledText { width: parent.width; text: parent.parent.it ? parent.parent.it.artist || "" : ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    }
+                    DIconButton {
+                        id: recUp
+                        anchors.right: recDown.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "thumb_up"; buttonSize: 32; iconSize: Ui.iconSizeMedium; tooltip: "Add to queue"
+                        onClicked: { const it = parent.it; Roon.muse("radioAddToQueue", { id: it.id }); radioAlerts.addedToQueue(it.workTitle || it.title); }
+                    }
+                    DIconButton {
+                        id: recDown
+                        anchors.right: parent.right
+                        anchors.rightMargin: Ui.spacingXS
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "thumb_down"; buttonSize: 32; iconSize: Ui.iconSizeMedium; tooltip: "Pick another"
+                        onClicked: { const it = parent.it; Roon.muse("radioPickAnother", { id: it.id }); radioAlerts.thumbDown(it); }
+                    }
+                }
+                Row {
+                    spacing: Ui.spacingS
+                    DButton {
+                        visible: !!root.radio.running
+                        variant: "tonal"
+                        text: "End"
+                        iconName: "stop"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: Roon.muse("endRadio")
+                    }
+                    DButton {
+                        visible: !!root.radio.running && (root.rec.items || []).length >= 2
+                        variant: "text"
+                        text: "Be the DJ"
+                        iconName: "compare_arrows"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: djDialog.open()
+                    }
                 }
             }
         }

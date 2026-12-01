@@ -250,6 +250,18 @@ Item {
         }
     }
 
+    // Roon's jump_to_current_time: back to the sung line after she scrolled away.
+    DIconButton {
+        visible: list.visible && list.userScrolling
+        z: 2
+        anchors.right: parent.right
+        anchors.bottom: scroller.bottom
+        anchors.margins: Ui.spacingS
+        variant: "tonal"
+        icon: "vertical_align_center"
+        tooltip: "Jump to current time"
+        onClicked: { list.userScrolling = false; list.scrollToCurrent(true); }
+    }
     StyledText {
         id: credit
         anchors.bottom: parent.bottom

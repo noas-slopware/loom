@@ -91,6 +91,33 @@ qt_add_qml_module(loom-dms
         qml/shell/AlbumImagesDialog.qml
         qml/shell/DspDialog.qml
         qml/shell/DeviceSetupDialog.qml
+        # Parity round 7, group B: zones, now playing, queue, detail pages.
+        qml/shell/zones/ZoneIconMap.qml
+        qml/shell/zones/TipIcon.qml
+        qml/shell/zones/EndpointLines.qml
+        qml/shell/zones/GroupZonesDialog.qml
+        qml/shell/zones/ZoneInfoDialog.qml
+        qml/shell/zones/TransferZoneDialog.qml
+        qml/shell/zones/DeviceInfoDialog.qml
+        qml/shell/zones/DevicePickerDialog.qml
+        qml/pages/AudioSettings.qml
+        qml/shell/VolumeOsd.qml
+        qml/shell/PlayToast.qml
+        qml/shell/ShotHooksB.qml
+        qml/shell/RadioAlerts.qml
+        qml/shell/BeTheDjDialog.qml
+        qml/shell/DocumentPicker.qml
+        qml/pages/NpFormatLine.qml
+        qml/pages/AlbumFacts.qml
+        qml/pages/MixPage.qml
+        qml/pages/EssentialsAudio.qml
+        qml/pages/EssentialsDeck.qml
+        qml/pages/DropsInfoDialog.qml
+        qml/pages/PlaylistHead.qml
+        qml/pages/ImproverDialog.qml
+        qml/pages/DetailFocus.qml
+        qml/pages/ViewAllPage.qml
+        qml/widgets/PinnedTitle.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml
@@ -109,7 +136,7 @@ qt_add_qml_module(loom-dms
         qml/shell/JumpPanel.qml
         qml/shell/ScrollBubble.qml
         qml/shell/AlertBar.qml
-        qml/shell/DocumentPicker.qml
+        qml/shell/DocumentDialog.qml
         qml/shell/muse/MuseControls.qml
         qml/shell/muse/ParametricEqEditor.qml
         qml/shell/muse/PeqEditor.qml

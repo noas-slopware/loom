@@ -40,8 +40,51 @@ Popup {
         newName.text = "";
         open();
     }
+    // Roon checks for duplicates first (Playlists::CheckDuplicate): with some, its warning asks before adding.
+    property string pendingPlaylist: ""
+    // The window's overlay, kept while the picker is open (the warning opens after it closed).
+    property Item overlayHost: null
+    onAboutToShow: overlayHost = Overlay.overlay
     function pick(playlistOid) {
         close();
+        pendingPlaylist = playlistOid;
+        const kinds = { track: "media", album: "media", artist: "performers", composer: "composers", work: "performances", playlist: "playlists" };
+        const k = kinds[root.kind];
+        if (!k) { add(playlistOid); return; }
+        Roon.muse("checkPlaylistDuplicates", { playlist: playlistOid, kind: k, oids: root.oids.length ? root.oids : [root.oid] });
+        dupTimer.restart();
+    }
+    Timer { id: dupTimer; interval: 2500; onTriggered: if (root.pendingPlaylist !== "") { const p = root.pendingPlaylist; root.pendingPlaylist = ""; root.add(p); } }
+    Connections {
+        target: Roon
+        function onPlaylistDuplicatesChanged() {
+            const d = Roon.playlistDuplicates;
+            if (root.pendingPlaylist === "" || String(d.playlist || "") !== root.pendingPlaylist || !d.status) return;
+            dupTimer.stop();
+            if ((d.duplicates || 0) > 0) dupDialog.open();
+            else { const p = root.pendingPlaylist; root.pendingPlaylist = ""; root.add(p); }
+        }
+    }
+    // dialog_playlist_duplicate_warning.
+    DDialog {
+        id: dupDialog
+        // Opened after the picker closed: parented to the window's overlay through the picker's own parent.
+        parent: root.overlayHost
+        anchors.centerIn: parent
+        readonly property var d: Roon.playlistDuplicates
+        heading: d.title || "Duplicate tracks found"
+        dialogWidth: 420
+        StyledText { width: parent.width; text: dupDialog.d.text || ""; wrapMode: Text.WordWrap }
+        StyledText { width: parent.width; visible: !!dupDialog.d.detail; text: dupDialog.d.detail || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+        onClosed: { Roon.muse("clearPlaylistDuplicates"); root.pendingPlaylist = ""; }
+        buttons: [
+            // Roon's buttons (ui.broox dialog_playlist_duplicate_warning): "Don't add", and "Add anyway" when everything is a
+            // duplicate, else "Add all tracks". Its "Add only new tracks" / "Skip duplicates" need the duplicate items, which loomd doesn't send.
+            DButton { variant: "text"; text: "Don't add"; onClicked: dupDialog.close() },
+            DButton { variant: "filled"; text: (dupDialog.d.duplicates || 0) >= (dupDialog.d.total || 0) ? "Add anyway" : "Add all tracks"; onClicked: { const p = root.pendingPlaylist; dupDialog.close(); root.add(p); } }
+        ]
+    }
+    function add(playlistOid) {
         if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "playlist", args: { playlist: playlistOid } }); return; }
         Roon.itemAction(root.kind, root.oid, "playlist", Object.assign({ playlist: playlistOid }, root.args));
     }

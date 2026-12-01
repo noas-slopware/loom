@@ -2,7 +2,10 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Loom
 
-// Zone picker: pick the zone you control; Group lives here too (help: zone).
+// Zone picker (Roon's popup_zone_picker): one row per zone with its icon, name (bold while it is the
+// selected zone), now playing and a line per endpoint (name or "Unnamed", device line, private
+// badge, not-available marker; an unnamed endpoint is a field). Footer: Pause all, Ungroup, and
+// "Group" while the zone can be linked to something (dialog_group_zones).
 Popup {
     id: root
     focus: true
@@ -20,21 +23,22 @@ Popup {
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
     onAboutToShow: Qt.callLater(placeSheet)
     onHeightChanged: if (visible) placeSheet()
-    // "select": control another zone; "transfer": move the current zone's playback to the
-    // picked one; "group": tick outputs and Save (the current zone's ones start ticked).
-    property string mode: "select"
-    property var picked: []
+    // Transfer and Group open Roon's own dialogs for the selected zone.
+    signal openAudioSettings
+    // The dialogs live beside the picker (PlayerBar), outside this popup.
+    signal groupRequested(string zoneId)
+    signal transferRequested(string zoneId)
     function openIn(m) {
-        mode = m;
-        picked = m === "group" ? (Roon.currentZone.outputs || []).map(o => o.id) : [];
+        if (m === "transfer") { transferRequested(Roon.currentZoneId); return; }
+        if (m === "group") { groupRequested(Roon.currentZoneId); return; }
         open();
     }
-    onClosed: mode = "select"
+    ZoneIconMap { id: zoneIcons }
     // Roon's zone states, as words.
     function stateText(state) {
         return ({ playing: "Playing", paused: "Paused", loading: "Loading…", stopped: "Stopped" })[state] || "Stopped";
     }
-    width: sheet ? Overlay.overlay.width : 320
+    width: sheet ? Overlay.overlay.width : 340
     padding: Ui.spacingS
     background: PopupSurface {}
     enter: Transition {
@@ -50,9 +54,24 @@ Popup {
             leftPadding: Ui.spacingM
             topPadding: Ui.spacingS
             bottomPadding: Ui.spacingS
-            text: root.mode === "transfer" ? "Transfer to…" : root.mode === "group" ? "Group zones" : "Zones"
+            text: "Zones"
             font.pixelSize: Ui.fontSizeLarge
             font.weight: Ui.fontWeightMedium
+        }
+        // Roon's empty picker: the link goes to Settings > Audio.
+        StyledText {
+            visible: (Roon.zones || []).length === 0
+            width: root.availableWidth
+            leftPadding: Ui.spacingM
+            rightPadding: Ui.spacingM
+            bottomPadding: Ui.spacingM
+            textFormat: Text.StyledText
+            text: "You don't have any zones! Go to <a href=\"audio\">Audio Setup</a> and configure your Audio devices."
+            linkColor: Theme.primary
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+            onLinkActivated: { root.close(); root.openAudioSettings(); }
+            MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }
         Repeater {
             model: Roon.zones
@@ -60,71 +79,64 @@ Popup {
                 id: zoneRow
                 required property var modelData
                 readonly property bool current: modelData.id === Roon.currentZoneId
-                readonly property var outputIds: (modelData.outputs || []).map(o => o.id)
-                readonly property bool ticked: outputIds.length > 0 && outputIds.every(id => root.picked.indexOf(id) >= 0)
-                visible: !(root.mode === "transfer" && current)
+                readonly property real textWidth: root.availableWidth - Ui.spacingM * 3 - 24 - playPause.width - Ui.spacingS
                 width: root.availableWidth
-                height: 56
+                height: Math.max(56, zoneCol.implicitHeight + Ui.spacingM * 2)
                 radius: Theme.radius("m")
                 color: current ? Theme.secondaryContainer : "transparent"
-                Row {
-                    anchors.left: parent.left
-                    anchors.leftMargin: Ui.spacingM
-                    anchors.verticalCenter: parent.verticalCenter
-                    spacing: Ui.spacingM
-                    DIcon {
-                        visible: root.mode === "group"
-                        name: zoneRow.ticked ? "check_box" : "check_box_outline_blank"
-                        filled: zoneRow.ticked
-                        color: zoneRow.ticked ? Theme.primary : Theme.onSurfaceVariant
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    DIcon {
-                        name: zoneRow.modelData.device === "computer" ? "computer" : "speaker"
-                        filled: zoneRow.modelData.state === "playing"
-                        color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    Column {
-                        anchors.verticalCenter: parent.verticalCenter
-                        StyledText {
-                            text: zoneRow.modelData.name
-                            width: root.availableWidth - 90 - (playPause.visible ? playPause.width : 0)
-                            font.weight: Ui.fontWeightMedium
-                            color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurface
-                        }
-                        StyledText {
-                            text: zoneRow.modelData.nowPlaying && zoneRow.modelData.nowPlaying.title ? zoneRow.modelData.nowPlaying.title + " · " + zoneRow.modelData.nowPlaying.artist
-                                                               : root.stateText(zoneRow.modelData.state)
-                            width: root.availableWidth - 90 - (playPause.visible ? playPause.width : 0)
-                            font.pixelSize: Ui.fontSizeSmall
-                            color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
-                        }
-                    }
-                }
                 StateLayer { hovered: zm.containsMouse; pressed: zm.pressed }
                 MouseArea {
                     id: zm
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        if (root.mode === "transfer") {
-                            Roon.transferZone(zoneRow.modelData.id);
-                            root.close();
-                        } else if (root.mode === "group") {
-                            const ids = root.picked.filter(id => zoneRow.outputIds.indexOf(id) < 0);
-                            root.picked = zoneRow.ticked ? ids : ids.concat(zoneRow.outputIds);
-                        } else {
-                            Roon.currentZoneId = zoneRow.modelData.id;
-                            root.close();
+                    onClicked: { Roon.currentZoneId = zoneRow.modelData.id; root.close(); }
+                }
+                Row {
+                    anchors.left: parent.left
+                    anchors.leftMargin: Ui.spacingM
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: Ui.spacingM
+                    DIcon {
+                        name: zoneIcons.symbol(zoneRow.modelData.iconKey || "default")
+                        filled: zoneRow.modelData.state === "playing"
+                        color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                        anchors.verticalCenter: parent.verticalCenter
+                    }
+                    Column {
+                        id: zoneCol
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+                        StyledText {
+                            text: zoneRow.modelData.name
+                            width: zoneRow.textWidth
+                            font.weight: zoneRow.current ? Ui.fontWeightBold : Ui.fontWeightMedium
+                            color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurface
+                        }
+                        StyledText {
+                            text: zoneRow.modelData.nowPlaying && zoneRow.modelData.nowPlaying.title ? zoneRow.modelData.nowPlaying.title + " · " + zoneRow.modelData.nowPlaying.artist
+                                                               : root.stateText(zoneRow.modelData.state)
+                            width: zoneRow.textWidth
+                            font.pixelSize: Ui.fontSizeSmall
+                            color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                        }
+                        // One line per endpoint of the zone (a one-endpoint zone named after its endpoint shows its device line only).
+                        Repeater {
+                            model: zoneRow.modelData.outputs || []
+                            delegate: EndpointLines {
+                                required property var modelData
+                                width: zoneRow.textWidth
+                                output: modelData
+                                renamable: true
+                                nameColor: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                                lineColor: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                            }
                         }
                     }
                 }
                 // Play / pause this zone, whichever zone is selected (the transport commands take a zone).
                 DIconButton {
                     id: playPause
-                    visible: root.mode === "select"
                     anchors.right: parent.right
                     anchors.rightMargin: Ui.spacingS
                     anchors.verticalCenter: parent.verticalCenter
@@ -137,7 +149,7 @@ Popup {
         }
         Item { width: 1; height: Ui.spacingXS }
         Rectangle {
-            visible: root.mode === "select" && !!Roon.raatEndpoint.compiled
+            visible: !!Roon.raatEndpoint.compiled
             width: root.availableWidth
             height: 1
             color: Theme.outlineVariant
@@ -145,7 +157,7 @@ Popup {
         }
         Rectangle {
             id: raatRow
-            visible: root.mode === "select" && !!Roon.raatEndpoint.compiled
+            visible: !!Roon.raatEndpoint.compiled
             width: root.availableWidth
             height: 52
             radius: Theme.radius("m")
@@ -194,44 +206,30 @@ Popup {
         }
         Item { width: 1; height: Ui.spacingXS }
         // Roon's zone picker footer: Pause all (every zone that can pause; the daemon loops over them).
-        DButton {
-            visible: root.mode === "select" && (Roon.zones || []).some(z => z.state === "playing")
-            anchors.right: parent.right
-            variant: "text"
-            iconName: "pause"
-            text: "Pause all"
-            onClicked: { Roon.muse("pauseAllZones"); root.close(); }
-        }
         Row {
             anchors.right: parent.right
             spacing: Ui.spacingS
             DButton {
-                visible: root.mode === "select" && (Roon.currentZone.outputs || []).length > 1
+                visible: (Roon.zones || []).some(z => z.state === "playing")
+                variant: "text"
+                iconName: "pause"
+                text: "Pause all"
+                onClicked: { Roon.muse("pauseAllZones"); root.close(); }
+            }
+            DButton {
+                visible: (Roon.currentZone.outputs || []).length > 1
                 variant: "outlined"
                 iconName: "call_split"
                 text: "Ungroup"
                 onClicked: { Roon.ungroupCurrent(); root.close(); }
             }
+            // Roon's "Group": only while the selected zone's first endpoint has a link candidate.
             DButton {
-                visible: root.mode === "select"
+                visible: !!Roon.currentZone.canGroup
                 variant: "tonal"
                 iconName: "join"
-                text: "Group zones"
-                onClicked: root.openIn("group")
-            }
-            DButton {
-                visible: root.mode === "group"
-                variant: "text"
-                text: "Cancel"
-                onClicked: root.close()
-            }
-            DButton {
-                visible: root.mode === "group"
-                variant: "filled"
-                iconName: "check"
-                text: "Save"
-                enabled: root.picked.length > 1
-                onClicked: { Roon.groupOutputs(root.picked); root.close(); }
+                text: "Group"
+                onClicked: { root.close(); root.groupRequested(Roon.currentZoneId); }
             }
         }
     }

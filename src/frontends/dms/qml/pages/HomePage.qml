@@ -514,6 +514,10 @@ Flickable {
                 width: 360
                 height: 220
                 CoverArt { anchors.fill: parent; imageKey: mix.modelData.image || ""; requestSize: 720; radius: Theme.radius("xl"); placeholderIcon: "queue_music" }
+                // Roon opens the mix's page (component_mix_details) on a tap.
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: Window.window.openMix(mix.modelData.oid || "") }
+                // A dark scrim tinted with the accent under the text, in both themes, so white
+                // text reads on any cover (a primary-coloured scrim went pale in dark mode).
                 Rectangle {
                     id: mixScrim
                     anchors.fill: parent
