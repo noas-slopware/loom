@@ -84,7 +84,7 @@ DDialog {
     }
 
     heading: step === "summary" ? (streamingOnly ? "Remove from library" : "Delete")
-           : step === "items" ? "View items"
+           : step === "items" ? (selectedCount === 1 ? "1 item selected" : selectedCount + " items selected")
            : step === "confirm" ? "Are you sure you want to delete these tracks?"
            : "Some tracks were not deleted"
     dialogWidth: step === "items" ? 560 : 480
@@ -199,7 +199,7 @@ DDialog {
                 { n: root.counts.local || 0, one: "1 local file", many: "local files", tail: "These files will be Permanently deleted from your hard drive." },
                 { n: root.counts.tidal || 0, one: "1 TIDAL track", many: "TIDAL tracks", tail: "These tracks will be removed from your TIDAL favorites." },
                 { n: root.counts.qobuz || 0, one: "1 Qobuz track", many: "Qobuz tracks", tail: "These tracks will be removed from your Qobuz favorites." },
-                { n: root.counts.kkbox || 0, one: "1 KKBOX track", many: "KKBOX tracks", tail: "These tracks will be removed from your KKBOX favorites." }
+                { n: root.counts.kkbox || 0, one: "1 KKBOX track", many: "KKBOX tracks", tail: "These tracks will be removed from your Qobuz favorites." }
             ] : []
             delegate: Column {
                 required property var modelData
@@ -229,23 +229,36 @@ DDialog {
         visible: root.step === "result"
         width: parent.width
         spacing: 2
+        // Roon's win_delete_results: iTunes-only tracks first, then the sentence and the table.
+        StyledText { visible: !!root.result.itunes; width: parent.width; text: root.result.itunes ? root.result.itunes.text || "" : ""; font.weight: Ui.fontWeightMedium; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { visible: !!root.result.itunes; width: parent.width; text: root.result.itunes ? root.result.itunes.hint || "" : ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; bottomPadding: Ui.spacingS }
+        StyledText { visible: root.failed.length > 0 && !!root.result.text; width: parent.width; text: root.result.text || ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; bottomPadding: Ui.spacingS }
+        Row {
+            visible: root.failed.length > 0
+            width: parent.width
+            Repeater {
+                model: root.result.columns || ["Track name", "Artist", "Error"]
+                delegate: StyledText { required property string modelData; width: parent.width / 3; text: modelData; font.weight: Ui.fontWeightMedium; leftPadding: Ui.spacingL }
+            }
+        }
         Repeater {
             model: root.step === "result" ? root.failed : []
             delegate: ListRow {
                 required property var modelData
                 required property int index
                 width: parent.width
-                height: 60
+                height: 48
                 interactive: false
                 first: index === 0
                 last: index === root.failed.length - 1
                 restColor: Theme.surfaceContainerLow
-                Column {
+                Row {
                     anchors.left: parent.left
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: modelData.title || "" }
-                    StyledText { width: parent.width; text: root.reasonText(modelData); color: Theme.error; font.pixelSize: Ui.fontSizeSmall }
+                    StyledText { width: parent.width / 3; text: modelData.title || "" }
+                    StyledText { width: parent.width / 3; text: modelData.artist || ""; color: Theme.onSurfaceVariant }
+                    StyledText { width: parent.width / 3; text: root.reasonText(modelData); color: Theme.error }
                 }
             }
         }
@@ -274,6 +287,6 @@ DDialog {
         DButton { visible: root.step === "items"; variant: "text"; text: "Close"; onClicked: root.step = "summary" },
         DButton { visible: root.step === "confirm"; variant: "text"; text: "No"; enabled: !root.waiting; onClicked: root.cancel() },
         DButton { visible: root.step === "confirm"; variant: "filled"; text: "Yes"; enabled: !root.waiting; onClicked: root.confirmYes() },
-        DButton { visible: root.step === "result"; variant: "filled"; text: "OK"; onClicked: root.close() }
+        DButton { visible: root.step === "result"; variant: "filled"; text: root.result.okLabel || "Ok"; onClicked: root.close() }
     ]
 }
