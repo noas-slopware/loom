@@ -58,7 +58,9 @@ The [DMS Roon plugin](https://github.com/NoaHimesaka1873/dms-plugin-roon) knows 
 ## Building from source
 
 Needs CMake 3.28+, Ninja, libsystemd and nlohmann-json for the backend, the command line and the
-terminal frontend (plus chafa and libjpeg-turbo for the terminal one). The Qt frontends need Qt 6.8+
+terminal frontend (plus chafa and libjpeg-turbo for the terminal one). The backend (loomd) also needs TagLib (import and
+export tags), libjpeg-turbo, libpng, giflib, libtiff and libwebp (the export's cover, as Roon's Imagoo decodes and
+encodes it) and OpenSSL (HTTPS: web cover URLs and Roon's internet discovery of Roon OS devices and Roon Bridges). The Qt frontends need Qt 6.8+
 (`qt6-base`, `qt6-declarative`; `qt6-shadertools` for DMS; KF6 Kirigami, Kirigami Addons, KConfig,
 KColorScheme and KIconThemes for Plasma); GNOME needs GTK4, libadwaita, json-glib and libsoup 3.
 

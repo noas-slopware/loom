@@ -122,6 +122,11 @@ public:
     std::function<std::string(const Upload &)> onUpload;   // the answer body (a Sooid in hex); default: a fresh one
     // Plain HTTP GETs on the HTTP port (not the API's WebSocket): the body, nullopt = 404.
     std::function<std::optional<Bytes>(const std::string &target)> onHttpGet;
+    // ---- agent I (parity round 3): extra response headers for those GETs ("Original-Size: 40x40\r\n"), and plain
+    // HTTP POSTs (Roon's internet discovery, pointed here by LOOM_DISCOVERY_URL): the body, nullopt = 404; every POST kept.
+    std::function<std::string(const std::string &target)> httpGetHeaders;
+    std::function<std::optional<Bytes>(const std::string &target, const Bytes &body)> onHttpPost;
+    std::vector<std::pair<std::string, Bytes>> posts;
     // SOOD queries for another service (a `service_id` or `who_has_service_id` property): the replies to send.
     std::function<std::vector<std::vector<std::pair<std::string, std::string>>>(const Json &query)> onOtherSood;
 
