@@ -530,6 +530,9 @@ void LiveSource2::loadDiscover(int birthYearArg, int maxCountArg)
                 const std::string review = featured.get("Review").toString();
                 if (!review.empty())
                     row["review"] = review;
+                // AlbumLite.ImportDate: Roon labels recently imported albums "Added Today" / "Added Yesterday".
+                if (const uint64_t imported = a->field("ImportDate").toULongLong())
+                    row["importedMs"] = loom::base::dotnetBinaryToMsSinceEpoch(imported);
                 return row;
             };
             auto shelf = [&](const char *field, const std::function<Json(const Value &)> &row) -> Json {
