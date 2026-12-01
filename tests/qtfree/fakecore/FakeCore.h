@@ -107,6 +107,21 @@ public:
     // everything the daemon does from the first discovery on).
     bool soodAnswers = true;
 
+    // ---- agent H (parity round 2): the connect answer, RemoteImport's uploads, SENDMSG bodies ------------------
+    // Frames to answer the ConnectRequest with (rid given), instead of the empty answer; with answerGetSvc false the
+    // root service never comes (a Core refusing our version).
+    std::function<Bytes(uint32_t rid)> onConnectRequest;
+    bool answerGetSvc = true;
+    std::vector<Bytes> messages;   // every SENDMSG body
+    struct Upload {
+        std::string target;   // "/import/upload?transaction_id=...&extension=.flac&..."
+        Bytes body;
+    };
+    std::vector<Upload> uploads;
+    std::function<std::string(const Upload &)> onUpload;   // the answer body (a Sooid in hex); default: a fresh one
+    // SOOD queries for another service (a `service_id` or `who_has_service_id` property): the replies to send.
+    std::function<std::vector<std::vector<std::pair<std::string, std::string>>>(const Json &query)> onOtherSood;
+
     // ---- the extension API --------------------------------------------------------------------------
     Json zones = Json::array();   // transport:2 zones as the Core sends them
     std::vector<std::string> mooRequests;

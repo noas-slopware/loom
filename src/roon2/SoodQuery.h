@@ -24,7 +24,8 @@ public:
     SoodQuery &operator=(const SoodQuery &) = delete;
 
     // Send {props..., _tid} to multicast, broadcast and every interface's broadcast; listen windowMs.
-    void query(const std::vector<std::pair<std::string, std::string>> &props, int windowMs);
+    void query(const std::vector<std::pair<std::string, std::string>> &props, int windowMs,
+               const std::vector<std::string> &unicastIpv4 = {});
     bool running() const { return m_window.isActive(); }
 
     static loom::base::Bytes build(const std::vector<std::pair<std::string, std::string>> &props);

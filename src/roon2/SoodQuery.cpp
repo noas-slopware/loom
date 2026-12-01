@@ -43,7 +43,7 @@ Bytes SoodQuery::build(const std::vector<std::pair<std::string, std::string>> &p
     return out;
 }
 
-void SoodQuery::query(const std::vector<std::pair<std::string, std::string>> &props, int windowMs)
+void SoodQuery::query(const std::vector<std::pair<std::string, std::string>> &props, int windowMs, const std::vector<std::string> &unicastIpv4)
 {
     if (!m_socket.isBound() && !m_socket.bind(0)) {
         m_loop.invokeLater([this] { finished.emit(); }, m_life.guard());
@@ -55,6 +55,10 @@ void SoodQuery::query(const std::vector<std::pair<std::string, std::string>> &pr
     m_socket.writeDatagram(q, "255.255.255.255", kSoodPort);
     for (const std::string &bcast : ipv4BroadcastAddresses())
         m_socket.writeDatagram(q, bcast, kSoodPort);
+    // The user's own addresses (Sooloos.SOOD.Connection.AddUserIP: Roon sends every query there too).
+    for (const std::string &ip : unicastIpv4)
+        if (isIpv4Literal(ip))
+            m_socket.writeDatagram(q, ip, kSoodPort);
     m_window.start(windowMs);
 }
 

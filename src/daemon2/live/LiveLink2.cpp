@@ -309,7 +309,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
             m_roon.props().set("roonOs", roonOsProp(false, L.roonOsItems));
         }));
         m_roon.props().set("roonOs", roonOsProp(true, L.roonOsItems));
-        L.roonOsQuery->query({{"who_has_service_id", kRoonBoxServiceId}}, kRoonOsScanMs);
+        L.roonOsQuery->query({{"who_has_service_id", kRoonBoxServiceId}}, kRoonOsScanMs, {m_roon.manualCoreHost(), m_core.host});
         return true;
     }
 
@@ -388,7 +388,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
             L.bridges[uniqueId] = std::move(b);
         }));
         L.conns.push_back(L.bridgeQuery->finished.scoped([publishBridges] { publishBridges(); }));
-        L.bridgeQuery->query({{"service_id", kRoonBridgeServiceId}}, kBridgeScanMs);
+        L.bridgeQuery->query({{"service_id", kRoonBridgeServiceId}}, kBridgeScanMs, {m_roon.manualCoreHost(), m_core.host});
         publishBridges();
         return true;
     }
