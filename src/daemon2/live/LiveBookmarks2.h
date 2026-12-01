@@ -8,6 +8,11 @@
 #include <optional>
 #include <string>
 
+namespace loom::intern2 {
+class Remoting;
+class Value;
+} // namespace loom::intern2
+
 namespace loom::daemon2 {
 
 // The page a bookmark opens: {page, ...} with page one of "home", "search" {terms}, "album" / "artist" / "work"
@@ -29,6 +34,11 @@ loom::base::Bytes persistentIdBinary(const loom::base::Json &id);
 // Sooid's ToArray() bytes (type, datatype, payload).
 std::optional<loom::base::Bytes> sooidFromText(const std::string &s);
 std::string sooidText(const loom::base::Bytes &toArray);
+
+// The persistent id as the remoting struct a call takes (Roon_Broker_Api_PersistentAlbumId_Adapter.Serialize: BrokerId,
+// Library<X>Id, External<X>Ids length-prefixed) and back from the struct a call returns.
+loom::base::Bytes persistentStructArg(loom::intern2::Remoting &rem, const loom::base::Json &id);
+loom::base::Json persistentFromValue(int type, const loom::intern2::Value &v);
 
 std::string bookmarkBase64Encode(std::string_view b);
 std::optional<std::string> bookmarkBase64Decode(std::string_view s);

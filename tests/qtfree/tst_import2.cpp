@@ -11,7 +11,11 @@
 #include "roon2/RnetJsonClient.h"
 #include "roon2/SoodQuery.h"
 #include "roon2/intern/Connection.h"
+#include "roon2/intern/Args.h"
+#include "roon2/intern/Calls.h"
 #include "roon2/intern/FseMessage.h"
+#include "roon2/intern/Remoting.h"
+#include "roon2/intern/Wire.h"
 #include "roon2/Sood.h"
 
 #include "base/Strings.h"
@@ -293,6 +297,41 @@ TEST_CASE(bookmarkData)
     CHECK_EQ(sooidText(*sooidFromText("5:2:AQID")), std::string("5:2:AQID"));
     const Json pl = bookmarkTarget("playlistdetails", Json{{"playlist_id", "12:1:00112233-4455-6677-8899-aabbccddeeff"}});
     CHECK_EQ(loom::base::jstr(pl["sooid"]), std::string("0c01" "33221100554477668899aabbccddeeff"));
+}
+
+// The new calls' wire signatures, as Roon's catalog (Roon.Broker.Api) names them, and the argument shapes the generated
+// proxies write (Roon_Broker_Api_RemoteImport_Proxy: WriteGuid; WriteGuid + WriteByteArray; the persistent id adapters).
+TEST_CASE(newCallSignatures)
+{
+    CHECK_EQ(methodSignature("Library", "FindImportDuplicates", {"IEnumerable<ImportCandidate>", "ResultCallback<IList<ImportCandidateStatus>>"}),
+             std::string("Sooloos.Broker.Api.Library::FindImportDuplicates(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.ImportCandidate>, "
+                         "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.ImportCandidateStatus>>)"));
+    CHECK_EQ(methodSignature("RemoteImport", "Begin", {"Guid", "ResultCallback<Guid>"}),
+             std::string("Sooloos.Broker.Api.RemoteImport::Begin(System.Guid, Base.ResultCallback<System.Guid>)"));
+    CHECK_EQ(methodSignature("RemoteImport", "AddFile", {"Guid", "byte[]"}), std::string("Sooloos.Broker.Api.RemoteImport::AddFile(System.Guid, System.Byte[])"));
+    CHECK_EQ(methodSignature("RemoteImport", "Commit", {"Guid", "ResultCallback"}), std::string("Sooloos.Broker.Api.RemoteImport::Commit(System.Guid, Base.ResultCallback)"));
+    CHECK_EQ(methodSignature("RemoteImport", "Cancel", {"Guid"}), std::string("Sooloos.Broker.Api.RemoteImport::Cancel(System.Guid)"));
+    CHECK_EQ(methodSignature("Library", "GetAlbumIdsForTrackIds", {"IEnumerable<Sooid>", "ResultCallback<IList<Tuple<Sooid, long>>>"}),
+             std::string("Sooloos.Broker.Api.Library::GetAlbumIdsForTrackIds(System.Collections.Generic.IEnumerable<System.Sooid>, "
+                         "Base.ResultCallback<System.Collections.Generic.IList<System.Tuple<System.Sooid, long>>>)"));
+    CHECK_EQ(methodSignature("Library", "GetAlbumLite", {"PersistentAlbumId", "ResultCallback<AlbumLite>"}),
+             std::string("Sooloos.Broker.Api.Library::GetAlbumLite(Sooloos.Broker.Api.PersistentAlbumId, Base.ResultCallback<Sooloos.Broker.Api.AlbumLite>)"));
+    CHECK_EQ(methodSignature("Library", "GetPersistentAlbumId", {"AlbumBase", "ResultCallback<PersistentAlbumId>"}),
+             std::string("Sooloos.Broker.Api.Library::GetPersistentAlbumId(Sooloos.Broker.Api.AlbumBase, Base.ResultCallback<Sooloos.Broker.Api.PersistentAlbumId>)"));
+    // AddFile's arguments: the Guid's 16 bytes, then the byte[] (its length, then the bytes).
+    const Bytes tx = loom::base::fromHex("00112233445566778899aabbccddeeff");
+    const Bytes args = Args().guid(tx).bytes(Bytes("abc")).data();
+    CHECK(loom::base::toHex(args).starts_with("00112233445566778899aabbccddeeff"));
+    CHECK(loom::base::toHex(args).ends_with(loom::base::toHex("abc")));
+    // A persistent id as the struct GetAlbumLite takes: an inline struct with BrokerId, LibraryAlbumId and the
+    // length-prefixed (count, sooids) external ids.
+    Connection idle;
+    Remoting rem(idle);
+    const Json id{{"type", 2}, {"brokerId", "00112233445566778899aabbccddeeff"}, {"libraryId", "0502abcd"}, {"externalIds", Json::array({"070201"})}};
+    const Bytes s = loom::daemon2::persistentStructArg(rem, id);
+    CHECK_EQ(s.at(0), char(1));   // an inline value struct
+    CHECK(loom::base::contains(loom::base::toHex(s), "0502abcd"));
+    CHECK(loom::base::contains(loom::base::toHex(s), "070201"));
 }
 
 HARNESS_MAIN()

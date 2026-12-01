@@ -24,13 +24,13 @@ using loom::base::jget;
 using loom::base::jstr;
 
 namespace {
-
 const char *persistentStruct(int type) { return type == 2 ? "PersistentAlbumId" : type == 1 ? "PersistentPerformerId" : "PersistentWorkId"; }
 const char *persistentMember(int type) { return type == 2 ? "Album" : type == 1 ? "Performer" : "Work"; }
+} // namespace
 
 // The remoting struct of a persistent id (Roon_Broker_Api_PersistentAlbumId_Adapter.Serialize): BrokerId, Library<X>Id,
 // External<X>Ids as a length-prefixed (count, sooids).
-Bytes persistentStructArg(Remoting &rem, const Json &id)
+Bytes persistentStructArg(loom::intern2::Remoting &rem, const Json &id)
 {
     const int type = loom::base::jint(jget(id, "type"));
     const std::string m = persistentMember(type);
@@ -51,7 +51,7 @@ Bytes persistentStructArg(Remoting &rem, const Json &id)
 }
 
 // A returned persistent id (the adapter's Deserialize) as the JSON parsePersistentId gives.
-Json persistentFromValue(int type, const Value &v)
+Json persistentFromValue(int type, const loom::intern2::Value &v)
 {
     const std::string m = persistentMember(type);
     Json out{{"type", type}};
@@ -77,8 +77,6 @@ Json persistentFromValue(int type, const Value &v)
     out["externalIds"] = ext;
     return out;
 }
-
-} // namespace
 
 bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Json &args)
 {

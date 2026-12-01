@@ -6,6 +6,7 @@
 #include <taglib/aifffile.h>
 #include <taglib/attachedpictureframe.h>
 #include <taglib/commentsframe.h>
+#include <taglib/dsdifffile.h>
 #include <taglib/dsffile.h>
 #include <taglib/flacfile.h>
 #include <taglib/flacpicture.h>
@@ -521,6 +522,8 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
         file = std::make_unique<TagLib::RIFF::AIFF::File>(path.c_str());
     else if (ext == ".dsf")
         file = std::make_unique<TagLib::DSF::File>(path.c_str());
+    else if (ext == ".dff")
+        file = std::make_unique<TagLib::DSDIFF::File>(path.c_str());
     if (!file || !file->isValid())
         return false;
 
@@ -596,6 +599,8 @@ bool readTags(const std::string &path, TagPairs &out, Cover *cover)
         dumpId3(a->hasID3v2Tag() ? a->tag() : nullptr, out, cover);
     } else if (auto *d = dynamic_cast<TagLib::DSF::File *>(file.get())) {
         dumpId3(d->tag(), out, cover);
+    } else if (auto *dd = dynamic_cast<TagLib::DSDIFF::File *>(file.get())) {
+        dumpId3(dd->hasID3v2Tag() ? dd->ID3v2Tag() : nullptr, out, cover);
     } else if (auto *m4 = dynamic_cast<TagLib::MP4::File *>(file.get())) {
         dumpMp4(m4->tag(), out, cover);
     }

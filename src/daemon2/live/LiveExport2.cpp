@@ -24,6 +24,7 @@
 #include "roon2/intern/Wire.h"
 
 #include "base/Strings.h"
+#include "base/Unicode.h"
 #include "base/System.h"
 #include "base/WebSocket.h"   // sha1
 
@@ -77,8 +78,14 @@ std::string cleanPathComponent(const std::string &s)
     for (size_t i = 0; i < s.size() && chars < 70;) {
         const size_t start = i;
         const char32_t c = loom::base::utf8Next(s, i);
-        const bool keep = (c < 0x80 && (std::isalnum(int(c)) || std::string_view("()[]{}_, -.&'").find(char(c)) != std::string_view::npos))
-                       || (c >= 0x80 && !(c >= 0x2000 && c <= 0x206f) && c != 0xa0 && !(c >= 0x3000 && c <= 0x303f));   // letters / digits beyond ASCII
+        // char.IsLetterOrDigit: L* or Nd (C# walks UTF-16 units, so a character beyond the BMP counts twice and, being two
+        // surrogates, becomes "__").
+        const bool keep = loom::base::isLetter(c) || loom::base::isDigit(c) || (c < 0x80 && std::string_view("()[]{}_, -.&'").find(char(c)) != std::string_view::npos);
+        if (c > 0xffff) {
+            out += keep ? std::string("__") : std::string("__");
+            chars += 2;
+            continue;
+        }
         out += keep ? s.substr(start, i - start) : std::string("_");
         ++chars;
     }
@@ -579,8 +586,10 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         post(Json{{"failedTrackCount", failed}});
                         continue;
                     }
-                    if (cleanUp)   // ExportDirectoryContents.CleanUp: older copies of the same tracks, empty folders after them
-                        for (const std::string &old : journal->deleteable) {
+                    // ExportDirectoryContents.CleanUp: older copies of the same tracks and the folders they leave empty. Roon runs
+                    // it after every journal line (_AddToJournal2) and again when the group asks (cleanUp), so always.
+                    (void)cleanUp;
+                    for (const std::string &old : journal->deleteable) {
                             const fs::path p = fs::path(dest) / old;
                             fs::remove(p, ec);
                             if (fs::is_empty(p.parent_path(), ec))

@@ -211,7 +211,9 @@ void Session::open(const std::string &host, const std::string &coreId, uint16_t 
     m_connections.push_back(m_graph.objectChanged.scoped([this](uint64_t, const std::string &, bool) { m_changedSinceFlush = true; }));
     m_connections.push_back(m_graph.flushed.scoped([this] {
         m_flushedOnce = true;
-        if (m_state == State::Loading && m_rootResolved) {
+        // A Core that refused our version (InvalidVersionResponse) still answers GETSVC (ServerConnectionV2.OnGetService
+        // isn't gated); Roon's client never asks then, so the link must not become Ready either.
+        if (m_state == State::Loading && m_rootResolved && !m_invalidVersion) {
             setState(State::Ready);
             m_changedSinceFlush = false;
             ready.emit();
@@ -252,7 +254,7 @@ void Session::onEstablished()
         // Core happens to push something else (zone/queue change), which on a quiet Core never
         // comes: the "Connecting to Roon..." stalls. The initial graph is complete at that FLUSH,
         // so with nothing changed since, the session is ready now.
-        if (m_state == State::Loading && m_flushedOnce && !m_changedSinceFlush) {
+        if (m_state == State::Loading && m_flushedOnce && !m_changedSinceFlush && !m_invalidVersion) {
             setState(State::Ready);
             ready.emit();
         }

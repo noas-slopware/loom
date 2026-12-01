@@ -107,6 +107,7 @@ struct LiveSource2::LinkState {
     Json serverUpdates;               // UpdatesChangedResponse while refused
     // Roon OS
     std::unique_ptr<roon2::SoodQuery> roonOsQuery;
+    std::vector<loom::base::ScopedConnection> roonOsConns, bridgeConns;
     Json roonOsItems = Json::array();
     // Roon Bridges
     struct Bridge {
@@ -135,10 +136,7 @@ LiveSource2::LinkState &LiveSource2::link()
 
 void LiveSource2::watchConnectVersion(Session *s)
 {
-    LinkState &L = link();
-    L.mismatch = Json::object();
-    L.serverUpdates = nullptr;
-    m_roon.props().set("coreVersionMismatch", L.mismatch);
+    // The prop stays while a refused Core is retried; a ConnectResponse (accepted) clears it.
     if (!s)
         return;
     const std::string coreName = m_core.name;
@@ -166,7 +164,12 @@ void LiveSource2::watchConnectVersion(Session *s)
         } else if (type.ends_with(".UpdatesChangedResponse")) {
             L.serverUpdates = serverUpdates(msg);
         } else {
-            return;   // ConnectResponse: the normal path
+            if (type.ends_with(".ConnectResponse") && !L.mismatch.empty()) {   // accepted: the normal path
+                L.mismatch = Json::object();
+                L.serverUpdates = nullptr;
+                m_roon.props().set("coreVersionMismatch", L.mismatch);
+            }
+            return;
         }
         if (!jbool(jget(L.mismatch, "active")))
             return;
@@ -241,10 +244,9 @@ Json bridgeRow(const Json &data, const Json &updates, bool connected)
 void LiveSource2::startNetworkDevices()
 {
     LinkState &L = link();
+    m_roon.props().set("coreVersionMismatch", Json::object());
     m_roon.props().set("roonOs", roonOsProp(false, L.roonOsItems));
     m_roon.props().set("roonBridges", Json{{"searching", false}, {"items", Json::array()}});
-    if (std::getenv("LOOM_NO_BRIDGES"))
-        return;   // test hook
     handleLinkCommand("roonBridgesRefresh", Json::object());
 }
 
@@ -284,8 +286,9 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
         if (L.roonOsQuery && L.roonOsQuery->running())
             return true;
         L.roonOsItems = Json::array();
+        L.roonOsConns.clear();
         L.roonOsQuery = std::make_unique<roon2::SoodQuery>(m_loop);
-        L.conns.push_back(L.roonOsQuery->reply.scoped([this](const Json &p, const std::string &sender) {
+        L.roonOsConns.push_back(L.roonOsQuery->reply.scoped([this](const Json &p, const std::string &sender) {
             LinkState &L = link();
             // ev_sood_roonbox_message: service_id must be the Roon OS one; IP is the sender.
             if (loom::base::toLowerAscii(jstr(jget(p, "service_id"))) != kRoonBoxServiceId)
@@ -304,7 +307,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
             L.roonOsItems.push_back(box);
             m_roon.props().set("roonOs", roonOsProp(true, L.roonOsItems));
         }));
-        L.conns.push_back(L.roonOsQuery->finished.scoped([this] {
+        L.roonOsConns.push_back(L.roonOsQuery->finished.scoped([this] {
             LinkState &L = link();
             m_roon.props().set("roonOs", roonOsProp(false, L.roonOsItems));
         }));
@@ -316,8 +319,9 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
     if (command == "roonBridgesRefresh") {
         if (L.bridgeQuery && L.bridgeQuery->running())
             return true;
+        L.bridgeConns.clear();
         L.bridgeQuery = std::make_unique<roon2::SoodQuery>(m_loop);
-        L.conns.push_back(L.bridgeQuery->reply.scoped([this, publishBridges](const Json &p, const std::string &sender) {
+        L.bridgeConns.push_back(L.bridgeQuery->reply.scoped([this, publishBridges](const Json &p, const std::string &sender) {
             LinkState &L = link();
             // RoonBridgeDiscovery.ev_data: every field must be there, service id the bridge's.
             const std::string uniqueId = jstr(jget(p, "unique_id"));
@@ -387,7 +391,7 @@ bool LiveSource2::handleLinkCommand(const std::string &command, const Json &args
             br->client->connectTo(sender, uint16_t(*tcpPort));
             L.bridges[uniqueId] = std::move(b);
         }));
-        L.conns.push_back(L.bridgeQuery->finished.scoped([publishBridges] { publishBridges(); }));
+        L.bridgeConns.push_back(L.bridgeQuery->finished.scoped([publishBridges] { publishBridges(); }));
         L.bridgeQuery->query({{"service_id", kRoonBridgeServiceId}}, kBridgeScanMs, {m_roon.manualCoreHost(), m_core.host});
         publishBridges();
         return true;
