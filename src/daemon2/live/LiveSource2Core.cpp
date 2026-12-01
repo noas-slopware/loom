@@ -739,6 +739,18 @@ using namespace loom::daemon2::live;
 using loom::base::Bytes;
 using loom::base::Json;
 
+namespace {
+// brooexposure_BROKERZone.property_get_name: Zone.Name is only the custom name; without one a single-output zone is called
+// after its endpoint (a grouped zone has no name of its own there).
+std::string zoneDisplayName(const ObjectGraph &g, const RoonObject &zone)
+{
+    if (std::string custom = zone.str("Name"); !custom.empty())
+        return custom;
+    const std::vector<const RoonObject *> eps = g.resolveItems(g.object(zone.ref("Endpoints")));
+    return eps.size() == 1 ? eps.front()->str("Name") : std::string();
+}
+} // namespace
+
 void LiveSource2::refreshArtistFlags()
 {
     const RoonObject *p = m_artistOid ? m_session->graph().object(m_artistOid) : nullptr;
@@ -1164,7 +1176,7 @@ void LiveSource2::publishDisplays()
             {"type", typeStr},
             {"enabled", !d->field("SupportsIsEnabled").toBool() || d->field("IsEnabled").toBool()},
             {"activeOnCurrent", curZoneOid != 0 && activeZoneOid == curZoneOid},
-            {"activeZoneName", az ? az->str("Name") : std::string()},
+            {"activeZoneName", az ? zoneDisplayName(g, *az) : std::string()},
             // Roon's Displays dialog (zone_displays_item): the toggle (Display now / Stop display) is `active`, the dropdown is
             // `automatic`: the selected zone is in ZoneDisplay.AutomaticZones ("Start on playback") or not ("Don't start on playback").
             {"active", activeZoneOid != 0},
@@ -1220,7 +1232,7 @@ void LiveSource2::publishAudioDevices()
             {"status", status},
             {"enabled", enabled},
             {"hasZone", z != nullptr},
-            {"zoneName", z ? z->str("Name") : std::string()},
+            {"zoneName", z ? zoneDisplayName(g, *z) : std::string()},
             {"zoneId", z ? loom::base::toHex(z->field("ZoneId").toByteArray()) : std::string()},
             {"zoneOid", z ? std::to_string(z->oid) : std::string()},
         });
