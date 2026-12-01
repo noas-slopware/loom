@@ -538,6 +538,65 @@ public:
     Q_PROPERTY(QVariantMap mergeInfo READ mergeInfo NOTIFY mergeInfoChanged)
     QVariantMap mergeInfo() const { return m_mergeInfo; }
     void setMergeInfo(const QVariantMap &m) { if (m != m_mergeInfo) { m_mergeInfo = m; emit mergeInfoChanged(); } }
+    // ---- loomd2 only, parity batches 4 to 6 (docs "Library browsers", "Home", "Detail pages"): one block with its own
+    // signals and members, so the other batches' blocks merge next to it.
+    Q_PROPERTY(QVariantMap browserSections READ browserSections NOTIFY browserSectionsChanged)
+    QVariantMap browserSections() const { return m_browserSections; }
+    void setBrowserSections(const QVariantMap &m) { if (m != m_browserSections) { m_browserSections = m; emit browserSectionsChanged(); } }
+    Q_PROPERTY(QVariantMap browserAlphaNav READ browserAlphaNav NOTIFY browserAlphaNavChanged)
+    QVariantMap browserAlphaNav() const { return m_browserAlphaNav; }
+    void setBrowserAlphaNav(const QVariantMap &m) { if (m != m_browserAlphaNav) { m_browserAlphaNav = m; emit browserAlphaNavChanged(); } }
+    Q_PROPERTY(QVariantMap browserJump READ browserJump NOTIFY browserJumpChanged)
+    QVariantMap browserJump() const { return m_browserJump; }
+    void setBrowserJump(const QVariantMap &m) { if (m != m_browserJump) { m_browserJump = m; emit browserJumpChanged(); } }
+    Q_PROPERTY(QVariantMap genreTree READ genreTree NOTIFY genreTreeChanged)
+    QVariantMap genreTree() const { return m_genreTree; }
+    void setGenreTree(const QVariantMap &m) { if (m != m_genreTree) { m_genreTree = m; emit genreTreeChanged(); } }
+    Q_PROPERTY(QVariantMap smartPlaylistFocus READ smartPlaylistFocus NOTIFY smartPlaylistFocusChanged)
+    QVariantMap smartPlaylistFocus() const { return m_smartPlaylistFocus; }
+    void setSmartPlaylistFocus(const QVariantMap &m) { if (m != m_smartPlaylistFocus) { m_smartPlaylistFocus = m; emit smartPlaylistFocusChanged(); } }
+    Q_PROPERTY(QVariantMap listeningDetails READ listeningDetails NOTIFY listeningDetailsChanged)
+    QVariantMap listeningDetails() const { return m_listeningDetails; }
+    void setListeningDetails(const QVariantMap &m) { if (m != m_listeningDetails) { m_listeningDetails = m; emit listeningDetailsChanged(); } }
+    Q_PROPERTY(QVariantMap nowPlayingFile READ nowPlayingFile NOTIFY nowPlayingFileChanged)
+    QVariantMap nowPlayingFile() const { return m_nowPlayingFile; }
+    void setNowPlayingFile(const QVariantMap &m) { if (m != m_nowPlayingFile) { m_nowPlayingFile = m; emit nowPlayingFileChanged(); } }
+    Q_PROPERTY(QVariantMap mix READ mix NOTIFY mixChanged)
+    QVariantMap mix() const { return m_mix; }
+    void setMix(const QVariantMap &m) { if (m != m_mix) { m_mix = m; emit mixChanged(); } }
+    Q_PROPERTY(QVariantMap playlistExtras READ playlistExtras NOTIFY playlistExtrasChanged)
+    QVariantMap playlistExtras() const { return m_playlistExtras; }
+    void setPlaylistExtras(const QVariantMap &m) { if (m != m_playlistExtras) { m_playlistExtras = m; emit playlistExtrasChanged(); } }
+    Q_PROPERTY(QVariantMap playlistImproverItems READ playlistImproverItems NOTIFY playlistImproverItemsChanged)
+    QVariantMap playlistImproverItems() const { return m_playlistImproverItems; }
+    void setPlaylistImproverItems(const QVariantMap &m) { if (m != m_playlistImproverItems) { m_playlistImproverItems = m; emit playlistImproverItemsChanged(); } }
+    Q_PROPERTY(QVariantMap playlistDuplicates READ playlistDuplicates NOTIFY playlistDuplicatesChanged)
+    QVariantMap playlistDuplicates() const { return m_playlistDuplicates; }
+    void setPlaylistDuplicates(const QVariantMap &m) { if (m != m_playlistDuplicates) { m_playlistDuplicates = m; emit playlistDuplicatesChanged(); } }
+    Q_PROPERTY(QVariantMap artistPicker READ artistPicker NOTIFY artistPickerChanged)
+    QVariantMap artistPicker() const { return m_artistPicker; }
+    void setArtistPicker(const QVariantMap &m) { if (m != m_artistPicker) { m_artistPicker = m; emit artistPickerChanged(); } }
+    Q_PROPERTY(QVariantMap artistViewAll READ artistViewAll NOTIFY artistViewAllChanged)
+    QVariantMap artistViewAll() const { return m_artistViewAll; }
+    void setArtistViewAll(const QVariantMap &m) { if (m != m_artistViewAll) { m_artistViewAll = m; emit artistViewAllChanged(); } }
+Q_SIGNALS:
+    void browserSectionsChanged();
+    void browserAlphaNavChanged();
+    void browserJumpChanged();
+    void genreTreeChanged();
+    void smartPlaylistFocusChanged();
+    void listeningDetailsChanged();
+    void nowPlayingFileChanged();
+    void mixChanged();
+    void playlistExtrasChanged();
+    void playlistImproverItemsChanged();
+    void playlistDuplicatesChanged();
+    void artistPickerChanged();
+    void artistViewAllChanged();
+private:
+    QVariantMap m_browserSections, m_browserAlphaNav, m_browserJump, m_genreTree, m_smartPlaylistFocus, m_listeningDetails,
+        m_nowPlayingFile, m_mix, m_playlistExtras, m_playlistImproverItems, m_playlistDuplicates, m_artistPicker, m_artistViewAll;
+public:
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }

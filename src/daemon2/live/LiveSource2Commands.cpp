@@ -69,6 +69,10 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     using loom::base::jstrOr;
     using loom::base::trimmed;
 
+    // Parity batches 4 to 6 (LiveBrowse2.cpp, LiveHomeMore2.cpp, LiveDetail2.cpp): only their own names, and albumAction's
+    // ban / unban / removeListenLater / addLibrary.
+    if (handleBrowseCommand(command, args) || handleHomeMoreCommand(command, args) || handleDetailCommand(command, args))
+        return;
     // Selections first: they take `oids` (or a browser's Select all) on commands that otherwise take one `oid`.
     if (handleSelectionCommand(command, args))
         return;

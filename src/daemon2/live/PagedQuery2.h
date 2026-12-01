@@ -60,6 +60,11 @@ public:
     // outlives the request. cb gets the objects ({} when the query isn't running or the Core refused).
     void selectAll(std::function<void(std::vector<uint64_t>)> cb);
 
+    // The running query (0 before the Core answered) and its type, for the calls Roon makes on it besides the pages
+    // (AlphaNavNextChars, AlphaIndexOf, ...: LiveBrowse2.cpp).
+    uint64_t queryOid() const { return m_queryOid; }
+    std::string queryType() const { return liteType(); }
+
     int count() const override { return int(m_rows.size()); }
     int total() const override { return m_total; }
     bool loading() const override { return m_loading; }

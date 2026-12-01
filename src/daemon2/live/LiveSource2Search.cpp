@@ -609,13 +609,18 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
         m_session->release(m_albumOid);
     m_albumOid = 0;
     m_albumConn.disconnect();
-    m_roon.setAlbum(base);
+    m_roon.setAlbum(withLoadStatus("album", base, "InProgress", albumLiteOid));
     const auto life = m_life.guard();
     m_session->call(m_session->serviceOid("Library"), "Library", "GetAlbum",
                     {"AlbumBase", "ResultCallback<Album>"}, Args().ref(albumLiteOid).data(),
-                    [this, life, base](const CallResult &r) {
-        if (!life || !r.success)
+                    [this, life, base, albumLiteOid](const CallResult &r) {
+        if (!life)
             return;
+        if (!r.success) {   // Roon's album_status texts (docs "Detail pages")
+            if (albumKeyIs(m_roon.album(), jstr(base, "key")))
+                m_roon.setAlbum(withLoadStatus("album", m_roon.album(), r.status, albumLiteOid));
+            return;
+        }
         const Value v = m_session->graph().decodeReturnValue(r.payload);
         if (!v.isRef())
             return;
@@ -660,6 +665,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 out["moreFromArtist"] = albumsIn(g, v.get("InLibrary").refOid(), c);
                 return out;
             }, apply);
+            loadAlbumMore(m_albumOid, apply);   // collaborators, similar performers (LiveDetail2.cpp)
         }
         auto fill = [this, life, base] {
             if (!life)
@@ -712,6 +718,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 row["artist"] = plainCredits(t->str("PerformedBy"));
                 row["length"] = t->field("LengthSeconds").toJson();
                 row["format"] = t->str("Format");
+                trackDetailExtras(*t, row);
                 // Roon's ▶24 (this profile's plays) and ◉5 (other recordings of the same performance).
                 // "Playlists: …" / "Tags: …" lines (Track.Playlists DataList<Playlist>, Track.Tags DataList<TagLite>).
                 {
@@ -934,6 +941,9 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                 album["date"] = full.isValid() ? loom::base::localeDateFormat(full, "d MMMM yyyy")
                                 : d.y > 0 ? std::to_string(d.y) : std::string();
             }
+            albumDetailExtras(*al, tracks, album);
+            album["status"] = "Loaded";
+            album["statusText"] = "";
             m_roon.setAlbum(album);
             if (complete)   // credits' people stream in a batch later; refill then
                 m_albumConn.disconnect();

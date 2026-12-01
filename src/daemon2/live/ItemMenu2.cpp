@@ -28,6 +28,17 @@ Json call(const std::string &method, Json args)
 
 } // namespace
 
+// The Core's IRecommendationList keys (Roon.Broker.Music.LibraryApi: new RecommendationList<...>(..., key)).
+std::string recommendationListKey(const std::string &name)
+{
+    static const char *const keys[] = {"NewReleasesForYou", "GenreNewReleases", "PerformerNewReleases", "AlbumNewReleases",
+                                       "PerformerRecommendedAlbums", "PerformerLatestAlbums", "PerformerAppearsOnAlbums"};
+    for (const char *k : keys)
+        if (name == k)
+            return name;
+    return {};
+}
+
 Json buildItemMenu(const MenuFacts &f)
 {
     // The kind as Roon's data map holds it: a queue row is its track; a composer is a performer for the calls.
@@ -207,7 +218,10 @@ Json buildItemMenu(const MenuFacts &f)
     if (showremovequeue && f.kind == "queue")
         add("removeQueue", "Remove from queue",
             {{"call", call("itemAction", Json{{"kind", "queue"}, {"oid", f.oid}, {"action", "remove"}})}});
-    // 31. Dismiss from this list: not offered.
+    // 31. Dismiss from this list (albums only: the Core's DismissRecommendations takes AlbumLite objects).
+    if (!f.dismissList.empty() && k == "album")
+        add("dismiss", "Dismiss from this list",
+            {{"call", call("dismissRecommendations", Json{{"list", f.dismissList}, {"oids", Json::array({f.oid})}})}});
     // 32. Ban / Unban
     if (f.supportsGlobalBans && favKinds) {
         const std::string noun = k == "album" && f.isShow ? "show" : k;

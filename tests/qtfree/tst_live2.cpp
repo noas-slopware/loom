@@ -30,6 +30,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <functional>
+#include <map>
 #include <set>
 #include <signal.h>
 #include <sys/wait.h>
@@ -730,14 +731,115 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   oid                      list:tags rows, tag page tag / genre rows, the genre prop and its subgenres: the Tag / genre
 //                            object the item-menu calls take (dropped only where the oracle's row has no oid at all)
 //   performanceOid           work page recording rows: the recording's Performance (itemMenu / itemExport kind performance)
+//   the parity batches 4 to 6 (docs "Library browsers", "Home", "Detail pages"):
+//     album prop: version, releaseDate, originalReleaseDate, recordingStartDate, recordingEndDate, catalogNumber, productCode,
+//     country, labels, explicit, available, isLive, isBootleg, isCompilation, isShow, isVariousArtists, type, loudnessRange,
+//     source, typeLine, banned, listenLater, inLibrary, missingTracks, completeAlbum, imageCount, documents, status,
+//     statusText; disc headers: image, date, memberAlbumKey, memberAlbumTitle, memberAlbumArtist; track rows:
+//     librettistsBy, conductedBy, ensembles, location, performanceDate, performanceEndDate, hasLyrics, hasLrc, playable,
+//     corrupt, kbps, sectionName, partName; Roon texts (reviews, bios, descriptions): language, sourceId, mentions; the new
+//     props and the home, genre and history keys listed below
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
-                                             "performanceOid"};
+                                             "performanceOid",
+                                             // parity batches 4 to 6
+                                             "version", "releaseDate", "originalReleaseDate", "recordingStartDate",
+                                             "recordingEndDate", "catalogNumber", "productCode", "country", "labels", "explicit",
+                                             "available", "isLive", "isBootleg", "isCompilation", "isShow", "isVariousArtists",
+                                             "type", "loudnessRange", "source", "typeLine", "banned", "listenLater", "inLibrary",
+                                             "missingTracks", "completeAlbum", "imageCount", "documents", "status", "statusText",
+                                             "image", "date", "memberAlbumKey", "memberAlbumTitle", "memberAlbumArtist",
+                                             "librettistsBy", "conductedBy", "ensembles", "location", "performanceDate",
+                                             "performanceEndDate", "hasLyrics", "hasLrc", "playable", "corrupt", "kbps",
+                                             "sectionName", "partName", "language", "sourceId", "mentions",
+                                             // new props (never seeded)
+                                             "nowPlayingFile", "mix", "playlistExtras", "playlistImproverItems",
+                                             "playlistDuplicates", "artistPicker", "listeningDetails", "browserSections",
+                                             "browserAlphaNav", "browserJump", "genreTree", "smartPlaylistFocus",
+                                             // home: recents, radio, dailyPicksBoxes, genresForYou, recommendedArtists; stats7:
+                                             // genresDonut, isProfileEmpty, albums' inLibrary / formatLine
+                                             "recents", "radio", "dailyPicksBoxes", "genresForYou", "recommendedArtists",
+                                             "genresDonut", "isProfileEmpty", "formatLine",
+                                             // the genre page's classical one-boxes
+                                             "topComposers", "worksByForm",
+                                             // history rows
+                                             "playedAt", "secondsPlayed", "playedText", "fromRadio", "fromMix",
+                                             // library:tracks and folder rows: the heart, marks and service; aux and skipped files
+                                             "favorite", "service", "auxFileId", "auxType", "reason", "reasonText",
+                                             // artist page / Now Playing artist, tag page, album page, playlist extras
+                                             "relatives", "related", "heyday", "alsoFrom", "featuredCollaboration",
+                                             "coveredPerformer", "topConductors", "topEnsembles", "parts", "tags",
+                                             "sampleImages", "countsText", "moreFromCollaborators", "similarPerformers",
+                                             // Discover captions, focus dialog titles
+                                             "caption", "daysAgo", "genreTitle", "dialogTitle", "years", "days", "bitrate",
+                                             "empty", "group"};
     return names;
+}
+
+// Core calls (and the struct types they define) that loomd2 makes where the Qt loomd made none: loomd2's recording of a step
+// keeps as many of each as the oracle's step has, the rest are dropped. Each is a read the parity batches added
+// (docs/roon-parity.md backend batches 4 to 6: the genre page's classical one-boxes, Now Playing's file facts and full album);
+// the argument bytes are checked in tst_intern2.
+const std::vector<std::string> &loomd2CallAdditions()
+{
+    static const std::vector<std::string> calls{"::GetOneBoxGenreTopComposers(", "::GetOneBoxGenreWorksByForm(",
+                                                "::GetExtendedTrackInfo(", "::GetAlbum(", "::GetOneBoxHeydayAlbums(",
+                                                "::GetOneBoxPerformerAlsoFrom(", "::GetOneBoxPerformerFeaturedCollaboration(",
+                                                "::GetOneBoxPerformerFeaturedCoveredPerformer(", "::GetOneBoxWorkTopConductors(",
+                                                "::GetOneBoxWorkTopEnsembles(", "::GetOneBoxAlbumMoreFromCollaborators(",
+                                                "::GetOneBoxAlbumSimilarPerformers("};
+    return calls;
+}
+
+void dropCallAdditions(const Json &oracle, Json &mine)
+{
+    for (const char *key : {"calls", "types"}) {
+        if (!mine.contains(key) || !mine[key].is_array())
+            continue;
+        std::map<std::string, int> allowed;   // per pattern: how many the oracle made
+        for (const std::string &extra : loomd2CallAdditions())
+            for (const Json &c : jget(oracle, key).is_array() ? jget(oracle, key) : Json::array())
+                if (contains(c.is_string() ? c.get<std::string>() : c.dump(), extra))
+                    ++allowed[extra];
+        Json kept = Json::array();
+        for (const Json &c : mine[key]) {
+            const std::string s = c.is_string() ? c.get<std::string>() : c.dump();
+            bool drop = false;
+            for (const std::string &extra : loomd2CallAdditions())
+                if (contains(s, extra) && allowed[extra]-- <= 0)
+                    drop = true;
+            if (!drop)
+                kept.push_back(c);
+        }
+        mine[key] = kept;
+    }
+}
+
+// Sort options loomd2 adds to Roon's lists (props.sortOptionsAll): the Tracks editor's Track number / Format / Random and the
+// Compositions' Recordings (docs "Library browsers"). Dropped from loomd2's list where the oracle's list doesn't have them.
+void dropSortAdditions(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("props") || !mine["props"].contains("sortOptionsAll") || !mine["props"]["sortOptionsAll"].is_object())
+        return;
+    static const std::set<std::string> added{"track_number", "format", "random", "recordings"};
+    const Json &theirs = jget(jget(oracle, "props"), "sortOptionsAll");
+    for (auto &[page, options] : mine["props"]["sortOptionsAll"].items()) {
+        if (!options.is_array())
+            continue;
+        const std::string theirPage = jget(theirs, page).dump();
+        Json kept = Json::array();
+        for (const Json &o : options) {
+            const std::string k = jstr(o, "key");
+            if (added.contains(k) && !contains(theirPage, "\"" + k + "\""))
+                continue;
+            kept.push_back(o);
+        }
+        options = kept;
+    }
 }
 
 void dropAdditions(const Json &oracle, Json &mine)
@@ -853,6 +955,8 @@ TEST_CASE(loomd2AgainstQtLoomd)
     Json mineCompared = mine;
     for (size_t i = 0; i < mine.size(); ++i) {
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
+        dropCallAdditions(oracle[i]["state"], mineCompared[i]["state"]);
+        dropSortAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
     }
     for (size_t i = 0; i < mine.size(); ++i) {

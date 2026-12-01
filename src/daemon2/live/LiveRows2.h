@@ -140,6 +140,19 @@ Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &pr
 
 // ---- added by the port (shared helpers a ported file needed) ----
 
+// ---- LiveDetail2.cpp ----
+// "Mentioned in this review / biography / description": the [[id|name]] links of a Roon text, performers and albums apart by the
+// id's type byte (Roon.Broker.Api.Utils.IsPerformerId / IsAlbumId), each once: [{kind: artist | album, key, name}].
+Json textMentions(const std::string &text);
+// The full Performer's relatives ("Married to" ... "Members of <name>") and related artists (Influences, Followers, ...) as
+// head["relatives"] / head["related"]: [{field, heading, people: [{key, oid, name, image}]}]; also head status "Loaded".
+void artistRelatives(const ObjectGraph &g, const RoonObject &performer, Json &head);
+
+// ---- LiveHomeMore2.cpp ----
+// Discover's box captions in Roon's words (explore.broo): each row of the discover shelves gets `caption` (and `daysAgo` for
+// the recently imported ones).
+void discoverCaptions(const ObjectGraph &g, Json &shelves);
+
 // ---- AlertTexts2.cpp: the words of Roon's toasts (Broker::AlertIssued TextKey + TextParameters) ----
 // The AirPlay device the alert is about (transport.airplay_audio_devices matched by the `ip_address` parameter);
 // `known` false when there is none.

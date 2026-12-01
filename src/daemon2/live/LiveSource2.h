@@ -487,6 +487,42 @@ private:
     std::string m_folderFilter;
     int m_folderSeq = 0;
 
+    // ---- LiveDetail2.cpp: detail pages (docs "Detail pages", parity batch 6) ----
+    bool handleDetailCommand(const std::string &command, const Json &args);
+    void albumDetailExtras(const RoonObject &album, const std::vector<const RoonObject *> &tracks, Json &out) const;
+    void trackDetailExtras(const RoonObject &track, Json &row) const;
+    // kind album | artist | work: the prop with Roon's load status (InProgress, Loaded, NotFound, NetworkError, NotLoggedIn,
+    // Deleted, or the Core's status) and its text.
+    Json withLoadStatus(const std::string &kind, Json prop, const std::string &status, uint64_t oid) const;
+    // The artist page's other one-boxes (heyday, also from, featured collaboration / covered performer) and the composition
+    // page's conductors, ensembles, parts and tags.
+    void loadArtistMore(const std::string &key, uint64_t lite);
+    void loadWorkMore(int seq, uint64_t lite);
+    // The album page's sections under the track list the first version doesn't fill: "More from" its collaborators
+    // (GetOneBoxAlbumMoreFromCollaborators) and similar performers (GetOneBoxAlbumSimilarPerformers).
+    void loadAlbumMore(uint64_t album, std::function<void(const Json &)> apply);
+    // Now Playing's file facts and album metadata for m_npDetailsTrack (prop nowPlayingFile).
+    void loadNowPlayingFile();
+    // Library::GetExtendedTrackInfo's facts as Roon's File info dialog lists them (dialog_extended_track_info).
+    Json extendedFileInfo(const RoonObject &info, const RoonObject *track) const;
+    // State of these files, made on first use where the type is complete (shared_ptr: no complete type needed here).
+    struct DetailState;
+    std::shared_ptr<DetailState> m_detail;
+    DetailState &detail();
+    // ---- LiveHomeMore2.cpp: Home, Discover, Listen Later, History (parity batch 5) ----
+    bool handleHomeMoreCommand(const std::string &command, const Json &args);
+    void loadHomeMore();
+    void buildHomeMore(Json &home, bool *complete);
+    struct HomeMoreState;
+    std::shared_ptr<HomeMoreState> m_homeMore;
+    HomeMoreState &homeMore();
+    // ---- LiveBrowse2.cpp: library browsers (parity batch 4) ----
+    bool handleBrowseCommand(const std::string &command, const Json &args);
+    void publishBrowserSections(const std::string &page);
+    struct BrowseState;
+    std::shared_ptr<BrowseState> m_browse2;
+    BrowseState &browse2();
+
     // ---- added by the port (members a ported file needed that the Qt header did not have) ----
 
     bool m_homeWatching = false;             // LiveSource2Home.cpp: Qt's `m_homeConn` truth value (ScopedConnection has none)

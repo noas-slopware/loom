@@ -296,6 +296,20 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("queueParts")) setQueueParts(value.toMap());
     else if (name == QLatin1String("selectionBar")) setSelectionBar(value.toMap());
     else if (name == QLatin1String("mergeInfo")) setMergeInfo(value.toMap());
+    // parity batches 4 to 6 (loomd2 only)
+    else if (name == QLatin1String("browserSections")) setBrowserSections(value.toMap());
+    else if (name == QLatin1String("browserAlphaNav")) setBrowserAlphaNav(value.toMap());
+    else if (name == QLatin1String("browserJump")) setBrowserJump(value.toMap());
+    else if (name == QLatin1String("genreTree")) setGenreTree(value.toMap());
+    else if (name == QLatin1String("smartPlaylistFocus")) setSmartPlaylistFocus(value.toMap());
+    else if (name == QLatin1String("listeningDetails")) setListeningDetails(value.toMap());
+    else if (name == QLatin1String("nowPlayingFile")) setNowPlayingFile(value.toMap());
+    else if (name == QLatin1String("mix")) setMix(value.toMap());
+    else if (name == QLatin1String("playlistExtras")) setPlaylistExtras(value.toMap());
+    else if (name == QLatin1String("playlistImproverItems")) setPlaylistImproverItems(value.toMap());
+    else if (name == QLatin1String("playlistDuplicates")) setPlaylistDuplicates(value.toMap());
+    else if (name == QLatin1String("artistPicker")) setArtistPicker(value.toMap());
+    else if (name == QLatin1String("artistViewAll")) setArtistViewAll(value.toMap());
     else if (name == QLatin1String("liveRadio")) setLiveRadio(value.toMap());
     else if (name == QLatin1String("radioInfo")) setRadioInfo(value.toMap());
     else if (name == QLatin1String("queueInfo")) setQueueInfo(value.toMap());

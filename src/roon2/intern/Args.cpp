@@ -288,7 +288,7 @@ std::string formatType(const std::string &tIn)
                                                              "float",  "char",  "short",  "object", "void"};
     static const std::unordered_map<std::string, std::string> explicitNames = {
         {"Sooid", "System.Sooid"},       {"Guid", "System.Guid"},
-        {"DateTime", "System.DateTime"}, {"TimeSpan", "System.TimeSpan"},
+        {"DateTime", "System.DateTime"}, {"TimeSpan", "System.TimeSpan"}, {"System.Object", "System.Object"},
         {"ResultCallback", "Base.ResultCallback"}, {"ResultPromise", "Base.ResultPromise"},
     };
     static const std::unordered_map<std::string, std::string> genericNs = {

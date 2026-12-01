@@ -188,6 +188,14 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
             const Json v = jget(row, "length");
             row["trailing"] = v;
         }
+        // The row's heart (favourite / ban) and marks (folderbrowser.broo track rows, docs "Library browsers").
+        row["favorite"] = profileFlag(o.field("IsFavorite"), profileId);
+        row["banned"] = profileFlag(o.field("IsBanned"), profileId);
+        row["isLive"] = o.field("IsLive").toBool();
+        row["available"] = o.fields.contains("IsAvailable") ? o.field("IsAvailable").toBool() : true;
+        row["corrupt"] = o.field("IsCorrupt").toBool();
+        row["hasLyrics"] = o.field("HasLyrics").toBool();
+        row["hasLrc"] = o.field("HasLRC").toBool();
         return row;
     }
     const bool skipped = o.typeName.ends_with(".SkippedFileFolderItem");
@@ -195,6 +203,18 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
     if (skipped) {
         const std::string reason = o.str("Reason");
         row["subtitle"] = reason.empty() ? std::string("Not imported") : std::string("Not imported: ") + reason;
+        // Roon's red line (library.skipped_file_reason): the Core's skipped_reason key in Roon's words.
+        static const std::pair<const char *, const char *> reasons[] = {
+            {"io_failure", "I/O failure"}, {"corrupt_file", "File is corrupt"}, {"file_not_found", "File not found"},
+            {"external_decoder_failed", "External decoder failed"}, {"unexpected_error", "Unexpected error"},
+            {"audio_stream_format_not_supported", "Audio stream format not supported"}, {"failed_to_extract_tags", "Tag extraction failed"},
+            {"unable_to_load_playlist", "Unreadable playlist file"}, {"unable_to_load_image", "Unreadable image file"},
+            {"file_type_not_supported", "File type not supported"}};
+        row["reason"] = reason;
+        row["reasonText"] = reason;
+        for (const auto &[key, text] : reasons)
+            if (reason == key)
+                row["reasonText"] = text;
     } else {
         // AuxFile: booklets and scans; Title/Subtitle when Roon read them from the file.
         std::vector<std::string> shown;
@@ -202,6 +222,9 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
             if (std::any_of(s.begin(), s.end(), [](char c) { return !loom::base::isAsciiSpace(c); }))   // QRegularExpression("\\S")
                 shown.push_back(s);
         row["subtitle"] = loom::base::join(shown, " · ");
+        // "Open file" / the image viewer: the Core's /auxfile/<AuxFileId> under artBase (as albumImages' urls).
+        row["auxFileId"] = std::to_string(o.field("AuxFileId").toULongLong());
+        row["auxType"] = o.str("Type");   // image | document | ...
     }
     return row;
 }
@@ -502,6 +525,7 @@ void LiveSource2::publishFolder()
     info["subtitle"] = loom::base::join(counts, " · ");
     info["image"] = imageKeyOf(g, *f);
     info["favorite"] = profileFlag(f->field("IsFavorite"), m_session->profileId());
+    info["banned"] = profileFlag(f->field("IsBanned"), m_session->profileId());   // the heart's ban state (folderHeart)
     m_roon.setFolderInfo(info);
 }
 
@@ -888,6 +912,7 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     f.oid = std::to_string(oid);
     f.trackOid = jstr(m, "trackOid");
     f.context = jstr(hint, "context");
+    f.dismissList = recommendationListKey(jstr(hint, "dismissList"));
     f.smallscreen = jbool(hint, "smallscreen");
     f.tagOid = jstr(hint, "tagOid");
     f.favorite = jbool(m, "favorite");
@@ -1265,6 +1290,7 @@ void LiveSource2::showFileInfo(uint64_t track)
             sheet["rows"] = rows;
             sheet["url"] = x->str("ViewOnServiceUrl");
             sheet["service"] = service;
+            sheet["file"] = extendedFileInfo(*x, t);   // dialog_extended_track_info's facts (LiveDetail2.cpp)
             m_roon.setTrackSheet(sheet);
             return true;
         };

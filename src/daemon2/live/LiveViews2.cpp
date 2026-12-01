@@ -117,7 +117,15 @@ Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &pr
                 {"dynamicRangeValue", dr.isValid() ? dr.toDouble() : 0.0},
                 {"plays", playCountFor(play, profileId)},
                 {"lastPlayed", dateText(last)}, {"lastPlayedMs", last},
-                {"path", t.str("PathName")}};
+                {"path", t.str("PathName")},
+                // The row's marks and heart (track_browser row: "Unavailable", "Corrupt", " Live", LRC / lyrics / listen later
+                // icons, the source icon, favourite or ban). docs "Library browsers".
+                {"available", t.fields.contains("IsAvailable") ? t.field("IsAvailable").toBool() : true},
+                {"corrupt", t.field("IsCorrupt").toBool()}, {"isLive", t.field("IsLive").toBool()},
+                {"hasLyrics", t.field("HasLyrics").toBool()}, {"hasLrc", t.field("HasLRC").toBool()},
+                {"favorite", profileFlag(t.field("IsFavorite"), profileId)}, {"banned", profileFlag(t.field("IsBanned"), profileId)},
+                {"listenLater", profileFlag(t.field("IsListenLater"), profileId)},
+                {"service", serviceOf((t.fields.contains("ContentSource") ? t.field("ContentSource") : t.field("Source")).toInt())}};
 }
 
 } // namespace live
@@ -182,7 +190,9 @@ Fields LiveSource2::browserCriteria(const std::string &page) const
         append(performerFocusCriteria(true, focus, modes));
         return dedupe(withPrefs("Composer", c));
     }
-    // works
+    // works: "My Classical Compositions" when the view's `classical` is on (workbrowser_classical_toggle, $focus.classical).
+    if (jbool(v, "classical"))
+        c.emplace_back("RequireHasClassicalComposer", Value(true));
     textFilter();
     columnFilters(kWorkColumnFilters);
     heart();
