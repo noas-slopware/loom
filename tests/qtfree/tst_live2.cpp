@@ -838,7 +838,14 @@ const std::set<std::string> &loomd2Additions()
                                              // parity round 2, agent G: Now Playing's bio performers, the Essentials deck, Be the
                                              // DJ's two cards, rotating album art
                                              "nowPlayingBio", "essentialsDeck", "dropsCreate", "mediaTrackId", "showLine", "items", "reloadable", "nowPlayingRotateArt",
-                                             "nowPlayingRotateArtSpeed", "prefs/nowPlayingRotateArt", "prefs/nowPlayingRotateArtSpeed"};
+                                             "nowPlayingRotateArtSpeed", "prefs/nowPlayingRotateArt", "prefs/nowPlayingRotateArtSpeed",
+                                             // agent J (BACKEND-GAPS-FE): album cell badges, MUSE's grouped-zone block
+                                             "isTidal", "isQobuz", "isKkbox", "isMqa", "groupedZone",
+                                             // extension authorizations, Background Work state
+                                             "website", "servicesText", "services", "lastConnectedMs", "email", "lastSeenText",
+                                             "working", "withinWindow", "totalItems", "completedItems", "staleThresholdMinutes",
+                                             "stale", "schedulingEnabled", "scheduleStartText", "scheduleEndText",
+                                             "pausedUntilText", "lastSuccessfulRunMs", "alertSnoozed"};
     return names;
 }
 

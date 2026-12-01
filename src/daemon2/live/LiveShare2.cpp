@@ -6,6 +6,7 @@
 // See docs/ipc-protocol.md "Export and share".
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -34,11 +35,8 @@ using loom::base::jhas;
 using loom::base::jint;
 using loom::base::jstr;
 
-namespace {
-
-namespace fs = std::filesystem;
-
-// AppEnvironment.GetDesktopDirectory on Linux: XDG_DESKTOP_DIR from user-dirs.dirs, else ~/Desktop.
+namespace live {
+// AppEnvironment.GetDesktopDirectory on Linux: XDG_DESKTOP_DIR from user-dirs.dirs, else ~/Desktop (declared in RowExtras2.h).
 std::string desktopDirectory()
 {
     const char *home = std::getenv("HOME");
@@ -61,6 +59,11 @@ std::string desktopDirectory()
     }
     return h + "/Desktop";
 }
+} // namespace live
+
+namespace {
+
+namespace fs = std::filesystem;
 
 // DateTime.Now.Ticks: 100 ns units since 0001-01-01, local time.
 int64_t nowTicks()

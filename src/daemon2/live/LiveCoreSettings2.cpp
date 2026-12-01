@@ -6,6 +6,8 @@
 // and "Zone settings".
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
+#include "Xlsx2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -370,6 +372,25 @@ void LiveSource2::publishLibraryMaintenance()
         {"scheduleEnd", n("BackgroundWorkScheduledEndSecondsAfterMidnight")},
         {"scheduleDisabled", b("BackgroundWorkSchedulingDisabled")},
     });
+    // ST-142 / ST-139 / ST-140: the Background Work rows' live state (settings_library.broo:181-189, update_bgwork_stale_alert).
+    const RoonObject *bw = broker ? g.object(broker->ref("BackgroundWork")) : nullptr;
+    const RoonObject *aa = bw ? g.object(bw->ref("AudioAnalysis")) : nullptr;
+    const Value lastRun = bw ? bw->field("LastSuccessfulMaintenanceRun") : Value();
+    const int64_t lastRunMs = ticksToMs(lastRun);
+    constexpr int64_t kStaleMinutes = 10080;   // bits 'roon.client.bgwork_staleness_threshold_minutes', default 10080 (7 days)
+    Json &an = out["analysis"];
+    an["working"] = aa && aa->field("IsWorking").toBool();
+    an["completedItems"] = aa ? aa->field("CompletedItems").toInt() : 0;
+    an["totalItems"] = aa ? aa->field("TotalItems").toInt() : 0;
+    an["withinWindow"] = bw && bw->field("IsWithinMaintenanceWindow").toBool();
+    an["pausedUntilText"] = "Paused until " + formatBackgroundWorkHour(n("BackgroundWorkScheduledStartSecondsAfterMidnight") / 3600);
+    an["scheduleStartText"] = formatBackgroundWorkHour(n("BackgroundWorkScheduledStartSecondsAfterMidnight") / 3600);
+    an["scheduleEndText"] = formatBackgroundWorkHour(n("BackgroundWorkScheduledEndSecondsAfterMidnight") / 3600);
+    an["schedulingEnabled"] = bw && bw->field("BackgroundWorkSchedulingEnabled").toBool();
+    an["lastSuccessfulRunMs"] = lastRunMs;
+    an["staleThresholdMinutes"] = kStaleMinutes;
+    an["stale"] = lastRun.isValid() && lastRunMs > 0 && loom::base::currentMSecsSinceEpoch() > lastRunMs + kStaleMinutes * 60000;
+    an["alertSnoozed"] = bw && bw->field("IsAlertSnoozed").toBool();
     m_roon.setLibraryMaintenance(out);
 }
 
@@ -403,25 +424,49 @@ void LiveSource2::loadSkippedFiles()
             return;
         }
         const ObjectGraph &g = m_session->graph();
-        // Storage location names, by LocationId.
+        // Storage location names, by LocationId; and what Roon's page and export use for a location (SkippedFiles.cs): the
+        // folder's DisplayPath (Config.Location), else the location's Name.
         std::map<Bytes, std::string> names;
+        std::map<Bytes, std::pair<std::string, std::string>> paths;   // {Config.Location.DisplayPath, Name}
         const RoonObject *broker = g.object(m_session->serviceOid("Broker"));
         const RoonObject *locs = broker ? g.object(broker->ref("Locations")) : nullptr;
-        for (const RoonObject *l : g.resolveItems(locs ? g.object(locs->ref("Locations")) : nullptr))
+        for (const RoonObject *l : g.resolveItems(locs ? g.object(locs->ref("Locations")) : nullptr)) {
             names.insert_or_assign(l->field("LocationId").toByteArray(),
                                    l->str("DisplayName").empty() ? l->str("Name") : l->str("DisplayName"));
+            const RoonObject *cfg = g.object(l->ref("Config"));
+            const RoonObject *entry = cfg ? g.object(cfg->ref("Location")) : nullptr;
+            paths.insert_or_assign(l->field("LocationId").toByteArray(),
+                                   std::pair{entry ? entry->str("DisplayPath") : std::string(), l->str("Name")});
+        }
         Json rows = Json::array();
         for (const Value &v : g.decodeListReturn(r.payload)) {
             const ValueMap m = v.toMap();
             const ValueMap cl = mapValue(m, "ContentLocation").toMap();
-            const auto name = names.find(mapValue(cl, "LocationId").toByteArray());
+            const Bytes locId = mapValue(cl, "LocationId").toByteArray();
+            const auto name = names.find(locId);
+            const auto where = paths.find(locId);
             const Value size = mapValue(m, "FileSize");
+            const std::string rel = mapValue(cl, "RelativePath").toString();
+            // The Path column, filter and sort key: "<folder>/<relative path>", backslashes as slashes, the folder without
+            // its trailing slashes and the relative path without its leading ones (empty folder when there's no Config).
+            std::string folder = where == paths.end() ? std::string() : loom::base::replaceAll(where->second.first, "\\", "/");
+            while (!folder.empty() && folder.back() == '/')
+                folder.pop_back();
+            std::string relSlash = loom::base::replaceAll(rel, "\\", "/");
+            while (!relSlash.empty() && relSlash.front() == '/')
+                relSlash.erase(relSlash.begin());
             rows.push_back(Json::object({{"storage", name == names.end() ? std::string() : name->second},
-                                         {"path", mapValue(cl, "RelativePath").toString()},
+                                         {"path", rel},
+                                         {"fullPath", folder + "/" + relSlash},
+                                         {"storageLocation", where == paths.end() ? std::string()
+                                                             : !where->second.first.empty() ? where->second.first : where->second.second},
                                          {"reason", mapValue(m, "Reason").toString()},
                                          {"size", size.isValid() ? Json(size.toLongLong()) : Json(nullptr)},
+                                         {"sizeText", size.isValid() ? formatFileSize(size.toLongLong()) : std::string()},
                                          {"createdMs", ticksToMs(mapValue(m, "CreationTime"))},
-                                         {"modifiedMs", ticksToMs(mapValue(m, "ModificationTime"))}}));
+                                         {"modifiedMs", ticksToMs(mapValue(m, "ModificationTime"))},
+                                         {"createdText", dotnetDateTimeText(mapValue(m, "CreationTime"))},
+                                         {"modifiedText", dotnetDateTimeText(mapValue(m, "ModificationTime"))}}));
         }
         m_maintenance["skipped"] = rows;
         publishLibraryMaintenance();
@@ -676,7 +721,7 @@ bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Js
         "coreLoad", "coreSetMachineName", "coreSetEnableSqueezebox", "coreSetEnableServer",
         "coreSetUpdateMode", "coreSetSongcastSubnet", "coreAddHqPlayer",
         "backupsFind", "backupNowAutomatic", "backupNowManual",
-        "maintenanceLoad", "libraryCleanUp", "skippedFilesLoad", "analysisSet",
+        "maintenanceLoad", "libraryCleanUp", "skippedFilesLoad", "skippedFilesExport", "analysisSet",
         "importSettingsLoad", "importSettingsSet",
         "zoneIcon", "zoneSetupLoad", "zoneSetupBegin", "zoneSetupAutoStandby",
         "zoneSetupVolumeLimits", "zoneSetupProducts", "zoneSetupIdentify",
@@ -773,6 +818,8 @@ bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Js
         }, 120000);
     } else if (command == "skippedFilesLoad") {
         loadSkippedFiles();
+    } else if (command == "skippedFilesExport") {
+        exportSkippedFilesXlsx(m_roon.props(), jget(m_maintenance, "skipped"), args);
     } else if (command == "analysisSet") {
         const std::vector<std::string> speeds{"Off", "Normal", "Fast", "Scheduled"};
         auto speedOf = [&](const char *k) {
