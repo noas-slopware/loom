@@ -51,7 +51,7 @@ GtkWidget *statTiles(JsonObject *stats)
         gtk_button_set_child(GTK_BUTTON(b), row);
         const std::string page = t.page;
         onClick(b, [page] { app().go(page); });
-        gtk_flow_box_append(GTK_FLOW_BOX(fb), b);
+        flowAppend(fb, b);
     }
     return fb;
 }
@@ -615,7 +615,7 @@ GtkWidget *statsCards(JsonObject *s7)
         gtk_grid_attach(GTK_GRID(legend), row, int(i % 2), int(i / 2), 1, 1);
     }
     gtk_box_append(GTK_BOX(gc), legend);
-    gtk_flow_box_append(GTK_FLOW_BOX(fb), gc);
+    flowAppend(fb, gc);
     // top artists / releases
     for (bool artists : {true, false}) {
         GtkWidget *c = vbox(10);
@@ -662,7 +662,7 @@ GtkWidget *statsCards(JsonObject *s7)
             gtk_box_append(GTK_BOX(inner), row);
         }
         gtk_box_append(GTK_BOX(c), inner);
-        gtk_flow_box_append(GTK_FLOW_BOX(fb), c);
+        flowAppend(fb, c);
     }
     return fb;
 }
@@ -751,7 +751,7 @@ GtkWidget *stations(JsonArray *rows)
         gtk_button_set_child(GTK_BUTTON(b), row);
         J rowCopy(r);
         onClick(b, [rowCopy] { S().call("activateRow", rowCopy); });
-        gtk_flow_box_append(GTK_FLOW_BOX(fb), b);
+        flowAppend(fb, b);
     }
     gtk_box_append(GTK_BOX(box), fb);
     return box;
@@ -1069,7 +1069,7 @@ AdwNavigationPage *pageHomeMore(const NavArgs &args)
             } else {
                 cellW = albumCell(r, CellOptions{false, 168, true, "playlist"});
             }
-            gtk_flow_box_append(GTK_FLOW_BOX(flow), cellW);
+            flowAppend(flow, cellW);
         }
     };
     S().watch(flow, "home", render);

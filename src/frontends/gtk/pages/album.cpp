@@ -449,7 +449,7 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
         onActivate(tile, [key] { app().openArtist(key); });
         // right-click / long-press: the artist's menu (the person's own oid, which the Core sends with each credit)
         onContextMenu(tile, [tile, held = J(p)](double x, double y) { openRowMenuAt(tile, x, y, "artist", held.obj()); });
-        gtk_flow_box_append(GTK_FLOW_BOX(fb), tile);
+        flowAppend(fb, tile);
         tiles->emplace_back(gtk_widget_get_parent(tile), lower(pname + " " + jstr(p, "role")));
     }
     auto apply = [fb, search] {

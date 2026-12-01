@@ -66,7 +66,6 @@ button.pill-small { padding: 2px 10px; min-height: 24px; border-radius: 9999px; 
 .chip-genre { padding: 2px 12px; min-height: 26px; border-radius: 9999px; }
 .stat-tile { padding: 14px 18px; }
 .stat-tile .stat-value { font-size: 1.6em; font-weight: 700; }
-.stat-tile:hover { background-color: alpha(currentColor, 0.04); }
 .daily-picks { padding: 24px; background-color: alpha(var(--accent-bg-color), 0.10); border-radius: 16px; }
 .mix-card { border-radius: 12px; }
 .mix-scrim { background: linear-gradient(to bottom, alpha(black, 0) 30%, alpha(black, 0.72)); border-radius: 12px; }
@@ -80,7 +79,6 @@ button.pill-small { padding: 2px 10px; min-height: 24px; border-radius: 9999px; 
 progressbar.mini-progress > trough { min-height: 3px; border-radius: 0; background-color: alpha(currentColor, 0.08); }
 progressbar.mini-progress > trough > progress { min-height: 3px; border-radius: 0; background-color: var(--accent-bg-color); }
 button.play-button { min-width: 40px; min-height: 40px; background-color: alpha(currentColor, 0.10); }
-button.play-button:hover { background-color: alpha(currentColor, 0.15); }
 
 /* now playing */
 .now-playing { background-color: @window_bg_color; }

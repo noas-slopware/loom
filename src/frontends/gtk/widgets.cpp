@@ -6,6 +6,26 @@
 #include <cmath>
 #include <regex>
 
+// A GtkBox that Tab can stop on. GtkBox's own focus vfunc only moves between its children and never takes the focus itself, so a
+// focusable box (a cell, a tile) was reachable by click but skipped by Tab.
+struct LoomFocusBox {
+    GtkBox parent;
+};
+struct LoomFocusBoxClass {
+    GtkBoxClass parent_class;
+};
+G_DEFINE_TYPE(LoomFocusBox, loom_focus_box, GTK_TYPE_BOX)
+static gboolean loom_focus_box_focus(GtkWidget *w, GtkDirectionType dir)
+{
+    if (gtk_widget_get_focusable(w) && !gtk_widget_is_focus(w) && !gtk_widget_get_focus_child(w) && gtk_widget_get_mapped(w)) {
+        gtk_widget_grab_focus(w);
+        return TRUE;
+    }
+    return GTK_WIDGET_CLASS(loom_focus_box_parent_class)->focus(w, dir);
+}
+static void loom_focus_box_class_init(LoomFocusBoxClass *k) { GTK_WIDGET_CLASS(k)->focus = loom_focus_box_focus; }
+static void loom_focus_box_init(LoomFocusBox *) {}
+
 namespace loom::gtk {
 
 // ============================================================================================
@@ -147,6 +167,13 @@ void clearChildren(GtkWidget *c)
         else
             gtk_widget_unparent(child);
     }
+}
+
+void flowAppend(GtkWidget *fb, GtkWidget *child)
+{
+    gtk_flow_box_append(GTK_FLOW_BOX(fb), child);
+    if (GtkWidget *wrapper = gtk_widget_get_parent(child))
+        gtk_widget_set_focusable(wrapper, FALSE);
 }
 
 bool windowCollapsed() { return app().split && adw_overlay_split_view_get_collapsed(app().split); }
@@ -742,7 +769,7 @@ static void defaultPlay(JsonObject *row, const std::string &kind)
 AlbumCell::AlbumCell(const CellOptions &opts)
     : m_opts(opts)
 {
-    m_root = vbox(2);
+    m_root = GTK_WIDGET(g_object_new(loom_focus_box_get_type(), "orientation", GTK_ORIENTATION_VERTICAL, "spacing", 2, nullptr));
     gtk_widget_add_css_class(m_root, "album-cell");
     gtk_widget_set_name(m_root, "album-cell");
     if (opts.round)
@@ -767,6 +794,9 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_widget_set_halign(m_play, GTK_ALIGN_END);
     gtk_widget_set_valign(m_play, GTK_ALIGN_END);
     setMargins(m_play, 8);
+    // The play overlay is for the pointer (it shows on hover): the cell is the keyboard's stop (Enter opens, Menu or Shift+F10 shows the
+    // same item menu a right click does, which has Play now), so Tab does not run through a hidden button per cell first.
+    gtk_widget_set_can_focus(m_play, FALSE);
     gtk_widget_set_visible(m_play, opts.playable && !opts.round);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_play);
     m_badges = hbox(4);
@@ -819,6 +849,20 @@ AlbumCell::AlbumCell(const CellOptions &opts)
         const std::string k = jstr(m_row, "kind").empty() ? m_opts.kind : jstr(m_row, "kind");
         openRowMenuAt(m_root, x, y, k, m_row);
     });
+    {
+        GtkEventController *keys = gtk_event_controller_key_new();
+        g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint keyval, guint, GdkModifierType state, gpointer ud) -> gboolean {
+            auto *self = static_cast<AlbumCell *>(ud);
+            if (keyval != GDK_KEY_Menu && !(keyval == GDK_KEY_F10 && (state & GDK_SHIFT_MASK)))
+                return FALSE;
+            if (!self->m_row)
+                return FALSE;
+            const std::string k = jstr(self->m_row, "kind").empty() ? self->m_opts.kind : jstr(self->m_row, "kind");
+            openRowMenuAt(self->m_root, gtk_widget_get_width(self->m_root) / 2.0, gtk_widget_get_height(self->m_root) / 2.0, k, self->m_row);
+            return TRUE;
+        }), this);
+        gtk_widget_add_controller(m_root, keys);
+    }
     onClick(m_play, [this] {
         if (!m_row)
             return;
@@ -1036,6 +1080,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     gtk_widget_add_css_class(row, "track-row");
     gtk_widget_set_name(row, "track-row");
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+    gtk_widget_set_focusable(row, FALSE);   // the row holds buttons of its own (play, heart, more): Tab goes through them, not back to the row each time
     GtkWidget *box = hbox(12);
     setMargins(box, 8, 6, 8, 10);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);

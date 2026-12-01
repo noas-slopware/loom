@@ -407,7 +407,7 @@ void updateGenre(const GenreP &st)
                 gtk_button_set_child(GTK_BUTTON(b), row);
                 J rowCopy(r);
                 onClick(b, [rowCopy] { S().call("activateRow", rowCopy); });
-                gtk_flow_box_append(GTK_FLOW_BOX(fb), b);
+                flowAppend(fb, b);
             }
             gtk_box_append(GTK_BOX(box), fb);
             return box;

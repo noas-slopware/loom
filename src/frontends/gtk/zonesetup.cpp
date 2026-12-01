@@ -389,7 +389,7 @@ void openZoneIcons()
             S().call("zoneIcon", J{{"key", key}});
             adw_dialog_close(d);
         });
-        gtk_flow_box_append(GTK_FLOW_BOX(fb), b);
+        flowAppend(fb, b);
     }
     app().present(d);
 }

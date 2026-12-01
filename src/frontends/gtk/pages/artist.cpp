@@ -383,7 +383,7 @@ GtkWidget *buildLibraryWorks(JsonObject *ar)
     for (guint i = 0; i < jlen(works); ++i) {
         GtkWidget *c = workCard(jat(works, i), false);
         gtk_widget_set_hexpand(c, TRUE);
-        gtk_flow_box_append(GTK_FLOW_BOX(fb), c);
+        flowAppend(fb, c);
     }
     gtk_box_append(GTK_BOX(box), fb);
     return box;

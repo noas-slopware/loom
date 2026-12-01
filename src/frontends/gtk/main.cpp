@@ -201,6 +201,71 @@ void dumpTree(GtkWidget *w, int depth, int maxDepth)
         dumpTree(c, depth + 1, maxDepth);
 }
 
+
+// --- keyboard walk (steps "tab" / "stab" / "ret"): moves the focus the way Tab does and prints where it landed -------------------
+static bool gtk_widget_grab_focus_ok(GtkWidget *w) { return gtk_widget_grab_focus(w); }
+
+GtkWidget *walkRoot(App *a, bool *inDialog)
+{
+    AdwDialog *d = adw_application_window_get_visible_dialog(a->win);
+    *inDialog = d != nullptr;
+    return GTK_WIDGET(a->win);   // Tab goes through the window, as the real key does
+}
+
+GtkWidget *walkFocus(App *a, bool inDialog)
+{
+    if (inDialog)
+        if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win))
+            return adw_dialog_get_focus(d);
+    return gtk_window_get_focus(GTK_WINDOW(a->win));
+}
+
+std::string describeFocus(GtkWidget *w)
+{
+    if (!w)
+        return "(nothing)";
+    std::string out = G_OBJECT_TYPE_NAME(w);
+    if (*gtk_widget_get_name(w) && std::string(gtk_widget_get_name(w)) != G_OBJECT_TYPE_NAME(w))
+        out += " '" + std::string(gtk_widget_get_name(w)) + "'";
+    // a human label: the button's own text or the first label/tooltip nearby
+    std::string text;
+    if (GTK_IS_BUTTON(w) && gtk_button_get_label(GTK_BUTTON(w)))
+        text = gtk_button_get_label(GTK_BUTTON(w));
+    if (text.empty() && GTK_IS_BUTTON(w) && gtk_button_get_icon_name(GTK_BUTTON(w)))
+        text = std::string("icon:") + gtk_button_get_icon_name(GTK_BUTTON(w));
+    if (text.empty())
+        if (const char *tip = gtk_widget_get_tooltip_text(w))
+            text = std::string("tip:") + tip;
+    for (GtkWidget *p = w; text.empty() && p && p != GTK_WIDGET(gtk_widget_get_root(w)); p = gtk_widget_get_parent(p)) {
+        if (ADW_IS_PREFERENCES_ROW(p))
+            text = std::string("row:") + adw_preferences_row_get_title(ADW_PREFERENCES_ROW(p));
+        else if (GTK_IS_LABEL(p))
+            text = std::string("label:") + gtk_label_get_text(GTK_LABEL(p));
+    }
+    for (GtkWidget *p = gtk_widget_get_parent(w); text.empty() && p; p = gtk_widget_get_parent(p))
+        if (ADW_IS_PREFERENCES_ROW(p)) {
+            text = std::string("row:") + adw_preferences_row_get_title(ADW_PREFERENCES_ROW(p));
+            break;
+        }
+    if (text.empty()) {   // the first label inside (a cell, a tile)
+        std::function<std::string(GtkWidget *)> firstLabel = [&firstLabel](GtkWidget *x) -> std::string {
+            if (GTK_IS_LABEL(x) && *gtk_label_get_text(GTK_LABEL(x)))
+                return gtk_label_get_text(GTK_LABEL(x));
+            for (GtkWidget *c = gtk_widget_get_first_child(x); c; c = gtk_widget_get_next_sibling(c))
+                if (std::string t = firstLabel(c); !t.empty())
+                    return t;
+            return {};
+        };
+        if (std::string t = firstLabel(w); !t.empty())
+            text = "contains:" + t;
+    }
+    if (!text.empty())
+        out += " [" + text.substr(0, 48) + "]";
+    if (!gtk_widget_get_mapped(w) || !gtk_widget_is_drawable(w))
+        out += "  !!INVISIBLE";
+    return out;
+}
+
 std::vector<std::string> g_steps;
 size_t g_stepAt = 0;
 
@@ -248,6 +313,57 @@ gboolean runStep(gpointer u)
                 g_object_unref(o);
             }
             g_object_unref(ctl);
+        }
+    } else if (op == "walk") {
+        // walk:<n>[,s]  presses Tab n times (Shift+Tab with ",s"), printing the focus after each press
+        const int n = std::max(1, std::atoi(arg.c_str()));
+        const bool back = arg.find(",s") != std::string::npos;
+        bool dlg = false;
+        GtkWidget *root = walkRoot(a, &dlg);
+        g_printerr("WALK %s start: %s\n", dlg ? "dialog" : "window", describeFocus(walkFocus(a, dlg)).c_str());
+        for (int i = 1; i <= n; ++i) {
+            const bool moved = gtk_widget_child_focus(root, back ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD);
+            g_printerr("WALK %2d %s: %s\n", i, moved ? "ok " : "end", describeFocus(walkFocus(a, dlg)).c_str());
+        }
+    } else if (op == "grab") {
+        // grab:<name>  puts the focus on the first widget with that name
+        bool dlg = false;
+        walkRoot(a, &dlg);
+        GtkWidget *w = findNamed(GTK_WIDGET(a->win), arg);
+        const bool ok = w && gtk_widget_grab_focus_ok(w);
+        for (GtkWidget *p = w; p; p = gtk_widget_get_parent(p))
+            g_printerr("  chain %s can_focus=%d focusable=%d sensitive=%d child_visible=%d\n", G_OBJECT_TYPE_NAME(p), gtk_widget_get_can_focus(p), gtk_widget_get_focusable(p),
+                       gtk_widget_get_sensitive(p), gtk_widget_get_child_visible(p));
+        g_printerr("GRAB %s: %s -> %s\n", arg.c_str(), ok ? "ok" : "refused", describeFocus(walkFocus(a, dlg)).c_str());
+    } else if (op == "into") {
+        // into:<name>  gtk_widget_child_focus on the PARENT of the named widget (does Tab enter that container?)
+        bool dlg = false;
+        walkRoot(a, &dlg);
+        GtkWidget *w = findNamed(GTK_WIDGET(a->win), arg);
+        GtkWidget *p = w ? gtk_widget_get_parent(w) : nullptr;
+        const bool moved = p && gtk_widget_child_focus(p, GTK_DIR_TAB_FORWARD);
+        g_printerr("INTO %s parent=%s moved=%d -> %s\n", arg.c_str(), p ? G_OBJECT_TYPE_NAME(p) : "-", moved, describeFocus(walkFocus(a, dlg)).c_str());
+    } else if (op == "ret") {
+        // ret  activates the focused widget the way Enter would
+        bool dlg = false;
+        walkRoot(a, &dlg);
+        GtkWidget *f = walkFocus(a, dlg);
+        g_printerr("RET on %s\n", describeFocus(f).c_str());
+        if (f && GTK_IS_BUTTON(f))
+            g_signal_emit_by_name(f, "clicked");
+        else if (f) {
+            GListModel *ctl = gtk_widget_observe_controllers(f);
+            for (guint i = 0; i < g_list_model_get_n_items(ctl); ++i) {
+                GObject *o = G_OBJECT(g_list_model_get_item(ctl, i));
+                if (GTK_IS_EVENT_CONTROLLER_KEY(o)) {
+                    gboolean handled = FALSE;
+                    g_signal_emit_by_name(o, "key-pressed", guint(GDK_KEY_Return), guint(0), GdkModifierType(0), &handled);
+                }
+                g_object_unref(o);
+            }
+            g_object_unref(ctl);
+            if (!gtk_widget_activate(f))
+                g_printerr("RET: nothing activated\n");
         }
     } else if (op == "tab") {
         // tab:<name> shows that tab of the AdwViewStack on the page (or in the open dialog)

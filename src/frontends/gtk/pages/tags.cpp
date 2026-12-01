@@ -294,7 +294,7 @@ GtkWidget *sectionFor(const std::string &kind, const std::string &title, const s
             if (!round)
                 cell->setLines(jstr(r, "subtitle"), jstr(r, "detail"));
             cell->onOpen = [](JsonObject *o) { openRow(o); };
-            gtk_flow_box_append(GTK_FLOW_BOX(fb), cell->widget());
+            flowAppend(fb, cell->widget());
         }
         gtk_box_append(GTK_BOX(sec), fb);
         return sec;

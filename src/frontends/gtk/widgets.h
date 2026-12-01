@@ -47,6 +47,8 @@ GtkWidget *headerButton(const char *icon, const char *label, const char *tooltip
 // fn() whenever the window's narrow layout (the collapsed sidebar, max-width 600sp) turns on or off; dropped with owner.
 void onCollapsedChanged(GtkWidget *owner, std::function<void()> fn);
 bool windowCollapsed();
+// Appends to a GtkFlowBox without making the wrapper a second Tab stop around a child that is already focusable.
+void flowAppend(GtkWidget *flowBox, GtkWidget *child);
 // GNOME HIG: a popover becomes an adaptive dialog (a bottom sheet at phone widths). While the window is narrow, showing `popover`
 // presents its content in an AdwDialog titled `title` instead; the content's own popdown calls close the dialog.
 void adaptivePopover(GtkWidget *popover, const std::string &title);

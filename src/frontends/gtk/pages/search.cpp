@@ -186,7 +186,7 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
                 else
                     S().call("activateRow", J(o));
             };
-            gtk_flow_box_append(GTK_FLOW_BOX(fb), cell->widget());
+            flowAppend(fb, cell->widget());
         }
         return fb;
     }

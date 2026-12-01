@@ -531,9 +531,9 @@ struct ShelfCtx {
     GtkWidget *add(GtkWidget *cell) const
     {
         if (tracks)
-            gtk_flow_box_append(GTK_FLOW_BOX(items), cell);
+            flowAppend(items, cell);
         else if (sec.grid)
-            gtk_flow_box_append(GTK_FLOW_BOX(items), cell);
+            flowAppend(items, cell);
         else
             gtk_box_append(GTK_BOX(items), cell);
         return cell;
