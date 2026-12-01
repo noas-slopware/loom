@@ -32,19 +32,12 @@ QtObject {
     readonly property bool pointerHidden: Tools.pointerHidden
     // Roon's web links (Learn more, store pages, help). Test runs (--screenshot, --mock, a mock socket) only log
     // them, so nothing leaves the sandbox.
-    readonly property bool sandboxed: { const a = Qt.application.arguments; return a.indexOf("--screenshot") >= 0 || a.indexOf("--mock") >= 0 || a.some(s => String(s).indexOf("loomd-mock") >= 0); }
     // Screenshot hook (qml/ShotsC.qml): what an opened dialog should do next (a menu, a sub-dialog).
     property string cHook: ""
-    function openWebLink(url) { if (!url) return; if (sandboxed) console.warn("loom: open link (sandboxed) " + url); else Qt.openUrlExternally(url); }
+    function openWebLink(url) { openExternal(url); }   // one sandbox check: openExternal
     // Screenshot hook (--touch-hook): a held mouse press counts as a touch long-press.
     readonly property bool touchHook: Qt.application.arguments.indexOf("--touch-hook") >= 0
-    // Test runs (--screenshot, --mock, --dry-run) never leave the sandbox: web links are only logged.
-    readonly property bool sandboxed: ["--screenshot", "--mock", "--dry-run"].some(a => Qt.application.arguments.indexOf(a) >= 0)
-    function openWeb(url) {
-        if (!url) return;
-        if (sandboxed) { console.warn("loom: open " + url + " (a test run opens nothing)"); return; }
-        Qt.openUrlExternally(url);
-    }
+    function openWeb(url) { openExternal(url); }   // one sandbox check: openExternal
     // Window size class (M3): compact is under 600 dp wide. The shell drops the permanent rail for a drawer,
     // stacks the player bar and shows the queue as a full-width sheet; pages read this to reflow.
     property bool compact: false

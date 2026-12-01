@@ -409,6 +409,8 @@ Flickable {
                 enabled: moveFolderDlg.target !== moveFolderDlg.folder.id && moveFolderDlg.target !== (moveFolderDlg.folder.parentId || "")
                 onClicked: { Roon.muse("playlistFolderMove", { folder: moveFolderDlg.folder.id, destination: moveFolderDlg.target }); moveFolderDlg.close(); }
             }
+        ]
+    }
     // Roon's dialog_delete_folder: the name, what it holds, and the bold warning.
     DDialog {
         id: delFolder

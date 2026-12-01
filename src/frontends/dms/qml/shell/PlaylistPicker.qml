@@ -28,7 +28,7 @@ Popup {
     readonly property var shown: tab === "recent" ? targets.slice().sort((a, b) => (b.modified || 0) - (a.modified || 0)).slice(0, 12)
                                : tab === "all" ? targets.filter(p => (p.folderId || "") === folder).sort((a, b) => String(a.title).localeCompare(String(b.title)))
                                : targets.filter(p => filter === "" || String(p.title).toLowerCase().indexOf(filter.toLowerCase()) >= 0)
-    onAboutToShow: { tab = "recent"; folder = ""; filter = ""; }
+    onAboutToShow: { tab = "recent"; folder = ""; filter = ""; overlayHost = Overlay.overlay; }
     function openForMany(kind, oids) {
         root.kind = kind;
         root.oid = "";
@@ -51,7 +51,6 @@ Popup {
     property string pendingPlaylist: ""
     // The window's overlay, kept while the picker is open (the warning opens after it closed).
     property Item overlayHost: null
-    onAboutToShow: overlayHost = Overlay.overlay
     function pick(playlistOid) {
         close();
         pendingPlaylist = playlistOid;

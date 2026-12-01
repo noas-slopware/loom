@@ -1154,6 +1154,9 @@ Flickable {
             trailing: DButton { variant: "tonal"; iconName: "vpn_lock"; text: "Configure"; buttonHeight: Ui.buttonHeightXS; onClicked: dialogs.open("raatflector") }
         }
 
+
+        }
+        Column { visible: root.tab === "general"; width: parent.width; spacing: 2
         // --- Artist pages: Essentials (docs: Share link and Essentials settings) -------------
         Section { text: "Artist pages" }
         ToggleRow {
@@ -1748,13 +1751,6 @@ Flickable {
             }
             TextPrompt { id: dispRename; property string oid; heading: "Rename display"; label: "Display name"; confirmText: "Save"; onAccepted: text => Roon.renameDisplay(oid, text) }
             Section { visible: Roon.webDisplayUrl !== ""; text: "Web display" }
-            // Roon's Web display block: the explanation with its article link, the URL and "Copy link".
-            Note {
-                visible: Roon.webDisplayUrl !== ""
-                textFormat: Text.StyledText
-                text: "Launch a Roon web display in a supported browser. See <a href=\"http://go.roonlabs.com/Roon/kbzonedisplay\">this article</a> for more information."
-                linkColor: Theme.primary
-                onLinkActivated: link => Ui.openWeb(link)
             Note {
                 visible: Roon.webDisplayUrl !== ""
                 textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l)
@@ -1765,11 +1761,14 @@ Flickable {
                 first: true; last: true
                 title: "Web display URL"
                 detail: Roon.webDisplayUrl
-                trailing: [
-                    DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "content_copy"; text: "Copy link"; onClicked: { webClip.copy(Roon.webDisplayUrl); Roon.message("Copied to clipboard"); } },
-                    DButton { buttonHeight: Ui.buttonHeightXS; variant: "text"; iconName: "open_in_new"; text: "Open"; onClicked: Ui.openExternal(Roon.webDisplayUrl) }
-                ]
-                ClipboardHelper { id: webClip }
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "content_copy"; text: "Copy link"; onClicked: { webClip.copy(Roon.webDisplayUrl); webCopied.open(); } }
+            }
+            ClipboardHelper { id: webClip }
+            DDialog {
+                id: webCopied
+                heading: "URL"
+                StyledText { text: "Copied to clipboard" }
+                buttons: [ DButton { variant: "text"; text: "OK"; onClicked: webCopied.close() } ]
             }
         }
 
