@@ -298,6 +298,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/components/StationSort.qml
     qml/components/StationCell.qml
     qml/components/CategoryCard.qml
+)
 # Parity round 7, group C: one block per slice, so slices worked on side by side merge cleanly.
 # Slice C-E: the editors (album, track, artist, composition, multi, revert, credits, pickers, discs).
 qt_target_qml_sources(loom-kirigami QML_FILES
