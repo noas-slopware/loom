@@ -4,6 +4,7 @@
 #include "browse.h"
 
 #include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 #include <memory>
@@ -179,8 +180,25 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
 {
     listsStyle();
     Page p = makePage(args, "Listen Later", {true, 900});
+    // Roon's header: a mosaic of up to four covers and the serif title, the count under it ("N of M items" while filtering)
+    GtkWidget *head = hbox(18);
+    gtk_widget_set_name(head, "listenlater-header");
+    GtkWidget *mosaic = gtk_grid_new();
+    gtk_widget_set_overflow(mosaic, GTK_OVERFLOW_HIDDEN);
+    gtk_widget_add_css_class(mosaic, "cover");
+    gtk_widget_add_css_class(mosaic, "large");
+    GtkWidget *titles = vbox(4);
+    gtk_widget_set_valign(titles, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(titles), label("Listen Later", {"title-1"}));
+    GtkWidget *countLabel = label("", {"dim-label"});
+    gtk_widget_set_name(countLabel, "listenlater-count");
+    gtk_box_append(GTK_BOX(titles), countLabel);
+    gtk_box_append(GTK_BOX(head), mosaic);
+    gtk_box_append(GTK_BOX(head), titles);
+    gtk_box_append(GTK_BOX(p.body), head);
     GtkWidget *waiting = boxedList();
-    GtkWidget *empty = statusPage("alarm-symbolic", "You’re all caught up", "Go find more stuff to add to Listen Later.");
+    GtkWidget *empty = statusPage("alarm-symbolic", "You're all caught up", "Go find more stuff to add to Listen Later");
+    gtk_widget_set_name(empty, "listenlater-empty");
     GtkWidget *jump = gtk_button_new_with_label("Jump to played items");
     addClasses(jump, {"flat", "accent"});
     gtk_widget_set_halign(jump, GTK_ALIGN_START);
@@ -231,14 +249,46 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
     onClick(jump, [playedBox, scrollToWidget] { scrollToWidget(playedBox); });
 
     auto filter = std::make_shared<std::string>();
-    auto render = [p, waiting, empty, playedBox, jump, unplay, clear, scrollToWidget, filter] {
+    // Roon's selection (surface listenLater): the row covers pick items of one kind at a time; no Select all
+    auto *sel = new Selection;
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    sel->surface = "listenLater";
+    sel->kind = "album";
+    sel->context = "listenLater";
+    sel->allIds = [] {
+        std::vector<std::string> v;
+        for (JsonObject *r : modelRows("list:listenlater"))
+            if (!jstr(r, "oid").empty())
+                v.push_back(jstr(r, "oid"));
+        return v;
+    };
+    attachSelection(p, *sel, "Select items");
+    auto render = [p, waiting, empty, playedBox, jump, unplay, clear, scrollToWidget, filter, mosaic, countLabel, sel] {
         clearChildren(waiting);
         clearChildren(playedBox);
         std::vector<JsonObject *> wait, done;
-        for (JsonObject *r : modelRows("list:listenlater"))
+        const auto all = modelRows("list:listenlater");
+        for (JsonObject *r : all)
             if (matches(r, *filter))
                 (jbool(r, "played") ? done : wait).push_back(r);
         Model *m = S().model("list:listenlater");
+        clearChildren(mosaic);
+        for (size_t i = 0; i < 4 && i < all.size(); ++i)
+            gtk_grid_attach(GTK_GRID(mosaic), cover(jstr(all[i], "image"), all.size() == 1 ? 112 : 56), int(i % 2), int(i / 2), 1, 1);
+        gtk_widget_set_visible(mosaic, !all.empty());
+        const size_t total = all.size(), shownCount = wait.size() + done.size();
+        const std::string noun = [](size_t n) { return n == 1 ? std::string("item") : std::string("items"); }(total);
+        gtk_label_set_text(GTK_LABEL(countLabel), total == 0 ? "No items"
+                                                  : filter->empty() ? (std::to_string(total) + " " + noun).c_str()
+                                                                    : (std::to_string(shownCount) + " of " + std::to_string(total) + " " + noun).c_str());
+        AdwStatusPage *sp = ADW_STATUS_PAGE(empty);
+        if (total == 0) {
+            adw_status_page_set_title(sp, "Your musical to do list");
+            adw_status_page_set_description(sp, "Click the <b>Listen Later</b> button on any album, artist, tracks, or track to add it to your Listen Later");
+        } else {
+            adw_status_page_set_title(sp, "You're all caught up");
+            adw_status_page_set_description(sp, "Go find more stuff to add to Listen Later");
+        }
         gtk_widget_set_visible(waiting, !wait.empty());
         const bool none = wait.empty() && m->known && !m->loading;
         gtk_widget_set_visible(empty, none);
@@ -252,11 +302,41 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
         gtk_widget_set_sensitive(unplay, !done.empty());
         gtk_widget_set_sensitive(clear, !done.empty());
         setCount(p, "Listen Later", wait.size(), wait.size() == 1 ? "item" : "items");
-        auto add = [](GtkWidget *list, JsonObject *r, bool played) {
+        auto add = [sel](GtkWidget *list, JsonObject *r, bool played) {
             GtkWidget *row = listenRow(r, played);
+            const std::string oid = jstr(r, "oid"), kind = jstr(r, "kind");
+            if (!oid.empty() && GTK_IS_BOX(row)) {
+                GtkWidget *check = gtk_check_button_new();
+                addClasses(check, {"selection-mode"});
+                gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+                gtk_widget_set_name(check, "row-check");
+                gtk_widget_set_visible(check, sel->on());
+                g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+                sel->attach(check, [oid] { return oid; });
+                gtk_box_prepend(GTK_BOX(row), check);
+            }
             gtk_list_box_append(GTK_LIST_BOX(list), row);
             J copy(r);
-            setRowActivate(gtk_widget_get_parent(row), [copy] { activateRow(copy.obj()); });
+            setRowActivate(gtk_widget_get_parent(row), [copy, sel, oid, kind] {
+                // one kind at a time: picking another kind starts over with it
+                auto pick = [sel, oid, kind] {
+                    const std::string k = kind == "show" ? "album" : kind;
+                    if (sel->count() > 0 && sel->kind != k)
+                        sel->selectNone();
+                    sel->kind = k;
+                    sel->toggle(oid);
+                };
+                if (!oid.empty() && !sel->on()) {
+                    sel->kind = kind == "show" ? "album" : kind;
+                    if (sel->ctrlClick(oid))
+                        return;
+                }
+                if (!oid.empty() && sel->on()) {
+                    pick();
+                    return;
+                }
+                activateRow(copy.obj());
+            });
         };
         for (JsonObject *r : wait)
             add(waiting, r, false);

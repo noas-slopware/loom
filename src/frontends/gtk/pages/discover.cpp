@@ -197,7 +197,9 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
                 g_date_time_unref(at);
             }
             g_date_time_unref(now);
-            return days == 0 ? std::string("Added Today") : days == 1 ? std::string("Added Yesterday") : std::string();
+            if (!jstr(r, "caption").empty())
+                return jstr(r, "caption");   // loomd's line in Roon's words, "Added N days ago" included
+            return days == 0 ? std::string("Added Today") : days == 1 ? std::string("Added Yesterday") : days > 1 ? "Added " + std::to_string(days) + " days ago" : std::string();
         }));
         add(labelledAlbums(jarr(sh, "recentlyReleased"), [](JsonObject *r) { return jstr(r, "date").empty() ? std::string() : "Released " + jstr(r, "date"); }));
         add(albumShelf("Blast from your past", jarr(sh, "blastFromPast")));

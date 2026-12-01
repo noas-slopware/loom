@@ -1,6 +1,7 @@
 // My Tracks, My Compositions and History (DMS TablePage / LibraryListPage, Roon [N5b] [N5c]): a
 // GtkColumnView whose header sorts (the Core owns the order: chooseSort), a column chooser with
 // Restore defaults, and on a phone two-line rows. History groups its plays under day headings.
+#include "home_more.h"
 #include "lists.h"
 
 #include "focus.h"
@@ -141,6 +142,64 @@ Cell *linkCell(std::string keyRole, std::string textRole, std::string kind)
 
 // Cover (or the bars while it plays) and the title.
 // firstOnly: History marks only its newest play of the playing track (the one that is on).
+// Roon's red marks after a track title: "Unavailable" (not playable), "Corrupt", " Live".
+std::string rowTags(JsonObject *row)
+{
+    std::string out;
+    auto tag = [&out](const char *t) { out += std::string("  <span foreground=\"#e01b24\" size=\"small\" weight=\"bold\">") + t + "</span>"; };
+    if (jhas(row, "available") && !jbool(row, "available"))
+        tag("Unavailable");
+    if (jbool(row, "corrupt"))
+        tag("Corrupt");
+    if (jbool(row, "isLive"))
+        tag("Live");
+    return out;
+}
+
+// History's "Played" cell: Roon's relative time of the play (format_date_time).
+Cell *playedCell()
+{
+    auto *c = new Cell;
+    GtkWidget *l = cellLabel(0.0f, true);
+    c->root = l;
+    c->bind = [l](JsonObject *row, guint) {
+        const std::string rel = relativeTime(jstr(row, "playedAt"));
+        gtk_label_set_text(GTK_LABEL(l), (rel.empty() ? jstr(row, "trailing") : rel).c_str());
+    };
+    return c;
+}
+
+// My Tracks' heart: favorite or ban per row (set_favorite:common-track-browser).
+Cell *heartCell()
+{
+    auto *c = new Cell;
+    auto *oid = new std::string;
+    GtkWidget *h = heartButton(false, [oid](bool on) { S().call("trackAction", J{{"oid", *oid}, {"action", on ? "favorite" : "unfavorite"}}); }, true);
+    g_object_set_data_full(G_OBJECT(h), "oid", oid, +[](gpointer p) { delete static_cast<std::string *>(p); });
+    gtk_widget_set_halign(h, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(h, GTK_ALIGN_CENTER);
+    c->root = h;
+    c->bind = [h, oid](JsonObject *row, guint) {
+        *oid = jstr(row, "oid");
+        heartSet(h, jbool(row, "favorite"));
+    };
+    return c;
+}
+
+// My Tracks' source: "Local" or the service the track streams from.
+Cell *sourceCell()
+{
+    auto *c = new Cell;
+    GtkWidget *l = cellLabel(0.0f, true);
+    c->root = l;
+    c->bind = [l](JsonObject *row, guint) {
+        const std::string svc = jstr(row, "service");
+        gtk_label_set_text(GTK_LABEL(l), svc.empty() ? "Local" : svc.c_str());
+        gtk_widget_set_tooltip_text(l, svc.empty() ? "Local" : ("Streaming from " + svc).c_str());
+    };
+    return c;
+}
+
 Cell *titleCell(const char *placeholder, bool firstOnly = false)
 {
     auto *c = new Cell;
@@ -177,7 +236,7 @@ Cell *titleCell(const char *placeholder, bool firstOnly = false)
     g_object_set_data_full(G_OBJECT(box), "track-key", key, +[](gpointer p) { delete static_cast<std::string *>(p); });
     g_object_set_data_full(G_OBJECT(box), "first", first, +[](gpointer p) { delete static_cast<bool *>(p); });
     c->bind = [art, scrim, t, key, first, firstOnly](JsonObject *row, guint pos) {
-        gtk_label_set_text(GTK_LABEL(t), jstr(row, "title").c_str());
+        gtk_label_set_markup(GTK_LABEL(t), (esc(jstr(row, "title")) + rowTags(row)).c_str());
         coverSetKey(art, jstr(row, "image"));
         *key = jstr(row, "trackKey");
         *first = !firstOnly || pos == 0;
@@ -773,12 +832,19 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
         attachScrollTop(p.overlay, GTK_SCROLLED_WINDOW(narrow ? narrowScroll : wide));
     });
 
-    const std::string modelId = keep->modelId, title = keep->title, noun = keep->noun;
-    auto update = [p, stack, modelId, title, noun](const ModelChange &) {
+    const std::string modelId = keep->modelId, title = keep->title, noun = keep->noun, viewPage = keep->page;
+    auto update = [p, stack, modelId, title, noun, viewPage](const ModelChange &) {
         Model *m = S().model(modelId);
         stateSet(stack, m->count() > 0 ? "content" : (m->known && !m->loading) ? "empty" : "loading");
-        p.setTitle(title, m->known ? fmtThousands(std::max(m->total, m->count())) + " " + noun : "");
+        const int n = std::max(m->total, m->count());
+        const std::string word = n == 1 && noun.size() > 1 && noun.back() == 's' ? noun.substr(0, noun.size() - 1) : noun;
+        // Roon: "N of M tracks" while a filter, the heart or Focus narrows the list (M: the library's count)
+        JsonObject *v = jobj(S().propObj("browserViews"), viewPage.c_str());
+        const bool narrowed = v && (!jstr(v, "filter").empty() || jbool(v, "favorites") || jlen(jarr(v, "focus")) > 0);
+        const gint64 all = viewPage == "tracks" ? jint(jobj(S().propObj("home"), "stats"), "tracks", 0) : 0;
+        p.setTitle(title, !m->known ? "" : narrowed && all > n ? fmtThousands(n) + " of " + fmtThousands(all) + " " + noun : fmtThousands(n) + " " + word);
     };
+    S().watch(stack, "browserViews", [update] { update({}); }, false);
     S().watchModel(stack, modelId, update);
     update({});
     if (keep->load)
@@ -820,6 +886,8 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
         {"plays", "Plays", "plays", 80, false, false, [] { return textCell("plays", true, true); }},
         {"lastplayed", "Last played", "last_played", 130, false, false, [] { return textCell("lastPlayed", true, true); }},
         {"path", "Path", "path", 280, false, false, [] { return textCell("path"); }},
+        {"source", "Source", "", 90, false, true, [] { return sourceCell(); }},
+        {"heart", "", "", 44, false, true, [] { return heartCell(); }},
     };
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = play;
@@ -902,17 +970,16 @@ AdwNavigationPage *pageCompositions(const NavArgs &args)
 AdwNavigationPage *pageHistory(const NavArgs &args)
 {
     TableSpec s;
-    s.title = "History";
+    s.title = "My History";
     s.noun = "plays";
     s.modelId = "library:history";
-    s.sectionRole = "section";
     s.placeholder = "audio-x-generic-symbolic";
     s.cols = {
-        {"played", "Played", "", 100, false, true, [] { return textCell("trailing", true, true); }},
-        {"title", "Track", "", 0, true, true, [] { return titleCell("audio-x-generic-symbolic", true); }},
-        {"length", "Length", "", 84, false, true, [] { return textCell("length", true, true); }},
+        {"played", "Played", "", 130, false, true, [] { return playedCell(); }},
+        {"title", "Track name", "", 0, true, true, [] { return titleCell("audio-x-generic-symbolic", true); }},
+        {"pct", "", "", 120, false, true, [] { return textCell("playedText", true, true); }},
         {"artist", "Artist", "", 0, true, true, [] { return textCell("subtitle"); }},
-        {"album", "Album", "", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
+        {"album", "Album/Show", "", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
     };
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = play;
