@@ -10,7 +10,7 @@ Item {
     id: dialogs
 
     function openCreatePlaylist() { pl.openCreatePlaylist(); }
-    function openCreateSmartPlaylist(appliedCriteria) { pl.openCreateSmartPlaylist(appliedCriteria); }
+    function openCreateSmartPlaylist(appliedCriteria, page) { pl.openCreateSmartPlaylist(appliedCriteria, page); }
     function openCreateFolder(parentId) { pl.openCreateFolder(parentId); }
     function openRenameFolder(folderId, curName) { pl.openRenameFolder(folderId, curName); }
     function openEditPlaylist(oid) { pl.openEditPlaylist(oid); }

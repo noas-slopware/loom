@@ -144,6 +144,7 @@ Kirigami.ApplicationWindow {
         case "tag": if (args.id || args.key) return openTag(args.id || args.key); break;
         case "folder": if (args.location) return openFolder(args.location, args.path || ""); break;
         case "search": return openSearch(args.terms || "", args.section || "");
+        case "homemore": if (args.kind) return openHomeMore(args.kind, args.title || ""); break;
         case "servicemore": if (args.spec) return openServiceMore(args.spec); break;
         case "servicegenre": if (args.spec) return openServiceGenre(args.spec); break;
         }
@@ -164,6 +165,7 @@ Kirigami.ApplicationWindow {
         case "tag": return Roon.tagInfo.name || "Tag";
         case "folder": return (Roon.folderInfo && Roon.folderInfo.title) || "Folder";
         case "search": return a.terms ? "Search: " + a.terms : "Search";
+        case "homemore": return a.title || "Home";
         case "servicemore": return (a.spec && a.spec.title) || "TIDAL";
         case "servicegenre": return (a.spec && a.spec.name) || "TIDAL";
         }
@@ -221,6 +223,11 @@ Kirigami.ApplicationWindow {
             Roon.search(terms);
         return item;
     }
+    // Home's MORE pages: kind = the Home list (recentPlayed, recentAdded, newAlbums, newSingles, roonPlaylists, recentArtists).
+    function openHomeMore(kind, title) { return pushNav(homeMoreComp, "homemore", { kind: kind, title: title }, { kind: kind, heading: title }); }
+    // "Your top artists / releases / genres": the full list with its own period.
+    function openStatsMore(kind) { statsMoreLoader.active = true; statsMoreLoader.item.openFor(kind); }
+    Loader { id: statsMoreLoader; active: false; sourceComponent: HomeStatsMoreDialog {} }
     function openServiceMore(spec) { return pushNav(serviceMoreComp, "servicemore", { spec: spec }, { spec: spec }); }
     function openServiceGenre(spec) { return pushNav(serviceGenreComp, "servicegenre", { spec: spec }, { spec: spec }); }
     function openService(id, tab) {
@@ -307,6 +314,8 @@ Kirigami.ApplicationWindow {
                 return pageStack.currentItem;
             return pushNav(settingsComp, "settings", args, { section: args.section || "" });
         case "muse": return pushNav(museComp, "muse", args);
+        case "discover": return pushNav(discoverComp, "discover", args);
+        case "homemore": return openHomeMore(key || args.kind || "recentPlayed", args.title || "Recent activity");
         case "about": return pushNav(aboutComp, "about", args);
         case "nowplaying": return pushNav(nowPlayingComp, "nowplaying", args);
         case "lyrics": npPage = "Lyrics"; return pushNav(nowPlayingComp, "nowplaying", args);
@@ -465,6 +474,11 @@ Kirigami.ApplicationWindow {
         case "zonesettings": hookTimer.run(() => zoneDialogs.openZoneSettings()); return true;
         case "sleep": hookTimer.run(() => zoneDialogs.openSleepTimer()); return true;
         case "displays": hookTimer.run(() => zoneDialogs.openDisplays()); return true;
+        case "share": hookTimer.run(() => ctxHost.openShare("album", "13863")); return true;
+        case "alerts": hookTimer.run(() => root.openAlerts()); return true;
+        case "stats-artists": showPage("home"); hookTimer.run(() => root.openStatsMore("artists")); return true;
+        case "stats-albums": showPage("home"); hookTimer.run(() => root.openStatsMore("albums")); return true;
+        case "stats-genres": showPage("home"); hookTimer.run(() => root.openStatsMore("genres")); return true;
         case "dsp": showPage("muse"); return true;
         case "signalpath": hookTimer.run(() => root.openSignalPath(null)); return true;
         case "npcustomize": showPage("nowplaying"); hookTimer.run(() => zoneDialogs.openNpCustomize()); return true;
@@ -524,7 +538,7 @@ Kirigami.ApplicationWindow {
     function openTagPicker(target, kind, oid) { ctxHost.openTagPicker(target, kind, oid); }
     function openCreateTag() { ctxHost.openCreateTag(); }
     function openCreatePlaylist() { ctxHost.openCreatePlaylist(); }
-    function openCreateSmartPlaylist(applied) { ctxHost.openCreateSmartPlaylist(applied); }
+    function openCreateSmartPlaylist(applied, page) { ctxHost.openCreateSmartPlaylist(applied, page); }
     function openCreateFolder(parentId) { ctxHost.openCreateFolder(parentId); }
     function openRenameFolder(folderId, curName) { ctxHost.openRenameFolder(folderId, curName); }
     function openEditPlaylist(oid) { ctxHost.openEditPlaylist(oid); }
@@ -539,6 +553,35 @@ Kirigami.ApplicationWindow {
     function openDsp() { zoneDialogs.openDsp(); }
     function openSignalPath(anchor) { zoneDialogs.openSignalPath(anchor || (playerBar.visible ? playerBar.signalButton : null)); }
     function openDisplays() { zoneDialogs.openDisplays(); }
+    function openAlerts() { alertsLoader.active = true; alertsLoader.item.open(); }
+    // An alert's action target is a Settings page ("settings/backups"): that category's page.
+    function openSettingsTarget(target) { go("settings", { section: String(target).split("/")[1] || "" }); }
+    Loader {
+        id: alertsLoader
+        active: false
+        sourceComponent: AlertsDialog {}
+    }
+    // Alerts the Core raised while the window is open (the alert bar): Roon's toasts carry a message key and its
+    // parameters, which the Core's catalog turns into words; loomd sends the key, so the sender and the event's name stand in.
+    property var seenToasts: null
+    function humanize(s) { return String(s || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()); }
+    Connections {
+        target: Roon
+        function onAlertsChanged() {
+            const t = Roon.alerts.toasts || [];
+            if (root.seenToasts === null) {
+                root.seenToasts = {};
+                for (const x of t) root.seenToasts[x.id] = true;
+                return;
+            }
+            for (const x of t) {
+                if (root.seenToasts[x.id])
+                    continue;
+                root.seenToasts[x.id] = true;
+                root.showPassiveNotification((x.sender ? x.sender + ": " : "") + root.humanize(x.name || x.textKey) + ".");
+            }
+        }
+    }
     function openNpCustomize() { zoneDialogs.openNpCustomize(); }
     readonly property var mainOutput: (Roon.currentZone.outputs || [])[0] || null
     function nudgeVolume(dir) {
@@ -614,7 +657,46 @@ Kirigami.ApplicationWindow {
                 return;
             list.push(item.actions[i]);
         }
-        item.actions = list.concat([searchAction, bookmarkAction, profileAction]);
+        item.actions = list.concat([alertsAction, searchAction, bookmarkAction, profileAction]);
+    }
+    // The warning triangle (Roon's alerts): shown while the Core has any row to list, with the number that need attention.
+    Kirigami.Action {
+        id: alertsAction
+        icon.name: "dialog-warning"
+        text: "Alerts"
+        visible: (Roon.alerts.total || 0) > 0
+        displayHint: Kirigami.DisplayHint.KeepVisible
+        onTriggered: root.openAlerts()
+        displayComponent: Controls.ToolButton {
+            id: alertButton
+            readonly property int attention: Roon.alerts.count || 0
+            icon.name: attention > 0 ? "dialog-warning" : "dialog-information"
+            icon.color: attention > 0 ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
+            text: "Alerts"
+            display: Controls.AbstractButton.IconOnly
+            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.text: attention > 0 ? (attention === 1 ? "1 alert" : attention + " alerts") : "Background work"
+            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            onClicked: root.openAlerts()
+            Rectangle {
+                visible: alertButton.attention > 0
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 2
+                width: Math.max(height, badgeText.implicitWidth + 6)
+                height: Kirigami.Units.gridUnit * 0.9
+                radius: height / 2
+                color: Kirigami.Theme.negativeTextColor
+                Controls.Label {
+                    id: badgeText
+                    anchors.centerIn: parent
+                    text: alertButton.attention
+                    color: "white"
+                    font.pixelSize: parent.height * 0.7
+                    font.weight: Font.Bold
+                }
+            }
+        }
     }
     Kirigami.Action {
         id: searchAction
@@ -723,6 +805,12 @@ Kirigami.ApplicationWindow {
             onTriggered: root.toggleFullScreen()
         }
         Controls.MenuItem { text: "Keyboard shortcuts"; icon.name: "input-keyboard"; onTriggered: shortcutsDialog.open() }
+        Controls.MenuSeparator {}
+        // Roon's ⋯ menu: its community, support and store pages.
+        Controls.MenuItem { text: "Community"; icon.name: "system-users"; onTriggered: Qt.openUrlExternally("https://community.roonlabs.com/") }
+        Controls.MenuItem { text: "Support"; icon.name: "help-contents"; onTriggered: Qt.openUrlExternally("https://help.roonlabs.com/portal/en/home") }
+        Controls.MenuItem { text: "Roon Store"; icon.name: "applications-shopping"; onTriggered: Qt.openUrlExternally("https://store.roonlabs.com/") }
+        Controls.MenuSeparator {}
         Controls.MenuItem { text: "About Loom"; icon.name: "help-about"; onTriggered: { if (root.compact) drawer.close(); root.showPage("about"); } }
     }
 
@@ -951,10 +1039,16 @@ Kirigami.ApplicationWindow {
         rightPadding: 0
         topPadding: 0
         bottomPadding: 0
-        contentItem: QueuePane {
-            tab: root.sideTab
-            onTabChanged: root.sideTab = tab
-            onClose: root.queueOpen = false
+        // Built only while the drawer is open. A closed drawer's queue (tab buttons, list, radio panel) is invisible
+        // but alive, and a Breeze TabButton whose opacity animator starts while it is hidden never finishes, which
+        // keeps the window rendering a frame per vsync on a static page (the 5% idle CPU of round 2b).
+        contentItem: Loader {
+            active: root.queueOpen && !root.compact
+            sourceComponent: QueuePane {
+                tab: root.sideTab
+                onTabChanged: root.sideTab = tab
+                onClose: root.queueOpen = false
+            }
         }
     }
 
@@ -1189,4 +1283,6 @@ Kirigami.ApplicationWindow {
     Component { id: settingsComp; SettingsPage {} }
     Component { id: aboutComp; AboutLoomPage {} }
     Component { id: museComp; MusePage {} }
+    Component { id: homeMoreComp; HomeMorePage {} }
+    Component { id: discoverComp; DiscoverPage {} }
 }

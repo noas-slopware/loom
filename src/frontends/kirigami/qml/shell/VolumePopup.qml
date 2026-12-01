@@ -29,7 +29,7 @@ Controls.Popup {
     readonly property bool limitsHint: !!setupEndpoint && !!setupEndpoint.supportsVolumeLimits
         && (setupEndpoint.volumeSoftLimit === null || setupEndpoint.volumeSoftLimit === undefined)
         && (setupEndpoint.volumeHardLimitMax === null || setupEndpoint.volumeHardLimitMax === undefined)
-    readonly property bool anyDisplayActive: (Roon.displays || []).some(d => !!d.activeOnCurrent)
+    readonly property bool anyDisplayActive: (Roon.displays || []).some(d => !!(d.active || d.activeOnCurrent))
     readonly property Item overlay: Controls.Overlay.overlay
 
     width: compact && overlay ? overlay.width - Kirigami.Units.largeSpacing * 2 : Kirigami.Units.gridUnit * 22
@@ -64,6 +64,11 @@ Controls.Popup {
             Tool { icon.name: "view-media-equalizer"; text: "MUSE"; checked: !!(Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass); onClicked: { root.close(); root.openDsp(); } }
             Tool { icon.name: "exchange-positions"; text: "Transfer zone"; enabled: (Roon.zones || []).length > 1; onClicked: { root.close(); root.transferZone(); } }
             Tool { icon.name: "configure"; text: "Zone settings"; onClicked: { root.close(); root.zoneSettings(); } }
+        }
+        Controls.Label {
+            visible: root.outputs.length > 1
+            text: "Grouped volume"
+            font.weight: Font.DemiBold
         }
         Repeater {
             model: root.outputs

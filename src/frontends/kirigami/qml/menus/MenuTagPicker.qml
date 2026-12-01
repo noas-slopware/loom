@@ -25,6 +25,15 @@ Kirigami.Dialog {
             Roon.loadTags();
         open();
     }
+    // The queue's own menu: tag every track of a scope (previous | upcoming | all); a tag some of them have shows partly checked.
+    function openForQueue(scope) {
+        root.target = "queue";
+        root.kind = "queueAll";
+        root.oid = "";
+        newTag.text = "";
+        Roon.loadTagsForQueue(scope);
+        open();
+    }
     function create() {
         const n = newTag.text.trim();
         if (n === "")
@@ -48,6 +57,7 @@ Kirigami.Dialog {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             spacing: Kirigami.Units.smallSpacing
+            visible: root.kind !== "queueAll"
             Controls.TextField {
                 id: newTag
                 Layout.fillWidth: true
@@ -62,7 +72,7 @@ Kirigami.Dialog {
                 onClicked: root.create()
             }
         }
-        Kirigami.Separator { Layout.fillWidth: true }
+        Kirigami.Separator { Layout.fillWidth: true; visible: root.kind !== "queueAll" }
         Repeater {
             model: Roon.tags || []
             delegate: Controls.ItemDelegate {
@@ -75,7 +85,8 @@ Kirigami.Dialog {
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
                     Controls.CheckBox {
-                        checked: !!tg.modelData.checked
+                        tristate: true
+                        checkState: tg.modelData.checked ? Qt.Checked : tg.modelData.partial ? Qt.PartiallyChecked : Qt.Unchecked
                         checkable: false
                         enabled: !tg.smart
                         focusPolicy: Qt.NoFocus

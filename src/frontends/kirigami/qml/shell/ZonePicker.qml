@@ -67,6 +67,7 @@ Controls.Popup {
                         readonly property var outputIds: (modelData.outputs || []).map(o => o.id)
                         readonly property bool ticked: outputIds.length > 0 && outputIds.every(id => root.picked.indexOf(id) >= 0)
                         visible: !(root.mode === "transfer" && current)
+                        rightPadding: root.mode === "select" ? Kirigami.Units.gridUnit * 3 : leftPadding
                         Layout.fillWidth: true
                         highlighted: current && root.mode === "select"
                         contentItem: RowLayout {
@@ -94,7 +95,7 @@ Controls.Popup {
                                         color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                                     }
                                     NowPlayingBars {
-                                        visible: zoneRow.modelData.state === "playing"
+                                        visible: zoneRow.modelData.state === "playing" && root.mode !== "select"
                                         color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.highlightColor
                                     }
                                 }
@@ -107,6 +108,23 @@ Controls.Popup {
                                     color: zoneRow.highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.disabledTextColor
                                 }
                             }
+                        }
+                        // Per-zone play / pause: the transport command names the zone, so it acts on this row, not the selected zone.
+                        Controls.ToolButton {
+                            id: zonePlay
+                            visible: root.mode === "select"
+                            anchors.right: parent.right
+                            anchors.rightMargin: Kirigami.Units.smallSpacing
+                            anchors.verticalCenter: parent.verticalCenter
+                            readonly property bool playing: zoneRow.modelData.state === "playing"
+                            enabled: playing || zoneRow.modelData.state === "paused" || !!(zoneRow.modelData.nowPlaying || ({})).title
+                            icon.name: playing ? "media-playback-pause" : "media-playback-start"
+                            text: playing ? "Pause" : "Play"
+                            display: Controls.AbstractButton.IconOnly
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.text: text + " " + (zoneRow.modelData.name || "")
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: Roon.muse("playpause", { zone: zoneRow.modelData.id })
                         }
                         onClicked: {
                             if (root.mode === "transfer") {

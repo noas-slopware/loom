@@ -40,12 +40,19 @@
 #include <QMap>
 #include <QQmlDebuggingEnabler>
 #include <QRegularExpression>
+#include <QMutex>
+#include <QSet>
+#include <functional>
 #endif
 #include <QThread>
 #include <QTimer>
 #include <memory>
 
 using namespace loom;
+
+#ifdef LOOM_PERF
+extern Q_CORE_EXPORT quintptr qtHookData[];
+#endif
 
 namespace {
 
@@ -88,6 +95,12 @@ double cpuMs()
     return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
 }
 QMap<QString, int> g_hist;
+// Every live QObject (QHooks AddQObject / RemoveQObject), so the idle check can find the animation that never ends:
+// the ones with a "running" property are not all reachable by walking the item tree.
+QSet<QObject *> g_live;
+QMutex g_liveLock;
+void hookAdd(QObject *o) { QMutexLocker l(&g_liveLock); g_live.insert(o); }
+void hookRemove(QObject *o) { QMutexLocker l(&g_liveLock); g_live.remove(o); }
 void countItems(QQuickItem *it, int &all, int &visible, int &painted, int &text)
 {
     all++;
@@ -145,6 +158,24 @@ void runPerf(QQuickWindow *win, const QString &spec)
                 for (int i = 0; i < qMin<qsizetype>(400, v.size()); i++)
                     fprintf(stderr, "OBJ %5d %s\n", v[i].first, qPrintable(v[i].second));
             }
+            if (qEnvironmentVariableIsSet("LOOM_PERF_RUNNING")) {
+                // Everything that says it is running (animations, timers, busy indicators), with where it lives.
+                QList<QObject *> objs;
+                {
+                    QMutexLocker l(&g_liveLock);
+                    objs = g_live.values();
+                }
+                for (QObject *ob : std::as_const(objs)) {
+                    const int pi = ob->metaObject()->indexOfProperty("running");
+                    if (pi < 0 || !ob->metaObject()->property(pi).read(ob).toBool())
+                        continue;
+                    QString chain;
+                    for (QObject *p = ob; p && chain.size() < 500; p = p->parent())
+                        chain += QString::fromLatin1(p->metaObject()->className()).remove(QRegularExpression(QStringLiteral("_QMLTYPE_\\d+.*$"))) + QStringLiteral(" < ");
+                    const QQuickItem *qi = qobject_cast<QQuickItem *>(ob);
+                    fprintf(stderr, "RUNNING %s visible=%d : %s\n", qPrintable(QString::fromLatin1(ob->metaObject()->className())), qi ? qi->isVisible() : -1, qPrintable(chain));
+                }
+            }
             if (qEnvironmentVariableIsSet("LOOM_PERF_HIST")) {
                 QList<QPair<int, QString>> v;
                 for (auto it = g_hist.cbegin(); it != g_hist.cend(); ++it)
@@ -195,6 +226,10 @@ int main(int argc, char **argv)
 {
 #ifdef LOOM_PERF
     QQmlDebuggingEnabler::enableDebugging(true);   // qmlprofiler (-qmljsdebugger=...) works on a profiling build only
+    if (qEnvironmentVariableIsSet("LOOM_PERF_RUNNING")) {
+        qtHookData[3] = reinterpret_cast<quintptr>(&hookAdd);      // QHooks::AddQObject
+        qtHookData[4] = reinterpret_cast<quintptr>(&hookRemove);   // QHooks::RemoveQObject
+    }
 #endif
     // Respect QT_QUICK_CONTROLS_STYLE if the user/desktop set one; otherwise default to
     // org.kde.desktop (Breeze / Materia / WhiteSur / Kvantum QStyle) with Breeze fallback.
@@ -268,6 +303,8 @@ int main(int argc, char **argv)
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    // Saved client preferences (text size, hidden pointer) apply from the start, not when Settings first opens.
+    engine.singletonInstance<QObject *>("LoomKirigami", "ClientPrefs");
     auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     if (remote && win) {
         QObject::connect(remote.get(), &RemoteSource::openRequested, &app, [win](const QVariantMap &req) {

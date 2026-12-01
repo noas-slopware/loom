@@ -24,7 +24,10 @@ RowLayout {
     readonly property var names: ({ now: "Play now", shuffle: "Shuffle", next: "Add next", queue: "Queue", radio: "Start radio" })
     readonly property var icons: ({ now: "media-playback-start", shuffle: "media-playlist-shuffle", next: "media-skip-forward",
                                     queue: "list-add", radio: "radio" })
-    readonly property var options: hows || ({
+    // Settings > Play actions narrows the list and picks what the main button does.
+    readonly property var options: PlayActions.options(kind, defaults)
+    readonly property string oneClick: PlayActions.oneClick(kind, options)
+    readonly property var defaults: hows || ({
         album: ["now", "shuffle", "next", "queue", "radio"],
         artist: ["now", "radio"],
         work: ["now", "next", "queue"],
@@ -40,9 +43,9 @@ RowLayout {
     Controls.Button {
         id: main
         highlighted: true
-        text: root.text
-        icon.name: "media-playback-start"
-        onClicked: root.play("now")
+        text: root.oneClick === "now" ? root.text : root.names[root.oneClick]
+        icon.name: root.icons[root.oneClick] || "media-playback-start"
+        onClicked: root.play(root.oneClick)
     }
     Controls.Button {
         id: arrow

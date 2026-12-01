@@ -23,6 +23,9 @@ Kirigami.ScrollablePage {
     readonly property real cellWidth: compact ? Kirigami.Units.gridUnit * 8.5 : Kirigami.Units.gridUnit * 10.5
 
     function reload() { Roon.loadHome(); }
+    actions: [
+        Kirigami.Action { text: "Discover"; icon.name: "compass"; displayHint: Kirigami.DisplayHint.KeepVisible; onTriggered: root.showPage("discover") }
+    ]
     function fmtNum(v) {
         if (v === undefined || v === null || v === "")
             return "–";
@@ -125,7 +128,7 @@ Kirigami.ScrollablePage {
             itemHeight: page.cellWidth + Kirigami.Units.gridUnit * 4
             model: page.recentTab === "played" ? (page.h.recentPlayed || []) : (page.h.recentAdded || [])
             visible: (page.h.recentPlayed || []).length + (page.h.recentAdded || []).length > 0
-            onMore: root.showPage(page.recentTab === "played" ? "history" : "albums")
+            onMore: root.openHomeMore(page.recentTab === "played" ? "recentPlayed" : "recentAdded", "Recent activity")
             PageTabs {
                 currentId: page.recentTab
                 tabs: [{ id: "played", label: "Played" }, { id: "added", label: "Added" }]
@@ -138,7 +141,8 @@ Kirigami.ScrollablePage {
                 imageKey: modelData.image || ""
                 title: modelData.title || ""
                 subtitle: modelData.kind === "track" ? "on " + (modelData.detail || "") : (modelData.artist || modelData.subtitle || "")
-                detail: modelData.kind === "track" ? "by " + (modelData.subtitle || "") : (modelData.format || "")
+                // "Played today" / "Added 11 days ago" where Home says when, else the album's format line.
+                detail: modelData.kind === "track" ? "by " + (modelData.subtitle || "") : (modelData.when || modelData.format || "")
                 compilation: !!modelData.compilation
                 playable: (modelData.kind === "track" && !!modelData.oid) || (modelData.kind !== "track" && !!modelData.key)
                 menuKind: modelData.kind === "track" ? "track" : "album"
@@ -297,6 +301,8 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             showArrows: !page.compact
             title: "New releases for you"
+            showMore: true
+            onMore: root.openHomeMore(page.singlesTab ? "newSingles" : "newAlbums", "New releases for you")
             itemWidth: Math.min(Kirigami.Units.gridUnit * 21, page.width - Kirigami.Units.gridUnit * 3)
             itemHeight: Kirigami.Units.gridUnit * 9.5
             model: page.singlesTab ? (page.h.newSingles || []) : (page.h.newAlbums || [])
@@ -443,6 +449,8 @@ Kirigami.ScrollablePage {
             showArrows: !page.compact
             Layout.fillWidth: true
             title: "Playlists by Roon"
+            showMore: true
+            onMore: root.openHomeMore("roonPlaylists", "Playlists by Roon")
             itemWidth: page.cellWidth
             itemHeight: page.cellWidth + Kirigami.Units.gridUnit * 3
             model: page.h.roonPlaylists || []
@@ -620,7 +628,10 @@ Kirigami.ScrollablePage {
                     readonly property var genres: statsSection.s ? (statsSection.s.genres || []) : []
                     readonly property var steps: [1.0, 0.76, 0.58, 0.42, 0.3, 0.2]
                     readonly property var tints: steps.map(a => Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, page.accent, a))
-                    header: Kirigami.Heading { level: 4; text: "Genres" }
+                    header: RowLayout {
+                        Kirigami.Heading { Layout.fillWidth: true; level: 4; text: "Genres" }
+                        Controls.ToolButton { text: "More"; onClicked: root.openStatsMore("genres") }
+                    }
                     contentItem: ColumnLayout {
                         spacing: Kirigami.Units.largeSpacing
                         Canvas {
@@ -692,7 +703,10 @@ Kirigami.ScrollablePage {
                         Layout.fillWidth: true
                         Layout.preferredWidth: 1
                         Layout.fillHeight: true
-                        header: Kirigami.Heading { level: 4; text: topCard.modelData.title }
+                        header: RowLayout {
+                            Kirigami.Heading { Layout.fillWidth: true; level: 4; text: topCard.modelData.title }
+                            Controls.ToolButton { text: "More"; onClicked: root.openStatsMore(topCard.modelData.artist ? "artists" : "albums") }
+                        }
                         contentItem: ColumnLayout {
                             spacing: Kirigami.Units.smallSpacing
                             Repeater {
@@ -840,7 +854,7 @@ Kirigami.ScrollablePage {
             itemWidth: page.compact ? Kirigami.Units.gridUnit * 7.5 : Kirigami.Units.gridUnit * 9
             itemHeight: itemWidth + Kirigami.Units.gridUnit * 2
             model: page.h.recentArtists || []
-            onMore: root.showPage("artists")
+            onMore: root.openHomeMore("recentArtists", "Your recent artists")
             delegate: AlbumCell {
                 required property var modelData
                 width: recentArtists.itemWidth

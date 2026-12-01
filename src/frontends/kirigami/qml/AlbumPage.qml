@@ -23,8 +23,21 @@ Kirigami.ScrollablePage {
     readonly property var versions: a.versions || []
     readonly property bool narrow: width < Kirigami.Units.gridUnit * 34
     readonly property real coverSize: narrow ? Math.min(width - Kirigami.Units.gridUnit * 3, Kirigami.Units.gridUnit * 16) : Kirigami.Units.gridUnit * 15
+    // The track toolbar: Focus (one person's tracks, see creditFilter), a disc, the heart, and a text Filter.
+    property int discFilter: 0                 // 0 = all discs
+    property bool heartOnly: false
+    property string trackFilter: ""
     readonly property var shownTracks: tracks.map((t, i) => ({ t: t, i: i }))
         .filter(x => !creditFilter || creditFilter.tracks.indexOf(String(x.t.oid)) >= 0)
+        .filter(x => discFilter === 0 || (Number(x.t.disc) || 1) === discFilter)
+        .filter(x => !heartOnly || !!x.t.favorite)
+        .filter(x => trackFilter.trim() === "" || [x.t.title, (x.t.performedBy || []).map(p => p.name).join(" ")].join(" ").toLowerCase().indexOf(trackFilter.trim().toLowerCase()) >= 0)
+    readonly property int discCount: {
+        let m = 1;
+        for (const t of tracks)
+            m = Math.max(m, Number(t.disc) || 1);
+        return m;
+    }
     readonly property string metaLine: [
         a.lengthSeconds ? Ui.lengthText(a.lengthSeconds) : "",
         a.typeName || "",
@@ -255,6 +268,78 @@ Kirigami.ScrollablePage {
             visible: page.tab === "tracks"
             spacing: 0
 
+            // Roon's track toolbar: Focus (credits), All discs, the heart, Filter.
+            Flow {
+                Layout.fillWidth: true
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                visible: page.tracks.length > 1
+                spacing: Kirigami.Units.smallSpacing
+                Controls.ToolButton {
+                    id: focusBtn
+                    visible: page.credits.length > 0
+                    icon.name: "arrow-right"
+                    text: "Focus"
+                    down: focusMenu.visible
+                    Accessible.role: Accessible.ButtonMenu
+                    onClicked: focusMenu.popup(focusBtn, 0, focusBtn.height)
+                    Controls.Menu {
+                        id: focusMenu
+                        Controls.MenuItem { text: "All tracks"; checkable: true; checked: !page.creditFilter; onTriggered: page.creditFilter = null }
+                        Controls.MenuSeparator {}
+                        Repeater {
+                            model: page.credits
+                            delegate: Controls.MenuItem {
+                                required property var modelData
+                                text: (modelData.name || "") + (modelData.role ? " · " + modelData.role : "")
+                                checkable: true
+                                checked: !!page.creditFilter && page.creditFilter.name === modelData.name
+                                onTriggered: page.creditFilter = { name: modelData.name, tracks: (modelData.tracks || []).map(String) }
+                            }
+                        }
+                    }
+                }
+                Controls.ToolButton {
+                    id: discBtn
+                    visible: page.discCount > 1
+                    icon.name: "media-optical-audio"
+                    text: page.discFilter === 0 ? "All discs" : "Disc " + page.discFilter
+                    down: discMenu.visible
+                    Accessible.role: Accessible.ButtonMenu
+                    onClicked: discMenu.popup(discBtn, 0, discBtn.height)
+                    Controls.Menu {
+                        id: discMenu
+                        Controls.MenuItem { text: "All discs"; checkable: true; checked: page.discFilter === 0; onTriggered: page.discFilter = 0 }
+                        Repeater {
+                            model: page.discCount
+                            delegate: Controls.MenuItem {
+                                required property int index
+                                text: "Disc " + (index + 1)
+                                checkable: true
+                                checked: page.discFilter === index + 1
+                                onTriggered: page.discFilter = index + 1
+                            }
+                        }
+                    }
+                }
+                Controls.ToolButton {
+                    icon.name: page.heartOnly ? "emblem-favorite" : "emblem-favorite-symbolic"
+                    icon.color: page.heartOnly ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                    text: "Favorites only"
+                    display: Controls.AbstractButton.IconOnly
+                    checkable: true
+                    checked: page.heartOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: page.heartOnly = !page.heartOnly
+                }
+                Kirigami.SearchField {
+                    width: Kirigami.Units.gridUnit * (page.narrow ? 9 : 12)
+                    placeholderText: "Filter"
+                    text: page.trackFilter
+                    onTextEdited: page.trackFilter = text
+                }
+            }
             Kirigami.Chip {
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
                 visible: !!page.creditFilter
@@ -348,7 +433,15 @@ Kirigami.ScrollablePage {
                     required property var modelData
                     width: creditFlow.tile
                     padding: Kirigami.Units.smallSpacing
-                    onClicked: Router.go("artist", modelData.key)
+                    onPressed: creditMenu.consumed = false
+                    onClicked: if (!creditMenu.consumed) Router.go("artist", modelData.key)
+                    // Right click / long press: the person's menu (credited tiles carry the PerformerLite oid).
+                    ContextTrigger {
+                        id: creditMenu
+                        menuKind: "artist"
+                        menuOid: person.modelData.oid || ""
+                        menuHint: ({ title: person.modelData.name || "", image: person.modelData.image || "" })
+                    }
                     contentItem: ColumnLayout {
                         spacing: Kirigami.Units.smallSpacing
                         PersonAvatar {

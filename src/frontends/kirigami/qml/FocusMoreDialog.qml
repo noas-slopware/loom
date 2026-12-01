@@ -36,7 +36,9 @@ Kirigami.Dialog {
     }
     readonly property int loBound: column.rangeMin || 1
     readonly property int hiBound: Math.max(loBound + 1, column.rangeMax || 50)
-    readonly property string unit: column.id === "disccount" ? "discs" : "tracks"
+    // The range columns: Inspector disc / track count (albums), Album count (artists, composers), Performance count (compositions).
+    readonly property var rangeNames: ({ disccount: ["discs", "Discs"], albumcount: ["albums", "Albums"], reccount: ["performances", "Performances"] })
+    readonly property string unit: (rangeNames[column.id] || ["tracks", "Tracks"])[0]
     readonly property bool dateOk: /^\d{4}-\d{2}-\d{2}$/.test(dateFrom) && /^\d{4}-\d{2}-\d{2}$/.test(dateTo)
 
     function iso(daysAgo) {
@@ -66,7 +68,7 @@ Kirigami.Dialog {
                 root.rangeChosen("added", root.dateFrom + ".." + root.dateTo, "Added " + root.dateFrom + " to " + root.dateTo, {});
             } else {
                 root.rangeChosen(root.column.id, root.rangeLo + "-" + root.rangeHi,
-                                 (root.column.id === "disccount" ? "Discs: " : "Tracks: ") + root.rangeLo + "–" + root.rangeHi,
+                                 (root.rangeNames[root.column.id] || ["tracks", "Tracks"])[1] + ": " + root.rangeLo + "–" + root.rangeHi,
                                  { min: root.rangeLo, max: root.rangeHi });
             }
             root.close();

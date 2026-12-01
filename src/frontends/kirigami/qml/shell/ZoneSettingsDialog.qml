@@ -50,7 +50,7 @@ Kirigami.Dialog {
             Layout.fillWidth: true
             Controls.TextField {
                 id: nameField
-                Kirigami.FormData.label: "Zone name:"
+                Kirigami.FormData.label: (Roon.currentZone.outputs || []).length > 1 ? "Grouped zone name:" : "Zone name:"
                 Layout.fillWidth: true
                 onTextEdited: root.nameEdited = true
                 onAccepted: root.commitName()

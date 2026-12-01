@@ -11,6 +11,8 @@ TablePage {
     menuContext: ""
     sectionRole: "section"
     selectable: true
+    filterable: true
+    browserTools: false
     selectRole: "playOid"
     placeholderIcon: "view-history"
     emptyText: "No play history yet."

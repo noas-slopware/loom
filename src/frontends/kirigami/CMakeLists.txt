@@ -11,7 +11,7 @@ find_package(KF6ConfigWidgets QUIET)
 
 qt_add_executable(loom-kirigami main.cpp)
 
-set_source_files_properties(qml/components/Router.qml qml/components/Ui.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/components/Router.qml qml/components/Ui.qml qml/components/PlayActions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 qt_add_qml_module(loom-kirigami
     URI LoomKirigami
@@ -19,6 +19,7 @@ qt_add_qml_module(loom-kirigami
     SOURCES
         QmlTypes.h
         ColorSchemes.h
+        ClientPrefs.h
     QML_FILES
         qml/muse/EqMath.js
         qml/Main.qml
@@ -28,6 +29,12 @@ qt_add_qml_module(loom-kirigami
         qml/CoverCard.qml
         qml/HomePage.qml
         qml/AlbumsPage.qml
+        qml/ShareLinkDialog.qml
+        qml/HomeMorePage.qml
+        qml/HomeStatsMoreDialog.qml
+        qml/DiscoverPage.qml
+        qml/QueueExportDialog.qml
+        qml/BrowserBar.qml
         qml/AlbumPage.qml
         qml/ArtistsPage.qml
         qml/ArtistPage.qml
@@ -89,6 +96,7 @@ qt_add_qml_module(loom-kirigami
         qml/settings/SettingsStorageDialog.qml
         qml/settings/ServerSection.qml
         qml/settings/ArcSection.qml
+        qml/settings/DisplaysSection.qml
         qml/settings/BackupsSection.qml
         qml/settings/LibrarySection.qml
         qml/settings/ServicesSection.qml
@@ -99,6 +107,7 @@ qt_add_qml_module(loom-kirigami
         qml/ZoneControlDialogs.qml
         qml/AboutLoomPage.qml
         qml/components/Router.qml
+        qml/components/PlayActions.qml
         qml/components/Ui.qml
         qml/components/LinkLine.qml
         qml/components/CreditLine.qml
@@ -132,6 +141,7 @@ qt_add_qml_module(loom-kirigami
         qml/shell/ZoneSetupSection.qml
         qml/shell/DisplaysDialog.qml
         qml/shell/NpCustomizeDialog.qml
+        qml/shell/AlertsDialog.qml
         qml/shell/BookmarksDialog.qml
         qml/shell/LyricsView.qml
         qml/shell/QueuePane.qml

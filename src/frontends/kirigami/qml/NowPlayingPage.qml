@@ -255,6 +255,38 @@ Kirigami.Page {
                                 Controls.ToolTip.text: text
                                 onClicked: Roon.trackAction(page.info.oid, fav ? "unfavorite" : "favorite")
                             }
+                            // Roon Radio feedback on the track that is playing (the queue row's own, same entries as the queue's).
+                            Controls.ToolButton {
+                                id: npDislike
+                                Layout.alignment: Qt.AlignTop
+                                readonly property var radioRow: {
+                                    const n = Roon.queue.count;
+                                    for (let i = 0; i < n; i++) {
+                                        const r = Roon.queue.get(i);
+                                        if (r.current)
+                                            return r.fromRadio ? r : null;
+                                    }
+                                    return null;
+                                }
+                                visible: !!radioRow && !!Roon.radioInfo.supportsFeedback
+                                icon.name: "dialog-cancel"
+                                text: "I don't like this track"
+                                display: Controls.AbstractButton.IconOnly
+                                down: dislikeMenu.visible
+                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.text: text
+                                onClicked: dislikeMenu.popup(npDislike, 0, npDislike.height)
+                                Controls.Menu {
+                                    id: dislikeMenu
+                                    Controls.MenuItem { text: "I don't like this track"; icon.name: "dialog-cancel"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "dislike" }) }
+                                    Controls.MenuItem { text: "I don't want to hear this right now"; icon.name: "chronometer"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "not_right_now" }) }
+                                    Controls.MenuSeparator {}
+                                    Controls.MenuItem { text: "This doesn't fit"; enabled: false; font.weight: Font.DemiBold }
+                                    Controls.MenuItem { text: "Not related"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "bad_for_seed" }) }
+                                    Controls.MenuItem { text: "Bad for radio"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "bad_for_radio" }) }
+                                    Controls.MenuItem { text: "Holiday music"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "holiday" }) }
+                                }
+                            }
                             Item { Layout.fillWidth: true }
                         }
                         LinkLine {

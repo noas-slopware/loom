@@ -62,9 +62,14 @@ Kirigami.ScrollablePage {
         { id: "stations", title: "Live Radio", noun: "live radio", style: "covers", rows: 1 }
     ]
     // Library only: library items, shown as their library copy.
+    // Filter (beside Library only): narrows the results on the page by text, on the client.
+    property string resultFilter: ""
     function rowsOf(id) {
-        const xs = view[id] || [];
-        return libraryOnly ? xs.filter(x => x.lib).map(x => x.libRow || x) : xs;
+        let xs = view[id] || [];
+        if (libraryOnly)
+            xs = xs.filter(x => x.lib).map(x => x.libRow || x);
+        const q = resultFilter.trim().toLowerCase();
+        return q === "" ? xs : xs.filter(x => [x.title, x.name, x.subtitle, x.detail, x.label].some(f => String(f || "").toLowerCase().indexOf(q) >= 0));
     }
     readonly property var topHit: (libraryOnly ? view.libTop : view.top) || ({})
     readonly property bool anyResult: topHit.title !== undefined || sections.some(s => rowsOf(s.id).length > 0)
@@ -402,6 +407,13 @@ Kirigami.ScrollablePage {
                         debounce.restart();
                     }
                 }
+            }
+            Kirigami.SearchField {
+                visible: pg.anyResult || pg.resultFilter !== ""
+                Layout.preferredWidth: Kirigami.Units.gridUnit * (pg.width < Kirigami.Units.gridUnit * 30 ? 6 : 9)
+                placeholderText: "Filter"
+                text: pg.resultFilter
+                onTextEdited: pg.resultFilter = text
             }
             Controls.ToolButton {
                 icon.name: "folder-music"

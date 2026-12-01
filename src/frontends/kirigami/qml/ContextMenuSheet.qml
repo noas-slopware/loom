@@ -144,17 +144,24 @@ Item {
     }
     function openPlaylistPicker(kind, oid, args, canCreate) { picker.openFor(kind, oid, args, canCreate); }
     function openCreatePlaylist() { plDialogs.openCreatePlaylist(); }
-    function openCreateSmartPlaylist(appliedCriteria) { plDialogs.openCreateSmartPlaylist(appliedCriteria); }
+    function openCreateSmartPlaylist(appliedCriteria, page) { plDialogs.openCreateSmartPlaylist(appliedCriteria, page); }
     function openCreateFolder(parentId) { plDialogs.openCreateFolder(parentId); }
     function openRenameFolder(folderId, curName) { plDialogs.openRenameFolder(folderId, curName); }
     function openEditPlaylist(oid) { plDialogs.openEditPlaylist(oid); }
     function openMovePlaylist(oid) { plDialogs.openMovePlaylist(oid); }
+    function openShare(kind, oid) {
+        Roon.loadShareLink(kind, oid);
+        shareLoader.active = true;
+        shareLoader.item.open();
+    }
     function openGenreEditor(genreName) { plDialogs.openGenreEditor(genreName); }
 
     TextEdit { id: clip; visible: false }
     PlaylistDialogs { id: plDialogs }
     MenuPlaylistPicker { id: picker }
     MenuTagPicker { id: tagPicker }
+    Loader { id: shareLoader; active: false; sourceComponent: ShareLinkDialog {} }
+    Loader { id: exportLoader; active: false; sourceComponent: QueueExportDialog {} }
     MenuTrackSheet { id: trackSheet }
 
     function buildEntries() {
@@ -169,6 +176,18 @@ Item {
             if (up > 0) adds.push({ icon: "media-playlist-append", text: "Add " + (up === 1 ? "1 upcoming item" : up + " upcoming items") + " to a playlist…", action: "addScope:upcoming" });
             if (prev > 0) adds.push({ icon: "media-playlist-append", text: "Add " + (prev === 1 ? "1 previously queued item" : prev + " previously queued items") + " to a playlist…", action: "addScope:previous" });
             adds.push({ icon: "media-playlist-append", text: "Add everything in the queue to a playlist…", action: "addScope:all" });
+            // Add to tag and Export take the same three scopes.
+            const tags = [], exp = [];
+            const scopes = [["upcoming", up, up === 1 ? "1 upcoming item" : up + " upcoming items"], ["previous", prev, prev === 1 ? "1 previously queued item" : prev + " previously queued items"],
+                            ["all", up + prev + (t.current ? 1 : 0), "everything in the queue"]];
+            for (const s of scopes) {
+                if (s[0] !== "all" && s[1] <= 0)
+                    continue;
+                tags.push({ icon: "tag", text: "Add " + s[2] + " to a tag…", action: "tagScope:" + s[0] });
+                exp.push({ icon: "document-export", text: "Export " + s[2] + "…", action: "exportScope:" + s[0] });
+            }
+            adds.push.apply(adds, tags);
+            adds.push.apply(adds, exp);
             const ri = Roon.radioInfo || ({}), radio = [];
             if (ri.supportsExplicitFilter)
                 radio.push({ icon: "dialog-cancel", text: "Filter explicit content in Roon Radio", action: "radioExplicit", checkable: true, checked: !!ri.explicitFilter });
@@ -204,6 +223,8 @@ Item {
             }
             if (!streaming)
                 e.push({ icon: "documentinfo", text: "View file info…", action: "fileInfo" });
+            else if (k === "track" && String(t.service || "").toLowerCase() === "tidal")
+                e.push({ icon: "documentinfo", text: "View TIDAL info…", action: "fileInfo" });
             if (t.local)
                 e.push({ icon: "folder-open", text: "Go to folder", action: "goFolder" });
             if (!streaming && k === "track")
@@ -213,6 +234,8 @@ Item {
             if (t.inLibrary && t.service)
                 e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
+            if (k === "track")
+                e.push({ icon: "emblem-shared", text: "Share…", action: "share" });
             if (!streaming && k === "track")
                 host.libraryEntries(e, "track", sep);
             if (k === "queue")
@@ -231,6 +254,7 @@ Item {
             if (t.inLibrary && t.service)
                 e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
+            e.push({ icon: "emblem-shared", text: "Share…", action: "share" });
             if (t.inLibrary !== false)
                 e.push({ icon: "document-edit", text: "Edit album…", action: "edit", description: "Opens Roon's album editor." });
             host.libraryEntries(e, "album", sep);
@@ -250,6 +274,7 @@ Item {
             if (t.artistName)
                 e.push({ icon: "view-media-track", text: "View tracks in library", action: "artistTracks" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this artist" : "Ban this artist", action: t.banned ? "unban" : "ban" });
+            e.push({ icon: "emblem-shared", text: "Share…", action: "share" });
         } else if (k === "work") {
             e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this composition" : "Ban this composition", action: t.banned ? "unban" : "ban" });
@@ -318,6 +343,11 @@ Item {
         if (a.startsWith("go:artist:")) { Router.go("artist", a.substring(10)); return; }
         if (a.startsWith("go:work:")) { Router.go("work", a.substring(8)); return; }
         if (a === "tag") { tagPicker.openFor("", k, id); return; }
+        if (a === "share") {
+            // The Core makes the link for the menu's own item (an empty oid: the open page's).
+            host.openShare(k === "queue" ? "track" : k, k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id);
+            return;
+        }
         if (a === "goFolder") { Roon.goToFolder(k === "album" ? "album" : "track", k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id); return; }
         if (a === "removeLibrary" || a === "previewDelete") {
             // The delete flow (DeleteFlowDialog) opens when loomd answers with deletePreview. A queue row
@@ -364,6 +394,8 @@ Item {
         }
         if (a === "editPlaylist") { host.openEditPlaylist(id); return; }
         if (a === "movePlaylist") { host.openMovePlaylist(id); return; }
+        if (a.startsWith("tagScope:")) { tagPicker.openForQueue(a.substring(9)); return; }
+        if (a.startsWith("exportScope:")) { Roon.exportQueue(a.substring(12)); exportLoader.active = true; exportLoader.item.open(); return; }
         if (a.startsWith("addScope:")) { picker.openFor("queueAll", "", { scope: a.substring(9) }, true); return; }
         if (a === "copy") { host.openCopyPlaylist(id, t.title || host.hint.title || ""); return; }
         if (a === "delete") { host.confirmDeletePlaylist(id, t.title || host.hint.title || ""); return; }

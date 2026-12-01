@@ -14,7 +14,10 @@ ColumnLayout {
     readonly property var items: ess.items || []
     readonly property bool canPlay: player.status === Loader.Ready
     property bool enabledSetting: true
-    visible: enabledSetting && !!ess.supported && items.length > 0
+    // Hidden for this artist (artist.essentialsHidden / artistExtras.essentialsHidden): the strip collapses to one line
+    // that brings it back, so "Show Essentials for this artist" is still reachable.
+    readonly property bool hiddenHere: !!(Roon.artistExtras && Roon.artistExtras.essentialsHidden) || !!(Roon.artist && Roon.artist.essentialsHidden)
+    visible: enabledSetting && !!ess.supported && (items.length > 0 || hiddenHere)
     spacing: Kirigami.Units.smallSpacing
 
     // Clips expire (expiresMs): ask again when they have.
@@ -31,8 +34,15 @@ ColumnLayout {
     RowLayout {
         Layout.fillWidth: true
         Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Essentials to explore"; elide: Text.ElideRight }
+        Controls.Button {
+            visible: root.hiddenHere
+            text: "Show Essentials for this artist"
+            icon.name: "view-visible"
+            onClicked: Roon.muse("essentialsHide", { hidden: false })
+        }
         Controls.ToolButton {
             id: essMore
+            visible: !root.hiddenHere
             icon.name: "overflow-menu"
             text: "More"
             display: Controls.AbstractButton.IconOnly
@@ -40,7 +50,6 @@ ColumnLayout {
             Controls.Menu {
                 id: essMenu
                 Controls.MenuItem { text: "Hide Essentials for this artist"; icon.name: "view-hidden"; onTriggered: Roon.muse("essentialsHide", { hidden: true }) }
-                Controls.MenuItem { text: "Show Essentials for this artist"; icon.name: "view-visible"; onTriggered: Roon.muse("essentialsHide", { hidden: false }) }
             }
         }
     }
@@ -53,6 +62,7 @@ ColumnLayout {
     }
     ListView {
         id: list
+        visible: !root.hiddenHere
         Layout.fillWidth: true
         Layout.preferredHeight: Kirigami.Units.gridUnit * 11.5
         orientation: ListView.Horizontal

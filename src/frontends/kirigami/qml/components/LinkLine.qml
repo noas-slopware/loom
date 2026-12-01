@@ -114,6 +114,30 @@ Controls.Label {
             Router.open(link);
     }
     HoverHandler { cursorShape: root.hoveredLink !== "" ? Qt.PointingHandCursor : Qt.ArrowCursor }
+    // Right click / long press on a name: that item's menu, when the link carries its oid (credits, people).
+    function menuAt(x, y) {
+        const m = String(root.linkAt(x, y)).match(/^loom:\/\/([a-z]+)\/(.*)$/);
+        if (!m || !Router.window)
+            return;
+        const key = decodeURIComponent(m[2]);
+        const p = root.links.find(l => String(l.key) === key && (l.kind || root.kind) === m[1]);
+        if (!p || !p.oid || m[1] !== "artist")
+            return;
+        if (Date.now() - Router.lastFire < 400)
+            return;
+        Router.lastFire = Date.now();
+        Router.window.openContextMenuAt("artist", String(p.oid), { title: p.name || "" }, root, x, y);
+    }
+    TapHandler {
+        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+        acceptedButtons: Qt.RightButton
+        onTapped: (point, button) => root.menuAt(point.position.x, point.position.y)
+    }
+    TapHandler {
+        acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus
+        longPressThreshold: 0.6
+        onLongPressed: root.menuAt(point.position.x, point.position.y)
+    }
 
     Text {
         id: measure

@@ -15,8 +15,9 @@ Item {
         createName.text = "";
         createDialog.open();
     }
-    function openCreateSmartPlaylist(appliedCriteria) {
-        smartDialog.mode = (appliedCriteria && appliedCriteria.length > 0) ? "albums" : "pick";
+    function openCreateSmartPlaylist(appliedCriteria, page) {
+        // From a page with criteria applied (My Albums, My Tracks): that page's view becomes the playlist.
+        smartDialog.mode = (appliedCriteria && appliedCriteria.length > 0) ? (page === "tracks" ? "trackview" : "albums") : "pick";
         smartName.text = "";
         smartFilter.text = "";
         smartFavorites.checked = false;
@@ -258,6 +259,8 @@ Item {
                 onTriggered: {
                     if (smartDialog.mode === "tracks")
                         Roon.createTrackSmartPlaylist(smartName.text.trim(), smartFilter.text.trim(), smartFavorites.checked);
+                    else if (smartDialog.mode === "trackview")
+                        Roon.createSmartPlaylist(smartName.text.trim(), "tracks");
                     else
                         Roon.createSmartPlaylist(smartName.text.trim());
                     smartDialog.close();
@@ -274,6 +277,7 @@ Item {
                 color: Kirigami.Theme.disabledTextColor
                 text: smartDialog.mode === "pick" ? "Smart Playlists can be made from tracks or albums. Pick one to get started."
                     : smartDialog.mode === "tracks" ? "Tracks matching these criteria will automatically stay in this playlist."
+                    : smartDialog.mode === "trackview" ? "Tracks matching the criteria you chose in Focus."
                     : "Albums matching the criteria you chose in Focus."
             }
             Controls.ItemDelegate {
@@ -284,8 +288,8 @@ Item {
                 onClicked: {
                     smartDialog.close();
                     const p = root.showPage("albums");
-                    if (p && p.focusOpen !== undefined)
-                        p.focusOpen = true;
+                    if (p && p.openFocus)
+                        p.openFocus();
                 }
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.text: "Opens My Albums with Focus, where you pick the criteria and save the Smart Playlist."
@@ -296,7 +300,15 @@ Item {
                 Layout.fillWidth: true
                 icon.name: "audio-x-generic"
                 text: "Tracks"
-                onClicked: { smartDialog.mode = "tracks"; smartName.forceActiveFocus(); }
+                onClicked: {
+                    smartDialog.close();
+                    const p = root.showPage("tracks");
+                    if (p && p.openFocus)
+                        p.openFocus();
+                }
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: "Opens My Tracks with Focus, where you pick the criteria and save the Smart Playlist."
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
             ColumnLayout {
                 visible: smartDialog.mode !== "pick"

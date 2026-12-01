@@ -10,7 +10,9 @@ import LoomKirigami
 // direction, another header starts in its own; "#" doesn't sort), the gear chooses the columns
 // (with Restore defaults), a row plays (tracks) or opens (compositions), ⋯ is the item menu.
 // On a phone the table is two-line rows and the headers become one Sort menu.
-// columns: [{ id, role, title, sort ("" = not sortable), width (gridUnits) | flex, art, tnum, link, fixed (can't be hidden) }]
+// columns: [{ id, role, title, sort ("" = not sortable), width (gridUnits) | flex, art, tnum, link, fixed (can't be hidden), off (hidden until chosen) }]
+// Above the rows (scrolling with them): BrowserBar, the play split, Focus and heart of Tracks / Compositions (filterable pages).
+// The Filter field sends the page's browser view to the Core, which narrows the list there (a sort click keeps it).
 Kirigami.ScrollablePage {
     id: pg
     property var navArgs: ({})
@@ -27,7 +29,16 @@ Kirigami.ScrollablePage {
     property string sectionRole: ""          // a row role to group rows under headings (History's days)
     // Roon's multi-select: a right click or a long press ticks the row, a tap then ticks more, and the
     // selection bar takes over the top bar. selectRole is the row field the selection is keyed by.
-    property bool filterable: false          // a Filter field that narrows the list in the Core (tracks)
+    property bool filterable: false          // a Filter field that narrows the list in the Core (tracks, compositions, history)
+    property bool browserTools: true         // play split / Focus / heart above the rows (not on History)
+    readonly property var bviews: Roon.browserViews || ({})
+    readonly property var bview: bviews[sortPage] || ({})
+    function setFilter(t) {
+        const v = Object.assign({}, bview);
+        v.filter = t;
+        Roon.setBrowserView(sortPage, v);
+    }
+    function openFocus() { if (list.headerItem && list.headerItem.bar) list.headerItem.bar.focusOpen = true; }
     property bool selectable: false
     property string selectRole: "playOid"
     property var selected: ({})
@@ -63,17 +74,25 @@ Kirigami.ScrollablePage {
         id: store
         category: "table-" + pg.sortPage
         property string hidden: "[]"
+        property string extra: "[]"
     }
     readonly property var hiddenIds: { try { return JSON.parse(store.hidden || "[]"); } catch (e) { return []; } }
-    readonly property var shown: columns.filter(c => c.fixed || hiddenIds.indexOf(c.id) < 0)
-    function toggleColumn(id) {
-        const h = hiddenIds.slice();
-        const i = h.indexOf(id);
+    readonly property var extraIds: { try { return JSON.parse(store.extra || "[]"); } catch (e) { return []; } }
+    // Columns shown by default are taken away by the gear menu; the optional ones (off) are added by it.
+    function columnOn(c) { return c.fixed || (c.off ? extraIds.indexOf(c.id) >= 0 : hiddenIds.indexOf(c.id) < 0); }
+    readonly property var shown: columns.filter(columnOn)
+    function toggleColumn(c) {
+        const optional = !!c.off;
+        const h = (optional ? extraIds : hiddenIds).slice();
+        const i = h.indexOf(c.id);
         if (i >= 0)
             h.splice(i, 1);
         else
-            h.push(id);
-        store.hidden = JSON.stringify(h);
+            h.push(c.id);
+        if (optional)
+            store.extra = JSON.stringify(h);
+        else
+            store.hidden = JSON.stringify(h);
     }
 
     // Fixed columns keep their width, the rest share what is left by flex.
@@ -94,6 +113,10 @@ Kirigami.ScrollablePage {
     }
     readonly property var colW: widths(list.width)
 
+    readonly property bool narrowedNow: !!bview.favorites || (bview.focus || []).length > 0 || (bview.filter || "").trim() !== ""
+    readonly property string emptyHint: !!bview.favorites && (bview.focus || []).length > 0 ? "Try turning off favorites, or remove some focus criteria."
+        : !!bview.favorites ? "Try turning off favorites."
+        : (bview.focus || []).length > 0 ? "Try removing some focus criteria." : "Try a different filter."
     function count() { return rows ? rows.total : 0; }
     function num(n) { return Number(n).toLocaleString(Qt.locale(), "f", 0); }
 
@@ -120,6 +143,8 @@ Kirigami.ScrollablePage {
         onTriggered: {
             if (pg.navArgs.shot === "gear") gear.clicked();
             else if (pg.navArgs.shot === "sort") compactSort.clicked();
+            else if (pg.navArgs.shot === "colchooser") gearMenu.popup(gear, gear.width - gearMenu.implicitWidth, gear.height);
+            else if (list.headerItem && list.headerItem.bar) list.headerItem.bar.shot(String(pg.navArgs.shot));
         }
     }
 
@@ -171,19 +196,13 @@ Kirigami.ScrollablePage {
                     visible: pg.filterable
                     Layout.preferredWidth: Kirigami.Units.gridUnit * (pg.compact ? 9 : 14)
                     placeholderText: "Filter"
-                    onTextChanged: tableFilterTimer.restart()
+                    text: pg.bview.filter || ""
+                    onTextEdited: tableFilterTimer.restart()
                 }
                 Timer {
                     id: tableFilterTimer
-                    property string applied: ""
                     interval: 350
-                    onTriggered: {
-                        const t = tableFilter.text.trim();
-                        if (pg.filterable && t !== applied) {
-                            applied = t;
-                            Roon.loadList(pg.listName, { filter: t });
-                        }
-                    }
+                    onTriggered: pg.setFilter(tableFilter.text.trim())
                 }
                 Controls.ToolButton {
                     id: compactSort
@@ -224,14 +243,14 @@ Kirigami.ScrollablePage {
                                 required property var modelData
                                 text: modelData.title
                                 checkable: true
-                                checked: modelData.fixed || pg.hiddenIds.indexOf(modelData.id) < 0
+                                checked: pg.columnOn(modelData)
                                 // The column the list is sorted by can't be taken away.
                                 enabled: !modelData.fixed && pg.sort.key !== modelData.sort
-                                onTriggered: pg.toggleColumn(modelData.id)
+                                onTriggered: pg.toggleColumn(modelData)
                             }
                         }
                         Controls.MenuSeparator {}
-                        Controls.MenuItem { text: "Restore defaults"; icon.name: "edit-undo"; onTriggered: store.hidden = "[]" }
+                        Controls.MenuItem { text: "Restore defaults"; icon.name: "edit-undo"; onTriggered: { store.hidden = "[]"; store.extra = "[]"; } }
                     }
                 }
             }
@@ -302,6 +321,33 @@ Kirigami.ScrollablePage {
         model: pg.rows
         boundsBehavior: Flickable.StopAtBounds
         reuseItems: true
+        // The header grows with the Focus panel; a ListView keeps the first row where it was and pushes the header
+        // up out of view. Keep the top in view unless the user has scrolled away.
+        property bool atTop: true
+        onMovementEnded: atTop = atYBeginning
+        Connections {
+            target: list.headerItem
+            function onHeightChanged() { if (list.atTop) Qt.callLater(() => list.positionViewAtBeginning()); }
+        }
+        header: Loader {
+            width: ListView.view ? ListView.view.width : 0
+            active: pg.browserTools
+            visible: active
+            readonly property var bar: item ? item.bar : null
+            sourceComponent: Item {
+                readonly property alias bar: toolsBar
+                width: parent ? parent.width : 0
+                height: toolsBar.implicitHeight + Kirigami.Units.largeSpacing
+                BrowserBar {
+                    id: toolsBar
+                    x: Kirigami.Units.smallSpacing
+                    width: parent.width - Kirigami.Units.smallSpacing * 2
+                    page: pg.sortPage
+                    showFilter: false
+                    showSort: false
+                }
+            }
+        }
         section.property: pg.sectionRole
         section.criteria: ViewSection.FullString
         section.delegate: Kirigami.ListSectionHeader {
@@ -462,7 +508,8 @@ Kirigami.ScrollablePage {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: list.count === 0 && !!pg.rows && !pg.rows.loading
-            text: pg.emptyText
+            text: pg.narrowedNow ? "No " + pg.noun + " match" : pg.emptyText
+            explanation: pg.narrowedNow ? pg.emptyHint : ""
             icon.name: pg.placeholderIcon
         }
     }

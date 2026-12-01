@@ -12,6 +12,7 @@ import LoomKirigami
 // phone rows are two lines. Roon has no playlist reordering for us to call, so there is no drag handle.
 Kirigami.ScrollablePage {
     id: page
+    property string filterText: ""        // narrows the tracks shown (Roon's Filter on the Track, Artist and Album columns)
     property var navArgs: ({})
     title: info.title || "Playlist"
 
@@ -211,6 +212,13 @@ Kirigami.ScrollablePage {
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: page.openMenu()
                         }
+                        Kirigami.SearchField {
+                            visible: page.rows.count > 0
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * (page.compact ? 8 : 12)
+                            placeholderText: "Filter"
+                            text: page.filterText
+                            onTextEdited: page.filterText = text
+                        }
                     }
                 }
             }
@@ -280,6 +288,11 @@ Kirigami.ScrollablePage {
             id: row
             required property int index
             required property var model
+            // The Filter above the table: rows that don't match shrink to nothing.
+            readonly property bool matches: page.filterText.trim() === "" || [model.title, page.artistOf(model), model.detail, model.albumTitle]
+                .some(f => String(f || "").toLowerCase().indexOf(page.filterText.trim().toLowerCase()) >= 0)
+            visible: matches
+            height: matches ? implicitHeight : 0
             readonly property bool nowPlaying: !!model.trackKey && model.trackKey === Roon.nowPlayingInfo.trackKey
             readonly property string artist: page.artistOf(model)
             readonly property bool dragging: list.dragFrom === index

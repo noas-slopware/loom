@@ -29,6 +29,8 @@ FormCard.FormCardPage {
         { id: "listenlater", title: "Listen Later and streaming", description: "When items count as played, and streaming content preferences.", icon: "chronometer" },
         { id: "storage", title: "Folders", description: "Where Roon looks for your music.", icon: "folder-music" },
         { id: "extensions", title: "Extensions", description: "Roon extensions on your network.", icon: "plugins" },
+        { id: "displays", title: "Displays", description: "Show Now Playing on a display, and start it with playback.", icon: "video-display" },
+        { id: "playactions", title: "Play actions", description: "Which play options each Play button offers.", icon: "media-playback-start" },
         { id: "audio", title: "Audio", description: "Loom's own audio output and the devices Roon sees.", icon: "audio-speakers" },
         { id: "about", title: "About", description: "Loom " + Qt.application.version + " and credits.", icon: "help-about" }
     ]
@@ -174,6 +176,53 @@ FormCard.FormCardPage {
     }
     Component { id: serverSection; ServerSection {} }
     Component { id: arcSection; ArcSection {} }
+    Component {
+        id: playActionsSection
+        ColumnLayout {
+            spacing: 0
+            Repeater {
+                model: PlayActions.groups
+                delegate: ColumnLayout {
+                    id: grp
+                    required property var modelData
+                    Layout.fillWidth: true
+                    spacing: 0
+                    readonly property var shown: PlayActions.options(modelData.kind, modelData.hows)
+                    FormCard.FormHeader { title: grp.modelData.title }
+                    FormCard.FormCard {
+                        Repeater {
+                            model: grp.modelData.hows
+                            delegate: FormCard.FormCheckDelegate {
+                                required property string modelData
+                                text: PlayActions.names[modelData]
+                                checked: grp.shown.indexOf(modelData) >= 0
+                                // "Play now" stays: it is the fallback for the main button.
+                                enabled: modelData !== "now"
+                                onToggled: {
+                                    const on = grp.shown.slice();
+                                    const i = on.indexOf(modelData);
+                                    if (i >= 0) on.splice(i, 1); else on.push(modelData);
+                                    PlayActions.set(grp.modelData.id, on, PlayActions.oneClick(grp.modelData.kind, on));
+                                }
+                            }
+                        }
+                        FormCard.FormComboBoxDelegate {
+                            text: "One click action"
+                            description: "What the main button does."
+                            model: grp.shown.map(h => PlayActions.names[h])
+                            currentIndex: Math.max(0, grp.shown.indexOf(PlayActions.oneClick(grp.modelData.kind, grp.shown)))
+                            onActivated: idx => PlayActions.set(grp.modelData.id, grp.shown, grp.shown[idx])
+                        }
+                    }
+                }
+            }
+            FormCard.FormCard {
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                FormCard.FormButtonDelegate { text: "Restore defaults"; icon.name: "edit-undo"; onClicked: PlayActions.reset() }
+            }
+        }
+    }
+    Component { id: displaysSection; DisplaysSection {} }
     Component { id: backupsSection; BackupsSection {} }
     Component { id: librarySection; LibrarySection {} }
     Component { id: servicesSection; ServicesSection {} }
@@ -185,6 +234,8 @@ FormCard.FormCardPage {
             case "core": return coreSection;
             case "server": return serverSection;
             case "arc": return arcSection;
+            case "playactions": return playActionsSection;
+            case "displays": return displaysSection;
             case "backups": return backupsSection;
             case "library": return librarySection;
             case "services": return servicesSection;
@@ -603,6 +654,33 @@ FormCard.FormCardPage {
                     currentIndex: Math.max(0, ColorSchemes.schemes.findIndex(s => s.id === ColorSchemes.activeId))
                     onActivated: index => ColorSchemes.activate(ColorSchemes.schemes[index].id)
                 }
+                FormCard.FormDelegateSeparator {}
+                FormCard.FormComboBoxDelegate {
+                    text: "Text size"
+                    description: "Makes the text in this window bigger or smaller."
+                    readonly property var scales: [0.85, 1.0, 1.15, 1.3, 1.5]
+                    model: ["Small", "Normal", "Large", "Larger", "Largest"]
+                    currentIndex: { let b = 1; for (let i = 0; i < scales.length; i++) if (Math.abs(scales[i] - ClientPrefs.textScale) < Math.abs(scales[b] - ClientPrefs.textScale)) b = i; return b; }
+                    onActivated: index => ClientPrefs.textScale = scales[index]
+                }
+                FormCard.FormDelegateSeparator { visible: !Kirigami.Settings.isMobile }
+                FormCard.FormSwitchDelegate {
+                    visible: !Kirigami.Settings.isMobile
+                    text: "Hide the mouse pointer"
+                    description: "Over this window; for a display with no mouse."
+                    checked: ClientPrefs.hidePointer
+                    onToggled: ClientPrefs.hidePointer = checked
+                }
+                FormCard.FormDelegateSeparator {}
+                FormCard.FormButtonDelegate {
+                    id: clearCache
+                    property real bytes: ClientPrefs.imageCacheBytes()
+                    text: "Clear image cache"
+                    description: bytes > 0 ? "Covers and photos saved from the Core use " + (bytes / 1048576).toFixed(1) + " MB." : "The image cache is empty."
+                    icon.name: "edit-clear-history"
+                    enabled: bytes > 0
+                    onClicked: { ClientPrefs.clearImageCache(); bytes = ClientPrefs.imageCacheBytes(); }
+                }
             }
 
             // ------------------------------------------------------------------ Browsing
@@ -641,6 +719,14 @@ FormCard.FormCardPage {
                     description: "Shows a strip on artist pages, with quick access to the artist's Essentials."
                     checked: Roon.prefs.showEssentials !== false
                     onToggled: Roon.setPref("showEssentials", checked)
+                }
+                FormCard.FormButtonDelegate {
+                    readonly property int hiddenCount: Number(Roon.artistExtras.essentialsHiddenCount) || 0
+                    text: "Show Essentials for all artists"
+                    description: hiddenCount > 0 ? (hiddenCount === 1 ? "1 artist has Essentials hidden." : hiddenCount + " artists have Essentials hidden.") : "No artist has Essentials hidden."
+                    enabled: hiddenCount > 0
+                    onClicked: { Roon.showEssentialsForAllArtists(); Roon.loadEssentialsHiddenCount(); }
+                    Component.onCompleted: Roon.loadEssentialsHiddenCount()
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormSwitchDelegate {

@@ -12,9 +12,20 @@ Kirigami.ScrollablePage {
     property var navArgs: ({})
     function reload() { Roon.loadList("genres"); }
 
-    property string filterText: ""
+    // The Core filters the list (browserView "genres", every word in the name), like Roon's GenreBrowser.
     readonly property var rows: Roon.list("genres")
-    RowSnapshot { id: snap; rows: pg.rows; filter: pg.filterText; fields: ["title"] }
+    readonly property var gviews: Roon.browserViews || ({})
+    readonly property string filterText: (gviews.genres || ({})).filter || ""
+    RowSnapshot { id: snap; rows: pg.rows }
+
+    // Screenshot hook (Main passes the page's key as navArgs.shot): "filter_<text>".
+    property var bar: null
+    onNavArgsChanged: if (navArgs && navArgs.shot) shotTimer.restart()
+    Timer {
+        id: shotTimer
+        interval: 2500
+        onTriggered: if (pg.bar) pg.bar.shot(String(pg.navArgs.shot))
+    }
 
     Component.onCompleted: reload()
     Connections {
@@ -36,25 +47,20 @@ Kirigami.ScrollablePage {
         header: Item {
             width: grid.width
             height: headRow.implicitHeight + Kirigami.Units.largeSpacing
-            RowLayout {
+            ColumnLayout {
                 id: headRow
                 x: Kirigami.Units.smallSpacing
                 width: parent.width - Kirigami.Units.smallSpacing * 2
                 spacing: Kirigami.Units.smallSpacing
                 Controls.Label {
-                    visible: pg.width >= Kirigami.Units.gridUnit * 30
                     text: pg.rows.count > 0 ? Ui.plural(pg.rows.count, "genre") : ""
                     color: Kirigami.Theme.disabledTextColor
                 }
-                Item { Layout.fillWidth: true }
-                SortButton { page: "genres" }
-                Kirigami.SearchField {
+                BrowserBar {
+                    id: browserBar
                     Layout.fillWidth: true
-                    Layout.maximumWidth: Kirigami.Units.gridUnit * 11
-                    Layout.minimumWidth: Kirigami.Units.gridUnit * 5
-                    placeholderText: "Filter"
-                    text: pg.filterText
-                    onTextChanged: pg.filterText = text
+                    page: "genres"
+                    Component.onCompleted: pg.bar = browserBar
                 }
             }
         }

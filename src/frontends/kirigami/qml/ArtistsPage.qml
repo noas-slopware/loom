@@ -14,6 +14,15 @@ Kirigami.ScrollablePage {
     function reload() {}
 
     readonly property string sortPageKey: composersMode ? "composers" : "artists"
+    property var bar: null
+    function openFocus() { if (bar) bar.focusOpen = true; }
+    // Screenshot hooks (Main passes the page's key as navArgs.shot): see BrowserBar.shot.
+    onNavArgsChanged: if (navArgs && navArgs.shot) shotTimer.restart()
+    Timer {
+        id: shotTimer
+        interval: 2500
+        onTriggered: if (pg.bar) pg.bar.shot(String(pg.navArgs.shot))
+    }
     readonly property var listModel: composersMode ? Roon.library("composers") : Roon.artists
     readonly property bool classical: Roon.composersClassicalOnly
     readonly property int shown: listModel ? listModel.total : 0
@@ -37,29 +46,38 @@ Kirigami.ScrollablePage {
 
         header: Item {
             width: grid.width
-            height: headRow.implicitHeight + Kirigami.Units.largeSpacing
-            RowLayout {
-                id: headRow
+            height: headCol.implicitHeight + Kirigami.Units.largeSpacing
+            ColumnLayout {
+                id: headCol
                 x: Kirigami.Units.smallSpacing
                 width: parent.width - Kirigami.Units.smallSpacing * 2
                 spacing: Kirigami.Units.smallSpacing
                 // Roon: "4 of 879 composers · Show all composers" on one line.
-                Controls.Label {
-                    text: pg.countText
-                    color: Kirigami.Theme.disabledTextColor
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Controls.Label {
+                        text: pg.countText
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    Controls.Label {
+                        visible: pg.composersMode
+                        text: "·"
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    Kirigami.LinkButton {
+                        visible: pg.composersMode
+                        text: pg.classical ? "Show all composers" : "Show only classical composers"
+                        onClicked: Roon.composersClassicalOnly = !pg.classical
+                    }
+                    Item { Layout.fillWidth: true }
                 }
-                Controls.Label {
-                    visible: pg.composersMode
-                    text: "·"
-                    color: Kirigami.Theme.disabledTextColor
+                BrowserBar {
+                    id: browserBar
+                    Layout.fillWidth: true
+                    page: pg.sortPageKey
+                    Component.onCompleted: pg.bar = browserBar
                 }
-                Kirigami.LinkButton {
-                    visible: pg.composersMode
-                    text: pg.classical ? "Show all composers" : "Show only classical composers"
-                    onClicked: Roon.composersClassicalOnly = !pg.classical
-                }
-                Item { Layout.fillWidth: true }
-                SortButton { page: pg.sortPageKey }
             }
         }
 
@@ -86,9 +104,10 @@ Kirigami.ScrollablePage {
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: grid.count === 0 && !!pg.listModel && !pg.listModel.loading
             iconName: "view-media-artist"
-            text: !pg.composersMode ? "You don't have any artists"
+            text: pg.bar && pg.bar.narrowed ? (pg.composersMode ? "No composers match" : "No artists match")
+                  : !pg.composersMode ? "You don't have any artists"
                   : pg.classical ? "You don't have any classical composers" : "You don't have any composers in your library"
-            actionText: pg.composersMode && pg.classical ? "Show all composers" : ""
+            actionText: pg.composersMode && pg.classical && !(pg.bar && pg.bar.narrowed) ? "Show all composers" : ""
             onAction: Roon.composersClassicalOnly = false
         }
     }

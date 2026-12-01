@@ -299,6 +299,7 @@ Item {
         Kirigami.Separator { Layout.fillWidth: true; visible: root.tab === "queue" }
 
         Item {
+            id: qarea
             visible: root.tab === "queue"
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -575,15 +576,39 @@ Item {
                 color: Kirigami.Theme.highlightColor
                 y: target ? target.y - list.contentY + (list.dropOn > list.dragFrom ? target.height : 0) - 1 : 0
             }
+            // Roon's hints: with played items above, "Scroll up to see previously queued items" (a click shows them);
+            // after scrolling away, "Jump to played items" and "Jump to upcoming" (or back to the playing row).
+            readonly property int playedCount: { root.entries; return Math.max(0, list.currentRow() - 1); }
+            readonly property int firstShown: { list.contentY; return list.indexAt(list.width / 2, list.contentY + 4); }
             Controls.Button {
+                z: 5
+                visible: !list.userScrolled && qarea.playedCount > 0
+                flat: true
+                anchors.horizontalCenter: parent.horizontalCenter
+                anchors.top: parent.top
+                anchors.topMargin: Kirigami.Units.smallSpacing
+                text: "Scroll up to see previously queued items"
+                font: Ui.smallFont
+                onClicked: { list.userScrolled = true; list.positionViewAtBeginning(); }
+            }
+            RowLayout {
                 z: 5
                 visible: list.userScrolled && list.currentRow() >= 0
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: Kirigami.Units.largeSpacing
-                icon.name: "go-jump"
-                text: "Jump to now playing"
-                onClicked: { list.userScrolled = false; list.jumpToNow(); }
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Button {
+                    visible: qarea.playedCount > 0 && qarea.firstShown > 0
+                    icon.name: "go-top"
+                    text: "Jump to played items"
+                    onClicked: list.positionViewAtBeginning()
+                }
+                Controls.Button {
+                    icon.name: "go-jump"
+                    text: qarea.firstShown >= 0 && qarea.firstShown < list.nowRow - 1 ? "Jump to upcoming" : "Jump to now playing"
+                    onClicked: { list.userScrolled = false; list.jumpToNow(); }
+                }
             }
         }
 
@@ -613,8 +638,10 @@ Item {
                     maximumLineCount: 3
                     elide: Text.ElideRight
                 }
+                // `visible: running && ...` read the indicator's own `running` (true by default), not the radio's.
                 Controls.BusyIndicator {
-                    visible: running && root.ri.status === "loading"
+                    visible: radio.running && root.ri.status === "loading"
+                    running: visible
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
                 }
