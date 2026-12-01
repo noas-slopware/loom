@@ -58,7 +58,7 @@ ED-049's composer page; those were read and stay `missing`).
 
 | Column | done | partial | missing | excluded | n/a |
 |---|---|---|---|---|---|
-| loomd | 498 | 202 | 222 | 16 | 215 |
+| loomd | 877 | 20 | 21 | 16 | 219 |
 | DMS | 377 | 388 | 323 | 16 | 49 |
 | Kirigami | 383 | 399 | 311 | 16 | 44 |
 | GTK | 386 | 388 | 321 | 16 | 42 |
@@ -67,16 +67,16 @@ Per section (done / partial / missing; excluded and n/a left out):
 
 | Section | rows | loomd | DMS | Kirigami | GTK |
 |---|---|---|---|---|---|
-| Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard | 103 | 20 / 4 / 18 | 22 / 36 / 30 | 23 / 35 / 30 | 23 / 35 / 30 |
-| Home, Discover, Listen Later, History | 79 | 36 / 13 / 8 | 31 / 26 / 18 | 34 / 24 / 17 | 34 / 24 / 17 |
-| Library browsers and Focus | 124 | 62 / 31 / 6 | 57 / 44 / 14 | 55 / 47 / 13 | 56 / 49 / 12 |
-| Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 48 / 37 / 26 | 24 / 62 / 41 | 24 / 65 / 39 | 26 / 63 / 39 |
-| Streaming services, Live Radio, Search | 99 | 48 / 13 / 9 | 32 / 36 / 25 | 34 / 34 / 25 | 38 / 29 / 26 |
-| Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 51 / 26 / 20 | 37 / 31 / 31 | 37 / 38 / 28 | 34 / 38 / 31 |
-| Zones, grouping, transfer, zone settings, audio devices, displays | 133 | 30 / 28 / 53 | 29 / 39 / 61 | 29 / 39 / 61 | 30 / 37 / 62 |
-| MUSE (DSP engine) | 84 | 54 / 22 / 1 | 47 / 29 / 6 | 51 / 26 / 5 | 47 / 29 / 6 |
-| Settings | 140 | 69 / 9 / 28 | 38 / 47 / 40 | 37 / 54 / 34 | 37 / 46 / 42 |
-| Item menus, selection bar, editors, pickers, export, share, delete | 157 | 80 / 19 / 53 | 60 / 38 / 57 | 59 / 37 / 59 | 61 / 38 / 56 |
+| Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard | 103 | 37 / 2 / 2 | 22 / 36 / 30 | 23 / 35 / 30 | 23 / 35 / 30 |
+| Home, Discover, Listen Later, History | 79 | 53 / 3 / 1 | 31 / 26 / 18 | 34 / 24 / 17 | 34 / 24 / 17 |
+| Library browsers and Focus | 124 | 98 / 1 / 0 | 57 / 44 / 14 | 55 / 47 / 13 | 56 / 49 / 12 |
+| Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 94 / 6 / 11 | 24 / 62 / 41 | 24 / 65 / 39 | 26 / 63 / 39 |
+| Streaming services, Live Radio, Search | 99 | 69 / 0 / 0 | 32 / 36 / 25 | 34 / 34 / 25 | 38 / 29 / 26 |
+| Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 93 / 2 / 2 | 37 / 31 / 31 | 37 / 38 / 28 | 34 / 38 / 31 |
+| Zones, grouping, transfer, zone settings, audio devices, displays | 133 | 110 / 1 / 0 | 29 / 39 / 61 | 29 / 39 / 61 | 30 / 37 / 62 |
+| MUSE (DSP engine) | 84 | 77 / 0 / 0 | 47 / 29 / 6 | 51 / 26 / 5 | 47 / 29 / 6 |
+| Settings | 140 | 102 / 2 / 2 | 38 / 47 / 40 | 37 / 54 / 34 | 37 / 46 / 42 |
+| Item menus, selection bar, editors, pickers, export, share, delete | 157 | 144 / 3 / 3 | 60 / 38 / 57 | 59 / 37 / 59 | 61 / 38 / 56 |
 
 ## Sections
 
@@ -293,26 +293,21 @@ Notes:
 
 ### Gaps in this section
 
-Backend (loomd) gaps:
-- SH-45, SH-41, SH-42, SH-43, SH-44: shared bookmarks need `ClientData::Put(string key, string value)` / `ClientData::Delete(string key)` / `ClientData::Data` (keys `bookmark_<id>`, value a serialized map `{mode, type, name, data}`; order in setting `bookmarks`) exposed as a prop plus add / rename / delete / move calls.
-- SH-13: type-to-jump needs `Query<T>::AlphaNavNextChars(IList<IList<char>> prefix, ResultCallback<IList<HistogramItem<char>>>)` and `Query<T>::AlphaNavIndexOf(IList<IList<char>> prefix, ResultCallback<int>)` per browser view.
-- SH-40, SH-60, SH-69, SH-70: Core messages (hero and notification templates) need a `messages` prop from the Core `messages` list and calls over `Message::NotifySeen()`, `Message::NotifyEngaged()`, `Message::Dismiss()`.
-- SH-61: `Zone::Undo()` and `Zone::CanUndo` (prop plus call) for the "Undo" toast.
-- SH-63: sync error toasts need `playlists.<service>_sync.last_sync_data` (status, untranslated_track_count) as events (partial: only in `alerts.items`).
-- SH-64: alert bar kinds `no_internet`, `page_reload` (client-side) and a Core `updates` banner are not in `alerts.items` (partial).
-- SH-75, SH-77, SH-78, SH-79: `Broker` load status (`is_library_load_failed`, `is_library_upgrading_database`, `is_library_cleaning_database`, `library_load_incompatible_reason`), `updates.invalid_version_reason` and remote-version states as a prop.
-- SH-84, SH-85, SH-86: drag and drop import needs `Library::FindImportDuplicates(IEnumerable<ImportCandidate>, ResultCallback<IList<ImportCandidateStatus>>)`, `Locations::SetImportLocation(Location)`, `RemoteImport::Begin(Guid, ResultCallback<Guid>)`, `RemoteImport::AddFile(Guid, byte[])`, `RemoteImport::Commit(Guid, ResultCallback)`.
-- SH-05: opening a shared album, track or artist link needs `Sharing::TranslateShareLink(Sooid profileid, string path, string query, ResultCallback<TranslateShareLinkResponse>)`.
-- SH-90: album associated documents list (`Album::AssociatedDocuments`) and an open-file call.
+Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
+
+- SH-45 Bookmark storage: shared with the Core: partial `prop:bookmarks` (`ClientData.Data` `bookmark_<id>` entries shared with Roon's clients, Loom's order in Loom.conf, `src/daemon2/live/LiveShell2.cpp:245`; missing: the `data` map each Roon page saves (its `methods.GMS_save_bookmark`) is not decoded, so ...
+- SH-75 Waiting for a remote server (`win_disconnected_broker`, login.broo:1752-2062): partial `prop:internalLink` `prop:updates` (missing: the Core answers a mismatched ConnectRequest with `Sooloos.Msg.DistributedBroker.InvalidVersionResponse` (RemoteBrokerV2.cs:925), a Sooloos.Msg message the decompile does not have; loomd cannot decode its ...
+- SH-84 Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, ...: missing (`RemoteImport::AddFile` takes a serialized `Roon.Storage.MediaFile`: the client's own tag extraction and `FileSignature`, in assemblies the decompile does not have; the file body goes by HTTP PUT to `/import/upload`)
+- SH-85 Duplicate files found (`win_import_dups`, import.broo:295-410): missing (follows SH-84: `FindImportDuplicates` takes `ImportCandidate{LocalFilePath, FileSignature}`, the same unknown signature)
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (30): SH-05, SH-08, SH-09, SH-12, SH-13, SH-20, SH-28, SH-29, SH-32, SH-38, SH-40, SH-60, SH-61, SH-63, SH-69, SH-70, SH-77, SH-78, SH-79, SH-84, SH-85, SH-86, SH-87, SH-88, SH-90, SH-94, SH-95, SH-96, SH-97, SH-98.
-- DMS partial (36): SH-02, SH-06, SH-07, SH-15, SH-17, SH-18, SH-23, SH-24, SH-25, SH-26, SH-103, SH-33, SH-35, SH-37, SH-39, SH-43, SH-44, SH-45, SH-47, SH-49, SH-53, SH-56, SH-62, SH-64, SH-66, SH-67, SH-68, SH-71, SH-74, SH-75, SH-76, SH-80, SH-81, SH-89, SH-92, SH-93.
-- Kirigami missing (30): SH-05, SH-08, SH-09, SH-12, SH-13, SH-20, SH-28, SH-29, SH-31, SH-32, SH-38, SH-40, SH-60, SH-61, SH-63, SH-69, SH-70, SH-77, SH-78, SH-79, SH-84, SH-85, SH-86, SH-87, SH-88, SH-90, SH-94, SH-95, SH-96, SH-98.
-- Kirigami partial (35): SH-02, SH-06, SH-07, SH-17, SH-23, SH-24, SH-25, SH-26, SH-103, SH-33, SH-35, SH-39, SH-43, SH-44, SH-45, SH-47, SH-49, SH-53, SH-54, SH-56, SH-62, SH-64, SH-66, SH-67, SH-68, SH-71, SH-74, SH-75, SH-76, SH-80, SH-81, SH-89, SH-92, SH-93, SH-97.
-- GTK missing (30): SH-05, SH-08, SH-09, SH-12, SH-13, SH-20, SH-29, SH-32, SH-38, SH-40, SH-60, SH-61, SH-63, SH-69, SH-70, SH-77, SH-78, SH-79, SH-84, SH-85, SH-86, SH-87, SH-88, SH-90, SH-92, SH-94, SH-95, SH-96, SH-97, SH-98.
-- GTK partial (35): SH-02, SH-06, SH-07, SH-15, SH-17, SH-23, SH-24, SH-25, SH-26, SH-28, SH-103, SH-33, SH-35, SH-39, SH-43, SH-44, SH-45, SH-47, SH-49, SH-53, SH-54, SH-56, SH-62, SH-64, SH-66, SH-67, SH-68, SH-71, SH-74, SH-75, SH-76, SH-80, SH-81, SH-89, SH-93.
+- DMS missing (30): SH-05, SH-08, SH-09, SH-12, SH-13, SH-20, SH-28, SH-29, SH-32, SH-38, SH-40, SH-60, SH-61, SH-63, SH-69, SH-70, SH-77, SH-78, SH-79, SH-84, SH-85, SH-86, SH-87, SH-88, SH-90, SH-94, SH-95, SH-96, SH-97, SH-98
+- DMS partial (36): SH-02, SH-06, SH-07, SH-15, SH-17, SH-18, SH-23, SH-24, SH-25, SH-26, SH-103, SH-33, SH-35, SH-37, SH-39, SH-43, SH-44, SH-45, SH-47, SH-49, SH-53, SH-56, SH-62, SH-64, SH-66, SH-67, SH-68, SH-71, SH-74, SH-75, SH-76, SH-80, SH-81, SH-89, SH-92, SH-93
+- Kirigami missing (30): SH-05, SH-08, SH-09, SH-12, SH-13, SH-20, SH-28, SH-29, SH-31, SH-32, SH-38, SH-40, SH-60, SH-61, SH-63, SH-69, SH-70, SH-77, SH-78, SH-79, SH-84, SH-85, SH-86, SH-87, SH-88, SH-90, SH-94, SH-95, SH-96, SH-98
+- Kirigami partial (35): SH-02, SH-06, SH-07, SH-17, SH-23, SH-24, SH-25, SH-26, SH-103, SH-33, SH-35, SH-39, SH-43, SH-44, SH-45, SH-47, SH-49, SH-53, SH-54, SH-56, SH-62, SH-64, SH-66, SH-67, SH-68, SH-71, SH-74, SH-75, SH-76, SH-80, SH-81, SH-89, SH-92, SH-93, SH-97
+- GTK missing (30): SH-05, SH-08, SH-09, SH-12, SH-13, SH-20, SH-29, SH-32, SH-38, SH-40, SH-60, SH-61, SH-63, SH-69, SH-70, SH-77, SH-78, SH-79, SH-84, SH-85, SH-86, SH-87, SH-88, SH-90, SH-92, SH-94, SH-95, SH-96, SH-97, SH-98
+- GTK partial (35): SH-02, SH-06, SH-07, SH-15, SH-17, SH-23, SH-24, SH-25, SH-26, SH-28, SH-103, SH-33, SH-35, SH-39, SH-43, SH-44, SH-45, SH-47, SH-49, SH-53, SH-54, SH-56, SH-62, SH-64, SH-66, SH-67, SH-68, SH-71, SH-74, SH-75, SH-76, SH-80, SH-81, SH-89, SH-93
 
 ## Home, Discover, Listen Later, History
 
@@ -457,34 +452,21 @@ A virtual list of plays (`VirtualHistoryQuery`), newest first. Only the plays of
 
 ### Gaps in this section
 
-Rows: 79 (HM-01 to HM-79). Backend gaps (loomd missing or partial) with the Core calls needed:
+Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
 
-- HM-05 Recent activity kinds: `GetRecents` already called; rows for performer, work, playlist, tag, channel `RecentItem`s are dropped in `buildHome`. Also `GetRecentsv2(Profile, string, IList<string> languageSettings, cb)` for name languages.
-- HM-10 Daily Picks box fields: `DailyPicksBox.OneBoxType`, `Performers`, `Tracks`, `Genres`, `DisplayArtists` and the release date for "New release N days ago".
-- HM-12 view all: the box's full `Albums` list (rows have only `DisplayAlbums`).
-- HM-13 rollover: re-call `GetDailyPicks(Sooid, DailyPicksParameters, cb)` when the local day changes.
-- HM-15 `GetNewReleasesForYouLocalized(Sooid, string textsources, cb)`.
-- HM-23 / HM-45 `ProfileListening::GetDetails(int firstdayidx, int lastdayidx, cb)` and a `profileListeningDetails` prop.
-- HM-25 genre donut "Other" slice (all genres beyond the limit) and HM-28 format line / library flag on top releases.
-- HM-30 recent radio channels on `home` (the `list:recentradio` list exists).
-- HM-31 Qobuz Home playlists (the Home box's `qobuz_playlists`).
-- HM-34 `GetOneBoxGenresForYou(Sooid, cb)`.
-- HM-35 `GetOneBoxRecommendedPerformers(Sooid, cb, IList<string> preferredLanguages)`.
-- HM-37 collaboration card header text (unverified).
-- HM-38 `DismissRecommendations(string rectype, IList<object> objs, cb)` and the menu item (id 31).
-- HM-50 styles / style_decades / decades as genre cards (genre name, photo) and "Added N days ago".
-- HM-52 `deleted` flag on featured items ("Unavailable").
-- HM-68 Listen Later selection bar surface.
-- HM-71 played fraction (`HistoryPlay.SecondsPlayed`) on `library:history` rows; HM-72 relative-time text (client formatting needs the play time in ms on the row).
+- HM-31 Qobuz Playlists shelf: partial `call:shelf` (the Qobuz shelf API exists; Home does not carry it)
+- HM-37 Featured collaboration: partial `prop:home` (label "Collaborators" unverified)
+- HM-52 "Unavailable" boxes: missing
+- HM-68 Select items and bulk actions: partial `call:listenLaterSetState` (the call exists; no Listen Later selection bar surface)
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (18): HM-12, HM-13, HM-16, HM-17, HM-23, HM-26, HM-31, HM-34, HM-35, HM-39, HM-40, HM-41, HM-45, HM-52, HM-55, HM-57, HM-65, HM-68.
-- DMS partial (26): HM-03, HM-04, HM-05, HM-07, HM-10, HM-22, HM-25, HM-28, HM-30, HM-32, HM-36, HM-37, HM-38, HM-42, HM-50, HM-51, HM-53, HM-54, HM-58, HM-59, HM-60, HM-64, HM-70, HM-71, HM-72, HM-79.
-- Kirigami missing (17): HM-12, HM-13, HM-16, HM-17, HM-23, HM-26, HM-31, HM-34, HM-35, HM-39, HM-40, HM-41, HM-45, HM-52, HM-55, HM-57, HM-68.
-- Kirigami partial (24): HM-03, HM-04, HM-05, HM-07, HM-10, HM-22, HM-25, HM-28, HM-30, HM-32, HM-36, HM-37, HM-38, HM-42, HM-50, HM-51, HM-53, HM-58, HM-59, HM-60, HM-70, HM-71, HM-72, HM-79.
-- GTK missing (17): HM-12, HM-13, HM-16, HM-17, HM-23, HM-26, HM-31, HM-34, HM-35, HM-39, HM-40, HM-41, HM-45, HM-52, HM-55, HM-57, HM-68.
-- GTK partial (24): HM-03, HM-04, HM-05, HM-07, HM-10, HM-22, HM-25, HM-28, HM-30, HM-32, HM-36, HM-37, HM-38, HM-42, HM-50, HM-51, HM-53, HM-58, HM-59, HM-60, HM-66, HM-70, HM-71, HM-72.
+- DMS missing (18): HM-12, HM-13, HM-16, HM-17, HM-23, HM-26, HM-31, HM-34, HM-35, HM-39, HM-40, HM-41, HM-45, HM-52, HM-55, HM-57, HM-65, HM-68
+- DMS partial (26): HM-03, HM-04, HM-05, HM-07, HM-10, HM-22, HM-25, HM-28, HM-30, HM-32, HM-36, HM-37, HM-38, HM-42, HM-50, HM-51, HM-53, HM-54, HM-58, HM-59, HM-60, HM-64, HM-70, HM-71, HM-72, HM-79
+- Kirigami missing (17): HM-12, HM-13, HM-16, HM-17, HM-23, HM-26, HM-31, HM-34, HM-35, HM-39, HM-40, HM-41, HM-45, HM-52, HM-55, HM-57, HM-68
+- Kirigami partial (24): HM-03, HM-04, HM-05, HM-07, HM-10, HM-22, HM-25, HM-28, HM-30, HM-32, HM-36, HM-37, HM-38, HM-42, HM-50, HM-51, HM-53, HM-58, HM-59, HM-60, HM-70, HM-71, HM-72, HM-79
+- GTK missing (17): HM-12, HM-13, HM-16, HM-17, HM-23, HM-26, HM-31, HM-34, HM-35, HM-39, HM-40, HM-41, HM-45, HM-52, HM-55, HM-57, HM-68
+- GTK partial (24): HM-03, HM-04, HM-05, HM-07, HM-10, HM-22, HM-25, HM-28, HM-30, HM-32, HM-36, HM-37, HM-38, HM-42, HM-50, HM-51, HM-53, HM-58, HM-59, HM-60, HM-66, HM-70, HM-71, HM-72
 
 ## Library browsers and Focus
 
@@ -713,34 +695,18 @@ Notes:
 
 ### Gaps in this section
 
-Backend gaps (loomd), with the Core calls that would close them:
-- LB-09 (missing): type-to-jump and the scroll bubble need the query's section index (`Library::VirtualAlbumQuery`, `VirtualPerformerQuery`, `VirtualTrackQuery`, `VirtualWorkQuery` sections) and a jump call that maps a typed string to a row index.
-- LB-16, LB-22 (partial): per-year range and import-date heat map need the `Years` and `ImportDate` histograms of `AlbumQueryInfo` / `TrackQueryInfo` passed through as data, not only as decades and min and max dates.
-- LB-17, LB-43, LB-48, LB-59, LB-68 (partial): column titles and the Roon-only or Loom-only columns per browser (Tracks: no Most played, Rating, Labels in Roon; Artists: no Period or places in Roon; Compositions: no "Composition date", has "Banned (in library)").
-- LB-18, LB-20 (partial): Most played and Rating are offered on Tracks, which Roon's `TrackQueryInfo` panel does not show.
-- LB-24, LB-122 (partial): "Available" (`IsAvailable`) flag, and track-level "Picks" and "Lyrics" under the Other column.
-- LB-25 (partial): the "Restrict lossy files to bitrate" limits (`MinBitRate`, `MaxBitRate`).
-- LB-26 (partial): the genre tree dialog needs `Library::GetGenre(GetGenreParameters p, string genre)` per expanded node through `focusMore`.
-- LB-29 (partial): Tags columns for Albums and Tracks (`AlbumQueryCriteria.RequireTags`, `TrackQueryCriteria.RequireTags`; list from `Library::TagQuery(Sooid, TagQueryCriteria)`).
-- LB-55, LB-60 (partial): `TrackOrdering` `TrackNumber` (13), `Format` (15), `Random` (16) are not mapped in `orderings()`; the sort of a created smart playlist is not sent by `createSmartPlaylist`.
-- LB-58 (partial): rows of `library:tracks` carry no favorite, ban, live, corrupt or availability flags for the in-row heart and tags; `Library::FavoriteOrBan(Sooid, TrackBase, FavoriteBanState, ResultCallback)` exists as `toggleFavorite`.
-- LB-64 (missing): the Compositions classical switch needs `WorkQueryCriteria.RequireHasClassicalComposer` and a setting like `composersClassicalOnly`.
-- LB-65, LB-66 (partial): `WorkOrdering.PerformanceCount` ("Recordings") is not in `orderings()`.
-- LB-82 (missing): `Library::GetOneBoxGenreTopComposers(string genre, Sooid profileid)`, `GetOneBoxGenreTopWorks`, `GetOneBoxGenreWorksByForm` are never called.
-- LB-98, LB-101 (partial, missing): `Playlists::MoveFolder(Sooid folderid, Sooid destinationid, ResultCallback<PlaylistFolder>)` is never called.
-- LB-102 (partial): a folder-targeted copy through `Playlists::CreatePlaylistFromPlaylist(Profile, string name, string description, bool overwrite_on_duplicate_name, Playlist)` with a destination folder.
-- LB-108, LB-109 (partial, missing): `createSmartPlaylist` sends no sort and there is no `Playlists::UpdatePlaylist(Playlist playlist, PlaylistParameters parameters, ResultCallback)` path for editing a smart playlist's focus.
-- LB-112 (partial): folder ban state (`FavoriteOrBan(Sooid, Folder, FavoriteBanState, ResultCallback)`) is not exposed on `folderInfo`.
-- LB-113, LB-117, LB-118, LB-119 (partial): the folder header sends "N tracks · size" instead of "N folders · N files"; skipped-file rows send the raw reason as "Not imported: <reason>" instead of Roon's ten strings; there is no call that opens an auxiliary file or image (`/auxfile/<AuxFileId>` is only used for album images).
+Backend (loomd) rows still open (1, generated; the loomd cell says what is missing and why):
+
+- LB-113 Counts line: partial `prop:folderInfo` (`subtitle` is "N tracks · size", not "N folders · N files")
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (14): LB-09, LB-31, LB-36, LB-38, LB-57, LB-62, LB-75, LB-76, LB-82, LB-101, LB-109, LB-110, LB-119, LB-123.
-- DMS partial (44): LB-07, LB-13, LB-16, LB-17, LB-22, LB-24, LB-25, LB-26, LB-28, LB-29, LB-35, LB-39, LB-40, LB-43, LB-44, LB-48, LB-50, LB-52, LB-53, LB-58, LB-59, LB-60, LB-64, LB-65, LB-68, LB-69, LB-72, LB-79, LB-80, LB-85, LB-94, LB-98, LB-99, LB-100, LB-102, LB-103, LB-104, LB-108, LB-111, LB-113, LB-117, LB-118, LB-122, LB-124.
-- Kirigami missing (13): LB-09, LB-31, LB-36, LB-38, LB-57, LB-62, LB-75, LB-76, LB-82, LB-101, LB-109, LB-119, LB-123.
-- Kirigami partial (47): LB-06, LB-07, LB-13, LB-16, LB-17, LB-22, LB-24, LB-25, LB-26, LB-28, LB-29, LB-35, LB-39, LB-40, LB-43, LB-44, LB-48, LB-50, LB-52, LB-53, LB-56, LB-58, LB-59, LB-60, LB-64, LB-67, LB-68, LB-69, LB-79, LB-80, LB-85, LB-89, LB-94, LB-98, LB-99, LB-100, LB-102, LB-103, LB-104, LB-108, LB-110, LB-113, LB-117, LB-118, LB-120, LB-122, LB-124.
-- GTK missing (12): LB-09, LB-31, LB-36, LB-38, LB-57, LB-62, LB-76, LB-82, LB-101, LB-109, LB-119, LB-123.
-- GTK partial (49): LB-07, LB-13, LB-16, LB-17, LB-22, LB-24, LB-25, LB-26, LB-28, LB-29, LB-35, LB-39, LB-40, LB-43, LB-44, LB-48, LB-50, LB-52, LB-53, LB-56, LB-58, LB-59, LB-60, LB-61, LB-64, LB-67, LB-68, LB-69, LB-70, LB-75, LB-79, LB-80, LB-85, LB-94, LB-97, LB-98, LB-99, LB-100, LB-102, LB-103, LB-104, LB-108, LB-110, LB-113, LB-117, LB-118, LB-120, LB-122, LB-124.
+- DMS missing (14): LB-09, LB-31, LB-36, LB-38, LB-57, LB-62, LB-75, LB-76, LB-82, LB-101, LB-109, LB-110, LB-119, LB-123
+- DMS partial (44): LB-07, LB-13, LB-16, LB-17, LB-22, LB-24, LB-25, LB-26, LB-28, LB-29, LB-35, LB-39, LB-40, LB-43, LB-44, LB-48, LB-50, LB-52, LB-53, LB-58, LB-59, LB-60, LB-64, LB-65, LB-68, LB-69, LB-72, LB-79, LB-80, LB-85, LB-94, LB-98, LB-99, LB-100, LB-102, LB-103, LB-104, LB-108, LB-111, LB-113, LB-117, LB-118, LB-122, LB-124
+- Kirigami missing (13): LB-09, LB-31, LB-36, LB-38, LB-57, LB-62, LB-75, LB-76, LB-82, LB-101, LB-109, LB-119, LB-123
+- Kirigami partial (47): LB-06, LB-07, LB-13, LB-16, LB-17, LB-22, LB-24, LB-25, LB-26, LB-28, LB-29, LB-35, LB-39, LB-40, LB-43, LB-44, LB-48, LB-50, LB-52, LB-53, LB-56, LB-58, LB-59, LB-60, LB-64, LB-67, LB-68, LB-69, LB-79, LB-80, LB-85, LB-89, LB-94, LB-98, LB-99, LB-100, LB-102, LB-103, LB-104, LB-108, LB-110, LB-113, LB-117, LB-118, LB-120, LB-122, LB-124
+- GTK missing (12): LB-09, LB-31, LB-36, LB-38, LB-57, LB-62, LB-76, LB-82, LB-101, LB-109, LB-119, LB-123
+- GTK partial (49): LB-07, LB-13, LB-16, LB-17, LB-22, LB-24, LB-25, LB-26, LB-28, LB-29, LB-35, LB-39, LB-40, LB-43, LB-44, LB-48, LB-50, LB-52, LB-53, LB-56, LB-58, LB-59, LB-60, LB-61, LB-64, LB-67, LB-68, LB-69, LB-70, LB-75, LB-79, LB-80, LB-85, LB-94, LB-97, LB-98, LB-99, LB-100, LB-102, LB-103, LB-104, LB-108, LB-110, LB-113, LB-117, LB-118, LB-120, LB-122, LB-124
 
 ## Detail pages: album, artist, composition, tag, playlist, mix, label
 
@@ -943,25 +909,34 @@ Notes: the playlist rows of Roon's `playlistdetails.broo` that are not UI (focus
 
 ### Gaps in this section
 
-Backend gaps (loomd missing or partial, with the Core call that is needed):
-- Album page data: DT-10, DT-12, DT-13, DT-21, DT-23 need more fields on the `album` prop (version string, recording dates, catalog / product / country, explicit flag, identified flag, associated documents, per-disc image and title, per-track librettists / conductors / ensembles / location / date / format) from `Library::GetAlbum(AlbumBase album, GetAlbumMode mode, ...)`. DT-31 needs the album's TIDAL / Qobuz / KKBOX counterpart and `IsMissingTracks`. DT-38 needs `Album.AssociatedDocuments` and a way to open the file. DT-39 and DT-40 need the disc image (`media_title_imageobj`). DT-41 needs a per-disc `Library::GetAlternateAlbumVersions(IEnumerable<AlbumBase> albums, ...)`. DT-16 needs link resolution (`translate_performer_album_links_to_ids`, `Library::GetAlbum` / `GetPerformer` by id). DT-28 and DT-129 need an entry point that opens the album browser with a label Focus (the `labels` focus column exists in loomd's album focus). DT-01, DT-48, DT-88 need a status field (loading, not found, network error, deleted) on the `album`, `artist` and `work` props.
-- Album actions: DT-07 ban state in `albumAction` (`Library::FavoriteOrBan(Sooid profileid, AlbumBase album, FavoriteBanState state, ResultCallback cb_result)`); DT-08 a remove path for the open album's listen later (`Library::SetListenLaterState(Sooid profileid, AlbumBase album, ListenLaterState state, ...)`); DT-06 a page-level add (`Library::AddToLibrary(Profile profile, AlbumBase album)`; `itemAction addLibrary` exists).
-- Artist page data: DT-54 relatives (`PerformerRelationship`: married to, parent, child, sibling, relative, studied with); DT-58 popular and library track lists for a "view all" page (`GetOneBoxPerformerTopTracks`); DT-61 the artist page's featured collaboration and covered-performer strips (`Library::GetOneBoxFeaturedCollaboration(Sooid profileid, ...)`, `GetOneBoxFeaturedCoveredPerformer(Sooid profileid, ...)`, now loaded for Home only); DT-62 also-from and the view-all lists; DT-63 `Library::GetOneBoxHeydayAlbums(PerformerLite performer, Sooid profileid, ...)`; DT-65 related-artist lists (`.influenced`, `.followed`, `.collaborator_with`, `.is_associated_with`, `.studied_with`, `.conducted`, `.founded`, `.founders`); DT-67 nugs releases browser; DT-68, DT-69, DT-71, DT-72 performer albums / tracks browsers with sort, filter and Focus (`PerformerAlbumsBrowser`, `PerformerTracksBrowser`, `PerformerShowsBrowser`); DT-73, DT-74 the generic view-all lists; DT-86 `Library::GetPerformersByKeyNameMatchRequest(string keyname, ...)` for the artist picker; DT-75, DT-77 are served by `artistExtras` (done) but need the clip expiry refresh flow documented.
-- Composition page data: DT-92 tags on the work and `Library::EditTag(TagBase tag, EditTagParameters ps, ...)` to remove one; DT-93 description sources and parts; DT-94 top conductors and ensembles for a work.
-- Tag page: DT-101 counts and sample images from the Tag; DT-105 a way to open the artist / album / track / composer / composition browser focused on a tag.
-- Playlist page: DT-108 and DT-120 the custom cover image (`Playlists` cover calls) and `ClonePlaylistToLocal`; DT-110 the playlist's folder (`Playlists::GetPlaylistFolder`); DT-112 editing an existing smart playlist; DT-114 `PlaylistImprover::CommitImprovements(IList<ImprovedItem> new_items, ResultCallback cb_done)` (the improver prop has counts only); DT-121 `Playlists::CheckDuplicate(PlaylistDuplicateCheckParameters parameters, ...)`; DT-122 editorial description, genres and external link.
-- Mix page: DT-124 to DT-128 need a `mix` prop (`Library::GetMix(Sooid mixid, ...)`, `Mix::GetItems(...)`), play and save calls with a name and folder (`Playlists::CreatePlaylistFromMediaIds(Profile profile, string name, ...)`); `saveDailyMix` exists for the Home menu.
-- Track dialogs: DT-42 (credits split and sort), DT-46 (file tags, volume leveling: `Library::GetExtendedTrackInfo(TrackBase track, ...)`), DT-47 (lyrics byline and credit) extend the `trackSheet` prop.
-- Web-hosted Drops pages (DT-80, DT-81, DT-82) have no backend; they are Roon web views.
+Backend (loomd) rows still open (17, generated; the loomd cell says what is missing and why):
+
+- DT-29 Versions tab: partial `prop:album` (versions) `call:versionsGroup` (missing: storage location, dynamic range per version, add-to-library per streaming version)
+- DT-32 Sections under the track list: partial `prop:album` (moreFromArtist, recommended, similar, moreFromCollaborators, similarPerformers; missing: genre, nugs) `src/daemon2/live/LiveDetail2.cpp:1372`
+- DT-40 Big image dialog (`bigger_image_dialog`): missing
+- DT-41 Disc versions dialog (`dialog_disc_versions`): partial `prop:album` (versions rows come from GetAlternateAlbumVersions; missing: per-disc lookup and dialog)
+- DT-67 Shows tab (nugs releases): missing
+- DT-68 Discography tab: albums view: partial `prop:artist` (discography) `call:artistWorksView` (missing: sort, filter and focus for albums)
+- DT-69 Discography tab: recordings view: missing
+- DT-71 All albums page (`component_all_albums`): missing
+- DT-72 All album versions page (`component_all_albumversions`): missing
+- DT-73 Generic view-all page (`component_view_all_generic`): missing
+- DT-74 Other view-all pages: missing
+- DT-77 Essentials deck player (`essentials_hero`, `essentials_sheet`): partial `prop:artistExtras` (items carry clipUrl and expiry)
+- DT-78 Card menu (`menu_essentials_card`): missing
+- DT-80 Drops info dialog (`dialog_drops_info`): missing
+- DT-81 Drops create dialog (`dialog_drops_create`) and strings: missing
+- DT-82 Drops license report (`dialog_drops_license_report`): missing
+- DT-131 Focus value pickers used on detail pages (`dialog_minifocus`, `dialog_minifocus_list`, ...: partial `prop:focusColumns` `prop:focusMore` `call:focusMore` (album browser only; missing: artist and work focus columns)
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (41): DT-13, DT-16, DT-26, DT-28, DT-31, DT-38, DT-39, DT-40, DT-41, DT-50, DT-58, DT-59, DT-61, DT-63, DT-65, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-77, DT-78, DT-79, DT-80, DT-81, DT-82, DT-86, DT-92, DT-105, DT-110, DT-112, DT-114, DT-115, DT-119, DT-121, DT-124, DT-125, DT-126, DT-128, DT-129.
-- DMS partial (62): DT-01, DT-03, DT-06, DT-07, DT-08, DT-10, DT-11, DT-12, DT-14, DT-15, DT-17, DT-18, DT-20, DT-21, DT-23, DT-24, DT-27, DT-29, DT-32, DT-33, DT-34, DT-35, DT-36, DT-37, DT-42, DT-43, DT-44, DT-45, DT-46, DT-47, DT-48, DT-49, DT-52, DT-53, DT-54, DT-55, DT-56, DT-60, DT-62, DT-64, DT-68, DT-75, DT-87, DT-88, DT-89, DT-90, DT-93, DT-94, DT-95, DT-97, DT-98, DT-101, DT-106, DT-107, DT-108, DT-109, DT-113, DT-120, DT-122, DT-127, DT-130, DT-131.
-- Kirigami missing (39): DT-13, DT-16, DT-26, DT-28, DT-31, DT-36, DT-38, DT-39, DT-40, DT-41, DT-50, DT-58, DT-59, DT-61, DT-63, DT-65, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-78, DT-80, DT-81, DT-82, DT-86, DT-92, DT-105, DT-108, DT-110, DT-112, DT-114, DT-121, DT-124, DT-125, DT-126, DT-128, DT-129.
-- Kirigami partial (65): DT-01, DT-02, DT-03, DT-06, DT-07, DT-08, DT-10, DT-11, DT-12, DT-14, DT-15, DT-17, DT-18, DT-20, DT-21, DT-23, DT-24, DT-27, DT-29, DT-32, DT-33, DT-34, DT-35, DT-37, DT-42, DT-43, DT-44, DT-45, DT-46, DT-47, DT-48, DT-49, DT-52, DT-53, DT-54, DT-55, DT-56, DT-60, DT-62, DT-64, DT-68, DT-75, DT-77, DT-79, DT-87, DT-88, DT-89, DT-90, DT-93, DT-94, DT-95, DT-97, DT-98, DT-101, DT-106, DT-107, DT-109, DT-113, DT-115, DT-120, DT-122, DT-123, DT-127, DT-130, DT-131.
-- GTK missing (39): DT-13, DT-16, DT-26, DT-28, DT-31, DT-36, DT-38, DT-39, DT-40, DT-41, DT-50, DT-59, DT-61, DT-63, DT-65, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-78, DT-80, DT-81, DT-82, DT-86, DT-87, DT-92, DT-105, DT-108, DT-110, DT-112, DT-114, DT-121, DT-124, DT-125, DT-126, DT-128, DT-129.
-- GTK partial (63): DT-01, DT-03, DT-06, DT-07, DT-08, DT-10, DT-11, DT-12, DT-14, DT-15, DT-17, DT-18, DT-20, DT-21, DT-23, DT-24, DT-27, DT-29, DT-32, DT-33, DT-34, DT-35, DT-42, DT-43, DT-44, DT-45, DT-46, DT-47, DT-48, DT-49, DT-52, DT-53, DT-54, DT-55, DT-56, DT-58, DT-60, DT-62, DT-64, DT-68, DT-75, DT-77, DT-79, DT-88, DT-89, DT-90, DT-93, DT-94, DT-95, DT-97, DT-98, DT-101, DT-106, DT-107, DT-109, DT-113, DT-115, DT-120, DT-122, DT-123, DT-127, DT-130, DT-131.
+- DMS missing (41): DT-13, DT-16, DT-26, DT-28, DT-31, DT-38, DT-39, DT-40, DT-41, DT-50, DT-58, DT-59, DT-61, DT-63, DT-65, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-77, DT-78, DT-79, DT-80, DT-81, DT-82, DT-86, DT-92, DT-105, DT-110, DT-112, DT-114, DT-115, DT-119, DT-121, DT-124, DT-125, DT-126, DT-128, DT-129
+- DMS partial (62): DT-01, DT-03, DT-06, DT-07, DT-08, DT-10, DT-11, DT-12, DT-14, DT-15, DT-17, DT-18, DT-20, DT-21, DT-23, DT-24, DT-27, DT-29, DT-32, DT-33, DT-34, DT-35, DT-36, DT-37, DT-42, DT-43, DT-44, DT-45, DT-46, DT-47, DT-48, DT-49, DT-52, DT-53, DT-54, DT-55, DT-56, DT-60, DT-62, DT-64, DT-68, DT-75, DT-87, DT-88, DT-89, DT-90, DT-93, DT-94, DT-95, DT-97, DT-98, DT-101, DT-106, DT-107, DT-108, DT-109, DT-113, DT-120, DT-122, DT-127, DT-130, DT-131
+- Kirigami missing (39): DT-13, DT-16, DT-26, DT-28, DT-31, DT-36, DT-38, DT-39, DT-40, DT-41, DT-50, DT-58, DT-59, DT-61, DT-63, DT-65, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-78, DT-80, DT-81, DT-82, DT-86, DT-92, DT-105, DT-108, DT-110, DT-112, DT-114, DT-121, DT-124, DT-125, DT-126, DT-128, DT-129
+- Kirigami partial (65): DT-01, DT-02, DT-03, DT-06, DT-07, DT-08, DT-10, DT-11, DT-12, DT-14, DT-15, DT-17, DT-18, DT-20, DT-21, DT-23, DT-24, DT-27, DT-29, DT-32, DT-33, DT-34, DT-35, DT-37, DT-42, DT-43, DT-44, DT-45, DT-46, DT-47, DT-48, DT-49, DT-52, DT-53, DT-54, DT-55, DT-56, DT-60, DT-62, DT-64, DT-68, DT-75, DT-77, DT-79, DT-87, DT-88, DT-89, DT-90, DT-93, DT-94, DT-95, DT-97, DT-98, DT-101, DT-106, DT-107, DT-109, DT-113, DT-115, DT-120, DT-122, DT-123, DT-127, DT-130, DT-131
+- GTK missing (39): DT-13, DT-16, DT-26, DT-28, DT-31, DT-36, DT-38, DT-39, DT-40, DT-41, DT-50, DT-59, DT-61, DT-63, DT-65, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-78, DT-80, DT-81, DT-82, DT-86, DT-87, DT-92, DT-105, DT-108, DT-110, DT-112, DT-114, DT-121, DT-124, DT-125, DT-126, DT-128, DT-129
+- GTK partial (63): DT-01, DT-03, DT-06, DT-07, DT-08, DT-10, DT-11, DT-12, DT-14, DT-15, DT-17, DT-18, DT-20, DT-21, DT-23, DT-24, DT-27, DT-29, DT-32, DT-33, DT-34, DT-35, DT-42, DT-43, DT-44, DT-45, DT-46, DT-47, DT-48, DT-49, DT-52, DT-53, DT-54, DT-55, DT-56, DT-58, DT-60, DT-62, DT-64, DT-68, DT-75, DT-77, DT-79, DT-88, DT-89, DT-90, DT-93, DT-94, DT-95, DT-97, DT-98, DT-101, DT-106, DT-107, DT-109, DT-113, DT-115, DT-120, DT-122, DT-123, DT-127, DT-130, DT-131
 
 ## Streaming services, Live Radio, Search
 
@@ -1177,24 +1152,16 @@ Notes:
 
 ### Gaps in this section
 
-Backend gaps (loomd missing or partial), with the Core call or field each needs:
-- SV-08, SV-10 (partial): a per-shelf failure status in model `shelf:<key>`. `loadShelf` logs the failure and leaves an empty model; every `PartialList` call answers with a status the frontends could show ("Failed to load aritists", "Error loading content").
-- SV-40 (partial), SV-43 (missing): `Nugs::GetAllPerformanceYears(ResultCallback<IList<NugsDecade>>)` and `Nugs::GetArtistsByYear(int year, ResultCallback<PartialList<NugsArtist>>)` (years grid and artists-by-year page). SV-42 (partial): nugs artist pages behind the artist rows.
-- SV-44 (missing, no Core call visible), SV-45 (missing): `Nugs::GetSongReleases(string songTitle, int offset, int count)`; SV-46 (missing): `Nugs::GetReleasesByVenues(IList<int> venueIds, int offset, int count)`.
-- SV-47, SV-90 (partial): `searchView` has to carry `UnifiedSearchResults.NugsSongs` and `NugsVenues` (the Core already sends them with `Library::UnifiedSearch`); SV-82 (partial): `UnifiedSearchResults.Labels`; SV-83 (partial): `UnifiedSearchResults.IsClassical`.
-- SV-59 (partial): the Radio status (NetworkError / NetworkTimeout) of `Radio::BrowseChannels` / `BrowseCategories` on the lists `liveradio`, `localradio`, `radiocategories`.
-- SV-65 (partial): `Radio::GetCategory(Sooid categoryid)` and the child categories of a category (the "Locations" parent).
-- SV-66, SV-68, SV-70 (missing): `Radio::GetChannel(Sooid channelid, ResultCallback<Channel>)` for the station page (header, categories, website, keywords, description, load status); SV-69 (missing): `Radio::MakeStreamDefault(Channel channel, ChannelStream stream, ResultCallback)` and the stream list.
-- SV-73, SV-77 (partial): the Roon statuses of `Radio::AddChannelByUrl(string url)` / `Radio::CreateOrEdit(ChannelData)` (InvalidUrl, NetworkError, NotFound, NameMissing, NoMediaUrls) returned to the frontend as texts, and `AddChannelByUrl`'s `ChannelData` handed to the editor in create mode; SV-74 (partial), SV-75 (missing): `liveRadioStationSave` for location, frequency, band, languages and the image (`ChannelData.Image`).
+Backend (loomd): nothing open in this section.
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (25): SV-08, SV-10, SV-12, SV-18, SV-29, SV-43, SV-44, SV-45, SV-46, SV-47, SV-55, SV-59, SV-66, SV-68, SV-69, SV-70, SV-72, SV-73, SV-75, SV-76, SV-82, SV-83, SV-84, SV-90, SV-91.
-- DMS partial (36): SV-09, SV-11, SV-13, SV-17, SV-20, SV-21, SV-22, SV-23, SV-24, SV-25, SV-26, SV-28, SV-32, SV-33, SV-34, SV-35, SV-38, SV-39, SV-40, SV-41, SV-50, SV-51, SV-52, SV-53, SV-54, SV-56, SV-58, SV-62, SV-65, SV-67, SV-71, SV-74, SV-77, SV-87, SV-92, SV-95.
-- Kirigami missing (25): SV-08, SV-10, SV-12, SV-18, SV-29, SV-43, SV-44, SV-45, SV-46, SV-47, SV-55, SV-59, SV-66, SV-68, SV-69, SV-70, SV-72, SV-73, SV-75, SV-76, SV-82, SV-83, SV-84, SV-90, SV-91.
-- Kirigami partial (34): SV-11, SV-13, SV-17, SV-20, SV-21, SV-22, SV-23, SV-24, SV-25, SV-26, SV-27, SV-28, SV-32, SV-33, SV-34, SV-35, SV-38, SV-39, SV-40, SV-41, SV-50, SV-51, SV-52, SV-54, SV-56, SV-62, SV-65, SV-67, SV-71, SV-74, SV-77, SV-87, SV-92, SV-95.
-- GTK missing (26): SV-08, SV-10, SV-12, SV-13, SV-18, SV-29, SV-43, SV-44, SV-45, SV-46, SV-47, SV-55, SV-59, SV-66, SV-68, SV-69, SV-70, SV-72, SV-73, SV-75, SV-76, SV-82, SV-83, SV-84, SV-90, SV-91.
-- GTK partial (29): SV-11, SV-17, SV-20, SV-21, SV-23, SV-24, SV-25, SV-26, SV-27, SV-28, SV-33, SV-34, SV-39, SV-40, SV-41, SV-50, SV-51, SV-52, SV-54, SV-56, SV-62, SV-65, SV-67, SV-71, SV-74, SV-77, SV-87, SV-92, SV-95.
+- DMS missing (25): SV-08, SV-10, SV-12, SV-18, SV-29, SV-43, SV-44, SV-45, SV-46, SV-47, SV-55, SV-59, SV-66, SV-68, SV-69, SV-70, SV-72, SV-73, SV-75, SV-76, SV-82, SV-83, SV-84, SV-90, SV-91
+- DMS partial (36): SV-09, SV-11, SV-13, SV-17, SV-20, SV-21, SV-22, SV-23, SV-24, SV-25, SV-26, SV-28, SV-32, SV-33, SV-34, SV-35, SV-38, SV-39, SV-40, SV-41, SV-50, SV-51, SV-52, SV-53, SV-54, SV-56, SV-58, SV-62, SV-65, SV-67, SV-71, SV-74, SV-77, SV-87, SV-92, SV-95
+- Kirigami missing (25): SV-08, SV-10, SV-12, SV-18, SV-29, SV-43, SV-44, SV-45, SV-46, SV-47, SV-55, SV-59, SV-66, SV-68, SV-69, SV-70, SV-72, SV-73, SV-75, SV-76, SV-82, SV-83, SV-84, SV-90, SV-91
+- Kirigami partial (34): SV-11, SV-13, SV-17, SV-20, SV-21, SV-22, SV-23, SV-24, SV-25, SV-26, SV-27, SV-28, SV-32, SV-33, SV-34, SV-35, SV-38, SV-39, SV-40, SV-41, SV-50, SV-51, SV-52, SV-54, SV-56, SV-62, SV-65, SV-67, SV-71, SV-74, SV-77, SV-87, SV-92, SV-95
+- GTK missing (26): SV-08, SV-10, SV-12, SV-13, SV-18, SV-29, SV-43, SV-44, SV-45, SV-46, SV-47, SV-55, SV-59, SV-66, SV-68, SV-69, SV-70, SV-72, SV-73, SV-75, SV-76, SV-82, SV-83, SV-84, SV-90, SV-91
+- GTK partial (29): SV-11, SV-17, SV-20, SV-21, SV-23, SV-24, SV-25, SV-26, SV-27, SV-28, SV-33, SV-34, SV-39, SV-40, SV-41, SV-50, SV-51, SV-52, SV-54, SV-56, SV-62, SV-65, SV-67, SV-71, SV-74, SV-77, SV-87, SV-92, SV-95
 
 ## Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer
 
@@ -1398,33 +1365,21 @@ Notes:
 
 ### Gaps in this section
 
-Backend gaps (loomd missing or partial), with the Core calls or objects needed:
-- NP-02, NP-36, NP-37 (missing): zone modes `Channel` and `AudioInput`. Publish `Zone.Mode`, `Zone.Channel` (`Channel.Name`, `NowPlaying` subtitle/track, image) and `Zone.AudioInput` (`display_name`, `two_line_1/2`, `three_line_1..3`, `icon`, image) in `nowPlaying`/`zones`; stopping is `Zone::Stop()` (already `call:stop`).
-- NP-08, NP-09 (missing, partial): `Zone::Skip()` and the flags `IsPauseAllowed`, `IsPlayAllowed`, `IsSkipAllowed` (only `canNext`, `canPrevious`, `canSeek` are in `zones`).
-- NP-17, NP-102 (partial): `Zone.SleepTimerPendingAtTrackEnd` into `zoneSettings` (`sleepUntil` is already there).
-- NP-21, NP-22, NP-23, NP-24 (partial, missing): play-menu entries "Play from here", "Add next from here", "Queue from here" (`Queue`/`Transport::PlayTracks` with an offset), per-category lists for labels, genres, channels, tracks in albums/playlists, `settings.play_actions` read and write, and Roon's play alerts (`PlayFeedback` texts).
-- NP-29, NP-31 (partial): show date and location of the playing album, `Track.LibraryAlbumId` (the "In my library" state) and the add-album action.
-- NP-33 (partial): the playing item's "Part x of y" (`compute_part_location`) from `queueParts`.
-- NP-34, NP-35 (partial, missing): `Library::GetExtendedTrackInfo(...)` data (sample rate, bit depth, channels, MQA rate, bitrate, corrupt) and `LoudnessRange` for the "Dynamic range" line and the loudness menu.
-- NP-38, NP-39, NP-40, NP-50 (missing, partial): the disc image, the performers' image list, the album image gallery and documents on Now Playing (`albumImages` exists but is not used there), and the settings `nowplaying_rotate_art` and `nowplaying_rotate_art_speed`.
-- NP-42 (partial): credit roles per person, production credits and release information (label, country, product codes, catalog numbers).
-- NP-45, NP-46, NP-47, NP-48 (missing, partial): album metadata block (length, rating, format, type, version, dates, dynamic range), localized reviews, descriptions and biographies (`get_localized_review`, `get_localized_description`, `get_localized_biography`, language blobs), the performer facts column and all performers' biographies for the selector.
-- NP-55, NP-56 (partial, missing): LyricFind `Author` and `Publisher` from `Library::GetLyrics(TrackBase, ResultCallback<Lyrics>)` in the `lyrics` event; a per-row "has lyrics" role on the queue model.
-- NP-63, NP-67, NP-70, NP-72 (partial): queue row roles for played percent and profile, last played, availability/corrupt, favorite and lyrics; a relative drop for `Queue::MoveItems(IEnumerable<TransportItem>, InsertionPoint, TransportItem relative_to_item, ResultCallback)` (loomd only moves one item `on` another); the performers list with ids.
-- NP-73 (missing): `Zone.CanUndo` and `Zone::Undo()`.
-- NP-79, NP-81, NP-82, NP-83, NP-84 (partial, missing): `Swim::AddToQueue(IList<TransportItem>, ResultCallback)` and `Swim::PickAnother(IList<TransportItem>, ResultCallback)` for the recommendation card and the "coming up" bar, the notification settings `hide_radio_popup`, `hide_disable_popup` and `radio_popup_count`, and the "Be the DJ" candidates.
-- NP-85, NP-86, NP-87, NP-88 (partial, missing): `Endpoint::SetName(string)`, `Endpoint::IncrementVolumeDouble(double, ResultCallback)` / `IncrementVolume(int)`, begin/end of a drag, soft and hard limits and the control type per output in `zones`, and the `Incremental` type.
-- NP-92 (partial): `Endpoint::ToggleStandby()` / `ConvenienceSwitch(ResultCallback)` and the zone transfer call for the popup's buttons.
-- NP-97, NP-98, NP-99 (partial, missing): stage kinds not in LiveMuse2.cpp (MQA decoder, renderer and authentication, "ADH Amplifier", WiSA, the Invert phase and Mono texts, "Unknown filter") and the device and vendor DSP titles and sentences (about 270); the output-kind bubbles from `OutputSignalPathElementType`.
+Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
+
+- NP-29 Album line, show date and location: partial `prop:nowPlayingInfo` (albumTitle, albumKey; missing: show date and location)
+- NP-48 Bio performer selector menu: missing (nowPlayingArtist is the main performer only)
+- NP-50 Rotating album art ("Album art: Cycle through gallery"): missing (no `nowPlayingRotateArt` setting)
+- NP-84 "Be the DJ" (`dialog_mortal_combat`): partial `call:radioPickAnother` `call:radioAddToQueue` `prop:radioRecommendation` (`src/daemon2/live/LiveTransport2.cpp:235` `void LiveSource2::refreshRadioRecommendation`; missing: the second candidate track, the prop carries only the first upcoming item)
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (31): NP-02, NP-03, NP-06, NP-08, NP-09, NP-23, NP-24, NP-31, NP-33, NP-35, NP-36, NP-37, NP-38, NP-39, NP-40, NP-45, NP-46, NP-48, NP-50, NP-56, NP-72, NP-73, NP-81, NP-82, NP-83, NP-84, NP-87, NP-88, NP-94, NP-95, NP-99.
-- DMS partial (31): NP-05, NP-14, NP-18, NP-21, NP-22, NP-25, NP-28, NP-29, NP-30, NP-32, NP-34, NP-41, NP-42, NP-47, NP-49, NP-51, NP-55, NP-63, NP-67, NP-70, NP-77, NP-79, NP-80, NP-85, NP-86, NP-91, NP-92, NP-97, NP-98, NP-101, NP-102.
-- Kirigami missing (28): NP-02, NP-03, NP-06, NP-08, NP-24, NP-31, NP-33, NP-35, NP-36, NP-37, NP-38, NP-40, NP-45, NP-46, NP-48, NP-50, NP-56, NP-72, NP-73, NP-81, NP-82, NP-83, NP-84, NP-87, NP-88, NP-94, NP-95, NP-99.
-- Kirigami partial (38): NP-05, NP-09, NP-14, NP-18, NP-19, NP-20, NP-21, NP-22, NP-23, NP-25, NP-28, NP-29, NP-30, NP-32, NP-34, NP-39, NP-41, NP-42, NP-47, NP-49, NP-51, NP-54, NP-55, NP-63, NP-67, NP-70, NP-77, NP-79, NP-80, NP-85, NP-86, NP-91, NP-92, NP-97, NP-98, NP-101, NP-102, NP-103.
-- GTK missing (31): NP-02, NP-03, NP-06, NP-08, NP-09, NP-23, NP-24, NP-31, NP-33, NP-35, NP-36, NP-37, NP-38, NP-39, NP-40, NP-45, NP-46, NP-48, NP-50, NP-56, NP-72, NP-73, NP-81, NP-82, NP-83, NP-84, NP-87, NP-88, NP-94, NP-95, NP-99.
-- GTK partial (38): NP-05, NP-14, NP-18, NP-19, NP-20, NP-21, NP-22, NP-25, NP-28, NP-29, NP-30, NP-32, NP-34, NP-41, NP-42, NP-47, NP-49, NP-51, NP-53, NP-54, NP-55, NP-63, NP-66, NP-67, NP-70, NP-75, NP-77, NP-79, NP-80, NP-85, NP-86, NP-91, NP-92, NP-97, NP-98, NP-101, NP-102, NP-103.
+- DMS missing (31): NP-02, NP-03, NP-06, NP-08, NP-09, NP-23, NP-24, NP-31, NP-33, NP-35, NP-36, NP-37, NP-38, NP-39, NP-40, NP-45, NP-46, NP-48, NP-50, NP-56, NP-72, NP-73, NP-81, NP-82, NP-83, NP-84, NP-87, NP-88, NP-94, NP-95, NP-99
+- DMS partial (31): NP-05, NP-14, NP-18, NP-21, NP-22, NP-25, NP-28, NP-29, NP-30, NP-32, NP-34, NP-41, NP-42, NP-47, NP-49, NP-51, NP-55, NP-63, NP-67, NP-70, NP-77, NP-79, NP-80, NP-85, NP-86, NP-91, NP-92, NP-97, NP-98, NP-101, NP-102
+- Kirigami missing (28): NP-02, NP-03, NP-06, NP-08, NP-24, NP-31, NP-33, NP-35, NP-36, NP-37, NP-38, NP-40, NP-45, NP-46, NP-48, NP-50, NP-56, NP-72, NP-73, NP-81, NP-82, NP-83, NP-84, NP-87, NP-88, NP-94, NP-95, NP-99
+- Kirigami partial (38): NP-05, NP-09, NP-14, NP-18, NP-19, NP-20, NP-21, NP-22, NP-23, NP-25, NP-28, NP-29, NP-30, NP-32, NP-34, NP-39, NP-41, NP-42, NP-47, NP-49, NP-51, NP-54, NP-55, NP-63, NP-67, NP-70, NP-77, NP-79, NP-80, NP-85, NP-86, NP-91, NP-92, NP-97, NP-98, NP-101, NP-102, NP-103
+- GTK missing (31): NP-02, NP-03, NP-06, NP-08, NP-09, NP-23, NP-24, NP-31, NP-33, NP-35, NP-36, NP-37, NP-38, NP-39, NP-40, NP-45, NP-46, NP-48, NP-50, NP-56, NP-72, NP-73, NP-81, NP-82, NP-83, NP-84, NP-87, NP-88, NP-94, NP-95, NP-99
+- GTK partial (38): NP-05, NP-14, NP-18, NP-19, NP-20, NP-21, NP-22, NP-25, NP-28, NP-29, NP-30, NP-32, NP-34, NP-41, NP-42, NP-47, NP-49, NP-51, NP-53, NP-54, NP-55, NP-63, NP-66, NP-67, NP-70, NP-75, NP-77, NP-79, NP-80, NP-85, NP-86, NP-91, NP-92, NP-97, NP-98, NP-101, NP-102, NP-103
 
 ## Zones, grouping, transfer, zone settings, audio devices, displays
 
@@ -1657,16 +1612,18 @@ Notes:
 
 ### Gaps in this section
 
-Backend gaps (loomd), with the Core call each one needs. Missing (53 rows): ZN-03, ZN-04, ZN-24, ZN-26 (per-endpoint `Endpoint::Type`, `Device`, `PrivateToMachineId`, `LinkCandidates` and the zone info fields for every zone, not only the selected one), ZN-06 (`Endpoint::SetName(string)`), ZN-38 (`Zone::SetVolumeLevelingTargetLevel(double)`), ZN-39 (`Zone::SetVolumeLevelingDefaultAdjustment(double)`), ZN-41 and ZN-111 (`RaatAudioDevice::RaatVersion` / `Version` / `ConfigUrl`, Devialet and Songcast Direct device properties), ZN-57 to ZN-62 and ZN-64 to ZN-91 (every `AudioDeviceSetup::Set*` named in the rows, and reading their `Supports*` / `Supported*` lists into `zoneSetup.setup.device`), ZN-98 (`AudioDevice::BeginSetup`, `SetProduct`, `Commit` before `Enable`), ZN-101 (`RaatServerAudioDevice::IsHdmiPort`, `IsSinkConnected`), ZN-102 (`RaatAudioDevice::OutputName`, `RaatServerAudioDevice::IsSystemOutput`), ZN-104 and ZN-105 (`RaatAudioDevice::IsNotCertified`), ZN-108 (`HQPlayerAudioDevice::Remove`), ZN-109 (`RaatAudioDevice::ForceExit`), ZN-118 (`AirPlayAudioDevice::StartPin`, `AirPlayAudioDevice::Enable(string password, ...)`), ZN-119 (`RaatServer::ConfigVersion`), ZN-133 (`RaatServer::Refresh`). Partial (28 rows): ZN-02, ZN-05 (zone icon key, endpoint list and availability for every zone), ZN-11, ZN-22, ZN-23 (`Endpoint::LinkCandidates`), ZN-21, ZN-27, ZN-30 (`group`, `ungroup`, `transfer` use the public API instead of `Transport::LinkEndpoints` / `UnlinkEndpoints` / `Transfer`: no spinner, the selected zone does not follow, no result alert), ZN-36 (`Settings::SetAnalysisSpeed(Normal)` when crossfade first goes above 0; hiding crossfade and leveling when analysis is unsupported), ZN-40, ZN-43 (`Endpoint::VolumeControlType`), ZN-52 (Reset to the device range), ZN-53 (`AudioDeviceSetup::RestoreDefaults`), ZN-55 (`SetBridgedProduct`), ZN-56 (`SetIsPrivate`), ZN-92 (`DeviceDb` vendors and auto-detected products), ZN-94, ZN-95 (which RAAT server is this machine), ZN-96, ZN-99 (`RaatServerAudioDevice::ErrorMessage`), ZN-97 (`AirPlayAudioDevice::Enable` with a password), ZN-103, ZN-106, ZN-107 (`RaatServerAudioDevice::Retry` instead of disable then enable), ZN-113 (Devialet, Meridian, Songcast Direct, Sonavox lists and the Roon Ready / Roon Tested split), ZN-114, ZN-115, ZN-117.
+Backend (loomd) rows still open (1, generated; the loomd cell says what is missing and why):
+
+- ZN-119 Older software warning: partial `prop:audioDevices` (`configVersion` per RAAT server group; missing: Loom has no RAAT client config version of its own to compare, `src/daemon2/live/LiveDeviceSetup2.cpp:459`)
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (61): ZN-03, ZN-04, ZN-05, ZN-06, ZN-12, ZN-13, ZN-24, ZN-25, ZN-26, ZN-38, ZN-39, ZN-45, ZN-56, ZN-57, ZN-58, ZN-59, ZN-60, ZN-61, ZN-62, ZN-63, ZN-64, ZN-65, ZN-66, ZN-67, ZN-68, ZN-69, ZN-70, ZN-71, ZN-72, ZN-73, ZN-74, ZN-75, ZN-76, ZN-77, ZN-78, ZN-79, ZN-80, ZN-81, ZN-82, ZN-83, ZN-84, ZN-85, ZN-86, ZN-87, ZN-88, ZN-89, ZN-90, ZN-91, ZN-133, ZN-98, ZN-101, ZN-102, ZN-104, ZN-105, ZN-108, ZN-109, ZN-111, ZN-112, ZN-118, ZN-119, ZN-120.
-- DMS partial (39): ZN-02, ZN-11, ZN-17, ZN-19, ZN-20, ZN-22, ZN-23, ZN-27, ZN-29, ZN-30, ZN-32, ZN-34, ZN-36, ZN-40, ZN-41, ZN-43, ZN-48, ZN-50, ZN-51, ZN-52, ZN-53, ZN-54, ZN-55, ZN-92, ZN-94, ZN-95, ZN-96, ZN-99, ZN-103, ZN-106, ZN-107, ZN-113, ZN-114, ZN-115, ZN-116, ZN-117, ZN-128, ZN-129, ZN-131.
-- Kirigami missing (61): ZN-03, ZN-04, ZN-05, ZN-06, ZN-12, ZN-13, ZN-24, ZN-25, ZN-26, ZN-38, ZN-39, ZN-45, ZN-56, ZN-57, ZN-58, ZN-59, ZN-60, ZN-61, ZN-62, ZN-63, ZN-64, ZN-65, ZN-66, ZN-67, ZN-68, ZN-69, ZN-70, ZN-71, ZN-72, ZN-73, ZN-74, ZN-75, ZN-76, ZN-77, ZN-78, ZN-79, ZN-80, ZN-81, ZN-82, ZN-83, ZN-84, ZN-85, ZN-86, ZN-87, ZN-88, ZN-89, ZN-90, ZN-91, ZN-133, ZN-98, ZN-101, ZN-102, ZN-104, ZN-105, ZN-108, ZN-109, ZN-111, ZN-112, ZN-118, ZN-119, ZN-120.
-- Kirigami partial (39): ZN-02, ZN-11, ZN-17, ZN-19, ZN-20, ZN-22, ZN-23, ZN-27, ZN-29, ZN-30, ZN-33, ZN-34, ZN-36, ZN-40, ZN-41, ZN-43, ZN-48, ZN-50, ZN-51, ZN-52, ZN-53, ZN-54, ZN-55, ZN-92, ZN-94, ZN-95, ZN-96, ZN-99, ZN-103, ZN-106, ZN-107, ZN-113, ZN-114, ZN-115, ZN-116, ZN-117, ZN-128, ZN-129, ZN-131.
-- GTK missing (62): ZN-03, ZN-04, ZN-05, ZN-06, ZN-12, ZN-13, ZN-24, ZN-25, ZN-26, ZN-38, ZN-39, ZN-45, ZN-56, ZN-57, ZN-58, ZN-59, ZN-60, ZN-61, ZN-62, ZN-63, ZN-64, ZN-65, ZN-66, ZN-67, ZN-68, ZN-69, ZN-70, ZN-71, ZN-72, ZN-73, ZN-74, ZN-75, ZN-76, ZN-77, ZN-78, ZN-79, ZN-80, ZN-81, ZN-82, ZN-83, ZN-84, ZN-85, ZN-86, ZN-87, ZN-88, ZN-89, ZN-90, ZN-91, ZN-133, ZN-98, ZN-101, ZN-102, ZN-104, ZN-105, ZN-108, ZN-109, ZN-111, ZN-112, ZN-114, ZN-118, ZN-119, ZN-120.
-- GTK partial (37): ZN-02, ZN-11, ZN-17, ZN-19, ZN-20, ZN-22, ZN-23, ZN-27, ZN-29, ZN-30, ZN-32, ZN-36, ZN-40, ZN-41, ZN-43, ZN-48, ZN-50, ZN-51, ZN-52, ZN-53, ZN-54, ZN-55, ZN-92, ZN-94, ZN-95, ZN-96, ZN-99, ZN-103, ZN-106, ZN-107, ZN-113, ZN-115, ZN-116, ZN-117, ZN-128, ZN-129, ZN-131.
+- DMS missing (61): ZN-03, ZN-04, ZN-05, ZN-06, ZN-12, ZN-13, ZN-24, ZN-25, ZN-26, ZN-38, ZN-39, ZN-45, ZN-56, ZN-57, ZN-58, ZN-59, ZN-60, ZN-61, ZN-62, ZN-63, ZN-64, ZN-65, ZN-66, ZN-67, ZN-68, ZN-69, ZN-70, ZN-71, ZN-72, ZN-73, ZN-74, ZN-75, ZN-76, ZN-77, ZN-78, ZN-79, ZN-80, ZN-81, ZN-82, ZN-83, ZN-84, ZN-85, ZN-86, ZN-87, ZN-88, ZN-89, ZN-90, ZN-91, ZN-133, ZN-98, ZN-101, ZN-102, ZN-104, ZN-105, ZN-108, ZN-109, ZN-111, ZN-112, ZN-118, ZN-119, ZN-120
+- DMS partial (39): ZN-02, ZN-11, ZN-17, ZN-19, ZN-20, ZN-22, ZN-23, ZN-27, ZN-29, ZN-30, ZN-32, ZN-34, ZN-36, ZN-40, ZN-41, ZN-43, ZN-48, ZN-50, ZN-51, ZN-52, ZN-53, ZN-54, ZN-55, ZN-92, ZN-94, ZN-95, ZN-96, ZN-99, ZN-103, ZN-106, ZN-107, ZN-113, ZN-114, ZN-115, ZN-116, ZN-117, ZN-128, ZN-129, ZN-131
+- Kirigami missing (61): ZN-03, ZN-04, ZN-05, ZN-06, ZN-12, ZN-13, ZN-24, ZN-25, ZN-26, ZN-38, ZN-39, ZN-45, ZN-56, ZN-57, ZN-58, ZN-59, ZN-60, ZN-61, ZN-62, ZN-63, ZN-64, ZN-65, ZN-66, ZN-67, ZN-68, ZN-69, ZN-70, ZN-71, ZN-72, ZN-73, ZN-74, ZN-75, ZN-76, ZN-77, ZN-78, ZN-79, ZN-80, ZN-81, ZN-82, ZN-83, ZN-84, ZN-85, ZN-86, ZN-87, ZN-88, ZN-89, ZN-90, ZN-91, ZN-133, ZN-98, ZN-101, ZN-102, ZN-104, ZN-105, ZN-108, ZN-109, ZN-111, ZN-112, ZN-118, ZN-119, ZN-120
+- Kirigami partial (39): ZN-02, ZN-11, ZN-17, ZN-19, ZN-20, ZN-22, ZN-23, ZN-27, ZN-29, ZN-30, ZN-33, ZN-34, ZN-36, ZN-40, ZN-41, ZN-43, ZN-48, ZN-50, ZN-51, ZN-52, ZN-53, ZN-54, ZN-55, ZN-92, ZN-94, ZN-95, ZN-96, ZN-99, ZN-103, ZN-106, ZN-107, ZN-113, ZN-114, ZN-115, ZN-116, ZN-117, ZN-128, ZN-129, ZN-131
+- GTK missing (62): ZN-03, ZN-04, ZN-05, ZN-06, ZN-12, ZN-13, ZN-24, ZN-25, ZN-26, ZN-38, ZN-39, ZN-45, ZN-56, ZN-57, ZN-58, ZN-59, ZN-60, ZN-61, ZN-62, ZN-63, ZN-64, ZN-65, ZN-66, ZN-67, ZN-68, ZN-69, ZN-70, ZN-71, ZN-72, ZN-73, ZN-74, ZN-75, ZN-76, ZN-77, ZN-78, ZN-79, ZN-80, ZN-81, ZN-82, ZN-83, ZN-84, ZN-85, ZN-86, ZN-87, ZN-88, ZN-89, ZN-90, ZN-91, ZN-133, ZN-98, ZN-101, ZN-102, ZN-104, ZN-105, ZN-108, ZN-109, ZN-111, ZN-112, ZN-114, ZN-118, ZN-119, ZN-120
+- GTK partial (37): ZN-02, ZN-11, ZN-17, ZN-19, ZN-20, ZN-22, ZN-23, ZN-27, ZN-29, ZN-30, ZN-32, ZN-36, ZN-40, ZN-41, ZN-43, ZN-48, ZN-50, ZN-51, ZN-52, ZN-53, ZN-54, ZN-55, ZN-92, ZN-94, ZN-95, ZN-96, ZN-99, ZN-103, ZN-106, ZN-107, ZN-113, ZN-115, ZN-116, ZN-117, ZN-128, ZN-129, ZN-131
 
 ## MUSE (DSP engine)
 
@@ -1820,28 +1777,16 @@ Operations (filters) are a list; "Add operation" opens `new_menu_peq_add_filter`
 
 ### Gaps in this section
 
-Backend gaps (loomd missing/partial IDs and the Core calls needed):
-- MU-05 missing: `Endpoint::SetName(string name)` (no loomd command; only the zone name has one).
-- MU-26 partial: label table must key the Headphone EQ entry as `ohd_presets` and show "Unknown filter" for unknown keys.
-- MU-30, MU-40, MU-43, MU-46 partial: send Roon's full explanation texts and link targets (headroom, crossfeed, speaker setup, convolution).
-- MU-33, MU-35, MU-39, MU-42: SRC mode label "For compatibility only", rule default "Default", DSD to PCM gain option list, crossfeed custom rows shown disabled instead of hidden.
-- MU-34, MU-36, MU-37, MU-38: help texts and the "Sample rate conversion settings" / "DSD processing settings" sub-titles (frontend-side headings may be added; the payload carries no group info).
-- MU-50 partial: map `ErrorKey` to Roon's texts (or ship them for the frontends).
-- MU-67 partial: `PEQRemixRule::SetInputChannel(DspChannel)` / `SetOutputChannel(DspChannel)` need a by-value `DspChannel` encoder and the rule payload needs channel numbers.
-- MU-74 partial: `OHDProduct` preset count, vendor/product images (`Logo`, `LineArtPng`).
-- MU-76 partial: expose `UpdatedPreset` oid so "Update" can call `HeadphoneEqItem::SetPreset(OHDPreset)` with it.
-- MU-77 partial: verify `HeadphoneEqItem::SetPreset(null)` (clear) is sent as a null reference.
-- MU-80 partial: map `LoadStatus` to Roon's error sentences.
-- MU-82, MU-83, MU-86 partial: Audeze model names/series/descriptions and the `clear` filter-type value; Radiance measurement time and Dry/Wet semantics.
+Backend (loomd): nothing open in this section.
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (6): MU-05, MU-21, MU-50, MU-60, MU-72, MU-77.
-- DMS partial (29): MU-03, MU-04, MU-07, MU-10, MU-11, MU-13, MU-27, MU-34, MU-35, MU-36, MU-37, MU-38, MU-39, MU-42, MU-45, MU-49, MU-55, MU-57, MU-59, MU-64, MU-67, MU-74, MU-75, MU-76, MU-78, MU-80, MU-82, MU-83, MU-86.
-- Kirigami missing (5): MU-05, MU-21, MU-50, MU-60, MU-77.
-- Kirigami partial (26): MU-03, MU-07, MU-10, MU-11, MU-13, MU-27, MU-34, MU-35, MU-36, MU-37, MU-38, MU-39, MU-42, MU-55, MU-57, MU-59, MU-64, MU-67, MU-74, MU-75, MU-76, MU-78, MU-80, MU-82, MU-83, MU-86.
-- GTK missing (6): MU-05, MU-21, MU-50, MU-60, MU-77, MU-79.
-- GTK partial (29): MU-03, MU-04, MU-07, MU-10, MU-11, MU-13, MU-27, MU-34, MU-35, MU-36, MU-37, MU-38, MU-39, MU-42, MU-45, MU-55, MU-57, MU-59, MU-64, MU-67, MU-74, MU-75, MU-76, MU-78, MU-80, MU-81, MU-82, MU-83, MU-86.
+- DMS missing (6): MU-05, MU-21, MU-50, MU-60, MU-72, MU-77
+- DMS partial (29): MU-03, MU-04, MU-07, MU-10, MU-11, MU-13, MU-27, MU-34, MU-35, MU-36, MU-37, MU-38, MU-39, MU-42, MU-45, MU-49, MU-55, MU-57, MU-59, MU-64, MU-67, MU-74, MU-75, MU-76, MU-78, MU-80, MU-82, MU-83, MU-86
+- Kirigami missing (5): MU-05, MU-21, MU-50, MU-60, MU-77
+- Kirigami partial (26): MU-03, MU-07, MU-10, MU-11, MU-13, MU-27, MU-34, MU-35, MU-36, MU-37, MU-38, MU-39, MU-42, MU-55, MU-57, MU-59, MU-64, MU-67, MU-74, MU-75, MU-76, MU-78, MU-80, MU-82, MU-83, MU-86
+- GTK missing (6): MU-05, MU-21, MU-50, MU-60, MU-77, MU-79
+- GTK partial (29): MU-03, MU-04, MU-07, MU-10, MU-11, MU-13, MU-27, MU-34, MU-35, MU-36, MU-37, MU-38, MU-39, MU-42, MU-45, MU-55, MU-57, MU-59, MU-64, MU-67, MU-74, MU-75, MU-76, MU-78, MU-80, MU-81, MU-82, MU-83, MU-86
 
 ## Settings
 
@@ -2126,32 +2071,21 @@ Notes:
 
 ### Gaps in this section
 
-Backend gaps (loomd `missing` or `partial`, with the Core calls needed):
-- ST-28, ST-120 to ST-122 (and ST-123 partial): the play-action list and "Show Drops creation suggestions" are client settings in Roon (`play_actions` JSON, `show_drops_creation_suggestions`); loomd needs a prop and `setSetting` key for each (no Core call).
-- ST-32: `Library::SetPreferredStreamingService(string, ResultCallback)` and the `PreferredStreamingService` property in `corePrefs`.
-- ST-41, ST-44, ST-45, ST-47: the badge preferences `show_album_listen_later`, `show_album_favorite`, `show_album_ban`, `show_album_qobuz`, `show_album_kkbox`, `show_album_nugs`, `show_album_mqa`, `show_album_live`, `show_album_bootleg`, `album_version` in `prefs` (client settings; `supports_global_bans` from `Broker`).
-- ST-52, ST-61: legacy iTunes locations (`Locations::IsITunesSupported`, `Locations::Locations` with category `ITunes`, `RemoveStorage`).
-- ST-64, ST-65: `Locations::SetImportLocation(Location)`, `Locations::ImportLocations`, import by copy (`import_from_files`, `import_from_dirs`, duplicates).
-- ST-70 partial: the profile name header and "Upgrade your <service> account" alert for `serviceLogins`.
-- ST-72, ST-73: streaming quality, library sync and scrobble-radio switches (`Account` desired stream format, `Profile::SetScrobbleRadioTracksLastFm(bool, ResultCallback)`, `SetScrobbleRadioTracksListenBrainz(bool, ResultCallback)`).
-- ST-81: Roon OS device discovery for "Find Roon OS".
-- ST-91: Roon Radio notification setting (client).
-- ST-103, ST-105: `Mobile::VerifyPortForward(ResultCallback)` and `Mobile::SetCurrentPort(int?, ResultCallback)` (the Core's ARC state is read-only today).
-- ST-112 partial: `Profile::Edit(ProfileEdit, ResultCallback)` with birth date and image (loomd's `renameProfile` sends the name only).
-- ST-130 partial, ST-132 to ST-135: `Library::IsSkippedFilesSupported`, `IsGenreMappingSupported`, `IsPerformerMappingSupported`, `IsWorkMappingSupported`; `Library::GetPerformerMappingEditInfo` / `EditPerformerMappings`, `GetWorkMappingEditInfo` / `EditWorkMappings`, `GetGenreMappingEditInfo` / `EditGenreMappings`.
-- ST-150 partial: see Zones section.
-- ST-175, ST-176, ST-178, ST-179: `Backups::AddAutomaticBackupDestination`, `EditAutomaticBackupDestination`, `RemoveAutomaticBackupDestination`, `RemoveBackup`, `RestoreBackup2`, `ClearRestoreProgress`, and `RestoreProgress` in the `backups` prop (ST-177 and ST-180 partial).
-- ST-194: `RoonApiExtension::GetSettings`, `RoonApiSettings::SaveSettings`, `ButtonPress`, `Destroy`.
-- ST-203 partial, ST-204: device info (serial, IP address, OS version) and Roon Bridge objects (`roon_bridges`) with their `Updates`.
+Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
+
+- ST-64 Add music dialog (`dialog_add_music`) and drag-and-drop import: partial `call:storageSetImportLocation` `prop:storage` (import locations and the current one; missing: the copy itself, `RemoteImport`, batch 11, `src/daemon2/live/LiveSettingsMore2.cpp:308`)
+- ST-81 Find Roon OS (`dialog_configure_roonos`): missing
+- ST-203 Device info popup (`popup_version_device_info`): partial `prop:serverSettings` (adds `serialNumber`, `vendorVersion`, `ipAddress`; missing: OS version (not on the Broker) and the Roon Bridge rows, which come from the client's own network discovery, `src/daemon2/live/LiveSettingsMore2.cpp:171`)
+- ST-204 Roon Bridge cards: missing
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (40): ST-12, ST-28, ST-32, ST-41, ST-44, ST-45, ST-47, ST-52, ST-61, ST-63, ST-64, ST-65, ST-72, ST-73, ST-81, ST-85, ST-87, ST-91, ST-92, ST-103, ST-120, ST-121, ST-122, ST-123, ST-132, ST-133, ST-134, ST-135, ST-175, ST-176, ST-178, ST-179, ST-180, ST-182, ST-194, ST-203, ST-204, ST-205, ST-206, ST-208.
-- DMS partial (47): ST-01, ST-10, ST-14, ST-17, ST-51, ST-54, ST-56, ST-57, ST-58, ST-59, ST-62, ST-70, ST-84, ST-89, ST-94, ST-100, ST-101, ST-102, ST-104, ST-105, ST-111, ST-112, ST-113, ST-130, ST-131, ST-136, ST-137, ST-139, ST-140, ST-141, ST-142, ST-150, ST-161, ST-162, ST-170, ST-171, ST-172, ST-173, ST-177, ST-191, ST-193, ST-201, ST-207, ST-210, ST-220, ST-221, ST-222.
-- Kirigami missing (34): ST-12, ST-28, ST-32, ST-41, ST-44, ST-45, ST-47, ST-52, ST-61, ST-63, ST-64, ST-65, ST-72, ST-73, ST-81, ST-89, ST-91, ST-103, ST-132, ST-133, ST-134, ST-135, ST-175, ST-176, ST-178, ST-179, ST-180, ST-182, ST-194, ST-203, ST-204, ST-205, ST-206, ST-208.
-- Kirigami partial (54): ST-01, ST-10, ST-17, ST-51, ST-54, ST-56, ST-57, ST-58, ST-59, ST-62, ST-70, ST-82, ST-84, ST-85, ST-87, ST-92, ST-94, ST-100, ST-101, ST-102, ST-104, ST-105, ST-111, ST-112, ST-113, ST-120, ST-121, ST-122, ST-123, ST-130, ST-131, ST-136, ST-137, ST-139, ST-140, ST-141, ST-142, ST-150, ST-161, ST-162, ST-170, ST-171, ST-172, ST-173, ST-177, ST-191, ST-193, ST-201, ST-202, ST-207, ST-210, ST-220, ST-221, ST-222.
-- GTK missing (42): ST-12, ST-28, ST-32, ST-41, ST-44, ST-45, ST-47, ST-52, ST-61, ST-63, ST-64, ST-65, ST-72, ST-73, ST-81, ST-84, ST-89, ST-91, ST-103, ST-120, ST-121, ST-122, ST-123, ST-132, ST-133, ST-134, ST-135, ST-175, ST-176, ST-178, ST-179, ST-180, ST-182, ST-194, ST-202, ST-203, ST-204, ST-205, ST-206, ST-207, ST-208, ST-220.
-- GTK partial (46): ST-01, ST-10, ST-13, ST-17, ST-51, ST-54, ST-56, ST-57, ST-58, ST-59, ST-62, ST-70, ST-82, ST-85, ST-87, ST-92, ST-94, ST-100, ST-101, ST-102, ST-104, ST-105, ST-111, ST-112, ST-113, ST-130, ST-131, ST-136, ST-137, ST-139, ST-140, ST-141, ST-142, ST-150, ST-161, ST-162, ST-170, ST-171, ST-172, ST-173, ST-177, ST-191, ST-193, ST-210, ST-221, ST-222.
+- DMS missing (40): ST-12, ST-28, ST-32, ST-41, ST-44, ST-45, ST-47, ST-52, ST-61, ST-63, ST-64, ST-65, ST-72, ST-73, ST-81, ST-85, ST-87, ST-91, ST-92, ST-103, ST-120, ST-121, ST-122, ST-123, ST-132, ST-133, ST-134, ST-135, ST-175, ST-176, ST-178, ST-179, ST-180, ST-182, ST-194, ST-203, ST-204, ST-205, ST-206, ST-208
+- DMS partial (47): ST-01, ST-10, ST-14, ST-17, ST-51, ST-54, ST-56, ST-57, ST-58, ST-59, ST-62, ST-70, ST-84, ST-89, ST-94, ST-100, ST-101, ST-102, ST-104, ST-105, ST-111, ST-112, ST-113, ST-130, ST-131, ST-136, ST-137, ST-139, ST-140, ST-141, ST-142, ST-150, ST-161, ST-162, ST-170, ST-171, ST-172, ST-173, ST-177, ST-191, ST-193, ST-201, ST-207, ST-210, ST-220, ST-221, ST-222
+- Kirigami missing (34): ST-12, ST-28, ST-32, ST-41, ST-44, ST-45, ST-47, ST-52, ST-61, ST-63, ST-64, ST-65, ST-72, ST-73, ST-81, ST-89, ST-91, ST-103, ST-132, ST-133, ST-134, ST-135, ST-175, ST-176, ST-178, ST-179, ST-180, ST-182, ST-194, ST-203, ST-204, ST-205, ST-206, ST-208
+- Kirigami partial (54): ST-01, ST-10, ST-17, ST-51, ST-54, ST-56, ST-57, ST-58, ST-59, ST-62, ST-70, ST-82, ST-84, ST-85, ST-87, ST-92, ST-94, ST-100, ST-101, ST-102, ST-104, ST-105, ST-111, ST-112, ST-113, ST-120, ST-121, ST-122, ST-123, ST-130, ST-131, ST-136, ST-137, ST-139, ST-140, ST-141, ST-142, ST-150, ST-161, ST-162, ST-170, ST-171, ST-172, ST-173, ST-177, ST-191, ST-193, ST-201, ST-202, ST-207, ST-210, ST-220, ST-221, ST-222
+- GTK missing (42): ST-12, ST-28, ST-32, ST-41, ST-44, ST-45, ST-47, ST-52, ST-61, ST-63, ST-64, ST-65, ST-72, ST-73, ST-81, ST-84, ST-89, ST-91, ST-103, ST-120, ST-121, ST-122, ST-123, ST-132, ST-133, ST-134, ST-135, ST-175, ST-176, ST-178, ST-179, ST-180, ST-182, ST-194, ST-202, ST-203, ST-204, ST-205, ST-206, ST-207, ST-208, ST-220
+- GTK partial (46): ST-01, ST-10, ST-13, ST-17, ST-51, ST-54, ST-56, ST-57, ST-58, ST-59, ST-62, ST-70, ST-82, ST-85, ST-87, ST-92, ST-94, ST-100, ST-101, ST-102, ST-104, ST-105, ST-111, ST-112, ST-113, ST-130, ST-131, ST-136, ST-137, ST-139, ST-140, ST-141, ST-142, ST-150, ST-161, ST-162, ST-170, ST-171, ST-172, ST-173, ST-177, ST-191, ST-193, ST-210, ST-221, ST-222
 
 ## Item menus, selection bar, editors, pickers, export, share, delete
 
@@ -2392,30 +2326,36 @@ Pointers (owned elsewhere, listed so the symbols resolve): `dialog_move_plays` (
 
 ### Gaps in this section
 
-Backend gaps (loomd `missing` / `partial`, with the Core calls needed):
-- Single editors: ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-088, ED-089, ED-099 to ED-103 (and the partial ED-063, ED-080, ED-086, ED-093, ED-100, ED-101): extend `editLoad` / `editSave` for one item to the whole `AlbumEditInfo` / `TrackEditInfo` (`Library::GetAlbumEditInfo(V2)`, `GetTrackEditInfo`, `Library::Edit`): album artist (`PerformedBy`), main performers, type, labels, country / product code / catalog number, recording dates, credits, live / explicit / bootleg / compilation, performance grouping, discs, track / media number, recording location, import date. The multi editor already carries most of these keys (ED-105 / ED-106), so the single form can reuse that code.
-- Artist, composition, genre-tree and disc editors: ED-108 to ED-112, ED-114, ED-125 to ED-127: `Library::GetPerformerEditInfo(V2)`, `GetWorkEditInfo`, `GetGenreEditInfo` (tree), `Library::Edit` for performers and works, `DiscEdit` / `DiscLinkEdit`; also `Library::CreatePerformer` (ED-123, inferred name) and the credit-role list (ED-122, inferred).
-- Revert dialogs (ED-092, ED-104, ED-110, ED-112): per-field `Library::Edit` with `ClearEdits` (loomd only reverts everything through `editSave`).
-- Images (ED-115): image upload into `AlbumEdit` / `PerformerEdit` (`AddImage`) plus `Library::Edit`.
-- Metadata wizard, albumizer and disc identify (ED-064, ED-065, ED-066, ED-094, ED-127, ED-150 to ED-157): `Metadata::AutomaticSearch`, `Metadata::UserSearch`, `Metadata::GetMatchingEditions`, `Library::FileSearch`, `Library::GetExtendedTrackInfo`, `Library::GetAlbumTrackLitesIncludingHidden`, `Library::Edit` with new `AlbumEdit` and per-track `AlbumId` / `MediaNumber` / `TrackNumber`. Neither `src/daemon2` nor `src/roon2` mentions these calls (grepped).
-- Sharing cards: ED-143 to ED-149: `Sharing::NewImageShare(ImageShareParameters)` (`GenerateAlbum/Track/ArtistImageParameters`), the Imgur upload is client side; ED-018 stays partial without it.
-- Export: ED-137, ED-138 (Soundiiz CSV, Excel / `Library::RequestCsvExport(CsvExportSpec)`), ED-139, ED-140 (client-side copy and the exports queue: nothing in loomd or the frontends copies files); ED-136 and ED-059 are partial (frontends list files only; delete result texts differ from Roon's: "Permission denied" vs Roon's "Permisson denied").
-- Menu entries Roon has and loomd never emits: ED-014, ED-015 (never shown on her Core), ED-019 `contributeEssentials`, ED-036 `dismiss` (needs the recommendation type), ED-032 `saveLocal` (emitted without a `call`, never on her Core).
-- Merge, remove and delete of several items are in loomd (`mergeLoad`, `mergeCommit`, `playlistRemoveItems`, `deletePlaylists`, `deleteTags`, `selectionBar`, `playSelection`, `itemMenu` with `oids`, `editLoad` with `oids`): no gap there; the frontends send them since round 6.
-- ED-130 (Remove tag chip menu): Tag object methods (`Tag.remove_works` ...) have a loomd path through `tagItem` only; no gap beyond the missing chip menu.
+Backend (loomd) rows still open (6, generated; the loomd cell says what is missing and why):
 
-Selection-bar summary for all three frontends (round 6): each draws loomd's `selectionBar` on My Albums, My Tracks, the album track list, Artists, Composers, Compositions, History, Playlists, a playlist's page and Tags, and sends `playSelection`, `mergeLoad` / `mergeCommit`, `playlistRemoveItems`, `deletePlaylists` / `deleteTags` (the button's own call), `itemMenu` / `editLoad` / `previewDelete` with `oids` and `historyDelete` / `historyMove`; Select all goes out as `{page, all, except}`. What is left: a composer page's compositions and the library folder browser have no bar (ED-049, ED-054); the Play button ignores Settings > Play actions (ED-042, ST-120 to ST-123: DMS shows only loomd's default buttons, Kirigami and GTK show every entry loomd sends); Escape does not leave selecting in Kirigami and only on some DMS pages (ED-040); Ctrl+A / Ctrl+D act only while selecting.
+- ED-014 Entry `goComposer` "Go to composer" (#9): missing
+- ED-015 Entry `goPerformer` "Go to performer" (#10): missing
+- ED-019 Entry `contributeEssentials` "Contribute Essentials" (#14): missing
+- ED-032 Entry `saveLocal` "Save a local copy" (#27): partial `prop:trackMenu` (missing: emitted with no `call`)
+- ED-121 Edit credits popup (`popup_edit_credits`, edit.broo:5443): partial `call:editSave` field `credits` `call:editPicker` kinds artists and roles src/daemon2/live/LiveEditors2.cpp:216 `VK::Credits` (missing: Roon's artist picker is the paged people browser, `VirtualPerformerQuery` Name ascending; loomd sends a plain ...
+- ED-136 Export card "Folder": partial `call:itemExport` `call:queueExport` `prop:exportInfo` (missing: copying files and M3U are the frontend's job, nobody does it)
 
 Frontend IDs (generated from the table above):
 
-- DMS missing (57): ED-019, ED-032, ED-036, ED-049, ED-054, ED-064, ED-065, ED-066, ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-089, ED-091, ED-092, ED-094, ED-102, ED-103, ED-104, ED-108, ED-109, ED-110, ED-111, ED-112, ED-115, ED-119, ED-121, ED-122, ED-123, ED-124, ED-125, ED-126, ED-127, ED-130, ED-137, ED-138, ED-139, ED-140, ED-143, ED-144, ED-145, ED-146, ED-147, ED-148, ED-149, ED-150, ED-151, ED-152, ED-153, ED-154, ED-155, ED-156, ED-157.
-- DMS partial (38): ED-007, ED-018, ED-020, ED-024, ED-040, ED-042, ED-057, ED-058, ED-059, ED-061, ED-062, ED-063, ED-067, ED-068, ED-070, ED-073, ED-074, ED-080, ED-083, ED-086, ED-088, ED-090, ED-093, ED-095, ED-098, ED-099, ED-100, ED-101, ED-105, ED-106, ED-113, ED-114, ED-120, ED-128, ED-132, ED-136, ED-141, ED-142.
-- Kirigami missing (59): ED-014, ED-015, ED-019, ED-032, ED-036, ED-049, ED-054, ED-064, ED-065, ED-066, ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-089, ED-091, ED-092, ED-094, ED-102, ED-103, ED-104, ED-108, ED-109, ED-110, ED-111, ED-112, ED-115, ED-119, ED-121, ED-122, ED-123, ED-124, ED-125, ED-126, ED-127, ED-130, ED-137, ED-138, ED-139, ED-140, ED-143, ED-144, ED-145, ED-146, ED-147, ED-148, ED-149, ED-150, ED-151, ED-152, ED-153, ED-154, ED-155, ED-156, ED-157.
-- Kirigami partial (37): ED-007, ED-018, ED-020, ED-024, ED-040, ED-042, ED-057, ED-058, ED-059, ED-061, ED-062, ED-063, ED-067, ED-068, ED-073, ED-074, ED-080, ED-083, ED-086, ED-088, ED-090, ED-093, ED-095, ED-098, ED-099, ED-100, ED-101, ED-105, ED-106, ED-113, ED-114, ED-120, ED-128, ED-132, ED-136, ED-141, ED-142.
-- GTK missing (56): ED-019, ED-036, ED-049, ED-054, ED-064, ED-065, ED-066, ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-089, ED-091, ED-092, ED-094, ED-102, ED-103, ED-104, ED-108, ED-109, ED-110, ED-111, ED-112, ED-115, ED-119, ED-121, ED-122, ED-123, ED-124, ED-125, ED-126, ED-127, ED-130, ED-137, ED-138, ED-139, ED-140, ED-143, ED-144, ED-145, ED-146, ED-147, ED-148, ED-149, ED-150, ED-151, ED-152, ED-153, ED-154, ED-155, ED-156, ED-157.
-- GTK partial (38): ED-007, ED-018, ED-020, ED-024, ED-032, ED-042, ED-057, ED-058, ED-059, ED-061, ED-062, ED-063, ED-067, ED-068, ED-072, ED-073, ED-080, ED-083, ED-086, ED-088, ED-090, ED-093, ED-095, ED-097, ED-098, ED-099, ED-100, ED-101, ED-105, ED-106, ED-113, ED-114, ED-120, ED-128, ED-132, ED-136, ED-141, ED-142.
+- DMS missing (57): ED-019, ED-032, ED-036, ED-049, ED-054, ED-064, ED-065, ED-066, ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-089, ED-091, ED-092, ED-094, ED-102, ED-103, ED-104, ED-108, ED-109, ED-110, ED-111, ED-112, ED-115, ED-119, ED-121, ED-122, ED-123, ED-124, ED-125, ED-126, ED-127, ED-130, ED-137, ED-138, ED-139, ED-140, ED-143, ED-144, ED-145, ED-146, ED-147, ED-148, ED-149, ED-150, ED-151, ED-152, ED-153, ED-154, ED-155, ED-156, ED-157
+- DMS partial (38): ED-007, ED-018, ED-020, ED-024, ED-040, ED-042, ED-057, ED-058, ED-059, ED-061, ED-062, ED-063, ED-067, ED-068, ED-070, ED-073, ED-074, ED-080, ED-083, ED-086, ED-088, ED-090, ED-093, ED-095, ED-098, ED-099, ED-100, ED-101, ED-105, ED-106, ED-113, ED-114, ED-120, ED-128, ED-132, ED-136, ED-141, ED-142
+- Kirigami missing (59): ED-014, ED-015, ED-019, ED-032, ED-036, ED-049, ED-054, ED-064, ED-065, ED-066, ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-089, ED-091, ED-092, ED-094, ED-102, ED-103, ED-104, ED-108, ED-109, ED-110, ED-111, ED-112, ED-115, ED-119, ED-121, ED-122, ED-123, ED-124, ED-125, ED-126, ED-127, ED-130, ED-137, ED-138, ED-139, ED-140, ED-143, ED-144, ED-145, ED-146, ED-147, ED-148, ED-149, ED-150, ED-151, ED-152, ED-153, ED-154, ED-155, ED-156, ED-157
+- Kirigami partial (37): ED-007, ED-018, ED-020, ED-024, ED-040, ED-042, ED-057, ED-058, ED-059, ED-061, ED-062, ED-063, ED-067, ED-068, ED-073, ED-074, ED-080, ED-083, ED-086, ED-088, ED-090, ED-093, ED-095, ED-098, ED-099, ED-100, ED-101, ED-105, ED-106, ED-113, ED-114, ED-120, ED-128, ED-132, ED-136, ED-141, ED-142
+- GTK missing (56): ED-019, ED-036, ED-049, ED-054, ED-064, ED-065, ED-066, ED-076, ED-077, ED-079, ED-081, ED-082, ED-084, ED-085, ED-087, ED-089, ED-091, ED-092, ED-094, ED-102, ED-103, ED-104, ED-108, ED-109, ED-110, ED-111, ED-112, ED-115, ED-119, ED-121, ED-122, ED-123, ED-124, ED-125, ED-126, ED-127, ED-130, ED-137, ED-138, ED-139, ED-140, ED-143, ED-144, ED-145, ED-146, ED-147, ED-148, ED-149, ED-150, ED-151, ED-152, ED-153, ED-154, ED-155, ED-156, ED-157
+- GTK partial (38): ED-007, ED-018, ED-020, ED-024, ED-032, ED-042, ED-057, ED-058, ED-059, ED-061, ED-062, ED-063, ED-067, ED-068, ED-072, ED-073, ED-080, ED-083, ED-086, ED-088, ED-090, ED-093, ED-095, ED-097, ED-098, ED-099, ED-100, ED-101, ED-105, ED-106, ED-113, ED-114, ED-120, ED-128, ED-132, ED-136, ED-141, ED-142
 
 ## Prioritised gap list
+
+<!-- loomd-status: generated -->
+
+**Status after backend batches 1 to 14** (generated): loomd has 877 done, 20 partial, 21 missing. Still open on loomd:
+
+- missing (21): SH-84, SH-85, HM-52, DT-40, DT-67, DT-69, DT-71, DT-72, DT-73, DT-74, DT-78, DT-80, DT-81, DT-82, NP-48, NP-50, ST-81, ST-204, ED-014, ED-015, ED-019
+- partial (20): SH-45, SH-75, HM-31, HM-37, HM-68, LB-113, DT-29, DT-32, DT-41, DT-68, DT-77, DT-131, NP-29, NP-84, ZN-119, ST-64, ST-203, ED-032, ED-121, ED-136
+
+Why each is open is in its loomd cell and in the section's gap list. The batch texts below are the plan as written before the backend round.
+
+<!-- /loomd-status -->
 
 Step 2 (the backend) first, in batches that can each be built and live-checked in one go, in priority order: what a user
 meets every day, and what unblocks frontend work that is already waiting, goes first. Each batch lists the rows it closes
