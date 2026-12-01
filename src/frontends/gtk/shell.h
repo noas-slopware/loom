@@ -4,6 +4,10 @@
 
 #include "app.h"
 
+#include <functional>
+#include <string>
+#include <vector>
+
 namespace loom::gtk {
 
 void buildShell(App &app);
@@ -20,5 +24,30 @@ bool runShortcut(const std::string &accel);
 void showAbout();
 void addBookmarkDialog();
 void manageBookmarksDialog();
+
+// --- shell_more.cpp: the rest of Roon's shell (notifications, hero, library screens, alert bar, support, keys) ---
+GtkWidget *wrapShellContent(GtkWidget *nav);   // the pages plus the screens and bars over / under them
+void installShellMore(GtkShortcutController *sc, const std::function<void(GtkShortcutController *, const char *, std::function<void()>)> &shortcut);
+GtkWidget *notificationsButton();
+GtkWidget *forwardButton();
+GtkWidget *shareButton(const NavArgs &args);   // nullptr on pages without Roon's share button
+void titleScrollsToTop(GtkWidget *title, GtkWidget *pageRoot);
+GtkWidget *sidebarBottomBar(GtkWidget *bookmarksButton, GtkWidget *profile, GtkWidget *more);
+void openSupportDialog();
+void volumeShortcut(const std::string &how);   // "up" | "down" | "uphard" | "mute"
+bool shellWasConnected();
+
+// --- bookmarks.cpp: Roon's bookmarks on the Core, and the navigation stack kept across restarts ---
+struct BookmarkEntry {
+    std::string id, name;
+    int index = 0;
+};
+std::vector<BookmarkEntry> bookmarkEntries();
+void openBookmark(const std::string &id);
+void addBookmarkNamed(const std::string &name);
+void renameBookmarkDialog(const std::string &id, const std::string &current);
+void manageBookmarks();
+void moveBookmark(int from, int to);
+void installBookmarks();
 
 } // namespace loom::gtk

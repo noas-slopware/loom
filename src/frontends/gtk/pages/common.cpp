@@ -97,6 +97,7 @@ Page makePage(const NavArgs &args, const std::string &title, const PageOptions &
     p.header = adw_header_bar_new();
     p.title = ADW_WINDOW_TITLE(adw_window_title_new(title.c_str(), ""));
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(p.header), GTK_WIDGET(p.title));
+    titleScrollsToTop(GTK_WIDGET(p.title), GTK_WIDGET(p.toolbar));   // Roon: a click on the title scrolls to the top
     const PageDef *def = findPage(args.page);
     addHeaderActions(p.header, args, def && def->root);
     adw_toolbar_view_add_top_bar(p.toolbar, p.header);

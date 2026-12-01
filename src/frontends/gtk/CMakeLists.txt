@@ -42,6 +42,8 @@ add_executable(loom-gtk
     queueparts.cpp
     alerts.cpp
     shell.h shell.cpp
+    shell_more.cpp
+    bookmarks.cpp
     LoomIpcClient.h LoomIpcClient.cpp
     ArtLoader.h ArtLoader.cpp
     pages/pages.h
