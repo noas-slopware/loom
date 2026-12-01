@@ -186,24 +186,103 @@ qt_add_qml_module(loom-kirigami
 # Slice C-E: the editors (album, track, artist, composition, multi, revert, credits, pickers, discs).
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/editors/EditField.qml
+    qml/editors/EditUtil.js
+    qml/editors/EditSession.qml
+    qml/editors/DateBoxes.qml
+    qml/editors/TypeaheadField.qml
+    qml/editors/ArtistPicker.qml
+    qml/editors/CreateArtistDialog.qml
+    qml/editors/RolePicker.qml
+    qml/editors/CreditsDialog.qml
+    qml/editors/RemoveObjectsPicker.qml
+    qml/editors/RevertDialog.qml
+    qml/editors/ImageDialog.qml
+    qml/editors/TextEditorDialog.qml
+    qml/editors/ParentGenrePicker.qml
+    qml/editors/DiscListDialog.qml
+    qml/editors/DiscEditorDialog.qml
+    qml/editors/IdentifyDiscDialog.qml
+    qml/editors/PreferencesPanel.qml
+    qml/editors/EditOptions.qml
+    qml/editors/MultiField.qml
 )
 # Slice C-W: metadata wizard, track grouping editor (albumizer), file tags.
 qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/editors/IdentifyFrame.qml
+    qml/editors/IdentifyFindPhase.qml
+    qml/editors/IdentifyReorderPhase.qml
     qml/editors/IdentifyWizard.qml
     qml/editors/AlbumizerWindow.qml
+    qml/editors/AlbumizerDiscPane.qml
+    qml/editors/AlbumizerTrackPane.qml
+    qml/editors/AlbumizerFindDialog.qml
+    qml/editors/AlbumizerAddTracksDialog.qml
+    qml/editors/AlbumizerMergeDialog.qml
+    qml/editors/AlbumizerMoveDialog.qml
     qml/editors/FileTagsDialog.qml
 )
 # Slice C-S1: Settings tabs kept in SettingsPage.qml (General, Storage, Profiles, Play actions, Extensions).
+set_source_files_properties(qml/settings/ClientOptions.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 qt_target_qml_sources(loom-kirigami QML_FILES
-    qml/settings/SettingsTabS1.qml
+    qml/settings/ClientOptions.qml
+    qml/settings/SettingsRestartDialog.qml
+    qml/settings/AppearanceSection.qml
+    qml/settings/ExtensionsSection.qml
+    qml/settings/SettingsExtensionDialog.qml
+    qml/settings/SettingsExtensionItem.qml
+    qml/settings/ProfilesSection.qml
+    qml/settings/SettingsProfileDialog.qml
+    qml/settings/PlayActionsSection.qml
+    qml/settings/PlayActionsCustomizeDialog.qml
+    qml/settings/StorageSection.qml
+    qml/settings/SettingsITunesRemoveDialog.qml
+    qml/settings/SettingsFoldersDialog.qml
+    qml/settings/ImportFlow.qml
 )
 # Slice C-S2: Settings tabs in their own files (Services, Setup, ARC, Library, Displays, Backups, About).
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/settings/ShortcutsTab.qml
+    qml/settings/ClipHelper.qml
+    qml/settings/ServiceAccountDialog.qml
+    qml/settings/RoonOsDialog.qml
+    qml/settings/ImportPreferRow.qml
+    qml/settings/ImportSettingsPage.qml
+    qml/settings/UnmergePage.qml
+    qml/settings/GenreMappingDialog.qml
+    qml/settings/GenreMappingsPage.qml
+    qml/settings/SkippedFilesPage.qml
+    qml/settings/BackgroundWorkDialog.qml
+    qml/settings/AnalysisModeDialog.qml
+    qml/settings/BackupStatus.qml
+    qml/settings/EditBackupDialog.qml
+    qml/settings/BackupProgressDialogs.qml
+    qml/settings/RestoreItemsDialog.qml
+    qml/settings/ScheduledBackupsDialog.qml
+    qml/settings/UpdateCardBody.qml
+    qml/settings/UpdateModeDialog.qml
+    qml/settings/DeviceInfoDialog.qml
+    qml/settings/RoonBridgeCards.qml
+    qml/settings/CopyrightDialog.qml
+    qml/settings/TeamDialog.qml
+    qml/settings/AboutSection.qml
+    qml/settings/SettingsHelpDialog.qml
+)
+# Slice C-X: share link, share cards, export dialogs.
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/share/ShareCardDialog.qml
+    qml/share/ShareCardForm.qml
+    qml/share/ShareErrorDialog.qml
+    qml/share/ExportCard.qml
+    qml/share/ExportToFolderDialog.qml
+    qml/share/ExportsDialog.qml
+    qml/share/ShareRatingPopup.qml
+    qml/share/ShareLyricsDialog.qml
+    qml/share/ShareItemPicker.qml
 )
 # Slice C (lead): item menus, selection bar, delete, pickers, share and export.
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/muse/MuseIntro.qml
+    qml/menus/MenuDropsInfo.qml
 )
 
 # The QML import scan only exists to link static QML plugins. With a shared Qt there is

@@ -849,6 +849,7 @@ Kirigami.ApplicationWindow {
         Controls.MenuSeparator {}
         Controls.MenuItem { text: "Settings"; icon.name: "configure"; onTriggered: root.showPage("settings") }
     }
+    SettingsHelpDialog { id: settingsHelp }   // Roon's dialog_settings_help
     // The app menu (sidebar header): bookmarks, Settings, Keyboard shortcuts, About.
     SheetMenu {
         id: appMenu
@@ -864,6 +865,7 @@ Kirigami.ApplicationWindow {
         Controls.MenuItem { text: "Keyboard shortcuts"; icon.name: "input-keyboard"; onTriggered: { if (root.compact) drawer.close(); root.go("settings", { section: "shortcuts" }); } }
         Controls.MenuSeparator {}
         // Roon's ⋯ menu: its community, support and store pages.
+        Controls.MenuItem { text: "Help"; icon.name: "help-contents"; onTriggered: settingsHelp.open() }
         Controls.MenuItem { text: "Community"; icon.name: "system-users"; onTriggered: Qt.openUrlExternally("https://community.roonlabs.com/") }
         Controls.MenuItem { text: "Support"; icon.name: "help-contents"; onTriggered: Qt.openUrlExternally("https://help.roonlabs.com/portal/en/home") }
         Controls.MenuItem { text: "Roon Store"; icon.name: "applications-shopping"; onTriggered: Qt.openUrlExternally("https://store.roonlabs.com/") }

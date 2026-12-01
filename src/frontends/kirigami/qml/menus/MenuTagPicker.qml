@@ -44,20 +44,56 @@ SheetDialog {
         newTag.text = "";
     }
 
-    title: "Tags"
+
+    // Roon's popup_tag_picker: changes are staged here and go out on "Save" (one tagTarget per changed tag); "Cancel" drops them.
+    property var staged: ({})        // tag oid -> true (add) | false (remove)
+    property string filterText: ""
+    readonly property var shownTags: (Roon.tags || []).filter(t => filterText === "" || String(t.name || "").toLowerCase().indexOf(filterText.toLowerCase()) >= 0)
+    function stateOf(t) {
+        const s = staged[String(t.oid || "")];
+        return s === true ? "all" : s === false ? "none" : t.checked ? "all" : t.partial ? "some" : "none";
+    }
+    function flip(t) {
+        const k = String(t.oid || "");
+        const now = stateOf(t);
+        const want = now !== "all";
+        const orig = t.checked ? "all" : t.partial ? "some" : "none";
+        const s = Object.assign({}, staged);
+        if ((want && orig === "all") || (!want && orig === "none")) delete s[k]; else s[k] = want;
+        staged = s;
+    }
+    function save() {
+        for (const k of Object.keys(staged))
+            Roon.tagTarget(k, staged[k]);
+        staged = ({});
+        close();
+    }
+    onOpened: { staged = ({}); filterText = ""; filterField.text = ""; }
+
+    title: "Manage tags"
     preferredWidth: Kirigami.Units.gridUnit * 22
     preferredHeight: Kirigami.Units.gridUnit * 26
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
-        Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() }
+        Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: { root.staged = ({}); root.close(); } },
+        Kirigami.Action { text: "Save"; icon.name: "dialog-ok"; enabled: Object.keys(root.staged).length > 0; onTriggered: root.save() }
     ]
 
     ColumnLayout {
         spacing: 0
-        RowLayout {
+        Kirigami.SearchField {
+            id: filterField
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
+            placeholderText: "Filter"
+            onTextChanged: root.filterText = text.trim()
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
             visible: root.kind !== "queueAll"
             Controls.TextField {
@@ -69,50 +105,51 @@ SheetDialog {
             Controls.Button {
                 text: "Create and add"
                 icon.name: "list-add"
-                highlighted: true
                 enabled: newTag.text.trim() !== ""
                 onClicked: root.create()
             }
         }
-        Kirigami.Separator { Layout.fillWidth: true; visible: root.kind !== "queueAll" }
+        Kirigami.Separator { Layout.fillWidth: true }
         Repeater {
-            model: Roon.tags || []
+            model: root.shownTags
             delegate: Controls.ItemDelegate {
                 id: tg
                 required property var modelData
                 readonly property bool smart: modelData.editable === false
+                readonly property string st: root.stateOf(modelData)
                 Layout.fillWidth: true
                 enabled: !smart
-                onClicked: Roon.tagTarget(modelData.oid || "", !modelData.checked)
+                onClicked: root.flip(modelData)
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
                     Controls.CheckBox {
                         tristate: true
-                        checkState: tg.modelData.checked ? Qt.Checked : tg.modelData.partial ? Qt.PartiallyChecked : Qt.Unchecked
+                        checkState: tg.st === "all" ? Qt.Checked : tg.st === "some" ? Qt.PartiallyChecked : Qt.Unchecked
                         checkable: false
                         enabled: !tg.smart
                         focusPolicy: Qt.NoFocus
-                        onClicked: Roon.tagTarget(tg.modelData.oid || "", !tg.modelData.checked)
+                        onClicked: root.flip(tg.modelData)
                     }
                     Controls.Label {
                         Layout.fillWidth: true
                         text: (tg.modelData.name || "") + (tg.smart ? " · smart" : "")
                         elide: Text.ElideRight
                     }
+                    // Roon's mark: "All" when every item has the tag, "Some" when only some do.
                     Controls.Label {
-                        visible: tg.modelData.count !== undefined && tg.modelData.count !== ""
-                        text: tg.modelData.count !== undefined ? String(tg.modelData.count) : ""
+                        visible: tg.st !== "none"
+                        text: tg.st === "all" ? "All" : "Some"
                         color: Kirigami.Theme.disabledTextColor
                     }
                 }
             }
         }
         Controls.Label {
-            visible: (Roon.tags || []).length === 0
+            visible: root.shownTags.length === 0
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             color: Kirigami.Theme.disabledTextColor
-            text: "No tags yet. Name one above."
+            text: (Roon.tags || []).length === 0 ? "No tags yet. Name one above." : "No tags match."
         }
     }
 }

@@ -58,6 +58,13 @@ Kirigami.ScrollablePage {
     property var forms: []
     onFormsKeyChanged: forms = ar.worksByForm || []
     Component.onCompleted: { forms = ar.worksByForm || []; startKey = String(Roon.artist.key || ""); }
+    // Screenshot hook ("artist@shotWorksBar@2"): the Compositions tab with n compositions ticked.
+    function shotWorksBar(n) {
+        tab = "compositions";
+        worksSel.active = true;
+        const w = ar.works || [];
+        for (let i = 0; i < Math.min(Number(n) || 2, w.length); ++i) worksSel.toggle(String(w[i].oid || ""), i);
+    }
     readonly property var popularTracks: ar.popularTracks || []
     readonly property var libraryTracks: ar.libraryTracks || []
     readonly property string shownTrackTab: trackTab !== "" ? trackTab : (popularTracks.length > 0 ? "popular" : "library")
@@ -682,14 +689,49 @@ Kirigami.ScrollablePage {
                     }
                 }
             }
+            // Roon's selection bar on a composer page's compositions (surface composer: Play, ⋯, "Merge compositions").
+            SelectionState {
+                id: worksSel
+                provider: function () { return (page.ar.works || []).map((w, i) => ({ oid: String(w.oid || ""), i: i })).filter(x => x.oid !== ""); }
+            }
+            SelectionBar {
+                Layout.fillWidth: true
+                visible: worksSel.active
+                sel: worksSel
+                surface: "composer"
+                kind: "work"
+                dropdown: false
+            }
+            Controls.ToolButton {
+                visible: !worksSel.active && (page.ar.works || []).length > 1
+                icon.name: "edit-select-all"
+                text: "Select"
+                onClicked: worksSel.active = true
+            }
             Repeater {
                 model: page.tab === "compositions" ? (page.ar.works || []) : []
-                delegate: CompositionCard {
+                delegate: RowLayout {
+                    id: workRow
                     required property var modelData
+                    required property int index
                     Layout.fillWidth: true
-                    work: modelData
-                    detailed: true
-                    showComposers: (modelData.composers || []).length > 1
+                    spacing: Kirigami.Units.smallSpacing
+                    Controls.CheckBox {
+                        visible: worksSel.active
+                        checked: worksSel.isPicked(workRow.modelData.oid || "")
+                        onToggled: worksSel.toggle(String(workRow.modelData.oid || ""), workRow.index)
+                    }
+                    CompositionCard {
+                        Layout.fillWidth: true
+                        work: workRow.modelData
+                        detailed: true
+                        showComposers: (workRow.modelData.composers || []).length > 1
+                        MouseArea {
+                            anchors.fill: parent
+                            visible: worksSel.active
+                            onClicked: worksSel.toggle(String(workRow.modelData.oid || ""), workRow.index)
+                        }
+                    }
                 }
             }
             Controls.Label {
