@@ -58,7 +58,7 @@ ED-049's composer page; those were read and stay `missing`).
 
 | Column | done | partial | missing | excluded | n/a |
 |---|---|---|---|---|---|
-| loomd | 886 | 14 | 15 | 16 | 222 |
+| loomd | 892 | 12 | 11 | 16 | 222 |
 | DMS | 377 | 388 | 323 | 16 | 49 |
 | Kirigami | 383 | 399 | 311 | 16 | 44 |
 | GTK | 386 | 388 | 321 | 16 | 42 |
@@ -67,15 +67,15 @@ Per section (done / partial / missing; excluded and n/a left out):
 
 | Section | rows | loomd | DMS | Kirigami | GTK |
 |---|---|---|---|---|---|
-| Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard | 103 | 37 / 2 / 2 | 22 / 36 / 30 | 23 / 35 / 30 | 23 / 35 / 30 |
+| Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard | 103 | 40 / 1 / 0 | 22 / 36 / 30 | 23 / 35 / 30 | 23 / 35 / 30 |
 | Home, Discover, Listen Later, History | 79 | 53 / 3 / 1 | 31 / 26 / 18 | 34 / 24 / 17 | 34 / 24 / 17 |
 | Library browsers and Focus | 124 | 99 / 0 / 0 | 57 / 44 / 14 | 55 / 47 / 13 | 56 / 49 / 12 |
 | Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 102 / 1 / 5 | 24 / 62 / 41 | 24 / 65 / 39 | 26 / 63 / 39 |
 | Streaming services, Live Radio, Search | 99 | 69 / 0 / 0 | 32 / 36 / 25 | 34 / 34 / 25 | 38 / 29 / 26 |
 | Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 93 / 2 / 2 | 37 / 31 / 31 | 37 / 38 / 28 | 34 / 38 / 31 |
-| Zones, grouping, transfer, zone settings, audio devices, displays | 133 | 110 / 1 / 0 | 29 / 39 / 61 | 29 / 39 / 61 | 30 / 37 / 62 |
+| Zones, grouping, transfer, zone settings, audio devices, displays | 133 | 111 / 0 / 0 | 29 / 39 / 61 | 29 / 39 / 61 | 30 / 37 / 62 |
 | MUSE (DSP engine) | 84 | 77 / 0 / 0 | 47 / 29 / 6 | 51 / 26 / 5 | 47 / 29 / 6 |
-| Settings | 140 | 102 / 2 / 2 | 38 / 47 / 40 | 37 / 54 / 34 | 37 / 46 / 42 |
+| Settings | 140 | 104 / 2 / 0 | 38 / 47 / 40 | 37 / 54 / 34 | 37 / 46 / 42 |
 | Item menus, selection bar, editors, pickers, export, share, delete | 157 | 144 / 3 / 3 | 60 / 38 / 57 | 59 / 37 / 59 | 61 / 38 / 56 |
 
 ## Sections
@@ -293,12 +293,9 @@ Notes:
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
+Backend (loomd) rows still open (1, generated; the loomd cell says what is missing and why):
 
-- SH-45 Bookmark storage: shared with the Core: partial `prop:bookmarks` (`ClientData.Data` `bookmark_<id>` entries shared with Roon's clients, Loom's order in Loom.conf, `src/daemon2/live/LiveShell2.cpp:245`; missing: the `data` map each Roon page saves (its `methods.GMS_save_bookmark`) is not decoded, so ...
-- SH-75 Waiting for a remote server (`win_disconnected_broker`, login.broo:1752-2062): partial `prop:internalLink` `prop:updates` (missing: the Core answers a mismatched ConnectRequest with `Sooloos.Msg.DistributedBroker.InvalidVersionResponse` (RemoteBrokerV2.cs:925), a Sooloos.Msg message the decompile does not have; loomd cannot decode its ...
-- SH-84 Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, ...: missing (`RemoteImport::AddFile` takes a serialized `Roon.Storage.MediaFile`: the client's own tag extraction and `FileSignature`, in assemblies the decompile does not have; the file body goes by HTTP PUT to `/import/upload`)
-- SH-85 Duplicate files found (`win_import_dups`, import.broo:295-410): missing (follows SH-84: `FindImportDuplicates` takes `ImportCandidate{LocalFilePath, FileSignature}`, the same unknown signature)
+- SH-84 Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, ...: partial `call:importFiles` `prop:importStatus` (Roon's Import: MediaFile v3 with libroonmedia's tag list read through TagLib, FileSignature, `Library::FindImportDuplicates`, `RemoteImport::Begin`, HTTP PUT `/import/upload`, `RemoteImport::AddFile`, ...
 
 Frontend IDs (generated from the table above):
 
@@ -1599,9 +1596,7 @@ Notes:
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (1, generated; the loomd cell says what is missing and why):
-
-- ZN-119 Older software warning: partial `prop:audioDevices` (`configVersion` per RAAT server group; missing: Loom has no RAAT client config version of its own to compare, `src/daemon2/live/LiveDeviceSetup2.cpp:459`)
+Backend (loomd): nothing open in this section.
 
 Frontend IDs (generated from the table above):
 
@@ -2058,12 +2053,10 @@ Notes:
 
 ### Gaps in this section
 
-Backend (loomd) rows still open (4, generated; the loomd cell says what is missing and why):
+Backend (loomd) rows still open (2, generated; the loomd cell says what is missing and why):
 
-- ST-64 Add music dialog (`dialog_add_music`) and drag-and-drop import: partial `call:storageSetImportLocation` `prop:storage` (import locations and the current one; missing: the copy itself, `RemoteImport`, batch 11, `src/daemon2/live/LiveSettingsMore2.cpp:308`)
-- ST-81 Find Roon OS (`dialog_configure_roonos`): missing
-- ST-203 Device info popup (`popup_version_device_info`): partial `prop:serverSettings` (adds `serialNumber`, `vendorVersion`, `ipAddress`; missing: OS version (not on the Broker) and the Roon Bridge rows, which come from the client's own network discovery, `src/daemon2/live/LiveSettingsMore2.cpp:171`)
-- ST-204 Roon Bridge cards: missing
+- ST-81 Find Roon OS (`dialog_configure_roonos`): partial `call:roonOsScan` `prop:roonOs` (SOOD `who_has_service_id` ecb37afa-..., 10 s, `src/daemon2/live/LiveLink2.cpp:283`; missing: Roon's internet discovery (ServiceManager.Client.Query against Roon's cloud, for devices on other subnets): its client is not ...
+- ST-204 Roon Bridge cards: partial `prop:roonBridges` `call:roonBridgesRefresh` `call:roonBridgeUpdate` (SOOD `service_id` 5a955bb8-..., the rnet JSON link with `updates_subscribe`, `src/daemon2/live/LiveLink2.cpp:316`; missing: Roon's internet discovery of bridges, as ST-81)
 
 Frontend IDs (generated from the table above):
 
@@ -2320,7 +2313,7 @@ Backend (loomd) rows still open (6, generated; the loomd cell says what is missi
 - ED-019 Entry `contributeEssentials` "Contribute Essentials" (#14): missing
 - ED-032 Entry `saveLocal` "Save a local copy" (#27): partial `prop:trackMenu` (missing: emitted with no `call`)
 - ED-121 Edit credits popup (`popup_edit_credits`, edit.broo:5443): partial `call:editSave` field `credits` `call:editPicker` kinds artists and roles src/daemon2/live/LiveEditors2.cpp:216 `VK::Credits` (missing: Roon's artist picker is the paged people browser, `VirtualPerformerQuery` Name ascending; loomd sends a plain ...
-- ED-136 Export card "Folder": partial `call:itemExport` `call:queueExport` `prop:exportInfo` (missing: copying files and M3U are the frontend's job, nobody does it)
+- ED-136 Export card "Folder": partial `call:exportRun` `prop:exportRun` (loomd copies over HTTP, re-tags with Roon's MusicTags / ToCleanTags names and the cover, keeps Roon's journal and album folders, writes the M3U, `src/daemon2/live/LiveExport2.cpp:274`; missing: the cover's ...
 
 Frontend IDs (generated from the table above):
 
@@ -2335,10 +2328,10 @@ Frontend IDs (generated from the table above):
 
 <!-- loomd-status: generated -->
 
-**Status after backend batches 1 to 14** (generated): loomd has 886 done, 14 partial, 15 missing. Still open on loomd:
+**Status after backend batches 1 to 14** (generated): loomd has 892 done, 12 partial, 11 missing. Still open on loomd:
 
-- missing (15): SH-84, SH-85, HM-52, DT-40, DT-78, DT-80, DT-81, DT-82, NP-48, NP-50, ST-81, ST-204, ED-014, ED-015, ED-019
-- partial (14): SH-45, SH-75, HM-31, HM-37, HM-68, DT-77, NP-29, NP-84, ZN-119, ST-64, ST-203, ED-032, ED-121, ED-136
+- missing (11): HM-52, DT-40, DT-78, DT-80, DT-81, DT-82, NP-48, NP-50, ED-014, ED-015, ED-019
+- partial (12): SH-84, HM-31, HM-37, HM-68, DT-77, NP-29, NP-84, ST-81, ST-204, ED-032, ED-121, ED-136
 
 Why each is open is in its loomd cell and in the section's gap list. The batch texts below are the plan as written before the backend round.
 
