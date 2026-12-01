@@ -323,6 +323,21 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     auto *s = new Pl;
     s->page = makePage(args, "My Playlists", {true, 1100});
     Page &p = s->page;
+    if (!app().shot.out.empty()) {   // screenshot hooks for Roon's folder dialogs
+        pageShotHooks()["folder-new"] = []() -> GtkWidget * {
+            folderNameDialog("", "", "");
+            return nullptr;
+        };
+        pageShotHooks()["folder-delete"] = []() -> GtkWidget * {
+            deleteFolderDialog("", "Road trips");
+            return nullptr;
+        };
+        pageShotHooks()["playlist-move"] = []() -> GtkWidget * {
+            Model *m = app().store.model("playlists");
+            playlistFolderBrowser(m->row(0) ? jstr(m->row(0), "oid") : std::string(), false);
+            return nullptr;
+        };
+    }
     g_object_set_data_full(G_OBJECT(p.page), "pl-state", s, +[](gpointer d) { delete static_cast<Pl *>(d); });
 
     {

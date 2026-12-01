@@ -316,6 +316,13 @@ gboolean runStep(gpointer u)
         openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
     } else if (op == "queuerow") {
         openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now", true);
+    } else if (op == "hook") {
+        // hook:<name>  runs a page's screenshot hook (pageShotHooks) as a step, so a shot after a wait sees it settled
+        auto it = pageShotHooks().find(arg);
+        if (it != pageShotHooks().end())
+            g_shotPop = it->second();
+        else
+            g_printerr("step %s: no hook\n", st.c_str());
     } else if (op == "gallery") {
         openAlbumImages(arg.empty() ? "1" : arg);
     } else if (op == "closedialog") {

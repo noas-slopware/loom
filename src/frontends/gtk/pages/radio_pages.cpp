@@ -451,6 +451,17 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
         S().watchModel(p.body, id, [renderAll](const ModelChange &) { (*renderAll)(); });
     S().watch(p.body, "modelStatus", [renderAll] { (*renderAll)(); }, false);
     (*renderAll)();
+    if (!app().shot.out.empty())   // screenshot hooks: --key "|open=add-station" / "|open=add-station-url"
+    {
+        pageShotHooks()["add-station"] = []() -> GtkWidget * {
+            openAddStation();
+            return nullptr;
+        };
+        pageShotHooks()["add-station-url"] = []() -> GtkWidget * {
+            openAddStationUrl();
+            return nullptr;
+        };
+    }
     p.onShowing([b] {
         S().call("loadList", J{{"name", "liveradio"}, {"ordering", "popular"}});
         S().call("loadList", J{{"name", "recentradio"}});
@@ -702,6 +713,11 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
     };
     S().watch(holder, "radioStation", render);
     p.onShowing([key] { S().call("radioStationOpen", J{{"key", key}}); });
+    if (!app().shot.out.empty())   // screenshot hook: --key "key=<k>|open=station-edit"
+        pageShotHooks()["station-edit"] = [key]() -> GtkWidget * {
+            openStationEditor(key);
+            return nullptr;
+        };
     onDestroy(p.widget(), [] { S().call("radioStationClose"); });
     return p.page;
 }
