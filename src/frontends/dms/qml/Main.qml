@@ -119,6 +119,7 @@ ApplicationWindow {
         case "playlists": return playlistsPage;
         case "nowplaying": return nowPlayingPage;
         case "settings": return settingsPage;
+        case "mix": return mixPage;
         case "folders": return foldersPage;
         case "folder": return folderPage;
         case "servicemore": return serviceMorePage;
@@ -148,6 +149,7 @@ ApplicationWindow {
     // A tag's page by its TagId; the page asks the Core for it (so back, forward and Refresh reload it).
     function openTag(id) { if (id) navigate("tag", { id: id }); }
     // Roon's label page: the album browser with the Label Focus (DT-28, DT-129).
+    function openMix(oid) { if (!oid) return; Roon.muse("openMix", { oid: oid }); navigate("mix", { oid: oid }); }
     function openLabel(name) { if (!name) return; Roon.setAlbumsView({ focus: [{ column: "labels", id: name, text: name, exclude: false }], favorites: false, filter: "" }); navigate("albums", {}); }
     // A folder by its ContentLocation; the page asks the Core for it from its args, so back/forward work.
     function openFolder(location, path) { if (location) navigate("folder", { location: location, path: path || "" }); }
@@ -1766,6 +1768,7 @@ ApplicationWindow {
             onViewParts: id => queuePartsDlg.openFor(id)
         }
     }
+    Component { id: mixPage; MixPage { oid: win.current.args.oid || "" } }
     Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open() } }
     Component { id: foldersPage; FoldersPage { onOpenFolder: (location, path) => win.openFolder(location, path) } }
     Component {

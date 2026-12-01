@@ -97,6 +97,18 @@ Flickable {
                     wrapMode: Text.WordWrap
                     maximumLineCount: 4
                     elide: Text.ElideRight
+                    // Roon copies the title on a long press (right-click here): "Copied to clipboard".
+                    ContextTap { onRequested: { workClip.copy(root.work.title || ""); Roon.message("Copied to clipboard"); } }
+                    ClipboardHelper { id: workClip }
+                }
+                // Roon's load states (work.statusText): loading, not found, network error, deleted.
+                StyledText {
+                    visible: !!root.work.status && root.work.status !== "Loaded" && !!root.work.statusText
+                    width: parent.width
+                    text: root.work.statusText || ""
+                    color: root.work.status === "InProgress" ? Theme.onSurfaceVariant : Theme.error
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
                 }
                 CreditLine {
                     width: parent.width
@@ -105,10 +117,23 @@ Flickable {
                     fontSize: Ui.fontSizeLarge
                     onOpenArtist: key => root.openArtist(key)
                 }
-                StyledText {
+                // "N recordings" scrolls down to the recordings (work_detail.performances).
+                LinkText {
                     visible: (root.work.recordings || 0) > 0
                     text: root.work.recordings + (root.work.recordings === 1 ? " recording" : " recordings")
                     font.pixelSize: Ui.fontSizeLarge
+                    color: Theme.primary
+                    onActivated: root.contentY = Math.max(0, Math.min(root.contentHeight - root.height, recordingsAnchor.y))
+                }
+                // Tags on the composition (work_detail.tag_link): the tag page.
+                Flow {
+                    visible: (root.work.tags || []).length > 0
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    Repeater {
+                        model: root.work.tags || []
+                        delegate: DChip { required property var modelData; iconName: "sell"; text: modelData.name; onClicked: Window.window.openTag(modelData.oid || modelData.key) }
+                    }
                 }
                 // Roon's grey facts line: period, instrumentation, form, length.
                 StyledText {
@@ -161,6 +186,52 @@ Flickable {
             onOpenArtist: key => root.openArtist(key)
         }
 
+        // Roon's "Parts" of the composition (work.parts): section headings, part title, role, first line.
+        Column {
+            id: partsCol
+            property bool expanded: false
+            readonly property var parts: root.work.parts || []
+            visible: parts.length > 0
+            width: parent.width
+            spacing: Ui.spacingXS
+            StyledText { text: "Parts"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            Repeater {
+                model: partsCol.expanded ? partsCol.parts : partsCol.parts.slice(0, 8)
+                delegate: Column {
+                    required property var modelData
+                    required property int index
+                    width: partsCol.width
+                    StyledText {
+                        visible: !!modelData.section && (index === 0 || (partsCol.parts[index - 1] || {}).section !== modelData.section)
+                        text: modelData.section || ""
+                        color: Theme.primary
+                        font.weight: Ui.fontWeightMedium
+                        topPadding: Ui.spacingS
+                    }
+                    StyledText { width: parent.width; text: modelData.title || ""; wrapMode: Text.WordWrap }
+                    StyledText { width: parent.width; visible: text !== ""; text: [modelData.role || "", modelData.firstLine ? "“" + modelData.firstLine + "”" : ""].filter(x => !!x).join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap }
+                }
+            }
+            DButton { visible: partsCol.parts.length > 8; variant: "text"; text: partsCol.expanded ? "Show less" : "Show more"; onClicked: partsCol.expanded = !partsCol.expanded }
+        }
+        // Top conductors and top ensembles beside Top performers.
+        Repeater {
+            model: [["Top conductors", root.work.topConductors || []], ["Top ensembles", root.work.topEnsembles || []]]
+            delegate: Carousel {
+                required property var modelData
+                width: col.width
+                visible: modelData[1].length > 0
+                title: modelData[0]
+                itemWidth: 160
+                itemHeight: 200
+                model: modelData[1]
+                delegate: Item {
+                    required property var modelData
+                    width: 160; height: 200
+                    AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || modelData.title || "", image: modelData.image || "", round: true }) }
+                }
+            }
+        }
         Carousel {
             width: parent.width
             visible: (root.work.topPerformers || []).length > 0
@@ -196,6 +267,7 @@ Flickable {
 
         // All recordings.
         StyledText {
+            id: recordingsAnchor
             width: parent.width
             topPadding: Ui.spacingL
             horizontalAlignment: Text.AlignHCenter

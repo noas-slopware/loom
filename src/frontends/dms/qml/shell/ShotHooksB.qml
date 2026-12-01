@@ -19,6 +19,10 @@ QtObject {
         case "device": case "limits": case "choose": case "info": case "picker": p.zoneHook(name === "device" ? "device" : name); break;
         case "devadv": p.zoneHook("device"); pending = "advanced"; later.start(); break;
         case "audio": win.navigate("settings", { tab: "audio" }); break;
+        case "mix": win.openMix("5001"); break;
+        case "tag": win.navigate("tag", { id: String(Roon.tagInfo.id || "3301") }); break;
+        case "artist": win.navigate("artist", { key: String(Roon.artist.key || "") }); break;
+        case "artistdisco": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "disco"; later.start(); break;
         case "audioall": win.navigate("settings", { tab: "audio" }); pending = "audioall"; later.start(); break;
         default:
             // np-<Page>: Now Playing on that page (Review, Bio, Credits, Lyrics, Disc, Clean, Composition).
@@ -29,6 +33,7 @@ QtObject {
     function step() {
         if (pending === "why" || pending === "zoneinfo") player.groupHook(pending);
         else if (pending === "advanced") player.zoneHook("advanced");
+        else if (pending === "disco") { const p = win.findObj(win.contentItem, "artistPage"); if (p) p.tab = "discography"; }
         else if (pending === "audioall") { const s = win.findObj(win.contentItem, "audioSettings"); if (s) s.showAll(); }
         pending = "";
     }

@@ -109,6 +109,7 @@ qt_add_qml_module(loom-dms
         qml/shell/DocumentPicker.qml
         qml/pages/NpFormatLine.qml
         qml/pages/AlbumFacts.qml
+        qml/pages/MixPage.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml
