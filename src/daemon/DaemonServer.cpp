@@ -65,6 +65,9 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::listenLaterPrefsChanged);
     hookProp(&RoonController::displaysChanged);
     hookProp(&RoonController::zoneDspChanged);
+    hookProp(&RoonController::signalPathChanged);
+    hookProp(&RoonController::dspUploadResultChanged);
+    hookProp(&RoonController::dspHeadphoneDbChanged);
     hookProp(&RoonController::raatEndpointChanged);
     hookProp(&RoonController::mprisStatusChanged);
     hookProp(&RoonController::audioDevicesChanged);

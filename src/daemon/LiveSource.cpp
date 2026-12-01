@@ -618,17 +618,21 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
     connect(roon, &RoonController::commandRequested, this, &LiveSource::handleCommand);
     connect(roon, &RoonController::currentZoneChanged, this, &LiveSource::followZone);
     connect(roon, &RoonController::currentZoneChanged, this, [this] {
-        if (m_session && m_session->state() == Session::State::Ready)
+        if (m_session && m_session->state() == Session::State::Ready) {
             loadQueue();
+            museFollowZone();
+        }
     });
     m_followZoneTimer.setSingleShot(true);
     m_followZoneTimer.setInterval(0);
     connect(&m_followZoneTimer, &QTimer::timeout, this, [this] {
         followZone();
         publishDisplays();
-        if (m_dspConfigOid)
-            publishZoneDsp();
+        museFollowZone();   // MUSE reloads only when the zone or its endpoints change
     });
+    m_museTimer.setSingleShot(true);
+    m_museTimer.setInterval(60);
+    connect(&m_museTimer, &QTimer::timeout, this, &LiveSource::publishZoneDsp);
     m_audioDevicesTimer.setSingleShot(true);
     m_audioDevicesTimer.setInterval(100);
     connect(&m_audioDevicesTimer, &QTimer::timeout, this, &LiveSource::publishAudioDevices);
@@ -1076,175 +1080,6 @@ void LiveSource::publishExtensions()
     m_roon->setExtensionAuthorizations(auths);
 }
 
-namespace {
-QString signalQualityName(int q)
-{
-    switch (q) {
-    case 1: return QStringLiteral("Low quality");
-    case 2: return QStringLiteral("High quality");
-    case 3: return QStringLiteral("Lossless");
-    case 4: return QStringLiteral("Enhanced");
-    default: return QString();
-    }
-}
-QString dspItemLabel(const ObjectGraph &g, const RoonObject &item)
-{
-    static const QList<std::pair<const char *, const char *>> kinds{
-        {"HeadroomAdjustment", "Headroom management"},
-        {"SampleRateConversion", "Sample rate conversion"},
-        {"ParametricEqualizer", "Parametric EQ"},
-        {"PEQ", "Procedural EQ"},
-        {"SpeakerSetup", "Speaker setup"},
-        {"Convolution", "Convolution"},
-        {"BS2B", "Crossfeed"},
-        {"AudezePresets", "Audeze presets"},
-        {"AudezeSpatializer", "Audeze spatializer"},
-        {"OpenHeadphoneDatabase", "OPRA / Headphone EQ"},
-        {"SonarworksSR", "Sonarworks"},
-        {"Radiance", "Radiance"},
-    };
-    for (const auto &[field, label] : kinds) {
-        if (item.ref(QLatin1String(field))) {
-            if (const RoonObject *sub = g.object(item.ref(QLatin1String(field)))) {
-                const QString n = sub->str(QStringLiteral("Name"));
-                if (!n.isEmpty())
-                    return QString::fromLatin1(label) + QStringLiteral(" · ") + n;
-            }
-            return QString::fromLatin1(label);
-        }
-    }
-    return QStringLiteral("DSP filter");
-}
-QVariantMap signalPathMap(const ObjectGraph &g, const RoonObject *zone)
-{
-    const RoonObject *sp = zone ? g.object(zone->ref(QStringLiteral("SignalPath"))) : nullptr;
-    if (!sp || !sp->loaded)
-        return {};
-    QVariantList steps;
-    for (const RoonObject *el : g.resolveItems(g.object(sp->ref(QStringLiteral("Elements"))))) {
-        QString title, detail;
-        for (auto it = el->fields.cbegin(); it != el->fields.cend(); ++it) {
-            if (it.value().metaType() != QMetaType::fromType<ObjRef>())
-                continue;
-            const RoonObject *sub = g.object(it.value().value<ObjRef>().oid);
-            if (!sub || !sub->loaded)
-                continue;
-            title = it.key();
-            // Turn PascalCase field names into readable stage titles ("UpgradeBitDepth" -> "Bit depth conversion").
-            if (title == QLatin1String("Source")) title = QStringLiteral("Source");
-            else if (title == QLatin1String("UpgradeBitDepth")) title = QStringLiteral("Bit depth conversion");
-            else if (title == QLatin1String("SampleRateConversion")) title = QStringLiteral("Sample rate conversion");
-            else if (title == QLatin1String("VolumeNormalization")) title = QStringLiteral("Volume leveling");
-            else if (title == QLatin1String("HeadroomGain")) title = QStringLiteral("Headroom management");
-            else if (title == QLatin1String("ParametricEQ")) title = QStringLiteral("Parametric EQ");
-            else if (title == QLatin1String("ProceduralEQ")) title = QStringLiteral("Procedural EQ");
-            else if (title == QLatin1String("DigitalVolume")) title = QStringLiteral("DSP volume");
-            else if (title == QLatin1String("Raat")) title = QStringLiteral("RAAT");
-            else if (title == QLatin1String("Output")) title = QStringLiteral("Output");
-            QStringList parts;
-            for (const char *f : {"Description", "FormatDescription", "Method", "Model", "PresetName", "ModeName", "StringValue", "SubType"}) {
-                const QString s = sub->str(QLatin1String(f));
-                if (!s.isEmpty() && !parts.contains(s))
-                    parts << s;
-            }
-            detail = parts.join(QStringLiteral(" · "));
-            break;
-        }
-        if (!title.isEmpty())
-            steps.append(QVariantMap{{QStringLiteral("title"), title}, {QStringLiteral("detail"), detail},
-                                     {QStringLiteral("quality"), signalQualityName(el->field(QStringLiteral("Quality")).toInt())}});
-    }
-    return {{QStringLiteral("quality"), signalQualityName(sp->field(QStringLiteral("Quality")).toInt())},
-            {QStringLiteral("processingSpeed"), sp->field(QStringLiteral("ProcessingSpeed")).toDouble()},
-            {QStringLiteral("steps"), steps}};
-}
-} // namespace
-
-void LiveSource::publishZoneDsp()
-{
-    if (!m_session || m_session->state() != Session::State::Ready) {
-        m_roon->setZoneDsp({});
-        return;
-    }
-    const ObjectGraph &g = m_session->graph();
-    const RoonObject *zone = internalZone();
-    QVariantMap out{{QStringLiteral("signalPath"), signalPathMap(g, zone)}};
-    const RoonObject *cfg = m_dspConfigOid ? g.object(m_dspConfigOid) : nullptr;
-    if (!cfg || !cfg->loaded) {
-        out.insert(QStringLiteral("supported"), false);
-        out.insert(QStringLiteral("loading"), false);
-        m_roon->setZoneDsp(out);
-        return;
-    }
-    out.insert(QStringLiteral("supported"), true);
-    out.insert(QStringLiteral("loading"), false);
-    out.insert(QStringLiteral("enabled"), cfg->field(QStringLiteral("IsEnabled")).toBool());
-    const RoonObject *ap = g.object(cfg->ref(QStringLiteral("ActivePreset")));
-    out.insert(QStringLiteral("activePreset"), ap ? ap->str(QStringLiteral("Name")) : QString());
-    QVariantList presets;
-    const RoonObject *presetBox = g.object(cfg->ref(QStringLiteral("DspPresets")));
-    for (const RoonObject *p : g.resolveItems(presetBox ? g.object(presetBox->ref(QStringLiteral("Presets"))) : nullptr))
-        if (!p->str(QStringLiteral("Name")).isEmpty())
-            presets.append(QVariantMap{{QStringLiteral("oid"), QString::number(p->oid)}, {QStringLiteral("name"), p->str(QStringLiteral("Name"))}});
-    out.insert(QStringLiteral("presets"), presets);
-    QVariantList items;
-    for (const char *listField : {"BeforeItems", "Items", "AfterItems"}) {
-        for (const RoonObject *it : g.resolveItems(g.object(cfg->ref(QLatin1String(listField)))))
-            items.append(QVariantMap{{QStringLiteral("oid"), QString::number(it->oid)},
-                                     {QStringLiteral("name"), dspItemLabel(g, *it)},
-                                     {QStringLiteral("enabled"), it->field(QStringLiteral("IsEnabled")).toBool()},
-                                     {QStringLiteral("canToggle"), it->field(QStringLiteral("SupportsSetEnabled")).toBool()}});
-    }
-    out.insert(QStringLiteral("items"), items);
-    m_roon->setZoneDsp(out);
-}
-
-void LiveSource::loadZoneDsp()
-{
-    if (!m_session || m_session->state() != Session::State::Ready)
-        return;
-    const ObjectGraph &g = m_session->graph();
-    const RoonObject *zone = internalZone();
-    quint64 commonCfgOid = 0;
-    if (zone) {
-        for (const RoonObject *ep : g.resolveItems(g.object(zone->ref(QStringLiteral("Endpoints"))))) {
-            const RoonObject *dev = g.object(ep->ref(QStringLiteral("Device")));
-            const RoonObject *cc = dev ? g.object(dev->ref(QStringLiteral("CommonConfig"))) : nullptr;
-            if (cc && cc->field(QStringLiteral("SupportsDspConfig")).toBool()) {
-                commonCfgOid = cc->oid;
-                break;
-            }
-        }
-    }
-    if (!commonCfgOid) {
-        m_dspConfigOid = 0;
-        publishZoneDsp();
-        return;
-    }
-    QVariantMap loading{{QStringLiteral("supported"), true}, {QStringLiteral("loading"), true},
-                        {QStringLiteral("signalPath"), signalPathMap(g, zone)}};
-    m_roon->setZoneDsp(loading);
-    QPointer<LiveSource> self(this);
-    m_session->call(commonCfgOid, QStringLiteral("AudioDeviceCommonConfig"), QStringLiteral("GetDspConfig"),
-                    {QStringLiteral("ResultCallback<DspConfig>")}, {}, [self](const CallResult &r) {
-        if (!self)
-            return;
-        if (!r.success) {
-            self->m_dspConfigOid = 0;
-            self->publishZoneDsp();
-            return;
-        }
-        const QVariant v = self->m_session->graph().decodeReturnValue(r.payload);
-        const quint64 oid = v.metaType() == QMetaType::fromType<ObjRef>() ? v.value<ObjRef>().oid : 0;
-        if (self->m_dspConfigOid && self->m_dspConfigOid != oid)
-            self->m_session->release(self->m_dspConfigOid);
-        self->m_dspConfigOid = oid;
-        if (oid)
-            self->m_session->retain(oid);
-        self->publishZoneDsp();
-    }, 10000);
-}
-
 void LiveSource::start()
 {
     if (!QSettings().contains(QStringLiteral("names/languages")))   // first run: keep what we imported
@@ -1297,6 +1132,9 @@ void LiveSource::connectTo(const CoreInfo &core)
     auto *s = new Session(this);
     m_session = s;
     m_dspConfigOid = 0;
+    m_dspSubtree.clear();
+    m_dspLoading = false;
+    m_dspZoneKey.clear();
     m_autoPairAttempted.clear();
     m_autoAuthAttempted.clear();
     publishCorePrefs();   // the old Core's values go; the new one's arrive with onReady
@@ -1324,6 +1162,7 @@ void LiveSource::onReady()
     publishDisplays();
     publishAudioDevices();
     publishExtensions();
+    museFollowZone();
     // Settings can change while DuxRoon is still connecting, when prefsChanged / languagesChanged
     // can't rerun any query, so every (re)connect starts the library with what is set now.
     g_nameLanguages = m_roon->enabledNameLanguages();
@@ -1360,9 +1199,7 @@ void LiveSource::onReady()
             || type.contains(QLatin1String("RoonApiExtension>"))
             || type.contains(QLatin1String("RoonApiAuthorization>")))
             publishExtensions();
-        if (type.endsWith(QLatin1String(".DspConfig")) || type.endsWith(QLatin1String(".DspConfigItem"))
-            || type.endsWith(QLatin1String(".SignalPath")))
-            publishZoneDsp();
+        museObjectChanged(oid, type);
         // Only the Queue: the playing Zone updates every second (position), and refetching the
         // queue on each of those kept the queue view moving on its own.
         if (type.endsWith(QLatin1String(".Queue")))
@@ -5001,54 +4838,14 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
         }, 10000);
         return;
     }
-    if (command == QLatin1String("loadZoneDsp")) {
-        loadZoneDsp();
+    if (command == QLatin1String("museDump")) {   // dev: the raw DspConfig tree as a message event
+        const quint64 oid = args.value(QStringLiteral("oid")).toULongLong();
+        const RoonObject *z = args.value(QStringLiteral("zone")).toBool() ? internalZone() : nullptr;
+        m_roon->notify(QString::fromUtf8(QJsonDocument::fromVariant(museDump(z ? z->oid : oid ? oid : m_dspConfigOid, args.value(QStringLiteral("depth"), 8).toInt())).toJson(QJsonDocument::Compact)));
         return;
     }
-    if (command == QLatin1String("setDspEnabled")) {
-        if (!m_dspConfigOid)
-            return;
-        const Call c = calls::dspSetEnabled(args.value(QStringLiteral("on")).toBool());
-        QPointer<LiveSource> self(this);
-        m_session->call(m_dspConfigOid, c.service, c.method, c.types, c.args, [self](const CallResult &r) {
-            if (!self)
-                return;
-            if (!r.success)
-                self->m_roon->notify(QStringLiteral("Roon couldn't change MUSE (%1).").arg(r.status));
-            self->publishZoneDsp();
-        }, 10000);
+    if (handleMuseCommand(command, args))
         return;
-    }
-    if (command == QLatin1String("loadDspPreset")) {
-        const quint64 presetOid = args.value(QStringLiteral("oid")).toString().toULongLong();
-        if (!m_dspConfigOid || !presetOid)
-            return;
-        const Call c = calls::dspLoadPreset(presetOid);
-        QPointer<LiveSource> self(this);
-        m_session->call(m_dspConfigOid, c.service, c.method, c.types, c.args, [self](const CallResult &r) {
-            if (!self)
-                return;
-            if (!r.success)
-                self->m_roon->notify(QStringLiteral("Roon couldn't load that preset (%1).").arg(r.status));
-            self->publishZoneDsp();
-        }, 10000);
-        return;
-    }
-    if (command == QLatin1String("setDspItemEnabled")) {
-        const quint64 itemOid = args.value(QStringLiteral("oid")).toString().toULongLong();
-        if (!itemOid)
-            return;
-        const Call c = calls::dspItemSetEnabled(args.value(QStringLiteral("on")).toBool());
-        QPointer<LiveSource> self(this);
-        m_session->call(itemOid, c.service, c.method, c.types, c.args, [self](const CallResult &r) {
-            if (!self)
-                return;
-            if (!r.success)
-                self->m_roon->notify(QStringLiteral("Roon couldn't change that filter (%1).").arg(r.status));
-            self->publishZoneDsp();
-        }, 10000);
-        return;
-    }
     if (command == QLatin1String("languagesChanged")) {
         g_nameLanguages = m_roon->enabledNameLanguages();
         restartLibrary();   // rows map names again

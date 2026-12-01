@@ -166,6 +166,38 @@ private slots:
         QVERIFY(!g.object(1)->field(QStringLiteral("x")).isValid());
     }
 
+    void updateReplacesFields()   // official Populate(initial: false) calls Reset() first
+    {
+        ObjectGraph g;
+        feed(g, defType(21, QStringLiteral("Cfg"), {{QStringLiteral("Cfg::AutoApply"), PropType::Bool},
+                                                    {QStringLiteral("Cfg::Name"), PropType::String}}));
+        feed(g, encodeRequest(SrvPushObj, BinaryWriter().flexLong(7).flexInt(21).flexInt(1).boolean(true)
+                                              .flexInt(2).string(QStringLiteral("a")).flexInt(0).data(), std::nullopt));
+        QCOMPARE(g.object(7)->field(QStringLiteral("AutoApply")).toBool(), true);
+        // The Core turns AutoApply off: the update carries only the non-default Name.
+        feed(g, encodeRequest(SrvUpdateObj, BinaryWriter().flexLong(7).flexInt(21).flexInt(2).string(QStringLiteral("b")).flexInt(0).data(), std::nullopt));
+        QVERIFY(!g.object(7)->field(QStringLiteral("AutoApply")).isValid());
+        QCOMPARE(g.object(7)->str(QStringLiteral("Name")), QStringLiteral("b"));
+    }
+
+    void inlineList()   // ParametricEqualizerSpec.Bands: flexInt(count) + inline structs
+    {
+        ObjectGraph g;
+        feed(g, defType(57, QStringLiteral("Band"), {{QStringLiteral("Band::Type"), PropType::String},
+                                                     {QStringLiteral("Band::Q"), PropType::NullableDouble}}));
+        BinaryWriter body;
+        body.flexInt(2);
+        for (const char *t : {"low_shelf", "high_pass"}) {
+            BinaryWriter f;
+            f.flexInt(1).string(QLatin1String(t)).flexInt(2).boolean(true).f64(1.0).flexInt(0);
+            body.flexLong(1).flexInt(57).flexInt(f.size()).raw(f.data());
+        }
+        const QVariantList l = g.decodeInlineList(body.data());
+        QCOMPARE(l.size(), 2);
+        QCOMPARE(l.at(1).toMap().value(QStringLiteral("Type")).toString(), QStringLiteral("high_pass"));
+        QCOMPARE(l.at(0).toMap().value(QStringLiteral("Q")).toDouble(), 1.0);
+    }
+
     void nestedReturnValue()   // ref: Get*EditInfo pattern
     {
         ObjectGraph g;

@@ -375,6 +375,20 @@ public:
     QVariantMap zoneDsp() const { return m_zoneDsp; }
     void setZoneDsp(const QVariantMap &m) { if (m != m_zoneDsp) { m_zoneDsp = m; emit zoneDspChanged(); } }
     Q_INVOKABLE void loadZoneDsp();
+    // MUSE edits (docs/ipc-protocol.md "MUSE"): op is the loomd command (dspSet, dspAddItem, ...).
+    Q_INVOKABLE void muse(const QString &op, const QVariantMap &args = {}) { if (!m_mock) emit commandRequested(op, args); }
+    // The zone's signal path per endpoint, with Roon's titles and texts (docs "Signal path").
+    Q_PROPERTY(QVariantMap signalPath READ signalPath NOTIFY signalPathChanged)
+    QVariantMap signalPath() const { return m_signalPath; }
+    void setSignalPath(const QVariantMap &m) { if (m != m_signalPath) { m_signalPath = m; emit signalPathChanged(); } }
+    // Result of the last convolution upload: {ok, errors:[{file,line,error,value}]}.
+    // Headphone EQ browse results: {vendor, query, vendors:[{oid,name,count}], products:[{oid,name,vendor,type,presets:[{oid,author,type,details}]}]}.
+    Q_PROPERTY(QVariantMap dspHeadphoneDb READ dspHeadphoneDb NOTIFY dspHeadphoneDbChanged)
+    QVariantMap dspHeadphoneDb() const { return m_dspHeadphoneDb; }
+    void setDspHeadphoneDb(const QVariantMap &m) { m_dspHeadphoneDb = m; emit dspHeadphoneDbChanged(); }
+    Q_PROPERTY(QVariantMap dspUploadResult READ dspUploadResult NOTIFY dspUploadResultChanged)
+    QVariantMap dspUploadResult() const { return m_dspUploadResult; }
+    void setDspUploadResult(const QVariantMap &m) { m_dspUploadResult = m; emit dspUploadResultChanged(); }
     Q_INVOKABLE void setDspEnabled(bool on);
     Q_INVOKABLE void loadDspPreset(const QString &oid);
     Q_INVOKABLE void setDspItemEnabled(const QString &oid, bool on);
@@ -820,6 +834,9 @@ signals:
     void listenLaterPrefsChanged();
     void displaysChanged();
     void zoneDspChanged();
+    void signalPathChanged();
+    void dspUploadResultChanged();
+    void dspHeadphoneDbChanged();
     void raatEndpointChanged();
     void mprisStatusChanged();
     void audioDevicesChanged();
@@ -906,6 +923,9 @@ private:
     QVariantMap m_listenLaterPrefs{{QStringLiteral("loaded"), false}, {QStringLiteral("duration"), 1800}, {QStringLiteral("percent"), 0.25}};
     QVariantList m_displays;
     QVariantMap m_zoneDsp;
+    QVariantMap m_signalPath;
+    QVariantMap m_dspUploadResult;
+    QVariantMap m_dspHeadphoneDb;
     QVariantMap m_raatEndpoint;
     QVariantMap m_mprisStatus;
     QVariantList m_audioDevices;

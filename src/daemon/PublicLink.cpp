@@ -75,13 +75,24 @@ QString PublicLink::extensionId()
     host.truncate(32);
     while (host.endsWith(QLatin1Char('-')))
         host.chop(1);
-    return host.isEmpty() ? QStringLiteral("codes.noa.loom") : QStringLiteral("codes.noa.loom.") + host;
+    QString id = host.isEmpty() ? QStringLiteral("codes.noa.loom") : QStringLiteral("codes.noa.loom.") + host;
+    // LOOM_INSTANCE: a second loomd on the same machine (tests) registers as its own extension,
+    // so it doesn't knock the user's loomd off the Core.
+    QString inst = qEnvironmentVariable("LOOM_INSTANCE").toLower();
+    inst.replace(QRegularExpression(QStringLiteral("[^a-z0-9-]")), QStringLiteral("-"));
+    if (!inst.isEmpty())
+        id += QLatin1Char('.') + inst;
+    return id;
 }
 
 QString PublicLink::displayName()
 {
     const QString host = QSysInfo::machineHostName().trimmed();
-    return host.isEmpty() ? QStringLiteral("Loom") : QStringLiteral("Loom (%1)").arg(host);
+    const QString inst = qEnvironmentVariable("LOOM_INSTANCE").trimmed();
+    QString where = host;
+    if (!inst.isEmpty())
+        where = where.isEmpty() ? inst : where + QStringLiteral(", ") + inst;
+    return where.isEmpty() ? QStringLiteral("Loom") : QStringLiteral("Loom (%1)").arg(where);
 }
 
 void PublicLink::start()

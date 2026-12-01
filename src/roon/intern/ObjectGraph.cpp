@@ -181,13 +181,15 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
     if (created) {
         m_objects.insert(oid, std::move(incoming));
     } else if (populate) {
-        // UPDATEOBJ overwrites the fields it carries; collections are replaced whole.
+        // A later populate replaces the object: the official proxies' Populate(initial: false)
+        // calls Reset() (every field back to its default) before reading, and the Core sends whole
+        // objects sparsely, so a field that went false/0/null is simply absent. Merging here kept
+        // stale values (MUSE AutoApply/IsBypassFilters stayed true after the Core turned them off).
         it->typeId = incoming.typeId;
         it->typeName = incoming.typeName;
         it->isCollection = incoming.isCollection;
         it->loaded = it->loaded || incoming.loaded;
-        for (auto f = incoming.fields.cbegin(); f != incoming.fields.cend(); ++f)
-            it->fields.insert(f.key(), f.value());
+        it->fields = std::move(incoming.fields);
         if (incoming.isCollection) {
             it->count = incoming.count;
             it->items = std::move(incoming.items);
@@ -270,6 +272,22 @@ QVariant ObjectGraph::readValue(BinaryReader &r, PropType t) const
     }
     r.bytes(-1);   // unknown type: poison the reader
     return {};
+}
+
+QVariantList ObjectGraph::decodeInlineList(const QByteArray &body) const
+{
+    QVariantList out;
+    if (body.isEmpty())
+        return out;
+    BinaryReader r(body);
+    const quint32 n = r.flexInt();
+    for (quint32 i = 0; i < n && r.ok(); ++i) {
+        QVariant v = readValue(r, PropType::Object);
+        if (!r.ok())
+            break;
+        out.append(v);
+    }
+    return out;
 }
 
 const RoonObject *ObjectGraph::object(quint64 oid) const

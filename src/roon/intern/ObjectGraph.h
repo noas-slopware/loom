@@ -73,6 +73,8 @@ public:
     // Decode an IList<T> return: flexInt(bodyLen) + flexInt(count) + count Object values
     // (seen on the wire for Tidal::GetGenres).
     QVariantList decodeListReturn(const QByteArray &payload) const;
+    // A LengthPrefixed list body of inline value structs: flexInt(count) + count Object values.
+    QVariantList decodeInlineList(const QByteArray &body) const;
 
     // Drop objects the client released (GCOBJS bookkeeping lives in Session).
     void forget(const QList<quint64> &oids);

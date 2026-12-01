@@ -166,6 +166,17 @@ private:
     void loadZoneDsp();
     void publishZoneDsp();
     quint64 m_dspConfigOid = 0;
+    quint64 m_dspEndpointOid = 0;
+    bool m_dspLoading = false;
+    int m_dspLoadSeq = 0;
+    QSet<quint64> m_dspSubtree;    // everything reachable from the retained DspConfig
+    QTimer m_museTimer;            // coalesces graph updates into one publish
+    void publishSignalPath();
+    void museFollowZone();
+    QString m_dspZoneKey;          // zone oid + endpoint oids the loaded DspConfig belongs to
+    void museObjectChanged(quint64 oid, const QString &type);
+    bool handleMuseCommand(const QString &command, const QVariantMap &args);
+    QVariant museDump(quint64 oid, int depth) const;
     quint64 m_playlistOid = 0;
     QVariantList m_pendingDeletes;
     // Home: retained answers by section, rebuilt into m_roon->home() as objects land.
