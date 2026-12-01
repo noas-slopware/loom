@@ -37,6 +37,7 @@ Controls.ItemDelegate {
         id: hold
         menuKind: "track"
         menuOid: root.oid
+        menuContext: "search"
         menuHint: ({ title: root.title, subtitle: root.artist, image: root.imageKey })
     }
 
@@ -109,7 +110,7 @@ Controls.ItemDelegate {
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: if (root.oid && Router.window)
-                Router.window.openContextMenu("track", root.oid, { title: root.title, subtitle: root.artist, image: root.imageKey })
+                Router.window.openContextMenu("track", root.oid, { context: "search", title: root.title, subtitle: root.artist, image: root.imageKey })
         }
     }
 }

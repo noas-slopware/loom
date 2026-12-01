@@ -122,7 +122,7 @@ Kirigami.ScrollablePage {
                 id: hold
                 menuKind: row.modelData.kind === "artist" ? "artist" : row.modelData.kind === "album" ? "album" : "track"
                 menuOid: row.modelData.oid || ""
-                menuHint: ({ title: row.modelData.title, subtitle: row.modelData.subtitle, image: row.modelData.image, round: row.modelData.kind === "artist", albumKey: row.modelData.kind === "album" ? (row.modelData.key || "") : "" })
+                menuHint: ({ context: "listenLater", listenLaterOid: row.modelData.listenLaterOid || "", title: row.modelData.title, subtitle: row.modelData.subtitle, image: row.modelData.image, round: row.modelData.kind === "artist", albumKey: row.modelData.kind === "album" ? (row.modelData.key || "") : "" })
             }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
@@ -181,7 +181,7 @@ Kirigami.ScrollablePage {
                     onClicked: {
                         const r = row.modelData;
                         root.openContextMenu(r.kind === "artist" ? "artist" : r.kind === "album" ? "album" : "track", r.oid,
-                                             { title: r.title, subtitle: r.subtitle, image: r.image });
+                                             { context: "listenLater", listenLaterOid: r.listenLaterOid || "", title: r.title, subtitle: r.subtitle, image: r.image });
                     }
                 }
             }

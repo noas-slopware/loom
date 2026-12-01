@@ -241,6 +241,7 @@ Kirigami.ScrollablePage {
                 id: hold
                 menuKind: "track"
                 menuOid: row.model.oid || ""
+                menuContext: "search"
                 menuHint: ({ title: row.model.title, subtitle: row.model.artist || "", image: row.model.image || "" })
             }
             contentItem: RowLayout {
@@ -307,7 +308,7 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: if (row.model.oid)
-                        root.openContextMenu("track", row.model.oid, { title: row.model.title, subtitle: row.model.artist || "", image: row.model.image || "" })
+                        root.openContextMenu("track", row.model.oid, { context: "search", title: row.model.title, subtitle: row.model.artist || "", image: row.model.image || "" })
                 }
             }
         }

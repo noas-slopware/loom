@@ -62,35 +62,9 @@ Kirigami.ScrollablePage {
         function onContentHeightChanged() { page.maybeMore(); }
     }
 
-    // One recording's ⋮ (Roon's): play it, its track menu, the album, each performer.
-    SheetMenu {
-        id: recMenu
-        property var row: ({})
-        Controls.MenuItem { text: "Play now"; icon.name: "media-playback-start"; onTriggered: Roon.playRecording(recMenu.row.index, "now") }
-        Controls.MenuItem { text: "Add next"; icon.name: "media-skip-forward"; onTriggered: Roon.playRecording(recMenu.row.index, "next") }
-        Controls.MenuItem { text: "Queue"; icon.name: "list-add"; onTriggered: Roon.playRecording(recMenu.row.index, "queue") }
-        Controls.MenuSeparator {}
-        Controls.MenuItem {
-            text: "Track menu…"
-            icon.name: "overflow-menu"
-            onTriggered: Router.window.openContextMenu("track", recMenu.row.oid || "", { title: recMenu.row.title || "", subtitle: recMenu.row.album || "", image: recMenu.row.image || "" })
-        }
-        Controls.MenuItem {
-            visible: !!recMenu.row.albumKey
-            height: visible ? implicitHeight : 0
-            text: "Go to " + (recMenu.row.album || "album")
-            icon.name: "media-optical-audio"
-            onTriggered: Router.go("album", recMenu.row.albumKey)
-        }
-        Repeater {
-            model: recMenu.row.performerLinks || []
-            delegate: Controls.MenuItem {
-                required property var modelData
-                text: "Go to " + modelData.name
-                icon.name: "user"
-                onTriggered: Router.go("artist", modelData.key)
-            }
-        }
+    // One recording's menu (Roon's performance menu): Go to album, Export...; its play actions follow.
+    function recordingHint(r) {
+        return { context: "workRecording", index: r.index, albumKey: r.albumKey || "", title: r.title || "", subtitle: r.album || "", image: r.image || "" };
     }
 
     ColumnLayout {
@@ -156,7 +130,7 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                    onClicked: Router.window.openContextMenu("work", "", { title: page.w.title || "", subtitle: page.w.year || "" })
+                    onClicked: Router.window.openContextMenu("work", "", { context: "workPage", header: true, title: page.w.title || "", subtitle: page.w.year || "" })
                 }
             }
         }
@@ -288,15 +262,12 @@ Kirigami.ScrollablePage {
                         highlighted: entry.playing
                         onPressed: hold.consumed = false
                         onClicked: if (!hold.consumed) Roon.playRecording(entry.modelData.index, "now")
-                        // Right click / long press: the recording's own ⋮ menu, at the pointer.
+                        // Right click / long press: the recording's menu, at the pointer.
                         ContextTrigger {
                             id: hold
-                            menuEnabled: false
-                            alwaysConsume: true
-                            onRequested: (x, y) => {
-                                recMenu.row = entry.modelData;
-                                recMenu.popup(hold.parent, x, y);
-                            }
+                            menuKind: "performance"
+                            menuOid: entry.modelData.oid || ""
+                            menuHint: page.recordingHint(entry.modelData)
                         }
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
@@ -452,10 +423,8 @@ Kirigami.ScrollablePage {
                                     Controls.ToolTip.visible: hovered
                                     Controls.ToolTip.text: text
                                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                                    onClicked: {
-                                        recMenu.row = entry.modelData;
-                                        recMenu.popup(more, more.width - recMenu.implicitWidth, more.height);
-                                    }
+                                    enabled: !!entry.modelData.oid
+                                    onClicked: Router.window.openContextMenu("performance", entry.modelData.oid || "", page.recordingHint(entry.modelData), more)
                                 }
                             }
                         }

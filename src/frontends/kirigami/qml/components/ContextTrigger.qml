@@ -14,6 +14,8 @@ Item {
     property string menuKind
     property string menuOid
     property var menuHint: ({})
+    // Where the menu opens (Roon's opener): grid cells and shelves by default; a row says its own in menuHint.context.
+    property string menuContext: "grid"
     property bool menuEnabled: true
     property bool consumed: false
     // A gesture that something answers: the menu it opens, or a handler of `requested` (alwaysConsume).
@@ -34,7 +36,7 @@ Item {
         Router.lastFire = now;
         root.requested(x, y);
         if (root.menuEnabled && root.menuKind !== "" && root.menuOid !== "" && Router.window)
-            Router.window.openContextMenuAt(root.menuKind, root.menuOid, root.menuHint, root.parent, x, y);
+            Router.window.openContextMenuAt(root.menuKind, root.menuOid, Object.assign({ context: root.menuContext }, root.menuHint), root.parent, x, y);
     }
     // For screenshot hooks: the same path a right click takes, in the middle of the parent.
     function fireCentre() { fire(root.width / 2, root.height / 2); }

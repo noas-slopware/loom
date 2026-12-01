@@ -97,48 +97,6 @@ Kirigami.ScrollablePage {
         return bits.join(" · ");
     }
 
-    SheetMenu {
-        id: tagMenu
-        Controls.MenuItem { text: "Rename tag…"; icon.name: "edit-rename"; onTriggered: { renameField.text = page.info.name || ""; renameDialog.open(); } }
-        Controls.MenuItem {
-            text: page.info.shared ? "Assign to my profile" : "Make shared (all profiles)"
-            icon.name: page.info.shared ? "user" : "group"
-            onTriggered: {
-                if (page.info.shared) {
-                    const prof = (Roon.profiles || []).find(p => p.id === Roon.profileId);
-                    Roon.setTagOwner(page.tagOid, prof ? String(prof.oid || prof.id || "") : "");
-                } else {
-                    Roon.setTagOwner(page.tagOid, "");
-                }
-            }
-        }
-        Controls.MenuSeparator {}
-        Controls.MenuItem { text: "Delete tag…"; icon.name: "edit-delete"; onTriggered: Router.window.confirmDeleteTag(page.tagOid, page.info.name || "") }
-    }
-
-    SheetDialog {
-        id: renameDialog
-        title: "Rename tag"
-        standardButtons: Kirigami.Dialog.NoButton
-        padding: Kirigami.Units.largeSpacing
-        preferredWidth: Kirigami.Units.gridUnit * 22
-        onOpened: { renameField.forceActiveFocus(); renameField.selectAll(); }
-        customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: renameDialog.close() },
-            Kirigami.Action {
-                text: "Save"
-                icon.name: "document-save"
-                enabled: renameField.text.trim() !== ""
-                onTriggered: { Roon.renameTag(page.tagOid, renameField.text.trim()); renameDialog.close(); }
-            }
-        ]
-        Controls.TextField {
-            id: renameField
-            placeholderText: "Tag name"
-            onAccepted: if (text.trim() !== "") { Roon.renameTag(page.tagOid, text.trim()); renameDialog.close(); }
-        }
-    }
-
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing * 1.5
 
@@ -197,11 +155,10 @@ Kirigami.ScrollablePage {
                         icon.name: "overflow-menu"
                         text: "More"
                         display: Controls.AbstractButton.IconOnly
-                        down: tagMenu.visible
                         Controls.ToolTip.visible: hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                        onClicked: tagMenu.popup(moreButton, 0, moreButton.height)
+                        onClicked: Router.window.openContextMenu("tag", page.tagOid, { context: "tagItem", header: true, title: page.info.name || "" })
                     }
                 }
                 Kirigami.SearchField {
@@ -285,7 +242,7 @@ Kirigami.ScrollablePage {
                                     id: hold
                                     menuKind: section.kind === "track" || section.kind === "playlist" || section.kind === "work" ? section.kind : ""
                                     menuOid: rowEntry.modelData.oid || ""
-                                    menuHint: ({ title: rowEntry.modelData.title || "", subtitle: rowEntry.modelData.subtitle || "", image: rowEntry.modelData.image || "" })
+                                    menuHint: ({ context: "tagItem", tagOid: page.tagOid, title: rowEntry.modelData.title || "", subtitle: rowEntry.modelData.subtitle || "", image: rowEntry.modelData.image || "" })
                                 }
                                 onClicked: {
                                     if (hold.consumed)
@@ -369,7 +326,7 @@ Kirigami.ScrollablePage {
                                         Controls.ToolTip.text: text
                                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                         onClicked: Router.window.openContextMenu("track", rowEntry.modelData.oid, {
-                                            title: rowEntry.modelData.title || "", subtitle: rowEntry.modelData.subtitle || "", image: rowEntry.modelData.image || "" })
+                                            context: "tagItem", tagOid: page.tagOid, title: rowEntry.modelData.title || "", subtitle: rowEntry.modelData.subtitle || "", image: rowEntry.modelData.image || "" })
                                     }
                                 }
                             }

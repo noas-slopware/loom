@@ -57,7 +57,6 @@ Kirigami.ScrollablePage {
         }
     }
 
-    StationEditDialog { id: stationEditor }
     readonly property var rows: Roon.list("myliveradio")
     RowSnapshot { id: snap; rows: pg.rows; filter: filterField.text; fields: ["title", "subtitle", "detail"] }
 
@@ -97,7 +96,14 @@ Kirigami.ScrollablePage {
             id: row
             required property var modelData
             width: ListView.view.width
-            onClicked: Roon.activateRow(modelData)
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed) Roon.activateRow(modelData)
+            ContextTrigger {
+                id: hold
+                menuKind: "station"
+                menuOid: row.modelData.oid || ""
+                menuHint: ({ context: "stationPage", key: row.modelData.key || "", title: row.modelData.title || "", subtitle: row.modelData.subtitle || "", image: row.modelData.image || "" })
+            }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 CoverImage {
@@ -120,11 +126,10 @@ Kirigami.ScrollablePage {
                     }
                 }
                 Controls.ToolButton {
-                    visible: !!row.modelData.key
-                    icon.name: "document-edit"
-                    text: "Edit station"
+                    icon.name: "overflow-menu"
+                    text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    onClicked: stationEditor.openFor(row.modelData.key)
+                    onClicked: Router.window.openContextMenu("station", row.modelData.oid || "", { context: "stationPage", key: row.modelData.key || "", title: row.modelData.title || "", subtitle: row.modelData.subtitle || "", image: row.modelData.image || "" })
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay

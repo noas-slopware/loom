@@ -9,10 +9,12 @@ import LoomKirigami
 Controls.Menu {
     id: menu
     property var t: ({})
+    property var menuData: ({})     // trackMenu.menu: { header, quick, entries }, empty until loomd answers
+    property bool ready: false
     property string kind: "track"
-    property var entries: []
+    property var entries: []        // Roon's entries (then the app's own after a separator), see ContextMenuSheet.normalize
     signal entryTriggered(var entry)
-    signal quickChosen(string action)
+    signal quickChosen(string id)
     signal heartClicked
 
     width: Kirigami.Units.gridUnit * 22
@@ -49,6 +51,7 @@ Controls.Menu {
             id: header
             anchors.fill: parent
             anchors.margins: Kirigami.Units.largeSpacing
+            header: menu.menuData.header || ({})
             t: menu.t
             kind: menu.kind
             onHeartClicked: { menu.close(); menu.heartClicked(); }
@@ -58,18 +61,19 @@ Controls.Menu {
         visible: menu.kind !== "queueAll"
         height: visible ? implicitHeight : 0
         implicitWidth: menu.width
-        implicitHeight: quick.implicitHeight + Kirigami.Units.smallSpacing * 2
+        implicitHeight: (menu.ready ? quick.implicitHeight : Kirigami.Units.gridUnit * 4) + Kirigami.Units.smallSpacing * 2
         MenuQuickActions {
             id: quick
+            visible: menu.ready
             anchors.fill: parent
             anchors.leftMargin: Kirigami.Units.largeSpacing
             anchors.rightMargin: Kirigami.Units.largeSpacing
             anchors.topMargin: Kirigami.Units.smallSpacing
             anchors.bottomMargin: Kirigami.Units.smallSpacing
-            t: menu.t
-            kind: menu.kind
-            onChosen: action => { menu.close(); menu.quickChosen(action); }
+            quick: menu.menuData.quick || []
+            onChosen: id => { menu.close(); menu.quickChosen(id); }
         }
+        Controls.BusyIndicator { anchors.centerIn: parent; visible: !menu.ready; running: visible }
     }
     Controls.MenuSeparator {}
 
@@ -77,12 +81,11 @@ Controls.Menu {
         id: itemComp
         Controls.MenuItem {
             property var entry: ({})
-            text: entry.text || ""
+            text: entry.label || ""
             checkable: !!entry.checkable
             checked: !!entry.checked
-            icon.name: entry.image ? "" : (entry.icon || "")
-            icon.source: entry.image ? Roon.artUrl(entry.image, 64, "1by1") : ""
-            icon.color: entry.image ? "transparent" : Kirigami.Theme.textColor
+            icon.name: entry.icon || ""
+            icon.color: Kirigami.Theme.textColor
             onTriggered: menu.entryTriggered(entry)
             Controls.ToolTip.visible: hovered && !!entry.description
             Controls.ToolTip.text: entry.description || ""

@@ -49,13 +49,6 @@ Kirigami.ScrollablePage {
     readonly property bool linked: Roon.internalLink === "connected"
     onLinkedChanged: if (linked) load()
 
-    SheetMenu {
-        id: moreMenu
-        Controls.MenuItem { text: "Add to tag"; icon.name: "tag"; onTriggered: Router.window.openTagPicker("genre") }
-        Controls.MenuItem { text: "Edit…"; icon.name: "document-edit"; onTriggered: genreEditor.openFor(page.name) }
-    }
-    GenreEditorDialog { id: genreEditor }
-
     component HeroTexts: ColumnLayout {
         property color fg: Kirigami.Theme.textColor
         property color fgDim: Kirigami.Theme.disabledTextColor
@@ -142,11 +135,10 @@ Kirigami.ScrollablePage {
                 icon.name: "overflow-menu"
                 text: "More"
                 display: Controls.AbstractButton.IconOnly
-                down: moreMenu.visible
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: moreMenu.popup(moreButton, 0, moreButton.height)
+                onClicked: Router.window.openContextMenu("genre", page.g.oid || "", { header: true, title: page.name })
             }
         }
 

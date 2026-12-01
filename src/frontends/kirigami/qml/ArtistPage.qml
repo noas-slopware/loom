@@ -248,7 +248,7 @@ Kirigami.ScrollablePage {
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: Router.window.openContextMenu("artist", "", { title: page.ar.name || "", image: page.ar.image || "", round: true })
+                onClicked: Router.window.openContextMenu("artist", "", { context: "artistPage", header: true, title: page.ar.name || "", image: page.ar.image || "", round: true })
             }
         }
 
@@ -393,6 +393,7 @@ Kirigami.ScrollablePage {
                                 id: hold
                                 menuKind: "track"
                                 menuOid: trackItem.modelData.oid || ""
+                                menuContext: "search"
                                 menuHint: ({ title: trackItem.modelData.title || "", subtitle: trackItem.modelData.subtitle || "", image: trackItem.modelData.image || "" })
                             }
                             contentItem: RowLayout {
@@ -448,7 +449,7 @@ Kirigami.ScrollablePage {
                                     Controls.ToolTip.text: text
                                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                     onClicked: Router.window.openContextMenu("track", trackItem.modelData.oid, {
-                                        title: trackItem.modelData.title || "", subtitle: trackItem.modelData.subtitle || "", image: trackItem.modelData.image || "" })
+                                        context: "search", title: trackItem.modelData.title || "", subtitle: trackItem.modelData.subtitle || "", image: trackItem.modelData.image || "" })
                                 }
                             }
                         }

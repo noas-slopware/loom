@@ -134,6 +134,10 @@ Kirigami.ScrollablePage {
                 subtitle: modelData.subtitle || ""
                 detail: modelData.detail || ""
                 fallbackIcon: "radio"
+                menuKind: "station"
+                menuOid: modelData.oid || ""
+                menuContext: "stationPage"
+                menuKey: modelData.key || ""
                 playable: true
                 onClicked: Roon.activateRow(modelData)
                 onPlayClicked: Roon.activateRow(modelData)
@@ -156,6 +160,10 @@ Kirigami.ScrollablePage {
                 subtitle: modelData.subtitle || ""
                 detail: modelData.detail || ""
                 fallbackIcon: "radio"
+                menuKind: "station"
+                menuOid: modelData.oid || ""
+                menuContext: "stationPage"
+                menuKey: modelData.key || ""
                 playable: true
                 onClicked: Roon.activateRow(modelData)
                 onPlayClicked: Roon.activateRow(modelData)
@@ -217,6 +225,10 @@ Kirigami.ScrollablePage {
                         subtitle: modelData.subtitle || ""
                         detail: modelData.detail || ""
                         fallbackIcon: "radio"
+                        menuKind: "station"
+                        menuOid: modelData.oid || ""
+                        menuContext: "stationPage"
+                menuKey: modelData.key || ""
                         playable: true
                         onClicked: Roon.activateRow(modelData)
                         onPlayClicked: Roon.activateRow(modelData)

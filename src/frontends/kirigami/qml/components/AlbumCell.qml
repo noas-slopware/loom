@@ -36,6 +36,7 @@ Item {
     property string menuKind
     property string menuOid
     property string menuKey
+    property string menuContext: "grid"   // Roon's opener: grid, home, search
     signal clicked
     signal playClicked
 
@@ -54,6 +55,7 @@ Item {
         id: menuTrigger
         menuKind: root.menuKind
         menuOid: root.menuOid
+        menuContext: root.menuContext
         menuHint: ({ title: root.title, subtitle: root.subtitle, image: root.imageKey, round: root.circle, albumKey: root.menuKey })
     }
 

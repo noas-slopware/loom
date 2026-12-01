@@ -130,7 +130,14 @@ Kirigami.ScrollablePage {
             id: row
             required property var model
             width: ListView.view.width
-            onClicked: root.openTag(model.key)
+            onPressed: hold.consumed = false
+            onClicked: if (!hold.consumed) root.openTag(model.key)
+            ContextTrigger {
+                id: hold
+                menuKind: "tag"
+                menuOid: row.model.oid || row.model.key || ""
+                menuHint: ({ title: row.model.title || "" })
+            }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
                 Rectangle {

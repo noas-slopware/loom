@@ -333,7 +333,7 @@ Kirigami.Page {
                                 icon.name: "overflow-menu"
                                 text: "More"
                                 display: Controls.AbstractButton.IconOnly
-                                onClicked: if (Router.window) Router.window.openContextMenu("track", page.info.oid, { title: page.np.title, subtitle: page.np.artist, image: page.np.image })
+                                onClicked: if (Router.window) Router.window.openContextMenu("track", page.info.oid, { context: "nowPlaying", title: page.np.title, subtitle: page.np.artist, image: page.np.image })
                             }
                         }
                         // Phone: the transport lives here (the bar is hidden on Now Playing).

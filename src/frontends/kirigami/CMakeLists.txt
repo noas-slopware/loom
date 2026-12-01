@@ -34,6 +34,7 @@ qt_add_qml_module(loom-kirigami
         qml/HomeStatsMoreDialog.qml
         qml/DiscoverPage.qml
         qml/QueueExportDialog.qml
+        qml/QueueScopeDialog.qml
         qml/BrowserBar.qml
         qml/AlbumPage.qml
         qml/ArtistsPage.qml
@@ -78,6 +79,7 @@ qt_add_qml_module(loom-kirigami
         qml/ServiceGenrePage.qml
         qml/ContextMenuSheet.qml
         qml/MetadataEditorDialog.qml
+        qml/AlbumImagesSection.qml
         qml/StationEditDialog.qml
         qml/HistoryEditorDialog.qml
         qml/DeleteFlowDialog.qml

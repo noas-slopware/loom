@@ -92,7 +92,7 @@ Kirigami.ScrollablePage {
                 circle: true
                 imageKey: cell.model.image || ""
                 title: cell.model.name || cell.model.title || ""
-                menuKind: "artist"
+                menuKind: pg.composersMode ? "composer" : "artist"
                 menuOid: cell.model.oid || ""
                 onClicked: root.openArtist(cell.model.key)
             }

@@ -132,7 +132,7 @@ Kirigami.ScrollablePage {
             return;
         root.openContextMenu(menuKind, r.oid, menuKind === "track"
             ? { context: menuContext, title: r.title, subtitle: r.subtitle, image: r.image }
-            : { title: r.title, subtitle: r.subtitle, image: r.image });
+            : { context: "grid", title: r.title, subtitle: r.subtitle, image: r.image });
     }
 
     // Screenshot hook (Main passes the page's key as navArgs.shot): "gear" opens the column chooser, "sort" the phone sort menu.
@@ -385,7 +385,7 @@ Kirigami.ScrollablePage {
                 menuOid: row.model.oid || ""
                 menuHint: pg.menuKind === "track"
                     ? { context: pg.menuContext, title: row.model.title, subtitle: row.model.subtitle, image: row.model.image }
-                    : { title: row.model.title, subtitle: row.model.subtitle, image: row.model.image }
+                    : { context: "grid", title: row.model.title, subtitle: row.model.subtitle, image: row.model.image }
             }
 
             contentItem: RowLayout {

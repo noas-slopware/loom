@@ -5,19 +5,23 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.components as Components
 import LoomKirigami
 
-// The ⋯ menu on phones: a bottom drawer with the same content as the desktop menu.
+// The item menu on phones: a bottom sheet with the same content as the desktop menu (Roon's header with the
+// heart, the three tiles, then the entries in Roon's order), rows at touch size.
 Components.BottomDrawer {
     id: drawer
     property var t: ({})
+    property var menuData: ({})
+    property bool ready: false
     property string kind: "track"
     property var entries: []
     signal entryTriggered(var entry)
-    signal quickChosen(string action)
+    signal quickChosen(string id)
     signal heartClicked
 
     modal: true
 
     headerContentItem: MenuHeader {
+        header: drawer.menuData.header || ({})
         t: drawer.t
         kind: drawer.kind
         onHeartClicked: { drawer.close(); drawer.heartClicked(); }
@@ -32,12 +36,17 @@ Components.BottomDrawer {
             width: scroll.availableWidth
             spacing: 0
             MenuQuickActions {
-                visible: drawer.kind !== "queueAll"
+                visible: drawer.kind !== "queueAll" && drawer.ready
                 Layout.fillWidth: true
                 Layout.margins: Kirigami.Units.largeSpacing
-                t: drawer.t
-                kind: drawer.kind
-                onChosen: action => { drawer.close(); drawer.quickChosen(action); }
+                quick: drawer.menuData.quick || []
+                onChosen: id => { drawer.close(); drawer.quickChosen(id); }
+            }
+            Controls.BusyIndicator {
+                visible: drawer.kind !== "queueAll" && !drawer.ready
+                running: visible
+                Layout.alignment: Qt.AlignHCenter
+                Layout.margins: Kirigami.Units.largeSpacing
             }
             Kirigami.Separator { Layout.fillWidth: true; visible: drawer.kind !== "queueAll" }
             Repeater {
@@ -50,11 +59,10 @@ Components.BottomDrawer {
                     Component {
                         id: row
                         Controls.ItemDelegate {
-                            text: ld.modelData.text || ""
+                            text: ld.modelData.label || ""
                             highlighted: !!ld.modelData.checked
-                            icon.name: ld.modelData.image ? "" : (ld.modelData.checkable && ld.modelData.checked ? "checkmark" : (ld.modelData.icon || ""))
-                            icon.source: ld.modelData.image ? Roon.artUrl(ld.modelData.image, 64, "1by1") : ""
-                            icon.color: ld.modelData.image ? "transparent" : Kirigami.Theme.textColor
+                            icon.name: ld.modelData.checkable && ld.modelData.checked ? "checkmark" : (ld.modelData.icon || "")
+                            icon.color: Kirigami.Theme.textColor
                             Controls.ToolTip.visible: pressed && !!ld.modelData.description
                             Controls.ToolTip.text: ld.modelData.description || ""
                             onClicked: { drawer.close(); drawer.entryTriggered(ld.modelData); }

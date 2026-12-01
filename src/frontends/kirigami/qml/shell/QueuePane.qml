@@ -119,7 +119,7 @@ Item {
         for (let i = 0; i < Roon.queue.count; i++) {
             const q = Roon.queue.get(i);
             if (rowKind(q) === "upcoming") {
-                Router.window.openContextMenu("queue", q.id, { title: q.title, subtitle: q.artist, image: q.image, trackOid: q.trackOid });
+                Router.window.openContextMenu("queue", q.id, { context: "queue", title: q.title, subtitle: q.artist, image: q.image, trackOid: q.trackOid });
                 return;
             }
         }
@@ -138,6 +138,23 @@ Item {
         const e = {};
         for (const x of entries) if (x.type === "skipped") e[x.key] = true;
         expanded = e;
+    }
+
+    // Roon's queue row menu (menu_queue_row), opened by clicking a row. One for the whole pane; "View parts..." is
+    // missing because the queue rows don't say whether a recording has more than one track.
+    SheetMenu {
+        id: rowMenu
+        property string qid: ""
+        property bool current: false
+        Controls.MenuItem {
+            text: "Play this now"
+            icon.name: "media-playback-start"
+            visible: !rowMenu.current
+            height: visible ? implicitHeight : 0
+            onTriggered: Roon.itemAction("queue", rowMenu.qid, "playNow", {})
+        }
+        Controls.MenuItem { text: "Play from here"; icon.name: "media-seek-forward"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "playFromHere", {}) }
+        Controls.MenuItem { text: "Remove"; icon.name: "list-remove"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "remove", {}) }
     }
 
     ColumnLayout {
@@ -420,8 +437,12 @@ Item {
                                     return;
                                 if (root.selectedCount > 0)
                                     root.toggleSelected(row.qid);
-                                else
-                                    Roon.playQueueFrom(row.qid);
+                                else {
+                                    // Roon's row menu: Play this now / Play from here / Remove.
+                                    rowMenu.qid = row.qid;
+                                    rowMenu.current = row.current;
+                                    rowMenu.popup(row, Math.max(0, row.width - Kirigami.Units.gridUnit * 13), row.height);
+                                }
                             }
                             readonly property color fg: highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.textColor
                             readonly property color fg2: highlighted ? Kirigami.Theme.highlightedTextColor : Kirigami.Theme.disabledTextColor
@@ -517,7 +538,7 @@ Item {
                                     text: "More"
                                     display: Controls.AbstractButton.IconOnly
                                     icon.color: row.fg
-                                    onClicked: Router.window.openContextMenu("queue", row.qid, { title: row.r.title, subtitle: row.r.artist, image: row.r.image, current: row.current, trackOid: row.r.trackOid })
+                                    onClicked: Router.window.openContextMenu("queue", row.qid, { context: "queue", title: row.r.title, subtitle: row.r.artist, image: row.r.image, current: row.current, trackOid: row.r.trackOid })
                                 }
                                 Item {
                                     visible: root.selectedCount === 0

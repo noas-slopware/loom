@@ -4,11 +4,12 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Every ⋯ menu (Roon's add menu: DMS TrackMenu), plus what hangs off it: tag picker, playlist
-// picker, lyrics / credits / file info sheet, and the confirmations. The menu is a Controls.Menu
-// under its ⋯ button on desktop and a bottom drawer on phones. Kinds: track (library or
-// streaming), album, artist, work, playlist, queue (a queue row), queueAll (the queue's own ⋯).
-// hint.context ("album", "playlist", "tracks") drops what Roon leaves out there.
+// Every item menu (right click, long press, ⋯), drawn from what loomd built: `trackMenu.menu` is Roon's own
+// add menu for the item, its header with the heart, the three quick tiles and the flat entry list in Roon's order,
+// labels verbatim (docs/ipc-protocol.md "Item menus"). This file only maps each entry's id to what it does:
+// a `call` goes out as it came, a link navigates, the rest open this frontend's dialogs. Desktop gets a Controls.Menu
+// at the pointer or under its ⋯ button, phones the bottom drawer. The queue's own ⋮ is the one menu loomd builds no
+// `menu` for: its three entries and the queue picker are Roon's fixed texts, drawn here.
 Item {
     id: host
 
@@ -18,19 +19,17 @@ Item {
     property var hint: ({})
     readonly property string menuKind: t.kind || kind
     readonly property string context: String(t.context || hint.context || "")
-    readonly property bool trackLike: menuKind === "track" || menuKind === "queue"
-    readonly property bool streaming: !!t.service && !t.inLibrary
+    readonly property var menuData: t.menu ? t.menu : ({})
+    // loomd's menu has arrived (the Core fills it in a moment after the bare hint; the queue ⋮ has none).
+    readonly property bool ready: !!t.menu || menuKind === "queueAll"
     readonly property bool phone: !!Router.window && (Router.window.compact || Kirigami.Settings.isMobile)
-    // Roon's entries for the open kind, in Roon's order (icons are the Breeze names).
-    readonly property var entries: buildEntries()
+    // Roon's entries, then (after a rule) what Loom keeps of its own for rows that have no play button.
+    readonly property var entries: normalize(t.menu, menuKind, phone, menuKind === "queueAll" ? Roon.radioInfo : null)
 
     // anchor: the ⋯ button the menu came from. Without one the focused button (the one just
     // clicked) is used, or the window's top centre.
     function openItemMenu(kind, oid, hint, anchor) {
-        host.kind = kind || "track";
-        host.oid = oid || "";
-        host.hint = hint || ({});
-        Roon.itemMenu(host.kind, host.oid, host.hint);
+        host.start(kind, oid, hint);
         if (host.phone) {
             drawer.open();
             return;
@@ -45,14 +44,20 @@ Item {
     }
     // From a right click or a long press: where the pointer was on `item`.
     function openItemMenuAt(kind, oid, hint, item, x, y) {
-        host.kind = kind || "track";
-        host.oid = oid || "";
-        host.hint = hint || ({});
-        Roon.itemMenu(host.kind, host.oid, host.hint);
+        host.start(kind, oid, hint);
         if (host.phone)
             drawer.open();
         else
             desktopMenu.showAtPoint(item, x, y);
+    }
+    // Asks loomd for the menu; `smallscreen` is Roon's phone layout (it drops Export, file info and Edit).
+    function start(kind, oid, hint) {
+        const h = Object.assign({}, hint || ({}));
+        h.smallscreen = host.phone;
+        host.kind = kind || "track";
+        host.oid = oid || "";
+        host.hint = h;
+        Roon.itemMenu(host.kind, host.oid, h);
     }
     function closeMenu() {
         desktopMenu.close();
@@ -66,6 +71,33 @@ Item {
         const w = Router.window;
         shotStage = name;
         if (name === "clear") { Roon.setTrackSheet({}); return; }
+        // Dialogs that hang off the menus, for screenshots: x-export | x-scope | x-gallery | x-gallery-confirm | x-stationremove
+        if (name.startsWith("x-")) {
+            xTimer.what = name.substring(2);
+            if (xTimer.what === "scope") Roon.itemMenu("queueAll", "", { title: "Queue" });
+            if (xTimer.what === "export") Roon.muse("itemExport", { kind: "album", oid: "m1" });
+            if (xTimer.what.startsWith("gallery")) { w.showPage("album", "182319"); editor.openFor("album", "13863"); }
+            xTimer.restart();
+            return;
+        }
+        // A menu for a made-up item, straight from the mock loomd: m-<kind>-<context>-<scenario>[-<hint key>=<value>]
+        // (t-... is the same, then every tile, the heart and every entry is triggered in turn, to read the calls in the mock's log).
+        if (name.startsWith("m-") || name.startsWith("t-")) {
+            const p = name.split("-"), kind = p[1], hh = { context: p[2] === "_" ? "" : p[2], mock: p[3] === "_" ? "" : p[3], image: "gphdaaaa" };
+            const names = { track: ["クラスメイト", "結束バンド"], album: ["Kessoku Band", "結束バンド"], artist: ["結束バンド", ""], composer: ["Ludwig van Beethoven", ""],
+                            work: ["Symphony No. 5 in C minor, Op. 67", "Ludwig van Beethoven"], performance: ["Karajan, Berlin Philharmonic", "1963"],
+                            playlist: ["Studio sessions", "12 tracks"], tag: ["Study", "44 items"], genre: ["Rock", ""], station: ["Radio Paradise (320k AAC)", "Eclectic"],
+                            mix: ["Daily Mix: Rock", "30 tracks"], queue: ["ひとりぼっち東京", "結束バンド"] };
+            const n = names[kind] || ["Item", ""];
+            hh.title = n[0];
+            hh.subtitle = n[1];
+            for (let i = 4; i < p.length; i++) { const kv = p[i].split("="); hh[kv[0]] = kv[1] === "true" ? true : kv[1]; }
+            if (kind === "artist" || kind === "composer") hh.round = true;
+            if (kind === "queue") hh.trackOid = "6977";
+            w.openContextMenu(kind, "m1", hh);
+            if (name.startsWith("t-")) { trigTimer.step = -1; trigTimer.restart(); }
+            return;
+        }
         // The delete flow, step by step: delete | delete-items | delete-confirm | delete-result.
         if (name.startsWith("delete")) {
             Roon.muse("previewDelete", { kind: "album", oid: "1" });
@@ -84,6 +116,39 @@ Item {
         else if (name === "tags" || name === "info" || name === "credits" || name === "picker")
             w.openSearch("Mitsukiyo", "");
         shotTimer.restart();
+    }
+    Timer {
+        id: xTimer
+        property string what: ""
+        interval: 1800
+        onTriggered: {
+            if (what === "scope") queueScope.openFor("playlist");
+            else if (what === "export") { exportLoader.active = true; exportLoader.item.open(); }
+            else if (what === "stationremove") host.confirmStationRemove("o1");
+            else if (what.startsWith("gallery")) {
+                editor.galleryTest = { oid: "13863", loading: false, supportsSetMain: true, images: [
+                    { id: "a0", url: "", title: "cover.jpg", subtitle: "Folder image", width: 1200, height: 1200 },
+                    { id: "a1", url: "", title: "back.jpg", subtitle: "Folder image", width: 1000, height: 1000 },
+                    { id: "a2", url: "", title: "booklet-01.jpg", subtitle: "Embedded image", width: 1600, height: 1131 }] };
+                if (what === "gallery-confirm") editor.shotConfirm();
+            }
+        }
+    }
+    // Test hook: wait for the menu, then trigger the heart, each enabled tile and each entry, one every half second.
+    Timer {
+        id: trigTimer
+        property int step: -1
+        interval: 450
+        repeat: true
+        onTriggered: {
+            const q = (host.menuData.quick || []).filter(x => x.enabled), e = host.entries.filter(x => !x.separator);
+            if (!host.ready) return;
+            const n = step++;
+            if (n === -1) { if (host.menuData.header && host.menuData.header.heart) { console.log("TRIG heart"); host.heart(); } }
+            else if (n < q.length) { console.log("TRIG tile " + q[n].id); host.quick(q[n].id); }
+            else if (n - q.length < e.length) { const x = e[n - q.length]; console.log("TRIG entry " + x.id + " " + x.label); host.trigger(x); }
+            else stop();
+        }
     }
     Timer {
         id: deleteTimer
@@ -164,285 +229,304 @@ Item {
     Loader { id: exportLoader; active: false; sourceComponent: QueueExportDialog {} }
     MenuTrackSheet { id: trackSheet }
 
-    function buildEntries() {
-        const t = host.t, k = host.menuKind, ctx = host.context, e = [];
-        const streaming = host.streaming, artists = t.artists || [];
-        const sep = () => { if (e.length && !e[e.length - 1].separator) e.push({ separator: true }); };
-        if (k === "queueAll") {
-            e.push({ icon: "edit-clear-list", text: "Clear upcoming", action: "clearUpcoming" });
-            e.push({ icon: "edit-clear-all", text: "Clear all", action: "clearAll" });
-            const up = t.upcoming || 0, prev = t.previous || 0;
-            const adds = [];
-            if (up > 0) adds.push({ icon: "media-playlist-append", text: "Add " + (up === 1 ? "1 upcoming item" : up + " upcoming items") + " to a playlist…", action: "addScope:upcoming" });
-            if (prev > 0) adds.push({ icon: "media-playlist-append", text: "Add " + (prev === 1 ? "1 previously queued item" : prev + " previously queued items") + " to a playlist…", action: "addScope:previous" });
-            adds.push({ icon: "media-playlist-append", text: "Add everything in the queue to a playlist…", action: "addScope:all" });
-            // Add to tag and Export take the same three scopes.
-            const tags = [], exp = [];
-            const scopes = [["upcoming", up, up === 1 ? "1 upcoming item" : up + " upcoming items"], ["previous", prev, prev === 1 ? "1 previously queued item" : prev + " previously queued items"],
-                            ["all", up + prev + (t.current ? 1 : 0), "everything in the queue"]];
-            for (const s of scopes) {
-                if (s[0] !== "all" && s[1] <= 0)
-                    continue;
-                tags.push({ icon: "tag", text: "Add " + s[2] + " to a tag…", action: "tagScope:" + s[0] });
-                exp.push({ icon: "document-export", text: "Export " + s[2] + "…", action: "exportScope:" + s[0] });
-            }
-            adds.push.apply(adds, tags);
-            adds.push.apply(adds, exp);
-            const ri = Roon.radioInfo || ({}), radio = [];
-            if (ri.supportsExplicitFilter)
-                radio.push({ icon: "dialog-cancel", text: "Filter explicit content in Roon Radio", action: "radioExplicit", checkable: true, checked: !!ri.explicitFilter });
-            if (ri.supportsLibraryOnly)
-                radio.push({ icon: "folder-music", text: "Limit Roon Radio to library", action: "radioLibrary", checkable: true, checked: !!ri.libraryOnly });
-            if (ri.debugId)
-                radio.push({ icon: "edit-copy", text: "Copy Roon Radio Debug ID", action: "radioDebug" });
-            return adds.concat([{ separator: true }], e, radio.length ? [{ separator: true }].concat(radio) : []);
+    // ---------------------------------------------------------------------------------- entries
+    // Breeze icons for Roon's entry ids (the labels are Roon's; the icons are the toolkit's).
+    readonly property var icons: ({
+        addTag: "tag", shareLink: "emblem-shared", share: "emblem-shared", removeFromTag: "tag-delete", removeFromPlaylist: "list-remove",
+        lyrics: "view-media-lyrics", credits: "user-identity", goAlbum: "media-album-cover", goArtist: "view-media-artist",
+        goComposer: "view-media-artist", goPerformer: "view-media-artist", goWork: "view-media-track", fileInfo: "documentinfo",
+        export: "document-export", goFolder: "folder-open", viewTracks: "view-media-track", viewAlbums: "media-album-cover",
+        edit: "document-edit", improveImage: "view-preview", hideEssentials: "view-hidden", showEssentials: "view-visible",
+        deleteTag: "edit-delete", reportJunk: "dialog-warning", move: "folder-symbolic", copy: "edit-copy", saveLocal: "document-save",
+        saveMix: "document-save", deletePlaylist: "edit-delete", removeQueue: "list-remove", dismiss: "list-remove",
+        ban: "dialog-cancel", unban: "dialog-ok-apply"
+    })
+
+    // Roon's entries as drawn: { id, label, icon, call, link }. `link` is Roon's `open` (navigation).
+    function normalize(menu, k, phone, ri) {
+        if (k === "queueAll")
+            return host.queueAllEntries(phone, ri);
+        const out = [];
+        const src = menu && menu.entries ? menu.entries : [];
+        for (let i = 0; i < src.length; i++) {
+            const e = src[i];
+            out.push({ id: e.id, label: e.label || "", icon: host.icons[e.id] || "", call: e["call"] ? e["call"] : null, link: e["open"] ? e["open"] : null });
         }
-        if (k === "queue") {
-            if (!t.current)
-                e.push({ icon: "media-playback-start", text: "Play this now", action: "playNow" });
-            e.push({ icon: "media-playlist-play", text: "Play from here", action: "playFromHere" });
-            e.push({ icon: "list-remove", text: "Remove from queue", action: "remove" });
-            sep();
+        if (!menu)
+            return out;
+        const x = host.extras(k);
+        if (x.length) {
+            out.push({ separator: true });
+            for (let j = 0; j < x.length; j++)
+                out.push(x[j]);
         }
-        if (host.trackLike) {
-            if (!streaming)
-                e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
-            if (ctx === "playlist" && t.inEditablePlaylist && t.playlistItem)
-                e.push({ icon: "list-remove", text: "Remove from playlist", action: "removeFromPlaylist", args: { item: t.playlistItem } });
-            if (!streaming && t.hasLyrics)
-                e.push({ icon: "view-media-lyrics", text: "View lyrics…", action: "lyrics" });
-            if (!streaming && ctx !== "tracks")
-                e.push({ icon: "user-identity", text: "View credits…", action: "credits" });
-            if (t.workKey && ctx !== "tracks")
-                e.push({ icon: "view-media-track", text: "Go to composition", action: "go:work:" + t.workKey });
-            if (ctx !== "album") {
-                if (t.albumKey)
-                    e.push({ icon: "media-album-cover", image: t.image || "", text: "Go to album", action: "go:album:" + t.albumKey });
-                for (const a of artists)
-                    e.push({ icon: "view-media-artist", text: "Go to " + a.name, action: "go:artist:" + a.key });
-            }
-            if (!streaming)
-                e.push({ icon: "documentinfo", text: "View file info…", action: "fileInfo" });
-            else if (k === "track" && String(t.service || "").toLowerCase() === "tidal")
-                e.push({ icon: "documentinfo", text: "View TIDAL info…", action: "fileInfo" });
-            if (t.local)
-                e.push({ icon: "folder-open", text: "Go to folder", action: "goFolder" });
-            if (!streaming && k === "track")
-                e.push({ icon: "document-edit", text: "Edit track…", action: "edit", description: "Opens Roon's track editor." });
-            if (t.local)
-                e.push({ icon: "edit-delete", text: "Delete…", action: "previewDelete" });
-            if (t.inLibrary && t.service)
-                e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
-            e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
-            if (k === "track")
-                e.push({ icon: "emblem-shared", text: "Share…", action: "share" });
-            if (!streaming && k === "track")
-                host.libraryEntries(e, "track", sep);
-            if (k === "queue")
-                return e;
-            sep();
-            e.push({ icon: "media-playback-start", text: "Play now", action: "now" });
-            e.push({ icon: "media-skip-forward", text: "Add next", action: "next" });
-            e.push({ icon: "media-playlist-append", text: "Queue", action: "queue" });
-            e.push({ icon: "radio", text: "Start radio", action: "radio" });
+        return out;
+    }
+
+    // What Loom keeps beside Roon's list, after it: Delete for local files (Roon's library tile is greyed for them,
+    // and this is the one way into the delete flow), and Roon's play actions on rows that have no play button of their own.
+    function extras(k) {
+        const t = host.t, ctx = host.context, x = [];
+        if (!!t.local && (k === "track" || k === "album"))
+            x.push({ id: "x:delete", label: "Delete...", icon: "edit-delete" });
+        const hasPlay = !!host.hint.header || ctx === "albumPage" || ctx === "albumTrack" || ctx === "workPage" || ctx === "nowPlaying" || ctx === "queue";
+        if (hasPlay)
+            return x;
+        if (k === "track") {
+            x.push({ id: "x:play:now", label: "Play now", icon: "media-playback-start" });
+            x.push({ id: "x:play:next", label: "Add next", icon: "media-skip-forward" });
+            x.push({ id: "x:play:queue", label: "Queue", icon: "media-playlist-append" });
+            x.push({ id: "x:play:radio", label: "Start radio", icon: "radio" });
         } else if (k === "album") {
-            e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
-            if (t.local)
-                e.push({ icon: "folder-open", text: "Go to folder", action: "goFolder" });
-            if (t.local)
-                e.push({ icon: "edit-delete", text: "Delete…", action: "previewDelete" });
-            if (t.inLibrary && t.service)
-                e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
-            e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
-            e.push({ icon: "emblem-shared", text: "Share…", action: "share" });
-            if (t.inLibrary !== false)
-                e.push({ icon: "document-edit", text: "Edit album…", action: "edit", description: "Opens Roon's album editor." });
-            host.libraryEntries(e, "album", sep);
-            sep();
-            e.push({ icon: "media-playlist-shuffle", text: "Shuffle", action: "play:shuffle" });
-            e.push({ icon: "media-skip-forward", text: "Add next", action: "play:next" });
-            e.push({ icon: "media-playlist-append", text: "Queue", action: "play:queue" });
-            e.push({ icon: "radio", text: "Start radio", action: "play:radio" });
-            if (artists.length)
-                sep();
-            for (const a of artists)
-                e.push({ icon: "view-media-artist", text: "Go to " + a.name, action: "go:artist:" + a.key });
-        } else if (k === "artist") {
-            e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
-            if (t.artistOid)
-                e.push({ icon: "media-album-cover", text: "View albums in library", action: "artistAlbums" });
-            if (t.artistName)
-                e.push({ icon: "view-media-track", text: "View tracks in library", action: "artistTracks" });
-            e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this artist" : "Ban this artist", action: t.banned ? "unban" : "ban" });
-            e.push({ icon: "emblem-shared", text: "Share…", action: "share" });
-        } else if (k === "work") {
-            e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
-            e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this composition" : "Ban this composition", action: t.banned ? "unban" : "ban" });
-            sep();
-            e.push({ icon: "media-playback-start", text: "Play now", action: "play:now" });
-            e.push({ icon: "media-skip-forward", text: "Add next", action: "play:next" });
-            e.push({ icon: "media-playlist-append", text: "Queue", action: "play:queue" });
+            x.push({ id: "x:play:shuffle", label: "Shuffle", icon: "media-playlist-shuffle" });
+            x.push({ id: "x:play:next", label: "Add next", icon: "media-skip-forward" });
+            x.push({ id: "x:play:queue", label: "Queue", icon: "media-playlist-append" });
+            x.push({ id: "x:play:radio", label: "Start radio", icon: "radio" });
         } else if (k === "playlist") {
-            if (!t.service)
-                e.push({ icon: "tag", text: "Add to tag…", action: "tag" });
-            if (t.editable) {
-                e.push({ icon: "document-edit", text: "Edit…", action: "editPlaylist" });
-                e.push({ icon: "folder", text: "Move to folder…", action: "movePlaylist" });
+            x.push({ id: "x:play:now", label: "Play now", icon: "media-playback-start" });
+            x.push({ id: "x:play:shuffle", label: "Shuffle", icon: "media-playlist-shuffle" });
+            x.push({ id: "x:play:next", label: "Add next", icon: "media-skip-forward" });
+            x.push({ id: "x:play:queue", label: "Queue", icon: "media-playlist-append" });
+        } else if (k === "work") {
+            x.push({ id: "x:play:now", label: "Play now", icon: "media-playback-start" });
+            x.push({ id: "x:play:next", label: "Add next", icon: "media-skip-forward" });
+            x.push({ id: "x:play:queue", label: "Queue", icon: "media-playlist-append" });
+        } else if (k === "performance") {
+            x.push({ id: "x:play:now", label: "Play now", icon: "media-playback-start" });
+            x.push({ id: "x:play:next", label: "Add next", icon: "media-skip-forward" });
+            x.push({ id: "x:play:queue", label: "Queue", icon: "media-playlist-append" });
+        }
+        return x;
+    }
+
+    // The queue's own ⋮ (Roon's queue_add_menu; loomd builds no menu for it): the three entries, each through the
+    // queue picker. On a phone Roon's radio entries follow (on the desktop they are the radio panel's own ⋮).
+    function queueAllEntries(phone, ri) {
+        const e = [
+            { id: "q:playlist", label: "Add to a playlist...", icon: "media-playlist-append" },
+            { id: "q:tag", label: "Add to tag...", icon: "tag" }
+        ];
+        if (!phone)
+            e.push({ id: "q:export", label: "Export...", icon: "document-export" });
+        if (phone && ri) {
+            const radio = [];
+            if (ri.supportsExplicitFilter)
+                radio.push({ id: "q:radioExplicit", label: "Filter explicit content in Roon Radio", icon: "dialog-cancel", checkable: true, checked: !!ri.explicitFilter });
+            if (ri.supportsLibraryOnly)
+                radio.push({ id: "q:radioLibrary", label: "Limit Roon Radio to library", icon: "folder-music", checkable: true, checked: !!ri.libraryOnly });
+            if (ri.debugId)
+                radio.push({ id: "q:radioDebug", label: "Copy Roon Radio Debug ID", icon: "edit-copy" });
+            if (radio.length) {
+                e.push({ separator: true });
+                for (let i = 0; i < radio.length; i++)
+                    e.push(radio[i]);
             }
-            e.push({ icon: "edit-copy", text: "Copy…", action: "copy" });
-            if (t.deletable)
-                e.push({ icon: "edit-delete", text: "Delete playlist", action: "delete" });
-            sep();
-            e.push({ icon: "media-playback-start", text: "Play now", action: "play:now" });
-            e.push({ icon: "media-playlist-shuffle", text: "Shuffle", action: "play:shuffle" });
-            e.push({ icon: "media-skip-forward", text: "Add next", action: "play:next" });
-            e.push({ icon: "media-playlist-append", text: "Queue", action: "play:queue" });
         }
         return e;
     }
 
-    // Visibility in Roon (hide / unhide) and, for local files, Your file (rescan, re-identify, re-analyze).
-    // Roon's wording and descriptions; the Unhide entry belongs where the item is hidden.
-    function libraryEntries(e, what, sep) {
-        const t = host.t, album = what === "album", local = !!t.local;
-        sep();
-        e.push({ header: "Visibility in Roon" });
-        if (t.hidden)
-            e.push({ icon: "view-visible", text: album ? "Unhide album" : "Unhide track", action: "unhide",
-                     description: album ? "Unhides albums you've previously hidden in Roon. To see all hidden albums, visit Settings."
-                                        : "Unhides tracks you've previously hidden in Roon. To see all hidden tracks, visit Settings." });
-        else
-            e.push({ icon: "view-hidden", text: album ? "Hide album" : "Hide track", action: "hide",
-                     description: album ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings."
-                                        : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings." });
-        if (!local)
-            return;
-        e.push({ header: "Your file" });
-        e.push({ icon: "view-refresh", text: album ? "Rescan album" : "Rescan track", action: "file:libReScan",
-                 description: album ? "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album."
-                                    : "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder." });
-        e.push({ icon: "edit-find", text: album ? "Re-identify album" : "Re-identify track", action: "file:libReIdentify",
-                 description: "Tries to match these " + (album ? "albums" : "tracks") + " to Roon's database, just like a new import. This will not affect any edits you've made previously." });
-        e.push({ icon: "tools-check-spelling", text: album ? "Re-analyze album" : "Re-analyze track", action: "file:libReAnalyze",
-                 description: album ? "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis."
-                                    : "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis." });
+    // ---------------------------------------------------------------------------------- what an entry does
+    // The menu's item: its oid (an empty one is the open page's own item, which loomd resolves), its kind for calls
+    // that take Roon's kinds (a composer is an artist), and the track a queue row stands for.
+    function itemOid() { return host.t.oid || host.oid || (host.menuKind === "album" ? String(Roon.album.oid || "") : ""); }
+    function callKind() {
+        const k = host.menuKind;
+        return k === "composer" ? "artist" : k;
     }
+    function subjectOid() { return host.menuKind === "queue" ? (host.t.trackOid || host.hint.trackOid || "") : host.itemOid(); }
+    function send(call) { if (call) Roon.muse(call.method, call.args || ({})); }
+    function name() { return host.menuData.header && host.menuData.header.title ? String(host.menuData.header.title) : String(host.t.title || host.hint.title || ""); }
 
-    // What the menu is about, read before it closes (the Core resets the menu's subject after).
-    function act(action, args) {
-        const k = host.menuKind, id = host.t.oid || host.oid;
-        host.closeMenu();
-        Roon.itemAction(k, id, action, args || {});
+    // Go to <name> carries the performer's object id; the artist page opens by the PerformerId key, which the
+    // menu's own `artists` list pairs with the name.
+    function artistKey(link, label) {
+        const list = host.t.artists || [];
+        for (let i = 0; i < list.length; i++)
+            if (list[i].oid !== undefined && String(list[i].oid) === String(link.oid))
+                return String(list[i].key);
+        const who = String(label || "").replace(/^Go to /, "");
+        for (let i = 0; i < list.length; i++)
+            if (list[i].name === who)
+                return String(list[i].key);
+        return "";
+    }
+    function navigate(entry) {
+        const l = entry.link;
+        if (!l)
+            return;
+        if (l.url) { Qt.openUrlExternally(l.url); return; }
+        if (l.page === "album") Router.go("album", String(l.key));
+        else if (l.page === "work") Router.go("work", String(l.key));
+        else if (l.page === "artist") {
+            const key = host.artistKey(l, entry.label);
+            if (key !== "") Router.go("artist", key);
+            else console.warn("Go to artist: no PerformerId for object", l.oid);
+        } else if (l.page === "tracks" || l.page === "albums") {
+            const view = { focus: [{ column: host.menuKind === "composer" ? "composers" : "performers", id: String(l.performer), text: host.name(), exclude: false }], favorites: false, filter: "" };
+            if (l.page === "albums") Roon.setAlbumsView(view);
+            else Roon.setBrowserView("tracks", view);
+            Router.window.showPage(l.page, "");
+        }
     }
 
     function trigger(entry) {
-        // An album menu from the open page's own ⋯ has no oid of its own: it is the open album.
-        const a = entry.action, k = host.menuKind, t = host.t;
-        const id = host.t.oid || host.oid || (k === "album" ? String(Roon.album.oid || "") : "");
-        if (a.startsWith("go:album:")) { Router.go("album", a.substring(9)); return; }
-        if (a.startsWith("go:artist:")) { Router.go("artist", a.substring(10)); return; }
-        if (a.startsWith("go:work:")) { Router.go("work", a.substring(8)); return; }
-        if (a === "tag") { tagPicker.openFor("", k, id); return; }
-        if (a === "share") {
-            // The Core makes the link for the menu's own item (an empty oid: the open page's).
-            host.openShare(k === "queue" ? "track" : k, k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id);
+        const id = String(entry.id), k = host.menuKind, t = host.t, oid = host.itemOid();
+        if (entry.link) { host.navigate(entry); return; }
+        if (id.startsWith("q:")) { host.queueEntry(id, entry); return; }
+        if (id.startsWith("x:play:")) { host.play(id.substring(7)); return; }
+        if (id === "x:delete") {
+            // The delete flow opens when loomd answers previewDelete with deletePreview; a queue row is its track.
+            const dk = k === "queue" ? "track" : k;
+            if (Roon.mock) Roon.requestRemoveFromLibrary(dk, host.subjectOid());
+            else Roon.muse("previewDelete", { kind: dk, oid: host.subjectOid() });
             return;
         }
-        if (a === "goFolder") { Roon.goToFolder(k === "album" ? "album" : "track", k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id); return; }
-        if (a === "removeLibrary" || a === "previewDelete") {
-            // The delete flow (DeleteFlowDialog) opens when loomd answers with deletePreview. A queue row
-            // is its track; an empty oid is the open album, which loomd resolves itself.
-            const dk = k === "queue" ? "track" : k, doid = k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id;
-            if (Roon.mock) Roon.requestRemoveFromLibrary(dk, doid);
-            else Roon.muse("previewDelete", { kind: dk, oid: doid });
+        switch (id) {
+        case "addTag":
+            if (k === "genre") { if (host.hint.fromList) Roon.openGenre(host.name()); tagPicker.openFor("genre", "", ""); }
+            else tagPicker.openFor("", k === "composer" ? "artist" : k, oid);
             return;
-        }
-        if (a === "hide" || a === "unhide") {
-            Roon.muse("libHide", { kind: k === "album" ? "album" : "track", oids: [k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id], hide: a === "hide" });
+        case "removeFromTag":
+            Roon.loadTagsFor(k, oid);
+            Roon.muse("tagItem", { tag: host.hint.tagOid || "", on: false });
             host.closeMenu();
             return;
-        }
-        if (a.startsWith("file:")) {
-            Roon.muse(a.substring(5), { kind: k === "album" ? "album" : "track", oids: [k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id] });
+        case "removeFromPlaylist":
+            Roon.itemAction(k, oid, "removeFromPlaylist", { item: host.hint.playlistItem || t.playlistItem || "" });
             host.closeMenu();
             return;
-        }
-        if (a === "edit") {
-            host.closeMenu();
-            editor.openFor(k === "album" ? "album" : "track", k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id);
+        case "shareLink":
+        case "share":
+            host.send(entry.call);
+            shareLoader.active = true;
+            shareLoader.item.open();
             return;
+        case "export":
+            host.send(entry.call);
+            exportLoader.active = true;
+            exportLoader.item.open();
+            return;
+        case "edit":
+            host.closeMenu();
+            host.edit(k, oid);
+            return;
+        case "move": host.openMovePlaylist(oid); return;
+        case "copy": host.openCopyPlaylist(oid, host.name()); return;
+        case "deletePlaylist": host.confirmDeletePlaylist(oid, host.name()); return;
+        case "deleteTag": host.confirmDeleteTag(oid, host.name()); return;
+        case "hideEssentials":
+        case "showEssentials":
+        case "reportJunk":
+        case "saveMix":
+        default:
+            // Everything with a call: the call goes out exactly as loomd built it.
+            if (entry.call) host.send(entry.call);
+            else console.warn("Item menu: nothing to do for", id);
+            host.closeMenu();
         }
-        if (a === "radioExplicit") { Roon.muse("setRadioExplicitFilter", { on: !entry.checked }); return; }
-        if (a === "radioLibrary") { Roon.muse("setRadioLibraryOnly", { on: !entry.checked }); return; }
-        if (a === "radioDebug") {
+    }
+    function edit(k, oid) {
+        if (k === "track" || k === "album" || k === "queue")
+            editor.openFor(k === "album" ? "album" : "track", host.subjectOid());
+        else if (k === "playlist")
+            host.openEditPlaylist(oid);
+        else if (k === "genre")
+            genreEditorDlg.openFor(host.name());
+        else if (k === "tag")
+            host.openRenameTag(oid, host.name());
+        else if (k === "station")
+            stationEditor.openFor(String(host.hint.key || host.hint.albumKey || oid));
+    }
+    // Roon's play actions on a row that has no play button of its own (after Roon's entries).
+    function play(how) {
+        const k = host.menuKind, t = host.t, id = host.itemOid();
+        if (k === "album") Roon.playAlbum(t.albumKey || host.hint.albumKey || (host.oid === "" ? Roon.album.key || "" : ""), how);
+        else if (k === "playlist") Roon.playPlaylist(how, "", id);
+        else if (k === "work") Roon.playWork(how, id);
+        else if (k === "performance") Roon.playRecording(host.hint.index, how);
+        else Roon.itemAction(k, id, how, {});
+        host.closeMenu();
+    }
+
+    // The heart: loomd says which way it flips.
+    function heart() {
+        Roon.itemAction(host.callKind(), host.itemOid(), String(host.menuData.header ? host.menuData.header.heart : "favorite"), {});
+        host.closeMenu();
+    }
+
+    // The three tiles.
+    function quick(id) {
+        const k = host.menuKind, oid = host.itemOid(), t = host.t;
+        const sel = (host.menuData.quick || []).find(q => q.id === id);
+        host.closeMenu();
+        if (id === "library") {
+            if (k === "station") {
+                if (sel && sel.selected) host.confirmStationRemove(oid);
+                else Roon.muse("stationLibrary", { oid: oid, add: true });
+            } else if (sel && sel.selected) {
+                // Roon's "Remove from library" is the streaming branch of Delete.
+                if (Roon.mock) Roon.requestRemoveFromLibrary(k === "queue" ? "track" : k, host.subjectOid());
+                else Roon.muse("previewDelete", { kind: k === "queue" ? "track" : k, oid: host.subjectOid() });
+            } else {
+                Roon.itemAction(k, oid, "addLibrary", {});
+            }
+        } else if (id === "playlist") {
+            picker.openFor(host.callKind(), oid, {}, k !== "artist" && k !== "playlist");
+        } else if (id === "listenLater") {
+            // A queue row is its track for Listen Later.
+            const lk = k === "queue" ? "track" : host.callKind(), lo = k === "queue" ? host.subjectOid() : oid;
+            if (t.listenLater)
+                Roon.removeListenLater(host.hint.listenLaterOid || "", lk, lo, host.name());
+            else
+                Roon.itemAction(lk, lo, "listenLater", {});
+        } else if (id === "tag") {
+            if (k === "genre") { if (host.hint.fromList) Roon.openGenre(host.name()); tagPicker.openFor("genre", "", ""); }
+            else tagPicker.openFor("", host.callKind(), oid);
+        }
+    }
+
+    // ---------------------------------------------------------------------------------- the queue's own ⋮
+    function queueEntry(id, entry) {
+        if (id === "q:playlist") { queueScope.openFor("playlist"); return; }
+        if (id === "q:tag") { queueScope.openFor("tag"); return; }
+        if (id === "q:export") { queueScope.openFor("export"); return; }
+        if (id === "q:radioExplicit") { Roon.muse("setRadioExplicitFilter", { on: !entry.checked }); return; }
+        if (id === "q:radioLibrary") { Roon.muse("setRadioLibraryOnly", { on: !entry.checked }); return; }
+        if (id === "q:radioDebug") {
             clip.text = (Roon.radioInfo || {}).debugId || "";
             clip.selectAll();
             clip.copy();
             if (Router.window) Router.window.showPassiveNotification("Copied to clipboard");
-            return;
         }
-        if (a === "artistAlbums") {
-            Roon.setAlbumsView({ focus: [{ column: "performers", id: t.artistOid || "", text: t.artistName || "", exclude: false }], favorites: false, filter: "" });
-            Router.window.showPage("albums", "");
-            return;
-        }
-        if (a === "artistTracks") {
-            host.pendingTrackFilter = t.artistName || "";
-            Router.window.showPage("tracks", "");
-            filterTimer.restart();
-            return;
-        }
-        if (a === "editPlaylist") { host.openEditPlaylist(id); return; }
-        if (a === "movePlaylist") { host.openMovePlaylist(id); return; }
-        if (a.startsWith("tagScope:")) { tagPicker.openForQueue(a.substring(9)); return; }
-        if (a.startsWith("exportScope:")) { Roon.exportQueue(a.substring(12)); exportLoader.active = true; exportLoader.item.open(); return; }
-        if (a.startsWith("addScope:")) { picker.openFor("queueAll", "", { scope: a.substring(9) }, true); return; }
-        if (a === "copy") { host.openCopyPlaylist(id, t.title || host.hint.title || ""); return; }
-        if (a === "delete") { host.confirmDeletePlaylist(id, t.title || host.hint.title || ""); return; }
-        if (a === "clearUpcoming" || a === "clearAll") { Roon.clearQueue(a === "clearAll"); return; }
-        if (a.startsWith("play:")) {
-            const how = a.substring(5);
-            // Always the menu's own item, never the open page: the album's key comes with the menu
-            // (or the cell that opened it); an empty oid means the open page's own menu.
-            if (k === "album") Roon.playAlbum(t.albumKey || host.hint.albumKey || (host.oid === "" ? Roon.album.key || "" : ""), how);
-            else if (k === "playlist") Roon.playPlaylist(how, "", id);
-            else if (k === "work") Roon.playWork(how, id);
-            return;
-        }
-        host.act(a, entry.args);
     }
-    function quick(action) {
-        const k = host.menuKind, id = host.t.oid || host.oid;
-        if (action === "playlist")
-            picker.openFor(k, id, {}, k !== "artist" && k !== "playlist");
-        else
-            Roon.itemAction(k, id, action, {});
+    function queueScopeChosen(purpose, scope) {
+        if (purpose === "playlist") picker.openFor("queueAll", "", { scope: scope }, true);
+        else if (purpose === "tag") tagPicker.openForQueue(scope);
+        else { Roon.exportQueue(scope); exportLoader.active = true; exportLoader.item.open(); }
     }
-
-    property string pendingTrackFilter: ""
-    Timer {
-        id: filterTimer
-        interval: 400
-        onTriggered: Roon.loadList("tracks", { filter: host.pendingTrackFilter })
-    }
+    QueueScopeDialog { id: queueScope; previous: host.t.previous || 0; upcoming: host.t.upcoming || 0; onChosen: (purpose, scope) => host.queueScopeChosen(purpose, scope) }
 
     ItemMenuDesktop {
         id: desktopMenu
         t: host.t
+        menuData: host.menuData
+        ready: host.ready
         kind: host.menuKind
         entries: host.entries
         onEntryTriggered: entry => host.trigger(entry)
-        onQuickChosen: action => host.quick(action)
-        onHeartClicked: host.act(host.t.favorite ? "unfavorite" : "favorite")
+        onQuickChosen: id => host.quick(id)
+        onHeartClicked: host.heart()
     }
     ItemMenuDrawer {
         id: drawer
         t: host.t
+        menuData: host.menuData
+        ready: host.ready
         kind: host.menuKind
         entries: host.entries
         onEntryTriggered: entry => host.trigger(entry)
-        onQuickChosen: action => host.quick(action)
-        onHeartClicked: host.act(host.t.favorite ? "unfavorite" : "favorite")
+        onQuickChosen: id => host.quick(id)
+        onHeartClicked: host.heart()
     }
 
     // Go to folder resolves in the Core, then the folder opens here.
@@ -479,6 +563,75 @@ Item {
     DeleteFlowDialog { id: deleteFlow }
     MetadataEditorDialog { id: editor }
     function openEditor(kind, oid) { editor.openFor(kind, oid); }
+
+    StationEditDialog { id: stationEditor }
+    GenreEditorDialog { id: genreEditorDlg }
+
+    // Edit... on a tag: its name.
+    function openRenameTag(oid, name) {
+        renameTagDialog.oid = oid;
+        renameTagField.text = name || "";
+        renameTagDialog.open();
+    }
+    SheetDialog {
+        id: renameTagDialog
+        property string oid
+        title: "Rename tag"
+        standardButtons: Kirigami.Dialog.NoButton
+        padding: Kirigami.Units.largeSpacing
+        preferredWidth: Kirigami.Units.gridUnit * 22
+        onOpened: { renameTagField.forceActiveFocus(); renameTagField.selectAll(); }
+        customFooterActions: [
+            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: renameTagDialog.close() },
+            Kirigami.Action {
+                text: "Save"
+                icon.name: "document-save"
+                enabled: renameTagField.text.trim() !== ""
+                onTriggered: { Roon.renameTag(renameTagDialog.oid, renameTagField.text.trim()); renameTagDialog.close(); }
+            }
+        ]
+        ColumnLayout {
+            spacing: Kirigami.Units.largeSpacing
+            Controls.TextField {
+                id: renameTagField
+                Layout.fillWidth: true
+                placeholderText: "Tag name"
+                onAccepted: if (text.trim() !== "") { Roon.renameTag(renameTagDialog.oid, text.trim()); renameTagDialog.close(); }
+            }
+            // Whose tag it is: only for the tag the open tag page shows (that is where the Core tells).
+            Controls.Button {
+                visible: String(Roon.tagInfo.oid || Roon.tagInfo.id || "") === renameTagDialog.oid && !Roon.tagInfo.smart
+                icon.name: Roon.tagInfo.shared ? "user" : "group"
+                text: Roon.tagInfo.shared ? "Assign to my profile" : "Make shared (all profiles)"
+                onClicked: {
+                    const prof = (Roon.profiles || []).find(p => p.id === Roon.profileId);
+                    Roon.setTagOwner(renameTagDialog.oid, Roon.tagInfo.shared && prof ? String(prof.oid || prof.id || "") : "");
+                    renameTagDialog.close();
+                }
+            }
+        }
+    }
+
+    // Remove from library on a station: Roon's confirm, then stationLibrary.
+    property string stationToRemove: ""
+    function confirmStationRemove(oid) {
+        host.stationToRemove = String(oid);
+        stationRemoveDialog.open();
+    }
+    Kirigami.PromptDialog {
+        id: stationRemoveDialog
+        title: "Delete station"
+        subtitle: "Are you sure you want to remove 1 station from your library?"
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: stationRemoveDialog.close() },
+            Kirigami.Action {
+                text: "Delete"
+                icon.name: "edit-delete"
+                onTriggered: { Roon.muse("stationLibrary", { oid: host.stationToRemove, add: false }); stationRemoveDialog.close(); }
+            }
+        ]
+    }
 
     // Roon's confirmations, in Roon's words.
     function confirmDeletePlaylist(oid, title) {

@@ -149,6 +149,7 @@ Kirigami.ScrollablePage {
                 playable: (modelData.kind === "track" && !!modelData.oid) || (modelData.kind !== "track" && !!modelData.key)
                 menuKind: modelData.kind === "track" ? "track" : "album"
                 menuOid: modelData.oid || ""
+                menuContext: "home"
                 menuKey: modelData.kind === "track" ? (modelData.albumKey || "") : (modelData.key || "")
                 onClicked: root.openAlbum(modelData.kind === "track" ? modelData.albumKey : modelData.key)
                 onPlayClicked: {
@@ -199,6 +200,7 @@ Kirigami.ScrollablePage {
                     playable: model.kind === "album"
                     menuKind: model.kind === "album" || model.kind === "artist" ? model.kind : ""
                     menuOid: model.oid || ""
+                    menuContext: "home"
                     menuKey: model.key || ""
                     onClicked: Router.go(model.kind === "album" ? "album" : model.kind === "artist" ? "artist" : "", model.key)
                     onPlayClicked: Roon.playAlbum(model.key, "now")
@@ -291,6 +293,7 @@ Kirigami.ScrollablePage {
                         playable: !!modelData.key
                         menuKind: "album"
                         menuOid: modelData.oid || ""
+                        menuContext: "home"
                         menuKey: modelData.key
                         onClicked: root.openAlbum(modelData.key)
                         onPlayClicked: Roon.playAlbum(modelData.key, "now")
@@ -392,6 +395,12 @@ Kirigami.ScrollablePage {
                 required property var modelData
                 width: mixes.itemWidth
                 height: mixes.itemHeight
+                ContextTrigger {
+                    menuKind: "mix"
+                    menuOid: mix.modelData.oid || ""
+                    menuContext: "home"
+                    menuHint: ({ title: mix.modelData.title || "", subtitle: mix.modelData.subtitle || "", image: mix.modelData.image || "" })
+                }
                 CoverImage {
                     anchors.fill: parent
                     imageKey: mix.modelData.image || ""
@@ -432,6 +441,19 @@ Kirigami.ScrollablePage {
                 }
                 Controls.RoundButton {
                     anchors.top: parent.top
+                    anchors.left: parent.left
+                    anchors.margins: Kirigami.Units.largeSpacing
+                    icon.name: "overflow-menu"
+                    text: "More"
+                    display: Controls.AbstractButton.IconOnly
+                    enabled: !!mix.modelData.oid
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: Router.window.openContextMenu("mix", mix.modelData.oid, { context: "home", title: mix.modelData.title || "", subtitle: mix.modelData.subtitle || "", image: mix.modelData.image || "" })
+                }
+                Controls.RoundButton {
+                    anchors.top: parent.top
                     anchors.right: parent.right
                     anchors.margins: Kirigami.Units.largeSpacing
                     highlighted: true
@@ -467,6 +489,7 @@ Kirigami.ScrollablePage {
                 playable: !!modelData.oid
                 menuKind: "playlist"
                 menuOid: modelData.oid || ""
+                menuContext: "home"
                 onClicked: root.openPlaylist(modelData.oid)
                 onPlayClicked: Roon.playHome("playlist", modelData.oid)
             }
@@ -867,6 +890,7 @@ Kirigami.ScrollablePage {
                 title: modelData.title || modelData.name || ""
                 menuKind: "artist"
                 menuOid: modelData.oid || ""
+                menuContext: "home"
                 onClicked: root.openArtist(modelData.key)
             }
         }
@@ -938,6 +962,7 @@ Kirigami.ScrollablePage {
                                 subtitle: modelData.subtitle || ""
                                 menuKind: "artist"
                                 menuOid: modelData.oid || ""
+                                menuContext: "home"
                                 onClicked: root.openArtist(modelData.key)
                             }
                         }
@@ -966,6 +991,7 @@ Kirigami.ScrollablePage {
                 playable: !!model.oid
                 menuKind: "playlist"
                 menuOid: model.oid || ""
+                menuContext: "home"
                 onClicked: root.openPlaylist(model.oid)
                 onPlayClicked: Roon.playHome("playlist", model.oid)
             }

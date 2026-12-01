@@ -48,7 +48,7 @@ Kirigami.ScrollablePage {
     title: a.title || "Album"
 
     // Screenshot hook ("album@shotMenu"): the album's ⋯ menu.
-    function shotMenu() { Router.window.openContextMenu("album", "", { local: true, inLibrary: true, title: a.title || "", subtitle: a.artist || "", image: a.image || "", artists: a.artists || [] }); }
+    function shotMenu() { Router.window.openContextMenu("album", "", { context: "albumPage", header: true, local: true, inLibrary: true, title: a.title || "", subtitle: a.artist || "", image: a.image || "", artists: a.artists || [] }); }
     function reload() {
         if (navArgs && navArgs.key)
             Roon.openAlbum(String(navArgs.key));
@@ -184,7 +184,7 @@ Kirigami.ScrollablePage {
                         Controls.ToolTip.visible: hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                        onClicked: Router.window.openContextMenu("album", "", { title: page.a.title || "", subtitle: page.a.artist || "",
+                        onClicked: Router.window.openContextMenu("album", "", { context: "albumPage", header: true, title: page.a.title || "", subtitle: page.a.artist || "",
                                                                                  image: page.a.image || "", artists: page.a.artists || [] })
                     }
                 }
@@ -398,8 +398,8 @@ Kirigami.ScrollablePage {
                         showNumber: !!Roon.showTrackNumbers
                         multiDisc: !!page.a.multiDisc
                         showFormat: !!page.a.mixedFormats
-                        context: "album"
-                        menuHint: ({ subtitle: page.a.artist || "", image: page.a.image || "" })
+                        context: "albumTrack"
+                        menuHint: ({ subtitle: page.a.artist || "", image: page.a.image || "", albumKey: page.a.key || "" })
                         onActivated: Roon.playAlbumTrack(entry.modelData.i, "from")
                     }
                     Kirigami.Separator {

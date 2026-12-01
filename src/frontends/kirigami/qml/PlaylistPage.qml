@@ -51,7 +51,7 @@ Kirigami.ScrollablePage {
     function openColumns() { if (list.headerItem) list.headerItem.openColumns(); }
     function openMenu() {
         if (info.oid)
-            Router.window.openContextMenu("playlist", info.oid, { title: info.title || "", subtitle: info.subtitle || "", image: meta.image || "" });
+            Router.window.openContextMenu("playlist", info.oid, { header: true, title: info.title || "", subtitle: info.subtitle || "", image: meta.image || "" });
     }
     function toggleColumn(id) {
         const cols = chosen.filter(c => c !== "" && c !== id);
@@ -309,7 +309,7 @@ Kirigami.ScrollablePage {
                 id: hold
                 menuKind: "track"
                 menuOid: row.model.oid || ""
-                menuHint: ({ context: "playlist", title: row.model.title || "", subtitle: row.artist, image: row.model.image || "", playlistItem: row.model.key || "" })
+                menuHint: ({ context: "playlistItem", title: row.model.title || "", subtitle: row.artist, image: row.model.image || "", playlistItem: row.model.key || "" })
             }
             contentItem: RowLayout {
                 spacing: page.colGap
@@ -437,7 +437,7 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Router.window.openContextMenu("track", row.model.oid || "", {
-                        context: "playlist", playlistItem: row.model.key || "", title: row.model.title || "",
+                        context: "playlistItem", playlistItem: row.model.key || "", title: row.model.title || "",
                         subtitle: row.artist, image: row.model.image || "" })
                 }
             }

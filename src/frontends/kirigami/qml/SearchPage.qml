@@ -241,6 +241,7 @@ Kirigami.ScrollablePage {
                     menuKind: ["album", "artist", "work", "playlist"].indexOf(modelData.kind) >= 0 ? modelData.kind : ""
                     menuOid: modelData.oid || ""
                     menuKey: modelData.key || ""
+                    menuContext: "search"
                     rating: modelData.kind === "album" && modelData.rating !== undefined ? modelData.rating : -1
                     isPick: modelData.kind === "album" && !!modelData.isPick
                     onClicked: pg.open(modelData)
@@ -270,6 +271,7 @@ Kirigami.ScrollablePage {
                         readonly property string k: rr.isTrack ? "track" : (["album", "artist", "work", "playlist"].indexOf(rr.modelData.kind) >= 0 ? rr.modelData.kind : "")
                         menuKind: k
                         menuOid: rr.modelData.oid || ""
+                        menuContext: "search"
                         menuHint: ({ title: rr.modelData.title, subtitle: rr.modelData.subtitle, image: rr.modelData.image, albumKey: k === "album" ? (rr.modelData.key || "") : "" })
                     }
                     contentItem: RowLayout {
@@ -312,7 +314,7 @@ Kirigami.ScrollablePage {
                             Controls.ToolTip.visible: hovered
                             Controls.ToolTip.text: text
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                            onClicked: root.openContextMenu("track", rr.modelData.oid, { title: rr.modelData.title, subtitle: rr.modelData.subtitle, image: rr.modelData.image })
+                            onClicked: root.openContextMenu("track", rr.modelData.oid, { context: "search", title: rr.modelData.title, subtitle: rr.modelData.subtitle, image: rr.modelData.image })
                         }
                     }
                 }

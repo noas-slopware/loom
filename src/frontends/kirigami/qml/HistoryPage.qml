@@ -8,7 +8,7 @@ TablePage {
     sortPage: "history"
     noun: "plays"
     menuKind: "track"
-    menuContext: ""
+    menuContext: "history"
     sectionRole: "section"
     selectable: true
     filterable: true

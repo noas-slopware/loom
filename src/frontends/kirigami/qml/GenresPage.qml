@@ -121,7 +121,14 @@ Kirigami.ScrollablePage {
                     anchors.fill: parent
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
-                    onClicked: root.openGenre(cell.modelData.title)
+                    onPressed: genreMenu.consumed = false
+                    onClicked: if (!genreMenu.consumed) root.openGenre(cell.modelData.title)
+                }
+                ContextTrigger {
+                    id: genreMenu
+                    menuKind: "genre"
+                    menuOid: cell.modelData.oid || cell.modelData.title || ""
+                    menuHint: ({ title: cell.modelData.title || "", fromList: true })
                 }
             }
         }

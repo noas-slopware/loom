@@ -29,7 +29,7 @@ Controls.ItemDelegate {
     property bool showHeart: true
     property bool showCredits: true
     property string subtitle               // plain line when the row has no credit data
-    property string context                // track menu context: "album" | "playlist" | "tracks" | ...
+    property string context                // Roon's opener for the track menu: "albumTrack", "tracks", "history", ...
     property var menuHint: ({})
     property bool autoMenu: true
     signal activated
@@ -40,11 +40,23 @@ Controls.ItemDelegate {
     readonly property bool hasCredits: credits.performed.length + credits.composed.length + credits.arranged.length + credits.lyrics.length > 0
     readonly property int recordingCount: (Roon.prefs.libraryCounts ? track.libraryRecordings : track.recordings) || 0
 
+    // Everyone the row credits, for the menu's "Go to <name>" entries (Roon's artistlist).
+    readonly property var credited: {
+        const out = [], seen = {};
+        const groups = [track.performedBy || [], track.composedBy || [], track.arrangedBy || [], track.lyricsBy || []];
+        for (let g = 0; g < groups.length; g++)
+            for (let i = 0; i < groups[g].length; i++) {
+                const p = groups[g][i];
+                if (p.oid && !seen[p.oid]) { seen[p.oid] = true; out.push({ oid: String(p.oid), name: p.name || "" }); }
+            }
+        return out;
+    }
+
     function openMenu() {
         root.menuRequested(more);
         if (root.autoMenu && root.track.oid && Router.window)
             Router.window.openContextMenu("track", root.track.oid, Object.assign({
-                context: root.context, title: root.track.title || "", subtitle: root.subtitle,
+                context: root.context, credited: root.credited, title: root.track.title || "", subtitle: root.subtitle,
                 image: root.track.image || "" }, root.menuHint));
     }
 
@@ -61,7 +73,7 @@ Controls.ItemDelegate {
         menuKind: "track"
         menuOid: root.track.oid || ""
         menuEnabled: root.autoMenu
-        menuHint: Object.assign({ context: root.context, title: root.track.title || "", subtitle: root.subtitle, image: root.track.image || "" }, root.menuHint)
+        menuHint: Object.assign({ context: root.context, credited: root.credited, title: root.track.title || "", subtitle: root.subtitle, image: root.track.image || "" }, root.menuHint)
         onRequested: (x, y) => root.menuRequested(more)
     }
 

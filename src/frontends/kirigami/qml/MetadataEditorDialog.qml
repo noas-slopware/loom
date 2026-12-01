@@ -20,6 +20,8 @@ SheetDialog {
     property var draft: ({})
     property var changed: ({})
     property bool revertAsked: false
+    property var galleryTest: null     // screenshot hook: the album images the Core would send
+    function shotConfirm() { images.shotConfirm(); }
 
     readonly property var textFields: isAlbum
         ? [{ id: "title", label: "Title" }, { id: "version", label: "Version" },
@@ -53,7 +55,7 @@ SheetDialog {
     }
     onInfoChanged: if (ready) load()
     onReadyChanged: if (ready) load()
-    onClosed: Roon.muse("editClear")
+    onClosed: { Roon.muse("editClear"); if (isAlbum) images.clear(); }
     function setField(f, value) {
         const d = Object.assign({}, draft), c = Object.assign({}, changed);
         d[f] = Object.assign({}, d[f], { value: value, pref: "edit" });
@@ -209,6 +211,54 @@ SheetDialog {
                         text: "Add"
                         enabled: genreField.text.trim() !== "" && (root.draft.genres || []).indexOf(genreField.text.trim()) < 0
                         onClicked: { root.setFlag("genres", (root.draft.genres || []).concat([genreField.text.trim()])); genreField.text = ""; }
+                    }
+                }
+            }
+            AlbumImagesSection {
+                id: images
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                visible: root.isAlbum
+                oid: root.isAlbum && root.ready ? root.oid : ""
+                testData: root.galleryTest
+            }
+            // Your file (local files only): rescan, re-identify, re-analyze, with Roon's descriptions.
+            ColumnLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                visible: !!root.unit("title").hasFile
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Label { text: "Your file"; font.weight: Font.DemiBold }
+                Repeater {
+                    model: [
+                        { op: "libReScan", icon: "view-refresh", album: "Rescan album", track: "Rescan track",
+                          albumText: "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album.",
+                          trackText: "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder." },
+                        { op: "libReIdentify", icon: "edit-find", album: "Re-identify album", track: "Re-identify track",
+                          albumText: "Tries to match these albums to Roon's database, just like a new import. This will not affect any edits you've made previously.",
+                          trackText: "Tries to match these tracks to Roon's database, just like a new import. This will not affect any edits you've made previously." },
+                        { op: "libReAnalyze", icon: "tools-check-spelling", album: "Re-analyze album", track: "Re-analyze track",
+                          albumText: "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis.",
+                          trackText: "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis." }
+                    ]
+                    delegate: RowLayout {
+                        id: fileRow
+                        required property var modelData
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.largeSpacing
+                        Controls.Button {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                            icon.name: fileRow.modelData.icon
+                            text: root.isAlbum ? fileRow.modelData.album : fileRow.modelData.track
+                            onClicked: Roon.muse(fileRow.modelData.op, { kind: root.kind, oids: [root.oid] })
+                        }
+                        Controls.Label {
+                            Layout.fillWidth: true
+                            text: root.isAlbum ? fileRow.modelData.albumText : fileRow.modelData.trackText
+                            wrapMode: Text.Wrap
+                            font: Ui.smallFont
+                            color: Kirigami.Theme.disabledTextColor
+                        }
                     }
                 }
             }
