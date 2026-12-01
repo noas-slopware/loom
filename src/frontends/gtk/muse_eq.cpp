@@ -3,6 +3,7 @@
 // with dspSetSpec; the editor keeps its own working copy so two quick edits do not lose each other.
 #include "app.h"
 #include "muse.h"
+#include "pages/settings.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -19,12 +20,59 @@ namespace {
 struct BandType {
     const char *id, *label;
     bool gain, q, slope;
+    const char *description;   // popup_filter_type_picker, verbatim
 };
+// In the order of Roon's type picker.
 const BandType kTypes[] = {
-    {"equalize_frequency", "Peak/dip", true, true, false}, {"low_shelf", "Low shelf", true, true, false}, {"high_shelf", "High shelf", true, true, false},
-    {"low_pass", "Low pass", false, false, true},           {"high_pass", "High pass", false, false, true}, {"band_pass", "Band pass", false, true, false},
-    {"band_stop", "Band stop", false, true, false},
+    {"equalize_frequency", "Peak/dip", true, true, false,
+     "Adjust the loudness of a specific frequency. Sometimes referred to as \"Parametric\" or \"Presence\" filters."},
+    {"high_shelf", "High shelf", true, true, false, "Adjust the loudness of high frequencies, without adjusting lower frequencies."},
+    {"low_shelf", "Low shelf", true, true, false, "Adjust the loudness of low frequencies, without adjusting higher frequencies."},
+    {"high_pass", "High pass", false, false, true, "Preserve high frequencies and attenuate low frequencies."},
+    {"low_pass", "Low pass", false, false, true, "Preserve low frequencies and attenuate high frequencies."},
+    {"band_pass", "Band Pass", false, true, false, "Preserve a segment of the frequency range while attenuating higher and lower frequencies"},
+    {"band_stop", "Band stop", false, true, false,
+     "Severely attenuate part of the frequency range, without affecting higher or lower frequencies. Steep band-stop filters are sometimes referred to as \"notch\" filters."},
 };
+
+// popup_filter_type_picker: one row per type with Roon's description; fn(type id).
+void typePicker(const std::string &title, const std::string &current, std::function<void(const std::string &)> fn)
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, title.c_str());
+    adw_dialog_set_content_width(d, 460);
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+    GtkWidget *list = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(list, "boxed-list");
+    setMargins(list, 12);
+    for (const BandType &t : kTypes) {
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), t.label);
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(t.description).c_str());
+        adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+        GtkWidget *mark = gtk_image_new_from_icon_name("object-select-symbolic");
+        gtk_widget_set_opacity(mark, current == t.id ? 1.0 : 0.0);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), mark);
+        gtk_widget_set_name(row, (std::string("muse-type-") + t.id).c_str());
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        const std::string id = t.id;
+        on(row, "activated", [d, fn, id] {
+            adw_dialog_close(d);
+            fn(id);
+        });
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+    }
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), list);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
+    adw_dialog_set_child(d, tv);
+    adw_dialog_present(d, GTK_WIDGET(app().win));
+}
 
 const BandType *typeOf(const std::string &id)
 {
@@ -376,18 +424,21 @@ GtkWidget *bandRow(const EqPtr &st, int i)
             adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), esc(bandSummary(st->band(i))).c_str());
         gtk_widget_queue_draw(st->graph);
     };
-    // type
-    std::vector<std::string> labels;
-    int sel = 0;
-    for (size_t k = 0; k < std::size(kTypes); ++k) {
-        labels.push_back(kTypes[k].label);
-        if (t == &kTypes[k])
-            sel = int(k);
-    }
-    adw_expander_row_add_row(ADW_EXPANDER_ROW(er), comboRow((id + "type").c_str(), "Type", "", labels, sel, [st, i](int k) {
-        if (i < int(st->count()) && jstr(st->band(i), "type") != kTypes[k].id)
-            setType(st, i, kTypes[k].id);
-    }));
+    // type: Roon's picker with a description per type
+    GtkWidget *typeRow = adw_action_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(typeRow), "Type");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(typeRow), t->label);
+    gtk_widget_add_css_class(typeRow, "property");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(typeRow), gtk_image_new_from_icon_name("pan-down-symbolic"));
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(typeRow), TRUE);
+    gtk_widget_set_name(typeRow, (id + "type").c_str());
+    on(typeRow, "activated", [st, i, cur = std::string(t->id)] {
+        typePicker("Type", cur, [st, i](const std::string &type) {
+            if (i < int(st->count()) && jstr(st->band(i), "type") != type)
+                setType(st, i, type);
+        });
+    });
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(er), typeRow);
     adw_expander_row_add_row(ADW_EXPANDER_ROW(er), spinRow((id + "freq").c_str(), "Frequency (Hz)", "", kFMin, kFMax, 1, 1, jnum(b, "frequency", 1000), [st, i, summaryUpdate](double v) {
         if (i >= int(st->count()))
             return;
@@ -414,7 +465,7 @@ GtkWidget *bandRow(const EqPtr &st, int i)
     if (t->slope) {
         std::vector<std::string> slopes;
         for (int o = 1; o <= 6; ++o)
-            slopes.push_back(std::to_string(6 * o) + " dB/octave");
+            slopes.push_back(std::to_string(6 * o) + " dB/Octave");
         const int order = std::clamp(int(std::lround(jnum(b, "order", 1))), 1, 6);
         adw_expander_row_add_row(ADW_EXPANDER_ROW(er), comboRow((id + "slope").c_str(), "Slope", "", slopes, order - 1, [st, i, summaryUpdate](int k) {
             if (i >= int(st->count()))
@@ -464,6 +515,7 @@ void rebuildBands(const EqPtr &st)
     }
     if (st->sel >= int(st->count()))
         st->sel = -1;
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(st->bandGroup), st->count() ? nullptr : "Tap above to add a band.");
     gtk_widget_queue_draw(st->graph);
 }
 
@@ -485,7 +537,7 @@ GtkWidget *presetMenu(const EqPtr &st)
     gtk_widget_set_name(mb, "muse-eq-presets");
     GtkWidget *content = adw_button_content_new();
     adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), "document-save-symbolic");
-    adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "EQ presets");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(content), "Save/load EQ");
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
     addClasses(mb, {"flat"});
     GtkWidget *pop = gtk_popover_new();
@@ -494,7 +546,7 @@ GtkWidget *presetMenu(const EqPtr &st)
     gtk_widget_set_size_request(box, 280, -1);
     JsonArray *presets = jarr(jobj(S().propObj("zoneDsp"), "config"), "eqPresets");
     if (jlen(presets))
-        gtk_box_append(GTK_BOX(box), label("Load EQ", {"heading", "dim-label"}));
+        gtk_box_append(GTK_BOX(box), label("Save/load EQ", {"heading", "dim-label"}));
     for (guint i = 0; i < jlen(presets); ++i) {
         const std::string poid = jstr(jat(presets, i), "oid"), name = jstr(jat(presets, i), "name");
         GtkWidget *row = hbox(2);
@@ -515,11 +567,12 @@ GtkWidget *presetMenu(const EqPtr &st)
         gtk_widget_set_name(edit, "muse-eq-edit");
         onClick(edit, [pop, poid, name] {
             gtk_popover_popdown(GTK_POPOVER(pop));
-            nameDialog("Rename EQ", "EQ name", name, "Rename", "Enter a name for your EQ.",
-                       [poid](const std::string &n) { S().call("dspEqRenamePreset", J{{"oid", poid}, {"name", n}}); }, "Delete", [poid] {
-                           confirmDialog("Delete preset?", "Are you sure you want to delete this preset? This can't be undone.", "Delete", true,
-                                         [poid] { S().call("dspEqDeletePreset", J{{"oid", poid}}); });
-                       });
+            // dialog_edit_dsp_preset for an EQ preset: "Rename EQ" / "EQ name", Delete on the left
+            presetNameDialog("Rename EQ", "EQ name", name, "New preset name", presetNames("eqPresets"),
+                             [poid](const std::string &n) { S().call("dspEqRenamePreset", J{{"oid", poid}, {"name", n}}); }, [poid] {
+                                 confirmDialog("Delete preset?", "Are you sure you want to delete this preset? This can't be undone", "Yes", true,
+                                               [poid] { S().call("dspEqDeletePreset", J{{"oid", poid}}); });
+                             });
         });
         gtk_box_append(GTK_BOX(row), load);
         gtk_box_append(GTK_BOX(row), edit);
@@ -540,10 +593,8 @@ GtkWidget *presetMenu(const EqPtr &st)
     };
     const std::string sub = st->subOid;
     entry("Save EQ as…", "muse-eq-save", [sub] {
-        nameDialog("Save EQ as", "EQ name", "", "Save", "Enter a name for your EQ.", [sub](const std::string &n) { S().call("dspEqSavePreset", J{{"oid", sub}, {"name", n}}); });
-    });
-    entry("Reset EQ", "muse-eq-reset", [sub] {
-        confirmDialog("Are you sure?", "This will reset this EQ back to the default settings. It cannot be undone.", "Reset", true, [sub] { S().call("dspEqReset", J{{"oid", sub}}); });
+        presetNameDialog("Save preset", "Preset name", "", "", presetNames("eqPresets"),
+                         [sub](const std::string &n) { S().call("dspEqSavePreset", J{{"oid", sub}, {"name", n}}); });
     });
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
@@ -656,19 +707,32 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
     gtk_button_set_child(GTK_BUTTON(add), addc);
     addClasses(add, {"flat"});
     gtk_widget_set_name(add, "muse-eq-add-band");
+    // Roon's "Add band" opens the type picker first; the new band gets that type.
     onClick(add, [st] {
-        JsonObject *b = json_object_new();
-        json_object_set_string_member(b, "type", "equalize_frequency");
-        setNum(b, "q", 1);
-        setNum(b, "gainDb", 0);
-        setNum(b, "frequency", 1000);
-        json_object_set_null_member(b, "order");
-        json_object_set_boolean_member(b, "enabled", true);
-        json_array_add_object_element(st->bands(), b);
-        st->sel = int(st->count()) - 1;
-        commit(st);
-        rebuildBands(st);
-        selectBand(st, st->sel);
+        typePicker("Add band", "", [st](const std::string &type) {
+            const BandType *t = typeOf(type);
+            JsonObject *b = json_object_new();
+            json_object_set_string_member(b, "type", t->id);
+            setNum(b, "frequency", 1000);
+            if (t->q)
+                setNum(b, "q", 1);
+            else
+                json_object_set_null_member(b, "q");
+            if (t->gain)
+                setNum(b, "gainDb", 0);
+            else
+                json_object_set_null_member(b, "gainDb");
+            if (t->slope)
+                json_object_set_int_member(b, "order", 1);
+            else
+                json_object_set_null_member(b, "order");
+            json_object_set_boolean_member(b, "enabled", true);
+            json_array_add_object_element(st->bands(), b);
+            st->sel = int(st->count()) - 1;
+            commit(st);
+            rebuildBands(st);
+            selectBand(st, st->sel);
+        });
     });
     adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(st->bandGroup), add);
     gtk_box_append(GTK_BOX(box), st->bandGroup);
@@ -724,6 +788,22 @@ void remixEditor(GtkWidget *box, JsonObject *filter, bool showAll)
     const std::string sub = jstr(filter, "subOid");
     JsonArray *rules = jarr(filter, "rules");
     GtkWidget *grp = group("Mixing rules");
+    // the channel objects stay as the Core sent them; Roon's items read "1: Left", "2: Right", ...
+    auto chans = std::make_shared<std::vector<std::shared_ptr<JsonNode>>>();
+    std::vector<std::string> names;
+    std::vector<gint64> numbers;
+    JsonArray *all = jarr(filter, "allChannels");
+    for (guint i = 0; i < jlen(all); ++i) {
+        chans->emplace_back(json_node_copy(json_array_get_element(all, i)), json_node_unref);
+        names.push_back(std::to_string(jint(jat(all, i), "channel", 0) + 1) + ": " + jstr(jat(all, i), "name"));
+        numbers.push_back(jint(jat(all, i), "channel", 0));
+    }
+    auto indexOf = [&numbers](JsonObject *ch) {
+        for (size_t k = 0; k < numbers.size(); ++k)
+            if (ch && numbers[k] == jint(ch, "channel", -1))
+                return int(k);
+        return -1;
+    };
     for (guint i = 0; i < jlen(rules); ++i) {
         JsonObject *r = jat(rules, i);
         const std::string roid = jstr(r, "oid");
@@ -732,6 +812,14 @@ void remixEditor(GtkWidget *box, JsonObject *filter, bool showAll)
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(er), (jstr(r, "input") + " → " + jstr(r, "output")).c_str());
         char buf[32];
         adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), (std::string(g_ascii_formatd(buf, sizeof buf, "%.3g", jnum(r, "gainDb"))) + " dB").c_str());
+        for (const char *which : {"Input", "Output"}) {
+            const std::string w = which, key = w == "Input" ? "inputChannel" : "outputChannel";
+            adw_expander_row_add_row(ADW_EXPANDER_ROW(er), comboRow(("muse-mix-" + lower(w) + "-" + roid).c_str(), w + " channel", "", names,
+                                                                indexOf(jobj(r, key.c_str())), [roid, w, chans](int k) {
+                if (size_t(k) < chans->size())
+                    dspSet(roid, (w + "Channel").c_str(), Jv(json_node_copy((*chans)[size_t(k)].get())));
+            }));
+        }
         adw_expander_row_add_row(ADW_EXPANDER_ROW(er), spinRow(("muse-mix-gain-" + roid).c_str(), "Gain (dB)", "", -60, 30, 0.1, 1, jnum(r, "gainDb"),
                                                            [roid](double v) { dspSet(roid, "GainDb", Jv(v)); }));
         adw_expander_row_add_row(ADW_EXPANDER_ROW(er), switchRow(("muse-mix-inv-" + roid).c_str(), "Invert phase", "", jbool(r, "invertPhase"),
@@ -755,14 +843,6 @@ void remixEditor(GtkWidget *box, JsonObject *filter, bool showAll)
     addClasses(add, {"flat"});
     gtk_widget_set_name(add, "muse-mix-add");
     adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(grp), add);
-    // the channel objects stay as the Core sent them
-    auto chans = std::make_shared<std::vector<std::shared_ptr<JsonNode>>>();
-    std::vector<std::string> names;
-    JsonArray *all = jarr(filter, "allChannels");
-    for (guint i = 0; i < jlen(all); ++i) {
-        chans->emplace_back(json_node_copy(json_array_get_element(all, i)), json_node_unref);
-        names.push_back(jstr(jat(all, i), "name"));
-    }
     onClick(add, [sub, chans, names] {
         AdwDialog *d = adw_alert_dialog_new("Add mixing rule", nullptr);
         GtkWidget *rows = group();
@@ -799,7 +879,7 @@ void remixEditor(GtkWidget *box, JsonObject *filter, bool showAll)
     gtk_box_append(GTK_BOX(box), grp);
 }
 
-GtkWidget *operationRow(JsonObject *f, const std::string &peqSub, bool showAll, int idx, int total)
+GtkWidget *operationRow(JsonObject *f, const std::string &peqSub, bool showAll, int idx, int total, std::shared_ptr<std::vector<std::string>> order)
 {
     const std::string kind = jstr(f, "kind"), oid = jstr(f, "oid"), sub = jstr(f, "subOid");
     GtkWidget *er = adw_expander_row_new();
@@ -833,6 +913,20 @@ GtkWidget *operationRow(JsonObject *f, const std::string &peqSub, bool showAll, 
     small("user-trash-symbolic", "Remove", "muse-op-remove", true, [peqSub, oid] { S().call("dspPeqRemoveFilter", J{{"oid", peqSub}, {"filter", oid}}); });
     small("go-down-symbolic", "Move down", "muse-op-down", idx + 1 < total, [peqSub, oid] { S().call("dspPeqMoveFilter", J{{"oid", peqSub}, {"filter", oid}, {"dir", "down"}}); });
     small("go-up-symbolic", "Move up", "muse-op-up", idx > 0, [peqSub, oid] { S().call("dspPeqMoveFilter", J{{"oid", peqSub}, {"filter", oid}, {"dir", "up"}}); });
+    // Roon's drag handle (peq_filterlist): a drop moves the operation step by step to where it landed
+    if (total > 1) {
+        GtkWidget *handle = sui::dragHandle();
+        gtk_widget_set_name(handle, "muse-op-drag");
+        adw_expander_row_add_prefix(ADW_EXPANDER_ROW(er), handle);
+        sui::makeReorderable(er, handle, 200000 + idx, [peqSub, order](int from, int to) {
+            from -= 200000;
+            to -= 200000;
+            if (from < 0 || to < 0 || size_t(from) >= order->size() || size_t(to) >= order->size())
+                return;
+            for (int k = 0; k < std::abs(to - from); ++k)
+                S().call("dspPeqMoveFilter", J{{"oid", peqSub}, {"filter", (*order)[size_t(from)]}, {"dir", to > from ? "down" : "up"}});
+        });
+    }
 
     GtkWidget *inner = vbox(12);
     setMargins(inner, 12);
@@ -900,8 +994,11 @@ GtkWidget *peqEditor(JsonObject *item)
 
     GtkWidget *fg = group("Operations");
     JsonArray *filters = jarr(item, "filters");
+    auto order = std::make_shared<std::vector<std::string>>();
     for (guint i = 0; i < jlen(filters); ++i)
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), operationRow(jat(filters, i), sub, showAll, int(i), int(jlen(filters))));
+        order->push_back(jstr(jat(filters, i), "oid"));
+    for (guint i = 0; i < jlen(filters); ++i)
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), operationRow(jat(filters, i), sub, showAll, int(i), int(jlen(filters)), order));
     if (!jlen(filters))
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(fg), "You have no filters. Add filters by tapping below.");
     gtk_box_append(GTK_BOX(box), fg);

@@ -5,7 +5,10 @@
 #include "muse.h"
 
 #include "app.h"
+#include "pages/settings.h"
+#include "sandbox.h"
 #include "signalpath.h"
+#include "weblinks.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -27,6 +30,8 @@ struct Ctx {
     GtkWidget *split = nullptr, *sideBox = nullptr, *editBox = nullptr, *sideScroll = nullptr, *editScroll = nullptr;
     GtkWidget *stack = nullptr, *applyBtn = nullptr, *autoSwitch = nullptr, *title = nullptr;
     GtkWidget *contentPage = nullptr;
+    GtkWidget *expandBtn = nullptr, *clamp = nullptr;
+    bool expanded = false;          // Roon's expand_mode: the editor takes the whole width, Esc leaves it
     std::string selected, selectKind, lastSig;
     std::string hpLoadedFor;        // headphone EQ: the item whose database was asked for
     bool dirty = false;
@@ -166,7 +171,7 @@ GtkWidget *comboRow(const char *name, const std::string &title, const std::strin
 void confirmDialog(const std::string &heading, const std::string &body, const std::string &okLabel, bool destructive, std::function<void()> fn)
 {
     AdwDialog *d = adw_alert_dialog_new(heading.c_str(), body.empty() ? nullptr : body.c_str());
-    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "ok", okLabel.c_str(), nullptr);
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", okLabel == "Yes" ? "No" : "Cancel", "ok", okLabel.c_str(), nullptr);
     adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "ok", destructive ? ADW_RESPONSE_DESTRUCTIVE : ADW_RESPONSE_SUGGESTED);
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
     g_signal_connect_data(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer ud) {
@@ -185,20 +190,30 @@ struct NameCtx {
 } // namespace
 
 void nameDialog(const std::string &heading, const std::string &field, const std::string &initial, const std::string &okLabel, const std::string &blankHint,
-                std::function<void(const std::string &)> fn, const std::string &extraLabel, std::function<void()> onExtra)
+                std::function<void(const std::string &)> fn, const std::string &extraLabel, std::function<void()> onExtra, const std::string &placeholder)
 {
     AdwDialog *d = adw_alert_dialog_new(heading.c_str(), nullptr);
     GtkWidget *box = vbox(6);
-    GtkWidget *entry = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(entry), field.c_str());
+    GtkWidget *entry = nullptr;
+    if (placeholder.empty()) {
+        entry = adw_entry_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(entry), field.c_str());
+        GtkWidget *lb = gtk_list_box_new();
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(lb), GTK_SELECTION_NONE);
+        gtk_widget_add_css_class(lb, "boxed-list");
+        gtk_list_box_append(GTK_LIST_BOX(lb), entry);
+        gtk_box_append(GTK_BOX(box), lb);
+    } else {
+        // Roon's field: a label above the input and a placeholder in it ("New preset name").
+        gtk_box_append(GTK_BOX(box), label(field, {"heading"}));
+        entry = gtk_entry_new();
+        gtk_entry_set_placeholder_text(GTK_ENTRY(entry), placeholder.c_str());
+        gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+        gtk_box_append(GTK_BOX(box), entry);
+    }
     gtk_editable_set_text(GTK_EDITABLE(entry), initial.c_str());
     gtk_widget_set_name(entry, "muse-name-entry");
     GtkWidget *hint = label(blankHint, {"caption", "error"});
-    GtkWidget *lb = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(lb), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(lb, "boxed-list");
-    gtk_list_box_append(GTK_LIST_BOX(lb), entry);
-    gtk_box_append(GTK_BOX(box), lb);
     gtk_box_append(GTK_BOX(box), hint);
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), box);
     adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "cancel", "Cancel");
@@ -234,32 +249,69 @@ void nameDialog(const std::string &heading, const std::string &field, const std:
     gtk_widget_grab_focus(entry);
 }
 
+void presetNameDialog(const std::string &heading, const std::string &field, const std::string &initial, const std::string &placeholder,
+                      const std::vector<std::string> &taken, std::function<void(const std::string &)> fn, std::function<void()> onDelete)
+{
+    auto lower = [](const std::string &s) {
+        gchar *l = g_utf8_casefold(s.c_str(), -1);
+        std::string out = l ? l : "";
+        g_free(l);
+        return out;
+    };
+    std::vector<std::string> others;
+    for (const std::string &t : taken)
+        if (lower(t) != lower(initial))
+            others.push_back(lower(t));
+    nameDialog(heading, field, initial, "Save", "Enter a name for your preset", [fn, others, lower](const std::string &n) {
+        if (std::find(others.begin(), others.end(), lower(n)) != others.end())
+            confirmDialog("Overwrite existing preset?", "There is already a preset with this name. Are you sure you want to replace it?", "Yes", true,
+                          [fn, n] { fn(n); });
+        else
+            fn(n);
+    }, onDelete ? "Delete" : "", onDelete, placeholder);
+}
+
+std::vector<std::string> presetNames(const char *key)
+{
+    std::vector<std::string> out;
+    JsonArray *a = jarr(jobj(S().propObj("zoneDsp"), "config"), key);
+    for (guint i = 0; i < jlen(a); ++i)
+        out.push_back(jstr(jat(a, i), "name"));
+    return out;
+}
+
 namespace {
 
 // ============================================================================================
 // presets
 // ============================================================================================
+// Roon loads at once; only a modified configuration asks first.
 void loadPresetConfirm(const std::string &oid)
 {
-    confirmDialog("Load preset?", "This will replace the configuration for MUSE with the selected preset. It cannot be undone.", "Load", false,
+    if (!jbool(config(), "activePresetIsModified")) {
+        S().call("loadDspPreset", J{{"oid", oid}});
+        return;
+    }
+    confirmDialog("Load preset?", "This will replace the configuration for MUSE with the selected preset. It cannot be undone.", "Yes", false,
                   [oid] { S().call("loadDspPreset", J{{"oid", oid}}); });
-}
-
-void renamePreset(const std::string &oid, const std::string &current)
-{
-    nameDialog("Rename preset", "New preset name", current, "Rename", "Enter a name for your preset.",
-               [oid](const std::string &n) { S().call("dspRenamePreset", J{{"oid", oid}, {"name", n}}); });
 }
 
 void deletePreset(const std::string &oid)
 {
-    confirmDialog("Delete preset?", "Are you sure you want to delete this preset? This can't be undone.", "Delete", true,
+    confirmDialog("Delete preset?", "Are you sure you want to delete this preset? This can't be undone", "Yes", true,
                   [oid] { S().call("dspDeletePreset", J{{"oid", oid}}); });
+}
+
+// dialog_edit_dsp_preset: rename with Roon's overwrite check, Delete on the left.
+void renamePreset(const std::string &oid, const std::string &current)
+{
+    presetNameDialog("Rename preset", "Preset name", current, "New preset name", presetNames("presets"),
+                     [oid](const std::string &n) { S().call("dspRenamePreset", J{{"oid", oid}, {"name", n}}); }, [oid] { deletePreset(oid); });
 }
 
 void savePresetAs()
 {
-    nameDialog("Save preset", "Preset name", "", "Save", "Enter a name for your preset.", [](const std::string &n) { S().call("dspSavePreset", J{{"name", n}}); });
+    presetNameDialog("Save preset", "Preset name", "", "", presetNames("presets"), [](const std::string &n) { S().call("dspSavePreset", J{{"name", n}}); });
 }
 
 void managePresets()
@@ -340,11 +392,23 @@ GtkWidget *presetPopover(JsonObject *cfg)
             gtk_box_append(GTK_BOX(row), ck);
         }
         gtk_button_set_child(GTK_BUTTON(b), row);
+        gtk_widget_set_hexpand(b, TRUE);
         onClick(b, [pop, oid] {
             gtk_popover_popdown(GTK_POPOVER(pop));
             loadPresetConfirm(oid);
         });
-        gtk_box_append(GTK_BOX(box), b);
+        // Roon's 3-dot icon on each preset row: the edit (rename / delete) dialog.
+        GtkWidget *edit = iconButton("view-more-symbolic", "Edit preset", {"flat", "circular"});
+        gtk_widget_set_name(edit, "muse-preset-edit");
+        gtk_widget_set_valign(edit, GTK_ALIGN_CENTER);
+        onClick(edit, [pop, oid, name = jstr(p, "name")] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            renamePreset(oid, name);
+        });
+        GtkWidget *line = hbox(2);
+        gtk_box_append(GTK_BOX(line), b);
+        gtk_box_append(GTK_BOX(line), edit);
+        gtk_box_append(GTK_BOX(box), line);
     }
     if (jlen(presets))
         gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
@@ -391,14 +455,76 @@ GtkWidget *controlRow(JsonObject *c)
     if (type == "switch") {
         return switchRow(name.c_str(), lbl, help, jbool(c, "value"), [oid, prop](bool on) { dspSet(oid, prop.c_str(), Jv(on)); });
     }
+    if (type == "number" && jbool(c, "percent")) {
+        // Roon's Mix slider: 0..1 shown as a percentage, "Dry" at the left and "Wet" at the right.
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), lbl.c_str());
+        if (!help.empty())
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), help.c_str());
+        GtkWidget *line = hbox(6);
+        gtk_widget_set_valign(line, GTK_ALIGN_CENTER);
+        GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, jnum(c, "min", 0), jnum(c, "max", 1), jnum(c, "step", 0.01));
+        gtk_range_set_value(GTK_RANGE(scale), jnum(c, "value"));
+        gtk_widget_set_size_request(scale, 140, -1);
+        gtk_widget_set_name(scale, name.c_str());
+        GtkWidget *pct = label("", {"numeric", "dim-label"}, 1.0f);
+        gtk_label_set_width_chars(GTK_LABEL(pct), 4);
+        auto showPct = [scale, pct] { gtk_label_set_text(GTK_LABEL(pct), (std::to_string(int(std::lround(gtk_range_get_value(GTK_RANGE(scale)) * 100))) + "%").c_str()); };
+        showPct();
+        gtk_box_append(GTK_BOX(line), label(jstr(c, "minLabel"), {"caption"}));
+        gtk_box_append(GTK_BOX(line), scale);
+        gtk_box_append(GTK_BOX(line), label(jstr(c, "maxLabel"), {"caption"}));
+        gtk_box_append(GTK_BOX(line), pct);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), line);
+        // Sent once the value rests for a moment (every step of a drag would re-apply the filter), as a drag in progress
+        // that keeps the dialog from rebuilding under it.
+        struct Pending {
+            guint id = 0;
+            std::string oid, prop;
+            GtkWidget *scale;
+        };
+        auto *pend = new Pending{0, oid, prop, scale};
+        g_object_set_data_full(G_OBJECT(scale), "pending", pend, +[](gpointer p) {
+            auto *pd = static_cast<Pending *>(p);
+            if (pd->id) {
+                g_source_remove(pd->id);
+                setDragging(false);
+            }
+            delete pd;
+        });
+        on(scale, "value-changed", [showPct, pend] {
+            showPct();
+            if (pend->id)
+                g_source_remove(pend->id);
+            else
+                setDragging(true);
+            pend->id = g_timeout_add(300, +[](gpointer u) -> gboolean {
+                auto *pd = static_cast<Pending *>(u);
+                pd->id = 0;
+                dspSet(pd->oid, pd->prop.c_str(), Jv(gtk_range_get_value(GTK_RANGE(pd->scale))));
+                setDragging(false);
+                return G_SOURCE_REMOVE;
+            }, pend);
+        });
+        setStepAction(scale, [scale](const std::string &v) { gtk_range_set_value(GTK_RANGE(scale), std::atof(v.c_str())); });
+        gtk_widget_set_sensitive(row, jbool(c, "sensitive", true));
+        return row;
+    }
     if (type == "number") {
         const double step = jnum(c, "step", 1);
         std::string title = lbl;
         const std::string unit = unitSuffix(c);
         if (!unit.empty() && title.find(unit) == std::string::npos)
             title += " (" + unit + ")";
-        return spinRow(name.c_str(), title, help, jnum(c, "min", 0), jnum(c, "max", 100), step, digitsFor(step), jnum(c, "value"),
-                       [oid, prop](double v) { dspSet(oid, prop.c_str(), Jv(v)); });
+        // rangeHint: Roon's line under the input ("300Hz-2000Hz.")
+        std::string sub = help;
+        if (!jstr(c, "rangeHint").empty())
+            sub += (sub.empty() ? "" : "\n") + jstr(c, "rangeHint");
+        GtkWidget *row = spinRow(name.c_str(), title, sub, jnum(c, "min", 0), jnum(c, "max", 100), step, digitsFor(step), jnum(c, "value"),
+                                 [oid, prop](double v) { dspSet(oid, prop.c_str(), Jv(v)); });
+        gtk_widget_set_sensitive(row, jbool(c, "sensitive", true));
+        return row;
     }
     if (type == "choice") {
         JsonArray *opts = jarr(c, "options");
@@ -442,7 +568,7 @@ GtkWidget *srcRules(JsonObject *item)
     JsonArray *rules = jarr(item, "rules");
     if (!jlen(rules))
         return nullptr;
-    GtkWidget *grp = group("Output sample rate", "What each input sample rate is converted to.");
+    GtkWidget *grp = group();   // one "<input rate> -> output" row per rule, the first choice Roon's "Default"
     for (guint i = 0; i < jlen(rules); ++i) {
         JsonObject *r = jat(rules, i);
         const std::string oid = jstr(r, "oid");
@@ -468,7 +594,7 @@ GtkWidget *srcRules(JsonObject *item)
             if (val && jstr(val) == cur)
                 sel = int(k);
         }
-        GtkWidget *row = comboRow(("muse-rule-" + oid).c_str(), "From " + rateText(jnum(r, "input")), "", labels, sel, [oid, nodes](int i) {
+        GtkWidget *row = comboRow(("muse-rule-" + oid).c_str(), rateText(jnum(r, "input")), "", labels, sel, [oid, nodes](int i) {
             if (i >= 0 && size_t(i) < nodes.size())
                 dspSet(oid, "OutputSampleRate", Jv(json_node_copy(nodes[size_t(i)].get())));
         });
@@ -508,14 +634,17 @@ void speakerEditor(GtkWidget *box, JsonObject *item)
                                                                     [oid](bool on) { dspSet(oid, "InvertPhase", Jv(on)); }));
         gtk_box_append(GTK_BOX(box), grp);
     }
-    if (!oids.empty()) {
-        GtkWidget *grp = group();
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp),
-                                  switchRow("muse-spk-invert-all", "Invert phase for all channels", "This should only be used if your system requires it.", allInverted,
-                                            [oids](bool on) {
-                                                for (const std::string &o : oids)
-                                                    dspSet(o, "InvertPhase", Jv(on));
-                                            }));
+    (void)allInverted;
+    // Heading "Invert phase" and the setup's own switch (supports_invert_phase): the item's InvertPhase, not each speaker's.
+    JsonArray *controls = jarr(item, "controls");
+    for (guint i = 0; i < jlen(controls); ++i) {
+        JsonObject *c = jat(controls, i);
+        if (jstr(c, "prop") != "InvertPhase")
+            continue;
+        GtkWidget *grp = group("Invert phase");
+        const std::string coid = jstr(c, "oid");
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), switchRow("muse-spk-invert-all", jstr(c, "label"), jstr(c, "help"), jbool(c, "value"),
+                                                                    [coid](bool on) { dspSet(coid, "InvertPhase", Jv(on)); }));
         gtk_box_append(GTK_BOX(box), grp);
     }
 }
@@ -546,6 +675,8 @@ void convolutionEditor(GtkWidget *box, JsonObject *item)
     for (guint i = 0; i < jlen(ea); ++i)
         exts.push_back(jstrAt(ea, i));
     on(load, "activated", [sub, exts] {
+        if (sandboxBlocks("the convolution file chooser"))
+            return;
         GtkFileDialog *fd = gtk_file_dialog_new();
         gtk_file_dialog_set_title(fd, "Load convolution filter");
         GtkFileFilter *filter = gtk_file_filter_new();
@@ -588,9 +719,13 @@ void convolutionEditor(GtkWidget *box, JsonObject *item)
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), t.c_str());
-            std::string detail = jstr(e, "error");
-            if (!jstr(e, "value").empty())
-                detail += ": " + jstr(e, "value");
+            // Roon's sentence for the error key ("IR file not found: <value>", ...); the bare key only from an older loomd
+            std::string detail = jstr(e, "text");
+            if (detail.empty()) {
+                detail = jstr(e, "error");
+                if (!jstr(e, "value").empty())
+                    detail += ": " + jstr(e, "value");
+            }
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(detail).c_str());
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(eg), row);
         }
@@ -598,35 +733,122 @@ void convolutionEditor(GtkWidget *box, JsonObject *item)
     }
 }
 
+// Headphone EQ (Roon's ohd_presets page): the selected card, the update line, the search, the browser
+// (manufacturers > models > presets), the OPRA attribution with the custom repo, and the load error.
+std::string g_hpVendor, g_hpVendorName;   // the manufacturer being browsed ("" = all manufacturers)
+
+void hpBrowse(const std::string &sub)
+{
+    J a{{"oid", sub}};
+    if (!g_hpVendor.empty())
+        a = J{{"oid", sub}, {"vendor", g_hpVendor}};
+    if (!g_hpQuery.empty())
+        a = g_hpVendor.empty() ? J{{"oid", sub}, {"query", g_hpQuery}} : J{{"oid", sub}, {"vendor", g_hpVendor}, {"query", g_hpQuery}};
+    S().call("dspHeadphoneBrowse", a);
+}
+
+void customRepoDialog(const std::string &sub, const std::string &current)
+{
+    AdwDialog *d = adw_alert_dialog_new("Use custom repo", nullptr);
+    GtkWidget *box = vbox(8);
+    gtk_box_append(GTK_BOX(box), webLabel(linkMarkup("If you'd like to import EQ curves from a different repository, enter the URL below. For more information visit our ",
+                                                     "Help Center", "https://go.roonlabs.com/Roon/HelpCustomRepo", "."),
+                                          {}, 0.0f));
+    gtk_box_append(GTK_BOX(box), label("REPO URL", {"heading"}));
+    GtkWidget *entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "https://");
+    gtk_editable_set_text(GTK_EDITABLE(entry), current.c_str());
+    gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
+    gtk_widget_set_name(entry, "muse-hp-repo-url");
+    gtk_box_append(GTK_BOX(box), entry);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), box);
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "save", "Save", nullptr);
+    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "save", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "save");
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+    struct C {
+        std::string sub;
+        GtkWidget *entry;
+    };
+    g_signal_connect_data(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer ud) {
+        auto *c = static_cast<C *>(ud);
+        if (g_strcmp0(resp, "save") == 0)
+            S().call("dspHeadphoneSetCustomUrl", J{{"oid", c->sub}, {"url", std::string(gtk_editable_get_text(GTK_EDITABLE(c->entry)))}});
+    }), new C{sub, entry}, +[](gpointer p, GClosure *) { delete static_cast<C *>(p); }, GConnectFlags(0));
+    adw_dialog_present(d, dialogParent());
+}
+
+GtkWidget *hpButton(const char *text, const char *name, std::function<void()> fn, bool suggested = false)
+{
+    GtkWidget *b = gtk_button_new_with_label(text);
+    gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(b, name);
+    if (suggested)
+        gtk_widget_add_css_class(b, "suggested-action");
+    onClick(b, std::move(fn));
+    return b;
+}
+
 void headphoneEditor(GtkWidget *box, JsonObject *item)
 {
     const std::string sub = jstr(item, "subOid");
     JsonObject *selected = jobj(item, "selected");
-    GtkWidget *sg = group();
-    GtkWidget *cur = adw_action_row_new();
-    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cur), FALSE);
-    gtk_widget_set_name(cur, "muse-hp-selected");
-    if (selected && !jstr(selected, "product").empty()) {
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cur), (jstr(selected, "vendor") + " " + jstr(selected, "product")).c_str());
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), esc("Preset created by " + jstr(selected, "author")).c_str());
-        GtkWidget *ex = gtk_button_new_with_label("Export to Parametric EQ");
-        gtk_widget_set_valign(ex, GTK_ALIGN_CENTER);
-        gtk_widget_set_name(ex, "muse-hp-export");
-        onClick(ex, [sub, selected_name = jstr(selected, "product")] {
-            nameDialog("Save parametric EQ preset", "Preset name", selected_name, "Save", "Enter a name for your preset.",
-                       [sub](const std::string &n) { S().call("dspHeadphoneExport", J{{"oid", sub}, {"name", n}}); });
-        });
-        adw_action_row_add_suffix(ADW_ACTION_ROW(cur), ex);
-    } else {
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cur), "No headphone selected");
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), "Search for your model below.");
-    }
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), cur);
-    gtk_box_append(GTK_BOX(box), sg);
 
+    // load error: Roon's red alert line
+    if (!jstr(item, "loadErrorText").empty()) {
+        GtkWidget *err = hbox(8);
+        gtk_widget_set_name(err, "muse-hp-error");
+        GtkWidget *icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
+        gtk_widget_add_css_class(icon, "error");
+        gtk_box_append(GTK_BOX(err), icon);
+        GtkWidget *t = label(jstr(item, "loadErrorText"), {"error"});
+        gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+        gtk_box_append(GTK_BOX(err), t);
+        gtk_box_append(GTK_BOX(box), err);
+    }
+
+    // the selected card
+    if (selected && !jstr(selected, "product").empty()) {
+        GtkWidget *sg = group("Selected");
+        GtkWidget *cur = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cur), FALSE);
+        gtk_widget_set_name(cur, "muse-hp-selected");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cur), jstr(selected, "product").c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(cur), esc(jstr(selected, "vendor") + "\nPreset created by " + jstr(selected, "author")).c_str());
+        adw_action_row_add_suffix(ADW_ACTION_ROW(cur), hpButton("Clear", "muse-hp-clear", [sub] {
+            S().call("dspHeadphoneSetPreset", J{{"oid", sub}, {"preset", Jv(json_node_new(JSON_NODE_NULL))}});
+        }));
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), cur);
+        const std::string defName = jstr(selected, "author") + " - " + jstr(selected, "product");
+        GtkWidget *ex = adw_button_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ex), "Export to Parametric EQ");
+        adw_button_row_set_start_icon_name(ADW_BUTTON_ROW(ex), "document-send-symbolic");
+        gtk_widget_set_name(ex, "muse-hp-export");
+        on(ex, "activated", [sub, defName] {
+            presetNameDialog("Save parametric EQ preset", "Name", defName, "", presetNames("eqPresets"),
+                             [sub](const std::string &n) { S().call("dspHeadphoneExport", J{{"oid", sub}, {"name", n}}); });
+        });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), ex);
+        if (JsonObject *up = jobj(item, "updatedPreset")) {
+            GtkWidget *ur = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(ur), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ur), "There's an updated version of this preset");
+            if (!jstr(up, "details").empty())
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(ur), esc(jstr(up, "details")).c_str());
+            adw_action_row_add_prefix(ADW_ACTION_ROW(ur), gtk_image_new_from_icon_name("dialog-information-symbolic"));
+            const std::string uoid = jstr(up, "oid");
+            adw_action_row_add_suffix(ADW_ACTION_ROW(ur), hpButton("Update", "muse-hp-update", [sub, uoid] {
+                S().call("dspHeadphoneSetPreset", J{{"oid", sub}, {"preset", uoid}});
+            }, true));
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), ur);
+        }
+        gtk_box_append(GTK_BOX(box), sg);
+    }
+
+    // search: by model or manufacturer while picking a manufacturer, by model inside one
     GtkWidget *search = gtk_search_entry_new();
     gtk_widget_set_name(search, "muse-hp-search");
-    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(search), "Search by model name");
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(search), g_hpVendor.empty() ? "Search by model name or manufacturer" : "Search by model name");
     gtk_editable_set_text(GTK_EDITABLE(search), g_hpQuery.c_str());
     g_object_set_data_full(G_OBJECT(search), "fid", g_strdup("muse-hp-search"), g_free);
     on(search, "search-changed", [search, sub] {
@@ -634,50 +856,63 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
         if (q == g_hpQuery)
             return;
         g_hpQuery = q;
-        S().call("dspHeadphoneBrowse", q.empty() ? J{{"oid", sub}} : J{{"oid", sub}, {"query", q}});
+        hpBrowse(sub);
     });
     gtk_box_append(GTK_BOX(box), search);
 
     JsonObject *db = S().propObj("dspHeadphoneDb");
     JsonArray *vendors = jarr(db, "vendors"), *products = jarr(db, "products");
     GtkWidget *grp = group();
-    if (jlen(products)) {
+    if (!g_hpVendor.empty() || (jlen(products) && g_hpQuery.empty())) {
+        // breadcrumb: All manufacturers > <vendor>
         GtkWidget *back = adw_action_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(back), "All vendors");
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(back), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(back), "All manufacturers");
+        if (!g_hpVendorName.empty())
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(back), esc(g_hpVendorName).c_str());
         adw_action_row_add_prefix(ADW_ACTION_ROW(back), gtk_image_new_from_icon_name("go-previous-symbolic"));
         gtk_widget_set_name(back, "muse-hp-back");
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(back), TRUE);
-        on(back, "activated", [sub, search] {
+        on(back, "activated", [sub] {
             g_hpQuery.clear();
-            gtk_editable_set_text(GTK_EDITABLE(search), "");
+            g_hpVendor.clear();
+            g_hpVendorName.clear();
             S().call("dspHeadphoneBrowse", J{{"oid", sub}});
         });
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), back);
+    }
+    if (jlen(products)) {
         for (guint i = 0; i < jlen(products); ++i) {
             JsonObject *p = jat(products, i);
             GtkWidget *er = adw_expander_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(er), FALSE);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(er), jstr(p, "name").c_str());
-            adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), esc(jstr(p, "vendor")).c_str());
             JsonArray *presets = jarr(p, "presets");
+            const gint64 n = jhas(p, "count") ? jint(p, "count", 0) : gint64(jlen(presets));
+            std::string sub2 = n == 1 ? "1 preset" : std::to_string(n) + " presets";
+            if (g_hpVendor.empty() && !jstr(p, "vendor").empty())
+                sub2 = jstr(p, "vendor") + " · " + sub2;
+            adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), esc(sub2).c_str());
+            adw_expander_row_add_prefix(ADW_EXPANDER_ROW(er), avatar(jstr(p, "name"), jstr(p, "image"), 32));
+            gtk_widget_set_name(er, "muse-hp-product");
             for (guint k = 0; k < jlen(presets); ++k) {
                 JsonObject *pr = jat(presets, k);
                 const std::string poid = jstr(pr, "oid");
                 GtkWidget *row = adw_action_row_new();
-                adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), ("Preset created by " + jstr(pr, "author")).c_str());
-                std::string detail = jstr(pr, "type");
-                if (!jstr(pr, "details").empty())
-                    detail += (detail.empty() ? "" : " · ") + jstr(pr, "details");
-                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(detail).c_str());
-                gtk_widget_set_name(row, "muse-hp-preset");
-                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-                on(row, "activated", [sub, poid] { S().call("dspHeadphoneSetPreset", J{{"oid", sub}, {"preset", poid}}); });
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), ("<b>" + esc(jstr(pr, "author")) + "</b>").c_str());
+                std::string detail = jstr(pr, "details");
+                if (detail.empty())
+                    detail = jstr(pr, "type");
+                if (!detail.empty())
+                    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(detail).c_str());
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), hpButton("Select", "muse-hp-preset", [sub, poid] {
+                    S().call("dspHeadphoneSetPreset", J{{"oid", sub}, {"preset", poid}});
+                }));
                 adw_expander_row_add_row(ADW_EXPANDER_ROW(er), row);
             }
             if (!jlen(presets)) {
                 GtkWidget *none = adw_action_row_new();
-                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(none), "No presets found for this headphone model.");
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(none), "No presets found for this headphone model");
                 adw_expander_row_add_row(ADW_EXPANDER_ROW(er), none);
             }
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), er);
@@ -685,54 +920,185 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
     } else if (jlen(vendors)) {
         for (guint i = 0; i < jlen(vendors); ++i) {
             JsonObject *v = jat(vendors, i);
-            const std::string vendorOid = jstr(v, "oid");
+            const std::string vendorOid = jstr(v, "oid"), vendorName = jstr(v, "name");
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(v, "name").c_str());
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), (std::to_string(jint(v, "count", 0)) + (jint(v, "count", 0) == 1 ? " model" : " models")).c_str());
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), vendorName.c_str());
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), avatar(vendorName, jstr(v, "image"), 32));
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             gtk_widget_set_name(row, "muse-hp-vendor");
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-            on(row, "activated", [sub, vendorOid] { S().call("dspHeadphoneBrowse", J{{"oid", sub}, {"vendor", vendorOid}}); });
+            on(row, "activated", [sub, vendorOid, vendorName] {
+                g_hpVendor = vendorOid;
+                g_hpVendorName = vendorName;
+                g_hpQuery.clear();
+                S().call("dspHeadphoneBrowse", J{{"oid", sub}, {"vendor", vendorOid}});
+            });
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), row);
         }
-    } else {
+    } else if (!g_hpQuery.empty() && jstr(item, "loadStatus") == "Success") {
+        // Roon's no-match line and its Reset
         GtkWidget *row = adw_action_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(item, "loadStatus") == "Success" ? "Nothing found." : "Loading the headphone database…");
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), ("No matches for \"" + g_hpQuery + "\".").c_str());
+        adw_action_row_add_suffix(ADW_ACTION_ROW(row), hpButton("Reset", "muse-hp-reset", [sub] {
+            g_hpQuery.clear();
+            hpBrowse(sub);
+        }));
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), row);
+    } else if (jstr(item, "loadErrorText").empty()) {
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Loading the headphone database…");
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), row);
     }
     gtk_box_append(GTK_BOX(box), grp);
-}
 
+    // custom repo, then the OPRA attribution with the repo menu beside it
+    const std::string custom = jstr(item, "customUrl");
+    if (!custom.empty()) {
+        GtkWidget *cg = group();
+        GtkWidget *cr = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(cr), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cr), "Custom Repo");
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(cr), esc(custom).c_str());
+        GtkWidget *x = iconButton("window-close-symbolic", "Clear Custom Repo", {"flat", "circular"});
+        gtk_widget_set_valign(x, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(x, "muse-hp-repo-x");
+        onClick(x, [sub] { S().call("dspHeadphoneSetCustomUrl", J{{"oid", sub}, {"url", ""}}); });
+        adw_action_row_add_suffix(ADW_ACTION_ROW(cr), x);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(cg), cr);
+        GtkWidget *clr = adw_button_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(clr), "Clear Custom Repo");
+        gtk_widget_set_name(clr, "muse-hp-repo-clear");
+        on(clr, "activated", [sub] { S().call("dspHeadphoneSetCustomUrl", J{{"oid", sub}, {"url", ""}}); });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(cg), clr);
+        gtk_box_append(GTK_BOX(box), cg);
+    }
+    GtkWidget *foot = hbox(6);
+    gtk_box_append(GTK_BOX(foot), webLabel(linkMarkup("", "Distributed by OPRA from Roon", "https://go.roonlabs.com/Roon/OPRA_attribution"), {"caption"}));
+    GtkWidget *repo = iconButton("view-more-symbolic", "Use custom repo", {"flat", "circular"});
+    gtk_widget_set_valign(repo, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(repo, "muse-hp-repo");
+    onClick(repo, [sub, custom] { customRepoDialog(sub, custom); });
+    gtk_box_append(GTK_BOX(foot), repo);
+    gtk_box_append(GTK_BOX(box), foot);
+}
 // ============================================================================================
 // the editor of the selected filter
 // ============================================================================================
+// The kinds Roon gives a panel (settings_dsp.broo:4354-4367). Any other kind (Sonarworks, a kind this client does not
+// know) shows MUSE's intro in the editor pane instead.
 bool knownKind(const std::string &k)
 {
-    static const std::set<std::string> kinds = {"headroom", "src", "crossfeed", "speakerSetup", "parametricEq", "peq", "convolution", "headphoneEq"};
+    static const std::set<std::string> kinds = {"headroom", "src", "crossfeed", "speakerSetup", "parametricEq", "peq", "convolution", "headphoneEq",
+                                                "audezePresets", "audezeSpatializer", "radiance"};
     return kinds.count(k) > 0;
+}
+
+// MUSE's intro (MU-03): shown when nothing is selected and for kinds without a panel.
+GtkWidget *introPane()
+{
+    GtkWidget *box = vbox(12);
+    setMargins(box, 36, 24, 24, 24);
+    gtk_widget_set_name(box, "muse-intro");
+    GtkWidget *icon = gtk_image_new_from_icon_name("multimedia-equalizer-symbolic");
+    gtk_image_set_pixel_size(GTK_IMAGE(icon), 96);
+    gtk_widget_add_css_class(icon, "dim-label");
+    gtk_box_append(GTK_BOX(box), icon);
+    GtkWidget *t = label("Precision audio control", {"title-1"}, 0.5f);
+    gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_box_append(GTK_BOX(box), t);
+    for (const char *p : {"MUSE algorithmically alters the audio signal, using tools like EQ, upsampling, and more.",
+                          "No system is perfect. No room is perfect. No content is perfect. Roon offers a suite of algorithms that can be used to help all of them reach their full potential."}) {
+        GtkWidget *l = label(p, {"body"}, 0.5f);
+        gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+        gtk_label_set_justify(GTK_LABEL(l), GTK_JUSTIFY_CENTER);
+        gtk_box_append(GTK_BOX(box), l);
+    }
+    gtk_box_append(GTK_BOX(box), webLabel(linkMarkup("Learn more about MUSE on our ", "knowledge base", "http://go.roonlabs.com/Roon/dsp", "."), {"dim-label"}, 0.5f));
+    return box;
+}
+
+// Audeze presets: Roon's model cards grouped by series, each with its description and "More info".
+GtkWidget *audezeList(JsonObject *c)
+{
+    GtkWidget *box = vbox(18);
+    const std::string oid = jstr(c, "oid"), prop = jstr(c, "prop"), cur = jstr(c, "value");
+    JsonArray *opts = jarr(c, "options");
+    GtkWidget *grp = nullptr;
+    for (guint i = 0; i < jlen(opts); ++i) {
+        JsonObject *o = jat(opts, i);
+        if (!grp || !jstr(o, "series").empty()) {
+            grp = group(jstr(o, "series").empty() ? nullptr : jstr(o, "series").c_str());
+            gtk_box_append(GTK_BOX(box), grp);
+        }
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(o, "label").c_str());
+        if (!jstr(o, "description").empty())
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(jstr(o, "description")).c_str());
+        adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+        if (!jstr(o, "moreInfoUrl").empty())
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), webButton("More info", jstr(o, "moreInfoUrl")));
+        GtkWidget *mark = gtk_image_new_from_icon_name("object-select-symbolic");
+        gtk_widget_add_css_class(mark, "accent");
+        gtk_widget_set_opacity(mark, jstr(o, "value") == cur ? 1.0 : 0.0);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), mark);
+        gtk_widget_set_name(row, ("muse-audeze-" + jstr(o, "presetKey")).c_str());
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+        JsonNode *val = jmember(o, "value");
+        std::shared_ptr<JsonNode> keep(val ? json_node_copy(val) : json_node_new(JSON_NODE_NULL), json_node_unref);
+        on(row, "activated", [oid, prop, keep] { dspSet(oid, prop.c_str(), Jv(json_node_copy(keep.get()))); });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), row);
+    }
+    return box;
 }
 
 GtkWidget *buildEditor(JsonObject *item)
 {
+    const std::string kind = jstr(item, "kind"), oid = jstr(item, "oid");
+    if (!knownKind(kind))
+        return introPane();
     GtkWidget *box = vbox(18);
     setMargins(box, 12, 18, 24, 18);
-    const std::string kind = jstr(item, "kind"), oid = jstr(item, "oid");
     if (!jstr(item, "description").empty()) {
-        GtkWidget *d = label(jstr(item, "description"), {"dim-label"});
-        gtk_label_set_wrap(GTK_LABEL(d), TRUE);
-        gtk_label_set_wrap_mode(GTK_LABEL(d), PANGO_WRAP_WORD_CHAR);
-        gtk_label_set_max_width_chars(GTK_LABEL(d), 1);
+        GtkWidget *d = webLabel(linkifyText(jstr(item, "description"), jarr(item, "descriptionLinks")), {"dim-label"});
         gtk_widget_set_name(d, "muse-description");
         gtk_box_append(GTK_BOX(box), d);
     }
     JsonArray *controls = jarr(item, "controls");
     if (jlen(controls) && kind != "peq") {
-        GtkWidget *grp = group();
-        for (guint i = 0; i < jlen(controls); ++i)
-            if (GtkWidget *r = controlRow(jat(controls, i)))
-                adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), r);
-        gtk_box_append(GTK_BOX(box), grp);
+        // A control carrying `section` starts Roon's sub-title (with `sectionHelp` its note); "Customize" is an expander.
+        GtkWidget *grp = nullptr, *expander = nullptr;
+        for (guint i = 0; i < jlen(controls); ++i) {
+            JsonObject *c = jat(controls, i);
+            if (kind == "speakerSetup" && jstr(c, "prop") == "InvertPhase")
+                continue;   // under its own heading after the speakers
+            if (kind == "audezePresets" && jstr(c, "prop") == "Preset") {
+                gtk_box_append(GTK_BOX(box), audezeList(c));
+                grp = nullptr;
+                continue;
+            }
+            const std::string section = jstr(c, "section");
+            if (section == "Customize") {
+                grp = group();
+                gtk_box_append(GTK_BOX(box), grp);
+                expander = adw_expander_row_new();
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(expander), "Customize");
+                gtk_widget_set_name(expander, "muse-customize");
+                adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), expander);
+            } else if (!section.empty() || !grp) {
+                expander = nullptr;
+                grp = group(section.empty() ? nullptr : section.c_str(), jstr(c, "sectionHelp").empty() ? nullptr : jstr(c, "sectionHelp").c_str());
+                gtk_box_append(GTK_BOX(box), grp);
+            }
+            if (GtkWidget *r = controlRow(c)) {
+                if (expander)
+                    adw_expander_row_add_row(ADW_EXPANDER_ROW(expander), r);
+                else
+                    adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), r);
+            }
+        }
     }
     if (kind == "src") {
         if (GtkWidget *rules = srcRules(item))
@@ -748,14 +1114,6 @@ GtkWidget *buildEditor(JsonObject *item)
         gtk_box_append(GTK_BOX(box), eqEditor(jstr(item, "subOid"), spec, true, jstr(item, "subOid")));
     } else if (kind == "peq") {
         gtk_box_append(GTK_BOX(box), peqEditor(item));
-    }
-    if (!knownKind(kind) || (!jlen(controls) && kind != "src" && kind != "speakerSetup" && kind != "convolution" && kind != "headphoneEq" && kind != "parametricEq" && kind != "peq")) {
-        // Unknown kinds (and the ones Roon only gives a switch): title and switch.
-        GtkWidget *grp = group();
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp),
-                                  switchRow("muse-kind-enabled", "Enabled", "", jbool(item, "enabled"), [oid](bool on) { S().call("setDspItemEnabled", J{{"oid", oid}, {"on", on}}); }));
-        gtk_widget_set_sensitive(grp, jbool(item, "canToggle", true));
-        gtk_box_append(GTK_BOX(box), grp);
     }
     return box;
 }
@@ -877,10 +1235,19 @@ void buildSidebar(GtkWidget *box)
             if (oids.back() == jstr(d, "endpoint"))
                 sel = int(i);
         }
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), comboRow("muse-endpoint", "Endpoint", "", labels, sel, [oids](int i) {
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), comboRow("muse-endpoint", "Grouped zone", "", labels, sel, [oids](int i) {
             if (size_t(i) < oids.size() && oids[size_t(i)] != jstr(dsp(), "endpoint"))
                 S().call("dspSelectEndpoint", J{{"oid", oids[size_t(i)]}});
         }));
+        // The chosen endpoint's name, edited in place (Roon's input, "Unnamed" when empty).
+        GtkWidget *name = adw_entry_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), labels[size_t(sel)].empty() ? "Unnamed" : "Name");
+        gtk_editable_set_text(GTK_EDITABLE(name), labels[size_t(sel)].c_str());
+        adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(name), TRUE);
+        tag(name, "muse-endpoint-name");
+        const std::string epOid = oids[size_t(sel)];
+        on(name, "apply", [name, epOid] { S().call("dspRenameEndpoint", J{{"oid", epOid}, {"name", std::string(gtk_editable_get_text(GTK_EDITABLE(name)))}}); });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), name);
         gtk_box_append(GTK_BOX(box), grp);
     }
 
@@ -888,14 +1255,15 @@ void buildSidebar(GtkWidget *box)
     GtkWidget *pg = group();
     GtkWidget *pr = adw_action_row_new();
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(pr), FALSE);
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pr), "Preset");
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pr), "Presets");
     JsonObject *active = jobj(cfg, "activePreset");
     const bool modified = jbool(cfg, "activePresetIsModified");
     std::string line = active ? jstr(active, "name") : "No preset set";
     if (active && modified)
-        line += " (modified)";
+        line += "*";
     adw_action_row_set_subtitle(ADW_ACTION_ROW(pr), esc(line).c_str());
     gtk_widget_set_name(pr, "muse-preset-line");
+    gtk_widget_add_css_class(pr, "property");   // the small "Presets" label over the name
     GtkWidget *pm = gtk_menu_button_new();
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(pm), "view-list-symbolic");
     addClasses(pm, {"flat", "circular"});
@@ -949,6 +1317,12 @@ void buildSidebar(GtkWidget *box)
     gtk_widget_set_name(list, "muse-filter-list");
     JsonArray *items = jarr(d, "items");
     GtkWidget *selRow = nullptr;
+    // The user's own list ("items") reorders by dragging: each step down or up is one dspMoveItem.
+    auto userOids = std::make_shared<std::vector<std::string>>();
+    for (guint i = 0; i < jlen(items); ++i)
+        if (jstr(jat(items, i), "group") == "items")
+            userOids->push_back(jstr(jat(items, i), "oid"));
+    int userIdx = 0;
     for (const char *grpName : {"before", "items", "after"}) {
         for (guint i = 0; i < jlen(items); ++i) {
             JsonObject *it = jat(items, i);
@@ -957,7 +1331,22 @@ void buildSidebar(GtkWidget *box)
             const std::string oid = jstr(it, "oid"), kind = jstr(it, "kind");
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(it, "title").c_str());
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(it, "title").empty() ? "Unknown filter" : jstr(it, "title").c_str());
+            if (std::string(grpName) == "items" && userOids->size() > 1) {
+                GtkWidget *handle = sui::dragHandle();
+                gtk_widget_set_name(handle, "muse-drag");
+                adw_action_row_add_prefix(ADW_ACTION_ROW(row), handle);
+                sui::makeReorderable(row, handle, 100000 + userIdx, [userOids](int from, int to) {
+                    from -= 100000;
+                    to -= 100000;
+                    if (from < 0 || to < 0 || size_t(from) >= userOids->size() || size_t(to) >= userOids->size())
+                        return;
+                    for (int k = 0; k < std::abs(to - from); ++k)
+                        S().call("dspMoveItem", J{{"oid", (*userOids)[size_t(from)]}, {"dir", to > from ? "down" : "up"}});
+                });
+            }
+            if (std::string(grpName) == "items")
+                ++userIdx;
             gtk_widget_set_name(row, ("muse-item-" + kind).c_str());
             g_object_set_data_full(G_OBJECT(row), "oid", g_strdup(oid.c_str()), g_free);
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
@@ -1061,14 +1450,11 @@ void rebuild(bool force)
     clearChildren(g->editBox);
     JsonObject *item = g->selected.empty() ? nullptr : findItem(g->selected);
     if (item) {
-        adw_navigation_page_set_title(ADW_NAVIGATION_PAGE(g->contentPage), jstr(item, "title").c_str());
+        adw_navigation_page_set_title(ADW_NAVIGATION_PAGE(g->contentPage), jstr(item, "title").empty() ? "Unknown filter" : jstr(item, "title").c_str());
         gtk_box_append(GTK_BOX(g->editBox), buildEditor(item));
     } else {
-        adw_navigation_page_set_title(ADW_NAVIGATION_PAGE(g->contentPage), "Filter");
-        GtkWidget *intro = statusPage("multimedia-volume-control-symbolic", "Precision audio control",
-                                      "MUSE algorithmically alters the audio signal, using tools like EQ, upsampling, and more. Pick a filter to edit it.");
-        gtk_widget_set_name(intro, "muse-intro");
-        gtk_box_append(GTK_BOX(g->editBox), intro);
+        adw_navigation_page_set_title(ADW_NAVIGATION_PAGE(g->contentPage), "MUSE");
+        gtk_box_append(GTK_BOX(g->editBox), introPane());
     }
     // put the focus and scroll positions back once the new rows are measured
     struct Restore {
@@ -1147,6 +1533,23 @@ GtkWidget *overflowButton()
 
 void requestRefresh() { rebuild(false); }
 
+// Roon's expand_mode (MU-60): the filter list folds away and the editor (the EQ graph above all) takes the full width;
+// the header's back button or Escape brings the list back.
+void setExpanded(bool on)
+{
+    if (!g || g->expanded == on)
+        return;
+    g->expanded = on;
+    adw_navigation_split_view_set_collapsed(ADW_NAVIGATION_SPLIT_VIEW(g->split), on);
+    if (on)
+        adw_navigation_split_view_set_show_content(ADW_NAVIGATION_SPLIT_VIEW(g->split), TRUE);
+    adw_clamp_set_maximum_size(ADW_CLAMP(g->clamp), on ? 4000 : 640);
+    gtk_widget_set_tooltip_text(g->expandBtn, on ? "Collapse" : "Expand");
+    gtk_button_set_icon_name(GTK_BUTTON(g->expandBtn), on ? "view-restore-symbolic" : "view-fullscreen-symbolic");
+    if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(g->expandBtn)) != on)
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g->expandBtn), on);
+}
+
 void openMuseImpl(const std::string &select)
 {
     if (g && g->dlg) {
@@ -1197,9 +1600,17 @@ void openMuseImpl(const std::string &select)
 
     // content
     GtkWidget *ctv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(ctv), adw_header_bar_new());
+    GtkWidget *chdr = adw_header_bar_new();
+    g->expandBtn = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(g->expandBtn), "view-fullscreen-symbolic");
+    gtk_widget_set_tooltip_text(g->expandBtn, "Expand");
+    gtk_widget_set_name(g->expandBtn, "muse-expand");
+    on(g->expandBtn, "toggled", [] { setExpanded(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(g->expandBtn))); });
+    adw_header_bar_pack_end(ADW_HEADER_BAR(chdr), g->expandBtn);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(ctv), chdr);
     g->editBox = vbox(0);
     GtkWidget *clamp = adw_clamp_new();
+    g->clamp = clamp;
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 640);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 480);
     adw_clamp_set_child(ADW_CLAMP(clamp), g->editBox);
@@ -1223,6 +1634,20 @@ void openMuseImpl(const std::string &select)
     adw_breakpoint_bin_set_child(ADW_BREAKPOINT_BIN(bin), g->stack);
     adw_dialog_set_child(g->dlg, bin);
 
+    on(g->split, "notify::show-content", [] {
+        if (g && g->expanded && !adw_navigation_split_view_get_show_content(ADW_NAVIGATION_SPLIT_VIEW(g->split)))
+            setExpanded(false);
+    });
+    // Escape leaves the expanded editor before it would close the dialog.
+    GtkEventController *keys = gtk_event_controller_key_new();
+    gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+    g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint keyval, guint, GdkModifierType, gpointer) -> gboolean {
+        if (keyval != GDK_KEY_Escape || !g || !g->expanded)
+            return FALSE;
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(g->expandBtn), FALSE);
+        return TRUE;
+    }), nullptr);
+    gtk_widget_add_controller(GTK_WIDGET(g->dlg), keys);
     S().watchMany(g->split, {"zoneDsp", "currentZone"}, [] { rebuild(false); }, false);
     on(g->dlg, "closed", [] {
         Ctx *c = g;

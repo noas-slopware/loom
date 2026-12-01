@@ -37,6 +37,7 @@ add_executable(loom-gtk
     zonesetup.cpp
     signalpath.h signalpath.cpp
     muse.h muse.cpp muse_eq.cpp
+    sandbox.h weblinks.h weblinks.cpp
     queue.h queue.cpp
     queuetools.cpp
     queueparts.cpp

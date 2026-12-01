@@ -901,6 +901,9 @@ int main(int argc, char **argv)
             gtkArgv.push_back(argv[i]);
     }
     int gtkArgc = int(gtkArgv.size());
+    for (int i = 1; i < argc; ++i)   // test runs never launch anything (sandbox.h)
+        if (std::strcmp(argv[i], "--screenshot") == 0 || std::strcmp(argv[i], "--dry-run") == 0 || std::strstr(argv[i], "loomd-mock"))
+            g_setenv("LOOM_GTK_SANDBOX", "1", TRUE);
 
     a->gapp = adw_application_new(a->shot.out.empty() ? "codes.noa.LoomGtk" : nullptr,
                                   a->shot.out.empty() ? G_APPLICATION_DEFAULT_FLAGS : G_APPLICATION_NON_UNIQUE);
