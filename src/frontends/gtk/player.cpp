@@ -9,6 +9,8 @@
 #include "signalpath.h"
 #include "widgets.h"
 #include "zones.h"
+#include "nowplaying.h"
+#include "pages/pages.h"
 
 #include <algorithm>
 #include <cmath>
@@ -101,6 +103,35 @@ GtkWidget *transportButton(const char *icon, const char *tooltip, std::function<
     GtkWidget *b = iconButton(icon, tooltip, {"circular", "flat"});
     onClick(b, std::move(fn));
     return b;
+}
+
+// Roon's footer: a long press on Play / Pause stops the zone.
+void holdToStop(GtkWidget *b)
+{
+    GtkGesture *lp = gtk_gesture_long_press_new();
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(lp), GTK_PHASE_CAPTURE);
+    g_signal_connect(lp, "pressed", cb(+[](GtkGestureLongPress *g, double, double, gpointer) {
+        gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+        S().call("stop");
+    }), nullptr);
+    gtk_widget_add_controller(b, GTK_EVENT_CONTROLLER(lp));
+    setStepAction(b, [](const std::string &) { S().call("stop"); });
+}
+
+// Each transport button follows the zone's flags (canPlay, canPause, canPrevious, canNext, canSkip); Next turns into
+// Skip on a skip-only stream and into the Back placeholder when neither is allowed; Stop shows for live radio and inputs.
+void applyTransport(JsonObject *z, GtkWidget *play, GtkWidget *prev, GtkWidget *next, GtkWidget *stop)
+{
+    const bool playing = jstr(z, "state") == "playing";
+    gtk_button_set_icon_name(GTK_BUTTON(play), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
+    gtk_widget_set_tooltip_text(play, playing ? "Pause (Space)" : "Play (Space)");
+    gtk_widget_set_sensitive(play, z && (playing ? jbool(z, "canPause", true) || jbool(z, "canPlay", true) : jbool(z, "canPlay", true)));
+    gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));
+    const bool canNext = jbool(z, "canNext", true), canSkip = jbool(z, "canSkip");
+    gtk_widget_set_sensitive(next, canNext || canSkip);
+    gtk_widget_set_tooltip_text(next, canNext ? "Next (Ctrl+K)" : canSkip ? "Skip" : "Back");
+    const std::string mode = jstr(z, "mode");
+    gtk_widget_set_visible(stop, mode == "Channel" || hasPrefix(mode, "AudioInput"));
 }
 
 // --- seek ------------------------------------------------------------------------------------
@@ -209,8 +240,29 @@ GtkWidget *seekBar()
     s->remain = label("", {"caption", "numeric", "dim-label"}, 1.0f);
     gtk_widget_set_hexpand(s->remain, TRUE);
     setMargins(times, 0, 10, 0, 10);
+    GtkWidget *loopIcon = gtk_image_new_from_icon_name("media-playlist-repeat-symbolic");
+    GtkWidget *shuffleIcon = gtk_image_new_from_icon_name("media-playlist-shuffle-symbolic");
+    for (GtkWidget *i : {loopIcon, shuffleIcon}) {
+        gtk_image_set_pixel_size(GTK_IMAGE(i), 12);
+        addClasses(i, {"dim-label"});
+    }
+    gtk_widget_set_name(loopIcon, "np-loop-status");
+    gtk_widget_set_name(shuffleIcon, "np-shuffle-status");
+    gtk_widget_set_margin_end(loopIcon, 4);
+    gtk_widget_set_margin_start(shuffleIcon, 4);
+    gtk_box_append(GTK_BOX(times), loopIcon);
     gtk_box_append(GTK_BOX(times), s->elapsed);
     gtk_box_append(GTK_BOX(times), s->remain);
+    gtk_box_append(GTK_BOX(times), shuffleIcon);
+    S().watch(times, "currentZone", [loopIcon, shuffleIcon] {
+        JsonObject *z = S().currentZone();
+        const std::string lp = jstr(z, "loop");
+        const bool track = jstr(z, "mode").empty() || jstr(z, "mode") == "Track";
+        gtk_widget_set_visible(loopIcon, track && (lp == "loop" || lp == "loop_one"));
+        gtk_image_set_from_icon_name(GTK_IMAGE(loopIcon), lp == "loop_one" ? "media-playlist-repeat-song-symbolic" : "media-playlist-repeat-symbolic");
+        gtk_widget_set_tooltip_text(loopIcon, lp == "loop_one" ? "Loop one" : "Loop");
+        gtk_widget_set_visible(shuffleIcon, track && jbool(z, "shuffle"));
+    });
     gtk_box_append(GTK_BOX(box), times);
     // The user moves the knob: show where it is, send one seek once it rests.
     g_signal_connect(s->scale, "change-value", cb(+[](GtkRange *, GtkScrollType, double v, gpointer ud) -> gboolean {
@@ -422,16 +474,17 @@ void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows,
     adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), start);
 
     if (jbool(d, "supportsEnabled")) {
-        GtkWidget *en = adw_switch_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(en), "Enabled");
+        // Roon's menu_display_settings: "Disable display" while enabled, "Enable display" while not
+        const bool enabled = jbool(d, "enabled", true);
+        GtkWidget *en = adw_button_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(en), enabled ? "Disable display" : "Enable display");
         gtk_widget_set_name(en, ("display-enabled-" + oid).c_str());
-        adw_switch_row_set_active(ADW_SWITCH_ROW(en), jbool(d, "enabled", true));
-        on(en, "notify::active", [en, oid] { S().call("setDisplayEnabled", J{{"oid", oid}, {"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(en)))}}); });
+        on(en, "activated", [oid, enabled] { S().call("setDisplayEnabled", J{{"oid", oid}, {"enabled", !enabled}}); });
         adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), en);
     }
     if (jbool(d, "supportsLyrics")) {
         GtkWidget *ly = adw_switch_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ly), "Show lyrics");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ly), "Enable lyrics");
         gtk_widget_set_name(ly, ("display-lyrics-" + oid).c_str());
         adw_switch_row_set_active(ADW_SWITCH_ROW(ly), jbool(d, "lyrics"));
         on(ly, "notify::active", [ly, oid] { S().call("setDisplayLyrics", J{{"oid", oid}, {"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(ly)))}}); });
@@ -458,6 +511,14 @@ void buildDisplaysPage(GtkWidget *page, bool showType)
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), "Displays");
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), "Web display");
+    {
+        GtkWidget *about = linkLabel("Launch a Roon web display in a supported browser. See <a href=\"http://go.roonlabs.com/Roon/kbzonedisplay\">this article</a> for more information.", {"dim-label"});
+        gtk_label_set_wrap(GTK_LABEL(about), TRUE);
+        gtk_widget_set_margin_bottom(about, 6);
+        adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g2), nullptr);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), about);
+    }
     S().watchMany(page, {"displays", "currentZone", "webDisplayUrl", "artBase"}, [g, g2, showType] {
         JsonObject *cz = S().currentZone();
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), cz ? esc("Show " + jstr(cz, "name") + " on a display.").c_str() : nullptr);
@@ -500,6 +561,15 @@ void buildDisplaysPage(GtkWidget *page, bool showType)
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Web display URL");
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(url).c_str());
             adw_action_row_set_subtitle_selectable(ADW_ACTION_ROW(row), TRUE);
+            // "Copy link" puts the URL on the clipboard ("Copied to clipboard")
+            GtkWidget *copy = gtk_button_new_with_label("Copy link");
+            gtk_widget_set_valign(copy, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(copy, "web-display-copy");
+            onClick(copy, [copy, url] {
+                gdk_clipboard_set_text(gtk_widget_get_clipboard(copy), url.c_str());
+                app().toast("Copied to clipboard");
+            });
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), copy);
             GtkWidget *open = gtk_button_new_with_label("Open");
             gtk_widget_set_valign(open, GTK_ALIGN_CENTER);
             onClick(open, [url] { app().openUri(url); });
@@ -613,9 +683,16 @@ GtkWidget *lyricsPage()
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(l->scroll), l->list);
     gtk_widget_set_vexpand(l->scroll, TRUE);
     GtkEventController *sc = gtk_event_controller_scroll_new(GTK_EVENT_CONTROLLER_SCROLL_VERTICAL);
-    on(sc, "scroll-begin", [l] { l->userUntil = g_get_monotonic_time() + 4000000; });
+    on(sc, "scroll-begin", [l] {
+        l->userUntil = g_get_monotonic_time() + 4000000;
+        if (auto *j = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(l->scroll), "jump")))
+            gtk_widget_set_visible(j, !l->lines.empty());
+    });
     g_signal_connect(sc, "scroll", cb(+[](GtkEventControllerScroll *, double, double, gpointer ud) -> gboolean {
-        static_cast<LyricsView *>(ud)->userUntil = g_get_monotonic_time() + 4000000;
+        auto *l = static_cast<LyricsView *>(ud);
+        l->userUntil = g_get_monotonic_time() + 4000000;
+        if (auto *j = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(l->scroll), "jump")))
+            gtk_widget_set_visible(j, !l->lines.empty());
         return FALSE;
     }), l);
     gtk_widget_add_controller(l->scroll, sc);
@@ -628,7 +705,32 @@ GtkWidget *lyricsPage()
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(plainScroll), l->plain);
     l->stack = stateStack(l->scroll, statusPage("loom-lyrics-symbolic", "No lyrics for this track."));
     gtk_stack_add_named(GTK_STACK(l->stack), plainScroll, "plain");
-    gtk_box_append(GTK_BOX(l->root), l->stack);
+    GtkWidget *lyHead = label("Lyrics", {"title-2"});
+    setMargins(lyHead, 6, 12, 0, 12);
+    gtk_box_append(GTK_BOX(l->root), lyHead);
+    GtkWidget *lyOv = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(lyOv), l->stack);
+    gtk_widget_set_vexpand(lyOv, TRUE);
+    // after the user scrolls, a button brings the current line back
+    GtkWidget *jump = gtk_button_new();
+    GtkWidget *jc = adw_button_content_new();
+    adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(jc), "find-location-symbolic");
+    adw_button_content_set_label(ADW_BUTTON_CONTENT(jc), "Jump to current line");
+    gtk_button_set_child(GTK_BUTTON(jump), jc);
+    addClasses(jump, {"pill", "osd"});
+    gtk_widget_set_halign(jump, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(jump, GTK_ALIGN_END);
+    gtk_widget_set_margin_bottom(jump, 12);
+    gtk_widget_set_name(jump, "lyrics-jump");
+    gtk_widget_set_visible(jump, FALSE);
+    onClick(jump, [l, jump] {
+        l->userUntil = 0;
+        gtk_widget_set_visible(jump, FALSE);
+        lyricsFollow(l, true);
+    });
+    gtk_overlay_add_overlay(GTK_OVERLAY(lyOv), jump);
+    g_object_set_data(G_OBJECT(l->scroll), "jump", jump);
+    gtk_box_append(GTK_BOX(l->root), lyOv);
     l->source = label("", {"dim-label", "caption"}, 0.5f);
     setMargins(l->source, 6);
     gtk_box_append(GTK_BOX(l->root), l->source);
@@ -645,29 +747,13 @@ GtkWidget *lyricsPage()
 }
 
 // --- credits / text pages ------------------------------------------------------------------
-GtkWidget *creditsPage()
-{
-    GtkWidget *sw = gtk_scrolled_window_new();
-    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(18);
-    setMargins(box, 18);
-    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
-    S().watchMany(box, {"nowPlayingInfo", "composerCredits"}, [box] {
-        clearChildren(box);
-        for (const auto &[lbl, people] : creditGroups()) {
-            GtkWidget *g = vbox(4);
-            gtk_box_append(GTK_BOX(g), label(lbl, {"dim-label", "caption-heading"}));
-            if (GtkWidget *cl = creditLine(people, ""))
-                gtk_widget_add_css_class(cl, "title-3"), gtk_box_append(GTK_BOX(g), cl);
-            gtk_box_append(GTK_BOX(box), g);
-        }
-    });
-    return sw;
-}
 
 struct TextPage {
-    GtkWidget *root, *overline, *heading, *chips, *body, *source;
+    GtkWidget *root, *overline, *heading, *about, *chips, *body, *source, *mentions;
+    std::string mentionsHeading;
     std::vector<std::tuple<std::string, std::string, std::string>> texts;
+    std::vector<JsonArray *> mentionLists;
+    JsonArray *raw = nullptr;
     guint cur = 0;
 };
 
@@ -678,12 +764,17 @@ void textPageShow(TextPage *t)
         gtk_label_set_text(GTK_LABEL(t->source), "");
         return;
     }
-    const auto &[text, src, author] = t->texts[std::min<size_t>(t->cur, t->texts.size() - 1)];
-    linkLabelSet(t->body, markdownToPango(text));
-    gtk_label_set_text(GTK_LABEL(t->source), ("From " + src + (author.empty() ? "" : " · " + author)).c_str());
+    const size_t at = std::min<size_t>(t->cur, t->texts.size() - 1);
+    const auto &[text, src, author] = t->texts[at];
+    linkLabelSet(t->body, markdownToPango(text) + (author.empty() ? "" : "\n\n - " + esc(author)));
+    gtk_label_set_text(GTK_LABEL(t->source), ("From " + src).c_str());
+    clearChildren(t->mentions);
+    if (GtkWidget *m = npMentions(t->mentionsHeading, at < t->mentionLists.size() ? t->mentionLists[at] : nullptr))
+        gtk_box_append(GTK_BOX(t->mentions), m);
 }
 
-GtkWidget *textPage(const char *overline, std::initializer_list<const char *> props, std::function<std::pair<std::string, JsonArray *>()> data)
+GtkWidget *textPage(const char *overline, std::initializer_list<const char *> props, const char *aboutHeading, const char *mentionsHeading, GtkWidget *extra,
+                    std::function<std::pair<std::string, JsonArray *>()> data)
 {
     auto *t = new TextPage;
     GtkWidget *sw = gtk_scrolled_window_new();
@@ -695,13 +786,20 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
     t->overline = label(overline, {"accent", "caption-heading"});
     t->heading = label("", {"title-1"});
     gtk_label_set_wrap(GTK_LABEL(t->heading), TRUE);
+    t->about = label(aboutHeading, {"heading"});
+    t->mentionsHeading = mentionsHeading;
+    t->mentions = vbox(0);
     t->chips = adw_toggle_group_new();
     gtk_widget_set_halign(t->chips, GTK_ALIGN_START);
     t->body = linkLabel("", {"np-text"});
     gtk_label_set_max_width_chars(GTK_LABEL(t->body), 1);
     t->source = label("", {"dim-label", "caption"});
-    for (GtkWidget *w : {t->overline, t->heading, t->chips, t->body, t->source})
+    if (std::string(overline) == "Artist bio")
+        gtk_box_append(GTK_BOX(t->root), npBioHeader());
+    for (GtkWidget *w : {t->overline, t->heading, t->about, t->chips, t->body, t->source, t->mentions})
         gtk_box_append(GTK_BOX(t->root), w);
+    if (extra)
+        gtk_box_append(GTK_BOX(t->root), extra);
     on(t->chips, "notify::active", [t] {
         t->cur = adw_toggle_group_get_active(ADW_TOGGLE_GROUP(t->chips));
         textPageShow(t);
@@ -710,10 +808,14 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
         auto [heading, arr] = data();
         gtk_label_set_text(GTK_LABEL(t->heading), heading.c_str());
         t->texts.clear();
+        t->mentionLists.clear();
         for (guint i = 0; i < jlen(arr); ++i) {
             JsonObject *o = jat(arr, i);
-            if (!jstr(o, "text").empty())
-                t->texts.emplace_back(jstr(o, "text"), jstr(o, "source").empty() ? "Roon" : jstr(o, "source"), jstr(o, "author"));
+            if (jstr(o, "text").empty())
+                continue;
+            const std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+            t->texts.emplace_back(jstr(o, "text"), jstr(o, "language").empty() ? src : src + " " + jstr(o, "language"), jstr(o, "author"));
+            t->mentionLists.push_back(jarr(o, "mentions"));
         }
         adw_toggle_group_remove_all(ADW_TOGGLE_GROUP(t->chips));
         for (const auto &tx : t->texts) {
@@ -722,6 +824,7 @@ GtkWidget *textPage(const char *overline, std::initializer_list<const char *> pr
             adw_toggle_group_add(ADW_TOGGLE_GROUP(t->chips), tg);
         }
         gtk_widget_set_visible(t->chips, t->texts.size() > 1);
+        gtk_widget_set_visible(t->about, t->texts.size() > 1);
         t->cur = 0;
         textPageShow(t);
     });
@@ -809,25 +912,62 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(row), m_wideOnly);
     GtkWidget *prev = transportButton("media-skip-backward-symbolic", "Previous", [] { S().call("previous"); });
     GtkWidget *play = iconButton("media-playback-start-symbolic", "Play", {"circular", "play-button"});
+    gtk_widget_set_name(play, "mini-play");
     onClick(play, [] { S().call("playpause"); });
-    GtkWidget *next = transportButton("media-skip-forward-symbolic", "Next", [] { S().call("next"); });
+    holdToStop(play);
+    // Roon's Next is Skip on a skip-only stream and a Back placeholder when neither is allowed
+    GtkWidget *next = transportButton("media-skip-forward-symbolic", "Next", [] {
+        JsonObject *z = S().currentZone();
+        S().call(!jbool(z, "canNext", true) && jbool(z, "canSkip") ? "skip" : "next");
+    });
+    gtk_widget_set_name(next, "mini-next");
+    GtkWidget *stop = transportButton("media-playback-stop-symbolic", "Stop", [] { S().call("stop"); });
+    gtk_widget_set_name(stop, "mini-stop");
     gtk_box_append(GTK_BOX(row), signalDot());
     gtk_box_append(GTK_BOX(row), prev);
     gtk_box_append(GTK_BOX(row), play);
+    gtk_box_append(GTK_BOX(row), stop);
     gtk_box_append(GTK_BOX(row), next);
+    // NP-03 / ZN-13: with no zone at all, only "No audio devices found" and "Audio"
+    GtkWidget *noAudio = hbox(12);
+    gtk_widget_set_name(noAudio, "mini-no-audio");
+    gtk_widget_set_halign(noAudio, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(noAudio, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(noAudio), label("No audio devices found", {"heading"}));
+    GtkWidget *audioBtn = gtk_button_new_with_label("Audio");
+    addClasses(audioBtn, {"pill-small"});
+    gtk_widget_set_name(audioBtn, "mini-audio");
+    onClick(audioBtn, [this] { popupZones(); });
+    gtk_box_append(GTK_BOX(noAudio), audioBtn);
+    gtk_widget_set_visible(noAudio, FALSE);
+    gtk_overlay_add_overlay(GTK_OVERLAY(m_bar), noAudio);
     GtkWidget *progress = gtk_progress_bar_new();
     gtk_widget_add_css_class(progress, "mini-progress");
     gtk_widget_set_valign(progress, GTK_ALIGN_START);
     gtk_widget_set_can_target(progress, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(m_bar), progress);
 
-    auto updateBar = [art, title, artists, play, prev, next] {
+    auto updateBar = [art, title, artists, play, prev, next, stop, noAudio, row] {
         Store &s = S();
         JsonObject *np = s.nowPlaying();
         JsonObject *info = s.propObj("nowPlayingInfo");
         const std::string t = jstr(np, "title");
         const std::string link = s.propStr("publicLink");
-        if (t.empty()) {
+        JsonObject *zz = s.currentZone();
+        const std::string mode = jstr(zz, "mode");
+        const bool noZones = link == "connected" && !jlen(s.propArr("zones"));
+        gtk_widget_set_visible(noAudio, noZones);
+        gtk_widget_set_opacity(row, noZones ? 0.0 : 1.0);
+        gtk_widget_set_can_target(row, !noZones);
+        if (mode == "Channel") {   // NP-02: a live radio channel
+            JsonObject *ch = jobj(zz, "channel");
+            linkLabelSet(title, esc(jstr(ch, "name")));
+            linkLabelSet(artists, esc(jstr(ch, "subtitle").empty() ? jstr(ch, "title") : jstr(ch, "subtitle")));
+        } else if (hasPrefix(mode, "AudioInput")) {
+            JsonObject *in = jobj(zz, "audioInput");
+            linkLabelSet(title, esc(jstr(in, "twoLine1").empty() ? jstr(in, "displayName") : jstr(in, "twoLine1")));
+            linkLabelSet(artists, esc(jstr(in, "twoLine2")));
+        } else if (t.empty()) {
             const char *msg = link == "pairing" ? "Enable Loom in Roon" : link == "connected" ? "Nothing playing" : link == "searching" ? "Looking for your Roon Server" : link == "offline" ? "Waiting for your Roon Server" : "Connecting";
             linkLabelSet(title, esc(msg));
             linkLabelSet(artists, link == "pairing" ? esc("Settings › Extensions › Loom › Enable") : std::string());
@@ -841,16 +981,10 @@ Player::Player(App &a)
             linkLabelPeopleMenu(artists, perf);
         }
         gtk_widget_set_visible(artists, !std::string(gtk_label_get_text(GTK_LABEL(artists))).empty());
-        coverSetKey(art, jstr(np, "image"));
-        JsonObject *z = s.currentZone();
-        const bool playing = jstr(z, "state") == "playing";
-        gtk_button_set_icon_name(GTK_BUTTON(play), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
-        gtk_widget_set_tooltip_text(play, playing ? "Pause (Space)" : "Play (Space)");
-        gtk_widget_set_sensitive(play, z != nullptr);
-        gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));
-        gtk_widget_set_sensitive(next, jbool(z, "canNext", true));
+        coverSetKey(art, mode == "Channel" ? jstr(jobj(zz, "channel"), "image") : hasPrefix(mode, "AudioInput") ? jstr(jobj(zz, "audioInput"), "image") : jstr(np, "image"));
+        applyTransport(zz, play, prev, next, stop);
     };
-    s.watchMany(m_bar, {"nowPlaying", "nowPlayingInfo", "publicLink", "currentZone"}, updateBar);
+    s.watchMany(m_bar, {"nowPlaying", "nowPlayingInfo", "publicLink", "currentZone", "zones"}, updateBar);
     auto updateProgress = [progress] {
         const double len = jnum(S().nowPlaying(), "length");
         gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(progress), len > 0 ? std::clamp(S().position() / len, 0.0, 1.0) : 0.0);
@@ -912,8 +1046,17 @@ Player::Player(App &a)
     gtk_aspect_frame_set_child(GTK_ASPECT_FRAME(frame), npCover);
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     gtk_widget_set_vexpand(clamp, TRUE);
-    gtk_box_append(GTK_BOX(pcol), clamp);
+    // the gallery strip beside the cover (images and PDFs; rotates the art when that setting is on)
+    GtkWidget *artRow = hbox(8);
+    gtk_widget_set_hexpand(clamp, TRUE);
+    gtk_box_append(GTK_BOX(artRow), clamp);
+    gtk_box_append(GTK_BOX(artRow), npGalleryStrip(npCover));
+    gtk_widget_set_vexpand(artRow, TRUE);
+    gtk_box_append(GTK_BOX(pcol), artRow);
     GtkWidget *info = vbox(4);
+    GtkWidget *modeHeader = npModeHeader();
+    gtk_box_append(GTK_BOX(info), modeHeader);
+    gtk_box_append(GTK_BOX(info), npStatusLine());
     GtkWidget *tRow = hbox(6);
     GtkWidget *npTitle = linkLabel("", {"title-2", "np-title"}, 0.5f);
     gtk_label_set_justify(GTK_LABEL(npTitle), GTK_JUSTIFY_CENTER);
@@ -921,11 +1064,20 @@ Player::Player(App &a)
     gtk_label_set_lines(GTK_LABEL(npTitle), 3);
     gtk_label_set_ellipsize(GTK_LABEL(npTitle), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(npTitle, TRUE);
-    GtkWidget *heart = heartButton(false, [](bool on) {
-        const std::string oid = jstr(S().propObj("nowPlayingInfo"), "oid");
-        if (!oid.empty())
-            S().call("trackAction", J{{"oid", oid}, {"action", on ? "favorite" : "unfavorite"}});
+    // Roon's heart cycles favorite, then banned (where bans are supported), then none
+    GtkWidget *heart = heartButton(false, [](bool) {
+        JsonObject *info = S().propObj("nowPlayingInfo");
+        const std::string oid = jstr(info, "oid");
+        if (oid.empty())
+            return;
+        if (jbool(info, "banned"))
+            S().call("trackAction", J{{"oid", oid}, {"action", "unban"}});
+        else if (jbool(info, "favorite"))
+            S().call("trackAction", J{{"oid", oid}, {"action", jbool(info, "supportsBans", true) ? "ban" : "unfavorite"}});
+        else
+            S().call("trackAction", J{{"oid", oid}, {"action", "favorite"}});
     });
+    gtk_widget_set_name(heart, "np-heart");
     GtkWidget *npMore = iconButton("view-more-symbolic", "More", {"flat", "circular"});
     onClick(npMore, [npMore] {
         JsonObject *info = S().propObj("nowPlayingInfo");
@@ -945,6 +1097,13 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(info), onAlbum);
     GtkWidget *credits = vbox(2);
     gtk_box_append(GTK_BOX(info), credits);
+    GtkWidget *morePeople = gtk_button_new_with_label("More...");
+    addClasses(morePeople, {"flat", "caption"});
+    gtk_widget_set_halign(morePeople, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(morePeople, "np-performers-more");
+    onClick(morePeople, [morePeople] { npPerformersMenu(morePeople); });
+    gtk_box_append(GTK_BOX(info), morePeople);
+    gtk_box_append(GTK_BOX(info), npInfoExtras());
     GtkWidget *fmt = label("", {"format-chip"});
     gtk_widget_set_halign(fmt, GTK_ALIGN_CENTER);
     gtk_widget_set_margin_top(fmt, 4);
@@ -962,12 +1121,17 @@ Player::Player(App &a)
     GtkWidget *bigPrev = transportButton("media-skip-backward-symbolic", "Previous (Ctrl+J)", [] { S().call("previous"); });
     GtkWidget *bigPlay = iconButton("media-playback-start-symbolic", "Play", {"circular", "suggested-action", "np-play"});
     onClick(bigPlay, [] { S().call("playpause"); });
-    GtkWidget *bigNext = transportButton("media-skip-forward-symbolic", "Next (Ctrl+K)", [] { S().call("next"); });
+    holdToStop(bigPlay);
+    GtkWidget *bigNext = transportButton("media-skip-forward-symbolic", "Next (Ctrl+K)", [] {
+        JsonObject *z = S().currentZone();
+        S().call(!jbool(z, "canNext", true) && jbool(z, "canSkip") ? "skip" : "next");
+    });
+    GtkWidget *bigStop = transportButton("media-playback-stop-symbolic", "Stop", [] { S().call("stop"); });
     GtkWidget *loop = gtk_toggle_button_new();
     gtk_button_set_icon_name(GTK_BUTTON(loop), "media-playlist-repeat-symbolic");
     addClasses(loop, {"flat", "circular"});
     gtk_widget_set_valign(loop, GTK_ALIGN_CENTER);
-    for (GtkWidget *w : {shuffle, signalDot(), bigPrev, bigPlay, bigNext, loop})
+    for (GtkWidget *w : {shuffle, signalDot(), bigPrev, bigPlay, bigStop, bigNext, loop})
         gtk_box_append(GTK_BOX(transport), w);
     gtk_box_append(GTK_BOX(pcol), transport);
     g_signal_connect(loop, "clicked", cb(+[](GtkButton *b, gpointer) {
@@ -987,26 +1151,50 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(tools), npVolume);
     gtk_box_append(GTK_BOX(pcol), tools);
 
-    auto updateNp = [npCover, npTitle, heart, npMore, onAlbum, credits, fmt, backdrop] {
+    auto updateNp = [npCover, npTitle, heart, npMore, onAlbum, credits, fmt, backdrop, tRow, morePeople] {
         Store &s = S();
         JsonObject *np = s.nowPlaying();
         JsonObject *info = s.propObj("nowPlayingInfo");
         const std::string t = jstr(np, "title");
-        coverSetKey(npCover, jstr(np, "image"));
-        linkLabelSet(npTitle, t.empty() ? esc("Nothing playing") : titleMarkup(t, jstr(info, "albumKey")));
-        heartSet(heart, jbool(info, "favorite"));
+        JsonObject *zz = s.currentZone();
+        const std::string mode = jstr(zz, "mode");
+        const bool special = mode == "Channel" || hasPrefix(mode, "AudioInput");
+        gtk_widget_set_visible(tRow, !special);
+        coverSetKey(npCover, mode == "Channel" ? jstr(jobj(zz, "channel"), "image") : hasPrefix(mode, "AudioInput") ? jstr(jobj(zz, "audioInput"), "image") : jstr(np, "image"));
+        // an interesting performance shows the work's title as a link (NP-28)
+        JsonObject *comp = jobj(info, "composition");
+        if (!jstr(comp, "key").empty() && !jstr(comp, "title").empty() && !t.empty())
+            linkLabelSet(npTitle, "<a href=\"" + esc(href("work", jstr(comp, "key"))) + "\">" + esc(jstr(comp, "title")) + "</a>");
+        else
+            linkLabelSet(npTitle, t.empty() ? esc("Nothing playing") : titleMarkup(t, jstr(info, "albumKey")));
+        heartSet(heart, jbool(info, "favorite") || jbool(info, "banned"));
+        gtk_widget_set_tooltip_text(heart, jbool(info, "banned") ? "Banned" : jbool(info, "favorite") ? "Favorite" : "Add to favorites");
+        if (jbool(info, "banned"))
+            gtk_widget_add_css_class(heart, "error");
+        else
+            gtk_widget_remove_css_class(heart, "error");
         gtk_widget_set_visible(heart, !jstr(info, "oid").empty() && !t.empty());
         gtk_widget_set_visible(npMore, !jstr(info, "oid").empty() && !t.empty());
         const std::string albumTitle = jstr(info, "albumTitle").empty() ? jstr(np, "album") : jstr(info, "albumTitle");
-        if (!albumTitle.empty() && !t.empty()) {
+        JsonObject *npf = s.propObj("nowPlayingFile");
+        if (!albumTitle.empty() && !t.empty() && jbool(npf, "isShow")) {
+            // a live show: "<artist> - <album>" (the show line follows in the extras)
+            const std::string key = jstr(info, "albumKey");
+            JsonArray *mp = jarr(info, "mainPerformers");
+            linkLabelSet(onAlbum, (jlen(mp) ? peopleMarkup(mp) + " - " : std::string()) + (key.empty() ? esc(albumTitle) : "<a href=\"" + esc(href("album", key)) + "\">" + esc(albumTitle) + "</a>"));
+        } else if (!albumTitle.empty() && !t.empty()) {
             const std::string key = jstr(info, "albumKey");
             linkLabelSet(onAlbum, "On " + (key.empty() ? esc(albumTitle) : "<a href=\"" + esc(href("album", key)) + "\">" + esc(albumTitle) + "</a>"));
         } else {
             linkLabelSet(onAlbum, "");
         }
-        gtk_widget_set_visible(onAlbum, !albumTitle.empty() && !t.empty());
+        gtk_widget_set_visible(onAlbum, !albumTitle.empty() && !t.empty() && !special);
         clearChildren(credits);
-        if (!t.empty()) {
+        guint people = 0;
+        for (const char *f : {"performedBy", "composedBy", "arrangedBy", "lyricsBy"})
+            people += jlen(jarr(info, f));
+        gtk_widget_set_visible(morePeople, !t.empty() && !special && people > 3);
+        if (!t.empty() && !special) {
             auto groups = creditGroups();
             for (const auto &[lbl, people] : groups)
                 if (GtkWidget *cl = creditLine(people, lbl)) {
@@ -1021,7 +1209,7 @@ Player::Player(App &a)
         }
         const std::string f = jstr(info, "format").empty() ? jstr(np, "format") : jstr(info, "format");
         gtk_label_set_text(GTK_LABEL(fmt), f.c_str());
-        gtk_widget_set_visible(fmt, !f.empty() && !t.empty() && s.propBool("nowPlayingFormat", true));
+        gtk_widget_set_visible(fmt, !f.empty() && !t.empty() && s.propBool("nowPlayingFormat", true) && !jobj(npf, "file") && !special);
         // Backdrop: the cover, or the artist's photo when Now playing's background is "Artist".
         std::string bg = jstr(np, "image");
         JsonArray *pages = s.propArr("nowPlayingPages");
@@ -1037,19 +1225,15 @@ Player::Player(App &a)
         else
             app().art.loadInto(GTK_PICTURE(backdrop), bg, 400);
     };
-    s.watchMany(pcol, {"nowPlaying", "nowPlayingInfo", "composerCredits", "nowPlayingFormat", "nowPlayingPages", "nowPlayingArtist"}, updateNp);
-    s.watch(pcol, "currentZone", [bigPlay, loop, shuffle, bigPrev, bigNext] {
+    s.watchMany(pcol, {"nowPlaying", "nowPlayingInfo", "composerCredits", "nowPlayingFormat", "nowPlayingPages", "nowPlayingArtist", "nowPlayingFile", "currentZone"}, updateNp);
+    s.watch(pcol, "currentZone", [bigPlay, loop, shuffle, bigPrev, bigNext, bigStop] {
         JsonObject *z = S().currentZone();
-        const bool playing = jstr(z, "state") == "playing";
-        gtk_button_set_icon_name(GTK_BUTTON(bigPlay), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
-        gtk_widget_set_tooltip_text(bigPlay, playing ? "Pause (Space)" : "Play (Space)");
+        applyTransport(z, bigPlay, bigPrev, bigNext, bigStop);
         const std::string lp = jstr(z, "loop");
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(loop), !lp.empty() && lp != "disabled");
         gtk_button_set_icon_name(GTK_BUTTON(loop), lp == "loop_one" ? "media-playlist-repeat-song-symbolic" : "media-playlist-repeat-symbolic");
         gtk_widget_set_tooltip_text(loop, lp == "loop_one" ? "Loop one" : lp == "loop" ? "Loop" : "Loop off");
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(shuffle), jbool(z, "shuffle"));
-        gtk_widget_set_sensitive(bigPrev, jbool(z, "canPrevious", true));
-        gtk_widget_set_sensitive(bigNext, jbool(z, "canNext", true));
     });
 
     // details: Queue / Lyrics / Credits / Composition / Review / Artist bio
@@ -1074,19 +1258,21 @@ Player::Player(App &a)
     auto *specs = new std::vector<PageSpec>{
         {"queue", "Queue", "view-list-symbolic", "", queuePage()},
         {"lyrics", "Lyrics", "loom-lyrics-symbolic", "Lyrics", lyricsPage()},
-        {"credits", "Credits", "system-users-symbolic", "Credits", creditsPage()},
+        {"credits", "Credits", "system-users-symbolic", "Credits", npCreditsPage()},
+        {"disc", "Disc art", "media-optical-symbolic", "Disc", npDiscPage()},
+        {"photo", "Artist photo", "camera-photo-symbolic", "Clean", npArtistPhotoPage()},
         {"composition", "Composition", "audio-x-generic-symbolic", "Composition",
-         textPage("Composition", {"nowPlayingInfo", "nowPlaying"}, [] {
+         textPage("Composition", {"nowPlayingInfo", "nowPlaying"}, "About this composition", "Mentioned in this description", nullptr, [] {
              JsonObject *c = jobj(S().propObj("nowPlayingInfo"), "composition");
              return std::make_pair(jstr(c, "title").empty() ? jstr(S().nowPlaying(), "title") : jstr(c, "title"), jarr(c, "texts"));
          })},
         {"review", "Review", "document-edit-symbolic", "Review",
-         textPage("Album review", {"nowPlayingInfo", "nowPlaying"}, [] {
+         textPage("Album review", {"nowPlayingInfo", "nowPlaying"}, "About this album", "Mentioned in this review", npReviewFacts(), [] {
              JsonObject *i = S().propObj("nowPlayingInfo");
              return std::make_pair(jstr(i, "albumTitle").empty() ? jstr(S().nowPlaying(), "album") : jstr(i, "albumTitle"), jarr(i, "review"));
          })},
         {"bio", "Artist bio", "avatar-default-symbolic", "Bio",
-         textPage("Artist bio", {"nowPlayingArtist"}, [] {
+         textPage("Artist bio", {"nowPlayingArtist"}, "About this artist", "Mentioned in this biography", npBioFacts(), [] {
              JsonObject *a = S().propObj("nowPlayingArtist");
              return std::make_pair(jstr(a, "name"), jarr(a, "bioSources"));
          })},
@@ -1125,7 +1311,11 @@ Player::Player(App &a)
             if (type == "Bio")
                 return jlen(jarr(s.propObj("nowPlayingArtist"), "bioSources")) > 0;
             if (type == "Credits")
-                return !creditGroups().empty();
+                return !creditGroups().empty() || jlen(jarr(s.propObj("nowPlayingFile"), "credits")) > 0;
+            if (type == "Disc")
+                return !jstr(s.propObj("nowPlayingFile"), "discImage").empty();
+            if (type == "Clean")
+                return jlen(jarr(s.propObj("nowPlayingFile"), "performers")) > 0;
             return true;
         };
         const char *visible = adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(details));
@@ -1166,7 +1356,53 @@ Player::Player(App &a)
         else
             adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(details), "queue");
     };
-    s.watchMany(m_details, {"nowPlayingPages", "nowPlayingInfo", "nowPlayingArtist", "composerCredits"}, updatePages);
+    s.watchMany(m_details, {"nowPlayingPages", "nowPlayingInfo", "nowPlayingArtist", "composerCredits", "nowPlayingFile"}, updatePages);
+    // NP-25: Right / Page Down the next page, Left / Page Up the one before, Home / End the first / last, Escape closes
+    {
+        GtkEventController *keys = gtk_event_controller_key_new();
+        g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint key, guint, GdkModifierType mods, gpointer ud) -> gboolean {
+            auto *stack = ADW_VIEW_STACK(ud);
+            if (mods & (GDK_CONTROL_MASK | GDK_ALT_MASK))
+                return FALSE;
+            if (key == GDK_KEY_Escape) {
+                app().closeNowPlaying();
+                return TRUE;
+            }
+            int dir = 0;
+            if (key == GDK_KEY_Page_Down || key == GDK_KEY_Right)
+                dir = 1;
+            else if (key == GDK_KEY_Page_Up || key == GDK_KEY_Left)
+                dir = -1;
+            else if (key == GDK_KEY_Home)
+                dir = -1000;
+            else if (key == GDK_KEY_End)
+                dir = 1000;
+            if (!dir)
+                return FALSE;
+            GtkWidget *focus = gtk_root_get_focus(gtk_widget_get_root(GTK_WIDGET(stack)));
+            if (focus && (GTK_IS_EDITABLE(focus) || GTK_IS_RANGE(focus) || GTK_IS_TEXT(focus)))
+                return FALSE;
+            std::vector<std::string> names;
+            GListModel *pages = G_LIST_MODEL(adw_view_stack_get_pages(stack));
+            for (guint i = 0; i < g_list_model_get_n_items(pages); ++i) {
+                auto *pg = ADW_VIEW_STACK_PAGE(g_list_model_get_item(pages, i));
+                if (adw_view_stack_page_get_visible(pg))
+                    names.push_back(adw_view_stack_page_get_name(pg));
+                g_object_unref(pg);
+            }
+            g_object_unref(pages);
+            const char *cur = adw_view_stack_get_visible_child_name(stack);
+            int at = 0;
+            for (size_t i = 0; i < names.size(); ++i)
+                if (cur && names[i] == cur)
+                    at = int(i);
+            const int to = std::clamp(at + dir, 0, int(names.size()) - 1);
+            if (!names.empty())
+                adw_view_stack_set_visible_child_name(stack, names[size_t(to)].c_str());
+            return TRUE;
+        }), m_details);
+        gtk_widget_add_controller(m_sheet, keys);
+    }
     s.onEvent(m_details, "lyrics", [updatePages](JsonObject *) { updatePages(); });
 
     // layouts: wide = player | details, narrow = one of them (header toggle)
@@ -1276,12 +1512,12 @@ const char *npPageName(const std::string &type)
 {
     static const struct {
         const char *type, *name;
-    } names[] = {{"Nowplaying", "Now playing"}, {"Lyrics", "Lyrics"}, {"Composition", "Composition description"},
-                 {"Review", "Album review"}, {"Bio", "Artist bio"}, {"Credits", "Track credits"}};
+    } names[] = {{"Nowplaying", "Album art"}, {"Disc", "Disc art"}, {"Lyrics", "Lyrics"}, {"Composition", "Composition description"},
+                 {"Review", "Album review"}, {"Bio", "Artist bio"}, {"Credits", "Track credits"}, {"Clean", "Artist photo"}};
     for (const auto &n : names)
         if (type == n.type)
             return n.name;
-    return nullptr;   // "Clean" stays in the list so the order round-trips, but is not offered
+    return nullptr;
 }
 
 std::vector<NpPage> npPages()
@@ -1394,6 +1630,8 @@ void openNpCustomize()
     GtkWidget *fmt = sui::group(page);
     sui::switchRow(fmt, "Show track format", "The format chip under the title.", [] { return S().propBool("nowPlayingFormat", true); },
                    [](bool on) { S().setSetting("nowPlayingFormat", Jv(on)); }, {"nowPlayingFormat"});
+    sui::switchRow(fmt, "Album art: Cycle through gallery", "Steps the cover through the album's images.", [] { return S().pref("nowPlayingRotateArt", false); },
+                   [](bool on) { S().setSetting("prefs.nowPlayingRotateArt", Jv(on)); }, {"prefs"});
     sui::presentOver(dlg);
 }
 
