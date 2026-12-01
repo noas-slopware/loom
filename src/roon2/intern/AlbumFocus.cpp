@@ -61,6 +61,8 @@ const std::vector<std::pair<const char *, const char *>> kInspectorFlags = {
     {"corrupt", "HasCorruptTracks"}, {"multiformat", "MultipleFileFormats"}, {"contiguous", "ContiguousTracks"},
     {"hasgenres", "HasGenres"}, {"hascover", "HasMainImage"}, {"hasdate", "HasDate"},
     {"backcover", "HasBackCover"}, {"linernotes", "HasLinerNotes"}, {"pdf", "HasPdf"}, {"images", "HasAdditionalImages"},
+    // menu_focus_inspector's "Available" (shown when the Core has smart playlists): albums with available tracks.
+    {"available", "IsAvailableTrack"},
 };
 const std::unordered_map<std::string, int> kImageSizes = {{"small", 0}, {"medium", 1}, {"large", 2}};
 const std::unordered_map<std::string, const char *> kOtherFlags = {
@@ -597,7 +599,7 @@ Json focusColumnsImpl(bool track, const ObjectGraph &g, const RoonObject &info, 
         Json a = Json::array(), b = Json::array();
         for (const auto &[id, text] : std::vector<std::pair<const char *, const char *>>{
                  {"exportable", "Exportable"}, {"banned", "Banned (in library)"}, {"identified", "Identified"},
-                 {"corrupt", "Corrupt"}, {"duplicates", "Duplicates"}, {"hidden", "Hidden"},
+                 {"corrupt", "Corrupt"}, {"duplicates", "Duplicates"}, {"available", "Available"}, {"hidden", "Hidden"},
                  {"multiformat", "Multiple audio formats"}, {"contiguous", "Contiguous tracks"},
                  {"hasgenres", "Has genres"}, {"hascover", "Has cover"}, {"hasdate", "Has date"}})
             a.push_back(value(id, text, -1));

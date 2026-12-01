@@ -323,9 +323,12 @@ bool LiveSource2::handleBrowseCommand(const std::string &command, const Json &ar
     // its own folders and never into the folder itself or below it (`$can_move`); loomd checks the same on the folder list.
     if (command == "playlistFolderMove") {
         const std::string folder = jstr(args, "folder");
-        const std::string dest = jstr(args, "destination");
         const RoonObject *svc = m_session->graph().first("Playlists");
-        if (!svc || folder.empty() || folder == dest)
+        // No destination = the root (Playlists.RootFolder), as movePlaylist / createPlaylistFolder take it.
+        const RoonObject *root = svc ? m_session->graph().object(svc->ref("RootFolder")) : nullptr;
+        const std::string dest = !jstr(args, "destination").empty() ? jstr(args, "destination")
+                               : root ? loom::base::toHex(root->field("PlaylistFolderId").toByteArray()) : std::string();
+        if (!svc || folder.empty() || dest.empty() || folder == dest)
             return true;
         // Walk up from the destination: it may not be the folder or inside it.
         const ObjectGraph &g = m_session->graph();

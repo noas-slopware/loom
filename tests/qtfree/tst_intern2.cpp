@@ -693,7 +693,20 @@ TEST_CASE(pageCallsMatchCatalog)
     CHECK_EQ(moveFolder(folder, dest).args, Args().sooid(folder).sooid(dest).data());
     CHECK_EQ(toHex(commitImprovements({901}).args), "03018705");
     CHECK_EQ(favoriteOrBanFolder(prof, 901, FavBan::Ban).args, Args().sooid(prof).data() + fromHex("8705" "02"));
-    CHECK_EQ(updatePlaylist(rem, 50, {{"ClearCoverImage", Value(true)}}).args.substr(0, 1), Bytes(fromHex("32")));
+    // UpdatePlaylist: ref(playlist) + the PlaylistParameters struct with only ClearCoverImage (member 9, bool) or CoverImageId
+    // (member 8, long?): never an empty struct (both members are in the compiled schema).
+    {
+        const Bytes clear = updatePlaylist(rem, 50, {{"ClearCoverImage", Value(true)}}).args;
+        CHECK_EQ(clear.substr(0, 1), Bytes(fromHex("32")));
+        CHECK_EQ(clear.substr(1), buildStruct(rem, "Sooloos.Broker.Api.PlaylistParameters", {{"ClearCoverImage", Value(true)}}));
+        CHECK(contains(toHex(clear), "0901" "00"));   // member 9 = true, then the end marker
+        const Bytes cover = updatePlaylist(rem, 50, {{"CoverImageId", Value(uint64_t(77))}}).args;
+        CHECK(contains(toHex(cover), "08" "01" "4d" "00"));   // member 8: has-value true, flexLong 77, end
+    }
+    // CheckDuplicate: the Playlist member (1) as an object ref, MediaIds (2) as a list of longs.
+    CHECK(contains(toHex(checkDuplicate(rem, 50, "media", {1523250}).args), "0132"));
+    // Images::AddImage(byte[]): a length-prefixed byte array (the Images proxy's WriteBytes).
+    CHECK_EQ(addImage(Bytes("png")).args, Args().bytes("png").data());
     // The mutations never pass as read-only in a dry run (Session::isReadOnlyMethod).
     for (const char *m : {"DismissRecommendations", "MoveFolder", "UpdatePlaylist", "CommitImprovements", "AddImage", "FavoriteOrBan"})
         CHECK_MSG(!Session::isReadOnlyMethod(m), m);
@@ -842,7 +855,9 @@ TEST_CASE(playlistEditEncoding)
     CHECK_EQ(toHex(create.args), "0101260262030d536f6e677320666f7220e5a49c05120a01db43bd2f2833144591b53303e447c95c00");
     const auto *pp = structSchema("Sooloos.Broker.Api.PlaylistParameters");
     REQUIRE(pp);
-    CHECK_EQ(pp->size(), size_t(7));   // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria
+    // catalog: PlaylistId, Profile, Name, Description, PlaylistFolderId, AlbumCriteria, TrackCriteria, and (struct-schemas-extra.json,
+    // TypeDirectory.cs:8127-8128) CoverImageId, ClearCoverImage.
+    CHECK_EQ(pp->size(), size_t(9));
     CHECK_EQ(pp->at(1).shortName, "Profile");
     CHECK_EQ(pp->at(1).propType, 23);
     CHECK_EQ(pp->at(2).shortName, "Name");

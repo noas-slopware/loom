@@ -576,9 +576,6 @@ public:
     Q_PROPERTY(QVariantMap artistPicker READ artistPicker NOTIFY artistPickerChanged)
     QVariantMap artistPicker() const { return m_artistPicker; }
     void setArtistPicker(const QVariantMap &m) { if (m != m_artistPicker) { m_artistPicker = m; emit artistPickerChanged(); } }
-    Q_PROPERTY(QVariantMap artistViewAll READ artistViewAll NOTIFY artistViewAllChanged)
-    QVariantMap artistViewAll() const { return m_artistViewAll; }
-    void setArtistViewAll(const QVariantMap &m) { if (m != m_artistViewAll) { m_artistViewAll = m; emit artistViewAllChanged(); } }
 Q_SIGNALS:
     void browserSectionsChanged();
     void browserAlphaNavChanged();
@@ -592,10 +589,9 @@ Q_SIGNALS:
     void playlistImproverItemsChanged();
     void playlistDuplicatesChanged();
     void artistPickerChanged();
-    void artistViewAllChanged();
 private:
     QVariantMap m_browserSections, m_browserAlphaNav, m_browserJump, m_genreTree, m_smartPlaylistFocus, m_listeningDetails,
-        m_nowPlayingFile, m_mix, m_playlistExtras, m_playlistImproverItems, m_playlistDuplicates, m_artistPicker, m_artistViewAll;
+        m_nowPlayingFile, m_mix, m_playlistExtras, m_playlistImproverItems, m_playlistDuplicates, m_artistPicker;
 public:
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)

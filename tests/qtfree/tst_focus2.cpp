@@ -404,10 +404,18 @@ TEST_CASE(browserAndTrackColumns)
         allKnown(a, "AlbumQueryCriteria");
         CHECK_EQ(hex(member(a, "ExcludeTags")), "03018705");
         CHECK_EQ(focusMoreMethod("tags").method, "GetTags");
+        // The album inspector's Available (LB-122): IsAvailableTrack.
+        CHECK_EQ(member(focusCriteria(Json::array({f("inspector", "available")}), Json::object()), "RequireIsAvailableTrack").toBool(), true);
     }
     // The album panel keeps its own columns.
     const Json albums = focusColumns(g, info, Json::array(), name, &complete);
     CHECK(column(albums, "types") && column(albums, "inspector2"));
+    {
+        bool hasAvailable = false;
+        for (const Json &v : (*column(albums, "inspector"))["all"])
+            hasAvailable = hasAvailable || loom::base::jstr(v, "id") == "available";
+        CHECK(hasAvailable);
+    }
     REQUIRE(column(albums, "other"));
     CHECK_EQ((*column(albums, "other"))["all"].size(), size_t(2));   // MQA and Compilation
 

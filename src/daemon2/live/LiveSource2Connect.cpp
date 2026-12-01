@@ -473,7 +473,7 @@ void LiveSource2::openArtist(const std::string &key)
             *o = 0;
         }
     ++m_artistWorksSeq;
-    m_roon.setArtist(Json::object({{"key", key}}));
+    m_roon.setArtist(withLoadStatus("artist", Json::object({{"key", key}}), "InProgress", 0));   // "Loading artist..."
     const auto alive = m_life.guard();
     auto wanted = [this, alive, key] { return alive && keyIs(m_roon.artist(), key); };
     auto merge = [this, wanted](const Json &add) {

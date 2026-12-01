@@ -203,9 +203,9 @@ void LiveSource2::openWork(const std::string &key)
     m_workCounted = false;
     const int seq = ++m_workSeq;
     // Roon's defaults: Recordings view, by popularity, only complete recordings.
-    m_roon.setWork(Json{{"key", key},
-                        {"view", Json{{"view", "recordings"}, {"ordering", "Popularity"}, {"complete", true}}},
-                        {"loading", true}});
+    m_roon.setWork(withLoadStatus("work", Json{{"key", key},
+                                               {"view", Json{{"view", "recordings"}, {"ordering", "Popularity"}, {"complete", true}}},
+                                               {"loading", true}}, "InProgress", 0));   // "Loading composition..."
     const auto life = m_life.guard();
     const uint64_t library = m_session->serviceOid("Library");
     // Library::GetWorkLite(long, ResultCallback<WorkLite>): library and streaming WorkIds both answer
@@ -249,7 +249,8 @@ void LiveSource2::openWork(const std::string &key)
                                 {"minutes", length > 0 ? std::max(1, int(length / 60.0 + 0.5)) : 0},
                                 {"image", jget(card, "image")},
                                 {"blurb", jget(card, "description")},
-                                {"favorite", profileFlag(w->field("IsFavorite"), m_session->profileId())}});
+                                {"favorite", profileFlag(w->field("IsFavorite"), m_session->profileId())},
+                                {"status", "Loaded"}, {"statusText", ""}});
             return complete;
         });
         // Description: GetWork(WorkBase) carries ExternalWorkId for GetLocalizedEntityText(..., "description", ...)
