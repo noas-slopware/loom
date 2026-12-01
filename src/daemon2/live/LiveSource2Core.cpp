@@ -112,6 +112,8 @@ std::vector<std::string> g_nameLanguages = {std::string("en")};
 // Settings > General > Customize album display: what the line under a cover shows.
 bool g_albumShowFormat = true;     // "Show album format" (album_format)
 bool g_albumShowLoudness = true;   // "Show album dynamic range" (album_loudness_range)
+// The profile whose ProfileData album rows read (ProfileRating): Session::profileId(), refreshed by restartLibrary().
+Bytes g_profileId;
 
 std::string performerName(const RoonObject &p)
 {
@@ -258,6 +260,11 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
         {"formatString", fmt ? fmt->str("FormatString") : std::string()},
         {"compilation", a.field("IsCompilation").toBool()},
         {"image", imageKeyOf(g, a)},
+        // The album cell's stars and pick badge (Settings > Customize album display: prefs albumRating / albumPick):
+        // AlbumLite.ProfileRating for this profile (brooexposure_BROKERAlbumLite property_get_profile_rating; the cell
+        // draws stars_<n> when > 0), half stars 0..10, -1 for none; and AlbumLite.IsPick (is_pick).
+        {"rating", profileRatingFor(a.field("ProfileRating").toByteArray(), g_profileId)},
+        {"isPick", a.field("IsPick").toBool()},
     });
 }
 
@@ -1032,6 +1039,7 @@ bool LiveSource2::showHidden() const
 
 void LiveSource2::restartLibrary()
 {
+    g_profileId = m_session->profileId();
     m_albums->start(m_session.get(), albumsCriteria());
     // Roon's My Artists: main performers only. Without it the query returns every
     // credit on every track (2448 here vs 386), test tags in file metadata included.

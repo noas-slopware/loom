@@ -193,7 +193,7 @@ const std::vector<std::string> &boolPrefs()
 {
     static const std::vector<std::string> k{"showHidden", "albumFormat", "albumLoudness", "albumCompilation", "albumExplicit",
                                             "albumTidal", "albumInLibrary", "allowMoreCovers", "libraryCounts",
-                                            "onlyCompletePerformances", "folderArt", "showScrollToTop"};
+                                            "onlyCompletePerformances", "folderArt", "showScrollToTop", "albumPick", "albumRating"};
     return k;
 }
 
@@ -840,6 +840,10 @@ Json Controller::prefs() const
         // Roon's default is on; her Roon writes "0" when it is turned off.
         {"folderArt", [] { return Json(roonSetting("showalbumcoversforfolders") != "0"); }},
         {"showScrollToTop", [] { return Json(true); }},
+        // Customize album display: "Show album pick badge" / "Show album rating" (settings.show_album_pick /
+        // show_album_rating; the toggles write "true" or "", nothing sets them first: off unless "true").
+        {"albumPick", [] { return Json(roonSetting("show_album_pick") == "true"); }},
+        {"albumRating", [] { return Json(roonSetting("show_album_rating") == "true"); }},
     };
     IniSettings s(m_state.settingsFile());
     Json out = Json::object();

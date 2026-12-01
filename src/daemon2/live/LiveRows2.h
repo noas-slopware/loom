@@ -39,6 +39,8 @@ extern std::vector<std::string> g_nameLanguages;
 // Settings > General > Customize album display.
 extern bool g_albumShowFormat;
 extern bool g_albumShowLoudness;
+// The profile album rows read their ProfileData (rating) for; set by LiveSource2::restartLibrary().
+extern Bytes g_profileId;
 
 std::string performerName(const RoonObject &p);
 std::string albumArtistRaw(const RoonObject &a);
