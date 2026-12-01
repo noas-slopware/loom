@@ -54,6 +54,11 @@ public:
         m_subjectOid = oid;
     }
     void clear();
+    // Roon's "Select all" on a paged browser: the selection lives on the Core's query (VirtualBrowser.AllSelected ->
+    // VirtualQuery::SelectAll; get_selected_items -> VirtualQuery::GetSelected). loomd selects everything, reads the
+    // selection (the query's API_BASE refs, in the query's order) and selects nothing again, so the Core's selection never
+    // outlives the request. cb gets the objects ({} when the query isn't running or the Core refused).
+    void selectAll(std::function<void(std::vector<uint64_t>)> cb);
 
     int count() const override { return int(m_rows.size()); }
     int total() const override { return m_total; }

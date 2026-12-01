@@ -69,6 +69,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     using loom::base::jstrOr;
     using loom::base::trimmed;
 
+    // Selections first: they take `oids` (or a browser's Select all) on commands that otherwise take one `oid`.
+    if (handleSelectionCommand(command, args))
+        return;
     if (handleFocusCommand(command, args))
         return;
     if (handleViewCommand(command, args) || handleMoreCommand(command, args))
@@ -937,6 +940,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     }
     if (command == "clearDeletePreview") {   // the dialog closed: nothing may be deleted later
         m_pendingDeletes = Json::array();
+        ++m_deleteSeq;   // and a selection's preview still running doesn't open it again (LiveSelection2.cpp)
         return;
     }
     if (command == "setDeleteSelection") {

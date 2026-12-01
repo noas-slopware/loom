@@ -1310,4 +1310,205 @@ TEST_CASE(loomd2ItemMenuObjects)
     CHECK(contains(jget(state(20), "calls").dump(), "110301ab1a"));
 }
 
+// ---- loomd2 only: Roon's selection bar (docs "Selection bar") ----------------------------------------------------------------
+//
+// Two library albums (9801, 9802: AlbumId 7801, 7802), two tracks, two artists with Roon's merge counts, two deletable
+// playlists and two tags, pushed again right before each step that names them (nothing holds them, so the session's sweep
+// would take them otherwise). The fake Core answers GetPerformerLites with the two artists and the album query's
+// SelectAll / GetSelected / SelectNone with the two albums; everything else it doesn't know comes back NotFound, which is
+// enough here: what is checked is the menus, the bar, the merge dialog and the exact Core calls loomd2 makes.
+
+TEST_CASE(loomd2SelectionBar)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto objects = [api](FakeCore &core) {
+        Bytes f;
+        f += core.pushObject(9801, api + "SelAlbumLite", {{"AlbumId", Value(uint64_t(7801))}, {"Title", "Harbor Lights"}, {"Source", 1},
+                                                           {"ContentSource", 1}});
+        f += core.pushObject(9802, api + "SelAlbumLite", {{"AlbumId", Value(uint64_t(7802))}, {"Title", "Slow Tide"}, {"Source", 1},
+                                                           {"ContentSource", 1}});
+        f += core.pushObject(9811, api + "SelTrackLite", {{"TrackId", Value(uint64_t(8811))}, {"Title", "One"}, {"Source", 1}});
+        f += core.pushObject(9812, api + "SelTrackLite", {{"TrackId", Value(uint64_t(8812))}, {"Title", "Two"}, {"Source", 1}});
+        f += core.pushObject(9821, api + "SelPerformerLite", {{"PerformerId", Value(uint64_t(81))}, {"Name", "Ines Varga"}, {"Source", 1},
+                                                               {"MainPerformerAlbumCountIncludingHidden", 3}, {"MainPerformerAlbumCount", 2},
+                                                               {"WorkCount", 1}});
+        f += core.pushObject(9822, api + "SelPerformerLite", {{"PerformerId", Value(uint64_t(82))}, {"Name", "Orla Penn"}, {"Source", 1},
+                                                               {"MainPerformerAlbumCountIncludingHidden", 1}, {"MainPerformerAlbumCount", 1}});
+        f += core.pushObject(9831, api + "SelPlaylist", {{"Name", "Slow Mornings"}, {"IsDeletable", true}});
+        f += core.pushObject(9832, api + "SelPlaylist", {{"Name", "Evening Walk"}, {"IsDeletable", true}});
+        f += core.pushObject(9841, api + "SelTag", {{"Name", "Late Night"}, {"IsDeletable", true}});
+        f += core.pushObject(9842, api + "SelTag", {{"Name", "Rainy Day"}, {"IsDeletable", true}});
+        return f;
+    };
+    auto refList = [](const std::vector<uint64_t> &oids) {
+        BinaryWriter body;
+        body.flexInt(int64_t(oids.size()));
+        for (uint64_t o : oids)
+            body.flexLong(o);
+        return BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+    };
+    auto extend = [api, objects, refList](FakeCore &core) {
+        core.simpleType(api + "SelAlbumLite", {{"AlbumId", PT::Long}, {"Title", PT::String}, {"Source", PT::Int}, {"ContentSource", PT::Int}});
+        core.simpleType(api + "SelTrackLite", {{"TrackId", PT::Long}, {"Title", PT::String}, {"Source", PT::Int}});
+        core.simpleType(api + "SelPerformerLite", {{"PerformerId", PT::Long}, {"Name", PT::String}, {"Source", PT::Int},
+                                                     {"MainPerformerAlbumCountIncludingHidden", PT::Int}, {"MainPerformerAlbumCount", PT::Int},
+                                                     {"WorkCount", PT::Int}});
+        core.simpleType(api + "SelPlaylist", {{"Name", PT::String}, {"IsDeletable", PT::Bool}});
+        core.simpleType(api + "SelTag", {{"Name", PT::String}, {"IsDeletable", PT::Bool}});
+        core.on("Library::GetPerformerLites(", [&core, objects, refList](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = objects(core);
+            r.payload = refList({9821, 9822});
+            r.after = FakeCore::flush();
+            return r;
+        });
+        core.on("VirtualAlbumLiteQuery::SelectAll(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
+        core.on("VirtualAlbumLiteQuery::SelectNone(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
+        core.on("VirtualAlbumLiteQuery::GetSelected(", [&core, objects, refList](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before = objects(core);
+            r.payload = refList({9801, 9802});
+            r.after = FakeCore::flush();
+            return r;
+        });
+    };
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    auto push = [objects](const std::string &label) {
+        return Step{label, nullptr, [objects](FakeCore &core, const View &) { core.send(objects(core) + FakeCore::flush()); }};
+    };
+    const Json albums = Json::array({"9801", "9802"}), tracks = Json::array({"9811", "9812"}), artists = Json::array({"9821", "9822"});
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        push("objects"),                                                                                                       // 1
+        {"album menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oids", albums}, {"hint", Json{{"context", "grid"}}}})},   // 2
+        push("objects again"),                                                                                                 // 3
+        {"ban", callArgs("itemAction", Json{{"kind", "album"}, {"oids", albums}, {"action", "ban"}})},                         // 4
+        push("objects 3"),                                                                                                     // 5
+        {"play albums", callArgs("playSelection", Json{{"kind", "album"}, {"oids", albums}, {"how", "next"}})},               // 6
+        push("objects 4"),                                                                                                     // 7
+        {"play artists", callArgs("playSelection", Json{{"kind", "artist"}, {"oids", artists}, {"how", "now"}})},             // 8
+        push("objects 5"),                                                                                                     // 9
+        {"delete preview", callArgs("previewDelete", Json{{"kind", "album"}, {"oids", albums}})},                              // 10
+        push("objects 6"),                                                                                                     // 11
+        {"merge load", callArgs("mergeLoad", Json{{"kind", "artist"}, {"oids", artists}})},                                    // 12
+        {"merge", callArgs("mergeCommit", Json{{"primary", "9821"}})},                                                         // 13
+        push("objects 7"),                                                                                                     // 14
+        {"artists bar", callArgs("selectionBar", Json{{"surface", "artists"}, {"kind", "artist"}, {"oids", artists}})},       // 15
+        push("objects 8"),                                                                                                     // 16
+        {"playlists bar", callArgs("selectionBar", Json{{"surface", "playlists"}, {"kind", "playlist"},
+                                                         {"oids", Json::array({"9831", "9832"})}})},                           // 17
+        push("objects 9"),                                                                                                     // 18
+        {"track editor", callArgs("editLoad", Json{{"kind", "track"}, {"oids", tracks}})},                                     // 19
+        {"track editor save", callArgs("editSave", Json{{"kind", "track"}, {"oids", tracks},
+                                                         {"fields", Json{{"hidden", true}, {"mediaNumber", 2}}}})},             // 20
+        {"select all menu", callArgs("itemMenu", Json{{"kind", "album"}, {"page", "albums"}, {"all", true},
+                                                      {"hint", Json{{"context", "grid"}}}})},                                  // 21
+        push("objects 10"),                                                                                                    // 22
+        {"delete tags", callArgs("deleteTags", Json{{"oids", Json::array({"9841", "9842"})}})},                                // 23
+        push("objects 11"),                                                                                                    // 24
+        {"track menu", callArgs("itemMenu", Json{{"kind", "track"}, {"oids", tracks}, {"hint", Json{{"context", "albumTrack"}}}})}, // 25
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto props = [&](size_t i) -> const Json & { return jget(state(i), "props"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+    auto labels = [](const Json &list) {
+        std::vector<std::string> out;
+        for (const Json &e : list)
+            out.push_back(jstr(e, "label"));
+        return join(out, " | ");
+    };
+    if (std::getenv("LOOM_DEBUG_MENUS"))
+        for (size_t i = 0; i < steps.size(); ++i)
+            std::fprintf(stderr, "%zu %s\n%s\n%s\n", i, steps[i].label.c_str(), jget(state(i), "calls").dump().c_str(),
+                         jget(state(i), "messages").dump().c_str());
+
+    // The ⋯ for two library albums from a grid: Roon's entries for a list (no Share / Go to folder: one item only), the header
+    // counts them, Ban is plural, and the play button's menu has no Start radio (more than one item).
+    const Json &am = jget(jget(props(2), "trackMenu"), "menu");
+    CHECK_EQ(labels(jget(am, "entries")), std::string("Add to tag | Export... | Edit... | Ban 2 albums"));
+    CHECK_EQ(jstr(jget(am, "header"), "title"), std::string("2 albums"));
+    CHECK_EQ(labels(jget(am, "play")), std::string("Play now | Add next | Queue | Shuffle"));
+    CHECK(jbool(jget(props(2), "trackMenu"), "selection"));
+    CHECK_EQ(jint(jget(props(2), "trackMenu"), "count"), 2);
+
+    // Ban 2 albums: one FavoriteOrBan with both (albums go ten to a call).
+    CHECK(contains(calls(4), "Library::FavoriteOrBan(System.Sooid, System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, "
+                             "Sooloos.Broker.Api.FavoriteBanState, Base.ResultCallback)"));
+
+    // Play: albums in one PlayAlbums (both refs, in order); artists through PlaySwim.
+    CHECK(contains(calls(6), "Transport::PlayAlbums(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.PlayParameters, "
+                             "System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>, bool, bool, "
+                             "Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)"));
+    CHECK(contains(calls(6), "cc49cc4a"));
+    CHECK(contains(calls(8), "Transport::PlaySwim("));
+
+    // Delete preview: what Roon's delete_media sends for albums, their AlbumIds (7801, 7802), in one PreviewDelete.
+    CHECK(contains(calls(10), "Library::PreviewDelete(System.Collections.Generic.IEnumerable<long>"));
+    CHECK(contains(calls(10), "bc79bc7a"));
+
+    // Merge: the dialog's texts and rows, then one EditPerformerMappings: Orla Penn (9822) -> Ines Varga (9821).
+    const Json &mi = jget(props(12), "mergeInfo");
+    CHECK_EQ(jstr(mi, "title"), std::string("Merge artists"));
+    CHECK_EQ(jstr(mi, "prompt"), std::string("Select a primary artist"));
+    REQUIRE(jget(mi, "items").is_array() && jget(mi, "items").size() == 2);
+    CHECK_EQ(jstr(jget(mi, "items")[0], "name"), std::string("Ines Varga"));
+    CHECK_EQ(jstr(jget(mi, "items")[0], "albums"), std::string("3 albums (including 1 hidden album)"));
+    CHECK_EQ(jstr(jget(mi, "items")[0], "compositions"), std::string("1 composition"));
+    CHECK_EQ(jstr(jget(mi, "items")[1], "albums"), std::string("1 album"));
+    CHECK(contains(calls(12), "Library::GetPerformerLites(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.PerformerBase>"));
+    CHECK(contains(calls(13), "Library::EditPerformerMappings(Sooloos.Broker.Api.PerformerMappingEdit, Base.ResultCallback)"));
+    CHECK(contains(calls(13), "01cc5e02cc5d"));
+
+    // The bar on the artists browser: count, play (Play now; Shuffle as an extra), ⋯, Merge artists; nothing else.
+    const Json &ab = jget(props(15), "selectionBar");
+    CHECK_EQ(jstr(ab, "countText"), std::string("2 selected"));
+    CHECK_EQ(labels(jget(ab, "play")), std::string("Play now | Shuffle"));
+    CHECK_EQ(jstr(jget(ab, "merge"), "label"), std::string("Merge artists"));
+    CHECK(jbool(ab, "more"));
+    CHECK(!ab.contains("delete") && !ab.contains("remove") && !ab.contains("edit"));
+
+    // The bar on the playlists browser: Delete with Roon's confirmation.
+    const Json &pb = jget(jget(props(17), "selectionBar"), "delete");
+    CHECK_EQ(jstr(pb, "label"), std::string("Delete"));
+    CHECK_EQ(jstr(pb, "confirmTitle"), std::string("Delete 2 playlists"));
+    CHECK_EQ(jstr(pb, "confirmText"), std::string("Are you sure you want to delete 2 playlists?\n\nDeleting playlists cannot be undone."));
+    CHECK(!jget(props(17), "selectionBar").contains("merge"));
+
+    // The multi editor: GetTrackEditInfo for both (the fake Core refuses it: failed), then a save writes the two fields for each
+    // track in one Library::Edit (TrackIds 8811, 8812: cc..).
+    CHECK(contains(calls(19), "Library::GetTrackEditInfo(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.TrackBase>"));
+    CHECK(jbool(jget(props(19), "editInfo"), "multi"));
+    CHECK_EQ(jint(jget(props(19), "editInfo"), "count"), 2);
+    CHECK(contains(calls(20), "Library::Edit(Sooloos.Broker.Api.LibraryEdit, Base.ResultCallback)"));
+
+    // Select all on My Albums: SelectAll, GetSelected, SelectNone on the album query, then the ⋯ for the two albums.
+    const std::string sa = calls(21);
+    CHECK(contains(sa, "VirtualAlbumLiteQuery::SelectAll(Base.ResultCallback)"));
+    CHECK(contains(sa, "VirtualAlbumLiteQuery::GetSelected(Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumBase>>)"));
+    CHECK(contains(sa, "VirtualAlbumLiteQuery::SelectNone(Base.ResultCallback)"));
+    CHECK(sa.find("::SelectAll(") < sa.find("::GetSelected(") && sa.find("::GetSelected(") < sa.find("::SelectNone("));
+    CHECK_EQ(jint(jget(props(21), "trackMenu"), "count"), 2);
+
+    // Delete tags: one Library::DeleteTags with both.
+    CHECK(contains(calls(23), "Library::DeleteTags(System.Collections.Generic.IList<Sooloos.Broker.Api.TagBase>, Base.ResultCallback)"));
+
+    // Album page track rows, two of them: Roon's list form; the play menu is Play now / Add next / Queue.
+    const Json &tm = jget(jget(props(25), "trackMenu"), "menu");
+    CHECK_EQ(labels(jget(tm, "entries")), std::string("Add to tag | View file info... | Export... | Edit... | Ban 2 tracks"));
+    CHECK_EQ(labels(jget(tm, "play")), std::string("Play now | Add next | Queue"));
+    CHECK_EQ(jstr(jget(tm, "header"), "title"), std::string("2 tracks"));
+}
+
 HARNESS_MAIN()

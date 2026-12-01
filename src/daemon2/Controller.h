@@ -201,6 +201,8 @@ public:
     LOOM_PROP_MAP(shareLink, setShareLink, "shareLink")
     LOOM_PROP_MAP(albumImages, setAlbumImages, "albumImages")   // loomd2 only, not seeded (docs "Item menus")
     LOOM_PROP_MAP(queueParts, setQueueParts, "queueParts")      // loomd2 only, not seeded (docs "Item menus", Queue row)
+    LOOM_PROP_MAP(selectionBar, setSelectionBar, "selectionBar")   // loomd2 only, not seeded (docs "Selection bar")
+    LOOM_PROP_MAP(mergeInfo, setMergeInfo, "mergeInfo")            // loomd2 only, not seeded (docs "Selection bar", Merge)
     LOOM_PROP_MAP(liveRadio, setLiveRadio, "liveRadio")
     LOOM_PROP_MAP(radioInfo, setRadioInfo, "radioInfo")
     LOOM_PROP_MAP(queueInfo, setQueueInfo, "queueInfo")

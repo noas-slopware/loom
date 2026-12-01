@@ -39,6 +39,7 @@ add_library(loom_daemon2 STATIC
     live/LiveMuse2.cpp
     live/LiveCoreSettings2.cpp
     live/LiveMore2.cpp
+    live/LiveSelection2.cpp
     live/LiveUpdates2.cpp
     live/LiveEdit2.cpp
     live/LiveRadio2.cpp

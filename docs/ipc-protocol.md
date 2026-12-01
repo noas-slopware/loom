@@ -162,7 +162,7 @@ Add folder: `storageDrives` -> prop `storageBrowse {drives:[{oid, title, subtitl
 
 ## Delete
 
-`call previewDelete {kind, oid}` (album menus may pass a grid album) -> prop `deletePreview {open, kind, oid, title, items:[{index, action, selectable, selected, title, album, reason}], counts{local, tidal, qobuz, kkbox, blocked}, count, summary}`. `summary` holds Roon's lines ("N files will be deleted from your hard drive", "N tracks will be removed from your TIDAL Favorites", ... or "No items selected. View items to view unselected items."). "View items": tick rows, `call setDeleteSelection {indexes}`. "Permanently delete" -> second dialog "Are you sure you want to delete these tracks?" with the "This action cannot be undone." checkbox (unticked: "Please confirm that you understand this action.") -> `call confirmDelete`. Result prop `deleteResult {ok, failed:[{title, status, reason}]}`; when `failed` is not empty show "Some tracks were not deleted" with the rows. Closing any step: `call clearDeletePreview` (loomd then drops the pending list).
+`call previewDelete {kind, oid}` (album menus may pass a grid album) -> prop `deletePreview {open, kind, oid, title, items:[{index, action, selectable, selected, title, album, reason}], counts{local, tidal, qobuz, kkbox, blocked}, count, summary}`. `summary` holds Roon's lines ("N files will be deleted from your hard drive", "N tracks will be removed from your TIDAL Favorites", ... or "No items selected. View items to view unselected items."). "View items": tick rows, `call setDeleteSelection {indexes}`. "Permanently delete" -> second dialog "Are you sure you want to delete these tracks?" with the "This action cannot be undone." checkbox (unticked: "Please confirm that you understand this action.") -> `call confirmDelete`. Result prop `deleteResult {ok, failed:[{title, status, reason}]}`; when `failed` is not empty show "Some tracks were not deleted" with the rows. Closing any step: `call clearDeletePreview` (loomd then drops the pending list). Several items: `previewDelete {kind, oids}` (loomd2; Roon's AlbumIds / TrackIds in one PreviewDelete, see "Selection bar").
 
 ## Library edits
 
@@ -368,7 +368,7 @@ One menu serves every kind. It has three parts, always in this order:
 
 `smallscreen` (Roon's phone layout) is the frontend's own input: on a phone layout Roon leaves out Export..., View file info..., Edit... (except playlists, tags, genres, stations) and shows the heart even where the desktop row has its own heart.
 
-Right-click in Roon selects the row and the selection bar's ⋯ opens this same menu for the selection (album grids, artist and composer lists, tag lists go only this way). Loom opens the menu directly at the pointer for the clicked item; a frontend that has a multi-selection passes its selection the same way later. Play actions are **not** in this menu: they are the play button's own menu (`pawmasher_menu`), labels "Play now", "Shuffle", "Add next", "Queue" (Roon appends the remaining queue time, "Queue (12:34)"), "Start radio", and for album tracks "Play from here", "Add next from here", "Queue from here"; which of them a page offers is Roon's Settings > Play actions. A frontend that keeps play entries in its item menu (no play button on that row) puts them after Roon's entries, never between them.
+Right-click in Roon selects the row and the selection bar's ⋯ opens this same menu for the selection (album grids, artist and composer lists, tag lists go only this way). Loom opens the menu directly at the pointer for the clicked item; a frontend with a multi-selection passes the selection as `itemMenu {kind, oids, hint}` (loomd2, see "Selection bar" for the list rules). Play actions are **not** in this menu: they are the play button's own menu (`pawmasher_menu`), labels "Play now", "Shuffle", "Add next", "Queue" (Roon appends the remaining queue time, "Queue (12:34)"), "Start radio", and for album tracks "Play from here", "Add next from here", "Queue from here"; which of them a page offers is Roon's Settings > Play actions. A frontend that keeps play entries in its item menu (no play button on that row) puts them after Roon's entries, never between them.
 
 ### What loomd sends: `trackMenu`
 
@@ -509,3 +509,174 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 - Qt frontends: `albumImages` and `queueParts` are RoonController properties (`src/core`); they are not in the Qt loomd's snapshot.
 
 What "Improve this artist image..." does in Roon: it opens Roon's Art Director web page for the artist (`https://go.roonlabs.com/Roon/artdirector-artist/<RoonPerformerId>`); the client makes no Core call, so loomd only supplies the id and URL. The only image choice the Core itself takes is the album cover from the album's own images (above). Inferred / not read: the `showdismiss` opener and its recommendation type, who passes `showremovetag` (Roon's tag page; the opener isn't readable), the `can_report_junk_content` and `enable_link_sharing` bits' values (her lab shows the link-sharing-off order). Also inferred: `libraryObject` as `Source == 1` (the script compares the enum's string with 'Local', which a .NET flags enum prints only for exactly Local). Checked: `dialog_export` is opened only from this menu and from the queue picker, so tags, genres and stations have no Export.
+
+## Selection bar
+
+Roon's selection bar, as its client builds it: `selectionbar_unified` (`selectionbars.broo` in `ui.broox`, client 2.75 build 1728), its functions `get_selection_data`, `menu_button_visible`, `edit_visible` / `edit_click`, `merge_visible` / `merge_text` / `merge_click`, `remove_visible` / `remove_click`, `delete_visible` / `delete_sensitivity` / `delete_click`, `selectionbar_count` / `selectionbar_customcount` / `selectionbar_clear`, the play button's `play_button_logic` / `playmenu` (`pawmasher_menu`) with the Settings > Play actions table (`Goverrides_validitems`), the dialogs `dialog_merge_performers`, `dialog_merge_works`, `confirm_and_delete_playlists`, `confirm_and_delete_tags`, the editors `dialog_edit_tracks` / `dialog_edit_albums`, and the client models behind them (`Roon.Client.BrooModels`: `MultiTrackEdit`, `MultiAlbumEdit`, `ManyTrackEdit`, `ManyAlbumEdit`, `VirtualBrowser`, `brooexposure_BROKERZone`, `brooexposure_BROKERLibrary`). Everything loomd2 serves for it is listed here; loomd-qt has none of it.
+
+### How Roon's bar works
+
+- Right-click / long press selects a row and the top bar turns into the selection bar. From left to right: the count, the play button, ⋯, then the surface's own buttons (Edit, Merge, Remove, Delete; most surfaces have none of them), and ✕ (clears the selection).
+- **Count**: "N selected" (`selectionbar_customcount`; the library folder browser says "N tracks selected"). On the browsers it is a drop-down (`menu_selection`) with "Select all" and "Select none".
+- **Select all** on a paged browser (My Albums, My Tracks, Artists, Composers, Compositions, History) selects the whole query, not only the loaded rows: `VirtualBrowser.AllSelected = true` is `VirtualQuery::SelectAll` on the Core, and the buttons read the items back with `VirtualQuery::GetSelected` (`get_selected_items`) when they need them. A selection is in view order (`SelectedItems` walks the list), never in click order.
+- **Play** (shown when the count is above 0 and a button is left): a split button whose arrow opens the play menu. Its buttons are the play-action category of the selection (Roon's Settings > Play actions): the ones on by default and the ones the user may add. Roon removes "Start radio" for every browser selection (on the Artists and Composers browsers only with more than one selected), for a composers or works list, and for any list of more than one item. Every button sends all items in one Core call.
+- **⋯** (`menu_button_visible`: every selection type but labels): the item menu (`add_menu`, see "Item menus") opened with the selection as lists (`tracks`, `albums`, `performers`, ...) or as a browser selection. With one item it is that item's menu; with more, its header says "N tracks" / "N albums" / ..., and only the entries Roon allows for lists remain (table below).
+- **Edit** shows on the history browser only (Roon's history editor). Editing tracks or albums goes through ⋯ > "Edit..." (the multi editor below), never through a bar button.
+- **Merge** shows on the Artists, Composers and Compositions browsers (2 to 30 selected), on a composer page's compositions (2 to 30, every one a library work) and on any other artist / composer / work selection of two or more library objects; never on a phone layout. Albums have no Merge in the bar: "Merge albums" is a button in the album editor's Options (up to 150 albums, else "Warning"), and it opens Roon's albumizer (the track grouping editor), which Loom doesn't have.
+- **Remove** shows on a playlist's page when the playlist isn't read-only. **Delete** shows on the Playlists and Tags browsers when every selected item `IsDeletable`. Neither on a phone layout.
+- The file delete flow (`win_delete`) is not a bar button anywhere: it is the editors' Options > "Delete tracks" / "Delete albums" and the library tile ("Remove from library") of the ⋯.
+
+### Per surface
+
+`surface` is what a frontend passes to `selectionBar` (Roon's GMS type in brackets); `kind` is the item kind of its rows.
+
+**My Albums** (`surface: albums`, `albumbrowser`, kind `album`)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count | "N selected", ▾ "Select all" / "Select none" | always | Select all: send `page: "albums", all: true` instead of `oids` |
+| play | "Play now", "Add next", "Queue" (+ "Shuffle" when the user adds it) | count > 0 | `playSelection {kind: "album", oids, how}`: `Transport::PlayAlbums(Zone, Sooid, PlayParameters, IEnumerable<AlbumBase>, bool favoritesonly = false, bool includehidden = Show hidden)` |
+| ⋯ | the item menu for a list of albums | count > 0 | `itemMenu {kind: "album", oids, hint: {context: "grid"}}` |
+
+**My Tracks** (`surface: tracks`, `trackbrowser`, kind `track`)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count | "N selected", ▾ "Select all" / "Select none" | always | Select all: `page: "tracks", all: true` |
+| play | "Play now", "Add next", "Queue" | count > 0 | `playSelection {kind: "track", oids, how}`: `Transport::PlayTracks(Zone, Sooid, PlayParameters, IEnumerable<TrackBase>)` |
+| ⋯ | the item menu for a list of tracks | count > 0 | `itemMenu {kind: "track", oids, hint: {context: "tracks"}}` |
+
+**Album track list** (`surface: album`, `albumdetails`, kind `track`; Roon passes `hidealbum` and `hideartist`, and `showcredits` when the first track has credits)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count | "N selected" | always (no drop-down: not a browser) | frontend |
+| play | "Play now", "Add next", "Queue"; "Start radio" too with exactly one track | count > 0 | `playSelection {kind: "track", oids, how}` (PlayTracks; radio: `PlaySwim` with `SwimParameters.Tracks`) |
+| ⋯ | the item menu for the tracks | count > 0 | `itemMenu {kind: "track", oids, hint: {context: "albumTrack"}}` |
+
+**Artists / Composers** (`surface: artists` / `composers`, `artistbrowser` / `composerbrowser`, kind `artist` / `composer`)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count | "N selected", ▾ | always | Select all: `page: "artists"` / `"composers"`, `all: true` |
+| play | "Play now" (+ "Shuffle"); "Start radio" with exactly one selected | count > 0 | `playSelection`: always `Transport::PlaySwim` with `SwimParameters.Performers` / `.Composers` (LimitToSeed unless radio, LimitToLibrary for shuffle) |
+| ⋯ | the item menu for the list | count > 0 | `itemMenu {kind, oids, hint: {context: "grid"}}` |
+| Merge | "Merge artists" / "Merge composers" | not a phone layout, 2 to 30 selected | `mergeLoad {kind, oids}`, Roon's dialog, then `mergeCommit {primary}` |
+
+**Compositions** (`surface: works`, `workbrowser`, kind `work`; a composer page's compositions: `surface: composer`, `composerdetails`)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count | "N selected", ▾ (browser only) | always | Select all: `page: "works", all: true` |
+| play | "Play now", "Add next", "Queue" (+ "Shuffle") | count > 0 | `playSelection {kind: "work", oids, how}`: `Transport::PlayWorks(Zone, Sooid, PlayParameters, IEnumerable<WorkBase>, bool includehidden, bool includeallperformances = true)` |
+| ⋯ | the item menu for the list | count > 0 | `itemMenu {kind: "work", oids, hint: {context: "grid"}}` |
+| Merge | "Merge compositions" | not a phone layout, 2 to 30 selected (composer page: every one a library work too) | `mergeLoad {kind: "work", oids}`, then `mergeCommit {primary}` |
+
+**A playlist's page** (`surface: playlist`, `playlistdetails`, kind `playlistItem`: the rows' PlaylistItem oids)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count, play, ⋯ | as for tracks | count > 0 | play and ⋯ take the rows' tracks (`kind: "track"`, `hint: {context: "playlistItem"}`) |
+| Remove | "Remove" | the playlist isn't read-only, not a phone layout | Roon's confirm (Yes / No) "Delete playlist items" - "Are you sure you want to remove 1 item from the playlist <name>?" / "Are you sure you want to remove N items from the playlist <name>?", then `playlistRemoveItems {items: [PlaylistItem oids]}` (`Playlists::RemoveItems(Playlist, IEnumerable<PlaylistItem>)`); the page reads its items back |
+
+**Playlists** (`surface: playlists`, `playlistbrowser`, kind `playlist`) and **Tags** (`surface: tags`, `tagbrowser`, kind `tag`)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count, play, ⋯ | playlists: "Play now", "Shuffle", "Add next", "Queue"; tags: "Shuffle" | count > 0 | `playSelection {kind: "playlist", oids, how}` (`Transport::PlayPlaylists(..., IEnumerable<Playlist>)`); tags: `PlaySwim` with `SwimParameters.Tags` |
+| Delete | "Delete" | not a phone layout, every item `IsDeletable` | playlists: Roon's confirm (Delete / Cancel) "Delete 1 playlist" / "Delete N playlists" - "Are you sure you want to delete the playlist "<name>"?" / "Are you sure you want to delete N playlists?", then a blank line and "Deleting playlists cannot be undone."; then `deletePlaylists {oids}` (one Playlists delete per playlist, as Roon's `_deleteplaylists`). Tags: Roon's confirm (Yes / No) "Delete 1 tag" / "Delete N tags" - "Are you sure you want to delete the tag "<name>"?" / "Are you sure you want to delete N tags?", then `deleteTags {oids}` (`Library::DeleteTags(IList<TagBase>)`) |
+
+**History** (`surface: history`, `historybrowser`, the rows' `playOid`s)
+
+| Button | Label | Shown when | Call |
+|---|---|---|---|
+| count, play, ⋯ | as for tracks | count > 0 | |
+| Edit | "Edit" | always | Roon's history editor: `historyDelete {plays}` / `historyMove {plays, profile}` (Library edits, History); Select all: `page: "history", all: true` fills `plays` |
+
+The queue has its own bar (`queue_menu_selection`, see "Item menus", Queue selection).
+
+### What loomd sends: `selectionBar`
+
+`call selectionBar {surface, kind, oids | page + all, hint: {smallscreen}}` fills prop `selectionBar`; send it again when the selection changes and `selectionBarClear` when the selection ends. A frontend draws what is there and maps each button to its call:
+
+```
+selectionBar {
+  surface, kind, oids, count,
+  countText: "N selected",
+  selectAll: bool,                                  // the ▾ with "Select all" / "Select none" (browsers)
+  selectMenu: [{id: "selectAll", label: "Select all"}, {id: "selectNone", label: "Select none"}],
+  play: [{how: "now"|"next"|"queue"|"shuffle"|"radio", label, default: bool}],   // default false: one the user may add
+  more: bool,                                       // ⋯
+  edit?: {label: "Edit"},                           // history
+  merge?: {label: "Merge artists"|"Merge composers"|"Merge compositions", kind},
+  remove?: {label: "Remove", confirmTitle, confirmText, buttons: "YESNO"},
+  delete?: {label: "Delete", enabled, confirmTitle, confirmText, buttons: "DELETECANCEL"|"YESNO", call: {method, args}}
+}
+```
+
+With `page` + `all: true` the count is the query's total; nothing is read from the Core until a button is pressed.
+
+### Selections in the other calls
+
+The calls below take a selection as `oids` (the rows' oids, in view order) or, for a paged browser's Select all, `page` (`albums`, `tracks`, `artists`, `composers`, `works`, `history`) + `all: true` (+ `except: [oids]`, the rows deselected after Select all). With `all`, loomd2 calls `SelectAll`, then `GetSelected` (the query's `IList<AlbumBase | TrackBase | PerformerBase | WorkBase | HistoryPlayBase>`), then `SelectNone`; it drops `except` (by oid, or by AlbumId / TrackId / PerformerId / WorkId) and runs the call with the list. One item behaves exactly like the call's single-`oid` form.
+
+`itemMenu {kind, oids, hint}` with two or more items -> `trackMenu {kind, oids, count, selection: true, title, menu}`; `menu` has the item menu's shape plus `header.count` and `play` (the play menu's entries). Roon's list rules (`add_menu_show__*` over lists):
+- Header: "N tracks", "N albums", "N shows" (the first album is a show), "N artists", "N composers", "N compositions", "N playlists", "N tags". Heart: "favorite" when not every item is a favourite and every item is a library object, "unfavorite" when any item is one (selections pass no `hidefav`).
+- Tiles: library: enabled when no item is a streaming object with a library copy or a show, a streaming service is signed in, and no item has local files; "Remove from library" (selected) when every item is also a library object (its `call` is `previewDelete {kind, oids}`). Playlist: not for compositions, tags, genres, stations or shows. Listen Later: "Remove from Listen Later" when every item is in it, else "Add to Listen Later" (each with its `call`).
+- Entries, in Roon's order:
+
+| # | Label | For a list of two or more |
+|---|---|---|
+| 1 | Add to tag | any item a library object (tags, genres: always); `tagTarget: {kind, oids}`: the picker is `loadTagsFor {kind, oids}`, then `tagTarget {tag, on}` |
+| 3 | Remove from tag | rows of a tag's page (`hint.tagOid`) |
+| 12 | View file info... / View TIDAL info... / View Qobuz info... / View KKBOX info... | tracks, not a phone layout, 80 or fewer, any of them a library track: `itemAction {kind: "track", oids, action: "fileInfo"}` -> `trackSheet {kind: "info", heading, title: "N tracks", items: [{title, rows, url}], rows}` |
+| 15 | Export... | not a phone layout; tracks, albums, artists, composers, compositions: `itemExport {kind, oids}` (one `GetTrackExportInfoFor<Kind>` with all of them). Playlists: left out (loomd2 exports one playlist at a time) |
+| 19 | Edit... | tracks and albums, not a phone layout, every item a library object: `editLoad {kind, oids}` (the multi editor). Artists, composers, compositions, playlists, tags and genres are edited one at a time only |
+| 23 | Delete tag | tags: `deleteTags {oids}` after Roon's confirm |
+| 29 | Delete playlist | playlists, every one deletable: `deletePlaylists {oids}` after Roon's confirm |
+| 32 | Ban N tracks / Ban N albums / Ban N shows / Ban N artists / Ban N composers / Ban N works; Unban N ... | Ban unless every item is banned, Unban when all are: `itemAction {kind, oids, action: "ban"|"unban"}` |
+
+Share..., View lyrics..., View credits..., Go to album, Go to <name>, Go to composition, Go to folder... and Remove from playlist take exactly one item and never show for a list.
+
+- `itemAction {kind, oids, action, args}`: `favorite`, `unfavorite`, `ban`, `unban` (`Library::FavoriteOrBan(Sooid, IEnumerable<base>, FavoriteBanState)`), `listenLater`, `removeListenLater` (`Library::SetListenLaterState(Sooid, IEnumerable<base>, Pending | None)`), batched as Roon's client does it: albums, artists and composers 10 per call, compositions 50, tracks 100; `addLibrary` (`Library::AddToLibrary(Profile, IEnumerable<TrackBase | AlbumBase>)` with the items not in the library yet, Roon's `add_many_to_library`); `playlist {playlist}` / `newPlaylist {name}` (tracks: their TrackIds; albums `InsertAlbums`; artists `InsertPerformers`; a new playlist is created first, then filled); `fileInfo` (tracks).
+- `playSelection {kind, oids, how}`: track `PlayTracks`, album `PlayAlbums`, work `PlayWorks`, playlist `PlayPlaylists`, artist / composer / tag `PlaySwim` (Performers / Composers / Tags); `how: "radio"` on tracks, albums or works is `PlaySwim` with `SwimParameters.Tracks` / `.Albums` / `.Works` (Priority Now, PreplayTrackFromSeed, IncludeHidden = Show hidden). Roon offers radio only where `play` has it.
+- `previewDelete {kind, oids}`: what Roon's `delete_media` sends, one `Library::PreviewDelete(IEnumerable<long>)` with each album's AlbumId and each track's TrackId (the Core expands albums); the dialogs and `deletePreview` are the Delete section's, with `title` "N albums" / "N tracks". The older `{kind, oid}` form still expands one album to its tracks' ids. A later preview or `clearDeletePreview` wins over a preview still on its way.
+- `itemExport {kind, oids}`, `loadTagsFor {kind, oids}`, `libHide` / `libReScan` / `libReIdentify` / `libReAnalyze {kind, oids}` (Library edits) and `historyDelete` / `historyMove` (`plays`) take lists as above.
+
+### Merge
+
+`mergeLoad {kind: "artist"|"composer"|"work", oids}` (two or more) -> prop `mergeInfo`; `mergeCommit {primary}`; `mergeClear` when the dialog closes. loomd2 reads the selection back as Lites first (`Library::GetPerformerLites(IEnumerable<PerformerBase>)` / `Library::GetWorkLites(IEnumerable<WorkBase>)`, Roon's `merge_click` for a browser selection), then fills:
+
+```
+mergeInfo {kind, title, prompt, text, loading, saving?,
+           items: [{oid, name, image, albums?, compositions?}]                                  (artists, composers)
+           items: [{oid, title, image, recordings, period?, dates?, form?, instrumentation?}]}   (compositions)
+```
+
+Roon's texts. Artists and composers: "Merge artists" (the dialog's title for both; the bar button says "Merge composers" for composers), "Select a primary artist", "Once the merge is completed, all content associated with the Artists below will be redirected to the primary artist. The merge can be reversed at any time in library settings."; each row has the avatar, the name, the album line (n = MainPerformerAlbumCountIncludingHidden, h = n - MainPerformerAlbumCount; shown when n > 0): "1 hidden album" / "N hidden albums" (all hidden), "1 album", "N albums (including 1 hidden album)", "N albums", "N albums (including H hidden albums)"; and "1 composition" / "N compositions" (WorkCount > 0). Compositions: "Merge compositions", "Select a primary composition", "Once the merge is completed, all performances below will be redirected to the primary composition. The merge can be reversed at any time in library settings."; each row has the image, the title, "1 recording" / "N recordings" (PerformanceCountIncludingHidden with Show hidden, else PerformanceCount), and the labels "Period", "Date", "Form", "For" (instrumentation) with their values.
+
+Clicking a row is the choice: `mergeCommit {primary: <that row's oid>}` sends `Library::EditPerformerMappings(PerformerMappingEdit{AddMappings: [PerformerMapping{SourcePerformer, TargetPerformer: primary}]})` / `Library::EditWorkMappings(WorkMappingEdit{AddMappings: [WorkMapping{SourceWork, TargetWork: primary}]})`, one mapping per other item, duplicates dropped; `mergeInfo` then becomes `{merged: true|false}`. A merge is undone in Roon's Settings > Library (unmerge settings; not in Loom yet).
+
+### The multi editor
+
+`editLoad {kind: "track"|"album", oids}` with two or more items is Roon's multi editor (`dialog_edit_tracks` / `dialog_edit_albums`): one item opens the single editor (as `editLoad {kind, oid}`), 2 to 999 the multi editor, 1000 or more only the metadata preferences and the Options tab (Roon opens straight on "Options"). Reads: `Library::GetTrackEditInfo(IEnumerable<TrackBase>)`; albums `Library::GetMultiAlbumEditInfo(AlbumEditInfoParameters{Albums, LanguagePreferences})` when the Core has `SupportsGetAlbumEditInfoV2`, else `Library::GetAlbumEditInfo(IEnumerable<AlbumBase>)`.
+
+```
+editInfo { kind, oids, count, multi: true, mode: "multi"|"many", title: "Edit tracks"|"Edit albums", header: {title: "N tracks"},
+           loading, failed?, page?: "Options",
+           fields: {<key>: {mixed, value}, ...},            // mode "multi"
+           importDate?: {fromCreation, fromModification} }  // tracks: some file has that time
+tracks: mediaNumber (int), live, pick, explicit, hidden (bool), performanceLocation (string),
+        performanceStartDate, performanceEndDate ("YYYY[-MM[-DD]]")
+albums: version, performedBy, country (string), originalReleaseDate, releaseDate, recordingStartDate, recordingEndDate (date),
+        compilation, live, bootleg, pick, explicit, hidden (bool),
+        genres, labels: {values (every album's, for reference), adds: [], removes: []}
+```
+
+`mixed` is Roon's "Mixed" (the items differ; a bool? without a value counts as mixed). `editSave {kind, oids, fields, prefs?, importDate?}` writes what the user set. A field goes out when it changed and isn't mixed any more (Roon's `Multi*EditUnit.Save`): optional fields as ClearEdits + ClearBaseValue + EditValue (an empty string or date clears), `performedBy` and `mediaNumber` (required units) as EditValue, `genres` / `labels` as `{adds, removes}` (AddValues / RemoveValues only, unlike the single editor). `importDate: "creation"|"modification"` sets the import date from the files ("Set from file creation date" / "Set from file modification date"). `prefs` is the "Metadata preference" panel for all items (Roon's `Many*Edit`): `{<key>: "meta"|"file"}` sets that field's PreferLocalValue on every item; tracks: title, mediaNumber, trackNumber, live, performanceLocation, performanceStartDate, performanceEndDate; albums: title, performedBy, originalReleaseDate, releaseDate, compilation, labels, country, productCode, catalogNumber. Saving sends `Library::Edit` per 100 tracks / 10 albums (the fields first, then the preferences) and reloads the editor. The Options tab is the single editor's: Hide / Unhide, Rescan, Re-identify, Re-analyze (`libHide` / `libReScan` / `libReIdentify` / `libReAnalyze {kind, oids}`) and "Delete tracks" / "Delete albums" (`previewDelete {kind, oids}`). Roon's texts: "Edit tracks" / "Edit track", "Edit albums", "Mixed", "(blank)", "No value set", "Track options", "Album options", "Set preference for ", "Set from file creation date", "Set from file modification date", "Are you sure you want to leave without saving your changes?".
+
+Not ported (Roon's editors have them, loomd2 doesn't): credits, main performers, album type, performance grouping, the import date as a typed value, cover images, "Merge albums" (the albumizer), "Group tracks" / "Fix track grouping".
+
+### Props and roles for the Qt frontends
+
+`selectionBar` and `mergeInfo` are RoonController properties (`src/core`), like `albumImages` and `queueParts`: loomd2 only, not in the snapshot until first used. The queue row model has the roles `viewParts` and `partCount` (a queue row's "View parts...").

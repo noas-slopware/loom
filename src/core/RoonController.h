@@ -527,6 +527,17 @@ public:
     Q_PROPERTY(QVariantMap queueParts READ queueParts NOTIFY queuePartsChanged)
     QVariantMap queueParts() const { return m_queueParts; }
     void setQueueParts(const QVariantMap &m) { if (m != m_queueParts) { m_queueParts = m; emit queuePartsChanged(); } }
+    // Roon's selection bar for the current selection (selectionBar {surface, kind, oids | page+all}): {surface, kind, oids, count,
+    // countText, selectAll, selectMenu, play:[{how, label, default}], more, edit?, merge?, remove?, delete?}. loomd2 only
+    // (docs "Selection bar").
+    Q_PROPERTY(QVariantMap selectionBar READ selectionBar NOTIFY selectionBarChanged)
+    QVariantMap selectionBar() const { return m_selectionBar; }
+    void setSelectionBar(const QVariantMap &m) { if (m != m_selectionBar) { m_selectionBar = m; emit selectionBarChanged(); } }
+    // The Merge dialog (mergeLoad {kind, oids}): {kind, title, prompt, text, loading, saving?, items:[{oid, name|title, image,
+    // albums?, compositions?, recordings?, period?, dates?, form?, instrumentation?}]}; {merged} after mergeCommit. loomd2 only.
+    Q_PROPERTY(QVariantMap mergeInfo READ mergeInfo NOTIFY mergeInfoChanged)
+    QVariantMap mergeInfo() const { return m_mergeInfo; }
+    void setMergeInfo(const QVariantMap &m) { if (m != m_mergeInfo) { m_mergeInfo = m; emit mergeInfoChanged(); } }
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
@@ -1042,6 +1053,8 @@ signals:
     void shareLinkChanged();
     void albumImagesChanged();
     void queuePartsChanged();
+    void selectionBarChanged();
+    void mergeInfoChanged();
     void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
@@ -1155,6 +1168,8 @@ private:
     QVariantMap m_shareLink;
     QVariantMap m_albumImages;
     QVariantMap m_queueParts;
+    QVariantMap m_selectionBar;
+    QVariantMap m_mergeInfo;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;
