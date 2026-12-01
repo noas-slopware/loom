@@ -8,9 +8,8 @@ DDialog {
     id: root
     property string albumOid: ""
     property string albumTitle: ""
-    // Screenshot hook: a gallery to draw without a Core.
-    property var shot: null
-    readonly property var g: shot || Roon.albumImages || ({})
+    // The gallery loomd keeps for this album (the prop still holds the last one until albumImagesClear lands).
+    readonly property var g: Roon.albumImages && String(Roon.albumImages.oid || "") === albumOid ? Roon.albumImages : ({})
     readonly property var images: g.images || []
     property int picked: 0
     readonly property var current: images.length > 0 ? images[Math.min(picked, images.length - 1)] : null
@@ -20,11 +19,10 @@ DDialog {
         albumOid = oid || "";
         albumTitle = title || "";
         picked = 0;
-        if (!shot)
-            Roon.muse("albumImages", { oid: albumOid });
+        Roon.muse("albumImages", { oid: albumOid });
         open();
     }
-    onClosed: { if (!shot) Roon.muse("albumImagesClear"); }
+    onClosed: Roon.muse("albumImagesClear")
     // The thumbnail of an image: the Core scales it (docs: albumImages.url, ?scale=<px>sq).
     function thumb(url) { return url ? url + (url.indexOf("?") >= 0 ? "&" : "?") + "scale=192sq" : ""; }
     // Screenshot hook: the confirm question.

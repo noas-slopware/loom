@@ -233,18 +233,94 @@ DDialog {
         genreText = "";
     }
 
-    // Hidden and Pick.
+    // Roon's "Visibility in Roon": hide or unhide, with Roon's text. It is saved with the other edits.
+    StyledText {
+        visible: root.ready
+        text: "Visibility in Roon"
+        font.pixelSize: Ui.fontSizeSmall
+        font.weight: Ui.fontWeightMedium
+        color: Theme.onSurfaceVariant
+    }
     Row {
         visible: root.ready
         width: parent.width
         StyledText { width: parent.width - hideSwitch.width; anchors.verticalCenter: parent.verticalCenter; text: root.isAlbum ? "Hidden album" : "Hidden track" }
         DToggle { id: hideSwitch; checked: root.draftHidden; onToggled: on => root.draftHidden = on }
     }
+    StyledText {
+        visible: root.ready
+        width: parent.width
+        text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings."
+                           : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings."
+        color: Theme.onSurfaceVariant
+        font.pixelSize: Ui.fontSizeSmall
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+    }
     Row {
         visible: root.ready
         width: parent.width
         StyledText { width: parent.width - pickSwitch.width; anchors.verticalCenter: parent.verticalCenter; text: "Pick" }
         DToggle { id: pickSwitch; checked: root.draftPick; onToggled: on => root.draftPick = on }
+    }
+
+    // Screenshot hook: each "Your file" button once (the mock log shows the calls), Delete last.
+    function shotFile() {
+        for (let i = 0; i < fileOps.count; i++) fileOps.itemAt(i).children[0].clicked();
+        deleteBtn.clicked();
+    }
+    // Roon's "Your file" (local files only: the file layer has a title): rescan, re-identify, re-analyze and delete, each with
+    // Roon's text. They act at once on this album or track, not on the draft.
+    Column {
+        id: yourFile
+        visible: root.ready && !!(root.info.title && root.info.title.hasFile)
+        width: parent.width
+        spacing: Ui.spacingS
+        StyledText { text: "Your file"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+        Repeater {
+            id: fileOps
+            model: [
+                { op: "libReScan", icon: "refresh", album: "Rescan album", track: "Rescan track",
+                  albumText: "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album.",
+                  trackText: "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder." },
+                { op: "libReIdentify", icon: "manage_search", album: "Re-identify album", track: "Re-identify track",
+                  albumText: "Tries to match these albums to Roon's database, just like a new import. This will not affect any edits you've made previously.",
+                  trackText: "Tries to match these tracks to Roon's database, just like a new import. This will not affect any edits you've made previously." },
+                { op: "libReAnalyze", icon: "graphic_eq", album: "Re-analyze album", track: "Re-analyze track",
+                  albumText: "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis.",
+                  trackText: "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis." }
+            ]
+            delegate: Column {
+                id: fileOp
+                required property var modelData
+                width: yourFile.width
+                spacing: 2
+                DButton {
+                    variant: "tonal"
+                    buttonHeight: Ui.buttonHeightS
+                    iconName: fileOp.modelData.icon
+                    text: root.isAlbum ? fileOp.modelData.album : fileOp.modelData.track
+                    onClicked: Roon.muse(fileOp.modelData.op, { kind: root.kind, oids: [root.oid] })
+                }
+                StyledText {
+                    width: parent.width
+                    text: root.isAlbum ? fileOp.modelData.albumText : fileOp.modelData.trackText
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Ui.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+            }
+        }
+        // The delete flow's own dialogs take it from here (Roon: Edit > Options > Delete).
+        DButton {
+            id: deleteBtn
+            variant: "text"
+            buttonHeight: Ui.buttonHeightS
+            iconName: "delete_forever"
+            text: "Delete…"
+            onClicked: { const k = root.kind, o = root.oid; root.close(); Roon.requestRemoveFromLibrary(k, o); }
+        }
     }
     StyledText {
         visible: root.ready

@@ -224,13 +224,13 @@ Item {
     // Right-click / long-press on a result that isn't a track: the item menu of its kind (Roon's search context).
     function menuKindOf(item) {
         const k = item ? item.kind : "";
-        if (!item || (!item.oid && k !== "genre")) return "";
+        if (!item || !item.oid) return "";
         return ["album", "artist", "playlist", "work", "composer", "tag", "genre", "station"].indexOf(k) >= 0 ? k : "";
     }
     function menuAt(item, source, x, y, round) {
         const k = menuKindOf(item);
         if (k !== "") Ui.contextMenu(k, item.oid || item.key || "", source, x, y, { context: "search", title: item.title || "", subtitle: item.subtitle || "", image: item.image || "",
-                                                                                   round: !!round, albumKey: k === "album" ? (item.key || "") : "", key: item.key || "", genreName: k === "genre" ? (item.key || item.title || "") : "" });
+                                                                                   round: !!round, albumKey: k === "album" ? (item.key || "") : "", key: item.key || "" });
     }
     // A compact result row (Roon's album / track cells): art, two or three lines, trailing bits.
     component ResultRow: Rectangle {

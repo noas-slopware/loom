@@ -10,6 +10,10 @@ QtObject {
     signal contextMenu(string kind, string oid, var item, real x, real y, var hint)
     // A ⋯ button asks for its row's item menu (anchored under the button) without the page having to pass it up.
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    // How many selection bars are up right now (widgets/SelectionBar.qml); the shell's Back to top button waits while one is.
+    property int selectionBars: 0
+    // The selection bar's Edit (Roon: one selected item opens its editor).
+    signal editRequested(string kind, string oid)
     // Client prefs (Settings > Appearance): hover tooltips. Stored with the other client settings.
     readonly property bool tooltips: clientStore.tooltips
     function setTooltips(on) { clientStore.tooltips = on; }

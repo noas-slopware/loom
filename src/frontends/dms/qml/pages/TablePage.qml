@@ -60,10 +60,11 @@ Item {
     function clearSelection() { selection = ({}); }
     function closeSelection() { selection = ({}); selecting = false; }
     function selectedKeys() { return Object.keys(selection); }
+    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
     function selectAllLoaded() {
-        if (!rows || !selectRole || rows.count > 1000) return;
+        if (!rows || !selectRole) return;
         const s = {};
-        for (let i = 0; i < rows.count; i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
+        for (let i = 0; i < Math.min(rows.count, 1000); i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
         selection = s;
     }
     Settings { id: colStore; category: "tablecols-" + root.sortPage; property string json: "{}" }
@@ -407,6 +408,10 @@ Item {
     SelectionBar {
         visible: root.selecting
         text: root.selectedCount + " selected"
+        selectable: !!root.selectRole
+        allSelected: !!root.rows && root.rows.count > 0 && root.selectedCount >= root.rows.count
+        onSelectAll: root.selectAllLoaded()
+        onSelectNone: root.clearSelection()
         onClosed: root.closeSelection()
         Loader { sourceComponent: root.selectionActions }
     }

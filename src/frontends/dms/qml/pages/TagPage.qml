@@ -264,7 +264,7 @@ Item {
                                 detail: modelData.detail || ""
                                 compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                                 onClicked: section.modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
-                                menuKind: section.modelData.kind === "album" ? "album" : "artist"
+                                menuKind: section.modelData.kind === "album" ? "album" : section.modelData.kind === "composer" ? "composer" : "artist"
                                 menuOid: modelData.oid || ""
                                 menuHint: section.modelData.kind === "album" ? ({ context: "tagItem", tagOid: root.info.oid || root.info.id || "", title: modelData.title || "", subtitle: modelData.subtitle || "", image: modelData.image || "", albumKey: modelData.key })
                                                                              : ({ context: "tagItem", tagOid: root.info.oid || root.info.id || "", title: modelData.title || "", image: modelData.image || "", round: true })
@@ -290,6 +290,11 @@ Item {
                                 readonly property string kind: section.modelData.kind
                                 // Compositions have no page here yet: their rows only show what is tagged.
                                 enabled: kind !== "work"
+                                // Right-click / long-press: genre, tag and playlist rows have their own menus (by object id; the tag page's tag
+                                // is what "Remove from tag" takes the row out of). Tracks open theirs below.
+                                menuKind: kind === "genre" || kind === "tag" || kind === "playlist" ? kind : ""
+                                menuOid: modelData.oid || ""
+                                menuHint: ({ context: "tagItem", tagOid: root.info.oid || root.info.id || "", title: modelData.title || "", play: false })
                                 onContextRequested: (x, y) => { if (kind === "track") root.trackMenu(modelData.oid, row.pointerAt(x, y), root.rowHint()); }
                                 selected: kind === "track" && !!modelData.trackKey && modelData.trackKey === Roon.nowPlayingInfo.trackKey
                                 onClicked: {

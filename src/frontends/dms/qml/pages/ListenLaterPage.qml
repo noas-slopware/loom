@@ -17,12 +17,12 @@ LibraryListPage {
     onActivated: row => root.openRow(row)
     onRemoveRequested: row => Roon.removeListenLater(row.listenLaterOid || "", row.kind || "", row.oid || "", row.title || "")
 
-    // Per item: its own item menu (track, album or artist); Listen Later's rows add Mark as played / unplayed there too (the
-    // Core accepts it, Roon's own UI has no per-item mark).
+    // Per item: its own item menu (track, album or artist). Roon has no per-item "Mark as played": the page's own buttons
+    // ("Mark all as unplayed", "Clear all played") are where played items are handled.
     function menuFor(row, anchor) {
         const kind = row.kind === "artist" ? "artist" : row.kind === "track" ? "track" : "album";
         Ui.itemMenu(kind, row.oid || "", anchor, { context: "listenLater", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "",
-                                                   albumKey: row.albumKey || "", llOid: row.listenLaterOid || "", llPlayed: !!row.played, round: kind === "artist" });
+                                                   albumKey: row.albumKey || "", round: kind === "artist" });
     }
     onMoreRequested: (row, anchor) => root.menuFor(row, anchor)
     function shotMenu() { if (rows.count > 0) root.menuFor(rows.get(0), root); }

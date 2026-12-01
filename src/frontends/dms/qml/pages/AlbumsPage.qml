@@ -13,6 +13,30 @@ Item {
     readonly property var applied: view.focus || []
     readonly property bool narrowed: applied.length > 0 || !!view.favorites || !!(view.filter || "").trim()
     property bool filtering: false
+    // Roon's selection bar: "Select" ticks covers (a click picks instead of opening); the bar plays, edits and deletes them.
+    property bool selecting: false
+    property var selection: ({})
+    readonly property int selectedCount: Object.keys(selection).length
+    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
+    function pick(cell) {
+        const o = String(cell.model.oid || "");
+        if (o === "") return;
+        const s = Object.assign({}, selection);
+        if (s[o]) delete s[o]; else s[o] = { oid: o, key: cell.key, hidden: !!cell.model.hidden };
+        selection = s;
+    }
+    function selectAll() {
+        const s = {};
+        for (let i = 0; i < Roon.albums.count && i < 1000; i++) {
+            const r = Roon.albums.get(i);
+            if (r && r.oid) s[String(r.oid)] = { oid: String(r.oid), key: r.key, hidden: !!r.hidden };
+        }
+        selection = s;
+    }
+    function closeSelection() { selection = ({}); selecting = false; }
+    Keys.onEscapePressed: if (selecting) closeSelection()
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: root.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: root.selection = ({}) }
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
     // Ctrl+G: the Focus panel.
@@ -222,6 +246,13 @@ Item {
                     }
                     SortButton { id: sortButton; page: "albums" }
                     DButton {
+                        variant: root.selecting ? "filled" : "tonal"
+                        text: "Select"
+                        iconName: "checklist"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: { root.selecting = !root.selecting; root.selection = ({}); }
+                    }
+                    DButton {
                         variant: root.filtering ? "filled" : "tonal"
                         text: "Filter"
                         iconName: "search"
@@ -280,7 +311,9 @@ Item {
                 title: cell.title
                 subtitle: cell.artist
                 detail: cell.format
-                onClicked: root.openAlbum(cell.key)
+                onClicked: root.selecting ? root.pick(cell) : root.openAlbum(cell.key)
+                selecting: root.selecting
+                ticked: root.selecting && !!root.selection[String(cell.model.oid || "")]
                 menuKind: "album"
                 menuOid: cell.model.oid || ""
                 menuHint: ({ title: cell.title, subtitle: cell.artist, image: cell.image, albumKey: cell.key })
@@ -288,6 +321,16 @@ Item {
                 onPlayClicked: Roon.playAlbum(cell.key, "now")
             }
         }
+    }
+    SelectionBar {
+        visible: root.selecting
+        text: root.selectedCount + " selected"
+        selectable: true
+        allSelected: Roon.albums.count > 0 && root.selectedCount >= Math.min(Roon.albums.count, 1000)
+        onSelectAll: root.selectAll()
+        onSelectNone: root.selection = ({})
+        onClosed: root.closeSelection()
+        LibrarySelectionActions { kind: "album"; picked: root.selectedRows(); wide: root.width >= 640; onFinished: root.closeSelection() }
     }
     FocusMoreDialog {
         id: moreDialog

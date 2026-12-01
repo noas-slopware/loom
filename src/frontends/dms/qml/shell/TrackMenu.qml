@@ -7,9 +7,10 @@ import Loom
 // quick-action tiles (Add to library, Add to playlist, Add to Listen Later) and the entries as Roon lists them, already
 // filtered and in Roon's order, with Roon's own labels. This file only draws them and maps each entry id to its handler.
 // Kinds: track, album, artist, composer, work, performance, playlist, tag, genre, station, mix, queue (a queue row) and
-// queueAll (the queue's own ⋮, which Roon builds itself: loomd sends no menu for it).
+// queueAll (the queue's own ⋮; loomd builds it too, with the Roon Radio switches on a phone).
 // Play actions are not part of Roon's menu (they live on the play button's own menu). Rows that have no play button here
-// get them after Roon's entries, never between them; so do the library edits DMS has no selection bar for.
+// get them after Roon's entries, never between them. The library edits (hide, rescan, delete...) are not here: Roon keeps
+// them in the editor and on the selection bar.
 Popup {
     id: root
     focus: true
@@ -18,11 +19,11 @@ Popup {
     // What the opener told loomd (context, playlistItem, tagOid, credited, ...), kept here: Roon needs it again for some entries.
     property var hint: ({})
     readonly property string context: hint.context || ""
-    // loomd's menu; the queue's ⋮ has none from loomd, so it is built here from Roon's own list.
-    readonly property var menu: kind === "queueAll" ? queueAllMenu() : (t.menu || null)
+    // loomd's menu, drawn as given.
+    readonly property var menu: t.menu || null
     readonly property var head: menu && menu.header ? menu.header : ({})
     signal openAlbum(string key)
-    signal openArtist(string key)
+    signal openArtist(string key, string oid)
     signal openWork(string key)
     signal viewArtistAlbums(string oid, string name)
     signal viewArtistTracks(string name)
@@ -44,24 +45,8 @@ Popup {
     signal editGenre(string name)
     signal editStation(string key)
     signal removeStation(string oid, string title)
-    // The object id library edits name: an album menu opened from the page's header has an empty one (the open album).
+    // The object id Edit... names: an album menu opened from the page's header has an empty one (the open album).
     readonly property string editOid: kind === "queue" ? (t.trackOid || "") : (t.oid || (kind === "album" ? (Roon.album.oid || "") : ""))
-    // The menu map has no `hidden`: the page that opened it hands it over in the hint, else it is read from
-    // the open album (its own tracks, or the album itself).
-    readonly property bool hiddenNow: {
-        if (t.hidden !== undefined)
-            return !!t.hidden;
-        const o = kind === "queue" ? (t.trackOid || "") : (t.oid || "");
-        if (kind === "track") {
-            for (const r of (Roon.album.tracks || []))
-                if (r.oid === o)
-                    return !!r.hidden;
-            return false;
-        }
-        if (kind === "album")
-            return (o === "" || o === Roon.album.oid || (!!t.albumKey && t.albumKey === Roon.album.key)) && !!Roon.album.hidden;
-        return false;
-    }
     ClipboardHelper { id: clip }
     function copyText(text) { clip.copy(text); toast("Copied to clipboard."); }
 
@@ -98,13 +83,10 @@ Popup {
             hh.context = defaultContext(k);
         hh.smallscreen = sheet;
         root.hint = hh;
-        // A genre's tag picker takes the open genre page, so a genre row opens its genre first.
-        if (k === "genre" && hh.genreName)
-            Roon.openGenre(hh.genreName);
         Roon.itemMenu(k, oid || "", hh);
     }
     function show() {
-        if (root.kind === "queueAll" || !!root.t.menu || Roon.mock) {
+        if (!!root.t.menu || Roon.mock) {
             root.open();
             return;
         }
@@ -205,30 +187,11 @@ Popup {
         case "queuePlaylist": return "playlist_add";
         case "queueTag": return "sell";
         case "queueExport": return "file_download";
-        case "radioDebug": return "content_copy";
+        case "radioDebugId": return "content_copy";
         default: return "chevron_right";
         }
     }
-    // Roon's queue ⋮ (queue_add_menu): each of its three opens the queue picker first.
-    function queueAllMenu() {
-        const up = t.upcoming || 0;
-        const r = Roon.radioInfo || {};
-        const e = [{ id: "queuePlaylist", label: "Add to a playlist..." }, { id: "queueTag", label: "Add to tag..." }];
-        if (!sheet)
-            e.push({ id: "queueExport", label: "Export..." });
-        // On the desktop these are the radio panel's own ⋮; a phone's queue sheet has them here, after Roon's three.
-        if (sheet) {
-            if (r.supportsExplicitFilter)
-                e.push({ id: "radioExplicit", label: "Filter explicit content in Roon Radio", toggle: true, checked: !!r.explicitFilter });
-            if (r.supportsLibraryOnly)
-                e.push({ id: "radioLibrary", label: "Limit Roon Radio to library", toggle: true, checked: !!r.libraryOnly });
-            if (r.debugId)
-                e.push({ id: "radioDebug", label: "Copy Roon Radio Debug ID" });
-        }
-        return { header: { title: "Queue", subtitle: up === 1 ? "1 upcoming item" : up + " upcoming items", heart: "" }, quick: [], entries: e };
-    }
-    // Rows: Roon's entries as loomd sent them, then (only where DMS has no other place for them) the play actions and the
-    // library edits.
+    // Rows: Roon's entries as loomd sent them, then (only where DMS has no play button for the row) the play actions.
     function rows() {
         const out = [];
         const m = root.menu;
@@ -236,23 +199,13 @@ Popup {
             return out;
         for (const en of (m.entries || []))
             out.push({ kind: "entry", id: en.id, icon: en.icon || iconFor(en.id), text: en.label, entry: en,
-                       image: en.id === "goAlbum" ? (t.image || "") : "", round: en.id === "goArtist", toggle: !!en.toggle, checked: !!en.checked });
-        if (kind === "queueAll")
-            return out;
+                       image: en.id === "goAlbum" ? (t.image || "") : "", round: en.id === "goArtist",
+                       toggle: !!en.checkable, checked: !!en.checked, enabled: en.enabled !== false });
         // A page whose header has the play button's own menu (hint.play false) leaves the play actions to it.
-        const pl = root.hint.play === false ? [] : playRows();
+        const pl = root.hint.play === false || kind === "queueAll" ? [] : playRows();
         if (pl.length) {
             out.push({ kind: "separator" });
             for (const p of pl)
-                out.push(p);
-        }
-        const le = libraryRows();
-        if (root.hint.llOid) {
-            le.push({ kind: "entry", id: "llMark", icon: root.hint.llPlayed ? "undo" : "check_circle", text: root.hint.llPlayed ? "Mark as unplayed" : "Mark as played", entry: { id: "llMark" } });
-        }
-        if (le.length) {
-            out.push({ kind: "separator" });
-            for (const p of le)
                 out.push(p);
         }
         return out;
@@ -269,52 +222,6 @@ Popup {
             return [p("play_arrow", "Play now", "now"), p("shuffle", "Shuffle", "shuffle"), p("playlist_play", "Add next", "next"), p("queue_music", "Queue", "queue")];
         return [];
     }
-    // Roon's library edits (Visibility in Roon, Your file) and the delete of local files: Roon keeps them on its selection bar,
-    // which DMS's rows don't have, so they stay here, after everything of Roon's.
-    function libraryRows() {
-        const out = [];
-        const album = kind === "album", track = kind === "track";
-        if (!(album || track) || !root.t.inLibrary || (album ? !!root.t.service : !!root.t.service && !root.t.local))
-            return out;
-        const what = album ? "album" : "track", hid = root.hiddenNow;
-        const r = (icon, text, id, tip) => ({ kind: "entry", id: id, icon: icon, text: text, tip: tip || "", entry: { id: id } });
-        out.push({ kind: "header", text: "Visibility in Roon" });
-        out.push(r(hid ? "visibility" : "visibility_off", (hid ? "Unhide " : "Hide ") + what, "libHide",
-                   album ? (hid ? "Unhides albums you've previously hidden in Roon. To see all hidden albums, visit Settings."
-                                : "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings.")
-                         : (hid ? "Unhides tracks you've previously hidden in Roon. To see all hidden tracks, visit Settings."
-                                : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings.")));
-        if (root.t.local) {
-            out.push({ kind: "header", text: "Your file" });
-            out.push(r("refresh", "Rescan " + what, "libReScan",
-                       album ? "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album."
-                             : "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder."));
-            out.push(r("manage_search", "Re-identify " + what, "libReIdentify",
-                       "Tries to match " + (album ? "this album" : "these tracks") + " to Roon's database, just like a new import. This will not affect any edits you've made previously."));
-            out.push(r("graphic_eq", "Re-analyze " + what, "libReAnalyze",
-                       album ? "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis."
-                             : "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis."));
-            out.push(r("delete_forever", "Delete…", "libDelete"));
-        }
-        return out;
-    }
-
-    // The key an artist page opens by (PerformerId). Roon's entry names the artist by its object id, so the lists that carry
-    // both are searched: the menu's own credits, the opener's `credited` and `artists`, the open album's artists.
-    function artistKey(oid, name) {
-        const pools = [root.t.artists || [], root.hint.credited || [], root.hint.artists || [], Roon.album.artists || []];
-        // By object id first; credits that carry no oid (a work's composers, an album's artists before MainPerformers arrives) by name.
-        for (const pool of pools)
-            for (const a of pool)
-                if (a && a.key && a.oid && oid && String(a.oid) === String(oid))
-                    return String(a.key);
-        for (const pool of pools)
-            for (const a of pool)
-                if (a && a.key && a.name === name)
-                    return String(a.key);
-        return "";
-    }
-
     function act(action, args) {
         const oid = root.t.oid || "";
         close();
@@ -358,14 +265,11 @@ Popup {
         const en = row.entry, id = en.id, k = root.kind, oid = root.t.oid || "";
         const title = root.head.title || root.t.title || "";
         close();
-        // Navigation: the album and work by key, an artist by the key its credits carry.
+        // Navigation: loomd names the target. An artist by its PerformerId (`open.key`), else by the object (`openArtist {oid}`).
         if (id === "goAlbum" && en.open) { root.openAlbum(String(en.open.key)); return; }
         if (id === "goWork" && en.open) { root.openWork(String(en.open.key)); return; }
         if ((id === "goArtist" || id === "goComposer" || id === "goPerformer") && en.open) {
-            const name = en.label.replace(/^Go to /, "");
-            const key = root.artistKey(en.open.oid, name);
-            if (key !== "") root.openArtist(key);
-            else root.toast("Couldn't open " + name + ".");
+            root.openArtist(en.open.key ? String(en.open.key) : "", en.open.oid ? String(en.open.oid) : "");
             return;
         }
         if (id === "viewTracks") { root.viewArtistTracks(title); return; }
@@ -405,10 +309,8 @@ Popup {
         if (id === "queuePlaylist") { root.queuePicker("playlist"); return; }
         if (id === "queueTag") { root.queuePicker("tag"); return; }
         if (id === "queueExport") { root.queuePicker("export"); return; }
-        if (id === "radioExplicit") { Roon.muse("setRadioExplicitFilter", { on: !Roon.radioInfo.explicitFilter }); return; }
-        if (id === "radioLibrary") { Roon.muse("setRadioLibraryOnly", { on: !Roon.radioInfo.libraryOnly }); return; }
-        if (id === "radioDebug") { root.copyText(Roon.radioInfo.debugId || ""); return; }
-        // Play actions and library edits that are DMS's own, always on this menu's item.
+        if (id === "radioDebugId") { root.copyText(en.copy || ""); return; }
+        // Play actions of rows that have no play button of their own: always on this menu's item.
         if (id.startsWith("play:")) {
             const how = id.substring(5);
             if (k === "track") Roon.itemAction("track", oid, how, {});
@@ -417,16 +319,6 @@ Popup {
             else if (k === "playlist") Roon.playPlaylist(how, "", oid);
             else if (k === "work") Roon.playWork(how, oid);
             else if (k === "performance") Roon.playRecording(root.hint.recIndex, how);
-            return;
-        }
-        if (id === "llMark") { Roon.muse("listenLaterSetState", { items: [root.hint.llOid], state: root.hint.llPlayed ? "unplayed" : "played" }); return; }
-        if (id === "libDelete") {
-            if (oid) Roon.requestRemoveFromLibrary(k, oid); else Roon.muse("previewDelete", { kind: k, oid: "" });
-            return;
-        }
-        if (id === "libHide" || id === "libReScan" || id === "libReIdentify" || id === "libReAnalyze") {
-            if (root.editOid === "") return;
-            Roon.muse(id, id === "libHide" ? { kind: k, oids: [root.editOid], hide: !root.hiddenNow } : { kind: k, oids: [root.editOid] });
             return;
         }
         // Everything else is a call loomd named: send it exactly as given (lyrics, credits, file info, folder, bans, queue remove...).
@@ -452,8 +344,11 @@ Popup {
         ToolTip.visible: !!entry.tip && area.containsMouse
         ToolTip.delay: 600
         ToolTip.text: entry.tip || ""
-        activeFocusOnTab: entry.kind === "entry"
-        Keys.onPressed: ev => { if (entry.kind === "entry" && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.trigger(row.entry); ev.accepted = true; } }
+        // A switch loomd marks `enabled: false` stays on the menu, greyed (Roon's Roon Radio switches without a streaming service).
+        readonly property bool usable: entry.kind === "entry" && entry.enabled !== false
+        opacity: entry.kind === "entry" && !usable ? 0.38 : 1
+        activeFocusOnTab: usable
+        Keys.onPressed: ev => { if (usable && (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space)) { root.trigger(row.entry); ev.accepted = true; } }
         Accessible.role: entry.kind === "entry" ? Accessible.MenuItem : Accessible.Separator
         Accessible.name: entry.text || ""
         Rectangle {
@@ -464,7 +359,7 @@ Popup {
             color: Theme.outlineVariant
             opacity: 0.6
         }
-        StateLayer { visible: row.entry.kind === "entry"; radius: row.radius; hovered: area.containsMouse; pressed: area.pressed; focused: row.activeFocus }
+        StateLayer { visible: row.usable; radius: row.radius; hovered: area.containsMouse; pressed: area.pressed; focused: row.activeFocus }
         StyledText {
             visible: row.entry.kind === "header"
             x: root.inset
@@ -502,7 +397,7 @@ Popup {
         MouseArea {
             id: area
             anchors.fill: parent
-            enabled: row.entry.kind === "entry"
+            enabled: row.usable
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.trigger(row.entry)

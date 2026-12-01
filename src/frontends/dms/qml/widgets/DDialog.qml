@@ -13,6 +13,8 @@ Popup {
     default property alias body: bodyCol.data
     property alias buttons: buttonRow.data
     property bool showButtons: true
+    // Screenshot hook: the body scrolled to its end.
+    function scrollToEnd() { flick.contentY = Math.max(0, flick.contentHeight - flick.height); }
 
     modal: true
     dim: true

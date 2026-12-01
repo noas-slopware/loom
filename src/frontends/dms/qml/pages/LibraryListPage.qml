@@ -56,9 +56,9 @@ Item {
     function closeSelection() { selection = ({}); selecting = false; }
     function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
     function selectAllLoaded() {
-        if (!rows || rows.count > 1000) return;
+        if (!rows) return;
         const s = {};
-        for (let i = 0; i < rows.count; i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
+        for (let i = 0; i < Math.min(rows.count, 1000); i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
         selection = s;
     }
     Keys.onEscapePressed: if (selecting) closeSelection()
@@ -259,6 +259,10 @@ Item {
     SelectionBar {
         visible: root.selecting
         text: root.selectionLabel !== "" ? root.selectionLabel : root.selectedCount + " selected"
+        selectable: !!root.selectRole
+        allSelected: !!root.rows && root.rows.count > 0 && root.selectedCount >= root.rows.count
+        onSelectAll: root.selectAllLoaded()
+        onSelectNone: root.clearSelection()
         onClosed: root.closeSelection()
         Loader { sourceComponent: root.selectionActions }
     }

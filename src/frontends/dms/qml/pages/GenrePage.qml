@@ -143,7 +143,7 @@ Flickable {
                         icon: "more_horiz"
                         variant: "tonal"
                         tooltip: "More"
-                        onClicked: Ui.itemMenu("genre", "", genreMore, { context: "grid", play: false, title: root.name, genreName: root.name })
+                        onClicked: Ui.itemMenu("genre", root.genre.oid || "", genreMore, { context: "grid", play: false, title: root.name })
                     }
                 }
             }
@@ -439,7 +439,9 @@ Flickable {
                                 color: Theme.withAlpha("#ffffff", 0.82)
                             }
                         }
-                        MouseArea { id: ta; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.openGenre(tile.modelData.name) }
+                        MouseArea { id: ta; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!tctx.consumeClick()) root.openGenre(tile.modelData.name); } }
+                        // Right-click / long-press: the subgenre's own menu, by its object id.
+                        ContextTap { id: tctx; onRequested: (x, y) => { if (tile.modelData.oid) Ui.contextMenu("genre", String(tile.modelData.oid), tile, x, y, { context: "grid", play: false, title: tile.modelData.name }); } }
                     }
                 }
             }

@@ -16,6 +16,8 @@ Rectangle {
     signal toast(string text)
     // ⋯ menus: "queue" for a row, "queueAll" for the queue itself (TrackMenu.qml).
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    // "View parts..." of a row (Roon's parts view, shell/QueuePartsDialog.qml; Main owns it).
+    signal viewParts(string id)
     readonly property var zone: Roon.currentZone
     readonly property var qi: Roon.queueInfo || ({})
     readonly property var radio: Roon.radioInfo || ({})
@@ -440,9 +442,14 @@ Rectangle {
                         id: rowMenu
                         property string itemId: ""
                         property bool isNow: false
+                        // Read when the menu opens: a row's Performance can land after the row did, and the queue model only fills the
+                        // roles it knows, so the flag comes from the row's own map.
+                        property bool hasParts: false
                         function openFor(id, now) {
                             itemId = id;
                             isNow = now;
+                            const r = list.model.get(cell.index);
+                            hasParts = !!(r && r.viewParts);
                             x = Math.max(Ui.spacingS, row.width - Ui.spacingL * 2 - implicitWidth);
                             y = row.height - Ui.spacingS;
                             open();
@@ -453,9 +460,11 @@ Rectangle {
                                 l.push({ text: "Play this now", icon: "play_arrow", action: "playNow" });
                             l.push({ text: "Play from here", icon: "playlist_play", action: "playFromHere" });
                             l.push({ text: "Remove", icon: "playlist_remove", action: "remove" });
+                            if (hasParts)
+                                l.push({ text: "View parts...", icon: "view_list", action: "viewParts" });
                             return l;
                         }
-                        onTriggered: a => Roon.itemAction("queue", itemId, a, {})
+                        onTriggered: a => { if (a === "viewParts") root.viewParts(itemId); else Roon.itemAction("queue", itemId, a, {}); }
                     }
                     // Right-click / long press selects the row (Roon's selection bar).
                     onContextRequested: root.togglePick(cell.id)

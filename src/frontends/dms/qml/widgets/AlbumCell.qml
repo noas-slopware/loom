@@ -23,6 +23,10 @@ Item {
     // The hover Play button exists only where the page wires playClicked to a real play
     // call (an unwired button is a dead control). Artists (circle) never get one.
     property bool playable: false
+    // A page's selection mode: the cover carries a check circle (filled when ticked) and the play button stays away. The page
+    // decides what a click does (toggle instead of open).
+    property bool selecting: false
+    property bool ticked: false
     // Right-click / touch long-press: the same menu the ⋯ opens, at the pointer. Set menuKind
     // (track, album, artist, playlist, work) and the item's oid; menuHint is what the row shows.
     property string menuKind
@@ -86,8 +90,22 @@ Item {
             icon: "play_arrow"
             iconFilled: true
             tooltip: "Play now"
-            visible: hover.hovered && root.playable && !root.circle
+            visible: hover.hovered && root.playable && !root.circle && !root.selecting
             onClicked: root.playClicked()
+        }
+    }
+    Rectangle {
+        visible: root.selecting
+        z: 6
+        x: -3; y: -3; width: root.width + 6; height: cover.height + 6
+        radius: (root.circle ? width / 2 : cover.radius) + 3
+        color: "transparent"; border.width: root.ticked ? 3 : 0; border.color: Theme.primary
+        Rectangle {
+            anchors.left: parent.left; anchors.top: parent.top; anchors.margins: Ui.spacingS + 3
+            width: 28; height: 28; radius: 14
+            color: root.ticked ? Theme.primary : Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            border.width: root.ticked ? 0 : 2; border.color: Theme.onSurfaceVariant
+            DIcon { anchors.centerIn: parent; visible: root.ticked; name: "check"; size: Ui.iconSizeSmall; weight: 600; color: Theme.onPrimary }
         }
     }
     ExplicitBadge {

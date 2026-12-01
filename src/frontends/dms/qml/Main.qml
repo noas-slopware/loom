@@ -84,7 +84,7 @@ ApplicationWindow {
     function go(page, args) {
         args = args || {};
         if (page === "album" && args.key) openAlbum(args.key);
-        else if (page === "artist" && args.key) openArtist(args.key);
+        else if (page === "artist" && (args.key || args.oid)) openArtist(args.key || "", args.oid || "");
         else if (page === "work" && args.key) openWork(args.key);
         else if (page === "playlist" && args.oid) openPlaylist(args.oid);
         else if (page === "genre" && args.name) { Roon.openGenre(args.name); navigate("genre", args); }
@@ -129,7 +129,21 @@ ApplicationWindow {
     function forward() { if (historyIndex < history.length - 1) historyIndex++; }
     function openAlbum(key) { Roon.openAlbum(key); navigate("album", { key: key }); }
     function openPlaylist(oid) { if (!oid) return; Roon.openPlaylist(oid); navigate("playlist", { oid: oid }); }
-    function openArtist(key) { if (!key) return; Roon.openArtist(key); navigate("artist", { key: key }); }
+    // A page opened by object id learns its PerformerId when the artist arrives, so back, forward and bookmarks keep a key, not a session oid.
+    Connections {
+        target: Roon
+        function onArtistChanged() {
+            const c = win.current, a = c.args || {};
+            if (c.page === "artist" && !a.key && a.oid && !!Roon.artist.key && (!Roon.artist.oid || String(Roon.artist.oid) === String(a.oid)))
+                win.setArgs({ key: String(Roon.artist.key) });
+        }
+    }
+    // By PerformerId, or by the object (an item menu's "Go to <name>" when loomd has no key yet): loomd resolves the oid.
+    function openArtist(key, oid) {
+        if (!key && !oid) return;
+        Roon.openArtist(key || "", key ? "" : oid);
+        navigate("artist", key ? { key: key } : { oid: oid });
+    }
     function openWork(key) { if (!key) return; Roon.openWork(key); navigate("work", { key: key }); }
     // A tag's page by its TagId; the page asks the Core for it (so back, forward and Refresh reload it).
     function openTag(id) { if (id) navigate("tag", { id: id }); }
@@ -364,7 +378,11 @@ ApplicationWindow {
         case "album-credits": navigate("albums", {}); libShot.what = "credits"; libShot.start(); break;
         case "album-creditfilter": navigate("albums", {}); libShot.what = "creditfilter"; libShot.start(); break;
         case "album-hidden": navigate("albums", {}); libShot.what = "hidden"; libShot.start(); break;
-        case "edit-album": case "edit-track": case "edit-genre": case "edit-revert": navigate("albums", {}); libShot.what = name; libShot.start(); break;
+        case "edit-album": case "edit-track": case "edit-genre": case "edit-revert": case "edit-file": case "edit-file-fire": navigate("albums", {}); libShot.what = name; libShot.start(); break;
+        // Round 5b: the selection bar on My Tracks, My Albums and an album's track list, with two items ticked (sel-<what>-one: one item, Edit and Delete enabled).
+        case "sel-tracks": case "sel-tracks-one": case "sel-tracks-fire": case "sel-tracks-one-fire": navigate("tracks", {}); selShot.what = name; selShot.start(); break;
+        case "sel-albums": case "sel-albums-one": case "sel-albums-fire": case "sel-albums-one-fire": navigate("albums", {}); selShot.what = name; selShot.start(); break;
+        case "sel-album": case "sel-album-one": case "sel-album-fire": case "sel-album-one-fire": navigate("albums", {}); selShot.what = name; selShot.start(); break;
         case "history-select": case "history-delete": case "history-move": navigate("history", {}); libShot.what = name; libShot.start(); break;
         // Round 2c hooks (shot2c): alerts, alerts-open (details open), share, export, queue-tags, stats-more-<artists|albums|genres>,
         // displays-menu / displays-rename (volume popup dialog), settings-displays, browser filters (tracks-filter, genres-filter, history-filter, ...).
@@ -415,8 +433,11 @@ ApplicationWindow {
             "album-header": { page: "album", open: "44335", kind: "album", oid: "", hint: { mockVariant: "album-local", context: "albumPage", play: false, artists: [{ oid: "7101", name: "Kessoku Band", key: "10186590" }], title: "Kessoku Band", subtitle: "Kessoku Band", albumKey: "44335" } },
             "track-album": { page: "album", open: "44335", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "albumTrack", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band",
                              credited: [{ oid: "7101", name: "Kessoku Band", key: "10186590" }, { oid: "7102", name: "Hitori Gotoh", key: "10186591" }] } },
+            "track-album-nokey": { page: "album", open: "44335", kind: "track", oid: "9001", hint: { mockVariant: "track-library", mockNoKey: true, context: "albumTrack", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band",
+                             credited: [{ oid: "7101", name: "Kessoku Band", key: "10186590" }, { oid: "7102", name: "Hitori Gotoh", key: "10186591" }] } },
             "track-mytracks": { page: "tracks", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "tracks", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
             "track-stream": { page: "search", kind: "track", oid: "9002", hint: { mockVariant: "track-stream", context: "search", title: "Seisyun Complex", subtitle: "Kessoku Band", service: "tidal" } },
+            "track-stream-nokey": { page: "search", kind: "track", oid: "9002", hint: { mockVariant: "track-stream", mockNoKey: true, context: "search", title: "Seisyun Complex", subtitle: "Kessoku Band", service: "tidal" } },
             "track-now": { page: "albums", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "nowPlaying", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
             "artist": { page: "artists", kind: "artist", oid: "7101", hint: { mockVariant: "artist", context: "artistPage", play: false, title: "Kessoku Band", round: true } },
             "artist-grid": { page: "artists", kind: "artist", oid: "7101", hint: { mockVariant: "artist", context: "grid", title: "Kessoku Band", round: true } },
@@ -426,7 +447,7 @@ ApplicationWindow {
             "playlist-own": { page: "playlists", kind: "playlist", oid: "5001", hint: { mockVariant: "playlist-own", context: "grid", title: "vocaloid", subtitle: "12 tracks" } },
             "playlist-stream": { page: "playlists", kind: "playlist", oid: "5002", hint: { mockVariant: "playlist-stream", context: "grid", title: "Today's hits", subtitle: "TIDAL" } },
             "tag": { page: "tags", kind: "tag", oid: "6001", hint: { mockVariant: "tag", context: "grid", title: "Shoegaze", play: false } },
-            "genre": { page: "genres", kind: "genre", oid: "", hint: { mockVariant: "genre", context: "grid", title: "Electronic", genreName: "Electronic", play: false } },
+            "genre": { page: "genres", kind: "genre", oid: "100", hint: { mockVariant: "genre", context: "grid", title: "Electronic", play: false } },
             "station": { page: "liveradio", kind: "station", oid: "3001", hint: { mockVariant: "station", context: "stationPage", title: "SomaFM Groove Salad", subtitle: "Chillout", key: "ab12" } },
             "station-lib": { page: "myliveradio", kind: "station", oid: "3002", hint: { mockVariant: "station-lib", context: "stationPage", title: "KEXP 90.3 FM", subtitle: "Seattle", key: "cd34" } },
             "mix": { page: "home", kind: "mix", oid: "4001", hint: { mockVariant: "mix", context: "home", title: "Daily Mix 1", subtitle: "Kessoku Band, Asian Kung-Fu Generation" } },
@@ -434,7 +455,9 @@ ApplicationWindow {
             "track-playlist": { page: "playlists", kind: "track", oid: "9001", hint: { mockVariant: "track-library", context: "playlistItem", playlistItem: "77", title: "Guitar, Loneliness and Blue Planet", subtitle: "Kessoku Band" } },
             "queue-row": { page: "albums", queue: true, kind: "queue" },
             "queue-click": { page: "albums", queue: true, click: true },
-            "queue-all": { page: "albums", queue: true, kind: "queueAll" },
+            "queue-all": { page: "albums", queue: true, kind: "queueAll", variant: "queue-all-mixed" },
+            "queue-parts": { page: "albums", queue: true, parts: true },
+            "queue-parts-menu": { page: "albums", queue: true, parts: true, partMenu: true },
             "queue-picker": { page: "albums", queue: true, picker: "playlist" },
             "queue-picker-tag": { page: "albums", queue: true, picker: "tag" },
             "export-item": { page: "albums", dialog: "export" },
@@ -464,16 +487,9 @@ ApplicationWindow {
             if (!sp) return;
             if (sp.dialog) {
                 if (sp.dialog === "export") exportDlg.openForItem("album", "14671", "Kessoku Band");
-                else if (sp.dialog === "images") {
-                    albumImagesDlg.shot = ({ oid: "14671", supportsSetMain: true, loading: false, images: [
-                        { id: "5001", url: "", title: "Front cover", subtitle: "Embedded in the files", width: 1400, height: 1400 },
-                        { id: "5002", url: "", title: "Back cover", subtitle: "cover.jpg", width: 1200, height: 1200 },
-                        { id: "5003", url: "", title: "Booklet, page 1", subtitle: "booklet.pdf", width: 1000, height: 1400 }] });
+                else if (sp.dialog === "images") albumImagesDlg.openFor("14671", "Kessoku Band");
+                else if (sp.dialog === "cover") {
                     albumImagesDlg.openFor("14671", "Kessoku Band");
-                } else if (sp.dialog === "cover") {
-                    albumImagesDlg.shot = ({ oid: "14671", supportsSetMain: true, loading: false, images: [{ id: "5001", url: "", title: "Front cover", width: 1400, height: 1400 }, { id: "5002", url: "", title: "Back cover", width: 1200, height: 1200 }] });
-                    albumImagesDlg.openFor("14671", "Kessoku Band");
-                    albumImagesDlg.picked = 1;
                     coverShot.start();
                 } else if (sp.dialog === "station") nameDialog.confirmCall("Delete station", "Are you sure you want to remove 1 station from your library?", "Delete", () => {});
                 else if (sp.dialog === "tag") nameDialog.confirmCall("Delete tag", "Are you sure you want to delete the tag \"Shoegaze\"?", "Delete", () => {});
@@ -482,9 +498,16 @@ ApplicationWindow {
             }
             if (sp.calls) { callsShot.step = 0; callsShot.start(); return; }
             if (sp.picker) { queuePickerDlg.begin(sp.picker); return; }
+            if (sp.parts) {
+                // The first queue row that offers parts (the mock marks one), opened as "View parts..." does.
+                for (let i = 0; i < Roon.queue.count; i++)
+                    if (Roon.queue.get(i).viewParts) { queuePartsDlg.openFor(Roon.queue.get(i).id); break; }
+                if (sp.partMenu) partMenuShot.start();
+                return;
+            }
             if (sp.click) { queuePane.shotRowMenu(); return; }
             if (sp.queue) {
-                if (sp.kind === "queueAll") { win.openItemMenu("queueAll", "", shotAnchor, {}); return; }
+                if (sp.kind === "queueAll") { win.openItemMenu("queueAll", "", shotAnchor, { mockVariant: sp.variant || "" }); if (sp.fire) fireShot.start(); return; }
                 let pick = -1;
                 for (let i = 0; i < Roon.queue.count && pick < 0; i++) {
                     const q = Roon.queue.get(i);
@@ -494,7 +517,7 @@ ApplicationWindow {
                 return;
             }
             const h = Object.assign({}, sp.hint);
-            if (Roon.albums.count > 0 && !h.image && sp.kind !== "artist" && sp.kind !== "composer") h.image = Roon.albums.get(0).image;
+            if (Roon.albums.count > 0 && !h.image && ["artist", "composer", "genre", "tag"].indexOf(sp.kind) < 0) h.image = Roon.albums.get(0).image;
             win.openItemMenu(sp.kind, sp.oid, shotAnchor, h);
             if (sp.fire) fireShot.start();
         }
@@ -505,7 +528,7 @@ ApplicationWindow {
         onTriggered: {
             const rows = trackMenu.rows(), quick = trackMenu.quick.slice();
             for (const q of quick) if (q.enabled) trackMenu.tileTrigger(q);
-            for (const r of rows) if (r.kind === "entry") trackMenu.trigger(r);
+            for (const r of rows) if (r.kind === "entry" && r.enabled !== false) trackMenu.trigger(r);
         }
     }
     // m5-calls: every control that ends in a dialog or a picker is driven to its call (heart, tiles, pickers, confirms, queue menus).
@@ -539,17 +562,22 @@ ApplicationWindow {
             case 19: queuePickerDlg.chosen("playlist", "all"); break;
             case 20: playlistPicker.pick("5002"); break;
             case 21: queuePickerDlg.chosen("tag", "previous"); break;
-            case 22:
-                albumImagesDlg.shot = ({ oid: "14671", supportsSetMain: true, loading: false, images: [{ id: "5001", url: "", title: "Front" }, { id: "5002", url: "", title: "Back" }] });
-                albumImagesDlg.openFor("14671", "Kessoku Band"); albumImagesDlg.picked = 1; break;
-            case 23: albumImagesDlg.shotYes(); break;
-            case 24: win.openItemMenu("station", "3002", shotAnchor, { mockVariant: "station-lib", context: "stationPage", title: "KEXP 90.3 FM", key: "cd34" }); break;
-            case 25: trackMenu.tileTrigger(trackMenu.quick[0]); break;
+            case 22: albumImagesDlg.openFor("14671", "Kessoku Band"); break;
+            case 23: albumImagesDlg.picked = 1; break;
+            case 24: albumImagesDlg.shotYes(); albumImagesDlg.close(); break;
+            case 25: win.openItemMenu("station", "3002", shotAnchor, { mockVariant: "station-lib", context: "stationPage", title: "KEXP 90.3 FM", key: "cd34" }); break;
+            case 26: trackMenu.tileTrigger(trackMenu.quick[0]); break;
+            case 27: queuePane.shotRowAction("viewParts"); break;
+            case 28: queuePartsDlg.shotAction(0, "playNow"); queuePartsDlg.shotAction(1, "playFromHere"); break;
+            case 29: queuePartsDlg.close(); break;
             default: stop();
             }
         }
     }
-    Timer { id: coverShot; interval: 800; onTriggered: albumImagesDlg.shotConfirm() }
+    Timer { id: editFire; interval: 1500; onTriggered: editorDlg.shotFile() }
+    Timer { id: editScroll; interval: 1500; onTriggered: editorDlg.scrollToEnd() }
+    Timer { id: partMenuShot; interval: 1200; onTriggered: queuePartsDlg.shotMenu(1) }
+    Timer { id: coverShot; interval: 1500; onTriggered: { albumImagesDlg.picked = 1; albumImagesDlg.shotConfirm(); } }
     function playlistHook(what) {
         const first = () => Roon.playlists.get(0).oid;
         const page = () => pageLoader.item;
@@ -847,6 +875,57 @@ ApplicationWindow {
             }
         }
     }
+    // The selection bar's actions, each once (the mock log shows the calls).
+    function findObj(item, name) {
+        if (!item) return null;
+        if (item.objectName === name) return item;
+        const kids = item.children || [];
+        for (let i = 0; i < kids.length; i++) { const r = findObj(kids[i], name); if (r) return r; }
+        return null;
+    }
+    Timer { id: fireSel; interval: 600; onTriggered: {
+        const a = win.findObj(win.contentItem, "libSelActions"), b = win.findObj(win.contentItem, "selectionBar"), pg = pageLoader.item;
+        if (a) a.shotFire(); else console.log("loom: no selection actions found");
+        // Select all / Select none, as the bar's buttons send them.
+        if (b && pg) { b.selectAll(); console.log("loom: selected after Select all: " + pg.selectedCount); b.selectNone(); console.log("loom: selected after Select none: " + pg.selectedCount); }
+    } }
+    Timer {
+        id: selShot
+        property string what
+        property int step: 0
+        interval: 700
+        repeat: true
+        onTriggered: {
+            step++;
+            const fire = what.endsWith("-fire");
+            const one = what.indexOf("-one") >= 0;
+            if (what.startsWith("sel-album") && !what.startsWith("sel-albums")) {
+                if (step === 1) { win.openAlbum(win.hookArg("--album") || "44335"); return; }
+                const ap = pageLoader.item;
+                if (step < 4 || !ap || !ap.pickTrack || !(Roon.album.tracks || []).length) return;
+                stop();
+                ap.selecting = true;
+                ap.pickTrack(ap.shownTracks[0]); if (!one) ap.pickTrack(ap.shownTracks[1]);
+                ap.contentY = win.compact ? 780 : 480;
+                if (fire) fireSel.start();
+                return;
+            }
+            const pg = pageLoader.item;
+            if (step < 4 || !pg) return;
+            if (what.startsWith("sel-albums")) {
+                if (!pg.pick || Roon.albums.count < 2) return;
+                stop();
+                pg.selecting = true;
+                for (let i = 0; i < (one ? 1 : 2); i++) { const r = Roon.albums.get(i); pg.selection = Object.assign({}, pg.selection, { [String(r.oid)]: { oid: String(r.oid), key: r.key, hidden: !!r.hidden } }); }
+            } else {
+                if (!pg.toggleSelected || !pg.rows || pg.rows.count < 2) return;
+                stop();
+                pg.selecting = true;
+                pg.toggleSelected(pg.rows.get(0)); if (!one) pg.toggleSelected(pg.rows.get(1));
+            }
+            if (fire) fireSel.start();
+        }
+    }
     // LIB lane screenshot hooks: open the album from the mock first, then do what `what` names.
     Timer {
         id: libShot
@@ -873,6 +952,8 @@ ApplicationWindow {
             if (what === "versions") { page.tab = "versions"; page.contentY = 400; }
             else if (what === "credits") page.tab = "credits";
             else if (what === "creditfilter") { page.creditFilter = { key: "10186590", name: "Various Artists" }; page.tab = "tracks"; }
+            else if (what === "edit-file") { win.openEditor("album", Roon.album.oid); editScroll.start(); }
+            else if (what === "edit-file-fire") { win.openEditor("album", Roon.album.oid); editFire.start(); }
             else if (what === "edit-album" || what === "edit-genre" || what === "edit-revert") { win.openEditor("album", Roon.album.oid); if (what === "edit-revert") libShot2.start(); }
             else if (what === "edit-track") win.openEditor("track", tr.oid);
             else if (what === "menu-album-lib") win.openItemMenu("album", Roon.album.oid, shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, albumKey: Roon.album.key, hidden: !!Roon.album.hidden });
@@ -1256,6 +1337,7 @@ ApplicationWindow {
             id: scrollTopBtn
             readonly property bool shown: Roon.prefs.showScrollToTop !== false
                 && !win.nowPlayingOpen
+                && Ui.selectionBars === 0
                 && !!pane.activeFlickable
                 && (pane.activeFlickable.contentY - pane.activeFlickable.originY) > 360
             anchors.right: parent.right
@@ -1299,8 +1381,10 @@ ApplicationWindow {
         onTabSelected: t => win.sideTab = t
         onClose: win.queueOpen = false
         onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint)
+        onViewParts: id => queuePartsDlg.openFor(id)
         onToast: text => snackbar.show(text)
     }
+    QueuePartsDialog { id: queuePartsDlg; onOpenArtist: key => win.openArtist(key, "") }
 
     Component {
         id: homePage
@@ -1448,9 +1532,8 @@ ApplicationWindow {
             id: genresList
             rows: Roon.list("genres"); title: "Genres"; noun: "genres"; placeholderIcon: "category"
             menuKind: "genre"
-            // A genre row has no object id: its name stands in (the tag picker and editor take the open genre by name).
-            menuOidOf: row => row.key || row.title || ""
-            menuHintOf: row => ({ title: row.title || row.key || "", genreName: row.key || row.title || "", play: false })
+            menuOidOf: row => row.oid || ""
+            menuHintOf: row => ({ title: row.title || row.key || "", play: false })
             // The text filter is Roon's own client-side one, run by loomd (docs: Browser views: Genres has the filter only).
             property var bar: null
             function focusFilter() { if (bar) bar.focusFilter(); }
@@ -1552,7 +1635,7 @@ ApplicationWindow {
             onOpenArtist: key => win.openArtist(key)
         }
     }
-    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: albumImagesDlg.openFor(Roon.album.oid, Roon.album.title); onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
+    Component { id: albumPage; AlbumPage { onOpenPlaylist: oid => win.openPlaylist(oid); onOpenTag: id => win.openTag(id); onOpenAlbum: key => win.openAlbum(key); onOpenWork: key => win.openWork(key); onOpenGenre: name => win.navigate("genre", { name: name }); onOpenArtist: key => win.openArtist(key); onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint); onShowImages: { if (Roon.album.oid) albumImagesDlg.openFor(String(Roon.album.oid), Roon.album.title); } onItemMenu: (kind, oid, item, hint) => win.openItemMenu(kind, oid, item, hint) } }
     Component {
         id: searchPage
         SearchPage {
@@ -1755,7 +1838,7 @@ ApplicationWindow {
             }
         }
         onOpenAlbum: key => win.openAlbum(key)
-        onOpenArtist: key => win.openArtist(key)
+        onOpenArtist: (key, oid) => win.openArtist(key, oid)
         onOpenWork: key => win.openWork(key)
         onViewArtistAlbums: (oid, name) => {
             Roon.setAlbumsView({ focus: [{ column: "performers", id: oid, text: name, exclude: false }], favorites: false, filter: "" });
@@ -1793,6 +1876,7 @@ ApplicationWindow {
     Connections {
         target: Ui
         // A cell the daemon gave no oid for can't be resolved to its own item: no menu rather than the open page's.
+        function onEditRequested(kind, oid) { win.openEditor(kind, oid); }
         function onContextMenu(kind, oid, item, x, y, hint) { if (oid) trackMenu.openAt(kind, oid, item, x, y, hint || {}); }
         // An empty oid is the open page's own item (genre pages, headers); rows without an id get no menu.
         function onItemMenu(kind, oid, item, hint) { if (oid || ["genre", "album", "artist", "work", "playlist"].indexOf(kind) >= 0) trackMenu.openFor(kind, oid, item, hint || {}); }
