@@ -603,7 +603,26 @@ Item {
         case "addstation-url": stationDlgs.addByUrl(); break;
         case "editstation": stationDlgs.edit("st04"); break;
         case "playlists-move": win.navigate("playlists", {}); break;
-        case "jump":win.navigate("albums", {}); hookTimer.step = () => { jump.type("KE"); }; hookTimer.interval = 600; hookTimer.start(); break;
+        case "nugsbrowse": win.navigate("service:nugs", { section: "browse" }); break;
+        case "nugsyear": win.navigate("nugsyear", { year: 1995 }); break;
+        case "nugssong": win.navigate("nugssong", { song: "Dark Star" }); break;
+        case "nugssearch": win.navigate("nugssearch", { terms: "Beethoven", tab: "venues" }); break;
+        case "qobuztaste": win.navigate("service:qobuz", { section: "taste" }); break;
+        // Mock only: drive group A's controls to their calls once (the mock log shows each).
+        case "fire":
+            if (!Ui.sandboxed) break;
+            addBookmark("Fire test"); renameBookmark("b1", "Renamed"); reorderBookmarks(["b2", "b1"]); removeBookmarks(["b1"]);
+            Roon.muse("bookmarkOpen", { id: "b1" });
+            stepVolume(1, false); stepVolume(-1, true); muteAll();
+            openShareLink("roon://open/album?id=1");
+            importDlg.begin(["file:///home/noa/Music/new"]); importDlg.pick({ oid: "13", current: false, online: true });
+            Roon.muse("importFiles", { paths: importDlg.paths, location: "13" }); importDlg.close();
+            stationDlgs.edit("st04");
+            jump.type("K");
+            alertBar.act("update"); alertBar.act("reload");
+            Roon.muse("radioStreamPlay", { oid: "9902" });
+            break;
+        case "jump": win.navigate("albums", {}); hookTimer.step = () => { jump.type("KE"); }; hookTimer.interval = 600; hookTimer.start(); break;
         case "cantjump": cannotJumpDlg.heading = "Can't jump"; cannotJumpDlg.message = "You can't quick jump using this sort method."; cannotJumpDlg.open(); break;
         }
     }
