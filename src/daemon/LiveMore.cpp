@@ -2,6 +2,8 @@
 // and the Home statistics modals, share links, Essentials settings and saved daily mixes. See docs/ipc-protocol.md
 // "Displays", "Queue tags and export", "Alerts", "Discover", "Home statistics lists", "Share link", "Round 3 additions".
 #include "LiveSource.h"
+
+#include <QDate>
 #include "LiveRows.h"
 #include "RoonController.h"
 
@@ -458,7 +460,11 @@ void LiveSource::loadDiscover(int birthYearArg, int maxCountArg)
     if (birthYear <= 0)
         if (const RoonObject *p = m_session->graph().object(profileObjectOid()))
             birthYear = p->str(QStringLiteral("BirthDate")).left(4).toInt();
-    const int maxCount = maxCountArg > 0 ? maxCountArg : 12;
+    // Roon's Discover page: the profile's birth year only when it is at least 25 years ago, else 0;
+    // ten items per shelf.
+    if (birthYear > 0 && QDate::currentDate().year() - birthYear < 25)
+        birthYear = 0;
+    const int maxCount = maxCountArg > 0 ? maxCountArg : 10;
     m_roon->setDiscover({{QStringLiteral("loading"), true}, {QStringLiteral("birthYear"), birthYear}});
     const Call c = calls::getDiscoverData(m_session->remoting(), m_session->profileId(), birthYear, maxCount);
     QPointer<LiveSource> self(this);

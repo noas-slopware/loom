@@ -17,6 +17,7 @@
 #include "base/System.h"
 #include "base/Unicode.h"
 
+#include <chrono>
 #include <algorithm>
 #include <format>
 #include <functional>
@@ -477,7 +478,14 @@ void LiveSource2::loadDiscover(int birthYearArg, int maxCountArg)
     if (birthYear <= 0)
         if (const RoonObject *p = m_session->graph().object(profileObjectOid()))
             birthYear = loom::base::parseInt32(loom::base::utf16Left(p->str("BirthDate"), 4)).value_or(0);
-    const int maxCount = maxCountArg > 0 ? maxCountArg : 12;
+    // Roon's Discover page: the profile's birth year only when it is at least 25 years ago, else 0;
+    // ten items per shelf.
+    if (birthYear > 0) {
+        const auto today = std::chrono::year_month_day(std::chrono::floor<std::chrono::days>(std::chrono::system_clock::now()));
+        if (int(today.year()) - birthYear < 25)
+            birthYear = 0;
+    }
+    const int maxCount = maxCountArg > 0 ? maxCountArg : 10;
     m_roon.setDiscover(Json::object({{"loading", true}, {"birthYear", birthYear}}));
     const Call c = calls::getDiscoverData(m_session->remoting(), m_session->profileId(), birthYear, maxCount);
     const auto g = m_life.guard();
@@ -784,6 +792,20 @@ void LiveSource2::watchAlertEvents()
             return;
         const std::string textKey = mapValue(a, "TextKey").toString();
         const Json parameters = stringDictionary(mapValue(a, "TextParameters"));
+        // Roon (Alerts.ev_add): an alert for another zone than the selected one is not shown.
+        if (const Bytes zoneId = mapValue(a, "ZoneId").toByteArray(); !zoneId.empty() && loom::base::toHex(zoneId) != m_roon.currentZoneId())
+            return;
+        // ... and one that repeats a shown alert (same sender, text, type and subject: ip_address, access) is dropped,
+        // while the same AlertId replaces its entry.
+        const std::string sender = mapValue(a, "Sender").toString();
+        const std::string type = mapValue(a, "Type").toInt() == 1 ? "error" : "info";
+        const std::string alertId = loom::base::toHex(mapValue(a, "AlertId").toByteArray());
+        for (const Json &t : m_alertToasts)
+            if (jstr(t, "sender") == sender && jstr(t, "textKey") == textKey && jstr(t, "type") == type
+                && jstr(jget(t, "parameters"), "ip_address") == jstr(parameters, "ip_address")
+                && jstr(jget(t, "parameters"), "access") == jstr(parameters, "access"))
+                return;
+        std::erase_if(m_alertToasts, [&](const Json &t) { return jstr(t, "id") == alertId; });
         // airplay_device_for_alert: the AirPlay devices with the alert's ip_address, a disabled one first.
         AirPlayAlertDevice device;
         if (const std::string ip = jstr(parameters, "ip_address"); !ip.empty()) {
