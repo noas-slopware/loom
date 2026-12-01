@@ -82,6 +82,22 @@ qt_add_qml_module(loom-kirigami
         qml/ContextMenuSheet.qml
         qml/MetadataEditorDialog.qml
         qml/AlbumImagesSection.qml
+        # group B album
+        qml/album/AlbumFmt.qml
+        qml/album/AlbumMeta.qml
+        qml/album/AlbumReview.qml
+        qml/album/AlbumFocus.qml
+        qml/album/AlbumCredits.qml
+        qml/album/AlbumVersions.qml
+        qml/album/AlbumSections.qml
+        qml/album/AlbumGalleryDialog.qml
+        qml/album/ImageViewer.qml
+        qml/album/BigImageDialog.qml
+        qml/album/DocumentPickerDialog.qml
+        qml/album/DiscVersionsDialog.qml
+        qml/album/RatingPopup.qml
+        qml/album/CreditsMenu.qml
+        qml/album/CreditedListingDialog.qml
         qml/StationEditDialog.qml
         qml/HistoryEditorDialog.qml
         qml/DeleteFlowDialog.qml
@@ -140,6 +156,30 @@ qt_add_qml_module(loom-kirigami
         qml/components/EssentialsStrip.qml
         qml/components/EssentialsPlayer.qml
         qml/components/ConcertsSection.qml
+        # group B pages
+        qml/MixPage.qml
+        qml/LabelFocus.qml
+        qml/SaveMixDialog.qml
+        qml/WorkFocus.qml
+        qml/WorkPeople.qml
+        qml/PlaylistImproverOverlay.qml
+        qml/PlaylistSmartFocusDialog.qml
+        qml/PlaylistDuplicateDialog.qml
+        qml/components/PinnedTitle.qml
+        # group B artist
+        qml/artist/ArtistRows.js
+        qml/artist/ArtistTrackRow.qml
+        qml/artist/ArtistViewAllMenu.qml
+        qml/artist/ArtistViewAllPage.qml
+        qml/artist/ArtistBio.qml
+        qml/artist/ArtistFacts.qml
+        qml/artist/ArtistRecordings.qml
+        qml/artist/ArtistDiscography.qml
+        qml/artist/ArtistShows.qml
+        qml/artist/ArtistPickerPopup.qml
+        qml/components/DropsInfoDialog.qml
+        qml/components/DropsCreateDialog.qml
+        qml/components/EssentialsDeck.qml
         qml/components/SeekSlider.qml
         qml/components/MeterBar.qml
         qml/components/SheetDialog.qml
@@ -153,12 +193,38 @@ qt_add_qml_module(loom-kirigami
         qml/shell/VolumePopup.qml
         qml/shell/ZoneSettingsDialog.qml
         qml/shell/ZoneSetupSection.qml
+        # group B lead: zones, devices, footer, volume
+        qml/shell/ZoneIcons.js
+        qml/shell/ZoneIconPicker.qml
+        qml/shell/EndpointLines.qml
+        qml/shell/ZoneGroupDialog.qml
+        qml/shell/ZoneTransferDialog.qml
+        qml/shell/ZoneInfoDialog.qml
+        qml/shell/EndpointChooserDialog.qml
+        qml/shell/DeviceSetupDialog.qml
+        qml/shell/DevicePickerDialog.qml
+        qml/shell/AutoStandbyDialog.qml
+        qml/shell/VolumeLimitsDialog.qml
+        qml/shell/AudioDeviceInfoDialog.qml
+        qml/settings/AudioDevicesSection.qml
         qml/shell/DisplaysDialog.qml
         qml/shell/NpCustomizeDialog.qml
         qml/shell/AlertsDialog.qml
         qml/shell/BookmarksDialog.qml
         qml/shell/LyricsView.qml
         qml/shell/QueuePane.qml
+        qml/shell/QueueRowActs.qml
+        # group B np
+        qml/shell/RadioAlerts.qml
+        qml/shell/BeTheDjDialog.qml
+        qml/shell/NpBioSelector.qml
+        qml/shell/NpPerformersMenu.qml
+        qml/shell/NpLoudnessDialog.qml
+        qml/shell/NpDocumentPicker.qml
+        qml/shell/NpGalleryStrip.qml
+        qml/shell/NpAlbumMeta.qml
+        qml/shell/NpArtistFacts.qml
+        qml/shell/NpCredits.qml
         qml/shell/MiniPlayer.qml
         qml/shell/SignalPathPopup.qml
         qml/components/SignalDot.qml

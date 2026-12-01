@@ -395,6 +395,13 @@ Kirigami.ScrollablePage {
                 required property var modelData
                 width: mixes.itemWidth
                 height: mixes.itemHeight
+                // A click on the card opens the mix page (the round buttons on top keep their own clicks).
+                MouseArea {
+                    anchors.fill: parent
+                    enabled: !!mix.modelData.oid
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: Router.window.openMix(mix.modelData.oid)
+                }
                 ContextTrigger {
                     menuKind: "mix"
                     menuOid: mix.modelData.oid || ""

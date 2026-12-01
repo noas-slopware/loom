@@ -1,6 +1,7 @@
 pragma Singleton
 import QtQuick
 import QtCore
+import LoomKirigami
 
 // Settings > Play actions (Roon's "customize which play options each split button shows"): per kind of
 // thing, which of Play now / Shuffle / Add next / Queue / Start radio its ▾ menu offers, and which one
@@ -34,10 +35,18 @@ QtObject {
         const c = cfg[groupOfKind(kind)];
         return c && c.one && shown.indexOf(c.one) >= 0 ? c.one : "now";
     }
+    // loomd's category ids (docs "Play actions"); the play buttons and menus read Roon.playActions, so every change goes
+    // there too (setSetting {key: "playActions"}: the first item is the one-click action, null is Roon's reset).
+    readonly property var roonIds: ({ albums: "albums", playlists: "playlists", compositions: "compositions", artists: "composers_artists" })
     function set(group, hows, one) {
         const c = Object.assign({}, cfg);
         c[group] = { hows: hows, one: one };
         store.cfg = JSON.stringify(c);
+        if (roonIds[group])
+            Roon.muse("setSetting", { key: "playActions", value: { id: roonIds[group], items: [one].concat(hows.filter(h => h !== one)) } });
     }
-    function reset() { store.cfg = "{}"; }
+    function reset() {
+        store.cfg = "{}";
+        Roon.muse("setSetting", { key: "playActions", value: Object.keys(roonIds).map(g => ({ id: roonIds[g], items: null })) });
+    }
 }

@@ -110,6 +110,7 @@ Kirigami.ApplicationWindow {
         case "artist": if (a.key) Roon.openArtist(a.key); else if (a.oid) Roon.openArtist("", a.oid); break;
         case "work": if (a.key) Roon.openWork(a.key); break;
         case "playlist": if (a.oid) Roon.openPlaylist(a.oid); break;
+        case "mix": if (a.oid) Roon.muse("openMix", { oid: a.oid }); break;
         case "genre": if (a.name) Roon.openGenre(a.name); break;
         case "tag": if (a.id) Roon.openTag(a.id); break;
         case "folder": if (a.location) Roon.openFolder(a.location, a.path || ""); break;
@@ -138,6 +139,8 @@ Kirigami.ApplicationWindow {
         case "artist": if (args.key) return openArtist(args.key); if (args.oid) return openArtistByOid(args.oid); break;
         case "work": if (args.key) return openWork(args.key); break;
         case "playlist": if (args.oid || args.key) return openPlaylist(args.oid || args.key); break;
+        case "mix": if (args.oid || args.key) return openMix(args.oid || args.key); break;
+        case "label": if (args.name || args.key) return openLabel(args.name || args.key); break;
         case "genre": if (args.name || args.key) return openGenre(args.name || args.key); break;
         case "genrealbums": if (args.name) return openGenreItems(args.name, "albums"); break;
         case "genreartists": if (args.name) return openGenreItems(args.name, "artists"); break;
@@ -159,6 +162,7 @@ Kirigami.ApplicationWindow {
         case "artist": return Roon.artist.name || "Artist";
         case "work": return Roon.work.title || "Composition";
         case "playlist": return (Roon.playlistInfo && Roon.playlistInfo.title) || "Playlist";
+        case "mix": return (Roon.mix && Roon.mix.title) || "Daily Mix";
         case "genre": return a.name || "Genre";
         case "genrealbums": return "Albums in " + (a.name || "genre");
         case "genreartists": return "Artists in " + (a.name || "genre");
@@ -195,6 +199,11 @@ Kirigami.ApplicationWindow {
         Roon.openArtist("", String(oid));
         return pushNav(artistComp, "artist", { oid: String(oid) });
     }
+    // The artist page's view-all pages (ArtistViewAllPage): kind = tracks | group | newReleases | heyday | related | alsoFrom | people kinds ...
+    function openArtistViewAll(kind, group, key) {
+        const k = String(key || Roon.artist.key || "");
+        return pushNav(artistViewAllComp, "artistall", { kind: String(kind), group: group === undefined ? "" : String(group), key: k });
+    }
     function openWork(key) {
         if (!key) return null;
         Roon.openWork(String(key));
@@ -214,6 +223,19 @@ Kirigami.ApplicationWindow {
         if (!id) return null;
         return pushNav(tagComp, "tag", { id: String(id) }, { tagId: String(id) });
     }
+    // Home's Daily Mix cards: the mix page (MixPage asks for it with openMix).
+    function openMix(oid) {
+        if (!oid) return null;
+        return pushNav(mixComp, "mix", { oid: String(oid) });
+    }
+    // A label's page is the album browser with the Focus "Label" set to it (DT-129).
+    function openLabel(name) {
+        return labelFocus.open(name);
+    }
+    LabelFocus { id: labelFocus }
+    // Checks a playlist for duplicates before an add and asks first when there are any (PlaylistDuplicateDialog).
+    function checkPlaylistDuplicates(playlist, kind, oids, proceed) { duplicateDialog.check(playlist, kind, oids, proceed); }
+    PlaylistDuplicateDialog { id: duplicateDialog }
     function openPlaylist(oid) {
         if (!oid) return null;
         Roon.openPlaylist(String(oid));
@@ -330,6 +352,7 @@ Kirigami.ApplicationWindow {
         case "work":
             if (key) return openWork(key);
             return shotFirst("work");
+        case "artistall": { const m = key.split(":"); return openArtistViewAll(m[0] || "tracks", m[1]); }
         case "genre": return openGenre(key || "Electronic");
         case "genrealbums": return openGenreItems(key || "Electronic", "albums");
         case "genreartists": return openGenreItems(key || "Electronic", "artists");
@@ -339,6 +362,13 @@ Kirigami.ApplicationWindow {
         case "playlist":
             if (key) return openPlaylist(key);
             return shotFirst("playlist");
+        case "mix": {
+            // Home's first Daily Mix when no key is given (screenshots).
+            const hm = (Roon.home && Roon.home.mixes) ? Roon.home.mixes : [];
+            return openMix(key || (hm.length > 0 ? hm[0].oid : ""));
+        }
+        case "label": return openLabel(key || "Sony Music");
+        case "tagfirst": return openTag(key || Roon.tagInfo.id || "");
         case "folder":
             if (key) return openFolder(key, args.path || "");
             return shotFirst("folder");
@@ -470,6 +500,8 @@ Kirigami.ApplicationWindow {
             hookTimer.run(() => { const it = pageStack.currentItem; if (it && typeof it[parts[1]] === "function") it[parts[1]](parts[2]); });
             return true;
         }
+        // "zd-<function>[~<argument>]": call one of ZoneControlDialogs' functions (zone, device and volume dialogs).
+        if (name.startsWith("zd-")) { const zd = name.substring(3).split("~"); hookTimer.run(() => { if (typeof zoneDialogs[zd[0]] === "function") zoneDialogs[zd[0]](zd[1]); }); return true; }
         if (name.startsWith("np-")) {
             npPage = name.substring(3);
             showPage("nowplaying");
@@ -488,6 +520,8 @@ Kirigami.ApplicationWindow {
         case "queue": toggleQueue(); return true;
         case "queuelyrics": sideTab = "lyrics"; queueOpen = true; return true;
         case "queue-select": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.selectUpcoming(2); }); return true;
+        case "queue-moveend": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotMoveEnd(); }); return true;
+        case "queue-multidrag": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotMultiDrag(); }); return true;
         case "queue-rowmenu": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotRowMenu(); }); return true;
         case "queue-parts": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotParts(""); }); return true;
         case "queue-parts-menu": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.shotParts("menu"); }); return true;
@@ -627,11 +661,7 @@ Kirigami.ApplicationWindow {
     }
     function openNpCustomize() { zoneDialogs.openNpCustomize(); }
     readonly property var mainOutput: (Roon.currentZone.outputs || [])[0] || null
-    function nudgeVolume(dir) {
-        const o = mainOutput;
-        if (o && o.hasVolume)
-            Roon.setVolume(o.id, Math.max(o.min, Math.min(o.max, o.volume + dir * 2)));
-    }
+    function nudgeVolume(dir) { zoneDialogs.volumeKey(dir > 0 ? "up" : "down"); }   // Roon's volume step + OSD
     function toggleFullScreen() { root.visibility = root.visibility === Window.FullScreen ? Window.AutomaticVisibility : Window.FullScreen; }
     function openEditor(kind, oid) { ctxHost.openEditor(kind, oid); }
     function openSelectionMenu(kind, selection, count, hint, anchor, done) { ctxHost.openSelectionMenu(kind, selection, count, hint, anchor, done); }
@@ -639,7 +669,7 @@ Kirigami.ApplicationWindow {
     function openMerge(kind, selection) { ctxHost.openMerge(kind, selection); }
     function openMultiEdit(kind, selection) { ctxHost.openMultiEdit(kind, selection); }
     function openHistoryEditor(selection, count, done) { ctxHost.openHistoryEditor(selection, count, done); }
-    function toggleMute() { if (mainOutput) Roon.toggleMute(mainOutput.id); }
+    function toggleMute() { zoneDialogs.muteKey(); }
 
     Connections {
         target: Roon
@@ -663,6 +693,7 @@ Kirigami.ApplicationWindow {
     Shortcut { sequence: "Ctrl+B"; onActivated: root.addBookmark() }
     Shortcut { sequence: "Ctrl+S"; onActivated: root.toggleNowPlaying() }
     Shortcut { sequence: "Ctrl+M"; onActivated: root.toggleMute() }
+    Shortcut { sequence: "Ctrl+/"; onActivated: root.showPage("muse") }
     Shortcut { sequence: "Ctrl+Up"; onActivated: root.nudgeVolume(1) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: root.nudgeVolume(-1) }
     Shortcut { sequences: ["Ctrl+Left", "Alt+Left", StandardKey.Back]; onActivated: root.goBack() }
@@ -1164,6 +1195,7 @@ Kirigami.ApplicationWindow {
         x: -footerWrap.x
         width: root.width
         spacing: 0
+        RadioAlerts { Layout.fillWidth: true }   // "Coming up in n seconds", "Skipped ... Tell us why:" and the other Roon Radio notices
         PlayerBar {
             id: playerBar
             Layout.fillWidth: true
@@ -1176,11 +1208,14 @@ Kirigami.ApplicationWindow {
             onOpenZones: zoneDialogs.openZones(playerBar.zoneButton, "select")
             onOpenVolume: zoneDialogs.openVolume(playerBar.volumeButton)
             onOpenSignalPath: zoneDialogs.openSignalPath(playerBar.signalButton)
+            onOpenZoneMenu: zoneDialogs.openZoneMenu(playerBar.zoneButton)
         }
         MiniPlayer {
             Layout.fillWidth: true
             visible: root.compact && !root.nowPlayingOpen
             onOpenNowPlaying: { root.npPage = "Nowplaying"; root.showPage("nowplaying"); }
+            onOpenZones: anchor => zoneDialogs.openZones(anchor, "select")
+            onOpenVolume: anchor => zoneDialogs.openVolume(anchor)
         }
         Kirigami.NavigationTabBar {
             Layout.fillWidth: true
@@ -1272,6 +1307,7 @@ Kirigami.ApplicationWindow {
     Component { id: artistsComp; ArtistsPage { composersMode: false } }
     Component { id: composersComp; ArtistsPage { composersMode: true } }
     Component { id: artistComp; ArtistPage {} }
+    Component { id: artistViewAllComp; ArtistViewAllPage {} }
     Component { id: workComp; WorkPage {} }
     Component { id: genreComp; GenrePage {} }
     Component { id: tagComp; TagPage {} }
@@ -1290,6 +1326,7 @@ Kirigami.ApplicationWindow {
     Component { id: folderComp; FolderPage {} }
     Component { id: playlistsComp; PlaylistsPage {} }
     Component { id: playlistComp; PlaylistPage {} }
+    Component { id: mixComp; MixPage {} }
     Component { id: searchComp; SearchPage {} }
     Component { id: nowPlayingComp; NowPlayingPage {} }
     Component { id: settingsComp; SettingsPage {} }
