@@ -2,6 +2,7 @@
 // Editorial sources), Customize album display with its live preview, Authorizations, and the
 // profile / RAATflector dialogs.
 #include "settings.h"
+#include "../sandbox.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -316,107 +317,226 @@ Form formDialog(const char *title, const char *okLabel, int height)
     return {d, page, ok};
 }
 
-bool validDate(const std::string &t)
-{
-    if (t.empty())
-        return true;
-    int y = 0, m = 0, d = 0;
-    char tail = 0;
-    if (std::sscanf(t.c_str(), "%4d-%2d-%2d%c", &y, &m, &d, &tail) != 3 || t.size() != 10)
-        return false;
-    return g_date_valid_dmy(GDateDay(d), GDateMonth(m), GDateYear(y));
-}
 } // namespace
 
+// dialog_delete_profile
+void deleteProfileDialog(const std::string &oid, const std::string &name, AdwDialog *owner)
+{
+    AdwDialog *d = adw_alert_dialog_new(name.c_str(), nullptr);
+    adw_alert_dialog_set_body_use_markup(ADW_ALERT_DIALOG(d), TRUE);
+    adw_alert_dialog_set_body(ADW_ALERT_DIALOG(d), "Deleting this profile will destroy favorites, play history, and other data associated with this profile.\n\n"
+                                                   "<span foreground=\"#e01b24\">This can not be undone.</span>\n\n"
+                                                   "Are you sure you want to <span foreground=\"#e01b24\">delete</span> this profile?");
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "delete", "Permanently Delete", nullptr);
+    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "delete", ADW_RESPONSE_DESTRUCTIVE);
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+    struct C {
+        std::string oid;
+        AdwDialog *owner;
+    };
+    g_signal_connect_data(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer ud) {
+        auto *c = static_cast<C *>(ud);
+        if (g_strcmp0(resp, "delete") != 0)
+            return;
+        st().call("deleteProfile", J{{"oid", c->oid}});
+        if (c->owner)
+            adw_dialog_close(c->owner);
+    }), new C{oid, owner}, +[](gpointer p, GClosure *) { delete static_cast<C *>(p); }, GConnectFlags(0));
+    presentOver(d);
+}
+
+// win_create_profile / win_edit_profile: Name, Birthdate (DD MM YYYY), the picture, the profile's services.
 void profileDialog(JsonObject *profile)
 {
     const bool editing = profile != nullptr;
     const std::string oid = editing ? (jstr(profile, "oid").empty() ? jstr(profile, "id") : jstr(profile, "oid")) : std::string();
     const std::string curName = editing ? jstr(profile, "name") : std::string();
-    Form f = formDialog(editing ? "Edit profile" : "Create profile", editing ? "Save" : "Create", editing ? (jlen(st().propArr("profiles")) > 1 ? 300 : 210) : 290);
-    GtkWidget *g = group(f.page, nullptr, editing ? nullptr : "The birth date is optional. Write it as YYYY-MM-DD or pick it from the calendar.");
+    const std::string curBirth = editing ? jstr(profile, "birthDate") : std::string();   // "YYYYMMDD", 00 for an unknown part
+    Form f = formDialog(editing ? "Edit profile" : "Create profile", editing ? "Save" : "Create", editing ? 620 : 420);
+    GtkWidget *g = group(f.page, nullptr);
     GtkWidget *name = adw_entry_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Name");
     gtk_editable_set_text(GTK_EDITABLE(name), curName.c_str());
+    gtk_widget_set_name(name, "profile-name");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), name);
-    GtkWidget *birth = nullptr;
-    if (!editing) {
-        birth = adw_entry_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(birth), "Birth date (optional)");
-        GtkWidget *cal = gtk_calendar_new();
-        GDateTime *start = g_date_time_new_local(2000, 1, 1, 0, 0, 0);
-        gtk_calendar_set_date(GTK_CALENDAR(cal), start);
-        g_date_time_unref(start);
-        GtkWidget *pop = gtk_popover_new();
-        gtk_popover_set_child(GTK_POPOVER(pop), cal);
-        GtkWidget *mb = gtk_menu_button_new();
-        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "x-office-calendar-symbolic");
-        gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
-        gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
-        gtk_widget_set_tooltip_text(mb, "Pick a date");
-        gtk_widget_add_css_class(mb, "flat");
-        adw_entry_row_add_suffix(ADW_ENTRY_ROW(birth), mb);
-        on(cal, "day-selected", [cal, birth, pop] {
-            GDateTime *dt = gtk_calendar_get_date(GTK_CALENDAR(cal));
-            gchar *s = g_date_time_format(dt, "%Y-%m-%d");
-            gtk_editable_set_text(GTK_EDITABLE(birth), s);
-            g_free(s);
-            g_date_time_unref(dt);
-            gtk_popover_popdown(GTK_POPOVER(pop));
-        });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), birth);
-    }
-    auto refresh = [name, birth, ok = f.ok] {
-        const std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
-        const bool named = n.find_first_not_of(" \t") != std::string::npos;
-        bool dateOk = true;
-        if (birth) {
-            dateOk = validDate(gtk_editable_get_text(GTK_EDITABLE(birth)));
-            if (dateOk)
-                gtk_widget_remove_css_class(birth, "error");
-            else
-                gtk_widget_add_css_class(birth, "error");
-        }
-        gtk_widget_set_sensitive(ok, named && dateOk);
+
+    // Birthdate: three small inputs
+    GtkWidget *bg = group(f.page, "Birthdate", "Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone.");
+    GtkWidget *line = hbox(8);
+    setMargins(line, 0, 0, 0, 0);
+    auto part = [&](const char *ph, int width, const std::string &init) {
+        GtkWidget *e = gtk_entry_new();
+        gtk_entry_set_placeholder_text(GTK_ENTRY(e), ph);
+        gtk_entry_set_max_length(GTK_ENTRY(e), width);
+        gtk_editable_set_width_chars(GTK_EDITABLE(e), width + 1);
+        gtk_entry_set_input_purpose(GTK_ENTRY(e), GTK_INPUT_PURPOSE_DIGITS);
+        gtk_editable_set_text(GTK_EDITABLE(e), init.c_str());
+        gtk_box_append(GTK_BOX(line), e);
+        return e;
     };
-    refresh();
-    on(name, "changed", refresh);
-    if (birth)
-        on(birth, "changed", refresh);
+    auto sub = [&](size_t at, size_t n) {
+        const std::string v = curBirth.size() >= at + n ? curBirth.substr(at, n) : std::string();
+        return v.find_first_not_of('0') == std::string::npos ? std::string() : v;
+    };
+    GtkWidget *dd = part("DD", 2, sub(6, 2)), *mm = part("MM", 2, sub(4, 2)), *yy = part("YYYY", 4, sub(0, 4));
+    gtk_widget_set_name(dd, "profile-day");
+    gtk_widget_set_name(mm, "profile-month");
+    gtk_widget_set_name(yy, "profile-year");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(bg), line);
+    GtkWidget *err = label("", {"error"});
+    gtk_widget_set_visible(err, FALSE);
+    gtk_widget_set_margin_top(err, 6);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(bg), err);
+
+    // edit: the picture, the services of this profile, Delete
+    auto image = std::make_shared<std::string>();      // a picked file
+    auto removeImage = std::make_shared<bool>(false);
+    if (editing) {
+        GtkWidget *pg = group(f.page, nullptr);
+        GtkWidget *pic = actionRow("Profile picture", "");
+        GtkWidget *av = avatar(curName, jstr(profile, "image"), 48);
+        adw_action_row_add_prefix(ADW_ACTION_ROW(pic), av);
+        GtkWidget *add = rowButton("Add image", [image, pic] {
+            if (sandboxBlocks("the image file chooser"))
+                return;
+            GtkFileDialog *fd = gtk_file_dialog_new();
+            gtk_file_dialog_set_title(fd, "Add an image");
+            GtkFileFilter *ff = gtk_file_filter_new();
+            gtk_file_filter_set_name(ff, "Images");
+            gtk_file_filter_add_mime_type(ff, "image/jpeg");
+            gtk_file_filter_add_mime_type(ff, "image/png");
+            GListStore *fl = g_list_store_new(GTK_TYPE_FILE_FILTER);
+            g_list_store_append(fl, ff);
+            gtk_file_dialog_set_filters(fd, G_LIST_MODEL(fl));
+            g_object_unref(ff);
+            g_object_unref(fl);
+            struct P {
+                std::shared_ptr<std::string> image;
+                GtkWidget *row;
+            };
+            gtk_file_dialog_open(fd, GTK_WINDOW(app().win), nullptr, +[](GObject *src, GAsyncResult *res, gpointer ud) {
+                auto *p = static_cast<P *>(ud);
+                if (GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(src), res, nullptr)) {
+                    char *path = g_file_get_path(file);
+                    if (path) {
+                        *p->image = path;
+                        setSubtitle(p->row, path);
+                    }
+                    g_free(path);
+                    g_object_unref(file);
+                }
+                delete p;
+            }, new P{image, pic});
+            g_object_unref(fd);
+        }, {"flat"});
+        gtk_widget_set_name(add, "profile-add-image");
+        adw_action_row_add_suffix(ADW_ACTION_ROW(pic), add);
+        if (!jstr(profile, "image").empty()) {
+            GtkWidget *rm = rowButton("Remove photo", [removeImage, pic, av, curName] {
+                *removeImage = true;
+                avatarSet(av, curName, "");
+                setSubtitle(pic, "The photo is removed when you save.");
+            }, {"flat"});
+            gtk_widget_set_name(rm, "profile-remove-image");
+            adw_action_row_add_suffix(ADW_ACTION_ROW(pic), rm);
+        }
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), pic);
+
+        GtkWidget *sg = group(f.page, "Connected to your profile");
+        JsonArray *list = st().propArr("serviceLogins");
+        for (guint i = 0; i < jlen(list); ++i) {
+            JsonObject *s = jat(list, i);
+            const std::string id = jstr(s, "id");
+            if (id != "lastfm" && id != "listenbrainz")
+                continue;
+            const std::string status = jstr(s, "status");
+            const char *text = status == "LoginSucceeded" ? "Connected" : status == "LoginFailed" ? "Failed to login" : status == "AttemptingLogin" ? "Connecting..." : "Not connected";
+            GtkWidget *r = actionRow(jstr(s, "name"), text);
+            if (status == "LoginSucceeded")
+                adw_action_row_add_suffix(ADW_ACTION_ROW(r), checkMark());
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), r);
+        }
+        AdwDialog *dlg0 = f.dlg;
+        GtkWidget *manage = navRow("Manage Services", "", [dlg0] {
+            adw_dialog_close(dlg0);
+            openSettings("services");
+        });
+        gtk_widget_set_name(manage, "profile-manage-services");
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), manage);
+        if (jlen(st().propArr("profiles")) > 1) {
+            GtkWidget *dg = group(f.page, nullptr);
+            GtkWidget *del = adw_button_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(del), "Delete profile");
+            gtk_widget_add_css_class(del, "destructive-action");
+            gtk_widget_set_name(del, "profile-delete");
+            on(del, "activated", [oid, curName, dlg0] { deleteProfileDialog(oid, curName, dlg0); });
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(dg), del);
+        }
+    }
+
+    // Roon's checks, in its order: name, then the date parts
+    auto check = [name, dd, mm, yy]() -> std::string {
+        std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
+        if (n.find_first_not_of(" \t") == std::string::npos)
+            return "Please enter a valid name";
+        const std::string d = gtk_editable_get_text(GTK_EDITABLE(dd)), m = gtk_editable_get_text(GTK_EDITABLE(mm)), y = gtk_editable_get_text(GTK_EDITABLE(yy));
+        if (d.empty() && m.empty() && y.empty())
+            return "";
+        auto num = [](const std::string &s, int lo, int hi) {
+            if (s.empty() || s.find_first_not_of("0123456789") != std::string::npos)
+                return false;
+            const int v = std::atoi(s.c_str());
+            return v >= lo && v <= hi;
+        };
+        if (!num(y, 1900, 2100))
+            return "Please enter a valid Birth year";
+        if (!m.empty() && !num(m, 1, 12))
+            return "Please enter a valid birth month";
+        if (!d.empty() && !num(d, 1, 31))
+            return "Please enter a valid birth day";
+        if (!d.empty() && m.empty())
+            return "Please enter a valid birth date";
+        return "";
+    };
+    auto birthValue = [dd, mm, yy] {
+        const std::string d = gtk_editable_get_text(GTK_EDITABLE(dd)), m = gtk_editable_get_text(GTK_EDITABLE(mm)), y = gtk_editable_get_text(GTK_EDITABLE(yy));
+        if (y.empty())
+            return std::string();
+        char buf[16];
+        std::snprintf(buf, sizeof buf, "%04d%02d%02d", std::atoi(y.c_str()), m.empty() ? 0 : std::atoi(m.c_str()), d.empty() ? 0 : std::atoi(d.c_str()));
+        return std::string(buf);
+    };
     AdwDialog *dlg = f.dlg;
-    auto submit = [name, birth, dlg, editing, oid] {
+    auto submit = [name, dlg, editing, oid, curName, curBirth, check, birthValue, err, image, removeImage] {
+        const std::string problem = check();
+        gtk_label_set_text(GTK_LABEL(err), problem.c_str());
+        gtk_widget_set_visible(err, !problem.empty());
+        if (!problem.empty())
+            return;
         std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
         const size_t a = n.find_first_not_of(" \t"), b = n.find_last_not_of(" \t");
-        if (a == std::string::npos)
-            return;
         n = n.substr(a, b - a + 1);
-        if (editing)
-            st().call("renameProfile", J{{"oid", oid}, {"name", n}});
-        else
-            st().call("createProfile", J{{"name", n}, {"birthDate", std::string(gtk_editable_get_text(GTK_EDITABLE(birth)))}});
+        if (editing) {
+            J args{{"oid", oid}};
+            if (n != curName)
+                args.set("name", n);
+            if (birthValue() != curBirth)
+                args.set("birthDate", birthValue());
+            if (!image->empty())
+                args.set("imagePath", *image);
+            else if (*removeImage)
+                args.set("removeImage", true);
+            st().call("editProfile", args);
+        } else {
+            st().call("createProfile", J{{"name", n}, {"birthDate", birthValue()}});
+        }
         adw_dialog_close(dlg);
     };
     onClick(f.ok, submit);
     on(name, "entry-activated", submit);
-    if (editing && jlen(st().propArr("profiles")) > 1) {
-        GtkWidget *dg = group(f.page);
-        GtkWidget *del = gtk_button_new_with_label("Delete Profile…");
-        gtk_widget_add_css_class(del, "destructive-action");
-        gtk_widget_add_css_class(del, "pill");
-        gtk_widget_set_halign(del, GTK_ALIGN_CENTER);
-        gtk_widget_set_margin_top(del, 6);
-        onClick(del, [dlg, oid, curName] {
-            confirm("Delete \"" + curName + "\"?", "This profile's history, favourites, tags and picks go with it.", "Delete", true, [dlg, oid] {
-                st().call("deleteProfile", J{{"oid", oid}});
-                adw_dialog_close(dlg);
-            });
-        });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(dg), del);
-    }
     presentOver(f.dlg);
     gtk_widget_grab_focus(name);
 }
-
 void raatflectorDialog()
 {
     JsonObject *r = st().propObj("raatEndpoint");
@@ -671,6 +791,24 @@ AdwNavigationPage *albumDisplayPage()
     prefSwitch(g, "Show explicit badge", "albumExplicit", true);
     prefSwitch(g, "Show TIDAL badge", "albumTidal", true);
     prefSwitch(g, "Show \"in library\" badge", "albumInLibrary", true);
+    prefSwitch(g, "Show album listen later badge", "albumListenLater", true);
+    prefSwitch(g, "Show album favorite badge", "albumFavorite", true);
+    prefSwitch(g, "Show album banned badge", "albumBanned", true);
+    prefSwitch(g, "Show Qobuz badge", "albumQobuz", true);
+    // Roon lists the KKBOX badge only while KKBOX is signed in
+    GtkWidget *kkbox = prefSwitch(g, "Show KKBOX badge", "albumKkbox", true);
+    st().watch(kkbox, "serviceLogins", [kkbox] {
+        bool on = false;
+        JsonArray *l = st().propArr("serviceLogins");
+        for (guint i = 0; i < jlen(l); ++i)
+            on = on || (jstr(jat(l, i), "id") == "kkbox" && jbool(jat(l, i), "signedIn"));
+        gtk_widget_set_visible(kkbox, on);
+    });
+    prefSwitch(g, "Show nugs badge", "albumNugs", true);
+    prefSwitch(g, "Show MQA badge", "albumMqa", false);
+    prefSwitch(g, "Show live badge", "albumLive", false);
+    prefSwitch(g, "Show bootleg badge", "albumBootleg", false);
+    prefSwitch(g, "Show album version", "albumVersion", false, "Album version");
     return subpage("Customize album display", page);
 }
 

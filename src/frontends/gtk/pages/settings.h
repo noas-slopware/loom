@@ -21,6 +21,8 @@ void applyClientPrefs();
 int clientTextSize();   // 0 small, 1 normal, 2 large, 3 extra large
 // The open Settings dialog, or nullptr (screenshots scroll inside it).
 GtkWidget *settingsDialogWidget();
+// Files dropped on the window are offered for import (importdrop.cpp); the duplicates dialog follows importStatus.
+void installImportDrop(GtkWidget *window);
 
 namespace sui {
 
@@ -89,6 +91,9 @@ AdwNavigationPage *editorialPage();
 AdwNavigationPage *authorizationsPage();
 void profileDialog(JsonObject *profile);          // nullptr = create
 void raatflectorDialog();
+void extensionSettingsDialog(const std::string &extensionOid);   // settings_ext.cpp
+void importDialog(const std::vector<std::string> &paths);         // win_dragdrop
+void importLocationPicker(std::function<void(const std::string &oid)> chosen);   // win_importlocation_picker
 GtkWidget *storagePage();                         // Settings > Storage
 // "setup" | "arc" | "backups" | "library" | "services" | "skipped" | "import" | "unmergeArtists" | "unmergeWorks" |
 // "genreMappings", or nullptr.

@@ -844,6 +844,7 @@ void buildShell(App &a)
     installGlobalDialogs();
     installAlerts();
     applyClientPrefs();
+    installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import
 
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });

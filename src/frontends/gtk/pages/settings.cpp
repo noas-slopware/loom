@@ -191,15 +191,17 @@ void profilesGroup(GtkWidget *page)
 
 void extensionsGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Extensions");
-    propSwitch(g, "Auto-approve Loom and DMS", "autoApproveExtensions", true, "Automatically enable Loom and DMS Roon extensions when detected.");
+    GtkWidget *top = group(page, nullptr);
+    propSwitch(top, "Auto-approve Loom and DMS", "autoApproveExtensions", true, "Automatically enable Loom and DMS Roon extensions when detected.");
     GtkWidget *auth = navRow("Authorizations", "", [] { pushSubpage(authorizationsPage()); });
+    gtk_widget_set_name(auth, "ext-authorizations");
     st().watch(auth, "extensionAuthorizations", [auth] {
         const guint n = jlen(st().propArr("extensionAuthorizations"));
         setSubtitle(auth, n == 0 ? "No saved authorizations." : n == 1 ? "1 authorized extension" : std::to_string(n) + " authorized extensions");
     });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), auth);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(top), auth);
 
+    GtkWidget *g = group(page, "Discovered Roon extensions");
     dynamicRows(g, {"extensions", "selfExtensionId"}, [g](std::vector<GtkWidget *> &rows) {
         JsonArray *arr = st().propArr("extensions");
         const std::string self = st().propStr("selfExtensionId");
@@ -226,6 +228,11 @@ void extensionsGroup(GtkWidget *page)
                 gtk_widget_set_name(st2, "ext-status");
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), st2);
             }
+            if (jbool(e, "supportsSettings")) {   // dialog_extension_settings
+                GtkWidget *sb = rowButton("Settings", [oid] { extensionSettingsDialog(oid); }, {"flat"});
+                gtk_widget_set_name(sb, "ext-settings");
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), sb);
+            }
             if (enable || pair || !isSelf) {
                 const char *text = enable ? "Enable" : pair ? "Pair" : "Disable";
                 const char *method = enable ? "authorizeExtension" : pair ? "pairExtension" : "deauthorizeExtension";
@@ -236,11 +243,12 @@ void extensionsGroup(GtkWidget *page)
             }
             rows.push_back(row);
         }
+        // Roon shows the header only over a list; Loom says so when there is none.
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), jlen(arr) ? "Discovered Roon extensions" : "");
         if (jlen(arr) == 0) {
             GtkWidget *none = actionRow("No extensions discovered", "Roon extensions running on your network appear here.");
             rows.push_back(none);
         }
-        (void)g;
     });
 }
 
@@ -300,15 +308,34 @@ std::string enabledSummary(const char *prop, const char *nameKey, const char *fa
 
 void browsingGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Browsing");
-    propSwitch(g, "Always show sidebar", "railStartsExpanded", true, "Keeps it open whenever the window is wide enough.");
+    GtkWidget *g = group(page, "Browsing preferences");
+    propSwitch(g, "Always show the sidebar (when space permits)", "railStartsExpanded", true);
     propSwitch(g, "Show playlists in the sidebar", "playlistsInRail", true);
     GtkWidget *album = navRow("Customize album display", "", [] { pushSubpage(albumDisplayPage()); });
     st().watch(album, "prefs", [album] { setSubtitle(album, albumDisplaySummary()); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), album);
     prefSwitch(g, "Allow for more covers and photos", "allowMoreCovers", false, "Smaller grid cells, so more albums and artists fit on screen.");
     prefSwitch(g, "Show scroll-to-top button", "showScrollToTop", true, "A floating button to jump back to the top of long pages.");
-    prefSwitch(g, "Show hidden tracks and albums", "showHidden", false, "Library views list what you hid too.");
+    // Roon's help icon beside the switch: win_show_hidden_help
+    GtkWidget *hidden = prefSwitch(g, "Show hidden tracks and albums", "showHidden", false);
+    GtkWidget *help = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(help), "help-about-symbolic");
+    addClasses(help, {"flat", "circular"});
+    gtk_widget_set_valign(help, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(help, "Show hidden tracks and albums");
+    gtk_widget_set_name(help, "setting-hidden-help");
+    GtkWidget *hp = gtk_popover_new();
+    GtkWidget *hb = vbox(6);
+    setMargins(hb, 12);
+    gtk_box_append(GTK_BOX(hb), label("Show hidden tracks and albums", {"heading"}));
+    GtkWidget *ht = label("Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Roon does not display "
+                          "these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown.");
+    gtk_label_set_wrap(GTK_LABEL(ht), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(ht), 40);
+    gtk_box_append(GTK_BOX(hb), ht);
+    gtk_popover_set_child(GTK_POPOVER(hp), hb);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(help), hp);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(hidden), help);
     prefSwitch(g, "Folder browser shows cover art when available", "folderArt", true, "Folders with an album cover show it instead of the folder icon.");
     comboRow(g, "Show composer credits", "Which credit lines tracks show.", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
              [] { return st().propStr("composerCredits").empty() ? std::string("default") : st().propStr("composerCredits"); },
@@ -339,8 +366,14 @@ void artistPageGroup(GtkWidget *page)
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Shows a strip on artist pages, with quick access to the artist's Essentials.");
     adw_switch_row_set_active(ADW_SWITCH_ROW(row), stateBool("artist", "essentials", true));
     gtk_widget_set_name(row, "setting-essentials");
-    on(row, "notify::active", [row] { stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row))); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+    // Under it, while it is on: Roon's "Show Drops creation suggestions"
+    GtkWidget *drops = prefSwitch(g, "Show Drops creation suggestions", "dropsCreationSuggestions", true, "Points out tracks in your library that do not have Drops yet.");
+    gtk_widget_set_visible(drops, stateBool("artist", "essentials", true));
+    on(row, "notify::active", [row, drops] {
+        stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row)));
+        gtk_widget_set_visible(drops, adw_switch_row_get_active(ADW_SWITCH_ROW(row)));
+    });
 
     // The Core remembers which artists you hid Essentials for: say how many and bring them all back.
     GtkWidget *all = actionRow("Show Essentials for all artists", "");
@@ -412,7 +445,38 @@ void listenLaterGroup(GtkWidget *page)
 
 void streamingGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Streaming content");
+    GtkWidget *g = group(page, "Streaming content preferences");
+    // "Streaming service preference": shown with the Core's V2 support and a signed-in service
+    GtkWidget *pref = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pref), "Streaming service preference");
+    gtk_widget_set_name(pref, "setting-streaming-service");
+    auto prefValues = std::make_shared<std::vector<std::string>>();
+    auto prefQuiet = std::make_shared<bool>(false);
+    st().watch(pref, "serverSettings", [pref, prefValues, prefQuiet] {
+        JsonObject *s2 = jobj(st().propObj("serverSettings"), "streaming");
+        gtk_widget_set_visible(pref, jbool(s2, "supported"));
+        GtkStringList *sl = gtk_string_list_new(nullptr);
+        prefValues->clear();
+        guint sel = GTK_INVALID_LIST_POSITION;
+        for (guint i = 0; i < jlen(jarr(s2, "options")); ++i) {
+            JsonObject *o = jat(jarr(s2, "options"), i);
+            gtk_string_list_append(sl, jstr(o, "label").c_str());
+            prefValues->push_back(jstr(o, "value"));
+            if (prefValues->back() == jstr(s2, "value"))
+                sel = i;
+        }
+        *prefQuiet = true;
+        adw_combo_row_set_model(ADW_COMBO_ROW(pref), G_LIST_MODEL(sl));
+        adw_combo_row_set_selected(ADW_COMBO_ROW(pref), sel);
+        *prefQuiet = false;
+        g_object_unref(sl);
+    });
+    on(pref, "notify::selected", [pref, prefValues, prefQuiet] {
+        const guint i = adw_combo_row_get_selected(ADW_COMBO_ROW(pref));
+        if (!*prefQuiet && i < prefValues->size())
+            st().call("corePreferredStreamingService", J{{"value", (*prefValues)[i]}});
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pref);
     GtkWidget *edited = switchRow(g, "Prefer edited versions (\"Clean\")", "This does not block access to explicit content.",
                                   [] { return jbool(st().propObj("corePrefs"), "preferEdited"); },
                                   [](bool on) { st().call("corePref", J{{"key", "preferEdited"}, {"value", on}}); }, {"corePrefs"});
