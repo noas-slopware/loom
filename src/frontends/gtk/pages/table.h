@@ -38,6 +38,9 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
                std::function<void(const std::string &, GtkSortType)> onSort = {});
 // Right-click / long-press on any cell of a row runs fn(anchor, row) with the menu pointing at the pointer
 // (fn opens the row's item menu, the same one its ⋯ button opens).
+// A text filter over the rows the Store has loaded (the Core has no filter for a playlist's tracks): fn(row) true keeps it.
+// Pass nullptr to show everything again.
+void tableSetFilter(const Table &t, std::function<bool(JsonObject *)> fn);
 void tableSetContext(const Table &t, std::function<void(GtkWidget *anchor, JsonObject *row)> fn);
 void tableSetVisible(const Table &t, const std::string &columnId, bool visible);
 void tableSetSort(const Table &t, const std::string &columnId, GtkSortType order);   // "" = no indicator

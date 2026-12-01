@@ -35,6 +35,13 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
 // kind "" = the open album (Roon's Manage Tags on the album page), "genre" = the open genre page.
 void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string &oid);
 
+// The queue's ⋮ menu: Add to tag (tri-state tag rows) and Export, for the previously queued / upcoming / all items.
+void openQueueTagDialog(const std::string &scope);
+void openQueueExportDialog(const std::string &scope);
+
+// "Share…": asks the Core for a link to an album, track or artist (kind album | track | artist) and offers Copy link.
+void openShareDialog(const std::string &kind, const std::string &oid);
+
 // Playlist actions (rail +, My Playlists, ⋯ menus).
 void newPlaylist();
 void newSmartPlaylist();

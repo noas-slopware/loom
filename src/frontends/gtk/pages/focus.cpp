@@ -11,7 +11,31 @@ namespace {
 
 Store &S() { return app().store; }
 
-JsonObject *view() { return S().propObj("albumsView"); }
+// The browser the functions below work on: "albums" (prop albumsView) or a browserViews page. The public
+// entry points set it from their `page` argument for the time they run.
+std::string g_page = "albums";
+struct PageScope {
+    std::string prev;
+    explicit PageScope(const std::string &page) : prev(g_page)
+    {
+        if (!page.empty())
+            g_page = page;   // "" keeps the page the caller is already working on
+    }
+    ~PageScope() { g_page = prev; }
+};
+
+JsonObject *view()
+{
+    if (g_page == "albums")
+        return S().propObj("albumsView");
+    return jobj(S().propObj("browserViews"), g_page.c_str());
+}
+
+// What the Focus panel says about a value it counts: albums, tracks, artists, ...
+const char *thingOf()
+{
+    return g_page == "tracks" ? "tracks" : g_page == "artists" ? "artists" : g_page == "composers" ? "composers" : g_page == "works" ? "compositions" : "albums";
+}
 
 // Columns that hold one value: picking another replaces it.
 bool singleColumn(const std::string &column, const std::string &id)
@@ -114,7 +138,8 @@ void dateRangeDialog(JsonObject *column)
     const std::string minDate = jstr(column, "minDate"), maxDate = jstr(column, "maxDate");
     GtkWidget *box = vbox(12);
     setMargins(box, 18, 18, 6, 18);
-    GtkWidget *note = label("Albums imported between two dates (YYYY-MM-DD).", {"dim-label"});
+    const std::string page = g_page;
+    GtkWidget *note = label(std::string(thingOf() == std::string("albums") ? "Albums" : "Tracks") + " imported between two dates (YYYY-MM-DD).", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(note), TRUE);
     gtk_box_append(GTK_BOX(box), note);
     GtkWidget *group = adw_preferences_group_new();
@@ -185,7 +210,8 @@ void dateRangeDialog(JsonObject *column)
     check();
     AdwDialog *d = newDialog(jstr(column, "title"), 460, 0, box, bottomBar({cancel, apply}));
     onClick(cancel, [d] { adw_dialog_close(d); });
-    onClick(apply, [d, from, to] {
+    onClick(apply, [d, from, to, page] {
+        PageScope sc(page);
         const std::string a = gtk_editable_get_text(GTK_EDITABLE(from)), b = gtk_editable_get_text(GTK_EDITABLE(to));
         applyRange("added", a + ".." + b, "Added " + a + " to " + b);
         adw_dialog_close(d);
@@ -196,7 +222,11 @@ void dateRangeDialog(JsonObject *column)
 void intRangeDialog(JsonObject *column, JsonObject *value)
 {
     const std::string id = jstr(value, "id").empty() ? jstr(column, "id") : jstr(value, "id");
-    const bool discs = id == "disccount";
+    const char *unit = id == "disccount" ? "discs" : id == "albumcount" ? "albums" : id == "recordingcount" ? "recordings" : "tracks";
+    std::string unitTitle = unit;
+    unitTitle[0] = char(g_ascii_toupper(unitTitle[0]));
+    const std::string dialogTitle = id == "disccount" ? "Disc count" : id == "trackcount" ? "Track count" : jstr(column, "title").empty() ? unitTitle + " count" : jstr(column, "title");
+    const std::string page = g_page;
     const int lo = int(jint(value, "rangeMin", 1)), hi = std::max(lo + 1, int(jint(value, "rangeMax", 50)));
     int curMin = lo, curMax = hi;
     for (const J &x : applied())
@@ -217,7 +247,6 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
     }
     gtk_range_set_value(GTK_RANGE(minScale), curMin);
     gtk_range_set_value(GTK_RANGE(maxScale), curMax);
-    const char *unit = discs ? "discs" : "tracks";
     GtkWidget *minLabel = label("", {"dim-label", "caption"}), *maxLabel = label("", {"dim-label", "caption"});
     gtk_box_append(GTK_BOX(box), minLabel);
     gtk_box_append(GTK_BOX(box), minScale);
@@ -244,11 +273,12 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
     addClasses(apply, {"suggested-action", "pill"});
     GtkWidget *cancel = gtk_button_new_with_label("Cancel");
     addClasses(cancel, {"pill"});
-    AdwDialog *d = newDialog(discs ? "Disc count" : "Track count", 420, 0, box, bottomBar({cancel, apply}));
+    AdwDialog *d = newDialog(dialogTitle, 420, 0, box, bottomBar({cancel, apply}));
     onClick(cancel, [d] { adw_dialog_close(d); });
     onClick(apply, [=] {
+        PageScope sc(page);
         const int a = int(gtk_range_get_value(GTK_RANGE(minScale))), b = int(gtk_range_get_value(GTK_RANGE(maxScale)));
-        applyRange(id, std::to_string(a) + "-" + std::to_string(b), std::string(discs ? "Discs: " : "Tracks: ") + std::to_string(a) + "–" + std::to_string(b), a, b);
+        applyRange(id, std::to_string(a) + "-" + std::to_string(b), unitTitle + ": " + std::to_string(a) + "–" + std::to_string(b), a, b);
         adw_dialog_close(d);
     });
     app().present(d);
@@ -274,6 +304,7 @@ void listDialog(JsonObject *column)
     auto st = std::make_shared<MoreState>();
     st->column = J(column);
     const std::string cid = jstr(column, "id");
+    const std::string page = g_page;
     const bool remote = jstr(column, "more") == "remote";
 
     GtkWidget *box = vbox(12);
@@ -296,10 +327,11 @@ void listDialog(JsonObject *column)
     gtk_box_append(GTK_BOX(box), sw);
 
     std::weak_ptr<MoreState> weak = st;
-    auto render = [weak, remote, cid] {
+    auto render = [weak, remote, cid, page] {
         auto s = weak.lock();
         if (!s)
             return;
+        PageScope sc(page);
         clearChildren(s->list);
         JsonObject *col = columnById(cid);
         if (!col)
@@ -343,7 +375,7 @@ void listDialog(JsonObject *column)
             gtk_widget_set_sensitive(row, !jbool(v, "disabled"));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
             J colCopy(col), valCopy(v);
-            setRowActivate(row, [colCopy, valCopy] { toggleValue(colCopy.obj(), valCopy.obj()); });
+            setRowActivate(row, [colCopy, valCopy, page] { toggleValue(colCopy.obj(), valCopy.obj(), page); });
             gtk_list_box_append(GTK_LIST_BOX(s->list), row);
         }
         gtk_widget_set_visible(s->list, !rows.empty());
@@ -376,7 +408,7 @@ void listDialog(JsonObject *column)
         adw_header_bar_pack_start(ADW_HEADER_BAR(header), mb);
         g_object_set_data_full(G_OBJECT(mb), "actions", act, +[](gpointer p) { delete static_cast<Actions *>(p); });
     }
-    S().watchMany(st->list, {"focusMore", "albumsView", "focusColumns"}, render);
+    S().watchMany(st->list, {"focusMore", "albumsView", "browserViews", "focusColumns"}, render);
     if (remote)
         S().call("focusMore", J{{"column", cid}, {"filter", ""}});
     g_object_set_data_full(G_OBJECT(st->list), "more-state", new std::shared_ptr<MoreState>(st), +[](gpointer p) { delete static_cast<std::shared_ptr<MoreState> *>(p); });
@@ -384,7 +416,8 @@ void listDialog(JsonObject *column)
 }
 
 // --- the panel -------------------------------------------------------------------------------
-std::vector<std::string> pinned() { return stateList("focus", "pinned"); }
+std::string pinKey() { return g_page == "albums" ? "pinned" : "pinned-" + g_page; }
+std::vector<std::string> pinned() { return stateList("focus", pinKey().c_str()); }
 
 void togglePin(const std::string &id)
 {
@@ -394,10 +427,11 @@ void togglePin(const std::string &id)
         p.erase(it);
     else
         p.push_back(id);
-    stateSetList("focus", "pinned", p);
+    stateSetList("focus", pinKey().c_str(), p);
 }
 
 struct Panel {
+    std::string page = "albums";
     GtkWidget *row = nullptr, *scroller = nullptr, *left = nullptr, *right = nullptr;
     double restore = -1;
     GtkWidget *card = nullptr;
@@ -432,6 +466,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
     gtk_widget_set_tooltip_text(mb, "Pin or match options");
     auto *acts = new Actions;
     acts->add("pin", [cid, panel] {
+        PageScope sc(panel->page);
         togglePin(cid);   // local to this machine: the panel rebuilds itself, once the menu is closed
         auto *ref = new GWeakRef;
         g_weak_ref_init(ref, panel->card);
@@ -447,7 +482,8 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
             delete r;
         }, ref);
     });
-    acts->radio("mode", modeOf(cid), [cid](const std::string &m) {
+    acts->radio("mode", modeOf(cid), [cid, panel](const std::string &m) {
+        PageScope sc(panel->page);
         J modes(jobj(view(), "modes"));
         modes.set(cid.c_str(), m);
         changeView("modes", Jv(modes));
@@ -493,7 +529,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
         gtk_button_set_child(GTK_BUTTON(b), bl);
         gtk_widget_set_sensitive(b, !jbool(v, "disabled"));
         J vcopy(v);
-        onClick(b, [colCopy, vcopy] { toggleValue(colCopy.obj(), vcopy.obj()); });
+        onClick(b, [colCopy, vcopy, panel] { toggleValue(colCopy.obj(), vcopy.obj(), panel->page); });
         gtk_box_append(GTK_BOX(col), b);
     }
     if (!jstr(c, "more").empty()) {
@@ -501,7 +537,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
         addClasses(more, {"flat", "focus-value"});
         gtk_widget_set_halign(more, GTK_ALIGN_START);
         gtk_widget_add_css_class(more, "accent");
-        onClick(more, [colCopy] { openMore(colCopy.obj()); });
+        onClick(more, [colCopy, panel] { openMore(colCopy.obj(), panel->page); });
         gtk_box_append(GTK_BOX(col), more);
     }
     return col;
@@ -509,8 +545,9 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
 
 } // namespace
 
-std::vector<J> applied()
+std::vector<J> applied(const std::string &page)
 {
+    PageScope sc(page);
     std::vector<J> out;
     JsonArray *f = jarr(view(), "focus");
     for (guint i = 0; i < jlen(f); ++i)
@@ -518,17 +555,28 @@ std::vector<J> applied()
     return out;
 }
 
-void setApplied(const std::vector<J> &items)
+void setApplied(const std::vector<J> &items, const std::string &page)
 {
     std::vector<Jv> v(items.begin(), items.end());
-    changeView("focus", Jv::array(v));
+    changeView("focus", Jv::array(v), page);
 }
 
-void changeView(const char *key, const Jv &value)
+// The Core takes a browser's whole view: albumsView by setProp, the others by `browserView {page, view}`.
+void changeView(const char *key, const Jv &value, const std::string &page)
 {
+    PageScope sc(page);
     J v(view());
     v.set(key, value);
-    S().setProp("albumsView", Jv(v));
+    if (g_page == "albums")
+        S().setProp("albumsView", Jv(v));
+    else
+        S().call("browserView", J{{"page", g_page}, {"view", Jv(v)}});
+}
+
+JsonObject *viewOf(const std::string &page)
+{
+    PageScope sc(page);
+    return view();
 }
 
 bool canExclude(JsonObject *f)
@@ -539,8 +587,9 @@ bool canExclude(JsonObject *f)
     return !(c == "inspector" && (id == "duplicates" || id == "hidden"));
 }
 
-void toggleValue(JsonObject *column, JsonObject *value)
+void toggleValue(JsonObject *column, JsonObject *value, const std::string &page)
 {
+    PageScope sc(page);
     const std::string cid = jstr(column, "id");
     if (jstr(value, "kind") == "range") {
         intRangeDialog(column, value);
@@ -559,8 +608,9 @@ void toggleValue(JsonObject *column, JsonObject *value)
     setApplied(f);
 }
 
-GtkWidget *chip(size_t index)
+GtkWidget *chip(size_t index, const std::string &page)
 {
+    PageScope sc(page);
     auto f = applied();
     if (index >= f.size())
         return nullptr;
@@ -569,15 +619,15 @@ GtkWidget *chip(size_t index)
     addClasses(pair, {"focus-chip"});
     if (jbool(o, "exclude"))
         gtk_widget_add_css_class(pair, "exclude");
-    GtkWidget *sign = iconButton(jbool(o, "exclude") ? "list-remove-symbolic" : "list-add-symbolic",
-                                 canExclude(o) ? (jbool(o, "exclude") ? "Include these albums" : "Leave these albums out") : "", {"flat", "circular"});
+    const std::string signTip = !canExclude(o) ? std::string() : jbool(o, "exclude") ? std::string("Include these ") + thingOf() : std::string("Leave these ") + thingOf() + " out";
+    GtkWidget *sign = iconButton(jbool(o, "exclude") ? "list-remove-symbolic" : "list-add-symbolic", signTip.c_str(), {"flat", "circular"});
     gtk_widget_set_sensitive(sign, canExclude(o));
     gtk_widget_set_valign(sign, GTK_ALIGN_CENTER);
-    onClick(sign, [index] {
-        auto f = applied();
+    onClick(sign, [index, page] {
+        auto f = applied(page);
         if (index < f.size()) {
             f[index].set("exclude", !jbool(f[index].obj(), "exclude"));
-            setApplied(f);
+            setApplied(f, page);
         }
     });
     gtk_box_append(GTK_BOX(pair), sign);
@@ -587,21 +637,22 @@ GtkWidget *chip(size_t index)
     gtk_box_append(GTK_BOX(pair), t);
     GtkWidget *x = iconButton("window-close-symbolic", "Remove", {"flat", "circular"});
     gtk_widget_set_valign(x, GTK_ALIGN_CENTER);
-    onClick(x, [index] {
-        auto f = applied();
+    onClick(x, [index, page] {
+        auto f = applied(page);
         if (index < f.size()) {
             f.erase(f.begin() + long(index));
-            setApplied(f);
+            setApplied(f, page);
         }
     });
     gtk_box_append(GTK_BOX(pair), x);
     return pair;
 }
 
-GtkWidget *panel()
+GtkWidget *panel(const std::string &page)
 {
     listsStyle();
     auto *pn = new Panel;
+    pn->page = page;
     GtkWidget *card = gtk_overlay_new();
     pn->card = card;
     gtk_widget_add_css_class(card, "focus-panel");
@@ -646,9 +697,12 @@ GtkWidget *panel()
     on(hadj, "changed", arrows);
 
     auto render = [pn, arrows] {
+        PageScope sc(pn->page);
         pn->restore = gtk_adjustment_get_value(gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(pn->scroller)));
         clearChildren(pn->row);
-        JsonArray *cols = S().propArr("focusColumns");
+        // focusColumns belongs to the page named by focusPage (one panel at a time)
+        const std::string fp = S().propStr("focusPage");
+        JsonArray *cols = (fp.empty() ? std::string("albums") : fp) == pn->page ? S().propArr("focusColumns") : nullptr;
         if (!jlen(cols)) {
             GtkWidget *l = hbox(12);
             gtk_widget_set_halign(l, GTK_ALIGN_CENTER);
@@ -673,12 +727,13 @@ GtkWidget *panel()
         arrows();
     };
     pn->render = render;
-    S().watchMany(card, {"focusColumns", "albumsView"}, render);
+    S().watchMany(card, {"focusColumns", "focusPage", "albumsView", "browserViews"}, render);
     return card;
 }
 
-void openMore(JsonObject *column)
+void openMore(JsonObject *column, const std::string &page)
 {
+    PageScope sc(page);
     const std::string more = jstr(column, "more");
     if (more == "daterange")
         dateRangeDialog(column);
@@ -688,14 +743,222 @@ void openMore(JsonObject *column)
         listDialog(column);
 }
 
-void smartPlaylist()
+void smartPlaylist(const std::string &page)
 {
+    PageScope sc(page);
     std::string desc;
-    for (const J &f : applied())
+    for (const J &f : applied(page))
         desc += (desc.empty() ? "" : ", ") + std::string(jbool(f.obj(), "exclude") ? "not " : "") + jstr(f.obj(), "text");
-    promptDialog("Create Smart Playlist", "Albums matching " + desc + ".", "Playlist name", {}, "Create", [](const std::string &name) {
-        S().call("createSmartPlaylist", J{{"name", name}});
+    const bool tracks = page == "tracks";
+    promptDialog("Create Smart Playlist", std::string(tracks ? "Tracks" : "Albums") + " matching " + desc + ".", "Playlist name", {}, "Create", [tracks](const std::string &name) {
+        S().call("createSmartPlaylist", tracks ? J{{"name", name}, {"page", "tracks"}} : J{{"name", name}});
     });
+}
+
+// "Try turning off favorites" and friends: what Roon says when the view matches nothing.
+std::string emptyHint(const std::string &page)
+{
+    PageScope sc(page);
+    JsonObject *v = view();
+    const bool fav = jbool(v, "favorites"), foc = !applied(page).empty();
+    if (!fav && !foc && !jstr(v, "filter").empty())
+        return "Nothing matches that filter.";
+    if (fav && foc)
+        return "Try turning off favorites, or remove some focus criteria.";
+    if (fav)
+        return "Try turning off favorites.";
+    if (foc)
+        return "Try removing some focus criteria.";
+    return {};
+}
+
+// --- the toolbar -----------------------------------------------------------------------------
+namespace {
+GtkWidget *labelledToggle(const char *icon, const std::string &text, const std::string &tooltip)
+{
+    GtkWidget *b = gtk_toggle_button_new();
+    GtkWidget *in = hbox(6);
+    GtkWidget *ic = gtk_image_new_from_icon_name(icon);
+    gtk_box_append(GTK_BOX(in), ic);
+    gtk_box_append(GTK_BOX(in), label(text));
+    gtk_button_set_child(GTK_BUTTON(b), in);
+    gtk_widget_set_tooltip_text(b, tooltip.c_str());
+    gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+    g_object_set_data(G_OBJECT(b), "icon", ic);
+    return b;
+}
+
+struct Bar {
+    std::string page;
+    GtkWidget *left = nullptr, *fav = nullptr, *entry = nullptr, *smartHolder = nullptr;
+    GtkWidget *empty = nullptr;
+    std::string emptyBase;
+    std::vector<GtkWidget *> chips;
+    bool updating = false;
+};
+} // namespace
+
+GtkWidget *browserBar(const Page &p, const BarSpec &spec)
+{
+    listsStyle();
+    auto *bar = new Bar;
+    bar->page = spec.page;
+    bar->empty = spec.empty;
+    bar->emptyBase = spec.emptyBase;
+    const std::string page = spec.page;
+
+    GtkWidget *box = vbox(0);
+    g_object_set_data_full(G_OBJECT(box), "bar", bar, +[](gpointer d) { delete static_cast<Bar *>(d); });
+    GtkWidget *tools = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
+    setMargins(tools, 6, 18, 8, 18);
+    gtk_box_append(GTK_BOX(box), tools);
+    GtkWidget *left = adw_wrap_box_new();
+    bar->left = left;
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(left), 8);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(left), 8);
+    gtk_widget_set_hexpand(left, TRUE);
+    gtk_box_append(GTK_BOX(tools), left);
+    GtkWidget *right = hbox(8);
+    gtk_widget_set_valign(right, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(tools), right);
+
+    if (spec.play) {
+        GtkWidget *split = playSplit("albums", [page](const std::string &how) {
+            if (page == "albums")
+                S().call("playAlbumsView", J{{"how", how}});
+            else
+                S().call("playBrowserView", J{{"page", page}, {"how", how}});
+        });
+        gtk_widget_set_name(split, (page + "-play").c_str());
+        adw_wrap_box_append(ADW_WRAP_BOX(left), split);
+    }
+    GtkWidget *focusBtn = nullptr, *revealer = nullptr;
+    if (spec.focus) {
+        focusBtn = labelledToggle("pan-end-symbolic", "Focus", "Focus (Ctrl+G)");
+        gtk_widget_set_name(focusBtn, (page + "-focus-toggle").c_str());
+        adw_wrap_box_append(ADW_WRAP_BOX(left), focusBtn);
+    }
+    if (spec.heart) {
+        bar->fav = gtk_toggle_button_new();
+        gtk_button_set_icon_name(GTK_BUTTON(bar->fav), "loom-heart-symbolic");
+        gtk_widget_set_tooltip_text(bar->fav, "Favorites only");
+        gtk_widget_set_valign(bar->fav, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(bar->fav, (page + "-heart").c_str());
+        adw_wrap_box_append(ADW_WRAP_BOX(left), bar->fav);
+        on(bar->fav, "toggled", [bar, page] {
+            if (!bar->updating)
+                changeView("favorites", Jv(bool(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(bar->fav)))), page);
+        });
+    }
+    for (GtkWidget *w : spec.end)
+        gtk_box_append(GTK_BOX(right), w);
+    GtkWidget *filterBtn = labelledToggle("edit-find-symbolic", "Filter", "Filter " + spec.noun);
+    gtk_widget_set_name(filterBtn, (page + "-filter-toggle").c_str());
+    gtk_box_append(GTK_BOX(right), filterBtn);
+
+    // Filter: debounced, Escape closes it and clears the text.
+    GtkWidget *entry = delayedEntry("Filter " + spec.noun, 300, [page](const std::string &t) { changeView("filter", Jv(t), page); });
+    bar->entry = entry;
+    gtk_widget_set_name(entry, (page + "-filter-entry").c_str());
+    GtkWidget *eclamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(eclamp), 420);
+    adw_clamp_set_child(ADW_CLAMP(eclamp), entry);
+    GtkWidget *searchBar = gtk_search_bar_new();
+    gtk_search_bar_set_child(GTK_SEARCH_BAR(searchBar), eclamp);
+    gtk_search_bar_connect_entry(GTK_SEARCH_BAR(searchBar), GTK_EDITABLE(entry));
+    g_object_bind_property(filterBtn, "active", searchBar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
+    gtk_box_append(GTK_BOX(box), searchBar);
+    on(searchBar, "notify::search-mode-enabled", [searchBar, entry, page] {
+        if (!gtk_search_bar_get_search_mode(GTK_SEARCH_BAR(searchBar)) && gtk_editable_get_text(GTK_EDITABLE(entry))[0]) {
+            delayedEntrySet(entry, "");
+            changeView("filter", Jv(""), page);
+        }
+    });
+
+    if (spec.focus) {
+        revealer = gtk_revealer_new();
+        GtkWidget *panelW = panel(page);
+        setMargins(panelW, 0, 18, 8, 18);
+        gtk_revealer_set_child(GTK_REVEALER(revealer), panelW);
+        gtk_box_append(GTK_BOX(box), revealer);
+        // Focus open: the Core recomputes the columns' counts only while somebody watches, one page at a time.
+        on(focusBtn, "toggled", [focusBtn, revealer, page] {
+            const bool open = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(focusBtn));
+            gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), open);
+            gtk_image_set_from_icon_name(GTK_IMAGE(g_object_get_data(G_OBJECT(focusBtn), "icon")), open ? "pan-down-symbolic" : "pan-end-symbolic");
+            S().call("watchFocus", J{{"page", page}, {"on", open}});
+        });
+        g_signal_connect(p.page, "hidden", cb(+[](AdwNavigationPage *, gpointer f) {
+            auto *btn = GTK_WIDGET(f);
+            if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(btn)))
+                S().call("watchFocus", J{{"page", *static_cast<std::string *>(g_object_get_data(G_OBJECT(btn), "focus-page"))}, {"on", false}});
+        }), focusBtn);
+        g_object_set_data_full(G_OBJECT(focusBtn), "focus-page", new std::string(page), +[](gpointer d) { delete static_cast<std::string *>(d); });
+        p.onShowing([focusBtn, page] {
+            if (gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(focusBtn)))
+                S().call("watchFocus", J{{"page", page}, {"on", true}});
+        });
+        GtkShortcutController *sc = GTK_SHORTCUT_CONTROLLER(gtk_shortcut_controller_new());
+        gtk_shortcut_controller_set_scope(sc, GTK_SHORTCUT_SCOPE_GLOBAL);
+        gtk_shortcut_controller_add_shortcut(sc, gtk_shortcut_new(gtk_keyval_trigger_new(GDK_KEY_g, GDK_CONTROL_MASK),
+                                             gtk_callback_action_new(+[](GtkWidget *, GVariant *, gpointer ud) -> gboolean {
+            GtkWidget *btn = GTK_WIDGET(ud);
+            if (!gtk_widget_get_mapped(btn))
+                return FALSE;
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(btn), !gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(btn)));
+            return TRUE;
+        }, focusBtn, nullptr)));
+        gtk_widget_add_controller(GTK_WIDGET(p.page), GTK_EVENT_CONTROLLER(sc));
+        if (p.args.get("focus") == "1")
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(focusBtn), TRUE);
+    }
+
+    p.onLayout(tools, [tools, right](bool narrow) {
+        gtk_orientable_set_orientation(GTK_ORIENTABLE(tools), narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL);
+        gtk_widget_set_halign(right, narrow ? GTK_ALIGN_START : GTK_ALIGN_END);
+    });
+
+    // The view changed (a click here, another client, "View tracks in library"): heart, chips, the box text, the empty state.
+    auto update = [bar, page, entry, filterBtn, spec] {
+        JsonObject *v = viewOf(page);
+        if (bar->fav) {
+            bar->updating = true;
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(bar->fav), jbool(v, "favorites"));
+            gtk_button_set_icon_name(GTK_BUTTON(bar->fav), jbool(v, "favorites") ? "loom-heart-filled-symbolic" : "loom-heart-symbolic");
+            bar->updating = false;
+        }
+        const std::string want = jstr(v, "filter");
+        if (!gtk_widget_has_focus(gtk_widget_get_first_child(entry)) && want != gtk_editable_get_text(GTK_EDITABLE(entry))) {
+            delayedEntrySet(entry, want);
+            if (!want.empty())
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(filterBtn), TRUE);
+        }
+        if (spec.focus) {
+            for (GtkWidget *w : bar->chips)
+                adw_wrap_box_remove(ADW_WRAP_BOX(bar->left), w);
+            bar->chips.clear();
+            const auto f = applied(page);
+            for (size_t i = 0; i < f.size(); ++i) {
+                GtkWidget *c = chip(i, page);
+                adw_wrap_box_append(ADW_WRAP_BOX(bar->left), c);
+                bar->chips.push_back(c);
+            }
+            if (!f.empty() && (page == "albums" || page == "tracks")) {
+                GtkWidget *smart = gtk_button_new_with_label("Create Smart Playlist");
+                gtk_widget_add_css_class(smart, "flat");
+                gtk_widget_set_valign(smart, GTK_ALIGN_CENTER);
+                onClick(smart, [page] { smartPlaylist(page); });
+                adw_wrap_box_append(ADW_WRAP_BOX(bar->left), smart);
+                bar->chips.push_back(smart);
+            }
+        }
+        if (bar->empty) {
+            const std::string hint = emptyHint(page);
+            adw_status_page_set_description(ADW_STATUS_PAGE(bar->empty), esc(hint.empty() ? bar->emptyBase : hint).c_str());
+        }
+    };
+    S().watchMany(box, {"albumsView", "browserViews"}, update);
+    return box;
 }
 
 } // namespace loom::gtk::focus

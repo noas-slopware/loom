@@ -49,6 +49,8 @@ void openVolumeLimitsFor(const std::string &endpointOid);
 void openTransfer();
 void openSleepTimer();
 void openDisplays();
+// The Displays groups (one expander per display, the Web display URL) in a preferences page: the dialog and Settings > Displays.
+void buildDisplaysPage(GtkWidget *preferencesPage);
 void openDsp();
 // Now Playing "Customize": the pages in order, the Now playing background, "Show track format".
 void openNpCustomize();

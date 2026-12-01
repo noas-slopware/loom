@@ -3,12 +3,15 @@
 // Restore defaults, and on a phone two-line rows. History groups its plays under day headings.
 #include "lists.h"
 
+#include "focus.h"
+
 #include "../menus.h"
 #include "../selection.h"
 
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 
 namespace loom::gtk {
@@ -44,6 +47,8 @@ struct TableSpec {
     std::string selectRole, selectTip;
     std::shared_ptr<Selection> sel;
     std::function<void(Selection &)> selectSetup;   // titles and actions of the bar
+    // The browser toolbar over the table (Play now split, Focus, heart, Filter): set when the page has any of it.
+    std::optional<focus::BarSpec> bar;
 };
 
 struct Table {
@@ -638,6 +643,10 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
     }
     auto *keep = new TableSpec(spec);   // the phone list points at it
     g_object_set_data_full(G_OBJECT(p.page), "spec", keep, +[](gpointer d) { delete static_cast<TableSpec *>(d); });
+    if (keep->bar) {
+        keep->bar->empty = keep->empty;
+        adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, *keep->bar));
+    }
     GtkWidget *chooser = nullptr;
     GtkWidget *view = makeTable(*keep, &chooser);
     if (keep->sel)
@@ -755,7 +764,14 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
         {"artist", "Album artist", "album_artist", 0, true, true, [] { return textCell("subtitle"); }},
         {"album", "Album", "album", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
         {"date", "Release date", "date", 110, false, true, [] { return textCell("date", true, true); }},
-        {"artists", "Artist", "", 190, false, false, [] { return artistsCell(); }},
+        {"artists", "Artist", "artist", 190, false, false, [] { return artistsCell(); }},
+        // Roon's gear menu also offers these; off by default
+        {"composer", "Composer", "composer", 190, false, false, [] { return textCell("composer"); }},
+        {"added", "Date added", "added", 120, false, false, [] { return textCell("dateAdded", true, true); }},
+        {"dr", "Dynamic range", "dynamic_range", 130, false, false, [] { return textCell("dynamicRange"); }},
+        {"plays", "Plays", "plays", 80, false, false, [] { return textCell("plays", true, true); }},
+        {"lastplayed", "Last played", "last_played", 130, false, false, [] { return textCell("lastPlayed", true, true); }},
+        {"path", "Path", "path", 280, false, false, [] { return textCell("path"); }},
     };
     s.cols.push_back({"more", "", "", 52, false, true, nullptr});
     s.activate = play;
@@ -763,6 +779,7 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
     s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), jstr(r, "albumTitle")); };
     s.narrowTrail = "trailing";
     s.empty = statusPage("audio-x-generic-symbolic", "No tracks", "Tracks in your library show up here.");
+    s.bar = focus::BarSpec{"tracks", "tracks", true, true, true, {}, nullptr, "Tracks in your library show up here."};
     s.load = [] { S().fetchRows("library:tracks", 0, 125); };
     // Multi-select: the library edits that take a list of tracks (Roon's selection ⋯ menu).
     s.selectRole = "oid";
@@ -815,6 +832,7 @@ AdwNavigationPage *pageCompositions(const NavArgs &args)
     s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), join2(jstr(r, "date"), join2(jstr(r, "period"), jstr(r, "form")))); };
     s.narrowTrail = "";
     s.empty = statusPage("loom-composition-symbolic", "No compositions", "Compositions in your library show up here.");
+    s.bar = focus::BarSpec{"works", "compositions", true, true, true, {}, nullptr, "Compositions in your library show up here."};
     s.load = [] { S().fetchRows("library:works", 0, 125); };
     return tablePage(args, std::move(s));
 }
@@ -840,6 +858,7 @@ AdwNavigationPage *pageHistory(const NavArgs &args)
     s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), jstr(r, "albumTitle")); };
     s.narrowTrail = "trailing";
     s.empty = statusPage("document-open-recent-symbolic", "No plays yet", "What you listen to shows up here.");
+    s.bar = focus::BarSpec{"history", "plays", false, false, false, {}, nullptr, "What you listen to shows up here."};
     s.load = [] { S().fetchRows("library:history", 0, 125); };
     // Roon's History editor: pick plays, then delete them or move them to another profile.
     s.selectRole = "playOid";

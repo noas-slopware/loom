@@ -60,6 +60,8 @@ std::string peopleMarkup(JsonArray *people, const std::string &label = {}, const
 // A label whose <a href> links go through App::activateLink. Links show like text until hovered.
 GtkWidget *linkLabel(const std::string &markup, std::initializer_list<const char *> classes = {}, float xalign = 0.0f);
 void linkLabelSet(GtkWidget *label, const std::string &markup);
+// Right-click / long-press on a name in a link label of people opens that person's menu; call again when the people change.
+void linkLabelPeopleMenu(GtkWidget *label, JsonArray *people);
 // One credit line ("Composed by A, B") or nullptr when people is empty.
 GtkWidget *creditLine(JsonArray *people, const std::string &label, const std::string &kind = "artist", bool singleLine = false);
 

@@ -2,6 +2,7 @@
 
 #include "menus.h"
 #include "pages/pages.h"
+#include "pages/settings.h"
 #include "player.h"
 #include "selection.h"
 #include "style.h"
@@ -148,6 +149,13 @@ GtkWidget *primaryMenuButton()
     g_menu_append(s2, "About Loom", "app.about");
     g_menu_append_section(menu, nullptr, G_MENU_MODEL(s2));
     g_object_unref(s2);
+    // Roon's ⋯ menu links
+    GMenu *s3 = g_menu_new();
+    g_menu_append(s3, "Community", "app.community");
+    g_menu_append(s3, "Support", "app.support");
+    g_menu_append(s3, "Roon Store", "app.store");
+    g_menu_append_section(menu, nullptr, G_MENU_MODEL(s3));
+    g_object_unref(s3);
     GtkWidget *mb = gtk_menu_button_new();
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "open-menu-symbolic");
     gtk_menu_button_set_primary(GTK_MENU_BUTTON(mb), TRUE);
@@ -530,6 +538,7 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
         g_object_bind_property(a.split, "collapsed", toggle, "visible", G_BINDING_SYNC_CREATE);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), toggle);
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), profileButton());
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), alertsButton());
     if (args.page != "search") {
         GtkWidget *search = iconButton("system-search-symbolic", "Search (Ctrl+F)", {});
         onClick(search, [] { app().search(); });
@@ -787,6 +796,9 @@ void buildShell(App &a)
     addAction("settings", [] { app().go("settings"); });
     addAction("shortcuts", [] { showShortcuts(); });
     addAction("about", [] { showAbout(); });
+    addAction("community", [] { app().openUri("https://community.roonlabs.com"); });
+    addAction("support", [] { app().openUri("https://help.roonlabs.com/portal/en/home"); });
+    addAction("store", [] { app().openUri("https://store.roonlabs.com"); });
     addAction("add-bookmark", [] { addBookmarkDialog(); });
     addAction("manage-bookmarks", [] { manageBookmarksDialog(); });
     addAction("new-playlist", [] { newPlaylist(); });
@@ -801,6 +813,8 @@ void buildShell(App &a)
     a.bookmarksChanged = [] { rebuildBookmarksMenu(); };
     installShortcuts(a);
     installGlobalDialogs();
+    installAlerts();
+    applyClientPrefs();
 
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });

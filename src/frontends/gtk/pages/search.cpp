@@ -40,6 +40,8 @@ struct State {
     guint dismissTimer = 0;
     std::string section;
     bool libraryOnly = false;
+    std::vector<std::string> filterWords;   // Filter: every word must be in a result's text (client-side)
+    GtkWidget *filterRow = nullptr;
     bool narrow = false;
     int width = 1000;   // the page's width: how many cells fit a row decides each preview
     int signature() const;
@@ -70,6 +72,18 @@ std::vector<JsonObject *> rowsOf(JsonObject *sv, const char *id, bool lib)
         out.push_back(l ? l : r);
     }
     return out;
+}
+
+// The Filter box of the results: every word in the row's title, artist or detail text.
+bool passes(const State &st, JsonObject *r)
+{
+    if (st.filterWords.empty())
+        return true;
+    const std::string hay = lower(jstr(r, "title") + " " + jstr(r, "name") + " " + jstr(r, "subtitle") + " " + jstr(r, "artist") + " " + jstr(r, "detail") + " " + jstr(r, "album"));
+    for (const std::string &w : st.filterWords)
+        if (hay.find(w) == std::string::npos)
+            return false;
+    return true;
 }
 
 bool canOpen(JsonObject *it)
@@ -531,6 +545,7 @@ void renderResults(const std::shared_ptr<State> &st)
     bool any = haveTop && !only, anyUnfiltered = jobj(sv, "top") != nullptr && !jstr(jobj(sv, "top"), "title").empty();
     for (const Sec &s : kSections) {
         rows.push_back(rowsOf(sv, s.id, st->libraryOnly));
+        rows.back().erase(std::remove_if(rows.back().begin(), rows.back().end(), [&](JsonObject *r) { return !passes(*st, r); }), rows.back().end());
         if (!rows.back().empty() && (!only || only == &s))
             any = true;
         if (jlen(jarr(sv, s.id)))
@@ -673,6 +688,48 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
         s->libraryOnly = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(lib));
         stateSetBool("search", "library-only", s->libraryOnly);
         render(s);
+    });
+
+    // Filter: narrows the results shown (the Core's answer stays as it is)
+    GtkWidget *filterBtn = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(filterBtn), "edit-find-symbolic");
+    gtk_widget_set_tooltip_text(filterBtn, "Filter results");
+    gtk_widget_set_name(filterBtn, "search-filter-toggle");
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), filterBtn);
+    st->filterRow = gtk_search_bar_new();
+    GtkWidget *fe = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(fe), "Filter results");
+    gtk_search_entry_set_search_delay(GTK_SEARCH_ENTRY(fe), 250);
+    gtk_widget_set_name(fe, "search-filter-entry");
+    gtk_widget_set_hexpand(fe, TRUE);
+    GtkWidget *fclamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(fclamp), 420);
+    adw_clamp_set_child(ADW_CLAMP(fclamp), fe);
+    gtk_search_bar_set_child(GTK_SEARCH_BAR(st->filterRow), fclamp);
+    gtk_search_bar_connect_entry(GTK_SEARCH_BAR(st->filterRow), GTK_EDITABLE(fe));
+    g_object_bind_property(filterBtn, "active", st->filterRow, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
+    adw_toolbar_view_add_top_bar(p.toolbar, st->filterRow);
+    auto applyFilter = [weak, fe] {
+        auto s = weak.lock();
+        if (!s)
+            return;
+        s->filterWords.clear();
+        std::string cur;
+        for (char c : lower(gtk_editable_get_text(GTK_EDITABLE(fe))) + " ") {
+            if (c == ' ') {
+                if (!cur.empty())
+                    s->filterWords.push_back(cur);
+                cur.clear();
+            } else {
+                cur += c;
+            }
+        }
+        render(s);
+    };
+    on(fe, "search-changed", applyFilter);
+    on(st->filterRow, "notify::search-mode-enabled", [st = st.get(), fe, applyFilter] {
+        if (!gtk_search_bar_get_search_mode(GTK_SEARCH_BAR(st->filterRow)) && gtk_editable_get_text(GTK_EDITABLE(fe))[0])
+            gtk_editable_set_text(GTK_EDITABLE(fe), "");
     });
 
     // A zero-height strip across the page tells how wide it is (its resize only fires on change).

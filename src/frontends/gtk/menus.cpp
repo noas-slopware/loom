@@ -162,6 +162,7 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         }
         if (!streaming)
             add("dialog-information-symbolic", "View file info…", "fileInfo");
+        add("emblem-shared-symbolic", "Share…", "share");
         if (jbool(t, "inLibrary")) {
             Entry *x = add("document-edit-symbolic", "Edit track…", "edit");
             x->tip = "Ctrl+I";
@@ -195,6 +196,7 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         add("loom-radio-symbolic", "Start radio", "radio");
     } else if (kind == "album") {
         add("loom-tag-symbolic", "Add to tag…", "tag");
+        add("emblem-shared-symbolic", "Share…", "share");
         if (jbool(t, "inLibrary")) {
             Entry *x = add("document-edit-symbolic", "Edit album…", "edit");
             x->tip = "Ctrl+I";
@@ -234,6 +236,7 @@ std::vector<Entry> entriesFor(JsonObject *t, const std::string &kind)
         }
     } else if (kind == "artist") {
         add("loom-tag-symbolic", "Add to tag…", "tag");
+        add("emblem-shared-symbolic", "Share…", "share");
         if (!jstr(t, "artistOid").empty())
             add("media-optical-cd-audio-symbolic", "View albums in library", "artistAlbums");
         if (!jstr(t, "artistName").empty())
@@ -331,6 +334,14 @@ void trigger(Menu *m, const Entry &e)
     }
     if (x == "editPlaylist") { close(); editPlaylist(oid); return; }
     if (x == "movePlaylist") { close(); movePlaylist(oid); return; }
+    if (x == "share") {
+        close();
+        std::string target = kind == "queue" ? jstr(t, "trackOid") : oid;
+        openShareDialog(kind == "album" ? "album" : kind == "artist" ? "artist" : "track", target);
+        return;
+    }
+    if (x == "queueTag") { close(); openQueueTagDialog(""); return; }
+    if (x == "queueExport") { close(); openQueueExportDialog(""); return; }
     if (hasPrefix(x, "addScope:")) { close(); openPlaylistPicker("queueAll", "", J{{"scope", x.substr(9)}}, true); return; }
     if (x == "rename" || x == "copy") {
         close();
@@ -507,6 +518,16 @@ void menuRebuild(Menu *m)
             e.action = std::string("addScope:") + s.scope;
             gtk_box_append(GTK_BOX(m->box), entryButton(m, e));
         }
+        Entry tag;
+        tag.icon = "loom-tag-symbolic";
+        tag.text = "Add to tag…";
+        tag.action = "queueTag";
+        gtk_box_append(GTK_BOX(m->box), entryButton(m, tag));
+        Entry ex;
+        ex.icon = "document-save-symbolic";
+        ex.text = "Export…";
+        ex.action = "queueExport";
+        gtk_box_append(GTK_BOX(m->box), entryButton(m, ex));
         gtk_box_append(GTK_BOX(m->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     }
     for (const Entry &e : entriesFor(t, kind)) {

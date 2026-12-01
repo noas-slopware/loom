@@ -20,6 +20,9 @@ public:
     ~ArtLoader();
 
     void setArtBase(const std::string &base);
+    // Settings > Clear image cache: forget every picture held in memory (shown ones come back as they are asked for again).
+    void clearCache();
+    size_t cacheSize() const { return m_cache.size(); }
     bool hasBase() const { return !m_artBase.empty(); }
     std::string urlFor(const std::string &key, int size, const std::string &aspect) const;
     // Calls done (on the main loop) with the texture unless guard was finalized first.
@@ -34,6 +37,7 @@ private:
         GObject *guard;
         Done done;
     };
+public:   // named by the decode job
     struct Fetch {
         ArtLoader *self;
         std::string url;
@@ -41,9 +45,11 @@ private:
         SoupMessage *msg = nullptr;   // the request in flight (its status says whether to retry)
         int tries = 0;
     };
+private:
     void launch(Fetch *f);
     void start(const Request &r);
     static void onFetchDone(GObject *src, GAsyncResult *res, gpointer userData);
+    void finishFetch(Fetch *f, GdkTexture *tex, guint status);
     void cache(const std::string &url, GdkTexture *tex);
 
     SoupSession *m_session = nullptr;

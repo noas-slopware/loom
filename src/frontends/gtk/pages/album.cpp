@@ -420,6 +420,7 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
         JsonObject *p = jat(credited, i);
         GtkWidget *tile = vbox(4);
         gtk_widget_set_size_request(tile, 150, -1);
+        gtk_widget_set_name(tile, ("credit-tile-" + jstr(p, "key")).c_str());
         GtkWidget *av = avatar(jstr(p, "name"), jstr(p, "image"), 120);
         gtk_widget_set_halign(av, GTK_ALIGN_CENTER);
         gtk_widget_set_margin_bottom(av, 6);
@@ -446,6 +447,8 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
         onClick(count, [showTracks, key, pname] { showTracks(key, pname); });
         gtk_box_append(GTK_BOX(tile), count);
         onActivate(tile, [key] { app().openArtist(key); });
+        // right-click / long-press: the artist's menu (the person's own oid, which the Core sends with each credit)
+        onContextMenu(tile, [tile, held = J(p)](double x, double y) { openRowMenuAt(tile, x, y, "artist", held.obj()); });
         gtk_flow_box_append(GTK_FLOW_BOX(fb), tile);
         tiles->emplace_back(gtk_widget_get_parent(tile), lower(pname + " " + jstr(p, "role")));
     }

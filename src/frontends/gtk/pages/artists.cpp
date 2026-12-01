@@ -1,35 +1,31 @@
 // My Artists, My Composers (classical-only switch) and a genre's artists: grids of round cells.
 #include "pages.h"
 
+#include "focus.h"
+
 namespace loom::gtk {
 
 namespace {
 Store &S() { return app().store; }
 
-// Count and sort on one row; on a phone the sort wraps under the count (whose text needs the width).
-GtkWidget *bar(std::initializer_list<GtkWidget *> start, std::initializer_list<GtkWidget *> end)
+} // namespace
+
+// The count line under the toolbar (composers: with the classical-only switch inline).
+static GtkWidget *countRow(GtkWidget *count)
 {
-    GtkWidget *row = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(row), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(row), 4);
-    setMargins(row, 6, 18, 6, 18);
-    for (GtkWidget *w : start) {
-        gtk_widget_set_hexpand(w, TRUE);
-        adw_wrap_box_append(ADW_WRAP_BOX(row), w);
-    }
-    for (GtkWidget *w : end) {
-        gtk_widget_set_halign(w, GTK_ALIGN_END);
-        adw_wrap_box_append(ADW_WRAP_BOX(row), w);
-    }
+    GtkWidget *row = hbox(0);
+    setMargins(row, 0, 18, 6, 18);
+    gtk_box_append(GTK_BOX(row), count);
     return row;
 }
-} // namespace
 
 AdwNavigationPage *pageArtists(const NavArgs &args)
 {
-    return gridPage(args, "My Artists", "artists", "artists", CellOptions{true, 150, false, "artist"},
-                    statusPage("avatar-default-symbolic", "No artists"), [] { S().fetchRows("artists", 0, 125); },
-                    bar({}, {sortButton("artists")})).page;
+    GtkWidget *empty = statusPage("avatar-default-symbolic", "No artists");
+    Page p = gridPage(args, "My Artists", "artists", "artists", CellOptions{true, 150, false, "artist"}, empty, [] { S().fetchRows("artists", 0, 125); });
+    focus::BarSpec spec{"artists", "artists", true, true, true, {sortButton("artists")}, empty, ""};
+    adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));
+    return p.page;
 }
 
 AdwNavigationPage *pageComposers(const NavArgs &args)
@@ -46,7 +42,10 @@ AdwNavigationPage *pageComposers(const NavArgs &args)
     }), new std::function<void()>(toggle));
     GtkWidget *empty = statusPage("loom-composer-symbolic", "", "", "Show all composers", toggle);
     Page p = gridPage(args, "My Composers", "library:composers", "", CellOptions{true, 150, false, "composer"}, empty,
-                      [] { S().fetchRows("library:composers", 0, 125); }, bar({count}, {sortButton("composers")}));
+                      [] { S().fetchRows("library:composers", 0, 125); });
+    focus::BarSpec spec{"composers", "composers", true, true, true, {sortButton("composers")}, nullptr, ""};
+    adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));
+    adw_toolbar_view_add_top_bar(p.toolbar, countRow(count));
     auto update = [p, count, empty] {
         const bool classical = S().propBool("composersClassicalOnly", true);
         Model *m = S().model("library:composers");

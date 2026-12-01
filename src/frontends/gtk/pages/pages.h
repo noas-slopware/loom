@@ -90,6 +90,10 @@ const PageDef *findPage(const std::string &id);
 AdwNavigationPage *pageHome(const NavArgs &);
 // The MORE of a Home shelf: every row of home.<field> (args: field, title, kind, round).
 AdwNavigationPage *pageHomeMore(const NavArgs &);
+// Your top artists / releases (args: kind = artists | albums): the full list for a period.
+AdwNavigationPage *pageHomeStats(const NavArgs &);
+// Discover (loadDiscover): the shelves Roon builds from the library, reached from Home.
+AdwNavigationPage *pageDiscover(const NavArgs &);
 AdwNavigationPage *pageAlbums(const NavArgs &);
 AdwNavigationPage *pageAlbum(const NavArgs &);
 AdwNavigationPage *pageArtists(const NavArgs &);

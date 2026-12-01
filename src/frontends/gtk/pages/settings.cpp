@@ -4,6 +4,7 @@
 // it back through setSetting or the Core's own call.
 #include "settings.h"
 #include "lists.h"
+#include "../player.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,7 @@ namespace loom::gtk {
 
 namespace {
 using namespace sui;
+void clientGroup(GtkWidget *page);
 
 GtkWidget *newPage(const char *name, const char *title, const char *icon)
 {
@@ -19,6 +21,24 @@ GtkWidget *newPage(const char *name, const char *title, const char *icon)
     adw_preferences_page_set_name(ADW_PREFERENCES_PAGE(p), name);
     adw_preferences_page_set_title(ADW_PREFERENCES_PAGE(p), title);
     adw_preferences_page_set_icon_name(ADW_PREFERENCES_PAGE(p), icon);
+    return p;
+}
+
+// A page whose rows are built the first time it is on screen: the dialog holds four or five pages, and building every
+// row of every one before the first frame is most of what opening Settings costs on a phone.
+GtkWidget *lazyPage(const char *name, const char *title, const char *icon, std::function<void(GtkWidget *)> fill)
+{
+    GtkWidget *p = newPage(name, title, icon);
+    auto *fn = new std::function<void(GtkWidget *)>(std::move(fill));
+    g_object_set_data_full(G_OBJECT(p), "fill", fn, +[](gpointer d) { delete static_cast<std::function<void(GtkWidget *)> *>(d); });
+    g_signal_connect(p, "map", cb(+[](GtkWidget *w, gpointer) {
+        auto *f = static_cast<std::function<void(GtkWidget *)> *>(g_object_get_data(G_OBJECT(w), "fill"));
+        if (!f)
+            return;
+        auto run = *f;
+        g_object_set_data(G_OBJECT(w), "fill", nullptr);   // once
+        run(w);
+    }), nullptr);
     return p;
 }
 
@@ -224,12 +244,12 @@ void extensionsGroup(GtkWidget *page)
 
 GtkWidget *corePage()
 {
-    GtkWidget *page = newPage("core", "Roon", "network-server-symbolic");
-    serverGroups(page);
-    coreGroup(page);
-    profilesGroup(page);
-    extensionsGroup(page);
-    return page;
+    return lazyPage("core", "Roon", "network-server-symbolic", [](GtkWidget *page) {
+        serverGroups(page);
+        coreGroup(page);
+        profilesGroup(page);
+        extensionsGroup(page);
+    });
 }
 
 // --- General --------------------------------------------------------------------------------
@@ -315,6 +335,20 @@ void artistPageGroup(GtkWidget *page)
     gtk_widget_set_name(row, "setting-essentials");
     on(row, "notify::active", [row] { stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row))); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+
+    // The Core remembers which artists you hid Essentials for: say how many and bring them all back.
+    GtkWidget *all = actionRow("Show Essentials for all artists", "");
+    gtk_widget_set_name(all, "setting-essentials-all");
+    GtkWidget *btn = rowButton("Show for all", [] { st().call("essentialsShowAll"); });
+    adw_action_row_add_suffix(ADW_ACTION_ROW(all), btn);
+    st().watch(all, "artistExtras", [all, btn] {
+        JsonObject *x = st().propObj("artistExtras");
+        const gint64 n = jint(x, "essentialsHiddenCount", -1);
+        setSubtitle(all, n < 0 ? "Brings back the Essentials you hid on artist pages." : n == 0 ? "You haven't hidden Essentials for any artist." : n == 1 ? "1 artist has Essentials hidden." : std::to_string(n) + " artists have Essentials hidden.");
+        gtk_widget_set_sensitive(btn, n != 0);
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), all);
+    st().call("essentialsHiddenCount");
 }
 
 void sortGroup(GtkWidget *page)
@@ -421,14 +455,54 @@ void streamingGroup(GtkWidget *page)
 
 GtkWidget *generalPage()
 {
-    GtkWidget *page = newPage("general", "General", "preferences-system-symbolic");
-    browsingGroup(page);
-    albumPageGroup(page);
-    artistPageGroup(page);
-    sortGroup(page);
-    listenLaterGroup(page);
-    streamingGroup(page);
-    return page;
+    return lazyPage("general", "General", "preferences-system-symbolic", [](GtkWidget *page) {
+        browsingGroup(page);
+        albumPageGroup(page);
+        artistPageGroup(page);
+        sortGroup(page);
+        listenLaterGroup(page);
+        streamingGroup(page);
+        clientGroup(page);
+    });
+}
+
+// --- this device: Roon's client prefs the toolkit can honour ---------------------------------
+void clientGroup(GtkWidget *page)
+{
+    GtkWidget *g = group(page, "This device", "These only change this window, not the Core or your other devices.");
+    GtkWidget *ptr = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ptr), "Hide mouse pointer");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(ptr), "For a screen you only touch or control from afar.");
+    gtk_widget_set_name(ptr, "setting-hide-pointer");
+    adw_switch_row_set_active(ADW_SWITCH_ROW(ptr), stateBool("client", "hidePointer", false));
+    on(ptr, "notify::active", [ptr] {
+        stateSetBool("client", "hidePointer", adw_switch_row_get_active(ADW_SWITCH_ROW(ptr)));
+        applyClientPrefs();
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), ptr);
+
+    GtkWidget *size = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(size), "Text size");
+    gtk_widget_set_name(size, "setting-text-size");
+    const char *names[] = {"Small", "Normal", "Large", "Extra large", nullptr};
+    GtkStringList *sl = gtk_string_list_new(names);
+    adw_combo_row_set_model(ADW_COMBO_ROW(size), G_LIST_MODEL(sl));
+    g_object_unref(sl);
+    adw_combo_row_set_selected(ADW_COMBO_ROW(size), guint(clientTextSize()));
+    on(size, "notify::selected", [size] {
+        g_key_file_set_integer(app().state, "client", "textSize", int(adw_combo_row_get_selected(ADW_COMBO_ROW(size))));
+        app().saveState();
+        applyClientPrefs();
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), size);
+
+    GtkWidget *cache = actionRow("Clear image cache", "Pictures are fetched from the Core again as you browse.");
+    gtk_widget_set_name(cache, "setting-clear-image-cache");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(cache), rowButton("Clear", [] {
+        app().art.clearCache();
+        app().toast("Cleared the image cache.");
+    }));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), cache);
 }
 
 // --- Audio ----------------------------------------------------------------------------------
@@ -569,15 +643,53 @@ void outputsGroups(GtkWidget *page)
 
 GtkWidget *audioPage()
 {
-    GtkWidget *page = newPage("audio", "Audio", "audio-speakers-symbolic");
-    desktopGroup(page);
-    raatGroup(page);
-    outputsGroups(page);
-    return page;
+    return lazyPage("audio", "Audio", "audio-speakers-symbolic", [](GtkWidget *page) {
+        desktopGroup(page);
+        raatGroup(page);
+        outputsGroups(page);
+    });
+}
+
+GtkWidget *displaysPage()
+{
+    return lazyPage("displays", "Displays", "tv-symbolic", [](GtkWidget *page) { buildDisplaysPage(page); });
 }
 } // namespace
 
 GtkWidget *settingsDialogWidget() { return GTK_WIDGET(dialog()); }
+
+int clientTextSize()
+{
+    GError *err = nullptr;
+    const int v = g_key_file_get_integer(app().state, "client", "textSize", &err);
+    if (err) {
+        g_error_free(err);
+        return 1;
+    }
+    return std::clamp(v, 0, 3);
+}
+
+// The saved client prefs: the mouse pointer over the window and the text size (GtkSettings gtk-xft-dpi, scaled from
+// what the desktop set). Run at startup and when a setting changes.
+void applyClientPrefs()
+{
+    if (!app().win)
+        return;
+    gtk_widget_set_cursor_from_name(GTK_WIDGET(app().win), stateBool("client", "hidePointer", false) ? "none" : nullptr);
+    static const double scale[] = {0.9, 1.0, 1.15, 1.3};
+    GtkSettings *gs = gtk_settings_get_default();
+    static int baseDpi = 0;
+    if (baseDpi == 0) {
+        int dpi = 0;
+        g_object_get(gs, "gtk-xft-dpi", &dpi, nullptr);
+        baseDpi = dpi > 0 ? dpi : 96 * 1024;
+    }
+    const int want = int(baseDpi * scale[clientTextSize()]);
+    int cur = 0;
+    g_object_get(gs, "gtk-xft-dpi", &cur, nullptr);
+    if (cur != want)
+        g_object_set(gs, "gtk-xft-dpi", want, nullptr);
+}
 
 void openSettings(const std::string &where)
 {
@@ -594,6 +706,7 @@ void openSettings(const std::string &where)
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(storagePage()));
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(generalPage()));
         adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(audioPage()));
+        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(displaysPage()));
         g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer) { setDialog(nullptr); }), nullptr);
         setDialog(d);
         st().call("coreLoad");   // the server, backups, library and service props follow the Core from here

@@ -16,6 +16,9 @@ namespace loom::gtk {
 // where: "" | "core" | "storage" | "general" | "audio" | "<page>/<subpage>" with the subpages albumDisplay,
 // languages, editorial (general) and authorizations (core). Opens the dialog, or moves the open one.
 void openSettings(const std::string &where = {});
+// The saved "This device" prefs (hide pointer, text size) applied to the window; called at startup and on change.
+void applyClientPrefs();
+int clientTextSize();   // 0 small, 1 normal, 2 large, 3 extra large
 // The open Settings dialog, or nullptr (screenshots scroll inside it).
 GtkWidget *settingsDialogWidget();
 

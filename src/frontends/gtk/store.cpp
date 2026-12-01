@@ -1,5 +1,8 @@
 #include "store.h"
 
+#include <cstdlib>
+#include <ctime>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -276,10 +279,20 @@ void Store::watch(gpointer owner, const std::string &prop, std::function<void()>
         fn();
 }
 
+// One message can change several of the watched props (a snapshot changes all of them): fn runs once per
+// message, after every prop of that message is in, not once per prop. A page that rebuilds itself from fn would
+// otherwise rebuild three times for one snapshot.
 void Store::watchMany(gpointer owner, std::initializer_list<const char *> props, std::function<void()> fn, bool callNow)
 {
+    auto lastBatch = std::make_shared<guint64>(0);
+    std::function<void()> once = [this, lastBatch, fn] {
+        if (m_batch != 0 && *lastBatch == m_batch)
+            return;
+        *lastBatch = m_batch;
+        fn();
+    };
     for (const char *p : props)
-        watch(owner, p, fn, false);
+        watch(owner, p, once, false);
     if (callNow && fn)
         fn();
 }
@@ -589,9 +602,18 @@ void Store::deriveZone()
 }
 
 // --- IPC ---
+static double cpuMs()
+{
+    timespec ts;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
+
 void Store::onMessage(const std::string &ev, JsonObject *msg)
 {
+    ++m_batch;
     if (ev == "snapshot") {
+        const double t0 = cpuMs();
         if (JsonObject *props = jobj(msg, "props")) {
             GList *members = json_object_get_members(props);
             std::vector<std::string> names;
@@ -623,6 +645,8 @@ void Store::onMessage(const std::string &ev, JsonObject *msg)
             fireEvent("lyrics", l);
         }
         fireEvent("snapshot", msg);
+        if (std::getenv("LOOM_GTK_FRAMES"))
+            g_printerr("snapshot applied: %.0f ms CPU (process cpu at end %.0f ms)\n", cpuMs() - t0, cpuMs());
     } else if (ev == "props") {
         JsonObject *changes = jobj(msg, "changes");
         if (!changes)

@@ -483,11 +483,35 @@ void linkLabelSet(GtkWidget *l, const std::string &markup)
     applyLinkMarkup(l);
 }
 
+// Right-click / long-press on a name of a link label of people: that person's menu (people carry their own oid).
+void linkLabelPeopleMenu(GtkWidget *l, JsonArray *people)
+{
+    const bool had = g_object_get_data(G_OBJECT(l), "people-menu") != nullptr;
+    g_object_set_data_full(G_OBJECT(l), "people", people ? json_array_ref(people) : nullptr, +[](gpointer p) { json_array_unref(static_cast<JsonArray *>(p)); });
+    if (had)
+        return;
+    g_object_set_data(G_OBJECT(l), "people-menu", GINT_TO_POINTER(1));
+    onContextMenu(l, [l](double x, double y) {
+        auto *ppl = static_cast<JsonArray *>(g_object_get_data(G_OBJECT(l), "people"));
+        const char *uri = gtk_label_get_current_uri(GTK_LABEL(l));
+        const std::string u = uri ? uri : "", key = u.empty() ? std::string() : u.substr(u.rfind('/') + 1);
+        for (guint i = 0; i < jlen(ppl); ++i) {
+            JsonObject *p = jat(ppl, i);
+            if ((key.empty() ? jlen(ppl) == 1 : jstr(p, "key") == key) && !jstr(p, "oid").empty()) {
+                openRowMenuAt(l, x, y, "artist", p);
+                return;
+            }
+        }
+    });
+}
+
 GtkWidget *creditLine(JsonArray *people, const std::string &label, const std::string &kind, bool singleLine)
 {
     if (jlen(people) == 0)
         return nullptr;
     GtkWidget *l = linkLabel(peopleMarkup(people, label, kind), {"credit-line"});
+    if (kind == "artist")
+        linkLabelPeopleMenu(l, people);
     if (singleLine) {
         gtk_label_set_wrap(GTK_LABEL(l), FALSE);
         gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);

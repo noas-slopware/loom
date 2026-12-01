@@ -19,6 +19,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <vector>
 
 using namespace loom::gtk;
@@ -285,6 +286,12 @@ gboolean runStep(gpointer u)
                 g_signal_emit_by_name(w, "clicked");   // works for buttons inside a collapsed expander too
             else if (!gtk_widget_activate(w))
                 g_signal_emit_by_name(w, "clicked");
+        } else if (op == "action") {
+            // action:<widget>=<action name>|<string parameter>: activates a GAction of that widget (menu items of a split button)
+            const size_t bar = val.find('|');
+            const std::string an = val.substr(0, bar);
+            if (!gtk_widget_activate_action(w, an.c_str(), bar == std::string::npos ? nullptr : "s", bar == std::string::npos ? nullptr : val.substr(bar + 1).c_str()))
+                g_printerr("step %s: action failed\n", st.c_str());
         } else if (op == "tree") {
             dumpTree(w, 0, std::max(2, std::atoi(val.c_str())));
         } else if (op == "act") {
@@ -304,6 +311,8 @@ gboolean runStep(gpointer u)
         } else if (op == "combo") {
             if (ADW_IS_COMBO_ROW(w))
                 adw_combo_row_set_selected(ADW_COMBO_ROW(w), guint(std::atoi(val.c_str())));
+            else if (GTK_IS_DROP_DOWN(w))
+                gtk_drop_down_set_selected(GTK_DROP_DOWN(w), guint(std::atoi(val.c_str())));
         } else if (op == "scroll") {
             if (GtkScrolledWindow *sw = findScroller(w))
                 gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(sw), std::atof(val.c_str()));
@@ -313,10 +322,44 @@ gboolean runStep(gpointer u)
     return G_SOURCE_REMOVE;
 }
 
+// LOOM_GTK_FRAMES=1: CPU time of every frame (frame clock update to after-paint), summarised at exit.
+struct FrameStats {
+    gint64 begin = 0, layoutAt = 0, paintAt = 0;
+    int frames = 0, over8 = 0, over16 = 0;
+    double total = 0, worst = 0;
+} g_frames;
+
+void watchFrames(App &a)
+{
+    GdkFrameClock *fc = gtk_widget_get_frame_clock(GTK_WIDGET(a.win));
+    if (!fc)
+        return;
+    g_signal_connect(fc, "update", cb(+[](GdkFrameClock *, gpointer) { g_frames.begin = g_get_monotonic_time(); }), nullptr);
+    g_signal_connect(fc, "layout", cb(+[](GdkFrameClock *, gpointer) { g_frames.layoutAt = g_get_monotonic_time(); }), nullptr);
+    g_signal_connect(fc, "paint", cb(+[](GdkFrameClock *, gpointer) { g_frames.paintAt = g_get_monotonic_time(); }), nullptr);
+    g_signal_connect(fc, "after-paint", cb(+[](GdkFrameClock *, gpointer) {
+        const double ms = (g_get_monotonic_time() - g_frames.begin) / 1000.0;
+        if (ms > 30 && std::getenv("LOOM_GTK_FRAMES")) {
+            timespec ts;
+            clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+            g_printerr("slow frame %.0f ms (update %.0f layout %.0f paint %.0f; frame %d, process CPU %.0f ms)\n", ms, (g_frames.layoutAt - g_frames.begin) / 1000.0,
+                       (g_frames.paintAt - g_frames.layoutAt) / 1000.0, (g_get_monotonic_time() - g_frames.paintAt) / 1000.0, g_frames.frames, ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6);
+        }
+        ++g_frames.frames;
+        g_frames.total += ms;
+        g_frames.worst = std::max(g_frames.worst, ms);
+        g_frames.over8 += ms > 8;
+        g_frames.over16 += ms > 16;
+    }), nullptr);
+}
+
 gboolean finishShot(gpointer u)
 {
     auto *a = static_cast<App *>(u);
     GtkWidget *w = GTK_WIDGET(a->win);
+    if (std::getenv("LOOM_GTK_FRAMES"))
+        g_printerr("frames: n=%d total=%.0fms avg=%.2fms worst=%.1fms >8ms=%d >16ms=%d\n", g_frames.frames, g_frames.total,
+                   g_frames.frames ? g_frames.total / g_frames.frames : 0.0, g_frames.worst, g_frames.over8, g_frames.over16);
     if (std::getenv("LOOM_GTK_DEBUG_MIN")) {
         dumpWide(w, gtk_widget_get_width(w) - 40, 0);
         g_printerr("bottom-bar-height=%d split margin=%d split h=%d win h=%d\n", adw_bottom_sheet_get_bottom_bar_height(a->sheet),
@@ -616,9 +659,17 @@ int main(int argc, char **argv)
             adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
         else if (!a->shot.out.empty())
             adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
+        const double cpu0 = [] { timespec ts; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts); return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6; }();
         buildShell(*a);
+        if (std::getenv("LOOM_GTK_FRAMES")) {
+            timespec ts;
+            clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+            g_printerr("process CPU before buildShell %.0f ms, buildShell took %.0f ms\n", cpu0, ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6 - cpu0);
+        }
         a->store.start();
         gtk_window_present(GTK_WINDOW(a->win));
+        if (std::getenv("LOOM_GTK_FRAMES"))
+            watchFrames(*a);
         if (!a->shot.page.empty()) {
             g_timeout_add(guint(a->shot.delayMs / 3), +[](gpointer u) -> gboolean {
                 shotNavigate(*static_cast<App *>(u));

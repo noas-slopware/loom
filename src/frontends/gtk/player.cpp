@@ -3,6 +3,7 @@
 #include "lyrics.h"
 #include "menus.h"
 #include "muse.h"
+#include "pages/lists.h"
 #include "pages/settings.h"
 #include "queue.h"
 #include "signalpath.h"
@@ -318,11 +319,8 @@ void zonePopRebuild(ZonePop *z)
                 const bool playing = jstr(zo, "state") == "playing";
                 GtkWidget *pp = iconButton(playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic", playing ? "Pause" : "Play", {"flat", "circular"});
                 gtk_widget_set_sensitive(pp, np != nullptr);
-                onClick(pp, [id, isCur] {
-                    if (!isCur)
-                        S().setProp("currentZoneId", Jv(id));
-                    S().call("playpause");
-                });
+                // pauses or plays that zone where it is: the selected zone stays what it was
+                onClick(pp, [id] { S().call("playpause", J{{"zone", id}}); });
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), pp);
                 if (isCur) {
                     GtkWidget *check = gtk_image_new_from_icon_name("object-select-symbolic");
@@ -829,15 +827,100 @@ void openSleepTimer()
     app().present(dlg);
 }
 
-void openDisplays()
+// Roon's Displays: one expander per display with "Display on" (Display now / Stop display for the selected zone), the
+// start mode (Start on playback / Don't start on playback), enabled and lyrics switches and Rename display.
+namespace {
+std::set<std::string> &openDisplayRows()
 {
-    GtkWidget *page;
-    AdwDialog *dlg = simpleDialog("Displays", 480, &page);
-    GtkWidget *g = groupWith(page, nullptr);
-    GtkWidget *g2 = groupWith(page, nullptr);
+    static std::set<std::string> open;
+    return open;
+}
+
+void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows)
+{
+    const std::string oid = jstr(d, "oid"), name = jstr(d, "name");
+    const bool onHere = jbool(d, "activeOnCurrent"), elsewhere = jbool(d, "active") && !onHere, automatic = jbool(d, "automatic");
+    GtkWidget *ex = adw_expander_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(ex), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ex), name.c_str());
+    gtk_widget_set_name(ex, ("display-" + oid).c_str());
+    std::string sub = onHere ? "Showing now" : elsewhere ? "Showing " + jstr(d, "activeZoneName") : automatic ? "Starts on playback" : "Off";
+    if (!jbool(d, "enabled", true) && jbool(d, "supportsEnabled"))
+        sub = "Disabled";
+    adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(ex), sub.c_str());
+    adw_expander_row_add_prefix(ADW_EXPANDER_ROW(ex), gtk_image_new_from_icon_name(jstr(d, "type") == "Chromecast" ? "video-display-symbolic" : "tv-symbolic"));
+    adw_expander_row_set_expanded(ADW_EXPANDER_ROW(ex), openDisplayRows().count(oid) > 0);
+    on(ex, "notify::expanded", [ex, oid] {
+        if (adw_expander_row_get_expanded(ADW_EXPANDER_ROW(ex)))
+            openDisplayRows().insert(oid);
+        else
+            openDisplayRows().erase(oid);
+    });
+
+    // Display now / Stop display for the selected zone
+    GtkWidget *now = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(now), "Display on");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(now), esc(elsewhere ? "Showing " + jstr(d, "activeZoneName") + ". Turn on to show this zone instead." : onHere ? "Stop display" : "Display now").c_str());
+    gtk_widget_set_name(now, ("display-now-" + oid).c_str());
+    adw_switch_row_set_active(ADW_SWITCH_ROW(now), onHere);
+    on(now, "notify::active", [now, oid] {
+        S().call("setDisplayMode", J{{"oid", oid}, {"mode", adw_switch_row_get_active(ADW_SWITCH_ROW(now)) ? "now" : "stop"}});
+    });
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), now);
+
+    GtkWidget *start = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(start), "When this zone plays");
+    const char *items[] = {"Start on playback", "Don't start on playback", nullptr};
+    GtkStringList *sl = gtk_string_list_new(items);
+    adw_combo_row_set_model(ADW_COMBO_ROW(start), G_LIST_MODEL(sl));
+    g_object_unref(sl);
+    gtk_widget_set_name(start, ("display-start-" + oid).c_str());
+    adw_combo_row_set_selected(ADW_COMBO_ROW(start), automatic ? 0 : 1);
+    on(start, "notify::selected", [start, oid] {
+        S().call("setDisplayMode", J{{"oid", oid}, {"mode", adw_combo_row_get_selected(ADW_COMBO_ROW(start)) == 0 ? "start" : "manual"}});
+    });
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), start);
+
+    if (jbool(d, "supportsEnabled")) {
+        GtkWidget *en = adw_switch_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(en), "Enabled");
+        gtk_widget_set_name(en, ("display-enabled-" + oid).c_str());
+        adw_switch_row_set_active(ADW_SWITCH_ROW(en), jbool(d, "enabled", true));
+        on(en, "notify::active", [en, oid] { S().call("setDisplayEnabled", J{{"oid", oid}, {"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(en)))}}); });
+        adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), en);
+    }
+    if (jbool(d, "supportsLyrics")) {
+        GtkWidget *ly = adw_switch_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ly), "Show lyrics");
+        gtk_widget_set_name(ly, ("display-lyrics-" + oid).c_str());
+        adw_switch_row_set_active(ADW_SWITCH_ROW(ly), jbool(d, "lyrics"));
+        on(ly, "notify::active", [ly, oid] { S().call("setDisplayLyrics", J{{"oid", oid}, {"enabled", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(ly)))}}); });
+        adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), ly);
+    }
+    GtkWidget *ren = adw_action_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ren), "Rename display");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(ren), gtk_image_new_from_icon_name("document-edit-symbolic"));
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(ren), TRUE);
+    gtk_widget_set_name(ren, ("display-rename-" + oid).c_str());
+    on(ren, "activated", [oid, name] {
+        promptDialog("Rename display", "", "Display name", name, "Rename", [oid](const std::string &n) { S().call("renameDisplay", J{{"oid", oid}, {"name", n}}); });
+    });
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(ex), ren);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), ex);
+    rows.push_back(ex);
+}
+} // namespace
+
+void buildDisplaysPage(GtkWidget *page)
+{
+    GtkWidget *g = adw_preferences_group_new();
+    GtkWidget *g2 = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), "Displays");
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
     S().watchMany(page, {"displays", "currentZone", "webDisplayUrl", "artBase"}, [g, g2] {
         JsonObject *cz = S().currentZone();
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), cz ? esc("Send now playing from " + jstr(cz, "name") + " to a display.").c_str() : nullptr);
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), cz ? esc("Show " + jstr(cz, "name") + " on a display.").c_str() : nullptr);
         // Rebuild the rows (preferences groups own their rows: remove them one by one).
         for (GtkWidget *w : {g, g2}) {
             auto *rows = static_cast<std::vector<GtkWidget *> *>(g_object_get_data(G_OBJECT(w), "rows"));
@@ -852,25 +935,12 @@ void openDisplays()
         }
         auto *rows = static_cast<std::vector<GtkWidget *> *>(g_object_get_data(G_OBJECT(g), "rows"));
         JsonArray *ds = S().propArr("displays");
-        for (guint i = 0; i < jlen(ds); ++i) {
-            JsonObject *d = jat(ds, i);
-            GtkWidget *row = adw_switch_row_new();
-            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(d, "name").c_str());
-            const std::string type = jstr(d, "type");
-            std::string sub = jbool(d, "activeOnCurrent") ? "Showing now · " + type
-                            : !jstr(d, "activeZoneName").empty() ? "Showing " + jstr(d, "activeZoneName") + " · " + type : type;
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(sub).c_str());
-            adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name(type == "Chromecast" ? "video-display-symbolic" : "tv-symbolic"));
-            adw_switch_row_set_active(ADW_SWITCH_ROW(row), jbool(d, "activeOnCurrent"));
-            const std::string oid = jstr(d, "oid");
-            on(row, "notify::active", [row, oid] { S().call("setDisplayActive", J{{"oid", oid}, {"active", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(row)))}}); });
-            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-            rows->push_back(row);
-        }
+        for (guint i = 0; i < jlen(ds); ++i)
+            displayRow(g, jat(ds, i), *rows);
         if (!jlen(ds)) {
             GtkWidget *row = adw_action_row_new();
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "No displays found. Open the Web display URL below in a browser or enable a Chromecast in Roon.");
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "No available displays");
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Open the Web display address below in a browser, or enable a display in Roon.");
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
             rows->push_back(row);
         }
@@ -898,6 +968,13 @@ void openDisplays()
             rows2->push_back(row);
         }
     });
+}
+
+void openDisplays()
+{
+    GtkWidget *page;
+    AdwDialog *dlg = simpleDialog("Displays", 480, &page);
+    buildDisplaysPage(page);
     app().present(dlg);
 }
 
@@ -1221,6 +1298,7 @@ Player::Player(App &a)
                 linkLabelSet(artists, peopleMarkup(perf));
             else
                 linkLabelSet(artists, esc(jstr(np, "artist")));
+            linkLabelPeopleMenu(artists, perf);
         }
         gtk_widget_set_visible(artists, !std::string(gtk_label_get_text(GTK_LABEL(artists))).empty());
         coverSetKey(art, jstr(np, "image"));

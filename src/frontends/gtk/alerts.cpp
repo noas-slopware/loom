@@ -1,0 +1,212 @@
+// Roon's alerts: the warning triangle in the top bar with a count, the list it opens (import and rescan progress, the
+// backup that failed, stale background work, an offline storage location) and the toasts the Core's alert bar raises.
+// Prop `alerts`: docs/ipc-protocol.md "Alerts".
+#include "shell.h"
+
+#include "pages/settings.h"
+#include "widgets.h"
+
+#include <adwaita.h>
+
+#include <set>
+
+namespace loom::gtk {
+
+namespace {
+
+Store &S() { return app().store; }
+
+const char *iconFor(const std::string &severity, bool complete)
+{
+    if (complete)
+        return "object-select-symbolic";
+    if (severity == "error")
+        return "dialog-error-symbolic";
+    if (severity == "warning")
+        return "dialog-warning-symbolic";
+    if (severity == "progress")
+        return "content-loading-symbolic";
+    return "dialog-information-symbolic";
+}
+
+// An alert's action: a settings page of the Core, or a link.
+void runAction(JsonObject *action)
+{
+    const std::string target = jstr(action, "target"), url = jstr(action, "url");
+    if (!url.empty()) {
+        app().openUri(url);
+        return;
+    }
+    if (target == "settings/storage")
+        openSettings("storage");
+    else if (target == "settings/backups")
+        openSettings("core/backups");
+    else if (target == "settings/library")
+        openSettings("core/library");
+    else if (hasPrefix(target, "settings/"))
+        openSettings("core");
+}
+
+void fillAlerts(GtkWidget *list, GtkWidget *empty)
+{
+    clearChildren(list);
+    JsonArray *items = jarr(S().propObj("alerts"), "items");
+    for (guint i = 0; i < jlen(items); ++i) {
+        JsonObject *a = jat(items, i);
+        const std::string sev = jstr(a, "severity"), id = jstr(a, "id"), kind = jstr(a, "kind");
+        const bool complete = jbool(a, "complete");
+        const std::string detail = jstr(a, "detail");
+        JsonObject *action = jobj(a, "action");
+        JsonObject *prog = jobj(a, "progress");
+
+        GtkWidget *row;
+        const bool expandable = !detail.empty() || action || kind == "bgworkStale";
+        if (expandable) {
+            row = adw_expander_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(a, "title").c_str());
+            adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(row), jstr(a, "text").c_str());
+            adw_expander_row_add_prefix(ADW_EXPANDER_ROW(row), gtk_image_new_from_icon_name(iconFor(sev, complete)));
+            GtkWidget *inner = vbox(8);
+            setMargins(inner, 8, 12, 12, 12);
+            if (!detail.empty()) {
+                GtkWidget *d = label(detail, {"dim-label"}, 0.0f);
+                gtk_label_set_wrap(GTK_LABEL(d), TRUE);
+                gtk_box_append(GTK_BOX(inner), d);
+            }
+            GtkWidget *btns = hbox(8);
+            gtk_widget_set_halign(btns, GTK_ALIGN_END);
+            if (kind == "bgworkStale") {
+                GtkWidget *snooze = gtk_button_new_with_label("Remind Me Later");
+                gtk_widget_set_name(snooze, "alert-snooze");
+                onClick(snooze, [] { S().call("alertsSnooze"); });
+                gtk_box_append(GTK_BOX(btns), snooze);
+            }
+            if (action) {
+                GtkWidget *go = gtk_button_new_with_label(jstr(action, "label").c_str());
+                gtk_widget_add_css_class(go, "suggested-action");
+                gtk_widget_set_name(go, ("alert-action-" + id).c_str());
+                J act(action);
+                onClick(go, [act] { runAction(act.obj()); });
+                gtk_box_append(GTK_BOX(btns), go);
+            }
+            gtk_box_append(GTK_BOX(inner), btns);
+            // the expander's content is a plain row that holds the inner box
+            GtkWidget *content = gtk_list_box_row_new();
+            gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(content), inner);
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(content), FALSE);
+            adw_expander_row_add_row(ADW_EXPANDER_ROW(row), content);
+            if (sev == "warning" || sev == "error")
+                adw_expander_row_set_expanded(ADW_EXPANDER_ROW(row), TRUE);
+        } else {
+            row = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(a, "title").c_str());
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(a, "text").c_str());
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name(iconFor(sev, complete)));
+            if (sev == "progress" && prog && jint(prog, "total", 0) > 0) {
+                GtkWidget *pb = gtk_progress_bar_new();
+                gtk_progress_bar_set_fraction(GTK_PROGRESS_BAR(pb), double(jint(prog, "done", 0)) / double(jint(prog, "total", 1)));
+                gtk_widget_set_valign(pb, GTK_ALIGN_CENTER);
+                gtk_widget_set_size_request(pb, 90, -1);
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), pb);
+            }
+        }
+        gtk_widget_set_name(row, ("alert-" + id).c_str());
+        gtk_list_box_append(GTK_LIST_BOX(list), row);
+    }
+    gtk_widget_set_visible(empty, jlen(items) == 0);
+}
+
+} // namespace
+
+void openAlerts()
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Alerts");
+    adw_dialog_set_content_width(d, 520);
+    adw_dialog_set_content_height(d, 560);
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    GtkWidget *box = vbox(12);
+    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *list = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(list, "boxed-list");
+    gtk_widget_set_name(list, "alerts-list");
+    gtk_widget_set_valign(list, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(box), list);
+    GtkWidget *empty = statusPage("object-select-symbolic", "Nothing needs your attention", "Roon has no alerts right now.");
+    gtk_box_append(GTK_BOX(box), empty);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
+    adw_dialog_set_child(d, tv);
+    S().watch(list, "alerts", [list, empty] { fillAlerts(list, empty); });
+    app().present(d);
+}
+
+// The top bar's triangle: shown while the Core has anything to say, with the count of what needs attention.
+GtkWidget *alertsButton()
+{
+    GtkWidget *b = gtk_button_new();
+    gtk_widget_add_css_class(b, "alerts-button");
+    gtk_widget_set_name(b, "alerts-button");
+    GtkWidget *in = hbox(4);
+    GtkWidget *icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
+    GtkWidget *count = label("", {"caption-heading"});
+    gtk_box_append(GTK_BOX(in), icon);
+    gtk_box_append(GTK_BOX(in), count);
+    gtk_button_set_child(GTK_BUTTON(b), in);
+    gtk_widget_add_css_class(b, "flat");
+    onClick(b, [] { openAlerts(); });
+    S().watch(b, "alerts", [b, icon, count] {
+        JsonObject *a = S().propObj("alerts");
+        const gint64 n = jint(a, "count", 0), total = jint(a, "total", 0);
+        gtk_widget_set_visible(b, total > 0);
+        gtk_label_set_text(GTK_LABEL(count), n > 0 ? std::to_string(n).c_str() : "");
+        gtk_widget_set_visible(count, n > 0);
+        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : "emblem-synchronizing-symbolic");
+        if (n > 0)
+            gtk_widget_add_css_class(b, "warning");
+        else
+            gtk_widget_remove_css_class(b, "warning");
+        gtk_widget_set_tooltip_text(b, n == 0 ? "Roon is busy in the background" : n == 1 ? "1 alert needs your attention" : (std::to_string(n) + " alerts need your attention").c_str());
+    });
+    return b;
+}
+
+// Toasts: every new entry of alerts.toasts (the Core's alert bar) shows once. What is there at startup is history.
+void installAlerts()
+{
+    auto *seen = new std::set<std::string>;
+    auto *first = new bool(true);
+    S().watch(app().win, "alerts", [seen, first] {
+        JsonArray *toasts = jarr(S().propObj("alerts"), "toasts");
+        for (guint i = 0; i < jlen(toasts); ++i) {
+            JsonObject *t = jat(toasts, i);
+            const std::string id = jstr(t, "id");
+            if (!seen->insert(id).second || *first)
+                continue;
+            std::string text = jstr(t, "name");
+            if (text.empty())
+                text = jstr(t, "textKey");
+            JsonObject *p = jobj(t, "parameters");
+            if (p) {
+                GList *members = json_object_get_members(p);
+                for (GList *it = members; it; it = it->next) {
+                    const std::string v = jstr(p, static_cast<const char *>(it->data));
+                    if (!v.empty())
+                        text += (text.empty() ? "" : ": ") + v;
+                }
+                g_list_free(members);
+            }
+            if (!text.empty())
+                app().toast(text);
+        }
+        *first = false;
+    }, true);
+}
+
+} // namespace loom::gtk

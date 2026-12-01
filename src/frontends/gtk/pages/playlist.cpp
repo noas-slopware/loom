@@ -4,6 +4,7 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "lists.h"
 #include "table.h"
 
 #include <algorithm>
@@ -66,6 +67,24 @@ std::string headline(JsonObject *info)
 }
 
 // The row's artist line without the "12. " position the Core puts in front.
+std::vector<std::string> splitWords(const std::string &text)
+{
+    std::vector<std::string> out;
+    std::string cur;
+    for (char c : text) {
+        if (c == ' ' || c == '\t') {
+            if (!cur.empty())
+                out.push_back(cur);
+            cur.clear();
+        } else {
+            cur += c;
+        }
+    }
+    if (!cur.empty())
+        out.push_back(cur);
+    return out;
+}
+
 std::string artistOf(JsonObject *r)
 {
     std::string s = jstr(r, "subtitle");
@@ -95,6 +114,7 @@ struct Pp {
     GtkWidget *hero = nullptr, *stack = nullptr;
     std::shared_ptr<bool> narrow = std::make_shared<bool>(false);
     bool reorderable = false;
+    bool filtering = false;   // a text filter is on: rows can't be dragged to a place in a part of the list
     std::set<std::string> columns;
     GtkWidget *moreBtn = nullptr, *improveBtn = nullptr;
 };
@@ -276,7 +296,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
 void applyColumns(Pp *s)
 {
     const bool n = *s->narrow;
-    tableSetVisible(s->table, "drag", !n && s->reorderable);
+    tableSetVisible(s->table, "drag", !n && s->reorderable && !s->filtering);
     for (const ColDef &c : kCols)
         tableSetVisible(s->table, c.id, !n && s->columns.count(c.id));
     tableSetVisible(s->table, "art", true);
@@ -533,6 +553,28 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     setMargins(s->hero, 18, 24, 12, 24);
     adw_clamp_set_child(ADW_CLAMP(clamp), s->hero);
     gtk_box_append(GTK_BOX(root), clamp);
+    // Filter tracks: every word must be in the title, artist or album (the Core has no filter here, the rows are all loaded)
+    GtkWidget *fentry = delayedEntry("Filter tracks", 250, [s](const std::string &text) {
+        std::vector<std::string> words;
+        for (const std::string &w : splitWords(lower(text)))
+            words.push_back(w);
+        s->filtering = !words.empty();
+        tableSetFilter(s->table, words.empty() ? std::function<bool(JsonObject *)>() : [words](JsonObject *r) {
+            const std::string hay = lower(jstr(r, "title") + " " + artistOf(r) + " " + albumOf(r));
+            for (const std::string &w : words)
+                if (hay.find(w) == std::string::npos)
+                    return false;
+            return true;
+        });
+        applyColumns(s);
+    });
+    gtk_widget_set_name(fentry, "playlist-filter");
+    GtkWidget *fclamp = adw_clamp_new();
+    adw_clamp_set_maximum_size(ADW_CLAMP(fclamp), 1200);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(fclamp), 900);
+    setMargins(fentry, 0, 24, 8, 24);
+    adw_clamp_set_child(ADW_CLAMP(fclamp), fentry);
+    gtk_box_append(GTK_BOX(root), fclamp);
     gtk_box_append(GTK_BOX(root), s->stack);
     p.setContent(root, GTK_SCROLLED_WINDOW(s->table.scroller));
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), columnChooser(s));

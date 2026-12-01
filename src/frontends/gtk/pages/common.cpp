@@ -2,6 +2,7 @@
 
 #include "../shell.h"
 
+#include <ctime>
 #include <list>
 
 namespace loom::gtk {
@@ -105,6 +106,10 @@ Page makePage(const NavArgs &args, const std::string &title, const PageOptions &
     adw_breakpoint_bin_set_child(ADW_BREAKPOINT_BIN(p.bin), p.overlay);
     adw_toolbar_view_set_content(p.toolbar, p.bin);
     auto *layout = new LayoutListeners;
+    // A page made while the window is on screen starts with the layout it will be given: building it wide first and
+    // then rebuilding it narrow (what the breakpoint would otherwise cause) costs a whole page of widgets on a phone.
+    if (app().nav && gtk_widget_get_width(GTK_WIDGET(app().nav)) > 0)
+        layout->narrow = gtk_widget_get_width(GTK_WIDGET(app().nav)) <= 600;
     g_object_set_data_full(G_OBJECT(p.bin), "layout", layout, +[](gpointer d) { delete static_cast<LayoutListeners *>(d); });
     AdwBreakpoint *bp = adw_breakpoint_new(adw_breakpoint_condition_parse("max-width: 600sp"));
     GtkWidget *bin = p.bin;
@@ -195,6 +200,8 @@ const PageDef *findPage(const std::string &id)
     static const std::vector<PageDef> table = {
         {"home", pageHome, true},
         {"homemore", pageHomeMore, false},
+        {"homestats", pageHomeStats, false},
+        {"discover", pageDiscover, false},
         {"albums", pageAlbums, true},
         {"album", pageAlbum, false},
         {"artists", pageArtists, true},

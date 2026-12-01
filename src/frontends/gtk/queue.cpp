@@ -37,7 +37,7 @@ struct QRow {
 
 struct QueueView {
     GtkWidget *root = nullptr, *list = nullptr, *scroll = nullptr, *jump = nullptr, *count = nullptr, *clear = nullptr, *bars = nullptr, *selLabel = nullptr;
-    GtkWidget *stack = nullptr, *radioBox = nullptr;
+    GtkWidget *stack = nullptr, *radioBox = nullptr, *playedPill = nullptr, *hint = nullptr;
     GtkStringList *items = nullptr;
     std::vector<std::string> shown;                 // what the list shows: "h:now", "h:upcoming", "g:<id>:<n>", "r:<id>"
     std::unordered_map<std::string, int> index;     // row id -> index in the queue model
@@ -225,6 +225,29 @@ void replaceItems(QueueView *q, const std::vector<std::string> &v)
             delete h;
         });
     }
+}
+
+// "Scroll up to see previously queued items" right after the jump to the playing track, "Jump to played items" when
+// the list is scrolled down into the upcoming ones, and the bottom pill saying where it takes you.
+void queuePills(QueueView *q)
+{
+    if (!q->playedPill || !q->scroll)
+        return;
+    int hpos = -1;
+    for (size_t i = 0; i < q->shown.size(); ++i)
+        if (q->shown[i] == "h:now")
+            hpos = int(i);
+    // rows before the playing header: the played ones (and the played heading)
+    const bool played = hpos > 0;
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(q->scroll));
+    const double rowH = 52, value = gtk_adjustment_get_value(adj), page = gtk_adjustment_get_page_size(adj);
+    const double target = hpos * rowH;
+    gtk_widget_set_visible(q->playedPill, played && value > target + rowH * 2);
+    gtk_widget_set_visible(q->hint, played && value >= target - rowH * 1.5 && value <= target + rowH * 2 && page > 0);
+    if (played && value + page < target + rowH)
+        gtk_button_set_label(GTK_BUTTON(q->jump), "Jump to upcoming");
+    else
+        gtk_button_set_label(GTK_BUTTON(q->jump), "Jump to now playing");
 }
 
 void queueJump(QueueView *q)
@@ -769,6 +792,27 @@ GtkWidget *queuePage()
     gtk_widget_set_visible(q->jump, FALSE);
     onClick(q->jump, [q] { queueJump(q); });
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->jump);
+    q->playedPill = gtk_button_new_with_label("Jump to played items");
+    addClasses(q->playedPill, {"pill", "osd"});
+    gtk_widget_set_name(q->playedPill, "queue-jump-played");
+    gtk_widget_set_halign(q->playedPill, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(q->playedPill, GTK_ALIGN_START);
+    gtk_widget_set_margin_top(q->playedPill, 12);
+    gtk_widget_set_visible(q->playedPill, FALSE);
+    onClick(q->playedPill, [q] {
+        q->userScrolled = true;
+        gtk_list_view_scroll_to(GTK_LIST_VIEW(q->list), 0, GTK_LIST_SCROLL_NONE, nullptr);
+    });
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->playedPill);
+    q->hint = label("Scroll up to see previously queued items", {"dim-label", "caption"}, 0.5f);
+    gtk_widget_set_name(q->hint, "queue-hint");
+    gtk_widget_set_visible(q->hint, FALSE);
+    gtk_box_append(GTK_BOX(q->root), q->hint);   // above the list, under the header (moved there below)
+    {
+        GtkAdjustment *vadj = gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(q->scroll));
+        g_signal_connect(vadj, "value-changed", cb(+[](GtkAdjustment *, gpointer ud) { queuePills(static_cast<QueueView *>(ud)); }), q);
+        g_signal_connect(vadj, "changed", cb(+[](GtkAdjustment *, gpointer ud) { queuePills(static_cast<QueueView *>(ud)); }), q);
+    }
     GtkWidget *empty = statusPage("view-list-symbolic", "Nothing queued", "Go find something to play!");
     q->stack = stateStack(ov, empty);
     gtk_box_append(GTK_BOX(q->root), q->stack);
@@ -817,6 +861,7 @@ GtkWidget *queuePage()
             S().ensureAll("queue");
         replaceItems(q, buildShown(q));
         refreshSelectionUi(q);
+        queuePills(q);
         stateSet(q->stack, m->count() > 0 ? "content" : (m->known ? "empty" : "loading"));
         const int cur = queueCurrent();
         const std::string id = cur >= 0 ? jstr(m->row(cur), "id") : "";

@@ -138,6 +138,7 @@ private:
     std::vector<std::unique_ptr<Listener>> m_listeners;
     guint m_nextId = 1;
     int m_firing = 0;
+    guint64 m_batch = 0;   // the message being applied (watchMany runs once per message)
     bool m_needCompact = false;
 
     double m_posAnchor = 0;

@@ -154,12 +154,13 @@ GtkWidget *artistEssentials(const std::string &artistKey)
         return nullptr;
     JsonArray *items = jarr(es, "items");
     JsonObject *fy = jobj(es, "forYou");
-    const bool hidden = jbool(es, "hidden");
-    if (!jlen(items) && !jlen(jarr(fy, "tracks")) && !jbool(es, "loading"))
+    // Hidden for this artist: the Core sends no clips, so the shelf stays as a header with "Show Essentials for this artist".
+    const bool hidden = jbool(es, "hidden") || jbool(x, "essentialsHidden");
+    if (!hidden && !jlen(items) && !jlen(jarr(fy, "tracks")) && !jbool(es, "loading"))
         return nullptr;
     GtkWidget *root = vbox(18);
     gtk_widget_set_name(root, "essentials");
-    if (jlen(items) || jbool(es, "loading")) {
+    if (hidden || jlen(items) || jbool(es, "loading")) {
         Shelf s = shelf("Discover the Essentials");
         GtkWidget *menu = gtk_menu_button_new();
         gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(menu), "view-more-symbolic");

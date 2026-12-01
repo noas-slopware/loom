@@ -32,6 +32,14 @@ ArtLoader::~ArtLoader()
     g_clear_object(&m_session);
 }
 
+void ArtLoader::clearCache()
+{
+    for (auto &[k, tex] : m_cache)
+        g_object_unref(tex);
+    m_cache.clear();
+    m_order.clear();
+}
+
 void ArtLoader::setArtBase(const std::string &base)
 {
     m_artBase = base;
@@ -134,22 +142,52 @@ void ArtLoader::cache(const std::string &url, GdkTexture *tex)
     }
 }
 
+// The picture is decoded in a worker thread (a JPEG is a few ms on a desktop and tens on a phone: not on the main loop,
+// where it would stall scrolling); the texture comes back to the main loop to be cached and handed out.
+struct DecodeJob {
+    ArtLoader *self;
+    ArtLoader::Fetch *fetch;
+    GBytes *bytes;
+    guint status;
+};
+
 void ArtLoader::onFetchDone(GObject *src, GAsyncResult *res, gpointer userData)
 {
     auto *f = static_cast<Fetch *>(userData);
     ArtLoader *self = f->self;
     GError *err = nullptr;
     GBytes *bytes = soup_session_send_and_read_finish(SOUP_SESSION(src), res, &err);
-    GdkTexture *tex = nullptr;
     const guint status = f->msg ? soup_message_get_status(f->msg) : 0;
     if (err)
         g_error_free(err);
-    if (bytes) {
-        if (g_bytes_get_size(bytes) > 0 && status >= 200 && status < 300)
-            tex = gdk_texture_new_from_bytes(bytes, nullptr);
-        g_bytes_unref(bytes);
-    }
     g_clear_object(&f->msg);
+    if (bytes && g_bytes_get_size(bytes) > 0 && status >= 200 && status < 300) {
+        auto *job = new DecodeJob{self, f, bytes, status};
+        GTask *task = g_task_new(nullptr, nullptr, +[](GObject *, GAsyncResult *r, gpointer ud) {
+            auto *j = static_cast<DecodeJob *>(ud);
+            GdkTexture *tex = GDK_TEXTURE(g_task_propagate_pointer(G_TASK(r), nullptr));
+            j->self->finishFetch(j->fetch, tex, j->status);
+            if (tex)
+                g_object_unref(tex);
+            g_bytes_unref(j->bytes);
+            delete j;
+        }, job);
+        g_task_set_task_data(task, job, nullptr);
+        g_task_run_in_thread(task, +[](GTask *t, gpointer, gpointer td, GCancellable *) {
+            auto *j = static_cast<DecodeJob *>(td);
+            GdkTexture *tex = gdk_texture_new_from_bytes(j->bytes, nullptr);
+            g_task_return_pointer(t, tex, nullptr);
+        });
+        g_object_unref(task);
+        return;
+    }
+    if (bytes)
+        g_bytes_unref(bytes);
+    self->finishFetch(f, nullptr, status);
+}
+
+void ArtLoader::finishFetch(Fetch *f, GdkTexture *tex, guint status)
+{
     // The Core answers a picture it hasn't got ready yet (a streaming cover it still fetches, a
     // busy image server) with an error, and a 404 only when there is none: ask again for the former.
     if (!tex && status != 404 && ++f->tries < 4) {
@@ -160,17 +198,15 @@ void ArtLoader::onFetchDone(GObject *src, GAsyncResult *res, gpointer userData)
         }, f);
         return;
     }
-    self->m_inflight.erase(f->url);
+    m_inflight.erase(f->url);
     if (tex)
-        self->cache(f->url, tex);
+        cache(f->url, tex);
     for (auto &w : f->waiters) {
         GObject *g = w.first;
         dropGuard(&w.first);
         if (tex && w.second && g)
             w.second(tex);
     }
-    if (tex)
-        g_object_unref(tex);
     delete f;
 }
 

@@ -19,6 +19,8 @@ struct State {
     std::function<void(GtkWidget *, JsonObject *)> context;
     std::function<void(const std::string &, GtkSortType)> onSort;
     bool syncing = false;
+    GtkFilter *filter = nullptr;                     // client-side text filter over the loaded rows (tableSetFilter)
+    std::function<bool(JsonObject *)> match;
 };
 
 struct ColCtx {
@@ -42,13 +44,26 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
     st->onSort = std::move(onSort);
     auto *ctxs = new std::vector<std::unique_ptr<ColCtx>>;
 
-    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(g_object_ref(app().store.list(modelId)))));
+    // every row passes until tableSetFilter says otherwise (rows that are still loading always pass)
+    st->filter = GTK_FILTER(gtk_custom_filter_new(+[](gpointer item, gpointer ud) -> gboolean {
+        auto *s = static_cast<State *>(ud);
+        if (!s->match)
+            return TRUE;
+        JsonObject *o = loom_row_get(LOOM_ROW(item));
+        return !o || s->match(o);
+    }, st, nullptr));
+    GtkFilterListModel *filtered = gtk_filter_list_model_new(G_LIST_MODEL(g_object_ref(app().store.list(modelId))), st->filter);
+    GtkSelectionModel *sel = GTK_SELECTION_MODEL(gtk_no_selection_new(G_LIST_MODEL(filtered)));
     GtkWidget *view = gtk_column_view_new(sel);
     gtk_widget_add_css_class(view, "data-table");
     gtk_column_view_set_single_click_activate(GTK_COLUMN_VIEW(view), TRUE);
     gtk_column_view_set_show_row_separators(GTK_COLUMN_VIEW(view), TRUE);
     gtk_column_view_set_reorderable(GTK_COLUMN_VIEW(view), FALSE);
-    g_object_set_data_full(G_OBJECT(view), "table-state", st, +[](gpointer p) { delete static_cast<State *>(p); });
+    g_object_set_data_full(G_OBJECT(view), "table-state", st, +[](gpointer p) {
+        auto *s = static_cast<State *>(p);
+        g_clear_object(&s->filter);
+        delete s;
+    });
     g_object_set_data_full(G_OBJECT(view), "table-ctx", ctxs, +[](gpointer p) { delete static_cast<std::vector<std::unique_ptr<ColCtx>> *>(p); });
 
     for (size_t i = 0; i < st->cols.size(); ++i) {
@@ -121,8 +136,13 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
         State *st = stateOf(GTK_WIDGET(v));
         if (!st || !st->activate)
             return;
-        if (JsonObject *row = app().store.model(st->modelId)->row(int(pos)))
+        // the position is in the filtered list: take the row from the item itself
+        gpointer item = g_list_model_get_item(G_LIST_MODEL(gtk_column_view_get_model(v)), pos);
+        if (!item)
+            return;
+        if (JsonObject *row = loom_row_get(LOOM_ROW(item)))
             st->activate(row, pos);
+        g_object_unref(item);
     }), nullptr);
 
     if (st->onSort) {
@@ -160,6 +180,15 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
     gtk_widget_set_vexpand(t.scroller, TRUE);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(t.scroller), clamp);
     return t;
+}
+
+void tableSetFilter(const Table &t, std::function<bool(JsonObject *)> fn)
+{
+    State *st = stateOf(t.view);
+    if (!st)
+        return;
+    st->match = std::move(fn);
+    gtk_filter_changed(st->filter, GTK_FILTER_CHANGE_DIFFERENT);
 }
 
 void tableSetContext(const Table &t, std::function<void(GtkWidget *, JsonObject *)> fn)

@@ -37,12 +37,15 @@ add_executable(loom-gtk
     signalpath.h signalpath.cpp
     muse.h muse.cpp muse_eq.cpp
     queue.h queue.cpp
+    queuetools.cpp
+    alerts.cpp
     shell.h shell.cpp
     LoomIpcClient.h LoomIpcClient.cpp
     ArtLoader.h ArtLoader.cpp
     pages/pages.h
     pages/common.cpp
     pages/home.cpp
+    pages/discover.cpp
     pages/albums.cpp
     pages/focus.cpp pages/focus.h
     pages/album.cpp

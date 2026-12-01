@@ -2,6 +2,7 @@
 // New releases, Daily Mixes, Playlists by Roon, Recent listening, What you've been listening to,
 // Popular local stations, Your recent artists, Genres for you, TIDAL playlists.
 #include "pages.h"
+#include "../menus.h"
 
 #include <algorithm>
 #include <cmath>
@@ -12,6 +13,8 @@ namespace loom::gtk {
 namespace {
 
 Store &S() { return app().store; }
+void openTopGenres();
+GtkWidget *moreButton(const char *name, std::function<void()> fn);
 
 std::string hm(double minutes)
 {
@@ -422,6 +425,130 @@ void donutDraw(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer data)
     }
 }
 
+GtkWidget *moreButton(const char *name, std::function<void()> fn)
+{
+    GtkWidget *b = gtk_button_new_with_label("More");
+    gtk_widget_add_css_class(b, "flat");
+    gtk_widget_set_name(b, name);
+    onClick(b, std::move(fn));
+    return b;
+}
+
+// --- the top lists: Your top artists / releases (pages) and Your top genres (a modal), each with its own period ---
+std::string periodName(const std::string &k)
+{
+    return k == "week" ? "Last week" : k == "month" ? "Last month" : k == "year" ? "Last year" : k == "alltime" ? "All time" : k;
+}
+
+GtkWidget *statsMoreBody(const std::string &kind)
+{
+    GtkWidget *box = vbox(12);
+    setMargins(box, 12, 18, 24, 18);
+    GtkWidget *bar = hbox(8);
+    GtkWidget *dd = gtk_drop_down_new(nullptr, nullptr);
+    gtk_widget_set_name(dd, "stats-period");
+    gtk_widget_set_halign(dd, GTK_ALIGN_START);
+    gtk_box_append(GTK_BOX(bar), dd);
+    gtk_box_append(GTK_BOX(box), bar);
+    GtkWidget *list = boxedList();
+    gtk_widget_set_name(list, "stats-list");
+    gtk_box_append(GTK_BOX(box), list);
+    GtkWidget *status = label("", {"dim-label"}, 0.5f);
+    gtk_box_append(GTK_BOX(box), status);
+    auto *updating = new bool(false);
+    g_object_set_data_full(G_OBJECT(box), "upd", updating, +[](gpointer p) { delete static_cast<bool *>(p); });
+    auto *periods = new std::vector<std::string>;
+    g_object_set_data_full(G_OBJECT(box), "periods", periods, +[](gpointer p) { delete static_cast<std::vector<std::string> *>(p); });
+    auto *ddSelf = new std::pair<std::string, GtkWidget *>(kind, box);
+    g_signal_connect(dd, "notify::selected", cb(+[](GObject *o, GParamSpec *, gpointer ud) {
+        auto *self = static_cast<std::pair<std::string, GtkWidget *> *>(ud);
+        auto *upd = static_cast<bool *>(g_object_get_data(G_OBJECT(self->second), "upd"));
+        auto *ps = static_cast<std::vector<std::string> *>(g_object_get_data(G_OBJECT(self->second), "periods"));
+        const guint i = gtk_drop_down_get_selected(GTK_DROP_DOWN(o));
+        if (!*upd && i < ps->size())
+            S().call("homeStatsMore", J{{"kind", self->first}, {"period", (*ps)[i]}});
+    }), ddSelf);
+    g_object_set_data_full(G_OBJECT(box), "dd-self", ddSelf, +[](gpointer p) { delete static_cast<std::pair<std::string, GtkWidget *> *>(p); });
+    S().watch(box, "homeStatsMore", [box, dd, list, status, kind, updating, periods] {
+        JsonObject *x = S().propObj("homeStatsMore");
+        if (!x || jstr(x, "kind") != kind) {
+            clearChildren(list);
+            gtk_label_set_text(GTK_LABEL(status), "Loading…");
+            gtk_widget_set_visible(status, TRUE);
+            return;
+        }
+        *updating = true;
+        periods->clear();
+        JsonArray *ps = jarr(x, "periods");
+        GtkStringList *sl = gtk_string_list_new(nullptr);
+        guint sel = 0;
+        for (guint i = 0; i < jlen(ps); ++i) {
+            periods->push_back(jstrAt(ps, i));
+            gtk_string_list_append(sl, periodName(jstrAt(ps, i)).c_str());
+            if (jstrAt(ps, i) == jstr(x, "period"))
+                sel = i;
+        }
+        gtk_drop_down_set_model(GTK_DROP_DOWN(dd), G_LIST_MODEL(sl));
+        g_object_unref(sl);
+        gtk_drop_down_set_selected(GTK_DROP_DOWN(dd), sel);
+        *updating = false;
+        clearChildren(list);
+        JsonArray *rows = jarr(x, "rows");
+        const double mx = std::max(1.0, jnum(x, "max"));
+        for (guint i = 0; i < jlen(rows); ++i) {
+            JsonObject *r = jat(rows, i);
+            GtkWidget *row = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+            const std::string title = jstr(r, "title").empty() ? jstr(r, "name") : jstr(r, "title");
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
+            if (kind == "albums")
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(r, "artist").c_str());
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), kind == "artists" ? avatar(title, jstr(r, "image"), 48) : cover(jstr(r, "image"), 48));
+            GtkWidget *end = vbox(4);
+            gtk_widget_set_valign(end, GTK_ALIGN_CENTER);
+            GtkWidget *t = label(hm(jnum(r, "minutes")), {"dim-label", "caption", "numeric"}, 1.0f);
+            gtk_box_append(GTK_BOX(end), t);
+            GtkWidget *lb = gtk_level_bar_new_for_interval(0, mx);
+            gtk_level_bar_set_value(GTK_LEVEL_BAR(lb), jnum(r, "minutes"));
+            gtk_widget_set_size_request(lb, 90, -1);
+            gtk_box_append(GTK_BOX(end), lb);
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), end);
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+            const std::string key = jstr(r, "key");
+            setRowActivate(row, [kind, key, title] {
+                if (kind == "artists")
+                    app().openArtist(key);
+                else if (kind == "albums")
+                    app().openAlbum(key);
+                else
+                    app().openGenre(title);
+            });
+            gtk_list_box_append(GTK_LIST_BOX(list), row);
+        }
+        gtk_widget_set_visible(status, jlen(rows) == 0);
+        gtk_label_set_text(GTK_LABEL(status), jbool(x, "failed") ? "Roon couldn't load this list." : jbool(x, "loading") ? "Loading…" : "Nothing played in this period.");
+    });
+    S().call("homeStatsMore", J{{"kind", kind}});
+    return box;
+}
+
+void openTopGenres()
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Your top genres");
+    adw_dialog_set_content_width(d, 520);
+    adw_dialog_set_content_height(d, 640);
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), statsMoreBody("genres"));
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
+    adw_dialog_set_child(d, tv);
+    g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer) { S().call("homeStatsMoreClear"); }), nullptr);
+    app().present(d);
+}
+
 GtkWidget *statsCards(JsonObject *s7)
 {
     GtkWidget *fb = gtk_flow_box_new();
@@ -435,8 +562,12 @@ GtkWidget *statsCards(JsonObject *s7)
     GtkWidget *gc = vbox(12);
     gtk_widget_add_css_class(gc, "card");
     gtk_widget_set_size_request(gc, 260, 340);
-    GtkWidget *gt = label("Genres", {"heading"});
+    GtkWidget *gt = hbox(6);
     setMargins(gt, 16, 16, 0, 16);
+    GtkWidget *gtl = label("Genres", {"heading"});
+    gtk_widget_set_hexpand(gtl, TRUE);
+    gtk_box_append(GTK_BOX(gt), gtl);
+    gtk_box_append(GTK_BOX(gt), moreButton("home-more-genres", [] { openTopGenres(); }));
     gtk_box_append(GTK_BOX(gc), gt);
     GtkWidget *area = gtk_drawing_area_new();
     gtk_widget_add_css_class(area, "accent");
@@ -475,7 +606,14 @@ GtkWidget *statsCards(JsonObject *s7)
         gtk_widget_set_size_request(c, 260, 340);
         GtkWidget *inner = vbox(10);
         setMargins(inner, 16);
-        gtk_box_append(GTK_BOX(inner), label(artists ? "Your top artists" : "Your top releases", {"heading"}));
+        GtkWidget *head = hbox(6);
+        GtkWidget *headLabel = label(artists ? "Your top artists" : "Your top releases", {"heading"});
+        gtk_widget_set_hexpand(headLabel, TRUE);
+        gtk_box_append(GTK_BOX(head), headLabel);
+        gtk_box_append(GTK_BOX(head), moreButton(artists ? "home-more-artists" : "home-more-releases", [artists] {
+            app().go("homestats", {{"kind", artists ? "artists" : "albums"}});
+        }));
+        gtk_box_append(GTK_BOX(inner), head);
         JsonArray *rows = jarr(s7, artists ? "artists" : "albums");
         const double mx = std::max(1.0, jnum(s7, artists ? "maxArtist" : "maxAlbum"));
         for (guint i = 0; i < jlen(rows); ++i) {
@@ -652,6 +790,7 @@ GtkWidget *featured(JsonArray *rows)
             gtk_box_append(GTK_BOX(pc2), nl);
             if (!jstr(p, "subtitle").empty())
                 gtk_box_append(GTK_BOX(pc2), label(jstr(p, "subtitle"), {"dim-label", "caption"}, 0.5f));
+            onContextMenu(pc2, [pc2, held = J(p)](double x, double y) { openRowMenuAt(pc2, x, y, "artist", held.obj()); });
             gtk_box_append(GTK_BOX(people), pc2);
         }
         gtk_box_append(GTK_BOX(card), hscroller(people));
@@ -689,11 +828,94 @@ GtkWidget *tidalPlaylists()
     return s.root;
 }
 
+// A column of sections that are built when they come near the viewport (see the comment at its use).
+class LazyHome {
+public:
+    LazyHome(GtkWidget *holder, GtkWidget *body, GtkAdjustment *adj) : m_holder(holder), m_body(body), m_adj(GTK_ADJUSTMENT(g_object_ref(adj)))
+    {
+        m_h1 = g_signal_connect(m_adj, "value-changed", G_CALLBACK(+[](GtkAdjustment *, gpointer d) { static_cast<LazyHome *>(d)->schedule(); }), this);
+        m_h2 = g_signal_connect(m_adj, "changed", G_CALLBACK(+[](GtkAdjustment *, gpointer d) { static_cast<LazyHome *>(d)->schedule(); }), this);
+    }
+    ~LazyHome()
+    {
+        g_signal_handler_disconnect(m_adj, m_h1);
+        g_signal_handler_disconnect(m_adj, m_h2);
+        if (m_idle)
+            g_source_remove(m_idle);
+        g_object_unref(m_adj);
+    }
+    void add(int estimate, std::function<GtkWidget *()> build, bool now = false)
+    {
+        Item it;
+        it.slot = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+        it.build = std::move(build);
+        gtk_box_append(GTK_BOX(m_holder), it.slot);
+        if (now) {
+            fill(it);
+        } else {
+            gtk_widget_set_size_request(it.slot, -1, estimate);
+        }
+        m_items.push_back(std::move(it));
+    }
+    void pump() { schedule(); }
+
+private:
+    struct Item {
+        GtkWidget *slot = nullptr;
+        std::function<GtkWidget *()> build;
+        bool done = false;
+    };
+    void fill(Item &it)
+    {
+        it.done = true;
+        GtkWidget *w = it.build();
+        gtk_widget_set_size_request(it.slot, -1, -1);
+        if (w)
+            gtk_box_append(GTK_BOX(it.slot), w);
+        else
+            gtk_widget_set_visible(it.slot, FALSE);
+    }
+    void schedule()
+    {
+        if (m_idle)
+            return;
+        m_idle = g_idle_add_full(G_PRIORITY_DEFAULT_IDLE, +[](gpointer d) -> gboolean {
+            auto *self = static_cast<LazyHome *>(d);
+            self->m_idle = 0;
+            self->step();
+            return G_SOURCE_REMOVE;
+        }, this, nullptr);
+    }
+    // Builds the first section that is not built and within a screen and a half of the viewport; asks again after the layout.
+    void step()
+    {
+        const double reach = gtk_adjustment_get_value(m_adj) + gtk_adjustment_get_page_size(m_adj) * 1.5 + 200;
+        for (Item &it : m_items) {
+            if (it.done)
+                continue;
+            graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), out;
+            if (!gtk_widget_compute_point(it.slot, m_body, &zero, &out))
+                return;
+            if (gtk_adjustment_get_page_size(m_adj) <= 0 || out.y > reach)
+                return;   // not laid out yet (the "changed" signal asks again), or still far below
+            fill(it);
+            schedule();
+            return;
+        }
+    }
+    GtkWidget *m_holder, *m_body;
+    GtkAdjustment *m_adj;
+    gulong m_h1 = 0, m_h2 = 0;
+    guint m_idle = 0;
+    std::vector<Item> m_items;
+};
+
 } // namespace
 
 AdwNavigationPage *pageHome(const NavArgs &args)
 {
     Page p = makePage(args, "Home");
+    gtk_widget_set_name(p.overlay, "home-page");
     GtkWidget *holder = vbox(36);
     gtk_box_append(GTK_BOX(p.body), holder);
     auto *recentTab = new std::string("played");
@@ -713,30 +935,46 @@ AdwNavigationPage *pageHome(const NavArgs &args)
             return;
         }
         GtkWidget *top = vbox(18);
-        gtk_box_append(GTK_BOX(top), label(jstr(h, "greeting").empty() ? "Home" : jstr(h, "greeting"), {"title-1"}));
+        GtkWidget *hello = hbox(12);
+        GtkWidget *greeting = label(jstr(h, "greeting").empty() ? "Home" : jstr(h, "greeting"), {"title-1"});
+        gtk_widget_set_hexpand(greeting, TRUE);
+        gtk_box_append(GTK_BOX(hello), greeting);
+        GtkWidget *disc = gtk_button_new_with_label("Discover");
+        addClasses(disc, {"pill"});
+        gtk_widget_set_name(disc, "home-discover");
+        gtk_widget_set_valign(disc, GTK_ALIGN_CENTER);
+        onClick(disc, [] { app().go("discover"); });
+        gtk_box_append(GTK_BOX(hello), disc);
+        gtk_box_append(GTK_BOX(top), hello);
         gtk_box_append(GTK_BOX(top), statTiles(jobj(h, "stats")));
         gtk_box_append(GTK_BOX(holder), top);
-        auto add = [holder](GtkWidget *w) {
-            if (w)
-                gtk_box_append(GTK_BOX(holder), w);
-        };
-        add(recentShelf(h, recentTab));
+        // Sections below the screen are built when the page scrolls near them, one per idle turn: every widget of a
+        // section costs style and layout time, and a phone pays for all of them before the first frame otherwise.
+        auto *lz = new LazyHome(holder, GTK_WIDGET(p.body), adj);
+        g_object_set_data_full(G_OBJECT(holder), "lazy", lz, +[](gpointer d) { delete static_cast<LazyHome *>(d); });
+        const bool narrow = p.narrow();
+        lz->add(300, [recentTab] { return recentShelf(S().propObj("home"), recentTab); }, true);
         if (S().propBool("listenLaterOnHome", false))
-            add(listenLater());
-        add(dailyPicks(jarr(h, "dailyPicks"), pick, p.narrow()));
-        add(newReleases(h, singles));
-        add(mixes(jarr(h, "mixes")));
+            lz->add(300, [] { return listenLater(); });
+        lz->add(420, [pick, narrow] { return dailyPicks(jarr(S().propObj("home"), "dailyPicks"), pick, narrow); });
+        lz->add(320, [singles] { return newReleases(S().propObj("home"), singles); });
+        lz->add(280, [] { return mixes(jarr(S().propObj("home"), "mixes")); });
         if (jlen(jarr(h, "roonPlaylists")))
-            add(rowsShelf("Playlists by Roon", jarr(h, "roonPlaylists"), CellOptions{false, 168, true, "playlist"},
-                          [] { app().go("homemore", {{"field", "roonPlaylists"}, {"title", "Playlists by Roon"}, {"kind", "playlist"}}); }));
-        add(recentListening(jobj(h, "listening"), p.narrow()));
-        add(statsSection(jobj(h, "stats7")));
-        add(stations(jarr(h, "stations")));
+            lz->add(300, [] {
+                return rowsShelf("Playlists by Roon", jarr(S().propObj("home"), "roonPlaylists"), CellOptions{false, 168, true, "playlist"},
+                                 [] { app().go("homemore", {{"field", "roonPlaylists"}, {"title", "Playlists by Roon"}, {"kind", "playlist"}}); });
+            });
+        lz->add(300, [narrow] { return recentListening(jobj(S().propObj("home"), "listening"), narrow); });
+        lz->add(420, [] { return statsSection(jobj(S().propObj("home"), "stats7")); });
+        lz->add(300, [] { return stations(jarr(S().propObj("home"), "stations")); });
         if (jlen(jarr(h, "recentArtists")))
-            add(rowsShelf("Your recent artists", jarr(h, "recentArtists"), CellOptions{true, 150, false, "artist"},
-                          [] { app().go("homemore", {{"field", "recentArtists"}, {"title", "Your recent artists"}, {"kind", "artist"}}); }));
-        add(featured(jarr(h, "featured")));
-        add(tidalPlaylists());
+            lz->add(240, [] {
+                return rowsShelf("Your recent artists", jarr(S().propObj("home"), "recentArtists"), CellOptions{true, 150, false, "artist"},
+                                 [] { app().go("homemore", {{"field", "recentArtists"}, {"title", "Your recent artists"}, {"kind", "artist"}}); });
+            });
+        lz->add(300, [] { return featured(jarr(S().propObj("home"), "featured")); });
+        lz->add(300, [] { return tidalPlaylists(); });
+        lz->pump();
         g_idle_add_once(+[](gpointer d) {
             auto *pr = static_cast<std::pair<GtkAdjustment *, double> *>(d);
             gtk_adjustment_set_value(pr->first, pr->second);
@@ -753,6 +991,16 @@ AdwNavigationPage *pageHome(const NavArgs &args)
         else
             render();
     });
+    return p.page;
+}
+
+// Your top artists / releases: the whole list for a period.
+AdwNavigationPage *pageHomeStats(const NavArgs &args)
+{
+    const std::string kind = args.get("kind");
+    Page p = makePage(args, kind == "artists" ? "Your top artists" : "Your top releases", {true, 900});
+    gtk_box_append(GTK_BOX(p.body), statsMoreBody(kind));
+    onDestroy(p.widget(), [] { S().call("homeStatsMoreClear"); });
     return p.page;
 }
 
