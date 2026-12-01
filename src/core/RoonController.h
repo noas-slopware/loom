@@ -514,6 +514,10 @@ public:
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
     void setLiveRadio(const QVariantMap &m) { if (m != m_liveRadio) { m_liveRadio = m; emit liveRadioChanged(); } }
+    // Roon Server updates: {supported, disabled, current, available, status, progress, wasJustUpdated, hasChangeLog, changeLog}.
+    Q_PROPERTY(QVariantMap updates READ updates NOTIFY updatesChanged)
+    QVariantMap updates() const { return m_updates; }
+    void setUpdates(const QVariantMap &m) { if (m != m_updates) { m_updates = m; emit updatesChanged(); } }
     Q_PROPERTY(QVariantMap signalPath READ signalPath NOTIFY signalPathChanged)
     QVariantMap signalPath() const { return m_signalPath; }
     void setSignalPath(const QVariantMap &m) { if (m != m_signalPath) { m_signalPath = m; emit signalPathChanged(); } }
@@ -1002,6 +1006,7 @@ signals:
     void displaysChanged();
     void zoneDspChanged();
     void signalPathChanged();
+    void updatesChanged();
     void storageChanged();
     void storageBrowseChanged();
     void editInfoChanged();
@@ -1112,6 +1117,7 @@ private:
     QVariantList m_displays;
     QVariantMap m_zoneDsp;
     QVariantMap m_signalPath;
+    QVariantMap m_updates;
     QVariantMap m_storage;
     QVariantMap m_storageBrowse;
     QVariantMap m_editInfo;

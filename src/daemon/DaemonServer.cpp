@@ -67,6 +67,7 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::displaysChanged);
     hookProp(&RoonController::zoneDspChanged);
     hookProp(&RoonController::signalPathChanged);
+    hookProp(&RoonController::updatesChanged);
     hookProp(&RoonController::storageChanged);
     hookProp(&RoonController::storageBrowseChanged);
     hookProp(&RoonController::editInfoChanged);

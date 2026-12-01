@@ -164,6 +164,7 @@ QVariantMap RoonController::exportProperties() const
         {QStringLiteral("displays"), m_displays},
         {QStringLiteral("zoneDsp"), m_zoneDsp},
         {QStringLiteral("signalPath"), m_signalPath},
+        {QStringLiteral("updates"), m_updates},
         {QStringLiteral("storage"), m_storage},
         {QStringLiteral("storageBrowse"), m_storageBrowse},
         {QStringLiteral("editInfo"), m_editInfo},
@@ -273,6 +274,7 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("displays")) setDisplays(value.toList());
     else if (name == QLatin1String("zoneDsp")) setZoneDsp(value.toMap());
     else if (name == QLatin1String("signalPath")) setSignalPath(value.toMap());
+    else if (name == QLatin1String("updates")) setUpdates(value.toMap());
     else if (name == QLatin1String("storage")) setStorage(value.toMap());
     else if (name == QLatin1String("storageBrowse")) setStorageBrowse(value.toMap());
     else if (name == QLatin1String("editInfo")) setEditInfo(value.toMap());

@@ -177,6 +177,9 @@ private:
     QSet<quint64> m_dspSubtree;    // everything reachable from the retained DspConfig
     QTimer m_museTimer;            // coalesces graph updates into one publish
     void publishSignalPath();
+    void publishUpdates();
+    bool handleUpdatesCommand(const QString &command, const QVariantMap &args);
+    QString m_updatesChangeLog;
     void refreshAlbumFlags();
     void refreshArtistFlags();
     void publishStorage();

@@ -1299,6 +1299,7 @@ void LiveSource::onReady()
     publishExtensions();
     museFollowZone();
     publishStorage();
+    publishUpdates();
     m_coreSettingsTimer.start();
     m_alertToasts.clear();
     watchAlertEvents();
@@ -1360,6 +1361,8 @@ void LiveSource::onReady()
             refreshAlbumFlags();
         if (oid && oid == m_artistOid)
             refreshArtistFlags();   // hide / pick / rating / heart edits arrive as updates of the open Album
+        if (type.endsWith(QLatin1String(".Updates")))
+            publishUpdates();
         if (type.endsWith(QLatin1String(".Location")) || type.endsWith(QLatin1String(".StorageConfig"))
             || type.contains(QLatin1String("DataList<Sooloos.Broker.Api.Location>")))
             m_storageTimer.start();
@@ -5112,6 +5115,8 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
     if (handleRadioCommand(command, args))
         return;
     if (handleStorageCommand(command, args))
+        return;
+    if (handleUpdatesCommand(command, args))
         return;
     if (command == QLatin1String("languagesChanged")) {
         g_nameLanguages = m_roon->enabledNameLanguages();
