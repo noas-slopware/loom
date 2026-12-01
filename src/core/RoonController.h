@@ -941,6 +941,7 @@ private:
     QString m_internalLink = QStringLiteral("searching");
     QVariantList m_zones;
     QString m_currentZoneId;
+    QString m_chosenZoneId;   // the user's pick; m_currentZoneId may stand in while it is gone
     RowModel m_queue;
     ListModelBase *m_queueModel = &m_queue;
     RowModel m_albums;

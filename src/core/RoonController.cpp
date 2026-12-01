@@ -1444,10 +1444,20 @@ void RoonController::setZones(const QVariantList &zones)
 {
     m_zones = zones;
     emit zonesChanged();
-    bool found = false;
-    for (const QVariant &z : m_zones)
-        found = found || z.toMap().value(QStringLiteral("id")).toString() == m_currentZoneId;
-    if (!found && !m_zones.isEmpty())
+    // The zone the user picked wins whenever it exists. When it is gone for a moment (the Core
+    // recreates a zone after a device-setup commit, a bridge reconnects), show another zone
+    // meanwhile but keep the choice, and go back to it as soon as it is listed again.
+    auto listed = [this](const QString &id) {
+        for (const QVariant &z : m_zones)
+            if (z.toMap().value(QStringLiteral("id")).toString() == id)
+                return true;
+        return false;
+    };
+    if (m_chosenZoneId.isEmpty())
+        m_chosenZoneId = m_currentZoneId;
+    if (!m_chosenZoneId.isEmpty() && listed(m_chosenZoneId))
+        m_currentZoneId = m_chosenZoneId;
+    else if (!listed(m_currentZoneId) && !m_zones.isEmpty())
         m_currentZoneId = m_zones.first().toMap().value(QStringLiteral("id")).toString();
     emit currentZoneChanged();
     emit nowPlayingChanged();
@@ -1455,6 +1465,8 @@ void RoonController::setZones(const QVariantList &zones)
 
 void RoonController::setCurrentZoneId(const QString &id)
 {
+    if (!id.isEmpty())
+        m_chosenZoneId = id;
     if (id == m_currentZoneId)
         return;
     m_currentZoneId = id;
