@@ -90,7 +90,7 @@ DDialog {
                         buttonHeight: Ui.buttonHeightXS
                         text: row.it.action ? row.it.action.label : ""
                         onClicked: {
-                            if (row.it.action.url) { Qt.openUrlExternally(row.it.action.url); return; }
+                            if (row.it.action.url) { Ui.openExternal(row.it.action.url); return; }
                             root.close();
                             root.openTarget(row.it.action.target || "");
                         }
@@ -102,6 +102,21 @@ DDialog {
                         text: "Remind Me Later"
                         onClicked: Roon.snoozeBackgroundAlert()
                     }
+                    // dialog_background_work_stale: "Change Schedule" (Settings > Library) and the help link.
+                    DButton {
+                        visible: row.it.kind === "bgworkStale"
+                        variant: "text"
+                        buttonHeight: Ui.buttonHeightXS
+                        text: "Change Schedule"
+                        onClicked: { root.close(); root.openTarget("settings/library"); }
+                    }
+                    DButton {
+                        visible: row.it.kind === "bgworkStale"
+                        variant: "text"
+                        buttonHeight: Ui.buttonHeightXS
+                        text: "Learn more"
+                        onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/Help_BackgroundWork")
+                    }
                     DButton {
                         visible: row.hasMore
                         variant: "text"
@@ -111,6 +126,27 @@ DDialog {
                     }
                 }
             }
+        }
+    }
+    // Roon's Exports block in the background work dialog: the export running or finished, its counts, and
+    // "Clean up" / "Pause all" / "Resume all"; "No current exports." when there is none.
+    readonly property var ex: Roon.exportRun || ({})
+    readonly property bool hasExport: !!ex.status
+    StyledText { width: parent.width; topPadding: Ui.spacingL; text: "Exports"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+    StyledText { visible: !root.hasExport; text: "No current exports."; color: Theme.onSurfaceVariant }
+    Column {
+        visible: root.hasExport
+        width: parent.width
+        spacing: Ui.spacingXS
+        StyledText { width: parent.width; text: root.ex.title || ""; font.weight: Ui.fontWeightMedium }
+        StyledText { width: parent.width; text: (root.ex.completedTrackCount || 0) + " of " + (root.ex.trackCount || 0) + " tracks"; color: Theme.onSurfaceVariant }
+        StyledText { visible: (root.ex.failedTrackCount || 0) > 0; text: root.ex.failedTrackCount === 1 ? "1 track failed" : root.ex.failedTrackCount + " tracks failed"; color: Theme.error }
+        StyledText { width: parent.width; text: "To get a detailed view of your completed, failed, or in-progress exports, check the exports list."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: Ui.fontSizeSmall }
+        Row {
+            spacing: Ui.spacingS
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Clean up"; enabled: !!root.ex.dest && !root.ex.running; onClicked: Roon.muse("exportRun", { dest: root.ex.dest, cleanUp: true }) }
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Pause all"; enabled: !!root.ex.running; onClicked: Roon.muse("exportCancel", {}) }
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Resume all"; enabled: !root.ex.running && root.ex.status === "Paused"; onClicked: Roon.muse("exportRun", { dest: root.ex.dest }) }
         }
     }
     buttons: [ DButton { variant: "text"; text: "Done"; onClicked: root.close() } ]

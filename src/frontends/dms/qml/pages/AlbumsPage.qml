@@ -30,6 +30,9 @@ Item {
     function shotPick(n) { albumSel.begin(); for (let i = 0; i < n && i < Roon.albums.count; i++) { const r = Roon.albums.get(i); albumSel.toggle(String(r.oid), { oid: String(r.oid), key: r.key }); } }
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
+    // Type to jump (shell/ShellA.qml): the row loomd's browserJump found.
+    function jumpToIndex(i) { grid.positionViewAtIndex(i, GridView.Beginning); }
+
     // Ctrl+G: the Focus panel.
     function toggleFocus() { focusOpen = !focusOpen; }
     property bool focusOpen: false
@@ -131,6 +134,7 @@ Item {
                 subtitle: root.narrowed && root.albumsTotal > 0 ? Ui.countOf(Roon.albums.total, "albums").replace(/ albums?$/, "") + " of " + Ui.countOf(root.albumsTotal, "albums")
                                                                  : Ui.countOf(Roon.albums.total, "albums")
             }
+            LibraryEmpty { width: grid.width - grid.gap; noun: "albums"; empty: Roon.albums.count === 0 && !Roon.albums.loading; narrowed: root.narrowed }
             DSplitButton {
                 text: "Play now"
                 iconName: "play_arrow"

@@ -21,6 +21,9 @@ Item {
     property bool filtering: false
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
+    // Type to jump (shell/ShellA.qml): the row loomd's browserJump found.
+    function jumpToIndex(i) { list.positionViewAtIndex(i, ListView.Beginning); }
+
     property string filterText: ""
     property string opened: ""
 
@@ -239,7 +242,7 @@ Item {
                         title: root.info.title || ""
                         subtitle: root.info.error ? root.info.error
                                 : root.info.loading ? "Loading…"
-                                : root.info.subtitle || ""
+                                : [root.info.countText || "", root.info.subtitle || ""].filter(x => x).join("   ")
                     }
                     Row {
                         visible: !root.info.error && !root.info.loading
@@ -398,7 +401,9 @@ Item {
             last: index === list.count - 1
             selected: nowPlaying
             // Booklets, scans and skipped files: listed like Roon does, nothing to open or play.
-            enabled: isFolder || isTrack
+            readonly property var full: root.items.get(index) || ({})
+            readonly property bool isAux: !!full.auxFileId
+            enabled: isFolder || isTrack || isAux
             onContextRequested: (x, y) => { if (isTrack) root.trackMenu(root.items.get(index).oid, row.pointerAt(x, y)); }
             onClicked: {
                 const r = root.items.get(index);
@@ -406,6 +411,8 @@ Item {
                     root.openFolder(r.location, r.path);
                 else if (isTrack)
                     Roon.trackAction(r.oid, "now");
+                else if (row.isAux && r.auxType === "image")
+                    imageViewer.openAt(r.auxFileId);
             }
             Row {
                 anchors.verticalCenter: parent.verticalCenter
@@ -451,9 +458,17 @@ Item {
                                 StyledText {
                                     width: parent.width
                                     visible: text !== ""
-                                    text: row.isTrack ? "" : row.model.subtitle || ""
-                                    color: Theme.onSurfaceVariant
+                                    text: row.isTrack ? "" : row.kind === "skipped" && row.full.reasonText ? row.full.reasonText : row.model.subtitle || ""
+                                    color: row.kind === "skipped" && row.full.reasonText ? Theme.error : Theme.onSurfaceVariant
                                 }
+                            }
+                            DButton {
+                                visible: row.isAux && row.full.auxType === "document"
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "open_in_new"
+                                text: "Open file"
+                                onClicked: Ui.openExternal(Roon.artBase + "/auxfile/" + row.full.auxFileId)
                             }
                         }
                         StyledText {
@@ -494,5 +509,37 @@ Item {
             else
                 root.toggleColumn(action);
         }
+    }
+    // Roon's image viewer (dialog_image_viewer): the folder's images over a dark scrim, previous / next, close.
+    Popup {
+        id: imageViewer
+        property var images: []
+        property int at: 0
+        function openAt(id) {
+            const out = [];
+            for (let i = 0; i < root.items.count; i++) { const r = root.items.get(i); if (r.auxFileId && r.auxType === "image") out.push(r.auxFileId); }
+            images = out;
+            at = Math.max(0, out.indexOf(id));
+            open();
+        }
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        width: parent ? parent.width : 800
+        height: parent ? parent.height : 600
+        modal: true
+        padding: 0
+        background: Rectangle { color: Theme.withAlpha("#000000", 0.85) }
+        Image {
+            anchors.fill: parent
+            anchors.margins: Ui.spacingXXL * 2
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+            source: imageViewer.images.length ? Roon.artBase + "/auxfile/" + imageViewer.images[imageViewer.at] : ""
+        }
+        MouseArea { anchors.left: parent.left; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width / 3; enabled: imageViewer.at > 0; onClicked: imageViewer.at-- }
+        MouseArea { anchors.right: parent.right; anchors.top: parent.top; anchors.bottom: parent.bottom; width: parent.width / 3; enabled: imageViewer.at < imageViewer.images.length - 1; onClicked: imageViewer.at++ }
+        DIconButton { anchors.left: parent.left; anchors.leftMargin: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter; visible: imageViewer.at > 0; icon: "arrow_back"; iconColor: "#ffffff"; tooltip: "Previous"; onClicked: imageViewer.at-- }
+        DIconButton { anchors.right: parent.right; anchors.rightMargin: Ui.spacingL; anchors.verticalCenter: parent.verticalCenter; visible: imageViewer.at < imageViewer.images.length - 1; icon: "arrow_forward"; iconColor: "#ffffff"; tooltip: "Next"; onClicked: imageViewer.at++ }
+        DIconButton { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingL; icon: "close"; variant: "tonal"; tooltip: "Close"; onClicked: imageViewer.close() }
     }
 }

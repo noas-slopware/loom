@@ -265,4 +265,19 @@ QtObject {
         const c = Math.round(Number(n) || 0);
         return c.toLocaleString(Qt.locale(), "f", 0) + " " + (c === 1 ? String(noun).replace(/s$/, "") : noun);
     }
+    // Test runs (--screenshot, --mock, --dry-run or a mock loomd socket) never leave the sandbox: links and
+    // files are only logged, never handed to a browser or another app.
+    readonly property bool sandboxed: {
+        const a = Qt.application.arguments;
+        return a.indexOf("--screenshot") >= 0 || a.indexOf("--mock") >= 0 || a.indexOf("--dry-run") >= 0 || a.some(x => String(x).indexOf("loomd-mock") >= 0);
+    }
+    function openExternal(url) {
+        if (!url)
+            return;
+        if (sandboxed) {
+            console.log("loom: open (sandboxed) " + url);
+            return;
+        }
+        Qt.openUrlExternally(url);
+    }
 }

@@ -222,8 +222,9 @@ Flickable {
                         icon: "more_horiz"
                         tooltip: "More"
                         onClicked: folderMenu.openAt(fMore, [
-                            { text: "Rename folder…", icon: "edit", action: "rename:" + frow.modelData.id + ":" + frow.modelData.name },
-                            { text: "Delete folder", icon: "delete", action: "delete:" + frow.modelData.id }
+                            { text: "Rename...", icon: "edit", action: "rename:" + frow.modelData.id + ":" + frow.modelData.name },
+                            { text: "Move...", icon: "drive_file_move", action: "move:" + frow.modelData.id },
+                            { text: "Delete...", icon: "delete", action: "delete:" + frow.modelData.id }
                         ])
                     }
                 }
@@ -236,7 +237,7 @@ Flickable {
             elide: Text.ElideNone
             color: Theme.onSurfaceVariant
             text: Roon.playlistsFilter !== "" ? "No playlists or folders match \"" + Roon.playlistsFilter + "\""
-                : Roon.playlistFolderId !== "" ? "No playlists here yet! Create a new playlist, or browse to another folder!"
+                : Roon.playlistFolderId !== "" ? "No playlists here yet!. Create a new playlist, or browse to another folder!"
                 : "Your playlists will go here. Create one to get started!"
         }
         Column {
@@ -341,8 +342,73 @@ Flickable {
                 const sep = rest.indexOf(":");
                 root.renameFolder(rest.substring(0, sep), rest.substring(sep + 1));
             } else if (action.startsWith("delete:")) {
-                Roon.deletePlaylistFolder(action.substring(7));
+                deleteFolderDlg.begin(action.substring(7));
+            } else if (action.startsWith("move:")) {
+                moveFolderDlg.begin(action.substring(5));
             }
         }
+    }
+    function folderById(id) { return (Roon.playlistFolders || []).find(f => f.id === id) || ({ id: id, name: "" }); }
+    // Roon's dialog_delete_folder: what the folder holds, the question, the warning, Delete / Cancel.
+    DDialog {
+        id: deleteFolderDlg
+        property var folder: ({})
+        function begin(id) { folder = root.folderById(id); open(); }
+        readonly property int playlists: folder.count || 0
+        readonly property int subfolders: (Roon.playlistFolders || []).filter(f => f.parentId === folder.id).length
+        heading: "Delete folder"
+        StyledText {
+            visible: deleteFolderDlg.playlists + deleteFolderDlg.subfolders > 0
+            width: parent.width
+            wrapMode: Text.WordWrap
+            elide: Text.ElideNone
+            text: {
+                const d = deleteFolderDlg;
+                const parts = [];
+                if (d.playlists > 0) parts.push(d.playlists === 1 ? "1 playlist" : d.playlists + " playlists");
+                if (d.subfolders > 0) parts.push(d.subfolders === 1 ? "1 subfolder" : d.subfolders + " subfolders");
+                return "This folder contains " + parts.join(" and ") + ".";
+            }
+        }
+        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Are you sure you want to delete the folder " + (deleteFolderDlg.folder.name || "") + "?" }
+        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.weight: Ui.fontWeightBold; text: "Playlists and subfolders will be permanently deleted." }
+        buttons: [
+            DButton { variant: "text"; text: "Cancel"; onClicked: deleteFolderDlg.close() },
+            DButton { variant: "filled"; text: "Delete"; enabled: !!deleteFolderDlg.folder.custom; onClicked: { Roon.deletePlaylistFolder(deleteFolderDlg.folder.id); deleteFolderDlg.close(); } }
+        ]
+    }
+    // Roon's dialog_move_folders: "Move folder", "New folder", the folders to pick from (Playlists = the root),
+    // "Move here" (not into the folder itself), Cancel.
+    DDialog {
+        id: moveFolderDlg
+        property var folder: ({})
+        property string target: ""
+        function begin(id) { folder = root.folderById(id); target = ""; open(); }
+        readonly property var targets: [{ id: "", name: "Playlists" }].concat((Roon.playlistFolders || []).filter(f => !!f.custom && f.id !== folder.id))
+        heading: "Move folder"
+        DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "create_new_folder"; text: "New folder"; onClicked: { moveFolderDlg.close(); root.newFolder(moveFolderDlg.target); } }
+        Repeater {
+            model: moveFolderDlg.targets
+            delegate: ListRow {
+                required property var modelData
+                required property int index
+                width: parent.width
+                height: 52
+                first: index === 0
+                last: index === moveFolderDlg.targets.length - 1
+                selected: moveFolderDlg.target === modelData.id
+                onClicked: moveFolderDlg.target = modelData.id
+                DIcon { id: mfi; anchors.verticalCenter: parent.verticalCenter; name: modelData.id === "" ? "queue_music" : "folder"; color: Theme.onSurfaceVariant }
+                StyledText { anchors.left: mfi.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || "" }
+            }
+        }
+        buttons: [
+            DButton { variant: "text"; text: "Cancel"; onClicked: moveFolderDlg.close() },
+            DButton {
+                variant: "filled"; text: "Move here"
+                enabled: moveFolderDlg.target !== moveFolderDlg.folder.id && moveFolderDlg.target !== (moveFolderDlg.folder.parentId || "")
+                onClicked: { Roon.muse("playlistFolderMove", { folder: moveFolderDlg.folder.id, destination: moveFolderDlg.target }); moveFolderDlg.close(); }
+            }
+        ]
     }
 }

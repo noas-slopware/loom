@@ -11,7 +11,11 @@ Item {
     property string sortPage: "artists"   // Roon's sort for this browser (artists | composers | "" = none)
     // Count line override (Roon's composers: "4 of 879 composers") and a switch next to it
     // ("Show all composers"); emptyText + the switch when there's nothing to show.
-    property string countText: Ui.countOf(root.artists.count, root.noun)
+    readonly property var narrowView: Roon.browserViews[browserPage] || ({})
+    readonly property bool narrowed: !!narrowView.filter || !!narrowView.favorites || (narrowView.focus || []).length > 0
+    readonly property int libraryTotal: browserPage === "artists" && Roon.home.stats ? (Roon.home.stats.artists || -1) : -1
+    property string countText: narrowed && libraryTotal > 0 ? root.artists.count.toLocaleString(Qt.locale(), "f", 0) + " of " + Ui.countOf(libraryTotal, root.noun)
+                                                            : Ui.countOf(root.artists.count, root.noun)
     property string toggleText
     property string emptyText
     // The browser behind the grid (artists | composers): its toolbar and view (docs: Browser views). "" = a plain grid
@@ -38,6 +42,8 @@ Item {
     Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: artistSel.selectAll() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: artistSel.selectNone() }
     // The shell's "/" and Ctrl+G.
+    // Type to jump (shell/ShellA.qml): the row loomd's browserJump found.
+    function jumpToIndex(i) { grid.positionViewAtIndex(i, GridView.Beginning); }
     function focusFilter() { const b = bar(); if (b && root.browserPage !== "") b.focusFilter(); }
     function toggleFocus() { const b = bar(); if (b && root.browserPage !== "") b.toggleFocus(); }
     function bar() { return grid.headerItem ? grid.headerItem.browserBar : null; }

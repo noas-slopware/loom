@@ -14,6 +14,8 @@ Flickable {
     signal openGenre(string name)
     signal showAlbums(string name)
     signal showArtists(string name)
+    signal openWork(string key)
+    signal openMore(string title, var rows)
     readonly property var genre: Roon.genre.name === name ? Roon.genre : ({ name: name, loading: true })
     readonly property real margin: Ui.spacingXL
     property bool descriptionOpen: false
@@ -172,13 +174,10 @@ Flickable {
                     font.pixelSize: Ui.fontSizeLarge
                     lineHeight: 1.35
                 }
-                DButton {
+                DIconButton {
                     visible: desc.truncated || root.descriptionOpen
-                    variant: "text"
-                    text: root.descriptionOpen ? "Show less" : "Read more"
-                    iconName: root.descriptionOpen ? "expand_less" : "expand_more"
-                    iconTrailing: true
-                    buttonHeight: Ui.buttonHeightXS
+                    icon: root.descriptionOpen ? "expand_less" : "expand_more"
+                    tooltip: root.descriptionOpen ? "Show less" : "Show more"
                     onClicked: root.descriptionOpen = !root.descriptionOpen
                 }
             }
@@ -313,6 +312,31 @@ Flickable {
                 required property var model
                 width: 160; height: 160 + 60
                 AlbumCell { width: parent.width; circle: true; imageKey: lp.image; title: lp.name; onClicked: root.openArtist(lp.key); menuKind: "artist"; menuOid: lp.model.oid || ""; menuHint: ({ title: lp.name, image: lp.image, round: true }) }
+            }
+        }
+        PeopleShelf { title: "Composers"; rows: root.genre.topComposers || [] }
+        Repeater {
+            model: root.genre.worksByForm || []
+            delegate: Carousel {
+                id: forms
+                required property var modelData
+                width: parent ? parent.width : 0
+                visible: (modelData.works || []).length > 0
+                title: modelData.title || "Notable compositions"
+                showMore: true
+                onMoreClicked: root.openMore(forms.modelData.title || "Notable compositions", (forms.modelData.works || []).map(w => Object.assign({ kind: "work" }, w)))
+                itemWidth: 280
+                itemHeight: 132
+                model: modelData.works || []
+                delegate: WorkCard {
+                    required property var modelData
+                    width: 280
+                    work: modelData
+                    onClicked: root.openWork(modelData.key)
+                    menuKind: modelData.oid ? "work" : ""
+                    menuOid: modelData.oid || ""
+                    menuHint: ({ title: modelData.title || "", subtitle: modelData.subtitle || "" })
+                }
             }
         }
         ReleaseShelf { title: "New releases for fans of " + root.name; rows: root.genre.newReleases || [] }
@@ -452,6 +476,13 @@ Flickable {
             width: parent.width
             wrapMode: Text.WordWrap
             text: "The genre \"" + root.name + "\" was not found in your library."
+            color: Theme.onSurfaceVariant
+        }
+        StyledText {
+            visible: !!root.genre.missing
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: "It may have existed in the past, but your library no longer has any " + root.name + "."
             color: Theme.onSurfaceVariant
         }
     }

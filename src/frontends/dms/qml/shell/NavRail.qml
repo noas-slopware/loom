@@ -87,7 +87,7 @@ Item {
                 x: root.expanded ? Ui.spacingM + 16 + Ui.iconSize / 2 - width / 2 : (parent.width - width) / 2
                 anchors.verticalCenter: parent.verticalCenter
                 icon: root.expanded ? "menu_open" : "menu"
-                tooltip: "Navigation (Ctrl+\\)"
+                tooltip: "Navigation\tCtrl+\\"
                 onClicked: root.toggle()
             }
             StyledText {
@@ -99,6 +99,8 @@ Item {
                 font.family: Theme.displayFontFamily
                 font.pixelSize: 28
                 renderType: Text.QtRendering
+                // Roon's sidebar header: a click scrolls the sidebar back to the top.
+                MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: flick.contentY = 0 }
             }
         }
 
@@ -129,6 +131,7 @@ Item {
             }
             StateLayer { stateColor: Theme.onPrimaryContainer; hovered: fabMouse.containsMouse; pressed: fabMouse.pressed }
             MouseArea { id: fabMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.search() }
+            Loader { active: fabMouse.containsMouse && !fabMouse.pressed; sourceComponent: Item { DTooltip { target: fab; text: "Search\tCtrl+F" } } }
         }
     }
 
@@ -266,8 +269,13 @@ Item {
                     smart: smart
                 }
             }
+            // Roon's bottom row while full screen (sidebar_exit_fullscreen).
+            Divider { visible: root.fullScreen }
+            RailItem { visible: root.fullScreen; expanded: root.expanded; icon: "fullscreen_exit"; text: "Exit full screen"; onClicked: root.exitFullScreen() }
         }
     }
+    property bool fullScreen: false
+    signal exitFullScreen
 
     readonly property var playlistSort: Roon.railPlaylistsSort
     // Screenshot hook (Main.playlistHook): "add" or "sort".

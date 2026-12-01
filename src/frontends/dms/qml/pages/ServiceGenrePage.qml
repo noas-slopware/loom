@@ -18,10 +18,10 @@ Flickable {
     signal trackMenu(string oid, Item anchor)
 
     readonly property var shelves: spec.kind === "mood"
-        ? [{ title: "Playlists", method: "GetMoodPlaylists", kind: "playlists" }]
-        : [{ title: "New playlists", method: "GetGenrePlaylists", kind: "playlists" },
-           { title: "New albums", method: "GetGenreAlbums", kind: "albums" },
-           { title: "New tracks", method: "GetGenreTracks", kind: "tracks" }]
+        ? [{ title: "New playlists", method: "GetMoodPlaylists", kind: "playlists", noun: "playlists" }]
+        : [{ title: "New playlists", method: "GetGenrePlaylists", kind: "playlists", noun: "playlists" },
+           { title: "New albums", method: "GetGenreAlbums", kind: "albums", noun: "albums" },
+           { title: "New tracks", method: "GetGenreTracks", kind: "tracks", noun: "tracks" }]
 
     contentHeight: col.height + Ui.spacingXXL
     clip: true
@@ -54,7 +54,8 @@ Flickable {
                 onOpenAlbum: key => root.openAlbum(key)
                 onOpenArtist: key => root.openArtist(key)
                 onOpenPlaylist: oid => root.openPlaylist(oid)
-                onOpenMore: more => { more.title = (root.spec.name || "") + ": " + more.title; root.openMore(more); }
+                // Roon's view-all titles: "New <name> playlists" / " albums" / " tracks".
+                onOpenMore: more => { more.title = "New " + (root.spec.name || "") + " " + modelData.noun; root.openMore(more); }
                 onTrackMenu: (oid, anchor) => root.trackMenu(oid, anchor)
             }
         }

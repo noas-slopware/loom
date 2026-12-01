@@ -22,6 +22,7 @@ Popup {
     onAboutToShow: Qt.callLater(placeSheet)
     onHeightChanged: if (visible) placeSheet()
     signal openSettings
+    signal manageProfiles
 
     padding: Ui.spacingXS
     margins: Ui.spacingS
@@ -102,9 +103,28 @@ Popup {
                 }
             }
         }
+        // Roon's "Manage profiles" link (popups.broo:753): Settings, Profiles.
         MenuRow {
             height: 48
             first: profiles.count === 0
+            last: false
+            onClicked: { root.close(); root.manageProfiles(); }
+            Row {
+                anchors.left: parent.left
+                anchors.leftMargin: Ui.spacingM
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingM
+                Item {
+                    width: 40; height: 24
+                    anchors.verticalCenter: parent.verticalCenter
+                    DIcon { anchors.centerIn: parent; name: "manage_accounts"; color: Theme.onSurfaceVariant }
+                }
+                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Manage profiles"; font.pixelSize: Ui.fontSizeLarge }
+            }
+        }
+        MenuRow {
+            height: 48
+            first: false
             last: true
             onClicked: { root.close(); root.openSettings(); }
             Row {

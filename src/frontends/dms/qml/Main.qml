@@ -55,10 +55,8 @@ ApplicationWindow {
         h[historyIndex] = { page: h[historyIndex].page, args: args || {} };
         history = h;
     }
-    // Bookmarks (Roon: per client): {name, page, args}, kept in DuxRoon's settings.
-    Settings { id: bookmarkStore; category: "bookmarks"; property string json: "[]" }
-    property var bookmarks: { try { return JSON.parse(bookmarkStore.json); } catch (e) { return []; } }
-    function setBookmarks(list) { bookmarkStore.json = JSON.stringify(list); }
+    // Bookmarks: on the Core like Roon's (shell/ShellA.qml).
+    readonly property var bookmarks: shellA.bookmarks
     function bookmarkName() {
         const c = win.current, a = c.args || {};
         switch (c.page) {
@@ -123,7 +121,7 @@ ApplicationWindow {
         case "folder": return folderPage;
         case "servicemore": return serviceMorePage;
         case "servicegenre": return serviceGenrePage;
-        default: return win.current.page.startsWith("service:") ? servicePage : placeholderPage;
+        default: return shellA.pageFor(win.current.page) || (win.current.page.startsWith("service:") ? servicePage : placeholderPage);
         }
     }
     function forward() { if (historyIndex < history.length - 1) historyIndex++; }
@@ -167,6 +165,7 @@ ApplicationWindow {
         else if (p === "lyrics") { npPage = "Lyrics"; navigate("nowplaying", {}); }
         else if (p === "nowplaying") { npPage = "NowPlaying"; navigate("nowplaying", {}); }
         else if (p === "settings" || p === "extensions") { navigate("settings", {}); }
+        else if (p.startsWith("settings/")) { navigate("settings", { tab: p.substring(9) }); }
         else if (p !== "") { navigate(p, {}); }
     }
     // Roon's ✕ / Ctrl+S: Now Playing is an overlay over the browser, closing goes back to it.
@@ -186,7 +185,9 @@ ApplicationWindow {
     }
 
     // Used by --screenshot.
+    function openShareLink(url) { shellA.openShareLink(String(url)); }
     function showPage(name) {
+        if (name.startsWith("a-")) { shellA.hook(name.slice(2)); return; }   // group A hooks (shell/ShellA.qml)
         // DUXROON_SHOT_SORTS="albums=added,albums=added": pick sorts through the real handler first.
         for (const pick of (Qt.application.arguments.indexOf("--shot-sorts") >= 0 ? Qt.application.arguments[Qt.application.arguments.indexOf("--shot-sorts") + 1] : "").split(",").filter(x => x.indexOf("=") > 0))
             Roon.chooseSort(pick.split("=")[0], pick.split("=")[1]);
@@ -1264,6 +1265,8 @@ ApplicationWindow {
         onToggle: win.toggleRail()
         onNewPlaylist: playlistActions.newPlaylist()
         onNewSmartPlaylist: playlistActions.newSmartPlaylist()
+        fullScreen: win.visibility === Window.FullScreen
+        onExitFullScreen: win.toggleFullScreen()
     }
 
     // The drawer's scrim: a tap outside closes it.
@@ -1290,6 +1293,12 @@ ApplicationWindow {
         radius: Theme.radius("xl")
         color: Theme.surface
         clip: true
+        // Keys nothing on the page took: Roon's type to jump on the browsers (shell/ShellA.qml).
+        Keys.onPressed: ev => { if (shellA.typeKey(ev)) ev.accepted = true; }
+        Connections {
+            target: win
+            function onActiveFocusItemChanged() { if (!win.activeFocusItem || win.activeFocusItem === win.contentItem) pageLoader.forceActiveFocus(); }
+        }
 
         TopBar {
             id: topBar
@@ -1300,7 +1309,12 @@ ApplicationWindow {
             bookmarks: win.bookmarks
             onAddBookmark: { bookmarksDialog.mode = "add"; bookmarksDialog.suggestedName = win.bookmarkName(); bookmarksDialog.open(); }
             onManageBookmarks: { bookmarksDialog.mode = "manage"; bookmarksDialog.open(); }
-            onOpenBookmark: i => { const b = win.bookmarks[i]; if (b) win.go(b.page, b.args); }
+            onOpenBookmark: i => shellA.openBookmark(i)
+            shareTarget: win.current.page === "album" && Roon.album.oid ? { kind: "album", oid: String(Roon.album.oid), title: Roon.album.title || "" }
+                       : win.current.page === "artist" && Roon.artist.oid ? { kind: "artist", oid: String(Roon.artist.oid), title: Roon.artist.name || "" } : null
+            onShare: shareDlg.openFor(shareTarget.kind, shareTarget.oid, shareTarget.title)
+            onOpenSupport: shellA.openSupport()
+            onOpenSettingsTab: tab => win.navigate("settings", { tab: tab })
             compact: win.compact
             onOpenDrawer: win.drawerOpen = true
             canBack: win.historyIndex > 0
@@ -1338,51 +1352,18 @@ ApplicationWindow {
                 }
             }
         }
-        Rectangle {
+        // The connection strip (shell/ConnectionBanner.qml: Roon's searching / waiting texts and links).
+        ConnectionBanner {
             id: coreFallbackBanner
-            visible: pane.showCoreFallback && !Roon.mock && Roon.internalLink !== "connected"
+            show: pane.showCoreFallback && !Roon.mock
+            wasConnected: pane.wasConnected
             anchors.top: topBar.bottom
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.leftMargin: Ui.spacingXL
             anchors.rightMargin: Ui.spacingXL
-            height: visible ? 64 : 0
-            radius: Theme.radius("l")
-            color: Theme.surfaceContainerHigh
-            DIcon {
-                id: fbIcon
-                anchors.left: parent.left
-                anchors.leftMargin: Ui.spacingL
-                anchors.verticalCenter: parent.verticalCenter
-                name: "wifi_find"
-                color: Theme.primary
-            }
-            Column {
-                anchors.left: fbIcon.right
-                anchors.leftMargin: Ui.spacingM
-                anchors.right: fbBtns.left
-                anchors.rightMargin: Ui.spacingM
-                anchors.verticalCenter: parent.verticalCenter
-                StyledText {
-                    width: parent.width
-                    text: pane.wasConnected ? "Waiting for your Roon Server" : "Looking for your Roon Server"
-                    font.weight: Ui.fontWeightMedium
-                }
-                StyledText {
-                    width: parent.width
-                    font.pixelSize: Ui.fontSizeSmall
-                    color: Theme.onSurfaceVariant
-                    text: "Make sure your Roon Server is powered on and connected to your network."
-                }
-            }
-            Row {
-                id: fbBtns
-                anchors.right: parent.right
-                anchors.rightMargin: Ui.spacingM
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: Ui.spacingS
-                DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "help"; text: "Need help finding your Roon Server?"; showLabel: !Ui.compact; tooltip: "Need help finding your Roon Server?"; onClicked: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); } }
-            }
+            onNeedHelpFinding: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); }
+            onChooseCore: shellA.chooseCore()
         }
         Loader {
             id: pageLoader
@@ -1470,6 +1451,7 @@ ApplicationWindow {
             onNavigateTo: page => win.navigate(page, {})
             onOpenGenre: name => win.navigate("genre", { name: name })
             onOpenMore: (title, rows) => win.navigate("homemore", { title: title, rows: rows })
+            onOpenPage: (page, args) => win.go(page, args)
         }
     }
     Component {
@@ -1479,6 +1461,8 @@ ApplicationWindow {
             onOpenArtist: key => win.openArtist(key)
             onOpenWork: key => win.openWork(key)
             onAddMusic: win.navigate("settings", { tab: "storage" })
+            onOpenGenre: name => win.navigate("genre", { name: name })
+            onOpenViewAll: (header, title, albums) => win.navigate("exploregenre", { header: header, title: title, albums: albums })
         }
     }
     Component {
@@ -1545,7 +1529,8 @@ ApplicationWindow {
         LibraryListPage {
             id: myRadioList
             FilteredRows { id: myRadioFiltered; source: Roon.list("myliveradio") }
-            StationActions { id: myStationActions }
+            StationActions { id: myStationActions; onBrowse: win.navigate("liveradio", {}); onToast: text => snackbar.show(text) }
+            function openAddStation() { myStationActions.add(); }
             function focusFilter() { myRadioFiltered.focusRequested(); }
             function openStationEdit(key) { myStationActions.edit(key); }
             showMore: true
@@ -1556,7 +1541,7 @@ ApplicationWindow {
             headerExtra: Component {
                 Row {
                     spacing: Ui.spacingS
-                    DButton { variant: "tonal"; iconName: "add"; text: "Add station"; buttonHeight: Ui.buttonHeightS; onClicked: addStationDialog.open() }
+                    DButton { variant: "tonal"; iconName: "add"; text: "Add station"; buttonHeight: Ui.buttonHeightS; onClicked: myStationActions.add() }
                     FilterField {
                         id: myRadioFilterField
                         anchors.verticalCenter: parent.verticalCenter; text: myRadioFiltered.text; onChanged: t => myRadioFiltered.text = t
@@ -1566,66 +1551,21 @@ ApplicationWindow {
             }
             Component.onCompleted: Roon.loadList("myliveradio")
             onActivated: row => win.activate(row)
-            Popup {
-                id: addStationDialog
-                focus: true
-                modal: true; dim: true
-                parent: Overlay.overlay
-                anchors.centerIn: Overlay.overlay
-                width: Math.min(440, parent ? parent.width - 48 : 440)
-                padding: Ui.spacingXL
-                background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
-                Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-                onAboutToShow: { stUrl.text = ""; stName.text = ""; stDesc.text = ""; stUrl.forceActiveFocus(); }
-                contentItem: Column {
-                    spacing: Ui.spacingM
-                    StyledText { text: "Add station"; font.pixelSize: Ui.fontSizeXXLarge }
-                    TextField { id: stUrl; width: parent.width; placeholderText: "Stream URL (required)" }
-                    TextField { id: stName; width: parent.width; placeholderText: "Station name (optional)" }
-                    TextField { id: stDesc; width: parent.width; placeholderText: "Description (optional)" }
-                    Row {
-                        anchors.right: parent.right
-                        spacing: Ui.spacingS
-                        DButton { variant: "text"; text: "Cancel"; onClicked: addStationDialog.close() }
-                        DButton {
-                            variant: "filled"; text: "Add"
-                            enabled: stUrl.text.trim() !== ""
-                            onClicked: { Roon.addRadioStation(stName.text, stUrl.text, stDesc.text); addStationDialog.close(); }
-                        }
-                    }
-                }
-            }
         }
     }
     Component {
         id: radioPage
-        LiveRadioPage { onActivated: row => win.activate(row) }
+        LiveRadioPage {
+            onActivated: row => win.activate(row)
+            onOpenStation: row => shellA.openStation(row)
+            onOpenCategory: row => shellA.openCategory(row)
+            onOpenAll: (list, title, args) => win.navigate("radioall", { list: list, title: title, args: args })
+        }
     }
     Component {
         id: genresPage
-        LibraryListPage {
-            id: genresList
-            rows: Roon.list("genres"); title: "Genres"; noun: "genres"; placeholderIcon: "category"
-            menuKind: "genre"
-            menuOidOf: row => row.oid || ""
-            menuHintOf: row => ({ title: row.title || row.key || "", play: false })
-            // The text filter is Roon's own client-side one, run by loomd (docs: Browser views: Genres has the filter only).
-            property var bar: null
-            function focusFilter() { if (bar) bar.focusFilter(); }
-            function setFilterText(t) { if (bar) bar.shotFilter(t); }
-            headerExtra: Component {
-                BrowserBar {
-                    id: genresBar
-                    page: "genres"
-                    hasFocus: false; hasHeart: false; hasPlay: false
-                    barWidth: genresList.width - genresList.margin * 2
-                    Component.onCompleted: genresList.bar = genresBar
-                    tools: Component { SortButton { page: "genres" } }
-                }
-            }
-            Component.onCompleted: Roon.loadList("genres")
-            onActivated: row => win.activate(row)
-        }
+        // Roon's genre browser: photo tiles (pages/GenresGridPage.qml).
+        GenresGridPage { onOpenGenre: name => win.navigate("genre", { name: name }) }
     }
     // Genre pages load from their own args, so back / forward between genres shows the right one.
     Component {
@@ -1637,6 +1577,8 @@ ApplicationWindow {
             onOpenGenre: name => win.navigate("genre", { name: name })
             onShowAlbums: name => win.navigate("genrealbums", { name: name })
             onShowArtists: name => win.navigate("genreartists", { name: name })
+            onOpenWork: key => win.openWork(key)
+            onOpenMore: (title, rows) => win.navigate("homemore", { title: title, rows: rows })
         }
     }
     Component {
@@ -1668,7 +1610,17 @@ ApplicationWindow {
     Component {
         id: worksPage
         TablePage {
-            rows: Roon.library("works"); title: "My Compositions"; noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
+            rows: Roon.library("works"); noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
+            // Roon's classical switch (workbrowser_classical_toggle; "Show Only classical compositions" is Roon's casing).
+            readonly property bool classicalOnly: !!(Roon.browserViews.works && Roon.browserViews.works.classical)
+            title: classicalOnly ? "My Classical Compositions" : "My Compositions"
+            titleExtra: Component {
+                DButton {
+                    variant: "text"; buttonHeight: Ui.buttonHeightXS
+                    text: Roon.browserViews.works && Roon.browserViews.works.classical ? "Show all compositions" : "Show Only classical compositions"
+                    onClicked: Roon.setBrowserView("works", Object.assign({}, Roon.browserViews.works || {}, { classical: !(Roon.browserViews.works && Roon.browserViews.works.classical) }))
+                }
+            }
             browserPage: "works"
             selectRole: "oid"; selSurface: "works"; selKind: "work"; selPage: "works"; selContext: "grid"
             // [N5b]: Composition ascending by default. filterKey: Roon's per-column search (view.columns).
@@ -1678,7 +1630,8 @@ ApplicationWindow {
                 { role: "date", title: "Date", sort: "date", width: 104, tnum: true },
                 { role: "period", title: "Period", sort: "period", flex: 1, filterKey: "period" },
                 { role: "form", title: "Form", sort: "form", flex: 1, filterKey: "form" },
-                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5, filterKey: "instrumentation" }
+                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5, filterKey: "instrumentation" },
+                { role: "trailing", title: "Recordings", sort: "recordings", width: 120, tnum: true }
             ]
             onActivated: row => win.openWork(row.key)
             showMore: true
@@ -1726,6 +1679,8 @@ ApplicationWindow {
             onOpenTags: win.navigate("tags", {})
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
             onShowSection: (terms, section) => win.navigate("search", { terms: terms, section: section })
+            onOpenPage: (page, args) => win.go(page, args)
+            fromRadio: win.historyIndex > 0 && ["liveradio", "myliveradio", "radiocategory", "radiostation"].indexOf(win.history[win.historyIndex - 1].page) >= 0
             onRemember: (terms, section) => win.setArgs({ terms: terms, section: section })
         }
     }
@@ -1784,6 +1739,7 @@ ApplicationWindow {
             onOpenMore: spec => win.navigate("servicemore", { spec: spec })
             onOpenGenre: spec => win.navigate("servicegenre", { spec: spec })
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onOpenPage: (page, args) => win.go(page, args)
         }
     }
     Component {
@@ -1869,14 +1825,23 @@ ApplicationWindow {
         id: bookmarksDialog
         parent: Overlay.overlay
         bookmarks: win.bookmarks
-        onAdded: name => win.setBookmarks(win.bookmarks.concat([{ name: name, page: win.current.page, args: win.current.args || {} }]))
-        onChanged: list => win.setBookmarks(list)
+        onAdded: name => shellA.addBookmark(name)
+        onRenamed: (id, name) => shellA.renameBookmark(id, name)
+        onRemoved: ids => shellA.removeBookmarks(ids)
+        onReordered: ids => shellA.reorderBookmarks(ids)
+    }
+    // Group A's shell parts (keys, Core bookmarks, import, messages, Undo, chooser, share links, pages).
+    ShellA {
+        id: shellA
+        win: win; player: player; snackbar: snackbar; pageLoader: pageLoader; pane: pane; topBar: topBar
+        genreEditor: menuGenreEditor; playlistActions: playlistActions; bookmarksDialog: bookmarksDialog; alertsDialog: alertsDlg
+        onNeedHelpFinding: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); }
     }
     Shortcut { sequence: "Ctrl+Left"; onActivated: win.back() }
     Shortcut { sequence: "Ctrl+Right"; onActivated: win.forward() }
-    Shortcut { sequence: "Ctrl+Up"; onActivated: player.nudgeVolume(+1) }
-    Shortcut { sequence: "Ctrl+Down"; onActivated: player.nudgeVolume(-1) }
-    Shortcut { sequence: "Ctrl+M"; onActivated: player.toggleMute() }
+    Shortcut { sequence: "Ctrl+Up"; onActivated: shellA.stepVolume(1, false) }
+    Shortcut { sequence: "Ctrl+Down"; onActivated: shellA.stepVolume(-1, false) }
+    Shortcut { sequence: "Ctrl+M"; onActivated: shellA.muteAll() }
     Shortcut { sequence: "Ctrl+S"; onActivated: win.toggleNowPlaying() }
     // Esc and ←/→ belong to Now Playing only while nothing pops up over it: a popup that has the
     // focus (menus, dialogs) keeps its own Esc and arrows, and the page never closes or turns
@@ -2020,7 +1985,7 @@ ApplicationWindow {
             seen[t.id] = true;
             if (!win.toastsPrimed) continue;
             // Roon's own words for it (loomd resolves them); Roon's toasts have no title.
-            if (t.text) snackbar.show(t.text);
+            if (t.text) snackbar.show(t.text, "", null, !!t.sticky);
         }
         win.seenToasts = seen;
         if (Roon.alerts && Roon.alerts.items !== undefined) win.toastsPrimed = true;   // the first alerts the Core sends are history

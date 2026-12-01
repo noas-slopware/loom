@@ -1470,7 +1470,7 @@ Flickable {
                 first: true; last: true
                 title: "Web display URL"
                 detail: Roon.webDisplayUrl
-                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "open_in_new"; text: "Open"; onClicked: Qt.openUrlExternally(Roon.webDisplayUrl) }
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "open_in_new"; text: "Open"; onClicked: Ui.openExternal(Roon.webDisplayUrl) }
             }
         }
 

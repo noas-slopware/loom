@@ -1,28 +1,38 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Loom
 
-// Listen Later with Roon's played section: the list ends with "N played items" (the rows' `section`); "Mark all as
-// unplayed" puts them back on the waiting list, "Clear all played" removes them, "Jump to played items" scrolls there.
+// Roon's Listen Later (component_view_all_listen_later, listenlaterviewall.broo:255): a header with up to four covers
+// and the serif title, the count ("No items", "1 item", "N items"; "N of M items" while filtering), the Filter ("/",
+// title and artist, on the client) and the ⋯ menu (listen_later_menu: Mark all as unplayed, Clear all played). Rows:
+// cover, title, subtitle, a play button (play now), a ✕ that takes the item off the list, the item's ⋯ menu; the played
+// items come last under "N played item(s)". "Jump to played items" and "Back to my list" float over the list.
 LibraryListPage {
     id: root
     signal openRow(var row)
-    rows: Roon.list("listenlater")
+    readonly property var source: Roon.list("listenlater")
+    FilteredRows { id: filtered; source: root.source; text: root.filterText; fields: ["title", "subtitle"] }
+    property string filterText: ""
+    rows: filtered.model
     title: "Listen Later"; noun: "items"; placeholderIcon: "schedule"
     sectionRole: "section"
     showRemove: true
     showMore: true
-    emptyTitle: "You're all caught up"; emptyText: "Go find more stuff to add to Listen Later"
-    emptyActionText: "Browse your albums"
+    // Empty: "Your musical to do list" (nothing at all) or "You're all caught up" (everything played).
+    emptyTitle: root.filterText !== "" ? "" : root.source.count === 0 ? "Your musical to do list" : "You're all caught up"
+    emptyText: root.filterText !== "" ? "No matches for \"" + root.filterText + "\"" : root.source.count === 0
+               ? "Click the Listen Later button on any album, artist, tracks, or track to add it to your Listen Later" : "Go find more stuff to add to Listen Later"
     Component.onCompleted: Roon.loadList("listenlater")
     onActivated: row => root.openRow(row)
     onRemoveRequested: row => Roon.removeListenLater(row.listenLaterOid || "", row.kind || "", row.oid || "", row.title || "")
+    playableOf: row => !row.played && (row.kind === "album" || (row.kind === "track" && !!row.oid))
+    onPlayRequested: row => row.kind === "album" ? Roon.playAlbum(row.key, "now") : Roon.trackAction(row.oid, "now")
+    function focusFilter() { if (bar) bar.openFilter(); }
 
-    // Per item: its own item menu (track, album or artist). Roon has no per-item "Mark as played": the page's own buttons
-    // ("Mark all as unplayed", "Clear all played") are where played items are handled.
     function menuFor(row, anchor) {
         const kind = row.kind === "artist" ? "artist" : row.kind === "track" ? "track" : "album";
         Ui.itemMenu(kind, row.oid || "", anchor, { context: "listenLater", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "",
-                                                   albumKey: row.albumKey || "", round: kind === "artist" });
+                                                   albumKey: row.albumKey || row.key || "", round: kind === "artist" });
     }
     onMoreRequested: (row, anchor) => root.menuFor(row, anchor)
     function shotMenu() { if (rows.count > 0) root.menuFor(rows.get(0), root); }
@@ -36,7 +46,6 @@ LibraryListPage {
         function onRowsInserted() { root.rev++; }
         function onRowsRemoved() { root.rev++; }
     }
-    // First played row (the played items come last) and how many there are.
     readonly property var played: {
         rev;
         const out = [];
@@ -44,14 +53,74 @@ LibraryListPage {
             if (rows.get(i).played) out.push(i);
         return out;
     }
-    subtitleText: played.length > 0 ? (rows.count - played.length) + " waiting · " + (played.length === 1 ? "1 played item" : played.length + " played items") : ""
+    readonly property var headerImages: {
+        rev;
+        const out = [];
+        for (let i = 0; i < source.count && out.length < 4; i++)
+            if (!source.get(i).played && source.get(i).image) out.push(source.get(i).image);
+        return out;
+    }
+    // Roon's count line.
+    subtitleText: {
+        const n = root.rows.count, all = root.source.count;
+        if (root.filterText !== "") return n + " of " + (all === 1 ? "1 item" : all + " items");
+        return all === 0 ? "No items" : all === 1 ? "1 item" : all + " items";
+    }
+    property var bar: null
     headerExtra: Component {
         Row {
+            id: llBar
             spacing: Ui.spacingS
-            visible: root.played.length > 0
-            DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "undo"; text: "Mark all as unplayed"; onClicked: Roon.muse("listenLaterMarkAllUnplayed", {}) }
-            DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "delete_sweep"; text: "Clear all played"; onClicked: Roon.muse("listenLaterClearPlayed", {}) }
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightS; iconName: "arrow_downward"; text: "Jump to played items"; onClicked: root.jumpTo(root.played[0]) }
+            Component.onCompleted: root.bar = llBar
+            function openFilter() { ff.open = true; }
+            FilterField { id: ff; anchors.verticalCenter: parent.verticalCenter; text: root.filterText; onChanged: t => root.filterText = t }
+            DIconButton {
+                id: llMore
+                icon: "more_horiz"
+                tooltip: "More"
+                onClicked: llMenu.open()
+                DMenu {
+                    id: llMenu
+                    y: llMore.height
+                    items: [{ text: "Mark all as unplayed", icon: "undo", action: "unplayed", enabled: root.played.length > 0 },
+                            { text: "Clear all played", icon: "delete_sweep", action: "clear", enabled: root.played.length > 0 }]
+                    onTriggered: a => Roon.muse(a === "unplayed" ? "listenLaterMarkAllUnplayed" : "listenLaterClearPlayed", {})
+                }
+            }
         }
+    }
+    // Roon's floating jumps: down to the played items, and back up once you are among them.
+    readonly property var lv: {
+        for (let i = 0; i < children.length; i++)
+            if (children[i].contentY !== undefined && children[i].indexAt !== undefined) return children[i];
+        return null;
+    }
+    readonly property int firstPlayed: played.length ? played[0] : -1
+    readonly property bool inPlayed: {
+        if (!lv || firstPlayed < 0) return false;
+        const at = lv.indexAt(10, lv.contentY + lv.height / 2);
+        return at >= firstPlayed;
+    }
+    DButton {
+        visible: root.firstPlayed >= 0 && !root.inPlayed
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Ui.spacingXL
+        z: 5
+        variant: "tonal"
+        iconName: "arrow_downward"
+        text: "Jump to played items"
+        onClicked: root.jumpTo(root.firstPlayed)
+    }
+    DButton {
+        visible: root.firstPlayed >= 0 && root.inPlayed
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: Ui.spacingL
+        z: 5
+        variant: "tonal"
+        iconName: "arrow_upward"
+        text: "Back to my list"
+        onClicked: root.jumpTo(0)
     }
 }

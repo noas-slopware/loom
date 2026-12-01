@@ -96,6 +96,20 @@ qt_add_qml_module(loom-dms
         qml/shell/StorageDialog.qml
         qml/shell/DeleteDialog.qml
         qml/shell/EditorDialog.qml
+        qml/shell/ShellA.qml
+        qml/shell/NotificationsPopup.qml
+        qml/shell/MessageHero.qml
+        qml/shell/ConnectionBanner.qml
+        qml/shell/CoreStateScreen.qml
+        qml/shell/CoreChooser.qml
+        qml/shell/ImportDialog.qml
+        qml/shell/ImportDuplicatesDialog.qml
+        qml/shell/SupportDialog.qml
+        qml/shell/VolumeFeedback.qml
+        qml/shell/JumpPanel.qml
+        qml/shell/ScrollBubble.qml
+        qml/shell/AlertBar.qml
+        qml/shell/DocumentPicker.qml
         qml/shell/muse/MuseControls.qml
         qml/shell/muse/ParametricEqEditor.qml
         qml/shell/muse/PeqEditor.qml
@@ -151,6 +165,15 @@ qt_add_qml_module(loom-dms
         qml/pages/FolderPage.qml
         qml/pages/TagsPage.qml
         qml/pages/TagPage.qml
+        qml/pages/ListeningDetailsDialog.qml
+        qml/pages/ViewAllAlbumsPage.qml
+        qml/pages/RowsArray.qml
+        qml/pages/RadioSection.qml
+        qml/pages/RadioCategoryPage.qml
+        qml/pages/RadioStationPage.qml
+        qml/pages/NugsPage.qml
+        qml/pages/GenresGridPage.qml
+        qml/pages/LibraryEmpty.qml
 )
 
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)

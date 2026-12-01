@@ -144,6 +144,8 @@ Flickable {
                 onClicked: root.showImages()
                 Keys.onPressed: ev => { if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) { root.showImages(); ev.accepted = true; } }
             }
+            // Roon's "1 PDF" / "N PDFs" and its documents picker (shell/DocumentPicker.qml; group A, SH-90).
+            DocumentPicker { id: docPicker; x: cover.x + Ui.spacingS; y: cover.y + cover.height - height - Ui.spacingS; documents: root.album.documents || [] }
             // Bottom-aligned with the cover when it fits, top-aligned at the card's padding when not.
             Column {
                 id: heroText

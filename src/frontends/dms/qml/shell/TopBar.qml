@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 import Loom
 
 // Top of the content pane: back/forward (Roon's history arrows) on the left,
@@ -31,6 +32,18 @@ Item {
     signal openAlerts
     function openProfileMenu() { profileMenu.open(); }
     function openMoreMenu() { moreMenu.open(); }
+    function openNotifications() { notifications.open(); }
+    // Roon's share button on album and artist pages (topbar.share): {kind, oid, title} or null.
+    property var shareTarget: null
+    signal share
+    signal openSupport
+    signal openSettingsTab(string tab)
+    // Background work (topbar.broo:431-466): a spinner while anything runs, the red alert when something
+    // needs attention, the blue "Completed" when finished work waits to be seen.
+    readonly property var alertItems: Roon.alerts.items || []
+    readonly property bool working: alertItems.some(a => a.severity === "progress" && !a.complete) || !!Roon.exportRun.running
+    readonly property bool completed: alertItems.some(a => a.complete)
+    readonly property bool unreadMessages: !!Roon.coreMessages.unread
 
     height: 64
 
@@ -39,16 +52,36 @@ Item {
         anchors.leftMargin: Ui.spacingM
         anchors.verticalCenter: parent.verticalCenter
         spacing: Ui.spacingS
-        DIconButton { visible: root.compact && !root.closeMode; icon: "menu"; tooltip: "Navigation"; onClicked: root.openDrawer() }
+        // The drawer's button; a dot while Roon's hamburger has one (alerts, work, unread messages).
+        Item {
+            visible: root.compact && !root.closeMode
+            width: visible ? 40 : 0; height: 40
+            anchors.verticalCenter: parent.verticalCenter
+            DIconButton { anchors.centerIn: parent; icon: "menu"; tooltip: "Navigation"; onClicked: root.openDrawer() }
+            Rectangle {
+                visible: (Roon.alerts.count || 0) > 0 || root.working || root.unreadMessages
+                x: parent.width - 12; y: 6
+                width: 8; height: 8; radius: 4
+                color: Theme.error
+            }
+        }
         DIconButton {
             icon: root.closeMode ? "close" : "arrow_back"
             variant: "tonal"
             enabled: root.closeMode || root.canBack
-            tooltip: root.closeMode ? "Close (Ctrl+S)" : "Back (Ctrl+Left)"
+            tooltip: root.closeMode ? "Close\tCtrl+S" : "Back\tCtrl+Left"
             onClicked: root.closeMode ? root.close() : root.back()
         }
-        // Roon shows Refresh on streaming service pages only; forward stays on Ctrl+Right.
-        DIconButton { visible: root.showRefresh && !root.closeMode; icon: "refresh"; variant: "tonal"; tooltip: "Refresh"; onClicked: root.refresh() }
+        DIconButton {
+            visible: !root.closeMode && !root.compact
+            icon: "arrow_forward"
+            variant: "tonal"
+            enabled: root.canForward
+            tooltip: "Forward\tCtrl+Right"
+            onClicked: root.forward()
+        }
+        // Roon shows Refresh on streaming service pages only.
+        DIconButton { visible: root.showRefresh && !root.closeMode; icon: "refresh"; variant: "tonal"; tooltip: "Refresh\tCtrl+R"; onClicked: root.refresh() }
     }
     Row {
         anchors.right: parent.right
@@ -56,21 +89,47 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Ui.spacingXS
         visible: !root.closeMode
-        // Roon's warning triangle (docs: Alerts): shown while the Core has anything to say; the badge counts what needs attention.
+        // Roon's share button on album and artist pages (opens the share dialog).
+        DIconButton {
+            visible: !!root.shareTarget && Roon.shareSupport.linkSharing !== false
+            anchors.verticalCenter: parent.verticalCenter
+            icon: "share"
+            tooltip: "Share"
+            onClicked: root.share()
+        }
+        // Roon's notifications bell (topbar.notifications): Core messages, a dot while one is unread.
+        Item {
+            id: bell
+            visible: !!Roon.coreMessages.hasMessages
+            width: visible ? 48 : 0
+            height: 48
+            anchors.verticalCenter: parent.verticalCenter
+            DIconButton { anchors.centerIn: parent; icon: "notifications"; tooltip: "Notifications"; onClicked: notifications.opened ? notifications.close() : notifications.open() }
+            Rectangle { visible: root.unreadMessages; x: parent.width - 16; y: 10; width: 8; height: 8; radius: 4; color: Theme.error }
+            NotificationsPopup { id: notifications; anchorItem: bell }
+        }
+        // Roon's background work icon (docs: Alerts): the spinner while work runs, the red warning when
+        // something needs attention (badge: how many), the blue Completed when finished work waits.
         Item {
             id: alertButton
-            visible: (Roon.alerts.total || 0) > 0
+            visible: (Roon.alerts.total || 0) > 0 || root.working || root.completed
             width: visible ? 48 : 0
             height: 48
             anchors.verticalCenter: parent.verticalCenter
             readonly property int attention: Roon.alerts.count || 0
             DIconButton {
                 anchors.centerIn: parent
-                icon: alertButton.attention > 0 ? "warning" : "notifications"
+                icon: alertButton.attention > 0 ? "warning" : root.working ? "" : root.completed ? "task_alt" : "notifications"
                 iconFilled: alertButton.attention > 0
-                iconColor: alertButton.attention > 0 ? Theme.error : Theme.onSurfaceVariant
-                tooltip: alertButton.attention > 0 ? "Alerts (" + alertButton.attention + ")" : "Alerts"
+                iconColor: alertButton.attention > 0 ? Theme.error : root.completed && !root.working ? Theme.primary : Theme.onSurfaceVariant
+                tooltip: alertButton.attention > 0 ? "Alerts" : root.working ? "Background work" : root.completed ? "Completed" : "Alerts"
                 onClicked: root.openAlerts()
+                BusyIndicator {
+                    visible: alertButton.attention === 0 && root.working
+                    running: visible
+                    anchors.centerIn: parent
+                    width: 24; height: 24
+                }
             }
             Rectangle {
                 visible: alertButton.attention > 0
@@ -98,13 +157,18 @@ Item {
                     { text: "Support", icon: "support", action: "support" },
                     { text: "Roon Store", icon: "storefront", action: "store" },
                     { separator: true },
+                    // Roon's app menu entries (init.broo:338-348).
+                    { text: "About", icon: "info", action: "about" },
+                    { text: "Help", icon: "help", action: "help" },
                     { text: "Keyboard shortcuts", icon: "keyboard", action: "shortcuts" },
                     { text: root.fullScreen ? "Exit full screen" : "Enter full screen", icon: root.fullScreen ? "fullscreen_exit" : "fullscreen", action: "fullscreen" }
                 ]
                 onTriggered: action => {
-                    if (action === "community") Qt.openUrlExternally("https://go.roonlabs.com/Roon/community");
-                    else if (action === "support") Qt.openUrlExternally("https://go.roonlabs.com/Roon/HelpCenter");
-                    else if (action === "store") Qt.openUrlExternally("https://go.roonlabs.com/Roon/sidebar-roonstore");
+                    if (action === "community") Ui.openExternal("https://go.roonlabs.com/Roon/community");
+                    else if (action === "support") root.openSupport();
+                    else if (action === "store") Ui.openExternal("https://go.roonlabs.com/Roon/sidebar-roonstore");
+                    else if (action === "about") root.openSettingsTab("about");
+                    else if (action === "help") Ui.openExternal("http://go.roonlabs.com/Roon/help");
                     else if (action === "shortcuts") root.showShortcuts();
                     else if (action === "fullscreen") root.toggleFullScreen();
                 }
@@ -114,7 +178,7 @@ Item {
         DIconButton {
             id: bookmarkButton
             icon: "bookmark"
-            tooltip: "Bookmarks (Ctrl+B)"
+            tooltip: "Bookmarks\tCtrl+B"
             onClicked: bookmarkMenu.opened ? bookmarkMenu.close() : bookmarkMenu.open()
             DMenu {
                 id: bookmarkMenu
@@ -163,6 +227,7 @@ Item {
                 x: avatar.width - width
                 y: avatar.height + Ui.spacingS
                 onOpenSettings: root.openSettings()
+                onManageProfiles: root.openSettingsTab("profiles")
             }
         }
     }
