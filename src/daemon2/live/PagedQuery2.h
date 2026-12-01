@@ -76,7 +76,8 @@ private:
     void releasePage(int page);
     void setLoading(bool on);
     void remap(int page);
-    // An object a loaded row was mapped from changed (UPDATEOBJ, e.g. a rating or pick edit): map that row again.
+    // An object a loaded row was mapped from changed (UPDATEOBJ, e.g. a rating or pick edit): that row is mapped
+    // again at the batch's FLUSH and sent when it differs.
     void refreshRow(int row);
     void forgetRows(int first, int last);
     bool sessionAlive() const { return m_session && m_sessionAlive; }
@@ -101,6 +102,7 @@ private:
     std::set<int> m_retained;
     std::set<int> m_dirtyPages;                         // mapped before all rows' objects arrived
     std::map<uint64_t, int> m_rowOf;                    // element and Data oids of mapped rows -> row
+    std::set<int> m_changedRows;                        // rows whose objects changed, mapped again at FLUSH
     mutable std::map<int, uint64_t> m_lastUse;   // page -> m_useTick when last asked for
     mutable uint64_t m_useTick = 0;
     loom::base::ScopedConnection m_eventConn;

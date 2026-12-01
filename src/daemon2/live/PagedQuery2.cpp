@@ -54,6 +54,7 @@ void PagedQuery2::clear()
     m_flushConn.disconnect();
     m_changeConn.disconnect();
     m_rowOf.clear();
+    m_changedRows.clear();
     m_dirtyPages.clear();
     m_lastUse.clear();
     m_pageElements.clear();
@@ -80,6 +81,7 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
         m_eventConn.disconnect();
         m_changeConn.disconnect();
         m_rowOf.clear();
+        m_changedRows.clear();
         m_session = nullptr;
         m_sessionAlive = {};
         m_queryOid = 0;
@@ -139,12 +141,16 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
             const std::set<int> dirty = std::exchange(m_dirtyPages, {});
             for (int page : dirty)
                 remap(page);
+            // At the end of the batch, so objects an update points at (a new Image, AlbumFormat) are in.
+            for (int row : std::exchange(m_changedRows, {}))
+                if (!dirty.contains(row / kPageSize))
+                    refreshRow(row);
         });
         m_changeConn = session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool created) {
             if (created)
                 return;   // a new object is never one a mapped row was made from
             if (const auto it = m_rowOf.find(oid); it != m_rowOf.end())
-                refreshRow(it->second);
+                m_changedRows.insert(it->second);
         });
         m_total = total;
         m_rows.assign(size_t(std::max(0, total)), Json::object());

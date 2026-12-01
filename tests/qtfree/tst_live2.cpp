@@ -1000,6 +1000,7 @@ TEST_CASE(loomd2Additions)
         {"tidal collection", Json{{"cmd", "call"}, {"method", "shelf"},
                                   {"args", Json{{"service", "tidal"}, {"method", "GetFavoriteArtists"}, {"key", "tidal/GetFavoriteArtists"}}}}},
         {"discover", Json{{"cmd", "call"}, {"method", "discoverLoad"}, {"args", Json::object()}}},
+        {"rating pref", Json{{"cmd", "call"}, {"method", "setSetting"}, {"args", Json{{"key", "prefs.albumRating"}, {"value", true}}}}},
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, [add](FakeCore &core) { extendForAdditions(core, add); });
@@ -1053,6 +1054,11 @@ TEST_CASE(loomd2Additions)
     REQUIRE(collab.is_array() && collab.size() == 1);
     CHECK(!collab[0].contains("year"));
     CHECK(!jbool(discover, "loading"));
+
+    // "Show album rating": a frontend setting only, no new library query.
+    CHECK(jbool(jget(jget(state(6), "props"), "prefs"), "albumRating"));
+    CHECK(jget(state(6), "calls").empty());
+    CHECK_EQ(jint(state(6), "rowEvents"), 0);
 }
 
 HARNESS_MAIN()
