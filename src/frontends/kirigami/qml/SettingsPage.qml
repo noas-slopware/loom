@@ -305,13 +305,10 @@ FormCard.FormCardPage {
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormButtonDelegate {
-                    text: "Core address"
-                    description: Roon.manualCoreHost !== "" ? Roon.manualCoreHost + " (manual unicast + auto-detect)" : "Auto-detect (multicast / broadcast)"
+                    text: "Need help finding your Roon Server?"
+                    description: Roon.manualCoreHost
                     icon.name: "network-connect"
-                    onClicked: {
-                        coreDialog.value1 = Roon.manualCoreHost;
-                        coreDialog.open();
-                    }
+                    onClicked: coreDialog.open()
                 }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormButtonDelegate {
@@ -377,17 +374,7 @@ FormCard.FormCardPage {
                 }
             }
 
-            SettingsFieldsDialog {
-                id: coreDialog
-                title: "Find your Roon Core"
-                message: "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z)."
-                label1: "IP address or hostname"
-                acceptText: "Connect"
-                acceptIcon: "network-connect"
-                extraText: Roon.manualCoreHost !== "" ? "Clear" : ""
-                onSubmitted: first => Roon.connectManualCore(first)
-                onExtra: Roon.connectManualCore("")
-            }
+            NeedHelpDialog { id: coreDialog }
             SettingsFieldsDialog {
                 id: profileDialog
                 readonly property bool editing: page.editProfileOid !== ""

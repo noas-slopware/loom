@@ -105,6 +105,7 @@ qt_add_qml_module(loom-kirigami
         qml/settings/StorageShareDialog.qml
         qml/PlaylistDialogs.qml
         qml/PlaylistEditDialogs.qml
+        qml/NeedHelpDialog.qml
         qml/ZoneControlDialogs.qml
         qml/AboutLoomPage.qml
         qml/components/Router.qml

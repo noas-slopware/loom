@@ -1075,45 +1075,10 @@ Kirigami.ApplicationWindow {
         visible: root.showCoreFallback && !Roon.mock && Roon.internalLink !== "connected"
         text: "Looking for your Roon Server. Make sure your Roon Server is powered on and connected to your network."
         actions: [
-            Kirigami.Action { text: "Specify Core IP"; icon.name: "network-connect"; onTriggered: coreDialog.open() }
+            Kirigami.Action { text: "Need help finding your Roon Server?"; icon.name: "help-contents"; onTriggered: coreDialog.open() }
         ]
     }
-    SheetDialog {
-        id: coreDialog
-        title: "Find your Roon Core"
-        preferredWidth: Kirigami.Units.gridUnit * 24
-        padding: Kirigami.Units.largeSpacing
-        standardButtons: Kirigami.Dialog.NoButton
-        function submit() {
-            const h = coreField.text.trim();
-            if (h === "")
-                return;
-            Roon.connectManualCore(h);
-            close();
-        }
-        customFooterActions: [
-            Kirigami.Action { text: "Clear"; icon.name: "edit-clear"; visible: Roon.manualCoreHost !== ""; onTriggered: { Roon.connectManualCore(""); coreDialog.close(); } },
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: coreDialog.close() },
-            Kirigami.Action { text: "Connect"; icon.name: "network-connect"; enabled: coreField.text.trim() !== ""; onTriggered: coreDialog.submit() }
-        ]
-        onAboutToShow: coreField.text = Roon.manualCoreHost
-        onOpened: { coreField.forceActiveFocus(); coreField.selectAll(); }
-        ColumnLayout {
-            spacing: Kirigami.Units.largeSpacing
-            Controls.Label {
-                Layout.fillWidth: true
-                text: "Enter your Roon Core's IP address or hostname (for example, a Tailscale IP like 100.x.y.z)."
-                wrapMode: Text.Wrap
-            }
-            Controls.TextField {
-                id: coreField
-                Layout.fillWidth: true
-                placeholderText: "IP address or hostname"
-                inputMethodHints: Qt.ImhNoAutoUppercase | Qt.ImhUrlCharactersOnly
-                onAccepted: coreDialog.submit()
-            }
-        }
-    }
+    NeedHelpDialog { id: coreDialog }
 
     // ---------------------------------------------------------------- keyboard shortcuts
     SheetDialog {

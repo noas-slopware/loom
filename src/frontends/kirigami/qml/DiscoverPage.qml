@@ -9,8 +9,9 @@ import LoomKirigami
 // recentlyImported, recentlyReleased, blastFromPast, fromMuchPlayedStyle, trackCollaborations, collaborators,
 // labels, styleDecades, labelDecades, styles, decades, hotTracks } }). Roon's own headings (ui.broox, explore):
 // "Featured Artist" (mainPerformers), "Featured Performer" (collaborators), "Featured Composition" (works),
-// "Featured Collaboration", "Hot Track", "Blast from your past", "Released This Week/Month", and "You've been listening
-// to a lot of <style>, try this"; the rest are Loom's. A shelf builds its covers as it nears the view.
+// "Blast from your past" and "You've been listening to a lot of <style>, try this"; "Hot Track", "Featured
+// Collaboration", "Released This Week/Month in <year>" and "Added Today" are captions on each cell, and the other
+// shelves have no heading. A shelf builds its covers as it nears the view.
 Kirigami.ScrollablePage {
     id: pg
     title: "Discover"
@@ -25,8 +26,8 @@ Kirigami.ScrollablePage {
     readonly property real cellWidth: compact ? Kirigami.Units.gridUnit * 8.5 : Kirigami.Units.gridUnit * 10.5
 
     // [shelf key, heading, cell kind: album | artist | work | track | genre | decade]. The headings are Roon's
-    // (explore.broo): "Featured Artist", "Featured Performer", "Featured Composition", "Featured Collaboration",
-    // "Hot Track", "Blast from your past" and "You've been listening to a lot of <style>, try this". Roon has no
+    // (explore.broo): "Featured Artist", "Featured Performer", "Featured Composition",
+    // "Blast from your past" and "You've been listening to a lot of <style>, try this". Roon has no
     // heading for the other shelves, so they have none here; their albums carry Roon's own per-album labels
     // ("Released This Month in 2010", "Released <date>", "Added Today") instead.
     readonly property var layout: [
@@ -37,8 +38,8 @@ Kirigami.ScrollablePage {
         ["fromMuchPlayedStyle", "", "album"],
         ["mainPerformers", "Featured Artist", "artist"],
         ["works", "Featured Composition", "work"],
-        ["hotTracks", "Hot Track", "track"],
-        ["trackCollaborations", "Featured Collaboration", "track"],
+        ["hotTracks", "", "track"],
+        ["trackCollaborations", "", "track"],
         ["collaborators", "Featured Performer", "artist"],
         ["labels", "", "album"],
         ["styleDecades", "", "album"],
@@ -66,6 +67,10 @@ Kirigami.ScrollablePage {
             const n = Math.max(0, Math.ceil((t0 - r.importedMs) / day));
             return n === 0 ? "Added Today" : n === 1 ? "Added Yesterday" : "";
         }
+        if (key === "hotTracks")
+            return "Hot Track";
+        if (key === "trackCollaborations")
+            return "Featured Collaboration";
         if (key === "recentlyReleased")
             return r.date ? "Released " + r.date : "";
         return "";
@@ -91,7 +96,7 @@ Kirigami.ScrollablePage {
                 id: shelf
                 required property var modelData
                 readonly property string kind: modelData[2]
-                readonly property bool labelled: modelData[0] === "releasedInThePast" || modelData[0] === "recentlyReleased" || modelData[0] === "recentlyImported"
+                readonly property bool labelled: modelData[0] === "releasedInThePast" || modelData[0] === "recentlyReleased" || modelData[0] === "recentlyImported" || modelData[0] === "hotTracks" || modelData[0] === "trackCollaborations"
                 Layout.fillWidth: true
                 showArrows: !pg.compact
                 title: pg.headingFor(modelData[0], modelData[1])
@@ -103,7 +108,7 @@ Kirigami.ScrollablePage {
                     id: c
                     required property var modelData
                     readonly property string rk: shelf.kind
-                    overline: rk === "album" ? pg.overlineFor(shelf.modelData[0], modelData) : ""
+                    overline: rk === "album" || rk === "track" ? pg.overlineFor(shelf.modelData[0], modelData) : ""
                     width: shelf.itemWidth
                     circle: rk === "artist"
                     imageKey: modelData.image || modelData.genreImage || ""
