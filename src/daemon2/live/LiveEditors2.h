@@ -13,7 +13,10 @@
 #include "base/Json.h"
 
 #include <cstdint>
+#include <functional>
 #include <map>
+#include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -38,7 +41,8 @@ struct EditorsState {
     std::vector<uint64_t> identifyTrackIds;              // the album's tracks (TrackId), file order
     uint64_t identifyAlbumId = 0;
     uint64_t identifyAlbumOid = 0;
-    // albumizer
+    // albumizer (LiveAlbumizer2.cpp's model)
+    std::shared_ptr<struct AlbumizerModel> albumizerModel;
     int albumizerSeq = 0;
     std::vector<uint64_t> albumizerHeld;
     loom::base::Json albumizer = loom::base::Json::object();
@@ -47,6 +51,10 @@ struct EditorsState {
     int findSeq = 0;
     std::vector<uint64_t> findHeld;
 };
+
+namespace editors {
+struct FileTrack;
+}
 
 struct EditorsImpl {
     using Json = loom::base::Json;
@@ -62,6 +70,11 @@ struct EditorsImpl {
     // The multi editor's credits and primary artist links (MultiCreditsEditUnit / MultiPerformersEditUnit: the union of the
     // items' values; the save is AddValues / RemoveValues). multiListMembers returns the created artists' PerformerEdits.
     static void multiLists(LiveSource2 &s, const std::vector<intern2::ValueMap> &infos, bool tracks, Json &fields);
+    // ManyAlbumEdit / ManyTrackEdit preferences the multi editor's own table lacks: albums "mainImage" (meta | file | base),
+    // "performanceGrouping", and the tracks of the albums ("trackTitle", "trackMediaNumber", "trackTrackNumber",
+    // "trackPerformanceLocation", "trackPerformanceStartDate", "trackPerformanceEndDate": meta | file; "trackImportDate":
+    // modification | creation | roon) as TrackEdit{TracksFromAlbumId}; tracks "importDate" (modification | creation | roon).
+    static std::vector<intern2::Call> manyPrefCalls(LiveSource2 &s, bool tracks, const Json &prefs, const std::vector<uint64_t> &ids);
     static std::vector<loom::base::Bytes> multiListMembers(LiveSource2 &s, const Json &fields, bool tracks,
                                                            std::vector<std::pair<std::string, loom::base::Bytes>> &members);
 
@@ -74,10 +87,16 @@ struct EditorsImpl {
     // LiveIdentify2.cpp: metadata wizard and disc identify
     static bool handleIdentify(LiveSource2 &s, const std::string &command, const Json &args);
     static void clearIdentify(LiveSource2 &s);
+    static void readFiles(LiveSource2 &s, uint64_t album, std::optional<int> disc, int seq,
+                          std::function<void(LiveSource2 &, std::vector<editors::FileTrack>, const std::string &)> then);
+    static void searchInto(LiveSource2 &s, const intern2::Call &c, int seq, const std::string &mode);
 
     // LiveAlbumizer2.cpp: track grouping editor
     static bool handleAlbumizer(LiveSource2 &s, const std::string &command, const Json &args);
     static void clearAlbumizer(LiveSource2 &s);
+    static void addFiles(LiveSource2 &s, std::vector<editors::FileTrack> files, std::optional<int> mediaNumber);
+    static void readTracks(LiveSource2 &s, const std::vector<uint64_t> &trackOids, int seq,
+                           std::function<void(LiveSource2 &, std::vector<editors::FileTrack>, const std::string &)> then);
 };
 
 namespace editors {
@@ -95,6 +114,26 @@ std::string dotnetLocalText(const intern2::Value &v);
 int64_t dotnetFromLocalText(const std::string &text, int64_t like);
 // Images::AddImage limit (Roon.Broker.Api.ImageLimits.MaxAddImageBytes) and the JPEG / PNG check of dialog_edit_image.
 constexpr int64_t kMaxAddImageBytes = 15728640;
+
+// One file of an album as the metadata wizard, disc identify and the albumizer read it: Library::GetExtendedTrackInfo
+// (Raw) and RoonApp's MusicTags over its FileTagsMulti (the keys the Core reads back: Metadata Module.cs AutomaticSearch /
+// GetMatchingEditions).
+struct FileTrack {
+    uint64_t trackOid = 0, trackId = 0;
+    int libMedia = 0, libTrack = 0;       // the library's numbers (TrackLite.MediaNumber / TrackNumber)
+    int contentSource = 0;
+    std::string path, directory;          // UserVisiblePath, its folder
+    std::string title, album, albumArtist, artist, trackTitle;
+    std::optional<int> mediaNumber, trackNumber, mediaFromName, trackFromName, cdSectorLength;
+    int64_t bestLengthMs = 0;
+    std::vector<int> toc;
+    std::string tidalAlbumId, qobuzAlbumId;
+    intern2::calls::TagDict clean;        // MusicTags.ToCleanTags().ToDictionary(), the keys the Core reads
+};
+// From the ExtendedTrackInfo object (and its TrackLite).
+FileTrack fileTrackOf(const intern2::ObjectGraph &g, const intern2::RoonObject &eti);
+// Correction._GetTocs: every file's own TOC, then one built per disc whose tracks are contiguous.
+std::vector<std::vector<int>> tocsOf(const std::vector<FileTrack> &files);
 bool looksLikeImage(const loom::base::Bytes &b);
 } // namespace editors
 

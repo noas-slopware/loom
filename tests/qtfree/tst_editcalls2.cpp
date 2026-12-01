@@ -118,6 +118,10 @@ TEST_CASE(editUnitBytes)
     CHECK_EQ(body(listSave(rem, "long", {longElement(5)}, {})), std::string("0201" "05020105" "060100" "00"));
     // Labels from the file: PreferLocalValue(3) between ClearEdits and the lists.
     CHECK_EQ(body(listSave(rem, "string", {stringElement("X")}, {}, true)), std::string("0201" "0301" "0503010158" "060100" "00"));
+    // "Disable multi-part compositions on this album": the unit switched to Edit with no value (ClearBaseValue + ClearEdits).
+    CHECK_EQ(body(optionalRefSave(rem, "Sooloos.Broker.Api.PerformanceGrouping", {Choice::Edit, Value()})), std::string("0101" "0201" "00"));
+    // ManyAlbumEdit's tracks of an album: TrackEdit{TracksFromAlbumId (1, long?)} without a TrackId.
+    CHECK_EQ(body(editStruct(rem, "TrackEdit", 0, {}, false, {{"TracksFromAlbumId", Value(uint64_t(7))}})), std::string("010107" "00"));
     // Revert: ClearEdits only.
     CHECK_EQ(body(clearEditsUnit(rem, "EditOptionalRef<string>")), std::string("0201" "00"));
     CHECK_EQ(body(clearEditsUnit(rem, "EditRequiredRef<string>")), std::string("0101" "00"));

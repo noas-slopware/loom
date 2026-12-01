@@ -97,7 +97,9 @@ Call addGenreMapping(Remoting &rem, const std::string &fileGenre, const std::opt
 Call removeGenreMapping(Remoting &rem, const std::string &fileGenre, const std::optional<std::string> &genre);
 
 // ---- pickers ------------------------------------------------------------------------------------------------
-// RootBase.method_get_genres_tree: GenreQuery(profile, GenreQueryCriteria{UiLanguage, Ordering Relevance, ...}).
+// RootBase.method_get_genres_tree: GenreQuery(profile, GenreQueryCriteria{UiLanguage, Ordering Relevance,
+// RequireDirectlyInUse false, MaximumLevel 255}): the editors' genre focus (populate_default_genre_focus, then the edit
+// dialogs' override).
 Call genreQuery(Remoting &rem, const Bytes &profile, const std::string &uiLanguage);
 // CreditRoleBrowser: CreditRoleQuery(profile, {Ordering{Precedence}, TextFilter, IncludeUnreferenced true}).
 Call creditRoleQuery(Remoting &rem, const Bytes &profile, const std::string &filter);
@@ -123,7 +125,10 @@ Call getAlbumTrackLitesIncludingHidden(uint64_t album);
 Call getAlbumTrackLites(uint64_t album);
 // GetExtendedTrackInfo(IEnumerable<long> trackIds, ExtendedTrackInfoIntent (Raw 1), cb<IList<ExtendedTrackInfo>>).
 Call getExtendedTrackInfoIds(const std::vector<uint64_t> &trackIds, int intent);
-// Library::FileSearch(FileSearchParameters, int count, cb<IList<FileSearchResult>>).
+// GetExtendedTrackInfo(IEnumerable<TrackBase>, ExtendedTrackInfoIntent, cb): AlbumizerSession's overload.
+Call getExtendedTrackInfoRefs(const Oids &tracks, int intent);
+// Library::FileSearch(FileSearchParameters{TextFilter, TextFilterMatchesTags, TextFilterMatchesUserVisiblePath}, int count,
+// cb<IList<FileSearchResult>>) (AlbumizerSession.FileSearch; the dialog asks for 5000).
 Call fileSearch(Remoting &rem, const std::string &text, int count);
 
 } // namespace loom::intern2::calls

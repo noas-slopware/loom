@@ -238,13 +238,13 @@ TEST_CASE(itemMenuRoonOrder)
     CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
     CHECK_EQ(tiles(m), std::string("Add to library+, Add to playlist+, Add to Listen Later+"));
 
-    // Artist page (:307); the editor is left out until loomd has one.
+    // Artist page (:307), with Edit... (the artist editor, editLoad {kind: artist}).
     MenuFacts ar = base;
     ar.kind = "artist"; ar.oid = "5"; ar.context = "artistPage"; ar.libraryObject = ar.identified = true; ar.roonPerformerId = "123";
     ar.essentialsAvailable = ar.essentialsPopulated = true;
     m = buildItemMenu(ar);
     CHECK_EQ(labels(m), std::string("Add to tag | Share... | Export... | View tracks in library | View albums in library | "
-                                    "Improve this artist image... | Hide Essentials for this artist | Ban this artist"));
+                                    "Edit... | Improve this artist image... | Hide Essentials for this artist | Ban this artist"));
     CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Add to Listen Later+"));
     for (const Json &e : jget(m, "entries"))
         if (jstr(e, "id") == "improveImage")
@@ -263,10 +263,10 @@ TEST_CASE(itemMenuRoonOrder)
     MenuFacts w = base;
     w.kind = "work"; w.oid = "60"; w.context = "workPage"; w.libraryObject = true; w.artists = {{"8", "Brahms"}};
     m = buildItemMenu(w);
-    CHECK_EQ(ids(m), std::string("addTag export ban"));
+    CHECK_EQ(ids(m), std::string("addTag export edit ban"));
     CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist-, Add to Listen Later-"));
     w.context = "grid";
-    CHECK_EQ(labels(buildItemMenu(w)), std::string("Add to tag | Go to Brahms | Export... | Ban this work"));
+    CHECK_EQ(labels(buildItemMenu(w)), std::string("Add to tag | Go to Brahms | Export... | Edit... | Ban this work"));
 
     // Queue row: Remove from queue right before Ban; the item's own call is the queue item.
     MenuFacts q = base;

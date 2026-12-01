@@ -19,6 +19,7 @@
 #include "base/Unicode.h"
 
 #include <algorithm>
+#include <array>
 #include <ctime>
 #include <format>
 #include <map>
@@ -1268,6 +1269,77 @@ std::vector<Bytes> EditorsImpl::multiListMembers(LiveSource2 &s, const Json &fie
         members.push_back({member, buildStruct(rem, std::string("Sooloos.Broker.Api.EditList<") + (credits ? "Sooloos.Broker.Api.CreditEdit" : "long") + ">", lf)});
     }
     return performers;
+}
+
+std::vector<Call> EditorsImpl::manyPrefCalls(LiveSource2 &s, bool tracks, const Json &prefs, const std::vector<uint64_t> &ids)
+{
+    Remoting &rem = s.m_session->remoting();
+    auto pref = [&](const char *k) { return jstr(prefs, k); };
+    auto prefUnit = [&](const std::string &closed, const std::string &v) -> Bytes {
+        if (v == "meta" || v == "file")
+            return buildStruct(rem, "Sooloos.Broker.Api." + closed, {{"PreferLocalValue", Value(v == "file")}});
+        if (v == "base")
+            return buildStruct(rem, "Sooloos.Broker.Api." + closed, {{"ClearPreferLocalValue", true}});
+        return {};
+    };
+    // ImportDate: "modification" / "creation" (TrackEdit's flags) or "roon" (ImportDate.ClearEdits, "Prefer Roon import time").
+    auto importDate = [&](const std::string &v, std::vector<C::Member> &ms, Fields &extra) {
+        if (v == "modification")
+            extra.push_back({"SetImportDateToFileModificationTime", true});
+        else if (v == "creation")
+            extra.push_back({"SetImportDateToFileCreationTime", true});
+        else if (v == "roon")
+            ms.push_back({"ImportDate", C::clearEditsUnit(rem, "EditRequiredVal<System.DateTime>")});
+    };
+    std::vector<Call> out;
+    if (tracks) {
+        std::vector<C::Member> ms;
+        Fields extra;
+        importDate(pref("importDate"), ms, extra);
+        if (ms.empty() && extra.empty())
+            return out;
+        for (size_t i = 0; i < ids.size(); i += 100) {
+            C::LibraryEditParts parts;
+            for (size_t j = i; j < std::min(i + 100, ids.size()); ++j)
+                parts.tracks.push_back(C::editStruct(rem, "TrackEdit", ids[j], ms, false, extra));
+            out.push_back(C::libraryEditParts(rem, parts));
+        }
+        return out;
+    }
+    std::vector<C::Member> albumMs;
+    if (const Bytes u = prefUnit("EditOptionalRef<Sooloos.Broker.Api.Image>", pref("mainImage")); !u.empty())
+        albumMs.push_back({"MainImage", u});
+    if (const Bytes u = prefUnit("EditOptionalRef<Sooloos.Broker.Api.PerformanceGrouping>", pref("performanceGrouping")); !u.empty() && pref("performanceGrouping") != "base")
+        albumMs.push_back({"PerformanceGrouping", u});
+    std::vector<C::Member> trackMs;
+    static const std::vector<std::array<const char *, 3>> trackPrefs{
+        {"trackTitle", "Title", "EditRequiredRef<string>"}, {"trackMediaNumber", "MediaNumber", "EditRequiredVal<int>"},
+        {"trackTrackNumber", "TrackNumber", "EditRequiredVal<int>"},
+        {"trackPerformanceLocation", "PerformanceLocation", "EditOptionalRef<string>"},
+        {"trackPerformanceStartDate", "PerformanceStartDate", "EditOptionalRef<Sooloos.NullDate>"},
+        {"trackPerformanceEndDate", "PerformanceEndDate", "EditOptionalRef<Sooloos.NullDate>"}};
+    for (const auto &[key, member, closed] : trackPrefs)
+        if (pref(key) == "meta" || pref(key) == "file")
+            trackMs.push_back({member, prefUnit(closed, pref(key))});
+    Fields trackExtra;
+    importDate(pref("trackImportDate"), trackMs, trackExtra);
+    if (albumMs.empty() && trackMs.empty() && trackExtra.empty())
+        return out;
+    // ManyAlbumEdit.method_save: ten albums to a Library::Edit, each album's tracks as one TrackEdit{TracksFromAlbumId}.
+    for (size_t i = 0; i < ids.size(); i += 10) {
+        C::LibraryEditParts parts;
+        for (size_t j = i; j < std::min(i + 10, ids.size()); ++j) {
+            if (!albumMs.empty())
+                parts.albums.push_back(C::editStruct(rem, "AlbumEdit", ids[j], albumMs));
+            if (!trackMs.empty() || !trackExtra.empty()) {
+                Fields extra{{"TracksFromAlbumId", Value(ids[j])}};
+                extra.insert(extra.end(), trackExtra.begin(), trackExtra.end());
+                parts.tracks.push_back(C::editStruct(rem, "TrackEdit", 0, trackMs, false, extra));
+            }
+        }
+        out.push_back(C::libraryEditParts(rem, parts));
+    }
+    return out;
 }
 
 // ---- revert ------------------------------------------------------------------------------------------------------

@@ -206,7 +206,7 @@ Bytes editStruct(Remoting &rem, const std::string &type, uint64_t id, const std:
         {"AlbumEdit", "AlbumId"}, {"TrackEdit", "TrackId"}, {"PerformerEdit", "PerformerId"}, {"WorkEdit", "WorkId"}};
     const auto it = idMember.find(type);
     Fields f;
-    if (it != idMember.end())
+    if (it != idMember.end() && id)   // the adapters leave a 0 id out (TrackEdit{TracksFromAlbumId})
         f.push_back({it->second, Value(id)});
     for (const auto &[name, bytes] : members)
         f.push_back({name, Value(bytes)});
@@ -345,7 +345,8 @@ Call removeGenreMapping(Remoting &rem, const std::string &fileGenre, const std::
 Call genreQuery(Remoting &rem, const Bytes &profile, const std::string &uiLanguage)
 {
     const Bytes ordering = buildStruct(rem, kApi + "GenreQueryOrdering", {{"Ordering", 1}});   // GenreOrdering.Relevance
-    const Bytes crit = buildStruct(rem, kApi + "GenreQueryCriteria", {{"UiLanguage", uiLanguage}, {"Ordering", Value(ordering)}});
+    const Bytes crit = buildStruct(rem, kApi + "GenreQueryCriteria", {{"UiLanguage", uiLanguage}, {"Ordering", Value(ordering)},
+                                                                     {"RequireDirectlyInUse", false}, {"MaximumLevel", 255}});
     return mk(kLibrary, "GenreQuery", {"Sooid", "GenreQueryCriteria", "ResultCallback<Query<GenreLite>>"},
               Args().sooid(profile).data() + crit);
 }
@@ -440,11 +441,16 @@ Call getExtendedTrackInfoIds(const std::vector<uint64_t> &trackIds, int intent)
               Args().collection(ids).enumValue(intent).data());
 }
 
+Call getExtendedTrackInfoRefs(const Oids &tracks, int intent)
+{
+    return mk(kLibrary, "GetExtendedTrackInfo", {"IEnumerable<TrackBase>", "ExtendedTrackInfoIntent", "ResultCallback<IList<ExtendedTrackInfo>>"},
+              Args().refCollection(tracks).enumValue(intent).data());
+}
+
 Call fileSearch(Remoting &rem, const std::string &text, int count)
 {
     const Bytes p = buildStruct(rem, kApi + "FileSearchParameters",
-                                {{"TextFilter", text}, {"TextFilterMatchesTags", true}, {"TextFilterMatchesMetadata", true},
-                                 {"TextFilterMatchesUserVisiblePath", true}});
+                                {{"TextFilter", text}, {"TextFilterMatchesTags", true}, {"TextFilterMatchesUserVisiblePath", true}});
     return mk(kLibrary, "FileSearch", {"FileSearchParameters", "int", "ResultCallback<IList<FileSearchResult>>"},
               p + Args().integer(count).data());
 }

@@ -1268,7 +1268,9 @@ void LiveSource2::saveMultiEdit(const Json &args)
     const std::string importFlag = !tracks ? std::string()
                                    : importDate == "creation" ? std::string("SetImportDateToFileCreationTime")
                                    : importDate == "modification" ? std::string("SetImportDateToFileModificationTime") : std::string();
-    if (members.empty() && prefMembers.empty() && importFlag.empty())
+    // The rest of Many*Edit's preferences (artwork, grouping, the tracks of the albums, import date): LiveEditors2.cpp.
+    const std::vector<Call> extraPrefs = EditorsImpl::manyPrefCalls(*this, tracks, prefs, m_multiEditIds);
+    if (members.empty() && prefMembers.empty() && importFlag.empty() && extraPrefs.empty())
         return;
     const size_t batch = tracks ? 100 : 10;
     std::vector<Call> cs;
@@ -1300,6 +1302,7 @@ void LiveSource2::saveMultiEdit(const Json &args)
             cs.push_back(tracks ? calls::libraryEdit(rem, {}, edits) : calls::libraryEdit(rem, edits, {}));
         }
     }
+    cs.insert(cs.end(), extraPrefs.begin(), extraPrefs.end());
     const auto life = m_life.guard();
     const std::string kind = m_editKind;
     const std::vector<uint64_t> oids = m_multiEditOids;
