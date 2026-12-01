@@ -572,6 +572,8 @@ Json recordingRow(const ObjectGraph &g, const RoonObject &group, const std::stri
     }
     return Json::object({
         {"oid", std::to_string(t0->oid)},
+        // loomd2: the recording's Performance (item menus kind "performance", itemExport); "" when the track has none.
+        {"performanceOid", t0->ref("Performance") ? std::to_string(t0->ref("Performance")) : std::string()},
         {"oids", oids},
         {"trackKey", std::to_string(t0->field("TrackId").toULongLong())},
         {"title", tracks.size() == 1 ? t0->str("Title") : workTitle},

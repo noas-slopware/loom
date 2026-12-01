@@ -280,8 +280,15 @@ public:
         emit commandRequested(QStringLiteral("trackAction"), {{QStringLiteral("oid"), oid}, {QStringLiteral("action"), action}});
     }
     void setArtist(const QVariantMap &a) { m_artist = a; emit artistChanged(); }
-    // key: PerformerId. Opens the artist page's data (the page itself is QML's navigate()).
-    Q_INVOKABLE void openArtist(const QString &key) { emit commandRequested(QStringLiteral("openArtist"), {{QStringLiteral("key"), key}}); }
+    // key: PerformerId. Opens the artist page's data (the page itself is QML's navigate()). With an empty key, oid (a
+    // PerformerLite, e.g. an item menu's "Go to <name>" entry) is resolved by loomd2 to its PerformerId; artist.key follows.
+    Q_INVOKABLE void openArtist(const QString &key, const QString &oid = QString())
+    {
+        QVariantMap args{{QStringLiteral("key"), key}};
+        if (key.isEmpty() && !oid.isEmpty())
+            args.insert(QStringLiteral("oid"), oid);
+        emit commandRequested(QStringLiteral("openArtist"), args);
+    }
     Q_INVOKABLE void playArtist(const QString &how) { emit commandRequested(QStringLiteral("playArtist"), {{QStringLiteral("how"), how}}); }
     // The artist page's COMPOSITIONS tab: { ordering, catalog, library, favorites, text } re-asks
     // Library::BrowsePerformerWorks; more loads the next window of the same browser.
@@ -510,6 +517,16 @@ public:
     Q_PROPERTY(QVariantMap shareLink READ shareLink NOTIFY shareLinkChanged)
     QVariantMap shareLink() const { return m_shareLink; }
     void setShareLink(const QVariantMap &m) { if (m != m_shareLink) { m_shareLink = m; emit shareLinkChanged(); } }
+    // Album gallery (item menus): {oid, album, loading, supportsSetMain, images:[{id, auxFileId, url, title, subtitle, width, height}]}.
+    // loomd2 only (docs "Item menus", albumImages {oid}); empty until first asked for.
+    Q_PROPERTY(QVariantMap albumImages READ albumImages NOTIFY albumImagesChanged)
+    QVariantMap albumImages() const { return m_albumImages; }
+    void setAlbumImages(const QVariantMap &m) { if (m != m_albumImages) { m_albumImages = m; emit albumImagesChanged(); } }
+    // A queue row's "View parts...": {id, loading, gone?, title, image, composers, performers, parts:[{id, trackOid, title,
+    // mainPerformers, length, available, corrupt, playing}]}. loomd2 only (docs "Item menus", Queue row; queueParts {id}).
+    Q_PROPERTY(QVariantMap queueParts READ queueParts NOTIFY queuePartsChanged)
+    QVariantMap queueParts() const { return m_queueParts; }
+    void setQueueParts(const QVariantMap &m) { if (m != m_queueParts) { m_queueParts = m; emit queuePartsChanged(); } }
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
@@ -1023,6 +1040,8 @@ signals:
     void homeStatsMoreChanged();
     void exportInfoChanged();
     void shareLinkChanged();
+    void albumImagesChanged();
+    void queuePartsChanged();
     void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
@@ -1134,6 +1153,8 @@ private:
     QVariantMap m_homeStatsMore;
     QVariantMap m_exportInfo;
     QVariantMap m_shareLink;
+    QVariantMap m_albumImages;
+    QVariantMap m_queueParts;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;

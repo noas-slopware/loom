@@ -225,6 +225,43 @@ const RoonObject *queueTrack(const ObjectGraph &g, uint64_t item)
     return tracks.empty() ? nullptr : g.object(tracks.front()->ref("Track"));
 }
 
+QueueParts queueParts(const ObjectGraph &g, const RoonObject &item)
+{
+    QueueParts p;
+    const auto tracks = g.resolveItems(g.object(item.ref("Tracks")));
+    p.count = int(tracks.size());
+    const RoonObject *t = tracks.empty() ? nullptr : g.object(tracks.front()->ref("Track"));
+    if (!t)
+        return p;
+    // ftrack.performance.work.is_work_interesting ? ftrack.performance : undef
+    const uint64_t perfRef = t->ref("Performance");
+    const RoonObject *perf = g.object(perfRef);
+    if (perfRef && (!perf || !perf->loaded)) {
+        p.complete = false;
+        return p;
+    }
+    const uint64_t workRef = perf ? perf->ref("Work") : 0;
+    const RoonObject *work = g.object(workRef);
+    if (workRef && (!work || !work->loaded)) {
+        p.complete = false;
+        return p;
+    }
+    if (perf && work && work->field("IsWorkInteresting").toBool())
+        p.performance = perf;
+    p.viewParts = p.performance && p.count > 1;
+    return p;
+}
+
+const RoonObject *performanceOf(const ObjectGraph &g, uint64_t oid)
+{
+    const RoonObject *o = g.object(oid);
+    if (!o)
+        return nullptr;
+    if (o->typeName.find("Performance") != std::string::npos)
+        return o;
+    return g.object(o->ref("Performance"));
+}
+
 } // namespace live
 
 void LiveSource2::setupFolders()
@@ -640,6 +677,20 @@ std::vector<uint64_t> LiveSource2::trackIdsOf(const std::string &kind, uint64_t 
             for (uint64_t t : albumTrackOids())
                 add(g.object(t));
         }
+    } else if (kind == "performance") {
+        // A work page recording row (its oid is the recording's first Track): every track of that recording, as the
+        // page's row lists them (`oids`); the one track when the row isn't on the open work page any more.
+        bool found = false;
+        for (const Json &row : asArray(jget(m_roon.work(), "rows")))
+            if (jstr(row, "oid") == std::to_string(oid) || jstr(row, "performanceOid") == std::to_string(oid)) {
+                for (const Json &t : asArray(jget(row, "oids")))
+                    add(g.object(loom::base::parseUInt64(t.is_string() ? t.get<std::string>() : std::string()).value_or(0)));
+                found = true;
+                break;
+            }
+        if (!found)
+            if (const RoonObject *o = g.object(oid); o && o->typeName.find("Performance") == std::string::npos)
+                add(o);
     } else if (kind == "queueAll") {
         // Roon's queue picker: previously queued items / upcoming items / everything.
         const RoonObject *q = g.object(m_queueOid);
@@ -727,6 +778,29 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
         const RoonObject *q = g.object(m_queueOid);
         const int current = q ? q->field("CurrentItemIndex").toInt() : 0;
         m["current"] = at == current;
+        // Roon's row menu (menu_queue_row) "View parts...": the same flag as the queue row's.
+        if (const RoonObject *item = g.object(oid)) {
+            const QueueParts parts = queueParts(g, *item);
+            m["partCount"] = parts.count;
+            m["viewParts"] = parts.viewParts;
+        }
+    } else if (kind == "performance" && o) {
+        // A work page recording row: its `oid` (the first Track, Roon's trackperformances) or its `performanceOid`.
+        const RoonObject *perf = performanceOf(g, target);
+        const RoonObject *t = o->typeName.find("Performance") == std::string::npos ? o : nullptr;
+        if (!t && perf)   // a Performance: the recording's first track as the work page row has it
+            for (const Json &row : asArray(jget(m_roon.work(), "rows")))
+                if (jstr(row, "performanceOid") == std::to_string(perf->oid))
+                    t = g.object(loom::base::parseUInt64(jstr(row, "oid")).value_or(0));
+        const RoonObject *album = t ? g.object(t->ref("Album")) : nullptr;
+        const RoonObject *work = perf ? g.object(perf->ref("Work")) : nullptr;
+        m["title"] = work ? work->str("Title") : t ? t->str("Title") : std::string();
+        m["subtitle"] = album ? albumTitle(*album) : std::string();
+        m["image"] = album ? imageKeyOf(g, *album) : t ? imageKeyOf(g, *t) : std::string();
+        m["albumKey"] = album ? std::to_string(album->field("AlbumId").toULongLong()) : std::string();
+        m["performanceOid"] = perf ? std::to_string(perf->oid) : std::string();
+        if (t)
+            m["trackOid"] = std::to_string(t->oid);
     } else if (kind == "album" && o) {
         const int source = o->field("Source").toInt();
         m["title"] = albumTitle(*o);
@@ -769,6 +843,31 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
         m["title"] = "Queue";
         m["previous"] = std::max(0, at);
         m["upcoming"] = std::max(0, int(m_queueItems.size()) - at - 1);
+        // Roon's queue ⋮ (queue_add_menu): every available track of every queue item (alltracks), the radio's Swim state.
+        QueueMenuFacts qf;
+        qf.smallscreen = jbool(hint, "smallscreen");
+        for (uint64_t itemOid : m_queueItems) {
+            const RoonObject *item = g.object(itemOid);
+            for (const RoonObject *tt : g.resolveItems(item ? g.object(item->ref("Tracks")) : nullptr)) {
+                const RoonObject *t = g.object(tt->ref("Track"));
+                if (!t || (t->field("IsAvailable").isValid() && !t->field("IsAvailable").toBool()))
+                    continue;
+                const Value source = t->field("Source");
+                if (source.isValid() && source.toInt() == 1)   // source == 'Local' (exactly MediaSource.Local)
+                    qf.anyLibraryTrack = true;
+                if (t->field("IsExportSupported").toBool())
+                    qf.anyExportSupported = true;
+            }
+        }
+        const Json radio = m_roon.radioInfo();
+        qf.supportsExplicitFilter = jbool(radio, "supportsExplicitFilter");
+        qf.explicitFilter = jbool(radio, "explicitFilter");
+        qf.supportsLibraryOnly = jbool(radio, "supportsLibraryOnly");
+        qf.libraryOnly = jbool(radio, "libraryOnly");
+        qf.debugId = jstr(radio, "debugId");
+        // broker.tidal / qobuz / kkbox is_logged_in: the streaming services the Core has signed in.
+        qf.streamingSignedIn = !asArray(m_roon.services()).empty();
+        m["menu"] = buildQueueMenu(qf);
     }
     // Rows in an editable playlist get "Remove from playlist" (the PlaylistItem comes with the hint).
     if (const RoonObject *pl = g.object(m_playlistOid); pl && jhas(hint, "playlistItem"))
@@ -796,7 +895,7 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     f.listenLater = jbool(m, "listenLater");
     f.hasLyrics = jbool(m, "hasLyrics");
     f.albumKey = jstr(m, "albumKey");
-    if (kind == "performance")
+    if (kind == "performance" && f.albumKey.empty())
         f.albumKey = jstr(hint, "albumKey");
     f.workKey = jstr(m, "workKey");
     f.playlistRowEditable = jbool(m, "inEditablePlaylist");
@@ -812,6 +911,11 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
         f.isShow = x->field("IsShow").toBool();
         f.identified = x->field("IsIdentified").toBool();
         f.exportSupported = x->field(kind == "composer" ? "IsComposerExportSupported" : "IsExportSupported").toBool();
+        // A recording: Roon reads trackperformances[i].performance.is_export_supported.
+        if (kind == "performance") {
+            const RoonObject *perf = performanceOf(g, x->oid);
+            f.exportSupported = perf && perf->field("IsExportSupported").toBool();
+        }
         if (kind == "artist" || kind == "composer") {
             const Value rid = x->field("RoonPerformerId");
             if (rid.isValid() && rid.toULongLong() != 0)
@@ -834,7 +938,9 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
         auto people = [&](const char *listField) {
             for (const RoonObject *p : g.resolveItems(g.object(x->ref(listField))))
                 if (p && !p->field("IsNameOnly").toBool() && !performerName(*p).empty())
-                    f.artists.push_back({std::to_string(p->oid), performerName(*p)});
+                    f.artists.push_back({std::to_string(p->oid), performerName(*p),
+                                         p->field("PerformerId").isValid() ? std::to_string(p->field("PerformerId").toULongLong())
+                                                                           : std::string()});
         };
         if (kind == "album")
             people("MainPerformers");
@@ -843,11 +949,12 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     }
     if (kind == "track" || kind == "queue")
         for (const Json &a : asArray(goArtists))
-            f.artists.push_back({jstr(a, "oid"), jstr(a, "name")});
+            f.artists.push_back({jstr(a, "oid"), jstr(a, "name"), jstr(a, "key")});
     if (const Json credited = asArray(jget(hint, "credited")); !credited.empty()) {
         f.artists.clear();
         for (const Json &a : credited)
-            f.artists.push_back({jstr(a, "oid"), jstr(a, "name")});
+            f.artists.push_back({jstr(a, "oid"), jstr(a, "name"),
+                                 !jstr(a, "key").empty() ? jstr(a, "key") : performerKeyOf(loom::base::parseUInt64(jstr(a, "oid")).value_or(0))});
         f.artistsFromOpener = true;
     }
     if (kind == "artist" && oid == m_artistOid && m_artistOid) {
@@ -898,6 +1005,15 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
     // A queue item acts on its track for everything that isn't about the queue itself.
     std::string k = kind;
     uint64_t target = menuTarget(kind, oid);
+    if (kind == "queuePart") {
+        // A part in Roon's "View parts..." dialog (a TransportTrack): its row menu's "Play this now" / "Play from here" are
+        // Queue.Play(TransportTrack) / Queue.PlayFromHere(TransportTrack) (brooexposure_BROKERQueue.method_play_now / skip_to).
+        if (!m_queueOid || !oid || (action != "playNow" && action != "playFromHere"))
+            return;
+        m_session->callNoReply(m_queueOid, "Queue", action == "playNow" ? "Play" : "PlayFromHere", {"TransportTrack"},
+                               Args().ref(oid).data());
+        return;
+    }
     if (kind == "queue") {
         if (action == "playNow") {
             const Call c = calls::queuePlay(oid);

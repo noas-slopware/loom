@@ -312,6 +312,48 @@ TEST_CASE(itemMenuRoonOrder)
     m = buildItemMenu(t);
     CHECK_EQ(tiles(m), std::string("Remove from library+*, Add to playlist+, Add to tag+"));
     CHECK(ids(m).find("addTag") == std::string::npos);
+
+    // Go to <name> carries the PerformerId openArtist takes next to the object id (when it is known).
+    MenuFacts h = s;
+    h.artists = {{"21", "Ines Varga", "77"}, {"22", "Dana Whitcomb", ""}};
+    m = buildItemMenu(h);
+    std::vector<std::string> opens;
+    for (const Json &e : jget(m, "entries"))
+        if (jstr(e, "id") == "goArtist")
+            opens.push_back(dumpJsonQtCompact(jget(e, "open")));
+    CHECK_EQ(loom::base::join(opens, " "), std::string("{\"key\":\"77\",\"oid\":\"21\",\"page\":\"artist\"} {\"oid\":\"22\",\"page\":\"artist\"}"));
+}
+
+// Roon's queue ⋮ (queue_add_menu, queue.broo:1291-1294): Add to a playlist... always, Add to tag... when the queue holds an
+// available library track, Export... off the phone layout; on a phone the Roon Radio entries follow.
+TEST_CASE(queueMenuRoonOrder)
+{
+    using loom::daemon2::QueueMenuFacts;
+    using loom::daemon2::buildQueueMenu;
+    QueueMenuFacts f;
+    Json m = buildQueueMenu(f);
+    CHECK_EQ(labels(m), std::string("Add to a playlist... | Export..."));
+    CHECK_EQ(jstr(jget(m, "header"), "title"), std::string("Queue"));
+    CHECK(jget(m, "quick").empty());
+    f.anyLibraryTrack = f.anyExportSupported = true;
+    m = buildQueueMenu(f);
+    CHECK_EQ(ids(m), std::string("queuePlaylist queueTag queueExport"));
+    CHECK(jbool(jat(jget(m, "entries"), 2), "copyToFolder"));
+    // Phone: no Export...; the explicit-content switch always (greyed without Swim support), Limit ... to library with a
+    // streaming service signed in, Copy ... Debug ID when there is one.
+    f.smallscreen = true;
+    f.supportsExplicitFilter = false;
+    CHECK_EQ(labels(buildQueueMenu(f)), std::string("Add to a playlist... | Add to tag... | Filter explicit content in Roon Radio"));
+    f.streamingSignedIn = f.supportsLibraryOnly = f.libraryOnly = true;
+    f.debugId = "abc";
+    m = buildQueueMenu(f);
+    CHECK_EQ(labels(m), std::string("Add to a playlist... | Add to tag... | Filter explicit content in Roon Radio | "
+                                    "Limit Roon Radio to library | Copy Roon Radio Debug ID"));
+    const Json &lib = jat(jget(m, "entries"), 3);
+    CHECK(jbool(lib, "checkable") && jbool(lib, "checked") && jbool(lib, "enabled"));
+    CHECK_EQ(dumpJsonQtCompact(jget(lib, "call")), std::string("{\"args\":{\"on\":false},\"method\":\"setRadioLibraryOnly\"}"));
+    CHECK(!jbool(jat(jget(m, "entries"), 2), "enabled"));
+    CHECK_EQ(jstr(jat(jget(m, "entries"), 4), "copy"), std::string("abc"));
 }
 
 // ---- JSON as Qt writes it ------------------------------------------------------------------------

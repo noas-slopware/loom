@@ -4,6 +4,7 @@
 // "Round 3 additions".
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "daemon2/Ipc.h"
 
 #include "roon2/intern/Args.h"
 #include "roon2/intern/Calls.h"
@@ -98,9 +99,18 @@ bool LiveSource2::handleMoreCommand(const std::string &command, const Json &args
         "essentialsShowAll", "essentialsHiddenCount", "saveDailyMix",
         // item menus (loomd2 only; docs "Item menus")
         "itemExport", "albumImages", "albumImagesClear", "albumSetMainImage", "reportJunk", "stationLibrary",
+        "queueParts", "queuePartsClear",
     };
     if (!mine.contains(command))
         return false;
+    if (command == "queueParts") {
+        loadQueueParts(loom::base::parseUInt64(jstr(args, "id")).value_or(0));
+        return true;
+    }
+    if (command == "queuePartsClear") {
+        m_roon.setQueueParts(Json::object());
+        return true;
+    }
     if (command == "itemExport") {
         exportItem(jstr(args, "kind"), loom::base::parseUInt64(jstr(args, "oid")).value_or(0));
         return true;
@@ -480,13 +490,20 @@ void LiveSource2::exportItem(const std::string &kind, uint64_t oid)
     if (kind == "queue")
         if (const RoonObject *t = queueTrack(g, oid))
             target = t->oid;
+    // A recording: the work page row's oid is its first Track (Roon's trackperformances); the export takes its Performance.
+    if (kind == "performance") {
+        const RoonObject *perf = performanceOf(g, oid);
+        target = perf ? perf->oid : 0;
+    }
     const RoonObject *o = g.object(target);
     if (!o) {
         m_roon.notify("That isn't loaded any more; open it again.");
         return;
     }
+    const RoonObject *perfWork = kind == "performance" ? g.object(o->ref("Work")) : nullptr;   // a recording: its work's title
     const std::string title = kind == "album" ? albumTitle(*o)
                               : (kind == "artist" || kind == "composer") ? performerName(*o)
+                              : perfWork ? perfWork->str("Title")
                               : loom::base::trimmed(o->str(o->fields.contains("Name") ? "Name" : "Title"));
     static const std::map<std::string, std::string> typed = {{"track", "Tracks"}, {"queue", "Tracks"}, {"album", "Albums"},
                                                              {"artist", "Performers"}, {"composer", "Composers"},
@@ -596,6 +613,62 @@ void LiveSource2::loadAlbumImages(uint64_t oid)
             return complete;
         }, 20);
     });
+}
+
+// queueParts {id, title, image, composers, performers, parts:[{id, trackOid, title, mainPerformers, length, available, corrupt,
+// playing}]}: Roon's win_queue_parts for a queue row with "View parts..." (queue.broo:5160-5266). The header is the first
+// track's Performance's work title with the track's composers and performers; one row per TransportTrack (ti.tracks) named
+// by PartName ("SectionName - PartName" when both, the track's Title when it has no part name). `id` of a part is the
+// TransportTrack, what itemAction {kind: "queuePart"} plays. Rebuilt by fillQueue while it is open (the playing marker).
+void LiveSource2::loadQueueParts(uint64_t itemOid)
+{
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *item = g.object(itemOid);
+    if (!item || std::find(m_queueItems.begin(), m_queueItems.end(), itemOid) == m_queueItems.end()) {
+        m_roon.setQueueParts(Json::object({{"id", std::to_string(itemOid)}, {"gone", true}, {"parts", Json::array()}}));
+        return;
+    }
+    const QueueParts qp = queueParts(g, *item);
+    const RoonObject *work = qp.performance ? g.object(qp.performance->ref("Work")) : nullptr;
+    const std::string playing = jstr(m_roon.nowPlayingInfo(), "trackKey");
+    auto people = [](const Json &list) { return asArray(list); };   // [{key, oid, name}] (creditsOf)
+    Json parts = Json::array();
+    Json composers = Json::array(), performers = Json::array();
+    std::string image;
+    bool complete = qp.complete;
+    bool first = true;
+    for (const RoonObject *tt : g.resolveItems(g.object(item->ref("Tracks")))) {
+        const RoonObject *t = g.object(tt->ref("Track"));
+        if (!t || t->str("Title").empty()) {
+            complete = false;
+            continue;
+        }
+        bool creditsComplete = true;
+        const Json credits = creditsOf(g, *t, &creditsComplete);
+        if (!creditsComplete)
+            complete = false;
+        if (first) {
+            const RoonObject *album = g.object(t->ref("Album"));
+            image = album ? imageKeyOf(g, *album) : std::string();
+            if (image.empty())
+                image = imageKeyOf(g, *t);
+            composers = people(jget(credits, "composedBy"));
+            performers = people(jget(credits, "performedBy"));
+            first = false;
+        }
+        const std::string part = t->str("PartName"), section = t->str("SectionName");
+        const std::string title = part.empty() ? t->str("Title") : section.empty() ? part : section + " - " + part;
+        const std::string trackKey = std::to_string(t->field("TrackId").toULongLong());
+        parts.push_back(Json::object({{"id", std::to_string(tt->oid)}, {"trackOid", std::to_string(t->oid)}, {"title", title},
+                                      {"mainPerformers", people(jget(credits, "mainPerformers"))},
+                                      {"length", t->field("LengthSeconds").toInt()},
+                                      {"available", !t->field("IsAvailable").isValid() || t->field("IsAvailable").toBool()},
+                                      {"corrupt", t->field("IsCorrupt").toBool()},
+                                      {"playing", !playing.empty() && trackKey == playing}}));
+    }
+    m_roon.setQueueParts(Json::object({{"id", std::to_string(itemOid)}, {"loading", !complete},
+                                       {"title", work ? work->str("Title") : std::string()}, {"image", image},
+                                       {"composers", composers}, {"performers", performers}, {"parts", parts}}));
 }
 
 // ---- Home statistics lists ---------------------------------------------------------------------------------------------------------

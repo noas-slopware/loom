@@ -291,6 +291,9 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("homeStatsMore")) setHomeStatsMore(value.toMap());
     else if (name == QLatin1String("exportInfo")) setExportInfo(value.toMap());
     else if (name == QLatin1String("shareLink")) setShareLink(value.toMap());
+    // loomd2-only props (not in exportProperties: the frozen Qt loomd never sends them).
+    else if (name == QLatin1String("albumImages")) setAlbumImages(value.toMap());
+    else if (name == QLatin1String("queueParts")) setQueueParts(value.toMap());
     else if (name == QLatin1String("liveRadio")) setLiveRadio(value.toMap());
     else if (name == QLatin1String("radioInfo")) setRadioInfo(value.toMap());
     else if (name == QLatin1String("queueInfo")) setQueueInfo(value.toMap());
