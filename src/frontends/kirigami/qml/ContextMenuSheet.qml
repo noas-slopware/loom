@@ -17,6 +17,10 @@ Item {
     property string kind: "track"
     property string oid: ""
     property var hint: ({})
+    // A menu for a whole selection (Roon's selection bar ⋯): the selection as the calls take it ({oids} or {page, all, except}).
+    property bool isSel: false
+    property var selArgs: ({})
+    property int selCount: 0
     readonly property string menuKind: t.kind || kind
     readonly property string context: String(t.context || hint.context || "")
     readonly property var menuData: t.menu ? t.menu : ({})
@@ -54,10 +58,31 @@ Item {
     function start(kind, oid, hint) {
         const h = Object.assign({}, hint || ({}));
         h.smallscreen = host.phone;
+        host.isSel = false;
+        host.selArgs = ({});
         host.kind = kind || "track";
         host.oid = oid || "";
         host.hint = h;
         Roon.itemMenu(host.kind, host.oid, h);
+    }
+    // The ⋯ of the selection bar: itemMenu {kind, oids | page + all, hint}; loomd answers with the list menu ("N albums").
+    property var selDone: null
+    function openSelectionMenu(kind, selection, count, hint, anchor, done) {
+        host.selDone = done || null;
+        const h = Object.assign({}, hint || ({}));
+        h.smallscreen = host.phone;
+        host.isSel = true;
+        host.selArgs = selection;
+        host.selCount = count;
+        host.kind = kind;
+        host.oid = "";
+        host.hint = h;
+        Roon.setTrackMenu(Object.assign({ kind: kind, selection: true, count: count }, h));
+        Roon.muse("itemMenu", Object.assign({ kind: kind, hint: h }, selection));
+        if (host.phone)
+            drawer.open();
+        else
+            desktopMenu.showAt(anchor || null);
     }
     function closeMenu() {
         desktopMenu.close();
@@ -72,6 +97,16 @@ Item {
         shotStage = name;
         if (name === "clear") { Roon.setTrackSheet({}); return; }
         // Dialogs that hang off the menus, for screenshots: x-export | x-scope | x-gallery | x-gallery-confirm | x-stationremove
+        if (name.startsWith("x-multi")) {
+            if (name === "x-multi-album" || name === "x-multi-album-options") multiEditor.openFor("album", { oids: ["14671", "14672", "14673"] });
+            else if (name === "x-multi-track" || name === "x-multi-track-options") multiEditor.openFor("track", { oids: ["7000", "7001"] });
+            else if (name === "x-multi-many") multiEditor.openFor("track", { page: "tracks", all: true, except: [] });
+            else if (name === "x-multi-leave") { multiEditor.openFor("album", { oids: ["14671", "14672"] }); xTimer.what = "multi-leave"; xTimer.restart(); return; }
+            if (name === "x-multi-calls-album") { multiEditor.openFor("album", { oids: ["14671", "14672", "14673"] }); xTimer.what = "multi-calls"; xTimer.restart(); return; }
+            if (name === "x-multi-calls-track") { multiEditor.openFor("track", { oids: ["7000", "7001"] }); xTimer.what = "multi-calls"; xTimer.restart(); return; }
+            if (name.endsWith("options")) { xTimer.what = "multi-options"; xTimer.restart(); }
+            return;
+        }
         if (name.startsWith("x-")) {
             xTimer.what = name.substring(2);
             if (xTimer.what === "scope") Roon.itemMenu("queueAll", "", { title: "Queue", smallscreen: host.phone });
@@ -126,10 +161,16 @@ Item {
             if (what === "scope") queueScope.openFor("playlist");
             else if (what === "export") { exportLoader.active = true; exportLoader.item.open(); }
             else if (what === "stationremove") host.confirmStationRemove("o1");
+            else if (what === "multi-options") multiEditor.tab = 1;
+            else if (what === "multi-calls") multiEditor.runCalls();
+            else if (what === "multi-leave") { multiEditor.setEdit("version", "Live"); multiEditor.cancel(); }
             else if (what === "gallery-confirm") editor.shotConfirm();
             else if (what === "editor-file" || what === "track-file") editor.shotBottom();
         }
     }
+    function histCall(op) { Roon.muse(op, op === "historyMove" ? Object.assign(historyEditor.targetArgs(), { profile: "p2" }) : historyEditor.targetArgs()); }
+    function pickMerge() { const it = Roon.mergeInfo.items || []; if (it.length > 0) mergeDialog.choose(it[1].oid); }
+    function runTrig() { trigTimer.step = -1; trigTimer.restart(); }
     // Test hook: wait for the menu, then trigger the heart, each enabled tile and each entry, one every half second.
     Timer {
         id: trigTimer
@@ -262,6 +303,8 @@ Item {
     // Roon's play actions on rows that have no play button of their own; Roon's own entries stay first and unbroken.
     function playExtras(k) {
         const ctx = host.context, x = [];
+        if (host.isSel)
+            return x;
         const hasPlay = !!host.hint.header || ctx === "albumPage" || ctx === "albumTrack" || ctx === "workPage" || ctx === "nowPlaying" || ctx === "queue";
         if (hasPlay)
             return x;
@@ -323,9 +366,44 @@ Item {
         }
     }
 
+    // What an entry of the selection's menu does: its own call when loomd built one, else the call for the whole selection.
+    function sendSel(method, extra) { Roon.muse(method, Object.assign({ kind: host.callKind() }, extra || ({}), host.selArgs)); }
+    function triggerSel(entry) {
+        const id = String(entry.id), k = host.menuKind;
+        switch (id) {
+        case "addTag":
+            tagPicker.openFor("", host.menuKind, "", host.selArgs);
+            return;
+        case "export":
+            if (entry.call) host.send(entry.call); else host.sendSel("itemExport");
+            exportLoader.active = true;
+            exportLoader.item.open();
+            return;
+        case "edit":
+            host.closeMenu();
+            multiEditor.openFor(host.callKind(), host.selArgs);
+            return;
+        case "deleteTag":
+            host.confirmDeleteMany("tag", host.selArgs, host.selCount);
+            return;
+        case "deletePlaylist":
+            host.confirmDeleteMany("playlist", host.selArgs, host.selCount);
+            return;
+        case "ban":
+        case "unban":
+            if (entry.call) host.send(entry.call); else host.sendSel("itemAction", { action: id, args: ({}) });
+            host.closeMenu();
+            return;
+        default:
+            if (entry.call) host.send(entry.call);
+            else console.warn("Selection menu: nothing to do for", id);
+            host.closeMenu();
+        }
+    }
     function trigger(entry) {
         const id = String(entry.id), k = host.menuKind, t = host.t, oid = host.itemOid();
         if (entry.link) { host.navigate(entry); return; }
+        if (host.isSel) { host.triggerSel(entry); return; }
         if (entry.picker === "queueScope" || id.startsWith("radio")) { host.queueEntry(id, entry); return; }
         if (id.startsWith("x:play:")) { host.play(id.substring(7)); return; }
         switch (id) {
@@ -396,12 +474,33 @@ Item {
 
     // The heart: loomd says which way it flips.
     function heart() {
+        if (host.isSel) {
+            host.sendSel("itemAction", { action: String(host.menuData.header ? host.menuData.header.heart : "favorite"), args: ({}) });
+            host.closeMenu();
+            return;
+        }
         Roon.itemAction(host.callKind(), host.itemOid(), String(host.menuData.header ? host.menuData.header.heart : "favorite"), {});
         host.closeMenu();
     }
 
     // The three tiles.
+    function quickSel(id) {
+        const tile = (host.menuData.quick || []).find(q => q.id === id);
+        host.closeMenu();
+        if (id === "playlist") {
+            picker.openFor(host.callKind(), "", {}, host.callKind() !== "artist", host.selArgs);
+        } else if (id === "tag") {
+            tagPicker.openFor("", host.menuKind, "", host.selArgs);
+        } else if (tile && tile.call) {
+            host.send(tile.call);      // library (previewDelete) and Listen Later come with their call
+        } else if (id === "library") {
+            if (tile && tile.selected) host.sendSel("previewDelete"); else host.sendSel("itemAction", { action: "addLibrary", args: ({}) });
+        } else if (id === "listenLater") {
+            host.sendSel("itemAction", { action: tile && tile.selected ? "removeListenLater" : "listenLater", args: ({}) });
+        }
+    }
     function quick(id) {
+        if (host.isSel) { host.quickSel(id); return; }
         const k = host.menuKind, oid = host.itemOid(), t = host.t;
         const sel = (host.menuData.quick || []).find(q => q.id === id);
         host.closeMenu();
@@ -510,7 +609,52 @@ Item {
     // Roon's delete flow: preview, items, "are you sure", results.
     DeleteFlowDialog { id: deleteFlow }
     MetadataEditorDialog { id: editor }
+    MultiEditDialog { id: multiEditor }
+    MergeDialog { id: mergeDialog }
+    HistoryEditorDialog { id: historyEditor }
     function openEditor(kind, oid) { editor.openFor(kind, oid); }
+    function openMultiEdit(kind, selection) { multiEditor.openFor(kind, selection); }
+    function openMerge(kind, selection) { mergeDialog.openFor(kind, selection); }
+    function openHistoryEditor(selection, count, done) { historyEditor.openFor(selection, count, done); }
+
+    // The selection bar's own confirms (Remove on a playlist, Delete on playlists and tags), in Roon's words: loomd gives the
+    // title, the text and which buttons. `done` runs when the user says yes.
+    property var barDone: null
+    function openBarConfirm(spec, done) {
+        barDone = done;
+        const del = spec.buttons === "DELETECANCEL";
+        barConfirm.title = spec.confirmTitle || "";
+        barConfirm.subtitle = spec.confirmText || "";
+        barConfirm.yesText = del ? (spec.label || "Delete") : "Yes";
+        barConfirm.noText = del ? "Cancel" : "No";
+        barConfirm.destructive = del || spec.label === "Remove";
+        barConfirm.open();
+    }
+    Kirigami.PromptDialog {
+        id: barConfirm
+        property string yesText: "Yes"
+        property string noText: "No"
+        property bool destructive: false
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action { text: barConfirm.noText; icon.name: "dialog-cancel"; onTriggered: barConfirm.close() },
+            Kirigami.Action {
+                text: barConfirm.yesText
+                icon.name: barConfirm.destructive ? "edit-delete" : "dialog-ok"
+                onTriggered: { barConfirm.close(); if (host.barDone) host.barDone(); host.barDone = null; }
+            }
+        ]
+    }
+    // Delete tag / Delete playlist on a list menu: Roon's confirm for several, then deleteTags / deletePlaylists.
+    function confirmDeleteMany(what, selection, n) {
+        const tag = what === "tag";
+        const spec = {
+            confirmTitle: tag ? "Delete " + n + " tags" : "Delete " + n + " playlists",
+            confirmText: tag ? "Are you sure you want to delete " + n + " tags?" : "Are you sure you want to delete " + n + " playlists?\n\nDeleting playlists cannot be undone.",
+            buttons: tag ? "YESNO" : "DELETECANCEL", label: "Delete" };
+        host.closeMenu();
+        host.openBarConfirm(spec, () => { Roon.muse(tag ? "deleteTags" : "deletePlaylists", selection); if (host.selDone) host.selDone(); });
+    }
 
     StationEditDialog { id: stationEditor }
     GenreEditorDialog { id: genreEditorDlg }

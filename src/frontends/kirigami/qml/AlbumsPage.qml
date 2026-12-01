@@ -30,44 +30,26 @@ Kirigami.ScrollablePage {
     }
     Component.onCompleted: if (!narrowed) libraryTotal = Roon.albums.total
 
-    // Roon's selection bar: the Select button (or Ctrl+click on a cover) ticks covers; the bar plays, opens the menu of, edits
-    // or deletes the one ticked album. Right click and long press keep opening the album's menu.
-    property bool selectMode: false
-    property var selected: ({})
-    readonly property int selCount: Object.keys(selected).length
-    function toggleSel(oid) {
-        if (!oid)
-            return;
-        const s = Object.assign({}, selected);
-        if (s[oid]) delete s[oid]; else s[oid] = true;
-        selected = s;
-    }
-    function selectAll() {
-        const s = {};
-        for (let i = 0; i < Roon.albums.count; i++) { const o = Roon.albums.get(i).oid; if (o) s[o] = true; }
-        selected = s;
-    }
-    function endSelect() { selected = ({}); selectMode = false; }
-    function selectedRow() {
-        for (let i = 0; i < Roon.albums.count; i++) { const r = Roon.albums.get(i); if (r.oid && selected[r.oid]) return r; }
-        return null;
-    }
+    // Roon's selection bar: the Select button (or Ctrl+click on a cover) ticks covers and the top bar turns into the bar
+    // loomd describes (count, Play, ⋯ for the whole selection). Right click and long press keep opening the album's menu.
+    SelectionState { id: selState; page: "albums" }
     // Screenshot hook ("albums@shotBar@1"): the selection bar with n covers ticked.
-    function shotBar(n) { selectMode = true; for (let i = 0; i < (Number(n) || 1); i++) toggleSel(Roon.albums.get(i + 1).oid); }
-    Shortcut { sequence: "Ctrl+A"; enabled: pg.selectMode && pg.visible; onActivated: pg.selectAll() }
-    Shortcut { sequence: "Ctrl+D"; enabled: pg.selectMode && pg.visible; onActivated: pg.selected = ({}) }
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) selState.toggle(Roon.albums.get(i + 1).oid, i + 1); }
+    function shotAll() { selState.active = true; selState.selectAll(); selState.toggle(Roon.albums.get(1).oid, 1); }
+    function shotMenu() { selState.active = true; for (let i = 0; i < 2; i++) selState.toggle(Roon.albums.get(i + 1).oid, i + 1); Qt.callLater(() => pg.shotMore()); }
+    function shotMore() { if (headerBar) headerBar.openMenu(null); }
+    property var headerBar: null
     header: Controls.ToolBar {
-        visible: pg.selectMode
+        visible: selState.active
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false
         contentItem: SelectionBar {
-            count: pg.selCount
-            onCleared: pg.endSelect()
-            onSelectAll: pg.selectAll()
-            onPlayClicked: root.selectionAct("play", "album", pg.selectedRow())
-            onMoreClicked: anchor => root.selectionAct("more", "album", pg.selectedRow(), anchor, "grid")
-            onEditClicked: root.selectionAct("edit", "album", pg.selectedRow())
-            onDeleteClicked: root.selectionAct("delete", "album", pg.selectedRow())
+            id: albumsBar
+            sel: selState
+            surface: "albums"
+            kind: "album"
+            menuContext: "grid"
+            Component.onCompleted: pg.headerBar = albumsBar
         }
     }
 
@@ -125,7 +107,7 @@ Kirigami.ScrollablePage {
                         icon.name: "edit-select-all"
                         text: "Select"
                         display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
-                        onClicked: pg.selectMode = true
+                        onClicked: selState.active = true
                         Controls.ToolTip.visible: hovered
                         Controls.ToolTip.text: "Select albums (or Ctrl+click)"
                     }
@@ -141,6 +123,7 @@ Kirigami.ScrollablePage {
 
         delegate: Item {
             id: cell
+            required property int index
             required property var model
             width: grid.cellWidth
             height: grid.cellHeight
@@ -158,10 +141,10 @@ Kirigami.ScrollablePage {
                 menuKind: "album"
                 menuOid: cell.model.oid || ""
                 menuKey: cell.model.key
-                selectMode: pg.selectMode
-                picked: !!pg.selected[cell.model.oid || ""]
-                onClicked: pg.selectMode ? pg.toggleSel(cell.model.oid || "") : root.openAlbum(cell.model.key)
-                onCtrlClicked: { pg.selectMode = true; pg.toggleSel(cell.model.oid || ""); }
+                selectMode: selState.active
+                picked: selState.isPicked(cell.model.oid || "")
+                onClicked: selState.active ? selState.toggle(cell.model.oid || "", cell.index, "", cell.model.key) : root.openAlbum(cell.model.key)
+                onCtrlClicked: selState.toggle(cell.model.oid || "", cell.index, "", cell.model.key)
                 onPlayClicked: Roon.playAlbum(cell.model.key, "now")
             }
         }

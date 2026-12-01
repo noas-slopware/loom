@@ -23,6 +23,25 @@ Kirigami.ScrollablePage {
         interval: 2500
         onTriggered: if (pg.bar) pg.bar.shot(String(pg.navArgs.shot))
     }
+    // Roon's selection bar: Select (or Ctrl+click) ticks people; the bar has Play (Shuffle), ⋯ and Merge (2 to 30, not on phones).
+    SelectionState { id: selState; page: pg.sortPageKey }
+    property var headerBar: null
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) selState.toggle(listModel.get(i + 1).oid, i + 1); }
+    function shotMenu() { shotBar(3); Qt.callLater(() => pg.headerBar.openMenu(null)); }
+    function shotMerge() { shotBar(3); Qt.callLater(() => Router.window.openMerge(composersMode ? "composer" : "artist", selState.args())); }
+    header: Controls.ToolBar {
+        visible: selState.active
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar {
+            id: artistsBar
+            sel: selState
+            surface: pg.sortPageKey
+            kind: pg.composersMode ? "composer" : "artist"
+            menuContext: "grid"
+            Component.onCompleted: pg.headerBar = artistsBar
+        }
+    }
     readonly property var listModel: composersMode ? Roon.library("composers") : Roon.artists
     readonly property bool classical: Roon.composersClassicalOnly
     readonly property int shown: listModel ? listModel.total : 0
@@ -71,6 +90,14 @@ Kirigami.ScrollablePage {
                         onClicked: Roon.composersClassicalOnly = !pg.classical
                     }
                     Item { Layout.fillWidth: true }
+                    Controls.ToolButton {
+                        icon.name: "edit-select-all"
+                        text: "Select"
+                        display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                        onClicked: selState.active = true
+                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.text: "Select " + (pg.composersMode ? "composers" : "artists") + " (or Ctrl+click)"
+                    }
                 }
                 BrowserBar {
                     id: browserBar
@@ -83,6 +110,7 @@ Kirigami.ScrollablePage {
 
         delegate: Item {
             id: cell
+            required property int index
             required property var model
             width: grid.cellWidth
             height: grid.cellHeight
@@ -94,7 +122,10 @@ Kirigami.ScrollablePage {
                 title: cell.model.name || cell.model.title || ""
                 menuKind: pg.composersMode ? "composer" : "artist"
                 menuOid: cell.model.oid || ""
-                onClicked: root.openArtist(cell.model.key)
+                selectMode: selState.active
+                picked: selState.isPicked(cell.model.oid || "")
+                onClicked: selState.active ? selState.toggle(cell.model.oid || "", cell.index) : root.openArtist(cell.model.key)
+                onCtrlClicked: selState.toggle(cell.model.oid || "", cell.index)
             }
         }
 

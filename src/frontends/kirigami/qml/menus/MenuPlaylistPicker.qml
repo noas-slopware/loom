@@ -13,6 +13,7 @@ SheetDialog {
     property string oid: ""
     property string scope: ""
     property bool canCreate: true
+    property var selArgs: null        // a selection ({oids} or {page, all, except}) instead of one oid
     readonly property var targets: {
         const out = [];
         const m = Roon.playlists;
@@ -24,9 +25,10 @@ SheetDialog {
         return out;
     }
 
-    function openFor(kind, oid, args, canCreate) {
+    function openFor(kind, oid, args, canCreate, selection) {
         root.kind = kind || "track";
         root.oid = oid || "";
+        root.selArgs = selection || null;
         root.scope = args && args.scope ? String(args.scope) : "";
         root.canCreate = canCreate !== false;
         newName.text = "";
@@ -35,16 +37,22 @@ SheetDialog {
     function extra(base) {
         return root.scope !== "" ? Object.assign(base, { scope: root.scope }) : base;
     }
+    function send(action, args) {
+        if (root.selArgs)
+            Roon.muse("itemAction", Object.assign({ kind: root.kind, action: action, args: args }, root.selArgs));
+        else
+            Roon.itemAction(root.kind, root.oid, action, args);
+    }
     function pick(playlistOid) {
         close();
-        Roon.itemAction(root.kind, root.oid, "playlist", extra({ playlist: playlistOid }));
+        root.send("playlist", extra({ playlist: playlistOid }));
     }
     function create() {
         const name = newName.text.trim();
         if (name === "")
             return;
         close();
-        Roon.itemAction(root.kind, root.oid, "newPlaylist", extra({ name: name }));
+        root.send("newPlaylist", extra({ name: name }));
     }
 
     title: "Add to playlist"

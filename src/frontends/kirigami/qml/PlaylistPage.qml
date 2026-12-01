@@ -47,6 +47,35 @@ Kirigami.ScrollablePage {
             Roon.openPlaylist(oid);
     }
     function play(how) { Roon.playPlaylist(how); }
+    // Roon's selection bar: Select (or Ctrl+click) ticks rows (keyed by the playlist item; Play and ⋯ act on their tracks);
+    // Remove shows when the playlist isn't read-only and the window isn't a phone's.
+    SelectionState {
+        id: selState
+        provider: function () { const out = []; for (let i = 0; i < page.rows.count; i++) { const r = page.rows.get(i); if (page.rowMatches(r)) out.push({ oid: r.key, i: i, alt: r.oid }); } return out; }
+    }
+    property var headerBar: null
+    // The Filter above the table: only the rows it shows are the rows Select all takes.
+    function rowMatches(m) {
+        const f = filterText.trim().toLowerCase();
+        return f === "" || [m.title, artistOf(m), m.detail, m.albumTitle].some(t => String(t || "").toLowerCase().indexOf(f) >= 0);
+    }
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) { const r = rows.get(i); selState.toggle(r.key, i, r.oid); } }
+    function shotMenu() { shotBar(2); Qt.callLater(() => page.headerBar.openMenu(null)); }
+    function shotRemove() { shotBar(2); page.headerBar.shotAsk("remove"); }
+    header: Controls.ToolBar {
+        visible: selState.active
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar {
+            id: playlistBar
+            sel: selState
+            surface: "playlist"
+            kind: "playlistItem"
+            playKind: "track"
+            menuContext: "playlistItem"
+            Component.onCompleted: page.headerBar = playlistBar
+        }
+    }
     function openImprover() { improveDialog.open(); }
     function openColumns() { if (list.headerItem) list.headerItem.openColumns(); }
     function openMenu() {
@@ -205,6 +234,16 @@ Kirigami.ScrollablePage {
                             onClicked: page.openImprover()
                         }
                         Controls.ToolButton {
+                            visible: page.rows.count > 0
+                            icon.name: "edit-select-all"
+                            text: "Select"
+                            display: Controls.AbstractButton.IconOnly
+                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.text: "Select tracks (or Ctrl+click)"
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: selState.active = true
+                        }
+                        Controls.ToolButton {
                             icon.name: "overflow-menu"
                             text: "More"
                             display: Controls.AbstractButton.IconOnly
@@ -290,8 +329,7 @@ Kirigami.ScrollablePage {
             required property int index
             required property var model
             // The Filter above the table: rows that don't match shrink to nothing.
-            readonly property bool matches: page.filterText.trim() === "" || [model.title, page.artistOf(model), model.detail, model.albumTitle]
-                .some(f => String(f || "").toLowerCase().indexOf(page.filterText.trim().toLowerCase()) >= 0)
+            readonly property bool matches: page.rowMatches(model)
             visible: matches
             height: matches ? implicitHeight : 0
             readonly property bool nowPlaying: !!model.trackKey && model.trackKey === Roon.nowPlayingInfo.trackKey
@@ -299,12 +337,22 @@ Kirigami.ScrollablePage {
             readonly property bool dragging: list.dragFrom === index
             width: list.width
             hoverEnabled: true
-            highlighted: nowPlaying || (list.dragFrom >= 0 && list.dropOn === index && !dragging)
+            highlighted: nowPlaying || (selState.active && selState.isPicked(model.key)) || (list.dragFrom >= 0 && list.dropOn === index && !dragging)
             z: dragging ? 2 : 0
             opacity: dragging ? 0.88 : 1
             transform: Translate { y: row.dragging ? list.dragDy : 0 }
             onPressed: hold.consumed = false
-            onClicked: if (!hold.consumed) Roon.playPlaylist("now", model.key || "")
+            onClicked: {
+                if (hold.consumed)
+                    return;
+                if (selState.active) selState.toggle(model.key, index, model.oid);
+                else Roon.playPlaylist("now", model.key || "");
+            }
+            TapHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                acceptedModifiers: Qt.ControlModifier
+                onTapped: { hold.consumed = true; selState.toggle(row.model.key, row.index, row.model.oid); }
+            }
             ContextTrigger {
                 id: hold
                 menuKind: "track"
@@ -313,6 +361,12 @@ Kirigami.ScrollablePage {
             }
             contentItem: RowLayout {
                 spacing: page.colGap
+                Controls.CheckBox {
+                    visible: selState.active
+                    checked: selState.isPicked(row.model.key)
+                    focusPolicy: Qt.NoFocus
+                    onClicked: selState.toggle(row.model.key, row.index, row.model.oid)
+                }
                 Item {
                     visible: page.reorderable && !page.compact
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium

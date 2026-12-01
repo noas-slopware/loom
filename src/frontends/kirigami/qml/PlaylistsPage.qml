@@ -83,6 +83,29 @@ Kirigami.ScrollablePage {
     function openDeleteFolder() { const f = folders.find(x => !!x.custom); if (f) { deleteFolder.folderId = f.id; deleteFolder.name = f.name || ""; deleteFolder.open(); } }
     function openRowMenu() { if (Roon.playlists.count) Router.window.openContextMenu("playlist", Roon.playlists.get(0).oid, { title: Roon.playlists.get(0).title }); }
 
+    // Roon's selection bar: Select (or Ctrl+click) ticks playlists; the bar has Play, ⋯ and Delete (when every one can be deleted).
+    SelectionState {
+        id: selState
+        provider: function () { const out = []; for (let i = 0; i < Roon.playlists.count; i++) out.push({ oid: Roon.playlists.get(i).oid, i: i }); return out; }
+    }
+    property var headerBar: null
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) selState.toggle(Roon.playlists.get(i).oid, i); }
+    function shotMenu() { shotBar(2); Qt.callLater(() => page.headerBar.openMenu(null)); }
+    function shotDelete() { shotBar(2); page.headerBar.shotAsk("delete"); }
+    header: Controls.ToolBar {
+        visible: selState.active
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar {
+            id: playlistsBar
+            sel: selState
+            surface: "playlists"
+            kind: "playlist"
+            menuContext: "grid"
+            Component.onCompleted: page.headerBar = playlistsBar
+        }
+    }
+
     Shortcut {
         sequence: "/"
         enabled: page.isCurrentPage
@@ -167,12 +190,25 @@ Kirigami.ScrollablePage {
                 }
             }
 
-            Controls.Label {
+            RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
                 Layout.topMargin: page.folderId === "" ? Kirigami.Units.largeSpacing : 0
-                text: page.subtitle
-                color: Kirigami.Theme.disabledTextColor
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: page.subtitle
+                    color: Kirigami.Theme.disabledTextColor
+                }
+                Controls.ToolButton {
+                    visible: Roon.playlists.count > 0
+                    icon.name: "edit-select-all"
+                    text: "Select"
+                    display: page.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                    onClicked: selState.active = true
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: "Select playlists (or Ctrl+click)"
+                }
             }
 
             // Sort, Filter and New in one row; on a phone Sort and New, with Filter under them.
@@ -341,10 +377,22 @@ Kirigami.ScrollablePage {
 
         delegate: Controls.ItemDelegate {
             id: pRow
+            required property int index
             required property var model
             width: list.width
+            highlighted: selState.active && selState.isPicked(model.oid)
             onPressed: hold.consumed = false
-            onClicked: if (!hold.consumed) Router.window.openPlaylist(model.oid)
+            onClicked: {
+                if (hold.consumed)
+                    return;
+                if (selState.active) selState.toggle(model.oid, index);
+                else Router.window.openPlaylist(model.oid);
+            }
+            TapHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                acceptedModifiers: Qt.ControlModifier
+                onTapped: { hold.consumed = true; selState.toggle(pRow.model.oid, pRow.index); }
+            }
             ContextTrigger {
                 id: hold
                 menuKind: "playlist"
@@ -354,6 +402,12 @@ Kirigami.ScrollablePage {
             }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
+                Controls.CheckBox {
+                    visible: selState.active
+                    checked: selState.isPicked(pRow.model.oid)
+                    focusPolicy: Qt.NoFocus
+                    onClicked: selState.toggle(pRow.model.oid, pRow.index)
+                }
                 CoverImage {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.huge
                     Layout.preferredHeight: Kirigami.Units.iconSizes.huge

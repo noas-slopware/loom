@@ -10,7 +10,6 @@ TablePage {
     menuKind: "track"
     menuContext: "history"
     sectionRole: "section"
-    selectable: true
     filterable: true
     browserTools: false
     selectRole: "playOid"

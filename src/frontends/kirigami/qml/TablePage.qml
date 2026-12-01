@@ -39,42 +39,24 @@ Kirigami.ScrollablePage {
         Roon.setBrowserView(sortPage, v);
     }
     function openFocus() { if (list.headerItem && list.headerItem.bar) list.headerItem.bar.focusOpen = true; }
-    property bool selectable: false
-    // My Tracks: Roon's selection bar (Select button or Ctrl+click, then Play, ⋯, Edit, Delete); right click and long press
-    // keep opening the item menu there.
-    property bool libraryBar: false
-    property bool selectMode: false
-    property string selectRole: "playOid"
-    property var selected: ({})
-    readonly property int selCount: Object.keys(selected).length
+    // Roon's selection bar (My Tracks, My Compositions, History): the Select button or Ctrl+click ticks rows, the top bar turns
+    // into the bar loomd describes; right click and long press keep opening the item menu. selectRole is the row field a
+    // selection is keyed by (History: the play, whose track is what Play and ⋯ act on).
+    property bool libraryBar: true
+    property string selectRole: "oid"
+    SelectionState { id: selState; page: pg.sortPage }
     function rowKey(r) { return String(r && r[selectRole] !== undefined ? r[selectRole] : ""); }
-    function toggleSel(r) {
-        const k = rowKey(r);
-        if (k === "")
-            return;
-        const s = Object.assign({}, selected);
-        if (s[k]) delete s[k];
-        else s[k] = true;
-        selected = s;
+    function tickRow(i) {
+        const r = rows.get(i);
+        selState.toggle(rowKey(r), i, r ? r.oid : "");
     }
-    function selectAll() {
-        const s = {};
-        for (let i = 0; i < rows.count; i++) { const k = rowKey(rows.get(i)); if (k !== "") s[k] = true; }
-        selected = s;
-    }
-    function clearSel() { selected = ({}); }
-    function endSelect() { selected = ({}); selectMode = false; }
-    function selectedRow() {
-        for (let i = 0; i < rows.count; i++) { const r = rows.get(i); if (selected[rowKey(r)]) return r; }
-        return null;
-    }
-    // Screenshot hooks ("history@shotSelect", "history@shotEditor"): tick two rows, optionally open the History editor.
-    function shotSelect() { for (let i = 0; i < 2; i++) toggleSel(rows.get(i)); }
-    // Screenshot hook ("tracks@shotBar@1"): the selection bar with n tracks ticked.
-    function shotBar(n) { selectMode = true; for (let i = 0; i < (Number(n) || 1); i++) toggleSel(rows.get(i + 1)); }
-    function shotEditor() { shotSelect(); historyEditor.plays = Object.keys(selected); historyEditor.open(); }
-    Shortcut { sequence: "Ctrl+A"; enabled: (pg.selectable || pg.selectMode) && pg.visible; onActivated: pg.selectAll() }
-    Shortcut { sequence: "Ctrl+D"; enabled: (pg.selectable || pg.selectMode) && pg.visible; onActivated: pg.clearSel() }
+    // Screenshot hooks ("history@shotEditor", "tracks@shotBar@1"): the bar with n rows ticked; the History editor.
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) tickRow(i + 1); }
+    function shotSelect() { shotBar(2); }
+    function shotEditor() { shotBar(2); Qt.callLater(() => root.openHistoryEditor(selState.args(), 2, null)); }
+    function shotAll() { selState.active = true; selState.selectAll(); tickRow(1); }
+    function shotMerge() { shotBar(3); Qt.callLater(() => Router.window.openMerge("work", selState.args())); }
+    function shotMenu() { shotBar(2); Qt.callLater(() => selBar.openMenu(null)); }
 
     readonly property var rows: Roon.library(listName)
     readonly property var sort: Roon.sorts[sortPage] || ({})
@@ -167,44 +149,17 @@ Kirigami.ScrollablePage {
         contentItem: ColumnLayout {
             spacing: 0
             SelectionBar {
+                id: selBar
                 Layout.fillWidth: true
-                visible: pg.libraryBar && pg.selectMode
-                count: pg.selCount
-                onCleared: pg.endSelect()
-                onSelectAll: pg.selectAll()
-                onPlayClicked: root.selectionAct("play", "track", pg.selectedRow(), null, pg.menuContext)
-                onMoreClicked: anchor => root.selectionAct("more", "track", pg.selectedRow(), anchor, pg.menuContext)
-                onEditClicked: root.selectionAct("edit", "track", pg.selectedRow(), null, pg.menuContext)
-                onDeleteClicked: root.selectionAct("delete", "track", pg.selectedRow(), null, pg.menuContext)
+                visible: selState.active
+                sel: selState
+                surface: pg.sortPage
+                kind: pg.menuKind
+                menuContext: pg.menuKind === "track" ? pg.menuContext : "grid"
             }
             RowLayout {
                 Layout.fillWidth: true
-                visible: pg.selectable && pg.selCount > 0
-                Controls.ToolButton {
-                    icon.name: "window-close"
-                    text: "Select none"
-                    display: Controls.AbstractButton.IconOnly
-                    onClicked: pg.clearSel()
-                    Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.text: text + " (Ctrl+D)"
-                }
-                Controls.Label {
-                    Layout.fillWidth: true
-                    text: pg.selCount + " selected"
-                    font.weight: Font.DemiBold
-                    elide: Text.ElideRight
-                }
-                Controls.Button { text: "Select all"; flat: true; onClicked: pg.selectAll() }
-                Controls.Button {
-                    text: "History editor"
-                    icon.name: "document-edit"
-                    highlighted: true
-                    onClicked: { historyEditor.plays = Object.keys(pg.selected); historyEditor.open(); }
-                }
-            }
-            RowLayout {
-                Layout.fillWidth: true
-                visible: !(pg.selectable && pg.selCount > 0) && !(pg.libraryBar && pg.selectMode)
+                visible: !selState.active
                 Controls.Label {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.smallSpacing
@@ -218,9 +173,9 @@ Kirigami.ScrollablePage {
                     icon.name: "edit-select-all"
                     text: "Select"
                     display: pg.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
-                    onClicked: pg.selectMode = true
+                    onClicked: selState.active = true
                     Controls.ToolTip.visible: hovered
-                    Controls.ToolTip.text: "Select tracks (or Ctrl+click)"
+                    Controls.ToolTip.text: "Select " + pg.noun + " (or Ctrl+click)"
                 }
                 Kirigami.SearchField {
                     id: tableFilter
@@ -344,7 +299,6 @@ Kirigami.ScrollablePage {
         }
     }
 
-    HistoryEditorDialog { id: historyEditor; onDone: pg.clearSel() }
 
     ListView {
         id: list
@@ -397,13 +351,13 @@ Kirigami.ScrollablePage {
             rightPadding: pg.rowPad
             topPadding: Kirigami.Units.smallSpacing
             bottomPadding: Kirigami.Units.smallSpacing
-            highlighted: (pg.selectable || pg.selectMode) && !!pg.selected[pg.rowKey(row.model)]
+            highlighted: selState.active && selState.isPicked(pg.rowKey(row.model))
             onPressed: hold.consumed = false
             onClicked: {
                 if (hold.consumed)
                     return;
-                if ((pg.selectable && pg.selCount > 0) || pg.selectMode)
-                    pg.toggleSel(pg.rows.get(index));
+                if (selState.active)
+                    pg.tickRow(index);
                 else
                     pg.activate(pg.rows.get(index));
             }
@@ -412,13 +366,10 @@ Kirigami.ScrollablePage {
                 enabled: pg.libraryBar
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                 acceptedModifiers: Qt.ControlModifier
-                onTapped: { hold.consumed = true; pg.selectMode = true; pg.toggleSel(pg.rows.get(row.index)); }
+                onTapped: { hold.consumed = true; pg.tickRow(row.index); }
             }
             ContextTrigger {
                 id: hold
-                menuEnabled: !pg.selectable
-                alwaysConsume: pg.selectable
-                onRequested: if (pg.selectable) pg.toggleSel(pg.rows.get(row.index))
                 menuKind: pg.menuKind
                 menuOid: row.model.oid || ""
                 menuHint: pg.menuKind === "track"

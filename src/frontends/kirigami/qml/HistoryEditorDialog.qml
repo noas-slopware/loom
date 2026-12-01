@@ -8,9 +8,21 @@ import LoomKirigami
 // delete them (with Roon's confirmation). plays = the rows' playOid values.
 SheetDialog {
     id: root
-    property var plays: []
+    property var plays: []                // the rows' playOid values, or
+    property var selection: null          // a selection of the whole query: {page: "history", all: true, except}
+    property int total: 0
     signal done
-    readonly property int n: plays.length
+    readonly property int n: selection ? total : plays.length
+    property var doneCb: null
+    onDone: if (doneCb) doneCb()
+    function openFor(sel, count, cb) {
+        doneCb = cb || null;
+        if (sel.all) { selection = sel; total = count; plays = []; }
+        else { selection = null; plays = sel.oids || []; }
+        open();
+    }
+    // historyDelete / historyMove take the plays, or {page, all, except} for Select all.
+    function targetArgs() { return selection ? Object.assign({}, selection) : { plays: plays }; }
     readonly property var others: (Roon.profiles || []).filter(p => p.id !== Roon.profileId)
     readonly property string noun: n === 1 ? "1 play" : n + " plays"
 
@@ -41,7 +53,7 @@ SheetDialog {
                     icon.name: "go-next"
                     enabled: root.others.length > 0 && target.currentIndex >= 0 && root.n > 0
                     onClicked: {
-                        Roon.muse("historyMove", { plays: root.plays, profile: root.others[target.currentIndex].oid });
+                        Roon.muse("historyMove", Object.assign(root.targetArgs(), { profile: root.others[target.currentIndex].oid }));
                         if (Router.window) Router.window.showPassiveNotification(root.n === 1 ? "Moved 1 play" : "Moved " + root.n + " plays");
                         root.close();
                         root.done();
@@ -74,7 +86,7 @@ SheetDialog {
                 text: "Delete"
                 icon.name: "edit-delete"
                 onTriggered: {
-                    Roon.muse("historyDelete", { plays: root.plays });
+                    Roon.muse("historyDelete", root.targetArgs());
                     confirm.close();
                     root.close();
                     root.done();

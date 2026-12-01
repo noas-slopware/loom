@@ -9,6 +9,7 @@ QtObject {
     id: router
     property var window: null
     property double lastFire: 0        // when a right click or long press last fired (ContextTrigger)
+    property var selBar: null          // the selection bar of the page that is selecting (screenshot hooks press its buttons)
     property var queuePane: null       // the queue pane that is showing (screenshot hooks drive it)
 
     function href(kind, key) {

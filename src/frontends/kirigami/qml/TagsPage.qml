@@ -40,10 +40,32 @@ Kirigami.ScrollablePage {
 
     Timer { id: filterTimer; interval: 300; onTriggered: Roon.setTagsView({ filter: filterField.text }) }
 
+    // Roon's selection bar: Select (or Ctrl+click) ticks tags; the bar has Shuffle, ⋯ and Delete (when every tag can be deleted).
+    SelectionState {
+        id: selState
+        provider: function () { const out = []; for (let i = 0; i < pg.rows.count; i++) out.push({ oid: pg.rows.get(i).oid, i: i }); return out; }
+    }
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) selState.toggle(pg.rows.get(i).oid, i); }
+    function shotMenu() { shotBar(2); Qt.callLater(() => selBar.openMenu(null)); }
+    function shotDelete() { shotBar(2); selBar.shotAsk("delete"); }
+
     header: Controls.ToolBar {
         Kirigami.Theme.colorSet: Kirigami.Theme.Window
         Kirigami.Theme.inherit: false
-        contentItem: RowLayout {
+        contentItem: ColumnLayout {
+          spacing: 0
+          SelectionBar {
+            id: selBar
+            Layout.fillWidth: true
+            visible: selState.active
+            sel: selState
+            surface: "tags"
+            kind: "tag"
+            menuContext: "grid"
+          }
+          RowLayout {
+            Layout.fillWidth: true
+            visible: !selState.active
             spacing: Kirigami.Units.smallSpacing
             Controls.ToolButton {
                 id: scopeBtn
@@ -86,6 +108,15 @@ Kirigami.ScrollablePage {
             }
             Item { Layout.fillWidth: true }
             Controls.ToolButton {
+                visible: pg.rows.count > 0
+                icon.name: "edit-select-all"
+                text: "Select"
+                display: Controls.AbstractButton.IconOnly
+                onClicked: selState.active = true
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: "Select tags (or Ctrl+click)"
+            }
+            Controls.ToolButton {
                 id: sortBtn
                 text: "By " + pg.sortNow.text.toLowerCase()
                 icon.name: pg.sortNow.key === "name" ? "view-sort-ascending" : "view-sort-descending"
@@ -119,6 +150,7 @@ Kirigami.ScrollablePage {
                 text: pg.view.filter || ""
                 onTextEdited: filterTimer.restart()
             }
+          }
         }
     }
 
@@ -130,10 +162,22 @@ Kirigami.ScrollablePage {
         boundsBehavior: Flickable.StopAtBounds
         delegate: Controls.ItemDelegate {
             id: row
+            required property int index
             required property var model
             width: ListView.view.width
+            highlighted: selState.active && selState.isPicked(model.oid)
             onPressed: hold.consumed = false
-            onClicked: if (!hold.consumed) root.openTag(model.key)
+            onClicked: {
+                if (hold.consumed)
+                    return;
+                if (selState.active) selState.toggle(model.oid, index);
+                else root.openTag(model.key);
+            }
+            TapHandler {
+                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                acceptedModifiers: Qt.ControlModifier
+                onTapped: { hold.consumed = true; selState.toggle(row.model.oid, row.index); }
+            }
             function shotMenu() { hold.fireCentre(); }
             ContextTrigger {
                 id: hold
@@ -143,6 +187,12 @@ Kirigami.ScrollablePage {
             }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
+                Controls.CheckBox {
+                    visible: selState.active
+                    checked: selState.isPicked(row.model.oid)
+                    focusPolicy: Qt.NoFocus
+                    onClicked: selState.toggle(row.model.oid, row.index)
+                }
                 Rectangle {
                     Layout.preferredWidth: Kirigami.Units.gridUnit * 2.6
                     Layout.preferredHeight: Layout.preferredWidth

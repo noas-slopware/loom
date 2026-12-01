@@ -452,6 +452,16 @@ Kirigami.ApplicationWindow {
     function shellHook(name) {
         if (name.startsWith("settings-")) { go("settings", { section: name.substring(9) }); return true; }
         if (name.startsWith("set-")) { showPage("settings"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.openDialog) it.openDialog(name.substring(4)); }); return true; }
+        // "selpress|<page>|<n>|<what,what,...>" (play=now for play:now): open the page, tick n rows, press the bar's buttons one after another (the mock logs the calls).
+        if (name.startsWith("selpress|")) {
+            const sp = name.split("|");
+            if (sp[1] === "album") showPage("album", "182319");
+            else if (sp[1] === "playlist") shotFirst("playlist");
+            else openPage(sp[1], "", {});
+            pressTimer.steps = (sp[3] || "").replace(/=/g, ":").split(",");
+            hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(Number(sp[2]) || 2); pressTimer.start(); });
+            return true;
+        }
         if (name.startsWith("menu-")) { ctxHost.shotHook(name.substring(5)); return true; }
         // "<page>@<function>[@<argument>]": open the page, then call one of its screenshot hooks (a menu, a dialog).
         if (name.indexOf("@") > 0) {
@@ -469,6 +479,10 @@ Kirigami.ApplicationWindow {
         case "editor": showPage("album", "182319"); hookTimer.run(() => root.openEditor("album", Roon.album.oid || "13863")); return true;
         case "album-select": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(1); }); return true;
         case "album-select2": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(2); }); return true;
+        case "album-selmenu": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotSelMenu) it.shotSelMenu(); }); return true;
+        case "playlist-bar": shotFirst("playlist"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(2); }); return true;
+        case "playlist-menu": shotFirst("playlist"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotMenu) it.shotMenu(); }); return true;
+        case "playlist-remove": shotFirst("playlist"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotRemove) it.shotRemove(); }); return true;
         case "albummenu": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotMenu) it.shotMenu(); }); return true;
         case "trackeditor": hookTimer.run(() => root.openEditor("track", "7000")); return true;
         case "queue": toggleQueue(); return true;
@@ -508,6 +522,22 @@ Kirigami.ApplicationWindow {
         case "railcollapsed": railManual = true; railManualExpanded = false; return true;
         }
         return false;
+    }
+    Timer {
+        id: pressTimer
+        property var steps: []
+        interval: 900
+        repeat: true
+        onTriggered: {
+            const w = steps.shift();
+            if (w === undefined) { stop(); return; }
+            console.log("PRESS " + w);
+            if (w === "menutrig") ctxHost.runTrig();
+            else if (w === "mergePick") ctxHost.pickMerge();
+            else if (w === "histDelete") ctxHost.histCall("historyDelete");
+            else if (w === "histMove") ctxHost.histCall("historyMove");
+            else if (Router.selBar) Router.selBar.press(w);
+        }
     }
     Timer {
         id: hookTimer
@@ -604,23 +634,11 @@ Kirigami.ApplicationWindow {
     }
     function toggleFullScreen() { root.visibility = root.visibility === Window.FullScreen ? Window.AutomaticVisibility : Window.FullScreen; }
     function openEditor(kind, oid) { ctxHost.openEditor(kind, oid); }
-    // Roon's selection bar acting on the one item ticked: kind "track" | "album", row = the list's row (oid, key, title, ...).
-    // Delete is Roon's own flow (preview, items, "are you sure"), the same one the library tile's Remove opens.
-    function selectionAct(action, kind, row, anchor, context) {
-        if (!row || !row.oid)
-            return;
-        const oid = String(row.oid);
-        if (action === "play") {
-            if (kind === "album") Roon.playAlbum(String(row.key || ""), "now");
-            else Roon.trackAction(oid, "now");
-        } else if (action === "more") {
-            openContextMenu(kind, oid, { context: context || "grid", title: row.title || "", subtitle: row.subtitle || row.artist || "", image: row.image || "", albumKey: kind === "album" ? (row.key || "") : (row.albumKey || "") }, anchor);
-        } else if (action === "edit") {
-            openEditor(kind, oid);
-        } else if (action === "delete") {
-            Roon.requestRemoveFromLibrary(kind, oid);
-        }
-    }
+    function openSelectionMenu(kind, selection, count, hint, anchor, done) { ctxHost.openSelectionMenu(kind, selection, count, hint, anchor, done); }
+    function openBarConfirm(spec, done) { ctxHost.openBarConfirm(spec, done); }
+    function openMerge(kind, selection) { ctxHost.openMerge(kind, selection); }
+    function openMultiEdit(kind, selection) { ctxHost.openMultiEdit(kind, selection); }
+    function openHistoryEditor(selection, count, done) { ctxHost.openHistoryEditor(selection, count, done); }
     function toggleMute() { if (mainOutput) Roon.toggleMute(mainOutput.id); }
 
     Connections {

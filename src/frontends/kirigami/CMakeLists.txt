@@ -145,6 +145,9 @@ qt_add_qml_module(loom-kirigami
         qml/components/SheetDialog.qml
         qml/components/SheetMenu.qml
         qml/components/SelectionBar.qml
+        qml/components/SelectionState.qml
+        qml/MergeDialog.qml
+        qml/MultiEditDialog.qml
         qml/components/SheetPopup.qml
         qml/shell/ZonePicker.qml
         qml/shell/VolumePopup.qml

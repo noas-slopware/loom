@@ -265,6 +265,25 @@ SheetDialog {
                     }
                 }
             }
+            // Delete tracks / Delete albums (Roon's options tab): the delete flow, with its preview and its "are you sure".
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.largeSpacing
+                Controls.Button {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 10
+                    icon.name: "edit-delete"
+                    text: root.isAlbum ? "Delete album" : "Delete track"
+                    onClicked: { const k = root.kind, o = root.oid; root.close(); Roon.muse("previewDelete", { kind: k, oids: [o] }); }
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."
+                    wrapMode: Text.Wrap
+                    font: Ui.smallFont
+                    color: Kirigami.Theme.disabledTextColor
+                }
+            }
             Controls.Switch {
                 text: "Hidden"
                 checked: !!root.draft.hidden

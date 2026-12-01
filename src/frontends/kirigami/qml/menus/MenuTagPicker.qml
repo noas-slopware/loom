@@ -12,12 +12,14 @@ SheetDialog {
     property string kind: ""      // "" = the open album / target page
     property string oid: ""
 
-    function openFor(target, kind, oid) {
+    function openFor(target, kind, oid, selection) {
         root.target = target || "album";
         root.kind = kind || "";
         root.oid = oid || "";
         newTag.text = "";
-        if (root.kind)
+        if (selection)
+            Roon.muse("loadTagsFor", Object.assign({ kind: root.kind }, selection));
+        else if (root.kind)
             Roon.loadTagsFor(root.kind, root.oid);
         else if (root.target && root.target !== "album")
             Roon.loadTagsFor(root.target, "");

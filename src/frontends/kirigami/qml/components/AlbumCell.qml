@@ -88,6 +88,40 @@ Item {
                 imageKey: root.circle ? root.imageKey : ""
             }
         }
+        // An artist's tick (the round avatar has no cover component to carry it).
+        Loader {
+            anchors.fill: parent
+            active: root.circle && root.selectMode
+            sourceComponent: Item {
+                Rectangle {
+                    anchors.fill: parent
+                    radius: width / 2
+                    color: root.picked ? Qt.alpha(Kirigami.Theme.highlightColor, 0.18) : "transparent"
+                    border.width: root.picked ? 3 : 0
+                    border.color: Kirigami.Theme.highlightColor
+                }
+                Rectangle {
+                    anchors.right: parent.right
+                    anchors.top: parent.top
+                    anchors.margins: Kirigami.Units.smallSpacing * 1.5
+                    width: Kirigami.Units.iconSizes.smallMedium + 2
+                    height: width
+                    radius: width / 2
+                    color: root.picked ? Kirigami.Theme.highlightColor : Qt.rgba(0, 0, 0, 0.45)
+                    border.width: 2
+                    border.color: root.picked ? Kirigami.Theme.highlightColor : "white"
+                    Kirigami.Icon {
+                        anchors.centerIn: parent
+                        width: Kirigami.Units.iconSizes.small
+                        height: width
+                        visible: root.picked
+                        source: "checkmark"
+                        color: Kirigami.Theme.highlightedTextColor
+                        isMask: true
+                    }
+                }
+            }
+        }
     }
     Component {
         id: coverComp
