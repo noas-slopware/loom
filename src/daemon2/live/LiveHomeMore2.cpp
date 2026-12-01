@@ -113,7 +113,7 @@ void live::discoverCaptions(const ObjectGraph &g, Json &shelves)
 
 struct LiveSource2::HomeMoreState {
     std::map<std::string, uint64_t> roots;   // section -> retained answer
-    uint64_t details = 0;                    // ProfileListeningDetails, retained
+    std::vector<uint64_t> details;           // ProfileListeningDetails (or its DataLists), retained
     int detailsSeq = 0;
     std::unique_ptr<loom::base::Timer> rollover;   // the next local midnight: Daily Picks of the new day
 };
@@ -421,10 +421,10 @@ bool LiveSource2::handleHomeMoreCommand(const std::string &command, const Json &
         return false;
     HomeMoreState &h = homeMore();
     const int seq = ++h.detailsSeq;
-    if (h.details && m_session) {
-        m_session->release(h.details);
-        h.details = 0;
-    }
+    if (m_session)
+        for (uint64_t o : h.details)
+            m_session->release(o);
+    h.details.clear();
     if (command == "listeningDetailsClear" || !m_session || m_session->state() != Session::State::Ready) {
         pset(m_roon, "listeningDetails", Json::object());
         return true;
@@ -443,26 +443,38 @@ bool LiveSource2::handleHomeMoreCommand(const std::string &command, const Json &
     m_session->call(listening, c.service, c.method, c.types, c.args, [this, life, seq, first, last, tab](const CallResult &r) {
         if (!life || seq != homeMore().detailsSeq)
             return;
+        // ProfileListeningDetails is a value type (Roon_Broker_Api_ProfileListeningDetails_Adapter): the Core answers it
+        // inline (GetObject marker 1), its DataList members are references to pushed collections.
         const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
-        if (!v.isRef()) {
+        if (!v.isMap() && !v.isRef()) {
             pset(m_roon, "listeningDetails", Json::object({{"first", first}, {"last", last}, {"tab", tab}, {"loading", false},
                                                            {"status", r.success ? "NotFound" : r.status}}));
             return;
         }
-        homeMore().details = v.refOid();
-        m_session->retain(v.refOid());
-        untilComplete([this, life, seq, first, last, tab, oid = v.refOid()] {
+        std::vector<uint64_t> held;
+        if (v.isRef())
+            held.push_back(v.refOid());
+        else
+            for (const char *f : {"Genres", "TopPerformers", "TopAlbums"})
+                if (const Value &l = v.get(f); l.isRef())
+                    held.push_back(l.refOid());
+        for (uint64_t o : held)
+            m_session->retain(o);
+        homeMore().details = std::move(held);
+        untilComplete([this, life, seq, first, last, tab, v] {
             if (!life || seq != homeMore().detailsSeq)
                 return true;
             const ObjectGraph &g = m_session->graph();
-            const RoonObject *d = g.object(oid);
-            if (!d || !d->loaded)
+            const RoonObject *obj = v.isRef() ? g.object(v.refOid()) : nullptr;
+            if (v.isRef() && (!obj || !obj->loaded))
                 return false;
+            auto field = [&](const char *name) -> Value { return obj ? obj->field(name) : v.get(name); };
+            auto refOf = [&](const char *name) -> uint64_t { const Value f = field(name); return f.isRef() ? f.refOid() : 0; };
             bool complete = true;
-            auto hist = [&](const char *field, int kind) {
+            auto hist = [&](const char *name, int kind) {
                 Json rows = Json::array();
-                const RoonObject *l = g.object(d->ref(field));
-                if (d->ref(field) && !l) {
+                const RoonObject *l = g.object(refOf(name));
+                if (refOf(name) && (!l || !l->loaded)) {
                     complete = false;
                     return rows;
                 }
@@ -481,9 +493,9 @@ bool LiveSource2::handleHomeMoreCommand(const std::string &command, const Json &
                 return rows;
             };
             // Header (time_span_type): "Since " + date, the date alone, or "Week of " + date; the range in month / day.
-            const std::string span = d->str("TimeSpanType");
-            const loom::base::DateTime a = loom::base::fromDotnetTicks(d->field("FirstDay").toLongLong());
-            const loom::base::DateTime b = loom::base::fromDotnetTicks(d->field("LastDay").toLongLong());
+            const std::string span = field("TimeSpanType").toString();
+            const loom::base::DateTime a = loom::base::fromDotnetTicks(field("FirstDay").toLongLong());
+            const loom::base::DateTime b = loom::base::fromDotnetTicks(field("LastDay").toLongLong());
             const std::string firstDay = loom::base::localeDateFormat(a.date, "MMMM d, yyyy");
             const std::string header = span == "since" ? "Since " + firstDay : span == "weekof" ? "Week of " + firstDay : firstDay;
             Json out = Json::object();
@@ -500,8 +512,8 @@ bool LiveSource2::handleHomeMoreCommand(const std::string &command, const Json &
             out["genres"] = hist("Genres", 0);
             out["performers"] = hist("TopPerformers", 1);
             out["albums"] = hist("TopAlbums", 2);
-            out["maxPerformer"] = d->field("MaxPerformerPlayTimeMinutes").toInt();
-            out["maxAlbum"] = d->field("MaxAlbumPlayTimeMinutes").toInt();
+            out["maxPerformer"] = field("MaxPerformerPlayTimeMinutes").toInt();
+            out["maxAlbum"] = field("MaxAlbumPlayTimeMinutes").toInt();
             pset(m_roon, "listeningDetails", out);
             return complete;
         }, 20);
