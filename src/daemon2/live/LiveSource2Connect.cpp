@@ -267,6 +267,7 @@ void LiveSource2::onReady()
             publishPlaylists();
     });
     // A folder's heart and counts change by UPDATEOBJ on the Folder itself.
+    watchTransport();   // zones: what the internal Zone and Endpoint objects add (LiveTransport2.cpp)
     m_folderConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool) {
         if (oid && oid == m_folderOid)
             publishFolder();
@@ -361,9 +362,11 @@ void LiveSource2::play(const std::string &method, const std::vector<std::string>
     types.push_back("ResultCallback<PlayFeedback>");
     args += extraArgs;
     const auto alive = m_life.guard();
-    m_session->call(m_session->serviceOid("Transport"), "Transport", method, types, args, [this, alive, what](const CallResult &r) {
+    m_session->call(m_session->serviceOid("Transport"), "Transport", method, types, args, [this, alive, what, how](const CallResult &r) {
         if (alive && !r.success)
             m_roon.notify(std::format("Roon couldn't play {} ({}).", what, r.status));
+        else if (alive)
+            showPlayFeedback(how, r, {});
     }, 15000);
 }
 
@@ -1062,6 +1065,8 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
             sheet["title"] = title;
             sheet["text"] = text;
             sheet["footer"] = m["Author"].toString();
+            sheet["author"] = m["Author"].toString();         // win_lyrics: " - <author> (<publisher>)"
+            sheet["publisher"] = m["Publisher"].toString();
             m_roon.setTrackSheet(sheet);
         }, 15000);
         return;

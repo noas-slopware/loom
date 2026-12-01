@@ -32,7 +32,11 @@ RoonController::RoonController(QObject *parent)
     , m_queue({QStringLiteral("id"), QStringLiteral("title"), QStringLiteral("artist"), QStringLiteral("album"),
                QStringLiteral("image"), QStringLiteral("length"), QStringLiteral("played"), QStringLiteral("current"),
                QStringLiteral("fromRadio"), QStringLiteral("trackOid"), QStringLiteral("addedBy"),
-               QStringLiteral("kind"), QStringLiteral("thumbsUp"), QStringLiteral("viewParts"), QStringLiteral("partCount")})
+               QStringLiteral("kind"), QStringLiteral("thumbsUp"), QStringLiteral("viewParts"), QStringLiteral("partCount"),
+               // loomd2 (docs "Roon Radio and the queue")
+               QStringLiteral("secondsPlayed"), QStringLiteral("playedPercent"), QStringLiteral("lastPlayed"), QStringLiteral("playedBy"),
+               QStringLiteral("available"), QStringLiteral("corrupt"), QStringLiteral("favorite"), QStringLiteral("hasLyrics"),
+               QStringLiteral("artists"), QStringLiteral("currentPart")})
     , m_albums(kAlbumRoles)
     , m_artists({QStringLiteral("key"), QStringLiteral("name"), QStringLiteral("image"), QStringLiteral("subtitle")})
     , m_recent(kAlbumRoles)

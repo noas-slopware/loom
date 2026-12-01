@@ -490,6 +490,20 @@ private:
 
     // ---- LivePlay2.cpp: Roon's play menu for one item (PlayActions2.h) ----
     Json itemPlayButtons(const std::string &kind, const RoonObject *x, const Json &hint) const;
+    // The play toast (playfeedback / show_play_undo, details.broo:25-69): prop playFeedback from a play call's PlayFeedback.
+    void showPlayFeedback(const std::string &how, const CallResult &r, const std::string &description);
+
+    // ---- LiveTransport2.cpp: zones and outputs from Roon's Transport (docs "Zones and outputs") ----
+    struct TransportState;
+    std::shared_ptr<TransportState> m_transport;   // shared_ptr: defined in LiveTransport2.cpp only (its deleter goes with it)
+    void watchTransport();
+    void decorateZones(Json &zones);
+    bool handleTransportCommand(const std::string &command, const Json &args);
+    const RoonObject *zoneObjectFor(const std::string &zoneId) const;   // the internal Zone of a public zone id ("" = current)
+    const RoonObject *endpointFor(const Json &args) const;              // args.output (public id) or args.endpoint (oid)
+    void setZoneOp(const std::string &op, const std::string &state, const std::string &error = {});
+    void followEndpointZone(uint64_t endpoint, int tries = 0);
+    void refreshRadioRecommendation();
 
     // ---- added by the port (members a ported file needed that the Qt header did not have) ----
 

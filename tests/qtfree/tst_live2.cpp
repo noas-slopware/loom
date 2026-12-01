@@ -737,8 +737,36 @@ const std::set<std::string> &loomd2Additions()
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
-                                             "performanceOid", "playActions", "radioPopups"};
+                                             "performanceOid", "playActions", "radioPopups",
+                                             // zones / outputs from the internal Transport (docs "Zones and outputs")
+                                             "zoneOid", "mode", "canPlay", "canPause", "canSkip", "canUndo", "sleepPendingAtTrackEnd",
+                                             "iconKey", "isPrivate", "channel", "audioInput", "supportsLevelingTarget", "levelingTarget",
+                                             "supportsLevelingDefault", "levelingDefault", "canGroup", "endpointOid", "endpointName",
+                                             "type", "typeText", "device", "deviceInfo", "available", "controlType",
+                                             "supportsVolumeLimits", "hardMin", "hardMax", "softLimit", "supportsStandby", "isStandby",
+                                             "linkCandidates", "analysisSupported", "playFeedback", "zoneOp",
+                                             // queue rows (docs "Roon Radio and the queue")
+                                             "secondsPlayed", "playedPercent", "lastPlayed", "playedBy", "corrupt", "favorite",
+                                             "hasLyrics", "artists", "lyricsCredit", "author", "publisher", "radioRecommendation",
+                                             "currentPart", "currentPartCount", "bubble", "modeName", "manualLinks"};
     return names;
+}
+
+// A model's roles list: loomd2's added roles (names in loomd2Additions the oracle's list lacks) are left out.
+void dropAddedRoles(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("models") || !mine["models"].is_object())
+        return;
+    for (auto &[id, model] : mine["models"].items()) {
+        if (!model.is_object() || !model.contains("meta") || !model["meta"].contains("roles"))
+            continue;
+        const Json &theirs = jget(jget(jget(jget(oracle, "models"), id), "meta"), "roles");
+        Json kept = Json::array();
+        for (const Json &r : model["meta"]["roles"])
+            if (!loomd2Additions().contains(jstr(r)) || std::find(theirs.begin(), theirs.end(), r) != theirs.end())
+                kept.push_back(r);
+        model["meta"]["roles"] = kept;
+    }
 }
 
 void dropAdditions(const Json &oracle, Json &mine)
@@ -779,6 +807,38 @@ void acceptDisplayTypes(const Json &oracle, Json &mine)
     }
 }
 
+// Signal path texts that changed on purpose: loomd2 takes each stage's title, subtitle and "Learn more" text from Roon's
+// win_signal_path rules (SignalPathTexts2.inc); the Qt loomd had its own table (a generic sample rate sentence, "Unknown
+// element"). Checked against Roon's strings, then the oracle's are put back so the rest of the stage is compared.
+void acceptSignalPathTexts(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("props") || !mine["props"].contains("signalPath"))
+        return;
+    const Json &oe = jget(jget(jget(oracle, "props"), "signalPath"), "endpoints");
+    Json &me = mine["props"]["signalPath"]["endpoints"];
+    if (!oe.is_array() || !me.is_array() || oe.size() != me.size())
+        return;
+    for (size_t i = 0; i < me.size(); ++i) {
+        const Json &os = jget(oe[i], "stages");
+        Json &ms = me[i]["stages"];
+        if (!os.is_array() || !ms.is_array() || os.size() != ms.size())
+            continue;
+        for (size_t j = 0; j < ms.size(); ++j) {
+            const std::string kind = jstr(ms[j], "kind");
+            if (kind == "SampleRateConversion")
+                CHECK(jstr(ms[j], "learnMore").starts_with("A sample rate converter is upsampling the audio stream"));
+            if (kind == "unknown")
+                CHECK_EQ(jstr(ms[j], "title"), std::string("Unknown filter"));
+            for (const char *k : {"title", "subtitle", "learnMore"}) {
+                if (jstr(ms[j], k) != jstr(os[j], k))
+                    CHECK(k == std::string("subtitle") || !jstr(ms[j], k).empty());
+                if (os[j].contains(k))
+                    ms[j][k] = os[j][k];
+            }
+        }
+    }
+}
+
 } // namespace
 
 TEST_CASE(loomd2AgainstQtLoomd)
@@ -806,6 +866,11 @@ TEST_CASE(loomd2AgainstQtLoomd)
     CHECK_EQ(jget(connected, "zones").size(), size_t(1));
     CHECK_EQ(jstr(connected, "currentZoneId"), kZoneIdHex);
     CHECK(!jget(connected, "zoneDsp").empty());
+    // The internal Zone and Endpoint behind the public zone and output (matched by name: the fake output id isn't a sooid).
+    const Json &zone0 = jat(jget(connected, "zones"), 0);
+    CHECK_EQ(jstr(zone0, "zoneOid"), std::string("20"));
+    CHECK_EQ(jstr(jat(jget(zone0, "outputs"), 0), "endpointOid"), std::string("22"));
+    CHECK(jbool(jat(jget(zone0, "outputs"), 0), "available"));
     const Json &albums = jget(jget(jget(jat(mine, 1), "state"), "models"), "albums");
     CHECK_EQ(jint(jget(albums, "meta"), "total"), 3);
     CHECK_EQ(jstr(jget(jget(albums, "rows"), "0"), "title"), std::string("Blue Train"));
@@ -853,8 +918,10 @@ TEST_CASE(loomd2AgainstQtLoomd)
         writeFileAtomic(out, dumpJsonIndented(mine));
     Json mineCompared = mine;
     for (size_t i = 0; i < mine.size(); ++i) {
+        dropAddedRoles(oracle[i]["state"], mineCompared[i]["state"]);
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
+        acceptSignalPathTexts(oracle[i]["state"], mineCompared[i]["state"]);
     }
     for (size_t i = 0; i < mine.size(); ++i) {
         std::vector<std::string> d;

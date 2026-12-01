@@ -70,6 +70,8 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     using loom::base::trimmed;
 
     // Selections first: they take `oids` (or a browser's Select all) on commands that otherwise take one `oid`.
+    if (handleTransportCommand(command, args))   // zones and outputs through Roon's Transport (LiveTransport2.cpp)
+        return;
     if (handleSelectionCommand(command, args))
         return;
     if (handleFocusCommand(command, args))

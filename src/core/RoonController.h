@@ -542,6 +542,22 @@ public:
     Q_PROPERTY(QVariantMap radioPopups READ radioPopups NOTIFY radioPopupsChanged)
     QVariantMap radioPopups() const { return m_radioPopups; }
     void setRadioPopups(const QVariantMap &m) { if (m != m_radioPopups) { m_radioPopups = m; emit radioPopupsChanged(); } }
+    // Grouping / transfer in progress: {op: "link"|"transfer", state: "busy"|"done"|"failed", text, error, seq}. loomd2 only.
+    Q_PROPERTY(QVariantMap zoneOp READ zoneOp NOTIFY zoneOpChanged)
+    QVariantMap zoneOp() const { return m_zoneOp; }
+    void setZoneOp(const QVariantMap &m) { if (m != m_zoneOp) { m_zoneOp = m; emit zoneOpChanged(); } }
+    // The play toast: {seq, zone, text, undo}; "Undo" calls undo {zone} while zones[].canUndo. loomd2 only.
+    Q_PROPERTY(QVariantMap playFeedback READ playFeedback NOTIFY playFeedbackChanged)
+    QVariantMap playFeedback() const { return m_playFeedback; }
+    void setPlayFeedback(const QVariantMap &m) { if (m != m_playFeedback) { m_playFeedback = m; emit playFeedbackChanged(); } }
+    // Roon Radio's next pick (radioRecommendation {on}): {zone, swim, loading, status, item}. loomd2 only.
+    Q_PROPERTY(QVariantMap radioRecommendation READ radioRecommendation NOTIFY radioRecommendationChanged)
+    QVariantMap radioRecommendation() const { return m_radioRecommendation; }
+    void setRadioRecommendation(const QVariantMap &m) { if (m != m_radioRecommendation) { m_radioRecommendation = m; emit radioRecommendationChanged(); } }
+    // Roon's lyrics credit for the playing track: {trackOid, author, publisher}. loomd2 only.
+    Q_PROPERTY(QVariantMap lyricsCredit READ lyricsCredit NOTIFY lyricsCreditChanged)
+    QVariantMap lyricsCredit() const { return m_lyricsCredit; }
+    void setLyricsCredit(const QVariantMap &m) { if (m != m_lyricsCredit) { m_lyricsCredit = m; emit lyricsCreditChanged(); } }
     // The Merge dialog (mergeLoad {kind, oids}): {kind, title, prompt, text, loading, saving?, items:[{oid, name|title, image,
     // albums?, compositions?, recordings?, period?, dates?, form?, instrumentation?}]}; {merged} after mergeCommit. loomd2 only.
     Q_PROPERTY(QVariantMap mergeInfo READ mergeInfo NOTIFY mergeInfoChanged)
@@ -1065,6 +1081,10 @@ signals:
     void selectionBarChanged();
     void playActionsChanged();
     void radioPopupsChanged();
+    void zoneOpChanged();
+    void playFeedbackChanged();
+    void radioRecommendationChanged();
+    void lyricsCreditChanged();
     void mergeInfoChanged();
     void liveRadioChanged();
     void radioInfoChanged();
@@ -1182,6 +1202,10 @@ private:
     QVariantMap m_selectionBar;
     QVariantMap m_playActions;
     QVariantMap m_radioPopups;
+    QVariantMap m_zoneOp;
+    QVariantMap m_playFeedback;
+    QVariantMap m_radioRecommendation;
+    QVariantMap m_lyricsCredit;
     QVariantMap m_mergeInfo;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;

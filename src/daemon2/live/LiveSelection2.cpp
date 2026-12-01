@@ -773,11 +773,16 @@ void LiveSource2::playSelection(const std::string &kind, const std::vector<uint6
         const Bytes seed = BinaryWriter().integer(int64_t(refs.size())).raw(refs.data()).data();
         const Bytes p = swimParameters(m_session->remoting(), member, seed, brokerId, h, showHidden());
         const auto life = m_life.guard();
+        // play_performers / play_composers pass the name of one performer as the toast's description.
+        const RoonObject *one = oids.size() == 1 && (kind == "artist" || kind == "composer") ? m_session->graph().object(oids.front()) : nullptr;
+        const std::string description = one ? one->str("Name") : std::string();
         m_session->call(m_session->serviceOid("Transport"), "Transport", "PlaySwim",
                         {"Zone", "Sooid", "SwimParameters", "ResultCallback<PlayFeedback>"},
-                        Args().ref(zone->oid).sooid(m_session->profileId()).data() + p, [this, life, what](const CallResult &r) {
+                        Args().ref(zone->oid).sooid(m_session->profileId()).data() + p, [this, life, what, how, description](const CallResult &r) {
             if (life && !r.success)
                 m_roon.notify(std::format("Roon couldn't play {} ({}).", what, r.status));
+            else if (life)
+                showPlayFeedback(how, r, description);
         }, 15000);
     };
     if (kind == "artist" || kind == "composer") {

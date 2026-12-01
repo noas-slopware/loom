@@ -19,6 +19,7 @@
 #include "roon2/intern/Remoting.h"
 #include "roon2/intern/SelectionCalls.h"
 #include "roon2/intern/Session.h"
+#include "roon2/intern/TransportCalls.h"
 #include "roon2/intern/Wire.h"
 #include "roon2/moo/MooClient.h"
 
@@ -2008,6 +2009,48 @@ TEST_CASE(sessionAgainstFakeCore)
     CHECK_EQ(closedReason, "The remote host closed the connection");
     CHECK(states == (std::vector<Session::State>{Session::State::Connecting, Session::State::Loading, Session::State::Ready,
                                                  Session::State::Closed}));
+}
+
+// Transport, zone, endpoint and Roon Radio calls (TransportCalls.h, roon-parity batches 2 and 3): the catalog's strings
+// verbatim (Roon.Broker.Api TypeDirectory), argument bytes as the client's call sites send them.
+TEST_CASE(transportCallSignatures)
+{
+    using namespace calls;
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string res = "Base.ResultCallback";
+    const std::string en = "System.Collections.Generic.IEnumerable<";
+    const std::string il = "System.Collections.Generic.IList<";
+    const std::vector<std::pair<Call, std::string>> table{
+        {zoneSkip(), api + "Zone::Skip()"},
+        {zoneUndo(), api + "Zone::Undo()"},
+        {zoneSetLevelingTarget(-14), api + "Zone::SetVolumeLevelingTargetLevel(double)"},
+        {zoneSetLevelingDefault(-3), api + "Zone::SetVolumeLevelingDefaultAdjustment(double)"},
+        {endpointSetName("x"), api + "Endpoint::SetName(string)"},
+        {endpointIncrementVolumeDouble(1), api + "Endpoint::IncrementVolumeDouble(double, " + res + ")"},
+        {endpointSetVolumeDouble(1), api + "Endpoint::SetVolumeDouble(double, " + res + ")"},
+        {endpointToggleStandby(), api + "Endpoint::ToggleStandby()"},
+        {endpointConvenienceSwitch(), api + "Endpoint::ConvenienceSwitch(" + res + ")"},
+        {transportLinkEndpoints(1, {2}), api + "Transport::LinkEndpoints(" + api + "Zone, " + en + api + "Endpoint>, " + res + ")"},
+        {transportUnlinkEndpoints({2}), api + "Transport::UnlinkEndpoints(" + en + api + "Endpoint>, " + res + ")"},
+        {transportTransfer(1, 2), api + "Transport::Transfer(" + api + "Zone, " + api + "Zone, " + res + ")"},
+        {swimUpcomingItemsQuery(), api + "Swim::UpcomingItemsQuery(" + res + "<" + api + "Query<" + api + "TransportItem>>)"},
+        {swimAddToQueue({1}), api + "Swim::AddToQueue(" + il + api + "TransportItem>, " + res + ")"},
+        {swimPickAnother({1}), api + "Swim::PickAnother(" + il + api + "TransportItem>, " + res + ")"},
+    };
+    for (const auto &[c, expect] : table)
+        CHECK_EQ(c.signature(), expect);
+    for (const Call &c : {zoneSkip(), zoneUndo(), zoneSetLevelingTarget(-14), zoneSetLevelingDefault(-1), endpointSetName("x"), endpointToggleStandby()})
+        CHECK_MSG(!c.reply, c.signature());
+    for (const Call &c : {endpointIncrementVolumeDouble(1), endpointConvenienceSwitch(), transportTransfer(1, 2), swimAddToQueue({1})})
+        CHECK_MSG(c.reply, c.signature());
+    CHECK(zoneSkip().args.empty() && zoneUndo().args.empty() && endpointToggleStandby().args.empty());
+    CHECK_EQ(zoneSetLevelingTarget(-14.0).args, BinaryWriter().f64(-14.0).data());
+    CHECK_EQ(endpointSetName("Kitchen").args, BinaryWriter().string("Kitchen").data());
+    // 901 = 0x8705: Zone ref, then the IEnumerable (body length, count, refs).
+    CHECK_EQ(toHex(transportLinkEndpoints(901, {902}).args), "8705" "03" "01" "8706");
+    CHECK_EQ(toHex(transportUnlinkEndpoints({902, 903}).args), "05" "02" "8706" "8707");
+    CHECK_EQ(toHex(transportTransfer(901, 902).args), "8705" "8706");
+    CHECK_EQ(toHex(swimPickAnother({901}).args), "03" "01" "8705");
 }
 
 HARNESS_MAIN()

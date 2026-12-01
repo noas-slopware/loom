@@ -335,6 +335,10 @@ void PublicLink2::handleCommand(const std::string &command, const Json &args)
     const std::string zone = given.empty() ? m_state.currentZoneId() : given;
     if (zone.empty())
         return;
+    // Grouping and transfer go through Roon's own Transport calls while the internal link is up (LiveTransport2.cpp);
+    // the extension API's group_outputs / ungroup_outputs / transfer_zone are the fallback without it.
+    if ((command == "transfer" || command == "group" || command == "ungroup") && jstr(m_state.props.get("internalLink")) == "connected")
+        return;
     const Guard g = m_life.guard();
     if (command == "playpause" || command == "next" || command == "previous" || command == "stop") {
         m_moo->request(kTransport + "/control", Json{{"zone_or_output_id", zone}, {"control", command}});
