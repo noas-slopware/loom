@@ -112,14 +112,16 @@ GtkWidget *workExtras(JsonObject *w)
             const std::string key = jstr(t, "key"), toid = jstr(t, "oid");
             gtk_widget_set_name(b, ("work-tag-" + key).c_str());
             onClick(b, [key, toid] { app().openTag(toid.empty() ? key : toid); });
-            const std::string wkey = jstr(w, "key");
-            onContextMenu(b, [b, toid, wkey](double, double) {
+            const std::string woid = jstr(w, "oid");
+            onContextMenu(b, [b, toid, woid](double, double) {
                 GtkWidget *pop = gtk_popover_new();
                 GtkWidget *rm = gtk_button_new_with_label("Remove tag");
                 addClasses(rm, {"flat"});
-                onClick(rm, [pop, toid] {
+                onClick(rm, [pop, toid, woid] {
                     gtk_popover_popdown(GTK_POPOVER(pop));
-                    S().call("tagItem", J{{"tag", toid}, {"kind", "work"}, {"oid", ""}, {"add", false}});
+                    // as the menu's "Remove from tag": the work becomes the tag target, then the tag goes off
+                    S().call("loadTagsFor", J{{"kind", "work"}, {"oid", woid}});
+                    S().call("tagItem", J{{"tag", toid}, {"on", false}});
                 });
                 gtk_popover_set_child(GTK_POPOVER(pop), rm);
                 gtk_widget_set_parent(pop, b);
