@@ -108,6 +108,8 @@ qt_add_qml_module(loom-dms
         qml/shell/VolumeFeedback.qml
         qml/shell/JumpPanel.qml
         qml/shell/ScrollBubble.qml
+        qml/shell/AlertBar.qml
+        qml/shell/DocumentPicker.qml
         qml/shell/muse/MuseControls.qml
         qml/shell/muse/ParametricEqEditor.qml
         qml/shell/muse/PeqEditor.qml
@@ -170,6 +172,8 @@ qt_add_qml_module(loom-dms
         qml/pages/RadioCategoryPage.qml
         qml/pages/RadioStationPage.qml
         qml/pages/NugsPage.qml
+        qml/pages/GenresGridPage.qml
+        qml/pages/LibraryEmpty.qml
 )
 
 find_package(Qt6 REQUIRED COMPONENTS ShaderTools)

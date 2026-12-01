@@ -134,6 +134,7 @@ Item {
                 subtitle: root.narrowed && root.albumsTotal > 0 ? Ui.countOf(Roon.albums.total, "albums").replace(/ albums?$/, "") + " of " + Ui.countOf(root.albumsTotal, "albums")
                                                                  : Ui.countOf(Roon.albums.total, "albums")
             }
+            LibraryEmpty { width: grid.width - grid.gap; noun: "albums"; empty: Roon.albums.count === 0 && !Roon.albums.loading; narrowed: root.narrowed }
             DSplitButton {
                 text: "Play now"
                 iconName: "play_arrow"

@@ -148,6 +148,7 @@ Item {
                         : root.rows && root.rows.loading ? "Loading…" : "Nothing here yet."
             }
             Loader { active: root.titleExtra !== null; sourceComponent: root.titleExtra }
+            LibraryEmpty { width: list.width; noun: root.noun; empty: (root.browserPage === "tracks" || root.browserPage === "works") && !!root.rows && root.rows.count === 0 && !root.rows.loading; narrowed: root.narrowed }
             BrowserBar {
                 id: bar
                 visible: root.browserPage !== ""

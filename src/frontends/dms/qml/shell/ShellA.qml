@@ -516,7 +516,54 @@ Item {
         function onBrowserViewsChanged() { sectionsTimer.restart(); }
     }
 
+    // ---- Scroll position per history entry (Roon's GMS_save / GMS_restore: HM-42, LB-124, SV-13) ------
+    // Coming back to a page (Back, Forward) puts it where it was, once its rows are in.
+    property var scrollMemory: new Map()
+    property var trackedEntry: null
+    readonly property var activeFlick: pane ? pane.activeFlickable : null
+    onActiveFlickChanged: {
+        trackedEntry = win ? win.current : null;
+        const y = trackedEntry ? scrollMemory.get(trackedEntry) : undefined;
+        if (y !== undefined && y > 0) { restoreY.y = y; restoreY.tries = 0; restoreY.start(); }
+    }
+    Connections {
+        target: root.activeFlick
+        ignoreUnknownSignals: true
+        function onContentYChanged() {
+            if (root.trackedEntry && !restoreY.running && root.activeFlick.movingVertically !== undefined)
+                root.scrollMemory.set(root.trackedEntry, root.activeFlick.contentY - (root.activeFlick.originY || 0));
+        }
+    }
+    Timer {
+        id: restoreY
+        property real y: 0
+        property int tries: 0
+        interval: 300
+        repeat: true
+        onTriggered: {
+            const f = root.activeFlick;
+            if (!f) { stop(); return; }
+            if (f.contentHeight - f.height >= y || ++tries > 8) {
+                f.contentY = Math.min(y, Math.max(0, f.contentHeight - f.height)) + (f.originY || 0);
+                stop();
+            }
+        }
+    }
+
     // ---- The alert strip and the Core-state screens (SH-64, SH-75, SH-77, SH-78, SH-79) ----------
+    property var alertsDialog
+    AlertBar {
+        id: alertBar
+        parent: root.pane
+        z: 7
+        anchors.left: parent ? parent.left : undefined
+        anchors.right: parent ? parent.right : undefined
+        anchors.bottom: parent ? parent.bottom : undefined
+        anchors.margins: Ui.spacingM
+        onOpenSettings: tab => root.win.navigate("settings", { tab: tab })
+        onReloadPage: root.reloadPage()
+        onViewExports: if (root.alertsDialog) root.alertsDialog.open()
+    }
     CoreStateScreen {
         id: coreScreen
         parent: root.pane
@@ -555,7 +602,8 @@ Item {
         case "addstation": stationDlgs.add(); break;
         case "addstation-url": stationDlgs.addByUrl(); break;
         case "editstation": stationDlgs.edit("st04"); break;
-        case "jump": win.navigate("albums", {}); hookTimer.step = () => { jump.type("KE"); }; hookTimer.interval = 600; hookTimer.start(); break;
+        case "playlists-move": win.navigate("playlists", {}); break;
+        case "jump":win.navigate("albums", {}); hookTimer.step = () => { jump.type("KE"); }; hookTimer.interval = 600; hookTimer.start(); break;
         case "cantjump": cannotJumpDlg.heading = "Can't jump"; cannotJumpDlg.message = "You can't quick jump using this sort method."; cannotJumpDlg.open(); break;
         }
     }

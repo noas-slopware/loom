@@ -1,0 +1,32 @@
+import QtQuick
+import Loom
+
+// Roon's empty browser blocks (library.storage_offline and the empty-library card): with nothing to show and a
+// storage location offline, "It looks like one of your Storage locations could be offline. Go to Storage settings
+// and make sure everything is connected." with a "Storage" link; with an empty library and nothing narrowing it,
+// "You don't have any <noun> in your library" and "Add Music" (Settings > Storage, where folders are added).
+Column {
+    id: root
+    property string noun: "albums"
+    property bool empty: false        // the page has no rows
+    property bool narrowed: false     // a filter or Focus is on
+    readonly property bool offline: (Roon.storage.locations || []).some(l => l.isEnabled && !l.isOnline)
+    visible: empty
+    spacing: Ui.spacingS
+    function go() { const w = Window.window; if (w && w.navigate) w.navigate("settings", { tab: "storage" }); }
+    StyledText {
+        visible: root.offline
+        width: parent.width
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+        text: "It looks like one of your Storage locations could be offline. Go to Storage settings and make sure everything is connected."
+        color: Theme.onSurfaceVariant
+    }
+    DButton { visible: root.offline; variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "storage"; text: "Storage"; onClicked: root.go() }
+    StyledText {
+        visible: !root.offline && !root.narrowed
+        text: "You don't have any " + root.noun + " in your library"
+        font.pixelSize: Ui.fontSizeXLarge
+    }
+    DButton { visible: !root.offline && !root.narrowed; variant: "tonal"; iconName: "add"; text: "Add Music"; onClicked: root.go() }
+}

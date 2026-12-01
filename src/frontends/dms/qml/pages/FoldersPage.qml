@@ -81,7 +81,7 @@ Flickable {
         PageHeader {
             title: "Folders"
             subtitle: root.roots.count === 1 ? "1 storage location" : root.roots.count > 1 ? root.roots.count + " storage locations"
-                    : root.status === "ready" ? "You don't have any watched folders in your library."
+                    : root.status === "ready" ? "You don't have any watched folders in your library"
                     : root.status === "loading" || root.status === "" ? "Loading…" : root.status
             bottomPadding: Ui.spacingL
         }
@@ -95,7 +95,7 @@ Flickable {
                 id: hint
                 width: parent.width
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Click the heart on a folder's page to add it to your favorites."
+                text: "Click the favorite button on a folder to add it to your favorites"
                 color: Theme.onSurfaceVariant
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone

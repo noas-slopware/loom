@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import Loom
 
 // Roon's sort dropdown ("By date added ▾"): a SORT BY menu with the page's options in Roon's
@@ -12,6 +13,25 @@ Row {
     readonly property var current: Roon.sorts[page] || ({})
     readonly property var selected: options.find(o => o.key === current.key) || options[0] || ({})
     spacing: Ui.spacingXS
+    // Roon's once-only tip when My Albums first sorts by Random (popup_random_sort_albums_tip, registry
+    // random_sort_launch_tooltip_albums): "New random sort" / "Your collection, reshuffled every time!".
+    Settings { id: tips; category: "tips"; property bool randomSortAlbums: false }
+    readonly property bool randomTip: page === "albums" && selected.key === "random" && !tips.randomSortAlbums
+    onRandomTipChanged: if (randomTip) tipPop.open()
+    Popup {
+        id: tipPop
+        y: -height - Ui.spacingS
+        width: 260
+        padding: Ui.spacingM
+        closePolicy: Popup.CloseOnPressOutside | Popup.CloseOnEscape
+        onClosed: tips.randomSortAlbums = true
+        background: Rectangle { color: Theme.primary; radius: Theme.radius("m") }
+        contentItem: Column {
+            spacing: 2
+            StyledText { text: "New random sort"; font.weight: Ui.fontWeightBold; color: Theme.onPrimary }
+            StyledText { width: 236; text: "Your collection, reshuffled every time!"; color: Theme.onPrimary; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        }
+    }
 
     DButton {
         id: btn

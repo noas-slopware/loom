@@ -1564,29 +1564,8 @@ ApplicationWindow {
     }
     Component {
         id: genresPage
-        LibraryListPage {
-            id: genresList
-            rows: Roon.list("genres"); title: "Genres"; noun: "genres"; placeholderIcon: "category"
-            menuKind: "genre"
-            menuOidOf: row => row.oid || ""
-            menuHintOf: row => ({ title: row.title || row.key || "", play: false })
-            // The text filter is Roon's own client-side one, run by loomd (docs: Browser views: Genres has the filter only).
-            property var bar: null
-            function focusFilter() { if (bar) bar.focusFilter(); }
-            function setFilterText(t) { if (bar) bar.shotFilter(t); }
-            headerExtra: Component {
-                BrowserBar {
-                    id: genresBar
-                    page: "genres"
-                    hasFocus: false; hasHeart: false; hasPlay: false
-                    barWidth: genresList.width - genresList.margin * 2
-                    Component.onCompleted: genresList.bar = genresBar
-                    tools: Component { SortButton { page: "genres" } }
-                }
-            }
-            Component.onCompleted: Roon.loadList("genres")
-            onActivated: row => win.activate(row)
-        }
+        // Roon's genre browser: photo tiles (pages/GenresGridPage.qml).
+        GenresGridPage { onOpenGenre: name => win.navigate("genre", { name: name }) }
     }
     // Genre pages load from their own args, so back / forward between genres shows the right one.
     Component {
@@ -1598,6 +1577,8 @@ ApplicationWindow {
             onOpenGenre: name => win.navigate("genre", { name: name })
             onShowAlbums: name => win.navigate("genrealbums", { name: name })
             onShowArtists: name => win.navigate("genreartists", { name: name })
+            onOpenWork: key => win.openWork(key)
+            onOpenMore: (title, rows) => win.navigate("homemore", { title: title, rows: rows })
         }
     }
     Component {
@@ -1853,7 +1834,7 @@ ApplicationWindow {
     ShellA {
         id: shellA
         win: win; player: player; snackbar: snackbar; pageLoader: pageLoader; pane: pane; topBar: topBar
-        genreEditor: menuGenreEditor; playlistActions: playlistActions; bookmarksDialog: bookmarksDialog
+        genreEditor: menuGenreEditor; playlistActions: playlistActions; bookmarksDialog: bookmarksDialog; alertsDialog: alertsDlg
         onNeedHelpFinding: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); }
     }
     Shortcut { sequence: "Ctrl+Left"; onActivated: win.back() }
