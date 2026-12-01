@@ -319,6 +319,15 @@ Item {
             StyledText { width: parent.width; visible: text !== ""; text: root.audioInput.threeLine3 || ""; color: Theme.onSurfaceVariant }
         }
 
+        // An interesting performance: Roon shows the work's title as a link to the composition.
+        LinkText {
+            visible: !root.inputMode && !!(root.info.composition && root.info.composition.key && root.info.composition.title && root.info.composition.title !== root.np.title)
+            width: Math.min(implicitWidth, parent.width)
+            text: root.info.composition ? root.info.composition.title || "" : ""
+            font.pixelSize: Ui.fontSizeXLarge
+            color: Theme.primary
+            onActivated: Window.window.openWork(root.info.composition.key)
+        }
         // Title (opens the album) and the heart.
         Item {
             visible: !root.inputMode

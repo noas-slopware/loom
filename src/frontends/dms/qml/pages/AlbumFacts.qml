@@ -25,7 +25,9 @@ QtObject {
         const add = (label, value) => { if (value !== undefined && value !== null && String(value) !== "") out.push({ label: label, value: String(value) }); };
         add("Length", a.lengthSeconds ? lengthText(a.lengthSeconds) : "");
         add("Type", a.typeLine || "");
-        add("Format", (a.formatLong || a.formatName || a.formatString || "") + (a.explicit ? " · Explicit" : ""));
+        // The source mark first (Roon draws the TIDAL / Qobuz / KKBOX icon), then the format and the explicit mark.
+        const src = ({ tidal: "TIDAL", qobuz: "Qobuz", kkbox: "KKBOX", nugs: "nugs" })[a.source] || "";
+        add("Format", (src ? src + " · " : "") + (a.formatLong || a.formatName || a.formatString || "") + (a.explicit ? " · Explicit" : ""));
         add("Dynamic range", a.loudnessRange !== undefined && a.loudnessRange !== null && a.loudnessRange > 0 ? String(Math.round(a.loudnessRange)) : "");
         add("Version", a.version || "");
         add("Released", a.releaseDate || "");

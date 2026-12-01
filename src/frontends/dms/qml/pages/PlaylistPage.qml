@@ -6,6 +6,8 @@ import Loom
 // Improve chip (on editable non-smart playlists) and ⋯, then its tracks.
 LibraryListPage {
     id: root
+    objectName: "playlistPage"
+    function openImproverHook() { improverItems.begin("1003", "Missing track found"); }
     signal trackMenu(string oid, var anchorItem, var hint)
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
     signal playlistMenu(string oid, var anchorItem)
@@ -29,6 +31,9 @@ LibraryListPage {
     // Roon's playlist track ⋯ adds Remove from playlist (the row's key is its PlaylistItem).
     onMoreRequested: (row, item) => root.trackMenu(row.oid, item, { context: "playlistItem", playlistItem: row.key, title: row.title, subtitle: row.subtitle, image: row.image })
     headerExtra: Component {
+      Column {
+        spacing: Ui.spacingM
+        PlaylistHead { width: root.width - Ui.spacingXL * 2 }
         Row {
             spacing: Ui.spacingS
             DSplitButton {
@@ -73,7 +78,9 @@ LibraryListPage {
                 onClicked: root.itemMenu("playlist", root.info.oid || "", plMore, { play: false, title: root.info.title })
             }
         }
+      }
     }
+    ImproverDialog { id: improverItems }
 
     Popup {
         id: improveDialog
@@ -99,10 +106,10 @@ LibraryListPage {
         onClosed: if (root.info.oid) Roon.releasePlaylistImprover(root.info.oid)
 
         readonly property var categories: [
-            { icon: "warning", title: "Unavailable tracks", count: root.improver.unavailable || 0, zero: "0 missing tracks found" },
-            { icon: "high_quality", title: "Upgrade quality", count: root.improver.quality || 0, zero: "0 quality upgrades found" },
-            { icon: "filter_none", title: "Remove duplicates", count: root.improver.duplicates || 0, zero: "0 duplicate tracks found" },
-            { icon: "library_music", title: "Match to library", count: root.improver.library || 0, zero: "0 tracks matched to your library" }
+            { icon: "warning", title: "Unavailable tracks", count: root.improver.unavailable || 0, zero: "0 missing tracks found", one: "1 missing track found", many: " missing tracks found", label: "Missing track found" },
+            { icon: "high_quality", title: "Upgrade quality", count: root.improver.quality || 0, zero: "0 quality upgrades found", one: "1 quality upgrade found", many: " quality upgrades found", label: "Upgrade quality" },
+            { icon: "filter_none", title: "Remove duplicates", count: root.improver.duplicates || 0, zero: "0 duplicate tracks found", one: "1 duplicate track found", many: " duplicate tracks found", label: "Duplicate track will be removed" },
+            { icon: "library_music", title: "Match to library", count: root.improver.library || 0, zero: "0 tracks matched to your library", one: "1 track matched to your library", many: " tracks matched to your library", label: "Matched to library" }
         ]
 
         contentItem: Column {
@@ -131,7 +138,9 @@ LibraryListPage {
                         height: 72
                         first: index === 0
                         last: index === 3
-                        interactive: false
+                        // A row with improvements starts Roon's improver overlay for that kind.
+                        interactive: modelData.count > 0
+                        onClicked: { improveDialog.close(); improverItems.begin(root.info.oid, modelData.label); }
                         restColor: Theme.surfaceContainerLow
                         DIcon {
                             id: catIcon
@@ -150,7 +159,7 @@ LibraryListPage {
                                 width: parent.width
                                 font.pixelSize: Ui.fontSizeSmall
                                 color: Theme.onSurfaceVariant
-                                text: modelData.count > 0 ? modelData.count + (modelData.count === 1 ? " track found" : " tracks found") : modelData.zero
+                                text: modelData.count === 1 ? modelData.one : modelData.count > 1 ? modelData.count + modelData.many : modelData.zero
                             }
                         }
                         Rectangle {

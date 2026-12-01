@@ -20,6 +20,17 @@ QtObject {
         case "devadv": p.zoneHook("device"); pending = "advanced"; later.start(); break;
         case "audio": win.navigate("settings", { tab: "audio" }); break;
         case "mix": win.openMix("5001"); break;
+        case "playlist": win.openPlaylist("1003"); break;
+        case "improver": win.openPlaylist("1003"); pending = "improver"; later.start(); break;
+        case "deck": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "deck"; later.start(); break;
+        case "credits":
+            Roon.setTrackSheet({ kind: "credits", title: "拝啓、おとなりさんへ", albumTitle: Roon.album.title || "", albumKey: Roon.album.key || "",
+                                 mainPerformers: [{ key: "1", name: "ちょこ" }],
+                                 credits: [{ key: "1", name: "ちょこ", role: "Main Performer", section: "Composers and performers" }, { key: "2", name: "MEA", role: "Composer", section: "Composers and performers" },
+                                           { key: "3", name: "Mastering Studio", role: "Mastering Engineer", section: "Production" }],
+                                 releaseInformation: [{ role: "Label", name: "Toy's Factory", label: "Toy's Factory" }, { role: "Country", name: "JP" }] });
+            break;
+        case "lyricsheet": Roon.setTrackSheet({ kind: "lyrics", title: "拝啓、おとなりさんへ", text: "Lyrics line one\nLyrics line two", byline: "- MEA (Toy's Factory)", licensedBy: "Lyrics Licensed & Provided by LyricFind", licenseUrl: "http://www.lyricfind.com" }); break;
         case "tag": win.navigate("tag", { id: String(Roon.tagInfo.id || "3301") }); break;
         case "artist": win.navigate("artist", { key: String(Roon.artist.key || "") }); break;
         case "artistdisco": win.navigate("artist", { key: String(Roon.artist.key || "") }); pending = "disco"; later.start(); break;
@@ -33,6 +44,8 @@ QtObject {
     function step() {
         if (pending === "why" || pending === "zoneinfo") player.groupHook(pending);
         else if (pending === "advanced") player.zoneHook("advanced");
+        else if (pending === "deck") { const d = win.findObj(win.contentItem, "artistPage"); if (d) d.openDeckHook(); }
+        else if (pending === "improver") { const pl = win.findObj(win.contentItem, "playlistPage"); if (pl) pl.openImproverHook(); }
         else if (pending === "disco") { const p = win.findObj(win.contentItem, "artistPage"); if (p) p.tab = "discography"; }
         else if (pending === "audioall") { const s = win.findObj(win.contentItem, "audioSettings"); if (s) s.showAll(); }
         pending = "";

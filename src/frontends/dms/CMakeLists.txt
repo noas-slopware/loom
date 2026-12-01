@@ -110,6 +110,11 @@ qt_add_qml_module(loom-dms
         qml/pages/NpFormatLine.qml
         qml/pages/AlbumFacts.qml
         qml/pages/MixPage.qml
+        qml/pages/EssentialsAudio.qml
+        qml/pages/EssentialsDeck.qml
+        qml/pages/DropsInfoDialog.qml
+        qml/pages/PlaylistHead.qml
+        qml/pages/ImproverDialog.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml

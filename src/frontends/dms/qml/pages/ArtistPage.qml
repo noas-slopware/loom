@@ -8,6 +8,7 @@ import Loom
 Flickable {
     id: root
     objectName: "artistPage"
+    function openDeckHook() { essentialsDeck.openAt(0); }
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openWork(string key)
@@ -546,8 +547,8 @@ Flickable {
             visible: root.tab === "overview"
             width: parent.width
             spacing: Ui.spacingXL
-        // Essentials: Roon's strip of short clips picked for this artist. Qt Multimedia is not part of Loom's
-        // dependencies, so a click opens the item instead of playing the clip: a search for it.
+        // Essentials: Roon's strip of short clips picked for this artist; a card opens the deck at it (EssentialsDeck,
+        // the clips play on this device), and the "For you" nudge asks her to share her favorite parts.
         Column {
             id: essentialsStrip
             visible: (root.essentials.supported === true && root.essentialItems.length > 0) || root.coreHidden
@@ -594,6 +595,7 @@ Flickable {
                 delegate: Rectangle {
                     id: ecard
                     required property var modelData
+                    required property int index
                     width: 320; height: 92
                     radius: Theme.radius("l")
                     color: Theme.surfaceContainerLow
@@ -621,7 +623,7 @@ Flickable {
                         anchors.fill: parent
                         hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
-                        onClicked: root.openSearch([ecard.modelData.track || "", root.artist.name || ""].filter(x => x).join(" "))
+                        onClicked: essentialsDeck.openAt(ecard.index)
                     }
                 }
             }
@@ -630,6 +632,16 @@ Flickable {
                 text: "Essentials are hidden. Use the menu to show them."
                 color: Theme.onSurfaceVariant
             }
+            // Roon's "For you" call to action (strip_foryou_cta): what she hasn't shared yet.
+            Row {
+                readonly property var fy: root.essentials.forYou || ({})
+                visible: !root.essentialsHidden && (fy.count || 0) > 0
+                spacing: Ui.spacingM
+                StyledText { text: parent.fy.headline || ""; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                LinkText { text: "Share your favorite parts \u2192"; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter; onActivated: { Roon.muse("dropsCreateLoad", { dark: !Theme.isLight, compact: Ui.compact }); essentialsDrops.open(); } }
+            }
+            EssentialsDeck { id: essentialsDeck; onOpenAlbum: key => root.openAlbum(key) }
+            DropsInfoDialog { id: essentialsDrops }
         }
 
         // Upcoming concerts (Songkick events through the Core): each row opens the event page.
@@ -769,6 +781,28 @@ Flickable {
             width: parent.width
             texts: root.artist.bioSources || []
             onOpenArtist: key => root.openArtist(key)
+        }
+        // "Mentioned in this biography": the artists and albums the biography links to.
+        Column {
+            readonly property var firstBio: (root.artist.bioSources || [])[0]
+            readonly property var mentions: firstBio ? (firstBio.mentions || []) : []
+            visible: mentions.length > 0
+            width: parent.width
+            spacing: Ui.spacingS
+            StyledText { text: "Mentioned in this biography"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+            Flow {
+                width: parent.width
+                spacing: Ui.spacingS
+                Repeater {
+                    model: parent.parent.mentions
+                    delegate: DChip {
+                        required property var modelData
+                        iconName: modelData.kind === "album" ? "album" : "person"
+                        text: modelData.name
+                        onClicked: modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
+                    }
+                }
+            }
         }
 
         // Roon's "Tracks · Popular": the artist's most played recordings, library and streaming.

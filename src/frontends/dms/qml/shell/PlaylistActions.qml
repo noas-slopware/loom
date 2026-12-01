@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import Loom
 
 // Roon's playlist actions, shared by My Playlists, the rail and a playlist page:
@@ -225,6 +226,30 @@ Item {
                             onClicked: root.editFolder = modelData.id
                         }
                     }
+                }
+            }
+            // Roon's "Playlist image" (Add / Change / Remove image) and, for a read-only service playlist, the
+            // note and "Save a local copy" (playlistExtras for the open playlist).
+            Column {
+                readonly property var ex: Roon.playlistExtras || ({})
+                readonly property bool mine: String(ex.oid || "") === String(root.subject.oid || "")
+                visible: mine
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { visible: !!parent.ex.supportsCover; text: "Playlist image"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                Row {
+                    visible: !!parent.ex.supportsCover && !parent.ex.readOnly
+                    spacing: Ui.spacingS
+                    DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; text: parent.parent.ex.hasCustomCover ? "Change image" : "Add image"; onClicked: if (!Ui.sandboxed) playlistCoverFile.open() }
+                    DButton { visible: !!parent.parent.ex.hasCustomCover; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Remove image"; onClicked: Roon.muse("playlistCover", { oid: root.subject.oid, remove: true }) }
+                }
+                StyledText { visible: !!parent.ex.coverError; width: parent.width; text: parent.ex.coverError || ""; color: Theme.error; wrapMode: Text.WordWrap }
+                StyledText { visible: !!parent.ex.readOnlyNote; width: parent.width; text: parent.ex.readOnlyNote || ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap }
+                DButton { visible: !!parent.ex.readOnly; variant: "tonal"; text: "Save a local copy"; onClicked: { Roon.muse("clonePlaylistToLocal", { oid: root.subject.oid }); editDialog.close(); } }
+                FileDialog {
+                    id: playlistCoverFile
+                    nameFilters: ["Images (*.png *.jpg *.jpeg)"]
+                    onAccepted: Roon.muse("playlistCover", { oid: root.subject.oid, path: selectedFile.toString().replace(/^file:\/\//, "") })
                 }
             }
             Item {

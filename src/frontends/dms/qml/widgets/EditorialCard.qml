@@ -123,7 +123,7 @@ Rectangle {
                     delegate: DChip {
                         required property var modelData
                         required property int index
-                        text: modelData.source
+                        text: modelData.source + (modelData.language ? " · " + modelData.language : "")
                         selected: index === root.current
                         onClicked: root.current = index
                     }

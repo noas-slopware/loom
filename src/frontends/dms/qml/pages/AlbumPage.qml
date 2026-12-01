@@ -417,7 +417,8 @@ Flickable {
             width: parent.width
             texts: root.album.reviews || []
             onOpenArtist: key => root.openArtist(key)
-            facts: albumFacts.facts(root.album).filter(f => f.label !== "Duplicate")
+            facts: albumFacts.facts(root.album).filter(f => f.label !== "Duplicate").concat(
+                       [["Editorial rating", root.album.rating > 0 ? "\u2605".repeat(Math.round(root.album.rating / 2)) : ""]].filter(x => !!x[1]).map(x => ({ label: x[0], value: x[1] })))
         }
         // "Mentioned in this review": the albums and artists the review links to.
         Column {
@@ -622,6 +623,31 @@ Flickable {
         // tile that opens their page (state layer + pointing hand on the whole tile); the grid
         // spreads its columns over the full width, and every tile keeps two lines for the role
         // so names, roles and track counts stay on common lines across a row.
+        // Roon's "Credits & roles" filter and the "Release information" rows (Country, Product, Catalog, Label).
+        property string creditQuery: ""
+        DTextField {
+            visible: root.tab === "credits" && (root.album.credited || []).length > 0
+            width: Math.min(320, parent.width)
+            placeholder: "Credits & roles"
+            onEdited: col.creditQuery = text.trim().toLowerCase()
+        }
+        Column {
+            visible: root.tab === "credits"
+            width: parent.width
+            spacing: 2
+            readonly property var rows: [["Label", (root.album.labels || []).map(l => l.name || l).join(", ")], ["Country", root.album.country || ""],
+                                         ["Product", root.album.productCode || ""], ["Catalog", root.album.catalogNumber || ""]].filter(r => r[1] !== "")
+            StyledText { visible: parent.rows.length > 0; text: "Release information"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+            Repeater {
+                model: parent.rows
+                delegate: Row {
+                    required property var modelData
+                    spacing: Ui.spacingL
+                    StyledText { width: 100; text: modelData[0]; color: Theme.onSurfaceVariant }
+                    LinkText { text: modelData[1]; linkEnabled: modelData[0] === "Label"; color: linkEnabled ? Theme.primary : Theme.onSurface; onActivated: Window.window.openLabel((root.album.labels || [])[0].name || (root.album.labels || [])[0]) }
+                }
+            }
+        }
         Grid {
             id: creditGrid
             visible: root.tab === "credits" && (root.album.credited || []).length > 0
@@ -632,7 +658,7 @@ Flickable {
             columnSpacing: Ui.spacingS
             rowSpacing: Ui.spacingS
             Repeater {
-                model: root.album.credited || []
+                model: (root.album.credited || []).filter(p => col.creditQuery === "" || ((p.name || "") + " " + (p.role || "")).toLowerCase().indexOf(col.creditQuery) >= 0)
                 delegate: Rectangle {
                     id: person
                     required property var modelData
@@ -914,6 +940,17 @@ Flickable {
                             CreditLine { width: parent.width; label: "Composed by"; people: root.credits(tr.modelData).composed; onOpenArtist: key => root.openArtist(key) }
                             CreditLine { width: parent.width; label: "Arranged by"; people: root.credits(tr.modelData).arranged; onOpenArtist: key => root.openArtist(key) }
                             CreditLine { width: parent.width; label: "Lyrics by"; people: root.credits(tr.modelData).lyrics; onOpenArtist: key => root.openArtist(key) }
+                            // Roon's other track info lines: librettists, conductors, ensembles, where and when.
+                            CreditLine { width: parent.width; visible: people.length > 0; label: "Libretto by"; people: tr.modelData.librettistsBy || []; onOpenArtist: key => root.openArtist(key) }
+                            CreditLine { width: parent.width; visible: people.length > 0; label: "Conducted by"; people: tr.modelData.conductedBy || []; onOpenArtist: key => root.openArtist(key) }
+                            CreditLine { width: parent.width; visible: people.length > 0; label: "Ensemble"; people: tr.modelData.ensembles || []; onOpenArtist: key => root.openArtist(key) }
+                            StyledText {
+                                width: parent.width
+                                visible: text !== ""
+                                text: [tr.modelData.location || "", tr.modelData.performanceDate || "", root.album.mixedFormats && tr.modelData.format ? tr.modelData.format : "", tr.modelData.kbps ? tr.modelData.kbps + " kbps" : ""].filter(x => !!x).join(" · ")
+                                font.pixelSize: Ui.fontSizeSmall
+                                color: Theme.onSurfaceVariant
+                            }
                             CreditLine { width: parent.width; label: "Playlists:"; people: Roon.showPlaylistLinks ? (tr.modelData.playlists || []) : []; onOpenArtist: key => root.openPlaylist(key) }
                             CreditLine { width: parent.width; label: "Tags:"; people: Roon.showTagLinks ? (tr.modelData.tags || []) : []; onOpenArtist: key => root.openTag(key) }
                         }
@@ -1019,6 +1056,23 @@ Flickable {
         }
         AlbumShelf { title: "Recommended for you"; rows: root.album.recommended || [] }
         AlbumShelf { title: "Similar albums"; rows: root.album.similar || [] }
+        // Roon's other one-boxes under the tracks: collaborators, similar performers, the genre, nugs shows.
+        AlbumShelf { title: "More from collaborators"; rows: (root.album.moreFromCollaborators || {}).albums || [] }
+        Carousel {
+            width: col.width
+            visible: (root.album.similarPerformers || []).length > 0
+            title: "Similar performers"
+            itemWidth: 160
+            itemHeight: 200
+            model: root.album.similarPerformers || []
+            delegate: Item {
+                required property var modelData
+                width: 160; height: 200
+                AlbumCell { width: parent.width; circle: true; imageKey: modelData.image || ""; title: modelData.title || modelData.name || ""; onClicked: root.openArtist(modelData.key); menuKind: "artist"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.name || "", image: modelData.image || "", round: true }) }
+            }
+        }
+        AlbumShelf { readonly property var g: root.album.moreFromGenre || ({}); title: g.title || ""; rows: g.albums || [] }
+        AlbumShelf { readonly property var n: root.album.nugsLiveShows || ({}); title: n.title || ""; rows: n.albums || n.rows || [] }
     }
 
     TagPicker { id: tagPicker }
