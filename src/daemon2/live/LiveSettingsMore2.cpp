@@ -9,12 +9,14 @@
 
 #include "roon2/intern/SettingsCalls.h"
 #include "roon2/intern/Session.h"
+#include "roon2/intern/Wire.h"
 
 #include "base/Strings.h"
 #include "base/System.h"
 
 #include <ctime>
 #include <format>
+#include <optional>
 #include <set>
 #include <string>
 #include <utility>
@@ -245,8 +247,9 @@ void LiveSource2::decorateBackups(Json &out) const
     if (const RoonObject *st = m_deleteBackupStatus ? g.object(m_deleteBackupStatus) : nullptr) {
         const std::string state = st->str("ProgressState");
         // dialog_delete_backup: "Locating Selected backup Files" until the files are being removed, then "Deleting
-        // selected backup files"; "Stalled due to network issues" with Retry while NetworkDelayed.
-        const bool deleting = state == "Removing" || state == "Cleaning" || state == "Copying";
+        // selected backup files"; "Stalled due to network issues" with Retry while NetworkDelayed. The script flips its
+        // `deleting` flag in a progress callback the outline doesn't show: past Preparing is inferred.
+        const bool deleting = !state.empty() && state != "Preparing" && state != "NetworkDelayed";
         out["deleting"] = Json::object({{"state", state},
                                         {"percent", st->field("ProgressPercent").isValid() ? Json(st->field("ProgressPercent").toInt()) : Json(nullptr)},
                                         {"stalled", state == "NetworkDelayed"},
@@ -465,14 +468,15 @@ bool LiveSource2::handleSettingsMoreCommand(const std::string &command, const Js
             if (!alive)
                 return;
             if (!r.success) {
-                // dialog_edit_backup's error banner.
+                // dialog_edit_backup's error banner (backup.broo:646-653).
                 const std::string s = r.status;
-                m_roon.notify(s == "InvalidPath" || s == "InvalidArgument" ? std::string("Invalid path specified")
+                m_roon.notify(s == "InvalidPath" ? std::string("Invalid path specified")
                               : s == "NetworkError" ? std::string("Network error: Please check your connection")
                               : s == "NetworkTimeout" ? std::string("Network time out: Please check your connection")
-                              : s == "AlreadyExists" || s == "Duplicate" ? std::string("Backup destination already exists at this directory")
-                              : s == "BackupInProgress" ? std::string("Backup in progress. Please save after backup is complete.")
-                                                        : "There was an Unexpected error: " + s);
+                              : s == "BackupAlreadyExists" ? std::string("Backup destination already exists at this directory")
+                              : s == "Unauthorized" ? std::string("Failed to get authorization to access your account.")
+                              : s == "TimeNotValid" ? std::string("Please enter a valid time.")
+                                                    : "There was an Unexpected error: " + s);
             }
             m_coreSettingsTimer.start();
         }, 30000);
@@ -498,6 +502,23 @@ bool LiveSource2::handleSettingsMoreCommand(const std::string &command, const Js
             if (v.isRef()) {
                 m_deleteBackupStatus = v.refOid();
                 m_session->retain(m_deleteBackupStatus);
+                // BackupStatus.Done(BackupStatus, string) ends it (brooexposure_BROKERBackups.method_remove_backup's
+                // donecb): deleting.done and the result string. The event's argument framing is inferred (a ref, then
+                // the string); the result falls back to "Success" when it can't be read.
+                const uint64_t status = m_deleteBackupStatus;
+                m_sessionConns.push_back(m_session->graph().eventReceived.scoped([this, alive, status](uint64_t oid, const std::string &name,
+                                                                                                    const Bytes &argBytes) {
+                    if (!alive || oid != status || status != m_deleteBackupStatus || !name.ends_with("::Done"))
+                        return;
+                    BinaryReader rd(argBytes);
+                    rd.flexLong();
+                    const std::optional<std::string> res = rd.string();
+                    m_deleteBackupDone = true;
+                    m_deleteBackupResult = res && !res->empty() ? *res : std::string("Success");
+                    if (m_backupItemsFor)
+                        loadBackupItems(m_backupItemsFor);
+                    m_coreSettingsTimer.start();
+                }));
             } else {
                 m_deleteBackupDone = true;
                 m_deleteBackupResult = r.status.empty() ? std::string("Failed") : r.status;

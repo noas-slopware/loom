@@ -1,6 +1,6 @@
 // LiveSource without Qt: the Core's own settings the way the official settings_* pages read them: the Roon
-// Server card and account (read-only), the Setup tab, Roon ARC (read-only), Backups (list, back up now;
-// never restore), the Library tab (maintenance, skipped files, analysis speed, import settings), service
+// Server card and account (read-only), the Setup tab, Roon ARC (the port and the test: LiveSettingsMore2.cpp), Backups
+// (list, back up now; schedules, restore and delete: LiveSettingsMore2.cpp), the Library tab (maintenance, skipped files, analysis speed, import settings), service
 // login state (read-only), zone settings (icon, auto standby, volume limits, device setup / identify) and
 // pause all / mute all. Port of src/daemon/LiveCoreSettings.cpp. See docs/ipc-protocol.md "Core settings"
 // and "Zone settings".
