@@ -133,6 +133,16 @@ GtkWidget *markupLabel(const std::string &markup, std::initializer_list<const ch
 
 GtkWidget *hbox(int spacing) { return gtk_box_new(GTK_ORIENTATION_HORIZONTAL, spacing); }
 GtkWidget *vbox(int spacing) { return gtk_box_new(GTK_ORIENTATION_VERTICAL, spacing); }
+GtkWidget *hboxFocus(int spacing) { return GTK_WIDGET(g_object_new(loom_focus_box_get_type(), "orientation", GTK_ORIENTATION_HORIZONTAL, "spacing", spacing, nullptr)); }
+GtkWidget *vboxFocus(int spacing) { return GTK_WIDGET(g_object_new(loom_focus_box_get_type(), "orientation", GTK_ORIENTATION_VERTICAL, "spacing", spacing, nullptr)); }
+GtkWidget *focusWrap(GtkWidget *child)
+{
+    GtkWidget *b = vboxFocus(0);
+    gtk_widget_set_halign(b, gtk_widget_get_halign(child));
+    gtk_widget_set_valign(b, gtk_widget_get_valign(child));
+    gtk_box_append(GTK_BOX(b), child);
+    return b;
+}
 
 GtkWidget *spacer()
 {
@@ -796,6 +806,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     setMargins(m_play, 8);
     // The play overlay is for the pointer (it shows on hover): the cell is the keyboard's stop (Enter opens, Menu or Shift+F10 shows the
     // same item menu a right click does, which has Play now), so Tab does not run through a hidden button per cell first.
+    gtk_widget_set_focusable(m_play, FALSE);
     gtk_widget_set_can_focus(m_play, FALSE);
     gtk_widget_set_visible(m_play, opts.playable && !opts.round);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_play);

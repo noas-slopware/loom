@@ -295,7 +295,7 @@ GtkWidget *topResult(JsonObject *top)
 {
     const std::string kind = jstr(top, "kind");
     const bool round = kind == "artist" || kind == "composer";
-    GtkWidget *card = hbox(18);
+    GtkWidget *card = hboxFocus(18);
     addClasses(card, {"card", "top-result", "activatable"});
     gtk_widget_set_halign(card, GTK_ALIGN_START);
     GtkWidget *art = round ? avatar(jstr(top, "title"), jstr(top, "image"), 112) : cover(jstr(top, "image"), 112, CoverShape::Square, placeholderFor(kind));

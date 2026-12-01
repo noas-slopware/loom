@@ -38,6 +38,11 @@ GtkWidget *markupLabel(const std::string &markup, std::initializer_list<const ch
 void addClasses(GtkWidget *w, std::initializer_list<const char *> classes);
 GtkWidget *hbox(int spacing = 6);
 GtkWidget *vbox(int spacing = 6);
+// Boxes that Tab can stop on (for widgets that onActivate makes keyboard-activatable): a plain GtkBox is skipped by Tab.
+GtkWidget *hboxFocus(int spacing);
+GtkWidget *vboxFocus(int spacing);
+// A focusable box around `child` (for a widget that is not a box itself).
+GtkWidget *focusWrap(GtkWidget *child);
 GtkWidget *spacer();
 void clearChildren(GtkWidget *container);   // GtkBox, GtkFlowBox, GtkListBox, AdwWrapBox
 GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_list<const char *> classes = {"flat"});

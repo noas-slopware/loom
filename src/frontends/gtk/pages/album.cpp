@@ -418,7 +418,7 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
     g_object_set_data_full(G_OBJECT(fb), "tiles", tiles, +[](gpointer p) { delete static_cast<std::vector<std::pair<GtkWidget *, std::string>> *>(p); });
     for (guint i = 0; i < jlen(credited); ++i) {
         JsonObject *p = jat(credited, i);
-        GtkWidget *tile = vbox(4);
+        GtkWidget *tile = vboxFocus(4);
         gtk_widget_set_size_request(tile, 150, -1);
         gtk_widget_set_name(tile, ("credit-tile-" + jstr(p, "key")).c_str());
         GtkWidget *av = avatar(jstr(p, "name"), jstr(p, "image"), 120);

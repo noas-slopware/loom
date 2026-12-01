@@ -178,8 +178,9 @@ GtkWidget *cellGrid(const std::string &modelId, const CellOptions &opts, std::fu
         if (d->open)
             cell->onOpen = d->open;
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), cell->widget());
-        // The grid's own child takes the keyboard focus (arrows move between cells, Enter opens): the cell is not a second stop.
-        gtk_widget_set_focusable(cell->widget(), FALSE);
+        // The cell is the stop (Tab enters the grid on it, arrows move between cells, Enter opens): GtkGridView's own items never
+        // took Tab, so they are not a second stop.
+        gtk_list_item_set_focusable(GTK_LIST_ITEM(obj), FALSE);
     }), gd);
     g_signal_connect(f, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
         auto *item = GTK_LIST_ITEM(obj);

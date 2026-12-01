@@ -139,6 +139,7 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
         st->shown.insert(col);
     }
 
+    gtk_column_view_set_tab_behavior(GTK_COLUMN_VIEW(view), GTK_LIST_TAB_ITEM);   // GTK's list convention: Tab enters and leaves the rows, arrows move between them
     g_signal_connect(view, "activate", cb(+[](GtkColumnView *v, guint pos, gpointer) {
         State *st = stateOf(GTK_WIDGET(v));
         if (!st || !st->activate)

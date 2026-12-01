@@ -191,6 +191,9 @@ Cell *moreCell(Table *t)
 {
     auto *c = new Cell;
     GtkWidget *b = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+    // Not a Tab stop per row (a table of thousands would take thousands of Tabs to leave): Menu or Shift+F10 on a row opens it.
+    gtk_widget_set_focusable(b, FALSE);
+    gtk_widget_set_can_focus(b, FALSE);
     gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
     c->root = b;
@@ -394,6 +397,34 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
     gtk_column_view_set_model(GTK_COLUMN_VIEW(view), sel);
     g_object_unref(sel);
 
+    {
+        GtkEventController *keys = gtk_event_controller_key_new();
+        g_signal_connect(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint keyval, guint, GdkModifierType state, gpointer ud) -> gboolean {
+            if (keyval != GDK_KEY_Menu && !(keyval == GDK_KEY_F10 && (state & GDK_SHIFT_MASK)))
+                return FALSE;
+            auto *view = GTK_WIDGET(ud);
+            Table *t = tableOf(view);
+            GtkWidget *f = gtk_root_get_focus(gtk_widget_get_root(view));
+            GtkWidget *rowW = f ? gtk_widget_get_ancestor(f, g_type_from_name("GtkColumnViewRowWidget")) : nullptr;
+            if (!t || !rowW || !t->spec.more)
+                return FALSE;
+            std::function<J *(GtkWidget *)> find = [&find](GtkWidget *w) -> J * {
+                if (auto *j = static_cast<J *>(g_object_get_data(G_OBJECT(w), "row")))
+                    return j;
+                for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+                    if (J *j = find(c))
+                        return j;
+                return nullptr;
+            };
+            if (J *row = find(rowW); row && row->obj()) {
+                t->spec.more(rowW, row->obj());
+                return TRUE;
+            }
+            return FALSE;
+        }), view);
+        gtk_widget_add_controller(view, keys);
+    }
+    gtk_column_view_set_tab_behavior(GTK_COLUMN_VIEW(view), GTK_LIST_TAB_ITEM);   // GTK's list convention: Tab enters and leaves the rows, arrows move between them
     g_signal_connect(view, "activate", cb(+[](GtkColumnView *v, guint pos, gpointer) {
         Table *t = tableOf(GTK_WIDGET(v));
         if (!t || !t->spec.activate)

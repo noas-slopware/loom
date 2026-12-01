@@ -165,7 +165,7 @@ GtkWidget *playlistCard(int width, bool tidal)
 GtkWidget *mixCard()
 {
     auto held = std::make_shared<Held>();
-    GtkWidget *root = vbox(4);
+    GtkWidget *root = vboxFocus(4);
     gtk_widget_add_css_class(root, "svc-mix");
     gtk_widget_set_size_request(root, 168, -1);
     gtk_widget_set_halign(root, GTK_ALIGN_CENTER);
@@ -430,7 +430,7 @@ void trackMenu(GtkWidget *anchor, JsonObject *row)
 GtkWidget *trackCellMake()
 {
     auto held = std::make_shared<Held>();
-    GtkWidget *root = hbox(12);
+    GtkWidget *root = hboxFocus(12);
     gtk_widget_add_css_class(root, "svc-track");
     gtk_widget_set_size_request(root, 250, -1);
     GtkWidget *art = cover("", 52, CoverShape::Square, "audio-x-generic-symbolic");

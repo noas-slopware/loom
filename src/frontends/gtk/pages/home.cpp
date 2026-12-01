@@ -180,15 +180,16 @@ GtkWidget *dailyPicks(JsonArray *boxes, int *pick, bool narrow)
     gtk_box_append(GTK_BOX(card), col);
     GtkWidget *art = cover("", narrow ? 200 : 220, CoverShape::Square, "media-optical-cd-audio-symbolic", "large");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
-    if (narrow) {
+    if (narrow)
         gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
-        gtk_box_prepend(GTK_BOX(card), art);
-    } else {
-        gtk_box_append(GTK_BOX(card), art);
-    }
+    GtkWidget *artStop = focusWrap(art);   // the cover opens the album: a Tab stop of its own
+    if (narrow)
+        gtk_box_prepend(GTK_BOX(card), artStop);
+    else
+        gtk_box_append(GTK_BOX(card), artStop);
     auto *keyHolder = new std::string;
     g_object_set_data_full(G_OBJECT(card), "key", keyHolder, +[](gpointer d) { delete static_cast<std::string *>(d); });
-    onActivate(art, [keyHolder] { app().openAlbum(*keyHolder); });
+    onActivate(artStop, [keyHolder] { app().openAlbum(*keyHolder); });
     JsonArray *held = json_array_ref(boxes);
     g_object_set_data_full(G_OBJECT(card), "boxes", held, +[](gpointer d) { json_array_unref(static_cast<JsonArray *>(d)); });
     auto show = [=] {
@@ -241,7 +242,7 @@ GtkWidget *newReleases(JsonObject *h, bool *singles)
         JsonArray *rows = *singles ? sing : albums;
         for (guint i = 0; i < jlen(rows); ++i) {
             JsonObject *r = jat(rows, i);
-            GtkWidget *card = hbox(14);
+            GtkWidget *card = hboxFocus(14);
             addClasses(card, {"card", "release-card"});
             gtk_widget_set_size_request(card, 360, 156);
             GtkWidget *col = vbox(2);
@@ -635,7 +636,7 @@ GtkWidget *statsCards(JsonObject *s7)
         const double mx = std::max(1.0, jnum(s7, artists ? "maxArtist" : "maxAlbum"));
         for (guint i = 0; i < jlen(rows); ++i) {
             JsonObject *r = jat(rows, i);
-            GtkWidget *row = hbox(12);
+            GtkWidget *row = hboxFocus(12);
             gtk_box_append(GTK_BOX(row), artists ? avatar(jstr(r, "title"), jstr(r, "image"), 48) : cover(jstr(r, "image"), 48));
             GtkWidget *col = vbox(4);
             gtk_widget_set_hexpand(col, TRUE);

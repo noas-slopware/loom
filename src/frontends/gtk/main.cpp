@@ -261,6 +261,13 @@ std::string describeFocus(GtkWidget *w)
     }
     if (!text.empty())
         out += " [" + text.substr(0, 48) + "]";
+    for (GtkWidget *p = w; p; p = gtk_widget_get_parent(p))
+        if (std::string(G_OBJECT_TYPE_NAME(p)) == "GtkColumnViewRowWidget" || std::string(G_OBJECT_TYPE_NAME(p)) == "GtkGridViewChild") {
+            graphene_rect_t b;
+            if (gtk_widget_compute_bounds(p, GTK_WIDGET(gtk_widget_get_root(w)), &b))
+                out += std::string("  {") + (G_OBJECT_TYPE_NAME(p)[3] == 'C' ? "row" : "cell") + " x=" + std::to_string(int(b.origin.x)) + " y=" + std::to_string(int(b.origin.y)) + "}";
+            break;
+        }
     if (!gtk_widget_get_mapped(w) || !gtk_widget_is_drawable(w))
         out += "  !!INVISIBLE";
     return out;
@@ -314,16 +321,56 @@ gboolean runStep(gpointer u)
             }
             g_object_unref(ctl);
         }
+    } else if (op == "chain") {
+        // chain  lists every focusable, mapped widget under the open dialog (or the window), in tree order
+        bool dlg = false;
+        GtkWidget *root = walkRoot(a, &dlg);
+        if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win))
+            root = GTK_WIDGET(d);
+        int n = 0;
+        std::function<void(GtkWidget *)> walk = [&](GtkWidget *w) {
+            if (gtk_widget_get_focusable(w) && gtk_widget_get_mapped(w) && gtk_widget_get_sensitive(w)) {
+                graphene_rect_t b;
+                const bool ok = gtk_widget_compute_bounds(w, GTK_WIDGET(a->win), &b);
+                g_printerr("CHAIN %2d %s  (y=%d)\n", ++n, describeFocus(w).c_str(), ok ? int(b.origin.y) : -1);
+            }
+            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+                walk(c);
+        };
+        walk(root);
+    } else if (op == "focus") {
+        // focus  prints where the keyboard focus is (and its row, for a ColumnView cell)
+        bool dlg = false;
+        walkRoot(a, &dlg);
+        GtkWidget *f = walkFocus(a, dlg);
+        std::string extra;
+        for (GtkWidget *p = f; p; p = gtk_widget_get_parent(p))
+            if (std::string(G_OBJECT_TYPE_NAME(p)) == "GtkColumnViewRowWidget") {
+                int y = 0;
+                graphene_rect_t b;
+                if (gtk_widget_compute_bounds(p, GTK_WIDGET(a->win), &b))
+                    y = int(b.origin.y);
+                extra = "  [table row at y=" + std::to_string(y) + "]";
+            }
+        g_printerr("FOCUS %s: %s%s\n", dlg ? "dialog" : "window", describeFocus(f).c_str(), extra.c_str());
     } else if (op == "walk") {
         // walk:<n>[,s]  presses Tab n times (Shift+Tab with ",s"), printing the focus after each press
         const int n = std::max(1, std::atoi(arg.c_str()));
         const bool back = arg.find(",s") != std::string::npos;
+        GtkDirectionType dir = back ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD;
+        if (arg.find(",r") != std::string::npos) dir = GTK_DIR_RIGHT;
+        if (arg.find(",l") != std::string::npos) dir = GTK_DIR_LEFT;
+        if (arg.find(",d") != std::string::npos) dir = GTK_DIR_DOWN;
+        if (arg.find(",u") != std::string::npos) dir = GTK_DIR_UP;
         bool dlg = false;
         GtkWidget *root = walkRoot(a, &dlg);
         g_printerr("WALK %s start: %s\n", dlg ? "dialog" : "window", describeFocus(walkFocus(a, dlg)).c_str());
         for (int i = 1; i <= n; ++i) {
-            const bool moved = gtk_widget_child_focus(root, back ? GTK_DIR_TAB_BACKWARD : GTK_DIR_TAB_FORWARD);
-            g_printerr("WALK %2d %s: %s\n", i, moved ? "ok " : "end", describeFocus(walkFocus(a, dlg)).c_str());
+            // the key binding itself: Tab on a GtkWindow emits "move-focus"
+            g_signal_emit_by_name(root, "move-focus", dir);
+            GtkWidget *wf = gtk_window_get_focus(GTK_WINDOW(a->win));
+            GtkWidget *df = walkFocus(a, dlg);
+            g_printerr("WALK %2d: %s%s\n", i, describeFocus(df).c_str(), df != wf ? ("   (window focus: " + describeFocus(wf) + ")").c_str() : "");
         }
     } else if (op == "grab") {
         // grab:<name>  puts the focus on the first widget with that name
