@@ -2373,7 +2373,7 @@ TEST_CASE(catalogShellShareCallsMatchTypeDirectory)
 
     Connection conn;   // never connected: DEFTYPE goes nowhere
     Remoting rem(conn);
-    CHECK_EQ(radioBrowseCategories(rem, prof, prof).signature(),
+    CHECK_EQ(radioBrowseCategories(rem, prof, 901).signature(),
              "Sooloos.Broker.Api.Radio::BrowseCategories(System.Sooid, Sooloos.Broker.Api.RadioBrowseCriteria, "
              "Base.ResultCallback<Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.RadioCategory>>)");
     const Call share = newImageShare(rem);

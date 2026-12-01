@@ -33,6 +33,22 @@ using loom::base::parseInt64;
 using loom::base::parseUInt64;
 
 namespace {
+// RadioBrowseCriteria.Category is a remote RadioCategory: Roon's client puts the object it holds (PutObject of its proxy
+// writes the oid). The Core never answers a criteria carrying an inline RadioCategory (checked on a 2.75 Core: every
+// category list timed out), so pass the category object the client already has (the categories list or GetCategory).
+uint64_t radioCategoryRef(const ObjectGraph &g, const Bytes &categoryId)
+{
+    if (categoryId.empty())
+        return 0;
+    for (const RoonObject *o : g.byType("RadioCategory"))
+        if (o->field("CategoryId").toByteArray() == categoryId)
+            return o->oid;
+    return 0;
+}
+} // namespace
+
+
+namespace {
 
 // QVariantMap::insert of every entry of `add` into the prop's map.
 Json mergedObject(Json base, const Json &add)
@@ -1320,9 +1336,14 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
     if (name == "radiocategories" || name == "radiocategorychildren") {
         // {category?}: a category page's child categories ("Locations" lists its places this way): RadioBrowseCriteria.Category.
         Fields cm;
-        if (const std::string parent = jstr(args, "category"); !parent.empty())
-            cm.emplace_back("Category", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioCategory",
-                                                          {{"CategoryId", Value(loom::base::fromHex(parent))}})));
+        if (const std::string parent = jstr(args, "category"); !parent.empty()) {
+            const uint64_t cat = radioCategoryRef(m_session->graph(), loom::base::fromHex(parent));
+            if (!cat) {
+                setModelStatus("list:" + name, "NotFound", "");
+                return;
+            }
+            cm.emplace_back("Category", Value(cat));
+        }
         const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", cm);
         m_session->call(radio, "Radio", "BrowseCategories",
                         {"Sooid", "RadioBrowseCriteria", "ResultCallback<DataList<RadioCategory>>"},
@@ -1367,9 +1388,14 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
         const std::string category = jstr(args, "category");
         if (jstr(args, "ordering") == "location")
             m.emplace_back("Ordering", Value(1));
-        if (!category.empty())
-            m.emplace_back("Category", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioCategory",
-                                                         {{"CategoryId", Value(loom::base::fromHex(category))}})));
+        if (!category.empty()) {
+            const uint64_t cat = radioCategoryRef(m_session->graph(), loom::base::fromHex(category));
+            if (!cat) {
+                setModelStatus("list:" + name, "NotFound", "");
+                return;
+            }
+            m.emplace_back("Category", Value(cat));
+        }
         const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", m);
         m_session->call(radio, "Radio", "BrowseChannels",
                         {"Sooid", "RadioBrowseCriteria", "int?", "ResultCallback<DataList<Channel>>"},

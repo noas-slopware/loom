@@ -27,7 +27,7 @@ Call nugsReleasesByVenues(const std::vector<int> &venueIds, int offset, int coun
 Call radioGetCategory(const Bytes &categoryId);
 Call radioGetChannel(const Bytes &channelId);
 // Radio::BrowseCategories(Sooid, RadioBrowseCriteria{Category}, cb<DataList<RadioCategory>>): a category's children.
-Call radioBrowseCategories(Remoting &rem, const Bytes &profile, const Bytes &parentCategoryId);
+Call radioBrowseCategories(Remoting &rem, const Bytes &profile, uint64_t parentCategoryOid = 0);
 // Radio::MakeStreamDefault(Channel, ChannelStream, ResultCallback).
 Call radioMakeStreamDefault(uint64_t channel, uint64_t stream);
 // Transport::PlayChannel(Zone, Sooid, Channel, ChannelStream, ResultCallback<PlayFeedback>): a station page's stream row.

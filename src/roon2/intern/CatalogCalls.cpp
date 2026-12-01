@@ -113,11 +113,13 @@ Call radioGetChannel(const Bytes &channelId)
     return mk("Radio", "GetChannel", {"Sooid", "ResultCallback<Channel>"}, Args().sooid(channelId).data());
 }
 
-Call radioBrowseCategories(Remoting &rem, const Bytes &profile, const Bytes &parentCategoryId)
+Call radioBrowseCategories(Remoting &rem, const Bytes &profile, uint64_t parentCategoryOid)
 {
+    // RadioBrowseCriteria.Category is the RadioCategory object itself (an oid), as Roon's client puts it; the Core does not
+    // answer an inline one.
     Fields f;
-    if (!parentCategoryId.empty())
-        f.push_back({"Category", Value(buildStruct(rem, kApi + "RadioCategory", {{"CategoryId", Value(parentCategoryId)}}))});
+    if (parentCategoryOid)
+        f.push_back({"Category", Value(parentCategoryOid)});
     return mk("Radio", "BrowseCategories", {"Sooid", "RadioBrowseCriteria", "ResultCallback<DataList<RadioCategory>>"},
               Args().sooid(profile).data() + buildStruct(rem, kApi + "RadioBrowseCriteria", f));
 }
