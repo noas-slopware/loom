@@ -96,10 +96,10 @@ void setupScenario(FakeCore &core)
     core.simpleType(api + "DspConfig", {{"IsEnabled", PT::Bool}, {"AutoApply", PT::Bool}});
     core.simpleType(api + "Image", {{"Url", PT::String}});
     core.simpleType(api + "AlbumFormat", {{"FormatString", PT::String}});
-    core.simpleType(api + "AlbumLite", {{"AlbumId", PT::Long}, {"Title", PT::String}, {"PerformedBy", PT::String},
+    core.simpleType(api + "AlbumLite", membersWith("AlbumLite", {{"AlbumId", PT::Long}, {"Title", PT::String}, {"PerformedBy", PT::String},
                                         {"IsCompilation", PT::Bool}, {"Image", PT::Object}, {"AlbumFormat", PT::Object},
-                                        {"LoudnessRange", PT::Double}});
-    core.simpleType(api + "PerformerLite", {{"PerformerId", PT::Long}, {"Name", PT::String}});
+                                        {"LoudnessRange", PT::Double}}));
+    core.simpleType(api + "PerformerLite", membersWith("PerformerLite", {{"PerformerId", PT::Long}, {"Name", PT::String}}));
     core.simpleType(api + "VirtualQueryElement", {{"Data", PT::Object}});
     for (const char *kind : {"Album", "Performer", "Track", "Work", "HistoryPlay"})
         core.simpleType(api + "Virtual" + kind + (std::string(kind) == "HistoryPlay" ? "Query" : "LiteQuery"), {{"Count", PT::Int}});
@@ -296,6 +296,8 @@ struct View {
     }
 };
 
+int64_t g_idleTicks = -1;   // the last record()'s daemon CPU over its idle window
+
 // A Core call as the recordings compare it: the signature and the argument bytes, sorted. The order
 // of a struct's members is not part of the contract (the Qt loomd wrote some in QHash order, e.g.
 // AlbumFocus's *Mode members), their values are. Calls that carry the local time are compared by
@@ -361,9 +363,9 @@ const std::vector<Step> &script()
         {"open album", Json{{"cmd", "call"}, {"method", "openAlbum"}, {"args", Json{{"key", "7001"}}}}},
         {"open artist", Json{{"cmd", "call"}, {"method", "openArtist"}, {"args", Json{{"key", "11"}}}}},
         {"tags list", Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "tags"}}}}},
-        {"listen later", Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "listenLater"}}}}},
+        {"listen later", Json{{"cmd", "call"}, {"method", "loadList"}, {"args", Json{{"name", "listenlater"}}}}},
         {"genre", Json{{"cmd", "call"}, {"method", "openGenre"}, {"args", Json{{"name", "Jazz"}}}}},
-        {"shelf", Json{{"cmd", "call"}, {"method", "shelf"}, {"args", Json{{"service", "Tidal"}, {"method", "GetNewAlbums"}, {"key", "Tidal/GetNewAlbums"}}}}},
+        {"shelf", Json{{"cmd", "call"}, {"method", "shelf"}, {"args", Json{{"service", "tidal"}, {"method", "GetNewAlbums"}, {"key", "tidal/GetNewAlbums"}}}}},
         {"tags view", Json{{"cmd", "setProp"}, {"name", "tagsView"}, {"value", Json{{"sort", "created"}}}}},
         {"folder view", Json{{"cmd", "setProp"}, {"name", "folderView"}, {"value", Json{{"sort", 3}, {"direction", 2}}}}},
         {"sort artists", Json{{"cmd", "call"}, {"method", "chooseSort"}, {"args", Json{{"page", "artists"}, {"key", "albums"}}}}},
@@ -516,6 +518,16 @@ Json record(const std::string &binary, std::string *log)
     } else {
         out = nullptr;
     }
+    // Idle: with nothing asked, the daemon must not burn CPU (clock ticks over 3 s; 1 tick = 10 ms).
+    auto cpuTicks = [pid] {
+        const std::string stat = readFile(std::format("/proc/{}/stat", pid)).value_or(Bytes());
+        const size_t close = stat.rfind(')');
+        const auto f = split(close == std::string::npos ? std::string() : stat.substr(close + 2), ' ');
+        return f.size() > 12 ? parseInt64(f[11]).value_or(0) + parseInt64(f[12]).value_or(0) : int64_t(-1);
+    };
+    const int64_t before = cpuTicks();
+    spin(3000);
+    g_idleTicks = before < 0 ? -1 : cpuTicks() - before;
     conn.close();
     ::kill(pid, SIGTERM);
     int status = 0;
@@ -588,6 +600,9 @@ TEST_CASE(loomd2AgainstQtLoomd)
     if (mine.is_null())
         std::fprintf(stderr, "%s\n", log2.c_str());
     REQUIRE(mine.is_array());
+    const int64_t idle = g_idleTicks;
+    std::printf("    loomd2 idle: %lld clock ticks in 3 s\n", (long long)idle);
+    CHECK(idle >= 0 && idle <= 15);   // under 5% of a core while nothing happens
 
     // loomd2 on its own: the basics a frontend needs.
     const Json &connected = jget(jget(jat(mine, 0), "state"), "props");
