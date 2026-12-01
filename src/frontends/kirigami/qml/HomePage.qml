@@ -946,6 +946,8 @@ Kirigami.ScrollablePage {
                 title: model.title || ""
                 subtitle: "TIDAL"
                 playable: !!model.oid
+                menuKind: "playlist"
+                menuOid: model.oid || ""
                 onClicked: root.openPlaylist(model.oid)
                 onPlayClicked: Roon.playHome("playlist", model.oid)
             }

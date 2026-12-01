@@ -487,6 +487,28 @@ Item {
                                     Controls.ToolTip.text: text
                                     onClicked: Roon.muse("radioThumb", { id: row.qid, up: !row.r.thumbsUp })
                                 }
+                                // Roon Radio feedback: "I don't like this track" and why, under "This doesn't fit".
+                                Controls.ToolButton {
+                                    id: thumbDown
+                                    visible: row.fromRadio && !!root.ri.supportsFeedback && !row.played && root.selectedCount === 0
+                                    icon.name: "dialog-cancel"
+                                    text: "I don't like this track"
+                                    display: Controls.AbstractButton.IconOnly
+                                    icon.color: row.fg
+                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.text: text
+                                    onClicked: dislikeMenu.popup(thumbDown, thumbDown.width - dislikeMenu.implicitWidth, thumbDown.height)
+                                    Controls.Menu {
+                                        id: dislikeMenu
+                                        Controls.MenuItem { text: "I don't like this track"; icon.name: "dialog-cancel"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "dislike" }) }
+                                        Controls.MenuItem { text: "I don't want to hear this right now"; icon.name: "chronometer"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "not_right_now" }) }
+                                        Controls.MenuSeparator {}
+                                        Controls.MenuItem { text: "This doesn't fit"; enabled: false; font.weight: Font.DemiBold }
+                                        Controls.MenuItem { text: "Not related"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "bad_for_seed" }) }
+                                        Controls.MenuItem { text: "Bad for radio"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "bad_for_radio" }) }
+                                        Controls.MenuItem { text: "Holiday music"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "holiday" }) }
+                                    }
+                                }
                                 Controls.ToolButton {
                                     visible: root.selectedCount === 0
                                     icon.name: "overflow-menu"

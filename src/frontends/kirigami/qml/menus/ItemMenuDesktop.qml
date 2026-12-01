@@ -84,6 +84,18 @@ Controls.Menu {
             icon.source: entry.image ? Roon.artUrl(entry.image, 64, "1by1") : ""
             icon.color: entry.image ? "transparent" : Kirigami.Theme.textColor
             onTriggered: menu.entryTriggered(entry)
+            Controls.ToolTip.visible: hovered && !!entry.description
+            Controls.ToolTip.text: entry.description || ""
+            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay * 2
+        }
+    }
+    Component {
+        id: headerComp
+        Controls.MenuItem {
+            property var entry: ({})
+            text: entry.header || ""
+            enabled: false
+            font.weight: Font.DemiBold
         }
     }
     Component { id: ruleComp; Controls.MenuSeparator {} }
@@ -95,7 +107,7 @@ Controls.Menu {
         delegate: QtObject {
             id: slot
             required property var modelData
-            property Item item: slot.modelData.separator ? ruleComp.createObject(null) : itemComp.createObject(null, { entry: slot.modelData })
+            property Item item: slot.modelData.separator ? ruleComp.createObject(null) : slot.modelData.header ? headerComp.createObject(null, { entry: slot.modelData }) : itemComp.createObject(null, { entry: slot.modelData })
             Component.onDestruction: if (item) item.destroy()
         }
         onObjectAdded: (index, object) => menu.insertItem(menu.count, object.item)

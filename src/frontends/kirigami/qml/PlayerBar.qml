@@ -156,7 +156,7 @@ Controls.ToolBar {
                     font: Ui.smallFont
                     color: Kirigami.Theme.disabledTextColor
                 }
-                Controls.Slider {
+                SeekSlider {
                     id: seek
                     Layout.fillWidth: true
                     from: 0

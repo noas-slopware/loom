@@ -11,6 +11,7 @@ Kirigami.ScrollablePage {
     id: page
     property var navArgs: ({})
     property string tab: "tracks"
+    property var versionSel: []                // library versions ticked for "Group selected versions" (oids)
     property var creditFilter: null            // { name, tracks: [oid] }: the Tracks tab narrowed to one person's tracks
 
     // Roon.album is one global: it is this page's only once it carries this page's key.
@@ -33,6 +34,8 @@ Kirigami.ScrollablePage {
 
     title: a.title || "Album"
 
+    // Screenshot hook ("album@shotMenu"): the album's ⋯ menu.
+    function shotMenu() { Router.window.openContextMenu("album", "", { local: true, inLibrary: true, title: a.title || "", subtitle: a.artist || "", image: a.image || "", artists: a.artists || [] }); }
     function reload() {
         if (navArgs && navArgs.key)
             Roon.openAlbum(String(navArgs.key));
@@ -172,6 +175,42 @@ Kirigami.ScrollablePage {
                                                                                  image: page.a.image || "", artists: page.a.artists || [] })
                     }
                 }
+                // This profile's rating (half stars, Roon's 0..10; clicking the same rating clears it) and
+                // the Pick badge; "Hidden" marks an album Roon is not showing in the library.
+                Flow {
+                    Layout.fillWidth: true
+                    visible: page.loaded && !!page.a.oid
+                    spacing: Kirigami.Units.largeSpacing
+                    Row {
+                        spacing: Kirigami.Units.smallSpacing
+                        Controls.Label {
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: "Rating"
+                            color: Kirigami.Theme.disabledTextColor
+                        }
+                        StarRating {
+                            anchors.verticalCenter: parent.verticalCenter
+                            value: Math.max(0, Number(page.a.profileRating) || 0)
+                            onRated: stars => Roon.muse("albumRating", stars > 0 ? { oid: page.a.oid, stars: stars } : { oid: page.a.oid, clear: true })
+                        }
+                    }
+                    Controls.ToolButton {
+                        id: pickButton
+                        icon.name: page.a.isPick ? "starred-symbolic" : "non-starred-symbolic"
+                        text: "Pick"
+                        checkable: true
+                        checked: !!page.a.isPick
+                        onClicked: Roon.muse("albumPick", { oid: page.a.oid, on: !page.a.isPick })
+                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.text: page.a.isPick ? "Picked: click to go back to what Roon's metadata says" : "Mark this album as a Pick"
+                        Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    }
+                    Controls.Label {
+                        visible: !!page.a.hidden
+                        text: page.a.isDuplicate ? "Hidden duplicate" : "Hidden"
+                        color: Kirigami.Theme.neutralTextColor
+                    }
+                }
                 Controls.Label {
                     Layout.fillWidth: true
                     visible: text !== ""
@@ -199,7 +238,7 @@ Kirigami.ScrollablePage {
             tabs: [
                 { id: "tracks", label: "Tracks" },
                 { id: "credits", label: "Credits" },
-                { id: "versions", label: "Versions", visible: page.versions.length > 0 }
+                { id: "versions", label: "Other versions", visible: page.versions.length > 0 }
             ]
             onSelected: id => page.selectTab(id)
         }
@@ -372,6 +411,24 @@ Kirigami.ScrollablePage {
             Layout.fillWidth: true
             visible: page.tab === "versions"
             spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "Groups multiple versions of the same album so they appear as a single cover. You can still open every version from here."
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+                font: Ui.smallFont
+            }
+            Controls.Button {
+                visible: page.versionSel.length > 1
+                icon.name: "merge"
+                text: "Group selected versions"
+                onClicked: { Roon.muse("versionsGroup", { oids: page.versionSel }); page.versionSel = []; }
+            }
+            Controls.Label {
+                visible: page.versions.length === 0
+                text: "No other versions."
+                color: Kirigami.Theme.disabledTextColor
+            }
             Repeater {
                 model: [{ label: "In your library", lib: true }, { label: "Streaming", lib: false }]
                 delegate: ColumnLayout {
@@ -399,6 +456,16 @@ Kirigami.ScrollablePage {
                             onClicked: if (!modelData.current) Router.go("album", modelData.key)
                             contentItem: RowLayout {
                                 spacing: Kirigami.Units.largeSpacing
+                                Controls.CheckBox {
+                                    visible: !!ver.modelData.library && !!ver.modelData.oid
+                                    checked: page.versionSel.indexOf(String(ver.modelData.oid)) >= 0
+                                    onToggled: {
+                                        const o = String(ver.modelData.oid), l = page.versionSel.filter(x => x !== o);
+                                        page.versionSel = checked ? l.concat([o]) : l;
+                                    }
+                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.text: "Select to group"
+                                }
                                 CoverImage {
                                     Layout.preferredWidth: Kirigami.Units.gridUnit * 3
                                     Layout.preferredHeight: Kirigami.Units.gridUnit * 3
@@ -421,7 +488,14 @@ Kirigami.ScrollablePage {
                                     spacing: 0
                                     Controls.Label {
                                         Layout.alignment: Qt.AlignRight
-                                        text: ver.modelData.current ? "Viewing now" : (ver.modelData.tracks ? Ui.plural(ver.modelData.tracks, "track") : "")
+                                        visible: !!ver.modelData.primary
+                                        text: "Primary version"
+                                        color: Kirigami.Theme.positiveTextColor
+                                        font: Ui.smallFont
+                                    }
+                                    Controls.Label {
+                                        Layout.alignment: Qt.AlignRight
+                                        text: ver.modelData.current ? "Currently viewing" : (ver.modelData.tracks ? Ui.plural(ver.modelData.tracks, "track") : "")
                                         color: ver.modelData.current ? Kirigami.Theme.highlightColor : Kirigami.Theme.disabledTextColor
                                         font: Ui.smallFont
                                     }
@@ -432,6 +506,28 @@ Kirigami.ScrollablePage {
                                         elide: Text.ElideRight
                                         color: Kirigami.Theme.disabledTextColor
                                         font: Ui.smallFont
+                                    }
+                                }
+                                Controls.ToolButton {
+                                    id: verMore
+                                    visible: !!ver.modelData.library && !!ver.modelData.grouped && !!ver.modelData.oid
+                                    icon.name: "overflow-menu"
+                                    text: "More"
+                                    display: Controls.AbstractButton.IconOnly
+                                    onClicked: verMenu.popup(verMore, verMore.width - verMenu.width, verMore.height)
+                                    Controls.Menu {
+                                        id: verMenu
+                                        Controls.MenuItem {
+                                            text: "Make primary"
+                                            icon.name: "starred-symbolic"
+                                            enabled: !ver.modelData.primary
+                                            onTriggered: Roon.muse("versionsMakePrimary", { oid: ver.modelData.oid })
+                                        }
+                                        Controls.MenuItem {
+                                            text: "Remove from group"
+                                            icon.name: "list-remove"
+                                            onTriggered: Roon.muse("versionsRemove", { oid: ver.modelData.oid })
+                                        }
                                     }
                                 }
                             }
@@ -458,6 +554,9 @@ Kirigami.ScrollablePage {
                 detail: modelData.format || ""
                 compilation: !!modelData.compilation
                 playable: true
+                menuKind: "album"
+                menuOid: modelData.oid || ""
+                menuKey: modelData.key
                 onClicked: Router.go("album", modelData.key)
                 onPlayClicked: Roon.playAlbum(modelData.key, "now")
             }

@@ -40,7 +40,7 @@ Kirigami.Dialog {
             Roon.zoneSetting("name", t);
         nameEdited = false;
     }
-    onAboutToHide: commitName()
+    onAboutToHide: { commitName(); setupSection.cancel(); }
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
@@ -68,6 +68,12 @@ Kirigami.Dialog {
                 currentIndex: Math.max(0, Math.min(3, Number(root.zs.leveling || 0)))
                 onActivated: index => Roon.zoneSetting("leveling", index)
             }
+        }
+
+        ZoneSetupSection {
+            id: setupSection
+            visible: root.mode === "settings"
+            Layout.fillWidth: true
         }
 
         ColumnLayout {

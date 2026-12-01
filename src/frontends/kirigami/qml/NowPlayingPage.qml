@@ -310,7 +310,7 @@ Kirigami.Page {
                             Layout.fillWidth: true
                             Layout.topMargin: Kirigami.Units.smallSpacing
                             spacing: 0
-                            Controls.Slider {
+                            SeekSlider {
                                 id: mseek
                                 Layout.fillWidth: true
                                 from: 0

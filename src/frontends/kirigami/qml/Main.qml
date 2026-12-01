@@ -281,7 +281,7 @@ Kirigami.ApplicationWindow {
             args = Object.assign({ shot: key }, args);
         if (shellHook(name))
             return null;
-        if (name === currentPage && !key && ["album", "artist", "work", "genre", "tag", "playlist", "folder", "search"].indexOf(name) < 0)
+        if (name === currentPage && name !== "settings" && !key && ["album", "artist", "work", "genre", "tag", "playlist", "folder", "search"].indexOf(name) < 0)
             return pageStack.currentItem;
         if (key.startsWith("q~") && ["album", "artist", "work", "tag"].indexOf(name) >= 0) {
             shotSearch(name, key.substring(2));
@@ -301,13 +301,17 @@ Kirigami.ApplicationWindow {
         case "history": return pushNav(historyComp, "history", args);
         case "folders": return pushNav(foldersComp, "folders", args);
         case "playlists": return pushNav(playlistsComp, "playlists", args);
-        case "settings": return pushNav(settingsComp, "settings", args);
+        case "settings":
+            // A category of Settings is its own page; asking for the one that is open does nothing.
+            if (currentPage === "settings" && (current.args.section || "") === (args.section || ""))
+                return pageStack.currentItem;
+            return pushNav(settingsComp, "settings", args, { section: args.section || "" });
         case "muse": return pushNav(museComp, "muse", args);
         case "about": return pushNav(aboutComp, "about", args);
         case "nowplaying": return pushNav(nowPlayingComp, "nowplaying", args);
         case "lyrics": npPage = "Lyrics"; return pushNav(nowPlayingComp, "nowplaying", args);
         case "search": return openSearch(key || args.terms || "", args.section || "");
-        case "tidal": return openService("tidal", key || args.tab);
+        case "tidal": case "qobuz": case "kkbox": case "nugs": return openService(name, key || args.tab);
         case "work":
             if (key) return openWork(key);
             return shotFirst("work");
@@ -431,6 +435,7 @@ Kirigami.ApplicationWindow {
     }
     // Shell surfaces for screenshots and deep links (read-only: they only open things).
     function shellHook(name) {
+        if (name.startsWith("settings-")) { go("settings", { section: name.substring(9) }); return true; }
         if (name.startsWith("set-")) { showPage("settings"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.openDialog) it.openDialog(name.substring(4)); }); return true; }
         if (name.startsWith("menu-")) { ctxHost.shotHook(name.substring(5)); return true; }
         // "<page>@<function>[@<argument>]": open the page, then call one of its screenshot hooks (a menu, a dialog).
@@ -446,6 +451,9 @@ Kirigami.ApplicationWindow {
             return true;
         }
         switch (name) {
+        case "editor": showPage("album", "182319"); hookTimer.run(() => root.openEditor("album", Roon.album.oid || "13863")); return true;
+        case "albummenu": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotMenu) it.shotMenu(); }); return true;
+        case "trackeditor": hookTimer.run(() => root.openEditor("track", "7000")); return true;
         case "queue": toggleQueue(); return true;
         case "queuelyrics": sideTab = "lyrics"; queueOpen = true; return true;
         case "queue-select": toggleQueue(); hookTimer.run(() => { if (Router.queuePane) Router.queuePane.selectUpcoming(2); }); return true;
@@ -502,7 +510,7 @@ Kirigami.ApplicationWindow {
             if (p === "queue") toggleQueue();
             else if (p === "lyrics") { npPage = "Lyrics"; showPage("nowplaying"); }
             else if (p === "nowplaying") { npPage = "Nowplaying"; showPage("nowplaying"); }
-            else if (p === "extensions") showPage("settings");
+            else if (p === "extensions") go("settings", { section: "extensions" });
             else showPage(p);
         }
     }
@@ -538,6 +546,8 @@ Kirigami.ApplicationWindow {
         if (o && o.hasVolume)
             Roon.setVolume(o.id, Math.max(o.min, Math.min(o.max, o.volume + dir * 2)));
     }
+    function toggleFullScreen() { root.visibility = root.visibility === Window.FullScreen ? Window.AutomaticVisibility : Window.FullScreen; }
+    function openEditor(kind, oid) { ctxHost.openEditor(kind, oid); }
     function toggleMute() { if (mainOutput) Roon.toggleMute(mainOutput.id); }
 
     Connections {
@@ -567,6 +577,13 @@ Kirigami.ApplicationWindow {
     Shortcut { sequences: ["Ctrl+Left", "Alt+Left", StandardKey.Back]; onActivated: root.goBack() }
     Shortcut { sequences: ["Ctrl+Right", "Alt+Right", StandardKey.Forward]; onActivated: root.goForward() }
     Shortcut { sequences: ["Ctrl+,", StandardKey.Preferences]; onActivated: root.showPage("settings") }
+    Shortcut { sequences: ["F11", StandardKey.FullScreen]; onActivated: root.toggleFullScreen() }
+    // Ctrl+I: Roon's editor for what is open (the album page's album).
+    Shortcut {
+        sequence: "Ctrl+I"
+        enabled: root.currentPage === "album"
+        onActivated: { const k = Roon.album && Roon.album.oid; if (k) root.openEditor("album", k); }
+    }
     // Refresh exists on streaming service pages only, like Roon.
     Shortcut {
         sequences: ["F5", StandardKey.Refresh]
@@ -700,6 +717,11 @@ Kirigami.ApplicationWindow {
         Controls.MenuItem { text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; enabled: zoneDialogs.bookmarks.length > 0; onTriggered: zoneDialogs.openManageBookmarks() }
         Controls.MenuSeparator {}
         Controls.MenuItem { text: "Settings"; icon.name: "configure"; onTriggered: { if (root.compact) drawer.close(); root.showPage("settings"); } }
+        Controls.MenuItem {
+            text: root.visibility === Window.FullScreen ? "Exit full screen" : "Enter full screen"
+            icon.name: root.visibility === Window.FullScreen ? "view-restore" : "view-fullscreen"
+            onTriggered: root.toggleFullScreen()
+        }
         Controls.MenuItem { text: "Keyboard shortcuts"; icon.name: "input-keyboard"; onTriggered: shortcutsDialog.open() }
         Controls.MenuItem { text: "About Loom"; icon.name: "help-about"; onTriggered: { if (root.compact) drawer.close(); root.showPage("about"); } }
     }
@@ -1010,7 +1032,8 @@ Kirigami.ApplicationWindow {
             ["Ctrl+S", "Now Playing"], ["Esc", "Close Now Playing"], ["Left / Right", "Now Playing: previous / next page"],
             ["Ctrl+E", "Queue"], ["Ctrl+F", "Search"], ["Ctrl+Y", "History"], ["Ctrl+B", "Add bookmark"],
             ["Ctrl+Left", "Back"], ["Ctrl+Right", "Forward"], ["Tab", "Show or hide the sidebar"],
-            ["Ctrl+,", "Settings"], ["F5", "Refresh (streaming service pages)"]
+            ["Ctrl+,", "Settings"], ["F5", "Refresh (streaming service pages)"], ["F11", "Full screen"],
+            ["Ctrl+I", "Edit the open album"], ["Ctrl+A / Ctrl+D", "History: select all / none"]
         ]
         Kirigami.FormLayout {
             Repeater {
@@ -1095,14 +1118,32 @@ Kirigami.ApplicationWindow {
     }
 
     // ---------------------------------------------------------------- scroll to top
-    // In the overlay layer (over the pages); placed at the pages' bottom-right corner.
+    // A child of the page stack, so it sits at the pages' bottom-right corner (above the footer
+    // bars) by anchoring alone, whatever the drawers, the footer or the window size do.
     ScrollToTop {
-        parent: Controls.Overlay.overlay
+        parent: pageStack
+        z: 100
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.margins: Kirigami.Units.gridUnit
         visible: shown && !(root.compact && drawer.drawerOpen)
-        readonly property point corner: { pageStack.width; pageStack.height; root.width; root.height; return pageStack.mapToItem(parent, pageStack.width, pageStack.height); }
-        x: corner.x - width - Kirigami.Units.gridUnit
-        y: corner.y - height - Kirigami.Units.gridUnit
         flickable: pageStack.currentItem && pageStack.currentItem.flickable ? pageStack.currentItem.flickable : null
+    }
+
+    // Only the open page is drawn: the ones behind it stay in the stack (Back keeps their place) but are
+    // hidden, so their hundreds of items are not walked on every frame. While a finger drags the page
+    // (swipe back) the neighbours show, so the page sliding in is never blank.
+    function syncPageVisibility() {
+        const cv = pageStack.columnView, swiping = !!cv && cv.dragging;
+        for (let i = 0; i < pageStack.depth; i++) {
+            const pg = pageStack.get(i);
+            if (pg)
+                pg.visible = swiping || pg === pageStack.currentItem;
+        }
+    }
+    Connections {
+        target: pageStack.columnView
+        function onDraggingChanged() { root.syncPageVisibility(); }
     }
 
     pageStack.initialPage: homeComp.createObject(pageStack)
@@ -1112,7 +1153,10 @@ Kirigami.ApplicationWindow {
     pageStack.globalToolBar.showNavigationButtons: Kirigami.ApplicationHeaderStyle.ShowBackButton
     Connections {
         target: pageStack
-        function onCurrentItemChanged() { root.decorate(pageStack.currentItem); }
+        function onCurrentItemChanged() {
+            root.decorate(pageStack.currentItem);
+            root.syncPageVisibility();
+        }
     }
 
     Component { id: homeComp; HomePage {} }

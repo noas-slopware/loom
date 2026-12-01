@@ -11,7 +11,7 @@ import org.kde.kirigami as Kirigami
 ColumnLayout {
     id: root
     property string title
-    property alias model: list.model
+    property var model
     property alias delegate: list.delegate
     property alias list: list
     property real itemWidth: Kirigami.Units.gridUnit * 10
@@ -21,14 +21,65 @@ ColumnLayout {
     property bool keepWhenEmpty: false
     property bool showArrows: true            // ‹ › in the header (a phone swipes instead)
     default property alias extra: extraRow.data
-    readonly property int count: list.count
+    // A shelf builds its covers only while it is within about a screen of the page's view: a Home with a
+    // dozen shelves used to build all of them (hundreds of cells) before the first frame. The row
+    // keeps its height meanwhile, so nothing moves when it fills in.
+    readonly property int modelCount: {
+        const m = root.model;
+        if (m === null || m === undefined)
+            return 0;
+        if (typeof m === "number")
+            return m;
+        if (m.length !== undefined)
+            return m.length;
+        return m.count !== undefined ? m.count : list.count;
+    }
+    property bool near: false
+    readonly property int count: near ? list.count : modelCount
     signal more
 
-    visible: keepWhenEmpty || list.count > 0
+    // The page's own scroller: the nearest Flickable above (none = built at once).
+    readonly property Item scroller: {
+        let p = root.parent;
+        while (p && !(p instanceof Flickable))
+            p = p.parent;
+        return p;
+    }
+    // One way: once built a shelf stays built (it keeps its scroll position), and nothing is checked
+    // after that. y is 0 until the page has laid its shelves out, which says nothing yet.
+    function checkNear() {
+        const f = root.scroller;
+        if (!f) {
+            root.near = true;
+            return;
+        }
+        const y = root.mapToItem(f.contentItem, 0, 0).y;
+        if (y <= 0 && !settled)
+            return;
+        if (y < f.contentY + f.height * 1.2)
+            root.near = true;
+    }
+    // A shelf at the very top of its page really is at y 0: after a moment that counts as laid out.
+    property bool settled: false
+    Timer { interval: 500; running: !root.near; onTriggered: { root.settled = true; root.checkNear(); } }
+    // A Timer, not Qt.callLater: that one still runs after the shelf is destroyed (a rebuilt page) and throws.
+    Timer { id: nearTimer; interval: 0; onTriggered: root.checkNear() }
+    Component.onCompleted: nearTimer.start()
+    onHeightChanged: if (!near) nearTimer.restart()
+    onYChanged: if (!near) nearTimer.restart()
+    Connections {
+        target: root.scroller
+        enabled: !root.near
+        function onContentYChanged() { root.checkNear(); }
+        function onContentHeightChanged() { root.checkNear(); }
+    }
+
+    visible: keepWhenEmpty || root.count > 0
     spacing: Kirigami.Units.smallSpacing
 
     RowLayout {
         Layout.fillWidth: true
+        visible: root.title !== "" || root.showMore
         spacing: Kirigami.Units.smallSpacing
         Kirigami.Heading {
             Layout.fillWidth: true
@@ -68,6 +119,7 @@ ColumnLayout {
         Layout.fillWidth: true
         Layout.preferredHeight: root.itemHeight
         orientation: ListView.Horizontal
+        model: root.near ? root.model : null
         spacing: Kirigami.Units.largeSpacing
         clip: true
         boundsBehavior: Flickable.StopAtBounds

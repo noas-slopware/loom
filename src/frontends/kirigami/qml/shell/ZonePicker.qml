@@ -162,6 +162,12 @@ Controls.Popup {
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
+            Controls.Button {
+                visible: root.mode === "select"
+                icon.name: "media-playback-pause"
+                text: "Pause all"
+                onClicked: { Roon.muse("pauseAllZones"); root.close(); }
+            }
             Item { Layout.fillWidth: true }
             Controls.Button {
                 visible: root.mode === "select" && (Roon.currentZone.outputs || []).length > 1

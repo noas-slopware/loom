@@ -25,6 +25,34 @@ Kirigami.ScrollablePage {
     property var columns: []
     property string menuContext: "tracks"    // the track menu's context (History has none)
     property string sectionRole: ""          // a row role to group rows under headings (History's days)
+    // Roon's multi-select: a right click or a long press ticks the row, a tap then ticks more, and the
+    // selection bar takes over the top bar. selectRole is the row field the selection is keyed by.
+    property bool filterable: false          // a Filter field that narrows the list in the Core (tracks)
+    property bool selectable: false
+    property string selectRole: "playOid"
+    property var selected: ({})
+    readonly property int selCount: Object.keys(selected).length
+    function rowKey(r) { return String(r && r[selectRole] !== undefined ? r[selectRole] : ""); }
+    function toggleSel(r) {
+        const k = rowKey(r);
+        if (k === "")
+            return;
+        const s = Object.assign({}, selected);
+        if (s[k]) delete s[k];
+        else s[k] = true;
+        selected = s;
+    }
+    function selectAll() {
+        const s = {};
+        for (let i = 0; i < rows.count; i++) { const k = rowKey(rows.get(i)); if (k !== "") s[k] = true; }
+        selected = s;
+    }
+    function clearSel() { selected = ({}); }
+    // Screenshot hooks ("history@shotSelect", "history@shotEditor"): tick two rows, optionally open the History editor.
+    function shotSelect() { for (let i = 0; i < 2; i++) toggleSel(rows.get(i)); }
+    function shotEditor() { shotSelect(); historyEditor.plays = Object.keys(selected); historyEditor.open(); }
+    Shortcut { sequence: "Ctrl+A"; enabled: pg.selectable && pg.visible; onActivated: pg.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: pg.selectable && pg.visible; onActivated: pg.clearSel() }
 
     readonly property var rows: Roon.library(listName)
     readonly property var sort: Roon.sorts[sortPage] || ({})
@@ -104,6 +132,32 @@ Kirigami.ScrollablePage {
             spacing: 0
             RowLayout {
                 Layout.fillWidth: true
+                visible: pg.selectable && pg.selCount > 0
+                Controls.ToolButton {
+                    icon.name: "window-close"
+                    text: "Select none"
+                    display: Controls.AbstractButton.IconOnly
+                    onClicked: pg.clearSel()
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text + " (Ctrl+D)"
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: pg.selCount + " selected"
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                }
+                Controls.Button { text: "Select all"; flat: true; onClicked: pg.selectAll() }
+                Controls.Button {
+                    text: "History editor"
+                    icon.name: "document-edit"
+                    highlighted: true
+                    onClicked: { historyEditor.plays = Object.keys(pg.selected); historyEditor.open(); }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                visible: !(pg.selectable && pg.selCount > 0)
                 Controls.Label {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.smallSpacing
@@ -111,6 +165,25 @@ Kirigami.ScrollablePage {
                           : pg.rows && pg.rows.loading ? "Loading…" : ""
                     color: Kirigami.Theme.disabledTextColor
                     elide: Text.ElideRight
+                }
+                Kirigami.SearchField {
+                    id: tableFilter
+                    visible: pg.filterable
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * (pg.compact ? 9 : 14)
+                    placeholderText: "Filter"
+                    onTextChanged: tableFilterTimer.restart()
+                }
+                Timer {
+                    id: tableFilterTimer
+                    property string applied: ""
+                    interval: 350
+                    onTriggered: {
+                        const t = tableFilter.text.trim();
+                        if (pg.filterable && t !== applied) {
+                            applied = t;
+                            Roon.loadList(pg.listName, { filter: t });
+                        }
+                    }
                 }
                 Controls.ToolButton {
                     id: compactSort
@@ -221,6 +294,8 @@ Kirigami.ScrollablePage {
         }
     }
 
+    HistoryEditorDialog { id: historyEditor; onDone: pg.clearSel() }
+
     ListView {
         id: list
         clip: true
@@ -244,10 +319,21 @@ Kirigami.ScrollablePage {
             rightPadding: pg.rowPad
             topPadding: Kirigami.Units.smallSpacing
             bottomPadding: Kirigami.Units.smallSpacing
+            highlighted: pg.selectable && !!pg.selected[pg.rowKey(row.model)]
             onPressed: hold.consumed = false
-            onClicked: if (!hold.consumed) pg.activate(pg.rows.get(index))
+            onClicked: {
+                if (hold.consumed)
+                    return;
+                if (pg.selectable && pg.selCount > 0)
+                    pg.toggleSel(pg.rows.get(index));
+                else
+                    pg.activate(pg.rows.get(index));
+            }
             ContextTrigger {
                 id: hold
+                menuEnabled: !pg.selectable
+                alwaysConsume: pg.selectable
+                onRequested: if (pg.selectable) pg.toggleSel(pg.rows.get(row.index))
                 menuKind: pg.menuKind
                 menuOid: row.model.oid || ""
                 menuHint: pg.menuKind === "track"

@@ -31,6 +31,16 @@
 #include <qpa/qwindowsysteminterface.h>
 #endif
 #include <QStandardPaths>
+#include <QQmlProperty>
+#ifdef LOOM_PERF
+#include <QElapsedTimer>
+#include <QQuickItem>
+#include <QQuickPaintedItem>
+#include <ctime>
+#include <QMap>
+#include <QQmlDebuggingEnabler>
+#include <QRegularExpression>
+#endif
 #include <QThread>
 #include <QTimer>
 #include <memory>
@@ -67,10 +77,125 @@ public:
     }
 };
 
+#ifdef LOOM_PERF
+// Phone profiling (cmake -DLOOM_KIRIGAMI_PERF=ON; --perf page[,scrollpx]): opens the page, then scrolls it at a fixed
+// speed and prints what it cost: page creation time, item counts, process CPU time while idle and while scrolling,
+// frames. Meant to be read next to QSG_RENDER_TIMING=1 output.
+double cpuMs()
+{
+    timespec ts;
+    clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts);
+    return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
+QMap<QString, int> g_hist;
+void countItems(QQuickItem *it, int &all, int &visible, int &painted, int &text)
+{
+    all++;
+    {
+        QString n = QString::fromLatin1(it->metaObject()->className());
+        n.remove(QRegularExpression(QStringLiteral("_QMLTYPE_\\d+.*$")));
+        n.remove(QRegularExpression(QStringLiteral("_QML_\\d+.*$")));
+        g_hist[n]++;
+    }
+    if (it->isVisible() && it->opacity() > 0)
+        visible++;
+    if (it->inherits("QQuickPaintedItem"))
+        painted++;
+    if (it->inherits("QQuickText"))
+        text++;
+    for (QQuickItem *c : it->childItems())
+        countItems(c, all, visible, painted, text);
+}
+void runPerf(QQuickWindow *win, const QString &spec)
+{
+    const QStringList f = spec.split(QLatin1Char(','));
+    const QString page = f.value(0);
+    const double scrollTo = f.value(1).isEmpty() ? 6000 : f.value(1).toDouble();
+    auto *st = new QElapsedTimer;
+    struct State { double cpu0 = 0; double cpuIdle = 0; int frames = 0; double y = 0; qint64 last = 0; double maxGap = 0; double create = 0; } *s = new State;
+    // "pre>page": open another page first (so "home" can be measured as a page being created).
+    const QString pre = page.contains(QLatin1Char('>')) ? page.section(QLatin1Char('>'), 0, 0) : QString();
+    const QString target = page.contains(QLatin1Char('>')) ? page.section(QLatin1Char('>'), 1) : page;
+    if (!pre.isEmpty())
+        QTimer::singleShot(2500, win, [=] { QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, pre), Q_ARG(QVariant, QString())); });
+    QTimer::singleShot(pre.isEmpty() ? 3500 : 4500, win, [=] {
+        const QString page = target;
+        const double cpuA = cpuMs();
+        st->start();
+        if (page.contains(QLatin1Char('/'))) { // "settings/general": a page with args {section}
+            QVariantMap args;
+            args.insert(QStringLiteral("section"), page.section(QLatin1Char('/'), 1));
+            QMetaObject::invokeMethod(win, "go", Q_ARG(QVariant, page.section(QLatin1Char('/'), 0, 0)), Q_ARG(QVariant, args));
+        } else
+            QMetaObject::invokeMethod(win, "showPage", Q_ARG(QVariant, page), Q_ARG(QVariant, QString()));
+        s->create = st->nsecsElapsed() / 1e6;
+        const double createCpu = cpuMs() - cpuA;
+        QTimer::singleShot(2500, win, [=] {
+            int all = 0, vis = 0, painted = 0, text = 0;
+            countItems(win->contentItem(), all, vis, painted, text);
+            if (qEnvironmentVariableIsSet("LOOM_PERF_OBJ")) {
+                QMap<QString, int> o;
+                const auto all = win->findChildren<QObject *>();
+                for (QObject *ob : all)
+                    o[QString::fromLatin1(ob->metaObject()->className()).remove(QRegularExpression(QStringLiteral("_QMLTYPE_\\d+.*$")))]++;
+                QList<QPair<int, QString>> v;
+                for (auto it = o.cbegin(); it != o.cend(); ++it)
+                    v.append({it.value(), it.key()});
+                std::sort(v.begin(), v.end(), [](auto &a, auto &b) { return a.first > b.first; });
+                for (int i = 0; i < qMin<qsizetype>(400, v.size()); i++)
+                    fprintf(stderr, "OBJ %5d %s\n", v[i].first, qPrintable(v[i].second));
+            }
+            if (qEnvironmentVariableIsSet("LOOM_PERF_HIST")) {
+                QList<QPair<int, QString>> v;
+                for (auto it = g_hist.cbegin(); it != g_hist.cend(); ++it)
+                    v.append({it.value(), it.key()});
+                std::sort(v.begin(), v.end(), [](auto &a, auto &b) { return a.first > b.first; });
+                for (int i = 0; i < qMin<qsizetype>(25, v.size()); i++)
+                    fprintf(stderr, "HIST %5d %s\n", v[i].first, qPrintable(v[i].second));
+            }
+            if (qEnvironmentVariableIsSet("LOOM_PERF_SHOT"))
+                win->grabWindow().save(qEnvironmentVariable("LOOM_PERF_SHOT"));
+            const double ch = QQmlProperty(win, QStringLiteral("pageStack.currentItem.flickable.contentHeight")).read().toDouble();
+            const double cpuB = cpuMs();
+            // 1.5 s with nothing moving: what the page costs just sitting there.
+            QTimer::singleShot(1500, win, [=] {
+                const double idleCpu = cpuMs() - cpuB;
+                s->cpu0 = cpuMs();
+                st->restart();
+                s->last = 0;
+                auto *conn = new QMetaObject::Connection;
+                *conn = QObject::connect(win, &QQuickWindow::frameSwapped, win, [=] {
+                    const double ms = st->nsecsElapsed() / 1e6;
+                    if (s->last > 0)
+                        s->maxGap = qMax(s->maxGap, ms - s->last);
+                    s->last = ms;
+                    s->frames++;
+                    s->y = ms * 2.5; // 2500 px/s
+                    const double limit = qMin(scrollTo, qMax(0.0, ch - win->height()));
+                    QMetaObject::invokeMethod(win, "scrollPage", Q_ARG(QVariant, qMin(s->y, limit)));
+                    if (ms > 3000) {
+                        QObject::disconnect(*conn);
+                        const double cpu = cpuMs() - s->cpu0;
+                        fprintf(stderr, "PERF page=%s create=%.0fms createCpu=%.0fms items=%d visible=%d painted=%d text=%d contentHeight=%.0f idleCpu1.5s=%.0fms scrollCpu3s=%.0fms frames=%d maxGap=%.0fms\n",
+                                qPrintable(page), s->create, createCpu, all, vis, painted, text, ch, idleCpu, cpu, s->frames, s->maxGap);
+                        QCoreApplication::exit(0);
+                    }
+                    win->update();
+                });
+                win->update();
+            });
+        });
+    });
+}
+#endif
+
 } // namespace
 
 int main(int argc, char **argv)
 {
+#ifdef LOOM_PERF
+    QQmlDebuggingEnabler::enableDebugging(true);   // qmlprofiler (-qmljsdebugger=...) works on a profiling build only
+#endif
     // Respect QT_QUICK_CONTROLS_STYLE if the user/desktop set one; otherwise default to
     // org.kde.desktop (Breeze / Materia / WhiteSur / Kvantum QStyle) with Breeze fallback.
     // Breeze icons as the fallback theme off Plasma (KDE convention for Kirigami apps).
@@ -115,6 +240,9 @@ int main(int argc, char **argv)
                  QStringLiteral("Synthetic input before the screenshot: x,y,delayMs,kind (l = left click, r = right click, t = touch long press, "
                                 "s = short touch tap). Repeatable."),
                  QStringLiteral("x,y,ms,kind")});
+#ifdef LOOM_PERF
+    p.addOption({QStringLiteral("perf"), QStringLiteral("Profile a page: <page>[,scrollTo]."), QStringLiteral("page")});
+#endif
     p.addOption({QStringLiteral("key"), QStringLiteral("Optional album/artist/work key for screenshot."), QStringLiteral("key"), QString()});
     p.process(app);
 
@@ -150,6 +278,13 @@ int main(int argc, char **argv)
         });
     }
 
+#ifdef LOOM_PERF
+    if (p.isSet(QStringLiteral("perf")) && win) {
+        const QStringList wh = p.value(QStringLiteral("size")).split(QLatin1Char('x'));
+        win->resize(wh.value(0).toInt(), wh.value(1).toInt());
+        runPerf(win, p.value(QStringLiteral("perf")));
+    }
+#endif
     if (p.isSet(QStringLiteral("screenshot")) && win) {
         const QStringList parts = p.value(QStringLiteral("screenshot")).split(QLatin1Char(':'));
         const QStringList wh = p.value(QStringLiteral("size")).split(QLatin1Char('x'));

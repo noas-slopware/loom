@@ -14,6 +14,12 @@ Kirigami.AbstractCard {
 
     showClickFeedback: true
     onClicked: if (release.key) Router.go("album", release.key)
+    // Right click / long press: the album's own menu (its oid; a card without one gets none).
+    ContextTrigger {
+        menuKind: "album"
+        menuOid: card.release.oid || ""
+        menuHint: ({ title: card.release.title || "", subtitle: card.release.artist || "", image: card.release.image || "", albumKey: card.release.key || "" })
+    }
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing

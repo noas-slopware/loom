@@ -200,6 +200,7 @@ Kirigami.ScrollablePage {
                 service: page.serviceId
                 imageKey: cell.model.image
                 title: cell.model.title
+                menuOid: cell.model.oid || ""
                 onClicked: root.openPlaylist(cell.model.oid)
                 onPlayClicked: Roon.playHome("playlist", cell.model.oid)
             }

@@ -46,7 +46,7 @@ Components.BottomDrawer {
                     id: ld
                     required property var modelData
                     Layout.fillWidth: true
-                    sourceComponent: modelData.separator ? rule : row
+                    sourceComponent: modelData.separator ? rule : (modelData.header ? head : row)
                     Component {
                         id: row
                         Controls.ItemDelegate {
@@ -55,8 +55,14 @@ Components.BottomDrawer {
                             icon.name: ld.modelData.image ? "" : (ld.modelData.checkable && ld.modelData.checked ? "checkmark" : (ld.modelData.icon || ""))
                             icon.source: ld.modelData.image ? Roon.artUrl(ld.modelData.image, 64, "1by1") : ""
                             icon.color: ld.modelData.image ? "transparent" : Kirigami.Theme.textColor
+                            Controls.ToolTip.visible: pressed && !!ld.modelData.description
+                            Controls.ToolTip.text: ld.modelData.description || ""
                             onClicked: { drawer.close(); drawer.entryTriggered(ld.modelData); }
                         }
+                    }
+                    Component {
+                        id: head
+                        Kirigami.ListSectionHeader { text: ld.modelData.header || "" }
                     }
                     Component {
                         id: rule

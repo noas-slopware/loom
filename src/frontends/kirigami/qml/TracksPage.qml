@@ -7,6 +7,7 @@ TablePage {
     sortPage: "tracks"
     noun: "tracks"
     menuKind: "track"
+    filterable: true
     placeholderIcon: "audio-x-generic"
     emptyText: "No tracks found."
     columns: [

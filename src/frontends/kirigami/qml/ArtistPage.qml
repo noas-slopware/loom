@@ -291,6 +291,11 @@ Kirigami.ScrollablePage {
                 }
             }
 
+            EssentialsStrip {
+                Layout.fillWidth: true
+                enabledSetting: Roon.prefs.showEssentials !== false
+            }
+
             Flow {
                 id: facts
                 Layout.fillWidth: true
@@ -559,6 +564,11 @@ Kirigami.ScrollablePage {
             AlbumCarousel { Layout.fillWidth: true; title: "Appears on"; rows: page.ar.appearsOn || [] }
             PeopleCarousel { Layout.fillWidth: true; title: "Key members"; rows: page.ar.members || []; subtitleLines: 1 }
             PeopleCarousel { Layout.fillWidth: true; title: "Similar artists"; rows: page.ar.similar || [] }
+        }
+
+        ConcertsSection {
+            Layout.fillWidth: true
+            visible: page.tab === "overview" && page.loaded && Roon.artistExtras && Roon.artistExtras.concerts !== undefined
         }
 
         // ------------------------------------------------------------ Discography

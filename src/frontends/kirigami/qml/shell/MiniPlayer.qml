@@ -31,9 +31,13 @@ Controls.ToolBar {
 
     contentItem: RowLayout {
         spacing: Kirigami.Units.largeSpacing
+        // The tap area has no implicit height of its own: without a preferred one the bar is only as
+        // tall as its two buttons, which on some styles (Plasma Mobile) is less than the cover and
+        // cuts the artist line off under the tab bar.
         MouseArea {
             Layout.fillWidth: true
             Layout.fillHeight: true
+            Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
             onClicked: bar.openNowPlaying()
             RowLayout {
                 anchors.fill: parent

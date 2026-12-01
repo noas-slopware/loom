@@ -34,7 +34,12 @@ Kirigami.ScrollablePage {
     }
 
     readonly property var view: Roon.searchView || ({})
-    readonly property bool typed: input.text.trim() !== ""
+    // Roon's autocomplete: while you type, a dropdown of suggestions (searchSuggest) takes the place of
+    // the results; Enter, "See all results" or opening a suggestion ends it.
+    property bool suggestOn: false
+    readonly property bool suggesting: suggestOn && input.text.trim() !== ""
+    readonly property var sug: Roon.searchSuggest || ({})
+    readonly property bool typed: input.text.trim() !== "" && !suggesting
     readonly property bool wide: width >= Kirigami.Units.gridUnit * 50
 
     // Roon remembers the Library toggle.
@@ -72,6 +77,8 @@ Kirigami.ScrollablePage {
     // Enter: search now (unless these results are already up) and record the query.
     function submit() {
         const t = input.text.trim();
+        suggestOn = false;
+        debounce.stop();
         if (t === "")
             return;
         if (view.terms !== input.text || view.state === "error")
@@ -97,6 +104,7 @@ Kirigami.ScrollablePage {
     function open(item, record) {
         if (!canOpen(item) || item.kind === "query")
             return;
+        suggestOn = false;
         remember(input.text, section);
         if (record !== false)
             Roon.addRecentSearch(item);
@@ -138,8 +146,10 @@ Kirigami.ScrollablePage {
         input.forceActiveFocus();
     }
 
+    // Screenshot hook ("search@shotSuggest@kes"): type something and show the autocomplete.
+    function shotSuggest(t) { input.text = t; suggestOn = true; Roon.muse("searchSuggest", { terms: t }); }
     // Roon's autocomplete waits for a pause in typing too.
-    Timer { id: debounce; interval: 250; onTriggered: Roon.search(input.text) }
+    Timer { id: debounce; interval: 250; onTriggered: Roon.muse("searchSuggest", { terms: input.text.trim() }) }
 
     // Where a result comes from: the library icon, or the service's name.
     component SourceBadges: Row {
@@ -374,15 +384,21 @@ Kirigami.ScrollablePage {
             Kirigami.SearchField {
                 id: input
                 Layout.fillWidth: true
+                autoAccept: false          // Enter (or See all results) searches; typing only asks for suggestions
                 placeholderText: "Artists, albums, tracks, composers…"
                 onAccepted: pg.submit()
+                Keys.onEscapePressed: pg.suggestOn = false
                 onTextEdited: {
                     if (pg.section !== "")
                         pg.remember(text, "");   // editing a view-all page goes back to all results
                     if (text.trim() === "") {
+                        pg.suggestOn = false;
+                        debounce.stop();
+                        Roon.muse("searchSuggestClear");
                         pg.runSearch("");
                         pg.remember("", "");
                     } else {
+                        pg.suggestOn = true;
                         debounce.restart();
                     }
                 }
@@ -405,9 +421,94 @@ Kirigami.ScrollablePage {
         width: pg.width - Kirigami.Units.largeSpacing * 2
         spacing: Kirigami.Units.largeSpacing * 1.5
 
+        // ---- autocomplete
+        ColumnLayout {
+            id: suggest
+            visible: pg.suggesting
+            Layout.fillWidth: true
+            spacing: 0
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: pg.sug.state === "Timeout" || pg.sug.state === "Error"
+                type: Kirigami.MessageType.Warning
+                text: pg.sug.notice || (pg.sug.state === "Timeout" ? "Can't connect to Roon Search. Library results only." : "Can't connect to Roon Search.")
+            }
+            Repeater {
+                model: pg.sug.rows || []
+                delegate: Controls.ItemDelegate {
+                    id: sg
+                    required property var modelData
+                    readonly property string skind: modelData.suggestKind || modelData.kind || "text"
+                    Layout.fillWidth: true
+                    onClicked: {
+                        if (skind === "text") {
+                            input.text = modelData.title || "";
+                            pg.submit();
+                        } else {
+                            pg.open(Object.assign({}, modelData, { kind: modelData.kind || skind }));
+                        }
+                    }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon {
+                            visible: sg.skind === "text"
+                            Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                            Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
+                            source: "edit-find"
+                            color: Kirigami.Theme.disabledTextColor
+                        }
+                        PersonAvatar {
+                            visible: sg.skind === "artist"
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.4
+                            Layout.preferredHeight: Layout.preferredWidth
+                            name: sg.modelData.title || ""
+                            imageKey: sg.modelData.image || ""
+                            requestSize: 96
+                        }
+                        CoverImage {
+                            visible: sg.skind !== "text" && sg.skind !== "artist"
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 2.4
+                            Layout.preferredHeight: Layout.preferredWidth
+                            imageKey: sg.modelData.image || ""
+                            requestSize: 96
+                            fallbackIcon: pg.placeholderFor(sg.skind)
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label { Layout.fillWidth: true; text: sg.modelData.title || ""; elide: Text.ElideRight }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                text: sg.skind === "text" ? "" : [sg.skind.charAt(0).toUpperCase() + sg.skind.slice(1), sg.modelData.subtitle].filter(x => !!x).join(" · ")
+                                elide: Text.ElideRight
+                                font: Ui.smallFont
+                                color: Kirigami.Theme.disabledTextColor
+                            }
+                        }
+                    }
+                }
+            }
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.margins: Kirigami.Units.largeSpacing
+                visible: !pg.sug.loading && (pg.sug.rows || []).length === 0 && pg.sug.terms === input.text.trim()
+                text: "No results found"
+                color: Kirigami.Theme.disabledTextColor
+            }
+            Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: !!pg.sug.loading; running: visible }
+            Controls.ItemDelegate {
+                Layout.fillWidth: true
+                icon.name: "edit-find"
+                text: "See all results"
+                font.weight: Font.DemiBold
+                onClicked: pg.submit()
+            }
+        }
+
         // ---- RECENT (empty field)
         ColumnLayout {
-            visible: !pg.typed
+            visible: !pg.typed && !pg.suggesting
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
             RowLayout {

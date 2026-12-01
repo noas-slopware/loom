@@ -57,6 +57,7 @@ Kirigami.ScrollablePage {
         }
     }
 
+    StationEditDialog { id: stationEditor }
     readonly property var rows: Roon.list("myliveradio")
     RowSnapshot { id: snap; rows: pg.rows; filter: filterField.text; fields: ["title", "subtitle", "detail"] }
 
@@ -115,6 +116,16 @@ Kirigami.ScrollablePage {
                         color: Kirigami.Theme.disabledTextColor
                         font: Ui.smallFont
                     }
+                }
+                Controls.ToolButton {
+                    visible: !!row.modelData.key
+                    icon.name: "document-edit"
+                    text: "Edit station"
+                    display: Controls.AbstractButton.IconOnly
+                    onClicked: stationEditor.openFor(row.modelData.key)
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
                 Kirigami.Icon {
                     source: "media-playback-start"

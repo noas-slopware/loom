@@ -10,6 +10,8 @@ TablePage {
     menuKind: "track"
     menuContext: ""
     sectionRole: "section"
+    selectable: true
+    selectRole: "playOid"
     placeholderIcon: "view-history"
     emptyText: "No play history yet."
     columns: [

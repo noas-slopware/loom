@@ -6,6 +6,7 @@ pkgdesc='Loom Roon remote, frontend for KDE Plasma and Plasma Mobile (Kirigami)'
 arch=('x86_64' 'aarch64')
 url='https://github.com/noas-slopware/loom'
 license=('GPL-3.0-or-later')
+optdepends=('qt6-multimedia: play artist Essentials clips')
 depends=('loomd' 'qt6-base' 'qt6-declarative' 'kirigami' 'kirigami-addons' 'qqc2-desktop-style' 'kconfig' 'kconfigwidgets' 'kcolorscheme' 'kiconthemes')
 makedepends=('cmake' 'ninja' 'git' 'libglvnd')
 provides=('loom-frontend')

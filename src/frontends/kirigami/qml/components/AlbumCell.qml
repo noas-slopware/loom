@@ -37,7 +37,7 @@ Item {
     signal playClicked
 
     implicitWidth: Kirigami.Units.gridUnit * 10
-    implicitHeight: cover.height + Kirigami.Units.smallSpacing + texts.implicitHeight
+    implicitHeight: art.height + Kirigami.Units.smallSpacing + texts.implicitHeight
 
     HoverHandler { id: hover }
     // Under the content: buttons and links on top take their own clicks.
@@ -54,57 +54,77 @@ Item {
         menuHint: ({ title: root.title, subtitle: root.subtitle, image: root.imageKey, round: root.circle, albumKey: root.menuKey })
     }
 
-    CoverImage {
-        id: cover
-        visible: !root.circle
+    // The cover or the round avatar, built only for the kind this cell is, and the hover Play button
+    // and the corner badges only while they show: a cell is about 25 items instead of 45, and a grid
+    // or a shelf has dozens of them.
+    Item {
+        id: art
         width: parent.width
         height: width
-        imageKey: root.circle ? "" : root.imageKey
-        requestSize: 360
-        fallbackIcon: root.fallbackIcon
-        radius: Kirigami.Units.cornerRadius * 2
-        Rectangle {
+        Loader {
             anchors.fill: parent
-            radius: parent.radius
-            color: Kirigami.Theme.textColor
-            opacity: hover.hovered ? 0.06 : 0
+            active: !root.circle
+            sourceComponent: coverComp
         }
-        Controls.RoundButton {
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            anchors.margins: Kirigami.Units.smallSpacing
-            visible: hover.hovered && root.playable && !Kirigami.Settings.tabletMode
-            highlighted: true
-            icon.name: "media-playback-start"
-            text: "Play now"
-            display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
-            Controls.ToolTip.text: text
-            onClicked: root.playClicked()
-        }
-        Row {
-            anchors.left: parent.left
-            anchors.bottom: parent.bottom
-            anchors.margins: Kirigami.Units.smallSpacing
-            spacing: Kirigami.Units.smallSpacing
-            Badge { visible: root.explicitContent && Roon.prefs.albumExplicit !== false; label: "E" }
-            Badge { visible: root.tidal && Roon.prefs.albumTidal !== false; label: "TIDAL" }
-            Badge { visible: root.inLibrary && Roon.prefs.albumInLibrary !== false; iconName: "folder-music" }
-            Badge { visible: root.compilation && !!Roon.prefs.albumCompilation; iconName: "group" }
+        Loader {
+            anchors.fill: parent
+            active: root.circle
+            sourceComponent: PersonAvatar {
+                name: root.title
+                imageKey: root.circle ? root.imageKey : ""
+            }
         }
     }
-    PersonAvatar {
-        id: avatar
-        visible: root.circle
-        width: parent.width
-        height: width
-        name: root.title
-        imageKey: root.circle ? root.imageKey : ""
+    Component {
+        id: coverComp
+        CoverImage {
+            imageKey: root.imageKey
+            requestSize: 360
+            fallbackIcon: root.fallbackIcon
+            radius: Kirigami.Units.cornerRadius * 2
+            Rectangle {
+                anchors.fill: parent
+                radius: parent.radius
+                color: Kirigami.Theme.textColor
+                opacity: hover.hovered ? 0.06 : 0
+            }
+            Loader {
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.margins: Kirigami.Units.smallSpacing
+                active: hover.hovered && root.playable && !Kirigami.Settings.tabletMode && !Kirigami.Settings.isMobile
+                sourceComponent: Controls.RoundButton {
+                    highlighted: true
+                    icon.name: "media-playback-start"
+                    text: "Play now"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    onClicked: root.playClicked()
+                }
+            }
+            Loader {
+                anchors.left: parent.left
+                anchors.bottom: parent.bottom
+                anchors.margins: Kirigami.Units.smallSpacing
+                active: (root.explicitContent && Roon.prefs.albumExplicit !== false)
+                    || (root.tidal && Roon.prefs.albumTidal !== false)
+                    || (root.inLibrary && Roon.prefs.albumInLibrary !== false)
+                    || (root.compilation && !!Roon.prefs.albumCompilation)
+                sourceComponent: Row {
+                    spacing: Kirigami.Units.smallSpacing
+                    Badge { visible: root.explicitContent && Roon.prefs.albumExplicit !== false; label: "E" }
+                    Badge { visible: root.tidal && Roon.prefs.albumTidal !== false; label: "TIDAL" }
+                    Badge { visible: root.inLibrary && Roon.prefs.albumInLibrary !== false; iconName: "folder-music" }
+                    Badge { visible: root.compilation && !!Roon.prefs.albumCompilation; iconName: "group" }
+                }
+            }
+        }
     }
 
     ColumnLayout {
         id: texts
-        anchors.top: (root.circle ? avatar : cover).bottom
+        anchors.top: art.bottom
         anchors.topMargin: Kirigami.Units.smallSpacing
         width: parent.width
         spacing: 0

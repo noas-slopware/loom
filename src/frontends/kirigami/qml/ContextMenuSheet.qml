@@ -206,11 +206,15 @@ Item {
                 e.push({ icon: "documentinfo", text: "View file info…", action: "fileInfo" });
             if (t.local)
                 e.push({ icon: "folder-open", text: "Go to folder", action: "goFolder" });
+            if (!streaming && k === "track")
+                e.push({ icon: "document-edit", text: "Edit track…", action: "edit", description: "Opens Roon's track editor." });
             if (t.local)
                 e.push({ icon: "edit-delete", text: "Delete…", action: "previewDelete" });
             if (t.inLibrary && t.service)
                 e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
+            if (!streaming && k === "track")
+                host.libraryEntries(e, "track", sep);
             if (k === "queue")
                 return e;
             sep();
@@ -227,6 +231,9 @@ Item {
             if (t.inLibrary && t.service)
                 e.push({ icon: "edit-delete", text: "Remove from library…", action: "removeLibrary" });
             e.push({ icon: "dialog-cancel", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
+            if (t.inLibrary !== false)
+                e.push({ icon: "document-edit", text: "Edit album…", action: "edit", description: "Opens Roon's album editor." });
+            host.libraryEntries(e, "album", sep);
             sep();
             e.push({ icon: "media-playlist-shuffle", text: "Shuffle", action: "play:shuffle" });
             e.push({ icon: "media-skip-forward", text: "Add next", action: "play:next" });
@@ -269,6 +276,33 @@ Item {
         return e;
     }
 
+    // Visibility in Roon (hide / unhide) and, for local files, Your file (rescan, re-identify, re-analyze).
+    // Roon's wording and descriptions; the Unhide entry belongs where the item is hidden.
+    function libraryEntries(e, what, sep) {
+        const t = host.t, album = what === "album", local = !!t.local;
+        sep();
+        e.push({ header: "Visibility in Roon" });
+        if (t.hidden)
+            e.push({ icon: "view-visible", text: album ? "Unhide album" : "Unhide track", action: "unhide",
+                     description: album ? "Unhides albums you've previously hidden in Roon. To see all hidden albums, visit Settings."
+                                        : "Unhides tracks you've previously hidden in Roon. To see all hidden tracks, visit Settings." });
+        else
+            e.push({ icon: "view-hidden", text: album ? "Hide album" : "Hide track", action: "hide",
+                     description: album ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings."
+                                        : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings." });
+        if (!local)
+            return;
+        e.push({ header: "Your file" });
+        e.push({ icon: "view-refresh", text: album ? "Rescan album" : "Rescan track", action: "file:libReScan",
+                 description: album ? "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album."
+                                    : "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder." });
+        e.push({ icon: "edit-find", text: album ? "Re-identify album" : "Re-identify track", action: "file:libReIdentify",
+                 description: "Tries to match these " + (album ? "albums" : "tracks") + " to Roon's database, just like a new import. This will not affect any edits you've made previously." });
+        e.push({ icon: "tools-check-spelling", text: album ? "Re-analyze album" : "Re-analyze track", action: "file:libReAnalyze",
+                 description: album ? "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis."
+                                    : "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis." });
+    }
+
     // What the menu is about, read before it closes (the Core resets the menu's subject after).
     function act(action, args) {
         const k = host.menuKind, id = host.t.oid || host.oid;
@@ -277,7 +311,9 @@ Item {
     }
 
     function trigger(entry) {
-        const a = entry.action, k = host.menuKind, id = host.t.oid || host.oid, t = host.t;
+        // An album menu from the open page's own ⋯ has no oid of its own: it is the open album.
+        const a = entry.action, k = host.menuKind, t = host.t;
+        const id = host.t.oid || host.oid || (k === "album" ? String(Roon.album.oid || "") : "");
         if (a.startsWith("go:album:")) { Router.go("album", a.substring(9)); return; }
         if (a.startsWith("go:artist:")) { Router.go("artist", a.substring(10)); return; }
         if (a.startsWith("go:work:")) { Router.go("work", a.substring(8)); return; }
@@ -289,6 +325,21 @@ Item {
             const dk = k === "queue" ? "track" : k, doid = k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id;
             if (Roon.mock) Roon.requestRemoveFromLibrary(dk, doid);
             else Roon.muse("previewDelete", { kind: dk, oid: doid });
+            return;
+        }
+        if (a === "hide" || a === "unhide") {
+            Roon.muse("libHide", { kind: k === "album" ? "album" : "track", oids: [k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id], hide: a === "hide" });
+            host.closeMenu();
+            return;
+        }
+        if (a.startsWith("file:")) {
+            Roon.muse(a.substring(5), { kind: k === "album" ? "album" : "track", oids: [k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id] });
+            host.closeMenu();
+            return;
+        }
+        if (a === "edit") {
+            host.closeMenu();
+            editor.openFor(k === "album" ? "album" : "track", k === "queue" ? (t.trackOid || host.hint.trackOid || "") : id);
             return;
         }
         if (a === "radioExplicit") { Roon.muse("setRadioExplicitFilter", { on: !entry.checked }); return; }
@@ -394,6 +445,8 @@ Item {
 
     // Roon's delete flow: preview, items, "are you sure", results.
     DeleteFlowDialog { id: deleteFlow }
+    MetadataEditorDialog { id: editor }
+    function openEditor(kind, oid) { editor.openFor(kind, oid); }
 
     // Roon's confirmations, in Roon's words.
     function confirmDeletePlaylist(oid, title) {

@@ -16,6 +16,9 @@ Item {
     property string fallbackIcon: ""
     property var artists: []
     property bool compilation: false
+    property string menuKind
+    property string menuOid
+    property string menuKey
     signal clicked()
     signal playClicked()
 
@@ -34,6 +37,9 @@ Item {
         playable: card.playable
         artists: card.artists
         compilation: card.compilation
+        menuKind: card.menuKind
+        menuOid: card.menuOid
+        menuKey: card.menuKey
         onClicked: card.clicked()
         onPlayClicked: card.playClicked()
     }

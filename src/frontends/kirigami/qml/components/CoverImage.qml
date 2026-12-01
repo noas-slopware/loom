@@ -32,12 +32,15 @@ Item {
         shadow.yOffset: root.shadow ? Kirigami.Units.smallSpacing : 0
         shadow.color: Qt.rgba(0, 0, 0, 0.28)
     }
-    Kirigami.Icon {
+    // The placeholder only exists until the art is there (a covers grid keeps hundreds of these).
+    Loader {
         anchors.centerIn: parent
         width: Math.min(Kirigami.Units.iconSizes.large, parent.width / 2)
         height: width
-        source: root.fallbackIcon
-        visible: img.status !== Image.Ready
-        opacity: 0.4
+        active: img.status !== Image.Ready
+        sourceComponent: Kirigami.Icon {
+            source: root.fallbackIcon
+            opacity: 0.4
+        }
     }
 }

@@ -18,7 +18,25 @@ Kirigami.ScrollablePage {
 
     readonly property var rows: Roon.list("liveradio")
     readonly property var cats: Roon.list("radiocategories")
-    readonly property var local: (Roon.home && Roon.home.stations) || []
+    // Local stations: the Core's list for a radius (25..500, miles or kilometres by locale) and the
+    // languages chosen; with nothing chosen yet, the popular ones Home shows.
+    property int radius: 50
+    property var langs: []
+    readonly property bool metric: Qt.locale().measurementSystem === Locale.MetricSystem
+    readonly property var radii: [25, 50, 100, 250, 500]
+    readonly property var localRows: Roon.list("localradio")
+    readonly property var recentRows: Roon.list("recentradio")
+    readonly property var local: localRows.count > 0 ? snapLocal.items : ((Roon.home && Roon.home.stations) || [])
+    readonly property var recent: snapRecent.items
+    function loadLocal() {
+        Roon.muse("liveRadioLanguages", { radius: radius });
+        const a = { radius: radius };
+        if (langs.length > 0)
+            a.languages = langs;
+        Roon.loadList("localradio", a);
+    }
+    RowSnapshot { id: snapLocal; rows: pg.localRows }
+    RowSnapshot { id: snapRecent; rows: pg.recentRows }
     readonly property string categoryTitle: {
         for (let i = 0; i < cats.count; i++) {
             const c = cats.get(i);
@@ -32,6 +50,8 @@ Kirigami.ScrollablePage {
     Component.onCompleted: {
         Roon.loadHome();
         reload();
+        loadLocal();
+        Roon.loadList("recentradio");
     }
     Connections {
         target: Roon
@@ -59,11 +79,48 @@ Kirigami.ScrollablePage {
             }
         }
 
-        // Local stations: big logo tiles.
+        // Local stations: radius and languages, then big logo tiles.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: pg.category === "" && filterField.text === ""
+            spacing: Kirigami.Units.smallSpacing
+            Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Local stations"; elide: Text.ElideRight }
+            Controls.ComboBox {
+                id: radiusBox
+                model: pg.radii.map(r => r + (pg.metric ? " kilometer radius" : " mile radius"))
+                currentIndex: Math.max(0, pg.radii.indexOf(pg.radius))
+                onActivated: index => { pg.radius = pg.radii[index]; pg.loadLocal(); }
+                Controls.ToolTip.text: "Local stations radius"
+                Controls.ToolTip.visible: hovered
+            }
+            Controls.ToolButton {
+                id: langButton
+                icon.name: "preferences-desktop-locale"
+                text: "Languages"
+                display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                onClicked: langMenu.popup(langButton, 0, langButton.height)
+                Controls.Menu {
+                    id: langMenu
+                    Instantiator {
+                        model: (Roon.liveRadio && Roon.liveRadio.languages) || []
+                        delegate: Controls.MenuItem {
+                            required property var modelData
+                            readonly property string code: String(modelData.code || modelData.id || modelData.tag || modelData.name || modelData)
+                            text: String(modelData.name || modelData.title || modelData.native || modelData)
+                            checkable: true
+                            checked: pg.langs.indexOf(code) >= 0
+                            onTriggered: { pg.langs = checked ? pg.langs.concat([code]) : pg.langs.filter(x => x !== code); pg.loadLocal(); }
+                        }
+                        onObjectAdded: (i, o) => langMenu.insertItem(i, o)
+                        onObjectRemoved: (i, o) => langMenu.removeItem(o)
+                    }
+                }
+            }
+        }
         Shelf {
             id: localShelf
             Layout.fillWidth: true
-            title: "Local stations"
+            title: ""
             visible: pg.local.length > 0 && pg.category === "" && filterField.text === ""
             itemWidth: Kirigami.Units.gridUnit * 9
             itemHeight: itemWidth + Kirigami.Units.gridUnit * 3
@@ -71,6 +128,28 @@ Kirigami.ScrollablePage {
             delegate: AlbumCell {
                 required property var modelData
                 width: localShelf.itemWidth
+                imageKey: modelData.image || ""
+                title: modelData.title || ""
+                subtitle: modelData.subtitle || ""
+                detail: modelData.detail || ""
+                fallbackIcon: "radio"
+                playable: true
+                onClicked: Roon.activateRow(modelData)
+                onPlayClicked: Roon.activateRow(modelData)
+            }
+        }
+
+        Shelf {
+            id: recentShelf
+            Layout.fillWidth: true
+            title: "Recently played"
+            visible: pg.recent.length > 0 && pg.category === "" && filterField.text === ""
+            itemWidth: Kirigami.Units.gridUnit * 9
+            itemHeight: itemWidth + Kirigami.Units.gridUnit * 3
+            model: pg.recent
+            delegate: AlbumCell {
+                required property var modelData
+                width: recentShelf.itemWidth
                 imageKey: modelData.image || ""
                 title: modelData.title || ""
                 subtitle: modelData.subtitle || ""

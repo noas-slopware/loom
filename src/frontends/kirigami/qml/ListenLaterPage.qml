@@ -14,6 +14,8 @@ Kirigami.ScrollablePage {
 
     readonly property var rows: Roon.list("listenlater")
     RowSnapshot { id: snap; rows: pg.rows; filter: filterField.text }
+    // Roon moves items to a "Played" section after the thresholds in Settings; the rows say so (played).
+    readonly property int playedCount: snap.items.filter(r => !!r.played).length
 
     function activate(r) {
         switch (r.kind) {
@@ -40,6 +42,44 @@ Kirigami.ScrollablePage {
                 color: Kirigami.Theme.disabledTextColor
             }
             Item { Layout.fillWidth: true }
+            Controls.ToolButton {
+                visible: pg.playedCount > 0
+                icon.name: "go-down"
+                text: "Jump to played items"
+                display: Controls.AbstractButton.IconOnly
+                onClicked: {
+                    const i = snap.items.findIndex(r => !!r.played);
+                    if (i >= 0) list.positionViewAtIndex(i, ListView.Beginning);
+                }
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: text
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            }
+            Controls.ToolButton {
+                id: llMore
+                icon.name: "overflow-menu"
+                text: "More"
+                display: Controls.AbstractButton.IconOnly
+                onClicked: llMenu.popup(llMore, llMore.width - llMenu.implicitWidth, llMore.height)
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: text
+                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                Controls.Menu {
+                    id: llMenu
+                    Controls.MenuItem {
+                        text: "Mark all as unplayed"
+                        icon.name: "edit-undo"
+                        enabled: pg.playedCount > 0
+                        onTriggered: Roon.muse("listenLaterMarkAllUnplayed")
+                    }
+                    Controls.MenuItem {
+                        text: "Clear all played"
+                        icon.name: "edit-clear-all"
+                        enabled: pg.playedCount > 0
+                        onTriggered: Roon.muse("listenLaterClearPlayed")
+                    }
+                }
+            }
             Kirigami.SearchField {
                 id: filterField
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 14
@@ -51,8 +91,25 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         clip: true
-        model: snap.items
+        model: snap.items.map(r => Object.assign({}, r, { group: r.played ? "played" : "list" }))
         boundsBehavior: Flickable.StopAtBounds
+        section.property: "group"
+        section.criteria: ViewSection.FullString
+        section.delegate: Kirigami.ListSectionHeader {
+            required property string section
+            readonly property bool played: section === "played"
+            width: ListView.view ? ListView.view.width : 0
+            height: played ? implicitHeight : 0
+            clip: true
+            label: played ? Ui.plural(pg.playedCount, "played item") : ""
+            // Roon's "Back to my list".
+            Controls.ToolButton {
+                visible: !!parent && !!parent.played
+                text: "Back to my list"
+                icon.name: "go-up"
+                onClicked: list.positionViewAtBeginning()
+            }
+        }
         delegate: Controls.ItemDelegate {
             id: row
             required property var modelData

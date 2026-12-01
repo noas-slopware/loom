@@ -70,6 +70,9 @@ qt_add_qml_module(loom-kirigami
         qml/ServiceMorePage.qml
         qml/ServiceGenrePage.qml
         qml/ContextMenuSheet.qml
+        qml/MetadataEditorDialog.qml
+        qml/StationEditDialog.qml
+        qml/HistoryEditorDialog.qml
         qml/DeleteFlowDialog.qml
         qml/menus/MenuHeader.qml
         qml/menus/MenuQuickActions.qml
@@ -84,6 +87,11 @@ qt_add_qml_module(loom-kirigami
         qml/settings/SettingsListenLaterDialog.qml
         qml/settings/SettingsAuthorizationsDialog.qml
         qml/settings/SettingsStorageDialog.qml
+        qml/settings/ServerSection.qml
+        qml/settings/ArcSection.qml
+        qml/settings/BackupsSection.qml
+        qml/settings/LibrarySection.qml
+        qml/settings/ServicesSection.qml
         qml/settings/StorageFolderPicker.qml
         qml/settings/StorageShareDialog.qml
         qml/PlaylistDialogs.qml
@@ -113,9 +121,15 @@ qt_add_qml_module(loom-kirigami
         qml/components/ServicePlaylistCard.qml
         qml/components/ServiceMark.qml
         qml/components/ScrollToTop.qml
+        qml/components/StarRating.qml
+        qml/components/EssentialsStrip.qml
+        qml/components/EssentialsPlayer.qml
+        qml/components/ConcertsSection.qml
+        qml/components/SeekSlider.qml
         qml/shell/ZonePicker.qml
         qml/shell/VolumePopup.qml
         qml/shell/ZoneSettingsDialog.qml
+        qml/shell/ZoneSetupSection.qml
         qml/shell/DisplaysDialog.qml
         qml/shell/NpCustomizeDialog.qml
         qml/shell/BookmarksDialog.qml
@@ -156,6 +170,10 @@ qt_add_resources(loom-kirigami "kirigami_icons"
 )
 
 target_compile_definitions(loom-kirigami PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
+option(LOOM_KIRIGAMI_PERF "loom-kirigami: --perf page profiling hook" OFF)
+if(LOOM_KIRIGAMI_PERF)
+    target_compile_definitions(loom-kirigami PRIVATE LOOM_PERF=1)
+endif()
 if(LOOM_KIRIGAMI_TEST_INPUT)
     target_compile_definitions(loom-kirigami PRIVATE LOOM_TEST_INPUT=1)
     target_link_libraries(loom-kirigami PRIVATE Qt6::GuiPrivate)

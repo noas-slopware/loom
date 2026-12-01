@@ -22,6 +22,13 @@ Controls.Popup {
 
     readonly property var zone: Roon.currentZone
     readonly property var outputs: zone.outputs || []
+    readonly property bool allMuted: outputs.length > 0 && outputs.every(o => !!o.muted)
+    // Roon's nudge: the zone's device can take volume limits and none are set yet.
+    readonly property var zsu: Roon.zoneSetup || ({})
+    readonly property var setupEndpoint: (zsu.endpoints || [])[0] || null
+    readonly property bool limitsHint: !!setupEndpoint && !!setupEndpoint.supportsVolumeLimits
+        && (setupEndpoint.volumeSoftLimit === null || setupEndpoint.volumeSoftLimit === undefined)
+        && (setupEndpoint.volumeHardLimitMax === null || setupEndpoint.volumeHardLimitMax === undefined)
     readonly property bool anyDisplayActive: (Roon.displays || []).some(d => !!d.activeOnCurrent)
     readonly property Item overlay: Controls.Overlay.overlay
 
@@ -110,6 +117,26 @@ Controls.Popup {
                     }
                 }
             }
+        }
+        Controls.Button {
+            visible: root.outputs.length > 1
+            Layout.alignment: Qt.AlignLeft
+            icon.name: root.allMuted ? "audio-volume-high" : "audio-volume-muted"
+            text: root.allMuted ? "UnMute all" : "Mute all"
+            onClicked: Roon.muse("muteAll", { on: !root.allMuted })
+        }
+        RowLayout {
+            visible: root.limitsHint
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.largeSpacing
+            Controls.Label {
+                Layout.fillWidth: true
+                text: "Volume limits ensure your music doesn't get too loud."
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+                font: Ui.smallFont
+            }
+            Controls.Button { text: "Set limits now"; onClicked: { root.close(); root.zoneSettings(); } }
         }
     }
 

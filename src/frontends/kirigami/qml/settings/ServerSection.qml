@@ -1,0 +1,126 @@
+import QtQuick
+import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+import org.kde.kirigamiaddons.formcard as FormCard
+import LoomKirigami
+
+// Settings > Server: the Roon Server card (name, hardware, the account it is signed in with,
+// read-only) and Roon's Setup tab (server name, Squeezebox support, remotes, updates, the subnet
+// for Linn streaming, Add HQPlayer). All of it lives on the Core; loomd follows it (serverSettings).
+ColumnLayout {
+    id: root
+    readonly property var ss: Roon.serverSettings || ({})
+    readonly property var server: ss.server || ({})
+    readonly property var account: ss.account || ({})
+    readonly property var setup: ss.setup || ({})
+    readonly property bool loaded: !!ss.server
+    spacing: 0
+
+    Component.onCompleted: Roon.muse("coreLoad")
+
+    function accountText() {
+        if (account.status === "LoggedIn")
+            return [account.firstName, account.lastName].filter(x => !!x).join(" ") + (account.email ? " (" + account.email + ")" : "");
+        return account.status === "NoAccountConfigured" ? "No account configured" : (account.status || "Unknown");
+    }
+    function updateName(m) { return m === "AutoCompatible" ? "Install compatible updates automatically" : m === "AutoAlways" ? "Install all updates automatically" : "Ask before installing"; }
+
+    FormCard.FormHeader { title: root.server.coreName ? root.server.coreName + " Server" : "Server" }
+    FormCard.FormCard {
+        FormCard.FormTextDelegate {
+            text: root.server.name || root.server.coreName || "Roon Server"
+            description: [root.server.hardwareVendor, root.server.hardwareModel, root.server.platform,
+                          root.server.roonOsVersion || root.server.firmwareVersion].filter(x => !!x).join(" · ")
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormTextFieldDelegate {
+            id: nameField
+            label: "Server name"
+            text: root.setup.name !== undefined ? root.setup.name : (root.server.name || "")
+            description: root.server.nameDefault ? "Default: " + root.server.nameDefault : ""
+            onAccepted: if (text.trim() !== "" && text.trim() !== root.setup.name) Roon.muse("coreSetMachineName", { name: text.trim() })
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormTextDelegate {
+            text: "Signed in as"
+            description: root.accountText()
+        }
+        FormCard.FormTextDelegate {
+            visible: !!root.account.country
+            text: "Account"
+            description: (root.account.machineStatus ? root.account.machineStatus + " · " : "") + (root.account.country || "")
+        }
+    }
+
+    FormCard.FormHeader { title: "Setup"; visible: root.loaded }
+    FormCard.FormCard {
+        visible: root.loaded
+        FormCard.FormSwitchDelegate {
+            visible: !!(root.setup.squeezebox && root.setup.squeezebox.supported)
+            text: "Enable Squeezebox support"
+            description: root.setup.squeezebox && root.setup.squeezebox.activity ? "Activity: " + root.setup.squeezebox.activity : ""
+            checked: !!(root.setup.squeezebox && root.setup.squeezebox.enabled)
+            onToggled: Roon.muse("coreSetEnableSqueezebox", { on: checked })
+        }
+        FormCard.FormDelegateSeparator { visible: !!(root.setup.squeezebox && root.setup.squeezebox.supported) }
+        FormCard.FormSwitchDelegate {
+            visible: !!(root.setup.remotes && root.setup.remotes.supported)
+            text: "Accept connections from remotes"
+            description: "Turning this off can cut a remote like Loom off from your server."
+            checked: !!(root.setup.remotes && root.setup.remotes.enabled)
+            onToggled: {
+                if (checked)
+                    Roon.muse("coreSetEnableServer", { on: true });
+                else {
+                    checked = true;
+                    offConfirm.open();
+                }
+            }
+        }
+        FormCard.FormDelegateSeparator { visible: !!(root.setup.remotes && root.setup.remotes.supported) }
+        FormCard.FormComboBoxDelegate {
+            visible: !!(root.setup.update && root.setup.update.supported)
+            text: "Software updates"
+            readonly property var modes: ["AutoCompatible", "AutoAlways", "AskAlways"]
+            model: modes.map(m => root.updateName(m))
+            currentIndex: Math.max(0, modes.indexOf(root.setup.update ? root.setup.update.mode : ""))
+            onActivated: index => Roon.muse("coreSetUpdateMode", { mode: modes[index] })
+        }
+        FormCard.FormDelegateSeparator { visible: !!(root.setup.update && root.setup.update.supported) }
+        FormCard.FormTextFieldDelegate {
+            visible: !!(root.setup.songcast && root.setup.songcast.supported)
+            label: "Subnet for Linn streaming"
+            text: root.setup.songcast ? (root.setup.songcast.subnet || "") : ""
+            description: root.setup.songcast && (root.setup.songcast.subnets || []).length > 0 ? "Available: " + root.setup.songcast.subnets.join(", ") : ""
+            onAccepted: Roon.muse("coreSetSongcastSubnet", { subnet: text.trim() })
+        }
+        FormCard.FormDelegateSeparator { visible: !!(root.setup.songcast && root.setup.songcast.supported) }
+        FormCard.FormButtonDelegate {
+            visible: !!(root.setup.hqplayer && root.setup.hqplayer.supported)
+            text: "Add HQPlayer"
+            description: "Type the IP address of the device running HQPlayer."
+            icon.name: "audio-card"
+            onClicked: { hqDialog.value1 = ""; hqDialog.open(); }
+        }
+    }
+
+    SettingsFieldsDialog {
+        id: hqDialog
+        title: "Add HQPlayer"
+        message: "Type the IP address of the device running HQPlayer below."
+        label1: "IP address"
+        acceptText: "Add"
+        onSubmitted: first => Roon.muse("coreAddHqPlayer", { host: first })
+    }
+    Kirigami.PromptDialog {
+        id: offConfirm
+        title: "Stop accepting remotes?"
+        subtitle: "Remotes that connect over the network, like Loom, may lose their connection to your server and not be able to reconnect from here."
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: offConfirm.close() },
+            Kirigami.Action { text: "Turn off"; icon.name: "dialog-ok"; onTriggered: { Roon.muse("coreSetEnableServer", { on: false }); offConfirm.close(); } }
+        ]
+    }
+}
