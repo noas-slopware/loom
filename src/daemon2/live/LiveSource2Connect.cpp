@@ -547,7 +547,8 @@ void LiveSource2::openArtist(const std::string &key)
         // duplicate handling on, so a streaming copy can stand in for the library one (Neko Hacker:
         // "Neko Hacker III: Atarashi"). Verified: this spec reproduces the lab's DISCOGRAPHY group counts
         // (wotoha 6/27/14/2, Mitsukiyo 2/11/9/2, choko Main 24); DisableEquivalence... does not.
-        performerAlbums(lite, key, "discography", false, false);
+        loadDiscography();        // ... with the page's sort, filter and Focus (LiveDiscography2.cpp)
+        loadArtistShows(false);   // nugs: the Shows tab and its strip (LiveDiscography2.cpp)
         // Overview "Albums in my library" + "More from my library": the same call with
         // Filter.RequireInLibrary and DisableEquivalenceBasedDuplicateHandling (the client's
         // artistdetails sets disable_equivalence_based_duplicate_handling; Roon.Broker.Mobile ArtistPage
@@ -582,9 +583,7 @@ void LiveSource2::openArtist(const std::string &key)
                 if (!a || a->str("Title").empty()) { *complete = false; continue; }
                 Json row = albumCard(g, *a);
                 row["review"] = loom::base::simplified(plainCredits(x["Review"]["Text"].toString()));
-                rows.push_back(row);
-                if (rows.size() >= 30)
-                    break;
+                rows.push_back(row);   // all of them: the strip's view-all page shows the whole list
             }
             Json out = Json::object();
             out["newReleases"] = rows;

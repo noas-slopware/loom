@@ -816,7 +816,18 @@ const std::set<std::string> &loomd2Additions()
                                              "sampleImages", "countsText", "moreFromCollaborators", "similarPerformers",
                                              // Discover captions, focus dialog titles
                                              "caption", "daysAgo", "genreTitle", "dialogTitle", "years", "days", "bitrate",
-                                             "empty", "group"};
+                                             "empty", "group",
+                                             // parity round 2 (agent F): the artist / composition pages' browsers and Focus, nugs
+                                             // shows, the album page's genre / nugs boxes, version facts, disc versions, folder counts
+                                             "discographyLoading", "discographyStatus", "discographyStatusText", "discographyStatusDetail",
+                                             "discographyViews", "classicalPerformer", "classicalComposerOnly", "discographyCount",
+                                             "discographyFocus", "discographyFocusCounts", "viewAllTitle", "collaborator", "mediaCount",
+                                             "showType", "worksFocus", "worksFocusCounts", "focus", "focusCounts", "recordings",
+                                             "recordingsLoading", "recordingsStatus", "recordingsStatusText", "recordingsTotal",
+                                             "recordingsMore", "recordingsFocus", "recordingsFocusCounts", "shows", "nugsRecent",
+                                             "moreFromGenre", "nugsLiveShows", "nugsFansAlsoListenedTo", "discVersions", "tracksText",
+                                             "formats", "formatText", "onTidal", "onQobuz", "onKkbox", "isLocal", "dynamicRange",
+                                             "storageLocations", "canAddToLibrary", "countText", "folderCount", "fileCount"};
     return names;
 }
 
@@ -848,7 +859,10 @@ const std::vector<std::string> &loomd2CallAdditions()
                                                 "::GetOneBoxPerformerAlsoFrom(", "::GetOneBoxPerformerFeaturedCollaboration(",
                                                 "::GetOneBoxPerformerFeaturedCoveredPerformer(", "::GetOneBoxWorkTopConductors(",
                                                 "::GetOneBoxWorkTopEnsembles(", "::GetOneBoxAlbumMoreFromCollaborators(",
-                                                "::GetOneBoxAlbumSimilarPerformers("};
+                                                "::GetOneBoxAlbumSimilarPerformers(",
+                                                // parity round 2 (agent F): the album page's nugs boxes and more_from_genre
+                                                "Nugs::GetArtistRecentReleases(", "Nugs::GetPopularArtistReleases(",
+                                                "Nugs::GetSimilarReleases(", "::GetOneBoxMoreFromGenre("};
     return calls;
 }
 
@@ -2400,5 +2414,8 @@ TEST_CASE(loomd2Batches7_11_13Pages)
     CHECK(jget(props(8), "shareCard").empty());
     CHECK(!contains(calls(8), "ImageShare::Destroy"));
 }
+
+// parity round 2, agent F: the artist and composition pages' browsers, nugs shows, the album page's nugs boxes, disc versions
+#include "tst_live2_F.inc"
 
 HARNESS_MAIN()

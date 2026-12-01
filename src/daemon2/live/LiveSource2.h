@@ -615,6 +615,27 @@ private:
     std::shared_ptr<BrowseState> m_browse2;
     BrowseState &browse2();
 
+    // ---- LiveDiscography2.cpp: the artist and composition pages' browsers with Roon's sort, filter and Focus, nugs shows,
+    // the album page's genre / nugs boxes, version facts, disc versions, folder counts (parity round 2, agent F) ----
+    bool handleDiscographyCommand(const std::string &command, const Json &args);
+    void loadDiscography();
+    void loadRecordings();
+    void moreRecordings();
+    Json artistRecordingRow(const ObjectGraph &g, const RoonObject &group, const std::string &sort, bool *complete) const;
+    void loadArtistShows(bool more);
+    void loadAlbumSections(uint64_t album, std::function<void(const Json &)> apply);
+    void loadDiscVersions(int disc, const std::string &memberKey);
+    void watchFolderCounts();
+    static void versionFacts(const ObjectGraph &g, const ValueMap &v, const RoonObject &album, Json &row);
+    static Json alsoFromPeople(const ObjectGraph &g, uint64_t list, bool groups, bool *complete);
+    Fields detailFocusFields(const std::string &panel, const Json &view);
+    bool detailClassical(const std::string &panel) const;
+    void detailFocusInto(const std::string &panel, uint64_t browser, std::function<bool()> still,
+                         std::function<void(const Json &, const Json &)> apply);
+    struct DiscographyState;
+    std::shared_ptr<DiscographyState> m_discography;
+    DiscographyState &discography();
+
     // ---- added by the port (members a ported file needed that the Qt header did not have) ----
 
     bool m_homeWatching = false;             // LiveSource2Home.cpp: Qt's `m_homeConn` truth value (ScopedConnection has none)

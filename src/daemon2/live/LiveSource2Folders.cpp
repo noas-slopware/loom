@@ -460,6 +460,7 @@ void LiveSource2::openFolder(const std::string &location, const std::string &pat
         info["filter"] = m_folderFilter;
         m_roon.setFolderInfo(info);
         m_folderItems->start(m_session.get(), folders::criteriaFields(m_session->remoting(), folderQuery()));
+        watchFolderCounts();   // the counts line (LiveDiscography2.cpp)
         return;
     }
     const int seq = ++m_folderSeq;
@@ -501,6 +502,7 @@ void LiveSource2::openFolder(const std::string &location, const std::string &pat
         publishFolder();
         m_folderItems->setSubject("Folder", oid);
         m_folderItems->start(m_session.get(), folders::criteriaFields(m_session->remoting(), folderQuery()));
+        watchFolderCounts();
     }, 15000);
 }
 
@@ -542,8 +544,10 @@ bool LiveSource2::folderCommand(const std::string &command, const Json &args)
     // A new sort column / direction, or Settings > Browsing changed what the criteria carry:
     // the open folder asks again (same folder: no new GetFolder).
     if (command == "folderView" || command == "prefsChanged" || command == "languagesChanged") {
-        if (m_folderOid && m_session->graph().object(m_folderOid))
+        if (m_folderOid && m_session->graph().object(m_folderOid)) {
             m_folderItems->start(m_session.get(), folders::criteriaFields(m_session->remoting(), folderQuery()));
+            watchFolderCounts();
+        }
         return command == "folderView";   // the others have their own handlers too
     }
     if (command != "playFolder" && command != "favoriteFolder")

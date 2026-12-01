@@ -77,6 +77,8 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     // ban / unban / removeListenLater / addLibrary.
     if (handleBrowseCommand(command, args) || handleHomeMoreCommand(command, args) || handleDetailCommand(command, args))
         return;
+    if (handleDiscographyCommand(command, args))   // artist / composition page browsers, nugs shows (LiveDiscography2.cpp)
+        return;
     // Selections first: they take `oids` (or a browser's Select all) on commands that otherwise take one `oid`.
     if (handleTransportCommand(command, args))   // zones and outputs through Roon's Transport (LiveTransport2.cpp)
         return;
@@ -156,7 +158,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         if (m_artistOid) {
             const std::string artistKey = jstr(m_roon.artist(), "key");
             if (!artistKey.empty()) {
-                performerAlbums(m_artistOid, artistKey, "discography", false, false);
+                loadDiscography();   // with the page's sort, filter and Focus (LiveDiscography2.cpp)
                 performerAlbums(m_artistOid, artistKey, "libraryGroups", true, true);
             }
         }

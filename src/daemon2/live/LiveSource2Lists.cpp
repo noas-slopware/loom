@@ -347,6 +347,8 @@ void LiveSource2::loadWorkBrowser()
     if (jhas(view, "ascending") && !jget(view, "ascending").is_null())
         spec.emplace_back("OrderingIsAscending", Value(jbool(view, "ascending")));
     std::string method, specType, ret;
+    for (auto &fv : detailFocusFields(albums ? "workAlbums" : "workRecordings", view))   // the Focus values (LiveDiscography2.cpp)
+        filter.push_back(std::move(fv));
     if (albums) {
         spec.emplace_back("DiscographyVersion", Value(1));
         spec.emplace_back("Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.AlbumBrowserFilter", filter)));
@@ -376,6 +378,9 @@ void LiveSource2::loadWorkBrowser()
         const uint64_t browser = v.refOid();
         m_workBrowser = browser;
         m_session->retain(browser);
+        detailFocusInto(albums ? "workAlbums" : "workRecordings", browser,
+                        [this, life, seq, bseq] { return life && seq == m_workSeq && bseq == m_workBrowserSeq; },
+                        [this, seq](const Json &cols, const Json &counts) { mergeWork(seq, Json{{"focus", cols}, {"focusCounts", counts}}); });
         untilComplete([this, life, seq, bseq, browser, albums] {
             if (!life || seq != m_workSeq || bseq != m_workBrowserSeq)
                 return true;
@@ -503,6 +508,8 @@ void LiveSource2::loadArtistWorks()
         filter.emplace_back("RequireInLibrary", Value(true));
     if (jbool(view, "favorites"))
         filter.emplace_back("RequireIsFavorite", Value(true));
+    for (auto &fv : detailFocusFields("compositions", view))   // the Focus values (LiveDiscography2.cpp)
+        filter.push_back(std::move(fv));
     Fields spec{{"Ordering", jhas(view, "ordering") ? Value::fromJson(jget(view, "ordering")) : Value("Popularity")},
                 {"Filter", Value(buildStruct(rem, "Sooloos.Broker.Api.WorkBrowserFilter", filter))}};
     if (!jstr(view, "catalog").empty())
@@ -530,6 +537,8 @@ void LiveSource2::loadArtistWorks()
         const uint64_t browser = v.refOid();
         m_artistWorksBrowser = browser;
         m_session->retain(browser);
+        detailFocusInto("compositions", browser, [this, life, seq] { return life && seq == m_artistWorksSeq; },
+                        [merge](const Json &cols, const Json &counts) { merge(Json{{"worksFocus", cols}, {"worksFocusCounts", counts}}); });
         untilComplete([this, life, seq, browser, merge] {
             if (!life || seq != m_artistWorksSeq)
                 return true;
