@@ -1,0 +1,42 @@
+K General/x	35
+K Zed/y	36
+K alpha/z	37
+K atat	4040626172
+K atstart	40666f6f
+K bytesempty	
+K bytesnul	6162003180ff7a
+K bytesplain	5b7b2261223a22ed959c227d5d
+K comma	612c62
+K ctl	07080c0b0d
+K empty	
+K emptylist	
+K eq	613d62
+K grp/é	33
+K grp/키	32
+K hexafter	610131627f63
+K hexdig	7f46
+K inv	
+K key with space/and:colon	31
+K lead	206c656164
+K list	617c622c637c20647c
+K nulafter	780037
+K num/bfalse	66616c7365
+K num/double	302e3235
+K num/double100	313030
+K num/doublebig	31652b3231
+K num/doublefrac	3132333435362e373839
+K num/doublesmall	312e35652d3037
+K num/float	302e3130303030303030313439303131363132
+K num/i64	2d39303030303030303030
+K num/neg	2d35
+K num/u64	3138343436373434303733373039353531363135
+K onelist	6f6e65
+K quote	7361792022686922205c206261636b097461620a6e6c
+K rect	
+K semi	613b62
+K sort/albums/asc	74727565
+K toplevel	74727565
+K trail	747261696c20
+K utf	ed959ceab5adec96b420e697a5e69cace8aa9e20f09f9880
+K varlist	317c74776f7c74727565
+K varlist1	

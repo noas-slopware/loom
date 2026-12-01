@@ -1,0 +1,55 @@
+// Roon's Focus panel on My Albums: the columns it shows (read from the AlbumQueryInfo that
+// Library::GetAlbumQueryInfo returns for the current criteria) and the AlbumQueryCriteria
+// members each applied value becomes. Mapping from the official client's AlbumFocus.cs
+// (ToQueryCriteria) and AlbumFocusStats.cs; labels from its UI strings.
+//
+// Filters, modes and the columns are IPC data (JSON); criteria are struct members (Fields).
+#pragma once
+
+#include "Args.h"
+
+#include "base/Json.h"
+
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace loom::intern2 {
+
+class ObjectGraph;
+class Remoting;
+struct RoonObject;
+
+using NameFn = std::function<std::string(const RoonObject &)>;
+
+// filters: [{column, id, text, exclude}] in the order they were applied.
+// modes: {column: "any"} for the columns with Match all / Match any (genres, performers,
+// composers, production, labels); anything else is "all", except labels, which Roon starts on "any".
+// The five *Mode members go out in that column order (the Qt port's QHash order varied per run).
+Fields focusCriteria(const loom::base::Json &filters, const loom::base::Json &modes);
+
+// Columns in Roon's order: [{id, title, multi, more, values [{id, text, count, selected, exclude}],
+// all [...] (fixed lists: every value, for View more)}]. Values keep at most 6 rows like Roon.
+// name(): a performer's display name in the user's languages.
+loom::base::Json focusColumns(const ObjectGraph &g, const RoonObject &info, const loom::base::Json &filters,
+                              const NameFn &name, bool *complete);
+
+// The columns whose View more asks the Core (AlbumQueryInfo::<method>(string textfilter)
+// -> IList<HistogramItem<valueType>>): genres, performers, composers, production, labels.
+struct FocusMore { std::string method; std::string valueType; };
+FocusMore focusMoreMethod(const std::string &column);
+// Rows of such a list: [{id, text, count}] by count, then name (AlbumFocusStats.GetPerformers).
+loom::base::Json focusMoreRows(const ObjectGraph &g, const std::string &column, const ValueList &items, const NameFn &name,
+                               bool *complete);
+
+// Create Smart Playlist: Playlists::CreatePlaylistFromParameters(PlaylistParameters, ResultCallback<Playlist>)
+// (official client Playlists.CreateSmartPlaylist: Profile, Name, AlbumCriteria; no folder, no tracks).
+std::vector<std::string> smartPlaylistParamTypes();
+Bytes smartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::string &name, const Fields &albumCriteria);
+Bytes trackSmartPlaylistArgs(Remoting &rem, uint64_t profileOid, const std::string &name, const Fields &trackCriteria);
+
+// The object oids a filter list points at (performers, storage locations): keep them alive.
+std::vector<uint64_t> focusFilterOids(const loom::base::Json &filters);
+
+} // namespace loom::intern2

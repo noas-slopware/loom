@@ -1,0 +1,322 @@
+#include "Session.h"
+
+#include "base/Log.h"
+#include "base/Strings.h"
+
+#include <format>
+
+namespace loom::intern2 {
+
+using namespace loom::base;
+
+namespace {
+
+// GETSVC on this GUID hands back the Root service; the Core then streams its graph.
+const Bytes &rootServiceGuid()
+{
+    static const Bytes guid = fromHex("bcd36e8478a3e111b2725b4a6188709b");
+    return guid;
+}
+
+// The Core drops a peer after ~30 s without traffic from it. Send a PING only
+// after this much outbound silence; any other traffic (including our PING
+// answers) re-arms the timer, so a busy session never pings.
+constexpr int kKeepaliveIdleMs = 10000;
+
+// Debounce: models release in bursts (a page scrolled away, a view closed).
+constexpr int kSweepDelayMs = 2000;
+// Updates from the Core (now playing, queue, seek) orphan the objects they replace.
+// Sweep after a batch that changed something, at most this often, like the official
+// client's 30 s _CompactTable; an idle Core with nothing changing costs nothing.
+constexpr int kSweepAfterChangesMs = 30000;
+
+bool isIdentWordChar(char c)
+{
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_';
+}
+bool allWord(std::string_view s) { return std::all_of(s.begin(), s.end(), isIdentWordChar); }
+bool allLetters(std::string_view s)
+{
+    return std::all_of(s.begin(), s.end(), [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z'); });
+}
+
+bool dryRun()
+{
+    static const bool on = envInt("LOOM_DRY_RUN") == 1 || envInt("DUXROON_DRY_RUN") == 1;
+    return on;
+}
+
+} // namespace
+
+Session::Session(Loop &loop) : m_loop(loop), m_keepalive(loop), m_sweep(loop)
+{
+    m_sweep.setSingleShot(true);
+    m_sweep.setCallback([this] { sweepNow(); });
+    m_keepalive.setSingleShot(true);
+    m_keepalive.setInterval(kKeepaliveIdleMs);
+    m_keepalive.setCallback([this] {
+        if (m_state != State::Ready && m_state != State::Loading)
+            return;
+        ++m_pingsSent;
+        m_remoting->ping([this, g = m_life.guard()](const CallResult &r) {
+            if (g && r.transportError && m_conn)
+                m_conn->close();
+        });
+    });
+}
+
+Session::~Session()
+{
+    // Cut every signal into us before the members (Connection, Remoting) go away.
+    m_life.reset();
+    m_connections.clear();
+    m_keepalive.stop();
+    m_sweep.stop();
+    if (m_recording)
+        std::fclose(m_recording);
+}
+
+void Session::retain(uint64_t oid)
+{
+    if (oid)
+        m_retained[oid]++;
+}
+
+void Session::release(uint64_t oid)
+{
+    auto it = m_retained.find(oid);
+    if (it == m_retained.end())
+        return;
+    if (--it->second <= 0)
+        m_retained.erase(it);
+    if (!m_sweep.isActive() || m_sweep.remainingTime() > kSweepDelayMs)
+        m_sweep.start(kSweepDelayMs);
+}
+
+std::vector<uint64_t> Session::retainedRoots() const
+{
+    std::vector<uint64_t> roots;
+    roots.reserve(m_retained.size() + 1);
+    for (const auto &[oid, n] : m_retained)
+        roots.push_back(oid);
+    roots.push_back(m_rootOid);
+    return roots;
+}
+
+size_t Session::unreachableCount() const
+{
+    return m_graph.objectCount() - m_graph.reachableFrom(retainedRoots()).size();
+}
+
+void Session::sweepNow()
+{
+    if (m_state != State::Ready)
+        return;
+    // Results of in-flight calls arrive before their callback can retain them.
+    if (m_remoting->pendingCount() > 0) {
+        m_sweep.start(kSweepDelayMs);
+        return;
+    }
+    const auto live = m_graph.reachableFrom(retainedRoots());
+    std::vector<uint64_t> dead;
+    for (uint64_t oid : m_graph.allOids())
+        if (!live.contains(oid))
+            dead.push_back(oid);
+    m_lastSweepReleased = int(dead.size());
+    m_totalReleased += m_lastSweepReleased;
+    if (dead.empty())
+        return;
+    for (size_t i = 0; i < dead.size(); i += 1000)
+        m_remoting->gcObjects(std::vector<uint64_t>(dead.begin() + ptrdiff_t(i),
+                                                    dead.begin() + ptrdiff_t(std::min(dead.size(), i + 1000))));
+    m_graph.forget(dead);
+}
+
+bool Session::startRecording(const std::string &path)
+{
+    if (m_recording)
+        std::fclose(m_recording);
+    m_recording = std::fopen(path.c_str(), "we");
+    return m_recording != nullptr;
+}
+
+int64_t Session::elapsedMs() const
+{
+    return std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - m_clock).count();
+}
+
+void Session::record(char dir, const Bytes &bytes)
+{
+    if (!m_recording)
+        return;
+    const std::string line = std::format("{} {} {}\n", dir, elapsedMs(), toHex(bytes));
+    std::fwrite(line.data(), 1, line.size(), m_recording);
+}
+
+void Session::setState(State s)
+{
+    if (m_state == s)
+        return;
+    m_state = s;
+    stateChanged.emit(s);
+}
+
+void Session::open(const std::string &host, const std::string &coreId, uint16_t port)
+{
+    if (m_state != State::Idle) {
+        logWarning("loom: Session::open on a used session");
+        return;
+    }
+    const Bytes brokerId = Connection::brokerIdFromCoreId(coreId);
+    m_clock = std::chrono::steady_clock::now();
+    m_conn = std::make_unique<Connection>(m_loop);
+    m_remoting = std::make_unique<Remoting>(*m_conn, m_loop);   // connects to the Connection first, like the Qt port
+
+    m_connections.push_back(m_conn->dataReceived.scoped([this](const Bytes &b) { record('<', b); }));
+    m_connections.push_back(m_conn->bytesSent.scoped([this](const Bytes &b) {
+        record('>', b);
+        armKeepalive();
+    }));
+    m_connections.push_back(m_conn->established.scoped([this] { onEstablished(); }));
+    m_connections.push_back(m_conn->closed.scoped([this](const std::string &reason) {
+        m_keepalive.stop();
+        setState(State::Closed);
+        if (m_recording)
+            std::fflush(m_recording);
+        closed.emit(reason);
+    }));
+    m_connections.push_back(m_remoting->pingReceived.scoped([this] { ++m_pingsReceived; }));
+    m_connections.push_back(m_remoting->pushed.scoped([this](const Frame &f) {
+        const Guard g = m_life.guard();
+        m_graph.ingest(f);
+        if (g)
+            frameIn.emit(f);
+    }));
+    // The initial graph is done when the first FLUSH lands after GETSVC(root) answered.
+    m_connections.push_back(m_graph.objectChanged.scoped([this](uint64_t, const std::string &, bool) { m_changedSinceFlush = true; }));
+    m_connections.push_back(m_graph.flushed.scoped([this] {
+        m_flushedOnce = true;
+        if (m_state == State::Loading && m_rootResolved) {
+            setState(State::Ready);
+            m_changedSinceFlush = false;
+            ready.emit();
+            return;
+        }
+        if (m_state == State::Ready && m_changedSinceFlush && !m_sweep.isActive())
+            m_sweep.start(kSweepAfterChangesMs);
+        m_changedSinceFlush = false;
+    }));
+
+    if (brokerId.size() != 16) {
+        setState(State::Closed);
+        closed.emit(std::format("not a Roon core id: {}", coreId));
+        return;
+    }
+    setState(State::Connecting);
+    m_conn->open(host, port, brokerId);
+}
+
+void Session::onEstablished()
+{
+    setState(State::Loading);
+    m_remoting->getService(rootServiceGuid(), [this, g = m_life.guard()](bool ok, uint64_t oid, const std::string &status) {
+        if (!g)
+            return;
+        if (!ok) {
+            closed.emit(std::format("GETSVC(root) failed: {}", status));
+            if (g && m_conn)
+                m_conn->close();
+            return;
+        }
+        m_rootOid = oid;
+        m_rootResolved = true;
+        // The Core answers GETSVC(root) right AFTER the initial push's FLUSH (seen 2026-11-26:
+        // objects, FLUSH, then the rid 2 answer). Waiting for the next FLUSH then hangs until the
+        // Core happens to push something else (zone/queue change), which on a quiet Core never
+        // comes: the "Connecting to Roon..." stalls. The initial graph is complete at that FLUSH,
+        // so with nothing changed since, the session is ready now.
+        if (m_state == State::Loading && m_flushedOnce && !m_changedSinceFlush) {
+            setState(State::Ready);
+            ready.emit();
+        }
+    });
+}
+
+void Session::armKeepalive()
+{
+    if (m_state == State::Loading || m_state == State::Ready)
+        m_keepalive.start();
+}
+
+void Session::close()
+{
+    if (m_conn)
+        m_conn->close();
+}
+
+Bytes Session::profileId() const
+{
+    if (!m_profileOverride.empty())
+        return m_profileOverride;
+    for (const RoonObject *o : m_graph.byType("Profile")) {
+        const Value &v = o->field("ProfileId");
+        if (v.isBytes() && !v.toByteArray().empty())
+            return v.toByteArray();
+    }
+    return {};
+}
+
+uint64_t Session::serviceOid(const std::string &shortName) const
+{
+    const RoonObject *o = m_graph.first(shortName);
+    return o ? o->oid : 0;
+}
+
+bool Session::isReadOnlyMethod(const std::string &m)
+{
+    // ^(Get[A-Z]\w*|Browse[A-Z]\w*|Load|UnifiedSearch|UnifiedAutocomplete|RetainPage|ReleasePage|Dispose|Destroy
+    //   |Virtual[A-Za-z]*Query|ChannelQuery|GenreQuery)$
+    static const char *const exact[] = {"Load", "UnifiedSearch", "UnifiedAutocomplete", "RetainPage", "ReleasePage",
+                                        "Dispose", "Destroy", "ChannelQuery", "GenreQuery"};
+    for (const char *e : exact)
+        if (m == e)
+            return true;
+    for (std::string_view prefix : {std::string_view("Get"), std::string_view("Browse")}) {
+        if (m.size() > prefix.size() && m.starts_with(prefix)) {
+            const char c = m[prefix.size()];
+            if (c >= 'A' && c <= 'Z' && allWord(std::string_view(m).substr(prefix.size() + 1)))
+                return true;
+        }
+    }
+    if (m.starts_with("Virtual") && m.ends_with("Query") && m.size() >= 12
+        && allLetters(std::string_view(m).substr(7, m.size() - 12)))
+        return true;
+    return false;
+}
+
+void Session::call(uint64_t oid, const std::string &service, const std::string &method,
+                   const std::vector<std::string> &paramTypes, const Bytes &args, Remoting::Callback cb, int timeoutMs)
+{
+    if (dryRun() && !isReadOnlyMethod(method)) {
+        logWarning("loom: dry-run: not sent {}::{} @{} args {}", service, method, oid, toHex(args));
+        m_loop.invokeLater([cb = std::move(cb)] {
+            CallResult r;
+            r.status = "DryRun";
+            cb(r);
+        }, m_life.guard());
+        return;
+    }
+    m_remoting->call(oid, methodSignature(service, method, paramTypes), args, std::move(cb), timeoutMs);
+}
+
+void Session::callNoReply(uint64_t oid, const std::string &service, const std::string &method,
+                          const std::vector<std::string> &paramTypes, const Bytes &args)
+{
+    if (dryRun() && !isReadOnlyMethod(method)) {
+        logWarning("duxroon: dry-run: not sent {}::{} @{} args {}", service, method, oid, toHex(args));
+        return;
+    }
+    m_remoting->callNoReply(oid, methodSignature(service, method, paramTypes), args);
+}
+
+} // namespace loom::intern2
