@@ -25,8 +25,15 @@
 #include "base/System.h"
 
 #include <algorithm>
+#include <arpa/inet.h>
+#include <atomic>
+#include <chrono>
 #include <format>
+#include <netinet/in.h>
 #include <set>
+#include <sys/socket.h>
+#include <thread>
+#include <unistd.h>
 
 using namespace loom::intern2;
 using loom::base::contains;
@@ -1511,6 +1518,135 @@ TEST_CASE(gapProfileRatingBlob)
     CHECK_EQ(profileRatingFor(w.data(), b), -1);
     CHECK_EQ(profileRatingFor(w.data(), fromHex("3fff")), -1);
     CHECK_EQ(profileRatingFor(Bytes(), a), -1);
+}
+
+// ---- beyond tst_intern: a whole Session against a fake Core in this process (127.0.0.1) ----------
+// The ROON handshake, ConnectRequest, GETSVC(root) answered after the initial FLUSH (as her Core
+// does), a CALL with its DEFMETHOD, a server PING that wants an answer, then the Core hanging up.
+TEST_CASE(sessionAgainstFakeCore)
+{
+    const int lfd = ::socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    REQUIRE(lfd >= 0);
+    sockaddr_in a{};
+    a.sin_family = AF_INET;
+    a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+    socklen_t al = sizeof a;
+    if (::bind(lfd, reinterpret_cast<sockaddr *>(&a), sizeof a) < 0 || ::listen(lfd, 1) < 0) {
+        ::close(lfd);
+        std::printf("    (skipped: no loopback)\n");
+        return;
+    }
+    getsockname(lfd, reinterpret_cast<sockaddr *>(&a), &al);
+    const uint16_t port = ntohs(a.sin_port);
+    const Bytes profileId = fromHex("0104f8f025da53d0498315a4c56ec489e8");
+
+    std::string serverLog;
+    std::atomic<bool> callAnswered{false};
+    std::thread core([&] {
+        const int c = ::accept(lfd, nullptr, nullptr);
+        if (c < 0)
+            return;
+        timeval tv{5, 0};
+        setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+        auto readN = [&](size_t n) {
+            std::string out;
+            char buf[256];
+            while (out.size() < n) {
+                const ssize_t r = ::recv(c, buf, std::min(sizeof buf, n - out.size()), 0);
+                if (r <= 0)
+                    break;
+                out.append(buf, size_t(r));
+            }
+            return out;
+        };
+        auto sendAll = [&](const std::string &b) { ::send(c, b.data(), b.size(), MSG_NOSIGNAL); };
+        FrameParser parser;
+        std::vector<Frame> pending;
+        auto nextFrame = [&]() -> std::optional<Frame> {
+            char buf[4096];
+            while (pending.empty()) {
+                const ssize_t r = ::recv(c, buf, sizeof buf, 0);
+                if (r <= 0)
+                    return std::nullopt;
+                for (Frame &f : parser.push(std::string_view(buf, size_t(r))))
+                    pending.push_back(std::move(f));
+            }
+            Frame f = std::move(pending.front());
+            pending.erase(pending.begin());
+            return f;
+        };
+        const std::string hello = readN(38);   // ROON 01 04 + server broker + client broker
+        serverLog += hello.substr(0, 6) == std::string("ROON\x01\x04", 6) && hello.substr(6, 16) == std::string(Connection::brokerIdFromCoreId("01234567-89ab-cdef-0123-456789abcdef")) ? "hello;" : "badhello;";
+        sendAll(std::string("ROON\x01\x80", 6));
+        serverLog += readN(6) == std::string("ROON\x01\x02", 6) ? "step2;" : "badstep2;";
+        sendAll(std::string("ROON\x01\x82", 6) + std::string(16, 's'));
+        auto cr = nextFrame();   // the ConnectRequest: SENDMSG with rid 1
+        serverLog += cr && cr->cmd == CmdSendMsg && cr->rid == 1u ? "connect;" : "badconnect;";
+        sendAll(encodeResponse(1, ""));   // ConnectResponse
+        auto getsvc = nextFrame();
+        if (!getsvc || getsvc->cmd != CmdGetSvc || !getsvc->rid) {
+            serverLog += "badgetsvc;";
+            ::close(c);
+            return;
+        }
+        serverLog += toHex(getsvc->body) == "bcd36e8478a3e111b2725b4a6188709b" ? "getsvc;" : "badguid;";
+        // The initial graph, its FLUSH, then the GETSVC answer (null status = success, root oid 77).
+        sendAll(defType(10, "Sooloos.Broker.Api.Profile", {{"Sooloos.Broker.Api.Profile::ProfileId", PropType::Sooid}})
+                + encodeRequest(SrvPushObj, BinaryWriter().flexLong(5).flexInt(10).flexInt(1).sooid(profileId).flexInt(0).data(), std::nullopt)
+                + encodeRequest(SrvFlush, "", std::nullopt)
+                + encodeResponse(*getsvc->rid, BinaryWriter().nullString().flexLong(77).data()));
+        auto defm = nextFrame();
+        serverLog += defm && defm->cmd == CmdDefMethod && !defm->rid ? "defmethod;" : "baddefmethod;";
+        auto call = nextFrame();
+        if (call && call->cmd == CmdCall && call->rid) {
+            BinaryReader r(call->body);
+            serverLog += std::format("call@{};", r.flexLong());
+            sendAll(encodeResponse(*call->rid, BinaryWriter().string("Success").byte(42).data()));
+        }
+        while (!callAnswered)
+            std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        sendAll(encodeRequest(SrvPing, "", 99u));
+        auto pong = nextFrame();
+        serverLog += pong && pong->isResponse && pong->rid == 99u && pong->isFinal ? "pong;" : "badpong;";
+        ::close(c);
+    });
+
+    Session session;
+    bool ready = false;
+    std::string closedReason;
+    std::vector<Session::State> states;
+    session.ready.connect([&] { ready = true; });
+    session.closed.connect([&](const std::string &r) { closedReason = r; });
+    session.stateChanged.connect([&](Session::State s) { states.push_back(s); });
+    session.open("127.0.0.1", "01234567-89ab-cdef-0123-456789abcdef", port);
+    auto spin = [](const std::function<bool()> &done) {
+        const int64_t end = loom::base::Loop::nowMs() + 5000;
+        while (!done() && loom::base::Loop::nowMs() < end)
+            loom::base::Loop::instance().processEvents(50);
+        return done();
+    };
+    CHECK(spin([&] { return ready; }));
+    CHECK_EQ(session.rootOid(), uint64_t(77));
+    CHECK_EQ(session.profileId(), profileId);
+    CHECK_EQ(session.serviceOid("Profile"), uint64_t(5));
+    CallResult got;
+    bool answered = false;
+    session.call(1234, "Library", "GetSomething", {"ResultCallback"}, {}, [&](const CallResult &r) {
+        got = r;
+        answered = true;
+        callAnswered = true;
+    });
+    CHECK(spin([&] { return answered; }));
+    CHECK(got.success);
+    CHECK_EQ(toHex(got.payload), "2a");
+    CHECK(spin([&] { return !closedReason.empty(); }));
+    core.join();
+    ::close(lfd);
+    CHECK_EQ(serverLog, "hello;step2;connect;getsvc;defmethod;call@1234;pong;");
+    CHECK_EQ(session.pingsReceived(), 1);
+    CHECK_EQ(closedReason, "The remote host closed the connection");
+    CHECK(states == (std::vector<Session::State>{Session::State::Connecting, Session::State::Loading, Session::State::Ready,
+                                                 Session::State::Closed}));
 }
 
 HARNESS_MAIN()
