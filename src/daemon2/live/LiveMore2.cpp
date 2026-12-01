@@ -3,6 +3,7 @@
 // See docs/ipc-protocol.md "Displays", "Queue tags and export", "Alerts", "Discover", "Home statistics lists", "Share link",
 // "Round 3 additions".
 #include "LiveSource2.h"
+#include "ExportNaming2.h"
 #include "LiveRows2.h"
 #include "daemon2/Ipc.h"
 
@@ -36,6 +37,7 @@ using loom::base::jstr;
 using loom::base::jstrOr;
 using loom::base::jint;
 using loom::base::jget;
+namespace media = loom::daemon2::media;
 
 namespace {
 
@@ -430,39 +432,37 @@ void LiveSource2::startExport(const std::string &scope, const std::string &title
                 // FileTags: IList<Tuple<string, string>> (ExportTrack builds MusicTags from them); the tag names are the file's own.
                 Json tags = Json::array();
                 std::map<std::string, std::string> byKey;
+                media::TagPairs pairs;
                 for (const auto &[k, val] : ObjectGraph::decodeStringPairs(x.get("FileTags").toByteArray())) {
+                    pairs.emplace_back(k, val);
                     if (k.empty())
                         continue;
                     tags.push_back(Json::object({{"key", k}, {"value", val}}));
                     byKey[loom::base::toLowerUnicode(k)] = val;
                 }
-                // QHash::value(key, def) / value(key) / contains(key)
+                // outputPath: the name ExportTrack gives the file (ExportNaming2: the file's own tags only, the album's Version, MQA,
+                // the extension of the served path), the one the export writes under its destination.
+                const std::string filePath = x.get("FilePath").toString(), httpPath = x.get("HttpPath").toString();
+                const bool remote = filePath.empty() && !httpPath.empty();
+                const media::ExportName en = media::exportName(pairs, album ? album->str("Version") : std::string(),
+                                                               x.get("MQAOriginalSampleRate").isValid(), media::exportSourcePath(httpPath, filePath));
+                const std::string output = media::exportJoin(en.dir, en.file);
+                // The row's display fields: the file's tags, else the library's names and numbers.
                 auto byKeyValue = [&byKey](const std::string &k, const std::string &def = std::string()) {
                     const auto it = byKey.find(k);
                     return it == byKey.end() ? def : it->second;
                 };
-                // The file's own tags first (what ExportTrack names the file by); else Roon's plain album artist (no [[id|Name]] link markup),
-                // then the track's artist, then nothing: exportOutputPath says "Unknown Artist" / "Unknown Album" / "Unknown Title" for a null text.
-                auto orNull = [](const std::string &s) { return s.empty() ? std::optional<std::string>() : std::optional<std::string>(s); };
-                std::string albumArtist = byKeyValue("albumartist");
-                if (albumArtist.empty() && album)
-                    albumArtist = jstr(liveAlbumRow(gr, *album), "artist");
-                if (albumArtist.empty())
-                    albumArtist = byKeyValue("artist");
-                const std::optional<std::string> albumArtistN = orNull(albumArtist);
-                const std::optional<std::string> albumTitleN = orNull(byKeyValue("album", album ? jstr(liveAlbumRow(gr, *album), "title") : std::string()));
-                const std::optional<std::string> titleN = orNull(byKeyValue("title", t->str("Title")));
-                const std::string filePath = x.get("FilePath").toString(), httpPath = x.get("HttpPath").toString();
-                const bool remote = filePath.empty() && !httpPath.empty();
-                const int number = byKey.contains("tracknumber") ? loom::base::parseInt32(byKeyValue("tracknumber")).value_or(0) : t->field("TrackNumber").toInt();
-                const int media = byKey.contains("discnumber") ? loom::base::parseInt32(byKeyValue("discnumber")).value_or(0) : t->field("MediaNumber").toInt();
-                const std::string output = calls::exportOutputPath(albumArtistN, albumTitleN, album ? album->str("Version") : std::string(), titleN,
-                                                                   number, media, x.get("MQAOriginalSampleRate").isValid(),
-                                                                   remote ? httpPath : filePath);
+                const std::string albumRowArtist = album ? jstr(liveAlbumRow(gr, *album), "artist") : std::string();
+                const std::optional<std::string> albumArtistN = en.albumArtist ? en.albumArtist : std::optional<std::string>(albumRowArtist);
+                const std::optional<std::string> albumTitleN = en.album ? en.album : std::optional<std::string>(album ? jstr(liveAlbumRow(gr, *album), "title") : std::string());
+                const std::optional<std::string> titleN = en.title ? en.title : std::optional<std::string>(t->str("Title"));
+                const int number = en.trackNumber.value_or(t->field("TrackNumber").toInt());
+                const int mediaNumber = en.mediaNumber.value_or(t->field("MediaNumber").toInt());
+                const std::string fileArtist = byKeyValue("artist");
                 rows.push_back(Json::object({{"trackId", std::to_string(t->field("TrackId").toULongLong())},
                                              {"oid", std::to_string(t->oid)}, {"title", titleN.value_or(std::string())},
-                                             {"artist", byKeyValue("artist")}, {"album", albumTitleN.value_or(std::string())},
-                                             {"albumArtist", albumArtistN.value_or(std::string())}, {"trackNumber", number}, {"mediaNumber", media},
+                                             {"artist", fileArtist}, {"album", albumTitleN.value_or(std::string())},
+                                             {"albumArtist", albumArtistN.value_or(std::string())}, {"trackNumber", number}, {"mediaNumber", mediaNumber},
                                              {"format", x.get("Format").toJson()}, {"remote", remote},
                                              {"filePath", filePath}, {"httpPath", httpPath}, {"outputPath", output},
                                              {"tags", tags}}));

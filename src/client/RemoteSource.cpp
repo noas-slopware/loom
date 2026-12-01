@@ -60,7 +60,9 @@ RemoteSource::RemoteSource(RoonController *roon, const QString &clientName, QObj
     connect(&m_sock, &QLocalSocket::errorOccurred, this, [this](QLocalSocket::LocalSocketError) {
         if (!m_started || m_connected)
             return;
-        if (m_autoSpawn && !m_spawnedOnce && trySpawnDaemon()) {
+        // Only the user's own daemon is started on demand. A named socket is a test, a mock or another instance: a
+        // loomd started for it would use the user's Core identity (her config and token) and fight her loomd.
+        if (m_autoSpawn && m_socketName == ipc::daemonSocketName() && !m_spawnedOnce && trySpawnDaemon()) {
             m_spawnedOnce = true;
             m_retryTimer.start(250);
             return;
