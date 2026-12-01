@@ -14,6 +14,8 @@ option(LOOM_BUILD_DAEMON "Build headless loomd backend daemon" ON)
 option(LOOM_BUILD_DMS_FRONTEND "Build DMS M3E Qt Quick frontend (loom)" ON)
 option(LOOM_BUILD_KIRIGAMI_FRONTEND "Build unified Kirigami (KDE Plasma + Plasma Mobile) frontend (loom-kirigami)" ON)
 option(LOOM_BUILD_GTK_FRONTEND "Build pure GTK4 / libadwaita GNOME frontend (loom-gtk)" ON)
+option(LOOM_BUILD_CLI_FRONTEND "Build the Qt-free command-line client (loom, target loom-cli)" ON)
+option(LOOM_BUILD_TUI_FRONTEND "Build the Qt-free terminal UI (loom-tui)" ON)
 option(LOOM_BUILD_TOOLS "Build diagnostic probe tools" ON)
 option(LOOM_BUILD_TESTS "Build unit tests" ON)
 option(LOOM_QTFREE_DAEMON "Build the Qt-free loomd foundation (src/base, src/roon2) and its tests" OFF)
@@ -79,10 +81,17 @@ if(LOOM_BUILD_DAEMON OR LOOM_BUILD_TOOLS OR LOOM_BUILD_TESTS)
     add_subdirectory(src/daemon)
 endif()
 
-if(LOOM_QTFREE_DAEMON)
+if(LOOM_QTFREE_DAEMON OR LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
     add_subdirectory(src/base)
+endif()
+
+if(LOOM_QTFREE_DAEMON)
     add_subdirectory(src/roon2)
     add_subdirectory(src/daemon2)
+endif()
+
+if(LOOM_BUILD_CLI_FRONTEND OR LOOM_BUILD_TUI_FRONTEND)
+    add_subdirectory(src/client2)
 endif()
 
 if(LOOM_BUILD_DMS_FRONTEND OR LOOM_BUILD_KIRIGAMI_FRONTEND OR LOOM_BUILD_TESTS)
@@ -105,6 +114,14 @@ endif()
 
 if(LOOM_BUILD_GTK_FRONTEND)
     add_subdirectory(src/frontends/gtk)
+endif()
+
+if(LOOM_BUILD_CLI_FRONTEND)
+    add_subdirectory(src/frontends/cli)
+endif()
+
+if(LOOM_BUILD_TUI_FRONTEND)
+    add_subdirectory(src/frontends/tui)
 endif()
 
 if(LOOM_BUILD_TESTS)

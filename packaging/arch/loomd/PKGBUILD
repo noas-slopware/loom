@@ -12,6 +12,8 @@ optdepends=(
     'loom-dms: frontend for Dux Modular Shell'
     'loom-qt: frontend for KDE Plasma and Plasma Mobile'
     'loom-gtk: frontend for GNOME'
+    'loom-cli: command-line client (loom)'
+    'loom-tui: terminal frontend (loom-tui)'
 )
 provides=('libraat-endpoint.so')
 _raatcommit=f8d54bb30507a649eb362e898dabd85d6b75f333
@@ -35,6 +37,8 @@ build() {
         -DLOOM_BUILD_DMS_FRONTEND=OFF \
         -DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF \
         -DLOOM_BUILD_GTK_FRONTEND=OFF \
+        -DLOOM_BUILD_CLI_FRONTEND=OFF \
+        -DLOOM_BUILD_TUI_FRONTEND=OFF \
         -DLOOM_BUILD_TOOLS=OFF \
         -DLOOM_BUILD_TESTS=OFF \
         -DLOOM_ENABLE_RAAT_ENDPOINT=ON \

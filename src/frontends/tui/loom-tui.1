@@ -1,0 +1,114 @@
+.TH LOOM-TUI 1 "December 2026" "Loom 0.1.0" "User Commands"
+.SH NAME
+loom-tui \- Roon remote for the terminal
+.SH SYNOPSIS
+.B loom-tui
+[\fIOPTIONS\fR]
+.SH DESCRIPTION
+.B loom-tui
+is Loom's full-screen terminal client of
+.BR loomd ,
+Loom's Roon backend daemon (started when it isn't running). It shows what plays with its cover
+art, the signal path quality dot in Roon's colours and synced lyrics, and has the queue with
+Roon Radio, the library (album grid with covers, artists, tracks), search, album and artist
+pages, MUSE and a zone picker. It follows the terminal's light or dark background.
+.PP
+Cover art uses the Kitty graphics protocol (Kitty, Ghostty, WezTerm, Konsole), iTerm2 inline
+images (iTerm2, WezTerm, mintty, VS Code), Sixel (foot, xterm, WezTerm, mlterm, Konsole, Windows
+Terminal) or Unicode block and sextant characters, whichever the terminal answers for at start-up.
+Images come from the Roon Core's image server over plain HTTP; streaming services' https artwork
+is not shown.
+.SH OPTIONS
+.TP
+.BI \-\-images " MODE"
+kitty, iterm, sixel, symbols or none, instead of what the terminal reported.
+.TP
+.BI \-\-theme " THEME"
+auto (default: from the terminal background colour), light or dark.
+.TP
+.BI \-\-socket " NAME"
+loomd's socket: a name in /tmp or an absolute path. Default: $LOOM_DAEMON_SOCKET, else codes.noa.Loomd-\fIuid\fR.
+.TP
+.B \-\-no\-spawn
+Don't start loomd when it isn't running (keep waiting for it).
+.TP
+.B \-\-probe
+Print what the terminal supports (image protocols, cell size, background) and exit.
+.TP
+.BR \-h ", " \-\-help
+Help.
+.TP
+.B \-\-version
+Version.
+.SH KEYS
+.TP
+.BR 1 \- 6 ", " Tab
+Now Playing, Queue, Library, Search, Lyrics, MUSE.
+.TP
+.B Space
+Play / pause.
+.TP
+.BR n ", " > ", " .
+Next track.
+.TP
+.BR p ", " < ", " ,
+Previous track.
+.TP
+.BR [ " " ] ", " \(<- " " \(->
+Seek back / forward 10 seconds (the arrows on Now Playing and Lyrics).
+.TP
+.BR + " " \- " " m
+Volume up, down, mute.
+.TP
+.B z
+Zones: Enter selects, Space plays or pauses that zone.
+.TP
+.B f
+Heart the playing track.
+.TP
+.BR j " " k " " \(ua " " \(da ", " g " " G ", " PgUp " " PgDn
+Move in lists; h l \(<- \(-> in the album grid.
+.TP
+.B Enter
+Open an album or artist, play a track, play the queue from an item, toggle a MUSE item.
+.TP
+.B P N Q S R
+Play the selected item now, add it next, queue it, shuffle it, start Roon Radio from it.
+.TP
+.BR Esc ", " Backspace
+Back from an album or artist page; clears the library filter.
+.TP
+.B /
+Filter the library (Albums, Artists, Tracks, through loomd's library views) or edit the search.
+.TP
+.B a i t
+Library: Albums, Artists, Tracks.
+.TP
+.B d J K c r
+Queue: remove, move down / up, clear (Roon's Clear link), Roon Radio on / off / end.
+.TP
+.B b e
+MUSE: Bypass all / Restore, on / off.
+.TP
+.B ?
+Help.
+.TP
+.BR q ", " Ctrl+C
+Quit.
+.PP
+The mouse works too: click a tab, a row (click again to open or play), the transport buttons,
+the progress bar to seek, the zone name for the zone picker; the wheel scrolls lists and changes
+the volume over the volume.
+.SH ENVIRONMENT
+.TP
+.B LOOM_TUI_IMAGES
+Same as \fB\-\-images\fR.
+.TP
+.B LOOM_DAEMON_SOCKET
+loomd's socket name or path.
+.TP
+.B LOOM_DAEMON_BINARY
+The loomd to start.
+.SH SEE ALSO
+.BR loom (1),
+.BR loomd (1)

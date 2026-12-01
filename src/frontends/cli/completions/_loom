@@ -1,0 +1,85 @@
+#compdef loom
+# zsh completion for loom (Loom's command-line Roon remote)
+
+_loom_zones() {
+    local -a zones
+    # --no-spawn: completing never starts loomd.
+    zones=("${(@f)$(loom --no-spawn --timeout 2 zone list --names 2>/dev/null)}")
+    _describe -t zones 'zone' zones
+}
+
+_loom() {
+    local curcontext="$curcontext" state line ret=1
+    typeset -A opt_args
+    local -a commands
+    commands=(
+        'status:zone, now playing, volume, signal path'
+        'play:resume, or play an album/artist/playlist/track'
+        'pause:pause'
+        'toggle:play or pause'
+        'next:next track'
+        'previous:previous track'
+        'stop:stop'
+        'seek:seek (90, 1:30, +10, -10)'
+        'volume:show or change the volume'
+        'zone:list or pick zones'
+        'queue:show or edit the queue'
+        'radio:Roon Radio'
+        'search:search'
+        'library:list albums, artists or tracks'
+        'favorite:heart the playing track'
+        'lyrics:lyrics of the playing track'
+        'muse:MUSE (zone DSP)'
+        'signal-path:signal path'
+        'history:play history'
+        'listen-later:Listen Later'
+        'open:raise a Loom window'
+        'watch:print changes'
+        'core:Roon Core'
+        'raw:send any IPC call'
+        'help:help'
+    )
+    _arguments -C \
+        '--json[machine-readable output]' \
+        '--zone[act on this zone]:zone:_loom_zones' \
+        '--socket[loomd socket name or path]:socket:' \
+        "--no-spawn[don't start loomd]" \
+        '--timeout[seconds to wait for loomd]:seconds:' \
+        '--color[colour output]:when:(auto always never)' \
+        '(-h --help)'{-h,--help}'[help]' \
+        '--version[version]' \
+        '--limit[at most N rows]:count:' \
+        '--kind[result kind]:kind:(album artist track playlist)' \
+        '--filter[keep rows containing TEXT]:text:' \
+        '--mode[play mode]:mode:(now next queue shuffle radio)' \
+        '--now[play now]' '--next[add next]' '--queue[add to queue]' '--shuffle[shuffle]' '--radio[start radio]' \
+        '--all[clear the whole queue]' '--follow[follow the song]' '--names[names only]' \
+        '--album[album key]:key:' '--artist[artist key]:key:' '--search[search text]:text:' \
+        '--wait-prop[print this prop after it changes]:prop:' '--send[whole command object]:json:' \
+        '1: :->cmd' \
+        '*:: :->args' && ret=0
+    case $state in
+        cmd) _describe -t commands 'loom command' commands && ret=0 ;;
+        args)
+            case $line[1] in
+                help) _describe -t commands 'command' commands ;;
+                play) (( CURRENT == 2 )) && _values 'kind' album artist playlist track ;;
+                volume) _values 'volume' mute unmute +5 -5 ;;
+                zone)
+                    if (( CURRENT == 2 )); then _values 'action' list use
+                    elif [[ $line[2] == use ]]; then _loom_zones; fi ;;
+                queue) (( CURRENT == 2 )) && _values 'action' list clear play remove move ;;
+                radio) _values 'action' on off end ;;
+                library) (( CURRENT == 2 )) && _values 'what' albums artists tracks ;;
+                favorite) _values 'action' on off toggle show ;;
+                muse) (( CURRENT == 2 )) && _values 'action' show bypass restore on off preset set ;;
+                listen-later) _values 'action' list add ;;
+                open) _values 'page' nowplaying queue home albums artists tracks playlists genres search settings ;;
+                core) _values 'action' status update-check ;;
+            esac
+            ret=0 ;;
+    esac
+    return ret
+}
+
+_loom "$@"
