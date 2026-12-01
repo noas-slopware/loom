@@ -16,6 +16,7 @@
 #include "daemon2/Models.h"
 #include "daemon2/PropStore.h"
 #include "daemon2/RaatEndpointManager2.h"
+#include "daemon2/live/LiveRows2.h"
 
 #include "base/IniSettings.h"
 #include "base/JsonWriter.h"
@@ -345,6 +346,79 @@ TEST_CASE(zonesKeepTheChosenOne)
     CHECK_EQ(st.position(), 61.5);
     CHECK(cmds.back().second == (Json{{"seconds", 61.5}}));
     std::filesystem::remove_all(dir);
+}
+
+// ---- Roon's toast texts (alerts.broo:321-366, live/AlertTexts2.cpp) -------------------------------
+
+TEST_CASE(alertToastTexts)
+{
+    using loom::daemon2::live::AirPlayAlertDevice;
+    using loom::daemon2::live::alertToastText;
+    const Json none = Json::object();
+    // Every key of the script's chain, with its parameters where it reads one.
+    const std::vector<std::pair<std::string, std::string>> plain = {
+        {"source_select_failed", "Audio device refused to switch input to Roon."},
+        {"source_select_failed_hqplayer", "Playback failed because Roon couldn't connect to HQPlayer."},
+        {"auth_error_hqplayer", "Playback Couldn’t Start: Authorization Error"},
+        {"sig_error_hqplayer", "Playback Couldn’t Start: Signature Error"},
+        {"version_error_hqplayer", "Playback couldn’t start: HQPlayer may require an update."},
+        {"waiting_for_device_startup", "Starting playback on your Audio device. This may take a moment!"},
+        {"waiting_for_device_startup_devialet", "Devialet Expert powering up. This may take a moment!"},
+        {"playback_error_missing_codec", "Playback failed because a required CODEC is not available."},
+        {"playback_error_endpoint_lost", "Roon lost control of the Audio device."},
+        {"playback_error_endpoint_error", "Playback was interrupted because the audio device reported an error."},
+        {"playback_error_endpoint_interrupted", "Playback was interrupted by another app."},
+        {"playback_error_endpoint_unplugged", "Audio device was disconnected."},
+        {"playback_error_endpoint_standby", "Roon lost control of the Audio device because it was turned off."},
+        {"playback_error_endpoint_setup", "Roon lost control of the Audio device because it is in setup mode."},
+        {"playback_error_endpoint_firmware_update", "Roon lost control of the Audio device because of a firmware update."},
+        {"playback_error_endpoint_source_deselected", "Roon lost control of the Audio device because the input was switched."},
+        {"playback_error_endpoint_device_in_use", "Audio device in use"},
+        {"playback_error_endpoint_device_init_failed", "Failed to initialize the Audio device"},
+        {"playback_error_endpoint_device_open_failed", "Failed to open the Audio device"},
+        {"playback_error_track_start_failed", "Playback was interrupted because a track failed to load."},
+        {"playback_start_error_unexpected", "Unexpected error communicating with Audio device."},
+        {"sonavox_source_allocation_failed", "Playback failed because too many streams are active."},
+        {"music_corrupt_error", "Playback was interrupted because of a corrupt audio file."},
+        {"music_media_slow", "An audio file is loading slowly. This may indicate a performance or hardware problem."},
+        {"media_interrupted_slow", "Playback was interrupted because media took too long to load."},
+        {"radio_network_error", "Unable to play this station. Its address may have changed, or it may be temporarily unavailable."},
+        {"radio_network_ended", "Unable to connect to this station. Check your internet connection and try again."},
+        {"tidal_media_slow", "TIDAL media is loading slowly. This may indicate a networking or connectivity problem."},
+        {"tidal_account_error", "This track is not currently available from TIDAL."},
+        {"tidal_subscription_error", "Unable to start streaming. Check your TIDAL account and try again."},
+        {"qobuz_media_slow", "Qobuz media is loading slowly. This may indicate a networking or connectivity problem."},
+        {"qobuz_track_not_available", "This track is not currently available from Qobuz."},
+        {"qobuz_account_error", "Unable to start streaming. Check your Qobuz account and try again."},
+        {"kkbox_not_in_territory", "This track is not currently available from KKBox in your region."},
+        {"played_empty_swim", "Roon Radio: Nothing Similar to play!"},
+        {"stopping_too_many_failures", "Too many failures. Stopping playback."},
+        {"swim_offline_network_error", "Network error: Limiting Roon Radio to library"},
+        {"swim_offline_unexpected_error", "Unexpected error: Limiting Roon Radio to library"},
+        {"swim_offline_seed_not_found", "Nothing similar found: Limiting Roon Radio to library"},
+        {"nugs_account_error", "This content may not be available, please check with nugs."},
+        // Not in the chain: Roon shows the key (ErrorCatalog has the same "kkbox_account_error" text).
+        {"kkbox_account_error", "kkbox_account_error"},
+        {"upnp_multicast_listen_failed", "upnp_multicast_listen_failed"},
+    };
+    for (const auto &[key, text] : plain)
+        CHECK_EQ(alertToastText(key, none), text);
+    CHECK_EQ(alertToastText("skipped_unavailable_tracks", Json{{"count", "1"}}), std::string("1 track skipped due to unavailability."));
+    CHECK_EQ(alertToastText("skipped_unavailable_tracks", Json{{"count", "3"}}), std::string("3 tracks skipped due to unavailability."));
+    // AirPlay: the zone the Core names, the device found by ip_address, the generic sentences without either.
+    const Json zone{{"zone_name", "Kitchen"}, {"ip_address", "192.0.2.7"}};
+    const AirPlayAlertDevice paired{true, "Kitchen", true}, other{true, "HomePod", false};
+    CHECK_EQ(alertToastText("airplay_unauthorized", none), std::string("Playback failed because the AirPlay password was incorrect"));
+    CHECK_EQ(alertToastText("airplay_unauthorized", zone, paired), std::string("Kitchen needs to be paired again."));
+    CHECK_EQ(alertToastText("airplay_unauthorized", zone), std::string("Playback failed because the AirPlay password was incorrect"));
+    CHECK_EQ(alertToastText("airplay_unauthorized", Json{{"zone_name", "Kitchen"}, {"access", "restricted"}}),
+             std::string("Kitchen only accepts AirPlay from some senders. Change its AirPlay access setting to allow everyone on the same network."));
+    CHECK_EQ(alertToastText("airplay_refuses_roon", zone, other),
+             std::string("Kitchen (HomePod) cannot play from Roon. It refused both AirPlay 2 and AirPlay 1."));
+    CHECK_EQ(alertToastText("airplay_refuses_roon", none), std::string("An AirPlay device cannot play from Roon. It refused both AirPlay 2 and AirPlay 1."));
+    CHECK_EQ(alertToastText("airplay_not_accepted", none, other),
+             std::string("HomePod did not allow Roon to play. Play again, and click Allow on the Mac."));
+    CHECK_EQ(alertToastText("airplay_not_accepted", none), std::string("A Mac did not allow Roon to play. Play again, and click Allow on the Mac."));
 }
 
 // ---- DaemonServer2: what goes to the command sink -------------------------------------------------

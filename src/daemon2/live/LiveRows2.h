@@ -125,4 +125,14 @@ Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &pr
 
 // ---- added by the port (shared helpers a ported file needed) ----
 
+// ---- AlertTexts2.cpp: the words of Roon's toasts (Broker::AlertIssued TextKey + TextParameters) ----
+// The AirPlay device the alert is about (transport.airplay_audio_devices matched by the `ip_address` parameter);
+// `known` false when there is none.
+struct AirPlayAlertDevice {
+    bool known = false;
+    std::string name;
+    bool requiresVerification = false;
+};
+std::string alertToastText(const std::string &textKey, const Json &parameters, const AirPlayAlertDevice &device = {});
+
 } // namespace loom::daemon2::live
