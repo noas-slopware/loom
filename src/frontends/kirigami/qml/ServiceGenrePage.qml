@@ -5,8 +5,9 @@ import org.kde.kirigami as Kirigami
 import LoomKirigami
 
 // A TIDAL genre or mood opened from its tile (Roon's genre view): the name as the title, then
-// New playlists, New albums and New tracks for a genre, or the mood's playlists. Each shelf has MORE,
-// whose page is titled "<genre>: <shelf>". Refresh asks the service again, as on the service page.
+// New playlists, New albums and New tracks for a genre, or the mood's "New playlists". Each shelf has MORE,
+// whose page is titled "New <name> playlists" / " albums" / " tracks" (Roon's desktoptidal.broo). Refresh asks the service
+// again, as on the service page.
 Kirigami.ScrollablePage {
     id: page
     property var navArgs: ({})
@@ -17,10 +18,10 @@ Kirigami.ScrollablePage {
     readonly property string serviceId: spec.service || "tidal"
     readonly property var shelfArgs: ({ kind: spec.kind || "genre", name: spec.name || "", path: spec.path || "" })
     readonly property var shelves: spec.kind === "mood"
-        ? [{ title: "Playlists", method: "GetMoodPlaylists", kind: "playlists" }]
-        : [{ title: "New playlists", method: "GetGenrePlaylists", kind: "playlists" },
-           { title: "New albums", method: "GetGenreAlbums", kind: "albums" },
-           { title: "New tracks", method: "GetGenreTracks", kind: "tracks" }]
+        ? [{ title: "New playlists", method: "GetMoodPlaylists", kind: "playlists", noun: "playlists" }]
+        : [{ title: "New playlists", method: "GetGenrePlaylists", kind: "playlists", noun: "playlists" },
+           { title: "New albums", method: "GetGenreAlbums", kind: "albums", noun: "albums" },
+           { title: "New tracks", method: "GetGenreTracks", kind: "tracks", noun: "tracks" }]
 
     function refreshNow() {
         Roon.refreshShelves();
@@ -65,7 +66,7 @@ Kirigami.ScrollablePage {
                 shelfArgs: page.shelfArgs
                 method: modelData.method
                 title: modelData.title
-                moreTitle: (page.spec.name || "") + ": " + modelData.title
+                moreTitle: "New " + (page.spec.name || "") + " " + modelData.noun
                 kind: modelData.kind
                 onOpenMore: spec => Router.window.openServiceMore(spec)
             }

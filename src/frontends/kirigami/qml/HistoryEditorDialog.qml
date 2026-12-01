@@ -39,26 +39,11 @@ SheetDialog {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
             Controls.Label { Layout.fillWidth: true; text: "Move plays to another profile."; wrapMode: Text.Wrap }
-            RowLayout {
-                Layout.fillWidth: true
-                Controls.ComboBox {
-                    id: target
-                    Layout.fillWidth: true
-                    model: root.others
-                    textRole: "name"
-                    enabled: root.others.length > 0
-                }
-                Controls.Button {
-                    text: "Move plays"
-                    icon.name: "go-next"
-                    enabled: root.others.length > 0 && target.currentIndex >= 0 && root.n > 0
-                    onClicked: {
-                        Roon.muse("historyMove", Object.assign(root.targetArgs(), { profile: root.others[target.currentIndex].oid }));
-                        if (Router.window) Router.window.showPassiveNotification(root.n === 1 ? "Moved 1 play" : "Moved " + root.n + " plays");
-                        root.close();
-                        root.done();
-                    }
-                }
+            Controls.Button {
+                text: "Move plays"
+                icon.name: "go-next"
+                enabled: root.others.length > 0 && root.n > 0
+                onClicked: movePlays.openFor(root.targetArgs(), root.n)
             }
         }
         Kirigami.Separator { Layout.fillWidth: true }
@@ -73,6 +58,12 @@ SheetDialog {
                 onClicked: confirm.open()
             }
         }
+    }
+
+    // Roon's "Move N plays": the other profiles to pick from.
+    MovePlaysDialog {
+        id: movePlays
+        onMoved: { root.close(); root.done(); }
     }
 
     Kirigami.PromptDialog {

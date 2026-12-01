@@ -7,7 +7,8 @@ import LoomKirigami
 // A streaming shelf's MORE page (Roon's TIDAL list views): the service mark before the title and
 // the whole list, fetched a page at a time as it scrolls. Albums, artists and mixes are a cover
 // grid, playlists the wide cards three to a row, tracks a table (Track, Artist, Album, Length) with
-// a Play now split on top. Refresh asks the service again.
+// a Play now split on top (a click plays from that track onward). The Select button, Ctrl+click and ^A / ^D tick cells for
+// Roon's selection bar. Refresh asks the service again.
 Kirigami.ScrollablePage {
     id: page
     property var navArgs: ({})
@@ -24,6 +25,12 @@ Kirigami.ScrollablePage {
     readonly property string noun: kind === "tracks" ? "tracks" : kind === "artists" ? "artists" : kind === "albums" ? "albums"
                                  : kind === "mixes" ? "mixes" : kind === "genres" ? "genres" : kind === "moods" ? "moods" : "playlists"
 
+    // nugs artist cards say "N Shows" ("1 Show").
+    function showsText(row) {
+        if (serviceId !== "nugs" || !row || row.shows === undefined)
+            return "";
+        return row.shows + (Number(row.shows) === 1 ? " Show" : " Shows");
+    }
     function refreshNow() {
         Roon.refreshShelves();
         stamp++;
@@ -46,11 +53,52 @@ Kirigami.ScrollablePage {
         if (model.count)
             Roon.playHome("tracks", trackOids(), how);
     }
+    // Roon's tracks_from_here: a click plays this track and the ones after it.
+    function playFrom(index) {
+        const out = [];
+        for (let i = index; i < model.count; ++i) {
+            const r = model.get(i);
+            if (r && r.oid)
+                out.push(r.oid);
+        }
+        if (out.length)
+            Roon.playHome("tracks", out.join(","), "now");
+    }
+
+    // Roon's selection bar on a view-all page (SV-18): Select, Ctrl+click on a cell, ^A selects every loaded cell, ^D none.
+    SelectionState {
+        id: selState
+        provider: function () {
+            const out = [];
+            for (let i = 0; i < page.model.count; ++i) {
+                const r = page.model.get(i);
+                if (r && r.oid)
+                    out.push({ oid: r.oid, i: i, alt: r.oid, extra: r.key || "" });
+            }
+            return out;
+        }
+    }
+    readonly property bool selectionActive: selState.active
+    readonly property bool selectable: kind !== "genres" && kind !== "moods" && kind !== "decades"
+    readonly property string barSurface: kind === "tracks" ? "tracks" : kind === "albums" ? "albums" : kind === "artists" ? "artists" : "playlists"
+    readonly property string barKind: kind === "tracks" ? "track" : kind === "albums" ? "album" : kind === "artists" ? "artist" : "playlist"
+    function selectAll() { if (selectable) selState.selectAll(); }
+    function selectNone() { selState.selectNone(); }
+    function pick(index, row) { selState.toggle(row.oid || "", index, "", row.key || ""); }
+    // Screenshot hook ("servicemore@shotBar@2"): n cells ticked.
+    function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) selState.toggle(model.get(i).oid, i, "", model.get(i).key); }
     onNavArgsChanged: if (navArgs && navArgs.spec) spec = navArgs.spec
     Component.onCompleted: loadMore()
     onModelChanged: Qt.callLater(loadMore)
 
     actions: [
+        Kirigami.Action {
+            visible: page.selectable
+            icon.name: "edit-select-all"
+            text: "Select"
+            tooltip: "Select items (or Ctrl+click)"
+            onTriggered: selState.active = true
+        },
         Kirigami.Action {
             icon.name: "view-refresh"
             text: "Refresh"
@@ -58,6 +106,18 @@ Kirigami.ScrollablePage {
             onTriggered: page.refreshNow()
         }
     ]
+
+    header: Controls.ToolBar {
+        visible: selState.active
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar {
+            sel: selState
+            surface: page.barSurface
+            kind: page.barKind
+            menuContext: page.kind === "tracks" ? "search" : "grid"
+        }
+    }
 
     GridView {
         id: view
@@ -162,6 +222,8 @@ Kirigami.ScrollablePage {
         Item {
             id: cell
             required property var model
+            required property int index
+            readonly property var row: { cell.model.title; return page.model.get(cell.index); }
             width: view.cellWidth
             height: view.cellHeight
             AlbumCell {
@@ -170,18 +232,22 @@ Kirigami.ScrollablePage {
                 imageKey: cell.model.image
                 overline: cell.model.date || ""
                 title: cell.model.title
-                subtitle: cell.model.artist || ""
+                subtitle: cell.model.artist || page.showsText(cell.row)
                 detail: cell.model.format || ""
-                circle: cell.model.kind === "artist"
+                circle: cell.model.kind === "artist" || page.kind === "artists"
                 explicitContent: cell.model.explicit === true
                 tidal: cell.model.tidal === true
                 inLibrary: cell.model.inLibrary === true
                 compilation: cell.model.compilation === true
-                playable: cell.model.kind !== "artist"
-                menuKind: cell.model.kind === "artist" ? "artist" : "album"
+                playable: cell.model.kind !== "artist" && page.kind !== "artists"
+                menuKind: cell.model.kind === "artist" || page.kind === "artists" ? "artist" : "album"
                 menuOid: cell.model.oid || ""
                 menuKey: cell.model.key || ""
-                onClicked: cell.model.kind === "artist" ? root.openArtist(cell.model.key) : root.openAlbum(cell.model.key)
+                selectMode: selState.active
+                picked: selState.isPicked(cell.model.oid || "")
+                onClicked: selState.active ? page.pick(cell.index, cell.model)
+                         : (cell.model.kind === "artist" || page.kind === "artists") ? root.openArtist(cell.model.key) : root.openAlbum(cell.model.key)
+                onCtrlClicked: page.pick(cell.index, cell.model)
                 onPlayClicked: Roon.playAlbum(cell.model.key, "now")
             }
         }
@@ -191,6 +257,7 @@ Kirigami.ScrollablePage {
         Item {
             id: cell
             required property var model
+            required property int index
             width: view.cellWidth
             height: view.cellHeight
             ServicePlaylistCard {
@@ -201,7 +268,10 @@ Kirigami.ScrollablePage {
                 imageKey: cell.model.image
                 title: cell.model.title
                 menuOid: cell.model.oid || ""
-                onClicked: root.openPlaylist(cell.model.oid)
+                selectMode: selState.active
+                picked: selState.isPicked(cell.model.oid || "")
+                onClicked: selState.active ? page.pick(cell.index, cell.model) : root.openPlaylist(cell.model.oid)
+                onCtrlClicked: page.pick(cell.index, cell.model)
                 onPlayClicked: Roon.playHome("playlist", cell.model.oid)
             }
         }
@@ -211,6 +281,7 @@ Kirigami.ScrollablePage {
         Item {
             id: cell
             required property var model
+            required property int index
             width: view.cellWidth
             height: view.cellHeight
             ServiceMixCard {
@@ -220,7 +291,10 @@ Kirigami.ScrollablePage {
                 title: cell.model.title
                 subtitle: cell.model.subtitle || ""
                 menuOid: cell.model.oid || ""
-                onClicked: root.openPlaylist(cell.model.oid)
+                selectMode: selState.active
+                picked: selState.isPicked(cell.model.oid || "")
+                onClicked: selState.active ? page.pick(cell.index, cell.model) : root.openPlaylist(cell.model.oid)
+                onCtrlClicked: page.pick(cell.index, cell.model)
                 onPlayClicked: Roon.playHome("playlist", cell.model.oid)
             }
         }
@@ -230,13 +304,21 @@ Kirigami.ScrollablePage {
         Controls.ItemDelegate {
             id: row
             required property var model
+            required property int index
             width: view.cellWidth
             height: view.cellHeight
             hoverEnabled: true
             leftPadding: Kirigami.Units.largeSpacing
             rightPadding: Kirigami.Units.smallSpacing
             onPressed: hold.consumed = false
-            onClicked: if (!hold.consumed && model.oid) Roon.trackAction(model.oid, "now")
+            onClicked: {
+                if (hold.consumed)
+                    return;
+                if (selState.active)
+                    page.pick(row.index, row.model);
+                else if (model.oid)
+                    page.playFrom(row.index);
+            }
             ContextTrigger {
                 id: hold
                 menuKind: "track"
@@ -246,6 +328,11 @@ Kirigami.ScrollablePage {
             }
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
+                Controls.CheckBox {
+                    visible: selState.active
+                    checked: selState.isPicked(row.model.oid || "")
+                    onToggled: page.pick(row.index, row.model)
+                }
                 CoverImage {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.large
                     Layout.preferredHeight: Kirigami.Units.iconSizes.large

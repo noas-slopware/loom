@@ -18,6 +18,9 @@ Item {
     function openCreateSmartPlaylist(appliedCriteria, page) {
         // From a page with criteria applied (My Albums, My Tracks): that page's view becomes the playlist.
         smartDialog.mode = (appliedCriteria && appliedCriteria.length > 0) ? (page === "tracks" ? "trackview" : "albums") : "pick";
+        smartDialog.chips = appliedCriteria || [];
+        smartDialog.focusPage = page === "tracks" ? "tracks" : "albums";
+        smartDialog.error = "";
         smartName.text = "";
         smartFilter.text = "";
         smartFavorites.checked = false;
@@ -26,12 +29,14 @@ Item {
     function openCreateFolder(parentId) {
         folderDialog.editId = "";
         folderDialog.parentId = parentId || "";
+        folderDialog.error = "";
         folderName.text = "";
         folderDialog.open();
     }
     function openRenameFolder(folderId, curName) {
         folderDialog.editId = folderId || "";
         folderDialog.parentId = "";
+        folderDialog.error = "";
         folderName.text = curName || "";
         folderDialog.open();
     }
@@ -43,11 +48,10 @@ Item {
         editDialog.setup();
         editDialog.open();
     }
-    function openMovePlaylist(oid) {
-        moveDialog.oid = oid || "";
-        moveDialog.row = Roon.playlistRow(oid) || ({});
-        moveDialog.open();
-    }
+    // Roon's one folder browser for three jobs (dialog_playlist_folder_browser): "Move playlist" and "Copy playlist".
+    function openMovePlaylist(oid) { folderBrowser.openPlaylist(oid, "playlist"); }
+    function openCopyPlaylist(oid) { folderBrowser.openPlaylist(oid, "copy"); }
+    MoveFolderDialog { id: folderBrowser }
 
     function customFolders() {
         const list = Roon.playlistFolders || [], out = [];
@@ -163,79 +167,114 @@ Item {
         }
     }
 
-    // --- New / Rename folder ----------------------------------------------------------------
+    // --- New / Rename folder (dialog_new_folder_or_rename, LB-99) ------------------------------
+    // The header is the folder's path with arrows, the root shown as "Playlists" and, for a new folder, the current path plus
+    // "New Folder"; a "Name" input (Enter saves), "Save" and "Cancel", and Roon's error banner with a close glyph.
     SheetDialog {
         id: folderDialog
         property string editId: ""
         property string parentId: ""
+        property string error: ""
+        readonly property var all: Roon.playlistFolders || []
+        function byId(id) { return all.find(f => f.id === id) || null; }
+        // The names from the root down: the parent folders, then the folder being renamed or "New Folder".
+        function pathNames() {
+            const out = [];
+            let f = byId(editId !== "" ? editId : parentId);
+            for (let guard = 0; f && guard < 12; guard++) {
+                out.unshift(f.name);
+                f = f.parentId ? byId(f.parentId) : null;
+            }
+            out.unshift("Playlists");
+            if (editId === "")
+                out.push("New Folder");
+            return out;
+        }
         title: editId !== "" ? "Rename folder" : "New folder"
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         function save() {
             const n = folderName.text.trim();
-            if (n === "")
+            if (n === "") {
+                error = "Enter a valid name";
                 return;
-            if (editId !== "")
+            }
+            if (editId !== "") {
+                const f = byId(editId);
+                if (f && !f.custom) {
+                    error = "This folder cannot be renamed";
+                    return;
+                }
                 Roon.renamePlaylistFolder(editId, n);
-            else
+            } else {
+                const par = byId(parentId);
+                if (par && !par.custom) {
+                    error = "This folder does not support sub-folders";
+                    return;
+                }
                 Roon.createPlaylistFolder(n, parentId);
+            }
             close();
         }
         customFooterActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: folderDialog.close() },
-            Kirigami.Action {
-                text: folderDialog.editId !== "" ? "Save" : "Create"
-                icon.name: folderDialog.editId !== "" ? "document-save" : "folder-new"
-                enabled: folderName.text.trim() !== ""
-                onTriggered: folderDialog.save()
-            }
+            Kirigami.Action { text: "Save"; icon.name: "document-save"; onTriggered: folderDialog.save() }
         ]
         onOpened: { folderName.forceActiveFocus(); folderName.selectAll(); }
         ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
-            Controls.Label { text: "Name"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
-            NameField { id: folderName; onAccepted: folderDialog.save() }
-        }
-    }
-
-    // --- Move playlist to a folder ----------------------------------------------------------
-    SheetDialog {
-        id: moveDialog
-        property string oid: ""
-        property var row: ({})
-        title: "Move playlist"
-        preferredWidth: Kirigami.Units.gridUnit * 22
-        padding: 0
-        standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: moveDialog.close() }]
-        ColumnLayout {
-            spacing: 0
-            Controls.Label {
+            Flow {
                 Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.largeSpacing
-                wrapMode: Text.Wrap
-                color: Kirigami.Theme.disabledTextColor
-                text: "Choose a folder for \"" + (moveDialog.row.title || "") + "\"."
-            }
-            Controls.ItemDelegate {
-                Layout.fillWidth: true
-                icon.name: "view-media-playlist"
-                text: "My Playlists (top level)"
-                highlighted: (moveDialog.row.folderId || "") === ""
-                onClicked: { Roon.movePlaylist(moveDialog.oid, ""); moveDialog.close(); }
-            }
-            Repeater {
-                model: dlg.customFolders()
-                delegate: Controls.ItemDelegate {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    icon.name: "folder"
-                    text: modelData.name || ""
-                    highlighted: (moveDialog.row.folderId || "") === modelData.id
-                    onClicked: { Roon.movePlaylist(moveDialog.oid, modelData.id); moveDialog.close(); }
+                spacing: Kirigami.Units.smallSpacing
+                Repeater {
+                    model: folderDialog.visible ? folderDialog.pathNames() : []
+                    delegate: Row {
+                        id: seg
+                        required property string modelData
+                        required property int index
+                        spacing: Kirigami.Units.smallSpacing
+                        Kirigami.Icon {
+                            visible: seg.index > 0
+                            width: Kirigami.Units.iconSizes.small
+                            height: width
+                            source: "go-next"
+                            isMask: true
+                            color: Kirigami.Theme.disabledTextColor
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        Controls.Label {
+                            text: seg.modelData
+                            font.weight: seg.index === folderDialog.pathNames().length - 1 ? Font.DemiBold : Font.Normal
+                            color: seg.index === folderDialog.pathNames().length - 1 ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                        }
+                    }
                 }
             }
+            // Roon's error banner: the message and a close glyph.
+            Rectangle {
+                visible: folderDialog.error !== ""
+                Layout.fillWidth: true
+                implicitHeight: errRow.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.cornerRadius
+                color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.negativeTextColor, 0.16)
+                border.width: 1
+                border.color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.negativeTextColor, 0.5)
+                RowLayout {
+                    id: errRow
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.smallSpacing
+                    Controls.Label { Layout.fillWidth: true; text: folderDialog.error; wrapMode: Text.Wrap; color: Kirigami.Theme.negativeTextColor }
+                    Controls.ToolButton {
+                        icon.name: "window-close-symbolic"
+                        text: "Close"
+                        display: Controls.AbstractButton.IconOnly
+                        onClicked: folderDialog.error = ""
+                    }
+                }
+            }
+            Controls.Label { text: "Name"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
+            NameField { id: folderName; onAccepted: folderDialog.save(); onTextEdited: folderDialog.error = "" }
         }
     }
 
@@ -243,6 +282,31 @@ Item {
     SheetDialog {
         id: smartDialog
         property string mode: "pick"   // pick | tracks | albums
+        property var chips: []         // the applied Focus values (popup_create_playlist_smart's summary)
+        property string focusPage: "albums"
+        property string error: ""
+        // "Sorted by ..." as Roon's focus summary words it (focus.broo:2374-2414).
+        function sortText() {
+            const k = (Roon.sorts[focusPage] || ({})).key || "";
+            const names = { artist: "artist", most_played: "most played", added: "date added", date: "release date", title: focusPage === "tracks" ? "track name" : "album title",
+                            random: "random", length: "length", album_artist: "album artist", composer: "composer", album: "album", dynamic_range: "dynamic range",
+                            plays: "play count", last_played: "last played", path: "path", track_number: "track number", format: "format" };
+            return names[k] ? "Sorted by " + names[k] : "";
+        }
+        function create() {
+            const n = smartName.text.trim();
+            if (n === "") {
+                error = "Enter a valid name";
+                return;
+            }
+            if (mode === "tracks")
+                Roon.createTrackSmartPlaylist(n, smartFilter.text.trim(), smartFavorites.checked);
+            else if (mode === "trackview")
+                Roon.createSmartPlaylist(n, "tracks");
+            else
+                Roon.createSmartPlaylist(n);
+            close();
+        }
         title: "New Smart Playlist"
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: mode === "pick" ? 0 : Kirigami.Units.largeSpacing
@@ -257,21 +321,13 @@ Item {
                 text: "Create"
                 icon.name: "list-add"
                 visible: smartDialog.mode !== "pick"
-                enabled: smartName.text.trim() !== ""
-                onTriggered: {
-                    if (smartDialog.mode === "tracks")
-                        Roon.createTrackSmartPlaylist(smartName.text.trim(), smartFilter.text.trim(), smartFavorites.checked);
-                    else if (smartDialog.mode === "trackview")
-                        Roon.createSmartPlaylist(smartName.text.trim(), "tracks");
-                    else
-                        Roon.createSmartPlaylist(smartName.text.trim());
-                    smartDialog.close();
-                }
+                onTriggered: smartDialog.create()
             }
         ]
         ColumnLayout {
             spacing: 0
             Controls.Label {
+                visible: text !== ""
                 Layout.fillWidth: true
                 Layout.margins: smartDialog.mode === "pick" ? Kirigami.Units.largeSpacing : 0
                 Layout.bottomMargin: Kirigami.Units.smallSpacing
@@ -279,8 +335,7 @@ Item {
                 color: Kirigami.Theme.disabledTextColor
                 text: smartDialog.mode === "pick" ? "Smart Playlists can be made from tracks or albums. Pick one to get started."
                     : smartDialog.mode === "tracks" ? "Tracks matching these criteria will automatically stay in this playlist."
-                    : smartDialog.mode === "trackview" ? "Tracks matching the criteria you chose in Focus."
-                    : "Albums matching the criteria you chose in Focus."
+                    : ""
             }
             Controls.ItemDelegate {
                 visible: smartDialog.mode === "pick"
@@ -312,12 +367,82 @@ Item {
                 Controls.ToolTip.text: "Opens My Tracks with Focus, where you pick the criteria and save the Smart Playlist."
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
+            // The summary card: ALBUM FOCUS / TRACK FOCUS, the values as bold chips ("Not " before the ones left out), the sort,
+            // and "Edit Focus" back to the browser.
+            Rectangle {
+                visible: smartDialog.mode === "albums" || smartDialog.mode === "trackview"
+                Layout.fillWidth: true
+                Layout.bottomMargin: Kirigami.Units.largeSpacing
+                implicitHeight: card.implicitHeight + Kirigami.Units.largeSpacing * 2
+                radius: Kirigami.Units.cornerRadius * 2
+                color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.05)
+                border.width: 1
+                border.color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.12)
+                ColumnLayout {
+                    id: card
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.smallSpacing
+                    Controls.Label {
+                        text: smartDialog.focusPage === "tracks" ? "TRACK FOCUS" : "ALBUM FOCUS"
+                        font.pointSize: Ui.smallFont.pointSize
+                        font.weight: Font.Bold
+                        font.letterSpacing: 0.8
+                        color: Kirigami.Theme.disabledTextColor
+                    }
+                    Flow {
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        Repeater {
+                            model: smartDialog.chips
+                            delegate: Controls.Label {
+                                required property var modelData
+                                text: (modelData.exclude ? "Not " : "") + (modelData.text || "")
+                                font.weight: Font.Bold
+                            }
+                        }
+                        Controls.Label { visible: smartDialog.sortText() !== ""; text: smartDialog.sortText(); color: Kirigami.Theme.disabledTextColor }
+                    }
+                    Kirigami.LinkButton {
+                        text: "Edit Focus"
+                        onClicked: {
+                            smartDialog.close();
+                            const p = root.showPage(smartDialog.focusPage);
+                            if (p && p.openFocus)
+                                p.openFocus();
+                        }
+                    }
+                }
+            }
+            // Roon's error banner: the message and a close glyph.
+            Rectangle {
+                visible: smartDialog.error !== "" && smartDialog.mode !== "pick"
+                Layout.fillWidth: true
+                Layout.bottomMargin: Kirigami.Units.smallSpacing
+                implicitHeight: smartErr.implicitHeight + Kirigami.Units.smallSpacing * 2
+                radius: Kirigami.Units.cornerRadius
+                color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.negativeTextColor, 0.16)
+                border.width: 1
+                border.color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.negativeTextColor, 0.5)
+                RowLayout {
+                    id: smartErr
+                    anchors.fill: parent
+                    anchors.margins: Kirigami.Units.smallSpacing
+                    Controls.Label { Layout.fillWidth: true; text: smartDialog.error; wrapMode: Text.Wrap; color: Kirigami.Theme.negativeTextColor }
+                    Controls.ToolButton {
+                        icon.name: "window-close-symbolic"
+                        text: "Close"
+                        display: Controls.AbstractButton.IconOnly
+                        onClicked: smartDialog.error = ""
+                    }
+                }
+            }
             ColumnLayout {
                 visible: smartDialog.mode !== "pick"
                 spacing: Kirigami.Units.smallSpacing
                 Layout.fillWidth: true
                 Controls.Label { text: "Name"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
-                NameField { id: smartName }
+                NameField { id: smartName; onAccepted: smartDialog.create(); onTextEdited: smartDialog.error = "" }
                 Controls.Label { visible: smartDialog.mode === "tracks"; text: "Text filter (optional)"; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
                 NameField { id: smartFilter; visible: smartDialog.mode === "tracks"; placeholderText: "" }
                 Controls.Switch { id: smartFavorites; visible: smartDialog.mode === "tracks"; text: "Favorites only" }

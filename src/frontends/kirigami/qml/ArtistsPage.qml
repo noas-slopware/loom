@@ -16,6 +16,12 @@ Kirigami.ScrollablePage {
     readonly property string sortPageKey: composersMode ? "composers" : "artists"
     property var bar: null
     function openFocus() { if (bar) bar.focusOpen = true; }
+    // Page keys (Main.qml): "/" opens the filter, Ctrl+A / Ctrl+D select all and none.
+    function activateFilter() { if (bar) bar.activateFilter(); }
+    function selectAll() { selState.selectAll(); }
+    function selectNone() { selState.end(); }
+    readonly property bool selectionActive: selState.active
+    function shotJump() { jump.shotType("KA"); }
     // Screenshot hooks (Main passes the page's key as navArgs.shot): see BrowserBar.shot.
     onNavArgsChanged: if (navArgs && navArgs.shot) shotTimer.restart()
     Timer {
@@ -51,7 +57,10 @@ Kirigami.ScrollablePage {
     title: !composersMode ? "My Artists" : classical ? "My Classical Composers" : "My Composers"
     readonly property string countText: composersMode
         ? (classical && composerAll >= 0 ? num(shown) + " of " + num(composerAll) + " composers" : num(shown) + " composers")
-        : num(shown) + " artists"
+        : narrowedNow && artistAll > 0 ? num(shown) + " of " + num(artistAll) + " artists" : num(shown) + " artists"
+    readonly property bool narrowedNow: !!bar && bar.narrowed
+    // Roon: the library's artist count (main_performer_count); the Home stats carry it.
+    readonly property int artistAll: (Roon.home && Roon.home.stats && Roon.home.stats.artists) || 0
 
     GridView {
         id: grid
@@ -62,6 +71,13 @@ Kirigami.ScrollablePage {
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 2.2
         model: pg.listModel
         boundsBehavior: Flickable.StopAtBounds
+        focus: true
+        Component.onCompleted: forceActiveFocus()
+        Keys.onPressed: ev => ev.accepted = jump.handleKey(ev)
+        onContentYChanged: if (bar) bar.dismissTip()
+        Controls.ScrollBar.vertical: SectionScrollBar { page: pg.sortPageKey; view: grid }
+        TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: grid.forceActiveFocus() }
+        JumpPanel { id: jump; page: pg.sortPageKey; view: grid }
 
         header: Item {
             width: grid.width
@@ -129,17 +145,19 @@ Kirigami.ScrollablePage {
             }
         }
 
-        // Roon's empty card: "You don't have any classical composers" + Show all composers.
-        EmptyState {
+        // Roon's empty card: "You don't have any classical composers" + Show all composers; narrowed: No artists match "text".
+        LibraryEmptyState {
             anchors.centerIn: parent
             width: parent.width - Kirigami.Units.gridUnit * 4
             visible: grid.count === 0 && !!pg.listModel && !pg.listModel.loading
+            noun: pg.composersMode ? "composers" : "artists"
             iconName: "view-media-artist"
-            text: pg.bar && pg.bar.narrowed ? (pg.composersMode ? "No composers match" : "No artists match")
-                  : !pg.composersMode ? "You don't have any artists"
-                  : pg.classical ? "You don't have any classical composers" : "You don't have any composers in your library"
-            actionText: pg.composersMode && pg.classical && !(pg.bar && pg.bar.narrowed) ? "Show all composers" : ""
+            narrowed: pg.narrowedNow
+            narrowedTitle: pg.bar ? pg.bar.emptyTitle(pg.composersMode ? "composers" : "artists") : ""
+            narrowedHint: pg.bar ? pg.bar.emptyHint : ""
+            actionText: pg.composersMode && pg.classical ? "Show all composers" : ""
             onAction: Roon.composersClassicalOnly = false
+            emptyText: pg.composersMode ? (pg.classical ? "You don't have any classical composers" : "You don't have any composers in your library") : ""
         }
     }
 }

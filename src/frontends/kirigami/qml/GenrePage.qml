@@ -147,16 +147,95 @@ Kirigami.ScrollablePage {
             visible: !!page.g.loading
             running: visible
         }
+        // genrebrowser_empty_not_found: both of Roon's lines.
         EmptyState {
             Layout.fillWidth: true
             visible: !!page.g.missing
             iconName: "view-list-details"
-            text: "The genre “" + page.name + "” was not found in your library."
+            text: "The genre \"" + page.name + "\" was not found in your library."
+            hint: "It may have existed in the past, but your library no longer has any " + page.name + "."
         }
 
-        EditorialCard {
+        // The description clamps long text with a chevron toggle (genre_browser_toggle_description).
+        ColumnLayout {
+            id: descBox
+            property bool open: false
             Layout.fillWidth: true
-            texts: page.g.description ? [{ text: page.g.description, source: page.g.source || "Roon", url: "", author: "" }] : []
+            visible: !!page.g.description
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                id: descText
+                Layout.fillWidth: true
+                text: page.g.description || ""
+                wrapMode: Text.Wrap
+                maximumLineCount: descBox.open ? 1000 : 3
+                elide: Text.ElideRight
+            }
+            Controls.ToolButton {
+                visible: descBox.open || descText.truncated
+                icon.name: descBox.open ? "arrow-up" : "arrow-down"
+                text: descBox.open ? "Show less" : "Show more"
+                onClicked: descBox.open = !descBox.open
+            }
+        }
+
+        // The two library tiles (genre_library): the album Focus and the artist Focus for this genre.
+        RowLayout {
+            Layout.fillWidth: true
+            visible: page.ready
+            spacing: Kirigami.Units.largeSpacing
+            Controls.Button {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                icon.name: "media-optical-audio"
+                text: "Albums in your library" + (page.g.albumCount ? " (" + page.g.albumCount + ")" : "")
+                onClicked: {
+                    const v = Object.assign({}, Roon.albumsView, { focus: [{ column: "genres", id: page.name, text: page.name, exclude: false }] });
+                    Roon.setAlbumsView(v);
+                    Router.window.showPage("albums");
+                }
+            }
+            Controls.Button {
+                Layout.fillWidth: true
+                Layout.preferredWidth: 1
+                icon.name: "view-media-artist"
+                text: "Artists in your library" + (page.g.artistCount ? " (" + page.g.artistCount + ")" : "")
+                onClicked: {
+                    const cur = (Roon.browserViews || ({})).artists || ({});
+                    Roon.setBrowserView("artists", Object.assign({}, cur, { focus: [{ column: "genres", id: page.name, text: page.name, exclude: false }] }));
+                    Router.window.showPage("artists");
+                }
+            }
+        }
+
+        // Top composers (genre_composers) and the notable compositions per form (genre_compositions).
+        PeopleCarousel {
+            Layout.fillWidth: true
+            visible: page.ready && (page.g.topComposers || []).length > 0
+            title: "Top composers"
+            rows: page.g.topComposers || []
+        }
+        Repeater {
+            model: page.ready ? (page.g.worksByForm || []) : []
+            delegate: ColumnLayout {
+                id: formBlock
+                required property var modelData
+                Layout.fillWidth: true
+                spacing: Kirigami.Units.smallSpacing
+                Kirigami.Heading { level: 3; text: formBlock.modelData.title || "Notable compositions" }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Repeater {
+                        model: (formBlock.modelData.works || []).slice(0, 8)
+                        delegate: CompositionCard {
+                            required property var modelData
+                            width: Math.min(Kirigami.Units.gridUnit * 16, formBlock.width)
+                            work: ({ key: modelData.key, oid: modelData.oid, title: modelData.title, composed: modelData.subtitle || modelData.composed || "" })
+                        }
+                    }
+                }
+            }
         }
 
         // ------------------------------------------------------------ library
