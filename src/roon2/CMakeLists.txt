@@ -35,6 +35,7 @@ add_library(loom_roon2 STATIC
     intern/DeviceCalls.h intern/DeviceCalls.cpp
     intern/SettingsCalls.h intern/SettingsCalls.cpp
     intern/EditCalls.h intern/EditCalls.cpp
+    intern/CatalogCalls.h intern/CatalogCalls.cpp
     intern/SelectionCalls.h intern/SelectionCalls.cpp
     intern/FolderCalls.h
     intern/Session.h intern/Session.cpp

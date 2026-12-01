@@ -1045,6 +1045,7 @@ void LiveSource2::publishAlerts()
         add("nag", "nag", mapValue(nag, "Severity").toString(), "Account", t, {}, Json::object(),
             nagUrl.empty() ? Json::object() : Json::object({{"label", "Learn more"}, {"url", nagUrl}}));
     }
+    appendShellAlerts(items);   // "No internet access" (LiveShell2.cpp)
     Json toasts = Json::array();
     for (const Json &t : m_alertToasts)
         toasts.push_back(t);

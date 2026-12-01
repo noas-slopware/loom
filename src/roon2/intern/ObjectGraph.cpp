@@ -132,6 +132,8 @@ void ObjectGraph::defineType(BinaryReader &r)
             def.elementCodec = PropType::Object;
     } else if (isQueryType(def.name)) {
         def.isQuery = true;
+    } else if (def.name.ends_with(".DataDictionary<string, string>")) {
+        def.isStringDictionary = true;
     }
     const int id = def.id;
     const std::string name = def.name;
@@ -152,7 +154,7 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
     incoming.oid = oid;
     incoming.typeId = typeId;
     incoming.typeName = def ? def->name : std::format("#{}", typeId);
-    incoming.isCollection = def && (def->isDataList || def->isQuery);
+    incoming.isCollection = def && (def->isDataList || def->isQuery || def->isStringDictionary);
 
     if (populate && def) {
         incoming.loaded = true;
@@ -165,6 +167,16 @@ void ObjectGraph::pushObj(BinaryReader &r, bool populate)
                 if (!r.ok())
                     break;   // don't invent a ref from a truncated varint
                 incoming.items.push_back(std::move(v));
+            }
+        } else if (def->isStringDictionary) {
+            const int32_t count = r.integer();
+            incoming.count = r.ok() ? count : -1;
+            for (int32_t i = 0; i < count && r.ok() && !r.atEnd(); ++i) {
+                const std::string key = r.string().value_or(std::string());
+                const std::string value = r.string().value_or(std::string());
+                if (!r.ok())
+                    break;
+                incoming.items.push_back(Value(ValueMap{{"Key", Value(key)}, {"Value", Value(value)}}));
             }
         } else if (def->isQuery) {
             // Query<T>: built-in count at wire index 1 (no DEFTYPE members), 0 ends it,

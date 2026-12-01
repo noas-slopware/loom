@@ -1242,8 +1242,12 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
                         {"Sooid", "ChannelQueryCriteria", "ResultCallback<Query<Channel>>"},
                         Args().sooid(m_session->profileId()).data() + crit, [this, life, refOf, name](const CallResult &r) {
             const uint64_t q = refOf(r);
-            if (!q)
+            if (!q) {
+                if (life && !r.success)
+                    setModelStatus("list:" + name, r.status, "");   // docs "Streaming catalogs and Live Radio pages"
                 return;
+            }
+            clearModelStatus("list:" + name);
             fillList(name, q, [q](const ObjectGraph &g, bool *complete) {
                 Json out = Json::array();
                 for (const RoonObject *c : g.resolveItems(g.object(q))) {
@@ -1255,14 +1259,23 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
         }, 15000);
         return;
     }
-    if (name == "radiocategories") {
-        const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", Fields{});
+    if (name == "radiocategories" || name == "radiocategorychildren") {
+        // {category?}: a category page's child categories ("Locations" lists its places this way): RadioBrowseCriteria.Category.
+        Fields cm;
+        if (const std::string parent = jstr(args, "category"); !parent.empty())
+            cm.emplace_back("Category", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioCategory",
+                                                          {{"CategoryId", Value(loom::base::fromHex(parent))}})));
+        const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", cm);
         m_session->call(radio, "Radio", "BrowseCategories",
                         {"Sooid", "RadioBrowseCriteria", "ResultCallback<DataList<RadioCategory>>"},
                         Args().sooid(m_session->profileId()).data() + crit, [this, life, refOf, name](const CallResult &r) {
             const uint64_t list = refOf(r);
-            if (!list)
+            if (!list) {
+                if (life && !r.success)
+                    setModelStatus("list:" + name, r.status, "");
                 return;
+            }
+            clearModelStatus("list:" + name);
             fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
                 Json out = Json::array();
                 const RoonObject *lo = g.object(list);
@@ -1274,18 +1287,28 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
                         if (!o) { *complete = false; continue; }
                         c = Value(ValueMap{{"CategoryId", o->field("CategoryId")}, {"Name", Value(o->str("Name"))}});
                     }
-                    out.push_back(Json{{"key", loom::base::toHex(c.get("CategoryId").toByteArray())},
-                                       {"kind", "category"}, {"title", c.get("Name").toJson()}});
+                    Json row{{"key", loom::base::toHex(c.get("CategoryId").toByteArray())},
+                             {"kind", "category"}, {"title", c.get("Name").toJson()}};
+                    if (v.isRef())
+                        if (const RoonObject *o = g.object(v.refOid())) {
+                            row["image"] = imageKeyOf(g, *o);
+                            row["description"] = o->str("Description");
+                        }
+                    out.push_back(row);
                 }
                 return out;
             });
         }, 15000);
         return;
     }
-    if (name == "liveradio") {
+    // The category page's two station sections are their own lists (radiocategorystations, radiocategorylocal).
+    if (name == "liveradio" || name == "radiocategorystations" || name == "radiocategorylocal") {
         // BrowseChannels(Sooid, RadioBrowseCriteria{Category?}, int? count) -> DataList<Channel>
+        // {category?, ordering?: "popular" | "location"}: the category page's sections (RadioBrowseOrdering Popular 0, Location 1).
         Fields m;
         const std::string category = jstr(args, "category");
+        if (jstr(args, "ordering") == "location")
+            m.emplace_back("Ordering", Value(1));
         if (!category.empty())
             m.emplace_back("Category", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioCategory",
                                                          {{"CategoryId", Value(loom::base::fromHex(category))}})));
@@ -1295,8 +1318,12 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
                         Args().sooid(m_session->profileId()).data() + crit + Args().boolean(true).integer(100).data(),
                         [this, life, refOf, name](const CallResult &r) {
             const uint64_t list = refOf(r);
-            if (!list)
+            if (!list) {
+                if (life && !r.success)
+                    setModelStatus("list:" + name, r.status, "");
                 return;
+            }
+            clearModelStatus("list:" + name);
             fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
                 Json out = Json::array();
                 for (const RoonObject *c : g.resolveItems(g.object(list))) {

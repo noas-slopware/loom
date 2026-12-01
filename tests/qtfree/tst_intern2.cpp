@@ -6,6 +6,8 @@
 #include "roon2/Sood.h"
 #include "roon2/intern/Args.h"
 #include "roon2/intern/Calls.h"
+#include "roon2/intern/CatalogCalls.h"
+#include "roon2/intern/EditCalls.h"
 #include "roon2/intern/Connection.h"
 #include "roon2/intern/DeviceCalls.h"
 #include "roon2/intern/FolderCalls.h"
@@ -2229,6 +2231,128 @@ TEST_CASE(settingsArgumentBytes)
     CHECK(contains(se, "19990101"));
     CHECK(contains(se, std::string_view("\xFF\xD8\xFF\xE0", 4)));
     CHECK(!contains(ce, "19990101") && ce != se);
+}
+
+// Backend batches 7, 11 and 13 (CatalogCalls.h): every signature exactly as the 2.75 client's TypeDirectory.cs has it,
+// the argument blocks checked by hand where they are plain.
+TEST_CASE(catalogShellShareCallsMatchTypeDirectory)
+{
+    using namespace calls;
+    const Bytes prof = fromHex("00112233445566778899aabbccddeeff");
+    // nugs pages
+    CHECK_EQ(nugsAllPerformanceYears().signature(),
+             "Sooloos.Broker.Api.Nugs::GetAllPerformanceYears(Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.NugsDecade>>)");
+    CHECK_EQ(nugsArtistsByYear(1977).signature(),
+             "Sooloos.Broker.Api.Nugs::GetArtistsByYear(int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)");
+    CHECK_EQ(nugsArtistsByYear(1977).args, Args().integer(1977).data());
+    CHECK_EQ(nugsSongReleases("Scarlet Begonias", 0, 50).signature(),
+             "Sooloos.Broker.Api.Nugs::GetSongReleases(string, int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)");
+    CHECK_EQ(nugsSongReleases("Scarlet Begonias", 50, 50).args, Args().str("Scarlet Begonias").integer(50).integer(50).data());
+    CHECK_EQ(nugsReleasesByVenues({12, 7}, 0, 50).signature(),
+             "Sooloos.Broker.Api.Nugs::GetReleasesByVenues(System.Collections.Generic.IList<int>, int, int, "
+             "Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)");
+    // IList<int> as an argument: flexInt(bodyLen) + flexInt(count) + integers.
+    CHECK_EQ(toHex(nugsReleasesByVenues({12, 7}, 0, 50).args), "03020c07" + toHex(Args().integer(0).integer(50).data()));
+    // Live Radio pages
+    CHECK_EQ(radioGetCategory(prof).signature(), "Sooloos.Broker.Api.Radio::GetCategory(System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.RadioCategory>)");
+    CHECK_EQ(radioGetChannel(prof).signature(), "Sooloos.Broker.Api.Radio::GetChannel(System.Sooid, Base.ResultCallback<Sooloos.Broker.Api.Channel>)");
+    CHECK_EQ(radioMakeStreamDefault(901, 902).signature(),
+             "Sooloos.Broker.Api.Radio::MakeStreamDefault(Sooloos.Broker.Api.Channel, Sooloos.Broker.Api.ChannelStream, Base.ResultCallback)");
+    CHECK_EQ(toHex(radioMakeStreamDefault(901, 902).args), "87058706");
+    CHECK_EQ(playChannelStream(5, prof, 901, 902).signature(),
+             "Sooloos.Broker.Api.Transport::PlayChannel(Sooloos.Broker.Api.Zone, System.Sooid, Sooloos.Broker.Api.Channel, "
+             "Sooloos.Broker.Api.ChannelStream, Base.ResultCallback<Sooloos.Broker.Api.PlayFeedback>)");
+    CHECK_EQ(imagesAddImage(Bytes(std::string("\x89PNG"))).signature(),
+             "Sooloos.Broker.Api.Images::AddImage(System.Byte[], Base.ResultCallback<Sooloos.Broker.Api.Image>)");
+    // shell
+    CHECK_EQ(clientDataPut("bookmark_x", "{}").signature(), "Sooloos.Broker.Api.ClientData::Put(string, string)");
+    CHECK(!clientDataPut("bookmark_x", "{}").reply);
+    CHECK_EQ(clientDataPut("bookmark_x", "{}").args, Args().str("bookmark_x").str("{}").data());
+    CHECK_EQ(clientDataDelete("bookmark_x").signature(), "Sooloos.Broker.Api.ClientData::Delete(string)");
+    CHECK(!clientDataDelete("bookmark_x").reply);
+    CHECK_EQ(messageNotifySeen().signature(), "Sooloos.Broker.Api.Message::NotifySeen()");
+    CHECK_EQ(messageNotifyEngaged().signature(), "Sooloos.Broker.Api.Message::NotifyEngaged()");
+    CHECK_EQ(messageDismiss().signature(), "Sooloos.Broker.Api.Message::Dismiss()");
+    CHECK(!messageDismiss().reply);
+    CHECK_EQ(messagingGetMessages().signature(), "Sooloos.Broker.Api.Messaging::GetMessages(Base.ResultCallback)");
+    CHECK_EQ(translateShareLink(prof, "open/album", "id=1").signature(),
+             "Sooloos.Broker.Api.Sharing::TranslateShareLink(System.Sooid, string, string, Base.ResultCallback<Sooloos.Broker.Api.TranslateShareLinkResponse>)");
+    CHECK_EQ(translateShareLink(prof, "open/album", "id=1").args, Args().sooid(prof).str("open/album").str("id=1").data());
+    CHECK_EQ(setImportLocation(901).signature(), "Sooloos.Broker.Api.Locations::SetImportLocation(Sooloos.Broker.Api.Location)");
+    CHECK(!setImportLocation(901).reply);
+    // export and share
+    CHECK_EQ(dumpSoundiiz("TrackBase", {901}).signature(),
+             "Sooloos.Broker.Api.Library::DumpTracksSoundiiz(System.Collections.Generic.IList<Sooloos.Broker.Api.TrackBase>, "
+             "Base.ResultCallback<Sooloos.Broker.Api.DumpToExcelResult>)");
+    CHECK_EQ(toHex(dumpSoundiiz("TrackBase", {901}).args), "03018705");
+    CHECK_EQ(dumpSoundiiz("AlbumBase", {901}).signature(),
+             "Sooloos.Broker.Api.Library::DumpAlbumsSoundiiz(System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumBase>, "
+             "Base.ResultCallback<Sooloos.Broker.Api.DumpToExcelResult>)");
+    CHECK_EQ(dumpSoundiiz("PerformerBase", {901}).signature(),
+             "Sooloos.Broker.Api.Library::DumpPerformersSoundiiz(System.Collections.Generic.IList<Sooloos.Broker.Api.PerformerBase>, "
+             "Base.ResultCallback<Sooloos.Broker.Api.DumpToExcelResult>)");
+    CHECK_EQ(dumpPlaylistSoundiiz(901).signature(),
+             "Sooloos.Broker.Api.Library::DumpPlaylistSoundiiz(Sooloos.Broker.Api.Playlist, Base.ResultCallback<Sooloos.Broker.Api.DumpToExcelResult>)");
+    CHECK_EQ(playlistItemsForPlayback().signature(),
+             "Sooloos.Broker.Api.Playlist::GetItemsForPlayback(Sooloos.Broker.Api.PlaylistItem, "
+             "Base.ResultCallback<System.Collections.Generic.IList<Sooloos.Broker.Api.PlaylistItem>>)");
+    CHECK_EQ(toHex(playlistItemsForPlayback().args), "00");
+    CHECK_EQ(imageShareNotifyShared(7).signature(), "Sooloos.Broker.Api.ImageShare::NotifyShared(Sooloos.Broker.Api.Profile)");
+    CHECK_EQ(imageShareDestroy().signature(), "Sooloos.Broker.Api.ImageShare::Destroy()");
+
+    Connection conn;   // never connected: DEFTYPE goes nowhere
+    Remoting rem(conn);
+    CHECK_EQ(radioBrowseCategories(rem, prof, prof).signature(),
+             "Sooloos.Broker.Api.Radio::BrowseCategories(System.Sooid, Sooloos.Broker.Api.RadioBrowseCriteria, "
+             "Base.ResultCallback<Sooloos.Broker.Api.DataList<Sooloos.Broker.Api.RadioCategory>>)");
+    const Call share = newImageShare(rem);
+    CHECK_EQ(share.signature(),
+             "Sooloos.Broker.Api.Sharing::NewImageShare(Sooloos.Broker.Api.ImageShareParameters, Base.ResultCallback<Sooloos.Broker.Api.ImageShare>)");
+    // An inline value with no members: marker 1, the type id, length 1, the terminating 0.
+    REQUIRE(share.args.size() >= 4);
+    CHECK_EQ(toHex(share.args.substr(share.args.size() - 2)), "0100");
+    AlbumShare album;
+    album.album = 901;
+    album.artistName = "Miles Davis";
+    album.quote = {"  so good  ", "Noa"};
+    album.credits = {{902, "Trumpet"}};
+    album.genres = {"Jazz"};
+    const Call a = generateAlbumImage(rem, album);
+    CHECK_EQ(a.signature(), "Sooloos.Broker.Api.ImageShare::GenerateAlbumImage(Sooloos.Broker.Api.GenerateAlbumImageParameters, Base.ResultCallback)");
+    CHECK(contains(std::string(a.args), "so good") && !contains(std::string(a.args), "  so good  "));   // the client trims the quote
+    CHECK(contains(std::string(a.args), "Trumpet"));
+    TrackShare track;
+    track.track = 901;
+    CHECK_EQ(generateTrackImage(rem, track).signature(),
+             "Sooloos.Broker.Api.ImageShare::GenerateTrackImage(Sooloos.Broker.Api.GenerateTrackImageParameters, Base.ResultCallback)");
+    ArtistShare artist;
+    artist.artist = 901;
+    CHECK_EQ(generateArtistImage(rem, artist).signature(),
+             "Sooloos.Broker.Api.ImageShare::GenerateArtistImage(Sooloos.Broker.Api.GenerateArtistImageParameters, Base.ResultCallback)");
+    CHECK_EQ(dumpToExcel(rem, "Albums", {901}, true, false, {"en"}).signature(),
+             "Sooloos.Broker.Api.Library::DumpToExcel2(Sooloos.Broker.Api.DumpToExcelSpec, Base.ResultCallback<Sooloos.Broker.Api.DumpToExcelResult>)");
+}
+
+// DataDictionary<string, string> (ClientData.Data, Message.UserData): integer(count) + (key, value) string pairs, the whole
+// dictionary on every populate (the client proxy's Populate).
+TEST_CASE(stringDictionaryEncoding)
+{
+    ObjectGraph g;
+    feed(g, defType(30, "Sooloos.Broker.Api.DataDictionary<string, string>", {}));
+    BinaryWriter w;
+    w.flexLong(99).flexInt(30).integer(2).string("bookmark_a").string("{\"mode\":\"a\"}").string("other").string("x");
+    feed(g, encodeRequest(SrvPushObj, w.data(), std::nullopt));
+    const RoonObject *o = g.object(99);
+    REQUIRE(o);
+    CHECK(o->isCollection);
+    REQUIRE(o->items.size() == 2);
+    CHECK_EQ(o->items[0].get("Key").toString(), "bookmark_a");
+    CHECK_EQ(o->items[0].get("Value").toString(), "{\"mode\":\"a\"}");
+    BinaryWriter u;
+    u.flexLong(99).flexInt(30).integer(1).string("other").string("y");
+    feed(g, encodeRequest(SrvUpdateObj, u.data(), std::nullopt));
+    REQUIRE(o->items.size() == 1);
+    CHECK_EQ(o->items[0].get("Value").toString(), "y");
 }
 
 HARNESS_MAIN()

@@ -516,6 +516,53 @@ private:
     std::string m_folderFilter;
     int m_folderSeq = 0;
 
+    // ---- LiveShell2.cpp: Core services of the shell (docs/roon-parity.md backend batch 11) ----
+    void watchShell();
+    void resetShellState();   // resetGapState: the oids of batches 7, 11, 13 went with the session
+    bool handleShellCommand(const std::string &command, const Json &args);
+    Json coreBookmarkItems() const;
+    void publishBookmarks();
+    void saveBookmarkOrder(const std::vector<std::string> &ids);
+    void publishCoreMessages();
+    void publishLibraryStatus();
+    void publishImportLocations();
+    void appendShellAlerts(Json &items) const;   // publishAlerts: the "No internet access" row
+    void playlistSyncResult(const intern2::Call &c, const CallResult &r);   // sendCall: streaming playlist sync toasts
+    void tidalFavoritesLimit();
+    void openShareLink(const std::string &url);
+    ScopedConnection m_shellConn;
+    Timer m_shellTimer;
+    std::vector<uint64_t> m_messageOids;
+    int m_tidalLimitBump = -1;
+    std::string m_pendingShareLink;
+    // ---- LiveCatalog2.cpp: streaming catalogs, Live Radio pages, search additions (backend batch 7) ----
+    bool handleCatalogCommand(const std::string &command, const Json &args);
+    bool loadCatalogShelf(const Json &args);   // loadShelf: the nugs pages that aren't (int offset, int count) shelves
+    void setModelStatus(const std::string &model, const std::string &status, const std::string &text);
+    void clearModelStatus(const std::string &model);
+    void openRadioCategory(const std::string &key);
+    void openRadioStation(const std::string &key);
+    void publishRadioStation();
+    void addStationByUrl(const std::string &url);
+    void saveStation(const Json &args);
+    Json m_modelStatus = Json::object();
+    uint64_t m_radioStationOid = 0;
+    uint64_t m_radioCategoryOid = 0;
+    int m_radioPageSeq = 0;
+    ScopedConnection m_radioStationConn;
+    std::map<uint64_t, std::pair<int, int>> m_nugsShows;   // nugs artist PerformerLite -> NugsArtist {NumShows, NumAlbums}
+    // ---- LiveShare2.cpp: export and share (backend batch 13) ----
+    bool handleShareCommand(const std::string &command, const Json &args);
+    void openShareCard(const std::string &kind, uint64_t oid);
+    void generateShareCard(const Json &args);
+    void closeShareCard(bool shared);
+    void exportSpreadsheet(const std::string &format, const std::string &kind, const std::vector<uint64_t> &oids, const std::string &dir);
+    std::vector<std::string> languagePreferences() const;
+    uint64_t m_shareCardOid = 0;
+    int m_shareSeq = 0;
+    Json m_shareCard = Json::object();
+    int m_spreadsheetSeq = 0;
+
     // ---- added by the port (members a ported file needed that the Qt header did not have) ----
 
     bool m_homeWatching = false;             // LiveSource2Home.cpp: Qt's `m_homeConn` truth value (ScopedConnection has none)

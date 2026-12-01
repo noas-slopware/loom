@@ -100,7 +100,7 @@ bool LiveSource2::handleDiscoverCommand(const std::string &command, const Json &
     static const std::set<std::string> mine{
         "searchSuggest", "searchSuggestClear", "artistExtrasLoad", "essentialsHide",
         "radioFeedback", "radioThumbDown", "liveRadioLanguages", "liveRadioStationEdit",
-        "liveRadioStationSave", "liveRadioStationClose",
+        "liveRadioStationClose",
     };
     if (!mine.contains(command))
         return false;
@@ -212,40 +212,11 @@ bool LiveSource2::handleDiscoverCommand(const std::string &command, const Json &
                 {"name", vget(m, "Name").toString()}, {"description", vget(m, "Description").toString()},
                 {"website", vget(m, "Website").toString()}, {"location", vget(m, "Location").toString()},
                 {"frequency", vget(m, "Frequency").toString()}, {"band", vget(m, "Band").toString()},
-                {"languages", stringsIn(g, vget(m, "Languages"))}, {"urls", stringsIn(g, vget(m, "MediaUrls"))}};
+                {"languages", stringsIn(g, vget(m, "Languages"))}, {"urls", stringsIn(g, vget(m, "MediaUrls"))},
+                // dialog_edit_channel in edit mode (LiveCatalog2.cpp has the create mode and liveRadioStationSave).
+                {"mode", "edit"}, {"title", "Edit station"}, {"saveLabel", "Save"}, {"image", imageOfRef(g, vget(m, "Image"))}};
             m_roon.setLiveRadio(m_liveRadio);
         }, 15000);
-    } else if (command == "liveRadioStationSave") {
-        // The received ChannelData with name / description / website / urls replaced (the client's CreateOrEdit).
-        if (m_stationReceived.empty() || loom::base::toHex(vget(m_stationReceived, "ChannelId").toByteArray()) != jstr(args, "key"))
-            return true;
-        Json changes = Json::object();
-        for (const auto &[arg, member] : {std::pair{"name", "Name"}, std::pair{"description", "Description"}, std::pair{"website", "Website"}})
-            if (jhas(args, arg))
-                changes[member] = loom::base::trimmed(jstr(args, arg));
-        if (jhas(args, "urls")) {
-            const std::vector<std::string> urls = jstringList(jget(args, "urls"));
-            for (const std::string &u : urls)
-                if (!u.starts_with("http://") && !u.starts_with("https://")) {
-                    m_roon.notify("Please enter a valid HTTP or HTTPS URL");
-                    return true;
-                }
-            changes["MediaUrls"] = urls;
-        }
-        if (loom::base::jstrOr(changes, "Name", "x").empty())
-            return true;
-        const Call c = calls::radioEditStation(m_session->remoting(), m_stationReceived, changes);
-        const std::string key = jstr(args, "key");
-        m_session->call(m_session->serviceOid("Radio"), c.service, c.method, c.types, c.args, [this, alive, key](const CallResult &r) {
-            if (!alive)
-                return;
-            if (!r.success) {
-                m_roon.notify(std::format("Roon couldn't save the station ({}).", r.status));
-                return;
-            }
-            m_roon.notify("Saved.");
-            loadList("myliveradio", Json::object());
-        }, 20000);
     }
     return true;
 }
@@ -472,8 +443,11 @@ bool LiveSource2::loadDiscoverList(const std::string &name, const Json &args)
         const uint64_t list = v.refOid();
         if (!list) {
             m_roon.listModel(name)->setRows(Json::array());
+            if (!r.success)
+                setModelStatus("list:" + name, r.status, "");   // NetworkError / NetworkTimeout: "library.radio_browse_network"
             return;
         }
+        clearModelStatus("list:" + name);
         fillList(name, list, [list](const ObjectGraph &g, bool *complete) {
             Json out = Json::array();
             for (const RoonObject *ch : g.resolveItems(g.object(list))) {

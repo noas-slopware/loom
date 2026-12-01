@@ -604,9 +604,10 @@ void LiveSource2::sendCall(uint64_t target, const Call &c, const std::string &ok
         return;
     }
     const auto life = m_life.guard();
-    m_session->call(target, c.service, c.method, c.types, c.args, [this, life, ok, failed, after](const CallResult &r) {
+    m_session->call(target, c.service, c.method, c.types, c.args, [this, life, ok, failed, after, c](const CallResult &r) {
         if (!life)
             return;
+        playlistSyncResult(c, r);   // TIDAL / Qobuz / KKBOX playlist sync toasts (LiveShell2.cpp)
         if (!r.success) {
             m_roon.notify(loom::base::replaceAll(failed, "%1", r.status));   // failed.arg(r.status)
             return;

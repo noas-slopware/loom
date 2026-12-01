@@ -146,7 +146,8 @@ Call radioBrowseLanguages(Remoting &rem, const Bytes &profile, int ordering, std
 Call radioRecentlyPlayed(Remoting &rem, const Bytes &profile);
 Call radioGetChannelData(const Bytes &channelId);
 // CreateOrEdit(ChannelData): the received ChannelData (the graph's decoded map) with only name /
-// description / website / urls replaced from `changes` (an IPC object).
+// description / website / location / frequency / band / languages / urls replaced from `changes`
+// (keys are the ChannelData member names); the caller sets or drops Image in `received`.
 Call radioEditStation(Remoting &rem, const ValueMap &received, const loom::base::Json &changes);
 
 // ---- 20 Qobuz / KKBOX / nugs / TIDAL shelves -----------------------------------------------------------

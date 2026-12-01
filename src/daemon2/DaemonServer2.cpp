@@ -87,6 +87,7 @@ DaemonServer2::DaemonServer2(DaemonState &state, DaemonCommands &commands, std::
     m_conns.push_back(m_state.folderResolved.scoped([this](const std::string &location, const std::string &path) {
         broadcastFull(Json{{"event", "folderResolved"}, {"location", location}, {"path", path}});
     }));
+    m_conns.push_back(m_state.openRequested.scoped([this](const Json &req) { handleOpen("open", req); }));
 
     m_conns.push_back(m_state.models.modelSet.scoped([this](const std::string &id, Model *m) { watchModel(id, m); }));
     for (const auto &[id, m] : m_state.models.all())
@@ -406,6 +407,11 @@ void DaemonServer2::handleOpen(const std::string &cmd, const Json &req)
     const std::string zone = qjString(req, "zone", {});
     if (!zone.empty())
         m_state.setCurrentZoneId(zone);
+    // A Roon share link (roon://open/album?...): loomd translates it on the Core and sends the page as a new `open`.
+    if (const std::string link = qjString(req, "shareLink", {}); !link.empty()) {
+        m_state.command("openShareLink", Json{{"url", link}});
+        return;
+    }
     const bool hasLink = req.contains("page") || req.contains("search") || req.contains("album") || req.contains("artist")
                       || req.contains("playlist") || req.contains("work");
     const bool wantRaise = qjBool(req, "raise", false) || cmd == "open";

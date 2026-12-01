@@ -1208,6 +1208,8 @@ void LiveSource2::loadShelf(const Json &a)
         return;
     }
     const uint64_t svc = svcObj->oid;
+    if (loadCatalogShelf(a))   // the nugs pages that aren't (int offset, int count) shelves (LiveCatalog2.cpp)
+        return;
     const bool more = loom::base::jbool(a, "more");
     auto retainedSize = [this](const std::string &k) -> int64_t {
         const auto it = m_shelfRetained.find(k);
@@ -1275,7 +1277,7 @@ void LiveSource2::loadShelf(const Json &a)
     m_roon.shelfModel(key)->setLoading(true);
     const std::string rowKind = method == "GetMoods" ? "mood" : "genre";
     const auto life = m_life.guard();
-    m_session->call(svc, type, method, params, args, [this, life, key, of, lists, gen, offset, rowKind](const CallResult &r) {
+    m_session->call(svc, type, method, params, args, [this, life, key, of, lists, gen, offset, rowKind, type, method](const CallResult &r) {
         if (!life || !m_session)
             return;
         {
@@ -1290,8 +1292,12 @@ void LiveSource2::loadShelf(const Json &a)
             loom::base::logWarning("loomd: {}: {}", key, r.status);
             if (offset == 0)
                 model->setTotal(model->count());
+            // Roon: "Error loading content" in the shelf's place; TIDAL's favourite artists "Failed to load aritists" (sic).
+            setModelStatus("shelf:" + key, r.status, type == "Tidal" && method == "GetFavoriteArtists" ? "Failed to load aritists"
+                                                                                                     : "Error loading content");
             return;
         }
+        clearModelStatus("shelf:" + key);
         ObjectGraph &g = m_session->graph();
         if (lists) {
             Json rows = decodeNamedList(g, r.payload);
@@ -1325,8 +1331,10 @@ void LiveSource2::loadShelf(const Json &a)
             // PartialList<NugsArtist>: inline {ArtistId, NumShows, NumAlbums, ArtistName, Artist} structs; the shelf shows the PerformerLite.
             for (const Value &entry : g.decodeInlineList(items.toByteArray())) {
                 const Value &ar = entry["Artist"];
-                if (ar.isRef() && ar.refOid())
+                if (ar.isRef() && ar.refOid()) {
                     refs.push_back(ar.refOid());
+                    m_nugsShows[ar.refOid()] = {entry["NumShows"].toInt(), entry["NumAlbums"].toInt()};   // "N shows" (LiveCatalog2.cpp)
+                }
             }
         } else if (items.isBytes()) {
             const Bytes blob = items.toByteArray();
@@ -1384,6 +1392,11 @@ void LiveSource2::loadShelf(const Json &a)
                     row["kind"] = "artist";
                     const Json nameValue = loom::base::jget(row, "name");
                     row["title"] = nameValue;
+                    if (const auto it = m_nugsShows.find(oid); it != m_nugsShows.end()) {   // nugs artists: NumShows, NumAlbums
+                        row["shows"] = it->second.first;
+                        row["albums"] = it->second.second;
+                        row["showsText"] = it->second.first == 1 ? std::string("1 show") : std::format("{} shows", it->second.first);
+                    }
                     rows.push_back(row);
                 } else if (of == "TrackLite") {
                     const Json t = trackRow(g, *o);

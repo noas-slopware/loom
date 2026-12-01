@@ -550,6 +550,52 @@ public:
     Q_PROPERTY(QVariantMap albumizer READ albumizer NOTIFY albumizerChanged)   // loomd2 only (docs/ipc-protocol.md "Editors")
     QVariantMap albumizer() const { return m_albumizer; }
     void setAlbumizer(const QVariantMap &m) { if (m != m_albumizer) { m_albumizer = m; emit albumizerChanged(); } }
+    // ---- backend batches 7, 11, 13 (docs/ipc-protocol.md "Streaming catalogs and Live Radio pages", "Shell services",
+    // "Export and share") ----
+    // Load failures by model id ("shelf:<key>", "list:<name>"): {failed, status, network, text}. Batch 7. loomd2 only.
+    Q_PROPERTY(QVariantMap modelStatus READ modelStatus NOTIFY modelStatusChanged)
+    QVariantMap modelStatus() const { return m_modelStatus; }
+    void setModelStatus(const QVariantMap &m) { if (m != m_modelStatus) { m_modelStatus = m; emit modelStatusChanged(); } }
+    // Live Radio category page (radioCategoryOpen {key}): {key, oid, loading, failed, status, name, description, image, locations, stationsTitle}. loomd2 only.
+    Q_PROPERTY(QVariantMap radioCategory READ radioCategory NOTIFY radioCategoryChanged)
+    QVariantMap radioCategory() const { return m_radioCategory; }
+    void setRadioCategory(const QVariantMap &m) { if (m != m_radioCategory) { m_radioCategory = m; emit radioCategoryChanged(); } }
+    // Live Radio station page (radioStationOpen {key}): {key, oid, loading, failed, error, name, image, frequencyBand, location, categories, streams, ...}. loomd2 only.
+    Q_PROPERTY(QVariantMap radioStation READ radioStation NOTIFY radioStationChanged)
+    QVariantMap radioStation() const { return m_radioStation; }
+    void setRadioStation(const QVariantMap &m) { if (m != m_radioStation) { m_radioStation = m; emit radioStationChanged(); } }
+    // Roon's bookmarks on the Core (ClientData bookmark_<id>): {supported, loaded, items:[{id, name, type, data}]}. Batch 11. loomd2 only.
+    Q_PROPERTY(QVariantMap bookmarks READ bookmarks NOTIFY bookmarksChanged)
+    QVariantMap bookmarks() const { return m_bookmarks; }
+    void setBookmarks(const QVariantMap &m) { if (m != m_bookmarks) { m_bookmarks = m; emit bookmarksChanged(); } }
+    // Core messages (Messaging.Messages): {items:[{oid, status, isNew, notification?, hero?, templates}], hasMessages, unread, hero}. loomd2 only.
+    Q_PROPERTY(QVariantMap coreMessages READ coreMessages NOTIFY coreMessagesChanged)
+    QVariantMap coreMessages() const { return m_coreMessages; }
+    void setCoreMessages(const QVariantMap &m) { if (m != m_coreMessages) { m_coreMessages = m; emit coreMessagesChanged(); } }
+    // Library load / database states (Broker.LoadStatus, NetworkStatus): {state, title, lines, helpUrl, internetConnected, ...}. loomd2 only.
+    Q_PROPERTY(QVariantMap libraryStatus READ libraryStatus NOTIFY libraryStatusChanged)
+    QVariantMap libraryStatus() const { return m_libraryStatus; }
+    void setLibraryStatus(const QVariantMap &m) { if (m != m_libraryStatus) { m_libraryStatus = m; emit libraryStatusChanged(); } }
+    // Import locations (Locations.ImportLocations): {items:[{oid, id, name, online, freeText, current}], current, notice?, empty?}. loomd2 only.
+    Q_PROPERTY(QVariantMap importLocations READ importLocations NOTIFY importLocationsChanged)
+    QVariantMap importLocations() const { return m_importLocations; }
+    void setImportLocations(const QVariantMap &m) { if (m != m_importLocations) { m_importLocations = m; emit importLocationsChanged(); } }
+    // A Roon share link being opened (openShareLink {url}): {url, loading, status, resolveStatus, type, albumKey, trackKey, artistKey, error?}. loomd2 only.
+    Q_PROPERTY(QVariantMap shareLinkOpen READ shareLinkOpen NOTIFY shareLinkOpenChanged)
+    QVariantMap shareLinkOpen() const { return m_shareLinkOpen; }
+    void setShareLinkOpen(const QVariantMap &m) { if (m != m_shareLinkOpen) { m_shareLinkOpen = m; emit shareLinkOpenChanged(); } }
+    // The image share card (shareCardOpen {kind, oid}): {kind, oid, title, isShow, ready, generating, generated, imageUrl, fileName, lyricsLines}. Batch 13. loomd2 only.
+    Q_PROPERTY(QVariantMap shareCard READ shareCard NOTIFY shareCardChanged)
+    QVariantMap shareCard() const { return m_shareCard; }
+    void setShareCard(const QVariantMap &m) { if (m != m_shareCard) { m_shareCard = m; emit shareCardChanged(); } }
+    // Excel / Soundiiz export (spreadsheetExport {format, kind, oids}): {format, kind, loading, status, failed, path}. loomd2 only.
+    Q_PROPERTY(QVariantMap spreadsheetExport READ spreadsheetExport NOTIFY spreadsheetExportChanged)
+    QVariantMap spreadsheetExport() const { return m_spreadsheetExport; }
+    void setSpreadsheetExport(const QVariantMap &m) { if (m != m_spreadsheetExport) { m_spreadsheetExport = m; emit spreadsheetExportChanged(); } }
+    // The Core's export / share switches: {excel (Library.SupportsDumpToExcel2), soundiiz, linkSharing (Sharing.SupportsLinkSharing)}. loomd2 only.
+    Q_PROPERTY(QVariantMap shareSupport READ shareSupport NOTIFY shareSupportChanged)
+    QVariantMap shareSupport() const { return m_shareSupport; }
+    void setShareSupport(const QVariantMap &m) { if (m != m_shareSupport) { m_shareSupport = m; emit shareSupportChanged(); } }
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
@@ -1071,6 +1117,17 @@ signals:
     void libraryMappingsChanged();
     void identifyChanged();
     void albumizerChanged();
+    void modelStatusChanged();
+    void radioCategoryChanged();
+    void radioStationChanged();
+    void bookmarksChanged();
+    void coreMessagesChanged();
+    void libraryStatusChanged();
+    void importLocationsChanged();
+    void shareLinkOpenChanged();
+    void shareCardChanged();
+    void spreadsheetExportChanged();
+    void shareSupportChanged();
     void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
@@ -1190,6 +1247,17 @@ private:
     QVariantMap m_libraryMappings;
     QVariantMap m_identify;
     QVariantMap m_albumizer;
+    QVariantMap m_modelStatus;
+    QVariantMap m_radioCategory;
+    QVariantMap m_radioStation;
+    QVariantMap m_bookmarks;
+    QVariantMap m_coreMessages;
+    QVariantMap m_libraryStatus;
+    QVariantMap m_importLocations;
+    QVariantMap m_shareLinkOpen;
+    QVariantMap m_shareCard;
+    QVariantMap m_spreadsheetExport;
+    QVariantMap m_shareSupport;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;

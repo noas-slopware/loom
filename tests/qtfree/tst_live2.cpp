@@ -730,6 +730,9 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   oid                      list:tags rows, tag page tag / genre rows, the genre prop and its subgenres: the Tag / genre
 //                            object the item-menu calls take (dropped only where the oracle's row has no oid at all)
 //   performanceOid           work page recording rows: the recording's Performance (itemMenu / itemExport kind performance)
+//   bookmarks, coreMessages, libraryStatus, importLocations, modelStatus, shareSupport   props: docs "Shell services", "Streaming
+//                            catalogs and Live Radio pages"
+//   labels, nugsSongs, nugsVenues, isClassical   searchView: UnifiedSearchResults' other lists (docs "Streaming catalogs ...")
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
@@ -756,7 +759,11 @@ const std::set<std::string> &loomd2Additions()
                                              "streaming", "serialNumber", "vendorVersion", "ipAddress", "testing", "testStatus",
                                              "connectedTo", "profileName", "scrobbleRadio", "upgradeText", "streamingQuality",
                                              "librarySync", "restoreSupported", "resultText", "deleting", "itunes", "importLocations",
-                                             "importLocation", "importLocationMissingText", "supportsSettings", "birthDate"};
+                                             "importLocation", "importLocationMissingText", "supportsSettings", "birthDate",
+                                             // backend batches 7, 11, 13: the shell props loomd2 publishes on connect and
+                                             // searchView's labels, nugs songs / venues and classical flag
+                                             "bookmarks", "coreMessages", "libraryStatus", "importLocations", "modelStatus", "shareSupport",
+                                             "labels", "nugsSongs", "nugsVenues", "isClassical"};
     return names;
 }
 
@@ -1679,5 +1686,395 @@ TEST_CASE(loomd2DeviceSetupAndSettings)
     CHECK(contains(calls(13), "AudioDeviceSetup::Abort(Base.ResultCallback)"));
 }
 #include "tst_live2_editors.inc"
+
+// ---- loomd2 only: backend batches 7, 11, 13 (docs "Streaming catalogs and Live Radio pages", "Shell services",
+// "Export and share") ------------------------------------------------------------------------------------------------
+//
+// The fake Core gets what these need: a ClientData with its DataDictionary (Roon's bookmarks), a LoadStatus that is
+// upgrading the database, a NetworkStatus without internet, a Sharing service that translates a share link, nugs years and
+// artists of a year, and a Soundiiz dump. Shapes follow TypeDirectory.cs (2.75).
+
+namespace {
+
+struct BatchTypes {
+    int dictionary = 0;
+    InlineType translate, partialArtists, nugsArtist, decade, dump;
+};
+
+void extendForBatches(FakeCore &core, const std::shared_ptr<BatchTypes> &t)
+{
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    t->dictionary = core.simpleType(api + "DataDictionary<string, string>", {});
+    core.simpleType(api + "ClientData", {{"Data", PT::Object}});
+    core.simpleType(api + "LoadStatus", {{"IsStartup", PT::Bool}, {"IsTransportLoading", PT::Bool}, {"IsLibraryLoading", PT::Bool},
+                                         {"IsLibraryCleaningDatabase", PT::Bool}, {"IsLibraryUpgradingDatabase", PT::Bool},
+                                         {"IsLibraryLoadFailed", PT::Bool}, {"IsLibraryLoadIncompatible", PT::Bool},
+                                         {"LibraryLoadIncompatibleReason", PT::Enum}, {"IsBackupInProgress", PT::Bool},
+                                         {"IsDatabaseCorrupt", PT::Bool}, {"IsDatabaseStorageUnavailable", PT::Bool}});
+    core.simpleType(api + "NetworkStatus", {{"IsInternetConnected", PT::Bool}});
+    core.simpleType(api + "Sharing", {{"SupportsLinkSharing", PT::Bool}});
+    t->translate.members = {{"AlbumId", PT::NullableLong}, {"TrackId", PT::NullableLong}, {"ArtistId", PT::NullableLong},
+                            {"ResolvePriority", PT::NullableInt}, {"ResolveStatus", PT::String}};
+    t->translate.id = core.simpleType(api + "TranslateShareLinkResponse", t->translate.members);
+    t->nugsArtist.members = {{"ArtistId", PT::Long}, {"NumShows", PT::Int}, {"NumAlbums", PT::Int}, {"ArtistName", PT::String},
+                             {"Artist", PT::Object}};
+    t->nugsArtist.id = core.simpleType(api + "NugsArtist", t->nugsArtist.members);
+    t->partialArtists.members = {{"Items", PT::LengthPrefixed}, {"Offset", PT::Int}, {"TotalCount", PT::Int}};
+    t->partialArtists.id = core.simpleType(api + "PartialList<" + api + "NugsArtist>", t->partialArtists.members);
+    t->decade.members = {{"DecadeText", PT::String}, {"Years", PT::LengthPrefixed}};
+    t->decade.id = core.simpleType(api + "NugsDecade", t->decade.members);
+    t->dump.members = {{"Data", PT::ByteArray}, {"FileExtension", PT::String}};
+    t->dump.id = core.simpleType(api + "DumpToExcelResult", t->dump.members);
+
+    // ClientData 8100 -> its dictionary 8101 (empty), LoadStatus 8102, NetworkStatus 8103, Sharing 8104.
+    core.initial(core.pushObject(8100, api + "ClientData", {{"Data", ObjRef{8101}}}));
+    core.initial(loom::intern2::encodeRequest(loom::intern2::SrvPushObj, BinaryWriter().flexLong(8101).flexInt(t->dictionary).integer(0).data(),
+                                              std::nullopt));
+    core.initial(core.pushObject(8102, api + "LoadStatus", {{"IsLibraryUpgradingDatabase", true}}));
+    core.initial(core.pushObject(8103, api + "NetworkStatus", {{"IsInternetConnected", false}}));
+    core.initial(core.pushObject(8104, api + "Sharing", {{"SupportsLinkSharing", true}}));
+
+    // ClientData::Put(key, value): the Core stores it and pushes the whole dictionary again.
+    auto entries = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
+    core.on("ClientData::Put(", [t, entries](const FakeCore::Call &c) {
+        BinaryReader r(c.args);
+        const std::string key = r.string().value_or(std::string());
+        const std::string value = r.string().value_or(std::string());
+        entries->push_back({key, value});
+        BinaryWriter w;
+        w.flexLong(8101).flexInt(t->dictionary).integer(int64_t(entries->size()));
+        for (const auto &[k, v] : *entries)
+            w.string(k).string(v);
+        FakeCore::Reply rep;
+        rep.after = loom::intern2::encodeRequest(loom::intern2::SrvUpdateObj, w.data(), std::nullopt) + FakeCore::flush();
+        return rep;
+    });
+    core.on("Sharing::TranslateShareLink(", [t](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.payload = inlineValue(t->translate, {{"AlbumId", Value(uint64_t(7001))}, {"ResolveStatus", "Resolved"}});
+        return r;
+    });
+    core.on("Nugs::GetArtistsByYear(", [&core, t, api](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before += core.pushObject(8201, api + "PerformerLite", {{"PerformerId", Value(uint64_t(821))}, {"Name", "Grateful Dead"}});
+        BinaryWriter items;
+        items.flexInt(1).raw(inlineValue(t->nugsArtist, {{"ArtistId", Value(uint64_t(821))}, {"NumShows", 12}, {"NumAlbums", 3},
+                                                         {"ArtistName", "Grateful Dead"}, {"Artist", ObjRef{8201}}}));
+        const Bytes list = BinaryWriter().integer(int64_t(items.size())).raw(items.data()).data();
+        r.payload = inlineValue(t->partialArtists, {{"Items", Value(list)}, {"TotalCount", 1}});
+        r.after = FakeCore::flush();
+        return r;
+    });
+    core.on("Nugs::GetAllPerformanceYears(", [t](const FakeCore::Call &) {
+        BinaryWriter years;
+        years.flexInt(2).integer(1977).integer(1972);
+        const Bytes ys = BinaryWriter().integer(int64_t(years.size())).raw(years.data()).data();
+        BinaryWriter body;
+        body.flexInt(1).raw(inlineValue(t->decade, {{"DecadeText", "1970s"}, {"Years", Value(ys)}}));
+        FakeCore::Reply r;
+        r.payload = BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+        return r;
+    });
+    core.on("Library::DumpTracksSoundiiz(", [t](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.payload = inlineValue(t->dump, {{"Data", Value(Bytes(std::string("Title,Artist\n")))}, {"FileExtension", ".csv"}});
+        return r;
+    });
+}
+
+} // namespace
+
+TEST_CASE(loomd2Batches7_11_13)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto types = std::make_shared<BatchTypes>();
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},                                                                                              // 0
+        {"bookmark", callArgs("bookmarkAdd", Json{{"name", "Jazz"}, {"type", "albumbrowser"}, {"data", Json{{"x", 1}}}})},   // 1
+        {"share link", Json{{"cmd", "open"}, {"shareLink", "roon://open/album?id=abc"}}},                                      // 2
+        {"years", callArgs("shelf", Json{{"service", "nugs"}, {"method", "GetAllPerformanceYears"}, {"key", "nugs/years"}})},     // 3
+        {"by year", callArgs("shelf", Json{{"service", "nugs"}, {"method", "GetArtistsByYear"}, {"year", 1977}, {"key", "nugs/1977"}})},   // 4
+        {"song fails", callArgs("shelf", Json{{"service", "nugs"}, {"method", "GetSongReleases"}, {"song", "Scarlet"}, {"key", "nugs/song"}})},   // 5
+        {"soundiiz", callArgs("spreadsheetExport", Json{{"format", "soundiiz"}, {"kind", "track"}, {"oid", "1201"}})},         // 6
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, [types](FakeCore &core) { extendForBatches(core, types); });
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto props = [&](size_t i) -> const Json & { return jget(state(i), "props"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+
+    // Load status and the "No internet access" alert row.
+    CHECK_EQ(jstr(jget(props(0), "libraryStatus"), "state"), std::string("upgrading"));
+    CHECK_EQ(jstr(jget(props(0), "libraryStatus"), "title"), std::string("The new version of Roon you installed requires a database update."));
+    CHECK(!jbool(jget(props(0), "libraryStatus"), "internetConnected"));
+    CHECK(contains(jget(jget(props(0), "alerts"), "items").dump(), "No internet access"));
+    CHECK(jbool(jget(props(0), "bookmarks"), "supported"));
+
+    // A bookmark goes to the Core as ClientData bookmark_<id> = {mode: id, type, name, data} and comes back as a row.
+    CHECK(contains(calls(1), "Sooloos.Broker.Api.ClientData::Put(string, string)"));
+    const Json &bms = jget(jget(props(1), "bookmarks"), "items");
+    REQUIRE(bms.is_array() && bms.size() == 1);
+    CHECK_EQ(jstr(bms[0], "name"), std::string("Jazz"));
+    CHECK_EQ(jstr(bms[0], "type"), std::string("albumbrowser"));
+    CHECK_EQ(jint(jget(bms[0], "data"), "x"), 1);
+    CHECK_EQ(jstr(bms[0], "id").size(), size_t(36));
+
+    // roon://open/album?id=abc -> TranslateShareLink(profile, "open/album", "id=abc") -> the album key.
+    CHECK(contains(calls(2), "Sharing::TranslateShareLink("));
+    CHECK_EQ(jstr(jget(props(2), "shareLinkOpen"), "type"), std::string("album"));
+    CHECK_EQ(jstr(jget(props(2), "shareLinkOpen"), "albumKey"), std::string("7001"));
+
+    // nugs: the years grid and the artists of a year with their show count.
+    const Json &years = rowsOf(state(3), "shelf:nugs/years");
+    CHECK_EQ(jstr(jget(years, "0"), "title"), std::string("1970s"));
+    CHECK_EQ(jget(jget(years, "0"), "years").dump(), std::string("[1977,1972]"));
+    const Json &byYear = rowsOf(state(4), "shelf:nugs/1977");
+    CHECK_EQ(jstr(jget(byYear, "0"), "title"), std::string("Grateful Dead"));
+    CHECK_EQ(jint(jget(byYear, "0"), "shows"), 12);
+    CHECK_EQ(jstr(jget(byYear, "0"), "showsText"), std::string("12 shows"));
+    CHECK(contains(calls(4), "Nugs::GetArtistsByYear(int, "));
+
+    // A shelf the Core refuses: modelStatus carries Roon's "Error loading content".
+    const Json &st = jget(jget(props(5), "modelStatus"), "shelf:nugs/song");
+    CHECK(jbool(st, "failed"));
+    CHECK_EQ(jstr(st, "status"), std::string("NotFound"));
+    CHECK_EQ(jstr(st, "text"), std::string("Error loading content"));
+
+    // Soundiiz: the Core's CSV lands on the desktop as TracksForSoundiiz-<date>.csv.
+    const Json &sx = jget(props(6), "spreadsheetExport");
+    CHECK(contains(calls(6), "Library::DumpTracksSoundiiz("));
+    CHECK(!jbool(sx, "failed"));
+    CHECK(contains(jstr(sx, "path"), "/home/Desktop/TracksForSoundiiz-"));
+    CHECK(jstr(sx, "path").ends_with(".csv"));
+}
+
+// The paths whose wire shapes are read from TypeDirectory.cs only: the station page (Streams / Categories / Keywords as
+// IList members, MakeStreamDefault), Core messages with Roon's rule filter, Add station into the editor, a share card
+// generated twice (a new temp Image each time), and a reconnect dropping what belonged to the old session.
+
+namespace {
+
+struct MoreTypes {
+    InlineType channel, stream, category, message, templ, rule, channelData, imageShare, image;
+    int templates = 0;
+};
+
+// PUSHOBJ / UPDATEOBJ of an object of one of these types: oid, type id, sparse fields (1-based member index), 0.
+Bytes objectFrame(int cmd, uint64_t oid, const InlineType &t, const loom::fake::SceneFields &fields)
+{
+    BinaryWriter body;
+    for (const auto &[name, value] : fields)
+        for (size_t i = 0; i < t.members.size(); ++i)
+            if (t.members[i].first == name) {
+                body.flexInt(int64_t(i + 1)).raw(loom::intern2::serializeValue(int(t.members[i].second), value.isRef() ? Value(value.refOid()) : value));
+                break;
+            }
+    body.flexInt(0);
+    return loom::intern2::encodeRequest(cmd, BinaryWriter().flexLong(oid).flexInt(t.id).raw(body.data()).data(), std::nullopt);
+}
+
+// An IList<T> member: integer(bodyLen) + flexInt(count) + the elements.
+Bytes listMember(const std::vector<Bytes> &els)
+{
+    BinaryWriter inner;
+    inner.flexInt(int64_t(els.size()));
+    for (const Bytes &e : els)
+        inner.raw(e);
+    return BinaryWriter().integer(int64_t(inner.size())).raw(inner.data()).data();
+}
+
+void extendForMore(FakeCore &core, const std::shared_ptr<MoreTypes> &t)
+{
+    using PT = PropType;
+    using loom::intern2::SrvPushObj;
+    using loom::intern2::SrvUpdateObj;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto def = [&](InlineType &it, const std::string &name, loom::fake::SceneMembers members) {
+        it.members = std::move(members);
+        it.id = core.simpleType(api + name, it.members);
+    };
+    // Station page (TypeDirectory.cs: Channel, ChannelStream, RadioCategory).
+    def(t->channel, "Channel", {{"ChannelId", PT::Sooid}, {"Name", PT::String}, {"Location", PT::String}, {"Frequency", PT::String},
+                                {"Band", PT::String}, {"Website", PT::String}, {"Description", PT::String}, {"IsExplicit", PT::NullableBool},
+                                {"HasAdvertising", PT::NullableBool}, {"Categories", PT::LengthPrefixed}, {"Keywords", PT::LengthPrefixed},
+                                {"Streams", PT::LengthPrefixed}, {"IsEditable", PT::Bool}});
+    def(t->stream, "ChannelStream", {{"StreamId", PT::Sooid}, {"Format", PT::String}, {"Url", PT::String}, {"IsAvailable", PT::Bool},
+                                     {"IsDefault", PT::Bool}});
+    def(t->category, "RadioCategory", {{"CategoryId", PT::Sooid}, {"Name", PT::String}});
+    // Core messages (Messaging, Message, MessageTemplate, Rule).
+    core.simpleType(api + "Messaging", {{"Messages", PT::Object}});
+    core.dataListType(api + "Message");
+    t->templates = core.dataListType(api + "MessageTemplate");
+    def(t->message, "Message", {{"Templates", PT::Object}, {"Rule", PT::Object}, {"Status", PT::Enum}});
+    def(t->templ, "MessageTemplate", {{"Key", PT::String}, {"TemplateJson", PT::String}});
+    def(t->rule, "Rule", {{"Op", PT::String}, {"Field", PT::String}, {"Value", PT::String}, {"Rules", PT::LengthPrefixed}});
+    // Add station, share cards.
+    def(t->channelData, "ChannelData", {{"ChannelId", PT::Sooid}, {"Name", PT::String}, {"MediaUrls", PT::LengthPrefixed}});
+    core.simpleType(api + "Radio", {});
+    core.simpleType(api + "Sharing", {{"SupportsLinkSharing", PT::Bool}});
+    def(t->image, "TempImageForTest", {{"Url", PT::String}});
+    def(t->imageShare, "ImageShare", {{"Image", PT::Object}});
+
+    const Bytes stationId = fromHex("01a0a1a2a3a4a5a6a7a8a9aaabacadaeaf");
+    const Bytes s1 = fromHex("01b0b1b2b3b4b5b6b7b8b9babbbcbdbebf"), s2 = fromHex("01c0c1c2c3c4c5c6c7c8c9cacbcccdcecf");
+    core.initial(core.pushObject(8500, api + "Radio", {}));
+    core.initial(core.pushObject(8501, api + "Sharing", {{"SupportsLinkSharing", false}}));
+    // Two messages: one for "Roon" (shown), one for "RoonMobile" (filtered out by its rule).
+    auto rule = [&](const std::string &product) {
+        return Value(inlineValue(t->rule, {{"Op", "=="}, {"Field", "roonProduct"}, {"Value", product}}));
+    };
+    auto templates = [&](uint64_t oid, const std::string &title) {
+        BinaryWriter w;
+        w.flexLong(oid).flexInt(t->templates).integer(1)
+            .raw(inlineValue(t->templ, {{"Key", "notification"},
+                                        {"TemplateJson", "{\"title\":\"" + title + "\",\"body\":\"Hello\",\"actionLabel\":\"Read\",\"actionUrl\":\"https://example.com\"}"}}));
+        return loom::intern2::encodeRequest(SrvPushObj, w.data(), std::nullopt);
+    };
+    core.initial(templates(8511, "For desktop"));
+    core.initial(templates(8513, "For phones"));
+    core.initial(objectFrame(SrvPushObj, 8510, t->message, {{"Templates", ObjRef{8511}}, {"Rule", rule("Roon")}, {"Status", 0}}));
+    core.initial(objectFrame(SrvPushObj, 8512, t->message, {{"Templates", ObjRef{8513}}, {"Rule", rule("RoonMobile")}, {"Status", 0}}));
+    core.initial(core.pushList(8514, api + "DataList<" + api + "Message>", {8510, 8512}));
+    core.initial(core.pushObject(8515, api + "Messaging", {{"Messages", ObjRef{8514}}}));
+    core.on("Messaging::GetMessages(", [](const FakeCore::Call &) { return FakeCore::Reply{}; });
+
+    // Radio::GetChannel: the station with two streams (the first the default) and one category.
+    auto streamFrames = [t, s1, s2](int cmd, bool secondDefault) {
+        return objectFrame(cmd, 8521, t->stream, {{"StreamId", Value(s1)}, {"Format", "MP3 128kbps"}, {"Url", "http://a.example/s1"},
+                                                  {"IsAvailable", true}, {"IsDefault", !secondDefault}})
+               + objectFrame(cmd, 8522, t->stream, {{"StreamId", Value(s2)}, {"Format", "AAC 64kbps"}, {"Url", "http://a.example/s2"},
+                                                    {"IsAvailable", false}, {"IsDefault", secondDefault}});
+    };
+    core.on("Radio::GetChannel(", [t, stationId, streamFrames](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before = streamFrames(SrvPushObj, false)
+                   + objectFrame(SrvPushObj, 8523, t->category, {{"CategoryId", Value(fromHex("01d0d1d2d3d4d5d6d7d8d9dadbdcdddedf"))}, {"Name", "Jazz"}})
+                   + objectFrame(SrvPushObj, 8520, t->channel,
+                                 {{"ChannelId", Value(stationId)}, {"Name", "Night Jazz"}, {"Location", "Exampleton"}, {"Frequency", "88.1"},
+                                  {"Band", "FM"}, {"IsExplicit", false}, {"HasAdvertising", false},
+                                  {"Categories", Value(listMember({BinaryWriter().flexLong(8523).data()}))},
+                                  {"Keywords", Value(listMember({BinaryWriter().string("jazz").data(), BinaryWriter().string("night").data()}))},
+                                  {"Streams", Value(listMember({BinaryWriter().flexLong(8521).data(), BinaryWriter().flexLong(8522).data()}))}});
+        r.payload = BinaryWriter().flexLong(8520).data();
+        r.after = FakeCore::flush();
+        return r;
+    });
+    // MakeStreamDefault: the Core flips IsDefault on both streams.
+    core.on("Radio::MakeStreamDefault(", [streamFrames](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before = streamFrames(SrvUpdateObj, true) + FakeCore::flush();
+        return r;
+    });
+    core.on("Radio::AddChannelByUrl(", [t](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.payload = inlineValue(t->channelData, {{"ChannelId", Value(fromHex("01e0e1e2e3e4e5e6e7e8e9eaebecedeeef"))}, {"Name", "Found Radio"},
+                                                 {"MediaUrls", Value(listMember({BinaryWriter().string("http://found.example/live").data()}))}});
+        return r;
+    });
+    // Share cards: NewImageShare -> ImageShare 8530; every Generate*Image makes a new temp Image.
+    auto generation = std::make_shared<int>(0);
+    core.on("Sharing::NewImageShare(", [t](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before = objectFrame(SrvPushObj, 8530, t->imageShare, {});
+        r.payload = BinaryWriter().flexLong(8530).data();
+        return r;
+    });
+    core.on("ImageShare::Generate", [t, generation](const FakeCore::Call &) {
+        const int n = ++*generation;
+        FakeCore::Reply r;
+        r.before = objectFrame(SrvPushObj, 8530 + uint64_t(n), t->image, {{"Url", std::format("broker:///tempimage/card{}.png", n)}})
+                   + objectFrame(SrvUpdateObj, 8530, t->imageShare, {{"Image", ObjRef{8530 + uint64_t(n)}}}) + FakeCore::flush();
+        return r;
+    });
+}
+
+} // namespace
+
+TEST_CASE(loomd2Batches7_11_13Pages)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto types = std::make_shared<MoreTypes>();
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::string station = "01a0a1a2a3a4a5a6a7a8a9aaabacadaeaf";
+    const std::vector<Step> steps = {
+        {"connected", nullptr},                                                                                   // 0
+        {"seen", callArgs("messageSeen", Json{{"oid", "8510"}})},                                                  // 1
+        {"station", callArgs("radioStationOpen", Json{{"key", station}})},                                         // 2
+        {"make default", callArgs("radioStreamDefault", Json{{"oid", "8522"}})},                                   // 3
+        {"add station", callArgs("liveRadioStationAdd", Json{{"url", "http://found.example/live"}})},              // 4
+        {"card", callArgs("shareCardOpen", Json{{"kind", "album"}, {"oid", "2000"}})},                             // 5
+        {"generate", callArgs("shareCardGenerate", Json{{"albumTitle", "Kind of Blue"}})},                         // 6
+        {"generate again", callArgs("shareCardGenerate", Json{{"albumTitle", "Kind of Blue"}, {"quote", "again"}})},   // 7
+        {"reconnect", Json{{"fake", "dropBroker"}}},                                                                // 8
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, [types](FakeCore &core) { extendForMore(core, types); });
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto props = [&](size_t i) -> const Json & { return jget(state(i), "props"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+
+    // The message for "Roon" passes its rule, the "RoonMobile" one doesn't.
+    const Json &cm = jget(props(0), "coreMessages");
+    REQUIRE(jget(cm, "items").size() == 1);
+    CHECK_EQ(jstr(jget(jget(cm, "items")[0], "notification"), "title"), std::string("For desktop"));
+    CHECK(jbool(cm, "hasMessages"));
+    CHECK(jbool(cm, "unread"));
+    CHECK(jbool(jget(props(0), "shareSupport"), "soundiiz"));
+    CHECK(!jbool(jget(props(0), "shareSupport"), "linkSharing"));
+    CHECK(contains(calls(1), "Sooloos.Broker.Api.Message::NotifySeen()"));
+
+    // Station page: streams, categories, keywords from IList members.
+    const Json &st = jget(props(2), "radioStation");
+    CHECK_EQ(jstr(st, "name"), std::string("Night Jazz"));
+    CHECK_EQ(jstr(st, "frequencyBand"), std::string("88.1 FM"));
+    CHECK(jbool(st, "adFree"));
+    CHECK_EQ(jget(st, "keywords").dump(), std::string("[\"jazz\",\"night\"]"));
+    REQUIRE(jget(st, "categories").size() == 1);
+    CHECK_EQ(jstr(jget(st, "categories")[0], "title"), std::string("Jazz"));
+    REQUIRE(jget(st, "streams").size() == 2);
+    CHECK(jbool(jget(st, "streams")[0], "default"));
+    CHECK_EQ(jstr(jget(st, "streams")[0], "label"), std::string("Default stream"));
+    CHECK_EQ(jstr(jget(st, "streams")[1], "unavailableText"), std::string("This stream is unavailable in your country"));
+    // Make default: the call, then the Core's update shows on the page.
+    CHECK(contains(calls(3), "Radio::MakeStreamDefault(Sooloos.Broker.Api.Channel, Sooloos.Broker.Api.ChannelStream, Base.ResultCallback)"));
+    CHECK(jbool(jget(jget(props(3), "radioStation"), "streams")[1], "default"));
+    CHECK(!jbool(jget(jget(props(3), "radioStation"), "streams")[0], "default"));
+
+    // Add station: the Core's ChannelData opens the editor in create mode.
+    const Json &ed = jget(jget(props(4), "liveRadio"), "stationEdit");
+    CHECK_EQ(jstr(ed, "mode"), std::string("create"));
+    CHECK_EQ(jstr(ed, "title"), std::string("Add station"));
+    CHECK_EQ(jstr(ed, "name"), std::string("Found Radio"));
+    CHECK_EQ(jget(ed, "urls").dump(), std::string("[\"http://found.example/live\"]"));
+
+    // Share card: each generate shows its own picture.
+    CHECK(jbool(jget(props(5), "shareCard"), "ready"));
+    CHECK(jstr(jget(props(6), "shareCard"), "imageUrl").ends_with("/tempimage/card1.png"));
+    CHECK(jstr(jget(props(7), "shareCard"), "imageUrl").ends_with("/tempimage/card2.png"));
+    CHECK(contains(calls(7), "ImageShare::GenerateAlbumImage("));
+
+    // A new session: the old session's station page and card are gone, and no call went to their old oids.
+    CHECK(jget(props(8), "radioStation").empty());
+    CHECK(jget(props(8), "shareCard").empty());
+    CHECK(!contains(calls(8), "ImageShare::Destroy"));
+}
 
 HARNESS_MAIN()

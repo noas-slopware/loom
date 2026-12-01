@@ -656,6 +656,7 @@ void LiveSource2::resetGapState()
     m_roon.setWaveform(Json::object());
     m_roon.setArtistExtras(Json::object());
     m_roon.setLiveRadio(Json::object());
+    resetShellState();   // batches 7, 11, 13 (LiveShell2.cpp)
 }
 
 bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Json &args)

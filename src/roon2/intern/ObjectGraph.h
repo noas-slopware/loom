@@ -32,6 +32,9 @@ struct TypeDef {
     std::vector<PropType> memberTypes;
     bool isDataList = false;
     bool isQuery = false;
+    // DataDictionary<string, string> (ClientData.Data, Message.UserData): the proxy's Populate reads integer(count) +
+    // (string key, string value) pairs, the whole dictionary every time. Kept as `items` of {Key, Value} maps.
+    bool isStringDictionary = false;
     PropType elementCodec = PropType::Object;
 };
 

@@ -126,6 +126,8 @@ public:
     void notify(const std::string &text) { message.emit(text); }
     void emitPlaylistDeleted(const std::string &oid) { playlistDeleted.emit(oid); }
     void emitFolderResolved(const std::string &location, const std::string &path) { folderResolved.emit(location, path); }
+    // An `open` request from the daemon itself (a translated share link): DaemonServer2 handles it like a client's `open`.
+    void requestOpen(const Json &req) { openRequested.emit(req); }
 
     // The command bus (RoonController::commandRequested).
     void command(const std::string &name, const Json &args) { commandRequested.emit(name, args); }
@@ -140,6 +142,7 @@ public:
     loom::base::Signal<const std::string &> message;
     loom::base::Signal<const std::string &> playlistDeleted;
     loom::base::Signal<const std::string &, const std::string &> folderResolved;
+    loom::base::Signal<const Json &> openRequested;
 
 private:
     loom::base::Loop &m_loop;
