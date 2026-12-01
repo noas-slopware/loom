@@ -2,6 +2,7 @@
 // heart, Listen Later and ⋯; Overview / Discography / Compositions tabs. Each section is rebuilt
 // only when its own data changes, because the Core fills the page in over several seconds.
 #include "browse.h"
+#include "detail_more.h"
 #include "lists.h"
 
 #include "../menus.h"
@@ -262,13 +263,16 @@ GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<voi
             redo();
         }));
     gtk_box_append(GTK_BOX(head), spacer());
-    if (which == "library") {
+    {
+        // component_artist_toptracks: "Popular tracks by" / "Top tracks in my library by" + the name
         const std::string name = jstr(ar, "name");
-        GtkWidget *more = gtk_button_new_with_label("More");
+        const bool pop = which != "library";
+        GtkWidget *more = gtk_button_new_with_label("View all");
         gtk_widget_add_css_class(more, "flat");
-        onClick(more, [name] {
-            app().go("tracks");
-            S().call("loadList", J{{"name", "tracks"}, {"filter", name}});
+        gtk_widget_set_name(more, "artist-tracks-viewall");
+        onClick(more, [name, pop] {
+            app().go("viewall", {{"prop", "artist"}, {"field", pop ? "popularTracks" : "libraryTracks"}, {"kind", "tracks"},
+                                 {"title", (pop ? "Popular tracks by " : "Top tracks in my library by ") + name}});
         });
         gtk_box_append(GTK_BOX(head), more);
     }
@@ -428,6 +432,15 @@ GtkWidget *buildDisco(const StateP &st, JsonObject *ar, const std::function<void
         for (guint i = 0; i < shown; ++i)
             rows.push_back(jat(albums, i));
         gtk_box_append(GTK_BOX(sec), albumFlow(rows, st->narrow ? 150 : 168));
+        if (!jstr(grp, "viewAllTitle").empty()) {
+            GtkWidget *va = gtk_button_new_with_label("View all");
+            addClasses(va, {"flat"});
+            gtk_widget_set_halign(va, GTK_ALIGN_START);
+            gtk_widget_set_name(va, ("disco-viewall-" + std::to_string(g)).c_str());
+            const std::string field = "discography." + std::to_string(g) + ".albums", t = jstr(grp, "viewAllTitle");
+            onClick(va, [field, t] { app().go("viewall", {{"prop", "artist"}, {"field", field}, {"kind", "albums"}, {"title", t}}); });
+            gtk_box_append(GTK_BOX(sec), va);
+        }
         if (jlen(albums) > 10) {
             GtkWidget *b = gtk_button_new_with_label(open ? "Show less" : "Show more");
             gtk_widget_add_css_class(b, "flat");
@@ -573,28 +586,35 @@ void update(const StateP &st)
                           [st]() -> GtkWidget * { return artistEssentials(st->key); });
         st->overview->add([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "aka", "from", "isGroup", "memberOf", "links"}); },
                           [st]() -> GtkWidget * { return buildFacts(artistNow(st)); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"relatives", "isGroup", "died"}); }, [st]() -> GtkWidget * { return artistRelatives(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}) + (st->narrow ? "n" : "w"); },
                           [st]() -> GtkWidget * { return editorialCard(jarr(artistNow(st), "bioSources"), {}, st->narrow); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}); },
+                          [st]() -> GtkWidget * { return mentionsOf(jarr(artistNow(st), "bioSources"), "Mentioned in this biography"); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"key", "oid", "name"}); }, [st]() -> GtkWidget * { return artistViewAllMenu(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"popularTracks", "libraryTracks", "name"}) + st->tracksWhich + (st->tracksOpen ? "o" : "c"); },
                           [st, redoOverview]() -> GtkWidget * { return buildTracks(st, artistNow(st), redoOverview); });
         st->overview->add([st] { return sigOf(artistNow(st), {"libraryGroups"}); }, [st]() -> GtkWidget * { return buildLibrary(st, artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"libraryWorks"}); }, [st]() -> GtkWidget * { return buildLibraryWorks(artistNow(st)); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"latest"}); },
-                          [st]() -> GtkWidget * { return albumsShelf("Latest releases", jarr(artistNow(st), "latest")); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"latest", "recommended", "appearsOn"}); }, [st]() -> GtkWidget * {
+            return artistReleaseTabs(artistNow(st), [st] { adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(st->stack), "discography"); });
+        });
         st->overview->add([st] { return sigOf(artistNow(st), {"newReleases", "name"}); },
                           [st]() -> GtkWidget * { return releasesShelf("New releases for fans of " + jstr(artistNow(st), "name"), jarr(artistNow(st), "newReleases")); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"recommended"}); },
-                          [st]() -> GtkWidget * { return albumsShelf("Recommended albums", jarr(artistNow(st), "recommended")); });
+
         st->overview->add([st] { return sigOf(artistNow(st), {"worksByForm"}); }, [st]() -> GtkWidget * { return buildForms(artistNow(st)); });
         const std::vector<std::pair<const char *, const char *>> people{{"similarComposers", "Similar composers"}, {"topConductors", "Top conductors"},
                                                                         {"topPerformers", "Top performers"}};
         for (const auto &[field, title] : people) {
             const std::string f = field, t = title;
             st->overview->add([st, f] { return sigOf(artistNow(st), {f.c_str()}); },
-                              [st, f, t]() -> GtkWidget * { return peopleShelf(t, jarr(artistNow(st), f.c_str())); });
+                              [st, f, t]() -> GtkWidget * {
+                                  // the composer's top performers / conductors open their view-all page
+                                  return viewAllShelf(t == "Top conductors" ? "Top conductors of " + jstr(artistNow(st), "name") : t, "artist", f, "people", jarr(artistNow(st), f.c_str()));
+                              });
         }
-        st->overview->add([st] { return sigOf(artistNow(st), {"appearsOn"}); },
-                          [st]() -> GtkWidget * { return albumsShelf("Appears on", jarr(artistNow(st), "appearsOn")); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"featuredCollaboration", "coveredPerformer", "heyday", "alsoFrom", "topEnsembles", "related", "name"}); },
+                          [st]() -> GtkWidget * { return artistMoreStrips(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"members", "name"}); }, [st]() -> GtkWidget * {
             return peopleShelf("Key members of " + jstr(artistNow(st), "name"), jarr(artistNow(st), "members"));
         });
@@ -603,12 +623,20 @@ void update(const StateP &st)
         st->overview->add([st] { return jsonText(S().prop("artistExtras")); }, [st]() -> GtkWidget * { return artistConcerts(st->key); });
 
         auto redoDisco = [st] { st->disco->refresh(); };
+        artistDiscoRefresh() = redoDisco;
+        onDestroy(GTK_WIDGET(st->stack), [] { artistDiscoRefresh() = nullptr; });
+        st->disco->add([st] { return sigOf(artistNow(st), {"discographyView", "recordingsView", "discographyViews", "discographyFocusCounts", "discographyStatus"}) + artistDiscoMode(); },
+                       [st]() -> GtkWidget * { return artistDiscographyBar(artistNow(st)); });
+        st->disco->add([st] { return sigOf(artistNow(st), {"recordings", "recordingsLoading", "recordingsMore", "recordingsStatusText"}) + artistDiscoMode(); },
+                       [st]() -> GtkWidget * { return artistRecordings(artistNow(st)); });
         st->disco->add([st] {
             std::string s = sigOf(artistNow(st), {"discography"}) + (st->narrow ? "n" : "w");
             for (const auto &[k, v] : st->discoOpen)
                 s += k + (v ? "o" : "c");
             return s;
-        }, [st, redoDisco]() -> GtkWidget * { return buildDisco(st, artistNow(st), redoDisco); });
+        }, [st, redoDisco]() -> GtkWidget * {
+            return artistDiscoMode() == "recordings" && jlen(jarr(artistNow(st), "discographyViews")) > 1 ? nullptr : buildDisco(st, artistNow(st), redoDisco);
+        });
 
         S().call("itemMenu", J{{"kind", "artist"}, {"oid", ""}, {"hint", J{{"title", jstr(ar, "name")}}}});
         st->askedMenu = true;
@@ -617,6 +645,20 @@ void update(const StateP &st)
     st->heroSlots->refresh();
     st->overview->refresh();
     st->disco->refresh();
+    // the Shows tab (nugs releases) when there are any
+    if (jlen(jarr(jobj(ar, "shows"), "rows")) && !adw_view_stack_get_child_by_name(ADW_VIEW_STACK(st->stack), "shows")) {
+        GtkWidget *sh = vbox(0);
+        gtk_widget_set_name(sh, "artist-shows");
+        adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), sh, "shows", "Shows");
+    }
+    if (GtkWidget *sh = adw_view_stack_get_child_by_name(ADW_VIEW_STACK(st->stack), "shows")) {
+        const std::string sig = sigOf(ar, {"shows", "nugsRecent"});
+        if (sig != static_cast<const char *>(g_object_get_data(G_OBJECT(sh), "sig") ? static_cast<const char *>(g_object_get_data(G_OBJECT(sh), "sig")) : "")) {
+            g_object_set_data_full(G_OBJECT(sh), "sig", g_strdup(sig.c_str()), g_free);
+            clearChildren(sh);
+            gtk_box_append(GTK_BOX(sh), artistShows(ar));
+        }
+    }
     if (jbool(ar, "hasWorks") && !st->compAdded) {
         buildCompositionsTab(st);
         adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), st->compBox, "compositions", "Compositions");
@@ -660,9 +702,19 @@ AdwNavigationPage *pageArtist(const NavArgs &args)
         st->disco.reset();
         st->works.reset();
     });
-    S().watch(holder, "artist", [st] {
+    S().watch(holder, "artist", [st, holder] {
         if (st->asked)
             st->answered = true;
+        // Roon's not found / network / unavailable / deleted texts
+        JsonObject *ar = S().propObj("artist");
+        if (GtkWidget *sp = !st->built && ar && (st->key.empty() || jstr(ar, "key") == st->key) ? detailStatusPage(ar) : nullptr) {
+            GtkWidget *loading = GTK_WIDGET(g_object_get_data(G_OBJECT(st->p.page), "loading"));
+            gtk_widget_set_visible(loading, FALSE);
+            clearChildren(holder);
+            gtk_box_append(GTK_BOX(holder), sp);
+            gtk_widget_set_visible(holder, TRUE);
+            return;
+        }
         update(st);
     });
     S().watch(holder, "artistExtras", [st] {

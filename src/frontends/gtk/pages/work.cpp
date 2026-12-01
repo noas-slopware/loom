@@ -3,6 +3,7 @@
 // (Library / heart filters, VIEW Albums | Recordings, SORT BY, Only complete recordings, Filter)
 // loaded in windows as the page scrolls.
 #include "browse.h"
+#include "detail_more.h"
 
 #include "../menus.h"
 
@@ -74,6 +75,8 @@ GtkWidget *buildHero(const StateP &st, JsonObject *w)
 {
     if (jstr(w, "title").empty() && !jstr(w, "error").empty())
         return statusPage("loom-composition-symbolic", jstr(w, "error"));
+    if (GtkWidget *sp = detailStatusPage(w))   // Roon's not found / network / deleted texts
+        return sp;
     GtkWidget *hero = vbox(6);
     if (!jstr(w, "year").empty())
         gtk_box_append(GTK_BOX(hero), label(jstr(w, "year"), {"dim-label", "heading"}));
@@ -81,6 +84,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *w)
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
+    copyOnHold(t, jstr(w, "title"));
     gtk_box_append(GTK_BOX(hero), t);
     if (GtkWidget *c = creditLine(jarr(w, "composers"), "Composed by")) {
         gtk_widget_add_css_class(c, "title-4");
@@ -305,6 +309,8 @@ void update(const StateP &st)
             json_node_unref(arr);
             return ed;
         });
+        st->slots->add([st] { return sigOf(workNow(st), {"tags", "parts", "texts", "topConductors", "topEnsembles", "total", "recordings"}); },
+                       [st]() -> GtkWidget * { return workExtras(workNow(st)); });
         st->slots->add([st] { return sigOf(workNow(st), {"topPerformers"}); },
                        [st]() -> GtkWidget * { return peopleShelf("Top performers", jarr(workNow(st), "topPerformers")); });
         st->slots->add([st] { return sigOf(workNow(st), {"moreForm", "composers"}); }, [st]() -> GtkWidget * {
@@ -318,6 +324,7 @@ void update(const StateP &st)
 
         // All recordings: heading, controls, results
         GtkWidget *head = label("All recordings", {"title-2"}, 0.5f);
+        gtk_widget_set_name(head, "work-recordings");
         gtk_widget_set_margin_top(head, 12);
         gtk_box_append(GTK_BOX(holder), head);
         st->heading = head;

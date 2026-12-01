@@ -2,6 +2,7 @@
 // other profiles, the Shared Tags switch, New Tag…), sort and filter; and a tag's page with one
 // section per kind, a play split and ⋯ (Rename, Shared, Delete).
 #include "lists.h"
+#include "detail_more.h"
 
 #include "../menus.h"
 #include "../selection.h"
@@ -448,6 +449,9 @@ void renderTag(const std::shared_ptr<TagPageState> &st)
     GtkWidget *subtitle = label(sub, {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(subtitle), TRUE);
     gtk_box_append(GTK_BOX(info_), subtitle);
+    if (current)   // the sample-image mosaic, the counts and "View all"
+        if (GtkWidget *tx = tagHeaderExtras(info, jstr(info, "oid")))
+            gtk_box_append(GTK_BOX(info_), tx);
     if (current && state == "ready") {
         GtkWidget *buttons = adw_wrap_box_new();
         adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);

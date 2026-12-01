@@ -11,6 +11,7 @@
 #include "zones.h"
 #include "nowplaying.h"
 #include "queueextras.h"
+#include "pages/detail_more.h"
 #include "pages/pages.h"
 
 #include <algorithm>
@@ -948,6 +949,7 @@ Player::Player(App &a)
     gtk_widget_set_can_target(progress, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(m_bar), progress);
     installRadioAlerts(m_bar);   // the "Coming up" bar and the play toast with Undo
+    installPlaylistDuplicateWarning();
 
     auto updateBar = [art, title, artists, play, prev, next, stop, noAudio, row] {
         Store &s = S();

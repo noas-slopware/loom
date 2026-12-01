@@ -242,6 +242,8 @@ const PageDef *findPage(const std::string &id)
         {"search", pageSearch, false},
         {"servicemore", pageServiceMore, false},
         {"servicegenre", pageServiceGenre, false},
+        {"viewall", pageViewAll, false},   // group B: pages/viewall.cpp
+        {"mix", pageMix, false},
     };
     static const PageDef service{"service", pageService, true};
     if (hasPrefix(id, "service:"))

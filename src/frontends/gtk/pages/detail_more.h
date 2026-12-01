@@ -1,0 +1,52 @@
+// Group B's additions to the detail pages (Roon's albumdetails, artistdetails, workdetails, tagdetails, playlistdetails):
+// builders the page files call, kept apart so the page files change by a few lines.
+#pragma once
+
+#include "pages.h"
+
+#include <functional>
+#include <string>
+
+namespace loom::gtk {
+
+// --- shared ---
+// Roon's load states: a status page for NotFound / NetworkError / NotLoggedIn / Deleted / Error (statusText), else nullptr.
+GtkWidget *detailStatusPage(JsonObject *obj);
+// A long press or right-click on a title copies it ("Copied to clipboard").
+void copyOnHold(GtkWidget *titleLabel, const std::string &text);
+// "Mentioned in this review / biography / description" for a text list (the first entry with mentions).
+GtkWidget *mentionsOf(JsonArray *texts, const std::string &heading);
+// A shelf whose "View all" opens the view-all page over prop.field.
+GtkWidget *viewAllShelf(const std::string &title, const std::string &prop, const std::string &field, const std::string &kind, JsonArray *rows,
+                        const std::string &subtitle = {}, bool yearLabels = false);
+
+// --- album ---
+GtkWidget *albumHeaderExtras(JsonObject *album);         // Unidentified / Duplicate, Images / PDFs, Add to Library
+GtkWidget *albumCompleteBanners(JsonObject *album);      // "View complete album on ..."
+GtkWidget *albumMoreSections(JsonObject *album);         // collaborators, similar performers, Explore <genre>, nugs shows
+GtkWidget *albumReleaseInformation(JsonObject *album);   // the Credits tab's Release information
+GtkWidget *albumDiscExtras(JsonObject *album, int disc); // the disc header's cover, song count and "Other versions"
+GtkWidget *albumVersionExtras(JsonObject *version);      // Storage location, Add to library
+void openFullscreenImage(const std::string &imageKey);   // dialog_album_fullscreen
+
+// --- artist ---
+GtkWidget *artistRelatives(JsonObject *artist);
+GtkWidget *artistViewAllMenu(JsonObject *artist);
+GtkWidget *artistReleaseTabs(JsonObject *artist, std::function<void()> toDiscography);
+GtkWidget *artistMoreStrips(JsonObject *artist);          // featured collaboration, performing the music of, in their prime, also from, related
+GtkWidget *artistDiscographyBar(JsonObject *artist);      // View, Sort by, Library, Filter
+GtkWidget *artistRecordings(JsonObject *artist);          // the Recordings view
+GtkWidget *artistShows(JsonObject *artist);               // the Shows tab (nugs)
+std::string &artistDiscoMode();                           // "albums" | "recordings" (Roon's View menu)
+std::function<void()> &artistDiscoRefresh();              // set by the artist page: redraws the Discography tab
+void openDropsInfo();                                     // dialog_drops_info
+void openEssentialsDeck(int index);                       // the Essentials deck
+
+// --- composition, tag, playlist ---
+GtkWidget *workExtras(JsonObject *work);                  // recordings count link, tags, parts, mentions, conductors, ensembles
+GtkWidget *tagHeaderExtras(JsonObject *tagInfo, const std::string &tagOid);   // mosaic, counts, "View all"
+GtkWidget *playlistHeaderExtras(const std::string &oid);  // cover with edit, counts, folder link, smart Focus, editorial texts
+void installPlaylistDuplicateWarning();                   // dialog_playlist_duplicate_warning (prop playlistDuplicates)
+void openImproverOverlay(const std::string &oid);         // the improver overlay
+
+} // namespace loom::gtk
