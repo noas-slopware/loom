@@ -1047,9 +1047,11 @@ void LiveSource2::followZone()
     const ObjectGraph &g = m_session->graph();
     const std::string wanted = m_roon.currentZoneId();
     const RoonObject *zone = nullptr;
-    for (const RoonObject *z : g.byType("Zone"))
-        if (hexOf(z->field("ZoneId")) == wanted)
+    for (const RoonObject *z : liveZones())
+        if (hexOf(z->field("ZoneId")) == wanted) {
             zone = z;
+            break;
+        }
     uint64_t track = 0;
     if (zone) {
         const RoonObject *np = g.object(zone->ref("NowPlaying"));

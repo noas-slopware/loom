@@ -492,8 +492,13 @@ void LiveSource2::publishZoneSetup()
             {"supportsBridgedProduct", b("SupportsBridgedProduct")}, {"bridgedProduct", productMap(g, s->ref("BridgedProduct"))},
             {"supportsIsPrivate", b("SupportsIsPrivate")}, {"isPrivate", b("IsPrivate")}});
     }
+    // Zone::Name is empty while the zone keeps its default name; Roon then shows the name made from
+    // its outputs, which is the selected zone's display name (zoneSetup follows the selected zone).
+    std::string zoneName = zone->str("Name");
+    if (zoneName.empty())
+        zoneName = loom::base::jstr(m_state.currentZone(), "name");
     m_roon.setZoneSetup(Json::object({
-        {"zone", Json::object({{"oid", std::to_string(zone->oid)}, {"name", zone->str("Name")},
+        {"zone", Json::object({{"oid", std::to_string(zone->oid)}, {"name", zoneName},
                                {"iconKey", zone->str("IconKey")}})},
         {"endpoints", endpoints}, {"setup", setup}, {"products", m_products}}));
 }
@@ -838,7 +843,7 @@ bool LiveSource2::handleCoreSettingsCommand(const std::string &command, const Js
         endZoneSetup(false);
     } else if (command == "pauseAllZones") {
         // No broker call: Zone::Pause on every zone that can pause (Roon's zone picker footer, "Pause all").
-        for (const RoonObject *z : g.byType("Zone"))
+        for (const RoonObject *z : liveZones())
             if (z->field("IsPauseAllowed").toBool())
                 m_session->callNoReply(z->oid, "Zone", "Pause", {}, {});
     } else if (command == "muteAll") {

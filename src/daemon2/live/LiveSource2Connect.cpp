@@ -289,18 +289,32 @@ void LiveSource2::onReady()
 // (the same pick Roon's own zone display makes, TransportService.UpdateLyrics).
 // The zone the player bar shows, as an internal Zone object: the public zone_id is
 // the hex of the internal ZoneId; the display name is the fallback.
+std::vector<const RoonObject *> LiveSource2::liveZones() const
+{
+    if (!m_session || m_session->state() != Session::State::Ready)
+        return {};
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *transport = g.object(m_session->serviceOid("Transport"));
+    std::vector<const RoonObject *> zones = g.resolveItems(transport ? g.object(transport->ref("Zones")) : nullptr);
+    if (zones.empty()) {
+        // No list (yet): every Zone object, newest first, so a replaced zone loses to its successor.
+        zones = g.byType("Zone");
+        std::ranges::reverse(zones);
+    }
+    return zones;
+}
+
 const RoonObject *LiveSource2::internalZone() const
 {
     if (!m_session || m_session->state() != Session::State::Ready)
         return nullptr;
-    const ObjectGraph &g = m_session->graph();
     const std::string wanted = m_roon.currentZoneId();
     const std::string name = jstr(m_roon.currentZone(), "name");
     const RoonObject *byName = nullptr;
-    for (const RoonObject *z : g.byType("Zone")) {
+    for (const RoonObject *z : liveZones()) {
         if (loom::base::toHex(z->field("ZoneId").toByteArray()) == wanted)
             return z;
-        if (!name.empty() && z->str("DisplayName") == name)
+        if (!byName && !name.empty() && z->str("DisplayName") == name)
             byName = z;
     }
     return byName;

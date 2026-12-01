@@ -816,7 +816,14 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
         scheduleRetry();
     }));
     m_conns.push_back(m_state.commandRequested.scoped([this](const std::string &command, const Json &args) { handleCommand(command, args); }));
-    m_conns.push_back(m_state.currentZoneChanged.scoped([this] { followZone(); }));
+    // A new selection refreshes everything that follows the zone (zone settings, displays, radio,
+    // waveform), not only on the zone's next object update: an idle zone sends none, and zone
+    // settings kept the previous zone's endpoints.
+    m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
+        followZone();
+        if (!m_followZoneTimer.isActive())
+            m_followZoneTimer.start();
+    }));
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] {
         if (m_session && m_session->state() == Session::State::Ready) {
             loadQueue();

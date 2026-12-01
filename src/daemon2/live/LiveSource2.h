@@ -110,6 +110,9 @@ private:
     void loadShelf(const Json &args);
     void followZone();
     const RoonObject *internalZone() const;
+    // The Core's current zones (Transport::Zones). The graph also keeps Zone objects the Core has
+    // replaced (it recreates a zone after device setup) until the next sweep: never search those.
+    std::vector<const RoonObject *> liveZones() const;
     void play(const std::string &method, const std::vector<std::string> &extraTypes, const Bytes &extraArgs, const std::string &how,
               const std::string &what);
     std::vector<uint64_t> albumTrackOids() const;

@@ -710,7 +710,14 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
         scheduleRetry();
     });
     connect(roon, &RoonController::commandRequested, this, &LiveSource::handleCommand);
-    connect(roon, &RoonController::currentZoneChanged, this, &LiveSource::followZone);
+    // A new selection refreshes everything that follows the zone (zone settings, displays, radio,
+    // waveform), not only on the zone's next object update: an idle zone sends none, and zone
+    // settings kept the previous zone's endpoints.
+    connect(roon, &RoonController::currentZoneChanged, this, [this] {
+        followZone();
+        if (!m_followZoneTimer.isActive())
+            m_followZoneTimer.start();
+    });
     connect(roon, &RoonController::currentZoneChanged, this, [this] {
         if (m_session && m_session->state() == Session::State::Ready) {
             loadQueue();
@@ -1419,18 +1426,32 @@ void LiveSource::onReady()
 // (the same pick Roon's own zone display makes, TransportService.UpdateLyrics).
 // The zone the player bar shows, as an internal Zone object: the public zone_id is
 // the hex of the internal ZoneId; the display name is the fallback.
+QList<const RoonObject *> LiveSource::liveZones() const
+{
+    if (!m_session || m_session->state() != Session::State::Ready)
+        return {};
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *transport = g.object(m_session->serviceOid(QStringLiteral("Transport")));
+    QList<const RoonObject *> zones = g.resolveItems(transport ? g.object(transport->ref(QStringLiteral("Zones"))) : nullptr);
+    if (zones.isEmpty()) {
+        // No list (yet): every Zone object, newest first, so a replaced zone loses to its successor.
+        zones = g.byType(QStringLiteral("Zone"));
+        std::sort(zones.begin(), zones.end(), [](const RoonObject *a, const RoonObject *b) { return a->oid > b->oid; });
+    }
+    return zones;
+}
+
 const RoonObject *LiveSource::internalZone() const
 {
     if (!m_session || m_session->state() != Session::State::Ready)
         return nullptr;
-    const ObjectGraph &g = m_session->graph();
     const QString wanted = m_roon->currentZoneId();
     const QString name = m_roon->currentZone().value(QStringLiteral("name")).toString();
     const RoonObject *byName = nullptr;
-    for (const RoonObject *z : g.byType(QStringLiteral("Zone"))) {
+    for (const RoonObject *z : liveZones()) {
         if (QString::fromLatin1(z->field(QStringLiteral("ZoneId")).toByteArray().toHex()) == wanted)
             return z;
-        if (!name.isEmpty() && z->str(QStringLiteral("DisplayName")) == name)
+        if (!byName && !name.isEmpty() && z->str(QStringLiteral("DisplayName")) == name)
             byName = z;
     }
     return byName;
@@ -4303,9 +4324,11 @@ void LiveSource::followZone()
     const ObjectGraph &g = m_session->graph();
     const QString wanted = m_roon->currentZoneId();
     const RoonObject *zone = nullptr;
-    for (const RoonObject *z : g.byType(QStringLiteral("Zone")))
-        if (QString::fromLatin1(z->field(QStringLiteral("ZoneId")).toByteArray().toHex()) == wanted)
+    for (const RoonObject *z : liveZones())
+        if (QString::fromLatin1(z->field(QStringLiteral("ZoneId")).toByteArray().toHex()) == wanted) {
             zone = z;
+            break;
+        }
     quint64 track = 0;
     if (zone) {
         const RoonObject *np = g.object(zone->ref(QStringLiteral("NowPlaying")));

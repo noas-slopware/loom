@@ -450,8 +450,13 @@ void LiveSource::publishZoneSetup()
             {QStringLiteral("supportsBridgedProduct"), b("SupportsBridgedProduct")}, {QStringLiteral("bridgedProduct"), productMap(g, s->ref(QStringLiteral("BridgedProduct")))},
             {QStringLiteral("supportsIsPrivate"), b("SupportsIsPrivate")}, {QStringLiteral("isPrivate"), b("IsPrivate")}});
     }
+    // Zone::Name is empty while the zone keeps its default name; Roon then shows the name made from
+    // its outputs, which is the selected zone's display name (zoneSetup follows the selected zone).
+    QString zoneName = zone->str(QStringLiteral("Name"));
+    if (zoneName.isEmpty())
+        zoneName = m_roon->currentZone().value(QStringLiteral("name")).toString();
     m_roon->setZoneSetup({
-        {QStringLiteral("zone"), QVariantMap{{QStringLiteral("oid"), QString::number(zone->oid)}, {QStringLiteral("name"), zone->str(QStringLiteral("Name"))},
+        {QStringLiteral("zone"), QVariantMap{{QStringLiteral("oid"), QString::number(zone->oid)}, {QStringLiteral("name"), zoneName},
                                              {QStringLiteral("iconKey"), zone->str(QStringLiteral("IconKey"))}}},
         {QStringLiteral("endpoints"), endpoints}, {QStringLiteral("setup"), setup}, {QStringLiteral("products"), m_products}});
 }
@@ -778,7 +783,7 @@ bool LiveSource::handleCoreSettingsCommand(const QString &command, const QVarian
         endZoneSetup(false);
     } else if (command == QLatin1String("pauseAllZones")) {
         // No broker call: Zone::Pause on every zone that can pause (Roon's zone picker footer, "Pause all").
-        for (const RoonObject *z : g.byType(QStringLiteral("Zone")))
+        for (const RoonObject *z : liveZones())
             if (z->field(QStringLiteral("IsPauseAllowed")).toBool())
                 m_session->callNoReply(z->oid, QStringLiteral("Zone"), QStringLiteral("Pause"), {}, {});
     } else if (command == QLatin1String("muteAll")) {

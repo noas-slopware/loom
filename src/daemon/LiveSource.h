@@ -54,6 +54,9 @@ private:
     void loadShelf(const QVariantMap &args);
     void followZone();
     const intern::RoonObject *internalZone() const;
+    // The Core's current zones (Transport::Zones). The graph also keeps Zone objects the Core has
+    // replaced (it recreates a zone after device setup) until the next sweep: never search those.
+    QList<const intern::RoonObject *> liveZones() const;
     void play(const QString &method, const QStringList &extraTypes, const QByteArray &extraArgs, const QString &how, const QString &what);
     QList<quint64> albumTrackOids() const;
 public:
