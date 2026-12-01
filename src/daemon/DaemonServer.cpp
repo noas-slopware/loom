@@ -110,6 +110,7 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     connect(m_roon, &RoonController::nowPlayingInfoChanged, this, pushMini);
     connect(m_roon, &RoonController::nowPlayingChanged, this, pushMini);
     connect(m_roon, &RoonController::zoneDspChanged, this, pushMini);
+    connect(m_roon, &RoonController::signalPathChanged, this, pushMini);
     connect(m_roon, &RoonController::prefsChanged, this, pushMini);
     connect(m_roon, &RoonController::connectionChanged, this, pushMini);
 
@@ -117,7 +118,8 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
         if (m_pendingSearches.isEmpty())
             return;
         const QVariantMap sv = m_roon->searchView();
-        if (sv.value(QStringLiteral("loading")).toBool())
+        // searchView {terms, state: "searching" | "done" | "timeout" | "error", ...}: answer once it settled.
+        if (sv.value(QStringLiteral("state")).toString() == QLatin1String("searching") || sv.value(QStringLiteral("loading")).toBool())
             return;
         const auto waiting = std::exchange(m_pendingSearches, {});
         for (const auto &[sock, id] : waiting) {
@@ -466,7 +468,7 @@ void DaemonServer::handleMessage(Client &c, const QJsonObject &req)
         if (!delivered) {
             const QString bin = frontendToLaunch();
             if (bin.isEmpty()) {
-                qWarning("loomd: open request, but no Loom frontend (loom, loom-kirigami, loom-gtk) is installed");
+                qWarning("loomd: open request, but no Loom frontend (loom-dms, loom-kirigami, loom-gtk) is installed");
                 return;
             }
             const bool starting = !m_pendingOpen.isEmpty() && m_pendingOpenAge.isValid() && m_pendingOpenAge.elapsed() < 15000;
@@ -589,7 +591,7 @@ QJsonObject DaemonServer::buildMiniState() const
         {QStringLiteral("manualCoreHost"), m_roon->manualCoreHost()},
         {QStringLiteral("internalLink"), m_roon->internalLink()},
         {QStringLiteral("nowPlaying"), npObj},
-        {QStringLiteral("signalPath"), QJsonValue::fromVariant(dsp.value(QStringLiteral("signalPath")))},
+        {QStringLiteral("signalPath"), QJsonValue::fromVariant(m_roon->signalPath())},   // its own prop since the MUSE rework
         {QStringLiteral("dsp"), QJsonObject{
             {QStringLiteral("supported"), dsp.value(QStringLiteral("supported")).toBool()},
             {QStringLiteral("enabled"), dsp.value(QStringLiteral("enabled")).toBool()},

@@ -49,7 +49,7 @@ DaemonServer2::DaemonServer2(DaemonState &state, DaemonCommands &commands, std::
     m_conns.push_back(m_state.currentZoneChanged.scoped([this] { pushMini(); }));
     m_conns.push_back(m_state.nowPlayingChanged.scoped([this] { pushMini(); }));
     m_conns.push_back(props.changed.scoped([this](const std::string &name) {
-        static const std::set<std::string, std::less<>> mini = {"nowPlayingInfo", "zoneDsp", "manualCoreHost", "internalLink",
+        static const std::set<std::string, std::less<>> mini = {"nowPlayingInfo", "zoneDsp", "signalPath", "manualCoreHost", "internalLink",
                                                                 "coreName", "publicLink", "currentZoneId"};
         if (mini.contains(name))
             pushMini();
@@ -60,7 +60,8 @@ DaemonServer2::DaemonServer2(DaemonState &state, DaemonCommands &commands, std::
         if (name != "searchView" || m_pendingSearches.empty())
             return;
         const Json &sv = m_state.props.get("searchView");
-        if (jbool(sv, "loading"))
+        // searchView {terms, state: "searching" | "done" | "timeout" | "error", ...}: answer once it settled.
+        if (jstr(sv, "state") == "searching" || jbool(sv, "loading"))
             return;
         const auto waiting = std::exchange(m_pendingSearches, {});
         for (const auto &[cid, rid] : waiting) {
@@ -422,7 +423,7 @@ void DaemonServer2::handleOpen(const std::string &cmd, const Json &req)
         return;
     const std::string bin = frontendToLaunch();
     if (bin.empty()) {
-        logWarning("loomd: open request, but no Loom frontend (loom, loom-kirigami, loom-gtk) is installed");
+        logWarning("loomd: open request, but no Loom frontend (loom-dms, loom-kirigami, loom-gtk) is installed");
         return;
     }
     const bool starting = !m_pendingOpen.empty() && m_pendingOpenAt >= 0 && Loop::nowMs() - m_pendingOpenAt < 15000;
@@ -511,7 +512,7 @@ Json DaemonServer2::buildMiniState() const
         {"manualCoreHost", jstr(m_state.props.get("manualCoreHost"))},
         {"internalLink", jstr(m_state.props.get("internalLink"))},
         {"nowPlaying", npObj},
-        {"signalPath", jget(dsp, "signalPath")},
+        {"signalPath", m_state.props.get("signalPath")},   // its own prop since the MUSE rework
         {"dsp", Json{{"supported", jbool(dsp, "supported")},
                      {"enabled", jbool(dsp, "enabled")},
                      {"activePreset", jstr(dsp, "activePreset")},
