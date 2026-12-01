@@ -1269,9 +1269,18 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     }
     const std::string oid = jstr(t, "oid");
     if (opts.showHeart && !oid.empty()) {
-        GtkWidget *heart = heartButton(jbool(t, "favorite"), [oid](bool on) {
-            app().store.call("trackAction", J{{"oid", oid}, {"action", on ? "favorite" : "unfavorite"}});
+        // Roon's heart / ban toggle: favorite, then banned, then none (rows that carry `banned`)
+        const bool fav = jbool(t, "favorite"), banned = jbool(t, "banned"), bans = jhas(t, "banned");
+        GtkWidget *heart = heartButton(fav || banned, [oid, fav, banned, bans](bool) {
+            const char *act = banned ? "unban" : fav ? (bans ? "ban" : "unfavorite") : "favorite";
+            if (banned || (fav && bans))
+                app().store.call("itemAction", J{{"kind", "track"}, {"oid", oid}, {"action", act}, {"args", J()}});
+            else
+                app().store.call("trackAction", J{{"oid", oid}, {"action", act}});
         }, true);
+        gtk_widget_set_tooltip_text(heart, banned ? "Banned" : fav ? "Favorite" : "Add to favorites");
+        if (banned)
+            gtk_widget_add_css_class(heart, "error");
         gtk_box_append(GTK_BOX(end), heart);
     }
     std::string len = jstr(t, "trailing");
@@ -1773,7 +1782,8 @@ void edShow(EdState *e)
         return;
     const auto &[text, source, author] = e->srcs[std::min(e->cur, e->srcs.size() - 1)];
     const std::string md = e->open ? text : leadParagraph(text);
-    linkLabelSet(e->body, markdownToPango(md));
+    // the text ends with "\n\n - " and the author (Roon's review / biography byline)
+    linkLabelSet(e->body, markdownToPango(md) + (e->open && !author.empty() ? "\n\n - " + esc(author) : std::string()));
     gtk_label_set_lines(GTK_LABEL(e->body), e->open ? -1 : 4);
     gtk_label_set_ellipsize(GTK_LABEL(e->body), e->open ? PANGO_ELLIPSIZE_NONE : PANGO_ELLIPSIZE_END);
     gtk_label_set_text(GTK_LABEL(e->source), ("From " + source + (author.empty() ? "" : " · " + author)).c_str());
@@ -1790,7 +1800,10 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
         const std::string t = jstr(o, "text");
         if (t.empty())
             continue;
-        const std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+        // Roon's source picker names the source and its language
+        std::string src = jstr(o, "source").empty() ? "Roon" : jstr(o, "source");
+        if (!jstr(o, "language").empty())
+            src += " " + jstr(o, "language");
         e->srcs.emplace_back(t, src, jstr(o, "author"));
     }
     bool anyFact = false;

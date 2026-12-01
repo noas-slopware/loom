@@ -59,6 +59,13 @@ GtkWidget *workExtras(JsonObject *work);                  // recordings count li
 GtkWidget *tagHeaderExtras(JsonObject *tagInfo, const std::string &tagOid);   // mosaic, counts, "View all"
 GtkWidget *playlistHeaderExtras(const std::string &oid);  // cover with edit, counts, folder link, smart Focus, editorial texts
 void installPlaylistDuplicateWarning();                   // dialog_playlist_duplicate_warning (prop playlistDuplicates)
+// Roon's add-to-playlist duplicate check for the playlist picker: checkPlaylistDuplicates, then no duplicates calls
+// addAll, else dialog_playlist_duplicate_warning with Roon's buttons (do_add_all / do_add_non_duplicates / do_cancel).
+void checkPlaylistDuplicateAdd(const std::string &playlist, const std::string &kind, const std::vector<std::string> &oids, bool isNewPlaylist,
+                               const std::string &newPlaylistName, std::function<void()> addAll, std::function<void()> addNonDuplicates,
+                               std::function<void()> cancel = {});
+void showPlaylistDuplicateWarning(JsonObject *playlistDuplicates, bool isNewPlaylist, const std::string &newPlaylistName,
+                                  std::function<void()> addAll, std::function<void()> addNonDuplicates, std::function<void()> cancel = {});
 void openImproverOverlay(const std::string &oid);         // the improver overlay
 
 } // namespace loom::gtk

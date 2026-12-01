@@ -469,27 +469,125 @@ void openImproverOverlay(const std::string &oid)
     app().present(d);
 }
 
+namespace {
+// What the caller of checkPlaylistDuplicateAdd waits for (one check at a time, like Roon's dialog).
+struct DupWait {
+    std::string playlist, newName;
+    bool isNew = false, pending = false;
+    std::function<void()> addAll, addNonDuplicates, cancel;
+};
+DupWait &dupWait()
+{
+    static DupWait w;
+    return w;
+}
+} // namespace
+
+void checkPlaylistDuplicateAdd(const std::string &playlist, const std::string &kind, const std::vector<std::string> &oids, bool isNewPlaylist,
+                               const std::string &newPlaylistName, std::function<void()> addAll, std::function<void()> addNonDuplicates,
+                               std::function<void()> cancel)
+{
+    installPlaylistDuplicateWarning();
+    DupWait &w = dupWait();
+    w = DupWait{playlist, newPlaylistName, isNewPlaylist, true, std::move(addAll), std::move(addNonDuplicates), std::move(cancel)};
+    std::vector<Jv> ids;
+    for (const std::string &o : oids)
+        ids.push_back(Jv(o));
+    S().call("checkPlaylistDuplicates", J{{"playlist", playlist}, {"kind", kind}, {"oids", Jv::array(ids)}});
+}
+
+void showPlaylistDuplicateWarning(JsonObject *pd, bool isNewPlaylist, const std::string &newPlaylistName, std::function<void()> addAll,
+                                  std::function<void()> addNonDuplicates, std::function<void()> cancel)
+{
+    // dialog_playlist_duplicate_warning (matter.broo; conditions from addmenu.broo)
+    const int dups = int(jint(pd, "duplicates", 0)), total = int(jint(pd, "total", 0));
+    const std::string source = jstr(pd, "source"), name = jstr(pd, "name");
+    const bool all = dups == total;
+    const bool singular = dups == 1 && all;
+    const bool fromSelection = source == "Selection" || source == "Both";
+    std::string text;
+    if (isNewPlaylist)
+        text = "Your selection includes tracks that would create duplicates in your \"" + newPlaylistName + "\" playlist.";
+    else if (fromSelection)
+        text = "Your selection includes tracks that would create duplicates in your \"" + name + "\" playlist.";
+    else if (singular)
+        text = "This track is already in your \"" + name + "\" playlist.";
+    else if (all)
+        text = "These tracks are already in your \"" + name + "\" playlist.";
+    else
+        text = "Some of these tracks are already in your \"" + name + "\" playlist.";
+    AdwDialog *d = adw_alert_dialog_new(singular ? "Duplicate track found" : "Duplicate tracks found", text.c_str());
+    gtk_widget_set_name(GTK_WIDGET(d), "playlist-duplicates");
+    // the button sets; every button is Roon's plain normal_button
+    if (isNewPlaylist || fromSelection) {
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "add_all", "Add anyway");
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "add_non_duplicates", "Skip duplicates");
+    } else if (singular || all) {
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "cancel", "Don't add");
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "add_all", "Add anyway");
+    } else {
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "add_all", "Add all tracks");
+        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "add_non_duplicates", "Add only new tracks");
+        // the small line under "Add all tracks"
+        GtkWidget *l = label("including " + std::to_string(dups) + (dups == 1 ? " duplicate" : " duplicates"), {"dim-label", "caption"}, 0.5f);
+        adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), l);
+    }
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "close");
+    struct Cbs {
+        std::function<void()> addAll, addNonDuplicates, cancel;
+    };
+    auto *cbs = new Cbs{std::move(addAll), std::move(addNonDuplicates), std::move(cancel)};
+    g_object_set_data_full(G_OBJECT(d), "cbs", cbs, +[](gpointer p) { delete static_cast<Cbs *>(p); });
+    g_signal_connect(d, "response", cb(+[](AdwAlertDialog *d, const char *r, gpointer) {
+        auto *c = static_cast<Cbs *>(g_object_get_data(G_OBJECT(d), "cbs"));
+        app().store.call("clearPlaylistDuplicates");
+        const std::string id = r;
+        if (id == "add_all" && c->addAll)
+            c->addAll();
+        else if (id == "add_non_duplicates" && c->addNonDuplicates)
+            c->addNonDuplicates();
+        else if (c->cancel)
+            c->cancel();
+    }), nullptr);
+    app().present(d);
+}
+
 void installPlaylistDuplicateWarning()
 {
     static bool installed = false;
     if (installed)
         return;
     installed = true;
-    // dialog_playlist_duplicate_warning: when the Core reports duplicates for an add
+    // the answer to checkPlaylistDuplicateAdd: no duplicates adds straight away, else Roon's warning
     S().watch(nullptr, "playlistDuplicates", [] {
         JsonObject *pd = S().propObj("playlistDuplicates");
-        if (!pd || jint(pd, "duplicates", 0) <= 0 || jstr(pd, "title").empty())
+        DupWait &w = dupWait();
+        if (!pd || !w.pending || jstr(pd, "playlist") != w.playlist)
             return;
-        AdwDialog *d = adw_alert_dialog_new(jstr(pd, "title").c_str(), jstr(pd, "text").c_str());
-        if (!jstr(pd, "detail").empty()) {
-            GtkWidget *l = label(jstr(pd, "detail"), {"dim-label", "caption"}, 0.5f);
-            adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), l);
+        w.pending = false;
+        if (jint(pd, "duplicates", 0) <= 0) {
+            app().store.call("clearPlaylistDuplicates");
+            if (w.addAll)
+                w.addAll();
+            return;
         }
-        // the answer buttons' labels and what they send are not in Roon's bytes nor the IPC contract: OK closes it
-        adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "ok", "OK");
-        g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *, gpointer) { app().store.call("clearPlaylistDuplicates"); }), nullptr);
-        app().present(d);
+        showPlaylistDuplicateWarning(pd, w.isNew, w.newName, w.addAll, w.addNonDuplicates, w.cancel);
     }, false);
 }
+
+namespace {
+// screenshots of the three duplicate warning cases (fixed counts, nothing is sent)
+const bool kDupHooks = [] {
+    auto show = [](int dups, int total, const char *source, bool isNew) {
+        J pd{{"playlist", "29730"}, {"name", "Late Night"}, {"duplicates", dups}, {"total", total}, {"source", source}};
+        showPlaylistDuplicateWarning(pd.obj(), isNew, "Road Trip", {}, {});
+        return (GtkWidget *)nullptr;
+    };
+    pageShotHooks()["dupsome"] = [show] { return show(3, 12, "Playlist", false); };
+    pageShotHooks()["dupone"] = [show] { return show(1, 1, "Playlist", false); };
+    pageShotHooks()["dupnew"] = [show] { return show(2, 5, "Selection", true); };
+    return true;
+}();
+} // namespace
 
 } // namespace loom::gtk
