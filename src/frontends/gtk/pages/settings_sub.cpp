@@ -11,20 +11,14 @@ namespace loom::gtk {
 namespace sui {
 
 namespace {
-AdwPreferencesDialog *g_dialog = nullptr;
+AdwDialog *g_dialog = nullptr;
 } // namespace
 
 Store &st() { return app().store; }
-AdwPreferencesDialog *dialog() { return g_dialog; }
-void setDialog(AdwPreferencesDialog *d) { g_dialog = d; }
+AdwDialog *dialog() { return g_dialog; }
+void setDialog(AdwDialog *d) { g_dialog = d; }
 GtkWidget *parentWidget() { return g_dialog ? GTK_WIDGET(g_dialog) : GTK_WIDGET(app().win); }
 void presentOver(AdwDialog *d) { adw_dialog_present(d, parentWidget()); }
-
-void pushSubpage(AdwNavigationPage *page)
-{
-    if (g_dialog)
-        adw_preferences_dialog_push_subpage(g_dialog, page);
-}
 
 // ============================================================================================
 // rows

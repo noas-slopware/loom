@@ -27,9 +27,22 @@ namespace sui {
 Store &st();
 GtkWidget *parentWidget();            // the Settings dialog when it is open, else the window
 void presentOver(AdwDialog *dialog);
-void setDialog(AdwPreferencesDialog *dialog);
-AdwPreferencesDialog *dialog();
+void setDialog(AdwDialog *dialog);
+AdwDialog *dialog();
+void setNav(AdwNavigationView *nav);  // where pushSubpage pushes (the open dialog's content)
 void pushSubpage(AdwNavigationPage *page);
+
+// --- the tabs (settings_tabs.cpp builds the dialog from these) -------------------------------
+// settings.cpp: "general", "profiles", "extensions", "audio", "displays".
+GtkWidget *settingsTab(const std::string &id);
+// settings_server.cpp: "services", "setup", "arc", "library", "backups".
+GtkWidget *serverTab(const std::string &id);
+GtkWidget *playActionsTab();          // settings_play.cpp
+GtkWidget *aboutTab();                // settings_about.cpp
+GtkWidget *shortcutsTab();            // settings_about.cpp
+void clientGroup(GtkWidget *page);    // Setup: what this device's window does (theme, text size, pointer, ...)
+// The server card (name, version, updates) the About tab shows.
+void serverVersionGroup(GtkWidget *page);
 
 // --- rows -------------------------------------------------------------------------------------
 GtkWidget *group(GtkWidget *page, const char *title = nullptr, const char *description = nullptr);
@@ -77,13 +90,22 @@ AdwNavigationPage *authorizationsPage();
 void profileDialog(JsonObject *profile);          // nullptr = create
 void raatflectorDialog();
 GtkWidget *storagePage();                         // Settings > Storage
-// Settings > Roon: the Roon Server card and the rows that open Setup / Roon ARC / Backups / Library / Services.
-void serverGroups(GtkWidget *page);
-// "setup" | "arc" | "backups" | "library" | "services" | "skipped" | "import", or nullptr.
+// "setup" | "arc" | "backups" | "library" | "services" | "skipped" | "import" | "unmergeArtists" | "unmergeWorks" |
+// "genreMappings", or nullptr.
 AdwNavigationPage *serverSubpage(const std::string &name);
+GtkWidget *backupsPrefs();                        // settings_backups.cpp
+GtkWidget *libraryPrefs();                        // settings_library.cpp
+AdwNavigationPage *librarySubpage(const std::string &name);
 // The folder picker of the Storage page, for anything that needs a folder of the Core's own filesystem
-// (done(entry oid, path)). Sends storageCloseBrowse when it closes.
-void pickCoreFolder(std::function<void(const std::string &entry, const std::string &path)> done);
+// (done(entry oid, path)). Sends storageCloseBrowse when it closes. `title` is Roon's caller title.
+void pickCoreFolder(std::function<void(const std::string &entry, const std::string &path)> done,
+                    const std::string &title = "Choose music storage folder");
+// --- shared bits of the tabs -------------------------------------------------------------------
+std::string whenText(double ms);                  // local "YYYY-MM-DD HH:MM"
+AdwNavigationPage *subpageOf(const char *title, GtkWidget *prefsPage);
+GtkWidget *linkRow(const std::string &text, const std::string &url);   // a boxed-list row holding a web link
+// popup_version_device_info: an info button whose popover lists "<label>  -  <value>" (empty values left out).
+GtkWidget *deviceInfoButton(std::function<std::vector<std::pair<std::string, std::string>>()> rows, std::initializer_list<const char *> props);
 void openStorageForm(JsonObject *location);       // Add (nullptr) / Edit dialog
 
 } // namespace sui

@@ -1,6 +1,7 @@
 #include "shell.h"
 
 #include "menus.h"
+#include "muse.h"
 #include "pages/pages.h"
 #include "pages/settings.h"
 #include "player.h"
@@ -445,6 +446,7 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>Right", [] { app().forward(); });
     shortcut(sc, "<Alt>Right", [] { app().forward(); });
     shortcut(sc, "<Control>comma", [] { app().go("settings"); });
+    shortcut(sc, "<Control>slash", [] { openMuse(); });   // Roon: Ctrl-/ "Show MUSE"
     shortcut(sc, "F5", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>r", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>question", [] { showShortcuts(); });

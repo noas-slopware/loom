@@ -297,12 +297,12 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
     g_object_set_data_full(G_OBJECT(p->select), "pick-path", g_strdup(path.c_str()), g_free);
 }
 
-void openPicker(std::function<void(const std::string &, const std::string &)> done, bool closeBrowse = false)
+void openPicker(std::function<void(const std::string &, const std::string &)> done, bool closeBrowse = false, const std::string &title = "Choose music storage folder")
 {
     auto p = std::make_shared<Picker>();
     p->done = std::move(done);
     p->dlg = adw_dialog_new();
-    adw_dialog_set_title(p->dlg, "Choose music storage folder");
+    adw_dialog_set_title(p->dlg, title.c_str());
     adw_dialog_set_content_width(p->dlg, 480);
     adw_dialog_set_content_height(p->dlg, 620);
     GtkWidget *tv = adw_toolbar_view_new();
@@ -602,7 +602,7 @@ GtkWidget *storagePage()
 
 void openStorageForm(JsonObject *loc) { openForm(loc); }
 
-void pickCoreFolder(std::function<void(const std::string &, const std::string &)> done) { openPicker(std::move(done), true); }
+void pickCoreFolder(std::function<void(const std::string &, const std::string &)> done, const std::string &title) { openPicker(std::move(done), true, title); }
 
 } // namespace sui
 } // namespace loom::gtk
