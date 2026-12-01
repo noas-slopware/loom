@@ -276,7 +276,7 @@ Item {
         edit: "document-edit", improveImage: "view-preview", hideEssentials: "view-hidden", showEssentials: "view-visible",
         deleteTag: "edit-delete", reportJunk: "dialog-warning", move: "folder-symbolic", copy: "edit-copy", saveLocal: "document-save",
         saveMix: "document-save", deletePlaylist: "edit-delete", removeQueue: "list-remove", dismiss: "list-remove",
-        ban: "dialog-cancel", unban: "dialog-ok-apply"
+        ban: "dialog-cancel", unban: "dialog-ok-apply", contributeEssentials: "internet-services"
     })
 
     // Roon's entries as drawn: { id, label, icon, call, link, ... }. `link` is Roon's `open` (navigation); the queue ⋮'s
@@ -365,6 +365,7 @@ Item {
         if (!l)
             return;
         if (l.url) { Qt.openUrlExternally(l.url); return; }   // test runs only log it (main.cpp)
+        if (l.dialog === "dropsInfo") { host.closeMenu(); dropsInfo.open(); return; }   // "Contribute Essentials"
         if (l.page === "album") Router.go("album", String(l.key));
         else if (l.page === "work") Router.go("work", String(l.key));
         else if (l.page === "artist") {
@@ -434,11 +435,18 @@ Item {
             host.closeMenu();
             return;
         case "shareLink":
-        case "share":
+            // Roon's link variant: dialog_share_link (Copy link, Email).
             host.send(entry.call);
             shareLoader.active = true;
             shareLoader.item.open();
             return;
+        case "share": {
+            // Roon's dialog variant (no link sharing on this Core): the image card of that album / track / artist.
+            const ca = entry.call && entry.call.args ? entry.call.args : ({});
+            host.closeMenu();
+            shareCard.openFor(ca.kind || k, ca.oid || oid);
+            return;
+        }
         case "export":
             host.send(entry.call);
             exportLoader.active = true;
@@ -466,6 +474,8 @@ Item {
     function edit(k, oid) {
         if (k === "track" || k === "album" || k === "queue")
             editor.openFor(k === "album" ? "album" : "track", host.subjectOid());
+        else if (k === "artist" || k === "composer" || k === "work")
+            editor.openFor(k, oid);     // Roon's "Artist editor" / "Composition editor" (editLoad kind artist|composer|work)
         else if (k === "playlist")
             host.openEditPlaylist(oid);
         else if (k === "genre")
@@ -627,6 +637,31 @@ Item {
     MergeDialog { id: mergeDialog }
     HistoryEditorDialog { id: historyEditor }
     function openEditor(kind, oid) { editor.openFor(kind, oid); }
+    // Roon's metadata wizard (album Options: identify), track grouping editor and file tags (editors/*.qml).
+    IdentifyWizard { id: identifyWizard }
+    AlbumizerWindow { id: albumizerWindow }
+    FileTagsDialog { id: fileTagsDialog }
+    MenuDropsInfo { id: dropsInfo }
+    ShareCardDialog { id: shareCard }
+    function openShareCard(kind, oid) { shareCard.openFor(kind, oid); }
+    // "ctx@shotShareCard@album~13863" (screenshot hooks cannot carry two arguments).
+    function shotShareCard(spec) { const p = String(spec || "album~13863").split("~"); shareCard.openFor(p[0], p[1] || ""); }
+    function shotShareLink(spec) { const p = String(spec || "album~13863").split("~"); openShare(p[0], p[1] || ""); }
+    function shotExport(spec) { const p = String(spec || "album~13863").split("~"); Roon.muse("itemExport", { kind: p[0], oid: p[1] || "" }); exportLoader.active = true; exportLoader.item.open(); }
+    function openIdentify(albumOid) { identifyWizard.openFor(albumOid); }
+    function openAlbumizer(args) { albumizerWindow.openFor(args); }       // {albums: [oid...]} or {tracks: [oid...]}
+    function openFileTags(tags, title) { fileTagsDialog.openFor(tags, title); }
+    // Screenshot hooks of the editors ("ctx@shotEditor@album~13863~options", "ctx@shotMultiEdit@track~7000,7001").
+    function shotEditor(spec) { if (typeof editor.shot === "function") editor.shot(spec); }
+    function shotMultiEdit(spec) { if (typeof multiEditor.shot === "function") multiEditor.shot(spec); }
+    function shotDelete(step) { deleteFlow.shot(step); }          // "ctx@shotDelete@items"
+    function shotDropsInfo() { dropsInfo.open(); }
+    // "ctx@shotFolderBar@2": a folder page (the snapshot's folder rows) with n tracks ticked.
+    function shotFolderBar(n) {
+        const it = Router.window.openFolder("shot", "");
+        Qt.callLater(() => { if (it && it.shotBar) it.shotBar(Number(n) || 2); });
+    }
+    function shotDeleteOne(what) { if (what === "tag") confirmDeleteTag("1", "Road trip"); else confirmDeletePlaylist("29730", "Songs for driving"); }
     function openMultiEdit(kind, selection) { multiEditor.openFor(kind, selection); }
     function openMerge(kind, selection) { mergeDialog.openFor(kind, selection); }
     function openHistoryEditor(selection, count, done) { historyEditor.openFor(selection, count, done); }
@@ -663,7 +698,7 @@ Item {
     function confirmDeleteMany(what, selection, n) {
         const tag = what === "tag";
         const spec = {
-            confirmTitle: tag ? "Delete " + n + " tags" : "Delete " + n + " playlists",
+            confirmTitle: tag ? (n === 1 ? "Delete 1 tag" : "Delete " + n + " tags") : (n === 1 ? "Delete 1 playlist" : "Delete " + n + " playlists"),
             confirmText: tag ? "Are you sure you want to delete " + n + " tags?" : "Are you sure you want to delete " + n + " playlists?\n\nDeleting playlists cannot be undone.",
             buttons: tag ? "YESNO" : "DELETECANCEL", label: "Delete" };
         host.closeMenu();
@@ -743,15 +778,21 @@ Item {
     function confirmDeletePlaylist(oid, title) {
         deleteDialog.what = "playlist";
         deleteDialog.oid = oid;
-        deleteDialog.title = "Delete playlist";
-        deleteDialog.subtitle = "Are you sure you want to delete the playlist \"" + (title || "") + "\"? Playlists from your hard drive will be permanently deleted. Playlists from streaming services will be removed from that service.";
+        // Roon's confirm_and_delete_playlists for one playlist (Delete / Cancel).
+        deleteDialog.title = "Delete 1 playlist";
+        deleteDialog.subtitle = "Are you sure you want to delete the playlist \"" + (title || "") + "\"?\n\nDeleting playlists cannot be undone.";
+        deleteDialog.yesText = "Delete";
+        deleteDialog.noText = "Cancel";
         deleteDialog.open();
     }
     function confirmDeleteTag(oid, name) {
         deleteDialog.what = "tag";
         deleteDialog.oid = oid;
-        deleteDialog.title = "Delete tag";
+        // Roon's confirm_and_delete_tags for one tag (Yes / No).
+        deleteDialog.title = "Delete 1 tag";
         deleteDialog.subtitle = "Are you sure you want to delete the tag \"" + (name || "") + "\"?";
+        deleteDialog.yesText = "Yes";
+        deleteDialog.noText = "No";
         deleteDialog.open();
     }
     function openCopyPlaylist(oid, title) {
@@ -763,11 +804,13 @@ Item {
         id: deleteDialog
         property string what
         property string oid
+        property string yesText: "Delete"
+        property string noText: "Cancel"
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: deleteDialog.close() },
+            Kirigami.Action { text: deleteDialog.noText; icon.name: "dialog-cancel"; onTriggered: deleteDialog.close() },
             Kirigami.Action {
-                text: "Delete"
+                text: deleteDialog.yesText
                 icon.name: "edit-delete"
                 onTriggered: {
                     if (deleteDialog.what === "playlist")

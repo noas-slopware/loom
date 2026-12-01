@@ -139,6 +139,8 @@ Kirigami.ScrollablePage {
             if (subfolders > 0) return "This folder contains " + f + ".";
             return "";
         }
+        readonly property int playlistCount: { const f = page.folders.find(x => x.id === folderId); return f ? (f.count || 0) : 0; }
+        readonly property int subfolderCount: page.folders.filter(x => x.parentId === folderId).length
         title: "Delete folder"
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: Kirigami.Units.largeSpacing
@@ -157,6 +159,15 @@ Kirigami.ScrollablePage {
             Controls.Label { visible: deleteFolder.countLine !== ""; Layout.fillWidth: true; wrapMode: Text.Wrap; text: deleteFolder.countLine }
             Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Are you sure you want to delete the folder " + deleteFolder.name + "?" }
             Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; font.weight: Font.Bold; text: "Playlists and subfolders will be permanently deleted." }
+            Controls.Label { Layout.fillWidth: true; Layout.maximumWidth: Kirigami.Units.gridUnit * 22; wrapMode: Text.Wrap; text: "Are you sure you want to delete the folder \"" + deleteFolder.name + "\"?" }
+            Controls.Label {
+                Layout.fillWidth: true
+                Layout.maximumWidth: Kirigami.Units.gridUnit * 22
+                wrapMode: Text.Wrap
+                color: Kirigami.Theme.disabledTextColor
+                text: "This folder contains " + Ui.plural(deleteFolder.playlistCount, "playlist") + " and " + Ui.plural(deleteFolder.subfolderCount, "subfolder") + "."
+            }
+            Controls.Label { Layout.fillWidth: true; Layout.maximumWidth: Kirigami.Units.gridUnit * 22; wrapMode: Text.Wrap; font.weight: Font.Bold; text: "Playlists and subfolders will be permanently deleted." }
         }
     }
 

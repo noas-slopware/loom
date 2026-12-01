@@ -19,11 +19,7 @@ ColumnLayout {
     property int addRuleFor: -1
     spacing: Kirigami.Units.largeSpacing
 
-    FormCard.FormCard {
-        maximumWidth: Kirigami.Units.gridUnit * 80
-        Layout.fillWidth: true
-        MuseControls { Layout.fillWidth: true; controls: root.item.controls || [] }
-    }
+    MuseControls { Layout.fillWidth: true; controls: root.item.controls || [] }
 
     RowLayout {
         Layout.fillWidth: true
@@ -64,13 +60,54 @@ ColumnLayout {
             readonly property var f: modelData
             readonly property bool hasChannels: (f.channels || []).length > 0
             property bool expanded: true
+            // Roon's drag handle: dropping moves the operation as many rows as it was dragged (one dspPeqMoveFilter per row).
+            property real dragY: 0
             Layout.fillWidth: true
+            z: opHandle.pressed ? 10 : 0
+            transform: Translate { y: op.dragY }
 
             FormCard.AbstractFormDelegate {
                 Layout.fillWidth: true
+                highlighted: opHandle.pressed
                 onClicked: op.expanded = !op.expanded
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Icon {
+                        visible: root.filters.length > 1
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                        Layout.preferredHeight: Layout.preferredWidth
+                        source: "handle-sort"
+                        color: Kirigami.Theme.disabledTextColor
+                        Controls.ToolTip.visible: opHandle.containsMouse && !opHandle.pressed
+                        Controls.ToolTip.text: "Drag to reorder"
+                        MouseArea {
+                            id: opHandle
+                            anchors.fill: parent
+                            anchors.margins: -Kirigami.Units.smallSpacing
+                            hoverEnabled: true
+                            preventStealing: true
+                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                            property real startY: 0
+                            // Rows are as high as their content: count the neighbours' heights the drag passed.
+                            function steps() {
+                                const kids = Array.from(root.children).filter(c => c.f !== undefined && c.visible);
+                                const me = kids.indexOf(op);
+                                let n = 0, left = op.dragY;
+                                if (left > 0) for (let k = me + 1; k < kids.length && left > kids[k].height / 2; ++k) { left -= kids[k].height + root.spacing; ++n; }
+                                else for (let k = me - 1; k >= 0 && -left > kids[k].height / 2; --k) { left += kids[k].height + root.spacing; --n; }
+                                return n;
+                            }
+                            onPressed: m => startY = mapToItem(root, m.x, m.y).y
+                            onPositionChanged: m => { if (pressed) op.dragY = mapToItem(root, m.x, m.y).y - startY; }
+                            onReleased: {
+                                const n = steps();
+                                op.dragY = 0;
+                                for (let k = 0; k < Math.abs(n); ++k)
+                                    Roon.muse("dspPeqMoveFilter", { oid: root.item.subOid, filter: op.f.oid, dir: n < 0 ? "up" : "down" });
+                            }
+                            onCanceled: op.dragY = 0
+                        }
+                    }
                     Kirigami.Icon {
                         Layout.preferredWidth: Kirigami.Units.iconSizes.small
                         Layout.preferredHeight: Kirigami.Units.iconSizes.small
@@ -237,30 +274,79 @@ ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 0
                             FormCard.FormDelegateSeparator {}
+                            // Roon's rule row: "Input channel", "Output channel" ("1: Left" ...), "Gain (dB)",
+                            // "Invert phase", and the ⋮ menu with "Remove". Channels are set by value from allChannels.
                             FormCard.AbstractFormDelegate {
+                                id: ruleRow
                                 Layout.fillWidth: true
                                 hoverEnabled: false
-                                contentItem: RowLayout {
-                                    spacing: Kirigami.Units.largeSpacing
-                                    Controls.Label { Layout.fillWidth: true; text: rule.modelData.input + " → " + rule.modelData.output; elide: Text.ElideRight }
-                                    Controls.TextField {
-                                        Layout.preferredWidth: Kirigami.Units.gridUnit * 5
-                                        horizontalAlignment: Text.AlignRight
-                                        validator: DoubleValidator { notation: DoubleValidator.StandardNotation; locale: "C" }
-                                        text: Number(rule.modelData.gainDb || 0).toFixed(1)
-                                        onEditingFinished: {
-                                            const v = parseFloat(text);
-                                            if (!isNaN(v)) Roon.muse("dspSet", { oid: rule.modelData.oid, prop: "GainDb", value: v });
+                                readonly property var chans: op.f.allChannels || []
+                                function chanLabel(c, i) { return (i + 1) + ": " + c.name; }
+                                function idxOf(ch, name) {
+                                    const n = ch ? ch.name : name;
+                                    return Math.max(0, chans.findIndex(c => c.name === n));
+                                }
+                                contentItem: GridLayout {
+                                    columns: width > Kirigami.Units.gridUnit * 30 ? 6 : 2
+                                    columnSpacing: Kirigami.Units.largeSpacing
+                                    rowSpacing: Kirigami.Units.smallSpacing
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        Controls.Label { text: "Input channel"; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                                        Controls.ComboBox {
+                                            Layout.fillWidth: true
+                                            model: ruleRow.chans.map((c, i) => ruleRow.chanLabel(c, i))
+                                            currentIndex: ruleRow.idxOf(rule.modelData.inputChannel, rule.modelData.input)
+                                            onActivated: i => { const c = ruleRow.chans[i]; Roon.muse("dspSet", { oid: rule.modelData.oid, prop: "InputChannel", value: { name: c.name, channel: c.channel } }); }
                                         }
                                     }
-                                    Controls.Label { text: "dB"; color: Kirigami.Theme.disabledTextColor }
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        Controls.Label { text: "Output channel"; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                                        Controls.ComboBox {
+                                            Layout.fillWidth: true
+                                            model: ruleRow.chans.map((c, i) => ruleRow.chanLabel(c, i))
+                                            currentIndex: ruleRow.idxOf(rule.modelData.outputChannel, rule.modelData.output)
+                                            onActivated: i => { const c = ruleRow.chans[i]; Roon.muse("dspSet", { oid: rule.modelData.oid, prop: "OutputChannel", value: { name: c.name, channel: c.channel } }); }
+                                        }
+                                    }
+                                    ColumnLayout {
+                                        spacing: 0
+                                        Controls.Label { text: "Gain (dB)"; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                                        Controls.TextField {
+                                            Layout.preferredWidth: Kirigami.Units.gridUnit * 5
+                                            horizontalAlignment: Text.AlignRight
+                                            validator: DoubleValidator { notation: DoubleValidator.StandardNotation; locale: "C" }
+                                            text: Number(rule.modelData.gainDb || 0).toFixed(1)
+                                            onEditingFinished: {
+                                                const v = parseFloat(text);
+                                                if (!isNaN(v)) Roon.muse("dspSet", { oid: rule.modelData.oid, prop: "GainDb", value: v });
+                                            }
+                                        }
+                                    }
+                                    Controls.Switch {
+                                        text: "Invert phase"
+                                        checked: !!rule.modelData.invertPhase
+                                        onToggled: Roon.muse("dspSet", { oid: rule.modelData.oid, prop: "InvertPhase", value: checked })
+                                    }
                                     Controls.ToolButton {
-                                        icon.name: "edit-delete"
-                                        text: "Remove mixing rule"
+                                        id: ruleMenuBtn
+                                        icon.name: "overflow-menu"
+                                        text: "Rule actions"
                                         display: Controls.AbstractButton.IconOnly
                                         Controls.ToolTip.visible: hovered
                                         Controls.ToolTip.text: text
-                                        onClicked: Roon.muse("dspRemixRemoveRule", { oid: op.f.subOid, rule: rule.modelData.oid })
+                                        onClicked: ruleMenu.popup(ruleMenuBtn, 0, ruleMenuBtn.height)
+                                        SheetMenu {
+                                            id: ruleMenu
+                                            Controls.MenuItem {
+                                                text: "Remove"
+                                                icon.name: "edit-delete"
+                                                onTriggered: Roon.muse("dspRemixRemoveRule", { oid: op.f.subOid, rule: rule.modelData.oid })
+                                            }
+                                        }
                                     }
                                 }
                             }

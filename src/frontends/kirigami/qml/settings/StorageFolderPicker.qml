@@ -4,134 +4,242 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Roon's folder picker, browsing the Core's own filesystem (the folder has to exist where the
-// Core runs): the drive (and "Add network share"), the folder path, up, the folders inside,
-// "New folder" and Select. Roon.storageBrowse is { drive, drives [{oid, title, subtitle, type,
-// error, root, default}] } or { drive, entry, parent, path, isRoot, entries [{oid, name, path,
-// restricted, readOnly}] }; it re-emits on every call, so nothing here reacts to the signal itself.
-// Select -> chosen(entryOid, path).
+// Roon's folder chooser (`dialog_filebrowser`), browsing the Core's own filesystem (the folder has to exist where the
+// Core runs). The title comes from the caller ("Choose music storage folder", "Choose folder that contains your
+// backup", "Choose folder to backup to"). Left: the drives (local ones, network shares with a remove button) and "Add
+// network share"; on a phone the drives are a drop-down on top. Right: "Selected folder" with its path as a breadcrumb
+// (a click on the drive root or the parent goes there), "Folder listing" with refresh and folder up, the folders with
+// "Empty folder" / "Error loading folder", "New folder". Footer: "Select this folder" ("Select" on a phone), "Cancel".
+// Roon.storageBrowse is { drive, drives [{oid, title, subtitle, type, error, root, default}] } or { drive, entry,
+// parent, path, isRoot, entries [{oid, name, path, restricted, readOnly}] }; it re-emits on every call.
+// Select -> chosen(entryOid, path, driveType).
 SheetDialog {
     id: root
     readonly property var br: Roon.storageBrowse || ({})
     readonly property var drives: br.drives || []
     readonly property var entries: br.entries || []
     readonly property string shownPath: br.path || ""
-    signal chosen(string entry, string path)
+    readonly property var currentDrive: drives.find(d => d.oid === br.drive) || null
+    // True from a click on a folder until loomd answers.
+    property bool loading: false
+    signal chosen(string entry, string path, int driveType)
+    // Kept for callers that open the share dialog themselves; the picker opens its own as well.
     signal addShareRequested
 
     title: "Choose music storage folder"
-    preferredWidth: Kirigami.Units.gridUnit * 28
+    preferredWidth: Kirigami.Units.gridUnit * 38
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action {
-            text: "Select"
+            text: root.sheet ? "Select" : "Select this folder"
             icon.name: "dialog-ok"
             enabled: !!root.br.entry && !!root.br.path
-            onTriggered: { root.chosen(String(root.br.entry), root.shownPath); root.close(); }
+            onTriggered: {
+                root.chosen(String(root.br.entry), root.shownPath, root.currentDrive ? Number(root.currentDrive.type) : 0);
+                root.close();
+            }
         }
     ]
-    onAboutToShow: Roon.muse("storageDrives")
+    onAboutToShow: { loading = true; Roon.muse("storageDrives"); }
+    Connections { target: Roon; function onStorageBrowseChanged() { root.loading = false; } }
 
-    function openEntry(entry) { Roon.muse("storageEntries", { drive: root.br.drive, entry: entry }); }
+    function openEntry(entry) { loading = true; Roon.muse("storageEntries", { drive: root.br.drive, entry: entry }); }
     function pickDrive(i) {
         const d = root.drives[i];
-        if (d) Roon.muse("storageEntries", { drive: d.oid, entry: d.root });
+        if (d) { loading = true; Roon.muse("storageEntries", { drive: d.oid, entry: d.root }); }
+    }
+    function refresh() { if (root.br.entry) openEntry(root.br.entry); }
+    function driveName(d) { return d ? (String(d.title).trim() || "/") : "Drive"; }
+    function addShare() { root.addShareRequested(); share.open(); }
+    // The path as breadcrumb parts: the root and the parent are clickable.
+    readonly property var crumbs: {
+        const p = root.shownPath;
+        if (p === "")
+            return [];
+        const parts = p.split("/").filter(x => x !== "");
+        const out = [{ text: "/", go: root.currentDrive ? root.currentDrive.root : "" }];
+        for (let i = 0; i < parts.length; ++i)
+            out.push({ text: parts[i], go: i === parts.length - 2 && root.br.parent ? root.br.parent : "" });
+        return out;
     }
 
-    ColumnLayout {
-        spacing: 0
-
-        // drive
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.margins: Kirigami.Units.largeSpacing
+    // One drive of the list.
+    component DriveRow: Controls.ItemDelegate {
+        id: dr
+        required property var modelData
+        required property int index
+        width: ListView.view ? ListView.view.width : implicitWidth
+        highlighted: modelData.oid === root.br.drive
+        text: root.driveName(modelData)
+        icon.name: modelData.type === 1 ? "folder-network" : "drive-harddisk"
+        onClicked: root.pickDrive(dr.index)
+        contentItem: RowLayout {
             spacing: Kirigami.Units.smallSpacing
-            Controls.ComboBox {
-                id: driveBox
-                Layout.fillWidth: true
-                model: root.drives
-                textRole: "title"
-                displayText: currentIndex >= 0 && root.drives[currentIndex] ? (root.drives[currentIndex].title.trim() || "/") : "Drive"
-                currentIndex: Math.max(0, root.drives.findIndex(d => d.oid === root.br.drive))
-                onActivated: i => root.pickDrive(i)
-            }
-            Controls.Button {
-                text: "Add network share"
-                icon.name: "network-server"
-                display: root.width > Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
-                Controls.ToolTip.text: text
-                onClicked: root.addShareRequested()
-            }
+            Kirigami.Icon { source: dr.icon.name; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Layout.preferredWidth }
+            Controls.Label { Layout.fillWidth: true; text: dr.text; elide: Text.ElideMiddle }
             Controls.ToolButton {
-                visible: driveBox.currentIndex >= 0 && !!root.drives[driveBox.currentIndex] && root.drives[driveBox.currentIndex].type === 1
-                icon.name: "edit-delete"
-                text: "Remove network share"
+                visible: dr.modelData.type === 1
+                icon.name: "window-close"
                 display: Controls.AbstractButton.IconOnly
+                text: "Remove network share"
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.text: text
-                onClicked: removeShare.open()
+                onClicked: { removeShare.drive = dr.modelData; removeShare.open(); }
             }
         }
-        // path, up, new folder
-        RowLayout {
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.largeSpacing
-            Layout.rightMargin: Kirigami.Units.largeSpacing
-            Layout.bottomMargin: Kirigami.Units.smallSpacing
-            spacing: Kirigami.Units.smallSpacing
-            Controls.ToolButton {
-                icon.name: "go-up"
-                text: "Up"
-                display: Controls.AbstractButton.IconOnly
-                enabled: !root.br.isRoot && !!root.br.parent
-                Controls.ToolTip.visible: hovered
-                Controls.ToolTip.text: text
-                onClicked: root.openEntry(root.br.parent)
-            }
-            Controls.Label {
+    }
+
+    GridLayout {
+        columns: root.sheet ? 1 : 3
+        columnSpacing: 0
+        rowSpacing: 0
+
+        // drives
+        ColumnLayout {
+            Layout.alignment: Qt.AlignTop
+            Layout.preferredWidth: root.sheet ? -1 : Kirigami.Units.gridUnit * 12
+            Layout.fillWidth: root.sheet
+            spacing: 0
+            // phone: a drop-down
+            RowLayout {
+                visible: root.sheet
                 Layout.fillWidth: true
-                text: root.shownPath || "…"
-                elide: Text.ElideMiddle
-                font.weight: Font.DemiBold
+                Layout.margins: Kirigami.Units.largeSpacing
+                Controls.ComboBox {
+                    Layout.fillWidth: true
+                    model: root.drives
+                    textRole: "title"
+                    displayText: root.driveName(root.currentDrive)
+                    currentIndex: Math.max(0, root.drives.findIndex(d => d.oid === root.br.drive))
+                    onActivated: i => root.pickDrive(i)
+                }
+                Controls.ToolButton {
+                    visible: !!root.currentDrive && root.currentDrive.type === 1
+                    icon.name: "window-close"
+                    display: Controls.AbstractButton.IconOnly
+                    text: "Remove network share"
+                    onClicked: { removeShare.drive = root.currentDrive; removeShare.open(); }
+                }
             }
-            Controls.ToolButton {
-                icon.name: "folder-new"
+            ListView {
+                visible: !root.sheet
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 14
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.drives
+                delegate: DriveRow {}
+            }
+            Controls.Button {
+                Layout.margins: Kirigami.Units.largeSpacing
+                Layout.fillWidth: true
+                text: "Add network share"
+                icon.name: "network-server"
+                onClicked: root.addShare()
+            }
+        }
+
+        Kirigami.Separator { visible: !root.sheet; Layout.fillHeight: true }
+
+        // the selected folder and its listing
+        ColumnLayout {
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            spacing: 0
+            Controls.Label {
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.topMargin: Kirigami.Units.largeSpacing
+                text: "Selected folder"
+                font: Ui.smallFont
+                color: Kirigami.Theme.disabledTextColor
+            }
+            Flow {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                spacing: 0
+                Repeater {
+                    model: root.crumbs
+                    delegate: RowLayout {
+                        required property var modelData
+                        required property int index
+                        spacing: 0
+                        Controls.Label { visible: index > 1; text: "›"; color: Kirigami.Theme.disabledTextColor }
+                        Controls.ToolButton {
+                            text: modelData.text
+                            flat: true
+                            enabled: modelData.go !== ""
+                            font.weight: index === root.crumbs.length - 1 ? Font.DemiBold : Font.Normal
+                            onClicked: root.openEntry(modelData.go)
+                        }
+                    }
+                }
+                Controls.Label { visible: root.crumbs.length === 0; text: "…"; leftPadding: Kirigami.Units.largeSpacing }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.smallSpacing
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Label { Layout.fillWidth: true; text: "Folder listing"; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                Controls.ToolButton {
+                    icon.name: "view-refresh"
+                    display: Controls.AbstractButton.IconOnly
+                    text: "Refresh"
+                    enabled: !!root.br.entry
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    onClicked: root.refresh()
+                }
+                Controls.ToolButton {
+                    icon.name: "go-up"
+                    display: Controls.AbstractButton.IconOnly
+                    text: "Up"
+                    enabled: !root.br.isRoot && !!root.br.parent
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    onClicked: root.openEntry(root.br.parent)
+                }
+            }
+            Kirigami.Separator { Layout.fillWidth: true }
+            ListView {
+                id: list
+                Layout.fillWidth: true
+                Layout.preferredHeight: Kirigami.Units.gridUnit * 14
+                clip: true
+                boundsBehavior: Flickable.StopAtBounds
+                model: root.entries
+                Controls.ScrollBar.vertical: Controls.ScrollBar {}
+                delegate: Controls.ItemDelegate {
+                    required property var modelData
+                    width: ListView.view.width
+                    text: modelData.name
+                    icon.name: modelData.restricted ? "folder-locked" : "folder"
+                    enabled: !modelData.restricted
+                    onClicked: root.openEntry(modelData.oid)
+                }
+                Controls.Label {
+                    anchors.centerIn: parent
+                    visible: list.count === 0 && !root.loading
+                    text: root.br.entry ? "Empty folder" : "Error loading folder"
+                    color: Kirigami.Theme.disabledTextColor
+                }
+                Controls.BusyIndicator { anchors.centerIn: parent; running: root.loading; visible: running }
+            }
+            Kirigami.Separator { Layout.fillWidth: true }
+            Controls.Button {
+                Layout.margins: Kirigami.Units.largeSpacing
                 text: "New folder"
-                display: Controls.AbstractButton.TextBesideIcon
-                enabled: !!root.br.entry
+                icon.name: "folder-new"
+                enabled: !!root.br.entry && !root.loading
                 onClicked: { newFolderField.text = ""; newFolder.open(); }
             }
         }
-        Kirigami.Separator { Layout.fillWidth: true }
-
-        ListView {
-            id: list
-            Layout.fillWidth: true
-            Layout.preferredHeight: Kirigami.Units.gridUnit * 16
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            model: root.entries
-            Controls.ScrollBar.vertical: Controls.ScrollBar {}
-            delegate: Controls.ItemDelegate {
-                required property var modelData
-                width: ListView.view.width
-                text: modelData.name
-                icon.name: modelData.restricted ? "folder-locked" : "folder"
-                enabled: !modelData.restricted
-                onClicked: root.openEntry(modelData.oid)
-            }
-            Controls.Label {
-                anchors.centerIn: parent
-                visible: list.count === 0
-                text: root.br.entry ? "Empty folder" : "Error loading folder"
-                color: Kirigami.Theme.disabledTextColor
-            }
-        }
     }
 
+    StorageShareDialog { id: share }
     SheetDialog {
         id: newFolder
         title: "New folder"
@@ -151,20 +259,22 @@ SheetDialog {
         ColumnLayout {
             spacing: Kirigami.Units.smallSpacing
             Controls.Label { text: "Please enter the name of the folder you wish to create"; wrapMode: Text.Wrap; Layout.fillWidth: true; Layout.maximumWidth: Kirigami.Units.gridUnit * 20 }
-            Controls.TextField { id: newFolderField; Layout.fillWidth: true }
+            Controls.TextField { id: newFolderField; Layout.fillWidth: true; onAccepted: if (text.trim() !== "") { Roon.muse("storageNewFolder", { drive: root.br.drive, entry: root.br.entry, name: text.trim() }); newFolder.close(); } }
         }
     }
+    // Roon: "Remove drive?" / "Are you sure you want to remove <drive>?"
     Kirigami.PromptDialog {
         id: removeShare
+        property var drive: null
         title: "Remove drive?"
-        subtitle: "Are you sure you want to remove this account information?"
+        subtitle: "Are you sure you want to remove " + root.driveName(drive) + "?"
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: removeShare.close() },
             Kirigami.Action {
                 text: "Remove"
                 icon.name: "edit-delete"
-                onTriggered: { Roon.muse("storageRemoveShare", { drive: root.br.drive }); removeShare.close(); Roon.muse("storageDrives"); }
+                onTriggered: { if (removeShare.drive) Roon.muse("storageRemoveShare", { drive: removeShare.drive.oid }); removeShare.close(); }
             }
         ]
     }

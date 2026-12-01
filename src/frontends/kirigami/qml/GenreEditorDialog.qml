@@ -4,9 +4,9 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Roon's Genres editor (genre ⋮ > Edit...): the parent genre and the description, each either what
-// the metadata says or a custom value (genre_edit.*_use_meta / *_use_custom). Save writes only what
-// changed (the Core's Library::Edit, via Roon.saveGenreEdit).
+// Roon's Genres editor (dialog_genre_edit, genre ⋮ > Edit...): "Parent genre" (the current genre or "Top-level genre"; "Prefer Roon data" or
+// "Edit" with "Choose genre", which opens the genre tree) and "Description" (shown shortened with " (...)", "Copy", "No value" when empty;
+// "Edit" opens the text editor). Save is for when something changed; it writes only what changed (Library::Edit, via Roon.saveGenreEdit).
 SheetDialog {
     id: dialog
     property string genre
@@ -14,8 +14,17 @@ SheetDialog {
     readonly property bool ready: ed.name === genre && !ed.loading && !ed.failed
     property bool parentCustom: false
     property string parentOid: ""
+    property string parentName: ""
     property bool descriptionCustom: false
-    readonly property var choices: [{ oid: "", name: "No parent" }].concat(ed.choices || [])
+    property string description: ""
+    property string shotAfter: ""
+
+    readonly property string loadedParentOid: ed.parentEditOid && ed.parentEditOid !== "0" ? ed.parentEditOid : ""
+    // Changed the way the Core's unit sees it: another choice, or another custom value.
+    readonly property bool changed: ready && (parentCustom !== !!ed.parentCustom || (parentCustom && parentOid !== loadedParentOid)
+                                              || descriptionCustom !== !!ed.descriptionCustom || (descriptionCustom && description !== (ed.descriptionEdit || "")))
+    readonly property string shownParent: parentCustom ? (parentOid === "" ? "Top-level genre" : parentName) : (ed.parentMeta || "Top-level genre")
+    readonly property string shownDescription: descriptionCustom ? description : (ed.descriptionMeta || "")
 
     title: "Genres editor"
     standardButtons: Kirigami.Dialog.NoButton
@@ -23,37 +32,56 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 30
 
     // name is what the dialog shows; the genre is asked for by its object when the row has one.
+    // A name like "Vocaloid~parent" also opens that sub-dialog (screenshots: parent, text, error).
     function openFor(name, oid) {
-        genre = name;
+        const parts = String(name).split("~");
+        genre = parts[0];
+        shotAfter = parts.length > 1 ? parts[1] : "";
         if (oid) Roon.muse("loadGenreEdit", { oid: oid });
-        else Roon.loadGenreEdit(name);
+        else Roon.loadGenreEdit(genre);
         open();
     }
     function seed() {
         parentCustom = !!ed.parentCustom;
-        parentOid = ed.parentEditOid && ed.parentEditOid !== "0" ? ed.parentEditOid : "";
+        parentOid = loadedParentOid;
+        parentName = ed.parentEdit || "";
         descriptionCustom = !!ed.descriptionCustom;
         // Custom starts from the edit, or from the metadata text to change (Roon's "copy metadata").
-        descField.text = ed.descriptionCustom ? (ed.descriptionEdit || "") : (ed.descriptionMeta || "");
+        description = ed.descriptionCustom ? (ed.descriptionEdit || "") : (ed.descriptionMeta || "");
+        if (shotAfter === "parent") parentPicker.openFor(genre);
+        else if (shotAfter === "text") { descriptionCustom = true; textEditor.openFor("Description", description); }
+        else if (shotAfter === "error") { parentCustom = true; parentPicker.openFor(genre); parentPicker.invalid = true; }
+        else if (shotAfter === "save") { parentCustom = true; parentOid = "g5"; parentName = "Classical"; descriptionCustom = true; description = "My own description."; save(); }
+        shotAfter = "";
     }
     onReadyChanged: if (ready) seed()
+    onClosed: Roon.muse("editPickerClear")
+    function save() {
+        Roon.saveGenreEdit({ parentCustom: parentCustom, parentOid: parentOid, descriptionCustom: descriptionCustom, description: description });
+        close();
+    }
+    function short(t) { return t.length > 220 ? t.substring(0, 220).replace(/\s+\S*$/, "") + " (...)" : t; }
+    function copyDescription() {
+        clip.text = shownDescription;
+        clip.selectAll();
+        clip.copy();
+        if (Router.window)
+            Router.window.showPassiveNotification(shownDescription !== "" ? "Copied to clipboard" : "Failed to copy to clipboard");
+    }
 
     customFooterActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: dialog.close() },
         Kirigami.Action {
             text: "Save"
             icon.name: "document-save"
-            enabled: dialog.ready
-            onTriggered: {
-                Roon.saveGenreEdit({ parentCustom: dialog.parentCustom, parentOid: dialog.parentOid,
-                                     descriptionCustom: dialog.descriptionCustom, description: descField.text });
-                dialog.close();
-            }
+            enabled: dialog.changed
+            onTriggered: dialog.save()
         }
     ]
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
+        TextEdit { id: clip; visible: false }
 
         Controls.Label {
             Layout.fillWidth: true
@@ -68,73 +96,89 @@ SheetDialog {
             color: Kirigami.Theme.disabledTextColor
         }
 
+        // ---------------------------------------------------------------- Parent genre
         ColumnLayout {
             Layout.fillWidth: true
             visible: dialog.ready
             spacing: Kirigami.Units.smallSpacing
-            Kirigami.Heading { level: 4; text: "Parent genre" }
-            Controls.RadioButton {
-                text: "From metadata"
-                checked: !dialog.parentCustom
-                onClicked: dialog.parentCustom = false
+            RowLayout {
+                Layout.fillWidth: true
+                Controls.Label { Layout.fillWidth: true; text: "Parent genre"; font.weight: Font.DemiBold }
+                Controls.ComboBox {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 9.5
+                    model: ["Prefer Roon data", "Edit"]
+                    currentIndex: dialog.parentCustom ? 1 : 0
+                    onActivated: idx => dialog.parentCustom = idx === 1
+                }
             }
             Controls.Label {
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 1.6
-                visible: !dialog.parentCustom
-                text: dialog.ed.parentMeta || "No value"
-                color: dialog.ed.parentMeta ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
-                elide: Text.ElideRight
+                text: dialog.shownParent
+                wrapMode: Text.Wrap
+                color: dialog.parentCustom || dialog.ed.parentMeta ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
             }
-            Controls.RadioButton {
-                text: "Custom"
-                checked: dialog.parentCustom
-                onClicked: dialog.parentCustom = true
-            }
-            Controls.ComboBox {
-                Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 1.6
+            Controls.Button {
                 visible: dialog.parentCustom
-                model: dialog.choices
-                textRole: "name"
-                currentIndex: Math.max(0, dialog.choices.findIndex(c => c.oid === dialog.parentOid))
-                onActivated: idx => dialog.parentOid = dialog.choices[idx].oid
+                icon.name: "view-list-tree"
+                text: "Choose genre"
+                onClicked: parentPicker.openFor(dialog.genre)
             }
         }
 
+        // ---------------------------------------------------------------- Description
         ColumnLayout {
             Layout.fillWidth: true
             visible: dialog.ready
             spacing: Kirigami.Units.smallSpacing
-            Kirigami.Heading { level: 4; text: "Description" }
-            Controls.RadioButton {
-                text: "From metadata"
-                checked: !dialog.descriptionCustom
-                onClicked: dialog.descriptionCustom = false
+            RowLayout {
+                Layout.fillWidth: true
+                Controls.Label { Layout.fillWidth: true; text: "Description"; font.weight: Font.DemiBold }
+                Controls.ComboBox {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 9.5
+                    model: ["Prefer Roon data", "Edit"]
+                    currentIndex: dialog.descriptionCustom ? 1 : 0
+                    onActivated: idx => {
+                        dialog.descriptionCustom = idx === 1;
+                        if (idx === 1 && dialog.description === "")
+                            dialog.description = dialog.ed.descriptionMeta || "";
+                    }
+                }
             }
             Controls.Label {
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 1.6
-                visible: !dialog.descriptionCustom
-                text: dialog.ed.descriptionMeta || "No value"
-                color: dialog.ed.descriptionMeta ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
+                text: dialog.shownDescription === "" ? "No value" : dialog.short(dialog.shownDescription)
                 wrapMode: Text.Wrap
-                maximumLineCount: 6
-                elide: Text.ElideRight
+                color: dialog.shownDescription === "" ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor
             }
-            Controls.RadioButton {
-                text: "Custom"
-                checked: dialog.descriptionCustom
-                onClicked: dialog.descriptionCustom = true
-            }
-            Controls.TextArea {
-                id: descField
+            Flow {
                 Layout.fillWidth: true
-                Layout.leftMargin: Kirigami.Units.gridUnit * 1.6
-                Layout.preferredHeight: Kirigami.Units.gridUnit * 9
-                visible: dialog.descriptionCustom
-                wrapMode: TextEdit.Wrap
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Button {
+                    visible: dialog.shownDescription !== ""
+                    icon.name: "edit-copy"
+                    text: "Copy"
+                    onClicked: dialog.copyDescription()
+                }
+                Controls.Button {
+                    visible: dialog.descriptionCustom
+                    icon.name: "document-edit"
+                    text: "Edit"
+                    onClicked: textEditor.openFor("Description", dialog.description)
+                }
             }
         }
+    }
+
+    ParentGenrePicker {
+        id: parentPicker
+        onChosen: (oid, name) => {
+            dialog.parentCustom = true;
+            dialog.parentOid = oid;
+            dialog.parentName = name;
+        }
+    }
+    TextEditorDialog {
+        id: textEditor
+        onSaved: text => dialog.description = text
     }
 }

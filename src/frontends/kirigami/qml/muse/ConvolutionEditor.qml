@@ -50,6 +50,7 @@ FormCard.FormCard {
 
     // The same prop re-emits on every upload; only a refusal asked for here opens the list.
     onResultChanged: if (asked && result.ok === false && errors.length > 0) { asked = false; errorDialog.open(); }
+    function shotErrors() { errorDialog.open(); }
     SheetDialog {
         id: errorDialog
         title: "Error loading convolution filter"
@@ -75,7 +76,8 @@ FormCard.FormCard {
                         }
                         Controls.Label {
                             Layout.fillWidth: true
-                            text: (modelData.error || "") + (modelData.value ? ": " + modelData.value : "")
+                            // Roon's sentence for the error key (loomd fills `text`; the raw key is the fallback)
+                            text: modelData.text || ((modelData.error || "") + (modelData.value ? ": " + modelData.value : ""))
                             wrapMode: Text.Wrap
                             color: Kirigami.Theme.negativeTextColor
                         }

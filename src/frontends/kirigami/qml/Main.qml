@@ -591,6 +591,12 @@ Kirigami.ApplicationWindow {
             return true;
         }
         if (name.startsWith("menu-")) { ctxHost.shotHook(name.substring(5)); return true; }
+        // "ctx@<function>[@<argument>]": call one of the item menu host's functions (its dialogs: editors, wizard, share ...).
+        if (name.startsWith("ctx@")) {
+            const cp = name.split("@");
+            hookTimer.run(() => { if (typeof ctxHost[cp[1]] === "function") ctxHost[cp[1]](cp[2]); });
+            return true;
+        }
         // "<page>@<function>[@<argument>]": open the page, then call one of its screenshot hooks (a menu, a dialog).
         if (name.indexOf("@") > 0) {
             const parts = name.split("@");
@@ -663,7 +669,7 @@ Kirigami.ApplicationWindow {
         case "bookmarks": hookTimer.run(() => bookmarksMenu.popup(root.width - bookmarksMenu.width - Kirigami.Units.gridUnit * 4, Kirigami.Units.gridUnit * 2.5)); return true;
         case "bookmarkadd": hookTimer.run(() => root.addBookmark()); return true;
         case "bookmarkmanage": hookTimer.run(() => shell.openManageBookmarks()); return true;
-        case "shortcuts": hookTimer.run(() => shortcutsDialog.open()); return true;
+        case "shortcuts": go("settings", { section: "shortcuts" }); return true;
         case "coreip": hookTimer.run(() => coreDialog.open()); return true;
         case "drawer": hookTimer.run(() => drawer.open()); return true;
         case "trackmenu":
@@ -802,6 +808,8 @@ Kirigami.ApplicationWindow {
     function openBarConfirm(spec, done) { ctxHost.openBarConfirm(spec, done); }
     function openMerge(kind, selection) { ctxHost.openMerge(kind, selection); }
     function openMultiEdit(kind, selection) { ctxHost.openMultiEdit(kind, selection); }
+    function openIdentify(albumOid) { ctxHost.openIdentify(albumOid); }
+    function openAlbumizer(args) { ctxHost.openAlbumizer(args); }
     function openHistoryEditor(selection, count, done) { ctxHost.openHistoryEditor(selection, count, done); }
     function toggleMute() { zoneDialogs.muteKey(); }
     // Ctrl+I (Roon init.broo:256-271): dialog_edit_albums, dialog_edit_performers, dialog_genre_edit, the playlist editor.
@@ -1147,6 +1155,7 @@ Kirigami.ApplicationWindow {
         // Roon's "Manage profiles" link: Settings, its Profiles page (Loom's "Roon Core" category holds the profiles).
         Controls.MenuItem { text: "Manage profiles"; icon.name: "system-users"; onTriggered: root.go("settings", { section: "core" }) }
     }
+    SettingsHelpDialog { id: settingsHelp }   // Roon's dialog_settings_help
     // The app menu (sidebar header, Roon's host menu init.broo:338-348): bookmarks, Settings, Keyboard shortcuts, "About"
     // (Settings, About), "Help" (Roon's help pages), About Loom.
     SheetMenu {
@@ -1526,33 +1535,6 @@ Kirigami.ApplicationWindow {
     // Roon's connection windows (choose a server, waiting, version mismatch, library states) are the shell's
     // ConnectionScreen; "Need help finding your Roon Server?" (manual IP / hostname) is this dialog.
     NeedHelpDialog { id: coreDialog }
-
-    // ---------------------------------------------------------------- keyboard shortcuts
-    SheetDialog {
-        id: shortcutsDialog
-        title: "Keyboard shortcuts"
-        preferredWidth: Kirigami.Units.gridUnit * 26
-        standardButtons: Kirigami.Dialog.Close
-        readonly property var rows: [
-            ["Space", "Play / pause"], ["Ctrl+J", "Previous track"], ["Ctrl+K", "Next track"], ["Ctrl+T", "Stop"],
-            ["Ctrl+Up", "Volume up"], ["Ctrl+Down", "Volume down"], ["Ctrl+M", "Mute"],
-            ["Ctrl+S", "Now Playing"], ["Esc", "Close Now Playing"], ["Left / Right", "Now Playing: previous / next page"],
-            ["Ctrl+E", "Queue"], ["Ctrl+F", "Search"], ["Ctrl+Y", "History"], ["Ctrl+B", "Add bookmark"],
-            ["Ctrl+Left", "Back"], ["Ctrl+Right", "Forward"], ["Tab", "Show or hide the sidebar"],
-            ["Ctrl+,", "Settings"], ["F5", "Refresh (streaming service pages)"], ["F11", "Full screen"],
-            ["Ctrl+I", "Edit the open album"], ["Ctrl+A / Ctrl+D", "History: select all / none"]
-        ]
-        Kirigami.FormLayout {
-            Repeater {
-                model: shortcutsDialog.rows
-                delegate: Controls.Label {
-                    required property var modelData
-                    Kirigami.FormData.label: modelData[0] + ":"
-                    text: modelData[1]
-                }
-            }
-        }
-    }
 
     // ---------------------------------------------------------------- footer
     // Kirigami shifts the footer by the docked sidebar's width; the bars span the whole window.

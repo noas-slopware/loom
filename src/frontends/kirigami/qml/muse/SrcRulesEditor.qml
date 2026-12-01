@@ -14,7 +14,6 @@ FormCard.FormCard {
     property var item: ({})
     visible: (item.rules || []).length > 0
 
-    FormCard.FormHeader { title: "Output sample rate" }
     Repeater {
         model: root.item.rules || []
         delegate: ColumnLayout {
@@ -25,8 +24,9 @@ FormCard.FormCard {
             spacing: 0
             FormCard.FormDelegateSeparator { visible: rule.index > 0 }
             FormCard.FormComboBoxDelegate {
-                text: "Input " + rule.modelData.input
-                model: rule.modelData.options || []
+                // Roon's row: "<input rate> -> dropdown", whose first entry "Default" is no change (null).
+                text: rule.modelData.input + "  →"
+                model: (rule.modelData.options || []).map(o => ({ value: o.value, label: o.value === null || o.value === undefined ? "Default" : o.label }))
                 textRole: "label"
                 valueRole: "value"
                 currentIndex: Math.max(0, (rule.modelData.options || []).findIndex(o => o.value === rule.modelData.value))

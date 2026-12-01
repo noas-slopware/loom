@@ -164,10 +164,21 @@ RowLayout {
     }
     Shortcut { sequence: "Ctrl+A"; enabled: root.visible && !!root.sel && root.sel.active; onActivated: root.sel.selectAll() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.visible && !!root.sel && root.sel.active; onActivated: root.sel.selectNone() }
+    // Roon registers Escape to the same clear as ✕ (selectionbars.broo:111).
+    Shortcut { sequence: "Escape"; enabled: root.visible && !!root.sel && root.sel.active && !(Router.window && Router.window.nowPlayingOpen); onActivated: root.sel.end() }
 
-    // Play: the main button is the first default entry, the arrow opens the play menu.
+    // No play button left by the user's Play actions: Roon's sentence in its place.
+    Controls.Label {
+        visible: root.fresh && root.playItems.length === 0
+        Layout.maximumWidth: Kirigami.Units.gridUnit * 18
+        text: "No Play actions available - Please visit Settings to customize Play actions"
+        wrapMode: Text.Wrap
+        font: Ui.smallFont
+        color: Kirigami.Theme.disabledTextColor
+    }
+    // Play: the main button is the first default entry (the user's one-click action), the arrow opens the play menu.
     RowLayout {
-        visible: root.fresh
+        visible: root.fresh && root.playItems.length > 0
         spacing: 0
         Controls.Button {
             id: playMain
@@ -179,8 +190,8 @@ RowLayout {
             Layout.minimumHeight: root.touch
             Layout.minimumWidth: root.touch
             onClicked: root.play(root.mainPlay.how)
-            Controls.ToolTip.visible: hovered && (root.narrow || !enabled)
-            Controls.ToolTip.text: root.mainPlay ? root.mainPlay.label : "No Play actions available - Please visit Settings to customize Play actions."
+            Controls.ToolTip.visible: hovered && root.narrow
+            Controls.ToolTip.text: root.mainPlay ? root.mainPlay.label : ""
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
         Controls.Button {

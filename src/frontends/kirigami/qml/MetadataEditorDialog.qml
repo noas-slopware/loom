@@ -4,11 +4,12 @@ import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Roon's Album editor / Track editor (Edit album… / Edit track… in the ⋯ menus, Ctrl+I on an album).
-// Loads editInfo (editLoad), edits title / version / dates / genres (album) or title / performance
-// dates (track), hidden and pick, and sends only what changed (editSave). "Prefer file data" per
-// field sends pref "file"; Revert edits sends pref "meta" for every field that has an edit.
-// Cancel and closing send editClear. Roon's texts.
+// Roon's album, track, artist, composer and composition editors (dialog_edit_albums / _tracks / _performers / _works), opened from the item
+// menu's "Edit..." (ContextMenuSheet.openFor(kind, oid)) and Ctrl+I. editLoad fills Roon.editInfo; its `order` says which fields the Core
+// sent, each a layered unit or a list (editors/EditField.qml). The state of the open editor is editors/EditSession.qml: only what differs
+// from what was loaded goes out with Save (editSave {kind, oid, fields, discs?, importDate?}).
+// Tabs for albums and tracks: "Edit album" / "Edit track", "Metadata preference", "Album options" / "Track options"; compositions have
+// Edit and Options, artists and composers only the fields. Leaving with unsaved changes asks "Confirm".
 SheetDialog {
     id: root
 
@@ -16,116 +17,197 @@ SheetDialog {
     property string kind: "album"
     property string oid: ""
     readonly property bool isAlbum: kind === "album"
-    readonly property bool ready: !!info.oid && String(info.oid) === oid && !info.loading && !info.failed
-    property var draft: ({})
-    property var changed: ({})
-    property bool revertAsked: false
+    readonly property bool isTrack: kind === "track"
+    readonly property bool isWork: kind === "work"
+    readonly property bool isPerformer: kind === "artist" || kind === "composer"
+    readonly property bool hasTabs: isAlbum || isTrack || isWork
+    readonly property bool ready: !!info.oid && String(info.oid) === oid && info.kind === kind && !info.loading && !info.failed
+    property string tab: "edit"               // edit | prefs | options
+    property bool leaveAsked: false
+    property var leaveThen: null
+    property bool saving: false
+    property bool helpAsked: false
+    property string pickMode: "credit"        // what the artist picker is for: "credit" | "performers"
+    property string pickKey: ""
+    property var pendingPerformer: null
+
+    readonly property var revertRows: info.revert || []
+    readonly property string noun: isAlbum ? "album" : isTrack ? "track" : isWork ? "composition" : "artist"
+    readonly property var tabs: !hasTabs ? [] : [
+        { id: "edit", label: isAlbum ? "Edit album" : isTrack ? "Edit track" : "Edit composition" },
+        { id: "prefs", label: "Metadata preference", visible: isAlbum || isTrack },
+        { id: "options", label: isAlbum ? "Album options" : isTrack ? "Track options" : "Composition options" }
+    ]
+
+    EditSession { id: sess; info: root.ready ? root.info : ({}); kind: root.kind; oid: root.oid }
+
+    function openFor(k, o) {
+        kind = k;
+        oid = String(o || "");
+        sess.reset();
+        tab = "edit";
+        leaveAsked = false;
+        saving = false;
+        Roon.muse("editLoad", { kind: k, oid: oid });
+        open();
+    }
+    // The leave guard: unsaved changes ask "Confirm" first; fn runs when it is fine to go on (the edits are given up then).
+    function leave(fn) {
+        if (!sess.dirty) {
+            fn();
+            return;
+        }
+        leaveThen = fn;
+        leaveAsked = true;
+    }
+    function closeEditor() { sess.reset(); close(); }
+    function cancel() { leave(() => close()); }
+    function askRevert() { revert.openFor(kind, oid, revertRows); }
+    function save() {
+        Roon.muse("editSave", sess.buildSave());
+        saving = true;
+        saveTimer.restart();
+    }
+    // The Core's reload after a save closes the editor, as Roon's Save does; a save it refused leaves the editor as it is.
+    onInfoChanged: if (saving && ready) { saving = false; sess.reset(); close(); }
+    onClosed: { saving = false; Roon.muse("editClear"); Roon.muse("editPickerClear"); if (isAlbum) images.clear(); }
+    Timer { id: saveTimer; interval: 10000; onTriggered: root.saving = false }
+
+    // Credits and primary artist links, in the order Roon asks: artist picker, then role picker.
+    function editCredits(key) { credits.openFor(sess.unit(key).values || [], sess.listValues(key), noun === "track" ? "track" : "album"); }
+    function addPerformer(key) { pickMode = "performers"; pickKey = key; artistPicker.openFor(); }
+    function pickedPerformer(p) {
+        if (pickMode === "performers") {
+            sess.listAdd(pickKey, p);
+            return;
+        }
+        pendingPerformer = p;
+        rolePicker.openFor();
+    }
+    function pickImage(key) { pickKey = key; image.openFor(); }
+
+    // ---- screenshot hooks: "ctx@shotEditor@kind~oid~tab~dialog" (tab edit | prefs | options; dialog: revert credits artist role create
+    // image discs disc identify leave help gallery all)
+    property string shotDialog: ""
+    function shot(spec) {
+        const p = String(spec || "album~14129").split("~");
+        // "genre~Vocaloid~parent|text|error": the Genres editor (its own file) for the screenshots.
+        if (p[0] === "genre") {
+            shotGenre.openFor((p[1] || "Vocaloid") + (p[2] ? "~" + p[2] : ""));
+            return;
+        }
+        openFor(p[0] || "album", p[1] || "14129");
+        tab = p[2] === "options" || p[2] === "prefs" ? p[2] : "edit";
+        shotDialog = p[3] || "";
+        shotTimer.restart();
+    }
     function shotConfirm() { images.shotConfirm(); }
-
-    readonly property var textFields: isAlbum
-        ? [{ id: "title", label: "Title" }, { id: "version", label: "Version" },
-           { id: "originalReleaseDate", label: "Original release date", date: true }, { id: "releaseDate", label: "Release date", date: true }]
-        : [{ id: "title", label: "Title" },
-           { id: "performanceStartDate", label: "Performance start date", date: true }, { id: "performanceEndDate", label: "Performance end date", date: true }]
-
-    // Screenshot hook: scroll the editor to its end ("Your file").
+    // Scroll the editor to its end.
     function shotBottom() {
         const f = root.contentItem ? root.contentItem.contentItem : null;
         if (f && f.contentHeight) f.contentY = Math.max(0, f.contentHeight - f.height);
     }
-    function openFor(k, o) {
-        kind = k;
-        oid = String(o || "");
-        draft = ({});
-        changed = ({});
-        revertAsked = false;
-        Roon.muse("editLoad", { kind: k, oid: oid });
-        if (ready)
-            load();
-        open();
-    }
-    function unit(f) { return info[f] || ({}); }
-    function load() {
-        const d = {};
-        for (const f of textFields) {
-            const u = unit(f.id);
-            d[f.id] = { value: u.value !== undefined && u.value !== null ? String(u.value) : "", pref: u.preference || "edit" };
+    Timer {
+        id: shotTimer
+        interval: 700
+        onTriggered: {
+            const d = root.shotDialog;
+            root.shotDialog = "";
+            if (d === "revert") root.askRevert();
+            else if (d === "credits") root.editCredits("credits");
+            else if (d === "artist") { root.pickMode = "performers"; root.pickKey = "mainPerformers"; artistPicker.openFor(); }
+            else if (d === "role") rolePicker.openFor();
+            else if (d === "create") createArtist.openFor();
+            else if (d === "image") root.pickImage("mainImage");
+            else if (d === "type-genres") sess.typeAhead = { genres: "Voc" };
+            else if (d === "type-labels") sess.typeAhead = { labels: "Ind" };
+            else if (d === "type-countries") { sess.setUnit("country", "edit"); sess.typeAhead = { country: "Ja" }; }
+            else if (d === "type-places") { sess.setUnit("birthPlace", "edit"); sess.typeAhead = { birthPlace: "Os" }; }
+            else if (d === "imagefile") { sess.setUnit("mainImage", "edit"); root.pickKey = "mainImage"; image.takeFile("file:///tmp/cover-test.jpg", "x"); root.save(); }
+            else if (d === "imagebad") { root.pickKey = "mainImage"; image.openFor(); image.takeFile("file:///tmp/notes.txt", "x"); }
+            else if (d === "imagepaste") { root.pickKey = "mainImage"; image.openFor(); image.pasteUrl(); }
+            else if (d === "discs") discs.openFor(sess);
+            else if (d === "disc") { discs.openFor(sess); discs.shotEditor(); }
+            else if (d === "identify") { discs.openFor(sess); discs.shotIdentify(); }
+            else if (d === "labeladd") { sess.listAdd("labels", "Extra label"); root.save(); }
+            else if (d === "identifysearch") { discs.openFor(sess); discs.shotIdentifySearch(); }
+            else if (d === "help") root.helpAsked = true;
+            else if (d === "gallery") images.shotConfirm();
+            else if (d === "leave") { sess.setUnit("title", "edit", "Edited title"); root.leave(() => {}); }
+            else if (d === "edited") root.shotEdits();
+            else if (d === "all") root.runAll();
         }
-        d.hidden = !!info.hidden;
-        d.pick = !!info.pick;
-        d.genres = isAlbum ? ((info.genres && info.genres.values) || []).slice() : [];
-        draft = d;
-        changed = ({});
     }
-    onInfoChanged: if (ready) load()
-    onReadyChanged: if (ready) load()
-    onClosed: { Roon.muse("editClear"); if (isAlbum) images.clear(); }
-    function setField(f, value) {
-        const d = Object.assign({}, draft), c = Object.assign({}, changed);
-        d[f] = Object.assign({}, d[f], { value: value, pref: "edit" });
-        c[f] = true;
-        draft = d;
-        changed = c;
-    }
-    function setPref(f, pref) {
-        const d = Object.assign({}, draft), c = Object.assign({}, changed);
-        const u = unit(f);
-        d[f] = { value: pref === "file" ? String(u.file || "") : pref === "meta" ? String(u.meta || "") : String(u.edit || u.value || ""), pref: pref };
-        c[f] = true;
-        draft = d;
-        changed = c;
-    }
-    function setFlag(f, v) {
-        const d = Object.assign({}, draft), c = Object.assign({}, changed);
-        d[f] = v;
-        c[f] = true;
-        draft = d;
-        changed = c;
-    }
-    function dateOk(s) { return s === "" || /^\d{4}(-\d{2}(-\d{2})?)?$/.test(s); }
-    readonly property bool valid: {
-        for (const f of textFields)
-            if (f.date && draft[f.id] && !dateOk(String(draft[f.id].value || "")))
-                return false;
-        return !!(draft.title && String(draft.title.value).trim() !== "");
-    }
-    readonly property bool dirty: Object.keys(changed).length > 0
-    function save() {
-        const fields = {};
-        for (const f of textFields) {
-            if (!changed[f.id])
-                continue;
-            const x = draft[f.id];
-            fields[f.id] = x.pref === "edit" ? { pref: "edit", value: x.value } : { pref: x.pref };
+    // Some edits in a few fields (the Save button, the changed marks).
+    function shotEdits() {
+        if (isAlbum) {
+            sess.setUnit("title", "edit", "好きになったのは×××でした (Live)");
+            sess.setUnit("releaseDate", "edit", "2026-10");
+            sess.setUnit("country", "meta");
+            sess.setUnit("compilation", "edit", true);
+            sess.listAdd("genres", "City Pop");
+        } else if (isTrack) {
+            sess.setUnit("title", "edit", "Moonlight (Live)");
+            sess.setUnit("performanceEndDate", "edit", "2025-04-02");
+            sess.setUnit("live", "edit", true);
+        } else if (isWork) {
+            sess.setUnit("title", "edit", "Piano Sonata No. 14 (Moonlight)");
+            sess.setUnit("form", "edit", "");
+        } else {
+            sess.setUnit("name", "edit", "ちょこ (choko)");
+            sess.setUnit("country", "edit", "Austria");
         }
-        if (changed.genres) fields.genres = { values: draft.genres };
-        if (changed.hidden) fields.hidden = !!draft.hidden;
-        if (changed.pick) fields.pick = { pref: "edit", value: !!draft.pick };
-        Roon.muse("editSave", { kind: kind, oid: oid, fields: fields });
-        changed = ({});
     }
-    function revertEdits() {
-        const fields = {};
-        for (const f of textFields)
-            if (unit(f.id).hasEdit)
-                fields[f.id] = { pref: "meta" };
-        Roon.muse("editSave", { kind: kind, oid: oid, fields: fields });
-        revertAsked = false;
+    // Test hook: change one of everything, save, press the Options buttons (the mock logs the calls).
+    function runAll() {
+        shotEdits();
+        if (isAlbum) {
+            const cr = sess.unit("credits").values || [];
+            sess.listRemove("credits", cr[0]);
+            sess.listAdd("credits", { performer: { id: "", name: "New Person", oid: "", image: "" }, role: "Mixing", type: 0 });
+            sess.listAdd("mainPerformers", { id: "1003", name: "オッカ", oid: "27362", image: "" });
+            sess.listAdd("mainPerformers", { id: "", name: "Created Artist", oid: "", image: "" });
+            sess.setLabelsPref("labels", "meta");
+            sess.setUnit("originalReleaseDate", "edit", "");
+            sess.setUnit("performanceGrouping", "edit");
+            sess.uploadImage("mainImage", { path: "/tmp/cover-test.jpg" });
+            sess.setDisc(1, { title: { pref: "edit", value: "Disc One" } });
+            sess.setDisc(2, { link: "identify", memberAlbumId: "4952382", memberTitle: "Bonus Disc" });
+        } else if (isTrack) {
+            sess.importMode = "creation";
+            sess.listAdd("credits", { performer: { id: "1003", name: "オッカ", oid: "27362", image: "" }, role: "Composer", type: 1 });
+        } else if (isPerformer) {
+            sess.setUnit("type", "edit", "Group");
+            sess.setUnit("birthDate", "edit", "1990-01-02");
+            sess.listAdd("genres", "City Pop");
+            sess.uploadImage("mainImage", { path: "/tmp/photo-test.png" });
+        } else {
+            sess.listAdd("composers", { id: "", name: "Created Composer", oid: "", image: "" });
+            sess.setUnit("period", "edit", "Romantic");
+        }
+        save();
     }
 
-    title: isAlbum ? "Album editor" : "Track editor"
-    preferredWidth: Kirigami.Units.gridUnit * 30
+    title: isAlbum ? "Album editor" : isTrack ? "Track editor" : isWork ? "Composition editor" : "Artist editor"
+    preferredWidth: Kirigami.Units.gridUnit * 36
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
+    showCloseButton: !sess.dirty
+    closePolicy: sess.dirty ? Controls.Popup.NoAutoClose : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
     customFooterActions: [
         Kirigami.Action {
-            text: "Revert edits"
+            text: "Revert edits..."
             icon.name: "edit-undo"
-            enabled: root.ready && ["title", "version", "originalReleaseDate", "releaseDate", "performanceStartDate", "performanceEndDate"].some(f => !!root.unit(f).hasEdit)
-            onTriggered: root.revertAsked = true
+            visible: root.ready && root.revertRows.length > 0 && root.tab !== "options"
+            onTriggered: root.askRevert()
         },
-        Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
-        Kirigami.Action { text: "Save"; icon.name: "document-save"; enabled: root.ready && root.dirty && root.valid; onTriggered: root.save() }
+        Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.cancel() },
+        Kirigami.Action {
+            text: "Save"
+            icon.name: "document-save"
+            enabled: root.ready && sess.dirty && sess.valid && !root.saving
+            onTriggered: root.save()
+        }
     ]
 
     ColumnLayout {
@@ -137,172 +219,213 @@ SheetDialog {
             text: "Couldn't load the editor."
             color: Kirigami.Theme.negativeTextColor
         }
+
         ColumnLayout {
             Layout.fillWidth: true
             visible: root.ready
-            spacing: Kirigami.Units.smallSpacing
-            Controls.Label {
-                Layout.fillWidth: true
-                text: (root.info.header && root.info.header.title || "") + (root.info.header && root.info.header.performedBy ? " · " + root.info.header.performedBy : "")
-                elide: Text.ElideRight
-                color: Kirigami.Theme.disabledTextColor
-            }
-            Controls.Label {
-                Layout.fillWidth: true
-                text: "Roon uses data from its own metadata databases and your files to present you with the data you see. If you prefer some fields to come from files vs Roon, you can set that up here."
-                wrapMode: Text.Wrap
-                font: Ui.smallFont
-                color: Kirigami.Theme.disabledTextColor
-            }
-            Repeater {
-                model: root.textFields
-                delegate: ColumnLayout {
-                    id: fld
-                    required property var modelData
-                    readonly property var u: root.unit(modelData.id)
-                    readonly property var d: root.draft[modelData.id] || ({ value: "", pref: "edit" })
-                    Layout.fillWidth: true
-                    Layout.topMargin: Kirigami.Units.smallSpacing
-                    spacing: 0
-                    Controls.Label { text: fld.modelData.label; font.weight: Font.DemiBold }
-                    Controls.TextField {
-                        Layout.fillWidth: true
-                        text: fld.d.value
-                        enabled: fld.d.pref === "edit"
-                        placeholderText: fld.modelData.date ? "YYYY, YYYY-MM or YYYY-MM-DD" : ""
-                        inputMethodHints: fld.modelData.date ? Qt.ImhDigitsOnly : Qt.ImhNone
-                        onTextEdited: root.setField(fld.modelData.id, text)
-                        color: fld.modelData.date && !root.dateOk(text) ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-                    }
-                    Controls.CheckBox {
-                        visible: !!fld.u.hasFile
-                        text: "Prefer file data"
-                        checked: fld.d.pref === "file"
-                        onToggled: root.setPref(fld.modelData.id, checked ? "file" : "edit")
-                    }
-                }
-            }
-            // Genres (album): the set the editor ends with.
-            ColumnLayout {
-                Layout.fillWidth: true
-                visible: root.isAlbum
-                Layout.topMargin: Kirigami.Units.smallSpacing
-                spacing: Kirigami.Units.smallSpacing
-                Controls.Label { text: "Genres"; font.weight: Font.DemiBold }
-                Flow {
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
-                    Repeater {
-                        model: root.draft.genres || []
-                        delegate: Kirigami.Chip {
-                            required property string modelData
-                            text: modelData
-                            onRemoved: root.setFlag("genres", (root.draft.genres || []).filter(g => g !== modelData))
-                        }
-                    }
-                }
-                RowLayout {
-                    Layout.fillWidth: true
-                    Controls.TextField {
-                        id: genreField
-                        Layout.fillWidth: true
-                        placeholderText: "Search for genre"
-                        onAccepted: addGenre.clicked()
-                    }
-                    Controls.Button {
-                        id: addGenre
-                        icon.name: "list-add"
-                        text: "Add"
-                        enabled: genreField.text.trim() !== "" && (root.draft.genres || []).indexOf(genreField.text.trim()) < 0
-                        onClicked: { root.setFlag("genres", (root.draft.genres || []).concat([genreField.text.trim()])); genreField.text = ""; }
-                    }
-                }
-            }
-            AlbumImagesSection {
-                id: images
-                Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.smallSpacing
-                visible: root.isAlbum
-                oid: root.isAlbum && root.ready ? root.oid : ""
-            }
-            // Your file (local files only): rescan, re-identify, re-analyze, with Roon's descriptions.
-            ColumnLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.smallSpacing
-                visible: !!root.unit("title").hasFile
-                spacing: Kirigami.Units.smallSpacing
-                Controls.Label { text: "Your file"; font.weight: Font.DemiBold }
-                Repeater {
-                    model: [
-                        { op: "libReScan", icon: "view-refresh", album: "Rescan album", track: "Rescan track",
-                          albumText: "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album.",
-                          trackText: "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder." },
-                        { op: "libReIdentify", icon: "edit-find", album: "Re-identify album", track: "Re-identify track",
-                          albumText: "Tries to match these albums to Roon's database, just like a new import. This will not affect any edits you've made previously.",
-                          trackText: "Tries to match these tracks to Roon's database, just like a new import. This will not affect any edits you've made previously." },
-                        { op: "libReAnalyze", icon: "tools-check-spelling", album: "Re-analyze album", track: "Re-analyze track",
-                          albumText: "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis.",
-                          trackText: "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis." }
-                    ]
-                    delegate: RowLayout {
-                        id: fileRow
-                        required property var modelData
-                        Layout.fillWidth: true
-                        spacing: Kirigami.Units.largeSpacing
-                        Controls.Button {
-                            Layout.preferredWidth: Kirigami.Units.gridUnit * 10
-                            icon.name: fileRow.modelData.icon
-                            text: root.isAlbum ? fileRow.modelData.album : fileRow.modelData.track
-                            onClicked: Roon.muse(fileRow.modelData.op, { kind: root.kind, oids: [root.oid] })
-                        }
-                        Controls.Label {
-                            Layout.fillWidth: true
-                            text: root.isAlbum ? fileRow.modelData.albumText : fileRow.modelData.trackText
-                            wrapMode: Text.Wrap
-                            font: Ui.smallFont
-                            color: Kirigami.Theme.disabledTextColor
-                        }
-                    }
-                }
-            }
-            // Delete tracks / Delete albums (Roon's options tab): the delete flow, with its preview and its "are you sure".
+            spacing: Kirigami.Units.largeSpacing
+
+            // The header: the cover (or photo), the title and the album artists.
             RowLayout {
                 Layout.fillWidth: true
-                Layout.topMargin: Kirigami.Units.smallSpacing
                 spacing: Kirigami.Units.largeSpacing
-                Controls.Button {
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 10
-                    icon.name: "edit-delete"
-                    text: root.isAlbum ? "Delete album" : "Delete track"
-                    onClicked: { const k = root.kind, o = root.oid; root.close(); Roon.muse("previewDelete", { kind: k, oids: [o] }); }
+                visible: !!root.info.header
+                CoverImage {
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 4
+                    Layout.preferredHeight: Kirigami.Units.gridUnit * 4
+                    visible: root.isAlbum || root.isPerformer
+                    imageKey: {
+                        const u = root.info.mainImage;
+                        const o = u ? (u.base || u.meta || u.file || u.edit) : null;
+                        return o && o.key ? String(o.key) : "";
+                    }
+                    round: root.isPerformer
+                    fallbackIcon: root.isPerformer ? "user" : "media-optical-audio"
                 }
-                Controls.Label {
+                ColumnLayout {
                     Layout.fillWidth: true
-                    text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."
-                    wrapMode: Text.Wrap
-                    font: Ui.smallFont
-                    color: Kirigami.Theme.disabledTextColor
+                    spacing: 0
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: root.info.header ? (root.info.header.title || "") : ""
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 2
+                        elide: Text.ElideRight
+                    }
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        visible: !!(root.info.header && root.info.header.performedBy)
+                        text: root.info.header ? (root.info.header.performedBy || "") : ""
+                        elide: Text.ElideRight
+                        color: Kirigami.Theme.disabledTextColor
+                    }
                 }
             }
-            Controls.Switch {
-                text: "Hidden"
-                checked: !!root.draft.hidden
-                onToggled: root.setFlag("hidden", checked)
+
+            PageTabs {
+                Layout.fillWidth: true
+                visible: root.hasTabs
+                tabs: root.tabs
+                font: root.sheet ? Ui.smallFont : Kirigami.Theme.defaultFont
+                currentId: root.tab
+                onSelected: id => { if (id !== root.tab) root.leave(() => { sess.reset(); root.tab = id; }); }
             }
-            Controls.Switch {
-                text: "Pick"
-                checked: !!root.draft.pick
-                onToggled: root.setFlag("pick", checked)
+
+            // ------------------------------------------------------------ Edit
+            ColumnLayout {
+                Layout.fillWidth: true
+                visible: root.tab === "edit"
+                spacing: Kirigami.Units.gridUnit * 0.9
+                Repeater {
+                    model: sess.keys
+                    delegate: ColumnLayout {
+                        id: cell
+                        required property string modelData
+                        Layout.fillWidth: true
+                        spacing: Kirigami.Units.smallSpacing
+                        EditField {
+                            Layout.fillWidth: true
+                            session: sess
+                            fieldKey: cell.modelData
+                            onEditCredits: root.editCredits(cell.modelData)
+                            onAddPerformer: root.addPerformer(cell.modelData)
+                            onPickImage: root.pickImage(cell.modelData)
+                        }
+                        // Roon's Art Director box under "Prefer Roon" of an artist's photo.
+                        Kirigami.AbstractCard {
+                            Layout.fillWidth: true
+                            visible: root.isPerformer && cell.modelData === "mainImage" && sess.pref("mainImage") !== "edit"
+                            contentItem: ColumnLayout {
+                                spacing: Kirigami.Units.smallSpacing
+                                Controls.Label { text: "Valence"; font.weight: Font.DemiBold }
+                                Controls.Label { Layout.fillWidth: true; text: "Improved artist images with Art Director"; wrapMode: Text.Wrap }
+                                Controls.Button {
+                                    flat: true
+                                    text: "Learn more"
+                                    icon.name: "help-about"
+                                    onClicked: Qt.openUrlExternally("http://go.roonlabs.com/Roon/ArtDirector")
+                                }
+                            }
+                        }
+                    }
+                }
+                // Box sets: the "Disc metadata" row.
+                ColumnLayout {
+                    Layout.fillWidth: true
+                    visible: root.isAlbum && (root.info.discs || []).length > 0
+                    spacing: Kirigami.Units.smallSpacing
+                    Controls.Label { text: "Disc metadata"; font.weight: Font.DemiBold }
+                    Controls.Label { Layout.fillWidth: true; text: root.info.discStatus || ""; wrapMode: Text.Wrap }
+                    Controls.Label { Layout.fillWidth: true; text: root.info.discText || ""; wrapMode: Text.Wrap; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                    Controls.Button { icon.name: "media-optical"; text: "Edit discs"; onClicked: discs.openFor(sess) }
+                }
+                AlbumImagesSection {
+                    id: images
+                    Layout.fillWidth: true
+                    visible: root.isAlbum
+                    oid: root.isAlbum && root.ready ? root.oid : ""
+                }
+                Controls.Button {
+                    visible: root.isAlbum
+                    flat: true
+                    icon.name: "help-contents"
+                    text: "Edit tracks"
+                    onClicked: root.helpAsked = true
+                }
+            }
+
+            // ------------------------------------------------------------ Metadata preference
+            PreferencesPanel {
+                Layout.fillWidth: true
+                visible: root.tab === "prefs"
+                kind: root.kind
+                count: 1
+                withTracks: false
+                prefs: {
+                    const out = {}, e = sess.edits;
+                    for (const k of Object.keys(e))
+                        if (e[k].pref && e[k].pref !== "edit")
+                            out[k] = e[k].pref;
+                    if (sess.importMode !== "")
+                        out.importDate = sess.importMode;
+                    return out;
+                }
+                canUse: function (key, v) {
+                    if (key === "importDate") {
+                        const t = sess.unit("importDate");
+                        return v === "roon" ? !!t.hasMeta : !!(t.fileTimes && (v === "creation" ? t.fileTimes.fromCreation : t.fileTimes.fromModification));
+                    }
+                    const u = sess.unit(key);
+                    return u.kind !== undefined && (v === "meta" ? !!u.hasMeta : v === "file" ? !!u.hasFile : !!u.canBase);
+                }
+                onSetPref: (key, v) => {
+                    if (key === "importDate" && (v === "creation" || v === "modification")) {
+                        sess.importMode = v;
+                        return;
+                    }
+                    if (key === "labels") {
+                        sess.setLabelsPref("labels", v);
+                        return;
+                    }
+                    sess.importMode = key === "importDate" ? "" : sess.importMode;
+                    sess.setUnit(key === "importDate" ? "importDate" : key, v === "roon" ? "meta" : v);
+                }
+                onClearPref: key => {
+                    if (key === "importDate")
+                        sess.importMode = "";
+                    if (sess.edits[key])
+                        sess.revertUnit(key);
+                }
+            }
+
+            // ------------------------------------------------------------ Options
+            EditOptions {
+                Layout.fillWidth: true
+                visible: root.tab === "options"
+                host: root
+                kind: root.kind
+                oids: [root.oid]
+                single: true
+                hasFile: !!sess.unit("title").hasFile
+                canRevert: root.revertRows.length > 0
             }
         }
     }
 
+    // ---------------------------------------------------------------- the dialogs the editor opens
+    ArtistPicker {
+        id: artistPicker
+        onChosen: p => root.pickedPerformer(p)
+        onCreateRequested: createArtist.openFor()
+    }
+    CreateArtistDialog { id: createArtist; onCreated: name => root.pickedPerformer({ id: "", name: name, oid: "", image: "" }) }
+    RolePicker { id: rolePicker; onChosen: role => credits.addCredit({ performer: root.pendingPerformer, role: role, type: 0 }) }
+    CreditsDialog {
+        id: credits
+        onAddRequested: { root.pickMode = "credit"; artistPicker.openFor(); }
+        onDone: values => sess.setList("credits", values)
+    }
+    ImageDialog { id: image; onChosen: upload => sess.uploadImage(root.pickKey, upload) }
+    RevertDialog { id: revert; onReverted: sess.reset() }
+    DiscListDialog { id: discs }
+    GenreEditorDialog { id: shotGenre }
+
+    // "Confirm": leaving with unsaved changes.
     Kirigami.PromptDialog {
-        title: "Revert edits"
-        subtitle: "Are you sure you want to revert this metadata back to its original state?"
-        visible: root.revertAsked
+        title: "Confirm"
+        subtitle: "Are you sure you want to leave without saving your changes?"
+        visible: root.leaveAsked
         standardButtons: Kirigami.Dialog.Yes | Kirigami.Dialog.No
-        onAccepted: root.revertEdits()
-        onClosed: root.revertAsked = false
+        onAccepted: { root.leaveAsked = false; const f = root.leaveThen; root.leaveThen = null; sess.reset(); if (f) f(); }
+        onClosed: root.leaveAsked = false
+    }
+    // The link "Edit tracks" (edit_albums.track_edit_help).
+    Kirigami.PromptDialog {
+        title: "Edit tracks"
+        subtitle: "To Edit tracks in Roon, select them with a right-click (or a long tap on touch) then choose Edit"
+        visible: root.helpAsked
+        standardButtons: Kirigami.Dialog.Close
+        onClosed: root.helpAsked = false
     }
 }

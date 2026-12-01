@@ -24,7 +24,20 @@ ColumnLayout {
             return [account.firstName, account.lastName].filter(x => !!x).join(" ") + (account.email ? " (" + account.email + ")" : "");
         return account.status === "NoAccountConfigured" ? "No account configured" : (account.status || "Unknown");
     }
-    function updateName(m) { return m === "AutoCompatible" ? "Install compatible updates automatically" : m === "AutoAlways" ? "Install all updates automatically" : "Ask before installing"; }
+    function updateName(m) { return m === "AutoCompatible" ? "Automatically install bugfix and other minor updates" : m === "AutoAlways" ? "Automatically install all updates" : "Ask before downloading any updates"; }
+    // Roon's "Server name" entry: trimmed, and an empty entry puts the default (MachineNameBase) back.
+    function submitName(value) {
+        let n = value.trim();
+        if (n === "")
+            n = root.server.nameDefault || "";
+        if (n !== "" && n !== root.setup.name)
+            Roon.muse("coreSetMachineName", { name: n });
+    }
+    // Screenshot and deep-link hook: "roonos" is the Find Roon OS dialog, "hqplayer" the Add HQPlayer one.
+    function openDialog(which) {
+        if (which === "roonos") { Roon.muse("roonOsScan"); roonOs.open(); }
+        else if (which === "hqplayer") { hqDialog.value1 = ""; hqDialog.open(); }
+    }
 
     FormCard.FormHeader { title: root.server.coreName ? root.server.coreName + " Server" : "Server" }
     FormCard.FormCard {
@@ -36,10 +49,10 @@ ColumnLayout {
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextFieldDelegate {
             id: nameField
-            label: "Server name"
+            label: "Roon Server name"
             text: root.setup.name !== undefined ? root.setup.name : (root.server.name || "")
             description: root.server.nameDefault ? "Default: " + root.server.nameDefault : ""
-            onAccepted: if (text.trim() !== "" && text.trim() !== root.setup.name) Roon.muse("coreSetMachineName", { name: text.trim() })
+            onAccepted: root.submitName(text)
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextDelegate {
@@ -97,13 +110,30 @@ ColumnLayout {
         }
         FormCard.FormDelegateSeparator { visible: !!(root.setup.songcast && root.setup.songcast.supported) }
         FormCard.FormButtonDelegate {
-            visible: !!(root.setup.hqplayer && root.setup.hqplayer.supported)
+            text: "Find Roon OS"
+            description: "Look for Nucleus and Roon OS servers on your network."
+            icon.name: "edit-find"
+            onClicked: { Roon.muse("roonOsScan"); roonOs.open(); }
+        }
+    }
+
+    FormCard.FormHeader { title: "HQPlayer"; visible: root.loaded && !!(root.setup.hqplayer && root.setup.hqplayer.supported) }
+    FormCard.FormCard {
+        visible: root.loaded && !!(root.setup.hqplayer && root.setup.hqplayer.supported)
+        FormCard.FormSectionText { text: "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS" }
+        FormCard.FormLinkDelegate {
+            text: "To purchase HQPlayer or Learn more, here"
+            url: "https://go.roonlabs.com/Roon/signalpath-signalyst"
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
             text: "Add HQPlayer"
             description: "Type the IP address of the device running HQPlayer."
             icon.name: "audio-card"
             onClicked: { hqDialog.value1 = ""; hqDialog.open(); }
         }
     }
+    RoonOsDialog { id: roonOs }
 
     SettingsFieldsDialog {
         id: hqDialog

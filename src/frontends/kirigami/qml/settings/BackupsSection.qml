@@ -5,37 +5,29 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
-// Settings > Backups: the scheduled backups (when, where, how many are kept, how the last one went,
-// Force backup now), Backup manager (the backups found in a schedule's folder) and a Manual backup
-// to a folder of the Core's file system. Schedules and restoring are not offered.
+// Settings > Backups, as Roon's pane: the warning "You do not have any scheduled backups configured." while there is no schedule,
+// "Scheduled backups" (the dialog with the schedules, their menu, Add and the editor), "Manual backup" (a folder on the Core's file
+// system, then Start behind "Confirm backup") and "Find backups" (the backup manager: Restore and Delete). The progress windows
+// of a running backup, delete or restore are BackupProgressDialogs'. Prop `backups`; calls in the dialogs.
 ColumnLayout {
     id: root
-    readonly property var bk: Roon.backups || ({})
+    readonly property var bk: Roon.backups
     readonly property var schedules: bk.schedules || []
-    readonly property var items: bk.items || []
     readonly property var immediate: bk.immediate || ({})
     property string manualEntry: ""
     property string manualPath: ""
     spacing: 0
 
-    function when(ms) { return ms > 0 ? new Date(ms).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""; }
-    function clock(sec) {
-        const h = Math.floor(sec / 3600) % 24, m = Math.floor((sec % 3600) / 60);
-        return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
-    }
-    function every(sec) {
-        const d = Math.round(sec / 86400);
-        return d <= 1 ? "every day" : "every " + d + " days";
-    }
-    function statusLine(st) {
-        if (!st) return "";
-        if (st.state && st.state !== "Idle" && st.state !== "None" && st.percent > 0 && st.percent < 100)
-            return "Backing up: " + Math.round(st.percent) + "%";
-        const p = [];
-        if (st.lastSuccessMs > 0) p.push("Last successful backup at " + root.when(st.lastSuccessMs));
-        if (st.lastFailedMs > 0) p.push("Backup failed at " + root.when(st.lastFailedMs) + (st.lastFailedError ? ": " + st.lastFailedError : ""));
-        if (st.retentionStalled) p.push("Old backups could not be removed.");
-        return p.join(". ");
+    // Screenshot and deep-link hook: the dialogs and windows of this tab.
+    function openDialog(which) {
+        if (which === "backupschedules") scheduled.open();
+        else if (which === "backupadd") edit.openAdd();
+        else if (which === "backupedit" && schedules.length > 0) edit.openEdit(schedules[schedules.length - 1]);
+        else if (which === "backupmanager" && schedules.length > 0) manager.openFor(schedules[0].location.oid);
+        else if (which === "backupconfirm") scheduled.shotConfirm();
+        else if (which === "backupprogress") progress.shotInProgress();
+        else if (which === "backupdelete") progress.shotDelete();
+        else if (which === "backuprestore") progress.shotRestore();
     }
 
     FormCard.FormHeader { title: "Scheduled backups" }
@@ -43,74 +35,35 @@ ColumnLayout {
         FormCard.FormTextDelegate {
             visible: root.schedules.length === 0
             text: "You do not have any scheduled backups configured."
+            textItem.wrapMode: Text.Wrap
+            textItem.color: Kirigami.Theme.neutralTextColor
+            icon.name: "dialog-warning"
         }
-        Repeater {
-            model: root.schedules
-            delegate: ColumnLayout {
-                id: sched
-                required property var modelData
-                required property int index
-                Layout.fillWidth: true
-                spacing: 0
-                FormCard.FormDelegateSeparator { visible: sched.index > 0 }
-                FormCard.AbstractFormDelegate {
-                    Layout.fillWidth: true
-                    hoverEnabled: false
-                    contentItem: ColumnLayout {
-                        spacing: Kirigami.Units.smallSpacing
-                        ColumnLayout {
-                            Layout.fillWidth: true
-                            spacing: 0
-                            Controls.Label {
-                                Layout.fillWidth: true
-                                text: (sched.modelData.location ? (sched.modelData.location.name || sched.modelData.location.path) : "Backup") + " at " + root.clock(sched.modelData.secondsAfterMidnightLocal) + ", " + root.every(sched.modelData.secondsBetweenBackups)
-                                wrapMode: Text.Wrap
-                            }
-                            Controls.Label {
-                                Layout.fillWidth: true
-                                text: (sched.modelData.location ? sched.modelData.location.path : "") + " · keeps " + sched.modelData.backupsKept
-                                elide: Text.ElideMiddle
-                                font: Ui.smallFont
-                                color: Kirigami.Theme.disabledTextColor
-                            }
-                            Controls.Label {
-                                Layout.fillWidth: true
-                                visible: text !== ""
-                                text: root.statusLine(sched.modelData.status)
-                                wrapMode: Text.Wrap
-                                font: Ui.smallFont
-                                color: sched.modelData.status && sched.modelData.status.lastFailedMs > sched.modelData.status.lastSuccessMs ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
-                            }
-                        }
-                        Flow {
-                            Layout.fillWidth: true
-                            spacing: Kirigami.Units.smallSpacing
-                            Controls.Button {
-                                text: "Force backup now"
-                                onClicked: { root.forceFor = sched.modelData; confirmNow.open(); }
-                            }
-                            Controls.Button {
-                                text: "Backup manager"
-                                icon.name: "folder-open"
-                                onClicked: { Roon.muse("backupsFind", { location: sched.modelData.location.oid }); manager.open(); }
-                            }
-                        }
-                    }
-                }
-            }
+        FormCard.FormButtonDelegate {
+            text: "Scheduled backups"
+            description: root.schedules.length === 0 ? "" : Ui.plural(root.schedules.length, "backup schedule")
+            icon.name: "chronometer"
+            onClicked: scheduled.open()
+        }
+        FormCard.FormDelegateSeparator {}
+        FormCard.FormButtonDelegate {
+            text: "Find backups"
+            description: "Look for backups in a folder, to restore or delete them."
+            icon.name: "folder-sync"
+            onClicked: findPicker.open()
         }
     }
-    property var forceFor: null
 
     FormCard.FormHeader { title: "Manual backup" }
     FormCard.FormCard {
         FormCard.FormTextDelegate {
             text: "Manual backup"
             description: "Backup your Roon database immediately. Playback will stop and Roon will be unavailable for a few minutes before the backup starts."
+            descriptionItem.wrapMode: Text.Wrap
         }
         FormCard.FormDelegateSeparator {}
         FormCard.FormButtonDelegate {
-            text: "Folder"
+            text: "Choose folder to backup to"
             description: root.manualPath !== "" ? root.manualPath : "Choose a folder on the Core's file system."
             icon.name: "folder"
             onClicked: picker.open()
@@ -122,63 +75,44 @@ ColumnLayout {
             enabled: root.manualEntry !== ""
             onClicked: confirmManual.open()
         }
-        FormCard.FormTextDelegate {
-            visible: !!root.immediate.state && root.immediate.state !== "Idle" || root.statusLine(root.immediate) !== ""
-            text: "Status"
-            description: root.statusLine(root.immediate)
+        FormCard.AbstractFormDelegate {
+            visible: root.immediate.state !== undefined && (root.immediate.state !== "" || root.immediate.lastSuccessMs > 0 || root.immediate.lastFailedMs > 0)
+            hoverEnabled: false
+            background: null
+            contentItem: BackupStatus { status: root.immediate }
         }
     }
+
+    ScheduledBackupsDialog {
+        id: scheduled
+        onAddRequested: edit.openAdd()
+        onEditRequested: s => edit.openEdit(s)
+        onRestoreRequested: loc => manager.openFor(loc)
+        onForced: progress.forced = true
+    }
+    EditBackupDialog { id: edit }
+    RestoreItemsDialog { id: manager }
+    BackupProgressDialogs { id: progress }
 
     StorageFolderPicker {
         id: picker
         onChosen: (entry, path) => { root.manualEntry = entry; root.manualPath = path; }
     }
-    Kirigami.PromptDialog {
-        id: confirmNow
-        title: "Confirm backup"
-        subtitle: "Are you sure you want to start a backup? Any music playing will also stop."
-        standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: confirmNow.close() },
-            Kirigami.Action { text: "Start"; icon.name: "dialog-ok"; onTriggered: { if (root.forceFor) Roon.muse("backupNowAutomatic", { oid: root.forceFor.oid }); confirmNow.close(); } }
-        ]
+    StorageFolderPicker {
+        id: findPicker
+        title: "Choose folder that contains your backup"
+        onChosen: (entry, path) => manager.openFor(entry)
     }
     Kirigami.PromptDialog {
         id: confirmManual
+        preferredWidth: Kirigami.Units.gridUnit * 26
+        maximumWidth: Kirigami.Units.gridUnit * 26
         title: "Confirm backup"
-        subtitle: "Are you sure you want to start a backup? Playback will stop and Roon will be unavailable for a few minutes. Any music playing will also stop."
+        subtitle: "Are you sure you want to start a backup? This process can take a while to complete, and Roon will not be accessible during the initial part of the backup procedure. Any music playing will also stop. Are you sure you want to proceed?"
         standardButtons: Kirigami.Dialog.NoButton
         customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: confirmManual.close() },
-            Kirigami.Action { text: "Start"; icon.name: "dialog-ok"; onTriggered: { Roon.muse("backupNowManual", { entry: root.manualEntry }); confirmManual.close(); } }
+            Kirigami.Action { text: "No"; icon.name: "dialog-cancel"; onTriggered: confirmManual.close() },
+            Kirigami.Action { text: "Yes"; icon.name: "dialog-ok"; onTriggered: { Roon.muse("backupNowManual", { entry: root.manualEntry }); confirmManual.close(); } }
         ]
-    }
-    SheetDialog {
-        id: manager
-        title: "Backup manager"
-        preferredWidth: Kirigami.Units.gridUnit * 28
-        padding: Kirigami.Units.largeSpacing
-        standardButtons: Kirigami.Dialog.Close
-        ColumnLayout {
-            spacing: Kirigami.Units.smallSpacing
-            Controls.Label { visible: root.items.length > 0; text: "Backups found"; font.weight: Font.DemiBold }
-            Controls.Label { visible: root.items.length === 0; text: "No backups found."; color: Kirigami.Theme.disabledTextColor }
-            Repeater {
-                model: root.items
-                delegate: ColumnLayout {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    spacing: 0
-                    Controls.Label { Layout.fillWidth: true; text: modelData.backupName || modelData.machineName; elide: Text.ElideRight }
-                    Controls.Label {
-                        Layout.fillWidth: true
-                        text: [root.when(modelData.dateMs), modelData.machineName, modelData.description].filter(x => !!x).join(" · ")
-                        elide: Text.ElideRight
-                        font: Ui.smallFont
-                        color: Kirigami.Theme.disabledTextColor
-                    }
-                }
-            }
-        }
     }
 }

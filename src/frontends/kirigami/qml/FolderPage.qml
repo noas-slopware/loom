@@ -22,6 +22,29 @@ Kirigami.ScrollablePage {
     readonly property bool compact: root.compact
     readonly property bool showArt: Roon.prefs.folderArt === true
     property string filterText: ""
+    // Roon's selection in the folder browser: the track rows ticked, in view order (a folder row is not a track: loomd
+    // counts the oids it is given, so folders stay out of the selection).
+    SelectionState {
+        id: selState
+        provider: function () {
+            const out = [];
+            for (let i = 0; i < page.items.count; ++i) {
+                const r = page.items.get(i);
+                if (r && r.kind === "track" && r.oid) out.push({ oid: String(r.oid), i: i });
+            }
+            return out;
+        }
+    }
+    readonly property bool selectionActive: selState.active
+    // Screenshot hook ("folder@shotBar@2"): the selection bar with n tracks ticked.
+    function shotBar(n) {
+        selState.active = true;
+        let left = Number(n) || 1;
+        for (let i = 0; i < page.items.count && left > 0; ++i) {
+            const r = page.items.get(i);
+            if (r && r.kind === "track" && r.oid) { selState.toggle(String(r.oid), i); --left; }
+        }
+    }
 
     // Roon's folder table columns (folderbrowser.broo), by FolderItemOrdering: ord is what a header
     // click sorts by, role the row field it shows. Flexible columns share what is left.
@@ -379,13 +402,33 @@ Kirigami.ScrollablePage {
                 }
             }
 
+            // Roon's selection bar for the folder browser ("N tracks selected", Play, ⋯, ✕): the ticked track rows.
+            SelectionBar {
+                Layout.fillWidth: true
+                Layout.leftMargin: Kirigami.Units.largeSpacing
+                Layout.rightMargin: Kirigami.Units.largeSpacing
+                visible: selState.active
+                sel: selState
+                surface: "folder"
+                kind: "track"
+                menuContext: "folder"
+            }
             // What the folder holds, Filter (Roon's text filter, also what Play now plays), and the
             // gear (which columns the table shows) / Sort (phone).
             RowLayout {
                 Layout.fillWidth: true
                 Layout.leftMargin: Kirigami.Units.largeSpacing
                 Layout.rightMargin: Kirigami.Units.largeSpacing
-                visible: !page.info.error
+                visible: !page.info.error && !selState.active
+                Controls.ToolButton {
+                    icon.name: "edit-select-all"
+                    text: "Select"
+                    display: page.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                    enabled: page.items.count > 0
+                    onClicked: selState.active = true
+                    Controls.ToolTip.visible: hovered && page.compact
+                    Controls.ToolTip.text: text
+                }
                 spacing: Kirigami.Units.smallSpacing
                 Controls.Label {
                     Layout.fillWidth: true
@@ -586,6 +629,10 @@ Kirigami.ScrollablePage {
                     return;
                 }
                 const r = page.items.get(index);
+                if (selState.active) {
+                    if (isTrack) selState.toggle(String(r.oid), index);
+                    return;
+                }
                 if (page.pickedCount > 0 && isFolder)
                     page.toggleRow(index);
                 else if (isTrack)
@@ -605,6 +652,13 @@ Kirigami.ScrollablePage {
             }
             contentItem: RowLayout {
                 spacing: page.compact ? Kirigami.Units.largeSpacing : page.cellSpacing
+                Controls.CheckBox {
+                    visible: selState.active
+                    enabled: row.isTrack
+                    opacity: row.isTrack ? 1 : 0
+                    checked: row.isTrack && selState.isPicked(row.model.oid || "")
+                    onToggled: selState.toggle(String(row.model.oid || ""), row.index)
+                }
                 // Phone: lead, two lines, length. Desktop: the chosen columns.
                 RowLayout {
                     visible: page.compact

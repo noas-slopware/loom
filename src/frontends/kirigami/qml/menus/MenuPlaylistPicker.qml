@@ -55,9 +55,43 @@ SheetDialog {
         root.send("newPlaylist", extra({ name: name }));
     }
 
-    title: "Add to playlist"
+
+    // Roon's dialog_playlist_picker_v2: tabs "Recent" (by last change) and "All" (the folders, then the playlists, by name,
+    // walking into folders), and the search icon's "Search" (a "Filter" box over every playlist). "New playlist" makes one.
+    property string tab: "recent"           // recent | all | search
+    property string folder: ""              // the All tab's open folder ("" = top)
+    property string filterText: ""
+    readonly property var folders: Roon.playlistFolders || []
+    readonly property var folderPath: {
+        const out = [];
+        let id = folder;
+        while (id !== "") {
+            const f = folders.find(x => x.id === id);
+            if (!f) break;
+            out.unshift(f);
+            id = f.parentId || "";
+        }
+        return out;
+    }
+    readonly property var rows: {
+        if (tab === "recent")
+            return targets.slice().sort((a, b) => Number(b.modified || 0) - Number(a.modified || 0)).slice(0, 25).map(p => ({ playlist: p }));
+        if (tab === "search") {
+            const f = filterText.toLowerCase();
+            return targets.filter(p => f === "" || String(p.title || "").toLowerCase().indexOf(f) >= 0).map(p => ({ playlist: p }));
+        }
+        const fs = folders.filter(x => (x.parentId || "") === folder && !x.tidal).sort((a, b) => String(a.name).localeCompare(String(b.name)))
+                          .map(x => ({ folderRow: x }));
+        const ps = targets.filter(p => (p.folderId || "") === folder)
+                          .sort((a, b) => String(a.sortKey || a.title).localeCompare(String(b.sortKey || b.title))).map(p => ({ playlist: p }));
+        return fs.concat(ps);
+    }
+    onOpened: { tab = "recent"; folder = ""; filterText = ""; searchField.text = ""; }
+    function shotTab(t) { tab = t || "all"; }
+
+    title: tab === "search" ? "Search" : "Add to playlist"
     preferredWidth: Kirigami.Units.gridUnit * 24
-    preferredHeight: Kirigami.Units.gridUnit * 26
+    preferredHeight: Kirigami.Units.gridUnit * 28
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
@@ -67,9 +101,46 @@ SheetDialog {
     ColumnLayout {
         spacing: 0
         RowLayout {
-            visible: root.canCreate
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.smallSpacing
+            Controls.TabBar {
+                Layout.fillWidth: true
+                visible: root.tab !== "search"
+                currentIndex: root.tab === "all" ? 1 : 0
+                Controls.TabButton { text: "Recent"; onClicked: root.tab = "recent" }
+                Controls.TabButton { text: "All"; onClicked: root.tab = "all" }
+            }
+            Kirigami.SearchField {
+                id: searchField
+                Layout.fillWidth: true
+                visible: root.tab === "search"
+                placeholderText: "Filter"
+                onTextChanged: root.filterText = text.trim()
+            }
+            Controls.ToolButton {
+                icon.name: root.tab === "search" ? "go-previous" : "search"
+                text: root.tab === "search" ? "Back" : "Search"
+                display: Controls.AbstractButton.IconOnly
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: text
+                onClicked: { if (root.tab === "search") root.tab = "recent"; else { root.tab = "search"; searchField.forceActiveFocus(); } }
+            }
+        }
+        // The All tab's folder trail: back up one level.
+        Controls.ItemDelegate {
+            Layout.fillWidth: true
+            visible: root.tab === "all" && root.folder !== ""
+            icon.name: "go-up"
+            text: root.folderPath.map(f => f.name).join(" › ")
+            onClicked: root.folder = root.folderPath.length > 1 ? root.folderPath[root.folderPath.length - 2].id : ""
+        }
+        RowLayout {
+            visible: root.canCreate
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
             spacing: Kirigami.Units.smallSpacing
             Controls.TextField {
                 id: newName
@@ -78,53 +149,67 @@ SheetDialog {
                 onAccepted: root.create()
             }
             Controls.Button {
-                text: "Create"
+                text: "New playlist"
                 icon.name: "list-add"
-                highlighted: true
                 enabled: newName.text.trim() !== ""
                 onClicked: root.create()
             }
         }
-        Kirigami.Separator { Layout.fillWidth: true; visible: root.canCreate }
+        Kirigami.Separator { Layout.fillWidth: true }
         Repeater {
-            model: root.targets
+            model: root.rows
             delegate: Controls.ItemDelegate {
                 id: pl
                 required property var modelData
+                readonly property var p: modelData.playlist || null
+                readonly property var f: modelData.folderRow || null
                 Layout.fillWidth: true
-                onClicked: root.pick(modelData.oid)
+                onClicked: { if (f) root.folder = f.id; else root.pick(p.oid); }
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
-                    CoverImage {
+                    Kirigami.Icon {
+                        visible: !!pl.f
                         Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
                         Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
-                        imageKey: pl.modelData.image || ""
+                        source: "folder"
+                    }
+                    CoverImage {
+                        visible: !!pl.p
+                        Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                        Layout.preferredHeight: Kirigami.Units.gridUnit * 2.5
+                        imageKey: pl.p ? pl.p.image || "" : ""
                         requestSize: 96
                         fallbackIcon: "view-media-playlist"
                     }
                     ColumnLayout {
                         Layout.fillWidth: true
                         spacing: 0
-                        Controls.Label { Layout.fillWidth: true; text: pl.modelData.title || ""; elide: Text.ElideRight }
+                        Controls.Label { Layout.fillWidth: true; text: pl.f ? pl.f.name || "" : pl.p.title || ""; elide: Text.ElideRight }
                         Controls.Label {
                             Layout.fillWidth: true
                             visible: text !== ""
-                            text: pl.modelData.subtitle || ""
+                            text: pl.p ? pl.p.subtitle || "" : ""
                             color: Kirigami.Theme.disabledTextColor
                             font: Ui.smallFont
                             elide: Text.ElideRight
                         }
                     }
+                    Kirigami.Icon {
+                        visible: !!pl.f
+                        source: "arrow-right"
+                        Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                        Layout.preferredHeight: Layout.preferredWidth
+                    }
                 }
             }
         }
         Controls.Label {
-            visible: root.targets.length === 0
+            visible: root.rows.length === 0
             Layout.fillWidth: true
             Layout.margins: Kirigami.Units.largeSpacing
             wrapMode: Text.Wrap
             color: Kirigami.Theme.disabledTextColor
-            text: root.canCreate ? "No playlists here yet. Name a new one above." : "No playlists here yet."
+            text: root.tab === "search" ? "No playlists match." : root.canCreate ? "No playlists here yet. Name a new one above." : "No playlists here yet."
         }
     }
 }

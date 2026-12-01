@@ -21,13 +21,26 @@ ColumnLayout {
                                   "parametricEq", "peq", "headphoneEq"]
     spacing: Kirigami.Units.largeSpacing
 
-    Kirigami.PlaceholderMessage {
+    // Screenshot hooks: call fn on the open editor (the EQ menu, the band type picker, the convolution errors).
+    function shot(fn) {
+        for (const ed of [eqLoader.item, convEd])
+            if (ed && ed.visible !== false && typeof ed[fn] === "function") { ed[fn](); return; }
+    }
+
+    // Roon shows its MUSE intro on this side when nothing is chosen, and for a filter with no panel
+    // (Sonarworks, a kind it doesn't know); Audeze's spatializer has a panel with nothing on it.
+    MuseIntro {
         Layout.fillWidth: true
-        Layout.topMargin: Kirigami.Units.gridUnit * 2
+        Layout.topMargin: root.item ? 0 : Kirigami.Units.gridUnit
         visible: !root.item
-        icon.name: "view-media-equalizer"
-        text: "Choose a filter"
-        explanation: "Pick one from the list to change its settings."
+    }
+    // Paragraphs split by a blank line; the words in descriptionLinks become links.
+    function richDescription(it) {
+        if (!it || !it.description) return "";
+        let s = String(it.description).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        for (const l of (it.descriptionLinks || []))
+            s = s.replace(l.text, "<a href=\"" + l.url + "\">" + l.text + "</a>");
+        return s.split(/\n\s*\n/).join("<br><br>").replace(/\n/g, "<br>");
     }
 
     ColumnLayout {
@@ -61,24 +74,33 @@ ColumnLayout {
         Controls.Label {
             Layout.fillWidth: true
             visible: !!root.item && !!root.item.description
-            text: root.item && root.item.description ? root.item.description : ""
+            text: root.richDescription(root.item)
+            textFormat: Text.StyledText
+            linkColor: Kirigami.Theme.linkColor
+            onLinkActivated: link => Qt.openUrlExternally(link)
             wrapMode: Text.Wrap
             color: Kirigami.Theme.disabledTextColor
+            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        }
+        MuseIntro {
+            Layout.fillWidth: true
+            visible: !!root.item && root.known.indexOf(root.kind) < 0
         }
 
         // generic controls (skipped for kinds that draw their own, except their extra switches)
-        FormCard.FormCard {
-            maximumWidth: Kirigami.Units.gridUnit * 80
+        MuseControls {
             Layout.fillWidth: true
-            visible: !!root.item && (root.item.controls || []).length > 0 && root.kind !== "peq"
-            MuseControls { Layout.fillWidth: true; controls: root.item ? root.item.controls : [] }
+            visible: !!root.item && (root.item.controls || []).length > 0 && root.kind !== "peq" && root.kind !== "audezePresets"
+            controls: root.item ? root.item.controls : []
         }
+        AudezePresetsEditor { Layout.fillWidth: true; visible: root.kind === "audezePresets"; item: root.item || ({}) }
 
         SrcRulesEditor { Layout.fillWidth: true; visible: root.kind === "src" && (item.rules || []).length > 0; item: root.item || ({}) }
         SpeakerEditor { Layout.fillWidth: true; visible: root.kind === "speakerSetup"; item: root.item || ({}) }
-        ConvolutionEditor { Layout.fillWidth: true; visible: root.kind === "convolution"; item: root.item || ({}) }
+        ConvolutionEditor { id: convEd; Layout.fillWidth: true; visible: root.kind === "convolution"; item: root.item || ({}) }
 
         Loader {
+            id: eqLoader
             Layout.fillWidth: true
             active: root.kind === "parametricEq"
             visible: active

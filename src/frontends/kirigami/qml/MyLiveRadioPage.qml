@@ -16,7 +16,7 @@ Kirigami.ScrollablePage {
         Kirigami.Action {
             icon.name: "list-add"
             text: "Add station"
-            onTriggered: addStationDialog.open()
+            onTriggered: addOrBrowse.open()
         }
     ]
 
@@ -34,6 +34,48 @@ Kirigami.ScrollablePage {
     // Screenshot hook ("myliveradio@shotAddSend@https://x.example/live.mp3"): the dialog with that URL typed and Add station pressed.
     function shotAddSend(u) { addStationDialog.open(); stationUrlField.text = String(u); pg.addStation(); }
     StationEditDialog { id: stationEditor }
+    // Roon's dialog_add_or_browse: browse the Live Radio browser, or add a station by its stream URL (the form below).
+    function shotChooser() { addOrBrowse.open(); }
+    SheetDialog {
+        id: addOrBrowse
+        title: "Add station"
+        preferredWidth: Kirigami.Units.gridUnit * 24
+        padding: 0
+        standardButtons: Kirigami.Dialog.Close
+        ColumnLayout {
+            spacing: 0
+            Controls.ItemDelegate {
+                Layout.fillWidth: true
+                onClicked: { addOrBrowse.close(); if (Router.window) Router.window.showPage("liveradio", ""); }
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    Kirigami.Icon { source: "radio"; Layout.preferredWidth: Kirigami.Units.iconSizes.medium; Layout.preferredHeight: Layout.preferredWidth }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Controls.Label { Layout.fillWidth: true; text: "Live Radio browser"; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                        Controls.Label { Layout.fillWidth: true; text: "Browse hundreds of stations in the Live Radio browser."; wrapMode: Text.Wrap; color: Kirigami.Theme.disabledTextColor }
+                    }
+                }
+            }
+            Kirigami.Separator { Layout.fillWidth: true }
+            Controls.ItemDelegate {
+                Layout.fillWidth: true
+                onClicked: { addOrBrowse.close(); addStationDialog.open(); }
+                contentItem: RowLayout {
+                    spacing: Kirigami.Units.largeSpacing
+                    Kirigami.Icon { source: "list-add"; Layout.preferredWidth: Kirigami.Units.iconSizes.medium; Layout.preferredHeight: Layout.preferredWidth }
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 0
+                        Controls.Label { Layout.fillWidth: true; text: "Manually add station"; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                        Controls.Label { Layout.fillWidth: true; text: "Enter the URL of any internet radio stream in MP3, AAC, or FLAC format. You can also enter links to TuneIn stations."; wrapMode: Text.Wrap; color: Kirigami.Theme.disabledTextColor }
+                    }
+                }
+            }
+        }
+    }
+
     SheetDialog {
         id: addStationDialog
         property bool busy: false
