@@ -2,6 +2,8 @@
 // VirtualPerformerQuery, ...) whose rows arrive page by page, as a ModelStore model. Same calls, same
 // retain / release bookkeeping, same rows: pages mapped before their objects arrived are mapped again
 // at the next FLUSH (the "dirty page" rule), pages far from the last one asked for are released.
+// Added by the port: a loaded row is mapped again when the Core updates its object (UPDATEOBJ of the
+// AlbumLite after a rating or pick edit), so rows follow edits without a new query.
 #pragma once
 
 #include "daemon2/Models.h"
@@ -74,6 +76,10 @@ private:
     void releasePage(int page);
     void setLoading(bool on);
     void remap(int page);
+    // An object a loaded row was mapped from changed (UPDATEOBJ, e.g. a rating or pick edit): that row is mapped
+    // again at the batch's FLUSH and sent when it differs.
+    void refreshRow(int row);
+    void forgetRows(int first, int last);
     bool sessionAlive() const { return m_session && m_sessionAlive; }
     std::string liteType() const { return m_liteType.empty() ? "Virtual" + m_kind + "LiteQuery" : m_liteType; }
 
@@ -95,11 +101,14 @@ private:
     mutable std::set<int> m_wanted;                     // asked for, not yet sent
     std::set<int> m_retained;
     std::set<int> m_dirtyPages;                         // mapped before all rows' objects arrived
+    std::map<uint64_t, int> m_rowOf;                    // element and Data oids of mapped rows -> row
+    std::set<int> m_changedRows;                        // rows whose objects changed, mapped again at FLUSH
     mutable std::map<int, uint64_t> m_lastUse;   // page -> m_useTick when last asked for
     mutable uint64_t m_useTick = 0;
     loom::base::ScopedConnection m_eventConn;
     loom::base::ScopedConnection m_closedConn;
     loom::base::ScopedConnection m_flushConn;
+    loom::base::ScopedConnection m_changeConn;
     loom::base::Lifetime m_life;
 };
 

@@ -458,6 +458,19 @@ const std::vector<ShelfSpec> &allShelfSpecs()
             add("Nugs", m, "AlbumLite", false);
         for (const char *m : {"GetRecommendedArtists", "GetFavoriteArtists", "GetFeaturedArtists", "GetAllArtists"})
             add("Nugs", m, "NugsArtist", false);
+        // TIDAL (TD:1027-1057): the (int, int) shelves of Roon's TIDAL page (desktoptidal.broo), its MY TIDAL COLLECTION tab
+        // (GetFavoriteArtists / GetFavoriteAlbums / GetFavoriteTracks) and the rest of the same shape. Not here: GetPromotions
+        // (PartialList<TidalPromotion>, no Roon page uses it) and the genre / mood ones, which take a TidalGenre / TidalMood
+        // first (LiveSource2::loadShelf builds those).
+        for (const char *m : {"GetNewPlaylists", "GetRecommendedPlaylists", "GetExclusivePlaylists", "GetMastersPlaylists",
+                              "GetPopularPlaylists", "GetEssentialPlaylists", "GetHiResHeadphoneClassicsPlaylists",
+                              "GetRecentlyUpdatedPlaylists", "GetForgottenFavoritePlaylists", "GetDailyMixes", "GetHistoryMixes"})
+            add("Tidal", m, "Playlist", false);
+        for (const char *m : {"GetNewAlbums", "GetRecommendedAlbums", "GetTopAlbums", "GetRisingAlbums", "GetMastersAlbums", "GetFavoriteAlbums"})
+            add("Tidal", m, "AlbumLite", false);
+        for (const char *m : {"GetNewTracks", "GetRecommendedTracks", "GetTopTracks", "GetRisingTracks", "GetFavoriteTracks"})
+            add("Tidal", m, "TrackLite", false);
+        add("Tidal", "GetFavoriteArtists", "PerformerLite", false);
         return l;
     }();
     return t;

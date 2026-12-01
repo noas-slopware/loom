@@ -570,6 +570,9 @@ void LiveSource2::loadDiscover(int birthYearArg, int maxCountArg)
                 Json row = liveArtistRow(gr, *p);
                 row["biography"] = m.get("Biography").toString();
                 row["classicalBiography"] = m.get("ClassicalBiography").toString();
+                // The performer's birth year (PerformerLite.BirthDate, a NullDate); left out when the Core has none.
+                if (const int year = yearOfBlob(p->field("BirthDate")); year > 0)
+                    row["year"] = year;
                 return row;
             };
             shelves["mainPerformers"] = shelf("MainPerformers", performer);
@@ -761,7 +764,7 @@ void LiveSource2::publishAlerts()
 }
 
 // Broker::AlertIssued(Alert): Roon's toasts (the alert bar). Kept as a short history in alerts.toasts: {id, type: info|error, sender, name,
-// textKey, parameters, atMs}. The event argument is the Alert value struct; its decoding is inferred (the same inline struct form as a call argument).
+// textKey, parameters, text, atMs}; text is Roon's words for the key (alertToastText, AlertTexts2.cpp). The event argument is the Alert value struct; its decoding is inferred (the same inline struct form as a call argument).
 void LiveSource2::watchAlertEvents()
 {
     if (!m_session)
@@ -775,14 +778,32 @@ void LiveSource2::watchAlertEvents()
         static const std::string suffix = "::AlertIssued";
         if (name.size() < suffix.size() || name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0 || !m_session)
             return;
-        const ValueMap a = m_session->graph().decodeReturnValue(argBytes).toMap();
+        const ObjectGraph &g = m_session->graph();
+        const ValueMap a = g.decodeReturnValue(argBytes).toMap();
         if (a.empty() || mapValue(a, "TextKey").toString().empty())
             return;
+        const std::string textKey = mapValue(a, "TextKey").toString();
+        const Json parameters = stringDictionary(mapValue(a, "TextParameters"));
+        // airplay_device_for_alert: the AirPlay devices with the alert's ip_address, a disabled one first.
+        AirPlayAlertDevice device;
+        if (const std::string ip = jstr(parameters, "ip_address"); !ip.empty()) {
+            const RoonObject *tr = g.first("Transport");
+            const RoonObject *pick = nullptr;
+            for (const RoonObject *d : g.resolveItems(tr ? g.object(tr->ref("AirPlayAudioDevices")) : nullptr)) {
+                if (d->str("IPAddress") != ip)
+                    continue;
+                if (!pick || (pick->field("IsEnabled").toBool() && !d->field("IsEnabled").toBool()))
+                    pick = d;
+            }
+            if (pick)
+                device = {true, pick->str("Name"), pick->field("RequiresVerification").toBool()};
+        }
         m_alertToasts.push_back(Json::object({{"id", loom::base::toHex(mapValue(a, "AlertId").toByteArray())},
                                               {"type", mapValue(a, "Type").toInt() == 1 ? "error" : "info"},
                                               {"sender", mapValue(a, "Sender").toString()}, {"name", mapValue(a, "Name").toString()},
-                                              {"textKey", mapValue(a, "TextKey").toString()},
-                                              {"parameters", stringDictionary(mapValue(a, "TextParameters"))},
+                                              {"textKey", textKey},
+                                              {"parameters", parameters},
+                                              {"text", alertToastText(textKey, parameters, device)},
                                               {"atMs", loom::base::currentMSecsSinceEpoch()}}));
         while (m_alertToasts.size() > 20)
             m_alertToasts.erase(m_alertToasts.begin());

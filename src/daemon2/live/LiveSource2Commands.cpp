@@ -127,8 +127,8 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         // changed while connecting is applied now, and onReady() runs the library with it.
         applyPrefs();
         const std::string key = jstr(args, "key");
-        if (key == "albumCompilation")
-            return;   // the badge is drawn from Roon.prefs in QML; rows don't change
+        if (key == "albumCompilation" || key == "albumPick" || key == "albumRating")
+            return;   // badges / stars are drawn from prefs by the frontends; rows don't change
         if (!m_session || m_session->state() != Session::State::Ready)
             return;
         restartLibrary();

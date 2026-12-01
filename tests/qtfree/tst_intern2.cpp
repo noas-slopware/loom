@@ -1397,8 +1397,9 @@ TEST_CASE(gapStructsAndShelves)
                                          BinaryWriter().flexInt(1).sooid(prof).flexInt(2).string("New").flexInt(4).string("d").flexInt(11).raw(fromHex("03" "01" "0178")).flexInt(0))));   // length prefix restored
 
     // Shelves: Qobuz album/playlist shelves take IList<string>, KKBOX / nugs ones don't (TD:1056-1074, 1023-1033, 975-993).
-    CHECK_EQ(allShelfSpecs().size(), size_t(19 + 10 + 10));
-    // Every shelf's signature, copied from TypeDirectory.cs (Qobuz 1056-1074, KKBox 1023-1033, nugs 975-993).
+    CHECK_EQ(allShelfSpecs().size(), size_t(19 + 10 + 10 + 23));
+    // Every shelf's signature, copied from TypeDirectory.cs (Qobuz 1056-1074, KKBox 1023-1033, nugs 975-993, TIDAL 1027-1057
+    // without GetPromotions and the TidalGenre / TidalMood ones).
     static const std::vector<std::string> verbatim{
         "Sooloos.Broker.Api.Qobuz::GetNewAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
         "Sooloos.Broker.Api.Qobuz::GetStillTrendingAlbums(int, int, System.Collections.Generic.IList<string>, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
@@ -1438,7 +1439,30 @@ TEST_CASE(gapStructsAndShelves)
         "Sooloos.Broker.Api.Nugs::GetRecommendedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
         "Sooloos.Broker.Api.Nugs::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
         "Sooloos.Broker.Api.Nugs::GetFeaturedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
-        "Sooloos.Broker.Api.Nugs::GetAllArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)"};
+        "Sooloos.Broker.Api.Nugs::GetAllArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)",
+        "Sooloos.Broker.Api.Tidal::GetNewPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetRecommendedPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetExclusivePlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetMastersPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetPopularPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetEssentialPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetNewAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetRecommendedAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetTopAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetNewTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetRecommendedTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetTopTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetHiResHeadphoneClassicsPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetRecentlyUpdatedPlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetForgottenFavoritePlaylists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetRisingAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetRisingTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetFavoriteAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.PerformerLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetFavoriteTracks(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.TrackLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetMastersAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)",
+        "Sooloos.Broker.Api.Tidal::GetDailyMixes(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)",
+        "Sooloos.Broker.Api.Tidal::GetHistoryMixes(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.Playlist>>)"};
     std::vector<std::string> built;
     for (const ShelfSpec &sp : allShelfSpecs())
         built.push_back(shelfCall(sp, 0, 50, {}).signature());
@@ -1463,7 +1487,16 @@ TEST_CASE(gapStructsAndShelves)
              "Sooloos.Broker.Api.Nugs::GetFeaturedArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.NugsArtist>>)");
     CHECK_EQ(shelfCall(*shelfSpec("nugs", "GetRecentReleases"), 0, 50, {}).signature(),
              "Sooloos.Broker.Api.Nugs::GetRecentReleases(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)");
-    CHECK(!shelfSpec("tidal", "GetNewAlbums"));   // TIDAL keeps its own path
+    // TIDAL: the same (int, int) call as LiveSource2::loadShelf built before the table had TIDAL (bytes "00" "32").
+    CHECK_EQ(shelfCall(*shelfSpec("tidal", "GetNewAlbums"), 0, 50, {}).signature(),
+             "Sooloos.Broker.Api.Tidal::GetNewAlbums(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.AlbumLite>>)");
+    CHECK_EQ(toHex(shelfCall(*shelfSpec("tidal", "GetNewAlbums"), 0, 50, {}).args), "00" "32");
+    // MY TIDAL COLLECTION (desktoptidal.broo tab_collection): Favorite Artists / Albums / Tracks.
+    CHECK_EQ(shelfSpec("tidal", "GetFavoriteArtists")->element, "PerformerLite");
+    CHECK_EQ(shelfSpec("tidal", "GetFavoriteAlbums")->element, "AlbumLite");
+    CHECK_EQ(shelfSpec("tidal", "GetFavoriteTracks")->element, "TrackLite");
+    CHECK(!shelfSpec("tidal", "GetGenreAlbums"));   // TidalGenre first: loadShelf's own path
+    CHECK(!shelfSpec("tidal", "GetPromotions"));
     // Every Qobuz album / playlist shelf has the filter, "My Qobuz" has not.
     for (const ShelfSpec &s : allShelfSpecs())
         if (s.service == "Qobuz")

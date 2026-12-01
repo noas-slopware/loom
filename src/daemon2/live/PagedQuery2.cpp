@@ -52,6 +52,9 @@ void PagedQuery2::clear()
     m_eventConn.disconnect();
     m_closedConn.disconnect();
     m_flushConn.disconnect();
+    m_changeConn.disconnect();
+    m_rowOf.clear();
+    m_changedRows.clear();
     m_dirtyPages.clear();
     m_lastUse.clear();
     m_pageElements.clear();
@@ -76,6 +79,9 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
     m_closedConn = session->closed.scoped([this](const std::string &) {
         // The session is gone with everything it held; just drop our view of it.
         m_eventConn.disconnect();
+        m_changeConn.disconnect();
+        m_rowOf.clear();
+        m_changedRows.clear();
         m_session = nullptr;
         m_sessionAlive = {};
         m_queryOid = 0;
@@ -135,6 +141,16 @@ void PagedQuery2::start(Session *session, const Fields &criteria)
             const std::set<int> dirty = std::exchange(m_dirtyPages, {});
             for (int page : dirty)
                 remap(page);
+            // At the end of the batch, so objects an update points at (a new Image, AlbumFormat) are in.
+            for (int row : std::exchange(m_changedRows, {}))
+                if (!dirty.contains(row / kPageSize))
+                    refreshRow(row);
+        });
+        m_changeConn = session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool created) {
+            if (created)
+                return;   // a new object is never one a mapped row was made from
+            if (const auto it = m_rowOf.find(oid); it != m_rowOf.end())
+                m_changedRows.insert(it->second);
         });
         m_total = total;
         m_rows.assign(size_t(std::max(0, total)), Json::object());
@@ -223,8 +239,42 @@ void PagedQuery2::releasePage(int page)
     const int last = std::min(first + kPageSize, int(m_rows.size())) - 1;
     for (int i = first; i <= last; ++i)
         m_rows[size_t(i)] = Json::object();
+    forgetRows(first, last);
     if (last >= first)
         dataChanged.emit(first, last);
+}
+
+void PagedQuery2::forgetRows(int first, int last)
+{
+    for (auto it = m_rowOf.begin(); it != m_rowOf.end();)
+        it = it->second >= first && it->second <= last ? m_rowOf.erase(it) : std::next(it);
+}
+
+void PagedQuery2::refreshRow(int row)
+{
+    if (!sessionAlive() || row < 0 || row >= int(m_rows.size()))
+        return;
+    const int page = row / kPageSize;
+    const auto it = m_pageElements.find(page);
+    if (it == m_pageElements.end() || size_t(row - page * kPageSize) >= it->second.size())
+        return;
+    const ObjectGraph &g = m_session->graph();
+    const RoonObject *el = g.object(it->second[size_t(row - page * kPageSize)]);
+    const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
+    if (!data || !data->loaded)
+        return;
+    if (!m_directElements && el)
+        m_rowOf[data->oid] = row;   // the element may point at another object now
+    Json mapped = m_mapper(g, *data);
+    if (mapped.is_object() && mapped.contains("_incomplete")) {
+        if (loom::base::jbool(mapped["_incomplete"]))
+            m_dirtyPages.insert(page);
+        mapped.erase("_incomplete");
+    }
+    if (mapped == m_rows[size_t(row)])
+        return;
+    m_rows[size_t(row)] = std::move(mapped);
+    dataChanged.emit(row, row);
 }
 
 void PagedQuery2::onEvent(uint64_t oid, const std::string &name, const Bytes &argsBytes)
@@ -259,6 +309,7 @@ void PagedQuery2::remap(int page)
     const std::vector<uint64_t> elements = it != m_pageElements.end() ? it->second : std::vector<uint64_t>();
     const ObjectGraph &g = m_session->graph();
     const int first = page * kPageSize;
+    forgetRows(first, first + kPageSize - 1);
     bool complete = true;
     for (size_t i = 0; i < elements.size(); ++i) {
         const int row = first + int(i);
@@ -266,6 +317,9 @@ void PagedQuery2::remap(int page)
             break;
         const RoonObject *el = g.object(elements[i]);
         const RoonObject *data = m_directElements ? el : el ? g.object(el->ref("Data")) : nullptr;
+        m_rowOf[elements[i]] = row;
+        if (data)
+            m_rowOf[data->oid] = row;
         if (data && data->loaded) {
             Json mapped = m_mapper(g, *data);
             // QVariantMap::take("_incomplete").toBool()

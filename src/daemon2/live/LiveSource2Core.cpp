@@ -112,6 +112,8 @@ std::vector<std::string> g_nameLanguages = {std::string("en")};
 // Settings > General > Customize album display: what the line under a cover shows.
 bool g_albumShowFormat = true;     // "Show album format" (album_format)
 bool g_albumShowLoudness = true;   // "Show album dynamic range" (album_loudness_range)
+// The profile whose ProfileData album rows read (ProfileRating): Session::profileId(), refreshed by restartLibrary().
+Bytes g_profileId;
 
 std::string performerName(const RoonObject &p)
 {
@@ -258,6 +260,11 @@ Json albumRow(const ObjectGraph &g, const RoonObject &a)
         {"formatString", fmt ? fmt->str("FormatString") : std::string()},
         {"compilation", a.field("IsCompilation").toBool()},
         {"image", imageKeyOf(g, a)},
+        // The album cell's stars and pick badge (Settings > Customize album display: prefs albumRating / albumPick):
+        // AlbumLite.ProfileRating for this profile (brooexposure_BROKERAlbumLite property_get_profile_rating; the cell
+        // draws stars_<n> when > 0), half stars 0..10, -1 for none; and AlbumLite.IsPick (is_pick).
+        {"rating", profileRatingFor(a.field("ProfileRating").toByteArray(), g_profileId)},
+        {"isPick", a.field("IsPick").toBool()},
     });
 }
 
@@ -1032,6 +1039,7 @@ bool LiveSource2::showHidden() const
 
 void LiveSource2::restartLibrary()
 {
+    g_profileId = m_session->profileId();
     m_albums->start(m_session.get(), albumsCriteria());
     // Roon's My Artists: main performers only. Without it the query returns every
     // credit on every track (2448 here vs 386), test tags in file metadata included.
@@ -1126,8 +1134,11 @@ void LiveSource2::publishDisplays()
             continue;
         const uint64_t activeZoneOid = d->ref("ActiveZone");
         const RoonObject *az = activeZoneOid ? g.object(activeZoneOid) : nullptr;
-        const int t = d->field("Type").toInt();
-        const std::string typeStr = t == 1 ? "Chromecast" : t == 2 ? "Web display" : "Display";
+        // ZoneDisplay::Type is a string (TypeDirectory.cs; the Core's IZoneDisplay.Type: CastDevice "cast", RockDisplayDevice
+        // "rock", ZoneDisplayServiceConsumer / TizenDisplayRaatAudioDevice "roonapi"). Roon's Settings > Displays names them
+        // "Chromecast", "RoonOS" and, for anything else, "Web display" (settings.broo:2608-2610).
+        const std::string rawType = d->field("Type").toString();
+        const std::string typeStr = rawType == "cast" ? "Chromecast" : rawType == "rock" ? "RoonOS" : "Web display";
         rows.push_back(Json::object({
             {"oid", std::to_string(d->oid)},
             {"name", name},
@@ -1147,7 +1158,7 @@ void LiveSource2::publishDisplays()
             {"supportsEnabled", d->field("SupportsIsEnabled").toBool()},
             {"supportsLyrics", d->field("SupportsEnableLyrics").toBool()},
             {"lyrics", d->field("EnableLyrics").toBool()},
-            // ZoneDisplay::Type is a string in TypeDirectory.cs but is read as an int above (always 0 for text): the raw value, to settle it live.
+            // The Core's own value ("cast", "rock", "roonapi"), for a frontend that wants more than Roon's three names.
             {"typeRaw", d->field("Type").toJson()},
         }));
     }

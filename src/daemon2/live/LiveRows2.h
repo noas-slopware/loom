@@ -39,6 +39,8 @@ extern std::vector<std::string> g_nameLanguages;
 // Settings > General > Customize album display.
 extern bool g_albumShowFormat;
 extern bool g_albumShowLoudness;
+// The profile album rows read their ProfileData (rating) for; set by LiveSource2::restartLibrary().
+extern Bytes g_profileId;
 
 std::string performerName(const RoonObject &p);
 std::string albumArtistRaw(const RoonObject &a);
@@ -124,5 +126,15 @@ inline bool liveHasName(const RoonObject &o) { return hasName(o); }
 Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &profileId, bool showHidden);
 
 // ---- added by the port (shared helpers a ported file needed) ----
+
+// ---- AlertTexts2.cpp: the words of Roon's toasts (Broker::AlertIssued TextKey + TextParameters) ----
+// The AirPlay device the alert is about (transport.airplay_audio_devices matched by the `ip_address` parameter);
+// `known` false when there is none.
+struct AirPlayAlertDevice {
+    bool known = false;
+    std::string name;
+    bool requiresVerification = false;
+};
+std::string alertToastText(const std::string &textKey, const Json &parameters, const AirPlayAlertDevice &device = {});
 
 } // namespace loom::daemon2::live
