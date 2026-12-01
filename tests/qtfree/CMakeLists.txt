@@ -98,4 +98,4 @@ target_compile_definitions(tst_live2 PRIVATE LOOM_QTFREE_TEST_DATA="${CMAKE_CURR
 add_dependencies(tst_live2 loomd2)
 set_target_properties(tst_live2 PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 add_test(NAME tst_live2 COMMAND ${LOOM_NETNS_RUN} $<TARGET_FILE:tst_live2>)
-set_tests_properties(tst_live2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 300)
+set_tests_properties(tst_live2 PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)   # 15+ recorded daemon runs
