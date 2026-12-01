@@ -1279,6 +1279,7 @@ TEST_CASE(loomd2ItemMenuObjects)
     CHECK_EQ(jstr(rm, "performanceOid"), std::string("9703"));
     CHECK_EQ(jstr(rm, "title"), std::string("Suite in D"));
     CHECK(contains(jget(state(9), "calls").dump(), "Library::GetTrackExportInfoForPerformances("));
+    CHECK_EQ(jstr(jget(props(9), "exportInfo"), "title"), std::string("Suite in D"));
 
     // Add to tag by kind: a composer and an artist are the same PerformerLite but different lists in EditTag. The
     // EditExplicitTagParameters member (struct-schemas.json order): AddPerformers is 11 (0b), AddComposers 14 (0e); then the

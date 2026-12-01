@@ -500,8 +500,10 @@ void LiveSource2::exportItem(const std::string &kind, uint64_t oid)
         m_roon.notify("That isn't loaded any more; open it again.");
         return;
     }
+    const RoonObject *perfWork = kind == "performance" ? g.object(o->ref("Work")) : nullptr;   // a recording: its work's title
     const std::string title = kind == "album" ? albumTitle(*o)
                               : (kind == "artist" || kind == "composer") ? performerName(*o)
+                              : perfWork ? perfWork->str("Title")
                               : loom::base::trimmed(o->str(o->fields.contains("Name") ? "Name" : "Title"));
     static const std::map<std::string, std::string> typed = {{"track", "Tracks"}, {"queue", "Tracks"}, {"album", "Albums"},
                                                              {"artist", "Performers"}, {"composer", "Composers"},

@@ -854,7 +854,11 @@ void LiveSource2::loadTags(std::function<void()> then)
                         for (const RoonObject *t : g.resolveItems(g.object(tr->ref("Tags"))))
                             ++tagTargetCount[t->str("Name")];
             } else if (const RoonObject *al = target ? g.object(target) : nullptr) {
-                for (const RoonObject *t : g.resolveItems(g.object(al->ref("Tags"))))
+                // A performer keeps two lists (PerformerLite.PerformerTags / ComposerTags): the one Add to tag fills.
+                const char *field = !m_tagTarget ? "Tags"
+                                    : m_tagTargetKind == "artist" ? "PerformerTags"
+                                    : m_tagTargetKind == "composer" ? "ComposerTags" : "Tags";
+                for (const RoonObject *t : g.resolveItems(g.object(al->ref(field))))
                     albumTags.insert(t->str("Name"));
             }
             const int targetCount = int(m_tagTargets.size());
