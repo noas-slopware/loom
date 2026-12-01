@@ -51,31 +51,51 @@ Column {
             }
         }
     }
-    Rectangle {
-        visible: root.errors.length > 0
-        width: root.width
-        height: errCol.implicitHeight + Ui.spacingL * 2
-        radius: Theme.radius("l")
-        color: Theme.errorContainer
-        Column {
-            id: errCol
-            anchors.fill: parent
-            anchors.margins: Ui.spacingL
-            spacing: Ui.spacingS
-            StyledText { text: "Error loading convolution filter"; font.weight: Ui.fontWeightMedium; color: Theme.onErrorContainer }
-            Repeater {
-                model: root.errors
-                delegate: StyledText {
-                    required property var modelData
-                    width: errCol.width
-                    text: (modelData.file || "") + (modelData.line !== undefined && modelData.line !== null ? ":" + modelData.line : "") + "  " + (modelData.error || "") + (modelData.value ? " (" + modelData.value + ")" : "")
-                    color: Theme.onErrorContainer
-                    font.pixelSize: Ui.fontSizeSmall
-                    wrapMode: Text.WrapAnywhere
-                    elide: Text.ElideNone
+    // Roon's dialog_convolution_parse_errors: one row per error, "<file>, line <n>" and Roon's sentence for it.
+    function showErrors() { if (root.errors.length > 0) errDialog.open(); }
+    Component.onCompleted: showErrors()
+    Connections { target: Roon; function onDspUploadResultChanged() { root.showErrors(); } }
+    DDialog {
+        id: errDialog
+        heading: "Error loading convolution filter"
+        bodySpacing: 2
+        Repeater {
+            model: root.errors
+            delegate: ListRow {
+                id: er
+                required property var modelData
+                required property int index
+                width: errDialog.availableWidth
+                height: erCol.implicitHeight + Ui.spacingM * 2
+                interactive: false
+                first: index === 0
+                last: index === root.errors.length - 1
+                restColor: Theme.surfaceContainerLow
+                Column {
+                    id: erCol
+                    anchors.left: parent.left
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    StyledText {
+                        visible: text !== ""
+                        width: parent.width
+                        text: (er.modelData.file || "") + (er.modelData.line !== undefined && er.modelData.line !== null && er.modelData.line > 0 ? ", line " + er.modelData.line : "")
+                        color: Theme.onSurfaceVariant
+                        font.pixelSize: Ui.fontSizeSmall
+                        wrapMode: Text.WrapAnywhere
+                        elide: Text.ElideNone
+                    }
+                    StyledText {
+                        width: parent.width
+                        text: er.modelData.text || ((er.modelData.error ? "Unknown " + er.modelData.error : "Unexpected error"))
+                        color: Theme.error
+                        wrapMode: Text.WordWrap
+                        elide: Text.ElideNone
+                    }
                 }
             }
         }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: errDialog.close() } ]
     }
     FileDialog {
         id: chooser

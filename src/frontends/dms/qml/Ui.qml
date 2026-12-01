@@ -24,6 +24,12 @@ QtObject {
     readonly property bool tooltips: clientStore.tooltips
     function setTooltips(on) { clientStore.tooltips = on; }
     property var _clientStore: Settings { id: clientStore; category: "client"; property bool tooltips: true }
+    // Roon's web links (Learn more, store pages, help). Test runs (--screenshot, --mock, a mock socket) only log
+    // them, so nothing leaves the sandbox.
+    readonly property bool sandboxed: { const a = Qt.application.arguments; return a.indexOf("--screenshot") >= 0 || a.indexOf("--mock") >= 0 || a.some(s => String(s).indexOf("loomd-mock") >= 0); }
+    // Screenshot hook (qml/ShotsC.qml): what an opened dialog should do next (a menu, a sub-dialog).
+    property string cHook: ""
+    function openWebLink(url) { if (!url) return; if (sandboxed) console.warn("loom: open link (sandboxed) " + url); else Qt.openUrlExternally(url); }
     // Screenshot hook (--touch-hook): a held mouse press counts as a touch long-press.
     readonly property bool touchHook: Qt.application.arguments.indexOf("--touch-hook") >= 0
     // Window size class (M3): compact is under 600 dp wide. The shell drops the permanent rail for a drawer,

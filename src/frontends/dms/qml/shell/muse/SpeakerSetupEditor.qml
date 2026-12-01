@@ -7,7 +7,6 @@ Column {
     id: root
     property var item
     readonly property var speakers: item ? item.speakers || [] : []
-    readonly property bool allInverted: speakers.length > 0 && speakers.every(s => !!s.invertPhase)
     spacing: 2
     function num(v) { return v === null || v === undefined ? 0 : v; }
     Repeater {
@@ -69,27 +68,9 @@ Column {
             }
         }
     }
-    ListRow {
+    // Roon's "Invert phase" heading and the item's own switch (SpeakerSetup.InvertPhase, its control from loomd).
+    MuseControls {
         width: root.width
-        height: 72
-        last: true
-        restColor: Theme.surfaceContainerLow
-        visible: root.speakers.length > 0
-        onClicked: { for (const s of root.speakers) Roon.muse("dspSet", { oid: s.oid, prop: "InvertPhase", value: !root.allInverted }); }
-        Column {
-            anchors.left: parent.left
-            anchors.right: allSw.left
-            anchors.rightMargin: Ui.spacingL
-            anchors.verticalCenter: parent.verticalCenter
-            StyledText { width: parent.width; text: "Invert phase for all channels"; font.pixelSize: Ui.fontSizeMedium }
-            StyledText { width: parent.width; text: "This should only be used if your system requires it."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        }
-        DToggle {
-            id: allSw
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            checked: root.allInverted
-            onToggled: on => { for (const s of root.speakers) Roon.muse("dspSet", { oid: s.oid, prop: "InvertPhase", value: on }); }
-        }
+        controls: ((root.item && root.item.controls) || []).filter(c => c.prop === "InvertPhase").map(c => Object.assign({ section: "Invert phase" }, c))
     }
 }

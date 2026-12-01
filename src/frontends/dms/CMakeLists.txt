@@ -94,6 +94,14 @@ qt_add_qml_module(loom-dms
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml
+        qml/ShotsC.qml
+        qml/pages/settings/PlayActionsPane.qml
+        qml/pages/settings/ShortcutsPane.qml
+        qml/pages/settings/ExtensionSettingsDialog.qml
+        qml/pages/settings/BackupsPane.qml
+        qml/pages/settings/LibraryDialogs.qml
+        qml/pages/settings/AboutExtras.qml
+        qml/shell/ProfileDialog.qml
         qml/shell/DeleteDialog.qml
         qml/shell/EditorDialog.qml
         qml/shell/muse/MuseControls.qml
@@ -101,6 +109,9 @@ qt_add_qml_module(loom-dms
         qml/shell/muse/PeqEditor.qml
         qml/shell/muse/ChannelPicker.qml
         qml/shell/muse/PresetManager.qml
+        qml/shell/muse/PresetNameDialog.qml
+        qml/shell/muse/PresetMenu.qml
+        qml/shell/muse/MuseIntro.qml
         qml/shell/muse/SpeakerSetupEditor.qml
         qml/shell/muse/SrcRules.qml
         qml/shell/muse/ConvolutionEditor.qml

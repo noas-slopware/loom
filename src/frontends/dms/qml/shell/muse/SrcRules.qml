@@ -1,32 +1,36 @@
 import QtQuick
 import Loom
 
-// Sample rate conversion's per-input-rate table: input rate -> output rate (or no conversion).
+// Sample rate conversion's per-input-rate table (Roon: only with SupportsSampleRateConversionRules):
+// "<input rate> -> dropdown", the dropdown's first entry "Default" (no change, null).
 // A pick is dspSet {oid: rule, prop: "OutputSampleRate", value: int | null}.
 Column {
     id: root
     property var rules: []
     spacing: 2
+    // loomd sends rates already written ("44.1kHz"); a bare number gets Roon's srate_to_s look.
     function rate(hz) {
         if (hz === null || hz === undefined)
             return "";
-        const k = hz / 1000;
-        return (Math.round(k * 10) / 10) + " kHz";
+        if (typeof hz === "string")
+            return hz;
+        return (Math.round(hz / 100) / 10) + "kHz";
     }
     function optionsFor(r) {
-        const out = [{ value: null, label: "No conversion" }];
+        const out = [];
         for (const o of (r.options || [])) {
             if (o === null)
-                continue;
-            if (typeof o === "object")
-                out.push({ value: o.value, label: o.label !== undefined ? o.label : rate(o.value) });
+                out.push({ value: null, label: "Default" });
+            else if (typeof o === "object")
+                out.push({ value: o.value === undefined ? null : o.value, label: o.label !== undefined && o.label !== null ? o.label : o.value === null || o.value === undefined ? "Default" : rate(o.value) });
             else
                 out.push({ value: o, label: rate(o) });
         }
+        if (!out.some(o => o.value === null))
+            out.unshift({ value: null, label: "Default" });
         return out;
     }
     visible: (rules || []).length > 0
-    StyledText { text: "Sample rate conversion"; font.pixelSize: Ui.fontSizeMedium; font.weight: Ui.fontWeightMedium; color: Theme.primary; bottomPadding: Ui.spacingXS }
     Repeater {
         model: root.rules || []
         delegate: ListRow {
@@ -39,11 +43,16 @@ Column {
             first: index === 0
             last: index === root.rules.length - 1
             restColor: Theme.surfaceContainerLow
-            StyledText { anchors.verticalCenter: parent.verticalCenter; text: root.rate(row.modelData.input) + " to"; font.pixelSize: Ui.fontSizeMedium }
+            Row {
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: Ui.spacingS
+                StyledText { text: root.rate(row.modelData.input); font.pixelSize: Ui.fontSizeMedium; anchors.verticalCenter: parent.verticalCenter }
+                DIcon { name: "arrow_forward"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+            }
             ChoiceField {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                fieldWidth: 200
+                fieldWidth: Math.min(200, row.width - 140)
                 options: root.optionsFor(row.modelData)
                 value: row.modelData.value === undefined ? null : row.modelData.value
                 onChoose: v => Roon.muse("dspSet", { oid: row.modelData.oid, prop: "OutputSampleRate", value: v })

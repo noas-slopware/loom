@@ -18,14 +18,15 @@ Column {
     readonly property var bands: work.bands || []
     readonly property var band: bands[sel] || null
     readonly property var bandColors: ["#E02954", "#E6BB72", "#57C6B9", "#5D9CE1", "#9D88EE", "#E78FB3", "#7FB069", "#F29E4C", "#4DB6E5", "#C47ED9"]
+    // Roon's popup_filter_type_picker order, names and descriptions (settings_dsp.broo, verbatim).
     readonly property var typeOptions: [
-        { value: "equalize_frequency", label: "Peak/dip" },
-        { value: "low_shelf", label: "Low shelf" },
-        { value: "high_shelf", label: "High shelf" },
-        { value: "low_pass", label: "Low pass" },
-        { value: "high_pass", label: "High pass" },
-        { value: "band_pass", label: "Band pass" },
-        { value: "band_stop", label: "Band stop" }
+        { value: "equalize_frequency", label: "Peak/dip", description: "Adjust the loudness of a specific frequency. Sometimes referred to as \"Parametric\" or \"Presence\" filters." },
+        { value: "high_shelf", label: "High shelf", description: "Adjust the loudness of high frequencies, without adjusting lower frequencies." },
+        { value: "low_shelf", label: "Low shelf", description: "Adjust the loudness of low frequencies, without adjusting higher frequencies." },
+        { value: "high_pass", label: "High pass", description: "Preserve high frequencies and attenuate low frequencies." },
+        { value: "low_pass", label: "Low pass", description: "Preserve low frequencies and attenuate high frequencies." },
+        { value: "band_pass", label: "Band Pass", description: "Preserve a segment of the frequency range while attenuating higher and lower frequencies" },
+        { value: "band_stop", label: "Band stop", description: "Severely attenuate part of the frequency range, without affecting higher or lower frequencies. Steep band-stop filters are sometimes referred to as \"notch\" filters." }
     ]
     readonly property var slopeOptions: [1, 2, 3, 4, 5, 6].map(n => ({ value: n, label: (n * 6) + " dB/Octave" }))
     spacing: Ui.spacingM
@@ -145,31 +146,27 @@ Column {
             font.weight: Ui.fontWeightMedium
             color: Theme.primary
         }
+        // Roon's "Save/load EQ" link and menu_parametric_equalizer: a row loads (no confirm), its ⋮ renames or
+        // deletes, "Save EQ as..." saves the current curve.
         DButton {
             id: presetBtn
             visible: root.presetMenu
-            variant: "tonal"
-            iconName: "bookmarks"
-            text: "Presets"
+            variant: "text"
+            iconName: "arrow_drop_down"
+            iconTrailing: true
+            text: "Save/load EQ"
             buttonHeight: Ui.buttonHeightXS
             anchors.verticalCenter: parent.verticalCenter
             onClicked: presetMenuPopup.open()
-            DMenu {
+            PresetMenu {
                 id: presetMenuPopup
                 y: parent.height + 2
                 x: parent.width - width
-                items: {
-                    const l = (root.eqPresets || []).map(p => ({ text: p.name, icon: "equalizer", action: "load:" + p.oid }));
-                    if (l.length) l.push({ separator: true });
-                    l.push({ text: "Save EQ as", icon: "save", action: "save" });
-                    if ((root.eqPresets || []).length) l.push({ text: "Manage presets", icon: "edit", action: "manage" });
-                    return l;
-                }
-                onTriggered: a => {
-                    if (a.startsWith("load:")) Roon.muse("dspEqLoadPreset", { oid: root.eqOid, preset: a.substring(5) });
-                    else if (a === "save") saveEq.ask("");
-                    else if (a === "manage") manager.open();
-                }
+                presets: root.eqPresets || []
+                footerText: "Save EQ as..."
+                onLoad: oid => Roon.muse("dspEqLoadPreset", { oid: root.eqOid, preset: oid })
+                onEdit: (oid, name) => { renameEq.target = oid; renameEq.ask(name); }
+                onSaveAs: saveEq.ask("")
             }
         }
     }
@@ -347,44 +344,79 @@ Column {
         }
     }
 
-    // --- band chips + Add band --------------------------------------------------------------
-    Flow {
-        width: parent.width
-        spacing: Ui.spacingS
-        Repeater {
-            model: root.bands.length
-            delegate: Rectangle {
-                id: chip
-                required property int index
-                readonly property var b: root.bands[index] || ({})
-                height: 32
-                width: chipRow.implicitWidth + Ui.spacingM * 2
-                radius: Theme.radius("s")
-                color: root.sel === index ? Theme.secondaryContainer : "transparent"
-                border.width: root.sel === index ? 0 : 1
-                border.color: Theme.outlineVariant
-                opacity: b.enabled ? 1 : 0.55
-                Row {
-                    id: chipRow
-                    anchors.centerIn: parent
-                    spacing: Ui.spacingS
-                    Rectangle { width: 10; height: 10; radius: 5; color: root.bandColors[chip.index % root.bandColors.length]; anchors.verticalCenter: parent.verticalCenter }
-                    StyledText { text: "Band " + (chip.index + 1); font.weight: Ui.fontWeightMedium; color: root.sel === chip.index ? Theme.onSecondaryContainer : Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+    // --- Roon's band selector (menu_dsp_band_selector): "Band <n>" with a dropdown of every band and "Add band" ---
+    function bandSummary(b) {
+        const parts = [typeLabel(b.type), roundF(b.frequency || 0) + "Hz"];
+        if (hasGain(b.type)) parts.push((has(b.gainDb) ? b.gainDb : 0) + "dB");
+        if (hasSlope(b.type)) parts.push(((has(b.order) ? b.order : 1) * 6) + " dB/Octave");
+        if (hasQ(b.type)) parts.push("Q " + (has(b.q) ? b.q : 1));
+        return parts.join("  ");
+    }
+    DButton {
+        id: bandBtn
+        variant: "tonal"
+        iconName: "arrow_drop_down"
+        iconTrailing: true
+        text: root.band ? "Band " + (root.sel + 1) : "Add band"
+        buttonHeight: Ui.buttonHeightXS
+        onClicked: root.bands.length ? bandMenu.open() : root.openTypePicker(true)
+        Popup {
+            id: bandMenu
+            y: parent.height + 2
+            padding: Ui.spacingXS
+            width: Math.min(380, root.width)
+            background: Rectangle { color: Theme.surfaceContainerLow; radius: Theme.radius("l"); border.width: 1; border.color: Theme.withAlpha(Theme.outlineVariant, 0.5) }
+            contentItem: Column {
+                spacing: 2
+                Repeater {
+                    model: root.bands.length
+                    delegate: Rectangle {
+                        id: bm
+                        required property int index
+                        readonly property var b: root.bands[index] || ({})
+                        width: bandMenu.availableWidth
+                        height: 52
+                        radius: root.sel === index ? height / 2 : Theme.radius("xs")
+                        color: root.sel === index ? Theme.tertiaryContainer : "transparent"
+                        StateLayer { stateColor: Theme.onSurface; hovered: bmMouse.containsMouse; pressed: bmMouse.pressed }
+                        MouseArea { id: bmMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { bandMenu.close(); root.sel = bm.index; } }
+                        Rectangle { id: bmDot; x: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; width: 10; height: 10; radius: 5; color: root.bandColors[bm.index % root.bandColors.length]; opacity: bm.b.enabled ? 1 : 0.35 }
+                        Column {
+                            anchors.left: bmDot.right
+                            anchors.leftMargin: Ui.spacingM
+                            anchors.right: parent.right
+                            anchors.rightMargin: Ui.spacingM
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { width: parent.width; text: "Band " + (bm.index + 1); font.weight: Ui.fontWeightMedium; color: root.sel === bm.index ? Theme.onTertiaryContainer : Theme.onSurface }
+                            StyledText { width: parent.width; text: root.bandSummary(bm.b); font.pixelSize: Ui.fontSizeSmall; color: root.sel === bm.index ? Theme.onTertiaryContainer : Theme.onSurfaceVariant }
+                        }
+                    }
                 }
-                StateLayer { stateColor: Theme.onSurfaceVariant; hovered: chipMouse.containsMouse; pressed: chipMouse.pressed }
-                MouseArea { id: chipMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.sel = chip.index }
+                Rectangle { width: bandMenu.availableWidth; height: 9; color: "transparent"; Rectangle { anchors.centerIn: parent; width: parent.width - Ui.spacingS * 2; height: 1; color: Theme.outlineVariant } }
+                Rectangle {
+                    width: bandMenu.availableWidth
+                    height: 44
+                    radius: Theme.radius("xs")
+                    color: "transparent"
+                    StateLayer { stateColor: Theme.onSurface; hovered: addMouse.containsMouse; pressed: addMouse.pressed }
+                    Row {
+                        x: Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingM
+                        DIcon { name: "add"; size: Ui.iconSizeMedium; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+                        StyledText { text: "Add band"; color: Theme.primary; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                    MouseArea { id: addMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { bandMenu.close(); root.openTypePicker(true); } }
+                }
             }
         }
-        DButton {
-            variant: "tonal"
-            iconName: "add"
-            text: "Add band"
-            buttonHeight: Ui.buttonHeightXS
-            onClicked: {
-                root.edit(s => s.bands.push({ type: "equalize_frequency", frequency: 1000, gainDb: 0, q: 1, order: null, enabled: true }));
-                root.sel = root.bands.length - 1;
-            }
-        }
+    }
+    StyledText {
+        visible: root.bands.length === 0
+        width: parent.width
+        leftPadding: Ui.spacingS
+        text: "Tap above to add a band."
+        color: Theme.onSurfaceVariant
     }
 
     // --- the selected band ------------------------------------------------------------------
@@ -416,7 +448,8 @@ Column {
                     width: Math.min(260, parent.width - 120)
                     options: root.typeOptions
                     value: root.band ? root.band.type : ""
-                    onChoose: v => root.edit(s => { const o = s.bands[root.sel]; const keep = o.enabled; s.bands[root.sel] = Object.assign(root.defaultsFor(v, o), { enabled: keep }); })
+                    // The field opens Roon's type picker (pictures and descriptions) instead of a bare list.
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.openTypePicker(false) }
                 },
                 DToggle {
                     anchors.right: parent.right
@@ -425,19 +458,6 @@ Column {
                     onToggled: on => root.edit(s => { s.bands[root.sel].enabled = on; })
                 }
             ]
-        }
-        StyledText {
-            visible: !!root.band && root.band.type === "equalize_frequency"
-            width: parent.width
-            leftPadding: Ui.spacingL
-            rightPadding: Ui.spacingL
-            topPadding: Ui.spacingXS
-            bottomPadding: Ui.spacingXS
-            text: "Adjust the loudness of a specific frequency. Sometimes referred to as \"Parametric\" or \"Presence\" filters."
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
         }
         BandRow {
             label: "Frequency"
@@ -533,22 +553,91 @@ Column {
         confirmText: "Remove"
         onConfirmed: root.edit(s => { s.bands.splice(root.sel, 1); root.sel = Math.max(0, Math.min(root.sel, s.bands.length - 1)); })
     }
-    TextPrompt {
+    PresetNameDialog {
         id: saveEq
-        heading: "Save EQ as"
-        label: "EQ name"
-        emptyError: "Enter a name for your preset"
-        onAccepted: text => Roon.muse("dspEqSavePreset", { oid: root.eqOid, name: text })
+        heading: "Save preset"
+        names: (root.eqPresets || []).map(p => p.name)
+        onSaved: name => Roon.muse("dspEqSavePreset", { oid: root.eqOid, name: name })
     }
-    PresetManager {
-        id: manager
-        heading: "Manage presets"
-        presets: root.eqPresets || []
-        canLoad: true
-        renameHeading: "Rename EQ"
-        renameLabel: "New preset name"
-        onLoadPreset: oid => Roon.muse("dspEqLoadPreset", { oid: root.eqOid, preset: oid })
-        onRename: (oid, name) => Roon.muse("dspEqRenamePreset", { oid: oid, name: name })
-        onRemove: oid => Roon.muse("dspEqDeletePreset", { oid: oid })
+    PresetNameDialog {
+        id: renameEq
+        property string target
+        heading: "Rename EQ"
+        label: "EQ name"
+        placeholder: "New preset name"
+        canDelete: true
+        names: (root.eqPresets || []).map(p => p.name)
+        onSaved: name => Roon.muse("dspEqRenamePreset", { oid: target, name: name })
+        onDeleted: Roon.muse("dspEqDeletePreset", { oid: target })
+    }
+    // Roon's popup_filter_type_picker: a picture, the name and what the type does.
+    DDialog {
+        id: typePicker
+        property bool adding: false
+        heading: "Type"
+        bodySpacing: 2
+        dialogWidth: 520
+        Repeater {
+            model: root.typeOptions
+            delegate: ListRow {
+                id: tr
+                required property var modelData
+                required property int index
+                width: typePicker.availableWidth
+                height: Math.max(72, trText.implicitHeight + Ui.spacingM * 2)
+                first: index === 0
+                last: index === root.typeOptions.length - 1
+                selected: !typePicker.adding && !!root.band && root.band.type === modelData.value
+                onClicked: { typePicker.close(); root.chooseType(modelData.value, typePicker.adding); }
+                // The type's own response shape, drawn from the band maths above.
+                Canvas {
+                    id: pic
+                    width: 56
+                    height: 36
+                    anchors.verticalCenter: parent.verticalCenter
+                    onPaint: {
+                        const ctx = getContext("2d");
+                        ctx.reset();
+                        const b = Object.assign(root.defaultsFor(tr.modelData.value, {}), { enabled: true, gainDb: tr.modelData.value === "low_shelf" || tr.modelData.value === "high_shelf" || tr.modelData.value === "equalize_frequency" ? 9 : null, q: 1.4, order: 3 });
+                        ctx.strokeStyle = Theme.primary;
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        for (let i = 0; i <= 40; i++) {
+                            const f = 20 * Math.exp(i / 40 * Math.log(22000 / 20));
+                            const db = Math.max(-18, Math.min(12, root.bandDb(b, f)));
+                            const y = 4 + (12 - db) / 30 * (height - 8);
+                            if (i === 0) ctx.moveTo(i / 40 * width, y); else ctx.lineTo(i / 40 * width, y);
+                        }
+                        ctx.stroke();
+                    }
+                }
+                Column {
+                    id: trText
+                    anchors.left: pic.right
+                    anchors.leftMargin: Ui.spacingL
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    StyledText { width: parent.width; text: tr.modelData.label; font.pixelSize: Ui.fontSizeLarge; color: tr.selected ? Theme.onSecondaryContainer : Theme.onSurface }
+                    StyledText { width: parent.width; text: tr.modelData.description; color: tr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: typePicker.close() } ]
+    }
+    // Screenshot hooks (DspDialog.runHook).
+    function hook(h) {
+        if (h === "typepicker") openTypePicker(false);
+        else if (h === "bandmenu") bandMenu.open();
+        else if (h === "eqmenu") presetMenuPopup.open();
+        else if (h === "eqrename") { renameEq.target = eqPresets[0].oid; renameEq.ask(eqPresets[0].name); }
+    }
+    function openTypePicker(adding) { typePicker.adding = adding; typePicker.open(); }
+    function chooseType(type, adding) {
+        if (adding) {
+            edit(s => s.bands.push(Object.assign(defaultsFor(type, {}), { enabled: true })));
+            sel = bands.length - 1;
+        } else {
+            edit(s => { const o = s.bands[sel]; const keep = o.enabled; s.bands[sel] = Object.assign(defaultsFor(type, o), { enabled: keep }); });
+        }
     }
 }
