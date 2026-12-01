@@ -132,6 +132,14 @@ button.ep-head { padding: 2px 6px; }
 button.gallery-thumb { padding: 3px; border-radius: 10px; }
 button.gallery-thumb.selected { background-color: alpha(@accent_bg_color, 0.25); }
 popover.menu button.sort-row { font-weight: normal; }
+/* group B: the sleep badge, the comfort limit and muted sliders, the image viewer, the signal path bubble */
+.sleep-badge { box-shadow: inset 0 -2px 0 0 @accent_color; }
+scale.muted trough highlight { background-color: alpha(currentColor, 0.35); }
+scale.comfort-limit trough { background-image: linear-gradient(to right, alpha(@accent_color, 0.15), alpha(@error_color, 0.25)); }
+.image-viewer { background-color: black; color: white; }
+.sp-bubble { font-size: 0.75em; letter-spacing: 0.04em; opacity: 0.75; }
+.chip-tag { background-color: alpha(@accent_bg_color, 0.15); border-radius: 999px; padding: 2px 10px; }
+.chip-label { background-color: alpha(currentColor, 0.08); border-radius: 999px; padding: 2px 10px; }
 )css";
 } // namespace
 

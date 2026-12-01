@@ -88,6 +88,7 @@ GtkWidget *stepButton(const std::string &output, const std::string &dir, std::fu
     g_object_set_data(G_OBJECT(press), "pf", pf);
     g_signal_connect(press, "pressed", cb(+[](GtkGestureClick *g, int, double, double, gpointer ud) {
         auto *r = static_cast<Repeat *>(ud);
+        gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);   // the press steps; no "clicked" after it
         stepOnce(r);
         if (auto *f = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(g), "pf")); f && *f)
             (*f)();
@@ -120,8 +121,8 @@ GtkWidget *stepButton(const std::string &output, const std::string &dir, std::fu
     }), r);
     g_signal_connect(press, "cancel", cb(stop), r);
     gtk_widget_add_controller(b, GTK_EVENT_CONTROLLER(press));
-    // keyboard: Enter / Space steps once
-    g_signal_connect(b, "activate", cb(+[](GtkButton *, gpointer ud) { stepOnce(static_cast<Repeat *>(ud)); }), r);
+    // keyboard (Enter / Space): one step
+    g_signal_connect(b, "clicked", cb(+[](GtkButton *, gpointer ud) { stepOnce(static_cast<Repeat *>(ud)); }), r);
     return b;
 }
 

@@ -58,13 +58,6 @@ GtkWidget *artistRelatives(JsonObject *ar)
 {
     JsonArray *rel = jarr(ar, "relatives");
     GtkWidget *box = vbox(12);
-    // "Disbanded" for a group that ended (Roon's "Died" for a person)
-    if (jbool(ar, "isGroup") && !jstr(ar, "died").empty()) {
-        GtkWidget *f = vbox(2);
-        gtk_box_append(GTK_BOX(f), label("Disbanded", {"dim-label", "caption-heading"}));
-        gtk_box_append(GTK_BOX(f), label(jstr(ar, "died")));
-        gtk_box_append(GTK_BOX(box), f);
-    }
     for (guint i = 0; i < jlen(rel); ++i) {
         JsonObject *r = jat(rel, i);
         JsonArray *people = jarr(r, "people");
@@ -452,6 +445,20 @@ void openDropsInfo()
     }), nullptr);
     app().present(d);
 }
+
+namespace {
+const bool kShotHooks = [] {
+    pageShotHooks()["deck"] = [] {
+        openEssentialsDeck(0);
+        return (GtkWidget *)nullptr;
+    };
+    pageShotHooks()["dropsinfo"] = [] {
+        openDropsInfo();
+        return (GtkWidget *)nullptr;
+    };
+    return true;
+}();
+} // namespace
 
 void openEssentialsDeck(int index)
 {

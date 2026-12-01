@@ -206,7 +206,7 @@ GtkWidget *buildFacts(JsonObject *ar)
     if (!jstr(ar, "diedPlace").empty())
         died += (died.empty() ? "" : " · ") + jstr(ar, "diedPlace");
     if (!died.empty())
-        add(factText("Died", died));
+        add(factText(jbool(ar, "isGroup") ? "Disbanded" : "Died", died));
     if (!jstr(ar, "aka").empty())
         add(factText("Also known as", jstr(ar, "aka")));
     if (JsonArray *mem = jarr(ar, "memberOf"); jlen(mem)) {

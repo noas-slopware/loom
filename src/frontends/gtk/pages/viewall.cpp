@@ -232,6 +232,25 @@ void saveMixDialog(const std::string &oid)
 }
 } // namespace
 
+namespace {
+const bool kShotHooks = [] {
+    auto &h = pageShotHooks();
+    h["mixpage"] = [] {
+        app().go("mix", {{"oid", jstr(S().propObj("mix"), "oid")}});
+        return (GtkWidget *)nullptr;
+    };
+    h["heyday"] = [] {
+        app().go("viewall", {{"prop", "artist"}, {"field", "heyday.albums"}, {"kind", "albums"}, {"title", "In their prime"}, {"yearLabels", "1"}});
+        return (GtkWidget *)nullptr;
+    };
+    h["related"] = [] {
+        app().go("viewall", {{"prop", "artist"}, {"field", "related"}, {"kind", "sections"}, {"title", "Related artists"}});
+        return (GtkWidget *)nullptr;
+    };
+    return true;
+}();
+} // namespace
+
 AdwNavigationPage *pageMix(const NavArgs &args)
 {
     Page p = makePage(args, "Daily Mix");

@@ -334,7 +334,7 @@ void installRadioAlerts(GtkWidget *mini)
             return;
         const bool first = b->lastSeq < 0;
         b->lastSeq = seq;
-        if (first && app().shot.page.empty())
+        if (first)
             return;   // the value already there at startup is old news
         AdwToast *t = adw_toast_new(jstr(pf, "text").c_str());
         const std::string zone = jstr(pf, "zone");
