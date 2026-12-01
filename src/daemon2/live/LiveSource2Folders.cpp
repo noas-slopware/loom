@@ -2,6 +2,7 @@
 // the queue drag-to-reorder. The liveXxxRow exports at the end of the Qt file are inline in LiveRows2.h.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "ItemMenu2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -683,12 +684,14 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
         // Hide / Unhide (docs "Library edits"): IsHidden covers user-hidden and auto-flagged duplicates.
         m["hidden"] = x.field("IsHidden").toBool();
     };
+    Json goArtists = Json::array();   // Roon's "Go to <name>": the track's performers (track_performers_summary)
     auto trackFacts = [&](const RoonObject &t) {
         bool complete = true;
         const Json credits = creditsOf(g, t, &complete);
         const RoonObject *album = g.object(t.ref("Album"));
         Json artists = Json::array();
         const Json performedBy = asArray(jget(credits, "performedBy"));
+        goArtists = performedBy;
         for (const Json &v : performedBy)
             artists.push_back(v);
         const Json composedBy = asArray(jget(credits, "composedBy"));
@@ -766,7 +769,119 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
     // Rows in an editable playlist get "Remove from playlist" (the PlaylistItem comes with the hint).
     if (const RoonObject *pl = g.object(m_playlistOid); pl && jhas(hint, "playlistItem"))
         m["inEditablePlaylist"] = !pl->field("IsReadOnly").toBool() && pl->field("Type").toInt() != 15;
+    if (kind != "queueAll")
+        addRoonMenu(m, kind, oid ? oid : target, kind == "queue" ? queueTrack(g, oid) : o, hint, goArtists);
     m_roon.setTrackMenu(m);
+}
+
+// Roon's own inputs for the item menu and the menu itself (docs "Item menus (Roon's entries and order)"): loomd2 only.
+// `x` is the object the menu is about (a queue row's track); `oid` the id the entries' calls take.
+void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, const RoonObject *x, const Json &hint,
+                              const Json &goArtists)
+{
+    const ObjectGraph &g = m_session->graph();
+    MenuFacts f;
+    f.kind = kind;
+    f.oid = std::to_string(oid);
+    f.context = jstr(hint, "context");
+    f.smallscreen = jbool(hint, "smallscreen");
+    f.tagOid = jstr(hint, "tagOid");
+    f.favorite = jbool(m, "favorite");
+    f.banned = jbool(m, "banned");
+    f.listenLater = jbool(m, "listenLater");
+    f.hasLyrics = jbool(m, "hasLyrics");
+    f.albumKey = jstr(m, "albumKey");
+    if (kind == "performance")
+        f.albumKey = jstr(hint, "albumKey");
+    f.workKey = jstr(m, "workKey");
+    f.playlistRowEditable = jbool(m, "inEditablePlaylist");
+    f.hasCredits = f.context == "albumTrack" && !asArray(jget(m, "artists")).empty();
+    if (x) {
+        // MediaSource: Local 1, Tidal 128, Qobuz 256, KKBox 2048, Nugs 4096. Roon's source == 'Local' is exactly Local.
+        const Value source = x->field("Source");
+        f.libraryObject = source.isValid() && source.toInt() == 1;
+        const int content = x->field("ContentSource").toInt();
+        f.localFiles = content & 1;
+        f.contentService = content & 128 ? "tidal" : content & 256 ? "qobuz" : content & 2048 ? "kkbox" : content & 4096 ? "nugs" : "";
+        f.libraryCopy = !f.libraryObject && (x->field("LibraryTrackId").toULongLong() != 0 || x->field("LibraryAlbumId").toULongLong() != 0);
+        f.isShow = x->field("IsShow").toBool();
+        f.identified = x->field("IsIdentified").toBool();
+        f.exportSupported = x->field(kind == "composer" ? "IsComposerExportSupported" : "IsExportSupported").toBool();
+        if (kind == "artist" || kind == "composer") {
+            const Value rid = x->field("RoonPerformerId");
+            if (rid.isValid() && rid.toULongLong() != 0)
+                f.roonPerformerId = std::to_string(rid.toULongLong());
+        }
+        if (kind == "playlist") {
+            static const std::map<int, std::string> types = {{1, "ITunes"}, {5, "Sooloos"}, {6, "SooloosReadOnly"}, {8, "IPod"},
+                                                             {10, "Tidal"}, {11, "File"}, {12, "Qobuz"}, {13, "RoonEditorial"},
+                                                             {14, "KKBox"}, {15, "Smart"}};
+            const auto it = types.find(x->field("Type").toInt());
+            f.playlistType = it == types.end() ? std::string() : it->second;
+            f.readOnly = x->field("IsReadOnly").toBool();
+            f.deletable = x->field("IsDeletable").toBool();
+        }
+        if (kind == "station") {
+            f.stationInLibrary = x->field("IsInLibrary").toBool();
+            f.stationEditable = x->field("IsEditable").toBool();
+        }
+        // Go to <name>: the track's performers, the album's main performers, the work's composers.
+        auto people = [&](const char *listField) {
+            for (const RoonObject *p : g.resolveItems(g.object(x->ref(listField))))
+                if (p && !p->field("IsNameOnly").toBool() && !performerName(*p).empty())
+                    f.artists.push_back({std::to_string(p->oid), performerName(*p)});
+        };
+        if (kind == "album")
+            people("MainPerformers");
+        else if (kind == "work")
+            people("Composers");
+    }
+    if (kind == "track" || kind == "queue")
+        for (const Json &a : asArray(goArtists))
+            f.artists.push_back({jstr(a, "oid"), jstr(a, "name")});
+    if (const Json credited = asArray(jget(hint, "credited")); !credited.empty()) {
+        f.artists.clear();
+        for (const Json &a : credited)
+            f.artists.push_back({jstr(a, "oid"), jstr(a, "name")});
+        f.artistsFromOpener = true;
+    }
+    if (kind == "artist" && oid == m_artistOid && m_artistOid) {
+        const Json extras = m_roon.artistExtras();
+        const Json &ess = jget(extras, "essentials");
+        f.essentialsAvailable = jbool(ess, "supported");
+        f.essentialsPopulated = !asArray(jget(ess, "items")).empty();
+        f.essentialsHidden = jbool(m_roon.artist(), "essentialsHidden") || jbool(extras, "essentialsHidden");
+    }
+    // The Core's switches (true on her Core when a service object hasn't sent them).
+    auto svcFlag = [&](const char *service, const char *field) {
+        const RoonObject *s = g.object(m_session->serviceOid(service));
+        const Value v = s ? s->field(field) : Value();
+        return !v.isValid() || v.toBool();
+    };
+    f.supportsGlobalBans = svcFlag("Library", "SupportsGlobalBans");
+    f.folderBrowserSupported = svcFlag("Library", "IsFolderBrowserSupported");
+    f.playlistParameters = svcFlag("Playlists", "SupportsPlaylistParameters");
+    f.hasStreamingService = !asArray(m_roon.services()).empty();
+
+    m["libraryObject"] = f.libraryObject;
+    m["localFiles"] = f.localFiles;
+    m["contentService"] = f.contentService;
+    m["identified"] = f.identified;
+    m["exportSupported"] = f.exportSupported;
+    m["libraryCopy"] = f.libraryCopy;
+    m["roonPerformerId"] = f.roonPerformerId;
+    m["improveImageUrl"] = f.roonPerformerId.empty() ? std::string() : "https://go.roonlabs.com/Roon/artdirector-artist/" + f.roonPerformerId;
+    if (kind == "playlist") {
+        m["readOnly"] = f.readOnly;
+        m["playlistType"] = f.playlistType;
+    }
+    Json menu = buildItemMenu(f);
+    // Kinds the older map has no title for (composer, tag, genre, station, mix, recording): the object's own name.
+    menu["header"]["title"] = jhas(m, "title") || !x ? jstr(m, "title") : loom::base::trimmed(x->str(x->fields.contains("Name") ? "Name" : "Title"));
+    menu["header"]["subtitle"] = jstr(m, "subtitle");
+    menu["header"]["image"] = jstr(m, "image");
+    menu["header"]["round"] = jbool(m, "round");
+    m["menu"] = menu;
 }
 
 void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::string &action, const Json &args)

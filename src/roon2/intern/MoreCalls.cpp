@@ -93,6 +93,33 @@ Call getTrackExportInfoForTracks(const Oids &tracks)
               Args().refCollection(tracks).data());
 }
 
+Call getTrackExportInfoFor(const std::string &what, const Oids &items)
+{
+    const std::string base = what == "Albums"         ? "AlbumBase"
+                             : what == "Performers"   ? "PerformerBase"
+                             : what == "Composers"    ? "PerformerBase"
+                             : what == "Works"        ? "WorkBase"
+                             : what == "Performances" ? "PerformanceBase"
+                                                      : "TrackBase";
+    return mk("Library", "GetTrackExportInfoFor" + what, {"IEnumerable<" + base + ">", "ResultCallback<IList<TrackExportInfo>>"},
+              Args().refCollection(items).data());
+}
+
+Call reportJunkContent(const Oids &albums)
+{
+    return mk("Library", "ReportJunkContent", {"IList<AlbumBase>", "ResultCallback"}, Args().refCollection(albums).data());
+}
+
+Call setMainImage(uint64_t album, uint64_t auxFile)
+{
+    return mk("Library", "SetMainImage", {"AlbumBase", "AuxFileBase", "ResultCallback"}, Args().ref(album).ref(auxFile).data());
+}
+
+Call radioLibrary(bool add, const Oids &channels)
+{
+    return mk("Radio", add ? "AddToLibrary" : "RemoveFromLibrary", {"IList<Channel>", "ResultCallback"}, Args().refCollection(channels).data());
+}
+
 std::string exportCleanPath(std::string_view text)
 {
     static constexpr std::string_view kKept = "()[]{}_, -.&'";

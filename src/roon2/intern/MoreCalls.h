@@ -36,6 +36,18 @@ Call zoneDisplaySetEnableLyrics(bool on);
 // ---- Export ----------------------------------------------------------------------------------------------------------
 // Library::GetTrackExportInfoForTracks(IEnumerable<TrackBase>, ResultCallback<IList<TrackExportInfo>>) (a read).
 Call getTrackExportInfoForTracks(const Oids &tracks);
+// Library::GetTrackExportInfoFor<what>(IEnumerable<base>, ResultCallback<IList<TrackExportInfo>>), what / base: Tracks / TrackBase,
+// Albums / AlbumBase, Performers / PerformerBase, Composers / PerformerBase, Works / WorkBase, Performances / PerformanceBase
+// (Roon.Client.Models.Export: the item menu's Export...).
+Call getTrackExportInfoFor(const std::string &what, const Oids &items);
+
+// ---- Item menus ------------------------------------------------------------------------------------------------------
+// Library::ReportJunkContent(IList<AlbumBase>, ResultCallback) ("Report Junk Content").
+Call reportJunkContent(const Oids &albums);
+// Library::SetMainImage(AlbumBase, AuxFileBase, ResultCallback) ("Set as album cover").
+Call setMainImage(uint64_t album, uint64_t auxFile);
+// Radio::AddToLibrary / RemoveFromLibrary(IList<Channel>, ResultCallback) (a live radio station's Add to / Remove from library).
+Call radioLibrary(bool add, const Oids &channels);
 // The file name part Roon's ExportTrack writes: Roon.Client.Models.ExportUtils.CleanPathComponent (letters, digits and
 // "()[]{}_, -.&'" stay, the rest becomes "_"; at most 70 characters; trimmed of spaces and dots).
 // "Character" is what QChar was: one UTF-16 unit, so a code point outside the BMP (two surrogates, neither a letter nor a

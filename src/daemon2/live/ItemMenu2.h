@@ -1,0 +1,67 @@
+// Roon's item menu (add_menu, addmenu.broo in the client's UI script) as data: the header heart, the quick-action tiles and the
+// entry list, already filtered and in Roon's order. docs/ipc-protocol.md "Item menus (Roon's entries and order)" is the
+// contract; this is the one place that evaluates it, so the three frontends only draw what comes out.
+#pragma once
+
+#include "base/Json.h"
+
+#include <string>
+#include <vector>
+
+namespace loom::daemon2 {
+
+struct MenuArtist {
+    std::string oid;
+    std::string name;
+};
+
+// What Roon's visibility functions read about one item, plus the opener's flags (hint.context / smallscreen).
+struct MenuFacts {
+    std::string kind;      // track album artist composer work performance playlist tag genre station mix queue
+    std::string oid;       // the menu's object (as the frontend sent it, or the resolved one)
+    std::string context;   // hint.context: albumPage albumTrack tracks folder queue nowPlaying playlistItem tagItem listenLater
+                           // history artistPage workPage workRecording credits home search grid stationPage ("" = a plain list)
+    bool smallscreen = false;
+
+    // the item
+    bool libraryObject = false;   // Roon source == 'Local'
+    bool localFiles = false;      // Roon is_local (ContentSource has Local)
+    std::string contentService;   // tidal qobuz kkbox nugs, "" for files
+    bool libraryCopy = false;     // a streaming object whose library copy exists
+    bool isShow = false;
+    bool identified = false;
+    bool exportSupported = false;
+    bool favorite = false, banned = false, listenLater = false;
+    bool hasLyrics = false;
+    bool hasCredits = false;      // album page track rows: the row carries credits (Roon passes showcredits)
+    std::string albumKey;         // Go to album
+    bool albumIsShow = false;
+    std::string workKey;          // Go to composition
+    std::vector<MenuArtist> artists;   // Go to <name>: track performers, album main performers, work composers
+    bool artistsFromOpener = false;    // the opener's own credit list (no limit of 3)
+    std::string roonPerformerId;
+    // playlists
+    bool readOnly = false, deletable = false;
+    std::string playlistType;     // Sooloos Smart Tidal Qobuz KKBox RoonEditorial ...
+    bool playlistRowEditable = false;   // a playlist page row of an editable playlist
+    // stations
+    bool stationInLibrary = false, stationEditable = false;
+    // artist page Essentials
+    bool essentialsAvailable = false, essentialsPopulated = false, essentialsHidden = false;
+    // tag page rows
+    std::string tagOid;
+
+    // the Core / account
+    bool supportsGlobalBans = true;
+    bool folderBrowserSupported = true;
+    bool playlistParameters = true;
+    bool hasStreamingService = false;
+    bool listenLaterOn = true;        // Roon's enable_listen_later bit
+    bool linkSharing = false;         // Roon's enable_link_sharing bit (off on her Core: the lab's order)
+    bool reportJunkBit = false;       // Roon's can_report_junk_content (a staff bit)
+};
+
+// {header:{heart}, quick:[{id,label,enabled,selected}], entries:[{id,label,call?,open?}]}
+loom::base::Json buildItemMenu(const MenuFacts &f);
+
+} // namespace loom::daemon2
