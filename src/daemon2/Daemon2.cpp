@@ -130,10 +130,9 @@ void migrateFromDuxRoon()
         mkpath(cfgDir);
         copyFile(oldCfg, newCfg);
     }
-    // As the Qt daemon does it: GenericStateLocation/noa.codes/{DuxRoon,Loom}/pairing.json. (The
-    // extension link reads StateLocation/pairing.json, ~/.local/state/Loom/pairing.json, so this copy
-    // never reaches it; kept as it was, see the phase 2a report.)
-    const std::string stateBase = paths::stateHome() + "/noa.codes";
+    // The extension link keeps pairing.json in ~/.local/state/<app>: DuxRoon's in .../DuxRoon,
+    // Loom's in .../Loom.
+    const std::string stateBase = paths::stateHome();
     const std::string oldPairing = stateBase + "/DuxRoon/pairing.json";
     const std::string newStateDir = stateBase + "/Loom";
     const std::string newPairing = newStateDir + "/pairing.json";

@@ -479,15 +479,15 @@ TEST_CASE(migrationFromDuxRoon)
     ::setenv("XDG_CONFIG_HOME", (dir + "/config").c_str(), 1);
     ::setenv("XDG_STATE_HOME", (dir + "/state").c_str(), 1);
     std::filesystem::create_directories(dir + "/config/noa.codes");
-    std::filesystem::create_directories(dir + "/state/noa.codes/DuxRoon");
+    std::filesystem::create_directories(dir + "/state/DuxRoon");
     writeFileAtomic(dir + "/config/noa.codes/DuxRoon.conf", "[ui]\nzone=z1\n", mode_t(0640));
-    writeFileAtomic(dir + "/state/noa.codes/DuxRoon/pairing.json", "{}", mode_t(0600));
+    writeFileAtomic(dir + "/state/DuxRoon/pairing.json", "{}", mode_t(0600));
     migrateFromDuxRoon();
     CHECK_EQ(std::string(*readFile(dir + "/config/noa.codes/Loom.conf")), std::string("[ui]\nzone=z1\n"));
     struct stat st {};
     ::stat((dir + "/config/noa.codes/Loom.conf").c_str(), &st);
     CHECK_EQ(int(st.st_mode & 0777), 0640);
-    CHECK(fileExists(dir + "/state/noa.codes/Loom/pairing.json"));
+    CHECK(fileExists(dir + "/state/Loom/pairing.json"));
     // Never over an existing file.
     writeFileAtomic(dir + "/config/noa.codes/DuxRoon.conf", "[ui]\nzone=z2\n");
     migrateFromDuxRoon();

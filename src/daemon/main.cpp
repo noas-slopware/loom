@@ -32,8 +32,9 @@ void migrateFromDuxRoon()
         QFile::copy(oldCfg, newCfg);
     }
 
-    const QString stateBase = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation)
-                            + QStringLiteral("/noa.codes");
+    // The extension link keeps pairing.json in StateLocation (~/.local/state/<app>), so DuxRoon's
+    // lives in ~/.local/state/DuxRoon and Loom's in ~/.local/state/Loom.
+    const QString stateBase = QStandardPaths::writableLocation(QStandardPaths::GenericStateLocation);
     const QString oldPairing = stateBase + QStringLiteral("/DuxRoon/pairing.json");
     const QString newStateDir = stateBase + QStringLiteral("/Loom");
     const QString newPairing = newStateDir + QStringLiteral("/pairing.json");

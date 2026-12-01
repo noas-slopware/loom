@@ -251,11 +251,11 @@ double MprisService::volume() const
     const QVariantList outs = m_roon->currentZone().value(QStringLiteral("outputs")).toList();
     for (const QVariant &v : outs) {
         const QVariantMap o = v.toMap();
-        const QVariantMap vol = o.value(QStringLiteral("volume")).toMap();
-        if (!vol.isEmpty() && vol.contains(QStringLiteral("value"))) {
-            const double mn = vol.value(QStringLiteral("min"), 0.0).toDouble();
-            const double mx = vol.value(QStringLiteral("max"), 100.0).toDouble();
-            const double cur = vol.value(QStringLiteral("value")).toDouble();
+        // Zone outputs carry a flat volume: volume, min, max, hasVolume (see docs/ipc-protocol.md).
+        if (o.value(QStringLiteral("hasVolume")).toBool()) {
+            const double mn = o.value(QStringLiteral("min"), 0.0).toDouble();
+            const double mx = o.value(QStringLiteral("max"), 100.0).toDouble();
+            const double cur = o.value(QStringLiteral("volume")).toDouble();
             if (mx > mn)
                 return std::clamp((cur - mn) / (mx - mn), 0.0, 1.0);
         }
@@ -289,11 +289,10 @@ void MprisService::setVolume(double v)
     const QVariantList outs = m_roon->currentZone().value(QStringLiteral("outputs")).toList();
     for (const QVariant &ov : outs) {
         const QVariantMap o = ov.toMap();
-        const QVariantMap vol = o.value(QStringLiteral("volume")).toMap();
         const QString oid = o.value(QStringLiteral("id")).toString();
-        if (!oid.isEmpty() && !vol.isEmpty()) {
-            const double mn = vol.value(QStringLiteral("min"), 0.0).toDouble();
-            const double mx = vol.value(QStringLiteral("max"), 100.0).toDouble();
+        if (!oid.isEmpty() && o.value(QStringLiteral("hasVolume")).toBool()) {
+            const double mn = o.value(QStringLiteral("min"), 0.0).toDouble();
+            const double mx = o.value(QStringLiteral("max"), 100.0).toDouble();
             if (mx > mn) {
                 m_roon->setVolume(oid, static_cast<int>(std::llround(mn + clamped * (mx - mn))));
                 return;

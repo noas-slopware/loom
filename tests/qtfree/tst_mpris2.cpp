@@ -192,7 +192,7 @@ Json zonesWith(const std::string &title, const std::string &loop, bool shuffle)
                              {"state", "paused"},
                              {"loop", loop},
                              {"shuffle", shuffle},
-                             {"outputs", Json::array({Json{{"id", "o1"}, {"volume", 50.0}, {"min", 0.0}, {"max", 100.0}}})},
+                             {"outputs", Json::array({Json{{"id", "o1"}, {"hasVolume", true}, {"volume", 50.0}, {"min", 0.0}, {"max", 100.0}}})},
                              {"nowPlaying", Json{{"title", title}, {"artist", "Nanamori"}, {"album", "Gorakubu"}, {"image", "api:abc"}, {"length", 200}}}}});
 }
 
@@ -230,7 +230,7 @@ TEST_CASE(mprisOnPrivateBus)
     CHECK_EQ(jstr(p, "PlaybackStatus"), std::string("Paused"));
     CHECK_EQ(jstr(p, "LoopStatus"), std::string("None"));
     CHECK(p["Shuffle"] == false);
-    CHECK(p["Volume"] == 1.0);   // zone outputs carry "volume" as a number: the Qt service read 1.0 too
+    CHECK(p["Volume"] == 0.5);   // flat output volume 50 of 0..100
     CHECK(p["Rate"] == 1.0);
     CHECK(p["CanControl"] == true);
     CHECK(p["Position"] == 0);
@@ -257,7 +257,7 @@ TEST_CASE(mprisOnPrivateBus)
     client.call(MprisService2::kServiceName, MprisService2::kObjectPath, "org.freedesktop.DBus.Properties", "Set", "ssv",
                 "org.mpris.MediaPlayer2.Player", "Shuffle", "b", 1);
     client.call(MprisService2::kServiceName, MprisService2::kObjectPath, "org.freedesktop.DBus.Properties", "Set", "ssv",
-                "org.mpris.MediaPlayer2.Player", "Volume", "d", 0.3);   // no volume map: nothing (as Qt)
+                "org.mpris.MediaPlayer2.Player", "Volume", "d", 0.3);   // -> volume {output o1, value 30}
     CHECK(cmds == (std::vector<std::pair<std::string, Json>>{
                       {"playpause", Json::object()},
                       {"playpause", Json::object()},
@@ -268,6 +268,7 @@ TEST_CASE(mprisOnPrivateBus)
                       {"seek", Json{{"seconds", 61.5}}},
                       {"loop", Json{{"mode", "loop_one"}}},
                       {"shuffle", Json{{"on", true}}},
+                      {"volume", Json{{"output", "o1"}, {"value", 30}}},
                   }));
 
     // No oid: the id comes from the title; non-ASCII stays a valid object path.

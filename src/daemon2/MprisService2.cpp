@@ -310,17 +310,15 @@ MprisService2::Metadata MprisService2::metadata() const
     return md;
 }
 
-// The zone's first output with a volume map, scaled to 0..1. (The zones the extension link publishes
-// carry "volume" as a number, not a map, so this reads 1.0 and setVolume does nothing: what the Qt
-// service did, kept as it is for now; see the phase 2a report.)
+// The zone's first output with a volume, scaled to 0..1. Outputs carry it flat: volume, min, max,
+// hasVolume (see docs/ipc-protocol.md).
 double MprisService2::volume() const
 {
     for (const Json &o : asArray(jget(m_state.currentZone(), "outputs"))) {
-        const Json vol = asObject(jget(o, "volume"));
-        if (!vol.empty() && vol.contains("value")) {
-            const double mn = valueOr(vol, "min", 0.0);
-            const double mx = valueOr(vol, "max", 100.0);
-            const double cur = jdouble(vol, "value");
+        if (jbool(o, "hasVolume")) {
+            const double mn = valueOr(o, "min", 0.0);
+            const double mx = valueOr(o, "max", 100.0);
+            const double cur = jdouble(o, "volume");
             if (mx > mn)
                 return std::clamp((cur - mn) / (mx - mn), 0.0, 1.0);
         }
@@ -354,11 +352,10 @@ void MprisService2::setVolume(double v)
 {
     const double clamped = std::clamp(v, 0.0, 1.0);
     for (const Json &o : asArray(jget(m_state.currentZone(), "outputs"))) {
-        const Json vol = asObject(jget(o, "volume"));
         const std::string oid = jstr(o, "id");
-        if (!oid.empty() && !vol.empty()) {
-            const double mn = valueOr(vol, "min", 0.0);
-            const double mx = valueOr(vol, "max", 100.0);
+        if (!oid.empty() && jbool(o, "hasVolume")) {
+            const double mn = valueOr(o, "min", 0.0);
+            const double mx = valueOr(o, "max", 100.0);
             if (mx > mn) {
                 m_state.setVolume(oid, int(std::llround(mn + clamped * (mx - mn))));
                 return;
