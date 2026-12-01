@@ -143,7 +143,7 @@ Kirigami.Page {
             Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
 
             ColumnLayout {
-                id: left
+                id: leftCol
                 width: leftScroll.availableWidth
                 spacing: Kirigami.Units.largeSpacing
 
@@ -293,8 +293,8 @@ Kirigami.Page {
                                             preventStealing: true
                                             cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                             property real startY: 0
-                                            onPressed: m => startY = mapToItem(left, m.x, m.y).y
-                                            onPositionChanged: m => { if (pressed) fr.dragY = mapToItem(left, m.x, m.y).y - startY; }
+                                            onPressed: m => startY = mapToItem(leftCol, m.x, m.y).y
+                                            onPositionChanged: m => { if (pressed) fr.dragY = mapToItem(leftCol, m.x, m.y).y - startY; }
                                             onReleased: {
                                                 const steps = Math.round(fr.dragY / Math.max(1, fr.height));
                                                 fr.dragY = 0;

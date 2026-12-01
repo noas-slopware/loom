@@ -19,6 +19,8 @@
 #endif
 #include <QApplication>
 #include <QIcon>
+#include <QKeyEvent>
+#include <QKeySequence>
 #include <QMouseEvent>
 #include <QNetworkAccessManager>
 #include <QNetworkDiskCache>
@@ -358,7 +360,34 @@ int main(int argc, char **argv)
                 continue;
             const QPointF pos(f.value(0).toDouble(), f.value(1).toDouble());
             const QString kind = f.value(3);
-            QTimer::singleShot(f.value(2).toInt(), win, [win, pos, kind] {
+            // "x,y,ms,d,dx,dy": a left-button drag from (x,y) by (dx,dy) in ten moves (drag handles); "x,y,ms,k,Key":
+            // one key press (QKeySequence text, e.g. Escape).
+            const QPointF delta(f.value(4).toDouble(), f.value(5).toDouble());
+            const QString keyName = f.value(4);
+            QTimer::singleShot(f.value(2).toInt(), win, [win, pos, kind, delta, keyName] {
+                if (kind == QLatin1String("d")) {
+                    auto ev = [win](QEvent::Type t, QPointF at, Qt::MouseButton b, Qt::MouseButtons bs) {
+                        QMouseEvent e(t, at, at, win->mapToGlobal(at), b, bs, Qt::NoModifier);
+                        QCoreApplication::sendEvent(win, &e);
+                    };
+                    ev(QEvent::MouseMove, pos, Qt::NoButton, Qt::NoButton);
+                    ev(QEvent::MouseButtonPress, pos, Qt::LeftButton, Qt::LeftButton);
+                    for (int i = 1; i <= 10; ++i)
+                        ev(QEvent::MouseMove, pos + delta * (i / 10.0), Qt::NoButton, Qt::LeftButton);
+                    ev(QEvent::MouseButtonRelease, pos + delta, Qt::LeftButton, Qt::NoButton);
+                    return;
+                }
+                if (kind == QLatin1String("k")) {
+                    const QKeySequence seq(keyName);
+                    if (seq.isEmpty())
+                        return;
+                    const QKeyCombination kc = seq[0];
+                    QKeyEvent press(QEvent::KeyPress, kc.key(), kc.keyboardModifiers());
+                    QCoreApplication::sendEvent(win, &press);
+                    QKeyEvent rel(QEvent::KeyRelease, kc.key(), kc.keyboardModifiers());
+                    QCoreApplication::sendEvent(win, &rel);
+                    return;
+                }
                 if (kind == QLatin1String("l") || kind == QLatin1String("r")) {
                     const Qt::MouseButton b = kind == QLatin1String("r") ? Qt::RightButton : Qt::LeftButton;
                     QMouseEvent mv(QEvent::MouseMove, pos, pos, win->mapToGlobal(pos), Qt::NoButton, Qt::NoButton, Qt::NoModifier);

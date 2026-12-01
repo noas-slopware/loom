@@ -17,32 +17,45 @@ FormCard.FormCardPage {
     // Roon's Settings categories. The list is the page; a category opens as its own page of the
     // stack (Back returns to the list), and only that category is built: one long page of every
     // row, dialog and audio device was ~3300 items and took the phone more than a second to open.
+    // Roon's tabs in Roon's order (settings.broo:3969): General, Storage, Services, Setup, Roon ARC, Profiles,
+    // Play actions, Library, Audio, Displays (only when the Core has zone displays), Backups, Extensions, About,
+    // Keyboard shortcuts (desktop only). Roon's dev tabs (Quill API, Bits, Dev, Drops) are not shown.
     readonly property var categories: [
-        { id: "core", title: "Roon Core", description: "The Core Loom talks to, and your profiles.", icon: "network-server" },
-        { id: "server", title: "Server", description: "The Roon Server, its account and setup.", icon: "computer" },
+        { id: "general", title: "General", description: "Your Roon Server, browsing, album display, sorting, Listen Later and streaming content.", icon: "preferences-system" },
+        { id: "storage", title: "Storage", description: "Where Roon looks for your music.", icon: "folder-music" },
+        { id: "services", title: "Services", description: "Streaming and scrobbling services.", icon: "internet-services" },
+        { id: "setup", title: "Setup", description: "The Roon Server's name and setup, and how this app looks.", icon: "configure" },
         { id: "arc", title: "Roon ARC", description: "Whether Roon ARC can reach your server.", icon: "network-wireless" },
-        { id: "backups", title: "Backups", description: "Scheduled and manual backups.", icon: "folder-sync" },
-        { id: "library", title: "Library", description: "Maintenance, skipped files, audio analysis and import.", icon: "library-music" },
-        { id: "services", title: "Services", description: "Streaming and scrobbling logins.", icon: "internet-services" },
-        { id: "general", title: "General", description: "Appearance, browsing, playlists and desktop integration.", icon: "preferences-system" },
-        { id: "albumpage", title: "Album page and sort", description: "Track numbers and links, and how lists sort.", icon: "view-sort" },
-        { id: "listenlater", title: "Listen Later and streaming", description: "When items count as played, and streaming content preferences.", icon: "chronometer" },
-        { id: "storage", title: "Folders", description: "Where Roon looks for your music.", icon: "folder-music" },
-        { id: "extensions", title: "Extensions", description: "Roon extensions on your network.", icon: "plugins" },
-        { id: "displays", title: "Displays", description: "Show Now Playing on a display, and start it with playback.", icon: "video-display" },
+        { id: "profiles", title: "Profiles", description: "Each profile keeps its own history, favorites, tags and picks.", icon: "system-users" },
         { id: "playactions", title: "Play actions", description: "Which play options each Play button offers.", icon: "media-playback-start" },
+        { id: "library", title: "Library", description: "Maintenance, skipped files, audio analysis and import.", icon: "library-music" },
         { id: "audio", title: "Audio", description: "Loom's own audio output and the devices Roon sees.", icon: "audio-speakers" },
-        { id: "about", title: "About", description: (Roon.updates && Roon.updates.status === "available") ? "Software updates are available" : "Loom " + Qt.application.version + " and credits.", icon: "help-about" }
-    ]
+        { id: "displays", title: "Displays", description: "Show Now Playing on a display, and start it with playback.", icon: "video-display", hidden: !Roon.displays },
+        { id: "backups", title: "Backups", description: "Scheduled and manual backups.", icon: "folder-sync" },
+        { id: "extensions", title: "Extensions", description: "Roon extensions on your network.", icon: "plugins" },
+        { id: "about", title: "About", description: (Roon.updates && Roon.updates.status === "available") ? "Software updates are available" : "Loom " + Qt.application.version + " and credits.", icon: "help-about" },
+        { id: "shortcuts", title: "Keyboard shortcuts", description: "Keys that work anywhere in Loom.", icon: "input-keyboard", hidden: Kirigami.Settings.isMobile }
+    ].filter(c => !c.hidden)
+    // Earlier names of the tabs (deep links, screenshot hooks) and where they live now.
+    readonly property var aliases: ({ core: "general", server: "setup", albumpage: "general", listenlater: "general", folders: "storage" })
+    // What each tab shows: one or more of the section components below, in order.
+    readonly property var tabParts: ({
+        general: [coreSection, generalSection, albumpageSection, listenlaterSection],
+        storage: [storageSection], services: [servicesSection], setup: [serverSection, appearanceSection], arc: [arcSection],
+        profiles: [profilesSection], playactions: [playActionsSection], library: [librarySection], audio: [audioSection],
+        displays: [displaysSection], backups: [backupsSection], extensions: [extensionsSection], about: [aboutSection],
+        shortcuts: [shortcutsSection]
+    })
     property string section: ""
     property var navArgs: ({})
+    readonly property string tab: page.aliases[page.section] || page.section
     readonly property string sectionTitle: {
-        const c = page.categories.find(x => x.id === page.section);
+        const c = page.categories.find(x => x.id === page.tab);
         return c ? c.title : "Settings";
     }
     title: sectionTitle
     // Which section holds each dialog (screenshot and deep-link hooks open dialogs by name).
-    readonly property var dialogSection: ({ core: "core", profile: "core", auth: "extensions", album: "general", listenlater: "listenlater",
+    readonly property var dialogSection: ({ core: "core", profile: "profiles", auth: "extensions", album: "general", listenlater: "listenlater",
         languages: "general", editorial: "general", raatname: "audio", raatflector: "audio", zone: "audio",
         storage: "storage", storageedit: "storage", storagepicker: "storage", storageshare: "storage" })
     function openDialog(which) {
@@ -228,29 +241,34 @@ FormCard.FormCardPage {
     Component { id: backupsSection; BackupsSection {} }
     Component { id: librarySection; LibrarySection {} }
     Component { id: servicesSection; ServicesSection {} }
+    Component { id: shortcutsSection; ShortcutsTab {} }
+    // A tab: its parts one under the other. openDialog goes to every part (each opens only its own dialogs).
+    Component {
+        id: tabStack
+        ColumnLayout {
+            id: stack
+            spacing: 0
+            function openDialog(which) {
+                for (let i = 0; i < parts.count; ++i) {
+                    const it = parts.itemAt(i);
+                    if (it && it.item && it.item.openDialog) it.item.openDialog(which);
+                }
+            }
+            Repeater {
+                id: parts
+                model: page.tabParts[page.tab] || []
+                delegate: Loader {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    sourceComponent: modelData
+                }
+            }
+        }
+    }
     Loader {
         id: body
         Layout.fillWidth: true
-        sourceComponent: {
-            switch (page.section) {
-            case "core": return coreSection;
-            case "server": return serverSection;
-            case "arc": return arcSection;
-            case "playactions": return playActionsSection;
-            case "displays": return displaysSection;
-            case "backups": return backupsSection;
-            case "library": return librarySection;
-            case "services": return servicesSection;
-            case "general": return generalSection;
-            case "albumpage": return albumpageSection;
-            case "listenlater": return listenlaterSection;
-            case "storage": return storageSection;
-            case "extensions": return extensionsSection;
-            case "audio": return audioSection;
-            case "about": return aboutSection;
-            }
-            return listSection;
-        }
+        sourceComponent: page.tabParts[page.tab] ? tabStack : listSection
     }
 
     // ------------------------------------------------------------------ Roon Core
@@ -261,7 +279,6 @@ FormCard.FormCardPage {
             // Screenshot / deep-link hook: open one of this section's dialogs by name.
             function openDialog(which) {
                 if (which === "core") coreDialog.open();
-                if (which === "profile") profileDialog.open();
             }
             FormCard.FormHeader { title: "Roon Core" }
             FormCard.FormCard {
@@ -325,8 +342,18 @@ FormCard.FormCardPage {
                     onClicked: Roon.forgetPairing()
                 }
             }
+            NeedHelpDialog { id: coreDialog }
+        }
+    }
 
-            // ------------------------------------------------------------------ Profiles
+    // ------------------------------------------------------------------ Profiles (Roon's own tab)
+    Component {
+        id: profilesSection
+        ColumnLayout {
+            spacing: 0
+            function openDialog(which) {
+                if (which === "profile") profileDialog.open();
+            }
             FormCard.FormHeader { title: "Profiles" }
             FormCard.FormCard {
                 Repeater {
@@ -374,7 +401,6 @@ FormCard.FormCardPage {
                 }
             }
 
-            NeedHelpDialog { id: coreDialog }
             SettingsFieldsDialog {
                 id: profileDialog
                 readonly property bool editing: page.editProfileOid !== ""
@@ -622,17 +648,11 @@ FormCard.FormCardPage {
         }
     }
 
-    // ------------------------------------------------------------------ General
+    // ------------------------------------------------------------------ Setup: this app's own display settings
     Component {
-        id: generalSection
+        id: appearanceSection
         ColumnLayout {
             spacing: 0
-            // Screenshot / deep-link hook: open one of this section's dialogs by name.
-            function openDialog(which) {
-                if (which === "album") albumDisplayDialog.open();
-                if (which === "languages") languagesDialog.open();
-                if (which === "editorial") editorialDialog.open();
-            }
             FormCard.FormHeader { title: "Appearance" }
             FormCard.FormCard {
                 // KDE color schemes (KColorSchemeManager), so dark mode works off Plasma too; on Plasma
@@ -672,6 +692,20 @@ FormCard.FormCardPage {
                     enabled: bytes > 0
                     onClicked: { ClientPrefs.clearImageCache(); bytes = ClientPrefs.imageCacheBytes(); }
                 }
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ General
+    Component {
+        id: generalSection
+        ColumnLayout {
+            spacing: 0
+            // Screenshot / deep-link hook: open one of this section's dialogs by name.
+            function openDialog(which) {
+                if (which === "album") albumDisplayDialog.open();
+                if (which === "languages") languagesDialog.open();
+                if (which === "editorial") editorialDialog.open();
             }
 
             // ------------------------------------------------------------------ Browsing

@@ -452,6 +452,8 @@ Item {
     function edit(k, oid) {
         if (k === "track" || k === "album" || k === "queue")
             editor.openFor(k === "album" ? "album" : "track", host.subjectOid());
+        else if (k === "artist" || k === "composer" || k === "work")
+            editor.openFor(k, oid);     // Roon's "Artist editor" / "Composition editor" (editLoad kind artist|composer|work)
         else if (k === "playlist")
             host.openEditPlaylist(oid);
         else if (k === "genre")
@@ -613,6 +615,13 @@ Item {
     MergeDialog { id: mergeDialog }
     HistoryEditorDialog { id: historyEditor }
     function openEditor(kind, oid) { editor.openFor(kind, oid); }
+    // Roon's metadata wizard (album Options: identify), track grouping editor and file tags (editors/*.qml).
+    IdentifyWizard { id: identifyWizard }
+    AlbumizerWindow { id: albumizerWindow }
+    FileTagsDialog { id: fileTagsDialog }
+    function openIdentify(albumOid) { identifyWizard.openFor(albumOid); }
+    function openAlbumizer(args) { albumizerWindow.openFor(args); }       // {albums: [oid...]} or {tracks: [oid...]}
+    function openFileTags(tags, title) { fileTagsDialog.openFor(tags, title); }
     function openMultiEdit(kind, selection) { multiEditor.openFor(kind, selection); }
     function openMerge(kind, selection) { mergeDialog.openFor(kind, selection); }
     function openHistoryEditor(selection, count, done) { historyEditor.openFor(selection, count, done); }

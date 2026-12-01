@@ -170,7 +170,6 @@ qt_add_qml_module(loom-kirigami
         qml/muse/MuseEditor.qml
         qml/muse/MuseControls.qml
         qml/muse/MuseDialogs.qml
-        qml/muse/MuseIntro.qml
         qml/muse/MusePresetMenu.qml
         qml/muse/AudezePresetsEditor.qml
         qml/muse/DspNumber.qml
@@ -181,6 +180,30 @@ qt_add_qml_module(loom-kirigami
         qml/muse/SrcRulesEditor.qml
         qml/muse/ConvolutionEditor.qml
         qml/muse/HeadphoneEqEditor.qml
+)
+
+# Parity round 7, group C: one block per slice, so slices worked on side by side merge cleanly.
+# Slice C-E: the editors (album, track, artist, composition, multi, revert, credits, pickers, discs).
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/editors/EditField.qml
+)
+# Slice C-W: metadata wizard, track grouping editor (albumizer), file tags.
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/editors/IdentifyWizard.qml
+    qml/editors/AlbumizerWindow.qml
+    qml/editors/FileTagsDialog.qml
+)
+# Slice C-S1: Settings tabs kept in SettingsPage.qml (General, Storage, Profiles, Play actions, Extensions).
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/settings/SettingsTabS1.qml
+)
+# Slice C-S2: Settings tabs in their own files (Services, Setup, ARC, Library, Displays, Backups, About).
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/settings/ShortcutsTab.qml
+)
+# Slice C (lead): item menus, selection bar, delete, pickers, share and export.
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/muse/MuseIntro.qml
 )
 
 # The QML import scan only exists to link static QML plugins. With a shared Qt there is
