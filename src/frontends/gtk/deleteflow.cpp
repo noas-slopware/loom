@@ -20,6 +20,7 @@ struct Flow {
     AdwDialog *main = nullptr, *items = nullptr, *confirm = nullptr, *streaming = nullptr;
     GtkWidget *summary = nullptr, *deleteBtn = nullptr, *title = nullptr, *viewItems = nullptr;
     GtkWidget *itemsList = nullptr, *itemsCount = nullptr, *check = nullptr, *error = nullptr, *confirmLines = nullptr;
+    std::vector<GtkWidget *> sections;   // the confirm dialog's per-kind ticks
     bool closing = false;
 };
 Flow g;
@@ -121,7 +122,7 @@ void showResult()
     if (sig == g_resultSig)
         return;
     g_resultSig = sig;
-    AdwDialog *d = adw_alert_dialog_new("Some tracks were not deleted", nullptr);
+    AdwDialog *d = adw_alert_dialog_new(jstr(r, "title").empty() ? "Some tracks were not deleted" : jstr(r, "title").c_str(), jstr(r, "text").empty() ? nullptr : jstr(r, "text").c_str());
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
@@ -135,14 +136,25 @@ void showResult()
         GtkWidget *row = adw_action_row_new();
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(f, "title").c_str());
+        // Roon's columns: Track name, Artist, Error
         const std::string why = !jstr(f, "reason").empty() ? jstr(f, "reason") : jstr(f, "status");
+        std::string sub = jstr(f, "artist");
         if (!why.empty())
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(why).c_str());
+            sub += (sub.empty() ? "" : " \u00b7 ") + why;
+        if (!sub.empty())
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(sub).c_str());
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), list);
-    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), sw);
-    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "ok", "OK");
+    GtkWidget *extra = vbox(8);
+    // tracks only iTunes can delete: Roon's count line and hint, not table rows
+    if (JsonObject *it = jobj(r, "itunes"); it && jint(it, "count", 0) > 0) {
+        gtk_box_append(GTK_BOX(extra), wrappedLabel("<b>" + esc(jstr(it, "text")) + "</b>"));
+        gtk_box_append(GTK_BOX(extra), wrappedLabel(esc(jstr(it, "hint"))));
+    }
+    gtk_box_append(GTK_BOX(extra), sw);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), extra);
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "ok", jstr(r, "okLabel").empty() ? "Ok" : jstr(r, "okLabel").c_str());
     adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "ok");
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "ok");
     app().present(d);
@@ -165,16 +177,24 @@ void openConfirm()
     struct L {
         const char *key, *one, *many, *text;
     };
-    const L lines[] = {{"local", "1 local file", " local files", "These files will be permanently deleted from your hard drive."},
+    // Roon's sections, each with its own tick (the KKBOX line keeps Roon's own "Qobuz" slip, edit.broo:746)
+    const L lines[] = {{"local", "1 local file", " local files", "These files will be Permanently deleted from your hard drive."},
                        {"tidal", "1 TIDAL track", " TIDAL tracks", "These tracks will be removed from your TIDAL favorites."},
                        {"qobuz", "1 Qobuz track", " Qobuz tracks", "These tracks will be removed from your Qobuz favorites."},
-                       {"kkbox", "1 KKBOX track", " KKBOX tracks", "These tracks will be removed from your KKBOX favorites."}};
+                       {"kkbox", "1 KKBOX track", " KKBOX tracks", "These tracks will be removed from your Qobuz favorites."}};
+    g.sections.clear();
     for (const L &l : lines) {
         const gint64 n = jint(counts, l.key, 0);
         if (n <= 0)
             continue;
         const std::string what = n == 1 ? l.one : std::to_string(n) + l.many;
-        gtk_box_append(GTK_BOX(box), wrappedLabel("<b>" + esc(what) + "</b> - " + esc(l.text)));
+        GtkWidget *ck = gtk_check_button_new();
+        GtkWidget *lab = wrappedLabel("<b>" + esc(what) + "</b>\n" + esc(l.text));
+        gtk_check_button_set_child(GTK_CHECK_BUTTON(ck), lab);
+        gtk_widget_set_name(ck, (std::string("delete-understand-") + l.key).c_str());
+        on(ck, "toggled", [] { gtk_widget_set_visible(g.error, FALSE); });
+        g.sections.push_back(ck);
+        gtk_box_append(GTK_BOX(box), ck);
     }
     g.check = gtk_check_button_new_with_label("This action cannot be undone.");
     gtk_widget_set_name(g.check, "delete-understand");
@@ -191,7 +211,10 @@ void openConfirm()
     gtk_widget_set_name(yes, "delete-yes");
     onClick(no, [] { closeAll(true); });
     onClick(yes, [] {
-        if (!gtk_check_button_get_active(GTK_CHECK_BUTTON(g.check))) {
+        bool all = gtk_check_button_get_active(GTK_CHECK_BUTTON(g.check));
+        for (GtkWidget *ck : g.sections)
+            all = all && gtk_check_button_get_active(GTK_CHECK_BUTTON(ck));
+        if (!all) {
             gtk_widget_set_visible(g.error, TRUE);
             return;
         }
@@ -246,7 +269,13 @@ void itemsRebuild()
         GtkWidget *row = adw_action_row_new();
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(it, "title").c_str());
-        std::string sub = jstr(it, "album");
+        // Roon's columns: Title (with "(Track)" / "(Album)"), Artist, Source
+        const std::string act = jstr(it, "action");
+        std::string src = act.find("tidal") != std::string::npos || act.find("Tidal") != std::string::npos ? "TIDAL"
+                        : act.find("qobuz") != std::string::npos || act.find("Qobuz") != std::string::npos ? "Qobuz"
+                        : act.find("kkbox") != std::string::npos || act.find("KKBox") != std::string::npos ? "KKBOX" : "Local";
+        std::string sub = (jstr(it, "kind") == "album" ? "(Album) " : "(Track) ") + jstr(it, "album");
+        sub += " \u00b7 " + src;
         if (!selectable && !jstr(it, "reason").empty())
             sub += (sub.empty() ? "" : " · ") + jstr(it, "reason");
         if (!sub.empty())

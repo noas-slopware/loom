@@ -1,8 +1,9 @@
-// Settings > Roon: the Roon Server card (name, the signed-in account, read-only) and its subpages Setup, Roon ARC,
-// Backups, Library and Services. They read the Core through the serverSettings, backups, libraryMaintenance and
-// serviceLogins props that `coreLoad` brings in, and write with the Core's own calls (docs/ipc-protocol.md "Core
-// settings"). Nothing here logs in or out: the daemon has no such call.
+// Settings tabs that follow the Core: Setup, Roon ARC, Services, and the Roon Server card of About. They read the
+// serverSettings, updates and serviceLogins props that `coreLoad` brings in and write with the Core's own calls
+// (docs/ipc-protocol.md "Core settings", "Settings that need the Core"). Backups and Library live in their own files.
+// Nothing here logs in or out: the daemon has no such call.
 #include "settings.h"
+#include "../weblinks.h"
 
 #include <adwaita.h>
 
@@ -12,8 +13,6 @@
 
 namespace loom::gtk {
 namespace sui {
-
-namespace {
 
 std::string whenText(double ms)
 {
@@ -29,20 +28,6 @@ std::string whenText(double ms)
     return out;
 }
 
-std::string clockText(gint64 seconds)
-{
-    char buf[16];
-    std::snprintf(buf, sizeof buf, "%02d:%02d", int((seconds / 3600) % 24), int((seconds / 60) % 60));
-    return buf;
-}
-
-gint64 parseClock(const std::string &t, bool *ok)
-{
-    int h = 0, m = 0;
-    *ok = std::sscanf(t.c_str(), "%d:%d", &h, &m) == 2 && h >= 0 && h < 24 && m >= 0 && m < 60;
-    return gint64(h) * 3600 + gint64(m) * 60;
-}
-
 AdwNavigationPage *subpageOf(const char *title, GtkWidget *page)
 {
     GtkWidget *tv = adw_toolbar_view_new();
@@ -51,54 +36,121 @@ AdwNavigationPage *subpageOf(const char *title, GtkWidget *page)
     return adw_navigation_page_new(tv, title);
 }
 
-GtkWidget *infoRow(const std::string &title, const std::string &value)
+GtkWidget *linkRow(const std::string &text, const std::string &url)
 {
-    GtkWidget *row = actionRow(title, value.empty() ? "Unknown" : value);
+    GtkWidget *row = gtk_list_box_row_new();
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+    GtkWidget *b = webButton(text, url);
+    setMargins(b, 6, 12, 6, 12);
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), b);
+    return row;
+}
+
+namespace {
+
+// A read-only line with Roon's copy button.
+GtkWidget *copyRow(const std::string &title, std::function<std::string()> value, std::initializer_list<const char *> props)
+{
+    GtkWidget *row = actionRow(title, "");
     gtk_widget_add_css_class(row, "property");
+    GtkWidget *copy = iconButton("edit-copy-symbolic", "Copy", {"flat", "circular"});
+    gtk_widget_set_valign(copy, GTK_ALIGN_CENTER);
+    onClick(copy, [value] { copyText(value()); });
+    adw_action_row_add_suffix(ADW_ACTION_ROW(row), copy);
+    st().watchMany(row, props, [row, value] {
+        const std::string v = value();
+        setSubtitle(row, v.empty() ? "Unknown" : v);
+    });
     return row;
 }
 
 // ============================================================================================
 // Setup
 // ============================================================================================
-AdwNavigationPage *setupPage()
+JsonObject *setupObj() { return jobj(st().propObj("serverSettings"), "setup"); }
+
+// dialog_configure_roonos: the Roon OS devices on this network (a SOOD scan of 10 s).
+void findRoonOs()
+{
+    st().call("roonOsScan");
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Roon OS Devices");
+    adw_dialog_set_content_width(d, 460);
+    adw_dialog_set_content_height(d, 420);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hdr = adw_header_bar_new();
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
+    GtkWidget *done = gtk_button_new_with_label("Done");
+    gtk_widget_add_css_class(done, "suggested-action");
+    onClick(done, [d] { adw_dialog_close(d); });
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), done);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *g = group(page, nullptr);
+    dynamicRows(g, {"roonOs"}, [](std::vector<GtkWidget *> &rows) {
+        JsonObject *ro = st().propObj("roonOs");
+        JsonArray *items = jarr(ro, "items");
+        if (!jlen(items)) {
+            GtkWidget *r = actionRow(jbool(ro, "searching") ? "Searching for Roon OS Server..." : "No Roon OS devices found",
+                                     "Make sure your Nucleus or Roon OS Server is turned on and connected to your network.");
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(r), 0);
+            if (jbool(ro, "searching")) {
+                GtkWidget *sp = adw_spinner_new();
+                adw_action_row_add_prefix(ADW_ACTION_ROW(r), sp);
+            }
+            rows.push_back(r);
+            return;
+        }
+        for (guint i = 0; i < jlen(items); ++i) {
+            JsonObject *it = jat(items, i);
+            std::string title = jstr(it, "model").empty() ? jstr(it, "vendor") : jstr(it, "vendor") + " " + jstr(it, "model");
+            GtkWidget *r = actionRow(title.empty() ? jstr(it, "ip") : title,
+                                     jstr(it, "ip") + "\nVersion: " + jstr(it, "version") + "\nSerial: " + jstr(it, "serial"));
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(r), 0);
+            const std::string url = jstr(it, "url");
+            if (!url.empty()) {
+                adw_action_row_add_suffix(ADW_ACTION_ROW(r), gtk_image_new_from_icon_name("adw-external-link-symbolic"));
+                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), TRUE);
+                on(r, "activated", [url] { app().openUri(url); });
+            }
+            rows.push_back(r);
+        }
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), linkRow("More about Roon OS", "https://go.roonlabs.com/Roon/RoonOSInfo"));
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
+    adw_dialog_set_child(d, tv);
+    presentOver(d);
+}
+
+GtkWidget *setupPrefs()
 {
     GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g1 = group(page, "Server");
+    GtkWidget *g1 = group(page, "Roon Server");
     GtkWidget *name = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Server name");
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Roon Server name");
     adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(name), TRUE);
     gtk_widget_set_name(name, "setup-name");
     auto *quiet = new bool(false);
     g_object_set_data_full(G_OBJECT(name), "quiet", quiet, +[](gpointer p) { delete static_cast<bool *>(p); });
     st().watch(name, "serverSettings", [name, quiet] {
-        JsonObject *s = jobj(st().propObj("serverSettings"), "setup");
         *quiet = true;
         if (!gtk_widget_has_focus(name))
-            gtk_editable_set_text(GTK_EDITABLE(name), jstr(s, "name").c_str());
+            gtk_editable_set_text(GTK_EDITABLE(name), jstr(setupObj(), "name").c_str());
         *quiet = false;
     });
     on(name, "apply", [name, quiet] {
-        const std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
-        if (!*quiet && !n.empty())
+        std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
+        const size_t a = n.find_first_not_of(" \t"), b = n.find_last_not_of(" \t");
+        n = a == std::string::npos ? std::string() : n.substr(a, b - a + 1);   // trimmed; empty goes back to the default name
+        if (!*quiet)
             st().call("coreSetMachineName", J{{"name", n}});
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), name);
 
-    GtkWidget *g2 = group(page, "Remotes and streaming");
-    GtkWidget *squeeze = switchRow(g2, "Enable Squeezebox support", nullptr,
-        [] { return jbool(jobj(jobj(st().propObj("serverSettings"), "setup"), "squeezebox"), "enabled"); },
-        [](bool on) { st().call("coreSetEnableSqueezebox", J{{"on", on}}); }, {"serverSettings"});
-    gtk_widget_set_name(squeeze, "setup-squeezebox");
-    st().watch(squeeze, "serverSettings", [squeeze] {
-        JsonObject *sq = jobj(jobj(st().propObj("serverSettings"), "setup"), "squeezebox");
-        gtk_widget_set_visible(squeeze, jbool(sq, "supported", true));
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(squeeze), jstr(sq, "activity").c_str());
-    });
     auto remotesRow = std::make_shared<GtkWidget *>(nullptr);
     auto reverting = std::make_shared<bool>(false);
-    GtkWidget *remotes = switchRow(g2, "Accept connections from remotes", "Turn this off and remotes like Loom can no longer reach this server.",
-        [] { return jbool(jobj(jobj(st().propObj("serverSettings"), "setup"), "remotes"), "enabled"); },
+    GtkWidget *remotes = switchRow(g1, "Accept connections from remotes", "Turn this off and remotes like Loom can no longer reach this server.",
+        [] { return jbool(jobj(setupObj(), "remotes"), "enabled"); },
         [remotesRow, reverting](bool on) {
             if (*reverting)
                 return;   // the switch going back after a cancel is not a request
@@ -122,7 +174,7 @@ AdwNavigationPage *setupPage()
                 auto *flag = static_cast<std::shared_ptr<bool> *>(g_object_get_data(G_OBJECT(dlg), "reverting"));
                 if (row && **row && GTK_IS_WIDGET(**row)) {
                     **flag = true;
-                    adw_switch_row_set_active(ADW_SWITCH_ROW(**row), jbool(jobj(jobj(st().propObj("serverSettings"), "setup"), "remotes"), "enabled"));
+                    adw_switch_row_set_active(ADW_SWITCH_ROW(**row), jbool(jobj(setupObj(), "remotes"), "enabled"));
                     **flag = false;
                 }
             }), nullptr);
@@ -130,9 +182,38 @@ AdwNavigationPage *setupPage()
         }, {"serverSettings"});
     *remotesRow = remotes;
     gtk_widget_set_name(remotes, "setup-remotes");
-    st().watch(remotes, "serverSettings", [remotes] {
-        gtk_widget_set_visible(remotes, jbool(jobj(jobj(st().propObj("serverSettings"), "setup"), "remotes"), "supported", true));
+    st().watch(remotes, "serverSettings", [remotes] { gtk_widget_set_visible(remotes, jbool(jobj(setupObj(), "remotes"), "supported", true)); });
+
+    GtkWidget *ros = actionRow("Roon OS", "Find Nucleus and other Roon OS devices on your network.");
+    GtkWidget *rosBtn = rowButton("Find Roon OS", [] { findRoonOs(); });
+    gtk_widget_set_name(rosBtn, "setup-find-roonos");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(ros), rosBtn);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), ros);
+
+    clientGroup(page);
+
+    GtkWidget *g2 = group(page, "Squeezebox");
+    GtkWidget *squeeze = switchRow(g2, "Enable Squeezebox support", nullptr, [] { return jbool(jobj(setupObj(), "squeezebox"), "enabled"); },
+                                   [](bool on) { st().call("coreSetEnableSqueezebox", J{{"on", on}}); }, {"serverSettings"});
+    gtk_widget_set_name(squeeze, "setup-squeezebox");
+    st().watch(g2, "serverSettings", [g2] { gtk_widget_set_visible(g2, jbool(jobj(setupObj(), "squeezebox"), "supported", true)); });
+
+    GtkWidget *g4 = group(page, "HQPlayer", "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g4), linkRow("To purchase HQPlayer or Learn more, here", "http://go.roonlabs.com/Roon/signalpath-signalyst"));
+    GtkWidget *host = adw_entry_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(host), "Add HQPlayer");
+    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(host), TRUE);
+    gtk_widget_set_tooltip_text(host, "Type the IP address of the device running HQPlayer below.");
+    gtk_widget_set_name(host, "setup-hqplayer");
+    on(host, "apply", [host] {
+        const std::string h = gtk_editable_get_text(GTK_EDITABLE(host));
+        if (!h.empty()) {
+            st().call("coreAddHqPlayer", J{{"host", h}});
+            gtk_editable_set_text(GTK_EDITABLE(host), "");
+        }
     });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g4), host);
+    st().watch(g4, "serverSettings", [g4] { gtk_widget_set_visible(g4, jbool(jobj(setupObj(), "hqplayer"), "supported", true)); });
 
     GtkWidget *g3 = group(page, "Linn streaming");
     GtkWidget *subnetRow = adw_combo_row_new();
@@ -143,7 +224,7 @@ AdwNavigationPage *setupPage()
     g_object_set_data_full(G_OBJECT(subnetRow), "subnets", subnets, +[](gpointer p) { delete static_cast<std::vector<std::string> *>(p); });
     g_object_set_data_full(G_OBJECT(subnetRow), "updating", updating, +[](gpointer p) { delete static_cast<bool *>(p); });
     st().watch(subnetRow, "serverSettings", [subnetRow, subnets, updating] {
-        JsonObject *sc = jobj(jobj(st().propObj("serverSettings"), "setup"), "songcast");
+        JsonObject *sc = jobj(setupObj(), "songcast");
         gtk_widget_set_visible(subnetRow, jbool(sc, "supported", true));
         subnets->clear();
         GtkStringList *sl = gtk_string_list_new(nullptr);
@@ -167,432 +248,373 @@ AdwNavigationPage *setupPage()
             st().call("coreSetSongcastSubnet", J{{"subnet", (*subnets)[i]}});
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), subnetRow);
-
-    GtkWidget *g4 = group(page, "HQPlayer", "Type the IP address of the device running HQPlayer below.");
-    GtkWidget *host = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(host), "Add HQPlayer");
-    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(host), TRUE);
-    gtk_widget_set_name(host, "setup-hqplayer");
-    on(host, "apply", [host] {
-        const std::string h = gtk_editable_get_text(GTK_EDITABLE(host));
-        if (!h.empty()) {
-            st().call("coreAddHqPlayer", J{{"host", h}});
-            gtk_editable_set_text(GTK_EDITABLE(host), "");
-        }
-    });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g4), host);
-    st().watch(g4, "serverSettings", [g4] {
-        gtk_widget_set_visible(g4, jbool(jobj(jobj(st().propObj("serverSettings"), "setup"), "hqplayer"), "supported", true));
-    });
-    return subpageOf("Setup", page);
+    return page;
 }
 
 // ============================================================================================
-// Roon ARC (read-only)
+// Roon ARC
 // ============================================================================================
-AdwNavigationPage *arcPage()
+JsonObject *arcObj() { return jobj(st().propObj("serverSettings"), "arc"); }
+
+std::string arcDetail(JsonObject *arc)
+{
+    const std::string s = jstr(arc, "status");
+    if (s == "Ready")
+        return "Your Roon Server was automatically configured and has been confirmed to be securely accessible by Roon ARC.";
+    if (s == "ManualPortInUse")
+        return "Port " + std::to_string(jint(arc, "port", 0)) + " is already in use. Either change the listening port or close any applications which may be using this port.";
+    if (s == "NoInternet")
+        return "Unable to test Roon ARC access. Check your Internet connection";
+    return "Roon ARC was unable to securely access your Roon Server";
+}
+
+GtkWidget *arcPrefs()
 {
     GtkWidget *page = adw_preferences_page_new();
     GtkWidget *g1 = group(page, "Roon ARC", "Download Roon ARC to connect Roon from outside your home.");
-    GtkWidget *status = actionRow("");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("Learn more", "https://go.roonlabs.com/Roon/mobile_port_forwarding"));
+
+    // status block: dot, "Testing..." / "Ready" / "Not ready", Roon's sub-line, the details when not ready
+    GtkWidget *g2 = group(page, nullptr);
+    GtkWidget *status = adw_expander_row_new();
     gtk_widget_set_name(status, "arc-status");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), status);
-    GtkWidget *reason = actionRow("Status", "");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), reason);
+    GtkWidget *dot = gtk_image_new_from_icon_name("media-record-symbolic");
+    adw_expander_row_add_prefix(ADW_EXPANDER_ROW(status), dot);
+    GtkWidget *detail = actionRow("", "");
+    adw_action_row_set_title_lines(ADW_ACTION_ROW(detail), 0);
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(status), detail);
+    GtkWidget *upnp = actionRow("Please ensure UPnP is enabled on all routers so Roon can automatically configure your network for ARC", "");
+    adw_action_row_set_title_lines(ADW_ACTION_ROW(upnp), 0);
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(status), upnp);
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(status), linkRow("Troubleshooting", "https://go.roonlabs.com/Roon/mobile_port_troubleshooting"));
+    GtkWidget *diag = copyRow("Diagnostics data for Roon Support", [] { return jstr(arcObj(), "reason"); }, {"serverSettings"});
+    gtk_widget_set_name(diag, "arc-diagnostics");
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(status), diag);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), status);
+    GtkWidget *test = adw_button_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(test), "Perform Connectivity Test");
+    adw_button_row_set_start_icon_name(ADW_BUTTON_ROW(test), "view-refresh-symbolic");
+    gtk_widget_set_name(test, "arc-test");
+    on(test, "activated", [] { st().call("arcTestConnectivity"); });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), test);
+
     GtkWidget *tail = actionRow("Tailscale remote access", "");
+    adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(tail), 0);
     gtk_widget_set_name(tail, "arc-tailscale");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), tail);
-    GtkWidget *port = actionRow("Listening port", "");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), tail);
+
+    st().watch(page, "serverSettings", [status, dot, detail, upnp, tail, diag, test] {
+        JsonObject *arc = arcObj();
+        const bool testing = jbool(arc, "testing"), ready = !testing && (jbool(arc, "ready") || jstr(arc, "status") == "Ready");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(status), testing ? "Testing..." : ready ? "Ready" : "Not ready");
+        adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(status), testing ? "Checking accessibility of Roon Server"
+                                                               : ready  ? "Roon ARC can securely access your Roon Server"
+                                                                        : "Roon ARC will not be able to access your Roon Server");
+        for (const char *c : {"success", "warning", "error"})
+            gtk_widget_remove_css_class(dot, c);
+        gtk_widget_add_css_class(dot, testing ? "warning" : ready ? "success" : "error");
+        adw_expander_row_set_enable_expansion(ADW_EXPANDER_ROW(status), !ready && !testing);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(detail), arcDetail(arc).c_str());
+        gtk_widget_set_visible(upnp, !ready);
+        gtk_widget_set_visible(diag, !jstr(arc, "reason").empty());
+        gtk_widget_set_sensitive(test, !testing);
+        const std::string ts = jstr(arc, "tailscale");
+        gtk_widget_set_visible(tail, !ts.empty() && ts != "Unknown");
+        setSubtitle(tail, jstr(arc, "tailscaleText"));
+    });
+
+    // Listening port, Reset and the advanced server information
+    GtkWidget *g3 = group(page, "Listening port",
+                          "Set the local port your Roon Server will listen on. This port is used for a secure connection between Roon ARC and your Roon Server.");
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), linkRow("More info", "https://go.roonlabs.com/Roon/mobile_port_troubleshooting"));
+    GtkWidget *ip = copyRow("Roon Server IP", [] { return jstr(arcObj(), "localIp").empty() ? jstr(jobj(st().propObj("serverSettings"), "server"), "ipAddress") : jstr(arcObj(), "localIp"); },
+                            {"serverSettings"});
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), ip);
+    GtkWidget *port = adw_entry_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(port), "Port");
+    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(port), TRUE);
+    adw_entry_row_set_input_purpose(ADW_ENTRY_ROW(port), GTK_INPUT_PURPOSE_DIGITS);
     gtk_widget_set_name(port, "arc-port");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), port);
+    GtkWidget *reset = gtk_button_new_with_label("Reset");
+    addClasses(reset, {"flat"});
+    gtk_widget_set_valign(reset, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(reset, "arc-port-reset");
+    onClick(reset, [] { st().call("arcSetPort", J{{"port", Jv(json_node_new(JSON_NODE_NULL))}}); });
+    adw_entry_row_add_suffix(ADW_ENTRY_ROW(port), reset);
+    auto *pq = new bool(false);
+    g_object_set_data_full(G_OBJECT(port), "quiet", pq, +[](gpointer p) { delete static_cast<bool *>(p); });
+    st().watch(port, "serverSettings", [port, pq, reset] {
+        JsonObject *arc = arcObj();
+        *pq = true;
+        if (!gtk_widget_has_focus(port))
+            gtk_editable_set_text(GTK_EDITABLE(port), jmember(arc, "port") ? std::to_string(jint(arc, "port", 0)).c_str() : "");
+        *pq = false;
+        if (jstr(arc, "status") == "ManualPortInUse")
+            gtk_widget_add_css_class(port, "error");
+        else
+            gtk_widget_remove_css_class(port, "error");
+        gtk_widget_set_visible(reset, jmember(arc, "port") != nullptr);
+    });
+    on(port, "apply", [port, pq] {
+        if (*pq)
+            return;
+        const std::string t = gtk_editable_get_text(GTK_EDITABLE(port));
+        if (t.empty()) {
+            st().call("arcSetPort", J{{"port", Jv(json_node_new(JSON_NODE_NULL))}});
+            return;
+        }
+        const int v = std::atoi(t.c_str());
+        if (v != 0 && (v < 1024 || v > 65535)) {
+            app().toast("Use a port from 1024 to 65535.");
+            return;
+        }
+        st().call("arcSetPort", J{{"port", v}});
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), port);
 
-    GtkWidget *g2 = group(page, "Roon Server information");
-    GtkWidget *host = infoRow("Hostname", ""), *mac = infoRow("MAC Address", ""), *v6 = infoRow("IPv6 Address", ""), *v4 = infoRow("IPv4 Address", "");
-    for (GtkWidget *r : {host, mac, v6, v4})
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), r);
-    st().watch(page, "serverSettings", [=] {
-        JsonObject *arc = jobj(st().propObj("serverSettings"), "arc");
+    GtkWidget *adv = adw_expander_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(adv), "Show Advanced");
+    gtk_widget_set_name(adv, "arc-advanced");
+    on(adv, "notify::expanded", [adv] {
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(adv), adw_expander_row_get_expanded(ADW_EXPANDER_ROW(adv)) ? "Hide Advanced" : "Show Advanced");
+    });
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(adv), actionRow("Roon Server information"));
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(adv), copyRow("Hostname", [] {
         JsonObject *srv = jobj(st().propObj("serverSettings"), "server");
-        gtk_widget_set_visible(status, arc != nullptr);
-        const bool ready = jbool(arc, "ready") || jstr(arc, "status") == "Ready";
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(status), ready ? "Ready" : "Not ready");
-        setSubtitle(status, ready ? "Roon ARC can securely access your Roon Server" : "Roon ARC will not be able to access your Roon Server");
-        setSubtitle(reason, jstr(arc, "reason").empty() ? jstr(arc, "status") : jstr(arc, "status") + ": " + jstr(arc, "reason"));
-        setSubtitle(tail, jstr(arc, "tailscaleText").empty() ? jstr(arc, "tailscale") : jstr(arc, "tailscaleText"));
-        std::string p = !jmember(arc, "port") ? "Automatic" : jint(arc, "port", 0) == 0 ? "Off" : std::to_string(jint(arc, "port", 0));
-        setSubtitle(port, p + " · Set the local port your Roon Server will listen on. This port is used for a secure connection between Roon ARC and your Roon Server.");
-        setSubtitle(host, jstr(srv, "coreName").empty() ? jstr(srv, "name") : jstr(srv, "coreName"));
-        setSubtitle(mac, jstr(arc, "mac"));
-        setSubtitle(v6, jstr(arc, "externalIpv6"));
-        setSubtitle(v4, jstr(arc, "localIp"));
-    });
-    return subpageOf("Roon ARC", page);
+        return jstr(srv, "coreName").empty() ? jstr(srv, "name") : jstr(srv, "coreName");
+    }, {"serverSettings"}));
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(adv), copyRow("MAC Address", [] { return jstr(arcObj(), "mac"); }, {"serverSettings"}));
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(adv), copyRow("IPv6 Address", [] { return jstr(arcObj(), "externalIpv6"); }, {"serverSettings"}));
+    adw_expander_row_add_row(ADW_EXPANDER_ROW(adv), copyRow("IPv4 Address", [] { return jstr(arcObj(), "externalIp"); }, {"serverSettings"}));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), adv);
+    return page;
 }
 
 // ============================================================================================
-// Backups
+// Services (the account dialog's quality, sync and scrobble rows; no sign-in)
 // ============================================================================================
-std::string statusLines(JsonObject *s)
+std::string syncText(JsonObject *ls)
 {
-    std::vector<std::string> l;
-    if (jnum(s, "lastSuccessMs") > 0)
-        l.push_back("Last successful backup at " + whenText(jnum(s, "lastSuccessMs")));
-    if (jnum(s, "lastFailedMs") > 0)
-        l.push_back("Backup failed at " + whenText(jnum(s, "lastFailedMs")) + (jstr(s, "lastFailedError").empty() ? "" : ": " + jstr(s, "lastFailedError")));
-    std::string out;
-    for (const std::string &x : l)
-        out += (out.empty() ? "" : "\n") + x;
-    return out;
+    if (jbool(ls, "syncing"))
+        return "Syncing library now";
+    if (!jstr(ls, "text").empty())
+        return jstr(ls, "text");
+    return jnum(ls, "lastSyncMs") > 0 ? whenText(jnum(ls, "lastSyncMs")) : "";
 }
 
-void backupManager(const std::string &location, const std::string &name)
-{
-    st().call("backupsFind", J{{"location", location}});
-    AdwDialog *d = adw_dialog_new();
-    adw_dialog_set_title(d, "Backup manager");
-    adw_dialog_set_content_width(d, 480);
-    adw_dialog_set_content_height(d, 520);
-    GtkWidget *tv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g = group(page, "Backups found", nullptr);
-    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), esc(name).c_str());
-    dynamicRows(g, {"backups"}, [g, location](std::vector<GtkWidget *> &rows) {
-        JsonObject *b = st().propObj("backups");
-        JsonArray *items = jarr(b, "items");
-        if (jstr(b, "itemsFor") != location || !jlen(items)) {
-            GtkWidget *r = actionRow(jstr(b, "itemsFor") == location ? "No backups found." : "Looking for backups…");
-            rows.push_back(r);
-            return;
-        }
-        for (guint i = 0; i < jlen(items); ++i) {
-            JsonObject *it = jat(items, i);
-            GtkWidget *r = actionRow(jstr(it, "backupName"), whenText(jnum(it, "dateMs")) + " · " + jstr(it, "machineName") +
-                                                                 (jstr(it, "description").empty() ? "" : " · " + jstr(it, "description")));
-            rows.push_back(r);
-        }
-    });
-    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
-    adw_dialog_set_child(d, tv);
-    presentOver(d);
-}
-
-AdwNavigationPage *backupsPage()
+GtkWidget *servicesPrefs()
 {
     GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *sched = group(page, "Scheduled backups");
-    dynamicRows(sched, {"backups"}, [sched](std::vector<GtkWidget *> &rows) {
-        JsonObject *b = st().propObj("backups");
-        JsonArray *list = jarr(b, "schedules");
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(sched), jlen(list) ? nullptr : "You do not have any scheduled backups configured.");
-        for (guint i = 0; i < jlen(list); ++i) {
-            JsonObject *s = jat(list, i);
-            JsonObject *loc = jobj(s, "location");
-            const gint64 every = jint(s, "secondsBetweenBackups", 0);
-            std::string cadence = every % 86400 == 0 && every > 0 ? (every == 86400 ? "Every day" : "Every " + std::to_string(every / 86400) + " days")
-                                  : every > 0 ? "Every " + std::to_string(every / 3600) + " hours" : "";
-            std::string sub = cadence + (cadence.empty() ? "" : " at ") + clockText(jint(s, "secondsAfterMidnightLocal", 0)) + " · keeps " + std::to_string(jint(s, "backupsKept", 0)) +
-                              (jint(s, "backupsKept", 0) == 1 ? " backup" : " backups");
-            const std::string lines = statusLines(jobj(s, "status"));
-            if (!lines.empty())
-                sub += "\n" + lines;
-            GtkWidget *row = actionRow(jstr(loc, "name").empty() ? jstr(loc, "path") : jstr(loc, "name"), sub);
-            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
-            const std::string soid = jstr(s, "oid"), loid = jstr(loc, "oid"), lname = jstr(loc, "path");
-            GtkWidget *find = rowButton("Find backups", [loid, lname] { backupManager(loid, lname); }, {"flat"});
-            gtk_widget_set_name(find, ("backups-find-" + soid).c_str());
-            adw_action_row_add_suffix(ADW_ACTION_ROW(row), find);
-            GtkWidget *now = rowButton("Force backup now", [soid] { st().call("backupNowAutomatic", J{{"oid", soid}}); });
-            gtk_widget_set_name(now, ("backups-now-" + soid).c_str());
-            adw_action_row_add_suffix(ADW_ACTION_ROW(row), now);
-            rows.push_back(row);
-        }
-    });
-
-    GtkWidget *manual = group(page, "Manual backup",
-                              "Backup your Roon database immediately. Playback will stop and Roon will be unavailable for a few minutes before the backup starts.");
-    GtkWidget *start = actionRow("Start a backup", "");
-    gtk_widget_set_name(start, "backups-manual");
-    GtkWidget *startBtn = rowButton("Start", [] {
-        pickCoreFolder([](const std::string &entry, const std::string &path) {
-            confirm("Confirm backup", "Are you sure you want to start a backup into " + path + "? Roon will be unavailable for a few minutes. Any music playing will also stop.", "Start", false,
-                    [entry] { st().call("backupNowManual", J{{"entry", entry}}); });
+    // "Connected to your server" and "Connected to your profile" (the profile's name as the header)
+    GtkWidget *server = group(page, "Connected to your server");
+    GtkWidget *profile = group(page, "Connected to your profile");
+    auto fill = [](GtkWidget *g, const char *which) {
+        const std::string w = which;
+        dynamicRows(g, {"serviceLogins", "profiles", "profileId"}, [g, w](std::vector<GtkWidget *> &rows) {
+            JsonArray *list = st().propArr("serviceLogins");
+            int n = 0;
+            for (guint i = 0; i < jlen(list); ++i) {
+                JsonObject *s = jat(list, i);
+                const std::string id = jstr(s, "id");
+                const std::string to = jstr(s, "connectedTo").empty() ? (id == "lastfm" || id == "listenbrainz" ? "profile" : "server") : jstr(s, "connectedTo");
+                if (to != w)
+                    continue;
+                ++n;
+                if (w == "profile" && !jstr(s, "profileName").empty())
+                    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), ("Connected to " + jstr(s, "profileName")).c_str());
+                const std::string status = jstr(s, "status");
+                std::string text = jstr(s, "statusText");
+                if (text.empty())
+                    text = status == "NotSupported" ? "Not supported" : status == "Disabled" ? "Disabled" : status == "NoAccountConfigured" ? "Not configured" : status;
+                if (jbool(s, "signedIn") && !jstr(s, "username").empty())
+                    text += " · " + jstr(s, "username");
+                if (!jstr(s, "upgradeText").empty())
+                    text += "\n" + jstr(s, "upgradeText");
+                GtkWidget *row = adw_expander_row_new();
+                adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(s, "name").c_str());
+                adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(row), esc(text).c_str());
+                gtk_widget_set_name(row, ("service-" + id).c_str());
+                GtkWidget *dot = gtk_image_new_from_icon_name(jbool(s, "signedIn") ? "object-select-symbolic" : "window-close-symbolic");
+                gtk_widget_add_css_class(dot, jbool(s, "signedIn") ? "success" : "dim-label");
+                adw_expander_row_add_suffix(ADW_EXPANDER_ROW(row), dot);
+                int inner = 0;
+                // Streaming quality (signed in only)
+                JsonObject *q = jobj(s, "streamingQuality");
+                if (jbool(s, "signedIn") && q) {
+                    JsonArray *opts = jarr(q, "options");
+                    if (!jlen(opts)) {
+                        adw_expander_row_add_row(ADW_EXPANDER_ROW(row), actionRow("Streaming quality", jstr(q, "emptyText").empty() ? "No stream formats available" : jstr(q, "emptyText")));
+                    } else {
+                        GtkWidget *combo = adw_combo_row_new();
+                        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(combo), "Streaming quality");
+                        GtkStringList *sl = gtk_string_list_new(nullptr);
+                        auto values = std::make_shared<std::vector<std::string>>();
+                        guint sel = GTK_INVALID_LIST_POSITION;
+                        for (guint k = 0; k < jlen(opts); ++k) {
+                            gtk_string_list_append(sl, jstr(jat(opts, k), "label").c_str());
+                            values->push_back(jstr(jat(opts, k), "value"));
+                            if (values->back() == jstr(q, "value"))
+                                sel = k;
+                        }
+                        adw_combo_row_set_model(ADW_COMBO_ROW(combo), G_LIST_MODEL(sl));
+                        g_object_unref(sl);
+                        adw_combo_row_set_selected(ADW_COMBO_ROW(combo), sel);
+                        gtk_widget_set_name(combo, ("service-quality-" + id).c_str());
+                        on(combo, "notify::selected", [combo, values, id, cur = jstr(q, "value")] {
+                            const guint k = adw_combo_row_get_selected(ADW_COMBO_ROW(combo));
+                            if (k < values->size() && (*values)[k] != cur)
+                                st().call("serviceSetStreamQuality", J{{"id", id}, {"value", (*values)[k]}});
+                        });
+                        adw_expander_row_add_row(ADW_EXPANDER_ROW(row), combo);
+                    }
+                    ++inner;
+                }
+                // Last library sync and "Sync library now"
+                JsonObject *ls = jobj(s, "librarySync");
+                if (jbool(s, "signedIn") && jbool(ls, "supported")) {
+                    GtkWidget *sync = actionRow("Last library sync", syncText(ls));
+                    GtkWidget *b = rowButton("Sync library now", [id] { st().call("serviceSyncLibrary", J{{"id", id}}); }, {"flat"});
+                    gtk_widget_set_name(b, ("service-sync-" + id).c_str());
+                    gtk_widget_set_sensitive(b, !jbool(ls, "syncing"));
+                    adw_action_row_add_suffix(ADW_ACTION_ROW(sync), b);
+                    adw_expander_row_add_row(ADW_EXPANDER_ROW(row), sync);
+                    ++inner;
+                }
+                // Last.fm / ListenBrainz: Scrobble tracks from Live Radio
+                if ((id == "lastfm" || id == "listenbrainz") && jhas(s, "scrobbleRadio")) {
+                    GtkWidget *sw = adw_switch_row_new();
+                    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(sw), "Scrobble tracks from Live Radio");
+                    adw_switch_row_set_active(ADW_SWITCH_ROW(sw), jbool(s, "scrobbleRadio"));
+                    gtk_widget_set_name(sw, ("service-scrobble-" + id).c_str());
+                    on(sw, "notify::active", [sw, id] {
+                        st().call("profileScrobbleRadio", J{{"service", id}, {"on", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(sw)))}});
+                    });
+                    adw_expander_row_add_row(ADW_EXPANDER_ROW(row), sw);
+                    ++inner;
+                }
+                adw_expander_row_set_enable_expansion(ADW_EXPANDER_ROW(row), inner > 0);
+                rows.push_back(row);
+            }
+            gtk_widget_set_visible(g, n > 0);
         });
-    }, {"suggested-action"});
-    gtk_widget_set_name(startBtn, "backups-manual-start");
-    adw_action_row_add_suffix(ADW_ACTION_ROW(start), startBtn);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(manual), start);
-    st().watch(start, "backups", [start] {
-        JsonObject *imm = jobj(st().propObj("backups"), "immediate");
-        const std::string lines = statusLines(imm);
-        adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(start), 0);
-        setSubtitle(start, lines.empty() ? std::string() : lines);
-    });
-    return subpageOf("Backups", page);
-}
-
-// ============================================================================================
-// Library
-// ============================================================================================
-struct Flag {
-    const char *member, *title;
-};
-
-AdwNavigationPage *importSettingsPage()
-{
-    st().call("importSettingsLoad");
-    GtkWidget *page = adw_preferences_page_new();
-    auto section = [&](const char *title, const char *desc, std::initializer_list<Flag> flags) {
-        GtkWidget *g = group(page, title, desc);
-        for (const Flag &f : flags) {
-            const std::string member = f.member;
-            GtkWidget *row = switchRow(g, f.title, nullptr, [member] { return jbool(jobj(st().propObj("libraryMaintenance"), "import"), member.c_str()); },
-                                       [member](bool on) { st().call("importSettingsSet", J{{"changes", J{{member.c_str(), on}}}}); }, {"libraryMaintenance"});
-            gtk_widget_set_name(row, ("import-" + member).c_str());
-        }
     };
-    section("Genre settings", "Settings relating to how your music files are imported into Roon.",
-            {{"UseMetadataGenres", "Use genres from Roon's metadata database"}, {"UseLocalGenres", "Use genres extracted from file tags"}});
-    section("Metadata preferences for albums", "Prefer file data over Roon's metadata for these album fields.",
-            {{"AlbumPreferLocalTitle", "Title"}, {"AlbumPreferLocalOriginalReleaseDate", "Original release date"}, {"AlbumPreferLocalReleaseDate", "Release date"},
-             {"AlbumPreferLocalIsCompilation", "Compilation"}, {"AlbumPreferLocalLabels", "Labels"}, {"AlbumPreferLocalProductCode", "Product code"},
-             {"AlbumPreferLocalCatalogNumber", "Catalog number"}, {"AlbumPreferLocalCountry", "Release country"}, {"AlbumPreferLocalPerformedBy", "Performed by"},
-             {"AlbumPreferLocalPerformanceGrouping", "Multi-part composition grouping"}});
-    section("Metadata preferences for tracks", "Prefer file data over Roon's metadata for these track fields.",
-            {{"TrackPreferLocalTitle", "Title"}, {"TrackPreferLocalIsLive", "Live"}, {"TrackPreferLocalLyrics", "Lyrics"}, {"TrackPreferLocalLRC", "Timecode lyrics"},
-             {"TrackPreferLocalTrackNumber", "Track number"}, {"TrackPreferLocalMediaNumber", "Media number"}, {"TrackPreferLocalPerformanceLocation", "Recording location"},
-             {"TrackPreferLocalPerformanceStartDate", "Recording start date"}, {"TrackPreferLocalPerformanceEndDate", "Recording end date"},
-             {"TrackUseReplayGainTags", "Use ReplayGain tags"}, {"TrackPreferReplayGainTags", "Prefer ReplayGain tags"}});
-    return subpageOf("Import settings", page);
+    fill(server, "server");
+    fill(profile, "profile");
+    return page;
 }
 
-AdwNavigationPage *skippedPage()
+// ============================================================================================
+// About: the Roon Server card (versions, updates, update mode, device info)
+// ============================================================================================
+// popup_device_update: the update mode as three radio rows.
+GtkWidget *updateModeButton()
 {
-    st().call("skippedFilesLoad");
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g = group(page, "Skipped files", "See a list of files that Roon skipped while importing.");
-    dynamicRows(g, {"libraryMaintenance"}, [g](std::vector<GtkWidget *> &rows) {
-        JsonArray *list = jarr(st().propObj("libraryMaintenance"), "skipped");
-        if (!jlen(list)) {
-            rows.push_back(actionRow("No skipped files."));
-            return;
-        }
-        for (guint i = 0; i < std::min<guint>(jlen(list), 300); ++i) {
-            JsonObject *f = jat(list, i);
-            GtkWidget *row = actionRow(jstr(f, "path"), jstr(f, "storage") + (jstr(f, "reason").empty() ? "" : " · " + jstr(f, "reason")));
-            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 2);
-            adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 2);
-            rows.push_back(row);
-        }
-    });
-    return subpageOf("Skipped files", page);
-}
-
-AdwNavigationPage *libraryPage()
-{
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *maint = group(page, "Library maintenance", "Clean up stale data in your library database.");
-    dynamicRows(maint, {"libraryMaintenance"}, [](std::vector<GtkWidget *> &rows) {
-        JsonObject *c = jobj(st().propObj("libraryMaintenance"), "counts");
-        struct Line {
-            const char *key, *one, *many, *desc;
-        };
-        const Line lines[] = {
-            {"deleted", "Clean up 1 deleted file", "Clean up %d deleted files", "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."},
-            {"unconfigured", "Clean up 1 file that is not Associated with a storage location", "Clean up %d files that are not Associated with a storage location",
-             "These files are unavailable because the storage location that they were Associated with no longer exists."},
-            {"disabled", "Clean up 1 file that is Associated with a disabled Storage location", "Clean up %d files that are Associated with disabled Storage locations",
-             "These files are unavailable because the storage location or account that they were associated is disabled."},
-        };
-        int total = 0;
-        for (const Line &l : lines) {
-            const int n = int(jint(c, l.key, 0));
-            total += n;
-            if (n <= 0)
-                continue;
-            char buf[160];
-            std::snprintf(buf, sizeof buf, n == 1 ? l.one : l.many, n);
-            GtkWidget *row = actionRow(buf, l.desc);
-            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
-            adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 0);
-            rows.push_back(row);
-        }
-        GtkWidget *counts = actionRow("Files in your library", std::to_string(jint(c, "available", 0)) + " available of " + std::to_string(jint(c, "total", 0)));
-        rows.insert(rows.begin(), counts);
-        GtkWidget *clean = actionRow("Clean up library", total ? "" : "Nothing to clean up.");
-        GtkWidget *btn = rowButton("Clean up library", [total] {
-            confirm("Clean up library?", "This removes " + std::to_string(total) + (total == 1 ? " file" : " files") + " that Roon can no longer find from your library database.", "Clean up", true,
-                    [] { st().call("libraryCleanUp"); });
-        }, {"destructive-action"});
-        gtk_widget_set_name(btn, "library-cleanup");
-        gtk_widget_set_sensitive(btn, total > 0);
-        adw_action_row_add_suffix(ADW_ACTION_ROW(clean), btn);
-        rows.push_back(clean);
-    });
-
-    GtkWidget *tools = group(page, nullptr);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(tools), navRow("Skipped files", "See a list of files that Roon skipped while importing.", [] { pushSubpage(skippedPage()); }));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(tools), navRow("Import settings", "Settings relating to how your music files are imported into Roon.", [] { pushSubpage(importSettingsPage()); }));
-
-    GtkWidget *an = group(page, "Background audio analysis speed",
-                          "Music files in your library are analyzed to generate the data that drives volume leveling, crossfade, and waveform displays.");
-    const std::vector<Choice> speeds = {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}, {"Scheduled", "Scheduled"}};
-    GtkWidget *speed = comboRow(an, "Background audio analysis speed", nullptr, speeds,
-        [] { return jstr(jobj(st().propObj("libraryMaintenance"), "analysis"), "speed"); },
-        [](const std::string &v) { st().call("analysisSet", J{{"speed", v}}); }, {"libraryMaintenance"});
-    gtk_widget_set_name(speed, "analysis-speed");
-    GtkWidget *cores = adw_spin_row_new_with_range(1, 64, 1);
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(cores), "Fast cores");
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(cores), "How many cores Fast analysis may use.");
-    gtk_widget_set_name(cores, "analysis-cores");
-    auto *quiet = new bool(false);
-    g_object_set_data_full(G_OBJECT(cores), "quiet", quiet, +[](gpointer p) { delete static_cast<bool *>(p); });
-    st().watch(cores, "libraryMaintenance", [cores, quiet] {
-        JsonObject *a = jobj(st().propObj("libraryMaintenance"), "analysis");
-        gtk_widget_set_visible(cores, jbool(a, "parallelSupported") && jstr(a, "speed") == "Fast");
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "emblem-system-symbolic");
+    addClasses(mb, {"flat", "circular"});
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(mb, "Update settings");
+    gtk_widget_set_name(mb, "updates-mode");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(2);
+    setMargins(box, 6);
+    struct M {
+        const char *mode, *text;
+    };
+    static const M modes[] = {{"AutoAlways", "Automatically install all updates"},
+                              {"AutoCompatible", "Automatically install bugfix and other minor updates"},
+                              {"AskAlways", "Ask before downloading any updates"}};
+    GtkWidget *first = nullptr;
+    std::vector<GtkWidget *> checks;
+    for (const M &m : modes) {
+        GtkWidget *ck = gtk_check_button_new_with_label(m.text);
+        if (first)
+            gtk_check_button_set_group(GTK_CHECK_BUTTON(ck), GTK_CHECK_BUTTON(first));
+        else
+            first = ck;
+        gtk_widget_set_name(ck, (std::string("updates-mode-") + m.mode).c_str());
+        setMargins(ck, 4, 8, 4, 8);
+        gtk_box_append(GTK_BOX(box), ck);
+        checks.push_back(ck);
+    }
+    auto quiet = std::make_shared<bool>(false);
+    for (size_t i = 0; i < checks.size(); ++i) {
+        const std::string mode = modes[i].mode;
+        on(checks[i], "toggled", [ck = checks[i], mode, quiet] {
+            if (!*quiet && gtk_check_button_get_active(GTK_CHECK_BUTTON(ck)))
+                st().call("coreSetUpdateMode", J{{"mode", mode}});
+        });
+    }
+    st().watch(mb, "serverSettings", [checks, quiet, mb] {
+        JsonObject *u = jobj(setupObj(), "update");
+        gtk_widget_set_visible(mb, jbool(u, "supported", true));
         *quiet = true;
-        adw_spin_row_set_range(ADW_SPIN_ROW(cores), 1, std::max<gint64>(1, jint(a, "parallelMax", 1)));
-        adw_spin_row_set_value(ADW_SPIN_ROW(cores), double(jint(a, "parallel", 1)));
+        for (size_t i = 0; i < checks.size(); ++i)
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(checks[i]), jstr(u, "mode") == modes[i].mode);
         *quiet = false;
     });
-    on(cores, "notify::value", [cores, quiet] {
-        if (!*quiet)
-            st().call("analysisSet", J{{"speed", "Fast"}, {"parallel", int(adw_spin_row_get_value(ADW_SPIN_ROW(cores)))}});
-    });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(an), cores);
-    GtkWidget *od = comboRow(an, "On-demand audio analysis speed", "When a music file that hasn't yet been analyzed is played, analysis is performed on-demand.", speeds,
-        [] { return jstr(jobj(st().propObj("libraryMaintenance"), "analysis"), "onDemand"); },
-        [](const std::string &v) { st().call("analysisSet", J{{"onDemand", v}}); }, {"libraryMaintenance"});
-    gtk_widget_set_name(od, "analysis-ondemand");
-    st().watch(an, "libraryMaintenance", [od, an] {
-        JsonObject *a = jobj(st().propObj("libraryMaintenance"), "analysis");
-        gtk_widget_set_visible(od, jbool(a, "onDemandSupported"));
-        gtk_widget_set_visible(an, jbool(a, "supported", true));
-    });
-
-    GtkWidget *bg = group(page, "Background Work", "Schedule library metadata updates and system maintenance");
-    GtkWidget *unsched = switchRow(bg, "Disable schedule (run continuously)", "Analysis can happen at any time, including during playback.",
-        [] { return jbool(jobj(st().propObj("libraryMaintenance"), "analysis"), "scheduleDisabled"); },
-        [](bool on) { st().call("analysisSet", J{{"scheduleDisabled", on}}); }, {"libraryMaintenance"});
-    gtk_widget_set_name(unsched, "bg-unscheduled");
-    auto timeRow = [&](const char *title, const char *member, const char *name) {
-        GtkWidget *row = adw_entry_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
-        adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(row), TRUE);
-        gtk_widget_set_name(row, name);
-        const std::string m = member;
-        auto *q = new bool(false);
-        g_object_set_data_full(G_OBJECT(row), "quiet", q, +[](gpointer p) { delete static_cast<bool *>(p); });
-        st().watch(row, "libraryMaintenance", [row, m, q] {
-            JsonObject *a = jobj(st().propObj("libraryMaintenance"), "analysis");
-            *q = true;
-            gtk_editable_set_text(GTK_EDITABLE(row), clockText(jint(a, m.c_str(), 0)).c_str());
-            gtk_widget_set_sensitive(row, !jbool(a, "scheduleDisabled"));
-            *q = false;
-        });
-        on(row, "apply", [row, m, q] {
-            bool ok = false;
-            const gint64 s = parseClock(gtk_editable_get_text(GTK_EDITABLE(row)), &ok);
-            if (!ok) {
-                app().toast("Use a time like 02:30.");
-                return;
-            }
-            if (!*q)
-                st().call("analysisSet", J{{m.c_str(), s}});
-        });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(bg), row);
-    };
-    timeRow("Start time", "scheduleStart", "bg-start");
-    timeRow("End time", "scheduleEnd", "bg-end");
-    GtkWidget *hint = actionRow("The window must be at least 4 hours long");
-    gtk_widget_add_css_class(hint, "dim-label");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(bg), hint);
-    return subpageOf("Library", page);
-}
-
-// ============================================================================================
-// Services (read-only)
-// ============================================================================================
-AdwNavigationPage *servicesPage()
-{
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g = group(page, "Connected to your server",
-                         "What each service says about its login. Signing in or out happens in Roon itself: Loom has no login forms.");
-    dynamicRows(g, {"serviceLogins"}, [](std::vector<GtkWidget *> &rows) {
-        JsonArray *list = st().propArr("serviceLogins");
-        if (!jlen(list)) {
-            rows.push_back(actionRow("Nothing reported yet."));
-            return;
-        }
-        for (guint i = 0; i < jlen(list); ++i) {
-            JsonObject *s = jat(list, i);
-            const std::string status = jstr(s, "status");
-            std::string text = jstr(s, "statusText");
-            if (text.empty())
-                text = status == "NotSupported" ? "Not supported" : status == "Disabled" ? "Disabled" : status == "NoAccountConfigured" ? "Not configured" : status;
-            std::string sub = text;
-            if (jbool(s, "signedIn") && !jstr(s, "username").empty())
-                sub += " · " + jstr(s, "username");
-            GtkWidget *row = actionRow(jstr(s, "name"), sub);
-            gtk_widget_set_name(row, ("service-" + jstr(s, "id")).c_str());
-            GtkWidget *dot = gtk_image_new_from_icon_name(jbool(s, "signedIn") ? "object-select-symbolic" : "window-close-symbolic");
-            gtk_widget_add_css_class(dot, jbool(s, "signedIn") ? "success" : "dim-label");
-            adw_action_row_add_suffix(ADW_ACTION_ROW(row), dot);
-            rows.push_back(row);
-        }
-    });
-    return subpageOf("Services", page);
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    return mb;
 }
 
 } // namespace
 
-// The Roon Server card and the rows that open its subpages.
-void serverGroups(GtkWidget *page)
+// popup_version_device_info: "<label>  -  <value>" lines.
+GtkWidget *deviceInfoButton(std::function<std::vector<std::pair<std::string, std::string>>()> rows, std::initializer_list<const char *> props)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "dialog-information-symbolic");
+    addClasses(mb, {"flat", "circular"});
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(mb, "Device info");
+    gtk_widget_set_name(mb, "device-info");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *box = vbox(4);
+    setMargins(box, 12);
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    st().watchMany(box, props, [box, rows] {
+        clearChildren(box);
+        gtk_box_append(GTK_BOX(box), label("Device info", {"heading"}));
+        for (const auto &r : rows())
+            if (!r.second.empty()) {
+                GtkWidget *l = label(r.first + "  -  " + r.second);
+                gtk_label_set_selectable(GTK_LABEL(l), TRUE);
+                gtk_box_append(GTK_BOX(box), l);
+            }
+    });
+    return mb;
+}
+
+void serverVersionGroup(GtkWidget *page)
 {
     GtkWidget *g = group(page, "Roon Server");
-    GtkWidget *name = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Server name");
-    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(name), TRUE);
-    gtk_widget_set_name(name, "server-name");
-    auto *quiet = new bool(false);
-    g_object_set_data_full(G_OBJECT(name), "quiet", quiet, +[](gpointer p) { delete static_cast<bool *>(p); });
-    st().watch(name, "serverSettings", [name, quiet] {
-        JsonObject *ss = st().propObj("serverSettings");
-        gtk_widget_set_visible(name, ss != nullptr);
-        *quiet = true;
-        if (!gtk_widget_has_focus(name))
-            gtk_editable_set_text(GTK_EDITABLE(name), jstr(jobj(ss, "setup"), "name").empty() ? jstr(jobj(ss, "server"), "name").c_str() : jstr(jobj(ss, "setup"), "name").c_str());
-        *quiet = false;
-    });
-    on(name, "apply", [name, quiet] {
-        const std::string n = gtk_editable_get_text(GTK_EDITABLE(name));
-        if (!*quiet && !n.empty())
-            st().call("coreSetMachineName", J{{"name", n}});
-    });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), name);
-    GtkWidget *signedIn = actionRow("Signed in as", "");
-    gtk_widget_set_name(signedIn, "server-account");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), signedIn);
-    GtkWidget *account = actionRow("Account", "");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), account);
-    GtkWidget *hw = actionRow("Server", "");
+    GtkWidget *hw = actionRow("", "");
+    adw_action_row_add_prefix(ADW_ACTION_ROW(hw), gtk_image_new_from_icon_name("network-server-symbolic"));
+    adw_action_row_add_suffix(ADW_ACTION_ROW(hw), deviceInfoButton([] {
+        JsonObject *srv = jobj(st().propObj("serverSettings"), "server");
+        std::vector<std::pair<std::string, std::string>> r;
+        r.push_back({"Roon Server version", jstr(st().propObj("updates"), "current").empty() ? st().propStr("coreVersion") : jstr(st().propObj("updates"), "current")});
+        if (!jstr(srv, "hardwareModel").empty())
+            r.push_back({jstr(srv, "hardwareModel") + " extension version", jstr(srv, "firmwareVersion")});
+        r.push_back({"RoonOS version", jstr(srv, "roonOsVersion")});
+        r.push_back({"Vendor version", jstr(srv, "vendorVersion")});
+        r.push_back({"Hardware Serial number", jstr(srv, "serialNumber")});
+        r.push_back({"Hardware Vendor", jstr(srv, "hardwareVendor")});
+        r.push_back({"Hardware model", jstr(srv, "hardwareModel")});
+        r.push_back({"IP address", jstr(srv, "ipAddress")});
+        r.push_back({"OS version", jstr(srv, "osVersion").empty() ? jstr(srv, "platform") : jstr(srv, "osVersion")});
+        return r;
+    }, {"serverSettings", "updates", "coreVersion"}));
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), hw);
-    st().watch(g, "serverSettings", [signedIn, account, hw] {
-        JsonObject *ss = st().propObj("serverSettings");
-        JsonObject *acc = jobj(ss, "account"), *srv = jobj(ss, "server");
-        gtk_widget_set_visible(signedIn, ss != nullptr);
-        gtk_widget_set_visible(account, ss != nullptr);
-        gtk_widget_set_visible(hw, ss != nullptr);
-        std::string who = jstr(acc, "firstName");
-        if (!jstr(acc, "lastName").empty())
-            who += (who.empty() ? "" : " ") + jstr(acc, "lastName");
-        if (!jstr(acc, "email").empty())
-            who += (who.empty() ? "" : " · ") + jstr(acc, "email");
-        setSubtitle(signedIn, jstr(acc, "status") == "LoggedIn" ? who : "No account is signed in.");
-        const std::string status = jstr(acc, "status");
-        setSubtitle(account, (status == "LoggedIn" ? "Signed in" : status == "NoAccountConfigured" ? "Not configured" : status) + (jstr(acc, "country").empty() ? "" : " · " + jstr(acc, "country")));
+    st().watchMany(hw, {"serverSettings", "coreName"}, [hw] {
+        JsonObject *srv = jobj(st().propObj("serverSettings"), "server");
+        const std::string name = jstr(srv, "name").empty() ? st().propStr("coreName") : jstr(srv, "name");
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(hw), name.empty() ? "Roon Server" : name.c_str());
         std::string h;
-        for (const std::string &p : {jstr(srv, "hardwareVendor"), jstr(srv, "hardwareModel"), jstr(srv, "platform"), jstr(srv, "roonOsVersion")})
+        for (const std::string &p : {jstr(srv, "hardwareVendor"), jstr(srv, "hardwareModel"), jstr(srv, "ipAddress")})
             if (!p.empty())
                 h += (h.empty() ? "" : " · ") + p;
         setSubtitle(hw, h);
@@ -618,6 +640,7 @@ void serverGroups(GtkWidget *page)
         adw_action_row_add_suffix(ADW_ACTION_ROW(update), w);
         gtk_widget_set_visible(w, FALSE);
     }
+    adw_action_row_add_suffix(ADW_ACTION_ROW(update), updateModeButton());
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), update);
     GtkWidget *log = adw_expander_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(log), "Read change log");
@@ -627,10 +650,7 @@ void serverGroups(GtkWidget *page)
     gtk_label_set_wrap(GTK_LABEL(logText), TRUE);
     gtk_label_set_xalign(GTK_LABEL(logText), 0);
     gtk_label_set_selectable(GTK_LABEL(logText), TRUE);
-    gtk_widget_set_margin_top(logText, 12);
-    gtk_widget_set_margin_bottom(logText, 12);
-    gtk_widget_set_margin_start(logText, 12);
-    gtk_widget_set_margin_end(logText, 12);
+    setMargins(logText, 12);
     gtk_widget_set_visible(log, FALSE);
     adw_expander_row_add_row(ADW_EXPANDER_ROW(log), logText);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), log);
@@ -688,34 +708,34 @@ void serverGroups(GtkWidget *page)
         const std::string cl = jstr(u, "changeLog");
         gtk_label_set_text(GTK_LABEL(logText), cl.empty() ? "Loading…" : cl.c_str());
     });
+}
 
-    GtkWidget *more = group(page, nullptr);
-    GtkWidget *setupRow = navRow("Setup", "Server name, Squeezebox, Linn streaming, HQPlayer", [] { pushSubpage(setupPage()); });
-    gtk_widget_set_name(setupRow, "settings-first-focus");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), setupRow);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Roon ARC", "Status of remote access", [] { pushSubpage(arcPage()); }));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Backups", "Scheduled backups and Backup now", [] { pushSubpage(backupsPage()); }));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Library", "Maintenance, skipped files, analysis, import settings", [] { pushSubpage(libraryPage()); }));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(more), navRow("Services", "Login state of your streaming and scrobbling services", [] { pushSubpage(servicesPage()); }));
+GtkWidget *serverTab(const std::string &id)
+{
+    if (id == "setup")
+        return setupPrefs();
+    if (id == "arc")
+        return arcPrefs();
+    if (id == "services")
+        return servicesPrefs();
+    if (id == "backups")
+        return backupsPrefs();
+    return libraryPrefs();
 }
 
 AdwNavigationPage *serverSubpage(const std::string &name)
 {
     if (name == "setup")
-        return setupPage();
+        return subpageOf("Setup", setupPrefs());
     if (name == "arc")
-        return arcPage();
+        return subpageOf("Roon ARC", arcPrefs());
     if (name == "backups")
-        return backupsPage();
+        return subpageOf("Backups", backupsPrefs());
     if (name == "library")
-        return libraryPage();
+        return subpageOf("Library", libraryPrefs());
     if (name == "services")
-        return servicesPage();
-    if (name == "skipped")
-        return skippedPage();
-    if (name == "import")
-        return importSettingsPage();
-    return nullptr;
+        return subpageOf("Services", servicesPrefs());
+    return librarySubpage(name);
 }
 
 } // namespace sui

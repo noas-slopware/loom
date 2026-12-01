@@ -2,6 +2,7 @@
 
 #include "menus.h"
 #include "pages/browse.h"
+#include "muse.h"
 #include "pages/pages.h"
 #include "pages/settings.h"
 #include "player.h"
@@ -456,6 +457,7 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>Right", [] { app().forward(); });
     shortcut(sc, "<Alt>Right", [] { app().forward(); });
     shortcut(sc, "<Control>comma", [] { app().go("settings"); });
+    shortcut(sc, "<Control>slash", [] { openMuse(); });   // Roon: Ctrl-/ "Show MUSE"
     shortcut(sc, "F5", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>r", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>question", [] { showShortcuts(); });
@@ -867,6 +869,7 @@ void buildShell(App &a)
     installAlerts();
     installBookmarks();
     applyClientPrefs();
+    installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import
 
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });

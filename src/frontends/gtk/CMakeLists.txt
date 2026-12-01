@@ -29,7 +29,7 @@ add_executable(loom-gtk
     widgets.h widgets.cpp
     menus.h menus.cpp
     albumimages.cpp
-    edit.cpp edit_multi.cpp
+    edit.cpp edit_multi.cpp editparts.h editparts.cpp wizards.h identify.cpp exportshare.cpp sharecard.cpp albumizer.cpp pickers2.cpp
     selection.h selection.cpp selectionbars.cpp
     deleteflow.cpp
     lyrics.h lyrics.cpp
@@ -40,6 +40,7 @@ add_executable(loom-gtk
     queueextras.h queueextras.cpp
     signalpath.h signalpath.cpp
     muse.h muse.cpp muse_eq.cpp
+    sandbox.h weblinks.h weblinks.cpp
     queue.h queue.cpp
     queuetools.cpp
     queueparts.cpp
@@ -88,6 +89,7 @@ add_executable(loom-gtk
     pages/settings.h
     pages/settings_sub.cpp
     pages/settings_server.cpp
+    pages/settings_tabs.cpp pages/settings_backups.cpp pages/settings_library.cpp pages/settings_play.cpp pages/settings_about.cpp pages/settings_ext.cpp pages/importdrop.cpp pages/folderselect.cpp
     pages/storage.cpp
     pages/settings_audio.cpp
     pages/viewall.cpp

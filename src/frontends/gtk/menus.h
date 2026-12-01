@@ -57,6 +57,20 @@ void openQueueExportDialog(const std::string &scope);
 
 // "Share…": asks the Core for a link to an album, track or artist (kind album | track | artist) and offers Copy link.
 void openShareDialog(const std::string &kind, const std::string &oid);
+// exportshare.cpp: Roon's Export dialog (Folder / Soundiiz / Excel cards) for itemExport args, the Share entry (a link with
+// Copy link and Email, or the image card when the Core doesn't share links; linkEntry: the "shareLink" entry), and the
+// app-wide watcher that shows dialog_share_error.
+void openExportCards(const J &itemExportArgs);
+void openShareEntry(const std::string &kind, const std::string &oid, bool linkEntry);
+void watchShareErrors();
+void exportsList();   // dialog_exports
+// pickers2.cpp: Roon's "Manage tags" form (after loadTagsFor / loadTags), the "Remove tag" popup on a track's tag links,
+// and the Genres editor.
+void tagPickerForm();
+void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string &tagName, const std::string &kind, const std::string &oid);
+void tagLinksRemoveMenu(GtkWidget *label, JsonArray *tags, const std::string &trackOid);
+void openGenreEditorRoon(const std::string &name, const std::string &oid);
+void fileTagsDialog(const std::string &subtitle, JsonArray *tags);   // dialog_file_tags
 
 // Playlist actions (rail +, My Playlists, ⋯ menus).
 void newPlaylist();

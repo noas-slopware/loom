@@ -5,6 +5,8 @@
 #include "menus.h"
 
 #include "app.h"
+#include "editparts.h"
+#include "wizards.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -39,8 +41,17 @@ struct StringsField {   // genres, labels: the union is shown, the user adds and
     GtkWidget *box = nullptr;
 };
 
+// Credits and primary artist links of the multi editor: adds and removes only (MultiCreditsEditUnit / MultiPerformersEditUnit).
+struct PeopleField {
+    std::string key;
+    std::vector<J> values;           // every item's, for reference (the remove picker's rows)
+    std::vector<J> adds, removes;
+    GtkWidget *summary = nullptr;
+};
+
 struct PrefRow {
     std::string key, title;
+    std::vector<std::string> values;   // the choices after "No change" (Roon's checkmark that clears)
     GtkWidget *row = nullptr;   // an AdwComboRow: No change / Prefer Roon's data / Prefer file data
 };
 
@@ -52,6 +63,9 @@ struct MEditor {
     std::vector<std::string> oids; // what loomd resolved (editInfo.oids)
     std::vector<std::unique_ptr<MField>> fields;
     std::vector<StringsField> lists;
+    std::vector<std::shared_ptr<PeopleField>> people;
+    GtkWidget *typeRow = nullptr;    // Album type: "Mixed" until one is chosen
+    std::string typeLoaded;
     std::vector<PrefRow> prefs;
     GtkWidget *importRow = nullptr;
     std::vector<std::string> importChoices;   // "", "creation", "modification"
@@ -105,6 +119,11 @@ bool fieldValid(const MField *f)
 
 bool dirty(const MEditor *e)
 {
+    for (const auto &pf : e->people)
+        if (!pf->adds.empty() || !pf->removes.empty())
+            return true;
+    if (e->typeRow && adw_combo_row_get_selected(ADW_COMBO_ROW(e->typeRow)) > 0)
+        return true;
     for (const auto &f : e->fields)
         if (fieldChanged(f.get()))
             return true;
@@ -156,6 +175,17 @@ J saveFields(MEditor *e)
     for (const StringsField &l : e->lists)
         if (!l.adds.empty() || !l.removes.empty())
             fields.set(l.key.c_str(), J{{"adds", Jv::strings(l.adds)}, {"removes", Jv::strings(l.removes)}});
+    for (const auto &pf : e->people)
+        if (!pf->adds.empty() || !pf->removes.empty()) {
+            std::vector<Jv> a(pf->adds.begin(), pf->adds.end()), r(pf->removes.begin(), pf->removes.end());
+            fields.set(pf->key.c_str(), J{{"adds", Jv::array(a)}, {"removes", Jv::array(r)}});
+        }
+    if (e->typeRow) {
+        static const char *types[] = {"", "Main", "Single", "ExtendedPlay", "Soundtrack", "Other"};
+        const guint i = adw_combo_row_get_selected(ADW_COMBO_ROW(e->typeRow));
+        if (i > 0 && i < 6 && types[i] != e->typeLoaded)
+            fields.set("type", types[i]);
+    }
     return fields;
 }
 
@@ -163,8 +193,8 @@ J savePrefs(MEditor *e)
 {
     J prefs;
     for (const PrefRow &p : e->prefs)
-        if (const guint s = adw_combo_row_get_selected(ADW_COMBO_ROW(p.row)); s != 0)
-            prefs.set(p.key.c_str(), s == 1 ? "meta" : "file");
+        if (const guint s = adw_combo_row_get_selected(ADW_COMBO_ROW(p.row)); s != 0 && s <= p.values.size())
+            prefs.set(p.key.c_str(), p.values[s - 1]);
     return prefs;
 }
 
@@ -320,47 +350,73 @@ void addList(MEditor *e, GtkWidget *page, JsonObject *fields, const char *key, c
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(gg));
 }
 
-GtkWidget *prefsGroup(MEditor *e)
+// Roon's "Metadata preference" tab: "Set preference for N albums:" with Prefer Roon / Prefer file per field (Artwork also
+// Prefer best), then the tracks' import date; "No change" is Roon's checkmark that clears a choice.
+GtkWidget *prefsPage(MEditor *e, int count)
 {
-    // Roon's "Metadata preference" panel: per field, Roon's data or the file's, for every selected item.
     struct P {
         const char *key, *title;
+        int set;   // 0 Roon / file, 1 + best, 2 import date
     };
-    static const P tracks[] = {{"title", "Title"}, {"mediaNumber", "Media number"}, {"trackNumber", "Track number"}, {"live", "Live"},
-                               {"performanceLocation", "Recording location"}, {"performanceStartDate", "Recording start date"},
-                               {"performanceEndDate", "Recording end date"}};
-    static const P albums[] = {{"title", "Title"}, {"performedBy", "Album artist"}, {"originalReleaseDate", "Original release date"},
-                               {"releaseDate", "Release date"}, {"compilation", "Compilation"}, {"labels", "Labels"}, {"country", "Release country"},
-                               {"productCode", "Product code"}, {"catalogNumber", "Catalog number"}};
-    GtkWidget *g = adw_preferences_group_new();
-    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), "Metadata preference");
-    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g),
+    static const P tracks[] = {{"title", "Title", 0}, {"mediaNumber", "Media number", 0}, {"trackNumber", "Track number", 0},
+                               {"performanceLocation", "Recording location", 0}, {"performanceStartDate", "Recording start date", 0},
+                               {"performanceEndDate", "Recording end date", 0}, {"live", "Live", 0}};
+    static const P albums[] = {{"mainImage", "Artwork", 1}, {"title", "Title", 0}, {"performedBy", "Album artist", 0},
+                               {"originalReleaseDate", "Original release date", 0}, {"releaseDate", "Release date", 0}, {"compilation", "Compilation", 0},
+                               {"labels", "Labels", 0}, {"country", "Release country", 0}, {"productCode", "Product code", 0}, {"catalogNumber", "Catalog number", 0}};
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *intro = adw_preferences_group_new();
+    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(intro),
                                           "Roon uses data from its own metadata databases and your files to present you with the data you see. If you prefer some fields to come from files vs Roon, you can set that up here.");
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(intro));
+    const bool trk = e->kind == "track";
+    const std::string n = std::to_string(count);
+    GtkWidget *g = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), ("Set preference for " + n + (trk ? " tracks:" : " albums:")).c_str());
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
     e->prefs.clear();
-    auto add = [&](const P &p) {
+    auto add = [&](GtkWidget *grp, const char *key, const char *title, int set) {
         PrefRow pr;
-        pr.key = p.key;
-        pr.title = std::string("Set preference for ") + p.title;
+        pr.key = key;
+        pr.title = title;
         pr.row = adw_combo_row_new();
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pr.row), pr.title.c_str());
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pr.row), title);
         GtkStringList *items = gtk_string_list_new(nullptr);
         gtk_string_list_append(items, "No change");
-        gtk_string_list_append(items, "Prefer Roon's data");
-        gtk_string_list_append(items, "Prefer file data");
+        if (set == 2) {
+            gtk_string_list_append(items, "Prefer file modification date");
+            gtk_string_list_append(items, "Prefer file creation date");
+            gtk_string_list_append(items, "Prefer Roon import time");
+            pr.values = {"modification", "creation", "roon"};
+        } else {
+            gtk_string_list_append(items, "Prefer Roon");
+            gtk_string_list_append(items, "Prefer file");
+            pr.values = {"meta", "file"};
+            if (set == 1) {
+                gtk_string_list_append(items, "Prefer best");
+                pr.values.push_back("base");
+            }
+        }
         adw_combo_row_set_model(ADW_COMBO_ROW(pr.row), G_LIST_MODEL(items));
         g_object_unref(items);
-        gtk_widget_set_name(pr.row, (std::string("medit-pref-") + p.key).c_str());
+        gtk_widget_set_name(pr.row, (std::string("medit-pref-") + key).c_str());
         on(pr.row, "notify::selected", [e] { refreshState(e); });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pr.row);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(grp), pr.row);
         e->prefs.push_back(std::move(pr));
     };
-    if (e->kind == "track")
+    if (trk) {
         for (const P &p : tracks)
-            add(p);
-    else
+            add(g, p.key, p.title, p.set);
+        add(g, "importDate", "Import date", 2);
+    } else {
         for (const P &p : albums)
-            add(p);
-    return g;
+            add(g, p.key, p.title, p.set);
+        GtkWidget *g2 = adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), ("Set preference for the tracks of " + n + " albums").c_str());
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
+        add(g2, "trackImportDate", "Import date", 2);
+    }
+    return page;
 }
 
 GtkWidget *optionsPage(MEditor *e)
@@ -418,6 +474,19 @@ GtkWidget *optionsPage(MEditor *e)
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
         on(row, "activated", [e] { S().call("versionsGroup", J{{"oids", Jv::strings(e->oids)}}); });
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+        // "Merge albums": the track grouping editor over every selected album (loomd answers Roon's over-150 warning)
+        GtkWidget *merge = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(merge), "Merge albums");
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(merge), "Merges the selected albums into one new album.");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(merge), gtk_image_new_from_icon_name("list-add-symbolic"));
+        gtk_widget_set_name(merge, "medit-merge-albums");
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(merge), TRUE);
+        on(merge, "activated", [e] {
+            const std::vector<std::string> oids = e->oids;
+            adw_dialog_close(e->dialog);
+            openAlbumizer(oids, {});
+        });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), merge);
     }
     GtkWidget *del = adw_action_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(del), alb ? "Delete albums" : "Delete tracks");
@@ -435,8 +504,85 @@ GtkWidget *optionsPage(MEditor *e)
     return page;
 }
 
+std::string personName(const J &j)
+{
+    JsonObject *o = j.obj();
+    if (jobj(o, "performer"))
+        return jstr(jobj(o, "performer"), "name") + (jstr(o, "role").empty() ? "" : " (" + jstr(o, "role") + ")");
+    return jstr(o, "name");
+}
+
+// "Credits" / "Primary artist links": Add (Choose artist, then Choose role for credits) and Remove (popup_remove_objects_picker).
+void addPeople(MEditor *e, GtkWidget *page, JsonObject *fields, const char *key, const char *title, bool credits)
+{
+    JsonObject *f = jobj(fields, key);
+    if (!f)
+        return;
+    auto pf = std::make_shared<PeopleField>();
+    pf->key = key;
+    JsonArray *vals = jarr(f, "values");
+    for (guint i = 0; i < jlen(vals); ++i)
+        pf->values.push_back(J(jat(vals, i)));
+    e->people.push_back(pf);
+    GtkWidget *g = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), title);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+    pf->summary = adw_action_row_new();
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pf->summary);
+    auto show = [pf, credits] {
+        std::string s = std::to_string(pf->values.size()) + (credits ? " credits" : " artists");
+        if (!pf->adds.empty())
+            s += " \u00b7 " + std::to_string(pf->adds.size()) + " added";
+        if (!pf->removes.empty())
+            s += " \u00b7 " + std::to_string(pf->removes.size()) + " removed";
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pf->summary), s.c_str());
+    };
+    show();
+    GtkWidget *add = gtk_button_new_with_label("Add");
+    GtkWidget *rm = gtk_button_new_with_label("Remove");
+    for (GtkWidget *b : {add, rm}) {
+        addClasses(b, {"flat"});
+        gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(pf->summary), b);
+    }
+    gtk_widget_set_name(add, ("medit-" + pf->key + "-add").c_str());
+    gtk_widget_set_name(rm, ("medit-" + pf->key + "-remove").c_str());
+    onClick(add, [e, pf, credits, show] {
+        pickArtist("Choose artist", [e, pf, credits, show](const J &perf) {
+            JsonObject *p = perf.obj();
+            J who = jstr(p, "id").empty() ? J{{"name", jstr(p, "name")}} : J{{"id", jstr(p, "id")}, {"name", jstr(p, "name")}};
+            if (!credits) {
+                pf->adds.push_back(who);
+                show();
+                refreshState(e);
+                return;
+            }
+            pickRole([e, pf, show, who](const std::string &role) {
+                pf->adds.push_back(J{{"performer", who}, {"role", role}});
+                show();
+                refreshState(e);
+            });
+        });
+    });
+    onClick(rm, [e, pf, show, title, credits] {
+        std::vector<std::pair<std::string, std::string>> rows;
+        for (const J &v : pf->values)
+            rows.push_back({personName(v), ""});
+        removeObjectsPicker(credits ? "Remove credits" : "Remove primary artist links", rows, [e, pf, show](const std::vector<int> &marked) {
+            for (int i : marked)
+                if (size_t(i) < pf->values.size())
+                    pf->removes.push_back(pf->values[size_t(i)]);
+            show();
+            refreshState(e);
+        });
+        (void)title;
+    });
+}
+
 void build(MEditor *e, JsonObject *info)
 {
+    e->people.clear();
+    e->typeRow = nullptr;
     e->fields.clear();
     e->lists.clear();
     e->importRow = nullptr;
@@ -467,6 +613,7 @@ void build(MEditor *e, JsonObject *info)
             addField(e, flags, fields, "pick", "Pick", FType::Bool);
             addField(e, flags, fields, "explicit", "Contains explicit lyrics", FType::Bool);
             addField(e, flags, fields, "hidden", "Hidden", FType::Bool);
+            addPeople(e, edit, fields, "credits", "Credits", true);
         } else {
             addField(e, g, fields, "performedBy", "Album artist", FType::String);
             addField(e, g, fields, "version", "Version", FType::String);
@@ -483,8 +630,24 @@ void build(MEditor *e, JsonObject *info)
             addField(e, flags, fields, "hidden", "Hidden", FType::Bool);
             addList(e, edit, fields, "genres", "Genres", "Search for genre");
             addList(e, edit, fields, "labels", "Labels", "Search for label");
+            // Album type: Roon's choices, "Mixed" when the albums differ
+            JsonObject *t = jobj(fields, "type");
+            e->typeLoaded = jbool(t, "mixed") ? "" : jstr(t, "value");
+            e->typeRow = adw_combo_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(e->typeRow), "Album type");
+            const std::string cur = e->typeLoaded.empty() ? "Mixed" : e->typeLoaded;
+            const char *types[] = {cur.c_str(), "Main", "Single", "ExtendedPlay", "Soundtrack", "Other", nullptr};
+            GtkStringList *tl = gtk_string_list_new(types);
+            adw_combo_row_set_model(ADW_COMBO_ROW(e->typeRow), G_LIST_MODEL(tl));
+            g_object_unref(tl);
+            gtk_widget_set_name(e->typeRow, "medit-type");
+            on(e->typeRow, "notify::selected", [e] { refreshState(e); });
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), e->typeRow);
+            addPeople(e, edit, fields, "mainPerformers", "Primary artist links", false);
         }
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(edit), ADW_PREFERENCES_GROUP(flags));
+        if (e->kind != "track")
+            addPeople(e, edit, fields, "credits", "Credits", true);
         if (e->kind == "track") {
             JsonObject *imp = jobj(info, "importDate");
             if (jbool(imp, "fromCreation") || jbool(imp, "fromModification")) {
@@ -511,13 +674,15 @@ void build(MEditor *e, JsonObject *info)
             }
         }
     }
-    adw_preferences_page_add(ADW_PREFERENCES_PAGE(edit), ADW_PREFERENCES_GROUP(prefsGroup(e)));
 
-    // the two tabs of Roon's editor: the fields, and Options
+    // Roon's tabs: the fields, the metadata preferences, and the options
+    const bool trk = e->kind == "track";
     GtkWidget *stack = adw_view_stack_new();
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), edit, "edit", "Edit");
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), optionsPage(e), "options", "Options");
-    adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(e->tabs), ADW_VIEW_STACK(stack));
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), edit, "edit", trk ? "Edit tracks" : "Edit albums", "document-edit-symbolic");
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), prefsPage(e, std::max<int>(int(e->oids.size()), int(jint(info, "count", 0)))), "prefs",
+                                        "Metadata preference", "emblem-system-symbolic");
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), optionsPage(e), "options", trk ? "Track options" : "Album options", "view-more-symbolic");
+    adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(e->tabs), ADW_VIEW_STACK(stack));
     gtk_widget_set_vexpand(stack, TRUE);
     clearChildren(e->body);
     gtk_box_append(GTK_BOX(e->body), stack);
@@ -599,10 +764,14 @@ void openMultiEditor(const std::string &kindIn, const J &target)
     addClasses(e->save, {"suggested-action"});
     gtk_widget_set_sensitive(e->save, FALSE);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), e->save);
-    e->tabs = adw_inline_view_switcher_new();   // Roon's two tabs, text only
-    adw_inline_view_switcher_set_display_mode(ADW_INLINE_VIEW_SWITCHER(e->tabs), ADW_INLINE_VIEW_SWITCHER_LABELS);
-    adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), e->tabs);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    // Roon's three tabs under the header, as in the single editor
+    e->tabs = adw_view_switcher_new();
+    adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(e->tabs), ADW_VIEW_SWITCHER_POLICY_WIDE);
+    gtk_widget_set_name(e->tabs, "medit-tabs");
+    gtk_widget_set_halign(e->tabs, GTK_ALIGN_CENTER);
+    setMargins(e->tabs, 6, 12, 6, 12);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), e->tabs);
     e->stack = adw_view_stack_new();
     e->body = vbox(0);
     gtk_widget_set_name(e->body, "medit-body");

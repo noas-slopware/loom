@@ -3,6 +3,7 @@
 #include "pages/pages.h"
 #include "pages/settings.h"
 #include "player.h"
+#include "sandbox.h"
 
 #include <glib/gstdio.h>
 
@@ -198,6 +199,8 @@ void App::openUri(const std::string &uri)
         g_printerr("loom-gtk: openUri (not opened in a test run): %s\n", uri.c_str());
         return;
     }
+    if (sandboxBlocks(uri))
+        return;
     GtkUriLauncher *l = gtk_uri_launcher_new(uri.c_str());
     gtk_uri_launcher_launch(l, win ? GTK_WINDOW(win) : nullptr, nullptr, nullptr, nullptr);
     g_object_unref(l);

@@ -12,9 +12,10 @@
 
 namespace loom::gtk {
 
+std::string clientTheme();   // "light" | "dark" | "" (follow the desktop)
+
 namespace {
 using namespace sui;
-void clientGroup(GtkWidget *page);
 
 GtkWidget *newPage(const char *name, const char *title, const char *icon)
 {
@@ -191,15 +192,17 @@ void profilesGroup(GtkWidget *page)
 
 void extensionsGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Extensions");
-    propSwitch(g, "Auto-approve Loom and DMS", "autoApproveExtensions", true, "Automatically enable Loom and DMS Roon extensions when detected.");
+    GtkWidget *top = group(page, nullptr);
+    propSwitch(top, "Auto-approve Loom and DMS", "autoApproveExtensions", true, "Automatically enable Loom and DMS Roon extensions when detected.");
     GtkWidget *auth = navRow("Authorizations", "", [] { pushSubpage(authorizationsPage()); });
+    gtk_widget_set_name(auth, "ext-authorizations");
     st().watch(auth, "extensionAuthorizations", [auth] {
         const guint n = jlen(st().propArr("extensionAuthorizations"));
         setSubtitle(auth, n == 0 ? "No saved authorizations." : n == 1 ? "1 authorized extension" : std::to_string(n) + " authorized extensions");
     });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), auth);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(top), auth);
 
+    GtkWidget *g = group(page, "Discovered Roon extensions");
     dynamicRows(g, {"extensions", "selfExtensionId"}, [g](std::vector<GtkWidget *> &rows) {
         JsonArray *arr = st().propArr("extensions");
         const std::string self = st().propStr("selfExtensionId");
@@ -226,6 +229,11 @@ void extensionsGroup(GtkWidget *page)
                 gtk_widget_set_name(st2, "ext-status");
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), st2);
             }
+            if (jbool(e, "supportsSettings")) {   // dialog_extension_settings
+                GtkWidget *sb = rowButton("Settings", [oid] { extensionSettingsDialog(oid); }, {"flat"});
+                gtk_widget_set_name(sb, "ext-settings");
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), sb);
+            }
             if (enable || pair || !isSelf) {
                 const char *text = enable ? "Enable" : pair ? "Pair" : "Disable";
                 const char *method = enable ? "authorizeExtension" : pair ? "pairExtension" : "deauthorizeExtension";
@@ -236,35 +244,23 @@ void extensionsGroup(GtkWidget *page)
             }
             rows.push_back(row);
         }
+        // Roon shows the header only over a list; Loom says so when there is none.
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), jlen(arr) ? "Discovered Roon extensions" : "");
         if (jlen(arr) == 0) {
             GtkWidget *none = actionRow("No extensions discovered", "Roon extensions running on your network appear here.");
             rows.push_back(none);
         }
-        (void)g;
     });
 }
 
-GtkWidget *corePage()
+GtkWidget *profilesPage()
 {
-    return lazyPage("core", "Roon", "network-server-symbolic", [](GtkWidget *page) {
-        serverGroups(page);
-        coreGroup(page);
-        profilesGroup(page);
-        extensionsGroup(page);
-        // The dialog would give its first focus to the Server name entry (text selected, a phone's keyboard up): start on
-        // the first row you can open instead.
-        std::function<GtkWidget *(GtkWidget *)> find = [&find](GtkWidget *w) -> GtkWidget * {
-            if (std::string(gtk_widget_get_name(w)) == "settings-first-focus")
-                return w;
-            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
-                if (GtkWidget *f = find(c))
-                    return f;
-            return nullptr;
-        };
-        if (dialog())
-            if (GtkWidget *first = find(page))
-                adw_dialog_set_focus(ADW_DIALOG(dialog()), first);
-    });
+    return lazyPage("profiles", "Profiles", "system-users-symbolic", [](GtkWidget *page) { profilesGroup(page); });
+}
+
+GtkWidget *extensionsPage()
+{
+    return lazyPage("extensions", "Extensions", "application-x-addon-symbolic", [](GtkWidget *page) { extensionsGroup(page); });
 }
 
 // --- General --------------------------------------------------------------------------------
@@ -313,15 +309,34 @@ std::string enabledSummary(const char *prop, const char *nameKey, const char *fa
 
 void browsingGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Browsing");
-    propSwitch(g, "Always show sidebar", "railStartsExpanded", true, "Keeps it open whenever the window is wide enough.");
+    GtkWidget *g = group(page, "Browsing preferences");
+    propSwitch(g, "Always show the sidebar (when space permits)", "railStartsExpanded", true);
     propSwitch(g, "Show playlists in the sidebar", "playlistsInRail", true);
     GtkWidget *album = navRow("Customize album display", "", [] { pushSubpage(albumDisplayPage()); });
     st().watch(album, "prefs", [album] { setSubtitle(album, albumDisplaySummary()); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), album);
     prefSwitch(g, "Allow for more covers and photos", "allowMoreCovers", false, "Smaller grid cells, so more albums and artists fit on screen.");
     prefSwitch(g, "Show scroll-to-top button", "showScrollToTop", true, "A floating button to jump back to the top of long pages.");
-    prefSwitch(g, "Show hidden tracks and albums", "showHidden", false, "Library views list what you hid too.");
+    // Roon's help icon beside the switch: win_show_hidden_help
+    GtkWidget *hidden = prefSwitch(g, "Show hidden tracks and albums", "showHidden", false);
+    GtkWidget *help = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(help), "help-about-symbolic");
+    addClasses(help, {"flat", "circular"});
+    gtk_widget_set_valign(help, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(help, "Show hidden tracks and albums");
+    gtk_widget_set_name(help, "setting-hidden-help");
+    GtkWidget *hp = gtk_popover_new();
+    GtkWidget *hb = vbox(6);
+    setMargins(hb, 12);
+    gtk_box_append(GTK_BOX(hb), label("Show hidden tracks and albums", {"heading"}));
+    GtkWidget *ht = label("Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Roon does not display "
+                          "these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown.");
+    gtk_label_set_wrap(GTK_LABEL(ht), TRUE);
+    gtk_label_set_max_width_chars(GTK_LABEL(ht), 40);
+    gtk_box_append(GTK_BOX(hb), ht);
+    gtk_popover_set_child(GTK_POPOVER(hp), hb);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(help), hp);
+    adw_action_row_add_suffix(ADW_ACTION_ROW(hidden), help);
     prefSwitch(g, "Folder browser shows cover art when available", "folderArt", true, "Folders with an album cover show it instead of the folder icon.");
     comboRow(g, "Show composer credits", "Which credit lines tracks show.", {{"Less", "less"}, {"Default", "default"}, {"More", "more"}, {"Always", "always"}},
              [] { return st().propStr("composerCredits").empty() ? std::string("default") : st().propStr("composerCredits"); },
@@ -352,8 +367,14 @@ void artistPageGroup(GtkWidget *page)
     adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Shows a strip on artist pages, with quick access to the artist's Essentials.");
     adw_switch_row_set_active(ADW_SWITCH_ROW(row), stateBool("artist", "essentials", true));
     gtk_widget_set_name(row, "setting-essentials");
-    on(row, "notify::active", [row] { stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row))); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+    // Under it, while it is on: Roon's "Show Drops creation suggestions"
+    GtkWidget *drops = prefSwitch(g, "Show Drops creation suggestions", "dropsCreationSuggestions", true, "Points out tracks in your library that do not have Drops yet.");
+    gtk_widget_set_visible(drops, stateBool("artist", "essentials", true));
+    on(row, "notify::active", [row, drops] {
+        stateSetBool("artist", "essentials", adw_switch_row_get_active(ADW_SWITCH_ROW(row)));
+        gtk_widget_set_visible(drops, adw_switch_row_get_active(ADW_SWITCH_ROW(row)));
+    });
 
     // The Core remembers which artists you hid Essentials for: say how many and bring them all back.
     GtkWidget *all = actionRow("Show Essentials for all artists", "");
@@ -461,7 +482,38 @@ void listenLaterGroup(GtkWidget *page)
 
 void streamingGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Streaming content");
+    GtkWidget *g = group(page, "Streaming content preferences");
+    // "Streaming service preference": shown with the Core's V2 support and a signed-in service
+    GtkWidget *pref = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pref), "Streaming service preference");
+    gtk_widget_set_name(pref, "setting-streaming-service");
+    auto prefValues = std::make_shared<std::vector<std::string>>();
+    auto prefQuiet = std::make_shared<bool>(false);
+    st().watch(pref, "serverSettings", [pref, prefValues, prefQuiet] {
+        JsonObject *s2 = jobj(st().propObj("serverSettings"), "streaming");
+        gtk_widget_set_visible(pref, jbool(s2, "supported"));
+        GtkStringList *sl = gtk_string_list_new(nullptr);
+        prefValues->clear();
+        guint sel = GTK_INVALID_LIST_POSITION;
+        for (guint i = 0; i < jlen(jarr(s2, "options")); ++i) {
+            JsonObject *o = jat(jarr(s2, "options"), i);
+            gtk_string_list_append(sl, jstr(o, "label").c_str());
+            prefValues->push_back(jstr(o, "value"));
+            if (prefValues->back() == jstr(s2, "value"))
+                sel = i;
+        }
+        *prefQuiet = true;
+        adw_combo_row_set_model(ADW_COMBO_ROW(pref), G_LIST_MODEL(sl));
+        adw_combo_row_set_selected(ADW_COMBO_ROW(pref), sel);
+        *prefQuiet = false;
+        g_object_unref(sl);
+    });
+    on(pref, "notify::selected", [pref, prefValues, prefQuiet] {
+        const guint i = adw_combo_row_get_selected(ADW_COMBO_ROW(pref));
+        if (!*prefQuiet && i < prefValues->size())
+            st().call("corePreferredStreamingService", J{{"value", (*prefValues)[i]}});
+    });
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pref);
     GtkWidget *edited = switchRow(g, "Prefer edited versions (\"Clean\")", "This does not block access to explicit content.",
                                   [] { return jbool(st().propObj("corePrefs"), "preferEdited"); },
                                   [](bool on) { st().call("corePref", J{{"key", "preferEdited"}, {"value", on}}); }, {"corePrefs"});
@@ -511,47 +563,88 @@ void streamingGroup(GtkWidget *page)
 GtkWidget *generalPage()
 {
     return lazyPage("general", "General", "preferences-system-symbolic", [](GtkWidget *page) {
+        coreGroup(page);
         browsingGroup(page);
         albumPageGroup(page);
         artistPageGroup(page);
         sortGroup(page);
         listenLaterGroup(page);
         streamingGroup(page);
-        clientGroup(page);
     });
 }
 
-// --- this device: Roon's client prefs the toolkit can honour ---------------------------------
-void clientGroup(GtkWidget *page)
+} // namespace
+
+// --- Setup: Roon's client prefs for this device (settings_setup_pane) ----------------------------
+void sui::clientGroup(GtkWidget *page)
 {
     GtkWidget *g = group(page, "This device", "These only change this window, not the Core or your other devices.");
+
+    // Theme: Roon's two themes; GTK switches at once, so there is nothing to restart.
+    comboRow(g, "Theme", nullptr, {{"Light", "light"}, {"Dark", "dark"}},
+             [] {
+                 const std::string t = clientTheme();
+                 return t.empty() ? std::string(adw_style_manager_get_dark(adw_style_manager_get_default()) ? "dark" : "light") : t;
+             },
+             [](const std::string &v) {
+                 g_key_file_set_string(app().state, "client", "theme", v.c_str());
+                 app().saveState();
+                 applyClientPrefs();
+             }, {});
+
+    // Text size: Roon's "Default", "Large", "Very Large" (user_font_scale_preference).
+    comboRow(g, "Text size", nullptr, {{"Default", "default"}, {"Large", "large"}, {"Very Large", "verylarge"}},
+             [] { return std::string(clientTextSize() == 2 ? "large" : clientTextSize() == 3 ? "verylarge" : "default"); },
+             [](const std::string &v) {
+                 g_key_file_set_integer(app().state, "client", "textSize", v == "large" ? 2 : v == "verylarge" ? 3 : 1);
+                 app().saveState();
+                 applyClientPrefs();
+             }, {});
+
     GtkWidget *ptr = adw_switch_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ptr), "Hide mouse pointer");
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(ptr), "For a screen you only touch or control from afar.");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(ptr), "Be careful, you won't be able to see the mouse pointer after turning this on. This feature is meant for touchscreens.");
     gtk_widget_set_name(ptr, "setting-hide-pointer");
     adw_switch_row_set_active(ADW_SWITCH_ROW(ptr), stateBool("client", "hidePointer", false));
     on(ptr, "notify::active", [ptr] {
-        stateSetBool("client", "hidePointer", adw_switch_row_get_active(ADW_SWITCH_ROW(ptr)));
-        applyClientPrefs();
+        const bool on = adw_switch_row_get_active(ADW_SWITCH_ROW(ptr));
+        if (on == stateBool("client", "hidePointer", false))
+            return;
+        if (!on) {
+            stateSetBool("client", "hidePointer", false);
+            applyClientPrefs();
+            return;
+        }
+        // Roon asks before the pointer goes away
+        AdwDialog *d = adw_alert_dialog_new("Do you want to hide the mouse cursor?", "This will hide the mouse cursor when using Roon. This is only recommended for touch screen devices.");
+        adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "ok", "OK", nullptr);
+        adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+        g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer row) {
+            const bool yes = g_strcmp0(resp, "ok") == 0;
+            stateSetBool("client", "hidePointer", yes);
+            applyClientPrefs();
+            if (!yes)
+                adw_switch_row_set_active(ADW_SWITCH_ROW(row), FALSE);
+        }), ptr);
+        presentOver(d);
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), ptr);
 
-    GtkWidget *size = adw_combo_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(size), "Text size");
-    gtk_widget_set_name(size, "setting-text-size");
-    const char *names[] = {"Small", "Normal", "Large", "Extra large", nullptr};
-    GtkStringList *sl = gtk_string_list_new(names);
-    adw_combo_row_set_model(ADW_COMBO_ROW(size), G_LIST_MODEL(sl));
-    g_object_unref(sl);
-    adw_combo_row_set_selected(ADW_COMBO_ROW(size), guint(clientTextSize()));
-    on(size, "notify::selected", [size] {
-        g_key_file_set_integer(app().state, "client", "textSize", int(adw_combo_row_get_selected(ADW_COMBO_ROW(size))));
-        app().saveState();
+    GtkWidget *tips = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(tips), "Show hover tooltips");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(tips), "Hover your mouse over a control to see its label and keyboard shortcut.");
+    gtk_widget_set_name(tips, "setting-tooltips");
+    adw_switch_row_set_active(ADW_SWITCH_ROW(tips), stateBool("client", "tooltips", true));
+    on(tips, "notify::active", [tips] {
+        stateSetBool("client", "tooltips", adw_switch_row_get_active(ADW_SWITCH_ROW(tips)));
         applyClientPrefs();
     });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), size);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), tips);
 
-    GtkWidget *cache = actionRow("Clear image cache", "Pictures are fetched from the Core again as you browse.");
+    prefSwitch(g, "Enable Roon Radio notifications", "radioNotifications", true,
+               "30 seconds before the next track starts, Roon Radio will let you know what's coming up.");
+
+    GtkWidget *cache = actionRow("Clear image cache", "Erases Roon's cache on this device.");
     gtk_widget_set_name(cache, "setting-clear-image-cache");
     adw_action_row_add_suffix(ADW_ACTION_ROW(cache), rowButton("Clear", [] {
         app().art.clearCache();
@@ -560,6 +653,7 @@ void clientGroup(GtkWidget *page)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), cache);
 }
 
+namespace {
 // --- Audio ----------------------------------------------------------------------------------
 void desktopGroup(GtkWidget *page)
 {
@@ -648,7 +742,18 @@ GtkWidget *displaysPage()
 }
 } // namespace
 
-GtkWidget *settingsDialogWidget() { return GTK_WIDGET(dialog()); }
+GtkWidget *sui::settingsTab(const std::string &id)
+{
+    if (id == "profiles")
+        return profilesPage();
+    if (id == "extensions")
+        return extensionsPage();
+    if (id == "audio")
+        return audioPage();
+    if (id == "displays")
+        return displaysPage();
+    return generalPage();
+}
 
 int clientTextSize()
 {
@@ -661,8 +766,17 @@ int clientTextSize()
     return std::clamp(v, 0, 3);
 }
 
-// The saved client prefs: the mouse pointer over the window and the text size (GtkSettings gtk-xft-dpi, scaled from
-// what the desktop set). Run at startup and when a setting changes.
+std::string clientTheme()
+{
+    gchar *t = g_key_file_get_string(app().state, "client", "theme", nullptr);
+    std::string out = t ? t : "";
+    g_free(t);
+    return out;
+}
+
+// The saved client prefs: the mouse pointer over the window, the text size (GtkSettings gtk-xft-dpi, scaled from what
+// the desktop set), the theme (only once one was picked; a test run keeps the one it asked for) and the hover tooltips
+// (hidden, not removed: screen readers still have the labels). Run at startup and when a setting changes.
 void applyClientPrefs()
 {
     if (!app().win)
@@ -681,41 +795,19 @@ void applyClientPrefs()
     g_object_get(gs, "gtk-xft-dpi", &cur, nullptr);
     if (cur != want)
         g_object_set(gs, "gtk-xft-dpi", want, nullptr);
-}
-
-void openSettings(const std::string &where)
-{
-    const size_t slash = where.find('/');
-    const std::string pageName = where.substr(0, slash), sub = slash == std::string::npos ? std::string() : where.substr(slash + 1);
-    AdwPreferencesDialog *d = dialog();
-    const bool fresh = d == nullptr;
-    if (fresh) {
-        d = ADW_PREFERENCES_DIALOG(adw_preferences_dialog_new());
-        adw_dialog_set_title(ADW_DIALOG(d), "Settings");
-        adw_dialog_set_content_width(ADW_DIALOG(d), 720);
-        adw_dialog_set_content_height(ADW_DIALOG(d), 760);
-        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(corePage()));
-        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(storagePage()));
-        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(generalPage()));
-        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(audioPage()));
-        adw_preferences_dialog_add(d, ADW_PREFERENCES_PAGE(displaysPage()));
-        g_signal_connect(d, "closed", cb(+[](AdwDialog *, gpointer) { setDialog(nullptr); }), nullptr);
-        setDialog(d);
-        st().call("coreLoad");   // the server, backups, library and service props follow the Core from here
-        app().present(ADW_DIALOG(d));
+    const std::string theme = clientTheme();
+    if (!theme.empty() && app().shot.out.empty())
+        adw_style_manager_set_color_scheme(adw_style_manager_get_default(), theme == "dark" ? ADW_COLOR_SCHEME_FORCE_DARK : ADW_COLOR_SCHEME_FORCE_LIGHT);
+    static GtkCssProvider *noTips = nullptr;
+    const bool tips = stateBool("client", "tooltips", true);
+    if (!tips && !noTips) {
+        noTips = gtk_css_provider_new();
+        gtk_css_provider_load_from_string(noTips, "tooltip { opacity: 0; }");
+        gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(noTips), GTK_STYLE_PROVIDER_PRIORITY_USER);
+    } else if (tips && noTips) {
+        gtk_style_context_remove_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(noTips));
+        g_clear_object(&noTips);
     }
-    if (!pageName.empty())
-        adw_preferences_dialog_set_visible_page_name(d, pageName.c_str());
-    if (sub == "albumDisplay")
-        pushSubpage(albumDisplayPage());
-    else if (sub == "languages")
-        pushSubpage(languagesPage());
-    else if (sub == "editorial")
-        pushSubpage(editorialPage());
-    else if (sub == "authorizations")
-        pushSubpage(authorizationsPage());
-    else if (AdwNavigationPage *sp = serverSubpage(sub))
-        pushSubpage(sp);
 }
 
 } // namespace loom::gtk

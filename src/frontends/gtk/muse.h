@@ -35,7 +35,15 @@ GtkWidget *comboRow(const char *name, const std::string &title, const std::strin
 void confirmDialog(const std::string &heading, const std::string &body, const std::string &okLabel, bool destructive, std::function<void()> fn);
 // A name prompt: Save stays off while the field is blank (hint shown then).
 void nameDialog(const std::string &heading, const std::string &field, const std::string &initial, const std::string &okLabel, const std::string &blankHint,
-                std::function<void(const std::string &)> fn, const std::string &extraLabel = {}, std::function<void()> onExtra = {});
+                std::function<void(const std::string &)> fn, const std::string &extraLabel = {}, std::function<void()> onExtra = {},
+                const std::string &placeholder = {});
+// Roon's preset name dialogs (dialog_save_dsp_preset / dialog_edit_dsp_preset): Save / Cancel, "Enter a name for your
+// preset" while blank, a name another entry of `taken` has (case-insensitive) asks "Overwrite existing preset?" first;
+// onDelete adds the Delete button.
+void presetNameDialog(const std::string &heading, const std::string &field, const std::string &initial, const std::string &placeholder,
+                      const std::vector<std::string> &taken, std::function<void(const std::string &)> fn, std::function<void()> onDelete = {});
+std::vector<std::string> presetNames(const char *configKey);   // "presets" | "eqPresets"
+void setExpanded(bool on);
 
 // Parametric EQ editor for the item (kind parametricEq) or a PEQ filter: graph, bands, presets.
 // `subOid` is what dspSetSpec takes, `spec` the node to start from.

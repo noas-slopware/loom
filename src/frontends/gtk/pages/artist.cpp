@@ -6,6 +6,7 @@
 #include "lists.h"
 
 #include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 #include <map>
@@ -62,6 +63,7 @@ struct State {
     OptionsButton *sortBtn = nullptr;
     GtkWidget *footer = nullptr;
     bool compAdded = false;
+    std::unique_ptr<Selection> wsel;   // the compositions' selection (Merge compositions)
 };
 using StateP = std::shared_ptr<State>;
 
@@ -533,7 +535,7 @@ void buildCompositionsTab(const StateP &st)
             return loading || !jhas(ar, "worksTotal") ? spinnerPage() : statusPage("loom-composition-symbolic", "No compositions match.");
         GtkWidget *col = vbox(6);
         for (guint i = 0; i < jlen(works); ++i)
-            gtk_box_append(GTK_BOX(col), workCard(jat(works, i), true));
+            gtk_box_append(GTK_BOX(col), st->wsel ? withSelectionCheck(*st->wsel, jstr(jat(works, i), "oid"), workCard(jat(works, i), true)) : workCard(jat(works, i), true));
         if (loading) {
             GtkWidget *sp = adw_spinner_new();
             gtk_widget_set_size_request(sp, 24, 24);
@@ -678,6 +680,14 @@ void update(const StateP &st)
     if (jbool(ar, "hasWorks") && !st->compAdded) {
         buildCompositionsTab(st);
         adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), st->compBox, "compositions", "Compositions");
+        st->wsel = std::make_unique<Selection>();
+        setupComposerWorksSelection(st->p, *st->wsel, st->stack, [st] {
+            std::vector<std::string> ids;
+            JsonArray *w = jarr(artistNow(st), "works");
+            for (guint i = 0; i < jlen(w); ++i)
+                ids.push_back(jstr(jat(w, i), "oid"));
+            return ids;
+        });
     }
     if (st->compAdded) {
         syncWorks(st, ar);
