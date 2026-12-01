@@ -486,6 +486,17 @@ void FakeCore::onMooData(WsClient &c)
         const size_t end = c.in.find("\r\n\r\n");
         if (end == std::string::npos)
             return;
+        // A plain HTTP GET (export's file and image downloads): the handler's bytes, or 404.
+        if (c.in.starts_with("GET ") && onHttpGet && !containsIgnoreCaseAscii(c.in.substr(0, end), "Upgrade: websocket")) {
+            const std::string target = c.in.substr(4, c.in.find(' ', 4) - 4);
+            const std::optional<Bytes> body = onHttpGet(target);
+            writeAll(c.fd, body ? "HTTP/1.1 200 OK\r\nContent-Length: " + std::to_string(body->size()) + "\r\nConnection: close\r\n\r\n" + *body
+                                : std::string("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+            c.watch.reset();
+            ::close(c.fd);
+            c.fd = -1;
+            return;
+        }
         // A plain HTTP PUT (RemoteImport's /import/upload): the body, then the handler's answer, then close.
         if (c.in.starts_with("PUT ")) {
             size_t length = 0;

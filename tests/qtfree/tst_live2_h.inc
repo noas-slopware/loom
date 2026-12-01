@@ -2,6 +2,7 @@
 // against the fake Core. Included by tst_live2.cpp (its helpers: record, Step, View, InlineType, inlineValue, privateNetwork).
 // Import and export write files: temp directories only.
 
+#include "daemon2/live/RoonMedia2.h"
 #include "roon2/RnetJsonClient.h"
 #include "roon2/intern/FseMessage.h"
 
@@ -296,4 +297,124 @@ TEST_CASE(loomd2ImportAndDevices)
     CHECK_EQ(jstr(bridge->requests.front(), "request"), std::string("updates_subscribe"));
     CHECK_EQ(jstr(bridge->requests.back(), "request"), std::string("updates_download_and_install_and_relaunch"));
     std::filesystem::remove_all(dir);
+}
+
+// ED-136: export to a folder. itemExport fills exportInfo; exportRun fetches the raw TrackExportInfo again, downloads the
+// file over HTTP, re-tags it with Roon's clean tags, the roonid and the cover, writes the journal; a second run skips it.
+TEST_CASE(loomd2ExportToFolder)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string dest = hTempDir("export");
+    const std::string media = std::string(LOOM_QTFREE_TEST_DATA) + "/media/";
+    auto readAll = [](const std::string &p) {
+        std::ifstream f(p, std::ios::binary);
+        return Bytes((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    };
+    const Bytes flac = readAll(media + "s.flac"), cover = readAll(media + "cover.jpg");
+    auto info = std::make_shared<InlineType>();
+    auto extend = [=](FakeCore &core) {
+        core.simpleType(api + "ExpAlbumLite", {{"AlbumId", PT::Long}, {"Title", PT::String}, {"PerformedBy", PT::String}, {"Version", PT::String},
+                                               {"ReleaseDate", PT::Long}});
+        core.simpleType(api + "ExpTrackLite", {{"TrackId", PT::Long}, {"Title", PT::String}, {"Album", PT::Object}});
+        info->members = {{"TrackId", PT::Sooid}, {"Track", PT::Object}, {"Format", PT::Enum}, {"FilePath", PT::String}, {"HttpPath", PT::String},
+                         {"FileTags", PT::LengthPrefixed}};
+        info->id = core.simpleType(api + "TrackExportInfo", info->members);
+        auto answer = [=, &core](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            // NullDate 2021-05-04: year << 16 | month << 8 | day.
+            r.before += core.pushObject(9320, api + "ExpAlbumLite", {{"AlbumId", Value(uint64_t(7320))}, {"Title", "The Album"},
+                                                                    {"PerformedBy", "Album Person"}, {"Version", "Deluxe"},
+                                                                    {"ReleaseDate", Value(uint64_t((2021ull << 16) | (5 << 8) | 4))}});
+            r.before += core.pushObject(9321, api + "ExpTrackLite", {{"TrackId", Value(uint64_t(5321))}, {"Title", "Song One"}, {"Album", ObjRef{9320}}});
+            BinaryWriter tags;
+            const std::vector<std::pair<std::string, std::string>> kv{{"TITLE", "Song One"}, {"ALBUM", "The Album"}, {"ALBUMARTIST", "Album Person"},
+                                                                      {"ARTIST", "Some Artist"}, {"TRACKNUMBER", "3"}, {"DISCNUMBER", "1/2"}};
+            tags.flexInt(int64_t(kv.size()));
+            for (const auto &[k, v] : kv) {
+                const Bytes one = BinaryWriter().string(k).string(v).data();
+                tags.integer(int64_t(one.size())).raw(one);
+            }
+            BinaryWriter body;
+            body.flexInt(1).raw(inlineValue(*info, {{"TrackId", Value(fromHex("0101aabbccdd"))}, {"Track", ObjRef{9321}}, {"Format", 4},
+                                                    {"HttpPath", "/export/track/5321.flac"},
+                                                    {"FileTags", Value(BinaryWriter().integer(int64_t(tags.size())).raw(tags.data()).data())}}));
+            r.payload = BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+            r.after = FakeCore::flush();
+            return r;
+        };
+        // GetAlbumIdsForTrackIds: integer (skipped), count, per tuple an integer (skipped), the Sooid, the album id.
+        core.on("Library::GetAlbumIdsForTrackIds(", [](const FakeCore::Call &) {
+            BinaryWriter body;
+            body.flexInt(1).integer(0).sooid(fromHex("0101aabbccdd")).flexLong(7320);
+            FakeCore::Reply r;
+            r.payload = BinaryWriter().integer(int64_t(body.size())).raw(body.data()).data();
+            return r;
+        });
+        core.on("Library::GetTrackExportInfoForAlbums(", answer);
+        core.on("Library::GetTrackExportInfoForTracks(", answer);
+        core.onHttpGet = [flac](const std::string &target) -> std::optional<Bytes> {
+            if (target == "/export/track/5321.flac")
+                return flac;
+            return std::nullopt;
+        };
+    };
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    auto firstJournal = std::make_shared<std::string>();
+    auto waitDone = [](FakeCore &, const View &v) {
+        hWait([&] { const Json &r = jget(v.props, "exportRun"); return r.is_object() && r.contains("running") && !jbool(r, "running"); });
+    };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},                                                                                // 0
+        {"export info", callArgs("itemExport", Json{{"kind", "album"}, {"oid", "1110"}})},                     // 1
+        {"run", callArgs("exportRun", Json{{"dest", dest}})},                                                  // 2
+        {"done", nullptr, [=](FakeCore &core, const View &v) {
+             waitDone(core, v);
+             *firstJournal = readAll(dest + "/.roonjournal");
+         }},                                                                                                   // 3
+        {"clear", callArgs("exportRunClear", Json::object())},                                                 // 4
+        {"again", callArgs("exportRun", Json{{"dest", dest}})},                                                // 5
+        {"done again", nullptr, waitDone},                                                                     // 6
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto props = [&](size_t i) -> const Json & { return jget(jget(rec[i], "state"), "props"); };
+    if (std::getenv("LOOM_DEBUG_H"))
+        std::fprintf(stderr, "%s\n%s\n", jget(props(3), "exportRun").dump().c_str(), jget(props(1), "exportInfo").dump().c_str());
+    const Json &run = jget(props(3), "exportRun");
+    CHECK_EQ(jstr(run, "status"), std::string("Success"));
+    CHECK_EQ(jstr(run, "title"), std::string("Export completed"));
+    CHECK_EQ(jint(run, "completedTrackCount"), 1);
+    // <album artist>/<album> (<version>)/<disc-NN title>.flac, from the file's own tags.
+    const std::string out = dest + "/Album Person/The Album (Deluxe)/1-03 Song One.flac";
+    REQUIRE(std::filesystem::exists(out));
+    loom::daemon2::media::TagPairs t;
+    REQUIRE(loom::daemon2::media::readTags(out, t));
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "ROONID").value_or(""), std::string("0101aabbccdd"));
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "TITLE").value_or(""), std::string("Song One"));
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "ARTIST").value_or(""), std::string("Album Person"));   // no credits: PerformedBy
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "VERSION").value_or(""), std::string("Deluxe"));
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "DATE").value_or(""), std::string("2021"));
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "DISCNUMBER").value_or(""), std::string("1"));
+    CHECK_EQ(loom::daemon2::media::firstTag(t, "DISCTOTAL").value_or(""), std::string("2"));
+    // The journal: version 1, then "<sooid hex>|<format>|<base64 hash>|<path>".
+    const std::string journal = readAll(dest + "/.roonjournal");
+    CHECK(journal.starts_with("1\n0101aabbccdd|4|"));
+    CHECK(contains(journal, "|Album Person/The Album (Deluxe)/1-03 Song One.flac\n"));
+    // The second run finds the same track in the journal: no new line, same file.
+    const Json &again = jget(props(6), "exportRun");
+    CHECK_EQ(jstr(again, "status"), std::string("Success"));
+    CHECK_EQ(*firstJournal, journal);
+    CHECK(!std::filesystem::exists(dest + "/Album Person/The Album (Deluxe) (2)"));
+    (void)cover;
+    std::filesystem::remove_all(dest);
 }

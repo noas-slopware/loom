@@ -87,7 +87,7 @@ set_target_properties(loom_fakecore PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC O
 # loomd2 against the fake Core, compared step by step with the Qt loomd (when it is built) or with
 # data/live-golden.json (the Qt recording). Inside a private network namespace only.
 add_executable(tst_live2 tst_live2.cpp Harness.h)
-target_link_libraries(tst_live2 PRIVATE loom_fakecore)
+target_link_libraries(tst_live2 PRIVATE loom_fakecore loom_daemon2)   # loom_daemon2: RoonMedia2 for the export test
 set(LOOM_QT_LOOMD_PATH "")
 if(TARGET loomd-qt)
     set(LOOM_QT_LOOMD_PATH "$<TARGET_FILE:loomd-qt>")

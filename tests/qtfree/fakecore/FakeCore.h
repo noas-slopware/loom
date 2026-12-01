@@ -27,6 +27,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -119,6 +120,8 @@ public:
     };
     std::vector<Upload> uploads;
     std::function<std::string(const Upload &)> onUpload;   // the answer body (a Sooid in hex); default: a fresh one
+    // Plain HTTP GETs on the HTTP port (not the API's WebSocket): the body, nullopt = 404.
+    std::function<std::optional<Bytes>(const std::string &target)> onHttpGet;
     // SOOD queries for another service (a `service_id` or `who_has_service_id` property): the replies to send.
     std::function<std::vector<std::vector<std::pair<std::string, std::string>>>(const Json &query)> onOtherSood;
 
