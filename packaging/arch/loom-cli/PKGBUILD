@@ -1,0 +1,38 @@
+# Maintainer: Noa Himesaka <himesaka@noa.codes>
+pkgname=loom-cli
+pkgver=0.1.0
+pkgrel=1
+pkgdesc='Loom Roon remote, command-line client (loom)'
+arch=('x86_64' 'aarch64')
+url='https://github.com/noas-slopware/loom'
+license=('GPL-3.0-or-later')
+depends=('loomd' 'systemd-libs')
+makedepends=('cmake' 'ninja' 'git' 'nlohmann-json' 'pkgconf')
+source=('loom::git+https://github.com/noas-slopware/loom.git#branch=senpai')
+sha256sums=('SKIP')
+
+pkgver() {
+    cd loom
+    printf '0.1.0.r%s.g%s' "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+build() {
+    cmake -B build -S loom -G Ninja \
+        -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+        -DCMAKE_INSTALL_PREFIX=/usr \
+        -DLOOM_BUILD_DAEMON=OFF \
+        -DLOOM_BUILD_DMS_FRONTEND=OFF \
+        -DLOOM_BUILD_KIRIGAMI_FRONTEND=OFF \
+        -DLOOM_BUILD_GTK_FRONTEND=OFF \
+        -DLOOM_BUILD_CLI_FRONTEND=ON \
+        -DLOOM_BUILD_TUI_FRONTEND=OFF \
+        -DLOOM_BUILD_TOOLS=OFF \
+        -DLOOM_BUILD_TESTS=OFF
+    cmake --build build
+}
+
+package() {
+    # /usr/bin/loom, its man page and the fish, bash and zsh completions.
+    DESTDIR="$pkgdir" cmake --install build
+    install -Dm644 loom/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
