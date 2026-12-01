@@ -382,19 +382,19 @@ trackMenu {
   contentService: "tidal"|"qobuz"|"kkbox"|"nugs"|"",   // ContentSource's streaming service ("" for files)
   identified: bool,           // IsIdentified (Share)
   exportSupported: bool,      // IsExportSupported (IsComposerExportSupported for kind composer)
-  libraryId: bool,            // a streaming object whose library copy exists (LibraryAlbumId / LibraryTrackId)
+  libraryCopy: bool,          // a streaming object whose library copy exists (LibraryAlbumId / LibraryTrackId)
   roonPerformerId: string,    // artists: PerformerLite.RoonPerformerId ("" when none)
   improveImageUrl: string,    // "https://go.roonlabs.com/Roon/artdirector-artist/<roonPerformerId>" or ""
   readOnly: bool, playlistType: string,   // playlists: IsReadOnly, Type ("Sooloos", "Smart", "Tidal", "Qobuz", "KKBox", "RoonEditorial", ...)
   menu: {
     header: {title, subtitle, image, round, heart: "favorite" | "unfavorite" | ""},
     quick: [{id: "library"|"playlist"|"listenLater"|"tag", label, enabled, selected}],
-    entries: [{id, label, action?, args?, frontend?}]   // Roon's list, already filtered and in order
+    entries: [{id, label, call?: {method, args}, open?: {page, key | oid | performer} | {url}}]   // Roon's list, filtered, in order
   }
 }
 ```
 
-`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). loomd fills it from the item and from what the frontend says about where the menu was opened, in `hint`:
+`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). An entry with `call` is sent as `{"cmd": "call", "method": call.method, "args": call.args}` exactly; one with `open` is navigation (`page` `album` + `key`, `artist` + `oid`, `work` + `key`, `tracks` / `albums` + `performer` for the Focus, or an external `url`); the rest open the frontend's dialog first (tag picker, playlist picker, folder picker, editors, confirmations). Entries loomd2 cannot serve are left out of `entries` (Contribute Essentials, Dismiss from this list, the artist / composer / work editors). `itemMenu` now also takes kinds `composer`, `performance`, `tag`, `genre`, `station` and `mix` (the object's oid); their title is only in `menu.header`. loomd fills the menu from the item and from what the frontend says about where the menu was opened, in `hint`:
 
 | `hint` key | Roon's opener flag | Who sets it |
 |---|---|---|
@@ -428,7 +428,7 @@ Entry ids and the loomd call each one maps to (`frontend` entries need no loomd 
 | `viewTracks`, `viewAlbums` | frontend: the Tracks / My Albums browser with a Focus on this performer (`browserView` / `albumsView` focus, column `performers`, composers: `composers`) |
 | `edit` | track, album: `editLoad {kind, oid}` (Album / Track editor); playlist: rename (`renamePlaylist`) or the smart playlist editor; tag: `renameTag`; genre: `loadGenreEdit`; station: `liveRadioStationEdit {key}`. Artists, composers and works have no editor in loomd: leave the entry out until they do |
 | `improveImage` | frontend: open `improveImageUrl` in the browser (Roon: `app.open_web_url`; there is no Core call) |
-| `hideEssentials`, `showEssentials` | `essentialsHide {hidden: true|false, oid}` (`oid` now optional; default the open artist) |
+| `hideEssentials`, `showEssentials` | `essentialsHide {hidden: true|false, performer}` (`performer` is new and optional; default the open artist) |
 | `deleteTag` | `deleteTag {oid}` |
 | `reportJunk` | **new** `reportJunk {oid}` (Library::ReportJunkContent; only reached with the staff bit) |
 | `move` | `movePlaylist {oid, folderId}` after Roon's folder picker |
@@ -494,11 +494,11 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 
 ### New calls for item menus (loomd2)
 
-- `itemExport {kind, oid}`: `kind` `track`, `album`, `artist`, `composer`, `work`, `performance`, `playlist`, `queue` (the queue item's track). Fills `exportInfo` exactly like `queueExport` (same row shape, `scope` = the kind, plus `title`): the Core's `Library::GetTrackExportInfoForTracks` / `ForAlbums` / `ForPerformers` / `ForComposers` / `ForWorks` / `ForPerformances`, a playlist's own items (`Playlist::GetItems`, their track ids, `GetTrackExportInfo(IEnumerable<long>)` in batches of 1000, as `Export.ExportPlaylists`). Copying the files stays the frontend's (see Queue tags and export). Album grid rows can pass their AlbumLite oid.
-- `albumImages {oid}`: the album's images (Roon's album gallery, "Set as album cover"): prop `albumImages {oid, loading, failed, supportsSetMain, images:[{id, url, title, subtitle, width, height}]}` from `Album.AssociatedImages` (AuxFile); `url` is the Core's `http://<core>:<port>/auxfile/<AuxFileId>` (add `?scale=<px>sq` for a thumbnail, as `RemoteBroker.GetAuxFileUrl`). `supportsSetMain` is `Library.SupportsSetMainImage`. `albumImagesClear` empties it.
-- `albumSetMainImage {oid, image}`: `Library::SetMainImage(AlbumBase, AuxFileBase)`; confirm first with Roon's text "Are you sure you want to set this image as the album cover?". The album updates itself.
+- `itemExport {kind, oid}`: `kind` `track`, `album`, `artist`, `composer`, `work`, `performance`, `playlist`, `queue` (the queue item's track). Fills `exportInfo` exactly like `queueExport` (same row shape, `scope` = the kind, plus `title`): the Core's `Library::GetTrackExportInfoForTracks` / `ForAlbums` / `ForPerformers` / `ForComposers` / `ForWorks` / `ForPerformances`; a playlist's own items (`Playlist::GetItems`, each item's Track) or a daily mix's (`Mix::GetItems`, kind `mix`) through `GetTrackExportInfoForTracks` (Roon's `Export.ExportPlaylists` sends their track ids to `GetTrackExportInfo(IEnumerable<long>)` in batches of 1000; the answer is the same TrackExportInfo list). Copying the files stays the frontend's (see Queue tags and export). Album grid rows can pass their AlbumLite oid.
+- `albumImages {oid}`: the album's images (Roon's album gallery, "Set as album cover"): prop `albumImages {oid, album, loading, supportsSetMain, images:[{id, auxFileId, url, title, subtitle, width, height}]}` (`album`: the full Album loomd resolved; `id`: the AuxFile object, what `albumSetMainImage` takes; a prop only loomd2 has, not in the snapshot until first used) from `Album.AssociatedImages` (AuxFile); `url` is the Core's `http://<core>:<port>/auxfile/<AuxFileId>` (add `?scale=<px>sq` for a thumbnail, as `RemoteBroker.GetAuxFileUrl`). `supportsSetMain` is `Library.SupportsSetMainImage`. `albumImagesClear` empties it.
+- `albumSetMainImage {oid, image}`: `Library::SetMainImage(AlbumBase, AuxFileBase)` with `image` an `albumImages.images[].id` (the album the gallery was loaded for); confirm first with Roon's text "Are you sure you want to set this image as the album cover?". Message "Set as album cover." and the gallery reloads; the album updates itself.
 - `reportJunk {oid}`: `Library::ReportJunkContent(IList<AlbumBase>)` (albums; Roon: "Reported Junk Content", failure `library.report_junk_failed`).
 - `stationLibrary {oid, add}`: `Radio::AddToLibrary` / `RemoveFromLibrary(IList<Channel>)` for a station row or the open station; My Live Radio reloads.
-- `essentialsHide {hidden, oid?}`: `oid` (a performer) is new and optional.
+- `essentialsHide {hidden, performer?}`: `performer` (a PerformerLite oid) is new and optional.
 
 What "Improve this artist image..." does in Roon: it opens Roon's Art Director web page for the artist (`https://go.roonlabs.com/Roon/artdirector-artist/<RoonPerformerId>`); the client makes no Core call, so loomd only supplies the id and URL. The only image choice the Core itself takes is the album cover from the album's own images (above). Inferred / not read: the `showdismiss` opener and its recommendation type, who passes `showremovetag` (Roon's tag page; the opener isn't readable), the `can_report_junk_content` and `enable_link_sharing` bits' values (her lab shows the link-sharing-off order).

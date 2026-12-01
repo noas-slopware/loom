@@ -724,10 +724,14 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   year                     Discover performer rows: PerformerLite.BirthDate's year
 //   albumPick, albumRating   props.prefs ("Show album pick badge" / "Show album rating")
 //   prefs/albumPick, prefs/albumRating   their seeds in Loom.conf (the "files" step)
+//   libraryObject, localFiles, contentService, identified, exportSupported, libraryCopy, roonPerformerId, improveImageUrl,
+//   readOnly, playlistType, menu   trackMenu: Roon's item-menu inputs and the menu itself (docs "Item menus")
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
-                                             "prefs/albumRating"};
+                                             "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
+                                             "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
+                                             "playlistType", "menu"};
     return names;
 }
 
@@ -1059,6 +1063,83 @@ TEST_CASE(loomd2Additions)
     CHECK(jbool(jget(jget(state(6), "props"), "prefs"), "albumRating"));
     CHECK(jget(state(6), "calls").empty());
     CHECK_EQ(jint(state(6), "rowEvents"), 0);
+}
+
+// ---- loomd2 only: item menus (docs "Item menus (Roon's entries and order)") ----------------------------------------------
+//
+// trackMenu.menu for the scenario's AlbumLite 1110 opened from a grid, Export... of that album against a fake
+// GetTrackExportInfoForAlbums, and the wire calls of Report Junk Content, Set as album cover and a station's Remove from
+// library (the fake Core answers those NotFound; what is checked is the call loomd2 makes).
+
+TEST_CASE(loomd2ItemMenus)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    auto exportInfo = std::make_shared<InlineType>();
+    auto extend = [api, exportInfo](FakeCore &core) {
+        exportInfo->members = {{"Track", PT::Object}, {"FilePath", PT::String}, {"HttpPath", PT::String}, {"Format", PT::String}};
+        exportInfo->id = core.simpleType(api + "TrackExportInfo", exportInfo->members);
+        core.on("Library::GetTrackExportInfoForAlbums(", [&core, api, exportInfo](const FakeCore::Call &) {
+            FakeCore::Reply r;
+            r.before += core.pushObject(9311, api + "TrackLite", {{"Title", "Giant Steps"}, {"TrackId", Value(uint64_t(5001))}});
+            BinaryWriter body;
+            body.flexInt(1).raw(inlineValue(*exportInfo, {{"Track", ObjRef{9311}}, {"FilePath", "/music/Coltrane/Giant Steps/01.flac"},
+                                                          {"Format", "FLAC"}}));
+            r.payload = BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+            r.after = FakeCore::flush();
+            return r;
+        });
+    };
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oid", "1110"}, {"hint", Json{{"context", "grid"}}}})},
+        {"export", callArgs("itemExport", Json{{"kind", "album"}, {"oid", "1110"}})},
+        {"junk", callArgs("reportJunk", Json{{"oid", "1110"}})},
+        {"cover", callArgs("albumSetMainImage", Json{{"oid", "1110"}, {"image", "9401"}})},
+        {"station pushed", nullptr, [api](FakeCore &core, const View &) {
+             core.send(core.pushObject(9500, api + "Channel", {{"Name", "Harbor FM"}}) + FakeCore::flush());
+         }},
+        {"station", callArgs("stationLibrary", Json{{"oid", "9500"}, {"add", false}})},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, extend);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+
+    // The menu: a library album from a grid. Roon's order; the header's title is the album's.
+    const Json &menu = jget(jget(jget(state(1), "props"), "trackMenu"), "menu");
+    std::vector<std::string> labels;
+    for (const Json &e : jget(menu, "entries"))
+        labels.push_back(jstr(e, "label"));
+    CHECK_EQ(join(labels, " | "), std::string("Add to tag | Export... | Edit... | Ban this album"));
+    CHECK_EQ(jstr(jget(menu, "header"), "title"), std::string("Harbor Lights"));
+    CHECK_EQ(jstr(jget(menu, "header"), "heart"), std::string("favorite"));
+    CHECK(jbool(jget(jget(state(1), "props"), "trackMenu"), "libraryObject"));
+    CHECK_EQ(jstr(jat(jget(menu, "quick"), 1), "label"), std::string("Add to playlist"));
+
+    // Export...: the typed call, then the same rows queueExport makes, with the album's name.
+    CHECK(contains(jget(state(2), "calls").dump(), "Library::GetTrackExportInfoForAlbums(System.Collections.Generic.IEnumerable<Sooloos.Broker.Api.AlbumBase>"));
+    const Json &info = jget(jget(state(2), "props"), "exportInfo");
+    CHECK_EQ(jstr(info, "scope"), std::string("album"));
+    CHECK_EQ(jstr(info, "title"), std::string("Harbor Lights"));
+    CHECK(!jbool(info, "loading"));
+    REQUIRE(jget(info, "tracks").is_array() && jget(info, "tracks").size() == 1);
+    CHECK_EQ(jstr(jget(info, "tracks")[0], "title"), std::string("Giant Steps"));
+    CHECK_EQ(jstr(jget(info, "tracks")[0], "filePath"), std::string("/music/Coltrane/Giant Steps/01.flac"));
+
+    // The three calls as they go out.
+    CHECK(contains(jget(state(3), "calls").dump(), "Library::ReportJunkContent(System.Collections.Generic.IList<Sooloos.Broker.Api.AlbumBase>, Base.ResultCallback)"));
+    CHECK(contains(jget(state(4), "calls").dump(), "Library::SetMainImage(Sooloos.Broker.Api.AlbumBase, Sooloos.Broker.Api.AuxFileBase, Base.ResultCallback)"));
+    CHECK(contains(jget(state(6), "calls").dump(), "Radio::RemoveFromLibrary(System.Collections.Generic.IList<Sooloos.Broker.Api.Channel>, Base.ResultCallback)"));
 }
 
 HARNESS_MAIN()

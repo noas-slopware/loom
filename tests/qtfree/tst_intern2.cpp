@@ -1699,6 +1699,39 @@ TEST_CASE(moreArgumentBytes)
 }
 
 // ExportTrack's file names (Roon.Client.Models.ExportUtils.CleanPathComponent / ExportTrack._ComputeOutputPath).
+// Item menus (docs "Item menus"): the strings are TypeDirectory.cs's, the bytes the usual ref collections.
+TEST_CASE(itemMenuCalls)
+{
+    using namespace calls;
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::string res = "Base.ResultCallback";
+    const std::string en = "System.Collections.Generic.IEnumerable<";
+    const std::string il = "System.Collections.Generic.IList<";
+    const std::string infos = res + "<" + il + api + "TrackExportInfo>>)";
+    const std::vector<std::pair<Call, std::string>> table{
+        {getTrackExportInfoFor("Tracks", {1}), api + "Library::GetTrackExportInfoForTracks(" + en + api + "TrackBase>, " + infos},
+        {getTrackExportInfoFor("Albums", {1}), api + "Library::GetTrackExportInfoForAlbums(" + en + api + "AlbumBase>, " + infos},
+        {getTrackExportInfoFor("Performers", {1}), api + "Library::GetTrackExportInfoForPerformers(" + en + api + "PerformerBase>, " + infos},
+        {getTrackExportInfoFor("Composers", {1}), api + "Library::GetTrackExportInfoForComposers(" + en + api + "PerformerBase>, " + infos},
+        {getTrackExportInfoFor("Works", {1}), api + "Library::GetTrackExportInfoForWorks(" + en + api + "WorkBase>, " + infos},
+        {getTrackExportInfoFor("Performances", {1}), api + "Library::GetTrackExportInfoForPerformances(" + en + api + "PerformanceBase>, " + infos},
+        {reportJunkContent({1}), api + "Library::ReportJunkContent(" + il + api + "AlbumBase>, " + res + ")"},
+        {setMainImage(1, 2), api + "Library::SetMainImage(" + api + "AlbumBase, " + api + "AuxFileBase, " + res + ")"},
+        {radioLibrary(true, {1}), api + "Radio::AddToLibrary(" + il + api + "Channel>, " + res + ")"},
+        {radioLibrary(false, {1}), api + "Radio::RemoveFromLibrary(" + il + api + "Channel>, " + res + ")"},
+    };
+    for (const auto &[c, expect] : table) {
+        CHECK_EQ(c.signature(), expect);
+        CHECK_MSG(c.reply, c.signature());
+    }
+    // The typed export is the old Tracks call for tracks, byte for byte. 901 = 0x8705, 902 = 0x8706.
+    CHECK_EQ(getTrackExportInfoFor("Tracks", {901, 902}).args, getTrackExportInfoForTracks({901, 902}).args);
+    CHECK_EQ(toHex(getTrackExportInfoFor("Albums", {901}).args), "03" "01" "8705");
+    CHECK_EQ(toHex(reportJunkContent({901, 902}).args), "05" "02" "8705" "8706");
+    CHECK_EQ(toHex(setMainImage(901, 902).args), "8705" "8706");
+    CHECK_EQ(toHex(radioLibrary(false, {902}).args), "03" "01" "8706");
+}
+
 TEST_CASE(exportNaming)
 {
     using namespace calls;
