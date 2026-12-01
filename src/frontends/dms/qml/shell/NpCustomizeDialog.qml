@@ -5,8 +5,6 @@ import Loom
 // Roon's Now Playing "Customize": the pages in order (drag the handle to reorder), each with a
 // switch; the Now playing page's background (album art / artist photo); "Show track format".
 // Saved at once in Roon's own nowplaying_pages_v2 shape ({type, bg, checked}).
-// "Clean" stays in the stored list (so the order round-trips) but isn't offered: what it is
-// hasn't been checked against Roon yet.
 Popup {
     id: root
     focus: true
@@ -20,8 +18,8 @@ Popup {
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
 
     readonly property var names: ({
-        Nowplaying: "Now playing", Lyrics: "Lyrics", Composition: "Composition description",
-        Review: "Album review", Bio: "Artist bio", Credits: "Track credits"
+        Nowplaying: "Album art", Disc: "Disc art", Lyrics: "Lyrics", Composition: "Composition description",
+        Review: "Album review", Bio: "Artist bio", Credits: "Track credits", Clean: "Artist photo"
     })
     readonly property real rowH: 56
 
@@ -29,6 +27,10 @@ Popup {
         pages.clear();
         for (const p of Roon.nowPlayingPages)
             pages.append({ type: String(p.type), bg: p.bg === null || p.bg === undefined ? "" : String(p.bg), checked: !!p.checked });
+        // Roon's dialog lists all eight pages; one missing from the stored list joins at the end, off.
+        const have = Roon.nowPlayingPages.map(p => String(p.type));
+        for (const t of Object.keys(root.names))
+            if (have.indexOf(t) < 0) pages.append({ type: t, bg: "", checked: false });
     }
     function save() {
         const out = [];
@@ -156,6 +158,15 @@ Popup {
                     onToggled: on => Roon.nowPlayingFormat = on
                 }
                 StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Show track format"; font.pixelSize: Ui.fontSizeLarge }
+            }
+            Row {
+                spacing: Ui.spacingS
+                DToggle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    checked: !!Roon.prefs.nowPlayingRotateArt
+                    onToggled: on => Roon.setPref("nowPlayingRotateArt", on)
+                }
+                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Album art: Cycle through gallery"; font.pixelSize: Ui.fontSizeLarge }
             }
 
             DButton {

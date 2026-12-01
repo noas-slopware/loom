@@ -478,6 +478,17 @@ Rectangle {
         target: Roon
         function onPlayFeedbackChanged() { if (Roon.playFeedback.text) playToast.show(Roon.playFeedback); }
     }
+    // Roon Radio's "Coming up in <n> seconds" bar and its popups, above the bar (not over a phone's queue).
+    signal openQueuePane
+    RadioAlerts {
+        id: barAlerts
+        comingUp: true
+        suppressBar: Ui.compact && root.queueOpen
+        width: Math.min(420, root.width)
+        anchors.right: parent.right
+        y: -height - Ui.spacingM - (playToast.visible ? playToast.height + Ui.spacingS : 0)
+        onOpenQueue: root.openQueuePane()
+    }
     ZoneSettingsDialog { id: zoneDialog; parent: Overlay.overlay }
     DisplaysDialog { id: displaysDialog; parent: Overlay.overlay }
     DspDialog { id: dspDialog; parent: Overlay.overlay; onOpenSignalPath: anchor => signalPopup.openFrom(anchor) }

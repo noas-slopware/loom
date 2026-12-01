@@ -147,6 +147,8 @@ ApplicationWindow {
     function openWork(key) { if (!key) return; Roon.openWork(key); navigate("work", { key: key }); }
     // A tag's page by its TagId; the page asks the Core for it (so back, forward and Refresh reload it).
     function openTag(id) { if (id) navigate("tag", { id: id }); }
+    // Roon's label page: the album browser with the Label Focus (DT-28, DT-129).
+    function openLabel(name) { if (!name) return; Roon.setAlbumsView({ focus: [{ column: "labels", id: name, text: name, exclude: false }], favorites: false, filter: "" }); navigate("albums", {}); }
     // A folder by its ContentLocation; the page asks the Core for it from its args, so back/forward work.
     function openFolder(location, path) { if (location) navigate("folder", { location: location, path: path || "" }); }
     // Deep-link entry point for CLI flags and dms-plugin-roon IPC.
@@ -1442,6 +1444,7 @@ ApplicationWindow {
 
     QueuePane {
         id: queuePane
+        onOpenAlbum: key => win.openAlbum(key)
         anchors.right: parent.right
         anchors.rightMargin: win.inset
         anchors.top: parent.top
@@ -1760,6 +1763,7 @@ ApplicationWindow {
             onOpenAlbum: key => win.openAlbum(key)
             onOpenArtist: key => win.openArtist(key)
             onTrackMenu: (oid, item) => win.openTrackMenu(oid, item)
+            onViewParts: id => queuePartsDlg.openFor(id)
         }
     }
     Component { id: settingsPage; SettingsPage { target: win.current.args.tab || ""; onShowShortcuts: shortcutsDlg.open() } }
@@ -1823,6 +1827,7 @@ ApplicationWindow {
         onOpenAlbum: key => win.openAlbum(key)
         onOpenArtist: key => win.openArtist(key)
         onOpenAudioSettings: win.navigate("settings", { tab: "audio" })
+        onOpenQueuePane: { win.sideTab = "queue"; win.queueOpen = true; }
         function showSide(tab) {
             if (win.queueOpen && win.sideTab === tab) {
                 win.queueOpen = false;

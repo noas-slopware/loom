@@ -20,7 +20,10 @@ QtObject {
         case "devadv": p.zoneHook("device"); pending = "advanced"; later.start(); break;
         case "audio": win.navigate("settings", { tab: "audio" }); break;
         case "audioall": win.navigate("settings", { tab: "audio" }); pending = "audioall"; later.start(); break;
-        default: console.warn("no b- hook", name);
+        default:
+            // np-<Page>: Now Playing on that page (Review, Bio, Credits, Lyrics, Disc, Clean, Composition).
+            if (name.startsWith("np-")) { win.npPage = name.substring(3); win.showPage("nowplaying"); break; }
+            console.warn("no b- hook", name);
         }
     }
     function step() {

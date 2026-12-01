@@ -104,6 +104,11 @@ qt_add_qml_module(loom-dms
         qml/shell/VolumeOsd.qml
         qml/shell/PlayToast.qml
         qml/shell/ShotHooksB.qml
+        qml/shell/RadioAlerts.qml
+        qml/shell/BeTheDjDialog.qml
+        qml/shell/DocumentPicker.qml
+        qml/pages/NpFormatLine.qml
+        qml/pages/AlbumFacts.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml
