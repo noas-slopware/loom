@@ -69,6 +69,10 @@ public:
     int totalReleased() const { return m_totalReleased; }
     size_t unreachableCount() const;
 
+    // Expires when the Session starts being destroyed (QPointer<Session> for callers that keep a
+    // pointer across the event loop).
+    loom::base::Guard lifeGuard() const { return m_life.guard(); }
+
     int64_t elapsedMs() const;
     int pingsReceived() const { return m_pingsReceived; }
     int pingsSent() const { return m_pingsSent; }

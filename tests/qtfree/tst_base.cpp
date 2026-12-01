@@ -7,6 +7,7 @@
 #include "base/Bytes.h"
 #include "base/IniSettings.h"
 #include "base/Json.h"
+#include "base/Locale.h"
 #include "base/Loop.h"
 #include "base/Paths.h"
 #include "base/Signal.h"
@@ -20,6 +21,8 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <limits>
+#include <ctime>
 #include <filesystem>
 #include <format>
 #include <map>
@@ -729,7 +732,7 @@ TEST_CASE(spawnDetachedReaps)
 // offline against unicodedata (classes, combining classes, NFC of every code point, 2M mixed sequences).
 TEST_CASE(unicodeLetterAndDigitClasses)
 {
-    CHECK(std::string_view(unicodeDataVersion()).starts_with("16."));
+    CHECK(std::string_view(unicodeDataVersion()).starts_with("17."));
     // Letters: Lu Ll Lt Lm Lo.
     for (const char32_t cp : {U'A', U'z', char32_t(0xE9), char32_t(0x1C5) /*Lt*/, char32_t(0x2B0) /*Lm*/, char32_t(0xAA) /*Lo*/,
                               char32_t(0x3042) /*hiragana*/, char32_t(0x30A2) /*katakana*/, char32_t(0x4E00) /*CJK*/, char32_t(0xAC00) /*Hangul syllable*/,
@@ -801,6 +804,473 @@ TEST_CASE(unicodeNormalizeNfc)
     // Text around it is untouched; invalid UTF-8 becomes U+FFFD first.
     CHECK_EQ(normalizeNfc("ユル é ユリ"), "ユル é ユリ");
     CHECK_EQ(normalizeNfc("a\xff"), "a\xef\xbf\xbd");
+}
+
+// ---- Qt-oracle cases (case mapping, NFD, en_US locale) --------------------------------------------
+// Every expected value below was printed by Qt 6.12 (Unicode 17.0, QLocale() under LANG=en_US.UTF-8) from a
+// throwaway oracle program; the same calls were also compared against loom_base for every code point
+// (toLower / toUpper / toCaseFolded / NFD / first-letter mapping: 0 differences), and for several hundred
+// thousand random strings and ~130k random dates, sizes and doubles under 12 time zones.
+
+TEST_CASE(unicodeCaseMappingsMatchQt)
+{
+    // Every expectation below is what Qt 6.12 prints (QString::toLower / toUpper / toCaseFolded); the full
+    // code point range was compared against Qt separately. No final sigma, no locale: Qt maps per code point.
+    CHECK_EQ(toLowerUnicode("\u0130stanbul"), "i\u0307stanbul");
+    CHECK_EQ(toLowerUnicode("ISTANBUL \u0131i"), "istanbul \u0131i");
+    CHECK_EQ(toLowerUnicode("\u0391\u03A3 \u038C\u03A3\u039F\u03A3 \u0391\u03A3."), "\u03B1\u03C3 \u03CC\u03C3\u03BF\u03C3 \u03B1\u03C3.");
+    CHECK_EQ(toLowerUnicode("\u01C5 \u01C8 \u01CB \u01F2"), "\u01C6 \u01C9 \u01CC \u01F3");
+    CHECK_EQ(toLowerUnicode("\u1E9E \u00DF"), "\u00DF \u00DF");
+    CHECK_EQ(toLowerUnicode("\u00C0\u00C9\u00CE\u00D5\u00DC \u00DCn\u00EFc\u00F6d\u00E9"), "\u00E0\u00E9\u00EE\u00F5\u00FC \u00FCn\u00EFc\u00F6d\u00E9");
+    CHECK_EQ(toLowerUnicode("\uAB70 \u13A0 \u13B8 \u13F0"), "\uAB70 \uAB70 \uAB88 \u13F8");
+    CHECK_EQ(toLowerUnicode("\U00010400\U00010427 \U00010400"), "\U00010428\U0001044F \U00010428");
+    CHECK_EQ(toLowerUnicode("\U00010C80 \U00010C85"), "\U00010CC0 \U00010CC5");
+    CHECK_EQ(toLowerUnicode("\U0001E900\U0001E921"), "\U0001E922\U0001E943");
+    CHECK_EQ(toLowerUnicode("K \u03A9 \u00C5"), "k \u03C9 \u00E5");
+    CHECK_EQ(toLowerUnicode("\U00016EA0\U00016EB8"), "\U00016EBB\U00016ED3");
+    CHECK_EQ(toLowerUnicode("\uA7CE\uA7D2\uA7D4"), "\uA7CF\uA7D3\uA7D5");
+    CHECK_EQ(toLowerUnicode("\u1F48\u0394\u03A5\u03A3\u03A3\u0395\u038E\u03A3"), "\u1F40\u03B4\u03C5\u03C3\u03C3\u03B5\u03CD\u03C3");
+    CHECK_EQ(toLowerUnicode("\u01C4 \u01C5 \u01C6"), "\u01C6 \u01C6 \u01C6");
+    CHECK_EQ(toLowerUnicode("\u1F88 \u1FBC \u1FFC"), "\u1F80 \u1FB3 \u1FF3");
+    CHECK_EQ(toLowerUnicode("\uFB03 \u0149 \u01F0 \u0390"), "\uFB03 \u0149 \u01F0 \u0390");
+    CHECK_EQ(toLowerUnicode("\uD55C\uAE00 \u30AB\u30BF\u30AB\u30CA \u6F22\u5B57"), "\uD55C\uAE00 \u30AB\u30BF\u30AB\u30CA \u6F22\u5B57");
+    CHECK_EQ(toLowerUnicode("\U0001F600 X"), "\U0001F600 x");
+    CHECK_EQ(toLowerUnicode("MIXED Case 123 _-."), "mixed case 123 _-.");
+    CHECK_EQ(toUpperUnicode("stra\u00DFe"), "STRASSE");
+    CHECK_EQ(toUpperUnicode("\u01C6 \u01C5 \u01C4"), "\u01C4 \u01C4 \u01C4");
+    CHECK_EQ(toUpperUnicode("\u0149 \u01F0 \u0390 \u03B0 \u0587 \u1E96 \u1E97 \u1E98 \u1E99 \u1E9A \uFB00 \uFB01 \uFB02 \uFB03 \uFB04 \uFB05 \uFB06"), "\u02BCN J\u030C \u0399\u0308\u0301 \u03A5\u0308\u0301 \u0535\u0552 H\u0331 T\u0308 W\u030A Y\u030A A\u02BE FF FI FL FFI FFL ST ST");
+    CHECK_EQ(toUpperUnicode("\u1F80 \u1F88 \u1FB3 \u1FBC \u1FC3 \u1FCC \u1FF3 \u1FFC \u1FB2 \u1FB4 \u1FC2 \u1FC4 \u1FF2 \u1FF4 \u1FB7 \u1FC7 \u1FF7"), "\u1F08\u0399 \u1F08\u0399 \u0391\u0399 \u0391\u0399 \u0397\u0399 \u0397\u0399 \u03A9\u0399 \u03A9\u0399 \u1FBA\u0399 \u0386\u0399 \u1FCA\u0399 \u0389\u0399 \u1FFA\u0399 \u038F\u0399 \u0391\u0342\u0399 \u0397\u0342\u0399 \u03A9\u0342\u0399");
+    CHECK_EQ(toUpperUnicode("\u03C2 \u03C3"), "\u03A3 \u03A3");
+    CHECK_EQ(toUpperUnicode("\uAB70 \u13A0 \u13F8"), "\u13A0 \u13A0 \u13F0");
+    CHECK_EQ(toUpperUnicode("\U00010428\U0001044F"), "\U00010400\U00010427");
+    CHECK_EQ(toUpperUnicode("\u00FF \u0131 \u017F \u00B5"), "\u0178 I S \u039C");
+    CHECK_EQ(toUpperUnicode("\U0001E922"), "\U0001E900");
+    CHECK_EQ(toUpperUnicode("\U00016EBB\U00016ED3"), "\U00016EA0\U00016EB8");
+    CHECK_EQ(toUpperUnicode("\uA7CF\uA7D3"), "\uA7CE\uA7D2");
+    CHECK_EQ(toUpperUnicode("\u01F0"), "J\u030C");
+    CHECK_EQ(toUpperUnicode("i\u0307 \u0390"), "I\u0307 \u0399\u0308\u0301");
+    CHECK_EQ(toUpperUnicode("\uD55C\uAE00 \u6F22\u5B57"), "\uD55C\uAE00 \u6F22\u5B57");
+    CHECK_EQ(toUpperUnicode("\uFB03stra\u00DFe"), "FFISTRASSE");
+    CHECK_EQ(toUpperUnicode("\u1FB3"), "\u0391\u0399");
+    CHECK_EQ(toUpperUnicode("\u0149"), "\u02BCN");
+    CHECK_EQ(caseFolded("Stra\u00DFe STRASSE"), "stra\u00DFe strasse");
+    CHECK_EQ(caseFolded("\u1E9E \u00DF \u017F"), "\u00DF \u00DF s");
+    CHECK_EQ(caseFolded("\u03A3 \u03C2 \u03C3 \u1F88"), "\u03C3 \u03C3 \u03C3 \u1F80");
+    CHECK_EQ(caseFolded("\uAB70 \u13A0 \u13F8 \u13F0 \u13A0\u13A1"), "\u13A0 \u13A0 \u13F0 \u13F0 \u13A0\u13A1");
+    CHECK_EQ(caseFolded("\u0130 \u0131 I i"), "\u0130 \u0131 i i");
+    CHECK_EQ(caseFolded("\U00010400 \U00010428"), "\U00010428 \U00010428");
+    CHECK_EQ(caseFolded("\u01C5 \u01C4 \u01C6"), "\u01C6 \u01C6 \u01C6");
+    CHECK_EQ(caseFolded("\uFB03 \u0149"), "\uFB03 \u0149");
+    CHECK_EQ(caseFolded("K K \u00C5 \u03A9 \u00B5"), "k k \u00E5 \u03C9 \u03BC");
+    CHECK_EQ(caseFolded("\u03A9 \u1FBC \u1FFC \u1FB3"), "\u03C9 \u1FB3 \u1FF3 \u1FB3");
+    CHECK_EQ(caseFolded("\U0001E900\U0001E922"), "\U0001E922\U0001E922");
+    CHECK_EQ(caseFolded("\U00016EA0\U00016EBB"), "\U00016EBB\U00016EBB");
+    CHECK_EQ(caseFolded("\uD55C\uAE00"), "\uD55C\uAE00");
+    // ASCII, the empty string, and invalid UTF-8 (U+FFFD first, like QString::fromUtf8).
+    CHECK_EQ(toLowerUnicode(""), "");
+    CHECK_EQ(toUpperUnicode(""), "");
+    CHECK_EQ(toLowerUnicode("ABC xyz 123"), "abc xyz 123");
+    CHECK_EQ(toUpperUnicode("ABC xyz 123"), "ABC XYZ 123");
+    CHECK_EQ(toLowerUnicode("A\xff\xc3Z"), "a\xef\xbf\xbd\xef\xbf\xbdz");
+    CHECK_EQ(toUpperUnicode("\xef\xbb\xbf" "abc"), "ABC");   // QString::fromUtf8 drops a leading BOM
+}
+
+TEST_CASE(unicodeFirstLetterMappingMatchesQt)
+{
+    // s[0] = s.at(0).toUpper() / toLower(): one UTF-16 unit, simple mapping; a character outside the BMP,
+    // or one whose full mapping is longer than one code point (U+00DF, U+0130), stays as it is.
+    CHECK_EQ(upperFirst("\u00E9lan"), "\u00C9lan");
+    CHECK_EQ(upperFirst("\u01C6x"), "\u01C4x");
+    CHECK_EQ(upperFirst("\u00DFx"), "\u00DFx");
+    CHECK_EQ(upperFirst("\u0149x"), "\u0149x");
+    CHECK_EQ(upperFirst("\U00010428x"), "\U00010428x");
+    CHECK_EQ(upperFirst("\u01C5a"), "\u01C4a");
+    CHECK_EQ(upperFirst("\uAB70b"), "\u13A0b");
+    CHECK_EQ(upperFirst("abc"), "Abc");
+    CHECK_EQ(upperFirst(""), "");
+    CHECK_EQ(upperFirst("\u1F00"), "\u1F08");
+    CHECK_EQ(upperFirst("\u1F80x"), "\u1F80x");
+    CHECK_EQ(upperFirst("\u00B5"), "\u039C");
+    CHECK_EQ(upperFirst("\u00FF"), "\u0178");
+    CHECK_EQ(lowerFirst("\u00C9lan"), "\u00E9lan");
+    CHECK_EQ(lowerFirst("\u01C5a"), "\u01C6a");
+    CHECK_EQ(lowerFirst("\u0130x"), "\u0130x");
+    CHECK_EQ(lowerFirst("\u1E9Ex"), "\u00DFx");
+    CHECK_EQ(lowerFirst("\U00010400x"), "\U00010400x");
+    CHECK_EQ(lowerFirst("\u03A3\u0391"), "\u03C3\u0391");
+    CHECK_EQ(lowerFirst("\u13A0b"), "\uAB70b");
+    CHECK_EQ(lowerFirst("ABC"), "aBC");
+    CHECK_EQ(lowerFirst(""), "");
+    CHECK_EQ(lowerFirst("\u01C4"), "\u01C6");
+    CHECK_EQ(lowerFirst("\u1F88x"), "\u1F80x");
+    CHECK_EQ(lowerFirst("\u00C5"), "\u00E5");
+}
+
+TEST_CASE(unicodeNormalizeNfdMatchesQt)
+{
+    // QString::normalized(NormalizationForm_D): full canonical decomposition, canonical ordering, Hangul by
+    // algorithm; compatibility characters (ﬁ, ①) untouched. Unicode 17: U+1ACF is a new combining mark (230).
+    CHECK_EQ(normalizeNfd("\u00E9"), "e\u0301");
+    CHECK_EQ(normalizeNfd("\u00C5"), "A\u030A");
+    CHECK_EQ(normalizeNfd("\u1EAD"), "a\u0323\u0302");
+    CHECK_EQ(normalizeNfd("\u1EAD"), "a\u0323\u0302");
+    CHECK_EQ(normalizeNfd("\u01D6"), "u\u0308\u0304");
+    CHECK_EQ(normalizeNfd("\u1EBF"), "e\u0302\u0301");
+    CHECK_EQ(normalizeNfd("\uD55C"), "\u1112\u1161\u11AB");
+    CHECK_EQ(normalizeNfd("\uAC00"), "\u1100\u1161");
+    CHECK_EQ(normalizeNfd("\uAC01"), "\u1100\u1161\u11A8");
+    CHECK_EQ(normalizeNfd("\uD55C\uAE00"), "\u1112\u1161\u11AB\u1100\u1173\u11AF");
+    CHECK_EQ(normalizeNfd("\uFB01 \u2460 \u338F"), "\uFB01 \u2460 \u338F");
+    CHECK_EQ(normalizeNfd("a\u0323\u0302"), "a\u0323\u0302");
+    CHECK_EQ(normalizeNfd("a\u0302\u0323"), "a\u0323\u0302");
+    CHECK_EQ(normalizeNfd("\u1E9B\u0323"), "\u017F\u0323\u0307");
+    CHECK_EQ(normalizeNfd("a\u1ACF\u0323\u0300"), "a\u0323\u1ACF\u0300");
+    CHECK_EQ(normalizeNfd("\uFB1D"), "\u05D9\u05B4");
+    CHECK_EQ(normalizeNfd("\u0958"), "\u0915\u093C");
+    CHECK_EQ(normalizeNfd("\U0001D15E"), "\U0001D157\U0001D165");
+    CHECK_EQ(normalizeNfd("\U00016126"), "\U0001611E\U0001611E\U0001611F");
+    CHECK_EQ(normalizeNfd("\U00016121\U0001611F"), "\U0001611E\U0001611E\U0001611F");
+    CHECK_EQ(normalizeNfd("\u1F80"), "\u03B1\u0313\u0345");
+    CHECK_EQ(normalizeNfd("\u0344"), "\u0308\u0301");
+    CHECK_EQ(normalizeNfd("\u0F73"), "\u0F71\u0F72");
+    CHECK_EQ(normalizeNfd("plain ASCII"), "plain ASCII");
+    CHECK_EQ(normalizeNfd(""), "");
+    CHECK_EQ(normalizeNfd("\u30E6\u30EB\u30E6\u30EA \u00E9"), "\u30E6\u30EB\u30E6\u30EA e\u0301");
+    CHECK_EQ(normalizeNfd("a\xff"), "a\xef\xbf\xbd");   // invalid UTF-8 becomes U+FFFD
+    CHECK_EQ(normalizeNfd("\xef\xbb\xbf" "e\xcc\x81"), "e\xcc\x81");   // a leading BOM is dropped
+}
+
+TEST_CASE(unicodeCaseInsensitiveSearchAndCompareMatchQt)
+{
+    const auto sgn = [](int v) { return v < 0 ? -1 : v > 0 ? 1 : 0; };
+    // QString::contains(b, Qt::CaseInsensitive) and QString::compare(a, b, Qt::CaseInsensitive).
+    CHECK_EQ(containsCaseInsensitive("Stra\u00DFe", "STRASSE"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("Stra\u00DFe", "STRASSE")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("STRASSE", "Stra\u00DFe")), -1);
+    CHECK_EQ(containsCaseInsensitive("Stra\u00DFe", "STRA\u00DFE"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("Stra\u00DFe", "STRA\u00DFE")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("STRA\u00DFE", "Stra\u00DFe")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u00C9COLE normale", "\u00E9cole"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u00C9COLE normale", "\u00E9cole")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u00E9cole", "\u00C9COLE normale")), -1);
+    CHECK_EQ(containsCaseInsensitive("\u01C4", "\u01C6"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u01C4", "\u01C6")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u01C6", "\u01C4")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u01C5", "\u01C6"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u01C5", "\u01C6")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u01C6", "\u01C5")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u03A3\u0391\u03A3", "\u03C3\u03B1\u03C2"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u03A3\u0391\u03A3", "\u03C3\u03B1\u03C2")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u03C3\u03B1\u03C2", "\u03A3\u0391\u03A3")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u03A3\u0391\u03A3", "\u03C3\u03B1\u03C3"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u03A3\u0391\u03A3", "\u03C3\u03B1\u03C3")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u03C3\u03B1\u03C3", "\u03A3\u0391\u03A3")), 0);
+    CHECK_EQ(containsCaseInsensitive("abc", "ABC"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("abc", "ABC")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("ABC", "abc")), 0);
+    CHECK_EQ(containsCaseInsensitive("abc", ""), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("abc", "")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("", "abc")), -1);
+    CHECK_EQ(containsCaseInsensitive("", "a"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("", "a")), -1);
+    CHECK_EQ(sgn(compareCaseInsensitive("a", "")), 1);
+    CHECK_EQ(containsCaseInsensitive("", ""), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("", "")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("", "")), 0);
+    CHECK_EQ(containsCaseInsensitive("\U00010400x", "\U00010428"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\U00010400x", "\U00010428")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("\U00010428", "\U00010400x")), -1);
+    CHECK_EQ(containsCaseInsensitive("a\U00010400", "A\U00010428"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("a\U00010400", "A\U00010428")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("A\U00010428", "a\U00010400")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u13A0", "\uAB70"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u13A0", "\uAB70")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\uAB70", "\u13A0")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u13A0 \uAB70 \u13F8", "\u13F0"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u13A0 \uAB70 \u13F8", "\u13F0")), -1);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u13F0", "\u13A0 \uAB70 \u13F8")), 1);
+    CHECK_EQ(containsCaseInsensitive("\u0131", "I"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u0131", "I")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("I", "\u0131")), -1);
+    CHECK_EQ(containsCaseInsensitive("\u0130", "i"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u0130", "i")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("i", "\u0130")), -1);
+    CHECK_EQ(containsCaseInsensitive("K", "k"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("K", "k")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("k", "K")), 0);
+    CHECK_EQ(containsCaseInsensitive("\u00C5", "\u00E5"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u00C5", "\u00E5")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u00E5", "\u00C5")), 0);
+    CHECK_EQ(containsCaseInsensitive("hello world", "WORLD"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("hello world", "WORLD")), -1);
+    CHECK_EQ(sgn(compareCaseInsensitive("WORLD", "hello world")), 1);
+    CHECK_EQ(containsCaseInsensitive("hello world", "WORLDS"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("hello world", "WORLDS")), -1);
+    CHECK_EQ(sgn(compareCaseInsensitive("WORLDS", "hello world")), 1);
+    CHECK_EQ(containsCaseInsensitive("hello", "o w"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("hello", "o w")), -1);
+    CHECK_EQ(sgn(compareCaseInsensitive("o w", "hello")), 1);
+    CHECK_EQ(containsCaseInsensitive("\u00DF", "ss"), false);
+    CHECK_EQ(sgn(compareCaseInsensitive("\u00DF", "ss")), 1);
+    CHECK_EQ(sgn(compareCaseInsensitive("ss", "\u00DF")), -1);
+    CHECK_EQ(containsCaseInsensitive("\U00016EA0", "\U00016EBB"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\U00016EA0", "\U00016EBB")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\U00016EBB", "\U00016EA0")), 0);
+    CHECK_EQ(containsCaseInsensitive("\uA7CE", "\uA7CF"), true);
+    CHECK_EQ(sgn(compareCaseInsensitive("\uA7CE", "\uA7CF")), 0);
+    CHECK_EQ(sgn(compareCaseInsensitive("\uA7CF", "\uA7CE")), 0);
+    CHECK_EQ(containsCaseInsensitive(std::string(600, 'x') + "abcdefg", "ABCDEFG"), true);
+    CHECK_EQ(containsCaseInsensitive(std::string(600, 'x') + "abc\U00010428def", "ABC\U00010400DEF"), false);
+    CHECK_EQ(containsCaseInsensitive(std::string(600, 'x') + "abc\U0001F600def", "abc\U0001F600def"), false);
+    CHECK_EQ(containsCaseInsensitive(std::string(600, 'x') + "abc\U00010428d", "ABC\U00010400D"), false);
+    CHECK_EQ(containsCaseInsensitive(std::string(600, 'x') + "abc\U00010428def", "abc\U00010428"), true);
+    CHECK_EQ(containsCaseInsensitive("abc\U00010428defxx" + std::string(100, 'x'), "ABC\U00010400DEF"), true);
+    // Equal ints too, not only signs (Qt returns the difference of the first differing folded characters).
+    CHECK_EQ(compareCaseInsensitive("a", "c"), -2);
+    CHECK_EQ(compareCaseInsensitive("apple", "BANANA"), -1);
+    CHECK_EQ(compareCaseInsensitive("ab", "a"), 1);
+    CHECK_EQ(compareCaseInsensitive("a", "ab"), -1);
+}
+
+TEST_CASE(localeEnUsFormatsMatchQt)
+{
+    // en_US, as Qt 6.12 prints it (QLocale() under LANG=en_US.UTF-8).
+    CHECK_EQ(localeDateShort(Date{2026, 12, 1}), "12/1/26");
+    CHECK_EQ(localeDateShort(Date{2005, 3, 9}), "3/9/05");
+    CHECK_EQ(localeDateShort(Date{1999, 3, 9}), "3/9/99");
+    CHECK_EQ(localeDateShort(Date{2100, 3, 9}), "3/9/00");
+    CHECK_EQ(localeDateShort(Date{2024, 2, 29}), "2/29/24");
+    CHECK_EQ(localeDateShort(Date{1, 1, 1}), "1/1/01");
+    CHECK_EQ(localeDateShort(Date{-5, 3, 9}), "3/9/-5");
+    CHECK_EQ(localeDateShort(Date{12345, 3, 9}), "3/9/45");
+    CHECK_EQ(localeDateShort(Date{2026, 2, 30}), "");
+    CHECK_EQ(localeDateShort(Date{0, 1, 1}), "");
+    // The short time has U+202F (narrow no-break space) before AM/PM.
+    CHECK_EQ(localeTimeShort(13, 5), "1:05\u202FPM");
+    CHECK_EQ(localeTimeShort(0, 5), "12:05\u202FAM");
+    CHECK_EQ(localeTimeShort(12, 0), "12:00\u202FPM");
+    CHECK_EQ(localeTimeShort(9, 59), "9:59\u202FAM");
+    CHECK_EQ(localeTimeShort(23, 59), "11:59\u202FPM");
+    CHECK_EQ(localeTimeShort(0, 0), "12:00\u202FAM");
+    CHECK_EQ(localeTimeShort(24, 0), "");
+    CHECK_EQ(localeTimeShort(5, 60), "");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "d MMMM yyyy"), "1 December 2026");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "dddd d MMMM"), "Tuesday 1 December");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "dddd d MMMM yyyy"), "Tuesday 1 December 2026");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "ddd, MMM d, yy"), "Tue, Dec 1, 26");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "dd/MM/yyyy"), "01/12/2026");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "d.M.yy"), "1.12.26");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "'on' dddd, d 'of' MMMM"), "on Tuesday, 1 of December");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "d''M"), "1'12");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "yyy ddddd MMMMM"), "26y Tuesday1 December12");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "h:mm a"), "h:mm a");
+    CHECK_EQ(localeDateFormat(Date{2026, 12, 1}, "yyyy-MM-dd"), "2026-12-01");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "d MMMM yyyy"), "9 March 2026");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "dddd d MMMM"), "Monday 9 March");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "dddd d MMMM yyyy"), "Monday 9 March 2026");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "ddd, MMM d, yy"), "Mon, Mar 9, 26");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "dd/MM/yyyy"), "09/03/2026");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "d.M.yy"), "9.3.26");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "'on' dddd, d 'of' MMMM"), "on Monday, 9 of March");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "d''M"), "9'3");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "yyy ddddd MMMMM"), "26y Monday9 March3");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "h:mm a"), "h:mm a");
+    CHECK_EQ(localeDateFormat(Date{2026, 3, 9}, "yyyy-MM-dd"), "2026-03-09");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "d MMMM yyyy"), "30 September 2025");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "dddd d MMMM"), "Tuesday 30 September");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "dddd d MMMM yyyy"), "Tuesday 30 September 2025");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "ddd, MMM d, yy"), "Tue, Sep 30, 25");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "dd/MM/yyyy"), "30/09/2025");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "d.M.yy"), "30.9.25");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "'on' dddd, d 'of' MMMM"), "on Tuesday, 30 of September");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "d''M"), "30'9");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "yyy ddddd MMMMM"), "25y Tuesday30 September9");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "h:mm a"), "h:mm a");
+    CHECK_EQ(localeDateFormat(Date{2025, 9, 30}, "yyyy-MM-dd"), "2025-09-30");
+    CHECK_EQ(localeDateFormat(Date{-5, 3, 9}, "yyyy yy"), "-0005 -5");
+    CHECK_EQ(localeDateFormat(Date{12345, 3, 9}, "yyyy yy"), "+12345 45");
+    CHECK_EQ(localeDateFormat(Date{2026, 2, 30}, "d"), "");   // an invalid date prints nothing
+    CHECK_EQ(englishMonthName(0), "");
+    CHECK_EQ(englishMonthName(1), "January");
+    CHECK_EQ(englishMonthName(2), "February");
+    CHECK_EQ(englishMonthName(3), "March");
+    CHECK_EQ(englishMonthName(4), "April");
+    CHECK_EQ(englishMonthName(5), "May");
+    CHECK_EQ(englishMonthName(6), "June");
+    CHECK_EQ(englishMonthName(7), "July");
+    CHECK_EQ(englishMonthName(8), "August");
+    CHECK_EQ(englishMonthName(9), "September");
+    CHECK_EQ(englishMonthName(10), "October");
+    CHECK_EQ(englishMonthName(11), "November");
+    CHECK_EQ(englishMonthName(12), "December");
+    CHECK_EQ(englishMonthName(13), "");
+}
+
+TEST_CASE(localeDataSizeAndDoublesMatchQt)
+{
+    CHECK_EQ(localeFormattedDataSize(0LL, 1), "0 bytes");
+    CHECK_EQ(localeFormattedDataSize(0LL, 2), "0 bytes");
+    CHECK_EQ(localeFormattedDataSize(1LL, 1), "1 bytes");
+    CHECK_EQ(localeFormattedDataSize(1LL, 2), "1 bytes");
+    CHECK_EQ(localeFormattedDataSize(512LL, 1), "512 bytes");
+    CHECK_EQ(localeFormattedDataSize(512LL, 2), "512 bytes");
+    CHECK_EQ(localeFormattedDataSize(1000LL, 1), "1,000 bytes");
+    CHECK_EQ(localeFormattedDataSize(1000LL, 2), "1,000 bytes");
+    CHECK_EQ(localeFormattedDataSize(1023LL, 1), "1,023 bytes");
+    CHECK_EQ(localeFormattedDataSize(1023LL, 2), "1,023 bytes");
+    CHECK_EQ(localeFormattedDataSize(1024LL, 1), "1.0 kB");
+    CHECK_EQ(localeFormattedDataSize(1024LL, 2), "1.00 kB");
+    CHECK_EQ(localeFormattedDataSize(1500LL, 0), "1 kB");
+    CHECK_EQ(localeFormattedDataSize(1500LL, 1), "1.5 kB");
+    CHECK_EQ(localeFormattedDataSize(1500LL, 2), "1.46 kB");
+    CHECK_EQ(localeFormattedDataSize(1500LL, 3), "1.465 kB");
+    CHECK_EQ(localeFormattedDataSize(2560LL, 0), "3 kB");
+    CHECK_EQ(localeFormattedDataSize(2560LL, 1), "2.5 kB");
+    CHECK_EQ(localeFormattedDataSize(2560LL, 2), "2.50 kB");
+    CHECK_EQ(localeFormattedDataSize(2560LL, 3), "2.500 kB");
+    CHECK_EQ(localeFormattedDataSize(1048575LL, 0), "1,024 kB");
+    CHECK_EQ(localeFormattedDataSize(1048575LL, 1), "1,024.0 kB");
+    CHECK_EQ(localeFormattedDataSize(1048575LL, 2), "1,024.00 kB");
+    CHECK_EQ(localeFormattedDataSize(1048575LL, 3), "1,023.999 kB");
+    CHECK_EQ(localeFormattedDataSize(1048576LL, 1), "1.0 MB");
+    CHECK_EQ(localeFormattedDataSize(1048576LL, 2), "1.00 MB");
+    CHECK_EQ(localeFormattedDataSize(1572864LL, 1), "1.5 MB");
+    CHECK_EQ(localeFormattedDataSize(1572864LL, 2), "1.50 MB");
+    CHECK_EQ(localeFormattedDataSize(12345678LL, 0), "12 MB");
+    CHECK_EQ(localeFormattedDataSize(12345678LL, 1), "11.8 MB");
+    CHECK_EQ(localeFormattedDataSize(12345678LL, 2), "11.77 MB");
+    CHECK_EQ(localeFormattedDataSize(12345678LL, 3), "11.774 MB");
+    CHECK_EQ(localeFormattedDataSize(158208LL, 0), "155 kB");
+    CHECK_EQ(localeFormattedDataSize(158208LL, 1), "154.5 kB");
+    CHECK_EQ(localeFormattedDataSize(158208LL, 2), "154.50 kB");
+    CHECK_EQ(localeFormattedDataSize(158208LL, 3), "154.500 kB");
+    CHECK_EQ(localeFormattedDataSize(1073741824LL, 1), "1.0 GB");
+    CHECK_EQ(localeFormattedDataSize(1073741824LL, 2), "1.00 GB");
+    CHECK_EQ(localeFormattedDataSize(5497558138880LL, 1), "5.0 TB");
+    CHECK_EQ(localeFormattedDataSize(5497558138880LL, 2), "5.00 TB");
+    CHECK_EQ(localeFormattedDataSize(5629499534213120LL, 1), "5.0 PB");
+    CHECK_EQ(localeFormattedDataSize(5629499534213120LL, 2), "5.00 PB");
+    CHECK_EQ(localeFormattedDataSize(9223372036854775807LL, 1), "8.0 EB");
+    CHECK_EQ(localeFormattedDataSize(9223372036854775807LL, 2), "8.00 EB");
+    CHECK_EQ(localeFormattedDataSize(-5LL, 1), "-5 bytes");
+    CHECK_EQ(localeFormattedDataSize(-5LL, 2), "-5 bytes");
+    CHECK_EQ(localeFormattedDataSize(-1536LL, 1), "-1.5 kB");
+    CHECK_EQ(localeFormattedDataSize(-1536LL, 2), "-1.50 kB");
+    CHECK_EQ(localeFormattedDataSize(-2560LL, 0), "-3 kB");
+    CHECK_EQ(localeFormattedDataSize(-2560LL, 1), "-2.5 kB");
+    CHECK_EQ(localeFormattedDataSize(-2560LL, 2), "-2.50 kB");
+    CHECK_EQ(localeFormattedDataSize(-2560LL, 3), "-2.500 kB");
+    CHECK_EQ(localeFormattedDataSize(1500), "1.46 kB");   // precision defaults to 2
+    CHECK_EQ(localeFormattedDataSize((int64_t(5) << 50), 20), "5.000000000000000 PB");   // decimals are capped at 3 per power of 1024
+    CHECK_EQ(cLocaleDoubleG(1234567.891, 6), "1.23457e+06");
+    CHECK_EQ(cLocaleDoubleG(1234567.891, 3), "1.23e+06");
+    CHECK_EQ(cLocaleDoubleG(1.2345e-05, 3), "1.23e-05");
+    CHECK_EQ(cLocaleDoubleG(100.0, 3), "100");
+    CHECK_EQ(cLocaleDoubleG(2.5, 0), "3");
+    CHECK_EQ(cLocaleDoubleG(2.5, 1), "3");
+    CHECK_EQ(cLocaleDoubleG(2.5, 2), "2.5");
+    CHECK_EQ(cLocaleDoubleG(0.125, 2), "0.13");
+    CHECK_EQ(cLocaleDoubleG(148892.5, 6), "148893");
+    CHECK_EQ(cLocaleDoubleG(44.1, 4), "44.1");
+    CHECK_EQ(cLocaleDoubleG(96.0, 4), "96");
+    CHECK_EQ(cLocaleDoubleG(11.2896, 4), "11.29");
+    CHECK_EQ(cLocaleDoubleG(352.8, 4), "352.8");
+    CHECK_EQ(cLocaleDoubleG(-0.0, 3), "0");
+    CHECK_EQ(cLocaleDoubleG(1e+100, 6), "1e+100");
+    CHECK_EQ(cLocaleDoubleG(0.1, 17), "0.10000000000000001");
+    CHECK_EQ(cLocaleDoubleG(99999.95, 5), "1e+05");
+    CHECK_EQ(cLocaleDoubleG(999999.5, 6), "1e+06");
+    CHECK_EQ(cLocaleDoubleG(5e-324, 3), "4.94e-324");
+    CHECK_EQ(cLocaleDoubleG(-2.5, 1), "-3");
+    CHECK_EQ(cLocaleDoubleG(123456789012.0, 4), "1.235e+11");
+    CHECK_EQ(cLocaleDoubleG(std::numeric_limits<double>::infinity(), 6), "inf");
+    CHECK_EQ(cLocaleDoubleG(-std::numeric_limits<double>::infinity(), 6), "-inf");
+    CHECK_EQ(cLocaleDoubleG(std::numeric_limits<double>::quiet_NaN(), 6), "nan");
+}
+
+TEST_CASE(localeDateTimeMatchesQtUnderTz)
+{
+    // QDateTime::fromMSecsSinceEpoch(ms) in local time (the C library's TZ rules, as Qt uses) and the JSON
+    // text of QVariant(QDateTime). `text` prints y-m-d h:m:s.ms, the UTC offset, the JSON string.
+    const auto text = [](const DateTime &dt) {
+        return std::format("{}-{}-{} {}:{}:{}.{} off={} json={}", dt.date.year, dt.date.month, dt.date.day, dt.hour, dt.minute, dt.second, dt.msec, dt.offsetSeconds, dateTimeToJsonString(dt));
+    };
+    const auto useTz = [](const char *tz) { setenv("TZ", tz, 1); tzset(); };
+    useTz("Asia/Seoul");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL)), "2025-12-1 22:5:0.123 off=32400 json=2025-12-01T22:05:00.123");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(0LL)), "1970-1-1 9:0:0.0 off=32400 json=1970-01-01T09:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1LL)), "1970-1-1 8:59:59.999 off=32400 json=1970-01-01T08:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846799999LL)), "2024-3-31 9:59:59.999 off=32400 json=2024-03-31T09:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846800000LL)), "2024-3-31 10:0:0.0 off=32400 json=2024-03-31T10:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541199999LL)), "2023-10-29 9:59:59.999 off=32400 json=2023-10-29T09:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541200000LL)), "2023-10-29 10:0:0.0 off=32400 json=2023-10-29T10:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-62135596800000LL)), "1-1-1 8:27:52.0 off=30472 json=0001-01-01T08:27:52.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-62198755200000LL)), "-2-1-1 8:27:52.0 off=30472 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(253402300799999LL)), "10000-1-1 8:59:59.999 off=32400 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(253402300800000LL)), "10000-1-1 9:0:0.0 off=32400 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(400000000000000LL)), "14645-7-1 0:6:40.0 off=32400 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-2208988800000LL)), "1900-1-1 8:27:52.0 off=30472 json=1900-01-01T08:27:52.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1234567890123LL)), "1930-11-18 9:28:29.877 off=32400 json=1930-11-18T09:28:29.877");
+    useTz("UTC");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL)), "2025-12-1 13:5:0.123 off=0 json=2025-12-01T13:05:00.123");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(0LL)), "1970-1-1 0:0:0.0 off=0 json=1970-01-01T00:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1LL)), "1969-12-31 23:59:59.999 off=0 json=1969-12-31T23:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846799999LL)), "2024-3-31 0:59:59.999 off=0 json=2024-03-31T00:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846800000LL)), "2024-3-31 1:0:0.0 off=0 json=2024-03-31T01:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541199999LL)), "2023-10-29 0:59:59.999 off=0 json=2023-10-29T00:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541200000LL)), "2023-10-29 1:0:0.0 off=0 json=2023-10-29T01:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-62135596800000LL)), "1-1-1 0:0:0.0 off=0 json=0001-01-01T00:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-62198755200000LL)), "-2-1-1 0:0:0.0 off=0 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(253402300799999LL)), "9999-12-31 23:59:59.999 off=0 json=9999-12-31T23:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(253402300800000LL)), "10000-1-1 0:0:0.0 off=0 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(400000000000000LL)), "14645-6-30 15:6:40.0 off=0 json=");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-2208988800000LL)), "1900-1-1 0:0:0.0 off=0 json=1900-01-01T00:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1234567890123LL)), "1930-11-18 0:28:29.877 off=0 json=1930-11-18T00:28:29.877");
+    useTz("America/New_York");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL)), "2025-12-1 8:5:0.123 off=-18000 json=2025-12-01T08:05:00.123");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1LL)), "1969-12-31 18:59:59.999 off=-18000 json=1969-12-31T18:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846799999LL)), "2024-3-30 20:59:59.999 off=-14400 json=2024-03-30T20:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846800000LL)), "2024-3-30 21:0:0.0 off=-14400 json=2024-03-30T21:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541199999LL)), "2023-10-28 20:59:59.999 off=-14400 json=2023-10-28T20:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541200000LL)), "2023-10-28 21:0:0.0 off=-14400 json=2023-10-28T21:00:00.000");
+    useTz("Europe/London");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL)), "2025-12-1 13:5:0.123 off=0 json=2025-12-01T13:05:00.123");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1LL)), "1970-1-1 0:59:59.999 off=3600 json=1970-01-01T00:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846799999LL)), "2024-3-31 0:59:59.999 off=0 json=2024-03-31T00:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846800000LL)), "2024-3-31 2:0:0.0 off=3600 json=2024-03-31T02:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541199999LL)), "2023-10-29 1:59:59.999 off=3600 json=2023-10-29T01:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541200000LL)), "2023-10-29 1:0:0.0 off=0 json=2023-10-29T01:00:00.000");
+    useTz("Australia/Lord_Howe");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL)), "2025-12-2 0:5:0.123 off=39600 json=2025-12-02T00:05:00.123");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1LL)), "1970-1-1 9:59:59.999 off=36000 json=1970-01-01T09:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846799999LL)), "2024-3-31 11:59:59.999 off=39600 json=2024-03-31T11:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846800000LL)), "2024-3-31 12:0:0.0 off=39600 json=2024-03-31T12:00:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541199999LL)), "2023-10-29 11:59:59.999 off=39600 json=2023-10-29T11:59:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541200000LL)), "2023-10-29 12:0:0.0 off=39600 json=2023-10-29T12:00:00.000");
+    useTz("Asia/Kolkata");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL)), "2025-12-1 18:35:0.123 off=19800 json=2025-12-01T18:35:00.123");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(-1LL)), "1970-1-1 5:29:59.999 off=19800 json=1970-01-01T05:29:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846799999LL)), "2024-3-31 6:29:59.999 off=19800 json=2024-03-31T06:29:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1711846800000LL)), "2024-3-31 6:30:0.0 off=19800 json=2024-03-31T06:30:00.000");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541199999LL)), "2023-10-29 6:29:59.999 off=19800 json=2023-10-29T06:29:59.999");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1698541200000LL)), "2023-10-29 6:30:0.0 off=19800 json=2023-10-29T06:30:00.000");
+    useTz("Asia/Seoul");
+    // daysTo compares the local dates; addSecs moves the instant (across a DST change under America/New_York).
+    CHECK_EQ(DateTime::fromMSecsSinceEpoch(1764594300123LL).daysTo(DateTime::fromMSecsSinceEpoch(1764903500123LL)), 4);
+    CHECK_EQ(DateTime::fromMSecsSinceEpoch(1764903500123LL).daysTo(DateTime::fromMSecsSinceEpoch(1764594300123LL)), -4);
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1764594300123LL).addSecs(-86400 * 40 + 7)), "2025-10-22 22:5:7.123 off=32400 json=2025-10-22T22:05:07.123");
+    useTz("America/New_York");
+    CHECK_EQ(text(DateTime::fromMSecsSinceEpoch(1710054000000LL).addSecs(86400)), "2024-3-11 3:0:0.0 off=-14400 json=2024-03-11T03:00:00.000");
+    useTz("Asia/Seoul");
+    // .NET ticks with the DateTimeKind bits on top.
+    CHECK_EQ(text(fromDotnetTicks(638000000000000000LL)), "2022-9-29 7:13:20.0 off=32400 json=2022-09-29T07:13:20.000");
+    CHECK_EQ(text(fromDotnetTicks(5249686018427387904LL)), "2022-9-29 7:13:20.0 off=32400 json=2022-09-29T07:13:20.000");
+    CHECK_EQ(text(fromDotnetTicks(621355968000000000LL)), "1970-1-1 9:0:0.0 off=32400 json=1970-01-01T09:00:00.000");
+    CHECK_EQ(text(fromDotnetTicks(0LL)), "1-1-1 8:27:52.0 off=30472 json=0001-01-01T08:27:52.000");
+    CHECK_EQ(text(fromDotnetTicks(3155378975999999999LL)), "10000-1-1 8:59:59.999 off=32400 json=");
+    CHECK_EQ(text(fromDotnetTicks(INT64_MIN | 638000000000000000LL)), "2022-9-29 7:13:20.0 off=32400 json=2022-09-29T07:13:20.000");
+    CHECK(!DateTime().isValid());
+    CHECK_EQ(dateTimeToJsonString(DateTime()), "");
 }
 
 HARNESS_MAIN()
