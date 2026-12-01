@@ -19,6 +19,7 @@ struct MenuArtist {
 struct MenuFacts {
     std::string kind;      // track album artist composer work performance playlist tag genre station mix queue
     std::string oid;       // the menu's object (as the frontend sent it, or the resolved one)
+    std::string trackOid;  // a queue row: its Track (the track calls take it; the row's own calls take `oid`)
     std::string context;   // hint.context: albumPage albumTrack tracks folder queue nowPlaying playlistItem tagItem listenLater
                            // history artistPage workPage workRecording credits home search grid stationPage ("" = a plain list)
     bool smallscreen = false;

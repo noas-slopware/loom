@@ -412,10 +412,10 @@ Entry ids and the loomd call each one maps to (`frontend` entries need no loomd 
 | heart | `itemAction {kind, oid, action: "favorite"|"unfavorite"}` (track, album, artist, composer as `artist`, work) |
 | quick `library` | add: `itemAction {action: "addLibrary"}` (track, album), stations `stationLibrary {oid, add: true}`; remove (selected tile): `previewDelete {kind, oid}` (Roon's "Remove from library" is the streaming branch of Delete), stations `stationLibrary {oid, add: false}` after Roon's confirm "Delete station" - "Are you sure you want to remove 1 station from your library?" |
 | quick `playlist` | Roon's playlist picker: `itemAction {action: "playlist", args: {playlist}}` / `{action: "newPlaylist", args: {name}}` |
-| quick `listenLater` | add `itemAction {action: "listenLater"}`; remove `removeListenLater {oid}` |
-| `addTag` (and quick `tag`) | `loadTagsFor {kind, oid}` -> tag picker -> `tagTarget {tag, on}` |
+| quick `listenLater` | add `itemAction {kind, oid, action: "listenLater"}` (track, album, artist; a composer as `artist`); remove `removeListenLater {kind, oid, title}` (`kind` album / artist / track; or `itemOid`, a Listen Later row's `listenLaterOid`) |
+| `addTag` (and quick `tag`) | `loadTagsFor {kind, oid}` (album, artist, track, playlist, work, queue; `genre` takes the open genre page) -> tag picker -> `tagTarget {tag, on}` |
 | `shareLink`, `share` | `shareLink {kind, oid}` (album, track, artist; playlist rows as track) |
-| `removeFromTag` | `tagItem {tag: hint.tagOid, kind, oid, on: false}` |
+| `removeFromTag` | `loadTagsFor {kind, oid}` (sets the item as the tag target), then `tagItem {tag: hint.tagOid, on: false}` |
 | `removeFromPlaylist` | `itemAction {action: "removeFromPlaylist", args: {item}}` |
 | `lyrics`, `credits` | `trackAction {oid, action: "lyrics"|"credits"}` |
 | `goAlbum` | frontend: `openAlbum {key: albumKey}` |
@@ -501,4 +501,4 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 - `stationLibrary {oid, add}`: `Radio::AddToLibrary` / `RemoveFromLibrary(IList<Channel>)` for a station row or the open station; My Live Radio reloads.
 - `essentialsHide {hidden, performer?}`: `performer` (a PerformerLite oid) is new and optional.
 
-What "Improve this artist image..." does in Roon: it opens Roon's Art Director web page for the artist (`https://go.roonlabs.com/Roon/artdirector-artist/<RoonPerformerId>`); the client makes no Core call, so loomd only supplies the id and URL. The only image choice the Core itself takes is the album cover from the album's own images (above). Inferred / not read: the `showdismiss` opener and its recommendation type, who passes `showremovetag` (Roon's tag page; the opener isn't readable), the `can_report_junk_content` and `enable_link_sharing` bits' values (her lab shows the link-sharing-off order).
+What "Improve this artist image..." does in Roon: it opens Roon's Art Director web page for the artist (`https://go.roonlabs.com/Roon/artdirector-artist/<RoonPerformerId>`); the client makes no Core call, so loomd only supplies the id and URL. The only image choice the Core itself takes is the album cover from the album's own images (above). Inferred / not read: the `showdismiss` opener and its recommendation type, who passes `showremovetag` (Roon's tag page; the opener isn't readable), the `can_report_junk_content` and `enable_link_sharing` bits' values (her lab shows the link-sharing-off order). Also inferred: `libraryObject` as `Source == 1` (the script compares the enum's string with 'Local', which a .NET flags enum prints only for exactly Local). Checked: `dialog_export` is opened only from this menu and from the queue picker, so tags, genres and stations have no Export.

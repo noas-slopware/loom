@@ -47,7 +47,7 @@ Json buildItemMenu(const MenuFacts &f)
     const bool favKinds = isOneOf(k, {"track", "album", "artist", "composer", "work"});
     // add_menu_show__favorite: not every item is a favourite and every item is a library object (browser selections:
     // only the favourite count). add_menu_show__unfavorite: any item is a favourite.
-    const bool showfav = !hidefav && favKinds && !f.favorite && (f.libraryObject || grid);
+    const bool showfav = !hidefav && favKinds && !f.favorite && f.libraryObject;
     const bool showunfav = !hidefav && favKinds && f.favorite;
 
     // add_menu__can_add_to_library && (channels || (has_streaming_service && !isanylocalcontent)).
@@ -56,7 +56,7 @@ Json buildItemMenu(const MenuFacts &f)
         canAdd = true;
     } else if (k == "album" || k == "track") {
         const bool blocked = (!f.libraryObject && f.libraryCopy) || f.isShow;
-        canAdd = (grid || !blocked) && f.hasStreamingService && !f.localFiles;
+        canAdd = !blocked && f.hasStreamingService && !f.localFiles;
     }
     // add_menu_show__in_library: every item a library object (stations: IsInLibrary); performers, composers, works and
     // genres count as not in the library.
@@ -66,7 +66,7 @@ Json buildItemMenu(const MenuFacts &f)
     const bool addLL = llKinds && !f.listenLater;
     const bool removeLL = llKinds && f.listenLater;
     const bool showaddtotag = isOneOf(k, {"tag", "genre"}) || (isOneOf(k, {"playlist", "artist", "composer", "album", "track", "work"})
-                                                             && (f.libraryObject || (grid && k != "playlist")));
+                                                             && f.libraryObject);
 
     Json header{{"heart", showfav ? "favorite" : showunfav ? "unfavorite" : ""}};
     Json quick = Json::array();
@@ -87,6 +87,8 @@ Json buildItemMenu(const MenuFacts &f)
         entries.push_back(std::move(e));
     };
     const std::string callKind = k == "composer" ? "artist" : k;
+    // The track calls (lyrics, credits, share, folder) take the queue row's Track, the row's own calls the queue item.
+    const std::string subjectOid = f.kind == "queue" && !f.trackOid.empty() ? f.trackOid : f.oid;
     const Json target{{"kind", f.kind}, {"oid", f.oid}};
 
     // 1. Add to tag (Listen Later on, link sharing off)
@@ -95,7 +97,7 @@ Json buildItemMenu(const MenuFacts &f)
     // 2. Share... (the link-sharing variant)
     const bool showshare = isOneOf(k, {"track", "album", "artist"}) && f.identified;
     if (f.linkSharing && showshare)
-        add("shareLink", "Share...", {{"call", call("shareLink", Json{{"kind", callKind}, {"oid", f.oid}})}});
+        add("shareLink", "Share...", {{"call", call("shareLink", Json{{"kind", callKind}, {"oid", subjectOid}})}});
     // 3. Remove from tag, 4. Remove from playlist
     if (showremovetag)
         add("removeFromTag", "Remove from tag");
@@ -103,9 +105,9 @@ Json buildItemMenu(const MenuFacts &f)
         add("removeFromPlaylist", "Remove from playlist");
     // 5. View lyrics..., 6. View credits...
     if (k == "track" && f.hasLyrics)
-        add("lyrics", "View lyrics...", {{"call", call("trackAction", Json{{"oid", f.oid}, {"action", "lyrics"}})}});
+        add("lyrics", "View lyrics...", {{"call", call("trackAction", Json{{"oid", subjectOid}, {"action", "lyrics"}})}});
     if (k == "track" && showcredits)
-        add("credits", "View credits...", {{"call", call("trackAction", Json{{"oid", f.oid}, {"action", "credits"}})}});
+        add("credits", "View credits...", {{"call", call("trackAction", Json{{"oid", subjectOid}, {"action", "credits"}})}});
     // 7. Go to album / Go to show (one track, recording or playlist row)
     if (!hidealbum && (k == "track" || k == "performance") && !f.albumKey.empty())
         add("goAlbum", f.albumIsShow ? "Go to show" : "Go to album", {{"open", Json{{"page", "album"}, {"key", f.albumKey}}}});
@@ -134,7 +136,7 @@ Json buildItemMenu(const MenuFacts &f)
     }
     // 13. Share... (dialog variant)
     if (!f.linkSharing && showshare)
-        add("share", "Share...", {{"call", call("shareLink", Json{{"kind", callKind}, {"oid", f.oid}})}});
+        add("share", "Share...", {{"call", call("shareLink", Json{{"kind", callKind}, {"oid", subjectOid}})}});
     // 14. Contribute Essentials: not offered by Loom.
     // 15. Export...
     const bool exportable = isOneOf(k, {"artist", "composer", "album", "track", "work", "playlist", "mix"})
@@ -143,7 +145,7 @@ Json buildItemMenu(const MenuFacts &f)
         add("export", "Export...", {{"call", call("itemExport", target)}});
     // 16. Go to folder... (one track or album of local files)
     if (f.folderBrowserSupported && !hidegotofolder && (k == "track" || k == "album") && f.localFiles && f.contentService.empty())
-        add("goFolder", "Go to folder...", {{"call", call("goToFolder", Json{{"kind", k}, {"oid", f.oid}})}});
+        add("goFolder", "Go to folder...", {{"call", call("goToFolder", Json{{"kind", k}, {"oid", subjectOid}})}});
     // 17. 18. View tracks / albums in library (artist page)
     if (artistPage && k == "artist") {
         add("viewTracks", "View tracks in library", {{"open", Json{{"page", "tracks"}, {"performer", f.oid}}}});
@@ -152,7 +154,7 @@ Json buildItemMenu(const MenuFacts &f)
     // 19. Edit... (artists, composers and works have no editor in loomd: left out)
     bool edit = false;
     if (k == "track" || k == "album")
-        edit = !f.smallscreen && (f.libraryObject || (grid && k == "album"));
+        edit = !f.smallscreen && f.libraryObject;
     else if (k == "playlist")
         edit = !f.readOnly || f.playlistType == "Smart";
     else if (k == "tag" || k == "genre")

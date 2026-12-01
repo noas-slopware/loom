@@ -229,6 +229,15 @@ TEST_CASE(itemMenuRoonOrder)
     CHECK_EQ(ids(m), std::string("addTag goArtist share export goFolder edit ban"));
     CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Remove from Listen Later+"));
 
+    // A TIDAL album on a shelf / grid: no heart, Add to tag or Edit (they need a library object), no Go to <artist>.
+    MenuFacts sa = base;
+    sa.kind = "album"; sa.oid = "1120"; sa.context = "grid"; sa.contentService = "tidal"; sa.identified = true;
+    sa.artists = {{"11", "John Coltrane"}};
+    m = buildItemMenu(sa);
+    CHECK_EQ(labels(m), std::string("Share... | Export... | Ban this album"));
+    CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
+    CHECK_EQ(tiles(m), std::string("Add to library+, Add to playlist+, Add to Listen Later+"));
+
     // Artist page (:307); the editor is left out until loomd has one.
     MenuFacts ar = base;
     ar.kind = "artist"; ar.oid = "5"; ar.context = "artistPage"; ar.libraryObject = ar.identified = true; ar.roonPerformerId = "123";
@@ -261,10 +270,22 @@ TEST_CASE(itemMenuRoonOrder)
 
     // Queue row: Remove from queue right before Ban; the item's own call is the queue item.
     MenuFacts q = base;
-    q.kind = "queue"; q.oid = "5600"; q.context = "queue"; q.libraryObject = q.localFiles = q.identified = true; q.albumKey = "7001";
+    q.kind = "queue"; q.oid = "5600"; q.trackOid = "901"; q.context = "queue"; q.libraryObject = q.localFiles = q.identified = true;
+    q.albumKey = "7001"; q.hasLyrics = true;
     m = buildItemMenu(q);
-    CHECK_EQ(ids(m), std::string("addTag goAlbum fileInfo share export goFolder edit removeQueue ban"));
+    CHECK_EQ(ids(m), std::string("addTag lyrics goAlbum fileInfo share export goFolder edit removeQueue ban"));
     CHECK_EQ(jstr(jget(m, "header"), "heart"), std::string(""));
+    // The track calls take the row's Track, the row's own calls the queue item.
+    std::map<std::string, std::string> calls;
+    for (const Json &e : jget(m, "entries"))
+        calls[jstr(e, "id")] = dumpJsonQtCompact(jget(e, "call"));
+    CHECK_EQ(calls["lyrics"], std::string("{\"args\":{\"action\":\"lyrics\",\"oid\":\"901\"},\"method\":\"trackAction\"}"));
+    CHECK_EQ(calls["share"], std::string("{\"args\":{\"kind\":\"track\",\"oid\":\"901\"},\"method\":\"shareLink\"}"));
+    CHECK_EQ(calls["goFolder"], std::string("{\"args\":{\"kind\":\"track\",\"oid\":\"901\"},\"method\":\"goToFolder\"}"));
+    CHECK_EQ(calls["fileInfo"], std::string("{\"args\":{\"action\":\"fileInfo\",\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemAction\"}"));
+    CHECK_EQ(calls["export"], std::string("{\"args\":{\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemExport\"}"));
+    CHECK_EQ(calls["removeQueue"], std::string("{\"args\":{\"action\":\"remove\",\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemAction\"}"));
+    CHECK_EQ(calls["ban"], std::string("{\"args\":{\"action\":\"ban\",\"kind\":\"queue\",\"oid\":\"5600\"},\"method\":\"itemAction\"}"));
 
     // Tag, genre, station, mix, recording.
     MenuFacts tg = base;

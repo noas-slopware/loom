@@ -744,6 +744,10 @@ void LiveSource2::itemMenu(const std::string &kind, uint64_t oid, const Json &hi
         m["round"] = true;
         m["inLibrary"] = true;   // Roon: Add to library is greyed out on artists
         flags(*o);
+    } else if (kind == "composer" && o) {   // loomd2: a Composers browser row (a performer, Roon's composer menu)
+        m["title"] = performerName(*o);
+        m["round"] = true;
+        flags(*o);
     } else if (kind == "work" && o) {
         m["title"] = o->str("Title");
         m["subtitle"] = jstr(m_roon.work(), "year");
@@ -783,6 +787,7 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     MenuFacts f;
     f.kind = kind;
     f.oid = std::to_string(oid);
+    f.trackOid = jstr(m, "trackOid");
     f.context = jstr(hint, "context");
     f.smallscreen = jbool(hint, "smallscreen");
     f.tagOid = jstr(hint, "tagOid");
