@@ -74,6 +74,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         return;
     if (handleFocusCommand(command, args))
         return;
+    // Backend batches 7, 11, 13 (LiveCatalog2.cpp, LiveShell2.cpp, LiveShare2.cpp).
+    if (handleCatalogCommand(command, args) || handleShellCommand(command, args) || handleShareCommand(command, args))
+        return;
     if (handleViewCommand(command, args) || handleMoreCommand(command, args))
         return;
     if (handleEditCommand(command, args) || handleCoreSettingsCommand(command, args) || handleDiscoverCommand(command, args))
@@ -1004,6 +1007,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             const ValueList results = g.decodeListReturn(r.payload);   // IList<DeleteResult>
             int ok = 0;
             Json failed = Json::array();
+            Json itunesTracks = Json::array();
             for (const Value &m : results) {
                 const int status = m["Status"].toInt();
                 if (status == 0) {
@@ -1013,16 +1017,40 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                 const Value prev = m["Preview"];
                 const int action = prev["Action"].toInt();
                 const RoonObject *t = g.object(prev["Track"].refOid());
+                const RoonObject *album = t ? g.object(t->ref("Album")) : nullptr;
+                // win_delete_results (edit.broo:785-788): the error column in Roon's words, "Permisson denied" (sic) included.
                 const std::string why = action == 3 ? "TIDAL failure" : action == 4 ? "Qobuz failure"
                             : action == 5 ? "KKBOX failure"
-                            : status == 1 ? "Permission denied" : status == 4 ? "File not available"
-                            : status == 6 ? "File in use" : status == 5 ? "File not found"
-                            : status == 2 ? "In iTunes" : "Unknown error";
-                failed.push_back(Json{{"title", t ? t->str("Title") : std::string()},
-                                      {"status", status}, {"reason", why}});
+                            : status == 1 ? "Permisson denied" : status == 4 ? "File not available"
+                            : status == 6 ? "File in use" : status == 5 ? "File not found" : "Unknown error";
+                Json row{{"title", t ? t->str("Title") : std::string()},
+                         {"artist", t && !t->str("PerformedBy").empty() ? plainCredits(t->str("PerformedBy"))
+                                                                         : album ? plainCredits(album->str("PerformedBy")) : std::string()},
+                         {"status", status}, {"reason", why}};
+                if (status == 2) {   // FailedITunes: the iTunes branch, not a table row
+                    row.erase("reason");
+                    itunesTracks.push_back(row);
+                    continue;
+                }
+                failed.push_back(row);
             }
-            const bool noneFailed = failed.empty();
-            m_roon.setDeleteResult(Json{{"ok", ok}, {"failed", failed}});
+            const bool noneFailed = failed.empty() && itunesTracks.empty();
+            Json result{{"ok", ok}, {"failed", failed}};
+            if (!noneFailed) {
+                result["title"] = "Some tracks were not deleted";
+                result["okLabel"] = "Ok";
+                result["columns"] = Json::array({"Track name", "Artist", "Error"});
+            }
+            if (!failed.empty())
+                result["text"] = "These tracks could not be deleted because they were either not found, or because you don't have "
+                                 "permission to delete files from the hard drive.";
+            if (const size_t n = itunesTracks.size(); n > 0)
+                result["itunes"] = Json{{"count", int(n)},
+                                        {"text", n == 1 ? std::string("1 track from iTunes couldn't be deleted.")
+                                                        : std::format("{} tracks from iTunes couldn't be deleted.", n)},
+                                        {"hint", "To remove these tracks from your library, delete them from iTunes."},
+                                        {"link", "iTunes track"}, {"tracks", itunesTracks}};
+            m_roon.setDeleteResult(result);
             if (noneFailed)
                 m_roon.notify(ok == 1 ? std::string("Deleted 1 item.") : std::format("Deleted {} items.", ok));
         }, 30000);

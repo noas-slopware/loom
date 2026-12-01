@@ -189,6 +189,9 @@ void LiveSource2::onReady()
     m_coreSettingsTimer.start();
     m_alertToasts.clear();
     watchAlertEvents();
+    watchShell();   // bookmarks, Core messages, load status, share links (LiveShell2.cpp)
+    if (!m_pendingShareLink.empty())
+        openShareLink(std::exchange(m_pendingShareLink, std::string()));
     publishWaveform();
     // Settings can change while DuxRoon is still connecting, when prefsChanged / languagesChanged
     // can't rerun any query, so every (re)connect starts the library with what is set now.

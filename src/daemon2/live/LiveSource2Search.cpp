@@ -326,6 +326,30 @@ void LiveSource2::evaluateSearch()
         return t;
     });
     view["stations"] = list("Channels", [&](const RoonObject &o) { return named(o) ? rows.station(o) : Json::object(); });
+    // Labels (DataList<LabelLite>, "All label search results for ..."), nugs songs and venues (DataLists of value structs:
+    // NugsSong{Title}, NugsVenue{Id, Name}), and IsClassical (desktopsearch.broo: Composers and Compositions move up).
+    view["labels"] = list("Labels", [&](const RoonObject &o) {
+        if (o.str("Name").empty())
+            return Json::object();
+        return Json{{"kind", "label"}, {"key", o.str("Name")}, {"oid", std::to_string(o.oid)}, {"title", o.str("Name")}, {"lib", true}};
+    });
+    auto values = [&](const char *field, auto make) {
+        Json out = Json::array();
+        if (const RoonObject *l = rows.get(root->ref(field)))
+            for (const Value &v : l->items)
+                if (!v.isRef())
+                    if (Json r = make(v); !jstr(r, "title").empty())
+                        out.push_back(r);
+        return out;
+    };
+    view["nugsSongs"] = values("NugsSongs", [](const Value &v) {
+        return Json{{"kind", "nugsSong"}, {"key", v.get("Title").toString()}, {"title", v.get("Title").toString()}};
+    });
+    view["nugsVenues"] = values("NugsVenues", [](const Value &v) {
+        return Json{{"kind", "nugsVenue"}, {"key", std::to_string(v.get("Id").toInt())}, {"id", v.get("Id").toInt()},
+                    {"title", v.get("Name").toString()}};
+    });
+    view["isClassical"] = root->field("IsClassical").toBool();
     m_searchWatch = watch;
     m_roon.setSearchView(view);
 }

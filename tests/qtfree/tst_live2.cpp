@@ -730,13 +730,20 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   oid                      list:tags rows, tag page tag / genre rows, the genre prop and its subgenres: the Tag / genre
 //                            object the item-menu calls take (dropped only where the oracle's row has no oid at all)
 //   performanceOid           work page recording rows: the recording's Performance (itemMenu / itemExport kind performance)
+//   bookmarks, coreMessages, libraryStatus, importLocations, modelStatus   props: docs "Shell services", "Streaming
+//                            catalogs and Live Radio pages"
+//   labels, nugsSongs, nugsVenues, isClassical   searchView: UnifiedSearchResults' other lists (docs "Streaming catalogs ...")
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
-                                             "performanceOid"};
+                                             "performanceOid",
+                                             // backend batches 7, 11, 13: the shell props loomd2 publishes on connect and
+                                             // searchView's labels, nugs songs / venues and classical flag
+                                             "bookmarks", "coreMessages", "libraryStatus", "importLocations", "modelStatus",
+                                             "labels", "nugsSongs", "nugsVenues", "isClassical"};
     return names;
 }
 
@@ -1546,6 +1553,177 @@ TEST_CASE(loomd2SelectionBar)
     // A selection with an item that isn't there any more is refused whole, never acted on in part.
     CHECK(!contains(calls(26), "FavoriteOrBan"));
     CHECK(contains(jget(state(26), "messages").dump(), "Some of the selected items aren't loaded any more"));
+}
+
+// ---- loomd2 only: backend batches 7, 11, 13 (docs "Streaming catalogs and Live Radio pages", "Shell services",
+// "Export and share") ------------------------------------------------------------------------------------------------
+//
+// The fake Core gets what these need: a ClientData with its DataDictionary (Roon's bookmarks), a LoadStatus that is
+// upgrading the database, a NetworkStatus without internet, a Sharing service that translates a share link, nugs years and
+// artists of a year, and a Soundiiz dump. Shapes follow TypeDirectory.cs (2.75).
+
+namespace {
+
+struct BatchTypes {
+    int dictionary = 0;
+    InlineType translate, partialArtists, nugsArtist, decade, dump;
+};
+
+void extendForBatches(FakeCore &core, const std::shared_ptr<BatchTypes> &t)
+{
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    t->dictionary = core.simpleType(api + "DataDictionary<string, string>", {});
+    core.simpleType(api + "ClientData", {{"Data", PT::Object}});
+    core.simpleType(api + "LoadStatus", {{"IsStartup", PT::Bool}, {"IsTransportLoading", PT::Bool}, {"IsLibraryLoading", PT::Bool},
+                                         {"IsLibraryCleaningDatabase", PT::Bool}, {"IsLibraryUpgradingDatabase", PT::Bool},
+                                         {"IsLibraryLoadFailed", PT::Bool}, {"IsLibraryLoadIncompatible", PT::Bool},
+                                         {"LibraryLoadIncompatibleReason", PT::Enum}, {"IsBackupInProgress", PT::Bool},
+                                         {"IsDatabaseCorrupt", PT::Bool}, {"IsDatabaseStorageUnavailable", PT::Bool}});
+    core.simpleType(api + "NetworkStatus", {{"IsInternetConnected", PT::Bool}});
+    core.simpleType(api + "Sharing", {{"SupportsLinkSharing", PT::Bool}});
+    t->translate.members = {{"AlbumId", PT::NullableLong}, {"TrackId", PT::NullableLong}, {"ArtistId", PT::NullableLong},
+                            {"ResolvePriority", PT::NullableInt}, {"ResolveStatus", PT::String}};
+    t->translate.id = core.simpleType(api + "TranslateShareLinkResponse", t->translate.members);
+    t->nugsArtist.members = {{"ArtistId", PT::Long}, {"NumShows", PT::Int}, {"NumAlbums", PT::Int}, {"ArtistName", PT::String},
+                             {"Artist", PT::Object}};
+    t->nugsArtist.id = core.simpleType(api + "NugsArtist", t->nugsArtist.members);
+    t->partialArtists.members = {{"Items", PT::LengthPrefixed}, {"Offset", PT::Int}, {"TotalCount", PT::Int}};
+    t->partialArtists.id = core.simpleType(api + "PartialList<" + api + "NugsArtist>", t->partialArtists.members);
+    t->decade.members = {{"DecadeText", PT::String}, {"Years", PT::LengthPrefixed}};
+    t->decade.id = core.simpleType(api + "NugsDecade", t->decade.members);
+    t->dump.members = {{"Data", PT::ByteArray}, {"FileExtension", PT::String}};
+    t->dump.id = core.simpleType(api + "DumpToExcelResult", t->dump.members);
+
+    // ClientData 8100 -> its dictionary 8101 (empty), LoadStatus 8102, NetworkStatus 8103, Sharing 8104.
+    core.initial(core.pushObject(8100, api + "ClientData", {{"Data", ObjRef{8101}}}));
+    core.initial(loom::intern2::encodeRequest(loom::intern2::SrvPushObj, BinaryWriter().flexLong(8101).flexInt(t->dictionary).integer(0).data(),
+                                              std::nullopt));
+    core.initial(core.pushObject(8102, api + "LoadStatus", {{"IsLibraryUpgradingDatabase", true}}));
+    core.initial(core.pushObject(8103, api + "NetworkStatus", {{"IsInternetConnected", false}}));
+    core.initial(core.pushObject(8104, api + "Sharing", {{"SupportsLinkSharing", true}}));
+
+    // ClientData::Put(key, value): the Core stores it and pushes the whole dictionary again.
+    auto entries = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
+    core.on("ClientData::Put(", [t, entries](const FakeCore::Call &c) {
+        BinaryReader r(c.args);
+        const std::string key = r.string().value_or(std::string());
+        const std::string value = r.string().value_or(std::string());
+        entries->push_back({key, value});
+        BinaryWriter w;
+        w.flexLong(8101).flexInt(t->dictionary).integer(int64_t(entries->size()));
+        for (const auto &[k, v] : *entries)
+            w.string(k).string(v);
+        FakeCore::Reply rep;
+        rep.after = loom::intern2::encodeRequest(loom::intern2::SrvUpdateObj, w.data(), std::nullopt) + FakeCore::flush();
+        return rep;
+    });
+    core.on("Sharing::TranslateShareLink(", [t](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.payload = inlineValue(t->translate, {{"AlbumId", Value(uint64_t(7001))}, {"ResolveStatus", "Resolved"}});
+        return r;
+    });
+    core.on("Nugs::GetArtistsByYear(", [&core, t, api](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before += core.pushObject(8201, api + "PerformerLite", {{"PerformerId", Value(uint64_t(821))}, {"Name", "Grateful Dead"}});
+        BinaryWriter items;
+        items.flexInt(1).raw(inlineValue(t->nugsArtist, {{"ArtistId", Value(uint64_t(821))}, {"NumShows", 12}, {"NumAlbums", 3},
+                                                         {"ArtistName", "Grateful Dead"}, {"Artist", ObjRef{8201}}}));
+        const Bytes list = BinaryWriter().integer(int64_t(items.size())).raw(items.data()).data();
+        r.payload = inlineValue(t->partialArtists, {{"Items", Value(list)}, {"TotalCount", 1}});
+        r.after = FakeCore::flush();
+        return r;
+    });
+    core.on("Nugs::GetAllPerformanceYears(", [t](const FakeCore::Call &) {
+        BinaryWriter years;
+        years.flexInt(2).integer(1977).integer(1972);
+        const Bytes ys = BinaryWriter().integer(int64_t(years.size())).raw(years.data()).data();
+        BinaryWriter body;
+        body.flexInt(1).raw(inlineValue(t->decade, {{"DecadeText", "1970s"}, {"Years", Value(ys)}}));
+        FakeCore::Reply r;
+        r.payload = BinaryWriter().flexInt(int64_t(body.size())).raw(body.data()).data();
+        return r;
+    });
+    core.on("Library::DumpTracksSoundiiz(", [t](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.payload = inlineValue(t->dump, {{"Data", Value(Bytes(std::string("Title,Artist\n")))}, {"FileExtension", ".csv"}});
+        return r;
+    });
+}
+
+} // namespace
+
+TEST_CASE(loomd2Batches7_11_13)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto types = std::make_shared<BatchTypes>();
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},                                                                                              // 0
+        {"bookmark", callArgs("bookmarkAdd", Json{{"name", "Jazz"}, {"type", "albumbrowser"}, {"data", Json{{"x", 1}}}})},   // 1
+        {"share link", Json{{"cmd", "open"}, {"shareLink", "roon://open/album?id=abc"}}},                                      // 2
+        {"years", callArgs("shelf", Json{{"service", "nugs"}, {"method", "GetAllPerformanceYears"}, {"key", "nugs/years"}})},     // 3
+        {"by year", callArgs("shelf", Json{{"service", "nugs"}, {"method", "GetArtistsByYear"}, {"year", 1977}, {"key", "nugs/1977"}})},   // 4
+        {"song fails", callArgs("shelf", Json{{"service", "nugs"}, {"method", "GetSongReleases"}, {"song", "Scarlet"}, {"key", "nugs/song"}})},   // 5
+        {"soundiiz", callArgs("spreadsheetExport", Json{{"format", "soundiiz"}, {"kind", "track"}, {"oid", "1201"}})},         // 6
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, [types](FakeCore &core) { extendForBatches(core, types); });
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto props = [&](size_t i) -> const Json & { return jget(state(i), "props"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+
+    // Load status and the "No internet access" alert row.
+    CHECK_EQ(jstr(jget(props(0), "libraryStatus"), "state"), std::string("upgrading"));
+    CHECK_EQ(jstr(jget(props(0), "libraryStatus"), "title"), std::string("The new version of Roon you installed requires a database update."));
+    CHECK(!jbool(jget(props(0), "libraryStatus"), "internetConnected"));
+    CHECK(contains(jget(jget(props(0), "alerts"), "items").dump(), "No internet access"));
+    CHECK(jbool(jget(props(0), "bookmarks"), "supported"));
+
+    // A bookmark goes to the Core as ClientData bookmark_<id> = {mode: id, type, name, data} and comes back as a row.
+    CHECK(contains(calls(1), "Sooloos.Broker.Api.ClientData::Put(string, string)"));
+    const Json &bms = jget(jget(props(1), "bookmarks"), "items");
+    REQUIRE(bms.is_array() && bms.size() == 1);
+    CHECK_EQ(jstr(bms[0], "name"), std::string("Jazz"));
+    CHECK_EQ(jstr(bms[0], "type"), std::string("albumbrowser"));
+    CHECK_EQ(jint(jget(bms[0], "data"), "x"), 1);
+    CHECK_EQ(jstr(bms[0], "id").size(), size_t(36));
+
+    // roon://open/album?id=abc -> TranslateShareLink(profile, "open/album", "id=abc") -> the album key.
+    CHECK(contains(calls(2), "Sharing::TranslateShareLink("));
+    CHECK_EQ(jstr(jget(props(2), "shareLinkOpen"), "type"), std::string("album"));
+    CHECK_EQ(jstr(jget(props(2), "shareLinkOpen"), "albumKey"), std::string("7001"));
+
+    // nugs: the years grid and the artists of a year with their show count.
+    const Json &years = rowsOf(state(3), "shelf:nugs/years");
+    CHECK_EQ(jstr(jget(years, "0"), "title"), std::string("1970s"));
+    CHECK_EQ(jget(jget(years, "0"), "years").dump(), std::string("[1977,1972]"));
+    const Json &byYear = rowsOf(state(4), "shelf:nugs/1977");
+    CHECK_EQ(jstr(jget(byYear, "0"), "title"), std::string("Grateful Dead"));
+    CHECK_EQ(jint(jget(byYear, "0"), "shows"), 12);
+    CHECK_EQ(jstr(jget(byYear, "0"), "showsText"), std::string("12 shows"));
+    CHECK(contains(calls(4), "Nugs::GetArtistsByYear(int, "));
+
+    // A shelf the Core refuses: modelStatus carries Roon's "Error loading content".
+    const Json &st = jget(jget(props(5), "modelStatus"), "shelf:nugs/song");
+    CHECK(jbool(st, "failed"));
+    CHECK_EQ(jstr(st, "status"), std::string("NotFound"));
+    CHECK_EQ(jstr(st, "text"), std::string("Error loading content"));
+
+    // Soundiiz: the Core's CSV lands on the desktop as TracksForSoundiiz-<date>.csv.
+    const Json &sx = jget(props(6), "spreadsheetExport");
+    CHECK(contains(calls(6), "Library::DumpTracksSoundiiz("));
+    CHECK(!jbool(sx, "failed"));
+    CHECK(contains(jstr(sx, "path"), "/home/Desktop/TracksForSoundiiz-"));
+    CHECK(jstr(sx, "path").ends_with(".csv"));
 }
 
 HARNESS_MAIN()

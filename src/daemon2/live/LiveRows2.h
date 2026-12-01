@@ -82,6 +82,8 @@ Bytes playParameters(loom::intern2::Remoting &rem, const std::string &how);
 // ---- LiveSource.cpp lines 3008-3201 (LiveSource2Lists.cpp) ------------------------------------------
 Json tagItemRow(const ObjectGraph &g, const RoonObject &item, bool *complete);
 Json stationRow(const ObjectGraph &g, const RoonObject &c);
+// An Image ref (ChannelData.Image): its broker image key, or a station's plain http(s) picture (LiveCatalog2.cpp).
+std::string imageOfRef(const ObjectGraph &g, const Value &ref);
 // IList<string> as a struct member (propType 23): int(bodyLen) + flexInt(n) + strings.
 Bytes stringListMember(const std::vector<std::string> &xs);
 std::string relativeDay(const loom::base::DateTime &at);
