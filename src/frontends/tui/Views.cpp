@@ -1,0 +1,1429 @@
+// Drawing and per-view keys of loom-tui.
+#include "App.h"
+
+#include "base/Strings.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace loom::tui {
+
+using base::jbool;
+using base::jdouble;
+using base::jget;
+using base::jint;
+using base::jstr;
+using client2::displayWidth;
+using client2::formatTime;
+using client2::sanitize;
+
+namespace {
+
+const Json kNull;
+
+uint32_t toneColor(const std::string &tone, bool light)
+{
+    if (tone == "purple")
+        return 0x9D88EE;
+    if (tone == "blue")
+        return 0x5D9CE1;
+    if (tone == "green")
+        return 0x57C6B9;
+    if (tone == "yellow")
+        return 0xE6BB72;
+    if (tone == "red")
+        return 0xE02954;
+    // Roon's grey "off" dot: #2C2C2E at 40% on light, white at 10% on dark, over the background.
+    return light ? 0xABABAC : 0x3A3A3C;
+}
+
+const char *viewTitle(View v, bool shortName)
+{
+    switch (v) {
+    case View::NowPlaying: return shortName ? "Now" : "Now Playing";
+    case View::Queue: return "Queue";
+    case View::Library: return shortName ? "Lib" : "Library";
+    case View::Search: return "Search";
+    case View::Lyrics: return "Lyrics";
+    case View::Muse: return "MUSE";
+    case View::Album: return "Album";
+    case View::Artist: return "Artist";
+    }
+    return "";
+}
+
+std::string stateWord(const std::string &s)
+{
+    return s == "playing" ? "Playing" : s == "paused" ? "Paused" : s == "loading" ? "Loading" : "Stopped";
+}
+
+std::string str(const Json &row, const char *k) { return sanitize(jstr(row, k)); }
+
+} // namespace
+
+// --- frame -----------------------------------------------------------------------------------------
+
+void App::render()
+{
+    if (m_quit)
+        return;
+    const int W = m_screen.cols(), H = m_screen.rows();
+    m_screen.clear();
+    m_hits.clear();
+    m_images->beginFrame();
+    const Style dim = Style{}.withFg(m_theme.dim);
+    if (W < 40 || H < 10) {
+        m_screen.text(0, 0, "Loom: the terminal is too small (40×10 at least).", dim);
+        Term::write(m_screen.flush() + m_images->endFrame());
+        return;
+    }
+    if (m_help)
+        m_images->addOccluder({2, 1, W - 4, H - 2});
+    if (m_zonePicker)
+        m_images->addOccluder({0, 0, W, H});
+    drawTabs();
+    const Rect content{0, 1, W, H - 4};
+    if (!m_ipc.ready() || !m_store.hasSnapshot()) {
+        const std::string s = m_status.empty() ? "Connecting to loomd…" : m_status;
+        m_screen.text(std::max(0, (W - displayWidth(s)) / 2), H / 2 - 1, s, dim);
+    } else {
+        switch (m_view) {
+        case View::NowPlaying: drawNowPlaying(content); break;
+        case View::Queue: drawQueue(content); break;
+        case View::Library: drawLibrary(content); break;
+        case View::Search: drawSearch(content); break;
+        case View::Lyrics: drawLyrics(content); break;
+        case View::Muse: drawMuse(content); break;
+        case View::Album: drawAlbum(content); break;
+        case View::Artist: drawArtist(content); break;
+        }
+    }
+    drawPlayer();
+    if (m_zonePicker)
+        drawZonePicker();
+    if (m_help)
+        drawHelp();
+    std::string out = m_screen.flush();
+    out += m_images->endFrame();
+    if (!out.empty())
+        Term::write(out);
+    armTick();
+    armLyricTimer();
+}
+
+void App::drawCover(const Rect &r, const std::string &key, int size)
+{
+    if (r.w <= 0 || r.h <= 0)
+        return;
+    if (!key.empty() && m_images->draw(m_screen, r, art(key, size)))
+        return;
+    const Style st = Style{}.withBg(m_theme.cover).withFg(m_theme.dim);
+    m_screen.fill(r, st);
+    m_screen.text(r.x + r.w / 2, r.y + r.h / 2, "♪", st, 1);
+}
+
+void App::listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate)
+{
+    if (selected)
+        m_screen.fill(row, Style{}.withBg(m_theme.selBg));
+    m_hits.push_back({row, [this, &st, index, activate](const InputEvent &e) {
+                          if (e.button == 64 || e.button == 65) {
+                              st.sel += e.button == 64 ? -3 : 3;
+                              if (st.sel < 0)
+                                  st.sel = 0;
+                              return;
+                          }
+                          if (e.button != 0)
+                              return;
+                          if (st.sel == index && m_lastClickList == &st && activate)
+                              activate();
+                          st.sel = index;
+                          m_lastClickList = &st;
+                      }});
+}
+
+void App::scrollTarget(const Rect &r, ListState &st, int count)
+{
+    m_hits.push_back({r, [&st, count](const InputEvent &e) {
+                          if (e.button == 64)
+                              st.move(-3, count);
+                          else if (e.button == 65)
+                              st.move(3, count);
+                      }});
+}
+
+void App::drawTabs()
+{
+    const int W = m_screen.cols();
+    const Style accent = Style{}.withFg(m_theme.accent).with(AttrBold);
+    const Style dim = Style{}.withFg(m_theme.dim);
+    int x = m_screen.text(0, 0, " Loom ", accent) + 1;
+    const bool shortNames = W < 96;
+    const View views[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse};
+    const View active = (m_view == View::Album || m_view == View::Artist) ? (m_backStack.empty() ? View::Library : m_backStack.front()) : m_view;
+    for (int i = 0; i < 6; ++i) {
+        const std::string label = std::to_string(i + 1) + " " + viewTitle(views[i], shortNames);
+        const bool on = views[i] == active;
+        const int w = displayWidth(label);
+        if (x + w + 2 > W - 18)
+            break;
+        m_screen.text(x, 0, label, on ? Style{}.withFg(m_theme.accent).with(AttrBold | AttrUnderline) : dim);
+        const View v = views[i];
+        m_hits.push_back({{x, 0, w, 1}, [this, v](const InputEvent &e) {
+                              if (e.button == 0)
+                                  go(v);
+                          }});
+        x += w + 2;
+    }
+    // Zone (click: zone picker).
+    const std::string zname = m_ipc.ready() ? str(zone(), "name") : std::string();
+    std::string label = (zname.empty() ? std::string("No zone") : zname) + " ▾";
+    label = client2::truncateCols(label, std::max(8, W - x - 2));
+    const int lw = displayWidth(label);
+    const int zx = W - lw - 1;
+    if (zx > x) {
+        m_screen.text(zx, 0, label, Style{}.with(AttrBold));
+        m_hits.push_back({{zx, 0, lw, 1}, [this](const InputEvent &e) {
+                              if (e.button == 0)
+                                  m_zonePicker = true;
+                          }});
+    }
+}
+
+void App::drawPlayer()
+{
+    const int W = m_screen.cols(), H = m_screen.rows();
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Style accent = Style{}.withFg(m_theme.accent);
+    const int yRule = H - 3, yInfo = H - 2, yBar = H - 1;
+    // Rule / message / confirm / connection line.
+    if (!m_confirmText.empty()) {
+        m_screen.field(0, yRule, " " + m_confirmText + "  [y/N]", Style{}.withFg(m_theme.red).with(AttrBold), W);
+    } else if (!m_message.empty()) {
+        m_screen.field(0, yRule, " " + m_message, accent.with(AttrBold), W);
+    } else if (!m_status.empty() && m_ipc.ready()) {
+        m_screen.field(0, yRule, " " + m_status, dim, W);
+    } else {
+        m_screen.hline(0, yRule, W, Style{}.withFg(m_theme.rule));
+    }
+    if (!m_ipc.ready())
+        return;
+    const Json &z = zone();
+    const Json &np = jget(z, "nowPlaying");
+    const std::string state = jstr(z, "state");
+    // Transport buttons.
+    int x = 1;
+    auto button = [&](const std::string &glyph, std::function<void()> fn, bool enabled = true) {
+        const int w = displayWidth(glyph);
+        m_screen.text(x, yInfo, glyph, enabled ? Style{}.with(AttrBold) : dim);
+        m_hits.push_back({{x - 1, yInfo, w + 2, 1}, [fn](const InputEvent &e) {
+                              if (e.button == 0)
+                                  fn();
+                          }});
+        x += w + 2;
+    };
+    button("|◀", [this] { transport("previous"); }, base::jboolOr(z, "canPrevious", true));
+    button(state == "playing" ? "❚❚" : "▶", [this] { transport("playpause"); });
+    button("▶|", [this] { transport("next"); }, base::jboolOr(z, "canNext", true));
+    // Signal path dot.
+    const Json &sp = m_store.prop("signalPath");
+    if (!jstr(sp, "tone").empty() && jstr(np, "title").size()) {
+        m_screen.text(x, yInfo, "●", Style{}.withFg(toneColor(jstr(sp, "tone"), m_theme.light)));
+        m_hits.push_back({{x, yInfo, 1, 1}, [this](const InputEvent &e) {
+                              if (e.button == 0)
+                                  go(View::NowPlaying);
+                          }});
+        x += 2;
+    }
+    // Right side: heart, volume, modes.
+    std::string right;
+    const Json &info = m_store.prop("nowPlayingInfo");
+    if (jbool(info, "favorite"))
+        right += "♥  ";
+    if (jbool(z, "shuffle"))
+        right += "⤨ ";
+    if (jstr(z, "loop") == "loop" || jstr(z, "loop") == "loop_one")
+        right += jstr(z, "loop") == "loop_one" ? "↻1 " : "↻ ";
+    if (jbool(z, "radio"))
+        right += "radio ";
+    std::string vol;
+    for (const auto &out : jget(z, "outputs"))
+        if (jbool(out, "hasVolume")) {
+            vol = jbool(out, "muted") ? "muted" : "vol " + base::formatDouble(jdouble(out, "volume"));
+            break;
+        }
+    right += vol;
+    const int rw = displayWidth(right);
+    const int rx = W - rw - 1;
+    if (rw)
+        m_screen.text(rx, yInfo, right, dim);
+    if (!vol.empty()) {
+        const int vw = displayWidth(vol);
+        m_hits.push_back({{W - vw - 1, yInfo, vw, 1}, [this](const InputEvent &e) {
+                              if (e.button == 64)
+                                  changeVolume(2);
+                              else if (e.button == 65)
+                                  changeVolume(-2);
+                              else if (e.button == 0)
+                                  toggleMute();
+                          }});
+    }
+    // Title — artist · album.
+    const int tw = std::max(0, rx - x - 2);
+    if (jstr(np, "title").empty()) {
+        m_screen.text(x, yInfo, "Nothing playing", dim, tw);
+    } else {
+        int used = m_screen.text(x, yInfo, str(np, "title"), Style{}.with(AttrBold), tw);
+        std::string rest;
+        if (!jstr(np, "artist").empty())
+            rest += " — " + str(np, "artist");
+        if (!jstr(np, "album").empty())
+            rest += " · " + str(np, "album");
+        if (used < tw)
+            m_screen.text(x + used, yInfo, client2::truncateCols(rest, tw - used), dim);
+        m_hits.push_back({{x, yInfo, tw, 1}, [this](const InputEvent &e) {
+                              if (e.button == 0)
+                                  go(View::NowPlaying);
+                          }});
+    }
+    // Progress.
+    const double len = jdouble(np, "length");
+    const double pos = std::min(len > 0 ? len : 1e9, m_store.position());
+    const std::string t0 = " " + formatTime(pos), t1 = formatTime(len) + " ";
+    m_screen.text(0, yBar, t0, dim);
+    const int bx = displayWidth(t0) + 1, bw = W - bx - displayWidth(t1) - 2;
+    if (bw > 4) {
+        const int fill = len > 0 ? int(std::lround(std::clamp(pos / len, 0.0, 1.0) * bw)) : 0;
+        for (int i = 0; i < bw; ++i)
+            m_screen.setCell(bx + i, yBar, i < fill ? "━" : "─", Style{}.withFg(i < fill ? m_theme.accent : m_theme.rule));
+        m_hits.push_back({{bx, yBar, bw, 1}, [this, bx, bw, len](const InputEvent &e) {
+                              if (e.button == 0 && len > 0)
+                                  seekTo(len * double(e.x - bx) / double(std::max(1, bw - 1)));
+                              else if (e.button == 64)
+                                  seekBy(10);
+                              else if (e.button == 65)
+                                  seekBy(-10);
+                          }});
+    }
+    m_screen.text(W - displayWidth(t1) - 1, yBar, t1, dim);
+}
+
+// --- Now Playing -------------------------------------------------------------------------------------
+
+void App::drawNowPlaying(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Json &z = zone();
+    const Json &np = jget(z, "nowPlaying");
+    if (z.is_null()) {
+        const std::string s = jget(m_store.props(), "zones").empty() ? "No zones yet (is loomd connected to a Roon Core?)" : "No zone selected: press z";
+        m_screen.text(std::max(0, (r.w - displayWidth(s)) / 2), r.y + r.h / 2, s, dim);
+        return;
+    }
+    int rows = std::max(0, r.h - 2);
+    int cols = coverCols(rows);
+    if (cols > r.w * 45 / 100) {
+        cols = r.w * 45 / 100;
+        rows = std::max(1, int(std::lround(double(cols) * m_caps.cellW / std::max(1, m_caps.cellH))));
+    }
+    const bool cover = r.w >= 60 && rows >= 5;
+    int tx = 2;
+    if (cover) {
+        drawCover({2, r.y + 1, cols, rows}, jstr(np, "image"), 600);
+        tx = 2 + cols + 3;
+    }
+    const int tw = r.w - tx - 2;
+    int y = r.y + 1;
+    if (jstr(np, "title").empty()) {
+        m_screen.text(tx, y, "Nothing playing in " + str(z, "name"), dim, tw);
+        return;
+    }
+    m_screen.text(tx, y++, str(np, "title"), Style{}.with(AttrBold), tw);
+    if (!jstr(np, "artist").empty())
+        m_screen.text(tx, y++, str(np, "artist"), Style{}, tw);
+    if (!jstr(np, "album").empty()) {
+        const std::string albumKey = jstr(m_store.prop("nowPlayingInfo"), "albumKey");
+        const int w = m_screen.text(tx, y, str(np, "album"), dim, tw);
+        if (!albumKey.empty())
+            m_hits.push_back({{tx, y, w, 1}, [this, albumKey](const InputEvent &e) {
+                                  if (e.button == 0)
+                                      openAlbum(albumKey);
+                              }});
+        ++y;
+    }
+    ++y;
+    const Json &sp = m_store.prop("signalPath");
+    const Json &info = m_store.prop("nowPlayingInfo");
+    if (!jstr(sp, "label").empty() && y < r.y + r.h) {
+        int x = tx;
+        x += m_screen.text(x, y, "● ", Style{}.withFg(toneColor(jstr(sp, "tone"), m_theme.light)));
+        x += m_screen.text(x, y, jstr(sp, "label"), Style{});
+        if (!jstr(info, "format").empty())
+            m_screen.text(x, y, "  " + str(info, "format"), dim, tw - (x - tx));
+        ++y;
+    }
+    if (y < r.y + r.h) {
+        std::string s = str(z, "name") + " · " + stateWord(jstr(z, "state"));
+        const Json &ri = m_store.prop("radioInfo");
+        if (jbool(ri, "running"))
+            s += " · Roon Radio";
+        m_screen.text(tx, y++, s, dim, tw);
+    }
+    // Synced lyrics around the current line.
+    if (!m_lines.empty() && m_lines.front().time >= 0 && y + 5 < r.y + r.h) {
+        ++y;
+        const int idx = client2::lyricIndexAt(m_lines, m_store.position());
+        for (int i = idx - 1; i <= idx + 2 && y < r.y + r.h; ++i) {
+            if (i < 0 || i >= int(m_lines.size())) {
+                ++y;
+                continue;
+            }
+            const bool cur = i == idx;
+            m_screen.text(tx, y++, sanitize(m_lines[size_t(i)].text), cur ? Style{}.withFg(m_theme.accent).with(AttrBold) : dim, tw);
+        }
+    }
+    // Signal path stages.
+    const Json &eps = jget(sp, "endpoints");
+    if (eps.is_array() && !eps.empty() && y + 3 < r.y + r.h) {
+        ++y;
+        m_screen.text(tx, y++, "Signal path", dim.with(AttrBold), tw);
+        for (const auto &ep : eps)
+            for (const auto &st : jget(ep, "stages")) {
+                if (y >= r.y + r.h)
+                    break;
+                int x = tx + 1;
+                x += m_screen.text(x, y, "● ", Style{}.withFg(toneColor(jstr(st, "tone"), m_theme.light)));
+                x += m_screen.text(x, y, str(st, "title"), Style{}, tw - 3);
+                m_screen.text(x, y, "  " + str(st, "subtitle"), dim, tw - (x - tx));
+                ++y;
+            }
+    }
+}
+
+// --- Queue ---------------------------------------------------------------------------------------------
+
+void App::drawQueue(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Json &qi = m_store.prop("queueInfo");
+    const Json &ri = m_store.prop("radioInfo");
+    const int remaining = jint(qi, "trackCountRemaining");
+    std::string head = remaining == 0 ? "Nothing queued" : remaining == 1 ? "1 track remaining" : std::to_string(remaining) + " tracks remaining";
+    if (remaining)
+        head += " (" + formatTime(jdouble(qi, "lengthSecondsRemaining")) + ")";
+    m_screen.text(1, r.y, head, Style{}.with(AttrBold));
+    const std::string clear = jstr(qi, "clearLabel");
+    if (!clear.empty()) {
+        const std::string lbl = clear + " (c)";
+        const int cx = r.w - displayWidth(lbl) - 1;
+        m_screen.text(cx, r.y, lbl, Style{}.withFg(m_theme.accent));
+        m_hits.push_back({{cx, r.y, displayWidth(lbl), 1}, [this](const InputEvent &e) {
+                              if (e.button == 0)
+                                  m_ipc.call("clearQueueAuto");
+                          }});
+    }
+    // Roon Radio panel.
+    std::string radio;
+    if (jbool(ri, "running"))
+        radio = "Roon Radio · " + (jstr(ri, "seed").empty() ? std::string("running") : str(ri, "seed")) + "   r: end";
+    else
+        radio = std::string("Roon Radio · ") + (jbool(ri, "paused") ? "paused when loop is on" : jbool(ri, "auto") ? "on, picks music when the queue ends" : "off")
+              + "   r: " + (jbool(ri, "auto") ? "off" : "on");
+    m_screen.text(1, r.y + 1, radio, dim, r.w - 2);
+    m_hits.push_back({{1, r.y + 1, std::min(r.w - 2, displayWidth(radio)), 1}, [this](const InputEvent &e) {
+                          if (e.button != 0)
+                              return;
+                          const Json &ri2 = m_store.prop("radioInfo");
+                          if (jbool(ri2, "running"))
+                              m_ipc.call("endRadio");
+                          else if (!jbool(ri2, "paused"))
+                              m_ipc.call("radio", Json{{"on", !jbool(ri2, "auto")}, {"zone", jstr(zone(), "id")}});
+                      }});
+    const client2::Model *m = m_store.findModel("queue");
+    const int count = m ? m->count() : 0;
+    const Rect list{0, r.y + 3, r.w, r.h - 3};
+    m_queue.clamp(count, list.h);
+    scrollTarget(list, m_queue, count);
+    if (!count) {
+        m_screen.text(2, list.y, "The queue is empty.", dim);
+        return;
+    }
+    m_store.ensureRows("queue", m_queue.top, list.h);
+    const int numW = int(std::to_string(count).size());
+    for (int i = 0; i < list.h && m_queue.top + i < count; ++i) {
+        const int idx = m_queue.top + i;
+        const Json &row = m->row(idx);
+        const bool sel = idx == m_queue.sel;
+        const Rect rr{0, list.y + i, r.w, 1};
+        listRow(rr, sel, m_queue, idx, [this, idx] {
+            const client2::Model *mm = m_store.findModel("queue");
+            if (mm && mm->hasRow(idx))
+                m_ipc.call("queueFrom", Json{{"id", jstr(mm->row(idx), "id")}});
+        });
+        Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        if (row.is_null()) {
+            m_screen.text(2, rr.y, "…", base.withFg(m_theme.dim));
+            continue;
+        }
+        const std::string kind = jstr(row, "kind");
+        const bool now = kind == "now" || jbool(row, "current");
+        const bool past = kind == "played" || kind == "skipped";
+        Style st = now ? base.withFg(m_theme.accent).with(AttrBold) : past ? base.withFg(m_theme.dim) : base;
+        std::string num = std::to_string(idx + 1);
+        num = std::string(size_t(numW - int(num.size())), ' ') + num;
+        int x = 1;
+        x += m_screen.text(x, rr.y, num + (now ? " ▶ " : jbool(row, "fromRadio") ? " ◌ " : "   "), now ? st : base.withFg(m_theme.dim));
+        const std::string len = formatTime(jdouble(row, "length"));
+        const int lenX = r.w - displayWidth(len) - 2;
+        const int avail = lenX - x - 2;
+        const int titleW = std::min(avail, std::max(avail / 2, displayWidth(str(row, "title"))));
+        const int used = m_screen.text(x, rr.y, client2::truncateCols(str(row, "title"), titleW), st);
+        const std::string sub = str(row, "artist") + (kind == "skipped" ? "  (skipped)" : "");
+        if (avail - used > 4)
+            m_screen.text(x + used + 2, rr.y, client2::truncateCols(sub, avail - used - 2), base.withFg(m_theme.dim));
+        m_screen.text(lenX, rr.y, len, base.withFg(m_theme.dim));
+    }
+}
+
+// --- Library -------------------------------------------------------------------------------------------
+
+void App::drawLibrary(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const char *names[] = {"Albums", "Artists", "Tracks"};
+    const char *models[] = {"albums", "artists", "library:tracks"};
+    int x = 1;
+    for (int i = 0; i < 3; ++i) {
+        const client2::Model *m = m_store.findModel(models[i]);
+        std::string label = std::string(names[i]) + (m && m->known ? " " + std::to_string(m->total) : std::string());
+        const bool on = i == m_libTab;
+        const int w = m_screen.text(x, r.y, label, on ? Style{}.withFg(m_theme.accent).with(AttrBold | AttrUnderline) : dim);
+        m_hits.push_back({{x, r.y, w, 1}, [this, i](const InputEvent &e) {
+                              if (e.button == 0 && m_libTab != i) {
+                                  m_libTab = i;
+                                  m_filterText = m_filterApplied = "";
+                              }
+                          }});
+        x += w + 3;
+    }
+    // Filter field.
+    std::string f = m_filterEditing ? "Filter: " + m_filterText + "█" : !m_filterApplied.empty() ? "Filter: " + m_filterApplied : "/ filter";
+    f = client2::truncateCols(f, std::max(10, r.w - x - 2));
+    m_screen.text(r.w - displayWidth(f) - 1, r.y, f, m_filterEditing ? Style{}.withFg(m_theme.accent) : dim);
+    const Rect body{0, r.y + 2, r.w, r.h - 2};
+    if (m_libTab == 0)
+        drawAlbums(body);
+    else if (m_libTab == 1)
+        drawArtists(body);
+    else
+        drawTracks(body);
+}
+
+void App::drawAlbums(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const client2::Model *m = m_store.findModel("albums");
+    const int count = m ? m->count() : 0;
+    if (!m || !m->known || (!count && m->loading)) {
+        m_screen.text(2, r.y, "Loading albums…", dim);
+        return;
+    }
+    if (!count) {
+        m_screen.text(2, r.y, m_filterApplied.empty() ? "No albums." : "No albums match the filter.", dim);
+        return;
+    }
+    const int coverRows = r.h >= 26 ? 8 : r.h >= 18 ? 6 : 4;
+    const int cc = coverCols(coverRows);
+    const int tileW = cc + 2, tileH = coverRows + 3;
+    const int cols = std::max(1, (r.w - 1) / tileW);
+    const int visRows = std::max(1, r.h / tileH);
+    m_gridCols = cols;
+    const int totalRows = (count + cols - 1) / cols;
+    // Keep the selected tile's row visible (top counts rows here).
+    m_albums.sel = std::clamp(m_albums.sel, 0, count - 1);
+    const int selRow = m_albums.sel / cols;
+    if (selRow < m_albums.top)
+        m_albums.top = selRow;
+    if (selRow >= m_albums.top + visRows)
+        m_albums.top = selRow - visRows + 1;
+    m_albums.top = std::clamp(m_albums.top, 0, std::max(0, totalRows - visRows));
+    m_hits.push_back({r, [this, cols, count](const InputEvent &e) {
+                          if (e.button == 64)
+                              m_albums.move(-cols, count);
+                          else if (e.button == 65)
+                              m_albums.move(cols, count);
+                      }});
+    const int first = m_albums.top * cols;
+    m_store.ensureRows("albums", first, (visRows + 1) * cols);
+    const int x0 = 1 + std::max(0, (r.w - 1 - cols * tileW) / 2);
+    for (int gr = 0; gr < visRows; ++gr)
+        for (int gc = 0; gc < cols; ++gc) {
+            const int idx = first + gr * cols + gc;
+            if (idx >= count)
+                break;
+            const int tx = x0 + gc * tileW, ty = r.y + gr * tileH;
+            const Json &row = m->row(idx);
+            const bool sel = idx == m_albums.sel;
+            if (sel)
+                m_screen.fill({tx - 1, ty + coverRows, cc + 2, 2}, Style{}.withBg(m_theme.selBg));
+            if (row.is_null()) {
+                m_screen.fill({tx, ty, cc, coverRows}, Style{}.withBg(m_theme.cover));
+                continue;
+            }
+            drawCover({tx, ty, cc, coverRows}, jstr(row, "image"), 300);
+            const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+            m_screen.field(tx, ty + coverRows, str(row, "title"), sel ? base.with(AttrBold) : base, cc);
+            m_screen.field(tx, ty + coverRows + 1, str(row, "artist"), base.withFg(m_theme.dim), cc);
+            const std::string key = jstr(row, "key");
+            m_hits.push_back({{tx - 1, ty, cc + 2, tileH - 1}, [this, idx, key](const InputEvent &e) {
+                                  if (e.button == 64 || e.button == 65) {
+                                      m_albums.move(e.button == 64 ? -m_gridCols : m_gridCols, 1 << 30);
+                                      return;
+                                  }
+                                  if (e.button != 0)
+                                      return;
+                                  if (m_albums.sel == idx && m_lastClickList == &m_albums)
+                                      openAlbum(key);
+                                  m_albums.sel = idx;
+                                  m_lastClickList = &m_albums;
+                              }});
+        }
+    (void)dim;
+}
+
+void App::drawArtists(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const client2::Model *m = m_store.findModel("artists");
+    const int count = m ? m->count() : 0;
+    if (!m || !m->known) {
+        m_screen.text(2, r.y, "Loading artists…", dim);
+        return;
+    }
+    if (!count) {
+        m_screen.text(2, r.y, "No artists.", dim);
+        return;
+    }
+    m_artists.clamp(count, r.h);
+    scrollTarget(r, m_artists, count);
+    m_store.ensureRows("artists", m_artists.top, r.h + 10);
+    for (int i = 0; i < r.h && m_artists.top + i < count; ++i) {
+        const int idx = m_artists.top + i;
+        const Json &row = m->row(idx);
+        const bool sel = idx == m_artists.sel;
+        const std::string key = jstr(row, "key");
+        listRow({0, r.y + i, r.w, 1}, sel, m_artists, idx, [this, key] { openArtist(key); });
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        if (row.is_null()) {
+            m_screen.text(2, r.y + i, "…", base.withFg(m_theme.dim));
+            continue;
+        }
+        const int w = m_screen.text(2, r.y + i, str(row, client2::firstStr(row, {"name"}).empty() ? "title" : "name"), sel ? base.with(AttrBold) : base, r.w - 4);
+        if (!jstr(row, "subtitle").empty())
+            m_screen.text(2 + w + 2, r.y + i, str(row, "subtitle"), base.withFg(m_theme.dim), r.w - w - 6);
+    }
+}
+
+void App::drawTracks(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const client2::Model *m = m_store.findModel("library:tracks");
+    const int count = m ? m->count() : 0;
+    if (!m || !m->known) {
+        m_screen.text(2, r.y, "Loading tracks…", dim);
+        return;
+    }
+    if (!count) {
+        m_screen.text(2, r.y, "No tracks.", dim);
+        return;
+    }
+    m_tracks.clamp(count, r.h);
+    scrollTarget(r, m_tracks, count);
+    m_store.ensureRows("library:tracks", m_tracks.top, r.h + 10);
+    const int lenW = 7;
+    const int avail = r.w - 4 - lenW;
+    const int titleW = avail * 45 / 100, artistW = avail * 25 / 100, albumW = avail - titleW - artistW - 2;
+    for (int i = 0; i < r.h && m_tracks.top + i < count; ++i) {
+        const int idx = m_tracks.top + i;
+        const Json &row = m->row(idx);
+        const bool sel = idx == m_tracks.sel;
+        listRow({0, r.y + i, r.w, 1}, sel, m_tracks, idx, [this, idx] {
+            const client2::Model *mm = m_store.findModel("library:tracks");
+            if (mm && mm->hasRow(idx))
+                playItem(mm->row(idx), "track", "now");
+        });
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        if (row.is_null()) {
+            m_screen.text(2, r.y + i, "…", base.withFg(m_theme.dim));
+            continue;
+        }
+        m_screen.field(2, r.y + i, str(row, "title"), sel ? base.with(AttrBold) : base, titleW);
+        m_screen.field(2 + titleW + 1, r.y + i, str(row, "subtitle"), base.withFg(m_theme.dim), artistW);
+        m_screen.field(2 + titleW + artistW + 2, r.y + i, str(row, "albumTitle"), base.withFg(m_theme.dim), albumW);
+        m_screen.field(r.w - lenW - 1, r.y + i, formatTime(jdouble(row, "length")), base.withFg(m_theme.dim), lenW, true);
+    }
+}
+
+// --- Search --------------------------------------------------------------------------------------------
+
+std::vector<Json> App::searchRows() const
+{
+    std::vector<Json> out;
+    const Json &sv = m_store.prop("searchView");
+    const Json &top = jget(sv, "top");
+    if (top.is_object() && !jstr(top, "title").empty()) {
+        out.push_back(Json{{"_header", "Top result"}});
+        out.push_back(top);
+    }
+    const struct {
+        const char *field, *title, *kind;
+    } secs[] = {{"artists", "Artists", "artist"}, {"albums", "Albums", "album"}, {"tracks", "Tracks", "track"}, {"playlists", "Playlists", "playlist"}};
+    for (const auto &s : secs) {
+        const Json &rows = jget(sv, s.field);
+        if (!rows.is_array() || rows.empty())
+            continue;
+        out.push_back(Json{{"_header", s.title}});
+        for (const auto &r : rows) {
+            Json x = r;
+            if (!x.contains("kind"))
+                x["kind"] = s.kind;
+            out.push_back(x);
+        }
+    }
+    return out;
+}
+
+void App::drawSearch(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const std::string field = m_searchText + (m_searchEditing ? "█" : "");
+    int x = m_screen.text(1, r.y, "Search: ", Style{}.with(AttrBold));
+    m_screen.text(1 + x, r.y, field, m_searchEditing ? Style{}.withFg(m_theme.accent) : Style{}, r.w - x - 3);
+    m_hits.push_back({{1, r.y, r.w - 2, 1}, [this](const InputEvent &e) {
+                          if (e.button == 0)
+                              m_searchEditing = true;
+                      }});
+    const Json &sv = m_store.prop("searchView");
+    const std::string st = jstr(sv, "state");
+    const std::vector<Json> rows = searchRows();
+    const int listY = r.y + 2;
+    const int listH = r.h - 2;
+    if (rows.empty()) {
+        std::string s = st == "searching" ? "Searching…" : !jstr(sv, "terms").empty() ? "No results found" : "Type, then Enter.";
+        m_screen.text(2, listY, s, dim);
+        return;
+    }
+    if (st == "timeout")
+        m_screen.text(r.w - 44, r.y, "Can't connect to Roon Search. Library only.", dim, 43);
+    // Keep the selection on an item.
+    m_search.sel = std::clamp(m_search.sel, 0, int(rows.size()) - 1);
+    while (m_search.sel < int(rows.size()) - 1 && rows[size_t(m_search.sel)].contains("_header"))
+        ++m_search.sel;
+    const bool side = r.w >= 80;
+    const int listW = side ? r.w * 60 / 100 : r.w;
+    m_search.clamp(int(rows.size()), listH);
+    scrollTarget({0, listY, listW, listH}, m_search, int(rows.size()));
+    for (int i = 0; i < listH && m_search.top + i < int(rows.size()); ++i) {
+        const int idx = m_search.top + i;
+        const Json &row = rows[size_t(idx)];
+        const int y = listY + i;
+        if (row.contains("_header")) {
+            m_screen.text(1, y, jstr(row, "_header"), Style{}.withFg(m_theme.accent).with(AttrBold));
+            continue;
+        }
+        const bool sel = idx == m_search.sel;
+        const std::string kind = jstr(row, "kind");
+        listRow({0, y, listW, 1}, sel, m_search, idx, [this, row, kind] {
+            if (kind == "album")
+                openAlbum(jstr(row, "key"));
+            else if (kind == "artist" || kind == "composer")
+                openArtist(jstr(row, "key"));
+            else
+                playItem(row, kind, "now");
+        });
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        int w = m_screen.text(3, y, str(row, "title"), sel ? base.with(AttrBold) : base, listW - 6);
+        std::string sub = str(row, "subtitle");
+        if (kind == "track" && jdouble(row, "length") > 0)
+            sub += (sub.empty() ? "" : "  ") + formatTime(jdouble(row, "length"));
+        if (!base::jboolOr(row, "lib", true))
+            sub += "  " + (jget(row, "sources").is_array() && !jget(row, "sources").empty() ? jstr(jget(row, "sources")[0]) : std::string("streaming"));
+        if (!sub.empty() && 3 + w + 2 < listW - 2)
+            m_screen.text(3 + w + 2, y, sub, base.withFg(m_theme.dim), listW - w - 7);
+    }
+    // The selected item's art.
+    if (side) {
+        const Json &row = rows[size_t(m_search.sel)];
+        const int px = listW + 2;
+        const int rowsAvail = std::min(listH - 3, (r.w - px - 2) * m_caps.cellW / std::max(1, m_caps.cellH));
+        if (rowsAvail >= 4) {
+            const int cc = coverCols(rowsAvail);
+            drawCover({px, listY, cc, rowsAvail}, jstr(row, "image"), 300);
+            m_screen.text(px, listY + rowsAvail + 1, str(row, "title"), Style{}.with(AttrBold), r.w - px - 1);
+            m_screen.text(px, listY + rowsAvail + 2, str(row, "subtitle"), dim, r.w - px - 1);
+        }
+    }
+}
+
+// --- Lyrics --------------------------------------------------------------------------------------------
+
+void App::drawLyrics(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Json &np = m_store.nowPlaying();
+    if (m_lines.empty()) {
+        const std::string s = jstr(np, "title").empty() ? "Nothing playing" : "No lyrics for " + str(np, "title");
+        m_screen.text(std::max(0, (r.w - displayWidth(s)) / 2), r.y + r.h / 2, s, dim);
+        return;
+    }
+    const bool synced = m_lines.front().time >= 0;
+    const int idx = synced ? client2::lyricIndexAt(m_lines, m_store.position()) : -1;
+    const int n = int(m_lines.size());
+    int top;
+    if (synced) {
+        top = std::clamp(idx - r.h / 2 + 1, 0, std::max(0, n - r.h + 1));
+    } else {
+        m_lyrics.clamp(n, r.h - 1);
+        top = m_lyrics.top;
+        scrollTarget(r, m_lyrics, n);
+    }
+    for (int i = 0; i < r.h - 1 && top + i < n; ++i) {
+        const int li = top + i;
+        const std::string t = sanitize(m_lines[size_t(li)].text);
+        const bool cur = li == idx;
+        const int w = std::min(r.w - 4, displayWidth(t));
+        m_screen.text(std::max(2, (r.w - w) / 2), r.y + i, t, cur ? Style{}.withFg(m_theme.accent).with(AttrBold) : synced && li < idx ? dim : Style{}, r.w - 4);
+        if (synced) {
+            const double time = m_lines[size_t(li)].time;
+            m_hits.push_back({{0, r.y + i, r.w, 1}, [this, time](const InputEvent &e) {
+                                  if (e.button == 0)
+                                      seekTo(time);
+                              }});
+        }
+    }
+    if (!m_store.lyricsSource().empty())
+        m_screen.text(r.w - displayWidth(m_store.lyricsSource()) - 10, r.y + r.h - 1, "Lyrics: " + m_store.lyricsSource(), dim);
+}
+
+// --- MUSE ----------------------------------------------------------------------------------------------
+
+void App::drawMuse(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Json &d = m_store.prop("zoneDsp");
+    const Json &c = jget(d, "config");
+    if (!jbool(d, "supported")) {
+        m_screen.text(2, r.y + 1, jbool(d, "loading") ? "Loading MUSE…" : "MUSE isn't available for this zone.", dim);
+        return;
+    }
+    std::string endpoint;
+    for (const auto &e : jget(d, "endpoints"))
+        if (jstr(e, "oid") == jstr(d, "endpoint"))
+            endpoint = jstr(e, "name");
+    const bool enabled = jbool(c, "isEnabled"), bypass = jbool(c, "isBypass");
+    int x = 1 + m_screen.text(1, r.y, "MUSE", Style{}.with(AttrBold));
+    if (!endpoint.empty())
+        x += m_screen.text(x + 1, r.y, sanitize(endpoint), dim) + 1;
+    m_screen.text(x + 2, r.y, enabled ? (bypass ? "Bypassed" : "On") : "Off", Style{}.withFg(enabled && !bypass ? m_theme.accent : m_theme.dim).with(AttrBold));
+    const Json &preset = jget(c, "activePreset");
+    m_screen.text(1, r.y + 1, "Preset: " + (preset.is_object() && !jstr(preset, "name").empty() ? str(preset, "name") + (jbool(c, "activePresetIsModified") ? " (modified)" : "") : std::string("none")),
+                  dim, r.w - 2);
+    m_screen.text(1, r.y + 2, std::string("b: ") + (bypass ? "Restore" : "Bypass all") + "   e: " + (enabled ? "turn off" : "turn on") + "   Enter: toggle item / load preset", dim, r.w - 2);
+    // Items, then presets.
+    struct Row {
+        std::string label, oid;
+        bool header = false, on = false, preset = false, canToggle = false;
+    };
+    std::vector<Row> rows;
+    rows.push_back({"Processing", "", true});
+    for (const auto &it : jget(d, "items"))
+        if (!jstr(it, "title").empty())
+            rows.push_back({str(it, "title"), jstr(it, "oid"), false, jbool(it, "enabled"), false, base::jboolOr(it, "canToggle", true)});
+    const Json &presets = jget(c, "presets");
+    if (presets.is_array() && !presets.empty()) {
+        rows.push_back({"Presets", "", true});
+        for (const auto &p : presets)
+            rows.push_back({str(p, "name"), jstr(p, "oid"), false, jstr(preset, "oid") == jstr(p, "oid"), true});
+    }
+    const Rect list{0, r.y + 4, r.w, r.h - 4};
+    m_muse.sel = std::clamp(m_muse.sel, 0, int(rows.size()) - 1);
+    while (m_muse.sel < int(rows.size()) - 1 && rows[size_t(m_muse.sel)].header)
+        ++m_muse.sel;
+    m_muse.clamp(int(rows.size()), list.h);
+    scrollTarget(list, m_muse, int(rows.size()));
+    for (int i = 0; i < list.h && m_muse.top + i < int(rows.size()); ++i) {
+        const int idx = m_muse.top + i;
+        const Row &row = rows[size_t(idx)];
+        const int y = list.y + i;
+        if (row.header) {
+            m_screen.text(1, y, row.label, Style{}.withFg(m_theme.accent).with(AttrBold));
+            continue;
+        }
+        const bool sel = idx == m_muse.sel;
+        const std::string oid = row.oid, label = row.label;
+        const bool isPreset = row.preset, on = row.on, canToggle = row.canToggle;
+        listRow({0, y, r.w, 1}, sel, m_muse, idx, [this, oid, label, isPreset, on, canToggle] {
+            if (isPreset)
+                confirm("Load " + label + "? This will replace the configuration for MUSE with the selected preset. It cannot be undone.",
+                        [this, oid] { m_ipc.call("loadDspPreset", Json{{"oid", oid}}); });
+            else if (canToggle)
+                m_ipc.call("setDspItemEnabled", Json{{"oid", oid}, {"on", !on}});
+        });
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        m_screen.text(2, y, on ? "●" : "○", base.withFg(on ? m_theme.accent : m_theme.dim));
+        m_screen.text(4, y, row.label, on ? base : base.withFg(m_theme.dim), r.w - 6);
+    }
+}
+
+// --- Album / Artist pages ------------------------------------------------------------------------------
+
+void App::drawAlbum(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Json &a = m_store.prop("album");
+    if (jstr(a, "key") != m_albumKey || jstr(a, "title").empty()) {
+        m_screen.text(2, r.y + 1, "Loading the album…", dim);
+        return;
+    }
+    const int coverRows = std::min(10, std::max(4, r.h / 2 - 1));
+    const int cc = coverCols(coverRows);
+    const bool cover = r.w >= 50;
+    int tx = 2;
+    if (cover) {
+        drawCover({2, r.y, cc, coverRows}, jstr(a, "image"), 600);
+        tx = 2 + cc + 3;
+    }
+    const int tw = r.w - tx - 2;
+    int y = r.y;
+    m_screen.text(tx, y++, str(a, "title"), Style{}.with(AttrBold), tw);
+    const int aw = m_screen.text(tx, y, str(a, "artist"), Style{}, tw);
+    const Json &artists = jget(a, "artists");
+    if (artists.is_array() && !artists.empty() && !jstr(artists[0], "key").empty()) {
+        const std::string key = jstr(artists[0], "key");
+        m_hits.push_back({{tx, y, aw, 1}, [this, key](const InputEvent &e) {
+                              if (e.button == 0)
+                                  openArtist(key);
+                          }});
+    }
+    ++y;
+    std::string meta = str(a, "date");
+    for (const std::string &part : {str(a, "formatName"), jint(a, "lengthSeconds") ? formatTime(jdouble(a, "lengthSeconds")) : std::string()})
+        if (!part.empty())
+            meta += (meta.empty() ? "" : " · ") + part;
+    if (jbool(a, "favorite"))
+        meta += "  ♥";
+    m_screen.text(tx, y++, meta, dim, tw);
+    ++y;
+    m_screen.text(tx, y++, "Enter: play from track   P play   S shuffle   R radio   N next   Q queue", dim, tw);
+    const Json &tracks = jget(a, "tracks");
+    const int count = tracks.is_array() ? int(tracks.size()) : 0;
+    const int listY = cover ? r.y + coverRows + 1 : y + 1;
+    const Rect list{0, listY, r.w, r.y + r.h - listY};
+    m_album.clamp(count, list.h);
+    scrollTarget(list, m_album, count);
+    for (int i = 0; i < list.h && m_album.top + i < count; ++i) {
+        const int idx = m_album.top + i;
+        const Json &t = tracks[size_t(idx)];
+        const bool sel = idx == m_album.sel;
+        listRow({0, list.y + i, r.w, 1}, sel, m_album, idx, [this, idx] { m_ipc.call("playAlbumTrack", Json{{"index", idx}, {"how", "from"}}); });
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        std::string num = jstr(t, "number");
+        if (!jstr(t, "disc").empty() && jstr(t, "disc") != "0")
+            num = jstr(t, "disc") + "-" + num;
+        m_screen.field(2, list.y + i, num, base.withFg(m_theme.dim), 5, true);
+        const std::string len = formatTime(jdouble(t, "length"));
+        const int lenX = r.w - 8;
+        const int used = m_screen.text(9, list.y + i, str(t, "title"), sel ? base.with(AttrBold) : base, lenX - 12);
+        if (jbool(t, "favorite"))
+            m_screen.text(9 + used + 1, list.y + i, "♥", base.withFg(m_theme.accent));
+        if (str(t, "artist") != str(a, "artist") && used + 14 < lenX - 12)
+            m_screen.text(9 + used + 3, list.y + i, str(t, "artist"), base.withFg(m_theme.dim), lenX - used - 14);
+        m_screen.field(lenX, list.y + i, len, base.withFg(m_theme.dim), 6, true);
+    }
+}
+
+std::vector<Json> App::artistRows() const
+{
+    std::vector<Json> out;
+    const Json &ar = m_store.prop("artist");
+    const Json &popular = jget(ar, "popularTracks");
+    if (popular.is_array() && !popular.empty()) {
+        out.push_back(Json{{"_header", "Popular"}});
+        for (const auto &t : popular) {
+            Json x = t;
+            x["kind"] = "track";
+            out.push_back(x);
+        }
+    }
+    for (const char *field : {"libraryGroups", "discography"}) {
+        const Json &groups = jget(ar, field);
+        if (!groups.is_array())
+            continue;
+        for (const auto &g : groups) {
+            const Json &albums = jget(g, "albums");
+            if (!albums.is_array() || albums.empty())
+                continue;
+            std::string title = jstr(g, "title");
+            if (std::string(field) == "discography")
+                title = "Discography · " + title;
+            out.push_back(Json{{"_header", title}});
+            for (const auto &a : albums) {
+                Json x = a;
+                x["kind"] = "album";
+                out.push_back(x);
+            }
+        }
+    }
+    return out;
+}
+
+void App::drawArtist(const Rect &r)
+{
+    const Style dim = Style{}.withFg(m_theme.dim);
+    const Json &ar = m_store.prop("artist");
+    if (jstr(ar, "key") != m_artistKey || jstr(ar, "name").empty()) {
+        m_screen.text(2, r.y + 1, "Loading the artist…", dim);
+        return;
+    }
+    const int coverRows = std::min(8, std::max(4, r.h / 3));
+    const int cc = coverCols(coverRows);
+    const bool cover = r.w >= 50;
+    int tx = 2;
+    if (cover) {
+        drawCover({2, r.y, cc, coverRows}, jstr(ar, "image"), 300);
+        tx = 2 + cc + 3;
+    }
+    m_screen.text(tx, r.y, str(ar, "name") + (jbool(ar, "favorite") ? "  ♥" : ""), Style{}.with(AttrBold), r.w - tx - 2);
+    std::string meta;
+    for (const char *k : {"born", "from", "country"})
+        if (!jstr(ar, k).empty())
+            meta += (meta.empty() ? "" : " · ") + str(ar, k);
+    if (!meta.empty())
+        m_screen.text(tx, r.y + 1, meta, dim, r.w - tx - 2);
+    m_screen.text(tx, r.y + 3, "P play   S shuffle   R radio   Enter: open album / play track", dim, r.w - tx - 2);
+    const std::vector<Json> rows = artistRows();
+    const int listY = cover ? r.y + coverRows + 1 : r.y + 5;
+    const Rect list{0, listY, r.w, r.y + r.h - listY};
+    m_artist.sel = std::clamp(m_artist.sel, 0, std::max(0, int(rows.size()) - 1));
+    while (m_artist.sel < int(rows.size()) - 1 && rows[size_t(m_artist.sel)].contains("_header"))
+        ++m_artist.sel;
+    m_artist.clamp(int(rows.size()), list.h);
+    scrollTarget(list, m_artist, int(rows.size()));
+    for (int i = 0; i < list.h && m_artist.top + i < int(rows.size()); ++i) {
+        const int idx = m_artist.top + i;
+        const Json &row = rows[size_t(idx)];
+        const int y = list.y + i;
+        if (row.contains("_header")) {
+            m_screen.text(1, y, sanitize(jstr(row, "_header")), Style{}.withFg(m_theme.accent).with(AttrBold));
+            continue;
+        }
+        const bool sel = idx == m_artist.sel;
+        const std::string kind = jstr(row, "kind");
+        listRow({0, y, r.w, 1}, sel, m_artist, idx, [this, row, kind] {
+            if (kind == "album")
+                openAlbum(jstr(row, "key"));
+            else
+                playItem(row, "track", "now");
+        });
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        const int w = m_screen.text(3, y, str(row, "title"), sel ? base.with(AttrBold) : base, r.w - 12);
+        const std::string sub = kind == "album" ? str(row, "artist") : str(row, "albumTitle");
+        if (!sub.empty())
+            m_screen.text(3 + w + 2, y, sub, base.withFg(m_theme.dim), r.w - w - 14);
+        if (kind == "track")
+            m_screen.field(r.w - 8, y, formatTime(jdouble(row, "length")), base.withFg(m_theme.dim), 6, true);
+    }
+}
+
+// --- overlays --------------------------------------------------------------------------------------------
+
+void App::drawZonePicker()
+{
+    const int W = m_screen.cols(), H = m_screen.rows();
+    const Json &zones = m_store.prop("zones");
+    const int n = zones.is_array() ? int(zones.size()) : 0;
+    const int w = std::min(W - 4, 72), h = std::min(H - 2, std::max(5, n + 4));
+    const Rect box{(W - w) / 2, (H - h) / 2, w, h};
+    m_screen.fill(box, Style{});
+    m_screen.box(box, Style{}.withFg(m_theme.rule));
+    m_screen.text(box.x + 2, box.y, " Zones ", Style{}.with(AttrBold));
+    m_screen.text(box.x + 2, box.y + h - 1, " Enter select · Space play/pause · Esc close ", Style{}.withFg(m_theme.dim), w - 4);
+    m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &e) {
+                          if (e.button == 0)
+                              m_zonePicker = false;
+                      }});
+    m_hits.push_back({box, [](const InputEvent &) {}});
+    if (!n) {
+        m_screen.text(box.x + 2, box.y + 2, "No zones.", Style{}.withFg(m_theme.dim));
+        return;
+    }
+    const int listH = h - 4;
+    m_zones.clamp(n, listH);
+    const std::string cur = m_store.propStr("currentZoneId");
+    for (int i = 0; i < listH && m_zones.top + i < n; ++i) {
+        const int idx = m_zones.top + i;
+        const Json &z = zones[size_t(idx)];
+        const int y = box.y + 2 + i;
+        const bool sel = idx == m_zones.sel;
+        const std::string id = jstr(z, "id");
+        const Rect row{box.x + 1, y, w - 2, 1};
+        if (sel)
+            m_screen.fill(row, Style{}.withBg(m_theme.selBg));
+        m_hits.push_back({row, [this, idx, id](const InputEvent &e) {
+                              if (e.button != 0)
+                                  return;
+                              if (m_zones.sel == idx) {
+                                  m_ipc.setProp("currentZoneId", id);
+                                  m_zonePicker = false;
+                              }
+                              m_zones.sel = idx;
+                          }});
+        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+        const std::string state = jstr(z, "state");
+        m_screen.text(box.x + 2, y, id == cur ? "●" : " ", base.withFg(m_theme.accent));
+        m_screen.field(box.x + 4, y, str(z, "name"), id == cur ? base.with(AttrBold) : base, 24);
+        // Per-zone play/pause.
+        const std::string glyph = state == "playing" ? "❚❚" : "▶";
+        m_screen.text(box.x + 29, y, glyph, base);
+        m_hits.push_back({{box.x + 28, y, 4, 1}, [this, id](const InputEvent &e) {
+                              if (e.button == 0)
+                                  m_ipc.call("playpause", Json{{"zone", id}});
+                          }});
+        const Json &np = jget(z, "nowPlaying");
+        std::string what = str(np, "title");
+        if (!jstr(np, "artist").empty())
+            what += " — " + str(np, "artist");
+        m_screen.text(box.x + 33, y, what, base.withFg(m_theme.dim), w - 35);
+    }
+}
+
+void App::drawHelp()
+{
+    const int W = m_screen.cols(), H = m_screen.rows();
+    static const char *lines[][2] = {
+        {"1-6, Tab", "Now Playing, Queue, Library, Search, Lyrics, MUSE"},
+        {"Space", "Play / pause"},
+        {"n  >  .", "Next track"},
+        {"p  <  ,", "Previous track"},
+        {"[  ]  ←  →", "Seek -10 / +10 s (arrows on Now Playing and Lyrics)"},
+        {"+  -  m", "Volume up / down, mute"},
+        {"z", "Zones (Enter select, Space play/pause the zone)"},
+        {"f", "Heart the playing track"},
+        {"j k ↑ ↓", "Move; g / G first / last; PgUp / PgDn"},
+        {"h l ← →", "Move in the album grid"},
+        {"Enter", "Open album / artist, play track, play from here"},
+        {"P N Q S R", "Play now, add next, queue, shuffle, start radio"},
+        {"Esc  Backspace", "Back from an album or artist page"},
+        {"/", "Filter the library / edit the search"},
+        {"a  i  t", "Library: Albums, Artists, Tracks"},
+        {"d  J  K  c  r", "Queue: remove, move down / up, clear, Roon Radio"},
+        {"b  e", "MUSE: bypass / restore, on / off"},
+        {"Mouse", "Click to select, again to open; wheel scrolls; bar seeks"},
+        {"q  Ctrl+C", "Quit"},
+    };
+    const int n = int(sizeof lines / sizeof lines[0]);
+    const int w = std::min(W - 4, 76), h = std::min(H - 2, n + 4);
+    const Rect box{(W - w) / 2, (H - h) / 2, w, h};
+    m_screen.fill(box, Style{});
+    m_screen.box(box, Style{}.withFg(m_theme.rule));
+    m_screen.text(box.x + 2, box.y, " Keys ", Style{}.with(AttrBold));
+    for (int i = 0; i < n && i < h - 4; ++i) {
+        m_screen.field(box.x + 2, box.y + 2 + i, lines[i][0], Style{}.withFg(m_theme.accent), 16);
+        m_screen.text(box.x + 19, box.y + 2 + i, lines[i][1], Style{}, w - 21);
+    }
+    m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &) { m_help = false; }});
+}
+
+// --- keys per view -------------------------------------------------------------------------------------
+
+bool App::handleView(const InputEvent &e)
+{
+    const int k = e.key;
+    const bool ctrl = e.mods & ModCtrl;
+    const int pageH = std::max(1, m_screen.rows() - 10);
+    auto nav = [&](ListState &st, int count, int step = 1) -> bool {
+        if (k == KeyDown || k == 'j')
+            st.move(step, count);
+        else if (k == KeyUp || k == 'k')
+            st.move(-step, count);
+        else if (k == KeyPageDown || (ctrl && k == 'd'))
+            st.move(pageH, count);
+        else if (k == KeyPageUp || (ctrl && k == 'u'))
+            st.move(-pageH, count);
+        else if (k == 'g' || k == KeyHome)
+            st.sel = 0;
+        else if (k == 'G' || k == KeyEnd)
+            st.sel = std::max(0, count - 1);
+        else
+            return false;
+        return true;
+    };
+    auto playMode = [&]() -> std::string {
+        switch (k) {
+        case 'P': return "now";
+        case 'N': return "next";
+        case 'Q': return "queue";
+        case 'S': return "shuffle";
+        case 'R': return "radio";
+        default: return {};
+        }
+    };
+    // Skip section headers when moving in mixed lists.
+    auto skipHeaders = [&](ListState &st, const std::vector<Json> &rows, int dir) {
+        while (st.sel >= 0 && st.sel < int(rows.size()) && rows[size_t(st.sel)].contains("_header")) {
+            if (st.sel + dir < 0 || st.sel + dir >= int(rows.size())) {
+                dir = -dir;
+            }
+            st.sel += dir;
+        }
+    };
+    if (k == 'n' && !ctrl) {
+        transport("next");
+        return true;
+    }
+    if (k == 'p' && !ctrl) {
+        transport("previous");
+        return true;
+    }
+    switch (m_view) {
+    case View::NowPlaying:
+    case View::Lyrics:
+        if (k == KeyLeft || k == 'h') {
+            seekBy(-10);
+            return true;
+        }
+        if (k == KeyRight || k == 'l') {
+            seekBy(10);
+            return true;
+        }
+        if (m_view == View::Lyrics && nav(m_lyrics, int(m_lines.size())))
+            return true;
+        if (m_view == View::NowPlaying && k == KeyEnter) {
+            const std::string key = jstr(m_store.prop("nowPlayingInfo"), "albumKey");
+            openAlbum(key);
+            return true;
+        }
+        return false;
+    case View::Queue: {
+        const client2::Model *m = m_store.findModel("queue");
+        const int count = m ? m->count() : 0;
+        if (nav(m_queue, count))
+            return true;
+        const bool has = m && m->hasRow(m_queue.sel);
+        const std::string id = has ? jstr(m->row(m_queue.sel), "id") : std::string();
+        if (k == KeyEnter && has) {
+            m_ipc.call("queueFrom", Json{{"id", id}});
+        } else if ((k == 'd' || k == KeyDelete || k == 'x') && has) {
+            m_ipc.call("removeQueueItem", Json{{"id", id}});
+        } else if ((k == 'J' || k == 'K') && has) {
+            const int to = m_queue.sel + (k == 'J' ? 1 : -1);
+            if (to >= 0 && to < count && m->hasRow(to)) {
+                m_ipc.call("moveQueueItem", Json{{"id", id}, {"on", jstr(m->row(to), "id")}});
+                m_queue.sel = to;
+            }
+        } else if (k == 'c') {
+            m_ipc.call("clearQueueAuto");
+        } else if (k == 'r') {
+            const Json &ri = m_store.prop("radioInfo");
+            if (jbool(ri, "running"))
+                m_ipc.call("endRadio");
+            else if (jbool(ri, "paused"))
+                showMessage("Roon Radio is paused while loop is on.");
+            else
+                m_ipc.call("radio", Json{{"on", !jbool(ri, "auto")}, {"zone", jstr(zone(), "id")}});
+        } else {
+            return false;
+        }
+        return true;
+    }
+    case View::Library: {
+        if (k == '/') {
+            m_filterEditing = true;
+            m_filterText = m_filterApplied;
+            return true;
+        }
+        if (k == 'a' || k == 'i' || k == 't') {
+            const int tab = k == 'a' ? 0 : k == 'i' ? 1 : 2;
+            if (tab != m_libTab) {
+                m_libTab = tab;
+                m_filterText = m_filterApplied = "";
+            }
+            return true;
+        }
+        if (k == KeyEscape && !m_filterApplied.empty()) {
+            m_filterText.clear();
+            applyFilter();
+            return true;
+        }
+        const char *models[] = {"albums", "artists", "library:tracks"};
+        const client2::Model *m = m_store.findModel(models[m_libTab]);
+        const int count = m ? m->count() : 0;
+        ListState &st = m_libTab == 0 ? m_albums : m_libTab == 1 ? m_artists : m_tracks;
+        if (m_libTab == 0) {
+            if (k == KeyLeft || k == 'h') {
+                st.move(-1, count);
+                return true;
+            }
+            if (k == KeyRight || k == 'l') {
+                st.move(1, count);
+                return true;
+            }
+            if (nav(st, count, k == KeyPageDown || k == KeyPageUp || ctrl ? 1 : m_gridCols))
+                return true;
+        } else if (nav(st, count)) {
+            return true;
+        }
+        if (!m || !m->hasRow(st.sel))
+            return false;
+        const Json &row = m->row(st.sel);
+        const std::string kind = m_libTab == 0 ? "album" : m_libTab == 1 ? "artist" : "track";
+        if (k == KeyEnter) {
+            if (kind == "album")
+                openAlbum(jstr(row, "key"));
+            else if (kind == "artist")
+                openArtist(jstr(row, "key"));
+            else
+                playItem(row, "track", "now");
+            return true;
+        }
+        if (const std::string how = playMode(); !how.empty()) {
+            playItem(row, kind, how);
+            return true;
+        }
+        return false;
+    }
+    case View::Search: {
+        if (k == '/' || (k == KeyEnter && searchRows().empty())) {
+            m_searchEditing = true;
+            return true;
+        }
+        const std::vector<Json> rows = searchRows();
+        const int before = m_search.sel;
+        if (nav(m_search, int(rows.size()))) {
+            skipHeaders(m_search, rows, m_search.sel >= before ? 1 : -1);
+            return true;
+        }
+        if (m_search.sel >= int(rows.size()) || rows.empty())
+            return false;
+        const Json &row = rows[size_t(m_search.sel)];
+        const std::string kind = jstr(row, "kind");
+        if (k == KeyEnter) {
+            if (kind == "album")
+                openAlbum(jstr(row, "key"));
+            else if (kind == "artist" || kind == "composer")
+                openArtist(jstr(row, "key"));
+            else
+                playItem(row, kind, "now");
+            return true;
+        }
+        if (const std::string how = playMode(); !how.empty()) {
+            playItem(row, kind, how);
+            return true;
+        }
+        return false;
+    }
+    case View::Muse: {
+        const Json &d = m_store.prop("zoneDsp");
+        const Json &c = jget(d, "config");
+        if (k == 'b') {
+            if (jbool(c, "isBypass") || jbool(c, "canRestore"))
+                m_ipc.call("dspRestore");
+            else if (jbool(c, "canBypass"))
+                m_ipc.call("dspBypass");
+            return true;
+        }
+        if (k == 'e') {
+            m_ipc.call("setDspEnabled", Json{{"on", !jbool(c, "isEnabled")}});
+            return true;
+        }
+        // Rows: header, items, header, presets (as drawMuse builds them).
+        int count = 1;
+        for (const auto &it : jget(d, "items"))
+            if (!jstr(it, "title").empty())
+                ++count;
+        const int itemsEnd = count;
+        const Json &presets = jget(c, "presets");
+        if (presets.is_array() && !presets.empty())
+            count += 1 + int(presets.size());
+        const int before = m_muse.sel;
+        if (nav(m_muse, count)) {
+            if (m_muse.sel == 0 || m_muse.sel == itemsEnd)
+                m_muse.sel += m_muse.sel >= before ? 1 : -1;
+            m_muse.sel = std::clamp(m_muse.sel, 1, std::max(1, count - 1));
+            return true;
+        }
+        if (k == KeyEnter) {
+            int i = 0;
+            for (const auto &it : jget(d, "items")) {
+                if (jstr(it, "title").empty())
+                    continue;
+                if (++i == m_muse.sel) {
+                    if (base::jboolOr(it, "canToggle", true))
+                        m_ipc.call("setDspItemEnabled", Json{{"oid", jstr(it, "oid")}, {"on", !jbool(it, "enabled")}});
+                    return true;
+                }
+            }
+            const int pi = m_muse.sel - itemsEnd - 1;
+            if (presets.is_array() && pi >= 0 && pi < int(presets.size())) {
+                const std::string oid = jstr(presets[size_t(pi)], "oid");
+                confirm("Load " + sanitize(jstr(presets[size_t(pi)], "name")) + "? This will replace the configuration for MUSE with the selected preset. It cannot be undone.",
+                        [this, oid] { m_ipc.call("loadDspPreset", Json{{"oid", oid}}); });
+            }
+            return true;
+        }
+        return false;
+    }
+    case View::Album: {
+        const Json &a = m_store.prop("album");
+        const Json &tracks = jget(a, "tracks");
+        const int count = tracks.is_array() ? int(tracks.size()) : 0;
+        if (nav(m_album, count))
+            return true;
+        if (jstr(a, "key") != m_albumKey)
+            return false;
+        if (k == KeyEnter && count) {
+            m_ipc.call("playAlbumTrack", Json{{"index", m_album.sel}, {"how", "from"}});
+            return true;
+        }
+        if (const std::string how = playMode(); !how.empty()) {
+            playItem(a, "album", how);
+            return true;
+        }
+        if (k == 'A') {
+            const Json &artists = jget(a, "artists");
+            if (artists.is_array() && !artists.empty())
+                openArtist(jstr(artists[0], "key"));
+            return true;
+        }
+        return false;
+    }
+    case View::Artist: {
+        const std::vector<Json> rows = artistRows();
+        const int before = m_artist.sel;
+        if (nav(m_artist, int(rows.size()))) {
+            skipHeaders(m_artist, rows, m_artist.sel >= before ? 1 : -1);
+            return true;
+        }
+        const Json &ar = m_store.prop("artist");
+        if (jstr(ar, "key") != m_artistKey)
+            return false;
+        if (const std::string how = playMode(); !how.empty()) {
+            m_ipc.call("playArtist", Json{{"how", how}});
+            showMessage("Playing " + str(ar, "name"), 3000);
+            return true;
+        }
+        if (k == KeyEnter && m_artist.sel < int(rows.size())) {
+            const Json &row = rows[size_t(m_artist.sel)];
+            if (jstr(row, "kind") == "album")
+                openAlbum(jstr(row, "key"));
+            else if (!row.contains("_header"))
+                playItem(row, "track", "now");
+            return true;
+        }
+        return false;
+    }
+    }
+    return false;
+}
+
+} // namespace loom::tui
