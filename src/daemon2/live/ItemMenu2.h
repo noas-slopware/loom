@@ -105,15 +105,18 @@ struct SelectionFacts {
     bool hasStreamingService = false;
     bool listenLaterOn = true;
     bool linkSharing = false;
+
+    loom::base::Json playLists;    // Controller::playActionLists() (the play menu's lists)
 };
 
 // {header:{title:"N tracks", heart}, quick:[...], entries:[...], play:[{how,label,default}]} for a selection of count >= 2.
 loom::base::Json buildSelectionMenu(const SelectionFacts &f);
 
-// Roon's play button menu (pawmasher_menu) for a selection: the Settings > Play actions category of the kind
-// (Goverrides_validitems / Gplaybuttons) with Roon's removals (no Start radio for browser selections or more than one item).
-// [{how: now|next|queue|shuffle|radio, label, default}] in Roon's order; `default` false = a valid extra the category allows.
-loom::base::Json selectionPlayActions(const std::string &kind, int count, bool browserSelection);
+// Roon's play button menu (pawmasher_menu) for a selection: the user's Settings > Play actions list of the kind's category
+// (Gplaybuttons; `playLists` = Controller::playActionLists(), null = the defaults) with Roon's removals (play_button_logic:
+// no Start radio for browser selections, shows or more than one item, ...). [{how, label, default: true}] in the user's order.
+loom::base::Json selectionPlayActions(const std::string &kind, int count, bool browserSelection, const loom::base::Json &playLists,
+                                      bool firstIsShow = false);
 
 // "N tracks", "1 album", ...: the header Roon's add_menu draws for a count.
 std::string selectionCountText(const std::string &kind, int count, bool shows);

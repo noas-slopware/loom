@@ -733,6 +733,7 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   bookmarks, coreMessages, libraryStatus, importLocations, modelStatus, shareSupport   props: docs "Shell services", "Streaming
 //                            catalogs and Live Radio pages"
 //   labels, nugsSongs, nugsVenues, isClassical   searchView: UnifiedSearchResults' other lists (docs "Streaming catalogs ...")
+//   playActions, radioPopups Settings > Play actions and Roon Radio's popup settings (docs "Play actions", "Roon Radio popups")
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
@@ -763,8 +764,37 @@ const std::set<std::string> &loomd2Additions()
                                              // backend batches 7, 11, 13: the shell props loomd2 publishes on connect and
                                              // searchView's labels, nugs songs / venues and classical flag
                                              "bookmarks", "coreMessages", "libraryStatus", "importLocations", "modelStatus", "shareSupport",
-                                             "labels", "nugsSongs", "nugsVenues", "isClassical"};
+                                             "labels", "nugsSongs", "nugsVenues", "isClassical",
+                                             "playActions", "radioPopups",
+                                             // zones / outputs from the internal Transport (docs "Zones and outputs")
+                                             "zoneOid", "mode", "canPlay", "canPause", "canSkip", "canUndo", "sleepPendingAtTrackEnd",
+                                             "iconKey", "isPrivate", "channel", "audioInput", "supportsLevelingTarget", "levelingTarget",
+                                             "supportsLevelingDefault", "levelingDefault", "canGroup", "endpointOid", "endpointName",
+                                             "type", "typeText", "device", "deviceInfo", "available", "controlType",
+                                             "supportsVolumeLimits", "hardMin", "hardMax", "softLimit", "supportsStandby", "isStandby",
+                                             "linkCandidates", "analysisSupported", "playFeedback", "zoneOp",
+                                             // queue rows (docs "Roon Radio and the queue")
+                                             "secondsPlayed", "playedPercent", "lastPlayed", "playedBy", "corrupt", "favorite",
+                                             "hasLyrics", "artists", "lyricsCredit", "author", "publisher", "radioRecommendation",
+                                             "currentPart", "currentPartCount", "bubble", "modeName", "manualLinks"};
     return names;
+}
+
+// A model's roles list: loomd2's added roles (names in loomd2Additions the oracle's list lacks) are left out.
+void dropAddedRoles(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("models") || !mine["models"].is_object())
+        return;
+    for (auto &[id, model] : mine["models"].items()) {
+        if (!model.is_object() || !model.contains("meta") || !model["meta"].contains("roles"))
+            continue;
+        const Json &theirs = jget(jget(jget(jget(oracle, "models"), id), "meta"), "roles");
+        Json kept = Json::array();
+        for (const Json &r : model["meta"]["roles"])
+            if (!loomd2Additions().contains(jstr(r)) || std::find(theirs.begin(), theirs.end(), r) != theirs.end())
+                kept.push_back(r);
+        model["meta"]["roles"] = kept;
+    }
 }
 
 void dropAdditions(const Json &oracle, Json &mine)
@@ -805,6 +835,38 @@ void acceptDisplayTypes(const Json &oracle, Json &mine)
     }
 }
 
+// Signal path texts that changed on purpose: loomd2 takes each stage's title, subtitle and "Learn more" text from Roon's
+// win_signal_path rules (SignalPathTexts2.inc); the Qt loomd had its own table (a generic sample rate sentence, "Unknown
+// element"). Checked against Roon's strings, then the oracle's are put back so the rest of the stage is compared.
+void acceptSignalPathTexts(const Json &oracle, Json &mine)
+{
+    if (!mine.contains("props") || !mine["props"].contains("signalPath"))
+        return;
+    const Json &oe = jget(jget(jget(oracle, "props"), "signalPath"), "endpoints");
+    Json &me = mine["props"]["signalPath"]["endpoints"];
+    if (!oe.is_array() || !me.is_array() || oe.size() != me.size())
+        return;
+    for (size_t i = 0; i < me.size(); ++i) {
+        const Json &os = jget(oe[i], "stages");
+        Json &ms = me[i]["stages"];
+        if (!os.is_array() || !ms.is_array() || os.size() != ms.size())
+            continue;
+        for (size_t j = 0; j < ms.size(); ++j) {
+            const std::string kind = jstr(ms[j], "kind");
+            if (kind == "SampleRateConversion")
+                CHECK(jstr(ms[j], "learnMore").starts_with("A sample rate converter is upsampling the audio stream"));
+            if (kind == "unknown")
+                CHECK_EQ(jstr(ms[j], "title"), std::string("Unknown filter"));
+            for (const char *k : {"title", "subtitle", "learnMore"}) {
+                if (jstr(ms[j], k) != jstr(os[j], k))
+                    CHECK(k == std::string("subtitle") || !jstr(ms[j], k).empty());
+                if (os[j].contains(k))
+                    ms[j][k] = os[j][k];
+            }
+        }
+    }
+}
+
 } // namespace
 
 TEST_CASE(loomd2AgainstQtLoomd)
@@ -832,6 +894,11 @@ TEST_CASE(loomd2AgainstQtLoomd)
     CHECK_EQ(jget(connected, "zones").size(), size_t(1));
     CHECK_EQ(jstr(connected, "currentZoneId"), kZoneIdHex);
     CHECK(!jget(connected, "zoneDsp").empty());
+    // The internal Zone and Endpoint behind the public zone and output (matched by name: the fake output id isn't a sooid).
+    const Json &zone0 = jat(jget(connected, "zones"), 0);
+    CHECK_EQ(jstr(zone0, "zoneOid"), std::string("20"));
+    CHECK_EQ(jstr(jat(jget(zone0, "outputs"), 0), "endpointOid"), std::string("22"));
+    CHECK(jbool(jat(jget(zone0, "outputs"), 0), "available"));
     const Json &albums = jget(jget(jget(jat(mine, 1), "state"), "models"), "albums");
     CHECK_EQ(jint(jget(albums, "meta"), "total"), 3);
     CHECK_EQ(jstr(jget(jget(albums, "rows"), "0"), "title"), std::string("Blue Train"));
@@ -879,8 +946,10 @@ TEST_CASE(loomd2AgainstQtLoomd)
         writeFileAtomic(out, dumpJsonIndented(mine));
     Json mineCompared = mine;
     for (size_t i = 0; i < mine.size(); ++i) {
+        dropAddedRoles(oracle[i]["state"], mineCompared[i]["state"]);
         dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
         acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
+        acceptSignalPathTexts(oracle[i]["state"], mineCompared[i]["state"]);
     }
     for (size_t i = 0; i < mine.size(); ++i) {
         std::vector<std::string> d;
@@ -1462,6 +1531,17 @@ TEST_CASE(loomd2SelectionBar)
         push("objects 11"),                                                                                                    // 24
         {"track menu", callArgs("itemMenu", Json{{"kind", "track"}, {"oids", tracks}, {"hint", Json{{"context", "albumTrack"}}}})}, // 25
         {"partial", callArgs("itemAction", Json{{"kind", "album"}, {"oids", Json::array({"9801", "99999"})}, {"action", "ban"}})}, // 26
+        // Settings > Play actions (docs "Play actions"): the user's list is what every play menu shows.
+        {"albums actions", callArgs("setSetting", Json{{"key", "playActions"},
+                                                       {"value", Json::array({Json{{"id", "albums"}, {"items", Json::array({"shuffle", "now", "radio", "nowFromHere"})}}})}})}, // 27
+        {"album menu customized", callArgs("itemMenu", Json{{"kind", "album"}, {"oids", albums}, {"hint", Json{{"context", "grid"}}}})}, // 28
+        {"one album menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oid", "9801"}, {"hint", Json{{"context", "grid"}}}})},   // 29
+        {"album track menu", callArgs("itemMenu", Json{{"kind", "track"}, {"oid", "9811"}, {"hint", Json{{"context", "albumTrack"}}}})}, // 30
+        {"albums reset", callArgs("setSetting", Json{{"key", "playActions"}, {"value", Json{{"id", "albums"}, {"items", nullptr}}}})}, // 31
+        {"bad category", callArgs("setSetting", Json{{"key", "playActions"}, {"value", Json::array({Json{{"id", "uncounted"}, {"items", Json::array()}}})}})}, // 32
+        {"no action", callArgs("playSelection", Json{{"kind", "album"}, {"oids", albums}, {"how", "start_radio"}})},             // 33
+        {"empty actions", callArgs("setSetting", Json{{"key", "playActions"}, {"value", Json::array({Json{{"id", "albums"}, {"items", Json::array({"radio"})}}})}})}, // 34
+        {"albums bar empty", callArgs("selectionBar", Json{{"surface", "albums"}, {"kind", "album"}, {"oids", albums}})},      // 35
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, extend);
@@ -1484,11 +1564,11 @@ TEST_CASE(loomd2SelectionBar)
                          jget(state(i), "messages").dump().c_str());
 
     // The ⋯ for two library albums from a grid: Roon's entries for a list (no Share / Go to folder: one item only), the header
-    // counts them, Ban is plural, and the play button's menu has no Start radio (more than one item).
+    // counts them, Ban is plural, and the play button's menu is the Albums list without Start radio (more than one item).
     const Json &am = jget(jget(props(2), "trackMenu"), "menu");
     CHECK_EQ(labels(jget(am, "entries")), std::string("Add to tag | Export... | Edit... | Ban 2 albums"));
     CHECK_EQ(jstr(jget(am, "header"), "title"), std::string("2 albums"));
-    CHECK_EQ(labels(jget(am, "play")), std::string("Play now | Add next | Queue | Shuffle"));
+    CHECK_EQ(labels(jget(am, "play")), std::string("Play now | Add next | Queue"));
     CHECK(jbool(jget(props(2), "trackMenu"), "selection"));
     CHECK_EQ(jint(jget(props(2), "trackMenu"), "count"), 2);
 
@@ -1520,10 +1600,12 @@ TEST_CASE(loomd2SelectionBar)
     CHECK(contains(calls(13), "Library::EditPerformerMappings(Sooloos.Broker.Api.PerformerMappingEdit, Base.ResultCallback)"));
     CHECK(contains(calls(13), "01cc5e02cc5d"));
 
-    // The bar on the artists browser: count, play (Play now; Shuffle as an extra), ⋯, Merge artists; nothing else.
+    // The bar on the artists browser: count, ⋯, Merge artists; nothing else. Two artists leave no play action with the
+    // default "Composers and artists" list (play_button_logic: selection_count > 1 drops Play now, more than one drops
+    // Start radio), so the play button doesn't show.
     const Json &ab = jget(props(15), "selectionBar");
     CHECK_EQ(jstr(ab, "countText"), std::string("2 selected"));
-    CHECK_EQ(labels(jget(ab, "play")), std::string("Play now | Shuffle"));
+    CHECK_EQ(labels(jget(ab, "play")), std::string(""));
     CHECK_EQ(jstr(jget(ab, "merge"), "label"), std::string("Merge artists"));
     CHECK(jbool(ab, "more"));
     CHECK(!ab.contains("delete") && !ab.contains("remove") && !ab.contains("edit"));
@@ -1573,6 +1655,83 @@ TEST_CASE(loomd2SelectionBar)
     // A selection with an item that isn't there any more is refused whole, never acted on in part.
     CHECK(!contains(calls(26), "FavoriteOrBan"));
     CHECK(contains(jget(state(26), "messages").dump(), "Some of the selected items aren't loaded any more"));
+
+    // Play actions: the saved list, in the user's order, minus what Roon removes (Start radio for two albums), and what a
+    // category doesn't allow dropped on save (Play from here isn't an Albums action).
+    auto category = [&](size_t i, const std::string &id) {
+        for (const Json &c : jget(jget(props(i), "playActions"), "categories"))
+            if (jstr(c, "id") == id)
+                return c;
+        return Json();
+    };
+    CHECK_EQ(jget(category(26, "albums"), "items").dump(), std::string(R"(["now","next","queue","radio"])"));
+    CHECK(!jbool(category(26, "albums"), "customized"));
+    CHECK_EQ(jget(category(27, "albums"), "items").dump(), std::string(R"(["shuffle","now","radio"])"));
+    CHECK(jbool(category(27, "albums"), "customized"));
+    CHECK_EQ(labels(jget(jget(jget(props(28), "trackMenu"), "menu"), "play")), std::string("Shuffle | Play now"));
+    CHECK_EQ(labels(jget(jget(jget(props(29), "trackMenu"), "menu"), "play")), std::string("Shuffle | Play now | Start radio"));
+    // An album page row: "Tracks in albums", Play from here first.
+    CHECK_EQ(labels(jget(jget(jget(props(30), "trackMenu"), "menu"), "play")),
+             std::string("Play from here | Play now | Add next | Queue | Start radio"));
+    CHECK_EQ(jget(category(31, "albums"), "items").dump(), std::string(R"(["now","next","queue","radio"])"));
+    CHECK_EQ(jget(category(32, "albums"), "items").dump(), std::string(R"(["now","next","queue","radio"])"));   // refused whole
+    CHECK(contains(jget(state(33), "messages").dump(), "No Play actions available - Please visit Settings to customize Play actions"));
+    CHECK(jget(state(33), "calls").empty());
+    // Only Start radio for Albums: two albums leave nothing, the bar has no play button.
+    CHECK(jget(jget(props(35), "selectionBar"), "play").empty());
+}
+
+// Zones and outputs through Roon's Transport, the queue drag and Roon Radio's next pick (docs "Zones and outputs", "Roon
+// Radio and the queue"): each call reaches the Core with Roon's signature, and grouping / transfer leave the extension API.
+TEST_CASE(loomd2TransportCalls)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto callArgs = [](const std::string &method, Json args) { return Json{{"cmd", "call"}, {"method", method}, {"args", std::move(args)}}; };
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"skip", callArgs("skip", Json::object())},                                                                // 1
+        {"undo", callArgs("undo", Json::object())},                                                                // 2
+        {"rename output", callArgs("outputRename", Json{{"output", "out-1"}, {"name", "Desk"}})},                  // 3
+        {"standby", callArgs("standby", Json{{"output", "out-1"}})},                                               // 4
+        {"transfer", callArgs("transfer", Json{{"to", kZoneIdHex}})},                                              // 5
+        {"ungroup", callArgs("ungroup", Json::object())},                                                          // 6
+        {"leveling target", callArgs("zoneSetting", Json{{"key", "levelingTarget"}, {"value", -18}})},             // 7
+        {"leveling default", callArgs("zoneSetting", Json{{"key", "levelingDefault"}, {"value", -3}})},            // 8
+        {"queue drag", callArgs("queueMoveItems", Json{{"ids", Json::array({"2611"})}, {"where", "before"}, {"relativeTo", "2610"}})}, // 9
+        {"radio card", callArgs("radioRecommendation", Json{{"on", true}})},                                       // 10
+        {"radio add", callArgs("radioAddToQueue", Json{{"id", "2611"}})},                                          // 11
+        {"radio another", callArgs("radioPickAnother", Json{{"id", "2611"}})},                                     // 12
+        {"radio popups", callArgs("setSetting", Json{{"key", "radioPopups"}, {"value", Json{{"count", 3}, {"hideRadioPopup", true}}}})}, // 13
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps);
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+    auto calls = [&](size_t i) { return jget(state(i), "calls").dump(); };
+    CHECK(contains(calls(1), "Zone::Skip()"));
+    CHECK(contains(calls(2), "Zone::Undo()"));
+    CHECK(contains(calls(3), "Endpoint::SetName(string)"));
+    CHECK(contains(calls(4), "Endpoint::ToggleStandby()"));
+    CHECK(contains(calls(5), "Transport::Transfer(Sooloos.Broker.Api.Zone, Sooloos.Broker.Api.Zone, Base.ResultCallback)"));
+    CHECK(!jget(jget(state(5), "props"), "zoneOp").empty());
+    CHECK(contains(calls(6), "Transport::UnlinkEndpoints("));
+    CHECK(contains(calls(7), "Zone::SetVolumeLevelingTargetLevel(double)"));
+    CHECK(contains(calls(8), "Zone::SetVolumeLevelingDefaultAdjustment(double)"));
+    CHECK(contains(calls(9), "Queue::MoveItems("));
+    CHECK(contains(calls(10), "Swim::UpcomingItemsQuery("));
+    CHECK(jget(jget(state(10), "props"), "radioRecommendation").is_object());
+    CHECK(contains(calls(11), "Swim::AddToQueue("));
+    CHECK(contains(calls(12), "Swim::PickAnother("));
+    const Json &popups = jget(jget(state(13), "props"), "radioPopups");
+    CHECK_EQ(jint(popups, "count"), 3);
+    CHECK(jbool(popups, "hideRadioPopup"));
 }
 
 // ---- loomd2 only: Device Setup, Settings > Audio actions and the Settings rows that need the Core ---------------------

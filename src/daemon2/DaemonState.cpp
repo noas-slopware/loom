@@ -37,9 +37,20 @@ std::string DaemonState::currentZoneId() const
     return jstr(props.get("currentZoneId"));
 }
 
+void DaemonState::redecorateZones()
+{
+    Json list = m_publicZones;
+    if (zoneDecorator)
+        zoneDecorator(list);
+    props.set("zones", list);
+}
+
 void DaemonState::setZones(const Json &zones)
 {
-    const Json list = asArray(zones);
+    m_publicZones = asArray(zones);
+    Json list = m_publicZones;
+    if (zoneDecorator)
+        zoneDecorator(list);
     auto listed = [&](const std::string &id) {
         for (const Json &z : list)
             if (jstr(z, "id") == id)

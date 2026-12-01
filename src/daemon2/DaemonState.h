@@ -22,6 +22,7 @@
 #include "base/Signal.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -74,6 +75,10 @@ public:
     std::string currentZoneId() const;
     Json currentZone() const;   // the zone map, {} when not listed
     Json nowPlaying() const;    // currentZone().nowPlaying, {} when none
+    // What the internal link adds to each zone and output of the public list (LiveTransport2.cpp), run on every
+    // setZones; redecorateZones() runs it again on the last public list (the internal objects changed) and sets the prop.
+    std::function<void(Json &zones)> zoneDecorator;
+    void redecorateZones();
 
     // ---- connection ------------------------------------------------------------------------------
     // "connected" | "connecting" | "pairing" | "searching" | "offline" (props publicLink / internalLink).
@@ -148,6 +153,7 @@ private:
     loom::base::Loop &m_loop;
     std::string m_settingsFile;
     std::string m_chosenZoneId;
+    Json m_publicZones = Json::array();   // setZones' list before zoneDecorator
     double m_posAnchor = 0;
     bool m_playing = false;
     int64_t m_posClockMs = -1;

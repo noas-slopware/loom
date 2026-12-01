@@ -262,6 +262,12 @@ public:
     Json subgenreOrder() const;
     std::string homeStatsPeriod() const;
     Json playlistSort(const std::string &where) const;   // "page" | "rail": {key, ascending}
+    // Settings > Play actions (Roon's client setting play_actions; live/PlayActions2.h): Gplaybuttons, [{id, items: [roon ids]}].
+    Json playActionLists() const;
+    void setPlayActionLists(const Json &lists);
+    // Roon Radio's popups (Roon's client settings hide_radio_popup, hide_disable_popup, radio_popup_count).
+    Json radioPopups() const;
+    void setRadioPopups(const Json &patch);
 
     void setNameLanguages(const Json &langs);
     void setEditorialList(const Json &list);
@@ -298,6 +304,9 @@ private:
     int m_inotifyFd = -1;
     std::string m_settingsBase;   // Loom.conf's file name inside its directory
     std::unique_ptr<loom::base::IoWatch> m_settingsWatch;
+    // Play actions as this session set them: a category saved empty stays empty until loomd restarts (Roon's loader drops
+    // empty lists, its running client keeps them). null = read Loom.conf / Roon's file.
+    Json m_playActionsSession;
 };
 
 } // namespace loom::daemon2

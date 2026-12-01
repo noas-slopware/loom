@@ -994,6 +994,7 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     menu["header"]["subtitle"] = jstr(m, "subtitle");
     menu["header"]["image"] = jstr(m, "image");
     menu["header"]["round"] = jbool(m, "round");
+    menu["play"] = itemPlayButtons(kind, x, hint);
     m["menu"] = menu;
 }
 

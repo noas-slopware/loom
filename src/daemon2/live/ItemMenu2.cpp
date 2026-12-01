@@ -2,6 +2,7 @@
 // addmenu.broo:1595-1641 ShowAction), add_menu_show__* / add_menu__can_add_to_library / add_menu__is_any_local_content
 // (addmenu.broo:197-940) and the data maps the pages pass to nav.menu(add_menu, ...). docs/ipc-protocol.md "Item menus".
 #include "ItemMenu2.h"
+#include "PlayActions2.h"
 
 #include <algorithm>
 #include <map>
@@ -270,50 +271,16 @@ std::string selectionCountText(const std::string &kind, int count, bool shows)
     return count == 1 ? "1 " + n.first : std::to_string(count) + " " + n.second;
 }
 
-// Goverrides_validitems (Settings > Play actions): per category the buttons shown by default (`items`) and the ones the
-// user may switch on (`validitems`); play_button_logic picks the category from the data map and then removes start_radio
-// for every browser selection and for lists of more than one item (and play_now for anything but one live radio station).
-Json selectionPlayActions(const std::string &kind, int count, bool browserSelection)
+// The play menu of a list or a browser selection (play_button_logic, PlayActions2.cpp): the user's Settings > Play actions
+// list for the category, without what Roon removes for that selection.
+Json selectionPlayActions(const std::string &kind, int count, bool browserSelection, const Json &playLists, bool firstIsShow)
 {
-    using L = std::vector<const char *>;
-    struct Category {
-        L items, valid;
-    };
-    static const std::map<std::string, Category> categories = {
-        {"track", {{"play_now", "add_next", "add_to_queue", "start_radio"}, {"play_now", "add_next", "add_to_queue", "start_radio"}}},
-        {"album", {{"play_now", "add_next", "add_to_queue", "start_radio"},
-                   {"shuffle_play", "play_now", "add_next", "add_to_queue", "start_radio"}}},
-        {"artist", {{"play_now", "start_radio"}, {"shuffle_play", "play_now", "start_radio"}}},
-        {"composer", {{"play_now", "start_radio"}, {"shuffle_play", "play_now", "start_radio"}}},
-        {"work", {{"play_now", "add_next", "add_to_queue"}, {"shuffle_play", "play_now", "add_next", "add_to_queue"}}},
-        {"playlist", {{"play_now", "shuffle_play", "add_next", "add_to_queue", "start_radio"},
-                      {"shuffle_play", "play_now", "add_next", "add_to_queue"}}},
-        {"tag", {{"shuffle_play"}, {"shuffle_play"}}},
-    };
-    static const std::map<std::string, std::pair<std::string, std::string>> buttons = {
-        {"play_now", {"now", "Play now"}},  {"add_next", {"next", "Add next"}}, {"add_to_queue", {"queue", "Queue"}},
-        {"shuffle_play", {"shuffle", "Shuffle"}}, {"start_radio", {"radio", "Start radio"}}};
-    const auto it = categories.find(kind);
-    Json out = Json::array();
-    if (it == categories.end())
-        return out;
-    // play_button_logic drops start_radio for: (artist or composer browser selections of more than one), every other browser
-    // selection (albums, tracks, works, history, folders, tags), a composers or works list, and any list of more than one.
-    const bool noRadio = count > 1 || (kind == "artist" ? false : kind == "composer" ? !browserSelection : browserSelection);
-    auto allowed = [&](const char *b) {
-        if (noRadio && std::string(b) == "start_radio")
-            return false;
-        return std::find_if(it->second.valid.begin(), it->second.valid.end(), [b](const char *v) { return std::string(v) == b; })
-               != it->second.valid.end();
-    };
-    std::set<std::string> seen;
-    for (const char *b : it->second.items)
-        if (allowed(b) && seen.insert(b).second)
-            out.push_back(Json{{"how", buttons.at(b).first}, {"label", buttons.at(b).second}, {"default", true}});
-    for (const char *b : it->second.valid)
-        if (allowed(b) && seen.insert(b).second)
-            out.push_back(Json{{"how", buttons.at(b).first}, {"label", buttons.at(b).second}, {"default", false}});
-    return out;
+    PlayFacts p;
+    p.kind = kind;
+    p.count = count;
+    p.browserSelection = browserSelection;
+    p.firstIsShow = firstIsShow;
+    return playButtons(playLists, p);
 }
 
 Json buildSelectionMenu(const SelectionFacts &f)
@@ -411,7 +378,7 @@ Json buildSelectionMenu(const SelectionFacts &f)
         add("addTag", "Add to tag", {{"tagTarget", target}});
 
     return Json{{"header", header}, {"quick", quick}, {"entries", entries},
-                {"play", selectionPlayActions(k, n, f.browserSelection)}};
+                {"play", selectionPlayActions(k, n, f.browserSelection, f.playLists, f.firstIsShow)}};
 }
 
 } // namespace loom::daemon2

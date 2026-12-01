@@ -295,6 +295,12 @@ void RoonController::applyRemoteProperty(const QString &name, const QVariant &va
     else if (name == QLatin1String("albumImages")) setAlbumImages(value.toMap());
     else if (name == QLatin1String("queueParts")) setQueueParts(value.toMap());
     else if (name == QLatin1String("selectionBar")) setSelectionBar(value.toMap());
+    else if (name == QLatin1String("playActions")) setPlayActions(value.toMap());
+    else if (name == QLatin1String("radioPopups")) setRadioPopups(value.toMap());
+    else if (name == QLatin1String("zoneOp")) setZoneOp(value.toMap());
+    else if (name == QLatin1String("playFeedback")) setPlayFeedback(value.toMap());
+    else if (name == QLatin1String("radioRecommendation")) setRadioRecommendation(value.toMap());
+    else if (name == QLatin1String("lyricsCredit")) setLyricsCredit(value.toMap());
     else if (name == QLatin1String("mergeInfo")) setMergeInfo(value.toMap());
     else if (name == QLatin1String("editPicker")) setEditPicker(value.toMap());
     else if (name == QLatin1String("libraryMappings")) setLibraryMappings(value.toMap());

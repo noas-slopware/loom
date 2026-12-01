@@ -28,6 +28,18 @@ namespace loom::daemon2::live {
 Bytes playParameters(loom::intern2::Remoting &rem, const std::string &how)
 {
     loom::intern2::Fields m;
+    // Roon's "... from here" actions (client ConvertParameters): the priority of the plain action and IsFromHere (the
+    // Core keeps the first track first when shuffling, Queue.InsertEndForPlayNow). The client's ClickElement is not in
+    // the Core's PlayParameters schema (struct-schemas.json), so it is not sent.
+    if (how.ends_with("FromHere")) {
+        const std::string base = how.substr(0, how.size() - 8);
+        if (base == "next")
+            m.push_back({"Priority", Value(3)});
+        else if (base == "queue")
+            m.push_back({"Priority", Value(4)});
+        m.push_back({"IsFromHere", Value(true)});
+        return loom::intern2::buildStruct(rem, "Sooloos.Broker.Api.PlayParameters", m);
+    }
     if (how == "next")
         m.push_back({"Priority", Value(3)});
     else if (how == "queue")
@@ -260,6 +272,7 @@ void LiveSource2::onReady()
             publishPlaylists();
     });
     // A folder's heart and counts change by UPDATEOBJ on the Folder itself.
+    watchTransport();   // zones: what the internal Zone and Endpoint objects add (LiveTransport2.cpp)
     m_folderConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &, bool) {
         if (oid && oid == m_folderOid)
             publishFolder();
@@ -343,7 +356,7 @@ void LiveSource2::play(const std::string &method, const std::vector<std::string>
 {
     const RoonObject *zone = internalZone();
     if (!zone) {
-        m_roon.notify(std::format("Couldn't play {}: pick a zone first.", what));
+        m_roon.notify(kNoZoneText);
         return;
     }
     Remoting &rem = m_session->remoting();
@@ -354,9 +367,11 @@ void LiveSource2::play(const std::string &method, const std::vector<std::string>
     types.push_back("ResultCallback<PlayFeedback>");
     args += extraArgs;
     const auto alive = m_life.guard();
-    m_session->call(m_session->serviceOid("Transport"), "Transport", method, types, args, [this, alive, what](const CallResult &r) {
+    m_session->call(m_session->serviceOid("Transport"), "Transport", method, types, args, [this, alive, what, how](const CallResult &r) {
         if (alive && !r.success)
             m_roon.notify(std::format("Roon couldn't play {} ({}).", what, r.status));
+        else if (alive)
+            showPlayFeedback(how, r, {});
     }, 15000);
 }
 
@@ -949,7 +964,7 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
     if (action == "radio") {
         const RoonObject *zone = internalZone();
         if (!zone) {
-            m_roon.notify("Couldn't start radio: pick a zone first.");
+            m_roon.notify(kNoZoneText);
             return;
         }
         const Bytes swim = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.SwimParameters",
@@ -1055,6 +1070,8 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
             sheet["title"] = title;
             sheet["text"] = text;
             sheet["footer"] = m["Author"].toString();
+            sheet["author"] = m["Author"].toString();         // win_lyrics: " - <author> (<publisher>)"
+            sheet["publisher"] = m["Publisher"].toString();
             m_roon.setTrackSheet(sheet);
         }, 15000);
         return;

@@ -5,6 +5,7 @@
 // Port of src/daemon/LiveMuse.cpp.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "SignalPath2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -983,8 +984,9 @@ std::string sourceSubtitle(const RoonObject *src, int quality)
     return loom::base::trimmed(out);
 }
 
-Json stageMap(const ObjectGraph &g, const RoonObject *el, bool firstOutput, bool &sawOutput)
+Json stageMap(const ObjectGraph &g, const RoonObject *el, bool firstOutput, bool &sawOutput, SpVars vars = {})
 {
+    const bool sawOutputBefore = sawOutput;
     const int q = fieldOr(el, "Quality", Value(0)).toInt();
     Json st = Json::object();
     st["uid"] = fieldOr(el, "UniqueId", Value(0)).toInt();
@@ -1051,16 +1053,27 @@ Json stageMap(const ObjectGraph &g, const RoonObject *el, bool firstOutput, bool
         }
         else if (kind == "DSP") sub_ = s(sub, "SubType");
         else if (kind == "Amplifier") sub_ = s(sub, "Method");
+        // Roon's own texts (win_signal_path, SignalPathTexts2.inc): the title (Output and RAAT keep the device names above),
+        // the explanation, the subtitle where none was built above, and the bubble.
+        vars.firstOutput = kind == "Output" && firstOutput && !sawOutputBefore;
+        const SpTexts sp = signalPathTexts(g, *el, kind, sub, vars);
+        if (sp.haveTitle && kind != "Output" && kind != "Raat")
+            title = sp.title;
+        if (sub_.empty() && sp.haveSubtitle)
+            sub_ = sp.subtitle;
         st["kind"] = kind;
         st["title"] = title;
         st["subtitle"] = sub_;
-        st["learnMore"] = t.learnMore && *t.learnMore ? std::string(t.learnMore)
-                                                     : std::string("Unknown element in the Signal path. Check to make sure your software is up to date.");
+        st["bubble"] = sp.bubble;
+        st["learnMore"] = sp.haveExplanation ? sp.explanation
+                        : t.learnMore && *t.learnMore ? std::string(t.learnMore)
+                                                      : std::string("Unknown element in the Signal path. Check to make sure your software is up to date.");
         break;
     }
     if (!st.contains("kind")) {
         st["kind"] = "unknown";
-        st["title"] = "Unknown element";
+        st["title"] = "Unknown filter";   // win_signal_path's title fall-through
+        st["bubble"] = vars.last ? std::string("signal_path_default_output") : std::string();
         st["subtitle"] = "";
         st["learnMore"] = "Unknown element in the Signal path. Check to make sure your software is up to date.";
     }
@@ -1071,8 +1084,16 @@ Json signalPathOf(const ObjectGraph &g, const RoonObject *sp)
 {
     Json stages = Json::array();
     bool sawOutput = false;
-    for (const RoonObject *el : refList(g, sp ? sp->ref("Elements") : 0))
-        stages.push_back(stageMap(g, el, true, sawOutput));
+    const auto elements = refList(g, sp ? sp->ref("Elements") : 0);
+    bool sawMqa = false;
+    for (const RoonObject *el : elements) {
+        SpVars vars;
+        vars.last = el == elements.back();
+        vars.firstMqa = el->ref("MQA") && !sawMqa;
+        if (el->ref("MQA"))
+            sawMqa = true;
+        stages.push_back(stageMap(g, el, true, sawOutput, vars));
+    }
     const int q = fieldOr(sp, "Quality", Value(0)).toInt();
     Json m = Json::object();
     m["quality"] = std::string(qualityKey(q));

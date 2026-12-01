@@ -1073,6 +1073,16 @@ void LiveSource2::followZone()
         const int64_t exp = zone->field("SleepTimerExpiration").toLongLong();
         if (exp)
             zs["sleepUntil"] = loom::base::dateTimeToJsonString(loom::base::fromDotnetTicks(exp));
+        // dialog_zone_timer / dialog_zone_settings (loomd2): the timer pending at the track's end, volume leveling's target
+        // and unknown-loudness rows, and whether the Crossfade row shows (broker.settings.analysis_supported).
+        zs["sleepPendingAtTrackEnd"] = zone->field("SleepTimerPendingAtTrackEnd").toBool();
+        zs["supportsLevelingTarget"] = zone->field("SupportsVolumeLevelingTargetLevel").toBool();
+        zs["levelingTarget"] = zone->field("VolumeLevelingTargetLevel").toDouble();
+        zs["supportsLevelingDefault"] = zone->field("SupportsVolumeLevelingDefaultAdjustment").toBool();
+        zs["levelingDefault"] = zone->field("VolumeLevelingDefaultAdjustment").toDouble();
+        const RoonObject *brokerObj = g.object(m_session->serviceOid("Broker"));
+        const RoonObject *settingsObj = brokerObj ? g.object(brokerObj->ref("Settings")) : nullptr;
+        zs["analysisSupported"] = settingsObj && settingsObj->field("AnalysisSupported").toBool();
         m_roon.setZoneSettings(zs);
     }
     // Links and credits for the player bar and Now Playing; re-published as people load.
@@ -1139,6 +1149,9 @@ void LiveSource2::followZone()
             const ValueMap m = m_session->graph().decodeReturnValue(r.payload).toMap();
             const std::string lrc = mv(m, "LRC").toString();
             m_roon.setLyricsData(lrc, mv(m, "Text").toString(), "Roon");
+            // win_lyrics: " - <author> (<publisher>)" under the text (loomd2: prop lyricsCredit).
+            m_roon.props().set("lyricsCredit", Json{{"trackOid", std::to_string(track)}, {"author", mv(m, "Author").toString()},
+                                                    {"publisher", mv(m, "Publisher").toString()}});
             // Handoff Roon's internal LRC to DMS's lyrics-provider.js so DMS doesn't need
             // a separate display_zone extension when DuxRoon is running.
             if (!loom::base::trimmed(lrc).empty()) {

@@ -797,6 +797,38 @@ void LiveSource2::fillQueue()
             {"partCount", parts.count},
             {"viewParts", parts.viewParts},
         });
+        // queue_row (queue.broo): "Played <percent> by <profile> <when>", "Unavailable" / "Corrupt" after the title, the heart,
+        // "View lyrics" and the artist line's links. loomd2 only.
+        Json &row = rows.back();
+        const RoonObject *tt0 = tracks.front();
+        const int length = t->field("LengthSeconds").toInt();
+        const int secondsPlayed = tt0->field("SecondsPlayed").toInt();
+        row["secondsPlayed"] = secondsPlayed;
+        row["playedPercent"] = length > 0 ? std::min(100, int(std::lround(100.0 * secondsPlayed / length))) : 0;
+        const Value lastPlayed = tt0->field("LastPlayed");
+        row["lastPlayed"] = lastPlayed.isValid() && lastPlayed.toLongLong() ? loom::base::dateTimeToJsonString(fromTicks(lastPlayed.toLongLong()))
+                                                                            : std::string();
+        row["playedBy"] = addedBy;
+        row["available"] = !t->field("IsAvailable").isValid() || t->field("IsAvailable").toBool();
+        row["corrupt"] = t->field("IsCorrupt").toBool();
+        row["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
+        row["hasLyrics"] = t->field("HasLyrics").toBool() || t->field("HasLRC").toBool();
+        // [[performerId|Name]] links of the artist line, in order.
+        Json links = Json::array();
+        const std::string credits = album ? album->str("PerformedBy") : t->str("PerformedBy");
+        for (size_t at = credits.find("[["); at != std::string::npos; at = credits.find("[[", at + 2)) {
+            const size_t bar = credits.find('|', at), end = credits.find("]]", at);
+            if (bar == std::string::npos || end == std::string::npos || bar > end)
+                break;
+            links.push_back(Json{{"key", credits.substr(at + 2, bar - at - 2)}, {"name", credits.substr(bar + 1, end - bar - 1)}});
+        }
+        row["artists"] = links;
+        // fullscreen_now_playing.work_parts "Part <x> of <y>": the playing track of a multi-track item (1-based, 0 = none).
+        int currentPart = 0;
+        for (size_t k = 0; k < tracks.size(); ++k)
+            if (tracks[k]->field("IsCurrent").toBool())
+                currentPart = int(k) + 1;
+        row["currentPart"] = currentPart;
     }
     m_roon.rowQueue()->setRows(rows);
     publishRadio();   // the Clear label depends on the rows

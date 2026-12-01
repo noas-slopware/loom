@@ -399,7 +399,10 @@ void LiveSource2::selectionBar(const std::string &surface, const std::string &ki
     const bool browserSelection = surface == "albums" || surface == "tracks" || surface == "artists" || surface == "composers"
                                   || surface == "works" || surface == "history" || surface == "folder";
     // The play button: shown when the count is above 0 and play_button_logic leaves a button.
-    bar["play"] = count > 0 ? selectionPlayActions(kind == "playlistItem" ? std::string("track") : kind, count, browserSelection) : Json::array();
+    const RoonObject *first = oids.empty() ? nullptr : g.object(oids.front());
+    bar["play"] = count > 0 ? selectionPlayActions(kind == "playlistItem" ? std::string("track") : kind, count, browserSelection,
+                                                   m_roon.playActionLists(), first && first->field("IsShow").toBool())
+                            : Json::array();
     // ⋯: menu_button_visible (every selection type but 'label').
     bar["more"] = count > 0 && kind != "label";
     // Edit: edit_visible is the history browser only (dialog_edit_history: historyDelete / historyMove).
@@ -531,6 +534,7 @@ void LiveSource2::selectionMenu(const std::string &kind, const std::vector<uint6
     };
     f.supportsGlobalBans = svcFlag("Library", "SupportsGlobalBans");
     f.hasStreamingService = !asArray(m_roon.services()).empty();
+    f.playLists = m_roon.playActionLists();
     // Export of several playlists isn't built in loomd (Roon exports them one after another): left out, like every entry
     // loomd can't serve.
     Json menu = buildSelectionMenu(f);
@@ -735,6 +739,24 @@ void LiveSource2::playSelection(const std::string &kind, const std::vector<uint6
 {
     if (oids.empty())
         return;
+    // play_button_logic: a press with no action left is Roon's alert (playback.no_play_action).
+    if (playLabelOf(how).empty()) {
+        m_roon.notify(kNoPlayActionText);
+        return;
+    }
+    // play_button_logic's track branch (pawmashers.broo:251-257): tracks whose objects haven't arrived are "Null Tracks".
+    if (kind == "track") {
+        int missing = 0;
+        for (uint64_t o : oids) {
+            const RoonObject *t = m_session->graph().object(o);
+            if (!t || !t->loaded)
+                ++missing;
+        }
+        if (missing) {
+            m_roon.notify(std::format("Null Tracks: {} out of {} tracks are still loading, please try again.", missing, oids.size()));
+            return;
+        }
+    }
     const std::string what = selectionCountText(kind, int(oids.size()), false);
     const RoonObject *broker = m_session->graph().object(m_session->serviceOid("Broker"));
     const Bytes brokerId = broker ? broker->field("BrokerId").toByteArray() : Bytes();
@@ -742,7 +764,7 @@ void LiveSource2::playSelection(const std::string &kind, const std::vector<uint6
     auto swim = [&](const std::string &member, const std::string &h) {
         const RoonObject *zone = internalZone();
         if (!zone) {
-            m_roon.notify(std::format("Couldn't play {}: pick a zone first.", what));
+            m_roon.notify(kNoZoneText);
             return;
         }
         BinaryWriter refs;
@@ -752,11 +774,16 @@ void LiveSource2::playSelection(const std::string &kind, const std::vector<uint6
         const Bytes seed = BinaryWriter().integer(int64_t(refs.size())).raw(refs.data()).data();
         const Bytes p = swimParameters(m_session->remoting(), member, seed, brokerId, h, showHidden());
         const auto life = m_life.guard();
+        // play_performers / play_composers pass the name of one performer as the toast's description.
+        const RoonObject *one = oids.size() == 1 && (kind == "artist" || kind == "composer") ? m_session->graph().object(oids.front()) : nullptr;
+        const std::string description = one ? one->str("Name") : std::string();
         m_session->call(m_session->serviceOid("Transport"), "Transport", "PlaySwim",
                         {"Zone", "Sooid", "SwimParameters", "ResultCallback<PlayFeedback>"},
-                        Args().ref(zone->oid).sooid(m_session->profileId()).data() + p, [this, life, what](const CallResult &r) {
+                        Args().ref(zone->oid).sooid(m_session->profileId()).data() + p, [this, life, what, how, description](const CallResult &r) {
             if (life && !r.success)
                 m_roon.notify(std::format("Roon couldn't play {} ({}).", what, r.status));
+            else if (life)
+                showPlayFeedback(how, r, description);
         }, 15000);
     };
     if (kind == "artist" || kind == "composer") {

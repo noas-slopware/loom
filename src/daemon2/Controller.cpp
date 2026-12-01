@@ -4,6 +4,7 @@
 #include "Controller.h"
 
 #include "Ipc.h"
+#include "live/PlayActions2.h"
 
 #include "base/IniSettings.h"
 #include "base/JsonWriter.h"
@@ -1013,6 +1014,22 @@ bool Controller::applySetting(const std::string &key, const Json &value)
         setFolderView(patch);
         return true;
     }
+    if (key == "playActions") {
+        Json lists;
+        if (!applyPlayActions(playActionLists(), value, &lists))
+            return false;
+        setPlayActionLists(lists);
+        return true;
+    }
+    if (key == "radioPopups") {
+        if (!isMap())
+            return false;
+        for (const auto &[k, v] : value.items())
+            if (!((k == "hideRadioPopup" || k == "hideDisablePopup") ? v.is_boolean() : k == "count" ? v.is_number_integer() : false))
+                return false;
+        setRadioPopups(value);
+        return true;
+    }
     if (key == "playlistsSort" || key == "railPlaylistsSort") {
         if (!isMap())
             return false;
@@ -1242,6 +1259,51 @@ void Controller::setSubgenreOrder(const std::string &order, bool ascending)
     prefsChanged();
 }
 
+// Settings > Play actions: Roon keeps settings.play_actions as JSON [{id, items}]; Loom.conf ui/playActions holds the same
+// text once set here. Until then her Roon's own file is read (never written back: reading seeds nothing).
+Json Controller::playActionLists() const
+{
+    if (!m_playActionsSession.is_null())
+        return m_playActionsSession;
+    IniSettings s(m_state.settingsFile());
+    if (settingValid(s, "ui/playActions"))
+        return playButtonLists(loadPlayActions(s.bytesValue("ui/playActions")));
+    return playButtonLists(loadPlayActions(roonSetting("play_actions")));
+}
+
+void Controller::setPlayActionLists(const Json &lists)
+{
+    m_playActionsSession = lists;
+    IniSettings(m_state.settingsFile()).setBytes("ui/playActions", dumpJsonQtCompact(lists));
+    prefsChanged();
+}
+
+// hide_radio_popup / hide_disable_popup are "true" when set (queue.broo:5318), radio_popup_count a number.
+Json Controller::radioPopups() const
+{
+    IniSettings s(m_state.settingsFile());
+    const bool hideRadio = settingValid(s, "ui/hideRadioPopup") ? s.boolValue("ui/hideRadioPopup") : roonSetting("hide_radio_popup") == "true";
+    const bool hideDisable = settingValid(s, "ui/hideDisablePopup") ? s.boolValue("ui/hideDisablePopup")
+                                                                     : roonSetting("hide_disable_popup") == "true";
+    const int64_t count = settingValid(s, "ui/radioPopupCount") ? s.intValue("ui/radioPopupCount")
+                                                                : parseInt64(roonSetting("radio_popup_count")).value_or(0);
+    return Json{{"hideRadioPopup", hideRadio}, {"hideDisablePopup", hideDisable}, {"count", count}};
+}
+
+void Controller::setRadioPopups(const Json &patch)
+{
+    {
+        IniSettings s(m_state.settingsFile());
+        if (jhas(patch, "hideRadioPopup"))
+            s.setValue("ui/hideRadioPopup", jbool(patch, "hideRadioPopup"));
+        if (jhas(patch, "hideDisablePopup"))
+            s.setValue("ui/hideDisablePopup", jbool(patch, "hideDisablePopup"));
+        if (jhas(patch, "count"))
+            s.setValue("ui/radioPopupCount", jint64(patch, "count"));
+    }
+    prefsChanged();
+}
+
 void Controller::setComposersClassicalOnly(bool on)
 {
     if (on == composersClassicalOnly())
@@ -1263,7 +1325,7 @@ const std::vector<std::string> &Controller::settingKeys()
         "nameLanguages", "editorialList", "autoApproveExtensions",
         "manualCoreHost", "listenLaterOnHome", "composersClassicalOnly",
         "subgenreOrder", "folderView", "homeStatsPeriod",
-        "playlistsSort", "railPlaylistsSort",
+        "playlistsSort", "railPlaylistsSort", "playActions", "radioPopups",
     };
     return keys;
 }
@@ -1294,6 +1356,8 @@ Json Controller::exportSettings() const
     o["homeStatsPeriod"] = homeStatsPeriod();
     o["playlistsSort"] = playlistSort("page");
     o["railPlaylistsSort"] = playlistSort("rail");
+    o["playActions"] = playActionsProp(playActionLists());
+    o["radioPopups"] = radioPopups();
     return o;
 }
 
