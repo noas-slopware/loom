@@ -1073,8 +1073,7 @@ Kirigami.ApplicationWindow {
         position: Kirigami.InlineMessage.Position.Header
         type: Kirigami.MessageType.Information
         visible: root.showCoreFallback && !Roon.mock && Roon.internalLink !== "connected"
-        text: (Roon.manualCoreHost !== "" ? "Looking for Roon Core at " + Roon.manualCoreHost + "…" : "Looking for your Roon Core…")
-              + " Can't find it automatically? Enter its IP address or hostname."
+        text: "Looking for your Roon Server. Make sure your Roon Server is powered on and connected to your network."
         actions: [
             Kirigami.Action { text: "Specify Core IP"; icon.name: "network-connect"; onTriggered: coreDialog.open() }
         ]

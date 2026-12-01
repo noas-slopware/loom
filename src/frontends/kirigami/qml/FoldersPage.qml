@@ -101,12 +101,15 @@ Kirigami.ScrollablePage {
         Controls.Label {
             Layout.fillWidth: true
             Layout.bottomMargin: Kirigami.Units.smallSpacing
-            visible: !(page.roots.count === 0 && page.status === "ready")
+            visible: page.roots.count > 0
             wrapMode: Text.Wrap
             color: Kirigami.Theme.disabledTextColor
-            text: page.roots.count === 1 ? "1 storage location"
-                : page.roots.count > 1 ? page.roots.count + " storage locations"
-                : page.status === "loading" || page.status === "" ? "Loading…" : page.status
+            text: page.roots.count === 1 ? "1 storage location" : page.roots.count + " storage locations"
+        }
+        Controls.BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.roots.count === 0 && (page.status === "loading" || page.status === "")
+            running: visible
         }
 
         Kirigami.ListSectionHeader {

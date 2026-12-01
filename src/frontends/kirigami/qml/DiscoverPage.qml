@@ -24,11 +24,15 @@ Kirigami.ScrollablePage {
     readonly property bool compact: width < Kirigami.Units.gridUnit * 36
     readonly property real cellWidth: compact ? Kirigami.Units.gridUnit * 8.5 : Kirigami.Units.gridUnit * 10.5
 
-    // [shelf key, heading, cell kind: album | artist | work | track | genre | decade]
+    // [shelf key, heading, cell kind: album | artist | work | track | genre | decade]. The headings are Roon's
+    // (explore.broo): "Featured Artist", "Featured Performer", "Featured Composition", "Featured Collaboration",
+    // "Hot Track", "Blast from your past" and "You've been listening to a lot of <style>, try this". Roon has no
+    // heading for the other shelves, so they have none here; their albums carry Roon's own per-album labels
+    // ("Released This Month in 2010", "Released <date>") instead.
     readonly property var layout: [
-        ["recentlyImported", "Recently added", "album"],
-        ["recentlyReleased", "Recently released", "album"],
-        ["releasedInThePast", "Released This Month", "album"],
+        ["recentlyImported", "", "album"],
+        ["recentlyReleased", "", "album"],
+        ["releasedInThePast", "", "album"],
         ["blastFromPast", "Blast from your past", "album"],
         ["fromMuchPlayedStyle", "", "album"],
         ["mainPerformers", "Featured Artist", "artist"],
@@ -36,21 +40,29 @@ Kirigami.ScrollablePage {
         ["hotTracks", "Hot Track", "track"],
         ["trackCollaborations", "Featured Collaboration", "track"],
         ["collaborators", "Featured Performer", "artist"],
-        ["labels", "Featured label", "album"],
-        ["styleDecades", "Featured genre and decade", "album"],
-        ["labelDecades", "Featured label and decade", "album"],
-        ["styles", "Featured genre", "genre"],
-        ["decades", "Featured decade", "decade"]
+        ["labels", "", "album"],
+        ["styleDecades", "", "album"],
+        ["labelDecades", "", "album"],
+        ["styles", "", "genre"],
+        ["decades", "", "decade"]
     ]
 
-    // A heading that depends on the rows: the week or month of "Released ...", the style of "You've been listening ...".
+    // The style shelf's heading names the style of its rows.
     function headingFor(key, dflt) {
         const rows = pg.sh[key] || [];
-        if (key === "releasedInThePast")
-            return rows.length > 0 && rows[0].period === "week" ? "Released This Week" : dflt;
         if (key === "fromMuchPlayedStyle")
             return rows.length > 0 && rows[0].style ? "You've been listening to a lot of " + rows[0].style + ", try this" : "";
         return dflt;
+    }
+    // Roon's per-album labels: "Released This Week/Month in <year>" and "Released <date>".
+    function overlineFor(key, r) {
+        if (key === "releasedInThePast") {
+            const y = String(r.date || "").match(/(?:1[89]|20)\d\d/);
+            return "Released This " + (r.period === "week" ? "Week" : "Month") + (y ? " in " + y[0] : "");
+        }
+        if (key === "recentlyReleased")
+            return r.date ? "Released " + r.date : "";
+        return "";
     }
 
     ColumnLayout {
@@ -62,8 +74,8 @@ Kirigami.ScrollablePage {
         }
         Kirigami.PlaceholderMessage {
             Layout.fillWidth: true
-            visible: !pg.d.loading && Object.keys(pg.sh).length === 0
-            text: pg.d.failed ? "Couldn't load Discover." : "There isn't enough music in your library."
+            visible: !pg.d.loading && !pg.d.failed && Object.keys(pg.sh).length === 0
+            text: "There isn't enough music in your library."
             explanation: ""
             icon.name: "compass"
         }
@@ -73,17 +85,19 @@ Kirigami.ScrollablePage {
                 id: shelf
                 required property var modelData
                 readonly property string kind: modelData[2]
+                readonly property bool labelled: modelData[0] === "releasedInThePast" || modelData[0] === "recentlyReleased"
                 Layout.fillWidth: true
                 showArrows: !pg.compact
                 title: pg.headingFor(modelData[0], modelData[1])
                 model: pg.sh[modelData[0]] || []
                 visible: modelCount > 0
                 itemWidth: kind === "artist" && pg.compact ? Kirigami.Units.gridUnit * 7.5 : pg.cellWidth
-                itemHeight: itemWidth + Kirigami.Units.gridUnit * (kind === "artist" ? 3 : kind === "genre" || kind === "decade" ? 0.5 : 4)
+                itemHeight: itemWidth + Kirigami.Units.gridUnit * (kind === "artist" ? 3 : kind === "genre" || kind === "decade" ? 0.5 : labelled ? 5 : 4)
                 delegate: AlbumCell {
                     id: c
                     required property var modelData
                     readonly property string rk: shelf.kind
+                    overline: rk === "album" ? pg.overlineFor(shelf.modelData[0], modelData) : ""
                     width: shelf.itemWidth
                     circle: rk === "artist"
                     imageKey: modelData.image || modelData.genreImage || ""

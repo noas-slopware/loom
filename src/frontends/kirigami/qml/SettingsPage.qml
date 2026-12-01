@@ -268,7 +268,7 @@ FormCard.FormCardPage {
                 FormCard.FormTextDelegate {
                     // While there is no Core: Roon's own words (ui.broox, the connect screens).
                     text: Roon.coreName || (Roon.internalLink === "connecting" ? "Connecting"
-                                          : Roon.internalLink === "searching" ? "Looking for your Roon Server" : "No Core yet")
+                                          : Roon.internalLink === "searching" ? "Looking for your Roon Server" : "Waiting for your Roon Server")
                     description: Roon.coreVersion || (!Roon.coreName && Roon.internalLink === "searching" ? "Make sure your Roon Server is powered on and connected to your network." : "")
                     trailing: Controls.Button { text: "Reconnect"; icon.name: "view-refresh"; onClicked: Roon.reconnect() }
                 }
