@@ -22,14 +22,14 @@ Rectangle {
         for (const sec of sections) { if (sec.start <= i) found = sec; else break; }
         label = found.shortLabel || found.label || "";
     }
-    // Any scroll (wheel, drag, the scroll bar) shows it; it goes 0.9 s after the list stops.
+    // Any scroll (wheel, drag, the scroll bar) shows it; it goes 1.5 s after the list stops.
     Connections {
         target: root.flick
         ignoreUnknownSignals: true
         function onContentYChanged() { root.update(); root.shown = true; hideTimer.restart(); }
     }
     property bool shown: false
-    Timer { id: hideTimer; interval: 900; onTriggered: root.shown = false }
+    Timer { id: hideTimer; interval: 1500; onTriggered: root.shown = false }
     visible: shown && label !== "" && sections.length > 1
     width: Math.max(48, txt.implicitWidth + Ui.spacingL * 2)
     height: 48

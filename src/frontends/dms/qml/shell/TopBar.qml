@@ -42,7 +42,7 @@ Item {
     // needs attention, the blue "Completed" when finished work waits to be seen.
     readonly property var alertItems: Roon.alerts.items || []
     readonly property bool working: alertItems.some(a => a.severity === "progress" && !a.complete) || !!Roon.exportRun.running
-    readonly property bool completed: alertItems.some(a => a.complete) || ["Success", "Failed"].indexOf(Roon.exportRun.status) >= 0
+    readonly property bool completed: alertItems.some(a => a.complete)
     readonly property bool unreadMessages: !!Roon.coreMessages.unread
 
     height: 64

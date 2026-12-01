@@ -752,7 +752,8 @@ Flickable {
                     radius: Theme.radius("l")
                     color: Theme.surfaceContainerLow
                     readonly property var genres: root.h.stats7 ? (root.h.stats7.genresDonut || root.h.stats7.genres || []) : []
-                    readonly property var colors: [Theme.primary, Theme.tertiary, Theme.secondary, Qt.tint(Theme.primary, Theme.withAlpha(Theme.tertiary, 0.5)), Theme.outline, Theme.onSurfaceVariant]
+                    // Distinct hues for the slices (Roon's graph palette is a set of separate colours): the accent turned round the colour wheel.
+                    readonly property var colors: [0, 0.16, 0.33, 0.5, 0.66, 0.83].map(d => Qt.hsla((Theme.primary.hslHue + d) % 1, Math.max(0.45, Theme.primary.hslSaturation), Theme.isLight ? 0.45 : 0.65, 1))
                     StyledText { id: genreTitle; x: Ui.spacingL; y: Ui.spacingL; text: "Genres"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
                     DButton { anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingM; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "More"; onClicked: statsMore.openFor("genres") }
                     Column {

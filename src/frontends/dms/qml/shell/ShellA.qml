@@ -22,6 +22,8 @@ Item {
     property var genreEditor
     property var playlistActions
     property var bookmarksDialog
+    // Test hooks that send real calls run only against a mock loomd socket.
+    readonly property bool mockSocket: Qt.application.arguments.some(x => String(x).indexOf("loomd-mock") >= 0)
 
     // ---- Bookmarks on the Core (SH-43, SH-44, SH-45, SH-08) ---------------------------------------
     readonly property var core: Roon.bookmarks || ({})
@@ -469,6 +471,10 @@ Item {
         // An unknown version or nothing saved: Roon goes home instead.
         if (!s || s.version !== 1 || !s.screens || s.screens.length === 0 || root.win.history.length > 1) return;
         const cur = s.screens[Math.min(s.current, s.screens.length - 1)];
+        // The pages before the current one come back as the history, the current one opens with its data.
+        const prev = s.screens.slice(0, Math.min(s.current, s.screens.length - 1));
+        if (prev.length) root.win.history = prev;
+        root.win.historyIndex = root.win.history.length - 1;
         root.win.go(cur.page, cur.args || {});
     }
 
@@ -483,6 +489,9 @@ Item {
         if (f && (f.cursorPosition !== undefined || f instanceof TextInput)) return false;   // typing into a field
         return jump.key(ev);
     }
+    // Keys reach the pane (and so the jump) only from an item inside it: a new page takes the focus when nothing has it.
+    function claimKeys() { const f = win ? win.activeFocusItem : null; if (pageLoader && (!f || f === win.contentItem)) pageLoader.forceActiveFocus(); }
+    Connections { target: root.pageLoader; function onItemChanged() { Qt.callLater(root.claimKeys); } }
     JumpPanel {
         id: jump
         parent: root.pane
@@ -588,11 +597,11 @@ Item {
         case "chooser": chooser.open(); break;
         case "import": importDlg.begin(["file:///home/noa/Music/Kessoku Band", "file:///home/noa/Music/single.flac"]); break;
         case "import-images": importDlg.begin(["file:///home/noa/cover.jpg"]); break;
-        case "volume-up": stepVolume(1, false); break;
+        case "volume-up": if (root.mockSocket) stepVolume(1, false); break;
         case "volume-mute": feedback.show("Muted", true); break;
         case "loadingbookmark": root.win.navigate("bookmarkloading", { id: "x" }); break;
         case "loadingbookmark-failed": root.win.navigate("bookmarkloading", { id: "x", failed: true }); break;
-        case "undo": root.snackbar.show("Playing Kessoku Band", "Undo", () => Roon.muse("undo", { zone: Roon.currentZoneId })); break;
+        case "undo": if (root.mockSocket) root.snackbar.show("Playing Kessoku Band", "Undo", () => Roon.muse("undo", { zone: Roon.currentZoneId })); break;
         case "sticky": root.snackbar.show("There was a problem syncing your changes to TIDAL", "", null, true); break;
         case "station": win.navigate("radiostation", { key: "st04" }); break;
         case "category": win.navigate("radiocategory", { key: Roon.list("radiocategories").get(0).key || "" }); break;
@@ -604,6 +613,12 @@ Item {
         case "addstation-url": stationDlgs.addByUrl(); break;
         case "editstation": stationDlgs.edit("st04"); break;
         case "playlists-move": win.navigate("playlists", {}); break;
+        // Scroll My Albums, go Home, come Back: the page returns where it was (HM-42, LB-124).
+        case "scrollback":
+            win.navigate("albums", {});
+            seq.steps = [() => root.win.scrollPage(1400), () => root.win.navigate("home", {}), () => root.win.back()];
+            seq.start();
+            break;
         case "nugsbrowse": win.navigate("service:nugs", { section: "browse" }); break;
         case "nugsyear": win.navigate("nugsyear", { year: 1995 }); break;
         case "nugssong": win.navigate("nugssong", { song: "Dark Star" }); break;
@@ -611,7 +626,7 @@ Item {
         case "qobuztaste": win.navigate("service:qobuz", { section: "taste" }); break;
         // Mock only: drive group A's controls to their calls once (the mock log shows each).
         case "fire":
-            if (!Ui.sandboxed) break;
+            if (!root.mockSocket) { console.warn("refusing a-fire without a mock socket"); break; }
             addBookmark("Fire test"); renameBookmark("b1", "Renamed"); reorderBookmarks(["b2", "b1"]); removeBookmarks(["b1"]);
             Roon.muse("bookmarkOpen", { id: "b1" });
             stepVolume(1, false); stepVolume(-1, true); muteAll();
@@ -629,4 +644,5 @@ Item {
     }
     StationActions { id: stationDlgs; onBrowse: root.win.navigate("liveradio", {}); onToast: text => root.snackbar.show(text) }
     Timer { id: hookTimer; interval: 800; property var step: null; onTriggered: if (step) step() }
+    Timer { id: seq; interval: 1200; repeat: true; property var steps: []; onTriggered: { if (steps.length === 0) { stop(); return; } const f = steps[0]; steps = steps.slice(1); f(); } }
 }

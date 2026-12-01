@@ -489,13 +489,17 @@ int main(int argc, char **argv)
             const QStringList at = k.split(QLatin1Char('@'));
             static const QHash<QString, int> keys{{QStringLiteral("Tab"), Qt::Key_Tab}, {QStringLiteral("Backtab"), Qt::Key_Backtab}, {QStringLiteral("Return"), Qt::Key_Return},
                                                   {QStringLiteral("Space"), Qt::Key_Space}, {QStringLiteral("Escape"), Qt::Key_Escape}, {QStringLiteral("Down"), Qt::Key_Down}, {QStringLiteral("Up"), Qt::Key_Up}};
-            const int key = keys.value(at.value(0));
+            int key = keys.value(at.value(0));
+            // A single letter types it (type to jump on the browsers).
+            const bool letter = at.value(0).size() == 1 && at.value(0).at(0).isLetter();
+            if (letter)
+                key = Qt::Key_A + (at.value(0).at(0).toUpper().unicode() - 'A');
             if (!key)
                 continue;
             QTimer::singleShot(at.value(1).toInt(), win, [win, key, name = at.value(0)] {
                 qWarning("loom: key %s", qPrintable(name));
                 const Qt::KeyboardModifiers mod = key == Qt::Key_Backtab ? Qt::ShiftModifier : Qt::NoModifier;
-                const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : QString();
+                const QString text = key == Qt::Key_Space ? QStringLiteral(" ") : (key >= Qt::Key_A && key <= Qt::Key_Z) ? QString(QChar(char16_t(u'a' + (key - Qt::Key_A)))) : QString();
                 if (!win->activeFocusItem()) {   // an off-screen window may never have been activated: do what the compositor would
                     QFocusEvent in(QEvent::FocusIn, Qt::ActiveWindowFocusReason);
                     QCoreApplication::sendEvent(win, &in);
