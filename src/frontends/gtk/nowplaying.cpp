@@ -246,16 +246,21 @@ GtkWidget *npInfoExtras()
             const std::string id = jstr(row, "id");
             const int n = int(jint(row, "partCount", 1)), cur = int(jint(row, "currentPart", 1));
             gtk_box_append(GTK_BOX(box), smallLink("Part " + std::to_string(cur) + " of " + std::to_string(n), "np-parts", [id] { openQueueParts(id); }));
-            GtkWidget *chips = hbox(4);
+            // a flow box: the chips wrap on a phone instead of widening the player
+            GtkWidget *chips = gtk_flow_box_new();
+            gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(chips), GTK_SELECTION_NONE);
+            gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(chips), 8);
+            gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(chips), 1);
             gtk_widget_set_halign(chips, GTK_ALIGN_CENTER);
-            const int maxParts = 8;
+            const int maxParts = windowCollapsed() ? 5 : 8;
             for (int i = 1; i <= std::min(n, maxParts); ++i) {
                 GtkWidget *c = gtk_button_new_with_label(std::to_string(i).c_str());
                 addClasses(c, {"circular", "caption"});
                 if (i == cur)
                     gtk_widget_add_css_class(c, "suggested-action");
                 onClick(c, [id] { openQueueParts(id); });
-                gtk_box_append(GTK_BOX(chips), c);
+                gtk_widget_set_size_request(c, 34, 34);
+                flowAppend(chips, c);
             }
             gtk_box_append(GTK_BOX(box), chips);
             if (n > maxParts)

@@ -235,8 +235,9 @@ void bindItem(QRow *r, const std::string &item)
     const gint64 parts = jint(o, "partCount", 1);
     gtk_label_set_text(GTK_LABEL(r->len), parts > 1 ? (std::to_string(parts) + " parts").c_str() : fmtTime(jnum(o, "length")).c_str());
     heartSet(r->heart, jbool(o, "favorite"));
+    gtk_widget_set_visible(r->heart, !windowCollapsed());   // a phone keeps the title room; the heart is in the row menu
     gtk_widget_set_name(r->heart, ("queue-heart-" + id).c_str());
-    gtk_widget_set_visible(r->lyrics, jbool(o, "hasLyrics"));
+    gtk_widget_set_visible(r->lyrics, jbool(o, "hasLyrics") && !windowCollapsed());
     gtk_widget_set_name(r->lyrics, ("queue-lyrics-" + id).c_str());
     coverSetKey(r->cover, jstr(o, "image"));
     gtk_widget_set_visible(r->bars, current);
