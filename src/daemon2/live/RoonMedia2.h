@@ -5,8 +5,10 @@
 //    signature (audio_signature, signature_region_bytes, signature_algorithm_version), file_signature,
 //    pcm_md5 (FLAC), the basic fields (title, artist, album, comment, genre, year, track), then the format's own
 //    fields (Xiph comment names, ID3v2 frame ids, MP4 atoms under Roon's names) and the cover facts.
-//    Verified against libroonmedia on FLAC, MP3, MP4 (AAC, ALAC), WAV, AIFF and Ogg Vorbis files
-//    (tests/qtfree/tst_import2.cpp carries what Roon's own extractor returned for those files).
+//    Verified against libroonmedia on FLAC, MP3, MP4 (AAC, ALAC), WAV, AIFF, Ogg Vorbis, DSF, DSDIFF and Wave64 files
+//    (tests/qtfree/data/media/roon-tags.txt carries what Roon's own extractor returned for those files). DSF, DSDIFF and
+//    Wave64 facts and audio regions are read from the files as Roon reads them (TagLib has no Wave64 reader; a Wave64
+//    file's "ID3 " / "LIST" chunks go through TagLib's WAV reader); DSDIFF gives no tags, as in Roon.
 //  - Roon.Storage.MediaFile.ToByteArray (version 3) and its reader.
 //  - TagExtractionService.UpdateTags (soom_update_tags) with Roon's tag names, for export: only the given
 //    fields change, everything else in the file stays.

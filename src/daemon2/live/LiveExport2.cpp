@@ -13,6 +13,9 @@
 //    "<name> <yyyy-MM-dd HH:mm:ssZ>.m3u".
 // Prop exportRun; calls exportRun {dest, cleanUp?}, exportCancel. See docs/ipc-protocol.md "Export to a folder".
 #include "LiveSource2.h"
+#include "ExportCover2.h"
+#include "ExportNaming2.h"
+#include "HttpFetch2.h"
 #include "LiveRows2.h"
 #include "MusicTags2.h"
 #include "RoonMedia2.h"
@@ -48,6 +51,7 @@ using loom::base::Json;
 using loom::base::jget;
 using loom::base::jstr;
 namespace media = loom::daemon2::media;
+namespace net = loom::daemon2::net;
 namespace fs = std::filesystem;
 
 namespace {
@@ -64,38 +68,11 @@ struct TrackJob {
     uint64_t releaseDate = 0, originalReleaseDate = 0;   // NullDate binaries
     int64_t albumId = 0;
     std::string artists;      // credits MainPerformer / Ensemble / Conductor, ", "
-    std::string coverUrl;
+    std::string coverUrl;     // Album.Image's Url ("broker://..." or a web URL), __ROON_IMAGE_SIZE__ still in it
+    std::optional<int> coverWidth, coverHeight;   // Image.OriginalWidth / OriginalHeight
     std::string outputPath;   // set by the run
     std::string status = "Pending";
 };
-
-// ExportUtils.CleanPathComponent: letters, digits and ()[]{}_, -.&' stay, anything else is "_"; 70 characters; trimmed of
-// spaces, then of dots.
-std::string cleanPathComponent(const std::string &s)
-{
-    std::string out;
-    size_t chars = 0;
-    for (size_t i = 0; i < s.size() && chars < 70;) {
-        const size_t start = i;
-        const char32_t c = loom::base::utf8Next(s, i);
-        // char.IsLetterOrDigit: L* or Nd (C# walks UTF-16 units, so a character beyond the BMP counts twice and, being two
-        // surrogates, becomes "__").
-        const bool keep = loom::base::isLetter(c) || loom::base::isDigit(c) || (c < 0x80 && std::string_view("()[]{}_, -.&'").find(char(c)) != std::string_view::npos);
-        if (c > 0xffff) {
-            out += keep ? std::string("__") : std::string("__");
-            chars += 2;
-            continue;
-        }
-        out += keep ? s.substr(start, i - start) : std::string("_");
-        ++chars;
-    }
-    out = loom::base::trimmed(out);
-    while (!out.empty() && out.front() == '.')
-        out.erase(0, 1);
-    while (!out.empty() && out.back() == '.')
-        out.pop_back();
-    return out;
-}
 
 std::string base64(std::string_view b)
 {
@@ -364,9 +341,14 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                 j.releaseDate = a->field("ReleaseDate").toULongLong();
                 j.originalReleaseDate = a->field("OriginalReleaseDate").toULongLong();
                 j.albumId = int64_t(a->field("AlbumId").toULongLong());
-                const std::string key = imageKeyOf(g, *a);
-                if (!key.empty())
-                    j.coverUrl = m_roon.artUrl(key);
+                // ExportTrack.Init: ImageHelper.GetImageSpec(Album.Image, ORIGINAL_SIZE).
+                if (const RoonObject *im = g.object(a->ref("Image"))) {
+                    j.coverUrl = im->str("Url");
+                    if (im->field("OriginalWidth").isValid() && im->field("OriginalHeight").isValid()) {
+                        j.coverWidth = im->field("OriginalWidth").toInt();
+                        j.coverHeight = im->field("OriginalHeight").toInt();
+                    }
+                }
             }
             std::vector<std::string> names;
             for (const RoonObject *cr : g.resolveItems(g.object(t->ref("Credits")))) {
@@ -428,19 +410,11 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         groupStatus = "Paused";
                         break;
                     }
-                    // _ComputeOutputPath from the file's own tags.
-                    media::MusicTags tags;
-                    try {
-                        tags = media::MusicTags::fromRawTags(j.fileTags);
-                    } catch (...) {
-                        tags = media::MusicTags();
-                    }
-                    const std::string artistDir = cleanPathComponent(tags.albumArtist.value_or(tags.artist.value_or("Unknown Artist")));
-                    const std::string albumDir = cleanPathComponent(tags.album.value_or("Unknown Album"));
-                    const std::string version = j.albumVersion.empty() ? "" : " (" + cleanPathComponent(j.albumVersion) + ")";
-                    const std::string trackName = cleanPathComponent(tags.title.value_or("Unknown Title"));
-                    const int trackNum = tags.trackNumber.value_or(0), mediaNum = tags.mediaNumber.value_or(0);
-                    const std::string newDir = artistDir + "/" + albumDir + version;
+                    // _ComputeOutputPath from the file's own tags (ExportNaming2, the same name the exportInfo preview shows); the
+                    // album folder made unique here unless the journal already gave this album one under the same name.
+                    const std::string sourcePath = media::exportSourcePath(j.httpPath, j.filePath);
+                    const media::ExportName en = media::exportName(j.fileTags, j.albumVersion, j.mqa.has_value(), sourcePath);
+                    const std::string &newDir = en.dir;
                     std::string dir;
                     const auto cached = journal->albumDirs.find(j.albumId);
                     if (cached == journal->albumDirs.end() || !cached->second.starts_with(newDir)) {
@@ -453,11 +427,14 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                     } else {
                         dir = cached->second;
                     }
-                    std::string file = mediaNum <= 0 ? std::format("{:02} {}", trackNum, trackName) : std::format("{}-{:02} {}", mediaNum, trackNum, trackName);
-                    if (j.mqa)
-                        file += ".mqa";
-                    const std::string ext = fs::path(j.httpPath.empty() ? j.filePath : j.httpPath).extension().string();
-                    j.outputPath = dir + "/" + file + ext;   // .Normalize(FormC): the Core's texts are NFC already
+                    j.outputPath = media::exportJoin(dir, en.file);
+                    const std::string ext = fs::path(sourcePath).extension().string();
+                    media::MusicTags tags;
+                    try {
+                        tags = media::MusicTags::fromRawTags(j.fileTags);
+                    } catch (...) {
+                        tags = media::MusicTags();
+                    }
                     post(Json{{"current", j.outputPath}});
                     // The file: the Core's HTTP path (a remote broker for loomd, always).
                     const std::string tmp = tempDir + "/" + loom::base::uuidV4() + ext;
@@ -532,15 +509,29 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         post(Json{{"completedTrackCount", completed}});
                         continue;
                     }
-                    // The cover (ImageSpec of Album.Image, full size) and the tags.
+                    // The cover: the album's image at its original size (ExportCover2: the bytes as they come, or stretched
+                    // back to the stated aspect and saved as JPEG, or none when that fails), then the tags.
                     Bytes cover;
                     if (!j.coverUrl.empty()) {
                         if (const auto it = covers.find(j.coverUrl); it != covers.end()) {
                             cover = it->second;
                         } else {
-                            std::string st;
-                            if (!httpGet(j.coverUrl, std::string(), &cover, st))
-                                cover.clear();
+                            // BrokerImageHelper.GetImageSpec(image, -2): broker:// on the Core's base URL, the size "original".
+                            std::string url = j.coverUrl;
+                            if (url.starts_with("broker://"))
+                                url = coreBase + url.substr(9);
+                            url = loom::base::replaceAll(url, "__ROON_IMAGE_SIZE__", "original");
+                            if (const auto r = net::httpFetch("GET", url); r && r->status == 200) {
+                                // UriImageSpec: the Original-Size header, when the answer has one, over the Image's own.
+                                std::optional<int> w = j.coverWidth, h = j.coverHeight;
+                                int hw = 0, hh = 0;
+                                if (const auto os = r->headers.find("original-size"); os != r->headers.end() && media::parseOriginalSize(os->second, hw, hh)) {
+                                    w = hw;
+                                    h = hh;
+                                }
+                                if (const auto c = media::exportCover(Bytes(r->body), w, h))
+                                    cover = *c;
+                            }
                             covers[j.coverUrl] = cover;
                         }
                     }
@@ -604,7 +595,7 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                 if (playlist && groupStatus.empty()) {
                     const fs::path pl = fs::path(dest) / "Playlists";
                     fs::create_directories(pl, ec);
-                    const std::string name = cleanPathComponent(playlistName) + ".m3u";
+                    const std::string name = calls::exportCleanPath(playlistName) + ".m3u";
                     if (fs::exists(pl / name, ec)) {
                         const std::time_t now = std::time(nullptr);
                         std::tm lt{};
@@ -612,7 +603,7 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         // DateTime.Now.ToString("u"): "yyyy-MM-dd HH:mm:ssZ" (local time, a literal Z).
                         const std::string stamp = std::format("{:04}-{:02}-{:02} {:02}:{:02}:{:02}Z", lt.tm_year + 1900, lt.tm_mon + 1, lt.tm_mday,
                                                               lt.tm_hour, lt.tm_min, lt.tm_sec);
-                        fs::rename(pl / name, pl / (cleanPathComponent(playlistName) + " " + stamp + ".m3u"), ec);
+                        fs::rename(pl / name, pl / (calls::exportCleanPath(playlistName) + " " + stamp + ".m3u"), ec);
                     }
                     std::string m3u = "\xef\xbb\xbf";   // StreamWriter(ms, Encoding.UTF8) writes the BOM
                     for (const TrackJob &j : *jobs)
