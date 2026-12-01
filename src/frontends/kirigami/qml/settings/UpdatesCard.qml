@@ -34,7 +34,7 @@ ColumnLayout {
     FormCard.FormHeader { title: "Roon Server" }
     FormCard.FormCard {
         FormCard.FormTextDelegate {
-            text: root.up.current ? "Version " + root.up.current : "Roon Server"
+            text: root.up.current || "Roon Server"
             description: root.statusText()
             descriptionItem.color: root.status === "error" ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
         }
@@ -64,7 +64,6 @@ ColumnLayout {
             id: installRow
             visible: root.status === "available" && !root.up.disabled
             text: "Click here to install!"
-            description: root.up.available ? "Version " + root.up.available : ""
             icon.name: "download"
             onClicked: Roon.muse("updatesInstall")
         }
@@ -97,7 +96,7 @@ ColumnLayout {
 
     SheetDialog {
         id: changeLog
-        title: "Change log"
+        title: root.up.available || root.up.current || "Roon Server"
         preferredWidth: Kirigami.Units.gridUnit * 30
         preferredHeight: Kirigami.Units.gridUnit * 28
         padding: Kirigami.Units.largeSpacing

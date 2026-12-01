@@ -32,7 +32,7 @@ FormCard.FormCardPage {
         { id: "displays", title: "Displays", description: "Show Now Playing on a display, and start it with playback.", icon: "video-display" },
         { id: "playactions", title: "Play actions", description: "Which play options each Play button offers.", icon: "media-playback-start" },
         { id: "audio", title: "Audio", description: "Loom's own audio output and the devices Roon sees.", icon: "audio-speakers" },
-        { id: "about", title: "About", description: (Roon.updates && Roon.updates.status === "available") ? "A Roon Server update is ready." : "Roon Server updates, Loom " + Qt.application.version + " and credits.", icon: "help-about" }
+        { id: "about", title: "About", description: (Roon.updates && Roon.updates.status === "available") ? "Software updates are available" : "Loom " + Qt.application.version + " and credits.", icon: "help-about" }
     ]
     property string section: ""
     property var navArgs: ({})
@@ -266,9 +266,10 @@ FormCard.FormCardPage {
             FormCard.FormHeader { title: "Roon Core" }
             FormCard.FormCard {
                 FormCard.FormTextDelegate {
-                    text: Roon.coreName || (Roon.internalLink === "connecting" ? "Connecting to the Core…"
-                                          : Roon.internalLink === "searching" ? "Searching for a Roon Core…" : "No Core yet")
-                    description: Roon.coreVersion || (Roon.coreName ? "" : (Roon.internalLink === "connecting" || Roon.internalLink === "searching") ? "This takes a moment." : "")
+                    // While there is no Core: Roon's own words (ui.broox, the connect screens).
+                    text: Roon.coreName || (Roon.internalLink === "connecting" ? "Connecting"
+                                          : Roon.internalLink === "searching" ? "Looking for your Roon Server" : "No Core yet")
+                    description: Roon.coreVersion || (!Roon.coreName && Roon.internalLink === "searching" ? "Make sure your Roon Server is powered on and connected to your network." : "")
                     trailing: Controls.Button { text: "Reconnect"; icon.name: "view-refresh"; onClicked: Roon.reconnect() }
                 }
                 FormCard.FormDelegateSeparator {}

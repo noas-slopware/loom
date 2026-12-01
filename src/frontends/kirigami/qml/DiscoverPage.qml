@@ -30,7 +30,7 @@ Kirigami.ScrollablePage {
         ["recentlyReleased", "Recently released", "album"],
         ["releasedInThePast", "Released This Month", "album"],
         ["blastFromPast", "Blast from your past", "album"],
-        ["fromMuchPlayedStyle", "More from styles you play", "album"],
+        ["fromMuchPlayedStyle", "", "album"],
         ["mainPerformers", "Featured Artist", "artist"],
         ["works", "Featured Composition", "work"],
         ["hotTracks", "Hot Track", "track"],
@@ -49,7 +49,7 @@ Kirigami.ScrollablePage {
         if (key === "releasedInThePast")
             return rows.length > 0 && rows[0].period === "week" ? "Released This Week" : dflt;
         if (key === "fromMuchPlayedStyle")
-            return rows.length > 0 && rows[0].style ? "You've been listening to a lot of " + rows[0].style + ", try this" : dflt;
+            return rows.length > 0 && rows[0].style ? "You've been listening to a lot of " + rows[0].style + ", try this" : "";
         return dflt;
     }
 
@@ -63,8 +63,8 @@ Kirigami.ScrollablePage {
         Kirigami.PlaceholderMessage {
             Layout.fillWidth: true
             visible: !pg.d.loading && Object.keys(pg.sh).length === 0
-            text: pg.d.failed ? "Couldn't load Discover." : "Nothing to discover yet."
-            explanation: pg.d.failed ? "Try again in a moment." : ""
+            text: pg.d.failed ? "Couldn't load Discover." : "There isn't enough music in your library."
+            explanation: ""
             icon.name: "compass"
         }
         Repeater {
@@ -79,7 +79,7 @@ Kirigami.ScrollablePage {
                 model: pg.sh[modelData[0]] || []
                 visible: modelCount > 0
                 itemWidth: kind === "artist" && pg.compact ? Kirigami.Units.gridUnit * 7.5 : pg.cellWidth
-                itemHeight: itemWidth + Kirigami.Units.gridUnit * (kind === "artist" ? 4.2 : kind === "genre" || kind === "decade" ? 0.5 : 4)
+                itemHeight: itemWidth + Kirigami.Units.gridUnit * (kind === "artist" ? 3 : kind === "genre" || kind === "decade" ? 0.5 : 4)
                 delegate: AlbumCell {
                     id: c
                     required property var modelData
@@ -94,7 +94,6 @@ Kirigami.ScrollablePage {
                             : (modelData.artist || modelData.subtitle || "")
                     subtitleLines: rk === "artist" ? 2 : 1
                     detail: rk === "track" ? (modelData.people ? modelData.people.map(p => p.name).join(" · ") : (modelData.detail || ""))
-                          : rk === "artist" ? (modelData.year ? "Born " + modelData.year : "")
                           : rk === "album" ? (modelData.decade || modelData.label || modelData.genre || modelData.style || modelData.format || "") : ""
                     fallbackIcon: rk === "genre" ? "view-media-genre" : rk === "decade" ? "view-calendar" : "media-optical-audio"
                     rating: rk === "album" && modelData.rating !== undefined ? modelData.rating : -1

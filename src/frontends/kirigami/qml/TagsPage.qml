@@ -168,11 +168,10 @@ Kirigami.ScrollablePage {
             }
         }
 
-        Controls.Label {
+        Controls.BusyIndicator {
             anchors.centerIn: parent
             visible: !pg.view.ready && pg.rows.count === 0
-            text: "Loading…"
-            color: Kirigami.Theme.disabledTextColor
+            running: visible
         }
 
         EmptyState {
