@@ -215,6 +215,38 @@ GtkWidget *artistMoreStrips(JsonObject *ar)
     return gtk_widget_get_first_child(box) ? box : nullptr;
 }
 
+bool &focusOpen(const std::string &page)
+{
+    static std::map<std::string, bool> open;
+    return open[page];
+}
+
+namespace {
+// The bar and, while it is open, the Focus panel of the view that shows (albums: discographyFocus, recordings: recordingsFocus).
+GtkWidget *withFocus(GtkWidget *bar, JsonObject *ar, bool recordings)
+{
+    const char *viewField = recordings ? "recordingsView" : "discographyView";
+    JsonObject *v = jobj(ar, viewField);
+    adw_wrap_box_append(ADW_WRAP_BOX(bar), focusToggle(focusOpen("disco"), int(jlen(jarr(v, "focus"))), [](bool on) {
+        focusOpen("disco") = on;
+        g_idle_add_once(+[](gpointer) {
+            if (artistDiscoRefresh())
+                artistDiscoRefresh()();
+        }, nullptr);
+    }));
+    if (!focusOpen("disco"))
+        return bar;
+    GtkWidget *box = vbox(10);
+    gtk_box_append(GTK_BOX(box), bar);
+    gtk_box_append(GTK_BOX(box), detailFocusPanel(jarr(ar, recordings ? "recordingsFocus" : "discographyFocus"), v, [recordings, viewField](const Jv &focus, const Jv &modes) {
+        JsonObject *cur = jobj(S().propObj("artist"), viewField);
+        J nv = viewWith(viewWith(cur, "focus", focus).obj(), "modes", modes);
+        S().call(recordings ? "artistRecordingsView" : "artistDiscographyView", J{{"view", nv}});
+    }));
+    return box;
+}
+} // namespace
+
 GtkWidget *artistDiscographyBar(JsonObject *ar)
 {
     JsonObject *v = viewOf(ar, "discographyView");
@@ -266,7 +298,7 @@ GtkWidget *artistDiscographyBar(JsonObject *ar)
         });
         filterEntrySet(f, jstr(rv, "text"));
         adw_wrap_box_append(ADW_WRAP_BOX(bar), f);
-        return bar;
+        return withFocus(bar, ar, true);
     }
     // Sort by: Date / Popularity / Title, and the direction
     static const char *kSorts[] = {"Date", "Popularity", "Title"};
@@ -311,7 +343,7 @@ GtkWidget *artistDiscographyBar(JsonObject *ar)
         gtk_box_append(GTK_BOX(err), label(jstr(ar, "discographyStatusDetail"), {"dim-label"}));
         adw_wrap_box_append(ADW_WRAP_BOX(bar), err);
     }
-    return bar;
+    return withFocus(bar, ar, false);
 }
 
 GtkWidget *artistRecordings(JsonObject *ar)

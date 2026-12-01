@@ -9,6 +9,9 @@
 
 #include <adwaita.h>
 
+#include <algorithm>
+#include <map>
+
 namespace loom::gtk {
 
 namespace {
@@ -139,6 +142,163 @@ void openFullscreenImage(const std::string &imageKey)
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), close);
     adw_dialog_set_child(d, ov);
     app().present(d);
+}
+
+// The album Focus (client-side, Roon's album_focus defaults): Discs, Composers, Performers, Conductors, Ensembles,
+// with each value's track count.
+bool albumTrackHas(JsonObject *t, const std::string &column, const std::string &id)
+{
+    if (column == "discs")
+        return std::to_string(jint(t, "disc", 1)) == id;
+    const char *field = column == "composers" ? "composedBy" : column == "performers" ? "performedBy" : column == "conductors" ? "conductedBy" : "ensembles";
+    JsonArray *people = jarr(t, field);
+    for (guint i = 0; i < jlen(people); ++i)
+        if ((jstr(jat(people, i), "key").empty() ? jstr(jat(people, i), "name") : jstr(jat(people, i), "key")) == id)
+            return true;
+    return false;
+}
+
+JsonNode *albumFocusColumns(JsonObject *a)
+{
+    JsonArray *tracks = jarr(a, "tracks");
+    std::vector<Jv> cols;
+    struct Col {
+        const char *id, *title, *field;
+    };
+    for (const Col &c : {Col{"discs", "Discs", nullptr}, Col{"composers", "Composers", "composedBy"}, Col{"performers", "Performers", "performedBy"},
+                         Col{"conductors", "Conductors", "conductedBy"}, Col{"ensembles", "Ensembles", "ensembles"}}) {
+        std::vector<std::pair<std::string, std::string>> order;   // id, text
+        std::map<std::string, int> counts;
+        for (guint i = 0; i < jlen(tracks); ++i) {
+            JsonObject *t = jat(tracks, i);
+            if (!c.field) {
+                const std::string d = std::to_string(jint(t, "disc", 1));
+                if (!counts[d]++)
+                    order.emplace_back(d, "Disc " + d);
+                continue;
+            }
+            JsonArray *people = jarr(t, c.field);
+            for (guint k = 0; k < jlen(people); ++k) {
+                JsonObject *p = jat(people, k);
+                const std::string id = jstr(p, "key").empty() ? jstr(p, "name") : jstr(p, "key");
+                if (!counts[id]++)
+                    order.emplace_back(id, jstr(p, "name"));
+            }
+        }
+        if (order.size() < 2 && !(c.field && order.size() == 1 && counts[order[0].first] < int(jlen(tracks))))
+            continue;   // a column that would not narrow anything
+        std::stable_sort(order.begin(), order.end(), [&](const auto &x, const auto &y) { return c.field && counts[x.first] > counts[y.first]; });
+        std::vector<Jv> values, all;
+        for (size_t i = 0; i < order.size(); ++i) {
+            J v{{"id", order[i].first}, {"text", order[i].second}, {"count", counts[order[i].first]}};
+            all.push_back(Jv(v));
+            if (i < 6)
+                values.push_back(Jv(v));
+        }
+        cols.push_back(Jv(J{{"id", c.id}, {"title", c.title}, {"multi", c.field != nullptr}, {"mode", "any"}, {"values", Jv::array(values)}, {"all", Jv::array(all)}}));
+    }
+    return Jv::array(cols).copy();
+}
+
+// The box-set ruler (albumdetails_ruler_label): a rail of "Disc N" at the right of the page; a click jumps to that
+// disc, the one in view is marked, and a flag with the disc's title shows while the page scrolls.
+void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *sw, GtkWidget *content, JsonObject *a)
+{
+    // drop the previous render's rail and flag
+    for (GtkWidget *c = gtk_widget_get_first_child(overlay); c;) {
+        GtkWidget *next = gtk_widget_get_next_sibling(c);
+        if (g_strcmp0(gtk_widget_get_name(c), "disc-ruler") == 0 || g_strcmp0(gtk_widget_get_name(c), "disc-flag") == 0)
+            gtk_overlay_remove_overlay(GTK_OVERLAY(overlay), c);
+        c = next;
+    }
+    const int discs = int(jint(a, "discs", 1));
+    if (!jbool(a, "multiDisc") || discs < 3)
+        return;
+    GtkWidget *rail = vbox(0);
+    gtk_widget_set_name(rail, "disc-ruler");
+    gtk_widget_add_css_class(rail, "disc-ruler");
+    gtk_widget_set_halign(rail, GTK_ALIGN_END);
+    gtk_widget_set_valign(rail, GTK_ALIGN_CENTER);
+    setMargins(rail, 0, 4, 0, 0);
+    GtkWidget *flag = label("", {"osd", "heading", "disc-flag"});
+    gtk_widget_set_name(flag, "disc-flag");
+    gtk_widget_set_halign(flag, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(flag, GTK_ALIGN_START);
+    setMargins(flag, 12, 0, 0, 0);
+    gtk_widget_set_visible(flag, FALSE);
+    auto findHeader = [content](int disc) -> GtkWidget * {
+        std::function<GtkWidget *(GtkWidget *)> f = [&](GtkWidget *w) -> GtkWidget * {
+            if (!w)
+                return nullptr;
+            if (g_strcmp0(gtk_widget_get_name(w), ("disc-header-" + std::to_string(disc)).c_str()) == 0)
+                return w;
+            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+                if (GtkWidget *x = f(c))
+                    return x;
+            return nullptr;
+        };
+        return f(content);
+    };
+    std::vector<GtkWidget *> *buttons = new std::vector<GtkWidget *>;
+    for (int d = 1; d <= discs; ++d) {
+        GtkWidget *b = gtk_button_new_with_label(("Disc " + std::to_string(d)).c_str());
+        addClasses(b, {"flat", "caption"});
+        gtk_widget_set_name(b, ("disc-ruler-" + std::to_string(d)).c_str());
+        onClick(b, [sw, findHeader, d] {
+            if (GtkWidget *h = findHeader(d)) {
+                graphene_point_t pt, o = GRAPHENE_POINT_INIT(0, 0);
+                if (gtk_widget_compute_point(h, gtk_scrolled_window_get_child(sw), &o, &pt))
+                    scrollTo(gtk_scrolled_window_get_vadjustment(sw), GTK_WIDGET(sw), pt.y - 8, 300);
+            }
+        });
+        gtk_box_append(GTK_BOX(rail), b);
+        buttons->push_back(b);
+    }
+    g_object_set_data_full(G_OBJECT(rail), "buttons", buttons, +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), rail);
+    gtk_overlay_add_overlay(GTK_OVERLAY(overlay), flag);
+    J held(a);
+    auto *hide = new guint(0);
+    g_object_set_data_full(G_OBJECT(flag), "hide", hide, +[](gpointer p) {
+        if (*static_cast<guint *>(p))
+            g_source_remove(*static_cast<guint *>(p));
+        delete static_cast<guint *>(p);
+    });
+    GtkAdjustment *adj = gtk_scrolled_window_get_vadjustment(sw);
+    const gulong id = on(adj, "value-changed", [sw, findHeader, buttons, flag, held, discs, hide] {
+        // the disc in view: the last header above the top of the page
+        int cur = 1;
+        for (int d = 1; d <= discs; ++d)
+            if (GtkWidget *h = findHeader(d)) {
+                graphene_point_t pt, o = GRAPHENE_POINT_INIT(0, 0);
+                if (gtk_widget_compute_point(h, GTK_WIDGET(sw), &o, &pt) && pt.y <= 60)
+                    cur = d;
+            }
+        for (size_t i = 0; i < buttons->size(); ++i) {
+            if (int(i) + 1 == cur)
+                gtk_widget_add_css_class((*buttons)[i], "accent");
+            else
+                gtk_widget_remove_css_class((*buttons)[i], "accent");
+        }
+        const std::string title = jstr(jobj(jobj(held.obj(), "discHeaders"), std::to_string(cur).c_str()), "title");
+        gtk_label_set_text(GTK_LABEL(flag), ("Disc " + std::to_string(cur) + (title.empty() ? "" : ": " + title)).c_str());
+        gtk_widget_set_visible(flag, TRUE);
+        if (*hide)
+            g_source_remove(*hide);
+        *hide = g_timeout_add(900, +[](gpointer p) -> gboolean {
+            auto *f = static_cast<GtkWidget *>(p);
+            gtk_widget_set_visible(f, FALSE);
+            *static_cast<guint *>(g_object_get_data(G_OBJECT(f), "hide")) = 0;
+            return G_SOURCE_REMOVE;
+        }, flag);
+    });
+    // the handler goes with the rail
+    g_object_set_data_full(G_OBJECT(rail), "adj-handler", new std::pair<GtkAdjustment *, gulong>(GTK_ADJUSTMENT(g_object_ref(adj)), id), +[](gpointer p) {
+        auto *h = static_cast<std::pair<GtkAdjustment *, gulong> *>(p);
+        g_signal_handler_disconnect(h->first, h->second);
+        g_object_unref(h->first);
+        delete h;
+    });
 }
 
 GtkWidget *albumHeaderExtras(JsonObject *a)

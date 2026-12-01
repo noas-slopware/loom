@@ -372,9 +372,23 @@ void update(const StateP &st)
         };
         for (GtkWidget *x : {st->libBtn, st->favBtn, st->filter, st->viewBtn->widget})
             adw_wrap_box_append(ADW_WRAP_BOX(bar), x);
+        GtkWidget *ft = focusToggle(focusOpen("work"), 0, [st](bool on) {
+            focusOpen("work") = on;
+            st->slots->refresh();
+        });
+        adw_wrap_box_append(ADW_WRAP_BOX(bar), ft);
         gtk_widget_set_halign(bar, GTK_ALIGN_FILL);
         gtk_box_append(GTK_BOX(holder), bar);
         st->bar = bar;
+        st->slots->add([st] { return sigOf(workNow(st), {"focus", "focusCounts", "view"}) + (focusOpen("work") ? "o" : "c"); }, [st]() -> GtkWidget * {
+            JsonObject *w = workNow(st);
+            if (!w || !focusOpen("work"))
+                return nullptr;
+            return detailFocusPanel(jarr(w, "focus"), jobj(w, "view"), [st](const Jv &focus, const Jv &modes) {
+                if (JsonObject *w = workNow(st))
+                    change(w, {{"focus", focus}, {"modes", modes}});
+            });
+        });
         st->slots->add([st] { return sigOf(workNow(st), {"rows", "albums", "total", "loading"}) + jsonText(jmember(jobj(workNow(st), "view"), "view")) + (st->narrow ? "n" : "w"); },
                        [st]() -> GtkWidget * { return buildResults(st, workNow(st)); });
     }

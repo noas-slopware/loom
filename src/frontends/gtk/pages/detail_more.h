@@ -20,9 +20,21 @@ GtkWidget *mentionsOf(JsonArray *texts, const std::string &heading);
 GtkWidget *viewAllShelf(const std::string &title, const std::string &prop, const std::string &field, const std::string &kind, JsonArray *rows,
                         const std::string &subtitle = {}, bool yearLabels = false);
 
+// The Focus panel of a detail page: columns [{id, title, mode, multi, values, all, more}], the stored view's focus and
+// modes; apply(focus, modes) sends the new ones.
+GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<void(const Jv &focus, const Jv &modes)> apply);
+// The "Focus" toggle beside a page's sort (applied = how many values are picked).
+GtkWidget *focusToggle(bool open, int applied, std::function<void(bool)> toggled);
+// Whether a detail page's Focus panel is open (by page: "disco", "recordings", "works", "work").
+bool &focusOpen(const std::string &page);
+
 // --- album ---
 GtkWidget *albumHeaderExtras(JsonObject *album);         // Unidentified / Duplicate, Images / PDFs, Add to Library
+// The album Focus columns from its tracks (caller owns the node) and whether a track has a value.
+JsonNode *albumFocusColumns(JsonObject *album);
+bool albumTrackHas(JsonObject *track, const std::string &column, const std::string &id);
 GtkWidget *albumCompleteBanners(JsonObject *album);      // "View complete album on ..."
+void albumDiscRuler(GtkWidget *overlay, GtkScrolledWindow *scroller, GtkWidget *content, JsonObject *album);
 GtkWidget *albumMoreSections(JsonObject *album);         // collaborators, similar performers, Explore <genre>, nugs shows
 GtkWidget *albumReleaseInformation(JsonObject *album);   // the Credits tab's Release information
 GtkWidget *albumDiscExtras(JsonObject *album, int disc); // the disc header's cover, song count and "Other versions"

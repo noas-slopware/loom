@@ -81,7 +81,7 @@ add_executable(loom-gtk
     pages/storage.cpp
     pages/settings_audio.cpp
     pages/viewall.cpp
-    pages/detail_more.h pages/artist_more.cpp pages/album_more.cpp pages/detail_more.cpp
+    pages/detail_more.h pages/artist_more.cpp pages/album_more.cpp pages/detail_more.cpp pages/focuspanel.cpp
     ${LOOM_GTK_GRESOURCE_C}
 )
 

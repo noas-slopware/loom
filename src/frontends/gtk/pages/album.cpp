@@ -23,7 +23,8 @@ Store &S() { return app().store; }
 struct View {
     std::string tab = "tracks";
     std::string filter, creditKey, creditName, creditsFilter;
-    bool favorites = false, creditsOpen = false;
+    bool favorites = false, creditsOpen = false, focusOpen = false, picks = false, live = false;
+    J focus;   // the album Focus: {focus: [{column, id, text, exclude}], modes: {column: all | any}}
     int disc = 0;   // 0 = all discs
     // Multi-select over the track list: the selection outlives the renders; the toggle is the current render's.
     std::unique_ptr<Selection> sel;
@@ -44,9 +45,39 @@ bool credited(JsonObject *t, const std::string &key)
     return found;
 }
 
+bool focusMatches(JsonObject *t, const View &v)
+{
+    JsonArray *f = jarr(v.focus.obj(), "focus");
+    std::map<std::string, std::pair<int, int>> inc;   // column -> (picked, matched)
+    for (guint i = 0; i < jlen(f); ++i) {
+        JsonObject *p = jat(f, i);
+        const bool has = albumTrackHas(t, jstr(p, "column"), jstr(p, "id"));
+        if (jbool(p, "exclude")) {
+            if (has)
+                return false;
+            continue;
+        }
+        auto &c = inc[jstr(p, "column")];
+        ++c.first;
+        c.second += has ? 1 : 0;
+    }
+    for (const auto &[col, c] : inc) {
+        const std::string mode = jstr(jobj(v.focus.obj(), "modes"), col.c_str());
+        if (mode == "all" ? c.second < c.first : c.second == 0)
+            return false;
+    }
+    return true;
+}
+
 bool trackMatches(JsonObject *t, const View &v)
 {
     if (v.favorites && !jbool(t, "favorite"))
+        return false;
+    if (v.picks && !jbool(t, "isPick"))
+        return false;
+    if (v.live && !jbool(t, "isLive"))
+        return false;
+    if (!focusMatches(t, v))
         return false;
     if (v.disc > 0 && jint(t, "disc", 1) != v.disc)
         return false;
@@ -358,6 +389,30 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             rerender();
         });
         gtk_box_append(GTK_BOX(bar), heart);
+        GtkWidget *pick = gtk_toggle_button_new();
+        gtk_button_set_icon_name(GTK_BUTTON(pick), "starred-symbolic");
+        gtk_widget_set_tooltip_text(pick, "Picks only");
+        gtk_widget_set_name(pick, "tracks-picks");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(pick), view->picks);
+        on(pick, "toggled", [pick, view, rerender] {
+            view->picks = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(pick));
+            rerender();
+        });
+        gtk_box_append(GTK_BOX(bar), pick);
+        GtkWidget *live = gtk_toggle_button_new_with_label("Live");
+        gtk_widget_set_tooltip_text(live, "Live tracks only");
+        gtk_widget_set_name(live, "tracks-live");
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(live), view->live);
+        on(live, "toggled", [live, view, rerender] {
+            view->live = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(live));
+            rerender();
+        });
+        gtk_box_append(GTK_BOX(bar), live);
+        gtk_box_append(GTK_BOX(bar), focusToggle(view->focusOpen, int(jlen(jarr(view->focus.obj(), "focus"))), [view, rerender](bool on) {
+            view->focusOpen = on;
+            g_idle_add_once(+[](gpointer p) { (*static_cast<std::function<void()> *>(p))(); delete static_cast<std::function<void()> *>(p); },
+                            new std::function<void()>(rerender));
+        }));
         if (!view->creditKey.empty()) {
             GtkWidget *chip = gtk_button_new();
             GtkWidget *cc = adw_button_content_new();
@@ -375,12 +430,24 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             gtk_box_append(GTK_BOX(bar), chip);
         }
         gtk_box_append(GTK_BOX(outer), bar);
+        if (view->focusOpen) {
+            JsonNode *cols = albumFocusColumns(a);
+            gtk_box_append(GTK_BOX(outer), detailFocusPanel(jarr(cols), view->focus.obj(), [view, rerender](const Jv &focus, const Jv &modes) {
+                view->focus = J{{"focus", focus}, {"modes", modes}};
+                g_idle_add_once(+[](gpointer p) { (*static_cast<std::function<void()> *>(p))(); delete static_cast<std::function<void()> *>(p); },
+                                new std::function<void()>(rerender));
+            }));
+            json_node_unref(cols);
+        }
     }
     bool anyShown = false;
+    int hiddenByFocus = 0;
     for (guint i = 0; i < jlen(tracks); ++i) {
         JsonObject *t = jat(tracks, i);
-        if (!trackMatches(t, *view))
+        if (!trackMatches(t, *view)) {
+            hiddenByFocus += focusMatches(t, *view) ? 0 : 1;
             continue;
+        }
         anyShown = true;
         const int disc = int(jint(t, "disc", 1)) > 0 ? int(jint(t, "disc", 1)) : 1;
         if (!list || (multi && disc != lastDisc)) {
@@ -388,6 +455,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
                 JsonObject *dm = jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str());
                 GtkWidget *head = hbox(12);
                 gtk_widget_add_css_class(head, "disc-header");
+                gtk_widget_set_name(head, ("disc-header-" + std::to_string(disc)).c_str());
                 GtkWidget *texts = vbox(0);
                 gtk_widget_set_hexpand(texts, TRUE);
                 const std::string dt = jstr(dm, "title");
@@ -453,6 +521,35 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         if (jbool(t, "hidden"))
             gtk_widget_add_css_class(row, "track-hidden");
         gtk_list_box_append(GTK_LIST_BOX(list), row);
+    }
+    // a Focus that hides tracks: the counts and "View complete album"
+    if (hiddenByFocus > 0) {
+        JsonArray *f = jarr(view->focus.obj(), "focus");
+        std::string with, without;
+        for (guint i = 0; i < jlen(f); ++i) {
+            std::string &dst = jbool(jat(f, i), "exclude") ? without : with;
+            dst += (dst.empty() ? "" : ", ") + jstr(jat(f, i), "text");
+        }
+        const int shown = int(jlen(tracks)) - hiddenByFocus;
+        std::string line;
+        if (!with.empty())
+            line = (shown == 1 ? std::string("1 track with ") : std::to_string(shown) + " tracks with ") + with;
+        if (!without.empty())
+            line += (line.empty() ? "" : "; ") + (shown == 1 ? std::string("1 track without ") : std::to_string(shown) + " tracks without ") + without;
+        GtkWidget *row = hbox(8);
+        GtkWidget *l = label(line, {"dim-label"});
+        gtk_widget_set_hexpand(l, TRUE);
+        gtk_box_append(GTK_BOX(row), l);
+        GtkWidget *all = gtk_button_new_with_label("View complete album");
+        addClasses(all, {"flat"});
+        gtk_widget_set_name(all, "album-clear-focus");
+        onClick(all, [view, rerender] {
+            view->focus = J();
+            g_idle_add_once(+[](gpointer p) { (*static_cast<std::function<void()> *>(p))(); delete static_cast<std::function<void()> *>(p); },
+                            new std::function<void()>(rerender));
+        });
+        gtk_box_append(GTK_BOX(row), all);
+        gtk_box_append(GTK_BOX(box), row);
     }
     if (!jlen(tracks))
         gtk_box_append(GTK_BOX(box), spinnerPage());
@@ -778,6 +875,7 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     json_array_unref(filtered);
     gtk_box_append(GTK_BOX(holder), rowsShelf("Recommended for you", jarr(a, "recommended"), co));
     gtk_box_append(GTK_BOX(holder), rowsShelf("Similar albums", jarr(a, "similar"), co));
+    albumDiscRuler(p.overlay, GTK_SCROLLED_WINDOW(p.scroll), holder, a);   // the box-set ruler
     if (GtkWidget *more = albumMoreSections(a))
         gtk_box_append(GTK_BOX(holder), more);
     g_idle_add_once(+[](gpointer d) {

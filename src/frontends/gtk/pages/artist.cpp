@@ -508,10 +508,23 @@ void buildCompositionsTab(const StateP &st)
     };
     for (GtkWidget *w : {st->libBtn, st->favBtn, st->count, st->filter, st->sortBtn->widget})
         adw_wrap_box_append(ADW_WRAP_BOX(bar), w);
+    adw_wrap_box_append(ADW_WRAP_BOX(bar), focusToggle(focusOpen("works"), 0, [st](bool on) {
+        focusOpen("works") = on;
+        st->works->refresh();
+    }));
     gtk_box_append(GTK_BOX(box), bar);
     GtkWidget *listBox = vbox(0);
     gtk_box_append(GTK_BOX(box), listBox);
     st->works = std::make_unique<Slots>(listBox);
+    st->works->add([st] { return sigOf(artistNow(st), {"worksFocus", "worksView"}) + (focusOpen("works") ? "o" : "c"); }, [st]() -> GtkWidget * {
+        JsonObject *ar = artistNow(st);
+        if (!ar || !focusOpen("works"))
+            return nullptr;
+        return detailFocusPanel(jarr(ar, "worksFocus"), viewOf(ar), [st](const Jv &focus, const Jv &modes) {
+            if (JsonObject *ar = artistNow(st))
+                changeWorks(ar, {{"focus", focus}, {"modes", modes}});
+        });
+    });
     st->works->add([st] { return sigOf(artistNow(st), {"works", "worksTotal", "worksLoading"}); }, [st]() -> GtkWidget * {
         JsonObject *ar = artistNow(st);
         JsonArray *works = jarr(ar, "works");
@@ -625,7 +638,10 @@ void update(const StateP &st)
         auto redoDisco = [st] { st->disco->refresh(); };
         artistDiscoRefresh() = redoDisco;
         onDestroy(GTK_WIDGET(st->stack), [] { artistDiscoRefresh() = nullptr; });
-        st->disco->add([st] { return sigOf(artistNow(st), {"discographyView", "recordingsView", "discographyViews", "discographyFocusCounts", "discographyStatus"}) + artistDiscoMode(); },
+        st->disco->add([st] {
+            return sigOf(artistNow(st), {"discographyView", "recordingsView", "discographyViews", "discographyFocusCounts", "discographyStatus", "discographyFocus", "recordingsFocus"})
+                   + artistDiscoMode() + (focusOpen("disco") ? "o" : "c");
+        },
                        [st]() -> GtkWidget * { return artistDiscographyBar(artistNow(st)); });
         st->disco->add([st] { return sigOf(artistNow(st), {"recordings", "recordingsLoading", "recordingsMore", "recordingsStatusText"}) + artistDiscoMode(); },
                        [st]() -> GtkWidget * { return artistRecordings(artistNow(st)); });
