@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Roon's bookmarks (DMS BookmarksDialog): "Add bookmark" (name it; Ctrl+B) and "Manage bookmarks"
 // (rename in place, reorder, remove). The list itself lives in Main (saved as {name, page, args}).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string mode: "add"          // add | manage
     property var bookmarks: []

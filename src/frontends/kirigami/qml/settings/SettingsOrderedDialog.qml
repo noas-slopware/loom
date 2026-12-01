@@ -9,7 +9,7 @@ import LoomKirigami
 // by name. Turning one on sends it to the end of the enabled ones, turning one off drops it into
 // the sorted ones; the scroll position stays where it was. Every change is saved at once.
 // With keepOne, the last enabled one stays on (Roon always needs a language).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string intro
     property var source: []                    // [{ enabled, ... }] in Roon's saved order

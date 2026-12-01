@@ -64,7 +64,7 @@ Item {
     }
 
     // --- Create playlist --------------------------------------------------------------------
-    Kirigami.Dialog {
+    SheetDialog {
         id: createDialog
         title: "Create playlist"
         preferredWidth: Kirigami.Units.gridUnit * 22
@@ -90,7 +90,7 @@ Item {
     }
 
     // --- Edit playlist ----------------------------------------------------------------------
-    Kirigami.Dialog {
+    SheetDialog {
         id: editDialog
         property string oid: ""
         property var row: ({})
@@ -164,7 +164,7 @@ Item {
     }
 
     // --- New / Rename folder ----------------------------------------------------------------
-    Kirigami.Dialog {
+    SheetDialog {
         id: folderDialog
         property string editId: ""
         property string parentId: ""
@@ -200,7 +200,7 @@ Item {
     }
 
     // --- Move playlist to a folder ----------------------------------------------------------
-    Kirigami.Dialog {
+    SheetDialog {
         id: moveDialog
         property string oid: ""
         property var row: ({})
@@ -240,7 +240,7 @@ Item {
     }
 
     // --- New Smart Playlist (Roon: Tracks or Albums) ----------------------------------------
-    Kirigami.Dialog {
+    SheetDialog {
         id: smartDialog
         property string mode: "pick"   // pick | tracks | albums
         title: "New Smart Playlist"

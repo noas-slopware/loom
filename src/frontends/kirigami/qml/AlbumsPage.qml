@@ -100,6 +100,8 @@ Kirigami.ScrollablePage {
                 subtitle: cell.model.artist || ""
                 detail: cell.model.format || ""
                 compilation: !!cell.model.compilation
+                rating: cell.model.rating === undefined ? -1 : cell.model.rating
+                isPick: !!cell.model.isPick
                 playable: true
                 menuKind: "album"
                 menuOid: cell.model.oid || ""

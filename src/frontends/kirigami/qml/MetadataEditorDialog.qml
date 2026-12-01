@@ -9,7 +9,7 @@ import LoomKirigami
 // dates (track), hidden and pick, and sends only what changed (editSave). "Prefer file data" per
 // field sends pref "file"; Revert edits sends pref "meta" for every field that has an edit.
 // Cancel and closing send editClear. Roon's texts.
-Kirigami.Dialog {
+SheetDialog {
     id: root
 
     readonly property var info: Roon.editInfo || ({})

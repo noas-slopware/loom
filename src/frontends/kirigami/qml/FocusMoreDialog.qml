@@ -9,7 +9,7 @@ import LoomKirigami
 //            Genres a "Sort by library / alphabetically" switch); a click applies or removes it.
 //  daterange "Added in the last": From / To import dates and quick presets.
 //  range     Inspector track count / disc count: one range slider.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property var column: ({})
     property var applied: []
@@ -112,7 +112,7 @@ Kirigami.Dialog {
                 icon.name: "view-sort"
                 text: root.genreSort === "alpha" ? "Sort alphabetically" : "Sort by library"
                 onClicked: genreSortMenu.popup(genreSortBtn, 0, genreSortBtn.height)
-                Controls.Menu {
+                SheetMenu {
                     id: genreSortMenu
                     Controls.MenuItem { text: "Sort by library"; checkable: true; checked: root.genreSort === "library"; onTriggered: root.genreSort = "library" }
                     Controls.MenuItem { text: "Sort alphabetically"; checkable: true; checked: root.genreSort === "alpha"; onTriggered: root.genreSort = "alpha" }

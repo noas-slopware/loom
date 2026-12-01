@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Roon's Listen Later "played" thresholds (Core-side, per profile): move content to the Played
 // section after a duration or a percentage played, either one.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     readonly property var durationStops: [
         { label: "Never", value: 0 }, { label: "15 min", value: 900 },

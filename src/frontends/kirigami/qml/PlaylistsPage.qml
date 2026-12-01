@@ -193,7 +193,7 @@ Kirigami.ScrollablePage {
                     down: sortMenu.visible
                     Accessible.role: Accessible.ButtonMenu
                     onClicked: sortMenu.popup(sortButton, 0, sortButton.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: sortMenu
                         Controls.MenuItem { text: "Sort by"; enabled: false }
                         Controls.MenuSeparator {}
@@ -234,7 +234,7 @@ Kirigami.ScrollablePage {
                     down: newMenu.visible
                     Accessible.role: Accessible.ButtonMenu
                     onClicked: newMenu.popup(newButton, newButton.width - newMenu.width, newButton.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: newMenu
                         Controls.MenuItem { text: "New playlist"; icon.name: "view-media-playlist"; onTriggered: root.openCreatePlaylist() }
                         Controls.MenuItem { text: "New Smart Playlist"; icon.name: "tools-wizard"; onTriggered: root.openCreateSmartPlaylist() }
@@ -298,7 +298,7 @@ Kirigami.ScrollablePage {
                                 Controls.ToolTip.visible: hovered
                                 Controls.ToolTip.text: text
                                 onClicked: folderMenu.popup(folderMore, folderMore.width - folderMenu.width, folderMore.height)
-                                Controls.Menu {
+                                SheetMenu {
                                     id: folderMenu
                                     Controls.MenuItem {
                                         text: "Rename folder…"

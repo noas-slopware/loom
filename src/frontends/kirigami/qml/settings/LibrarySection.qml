@@ -142,7 +142,7 @@ ColumnLayout {
             Kirigami.Action { text: "Clean up library"; icon.name: "edit-clear-all"; onTriggered: { Roon.muse("libraryCleanUp", {}); cleanConfirm.close(); } }
         ]
     }
-    Kirigami.Dialog {
+    SheetDialog {
         id: skippedDialog
         title: "Skipped files"
         preferredWidth: Kirigami.Units.gridUnit * 34

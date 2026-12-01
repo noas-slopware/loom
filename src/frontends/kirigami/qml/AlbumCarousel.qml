@@ -20,6 +20,8 @@ Shelf {
         subtitle: modelData.artist || ""
         detail: modelData.format || ""
         compilation: !!modelData.compilation
+        rating: modelData.rating === undefined ? -1 : modelData.rating
+        isPick: !!modelData.isPick
         explicitContent: !!modelData.explicit
         inLibrary: !!modelData.inLibrary
         playable: true

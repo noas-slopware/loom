@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Roon's History editor for the plays ticked on the History page: move them to another profile or
 // delete them (with Roon's confirmation). plays = the rows' playOid values.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property var plays: []
     signal done

@@ -7,7 +7,7 @@ import LoomKirigami
 // Roon's playlist picker (add_menu.add_to_playlist): the playlists it can add to (not read-only,
 // not smart) plus "New playlist" for things that are tracks underneath. `scope` is the queue's
 // own picker (upcoming | previous | all).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string kind: "track"
     property string oid: ""

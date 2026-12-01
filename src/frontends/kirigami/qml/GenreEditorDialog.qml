@@ -7,7 +7,7 @@ import LoomKirigami
 // Roon's Genres editor (genre ⋮ > Edit...): the parent genre and the description, each either what
 // the metadata says or a custom value (genre_edit.*_use_meta / *_use_custom). Save writes only what
 // changed (the Core's Library::Edit, via Roon.saveGenreEdit).
-Kirigami.Dialog {
+SheetDialog {
     id: dialog
     property string genre
     readonly property var ed: Roon.genreEdit || ({})

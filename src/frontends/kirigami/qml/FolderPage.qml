@@ -367,7 +367,7 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.text: text
                     onClicked: sortMenu.popup(sortButton, sortButton.width - sortMenu.width, sortButton.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: sortMenu
                         Controls.MenuItem { text: "Sort by"; enabled: false }
                         Controls.MenuSeparator {}
@@ -398,7 +398,7 @@ Kirigami.ScrollablePage {
                     onClicked: chooser.visible ? chooser.close() : chooser.open()
                     // Roon's folderbrowser_spreadsheet_menu: one toggle per column + Restore defaults.
                     // A popup, not a menu: it stays open while columns are toggled.
-                    Controls.Popup {
+                    SheetPopup {
                         id: chooser
                         y: gearButton.height
                         x: gearButton.width - width

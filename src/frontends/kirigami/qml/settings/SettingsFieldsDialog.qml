@@ -6,7 +6,7 @@ import LoomKirigami
 
 // A small form dialog for Settings: one or two text fields, an accept button, Cancel, and an
 // optional extra button on the side (Clear, Disable, Delete profile).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string message
     property string label1

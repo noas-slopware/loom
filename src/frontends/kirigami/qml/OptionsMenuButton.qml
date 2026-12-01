@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // Roon's view/sort button: a flat button naming the current choice (with its direction arrow) that
 // opens a menu of sections (VIEW, SORT BY) of choices and, after them, on/off options.
@@ -35,7 +36,7 @@ Controls.ToolButton {
     Accessible.role: Accessible.ButtonMenu
     onClicked: menu.popup(root, 0, root.height)
 
-    Controls.Menu {
+    SheetMenu {
         id: menu
         Repeater {
             model: root.entries

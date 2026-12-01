@@ -25,15 +25,17 @@ Controls.Popup {
     onClosed: mode = "select"
 
     readonly property Item overlay: Controls.Overlay.overlay
-    width: compact && overlay ? overlay.width - Kirigami.Units.largeSpacing * 2 : Kirigami.Units.gridUnit * 22
+    width: compact && overlay ? overlay.width : Kirigami.Units.gridUnit * 22
     x: {
         if (!overlay) return 0;
-        if (compact || !anchorItem) return (overlay.width - width) / 2;
+        if (compact) return 0;   // a bottom sheet on a phone
+        if (!anchorItem) return (overlay.width - width) / 2;
         const p = anchorItem.mapToItem(overlay, anchorItem.width, 0);
         return Math.max(Kirigami.Units.smallSpacing, Math.min(overlay.width - width - Kirigami.Units.smallSpacing, p.x - width));
     }
     y: {
         if (!overlay) return 0;
+        if (compact) return overlay.height - height;
         const p = anchorItem ? anchorItem.mapToItem(overlay, 0, 0) : Qt.point(0, overlay.height - barsHeight);
         return Math.max(Kirigami.Units.smallSpacing, p.y - height - Kirigami.Units.smallSpacing);
     }

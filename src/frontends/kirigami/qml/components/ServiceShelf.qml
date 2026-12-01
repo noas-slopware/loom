@@ -294,13 +294,13 @@ ColumnLayout {
                     title: gcell.model.title
                     subtitle: gcell.model.artist || ""
                     detail: gcell.model.format || ""
-                    circle: gcell.model.kind === "artist"
+                    circle: gcell.model.kind === "artist" || root.kind === "artists"
                     explicitContent: gcell.model.explicit === true
                     tidal: gcell.model.tidal === true
                     inLibrary: gcell.model.inLibrary === true
                     compilation: gcell.model.compilation === true
-                    playable: gcell.model.kind !== "artist"
-                    menuKind: gcell.model.kind === "artist" ? "artist" : "album"
+                    playable: gcell.model.kind !== "artist" && root.kind !== "artists"
+                    menuKind: gcell.model.kind === "artist" || root.kind === "artists" ? "artist" : "album"
                     menuOid: gcell.model.oid || ""
                     menuKey: gcell.model.key || ""
                     onClicked: root.openItem(gcell.model)

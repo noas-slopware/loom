@@ -7,7 +7,7 @@ import LoomKirigami
 // Roon's "Edit station": name, description, website and the stream URLs of a Live Radio station
 // (liveRadio.stationEdit, from liveRadioStationEdit {key}); Save sends liveRadioStationSave. Stream
 // URLs must be http or https. Where it is, how it is tuned and its languages are Roon's and read-only.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string stationKey: ""
     readonly property var ed: (Roon.liveRadio && Roon.liveRadio.stationEdit) || ({})

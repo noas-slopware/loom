@@ -561,24 +561,26 @@ Kirigami.ApplicationWindow {
         active: false
         sourceComponent: AlertsDialog {}
     }
-    // Alerts the Core raised while the window is open (the alert bar): Roon's toasts carry a message key and its
-    // parameters, which the Core's catalog turns into words; loomd sends the key, so the sender and the event's name stand in.
+    // Alerts the Core raised while the window is open (the alert bar): Roon's own sentence, `text`, as loomd resolved it
+    // from the message key; a toast has no title in Roon. loomd already applies Roon's repeat rules, so nothing is
+    // filtered here: each (id, atMs) is shown once, an alert id that comes again with a newer time shows again.
     property var seenToasts: null
-    function humanize(s) { return String(s || "").replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " ").replace(/^./, c => c.toUpperCase()); }
     Connections {
         target: Roon
         function onAlertsChanged() {
             const t = Roon.alerts.toasts || [];
             if (root.seenToasts === null) {
                 root.seenToasts = {};
-                for (const x of t) root.seenToasts[x.id] = true;
+                for (const x of t) root.seenToasts[x.id + ":" + x.atMs] = true;
                 return;
             }
             for (const x of t) {
-                if (root.seenToasts[x.id])
+                const k = x.id + ":" + x.atMs;
+                if (root.seenToasts[k])
                     continue;
-                root.seenToasts[x.id] = true;
-                root.showPassiveNotification((x.sender ? x.sender + ": " : "") + root.humanize(x.name || x.textKey) + ".");
+                root.seenToasts[k] = true;
+                if (x.text)
+                    root.showPassiveNotification(x.text);
             }
         }
     }
@@ -756,7 +758,7 @@ Kirigami.ApplicationWindow {
         }
     }
     // Roon's bookmarks: Add bookmark…, the saved ones, Manage bookmarks…
-    Controls.Menu {
+    SheetMenu {
         id: bookmarksMenu
         Controls.MenuItem { text: "Add bookmark…"; icon.name: "bookmark-new"; onTriggered: root.addBookmark() }
         Controls.MenuSeparator { visible: zoneDialogs.bookmarks.length > 0 }
@@ -775,7 +777,7 @@ Kirigami.ApplicationWindow {
         Controls.MenuItem { text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; enabled: zoneDialogs.bookmarks.length > 0; onTriggered: zoneDialogs.openManageBookmarks() }
     }
     // Roon's profile popup: every profile (the current one checked; click another to switch), Settings.
-    Controls.Menu {
+    SheetMenu {
         id: profileMenu
         Instantiator {
             model: Roon.profiles || []
@@ -793,7 +795,7 @@ Kirigami.ApplicationWindow {
         Controls.MenuItem { text: "Settings"; icon.name: "configure"; onTriggered: root.showPage("settings") }
     }
     // The app menu (sidebar header): bookmarks, Settings, Keyboard shortcuts, About.
-    Controls.Menu {
+    SheetMenu {
         id: appMenu
         Controls.MenuItem { text: "Add bookmark…"; icon.name: "bookmark-new"; onTriggered: root.addBookmark() }
         Controls.MenuItem { text: "Manage bookmarks…"; icon.name: "bookmarks-organize"; enabled: zoneDialogs.bookmarks.length > 0; onTriggered: zoneDialogs.openManageBookmarks() }
@@ -944,7 +946,7 @@ Kirigami.ApplicationWindow {
                             Controls.ToolTip.visible: hovered
                             Controls.ToolTip.text: text
                             onClicked: plAddMenu.popup(plAdd, 0, plAdd.height)
-                            Controls.Menu {
+                            SheetMenu {
                                 id: plAddMenu
                                 Controls.MenuItem { text: "New Playlist"; icon.name: "list-add"; onTriggered: root.openCreatePlaylist() }
                                 Controls.MenuItem { text: "New Smart Playlist"; icon.name: "view-media-playlist"; onTriggered: root.openCreateSmartPlaylist() }
@@ -959,7 +961,7 @@ Kirigami.ApplicationWindow {
                             Controls.ToolTip.visible: hovered
                             Controls.ToolTip.text: text
                             onClicked: plSortMenu.popup(plSort, 0, plSort.height)
-                            Controls.Menu {
+                            SheetMenu {
                                 id: plSortMenu
                                 Controls.MenuItem { text: "Sort by"; enabled: false }
                                 Repeater {
@@ -1077,7 +1079,7 @@ Kirigami.ApplicationWindow {
             Kirigami.Action { text: "Specify Core IP"; icon.name: "network-connect"; onTriggered: coreDialog.open() }
         ]
     }
-    Kirigami.Dialog {
+    SheetDialog {
         id: coreDialog
         title: "Find your Roon Core"
         preferredWidth: Kirigami.Units.gridUnit * 24
@@ -1115,7 +1117,7 @@ Kirigami.ApplicationWindow {
     }
 
     // ---------------------------------------------------------------- keyboard shortcuts
-    Kirigami.Dialog {
+    SheetDialog {
         id: shortcutsDialog
         title: "Keyboard shortcuts"
         preferredWidth: Kirigami.Units.gridUnit * 26

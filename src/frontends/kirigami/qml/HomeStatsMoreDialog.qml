@@ -8,7 +8,7 @@ import LoomKirigami
 // listening time, with its own period (it is its own query, so the Home card's period doesn't move).
 // Roon.homeStatsMore = { kind, period, periods:[{id,text}], loading, failed, max, rows:[{ key, oid, title,
 // image, minutes, artist }] }. Built when first opened (Main's Loader).
-Kirigami.Dialog {
+SheetDialog {
     id: dlg
     property string kind: "artists"
     readonly property var m: Roon.homeStatsMore || ({})

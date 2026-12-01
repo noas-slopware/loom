@@ -7,7 +7,7 @@ import LoomKirigami
 // Lyrics, credits or file info ("View file info…" / "View TIDAL info…") of one track
 // (Roon.trackSheet), as Roon's sheet: credits open the person, file info values can be selected
 // (paths get copied), and "View on <service>" opens the track there.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property var s: ({})
 

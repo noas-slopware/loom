@@ -241,6 +241,8 @@ Kirigami.ScrollablePage {
                     menuKind: ["album", "artist", "work", "playlist"].indexOf(modelData.kind) >= 0 ? modelData.kind : ""
                     menuOid: modelData.oid || ""
                     menuKey: modelData.key || ""
+                    rating: modelData.kind === "album" && modelData.rating !== undefined ? modelData.rating : -1
+                    isPick: modelData.kind === "album" && !!modelData.isPick
                     onClicked: pg.open(modelData)
                 }
             }

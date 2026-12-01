@@ -64,7 +64,7 @@ Kirigami.ScrollablePage {
                 Controls.ToolTip.visible: hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                Controls.Menu {
+                SheetMenu {
                     id: llMenu
                     Controls.MenuItem {
                         text: "Mark all as unplayed"

@@ -144,6 +144,8 @@ Kirigami.ScrollablePage {
                 // "Played today" / "Added 11 days ago" where Home says when, else the album's format line.
                 detail: modelData.kind === "track" ? "by " + (modelData.subtitle || "") : (modelData.when || modelData.format || "")
                 compilation: !!modelData.compilation
+                rating: modelData.rating === undefined ? -1 : modelData.rating
+                isPick: !!modelData.isPick
                 playable: (modelData.kind === "track" && !!modelData.oid) || (modelData.kind !== "track" && !!modelData.key)
                 menuKind: modelData.kind === "track" ? "track" : "album"
                 menuOid: modelData.oid || ""
@@ -284,6 +286,8 @@ Kirigami.ScrollablePage {
                         subtitle: modelData.artist || ""
                         detail: modelData.format || ""
                         compilation: !!modelData.compilation
+                        rating: modelData.rating === undefined ? -1 : modelData.rating
+                        isPick: !!modelData.isPick
                         playable: !!modelData.key
                         menuKind: "album"
                         menuOid: modelData.oid || ""
@@ -592,7 +596,7 @@ Kirigami.ScrollablePage {
                     down: periodMenu.visible
                     Accessible.role: Accessible.ButtonMenu
                     onClicked: periodMenu.popup(periodButton, periodButton.width - periodMenu.implicitWidth, periodButton.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: periodMenu
                         Repeater {
                             model: statsSection.s ? (statsSection.s.periods || []) : []

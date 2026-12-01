@@ -49,7 +49,7 @@ Kirigami.ScrollablePage {
                 down: scopeMenu.visible
                 Accessible.role: Accessible.ButtonMenu
                 onClicked: scopeMenu.popup(scopeBtn, 0, scopeBtn.height)
-                Controls.Menu {
+                SheetMenu {
                     id: scopeMenu
                     Controls.MenuItem {
                         text: "My Tags"
@@ -90,7 +90,7 @@ Kirigami.ScrollablePage {
                 down: sortMenu.visible
                 Accessible.role: Accessible.ButtonMenu
                 onClicked: sortMenu.popup(sortBtn, 0, sortBtn.height)
-                Controls.Menu {
+                SheetMenu {
                     id: sortMenu
                     Controls.MenuItem { text: "Sort by"; enabled: false }
                     Controls.MenuSeparator {}

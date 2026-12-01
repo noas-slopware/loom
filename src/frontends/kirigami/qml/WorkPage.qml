@@ -63,7 +63,7 @@ Kirigami.ScrollablePage {
     }
 
     // One recording's ⋮ (Roon's): play it, its track menu, the album, each performer.
-    Controls.Menu {
+    SheetMenu {
         id: recMenu
         property var row: ({})
         Controls.MenuItem { text: "Play now"; icon.name: "media-playback-start"; onTriggered: Roon.playRecording(recMenu.row.index, "now") }

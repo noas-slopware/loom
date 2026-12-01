@@ -452,7 +452,7 @@ Item {
     }
 
     // Create tag
-    Kirigami.Dialog {
+    SheetDialog {
         id: createTagDialog
         title: "Create tag"
         preferredWidth: Kirigami.Units.gridUnit * 22
@@ -520,7 +520,7 @@ Item {
             }
         ]
     }
-    Kirigami.Dialog {
+    SheetDialog {
         id: copyDialog
         property string oid
         title: "Copy playlist"

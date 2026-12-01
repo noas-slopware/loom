@@ -85,6 +85,8 @@ Kirigami.ScrollablePage {
             required property string image
             required property string format
             required property string oid
+            required property var rating
+            required property var isPick
             width: grid.cellWidth
             height: grid.cellHeight
             AlbumCell {
@@ -95,6 +97,8 @@ Kirigami.ScrollablePage {
                 title: cell.title
                 subtitle: cell.artist
                 detail: cell.format
+                rating: cell.rating === undefined || cell.rating === null ? -1 : cell.rating
+                isPick: !!cell.isPick
                 playable: true
                 menuKind: "album"
                 menuOid: cell.oid

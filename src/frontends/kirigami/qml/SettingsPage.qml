@@ -83,7 +83,9 @@ FormCard.FormCardPage {
         if (Roon.prefs.albumCompilation) on.push("Compilation");
         if (Roon.prefs.albumExplicit !== false) on.push("Explicit");
         if (Roon.prefs.albumTidal !== false) on.push("TIDAL");
+        if (Roon.prefs.albumPick) on.push("Pick");
         if (Roon.prefs.albumInLibrary !== false) on.push("In library");
+        if (Roon.prefs.albumRating) on.push("Rating");
         return on.length ? on.join(" · ") : "None shown";
     }
     function languagesSummary() {
@@ -264,8 +266,9 @@ FormCard.FormCardPage {
             FormCard.FormHeader { title: "Roon Core" }
             FormCard.FormCard {
                 FormCard.FormTextDelegate {
-                    text: Roon.coreName || "No Core yet"
-                    description: Roon.coreVersion
+                    text: Roon.coreName || (Roon.internalLink === "connecting" ? "Connecting to the Core…"
+                                          : Roon.internalLink === "searching" ? "Searching for a Roon Core…" : "No Core yet")
+                    description: Roon.coreVersion || (Roon.coreName ? "" : (Roon.internalLink === "connecting" || Roon.internalLink === "searching") ? "This takes a moment." : "")
                     trailing: Controls.Button { text: "Reconnect"; icon.name: "view-refresh"; onClicked: Roon.reconnect() }
                 }
                 FormCard.FormDelegateSeparator {}
@@ -471,7 +474,7 @@ FormCard.FormCardPage {
                                     Controls.ToolTip.visible: hovered
                                     Controls.ToolTip.text: text
                                     onClicked: locMenu.popup(locMore, locMore.width - locMenu.width, locMore.height)
-                                    Controls.Menu {
+                                    SheetMenu {
                                         id: locMenu
                                         Controls.MenuItem {
                                             visible: !!loc.modelData.canRescan
@@ -1085,7 +1088,7 @@ FormCard.FormCardPage {
                                             Controls.ToolTip.visible: hovered
                                             Controls.ToolTip.text: text
                                             onClicked: devMenu.popup(this, 0, height)
-                                            Controls.Menu {
+                                            SheetMenu {
                                                 id: devMenu
                                                 Controls.MenuItem {
                                                     visible: devWrap.canUse

@@ -86,6 +86,8 @@ ColumnLayout {
             detail: modelData.format || ""
             overline: modelData.overline || ""
             compilation: !!modelData.compilation
+            rating: modelData.rating === undefined ? -1 : modelData.rating
+            isPick: !!modelData.isPick
             playable: true
             menuKind: "album"
             menuOid: modelData.oid || ""

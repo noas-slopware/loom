@@ -9,7 +9,7 @@ import LoomKirigami
 // closes (Done, Enter, Escape, a click outside) and only when it was edited; crossfade and
 // leveling apply at once. Sleep: 15 min / 30 min / 45 min / 1 hr / 2 hrs, current one checked,
 // "Stops at HH:mm." while on, Turn off.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string mode: "settings"
     readonly property var zs: Roon.zoneSettings

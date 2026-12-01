@@ -36,6 +36,8 @@ ColumnLayout {
                 detail: modelData.format || modelData.detail || ""
                 overline: modelData.overline || ""
                 compilation: !!modelData.compilation
+                rating: modelData.rating === undefined ? -1 : modelData.rating
+                isPick: !!modelData.isPick
                 explicitContent: !!modelData.explicit
                 inLibrary: !!modelData.inLibrary
                 circle: root.people

@@ -14,7 +14,7 @@ import LoomKirigami
 //   result   "Some tracks were not deleted" with the rows of Roon.deleteResult.failed, OK
 // Streaming-only previews (counts.local == 0) keep "Remove from library": Cancel / Remove.
 // Cancel or close anywhere before confirming is clearDeletePreview.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string step: "summary"       // summary | items | confirm | result
     property bool understood: false

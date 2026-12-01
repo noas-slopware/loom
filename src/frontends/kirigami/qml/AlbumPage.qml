@@ -282,7 +282,7 @@ Kirigami.ScrollablePage {
                     down: focusMenu.visible
                     Accessible.role: Accessible.ButtonMenu
                     onClicked: focusMenu.popup(focusBtn, 0, focusBtn.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: focusMenu
                         Controls.MenuItem { text: "All tracks"; checkable: true; checked: !page.creditFilter; onTriggered: page.creditFilter = null }
                         Controls.MenuSeparator {}
@@ -306,7 +306,7 @@ Kirigami.ScrollablePage {
                     down: discMenu.visible
                     Accessible.role: Accessible.ButtonMenu
                     onClicked: discMenu.popup(discBtn, 0, discBtn.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: discMenu
                         Controls.MenuItem { text: "All discs"; checkable: true; checked: page.discFilter === 0; onTriggered: page.discFilter = 0 }
                         Repeater {
@@ -608,7 +608,7 @@ Kirigami.ScrollablePage {
                                     text: "More"
                                     display: Controls.AbstractButton.IconOnly
                                     onClicked: verMenu.popup(verMore, verMore.width - verMenu.width, verMore.height)
-                                    Controls.Menu {
+                                    SheetMenu {
                                         id: verMenu
                                         Controls.MenuItem {
                                             text: "Make primary"
@@ -646,6 +646,8 @@ Kirigami.ScrollablePage {
                 subtitle: modelData.artist || ""
                 detail: modelData.format || ""
                 compilation: !!modelData.compilation
+                rating: modelData.rating === undefined ? -1 : modelData.rating
+                isPick: !!modelData.isPick
                 playable: true
                 menuKind: "album"
                 menuOid: modelData.oid || ""

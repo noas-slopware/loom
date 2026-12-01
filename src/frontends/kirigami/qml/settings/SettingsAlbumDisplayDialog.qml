@@ -5,9 +5,9 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
-// Roon's Customize album display: a preview tile that follows the switches, and the six switches
+// Roon's Customize album display: a preview tile that follows the switches, and the eight switches
 // (each saves at once).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     readonly property bool narrow: Kirigami.Units.gridUnit * 38 > (Router.window ? Router.window.width : 1000)
     readonly property string previewDetail: {
@@ -48,6 +48,8 @@ Kirigami.Dialog {
                 explicitContent: true
                 tidal: true
                 inLibrary: true
+                rating: 7
+                isPick: true
             }
         }
         FormCard.FormCard {
@@ -60,7 +62,9 @@ Kirigami.Dialog {
                     { key: "albumCompilation", label: "Show compilation badge", on: !!Roon.prefs.albumCompilation },
                     { key: "albumExplicit", label: "Show explicit badge", on: Roon.prefs.albumExplicit !== false },
                     { key: "albumTidal", label: "Show TIDAL badge", on: Roon.prefs.albumTidal !== false },
-                    { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false }
+                    { key: "albumPick", label: "Show album pick badge", on: !!Roon.prefs.albumPick },
+                    { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false },
+                    { key: "albumRating", label: "Show album rating", on: !!Roon.prefs.albumRating }
                 ]
                 delegate: FormCard.FormSwitchDelegate {
                     required property var modelData

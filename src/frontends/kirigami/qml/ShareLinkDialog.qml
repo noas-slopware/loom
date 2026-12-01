@@ -6,7 +6,7 @@ import LoomKirigami
 
 // The menus' "Share…": Roon's sharable link for an album, track or artist (Roon.shareLink = { kind, oid,
 // loading, url, failed }), with Copy. Roon's image share cards and the Imgur upload are not offered.
-Kirigami.Dialog {
+SheetDialog {
     id: dlg
     readonly property var sl: Roon.shareLink || ({})
     title: "Share"

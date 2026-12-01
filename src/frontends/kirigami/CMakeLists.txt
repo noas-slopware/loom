@@ -137,6 +137,9 @@ qt_add_qml_module(loom-kirigami
         qml/components/ConcertsSection.qml
         qml/components/SeekSlider.qml
         qml/components/MeterBar.qml
+        qml/components/SheetDialog.qml
+        qml/components/SheetMenu.qml
+        qml/components/SheetPopup.qml
         qml/shell/ZonePicker.qml
         qml/shell/VolumePopup.qml
         qml/shell/ZoneSettingsDialog.qml

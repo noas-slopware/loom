@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Roon's "Add network share": the share's location, and the account when it needs one.
 // Add -> storageAddShare {path, username, password, workgroup}; the folder picker then lists the share.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     title: "Add network share"
     preferredWidth: Kirigami.Units.gridUnit * 26

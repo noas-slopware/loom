@@ -130,7 +130,7 @@ Rectangle {
                         Layout.preferredHeight: Layout.preferredWidth
                     }
                 }
-                Controls.Menu {
+                SheetMenu {
                     id: colMenu
                     Controls.MenuItem {
                         text: col.pinnedHere ? "Unpin" : "Pin"

@@ -9,7 +9,7 @@ import LoomKirigami
 // (Roon.exportInfo: { scope, loading, failed, count, tracks:[{ title, artist, album, format, filePath,
 // outputPath, ...}], manifestCsv }); copying and re-tagging are not done by Loom, so this shows what Roon
 // would export and offers the list to copy.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     readonly property var info: Roon.exportInfo || ({})
     readonly property var tracks: info.tracks || []

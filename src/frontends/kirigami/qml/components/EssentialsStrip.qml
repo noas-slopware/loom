@@ -47,7 +47,7 @@ ColumnLayout {
             text: "More"
             display: Controls.AbstractButton.IconOnly
             onClicked: essMenu.popup(essMore, essMore.width - essMenu.implicitWidth, essMore.height)
-            Controls.Menu {
+            SheetMenu {
                 id: essMenu
                 Controls.MenuItem { text: "Hide Essentials for this artist"; icon.name: "view-hidden"; onTriggered: Roon.muse("essentialsHide", { hidden: true }) }
             }

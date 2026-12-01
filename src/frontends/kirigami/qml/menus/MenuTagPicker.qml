@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Roon's Manage Tags for a ⋯ menu's item (or, target "genre", the open genre page): every tag with
 // a check for the ones it has (smart tags fill themselves, so they're read-only), plus a new tag.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     property string target: "album"
     property string kind: ""      // "" = the open album / target page

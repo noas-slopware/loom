@@ -153,7 +153,7 @@ ColumnLayout {
             Kirigami.Action { text: "Start"; icon.name: "dialog-ok"; onTriggered: { Roon.muse("backupNowManual", { entry: root.manualEntry }); confirmManual.close(); } }
         ]
     }
-    Kirigami.Dialog {
+    SheetDialog {
         id: manager
         title: "Backup manager"
         preferredWidth: Kirigami.Units.gridUnit * 28

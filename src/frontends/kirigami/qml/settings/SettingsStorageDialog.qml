@@ -10,7 +10,7 @@ import LoomKirigami
 // "Automatic rescan interval". Save sends storageAdd {entry, ignorePatterns, ignoreItunes,
 // ignorePlaylists, rescanDelay, schedule}, or storageEdit {oid, ...} (with `entry` only when the
 // folder changed); Cancel and every close send storageCloseBrowse.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     // The location being edited ({oid, name, path, canEditLocation, canEditOptions, config}), or null to add.
     property var location: null

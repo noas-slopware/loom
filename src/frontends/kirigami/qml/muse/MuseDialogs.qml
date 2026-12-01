@@ -31,7 +31,7 @@ Item {
         confirmDialog.open();
     }
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: nameDialog
         property string label
         property string okText: "Save"

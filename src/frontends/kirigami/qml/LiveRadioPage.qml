@@ -100,7 +100,7 @@ Kirigami.ScrollablePage {
                 text: "Languages"
                 display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                 onClicked: langMenu.popup(langButton, 0, langButton.height)
-                Controls.Menu {
+                SheetMenu {
                     id: langMenu
                     Instantiator {
                         model: (Roon.liveRadio && Roon.liveRadio.languages) || []

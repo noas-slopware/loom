@@ -8,7 +8,7 @@ import LoomKirigami
 // Roon's Displays (Settings > Displays and the volume popup's Displays dialog): each display shows the
 // selected zone's Now Playing. Per display: "Display on" (Display now / Stop display), "Start on
 // playback" or "Don't start on playback" for this zone, enabled and lyrics toggles where the display
-// has them, and Rename display. Roon.displays rows: { oid, name, type, enabled, active, automatic,
+// has them, and Rename display. Roon.displays rows: { oid, name, type (Roon's name for it), typeRaw, enabled, active, automatic,
 // supportsEnabled, supportsLyrics, lyrics }; every change comes back as the same prop.
 ColumnLayout {
     id: root
@@ -16,7 +16,7 @@ ColumnLayout {
     spacing: 0
 
     function statusText(d) {
-        const where = d.type === "Chromecast" ? "Chromecast" : "Display";
+        const where = d.type || "Display";   // Roon's own name: Chromecast, RoonOS, Web display
         if (d.supportsEnabled && !d.enabled)
             return where + " · Disabled";
         return where + (d.active ? " · Showing " + (Roon.currentZone.name || "this zone") : d.automatic ? " · Starts on playback" : "");
@@ -47,7 +47,7 @@ ColumnLayout {
             FormCard.FormCard {
                 FormCard.FormTextDelegate {
                     text: root.statusText(card.modelData)
-                    icon.name: card.modelData.type === "Chromecast" ? "video-television" : "video-display"
+                    icon.name: card.modelData.type === "Chromecast" ? "video-television" : card.modelData.type === "Web display" ? "internet-web-browser" : "video-display"
                 }
                 FormCard.FormSwitchDelegate {
                     text: "Display on"
@@ -90,7 +90,7 @@ ColumnLayout {
         FormCard.FormButtonDelegate { text: "Open"; icon.name: "document-open-remote"; onClicked: Qt.openUrlExternally(Roon.webDisplayUrl) }
     }
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: renameDialog
         property string oid
         title: "Rename display"

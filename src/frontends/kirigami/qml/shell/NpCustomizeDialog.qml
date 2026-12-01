@@ -8,7 +8,7 @@ import LoomKirigami
 // each with a switch; the Now playing page's background (Album art / Artist photo); "Show track
 // format". Saved at once in Roon's nowplaying_pages_v2 shape ({type, bg, checked}). "Clean" stays
 // in the stored list (the order round-trips) but isn't offered.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     readonly property var names: ({
         Nowplaying: "Now playing", Lyrics: "Lyrics", Composition: "Composition description",

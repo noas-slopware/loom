@@ -8,7 +8,8 @@ import LoomKirigami
 // when `artists` [{key,name}] is given, else the plain `subtitle`), and Roon's album-display line
 // (`detail`: album rows already carry it as `format`, "FLAC 48/24 | ∫ 5", per Customize album display).
 // Badges in the cover's corner per Settings: explicit (prefs.albumExplicit), TIDAL (albumTidal),
-// in library (albumInLibrary), compilation (albumCompilation). circle = an artist (PersonAvatar).
+// in library (albumInLibrary), compilation (albumCompilation), and in the top corner Roon's pick badge
+// (albumPick, "Show album pick badge") and the profile's star rating (albumRating, "Show album rating"). circle = an artist (PersonAvatar).
 // The Play button sits on the cover on hover (desktop) and only when playable is set; touch
 // devices open the album by tapping, as Roon's mobile app does.
 Item {
@@ -25,6 +26,8 @@ Item {
     property bool explicitContent: false
     property bool tidal: false
     property bool inLibrary: false
+    property int rating: -1             // this profile's rating, half stars 0..10 (-1 = none); shown per prefs.albumRating
+    property bool isPick: false         // Roon's "Pick" badge; shown per prefs.albumPick
     property bool playable: false
     property string fallbackIcon: "media-optical-audio"   // stations: "radio", playlists...
     // Right click / long press opens this item's menu (the one its ⋯ would): the kind ("album",
@@ -105,6 +108,31 @@ Item {
             }
             Loader {
                 anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: Kirigami.Units.smallSpacing
+                active: (root.isPick && !!Roon.prefs.albumPick) || (root.rating > 0 && !!Roon.prefs.albumRating)
+                sourceComponent: Row {
+                    spacing: Kirigami.Units.smallSpacing
+                    Badge { visible: root.isPick && !!Roon.prefs.albumPick; label: "Pick"; iconName: "starred-symbolic" }
+                    Rectangle {
+                        visible: root.rating > 0 && !!Roon.prefs.albumRating
+                        height: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
+                        width: stars.implicitWidth + Kirigami.Units.smallSpacing * 2
+                        radius: height / 2
+                        color: Qt.rgba(0, 0, 0, 0.62)
+                        StarRating {
+                            id: stars
+                            anchors.centerIn: parent
+                            readOnly: true
+                            value: Math.max(0, root.rating)
+                            starSize: Kirigami.Units.iconSizes.small - 4
+                            emptyColor: Qt.rgba(1, 1, 1, 0.45)
+                        }
+                    }
+                }
+            }
+            Loader {
+                anchors.left: parent.left
                 anchors.bottom: parent.bottom
                 anchors.margins: Kirigami.Units.smallSpacing
                 active: (root.explicitContent && Roon.prefs.albumExplicit !== false)
@@ -178,12 +206,13 @@ Item {
         property string label
         property string iconName
         height: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
-        width: label !== "" ? Math.max(height, lbl.implicitWidth + Kirigami.Units.smallSpacing * 2) : height
+        width: label !== "" ? Math.max(height, lbl.implicitWidth + Kirigami.Units.smallSpacing * 2 + (iconName !== "" ? Kirigami.Units.iconSizes.small : 0)) : height
         radius: height / 2
         color: Qt.rgba(0, 0, 0, 0.62)
         Controls.Label {
             id: lbl
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            x: parent.iconName !== "" ? parent.height * 0.25 + Kirigami.Units.iconSizes.small : (parent.width - width) / 2
             visible: parent.label !== ""
             text: parent.label
             color: "white"
@@ -191,7 +220,8 @@ Item {
             font.weight: Font.Bold
         }
         Kirigami.Icon {
-            anchors.centerIn: parent
+            anchors.verticalCenter: parent.verticalCenter
+            x: parent.label !== "" ? parent.height * 0.25 : (parent.width - width) / 2
             visible: parent.iconName !== ""
             width: Kirigami.Units.iconSizes.small - 2
             height: width

@@ -10,7 +10,7 @@ import LoomKirigami
 // error, root, default}] } or { drive, entry, parent, path, isRoot, entries [{oid, name, path,
 // restricted, readOnly}] }; it re-emits on every call, so nothing here reacts to the signal itself.
 // Select -> chosen(entryOid, path).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     readonly property var br: Roon.storageBrowse || ({})
     readonly property var drives: br.drives || []
@@ -132,7 +132,7 @@ Kirigami.Dialog {
         }
     }
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: newFolder
         title: "New folder"
         preferredWidth: Kirigami.Units.gridUnit * 22

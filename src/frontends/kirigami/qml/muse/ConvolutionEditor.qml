@@ -50,7 +50,7 @@ FormCard.FormCard {
 
     // The same prop re-emits on every upload; only a refusal asked for here opens the list.
     onResultChanged: if (asked && result.ok === false && errors.length > 0) { asked = false; errorDialog.open(); }
-    Kirigami.Dialog {
+    SheetDialog {
         id: errorDialog
         title: "Error loading convolution filter"
         preferredWidth: Kirigami.Units.gridUnit * 28

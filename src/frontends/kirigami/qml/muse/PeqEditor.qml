@@ -33,7 +33,7 @@ ColumnLayout {
             text: "Add operation"
             icon.name: "list-add"
             onClicked: addMenu.popup(addBtn, 0, addBtn.height)
-            Controls.Menu {
+            SheetMenu {
                 id: addMenu
                 Repeater {
                     model: root.item.addFilterTypes || []
@@ -94,7 +94,7 @@ ColumnLayout {
                         text: "Operation actions"
                         display: Controls.AbstractButton.IconOnly
                         onClicked: opMenu.popup(opMenuBtn, 0, opMenuBtn.height)
-                        Controls.Menu {
+                        SheetMenu {
                             id: opMenu
                             Controls.MenuItem {
                                 text: "Move up"; icon.name: "go-up"; enabled: op.index > 0
@@ -278,7 +278,7 @@ ColumnLayout {
     }
 
     // "Add mixing rule": input channel, output channel, gain.
-    Kirigami.Dialog {
+    SheetDialog {
         id: ruleDialog
         readonly property var f: root.filters[root.addRuleFor] || ({})
         readonly property var chans: f.allChannels || []

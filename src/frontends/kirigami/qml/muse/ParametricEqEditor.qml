@@ -97,7 +97,7 @@ ColumnLayout {
             Controls.ToolTip.visible: hovered
             Controls.ToolTip.text: text
             onClicked: eqMenu.popup(eqMenuBtn, 0, eqMenuBtn.height)
-            Controls.Menu {
+            SheetMenu {
                 id: eqMenu
                 Controls.MenuItem { text: "Load EQ"; enabled: false }
                 Repeater {
@@ -310,7 +310,7 @@ ColumnLayout {
     }
 
     // ---- EQ presets: rename or delete
-    Kirigami.Dialog {
+    SheetDialog {
         id: eqManage
         title: "EQ presets"
         preferredWidth: Kirigami.Units.gridUnit * 22

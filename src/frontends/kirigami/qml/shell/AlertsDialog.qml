@@ -10,7 +10,7 @@ import LoomKirigami
 // action {label, target | url} }], count (rows that need attention), total }. An action opens a
 // Settings page or a web link; the stale-work notice also has Roon's "Remind me later".
 // Built when first opened (Main's Loader) so the closed window carries none of it.
-Kirigami.Dialog {
+SheetDialog {
     id: dlg
     readonly property var al: Roon.alerts || ({})
     readonly property var items: al.items || []

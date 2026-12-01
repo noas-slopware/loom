@@ -225,7 +225,7 @@ Item {
                     text: "Move"
                     display: Controls.AbstractButton.TextBesideIcon
                     onClicked: moveMenu.popup(moveBtn, 0, moveBtn.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: moveMenu
                         Controls.MenuItem {
                             text: "Move to next"
@@ -500,7 +500,7 @@ Item {
                                     Controls.ToolTip.visible: hovered
                                     Controls.ToolTip.text: text
                                     onClicked: dislikeMenu.popup(thumbDown, thumbDown.width - dislikeMenu.implicitWidth, thumbDown.height)
-                                    Controls.Menu {
+                                    SheetMenu {
                                         id: dislikeMenu
                                         Controls.MenuItem { text: "I don't like this track"; icon.name: "dialog-cancel"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "dislike" }) }
                                         Controls.MenuItem { text: "I don't want to hear this right now"; icon.name: "chronometer"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "not_right_now" }) }
@@ -655,7 +655,7 @@ Item {
                     Controls.ToolTip.visible: hovered
                     Controls.ToolTip.text: text
                     onClicked: radioMenu.popup(radioMore, radioMore.width - radioMenu.width, radioMore.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: radioMenu
                         Controls.MenuItem {
                             visible: !!root.ri.supportsExplicitFilter

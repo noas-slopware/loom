@@ -39,7 +39,7 @@ RowLayout {
         onClicked: Roon.chooseSort(root.page, "random")
     }
 
-    Controls.Menu {
+    SheetMenu {
         id: menu
         Controls.MenuItem {
             text: "Sort by"

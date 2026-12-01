@@ -49,7 +49,7 @@ Kirigami.ScrollablePage {
     readonly property bool linked: Roon.internalLink === "connected"
     onLinkedChanged: if (linked) load()
 
-    Controls.Menu {
+    SheetMenu {
         id: moreMenu
         Controls.MenuItem { text: "Add to tag"; icon.name: "tag"; onTriggered: Router.window.openTagPicker("genre") }
         Controls.MenuItem { text: "Edit…"; icon.name: "document-edit"; onTriggered: genreEditor.openFor(page.name) }
@@ -185,6 +185,8 @@ Kirigami.ScrollablePage {
                 required property string image
                 required property string format
                 required property string oid
+                required property var rating
+                required property var isPick
                 width: albumsShelf.itemWidth
                 height: albumsShelf.itemHeight
                 AlbumCell {
@@ -193,6 +195,8 @@ Kirigami.ScrollablePage {
                     title: albumItem.title
                     subtitle: albumItem.artist
                     detail: albumItem.format
+                    rating: albumItem.rating === undefined || albumItem.rating === null ? -1 : albumItem.rating
+                    isPick: !!albumItem.isPick
                     playable: true
                     menuKind: "album"
                     menuOid: albumItem.oid

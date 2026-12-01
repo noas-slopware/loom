@@ -68,7 +68,7 @@ Kirigami.ScrollablePage {
         property string columns: "length,artist,album"
     }
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: improveDialog
         title: "Improve playlist"
         preferredWidth: Kirigami.Units.gridUnit * 24
@@ -252,7 +252,7 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: "Choose columns"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: chooser.visible ? chooser.close() : chooser.open()
-                    Controls.Popup {
+                    SheetPopup {
                         id: chooser
                         y: gear.height
                         x: gear.width - width

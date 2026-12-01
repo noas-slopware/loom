@@ -95,7 +95,7 @@ ColumnLayout {
         }
     }
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: changeLog
         title: "Change log"
         preferredWidth: Kirigami.Units.gridUnit * 30

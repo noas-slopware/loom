@@ -80,6 +80,8 @@ Kirigami.ScrollablePage {
                 // "Added 11 days ago" / "Played today" where Home has it, else the album's format line.
                 detail: pg.artists ? "" : cell.isTrack ? "by " + (cell.modelData.subtitle || "") : (cell.modelData.when || cell.modelData.format || "")
                 compilation: !!cell.modelData.compilation
+                rating: cell.modelData.rating === undefined ? -1 : cell.modelData.rating
+                isPick: !!cell.modelData.isPick
                 playable: !pg.artists && (pg.playlists ? !!cell.modelData.oid : cell.isTrack ? !!cell.modelData.oid : !!cell.modelData.key)
                 menuKind: pg.artists ? "artist" : pg.playlists ? "playlist" : cell.isTrack ? "track" : "album"
                 menuOid: cell.modelData.oid || ""

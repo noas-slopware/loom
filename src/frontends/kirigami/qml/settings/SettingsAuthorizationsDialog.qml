@@ -6,7 +6,7 @@ import LoomKirigami
 
 // Extensions authorized to connect to this Core (RoonApi::Authorizations). Loom's own
 // authorization is required, so it can't be revoked.
-Kirigami.Dialog {
+SheetDialog {
     id: root
     title: "Extension authorizations"
     preferredWidth: Kirigami.Units.gridUnit * 28

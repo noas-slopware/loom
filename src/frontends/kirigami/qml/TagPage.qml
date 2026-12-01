@@ -97,7 +97,7 @@ Kirigami.ScrollablePage {
         return bits.join(" · ");
     }
 
-    Controls.Menu {
+    SheetMenu {
         id: tagMenu
         Controls.MenuItem { text: "Rename tag…"; icon.name: "edit-rename"; onTriggered: { renameField.text = page.info.name || ""; renameDialog.open(); } }
         Controls.MenuItem {
@@ -116,7 +116,7 @@ Kirigami.ScrollablePage {
         Controls.MenuItem { text: "Delete tag…"; icon.name: "edit-delete"; onTriggered: Router.window.confirmDeleteTag(page.tagOid, page.info.name || "") }
     }
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: renameDialog
         title: "Rename tag"
         standardButtons: Kirigami.Dialog.NoButton

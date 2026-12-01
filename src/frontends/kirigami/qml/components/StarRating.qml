@@ -11,6 +11,8 @@ Row {
     property int value: 0
     property bool readOnly: false
     property int hovered: 0
+    property real starSize: Kirigami.Units.iconSizes.smallMedium
+    property color emptyColor: Kirigami.Theme.disabledTextColor
     signal rated(int stars)
 
     spacing: 0
@@ -21,12 +23,12 @@ Row {
             required property int index
             readonly property int shown: root.hovered > 0 ? root.hovered : root.value
             readonly property real fill: Math.max(0, Math.min(1, (star.shown - star.index * 2) / 2))
-            width: Kirigami.Units.iconSizes.smallMedium
+            width: root.starSize
             height: width
             Kirigami.Icon {
                 anchors.fill: parent
                 source: "non-starred-symbolic"
-                color: Kirigami.Theme.disabledTextColor
+                color: root.emptyColor
             }
             Item {
                 width: parent.width * star.fill

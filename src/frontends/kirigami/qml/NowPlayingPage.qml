@@ -276,7 +276,7 @@ Kirigami.Page {
                                 Controls.ToolTip.visible: hovered
                                 Controls.ToolTip.text: text
                                 onClicked: dislikeMenu.popup(npDislike, 0, npDislike.height)
-                                Controls.Menu {
+                                SheetMenu {
                                     id: dislikeMenu
                                     Controls.MenuItem { text: "I don't like this track"; icon.name: "dialog-cancel"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "dislike" }) }
                                     Controls.MenuItem { text: "I don't want to hear this right now"; icon.name: "chronometer"; onTriggered: Roon.muse("radioFeedback", { id: String(npDislike.radioRow.id), key: "not_right_now" }) }

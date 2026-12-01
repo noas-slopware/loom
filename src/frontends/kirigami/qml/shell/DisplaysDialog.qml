@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 import LoomKirigami
 
 // Roon's Displays from the volume popup: the same list as Settings > Displays (DisplaysSection).
-Kirigami.Dialog {
+SheetDialog {
     id: root
     title: "Displays"
     preferredWidth: Kirigami.Units.gridUnit * 28

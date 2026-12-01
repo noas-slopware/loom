@@ -246,7 +246,7 @@ Kirigami.Page {
                                         Controls.ToolTip.visible: hovered
                                         Controls.ToolTip.text: text
                                         onClicked: rowMenu.popup(rowMenuBtn, 0, rowMenuBtn.height)
-                                        Controls.Menu {
+                                        SheetMenu {
                                             id: rowMenu
                                             Controls.MenuItem {
                                                 text: "Move up"; icon.name: "go-up"; enabled: !!fr.modelData.canMoveUp
@@ -318,7 +318,7 @@ Kirigami.Page {
     }
 
     // ---- dialogs
-    Kirigami.Dialog {
+    SheetDialog {
         id: addDialog
         title: "Add filter"
         preferredWidth: Kirigami.Units.gridUnit * 20
@@ -338,7 +338,7 @@ Kirigami.Page {
             }
         }
     }
-    Kirigami.Dialog {
+    SheetDialog {
         id: loadDialog
         title: "Load preset"
         preferredWidth: Kirigami.Units.gridUnit * 22
@@ -361,7 +361,7 @@ Kirigami.Page {
             }
         }
     }
-    Kirigami.Dialog {
+    SheetDialog {
         id: manageDialog
         title: "Manage presets"
         preferredWidth: Kirigami.Units.gridUnit * 22

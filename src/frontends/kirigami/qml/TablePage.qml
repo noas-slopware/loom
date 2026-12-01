@@ -210,7 +210,7 @@ Kirigami.ScrollablePage {
                     icon.name: "view-sort"
                     text: "Sort"
                     onClicked: compactMenu.popup(compactSort, 0, compactSort.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: compactMenu
                         Repeater {
                             model: pg.columns.filter(c => c.sort !== "")
@@ -235,7 +235,7 @@ Kirigami.ScrollablePage {
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: gearMenu.popup(gear, gear.width - gearMenu.implicitWidth, gear.height)
-                    Controls.Menu {
+                    SheetMenu {
                         id: gearMenu
                         Repeater {
                             model: pg.columns

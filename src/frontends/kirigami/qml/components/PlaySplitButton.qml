@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import LoomKirigami
 
 // Roon's "Play now ▾" split button: the main (highlighted) button plays now, the arrow opens
 // Roon's play options for that kind of thing (verified against the survey + DMS):
@@ -63,7 +64,7 @@ RowLayout {
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: root.openMenu()
     }
-    Controls.Menu {
+    SheetMenu {
         id: menu
         Repeater {
             model: root.options

@@ -20,7 +20,7 @@ Kirigami.ScrollablePage {
         }
     ]
 
-    Kirigami.Dialog {
+    SheetDialog {
         id: addStationDialog
         title: "Add station"
         preferredWidth: Kirigami.Units.gridUnit * 24
