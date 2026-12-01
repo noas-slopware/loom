@@ -29,7 +29,49 @@ const Sec kSections[] = {
     {"works", "Compositions", "composition", Style::Works}, {"playlists", "Playlists", "playlist", Style::Covers},
     {"tags", "Tags", "tag", Style::Chips},               {"genres", "Genres", "genre", Style::Chips},
     {"stations", "Live Radio", "live radio", Style::Covers},
+    {"labels", "Labels", "label", Style::Chips},
 };
+
+// Roon's section order: Composers and Compositions come first for a classical search (results.is_classical), Live Radio first
+// when the search was started from a Live Radio page (searchfrom).
+bool openedFromRadio()
+{
+    GListModel *stack = adw_navigation_view_get_navigation_stack(app().nav);
+    const guint n = g_list_model_get_n_items(stack);
+    bool radio = false;
+    if (n >= 2) {
+        GObject *prev = G_OBJECT(g_list_model_get_item(stack, n - 2));
+        if (auto *a = static_cast<NavArgs *>(g_object_get_data(prev, "nav-args")))
+            radio = a->page == "liveradio" || a->page == "myliveradio" || a->page == "radiocategory" || a->page == "radiostation";
+        g_object_unref(prev);
+    }
+    g_object_unref(stack);
+    return radio;
+}
+
+std::vector<size_t> sectionOrder(JsonObject *sv)
+{
+    std::vector<size_t> order;
+    auto idx = [](const char *id) {
+        for (size_t i = 0; i < std::size(kSections); ++i)
+            if (std::string(kSections[i].id) == id)
+                return i;
+        return size_t(0);
+    };
+    std::vector<std::string> front;
+    if (openedFromRadio())
+        front.push_back("stations");
+    if (jbool(sv, "isClassical")) {
+        front.push_back("composers");
+        front.push_back("works");
+    }
+    for (const std::string &f : front)
+        order.push_back(idx(f.c_str()));
+    for (size_t i = 0; i < std::size(kSections); ++i)
+        if (std::find(order.begin(), order.end(), i) == order.end())
+            order.push_back(i);
+    return order;
+}
 
 struct State {
     Page page;
@@ -95,7 +137,7 @@ bool canOpen(JsonObject *it)
         return !jstr(it, "albumKey").empty();
     if (k == "playlist" || k == "station")
         return !jstr(it, "oid").empty();
-    if (k == "genre" || k == "tag")
+    if (k == "genre" || k == "tag" || k == "label")
         return !jstr(it, "title").empty();
     return k == "query";
 }
@@ -135,6 +177,8 @@ void openItem(JsonObject *it, bool rec)
             a.go("tags");
     } else if (k == "station")
         S().call("activateRow", J(it));
+    else if (k == "label" && findPage("label"))
+        a.go("label", {{"name", jstr(it, "title")}, {"key", jstr(it, "key")}, {"oid", jstr(it, "oid")}});
 }
 
 void playTrack(JsonObject *it)
@@ -326,6 +370,18 @@ GtkWidget *topResult(JsonObject *top)
 }
 
 void render(const std::shared_ptr<State> &st);
+
+GtkWidget *findSuggestList(GtkWidget *w)
+{
+    if (!w)
+        return nullptr;
+    if (g_strcmp0(gtk_widget_get_name(w), "suggest-list") == 0)
+        return w;
+    for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+        if (GtkWidget *f = findSuggestList(c))
+            return f;
+    return nullptr;
+}
 
 void dismissSuggest(const std::shared_ptr<State> &st, bool clear = true)
 {
@@ -566,7 +622,11 @@ void renderResults(const std::shared_ptr<State> &st)
     }
     if (haveTop && !only)
         gtk_box_append(GTK_BOX(st->results), topResult(topObj));
-    for (size_t i = 0; i < std::size(kSections); ++i) {
+    if (jbool(sv, "isClassical"))
+        gtk_widget_add_css_class(st->results, "classical-results");
+    else
+        gtk_widget_remove_css_class(st->results, "classical-results");
+    for (size_t i : sectionOrder(sv)) {
         const Sec &s = kSections[i];
         if (only && only != &s)
             continue;
@@ -591,6 +651,64 @@ void renderResults(const std::shared_ptr<State> &st)
             gtk_box_append(GTK_BOX(sec), sectionHeader(s.title, more));
         }
         gtk_box_append(GTK_BOX(sec), sectionBody(s, shown, st->narrow));
+        gtk_box_append(GTK_BOX(st->results), sec);
+    }
+    // nugs "Shows": the Venues / Songs tabs (component_nugs_carousel_tabs), a tile opens the venue's or the song's shows
+    JsonArray *venues = jarr(sv, "nugsVenues"), *songs = jarr(sv, "nugsSongs");
+    if (!only && (jlen(venues) || jlen(songs))) {
+        any = true;
+        GtkWidget *sec = vbox(12);
+        gtk_widget_set_name(sec, "search-shows");
+        GtkWidget *more = gtk_button_new_with_label("More");
+        addClasses(more, {"flat"});
+        auto tab = std::make_shared<std::string>(jlen(venues) ? "venues" : "songs");
+        const std::string terms = t;
+        onClick(more, [terms, tab] { app().go("nugssearch", {{"terms", terms}, {"tab", *tab}}); });
+        GtkWidget *tg = adw_toggle_group_new();
+        gtk_widget_set_name(tg, "search-shows-tabs");
+        for (const auto &[label_, name] : {std::pair{"Venues", "venues"}, std::pair{"Songs", "songs"}}) {
+            AdwToggle *tt = adw_toggle_new();
+            adw_toggle_set_label(tt, label_);
+            adw_toggle_set_name(tt, name);
+            adw_toggle_group_add(ADW_TOGGLE_GROUP(tg), tt);
+        }
+        adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(tg), tab->c_str());
+        GtkWidget *head = hbox(12);
+        GtkWidget *ht = label("Shows", {"title-3"});
+        gtk_box_append(GTK_BOX(head), ht);
+        gtk_box_append(GTK_BOX(head), tg);
+        gtk_box_append(GTK_BOX(head), spacer());
+        gtk_box_append(GTK_BOX(head), more);
+        gtk_box_append(GTK_BOX(sec), head);
+        GtkWidget *wrap = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 8);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 8);
+        gtk_box_append(GTK_BOX(sec), wrap);
+        J held{{"v", Jv(json_node_copy(json_object_get_member(sv, "nugsVenues") ? json_object_get_member(sv, "nugsVenues") : json_node_new(JSON_NODE_ARRAY)))},
+               {"s", Jv(json_node_copy(json_object_get_member(sv, "nugsSongs") ? json_object_get_member(sv, "nugsSongs") : json_node_new(JSON_NODE_ARRAY)))}};
+        auto fill = [wrap, tab, held] {
+            clearChildren(wrap);
+            const bool v = *tab == "venues";
+            JsonArray *rows = jarr(held.obj(), v ? "v" : "s");
+            for (guint i = 0; i < jlen(rows) && i < 24; ++i) {
+                JsonObject *r = jat(rows, i);
+                GtkWidget *b = gtk_button_new_with_label(jstr(r, "title").c_str());
+                addClasses(b, {"pill"});
+                const std::string id = jstr(r, "id").empty() ? jstr(r, "key") : jstr(r, "id"), title = jstr(r, "title");
+                onClick(b, [v, id, title] {
+                    if (v)
+                        app().go("nugsvenue", {{"venue", id}, {"name", title}});
+                    else
+                        app().go("nugssong", {{"song", title}});
+                });
+                adw_wrap_box_append(ADW_WRAP_BOX(wrap), b);
+            }
+        };
+        fill();
+        on(tg, "notify::active-name", [tg, tab, fill] {
+            *tab = adw_toggle_group_get_active_name(ADW_TOGGLE_GROUP(tg));
+            fill();
+        });
         gtk_box_append(GTK_BOX(st->results), sec);
     }
     if (any)
@@ -680,6 +798,16 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
     gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(lib), st->libraryOnly);
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), lib);
     g_object_set_data(G_OBJECT(st->entry), "lib-toggle", lib);
+    gtk_widget_set_name(lib, "search-library-only");
+    S().watch(lib, "services", [lib] {
+        bool streaming = false;
+        JsonArray *services = S().propArr("services");
+        for (guint i = 0; i < jlen(services); ++i) {
+            const std::string id = jstr(jat(services, i), "id");
+            streaming = streaming || id == "tidal" || id == "qobuz" || id == "kkbox";
+        }
+        gtk_widget_set_visible(lib, streaming);
+    });
     std::weak_ptr<State> weak = st;
     on(lib, "toggled", [lib, weak] {
         auto s = weak.lock();
@@ -781,9 +909,40 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
     }), new std::shared_ptr<State>(st), +[](gpointer d, GClosure *) { delete static_cast<std::shared_ptr<State> *>(d); }, GConnectFlags(0));
     g_object_set_data_full(G_OBJECT(st->entry), "search-last", g_strdup(terms.c_str()), g_free);
     on(st->entry, "activate", [weak] {
-        if (auto s = weak.lock())
-            submit(s);
+        auto s = weak.lock();
+        if (!s)
+            return;
+        GtkWidget *list = s->suggest && gtk_widget_get_visible(s->suggest) ? findSuggestList(s->suggestBox) : nullptr;
+        if (GtkListBoxRow *row = list ? gtk_list_box_get_selected_row(GTK_LIST_BOX(list)) : nullptr) {
+            if (auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(row), "loom-activate")))
+                (*fn)();
+            return;
+        }
+        submit(s);
     });
+    {
+        GtkEventController *keys = gtk_event_controller_key_new();
+        gtk_event_controller_set_propagation_phase(keys, GTK_PHASE_CAPTURE);
+        g_signal_connect_data(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint key, guint, GdkModifierType, gpointer ud) -> gboolean {
+            auto s = static_cast<std::weak_ptr<State> *>(ud)->lock();
+            if (!s || (key != GDK_KEY_Down && key != GDK_KEY_Up) || !s->suggest || !gtk_widget_get_visible(s->suggest))
+                return FALSE;
+            GtkWidget *list = findSuggestList(s->suggestBox);
+            if (!list)
+                return FALSE;
+            gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_SINGLE);
+            GtkListBoxRow *cur = gtk_list_box_get_selected_row(GTK_LIST_BOX(list));
+            int i = cur ? gtk_list_box_row_get_index(cur) : -1;
+            i += key == GDK_KEY_Down ? 1 : -1;
+            GtkListBoxRow *next = i >= 0 ? gtk_list_box_get_row_at_index(GTK_LIST_BOX(list), i) : nullptr;
+            if (next)
+                gtk_list_box_select_row(GTK_LIST_BOX(list), next);
+            else if (i < 0)
+                gtk_list_box_unselect_all(GTK_LIST_BOX(list));   // back up to the field: no highlight
+            return TRUE;
+        }), new std::weak_ptr<State>(st), +[](gpointer d, GClosure *) { delete static_cast<std::weak_ptr<State> *>(d); }, GConnectFlags(0));
+        gtk_widget_add_controller(st->entry, keys);
+    }
     on(st->entry, "stop-search", [weak] {
         if (auto s = weak.lock()) {
             dismissSuggest(s);

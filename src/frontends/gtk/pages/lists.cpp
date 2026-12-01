@@ -452,7 +452,8 @@ GtkWidget *sourceBadges(JsonArray *sources)
             gtk_box_append(GTK_BOX(box), ic);
             continue;
         }
-        const char *name = s == "tidal" ? "TIDAL" : s == "qobuz" ? "Qobuz" : s == "kkbox" ? "KKBOX" : s == "nugs" ? "nugs.net" : nullptr;
+        // Roon's indicator names (search results): "Qobuz", "Tidal", "KKBox"; nugs has its own
+        const char *name = s == "tidal" ? "Tidal" : s == "qobuz" ? "Qobuz" : s == "kkbox" ? "KKBox" : s == "nugs" ? "nugs.net" : nullptr;
         if (!name)
             continue;
         GtkWidget *b = label(name, {"result-badge"});

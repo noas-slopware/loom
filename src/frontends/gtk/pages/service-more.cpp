@@ -160,7 +160,18 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     auto narrow = std::make_shared<bool>(false);
     Table table;
     if (tracks) {
-        table = tableNew(id, trackColumns(narrow), [](JsonObject *r, guint) { svc::playTrack(r); });
+        // Roon's tracks_from_here: the clicked track and every one after it
+        table = tableNew(id, trackColumns(narrow), [id](JsonObject *r, guint pos) {
+            Model *m = S().model(id);
+            std::string oids;
+            for (int i = int(pos); i < m->count(); ++i)
+                if (JsonObject *x = m->row(i); x && !jstr(x, "oid").empty())
+                    oids += (oids.empty() ? "" : ",") + jstr(x, "oid");
+            if (oids.empty())
+                svc::playTrack(r);
+            else
+                S().call("playHome", J{{"kind", "tracks"}, {"oid", oids}, {"how", "now"}});
+        });
         tableSetContext(table, [](GtkWidget *a, JsonObject *r) { svc::trackMenu(a, r); });
         scroller = table.scroller;
         view = table.view;

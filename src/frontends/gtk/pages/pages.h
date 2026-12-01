@@ -110,6 +110,11 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &);
 AdwNavigationPage *pageRadioAll(const NavArgs &);
 AdwNavigationPage *pageRadioCategory(const NavArgs &);
 AdwNavigationPage *pageRadioStation(const NavArgs &);
+// nugs (nugs_pages.cpp): a performance year's artists (year), a song's shows (song), a venue's shows (venue, name), the search's Shows (terms, tab)
+AdwNavigationPage *pageNugsYear(const NavArgs &);
+AdwNavigationPage *pageNugsSong(const NavArgs &);
+AdwNavigationPage *pageNugsVenue(const NavArgs &);
+AdwNavigationPage *pageNugsSearchAll(const NavArgs &);
 AdwNavigationPage *pageTags(const NavArgs &);
 AdwNavigationPage *pageTag(const NavArgs &);
 AdwNavigationPage *pageGenres(const NavArgs &);

@@ -23,7 +23,7 @@ AdwNavigationPage *pageServiceGenre(const NavArgs &args)
     p.setTitle(name, kind == "mood" ? "Mood" : "Genre");
     using svc::Section;
     const std::vector<Section> shelves = kind == "mood"
-        ? std::vector<Section>{{"Playlists", "GetMoodPlaylists", "playlists"}}
+        ? std::vector<Section>{{"New playlists", "GetMoodPlaylists", "playlists"}}
         : std::vector<Section>{{"New playlists", "GetGenrePlaylists", "playlists"},
                                {"New albums", "GetGenreAlbums", "albums"},
                                {"New tracks", "GetGenreTracks", "tracks"}};
@@ -35,7 +35,9 @@ AdwNavigationPage *pageServiceGenre(const NavArgs &args)
         spec.argKind = kind;
         spec.argName = name;
         spec.argPath = path;
-        spec.title = name + ": " + sec.title;
+        // Roon's More pages: "New <name> playlists" / " albums" / " tracks" (desktoptidal.broo 882 / 910 / 929)
+        const std::string what = std::string(sec.kind) == "albums" ? " albums" : std::string(sec.kind) == "tracks" ? " tracks" : " playlists";
+        spec.title = "New " + name + what;
         gtk_box_append(GTK_BOX(p.body), svc::shelfFor(spec, sec));
     }
     return p.page;
