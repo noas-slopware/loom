@@ -21,6 +21,9 @@ Item {
     property bool filtering: false
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
+    // Type to jump (shell/ShellA.qml): the row loomd's browserJump found.
+    function jumpToIndex(i) { list.positionViewAtIndex(i, ListView.Beginning); }
+
     property string filterText: ""
     property string opened: ""
 

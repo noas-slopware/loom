@@ -1293,6 +1293,12 @@ ApplicationWindow {
         radius: Theme.radius("xl")
         color: Theme.surface
         clip: true
+        // Keys nothing on the page took: Roon's type to jump on the browsers (shell/ShellA.qml).
+        Keys.onPressed: ev => { if (shellA.typeKey(ev)) ev.accepted = true; }
+        Connections {
+            target: win
+            function onActiveFocusItemChanged() { if (!win.activeFocusItem || win.activeFocusItem === win.contentItem) pageLoader.forceActiveFocus(); }
+        }
 
         TopBar {
             id: topBar
@@ -1623,7 +1629,17 @@ ApplicationWindow {
     Component {
         id: worksPage
         TablePage {
-            rows: Roon.library("works"); title: "My Compositions"; noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
+            rows: Roon.library("works"); noun: "compositions"; placeholderIcon: "library_music"; sortPage: "works"
+            // Roon's classical switch (workbrowser_classical_toggle; "Show Only classical compositions" is Roon's casing).
+            readonly property bool classicalOnly: !!(Roon.browserViews.works && Roon.browserViews.works.classical)
+            title: classicalOnly ? "My Classical Compositions" : "My Compositions"
+            titleExtra: Component {
+                DButton {
+                    variant: "text"; buttonHeight: Ui.buttonHeightXS
+                    text: Roon.browserViews.works && Roon.browserViews.works.classical ? "Show all compositions" : "Show Only classical compositions"
+                    onClicked: Roon.setBrowserView("works", Object.assign({}, Roon.browserViews.works || {}, { classical: !(Roon.browserViews.works && Roon.browserViews.works.classical) }))
+                }
+            }
             browserPage: "works"
             selectRole: "oid"; selSurface: "works"; selKind: "work"; selPage: "works"; selContext: "grid"
             // [N5b]: Composition ascending by default. filterKey: Roon's per-column search (view.columns).
@@ -1633,7 +1649,8 @@ ApplicationWindow {
                 { role: "date", title: "Date", sort: "date", width: 104, tnum: true },
                 { role: "period", title: "Period", sort: "period", flex: 1, filterKey: "period" },
                 { role: "form", title: "Form", sort: "form", flex: 1, filterKey: "form" },
-                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5, filterKey: "instrumentation" }
+                { role: "instrumentation", title: "Instrumentation", sort: "instrumentation", flex: 1.5, filterKey: "instrumentation" },
+                { role: "trailing", title: "Recordings", sort: "recordings", width: 120, tnum: true }
             ]
             onActivated: row => win.openWork(row.key)
             showMore: true

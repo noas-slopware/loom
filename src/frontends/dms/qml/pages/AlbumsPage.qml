@@ -30,6 +30,9 @@ Item {
     function shotPick(n) { albumSel.begin(); for (let i = 0; i < n && i < Roon.albums.count; i++) { const r = Roon.albums.get(i); albumSel.toggle(String(r.oid), { oid: String(r.oid), key: r.key }); } }
     // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
     function focusFilter() { filtering = true; }
+    // Type to jump (shell/ShellA.qml): the row loomd's browserJump found.
+    function jumpToIndex(i) { grid.positionViewAtIndex(i, GridView.Beginning); }
+
     // Ctrl+G: the Focus panel.
     function toggleFocus() { focusOpen = !focusOpen; }
     property bool focusOpen: false

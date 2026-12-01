@@ -10,7 +10,25 @@ LibraryListPage {
     signal playTrack(string oid)
     signal trackMenu(string oid, var item, var hint)
     rows: Roon.library("history")
-    title: "History"; noun: "plays"; showMore: true; sectionRole: "section"
+    title: "My History"; noun: "plays"; showMore: true; sectionRole: "section"
+    // Roon's "Played" column (format_date_time: "Just now", "N minutes ago", ... then the date; the cut-over
+    // day counts are inferred), then "x% / m:ss" of the play (playedText).
+    function played(iso) {
+        const t = Date.parse(iso || "");
+        if (isNaN(t)) return "";
+        const m = Math.floor((Date.now() - t) / 60000);
+        if (m < 1) return "Just now";
+        if (m < 60) return m === 1 ? "1 minute ago" : m + " minutes ago";
+        const h = Math.floor(m / 60);
+        if (h < 24) return h === 1 ? "1 hour ago" : h + " hours ago";
+        const d = Math.floor(h / 24);
+        if (d < 7) return d === 1 ? "1 day ago" : d + " days ago";
+        const dt = new Date(t);
+        return Qt.formatDate(dt, dt.getFullYear() === new Date().getFullYear() ? "MMM d" : "MMM d, yyyy");
+    }
+    trailingOf: row => [root.played(row.playedAt), row.playedText || ""].filter(x => x).join("   ")
+    // Roon's red marks on the track name.
+    tagsOf: row => [].concat(row.isLive ? [{ text: "Live" }] : [], row.available === false ? [{ text: "Unavailable" }] : [], row.corrupt ? [{ text: "Corrupt" }] : [])
     emptyText: "You haven't played anything yet."
     selectRole: "playOid"; selSurface: "history"; selKind: "track"; selPage: "history"; selContext: "history"
     onActivated: row => root.playTrack(row.oid)
@@ -51,7 +69,7 @@ LibraryListPage {
     function shotFire() { Roon.muse("historyMove", root.playArgs({ profile: "98" })); Roon.muse("historyDelete", root.playArgs()); }
     // Screenshot hooks (Main.qml showPage history-delete / history-move).
     function openDeleteConfirm() { deleteDlg.open(); }
-    function openMoveMenu() { openEditor(); }
+    function openMoveMenu() { openEditor(); moveDlg.open(); }
     DDialog {
         id: editDlg
         property string chosen: ""
@@ -65,36 +83,16 @@ LibraryListPage {
         Column {
             width: parent.width
             spacing: Ui.spacingS
-            Row {
-                width: parent.width
-                spacing: Ui.spacingM
-                ChoiceField {
-                    id: profileChoice
-                    anchors.verticalCenter: parent.verticalCenter
-                    fieldWidth: parent.width - moveBtn.width - Ui.spacingM
-                    enabled: root.otherProfiles.length > 0
-                    placeholder: "Choose a profile"
-                    value: editDlg.chosen
-                    options: root.otherProfiles.map(p => ({ value: p.oid, label: p.name }))
-                    onChoose: v => editDlg.chosen = v
-                }
-                DButton {
-                    id: moveBtn
-                    anchors.verticalCenter: parent.verticalCenter
-                    variant: "tonal"; iconName: "drive_file_move"; text: "Move plays"
-                    enabled: root.editCount > 0 && editDlg.chosen !== ""
-                    onClicked: {
-                        const n = root.editCount;
-                        Roon.muse("historyMove", root.playArgs({ profile: editDlg.chosen }));
-                        root.toast(n === 1 ? "Moved 1 play" : "Moved " + n + " plays");
-                        editDlg.close();
-                        root.closeSelection();
-                    }
-                }
+            DButton {
+                variant: "tonal"; iconName: "drive_file_move"
+                text: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
+                enabled: root.editCount > 0 && root.otherProfiles.length > 0
+                onClicked: moveDlg.open()
             }
             StyledText {
                 width: parent.width
-                text: root.otherProfiles.length > 0 ? "Move plays to another profile." : "There is no other profile."
+                visible: root.otherProfiles.length === 0
+                text: "There is no other profile."
                 color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
             }
         }
@@ -113,6 +111,32 @@ LibraryListPage {
             }
         }
         buttons: [ DButton { variant: "text"; text: "Close"; onClicked: editDlg.close() } ]
+    }
+    DDialog {
+        id: moveDlg
+        heading: root.editCount === 1 ? "Move 1 play" : "Move " + root.editCount + " plays"
+        Repeater {
+            model: root.otherProfiles
+            delegate: ListRow {
+                required property var modelData
+                required property int index
+                width: parent.width
+                height: 64
+                first: index === 0
+                last: index === root.otherProfiles.length - 1
+                onClicked: {
+                    const n = root.editCount;
+                    Roon.muse("historyMove", root.playArgs({ profile: modelData.oid }));
+                    root.toast(n === 1 ? "Moved 1 play" : "Moved " + n + " plays");
+                    moveDlg.close();
+                    editDlg.close();
+                    root.closeSelection();
+                }
+                CoverArt { id: pav; width: 40; height: 40; circle: true; anchors.verticalCenter: parent.verticalCenter; imageKey: modelData.image || ""; placeholderText: Ui.initials(modelData.name || ""); requestSize: 80 }
+                StyledText { anchors.left: pav.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || ""; font.pixelSize: Ui.fontSizeLarge }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: moveDlg.close() } ]
     }
     ConfirmDialog {
         id: deleteDlg

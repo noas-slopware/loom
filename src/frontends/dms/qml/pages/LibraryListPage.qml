@@ -36,6 +36,14 @@ Item {
     property var menuHintOf: row => ({ title: row.title || "", subtitle: row.subtitle || "", image: row.image || "" })
     property bool showRemove: false
     property bool reorderable: false
+    // Optional per-row extras: the trailing text (History's "Played" time and "x% / m:ss"), Roon's red tags after the
+    // title ("Unavailable", "Corrupt", " Live": [{text, color}]), and a play button (Listen Later's play_button_logic).
+    property var trailingOf: null
+    property var tagsOf: null
+    property var playableOf: null
+    signal playRequested(var row)
+    // Header art: up to four covers in a mosaic left of the title (Listen Later's gradient header).
+    property var headerImages: []
     // Extra header content under the title (a playlist's play buttons...).
     property Component headerExtra: null
     // Selection mode ("Select", Ctrl+click): rows show a checkbox, a click ticks them, the bar at the bottom is loomd's
@@ -65,6 +73,7 @@ Item {
     }
     function toggleSelected(row) { const k = row ? row[selectRole] : ""; if (k) listSel.toggle(String(k), row); }
     function jumpTo(i) { list.positionViewAtIndex(i, ListView.Beginning); }
+    function jumpToIndex(i) { jumpTo(i); }
     function closeSelection() { listSel.close(); }
     function shotPick(n) { listSel.begin(); for (let i = 0; i < n && root.rows && i < root.rows.count; i++) root.toggleSelected(root.rows.get(i)); }
     Keys.onEscapePressed: if (selecting) closeSelection()
@@ -88,6 +97,14 @@ Item {
             width: list.width
             bottomPadding: Ui.spacingL
             spacing: Ui.spacingL
+            Row {
+                visible: root.headerImages.length > 0
+                spacing: 2
+                Repeater {
+                    model: root.headerImages.slice(0, 4)
+                    delegate: CoverArt { required property var modelData; width: 56; height: 56; radius: Theme.radius("s"); imageKey: modelData || ""; requestSize: 112 }
+                }
+            }
             PageHeader {
                 visible: root.title !== ""
                 title: root.title
@@ -156,6 +173,8 @@ Item {
             first: index === 0 || (root.sectionRole !== "" && ListView.section !== ListView.previousSection)
             last: index === list.count - 1 || (root.sectionRole !== "" && ListView.section !== ListView.nextSection)
             readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
+            // The whole row (the model has only its roles; History and Listen Later read more).
+            readonly property var full: root.rows ? root.rows.get(index) || ({}) : ({})
             readonly property bool ticked: root.selecting && !!root.selectRole && listSel.ticked(row.model[root.selectRole])
             selectable: !!root.selectRole
             onSelectRequested: { if (!listSel.active) listSel.begin(); root.toggleSelected(root.rows.get(index)); }
@@ -202,14 +221,39 @@ Item {
                 Column {
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - (root.showArt ? 44 + Ui.spacingL : 0)
-                    StyledText { width: parent.width; text: row.model.title || ""; font.pixelSize: Ui.fontSizeLarge }
+                    Row {
+                        width: parent.width
+                        spacing: Ui.spacingS
+                        readonly property var tags: root.tagsOf ? root.tagsOf(row.full) : []
+                        StyledText { width: Math.min(implicitWidth, parent.width - tagRow.width - (tagRow.visible ? Ui.spacingS : 0)); text: row.model.title || ""; font.pixelSize: Ui.fontSizeLarge }
+                        Row {
+                            id: tagRow
+                            visible: parent.tags.length > 0
+                            spacing: Ui.spacingXS
+                            anchors.verticalCenter: parent.verticalCenter
+                            Repeater {
+                                model: parent.parent.tags
+                                delegate: StyledText { required property var modelData; text: modelData.text; color: modelData.color || Theme.error; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium }
+                            }
+                        }
+                    }
                     StyledText {
                         width: parent.width
                         visible: text !== ""
-                        text: [row.model.subtitle || "", row.model.detail || "", Ui.compact ? row.model.trailing || "" : ""].filter(s => s !== "").join(" · ")
+                        text: [row.model.subtitle || "", row.model.detail || "", Ui.compact ? (root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || "") : ""].filter(s => s !== "").join(" · ")
                         color: Theme.onSurfaceVariant
                     }
                 }
+            }
+            DIconButton {
+                id: playButton
+                visible: !!root.playableOf && root.playableOf(row.full)
+                width: visible ? Ui.buttonHeightS : 0
+                anchors.right: root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right)
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "play_arrow"
+                tooltip: "Play now"
+                onClicked: root.playRequested(root.rows.get(row.index))
             }
             DIconButton {
                 id: moreButton
@@ -255,10 +299,10 @@ Item {
                 // Compact windows fold it into the second line, where it has room.
                 visible: !Ui.compact
                 width: visible ? implicitWidth : 0
-                anchors.right: root.reorderable ? reorderButtons.left : (root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right))
+                anchors.right: root.reorderable ? reorderButtons.left : playButton.visible ? playButton.left : (root.showRemove ? removeButton.left : (root.showMore ? moreButton.left : parent.right))
                 anchors.rightMargin: (root.reorderable || root.showRemove || root.showMore) ? Ui.spacingS : 0
                 anchors.verticalCenter: parent.verticalCenter
-                text: row.model.trailing || ""
+                text: root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || ""
                 color: Theme.onSurfaceVariant
                 font.features: { "tnum": 1 }
             }

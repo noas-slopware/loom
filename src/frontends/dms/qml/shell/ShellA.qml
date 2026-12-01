@@ -405,6 +405,51 @@ Item {
         root.win.go(cur.page, cur.args || {});
     }
 
+    // ---- Type to jump and the scroll bubble on the browser pages (SH-13, LB-09, LB-123) --------------------
+    readonly property string browserPage: {
+        const p = win ? win.current.page : "";
+        return ({ albums: "albums", artists: "artists", composers: "composers", tracks: "tracks", compositions: "works", history: "history", folder: "folder" })[p] || "";
+    }
+    // Main's pane hands its unhandled keys here (Keys.onPressed): true when the jump took the key.
+    function typeKey(ev) {
+        const f = win.activeFocusItem;
+        if (f && (f.cursorPosition !== undefined || f instanceof TextInput)) return false;   // typing into a field
+        return jump.key(ev);
+    }
+    JumpPanel {
+        id: jump
+        parent: root.pane
+        z: 6
+        anchors.horizontalCenter: parent ? parent.horizontalCenter : undefined
+        y: 80
+        page: root.browserPage
+        target: root.pageLoader ? root.pageLoader.item : null
+        onCannotJump: (title, message) => { cannotJumpDlg.heading = title; cannotJumpDlg.message = message; cannotJumpDlg.open(); }
+    }
+    DDialog {
+        id: cannotJumpDlg
+        property string message
+        StyledText { width: parent.width; text: cannotJumpDlg.message; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        buttons: [ DButton { variant: "text"; text: "OK"; onClicked: cannotJumpDlg.close() } ]
+    }
+    ScrollBubble {
+        parent: root.pane
+        z: 6
+        anchors.right: parent ? parent.right : undefined
+        anchors.rightMargin: Ui.spacingL + 12
+        page: root.browserPage
+        flick: root.pane ? root.pane.activeFlickable : null
+    }
+    // The sections of the running query: asked on page open and after a sort or view change.
+    function askSections() { if (browserPage !== "") Roon.muse("browserSections", { page: browserPage }); }
+    onBrowserPageChanged: { jump.close(); sectionsTimer.restart(); }
+    Timer { id: sectionsTimer; interval: 800; onTriggered: root.askSections() }
+    Connections {
+        target: Roon
+        function onSortsChanged() { sectionsTimer.restart(); }
+        function onBrowserViewsChanged() { sectionsTimer.restart(); }
+    }
+
     // ---- The alert strip and the Core-state screens (SH-64, SH-75, SH-77, SH-78, SH-79) ----------
     CoreStateScreen {
         id: coreScreen
@@ -444,6 +489,8 @@ Item {
         case "addstation": stationDlgs.add(); break;
         case "addstation-url": stationDlgs.addByUrl(); break;
         case "editstation": stationDlgs.edit("st04"); break;
+        case "jump": win.navigate("albums", {}); hookTimer.step = () => { jump.type("KE"); }; hookTimer.interval = 600; hookTimer.start(); break;
+        case "cantjump": cannotJumpDlg.heading = "Can't jump"; cannotJumpDlg.message = "You can't quick jump using this sort method."; cannotJumpDlg.open(); break;
         }
     }
     StationActions { id: stationDlgs; onBrowse: root.win.navigate("liveradio", {}); onToast: text => root.snackbar.show(text) }

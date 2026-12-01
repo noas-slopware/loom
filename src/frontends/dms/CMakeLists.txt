@@ -106,6 +106,8 @@ qt_add_qml_module(loom-dms
         qml/shell/ImportDuplicatesDialog.qml
         qml/shell/SupportDialog.qml
         qml/shell/VolumeFeedback.qml
+        qml/shell/JumpPanel.qml
+        qml/shell/ScrollBubble.qml
         qml/shell/muse/MuseControls.qml
         qml/shell/muse/ParametricEqEditor.qml
         qml/shell/muse/PeqEditor.qml

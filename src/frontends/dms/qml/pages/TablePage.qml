@@ -11,6 +11,13 @@ Item {
     id: root
     property var rows: null
     property string title
+    // Roon's count "N of M <noun>" while the browser's view is narrowed (M: the library's count); -1 = no total.
+    property int totalCount: -1
+    readonly property var narrowView: Roon.browserViews[browserPage] || ({})
+    readonly property bool narrowed: !!narrowView.filter || !!narrowView.favorites || (narrowView.focus || []).length > 0
+                                     || Object.keys(narrowView.columns || {}).some(k => !!(narrowView.columns || {})[k])
+    // A line under the count (Compositions' classical switch).
+    property Component titleExtra: null
     property string noun
     property string sortPage
     // The library browser behind the table (tracks | works): its toolbar (Play now split, Focus, heart, chips) and the
@@ -28,6 +35,8 @@ Item {
     }
     function barItem() { return list.headerItem ? list.headerItem.browserBar : null; }
     // The page's own "/" (the first searchable column) and Ctrl+G (Focus).
+    // Type to jump (shell/ShellA.qml): the row loomd's browserJump found.
+    function jumpToIndex(i) { list.positionViewAtIndex(i, ListView.Beginning); }
     function focusFilter() {
         const c = root.activeColumns.find(x => !!x.filterKey);
         if (c) root.searchOpen = c.filterKey;
@@ -135,9 +144,10 @@ Item {
             property alias browserBar: bar
             PageHeader {
                 title: root.title
-                subtitle: root.rows && root.rows.count > 0 ? Ui.countOf(root.rows.count, root.noun)
+                subtitle: root.rows && root.rows.count > 0 ? (root.narrowed && root.totalCount > 0 ? root.rows.count.toLocaleString(Qt.locale(), "f", 0) + " of " + Ui.countOf(root.totalCount, root.noun) : Ui.countOf(root.rows.count, root.noun))
                         : root.rows && root.rows.loading ? "Loading…" : "Nothing here yet."
             }
+            Loader { active: root.titleExtra !== null; sourceComponent: root.titleExtra }
             BrowserBar {
                 id: bar
                 visible: root.browserPage !== ""
@@ -172,8 +182,8 @@ Item {
                                 y: gear.height + Ui.spacingXS
                                 x: gear.width - width
                                 items: [{ header: true, text: "COLUMNS" }]
-                                    .concat(root.columns.map(c => ({ text: c.title, toggle: true, checked: (root.colPrefs.off || []).indexOf(c.role) < 0, action: "d:" + c.role, keepOpen: true })))
-                                    .concat(root.extraColumns.map(c => ({ text: c.title, toggle: true, checked: (root.colPrefs.on || []).indexOf(c.role) >= 0, action: "x:" + c.role, keepOpen: true })))
+                                    .concat(root.columns.map(c => ({ text: c.menuTitle || c.title, toggle: true, checked: (root.colPrefs.off || []).indexOf(c.role) < 0, action: "d:" + c.role, keepOpen: true })))
+                                    .concat(root.extraColumns.map(c => ({ text: c.menuTitle || c.title, toggle: true, checked: (root.colPrefs.on || []).indexOf(c.role) >= 0, action: "x:" + c.role, keepOpen: true })))
                                     .concat([{ separator: true }, { text: "Restore defaults", icon: "restart_alt", action: "reset" }])
                                 onTriggered: a => {
                                     if (a === "reset") colStore.json = "{}";
@@ -370,6 +380,19 @@ Item {
                                     maximumLineCount: 2
                                     wrapMode: Text.Wrap
                                     elide: Text.ElideRight
+                                }
+                                // Roon's marks on a track row: red "Unavailable" / "Corrupt" / "Live", the lyrics marks, and the
+                                // source ("Local" or the streaming service).
+                                StyledText {
+                                    readonly property var r: root.rows ? root.rows.get(row.index) || ({}) : ({})
+                                    readonly property var marks: [].concat(r.available === false ? ["Unavailable"] : [], r.corrupt ? ["Corrupt"] : [], r.isLive ? ["Live"] : [])
+                                    readonly property var info: [].concat(r.hasLrc ? ["LRC"] : r.hasLyrics ? ["Lyrics"] : [], r.service !== undefined ? [r.service || "Local"] : [])
+                                    visible: marks.length + info.length > 0
+                                    width: parent.width
+                                    textFormat: Text.StyledText
+                                    text: marks.map(m => "<font color=\"" + Theme.error + "\">" + m + "</font>").concat(info).join("  ")
+                                    font.pixelSize: Ui.fontSizeSmall
+                                    color: Theme.onSurfaceVariant
                                 }
                             }
                         }

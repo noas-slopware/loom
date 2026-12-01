@@ -8,10 +8,11 @@ TablePage {
     signal trackMenu(string oid, var item, var hint)
     rows: Roon.library("tracks"); title: "My Tracks"; noun: "tracks"; showMore: true; sortPage: "tracks"
     browserPage: "tracks"; smartPlaylist: true
+    totalCount: Roon.home.stats ? (Roon.home.stats.tracks || -1) : -1
     // Roon's defaults; filterKey is the column's own text search (docs: Browser views, view.columns).
     columns: [
-        { role: "number", title: "#", sort: "", width: 32, tnum: true },
-        { role: "title", title: "Track", sort: "title", flex: 3, art: true, filterKey: "title" },
+        { role: "number", title: "#", menuTitle: "Track number", sort: "", width: 32, tnum: true },
+        { role: "title", title: "Track name", sort: "title", flex: 3, art: true, filterKey: "title" },
         { role: "trailing", title: "Length", sort: "length", width: 64, tnum: true },
         { role: "subtitle", title: "Album artist", sort: "album_artist", flex: 2, filterKey: "albumArtist" },
         { role: "albumTitle", title: "Album", sort: "album", flex: 2, filterKey: "album" },

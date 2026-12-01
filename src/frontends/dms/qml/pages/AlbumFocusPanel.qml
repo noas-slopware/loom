@@ -36,12 +36,6 @@ Rectangle {
     function isApplied(col, v) { return root.applied.some(f => f.column === col && f.id === v.id); }
     function modeOf(col) { return root.modes[col] || (col === "labels" ? "any" : "all"); }
 
-    StyledText {
-        visible: root.columns.length === 0
-        anchors.centerIn: parent
-        text: "Loading Focus…"
-        color: Theme.onSurfaceVariant
-    }
 
     ListView {
         id: strip
@@ -144,6 +138,15 @@ Rectangle {
                         onClicked: root.valueClicked(col.modelData, valueRow.modelData)
                     }
                 }
+            }
+            // Roon's line for a column with nothing in it ("No Countries", "Nothing to show", "None available").
+            StyledText {
+                visible: (col.modelData.values || []).length === 0 && !!col.modelData.empty
+                x: Ui.spacingXS
+                height: 30
+                verticalAlignment: Text.AlignVCenter
+                text: col.modelData.empty || ""
+                color: Theme.onSurfaceVariant
             }
             Item {
                 visible: col.modelData.more !== ""

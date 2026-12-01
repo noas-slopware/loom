@@ -36,7 +36,7 @@ Row {
         variant: "tonal"
         buttonSize: Ui.buttonHeightXS
         iconSize: Ui.iconSizeSmall
-        tooltip: "Shuffle again"
+        tooltip: "Randomize again"
         onClicked: Roon.chooseSort(root.page, "random")
     }
 
