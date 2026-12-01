@@ -173,6 +173,8 @@ private:
     QSet<quint64> m_dspSubtree;    // everything reachable from the retained DspConfig
     QTimer m_museTimer;            // coalesces graph updates into one publish
     void publishSignalPath();
+    void publishRadio();
+    bool handleRadioCommand(const QString &command, const QVariantMap &args);
     void museFollowZone();
     QString m_dspZoneKey;          // zone oid + endpoint oids the loaded DspConfig belongs to
     void museObjectChanged(quint64 oid, const QString &type);

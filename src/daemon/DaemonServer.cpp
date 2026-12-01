@@ -66,6 +66,8 @@ DaemonServer::DaemonServer(RoonController *roon, QObject *parent)
     hookProp(&RoonController::displaysChanged);
     hookProp(&RoonController::zoneDspChanged);
     hookProp(&RoonController::signalPathChanged);
+    hookProp(&RoonController::radioInfoChanged);
+    hookProp(&RoonController::queueInfoChanged);
     hookProp(&RoonController::dspUploadResultChanged);
     hookProp(&RoonController::dspHeadphoneDbChanged);
     hookProp(&RoonController::raatEndpointChanged);

@@ -378,6 +378,15 @@ public:
     // MUSE edits (docs/ipc-protocol.md "MUSE"): op is the loomd command (dspSet, dspAddItem, ...).
     Q_INVOKABLE void muse(const QString &op, const QVariantMap &args = {}) { if (!m_mock) emit commandRequested(op, args); }
     // The zone's signal path per endpoint, with Roon's titles and texts (docs "Signal path").
+    // Roon Radio from the broker: {auto, canAutoNow, running, channel, loop, paused, status, recomputing,
+    // supportsLibraryOnly, libraryOnly, supportsExplicitFilter, explicitFilter, supportsFeedback, debugId, seed}.
+    Q_PROPERTY(QVariantMap radioInfo READ radioInfo NOTIFY radioInfoChanged)
+    QVariantMap radioInfo() const { return m_radioInfo; }
+    void setRadioInfo(const QVariantMap &m) { if (m != m_radioInfo) { m_radioInfo = m; emit radioInfoChanged(); } }
+    // Queue header: {count, currentIndex, trackCountRemaining, lengthSecondsRemaining, lengthSeconds, clearLabel, liveRadio}.
+    Q_PROPERTY(QVariantMap queueInfo READ queueInfo NOTIFY queueInfoChanged)
+    QVariantMap queueInfo() const { return m_queueInfo; }
+    void setQueueInfo(const QVariantMap &m) { if (m != m_queueInfo) { m_queueInfo = m; emit queueInfoChanged(); } }
     Q_PROPERTY(QVariantMap signalPath READ signalPath NOTIFY signalPathChanged)
     QVariantMap signalPath() const { return m_signalPath; }
     void setSignalPath(const QVariantMap &m) { if (m != m_signalPath) { m_signalPath = m; emit signalPathChanged(); } }
@@ -835,6 +844,8 @@ signals:
     void displaysChanged();
     void zoneDspChanged();
     void signalPathChanged();
+    void radioInfoChanged();
+    void queueInfoChanged();
     void dspUploadResultChanged();
     void dspHeadphoneDbChanged();
     void raatEndpointChanged();
@@ -924,6 +935,8 @@ private:
     QVariantList m_displays;
     QVariantMap m_zoneDsp;
     QVariantMap m_signalPath;
+    QVariantMap m_radioInfo;
+    QVariantMap m_queueInfo;
     QVariantMap m_dspUploadResult;
     QVariantMap m_dspHeadphoneDb;
     QVariantMap m_raatEndpoint;

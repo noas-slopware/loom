@@ -631,6 +631,7 @@ LiveSource::LiveSource(RoonController *roon, QObject *parent)
         followZone();
         publishDisplays();
         museFollowZone();   // MUSE reloads only when the zone or its endpoints change
+        publishRadio();
     });
     m_museTimer.setSingleShot(true);
     m_museTimer.setInterval(60);
@@ -2695,7 +2696,9 @@ void LiveSource::fillQueue()
 {
     const ObjectGraph &g = m_session->graph();
     const RoonObject *q = g.object(m_queueOid);
-    const int current = q ? q->field(QStringLiteral("CurrentItemIndex")).toInt() : 0;
+    // CurrentItemIndex is int?: absent when nothing is current (Roon's "Z" end-of-queue state).
+    const QVariant curV = q ? q->field(QStringLiteral("CurrentItemIndex")) : QVariant();
+    const int current = curV.isValid() ? curV.toInt() : (q && q->fields.contains(QStringLiteral("Count")) ? -1 : 0);
     // Profile names by ProfileId, looked up once: scanning the whole graph per row made a
     // queue of thousands of tracks take minutes and pinned the event loop.
     QHash<QByteArray, QString> profileNames;
@@ -2717,6 +2720,16 @@ void LiveSource::fillQueue()
         if (image.isEmpty())
             image = imageKeyOf(g, *t);
         const QByteArray trackProfId = tracks.first()->field(QStringLiteral("ProfileId")).toByteArray();
+        // Roon's QueueItemBrowser: before the current item, "played" when any track has LastPlayed,
+        // otherwise "skipped" (shown grouped); the current one "now"; after it "upcoming".
+        bool anyPlayed = false;
+        for (const RoonObject *tt : tracks)
+            if (tt->field(QStringLiteral("LastPlayed")).isValid())
+                anyPlayed = true;
+        const QString kind = current < 0 ? QStringLiteral("played")
+                           : i == current ? QStringLiteral("now")
+                           : i > current ? QStringLiteral("upcoming")
+                           : anyPlayed ? QStringLiteral("played") : QStringLiteral("skipped");
         const QString addedBy = trackProfId.isEmpty() ? QString() : profileNames.value(trackProfId);
         rows.append(QVariantMap{
             {QStringLiteral("id"), QString::number(m_queueItems.at(i))},
@@ -2726,13 +2739,16 @@ void LiveSource::fillQueue()
             {QStringLiteral("album"), album ? albumTitle(*album) : QString()},
             {QStringLiteral("image"), image},
             {QStringLiteral("length"), t->field(QStringLiteral("LengthSeconds")).toInt()},
-            {QStringLiteral("played"), i < current},
+            {QStringLiteral("played"), current < 0 || i < current},
             {QStringLiteral("current"), i == current},
             {QStringLiteral("fromRadio"), item->field(QStringLiteral("IsFromSwim")).toBool()},
             {QStringLiteral("addedBy"), addedBy},
+            {QStringLiteral("kind"), kind},
+            {QStringLiteral("thumbsUp"), item->field(QStringLiteral("IsThumbsUp")).toBool()},
         });
     }
     m_roon->rowQueue()->setRows(rows);
+    publishRadio();   // the Clear label depends on the rows
     // Tracks land a batch later: fill again once they have, backing off; a row that never
     // resolves must not keep the queue refetching forever.
     if (!complete && m_queueFillTries < 8) {
@@ -4859,6 +4875,8 @@ void LiveSource::handleCommand(const QString &command, const QVariantMap &args)
         return;
     }
     if (handleMuseCommand(command, args))
+        return;
+    if (handleRadioCommand(command, args))
         return;
     if (command == QLatin1String("languagesChanged")) {
         g_nameLanguages = m_roon->enabledNameLanguages();

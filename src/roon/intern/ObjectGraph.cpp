@@ -274,7 +274,7 @@ QVariant ObjectGraph::readValue(BinaryReader &r, PropType t) const
     return {};
 }
 
-QVariantList ObjectGraph::decodeInlineList(const QByteArray &body) const
+QVariantList ObjectGraph::decodeInlineList(const QByteArray &body, PropType element) const
 {
     QVariantList out;
     if (body.isEmpty())
@@ -282,7 +282,7 @@ QVariantList ObjectGraph::decodeInlineList(const QByteArray &body) const
     BinaryReader r(body);
     const quint32 n = r.flexInt();
     for (quint32 i = 0; i < n && r.ok(); ++i) {
-        QVariant v = readValue(r, PropType::Object);
+        QVariant v = readValue(r, element);
         if (!r.ok())
             break;
         out.append(v);

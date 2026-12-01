@@ -933,6 +933,8 @@ void LiveSource::museFollowZone()
 
 void LiveSource::museObjectChanged(quint64 oid, const QString &type)
 {
+    if (type.endsWith(QLatin1String(".Swim")) || type.endsWith(QLatin1String(".Queue")))
+        publishRadio();
     if (type.endsWith(QLatin1String(".SignalPath")) || type.contains(QLatin1String("SignalPathElement"))
         || m_dspSubtree.contains(oid) || type.endsWith(QLatin1String(".DspConfig")))
         m_museTimer.start();
