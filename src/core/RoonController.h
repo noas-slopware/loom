@@ -580,6 +580,10 @@ public:
     Q_PROPERTY(QVariantMap spreadsheetExport READ spreadsheetExport NOTIFY spreadsheetExportChanged)
     QVariantMap spreadsheetExport() const { return m_spreadsheetExport; }
     void setSpreadsheetExport(const QVariantMap &m) { if (m != m_spreadsheetExport) { m_spreadsheetExport = m; emit spreadsheetExportChanged(); } }
+    // The Core's export / share switches: {excel (Library.SupportsDumpToExcel2), soundiiz, linkSharing (Sharing.SupportsLinkSharing)}. loomd2 only.
+    Q_PROPERTY(QVariantMap shareSupport READ shareSupport NOTIFY shareSupportChanged)
+    QVariantMap shareSupport() const { return m_shareSupport; }
+    void setShareSupport(const QVariantMap &m) { if (m != m_shareSupport) { m_shareSupport = m; emit shareSupportChanged(); } }
     // Live Radio extras: {local:{...}, languages:[...], stationEdit:{...}}. docs: Live Radio.
     Q_PROPERTY(QVariantMap liveRadio READ liveRadio NOTIFY liveRadioChanged)
     QVariantMap liveRadio() const { return m_liveRadio; }
@@ -1107,6 +1111,7 @@ signals:
     void shareLinkOpenChanged();
     void shareCardChanged();
     void spreadsheetExportChanged();
+    void shareSupportChanged();
     void liveRadioChanged();
     void radioInfoChanged();
     void queueInfoChanged();
@@ -1232,6 +1237,7 @@ private:
     QVariantMap m_shareLinkOpen;
     QVariantMap m_shareCard;
     QVariantMap m_spreadsheetExport;
+    QVariantMap m_shareSupport;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
     QVariantMap m_queueInfo;

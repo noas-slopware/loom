@@ -489,6 +489,7 @@ private:
 
     // ---- LiveShell2.cpp: Core services of the shell (docs/roon-parity.md backend batch 11) ----
     void watchShell();
+    void resetShellState();   // resetGapState: the oids of batches 7, 11, 13 went with the session
     bool handleShellCommand(const std::string &command, const Json &args);
     Json coreBookmarkItems() const;
     void publishBookmarks();
@@ -529,7 +530,6 @@ private:
     void exportSpreadsheet(const std::string &format, const std::string &kind, const std::vector<uint64_t> &oids, const std::string &dir);
     std::vector<std::string> languagePreferences() const;
     uint64_t m_shareCardOid = 0;
-    std::vector<uint64_t> m_shareHeld;
     int m_shareSeq = 0;
     Json m_shareCard = Json::object();
     int m_spreadsheetSeq = 0;

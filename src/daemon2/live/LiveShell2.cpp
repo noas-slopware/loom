@@ -133,6 +133,28 @@ std::string messageStatusName(int s)
 
 } // namespace
 
+// A replaced or closed session took its objects along: never release, Destroy or read these oids on the next one.
+void LiveSource2::resetShellState()
+{
+    m_shellConn.disconnect();
+    m_shellTimer.stop();
+    m_messageOids.clear();
+    m_nugsShows.clear();
+    m_tidalLimitBump = -1;
+    m_radioStationConn.disconnect();
+    m_radioStationOid = 0;
+    m_radioCategoryOid = 0;
+    ++m_radioPageSeq;
+    m_shareCardOid = 0;
+    ++m_shareSeq;
+    ++m_spreadsheetSeq;
+    m_shareCard = Json::object();
+    m_modelStatus = Json::object();
+    for (const char *p : {"radioStation", "radioCategory", "shareCard", "modelStatus", "coreMessages", "libraryStatus", "importLocations"})
+        if (const Json &v = m_roon.props().get(p); v.is_object() && !v.empty())
+            m_roon.props().set(p, Json::object());
+}
+
 void LiveSource2::watchShell()
 {
     m_shellConn.disconnect();
@@ -150,9 +172,16 @@ void LiveSource2::watchShell()
         publishLibraryStatus();
         publishImportLocations();
         publishAlerts();   // the "No internet access" row
+        // The Core's switches for the export and share entries: Library.SupportsDumpToExcel2 (the Excel card; the client
+        // answers NotSupported without it), Sharing.SupportsLinkSharing (ED-018: link sharing vs the image card).
+        const RoonObject *lib = m_session ? m_session->graph().object(m_session->serviceOid("Library")) : nullptr;
+        const RoonObject *sharing = m_session ? m_session->graph().first("Sharing") : nullptr;
+        m_roon.props().set("shareSupport", Json{{"excel", lib && lib->field("SupportsDumpToExcel2").toBool()},
+                                                {"soundiiz", lib != nullptr},
+                                                {"linkSharing", sharing && sharing->field("SupportsLinkSharing").toBool()}});
     });
     m_shellConn = m_session->graph().objectChanged.scoped([this](uint64_t oid, const std::string &type, bool) {
-        if (type.ends_with(".ClientData") || type.ends_with(".Messaging") || type.ends_with(".Message")
+        if (type.ends_with(".ClientData") || type.ends_with(".Sharing") || type.ends_with(".Messaging") || type.ends_with(".Message")
             || type.ends_with(".LoadStatus") || type.ends_with(".NetworkStatus") || type.ends_with(".Locations")
             || type.ends_with(".ImportLocationInfo") || loom::base::contains(type, "DataDictionary<string, string>")
             || loom::base::contains(type, "DataList<Sooloos.Broker.Api.Message>")
@@ -308,7 +337,7 @@ void LiveSource2::publishLibraryStatus()
     const RoonObject *ns = brokerPart(g, brokerOid, "NetworkStatus");
     Json out = Json::object();
     // NetworkStatus.IsInternetConnected: alertbar no_internet (absent object = unknown, treated as connected).
-    out["internetConnected"] = !ns || ns->field("IsInternetConnected").toBool();
+    out["internetConnected"] = !ns || !ns->loaded || ns->field("IsInternetConnected").toBool();
     if (!ls) {
         out["state"] = "ready";
         m_roon.props().set("libraryStatus", out);
@@ -591,6 +620,12 @@ void LiveSource2::openShareLink(const std::string &urlIn)
         url = url.substr(p + 3);
     const size_t q = url.find('?');
     Json out{{"url", urlIn}, {"loading", true}};
+    // "victrola": Roon opens Settings > Extensions (main.broo:2642-2650, app.victrola_opened).
+    if (url.starts_with("victrola")) {
+        m_roon.props().set("shareLinkOpen", Json{{"url", urlIn}, {"loading", false}, {"type", "extensions"}});
+        m_state.requestOpen(Json{{"page", "settings/extensions"}, {"raise", true}});
+        return;
+    }
     if (!url.starts_with("open") || q == std::string::npos) {
         out["loading"] = false;
         out["failed"] = true;
@@ -640,7 +675,10 @@ void LiveSource2::openShareLink(const std::string &urlIn)
             out["failed"] = true;
         }
         m_roon.props().set("shareLinkOpen", out);
-        if (!open.empty() && !out.contains("error")) {
+        // win_main's sharelink trigger (main.broo:2665-2672) opens the page whatever the ResolveStatus is and hands the
+        // status to it; the album page shows dialog_share_error's state when the album can't load (albumdetails.broo:3534).
+        if (!open.empty() && !resolve.empty()) {
+            open["shareLinkStatus"] = resolve;
             open["raise"] = true;
             m_state.requestOpen(open);   // the `open` event every UI client gets (DaemonServer2::handleOpen)
         }

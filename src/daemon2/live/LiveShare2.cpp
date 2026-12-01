@@ -351,10 +351,18 @@ void LiveSource2::generateShareCard(const Json &args)
     auto send = [this, life, seq](const Call &c) {
         if (!life || !m_session || seq != m_shareSeq || !m_shareCardOid)
             return;
+        // The picture before this generate: the new one is a new Image (a new temp key), so wait for ImageShare.Image to
+        // change instead of reading it once (a second generate would otherwise show the first picture).
+        std::string before;
+        if (const RoonObject *share = m_session->graph().object(m_shareCardOid))
+            if (const RoonObject *im = m_session->graph().object(share->ref("Image")))
+                before = std::to_string(im->oid) + "|" + im->str("Url");
         m_shareCard["generating"] = true;
+        m_shareCard["generated"] = false;
+        m_shareCard.erase("imageUrl");
         m_shareCard.erase("error");
         m_roon.props().set("shareCard", m_shareCard);
-        m_session->call(m_shareCardOid, c.service, c.method, c.types, c.args, [this, life, seq](const CallResult &r) {
+        m_session->call(m_shareCardOid, c.service, c.method, c.types, c.args, [this, life, seq, before](const CallResult &r) {
             if (!life || !m_session || seq != m_shareSeq)
                 return;
             m_shareCard["generating"] = false;
@@ -365,14 +373,14 @@ void LiveSource2::generateShareCard(const Json &args)
             }
             // ImageShare.Image: a temp image (broker:///tempimage/<key><ext>), served at http://<core>:<port>/tempimage/<key><ext>
             // (RemoteBrokerV2.GetTempImageUrl).
-            untilComplete([this, life, seq] {
+            untilComplete([this, life, seq, before] {
                 if (!life || !m_session || seq != m_shareSeq)
                     return true;
                 const ObjectGraph &g = m_session->graph();
                 const RoonObject *share = g.object(m_shareCardOid);
                 const RoonObject *im = share ? g.object(share->ref("Image")) : nullptr;
-                if (!im || !im->loaded)
-                    return false;
+                if (!im || !im->loaded || std::to_string(im->oid) + "|" + im->str("Url") == before)
+                    return false;   // not (yet) the new picture
                 const std::string url = im->str("Url");
                 static const std::string temp = "broker:///tempimage/";
                 if (url.starts_with(temp))
