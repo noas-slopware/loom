@@ -61,6 +61,13 @@ Popup {
     exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: Ui.fastEffects } }
 
     // One word per stage kind: Roon draws a picture per kind, these glyphs stand in for them.
+    // Roon's stage bubbles (prop signalPath stages[].bubble) as Material symbols.
+    function bubbleGlyph(b) {
+        return ({ signal_path_meridian: "speaker", signal_path_airplay: "airplay", signal_path_devialet: "speaker",
+                  signal_path_sonos: "speaker_group", signal_path_kef: "speaker", signal_path_songcast_direct: "cast",
+                  signal_path_roonspeakers: "settings_input_antenna", signal_path_mqa: "high_quality",
+                  signal_path_default_output: "volume_up" })[b] || "";
+    }
     function glyph(kind) {
         switch (kind) {
         case "Source": return "music_note";
@@ -229,18 +236,35 @@ Popup {
                                     width: parent.width
                                     height: Math.max(48, stageText.implicitHeight + Ui.spacingS * 2)
                                     StateLayer { anchors.leftMargin: 44; radius: Theme.radius("s"); hovered: stageMouse.containsMouse; pressed: stageMouse.pressed; selected: st.shown }
+                                    // Roon's leading bubble: the stage's streaming kind (`bubble`), the source's
+                                    // format in caps, otherwise the circle with the stage's glyph.
                                     Rectangle {
-                                        x: 6; y: 6
-                                        width: 28; height: 28; radius: 14
+                                        readonly property string bubble: st.modelData.bubble || ""
+                                        readonly property bool formatBubble: st.index === 0 && bubble === ""
+                                        readonly property string formatText: ((st.modelData.subtitle || st.modelData.title || "").split(" ")[0] || "").toUpperCase()
+                                        x: formatBubble ? Math.max(0, 20 - width / 2) : 6
+                                        y: 6
+                                        width: formatBubble ? Math.max(28, fmt.implicitWidth + Ui.spacingS * 2) : 28
+                                        height: 28; radius: 14
                                         anchors.verticalCenter: undefined
-                                        color: st.index === 0 ? Theme.secondaryContainer : Theme.surfaceContainerHigh
+                                        color: bubble !== "" ? Theme.primaryContainer : st.index === 0 ? Theme.secondaryContainer : Theme.surfaceContainerHigh
                                         border.width: 2
                                         border.color: Theme.surfaceContainerHighest
-                                        DIcon {
+                                        StyledText {
+                                            id: fmt
+                                            visible: parent.formatBubble
                                             anchors.centerIn: parent
-                                            name: root.glyph(st.modelData.kind)
+                                            text: parent.formatText
+                                            font.pixelSize: 10
+                                            font.weight: Ui.fontWeightMedium
+                                            color: Theme.onSecondaryContainer
+                                        }
+                                        DIcon {
+                                            visible: !parent.formatBubble
+                                            anchors.centerIn: parent
+                                            name: root.bubbleGlyph(parent.bubble) || root.glyph(st.modelData.kind)
                                             size: 16
-                                            color: st.index === 0 ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
+                                            color: parent.bubble !== "" ? Theme.onPrimaryContainer : st.index === 0 ? Theme.onSecondaryContainer : Theme.onSurfaceVariant
                                         }
                                     }
                                     Column {

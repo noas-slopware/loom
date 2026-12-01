@@ -2,48 +2,74 @@ import QtQuick
 import QtQuick.Controls.Basic
 import Loom
 
-// Roon's Zone settings (name, crossfade, volume leveling) and Sleep timer, as one M3 basic
+// Roon's Zone settings (dialog_zone_settings) and Sleep timer (dialog_zone_timer), as one M3 basic
 // dialog: surfaceContainerHigh, corner XL, headline + sections, text buttons at the end.
 Popup {
     id: root
     focus: true
     property string mode: "settings"   // "settings" | "sleep"
     readonly property var zs: Roon.zoneSettings
+    readonly property var zone: Roon.currentZone
     readonly property var endpoints: Roon.zoneSetup.endpoints || []
     readonly property string zoneIconKey: (Roon.zoneSetup.zone || {}).iconKey || "default"
-    // Roon's zone icon keys (ui.broox *_icon assets) and the Material symbol that stands for each.
-    readonly property var zoneIcons: [
-        ["default", "speaker"], ["animalhead", "pets"], ["basketball", "sports_basketball"], ["bathtub", "bathtub"], ["bed", "bed"], ["bed2", "bed"],
-        ["bedroom", "bed"], ["beermug", "sports_bar"], ["bookshelf", "shelves"], ["boombox", "radio"], ["boy", "boy"], ["bunkbed", "single_bed"],
-        ["car", "directions_car"], ["chair", "chair"], ["coffee", "coffee"], ["desk", "desk"], ["desk2", "desk"], ["desk3", "desk"],
-        ["diningroom", "dining"], ["dog", "pets"], ["doghouse", "cottage"], ["earbuds", "earbuds"], ["fireplace", "fireplace"],
-        ["football", "sports_football"], ["gameroom", "sports_esports"], ["garage", "garage"], ["garden", "yard"], ["girl", "girl"],
-        ["grill", "outdoor_grill"], ["headphones", "headphones"], ["hometheater", "theaters"], ["hoop", "sports_basketball"], ["house", "home"],
-        ["jacuzzi", "hot_tub"], ["laptop", "laptop"], ["listeningroom", "speaker_group"], ["livingroom", "weekend"], ["man", "man"],
-        ["martini", "local_bar"], ["pan", "skillet"], ["patio", "deck"], ["phone", "smartphone"], ["pool", "pool"], ["rooftop", "roofing"],
-        ["saw", "carpenter"], ["shower", "shower"], ["silverware", "restaurant"], ["sink", "faucet"], ["sofa", "weekend"], ["tablet", "tablet"],
-        ["theater", "theaters"], ["theater2", "theaters"], ["toilet", "wc"], ["tv", "tv"], ["weights", "fitness_center"], ["woman", "woman"]
-    ]
-    function iconSymbol(key) {
-        for (let i = 0; i < zoneIcons.length; i++)
-            if (zoneIcons[i][0] === key) return zoneIcons[i][1];
-        return "speaker";
-    }
+    // Opened from the volume popup's "Set limits now": Roon points at the first Volume Limits button.
+    property bool limitsNag: false
+    ZoneIconMap { id: icons }
     // Screenshot hooks: the sub-dialogs.
     function hook(which) {
         const e = endpoints.length ? endpoints[0].oid : "";
         if (which === "icons") iconDialog.open();
         else if (which === "standby") devSetup.begin("autoStandby", e);
         else if (which === "limits") devSetup.begin("volumeLimits", e);
-        else if (which === "device" || which === "picker") { devSetup.begin("device", e); if (which === "picker") { devSetup.picking = true; Roon.muse("zoneSetupProducts", { filter: "" }); } }
+        else if (which === "device") devSetup.begin("device", e);
+        else if (which === "picker") { devSetup.begin("device", e); devSetup.openPicker(false); }
+        else if (which === "choose") chooser.open();
+        else if (which === "info") deviceInfo.openFor(root.audioDevice(e));
+        else if (which === "advanced") devSetup.advanced = true;
     }
     function limitText(v) { return String(Math.round((v || 0) * 10) / 10); }
+    // The zone output and the Settings > Audio device behind a zoneSetup endpoint.
+    function outputOf(ep) { return (zone.outputs || []).find(o => o.endpointOid === ep.oid) || ({}); }
+    function audioDevice(epOid) {
+        const ep = endpoints.find(e => e.oid === epOid) || ({});
+        for (const g of (Roon.audioDevices || []))
+            for (const d of (g.devices || []))
+                if (d.oid === ep.deviceOid || (d.endpointOid && d.endpointOid === epOid)) return d;
+        return ({});
+    }
+    // Roon's $zone_plus_count_name: the first endpoint's name + the count of the others.
+    function defaultName() {
+        const o = zone.outputs || [];
+        const n = o.length ? (o[0].endpointName || o[0].name || "") : (zs.name || "");
+        return o.length > 1 ? n + " + " + (o.length - 1) : n;
+    }
+    // Roon's zone menu "Device setup": one endpoint opens Device setup, several ask which first.
+    function deviceSetup() {
+        if (endpoints.length === 1) devSetup.begin("device", endpoints[0].oid);
+        else if (endpoints.length > 1) chooser.open();
+    }
+    function openNag() { mode = "settings"; limitsNag = true; open(); }
+    // The sleep timer slider's five stops (Roon: round(1 + pct * 4) -> 15, 30, 45, 60, 120 minutes).
+    readonly property var sleepStops: [15, 30, 45, 60, 120]
+    readonly property var sleepLabels: ["15 min", "30 min", "45 min", "1 hr", "2 hrs"]
+    property int sleepStop: 0
+    readonly property bool sleepRunning: !!zs.sleepOn || !!zs.sleepPendingAtTrackEnd
+    property real now: Date.now()
+    Timer { interval: 15000; repeat: true; running: root.visible && root.mode === "sleep"; onTriggered: root.now = Date.now() }
+    function sleepStatus() {
+        if (zs.sleepPendingAtTrackEnd) return "Playback will stop at the end of this track";
+        if (!zs.sleepUntil) return "";
+        const n = Math.max(0, Math.round((new Date(zs.sleepUntil).getTime() - now) / 60000));
+        return n === 1 ? "Playback stops in 1 minute" : "Playback stops in " + n + " minutes";
+    }
+
     component DeviceRow: Item {
         id: dr
         property string title
         property string detail
         property string value
         property string button
+        property alias buttonItem: drBtn
         signal activated
         width: parent ? parent.width : 0
         height: drCol.implicitHeight + Ui.spacingXS
@@ -59,24 +85,35 @@ Popup {
         }
         DButton { id: drBtn; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; variant: "tonal"; buttonHeight: Ui.buttonHeightXS; text: dr.button; onClicked: dr.activated() }
     }
+    component Label: StyledText { color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
     modal: true
     width: Math.min(520, parent ? parent.width - 48 : 520)
     // Centred as the (taller) settings dialog would be, in both modes: the title stays put
     // when the same dialog opens as Sleep timer.
     readonly property real bodyMax: parent ? parent.height - Ui.spacingXL * 2 - topPadding - bottomPadding - title.implicitHeight - buttons.implicitHeight - Ui.spacingL * 3 : 600
     x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? Math.max(Ui.spacingXL, Math.round((parent.height - (topPadding + bottomPadding + title.implicitHeight + Math.min(settingsSection.implicitHeight, bodyMax) + buttons.implicitHeight + Ui.spacingL * 3)) / 2)) : 0
+    y: parent ? Math.max(Ui.spacingXL, Math.round((parent.height - (topPadding + bottomPadding + title.implicitHeight + Math.min(mode === "sleep" ? sleepSection.implicitHeight : settingsSection.implicitHeight, bodyMax) + buttons.implicitHeight + Ui.spacingL * 3)) / 2)) : 0
     padding: Ui.spacingXL
     background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
     // Only a name she actually edited is sent (a zone update while open changes nothing).
     property bool nameEdited: false
-    onAboutToShow: { nameField.text = zs.name || ""; nameEdited = false; }
-    onOpened: if (mode === "settings") nameField.forceActiveFocus()
+    onAboutToShow: {
+        nameField.text = zs.name && zs.name !== defaultName() ? zs.name : "";
+        nameEdited = false;
+        const i = sleepStops.indexOf(zs.sleepMinutes || 15);
+        sleepStop = i >= 0 ? i : 0;
+    }
+    onOpened: {
+        if (mode === "settings" && !limitsNag) nameField.forceActiveFocus();
+        if (limitsNag) Qt.callLater(() => { settingsFlick.contentY = Math.max(0, Math.min(settingsFlick.contentHeight - settingsFlick.height, devHeader.y - Ui.spacingS)); });
+    }
+    onClosed: limitsNag = false
     // The name is kept however the dialog closes (Done, Enter, Escape, a click outside), like the
-    // crossfade and leveling choices that apply at once.
+    // crossfade and leveling choices that apply at once. Enter trims; an emptied field goes back to
+    // the default name.
     function commitName() {
-        if (mode === "settings" && nameEdited && nameField.text.trim() !== "" && nameField.text.trim() !== (zs.name || ""))
+        if (mode === "settings" && nameEdited && nameField.text.trim() !== (zs.name || ""))
             Roon.zoneSetting("name", nameField.text.trim());
         nameEdited = false;
     }
@@ -104,7 +141,7 @@ Popup {
             id: settingsSection
             width: settingsFlick.width - (settingsFlick.interactive ? Ui.spacingM : 0)
             spacing: Ui.spacingM
-            StyledText { text: "Zone name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            Label { text: (root.zone.outputs || []).length > 1 ? "Grouped zone name" : "Zone name" }
             Rectangle {
                 width: parent.width; height: 48
                 radius: Theme.radius("xs")
@@ -125,6 +162,8 @@ Popup {
                     selectedTextColor: Theme.onSurface
                     onTextEdited: root.nameEdited = true
                     onAccepted: root.commitName()
+                    // Roon's placeholder: the name made from the zone's endpoints.
+                    StyledText { visible: nameField.text === ""; anchors.verticalCenter: parent.verticalCenter; text: root.defaultName(); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeLarge }
                 }
             }
             // Zone icon (Roon: "Zone icon" / "Edit zone icon").
@@ -135,7 +174,7 @@ Popup {
                     width: 48; height: 48; radius: 24
                     color: Theme.secondaryContainer
                     anchors.verticalCenter: parent.verticalCenter
-                    DIcon { anchors.centerIn: parent; name: root.iconSymbol(zoneIconKey); color: Theme.onSecondaryContainer }
+                    DIcon { anchors.centerIn: parent; name: icons.symbol(zoneIconKey); color: Theme.onSecondaryContainer }
                 }
                 Column {
                     width: parent.width - 48 - Ui.spacingM - iconBtn.width - Ui.spacingM
@@ -146,33 +185,68 @@ Popup {
                 DButton { id: iconBtn; anchors.verticalCenter: parent.verticalCenter; variant: "tonal"; buttonHeight: Ui.buttonHeightXS; text: "Edit zone icon"; onClicked: iconDialog.open() }
             }
             StyledText { text: "Zone options"; color: Theme.primary; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
-            StyledText { text: "Crossfade time"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-            // One button size (S) for every group in this dialog, as in the rest of the app.
-            ConnectedButtonGroup {
-                buttonHeight: Ui.buttonHeightS
-                value: String(root.zs.crossfade || 0)
-                options: [0, 2, 4, 6, 8, 10].map(s => ({ text: s === 0 ? "Off" : s + " s", value: String(s) }))
-                onSelected: v => Roon.zoneSetting("crossfade", Number(v))
+            // Roon's rows: Crossfade time (when the Core can analyse), Volume leveling, then the leveling target and default.
+            Row {
+                visible: !!root.zs.analysisSupported
+                width: parent.width
+                Label { width: parent.width - xfade.width; text: "Crossfade time"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; anchors.verticalCenter: parent.verticalCenter }
+                ChoiceField {
+                    id: xfade
+                    fieldWidth: 160
+                    value: root.zs.crossfade || 0
+                    options: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(s => ({ value: s, label: s === 1 ? "1 second" : s + " seconds" }))
+                    onChoose: v => Roon.zoneSetting("crossfade", v)
+                }
             }
-            StyledText { text: "Volume leveling"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            Label { text: "Volume leveling" }
             ConnectedButtonGroup {
                 buttonHeight: Ui.buttonHeightS
                 value: String(root.zs.leveling || 0)
                 options: [{ text: "Off", value: "0" }, { text: "Track", value: "1" }, { text: "Album", value: "2" }, { text: "Auto", value: "3" }]
                 onSelected: v => Roon.zoneSetting("leveling", Number(v))
             }
-            // Each audio device of the zone: its auto standby, volume limits and Device Setup, all
-            // through one setup transaction on the Core (DeviceSetupDialog).
+            Row {
+                visible: !!root.zs.supportsLevelingTarget || !!root.zone.supportsLevelingTarget
+                width: parent.width
+                Label { width: parent.width - target.width; text: "Target volume level"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; anchors.verticalCenter: parent.verticalCenter }
+                ChoiceField {
+                    id: target
+                    fieldWidth: 180
+                    value: root.zs.levelingTarget !== undefined ? root.zs.levelingTarget : root.zone.levelingTarget
+                    options: [-14, -15, -16, -17, -18, -19, -20, -21, -22, -23, -24, -25].map(v => ({ value: v, label: v === -14 ? "-14LUFS (Default)" : v + "LUFS" }))
+                    onChoose: v => Roon.zoneSetting("levelingTarget", v)
+                }
+            }
+            Row {
+                visible: !!root.zs.supportsLevelingDefault || !!root.zone.supportsLevelingDefault
+                width: parent.width
+                Label { width: parent.width - fallback.width; text: "Volume adjustment when loudness is unknown"; font.pixelSize: Ui.fontSizeMedium; color: Theme.onSurface; wrapMode: Text.WordWrap; elide: Text.ElideNone; anchors.verticalCenter: parent.verticalCenter }
+                ChoiceField {
+                    id: fallback
+                    fieldWidth: 160
+                    value: root.zs.levelingDefault !== undefined ? root.zs.levelingDefault : root.zone.levelingDefault
+                    options: Array.from({ length: 25 }, (_, i) => -i).map(v => ({ value: v, label: v === 0 ? "No Adjustment" : v + "dB" }))
+                    onChoose: v => Roon.zoneSetting("levelingDefault", v)
+                }
+            }
+            // Each audio device of the zone (Roon's ep_item cards): type, name, device line, address, and
+            // its auto standby, volume limits and Device setup through one setup transaction (DeviceSetupDialog).
             StyledText {
+                id: devHeader
                 visible: root.endpoints.length > 0
                 text: root.endpoints.length > 1 ? "Audio devices in group" : "Audio device"
                 color: Theme.primary; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS
             }
             Repeater {
+                id: devRep
                 model: root.endpoints
                 delegate: Rectangle {
                     id: devCard
                     required property var modelData
+                    required property int index
+                    readonly property var out: root.outputOf(modelData)
+                    readonly property var dev: root.audioDevice(modelData.oid)
+                    readonly property bool limitsOk: !!modelData.supportsVolumeLimits && out.controlType !== "Fixed" && out.controlType !== "None"
                     width: settingsSection.width
                     height: devCol.implicitHeight + Ui.spacingL * 2
                     radius: Theme.radius("l")
@@ -182,9 +256,32 @@ Popup {
                         anchors.fill: parent
                         anchors.margins: Ui.spacingL
                         spacing: Ui.spacingS
-                        StyledText { width: parent.width; text: devCard.modelData.name; font.weight: Ui.fontWeightMedium }
-                        StyledText { width: parent.width; visible: text !== ""; text: devCard.modelData.product && devCard.modelData.product.name ? devCard.modelData.product.name : ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                        StyledText { text: "DEVICE INFO"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingXS }
+                        Row {
+                            width: parent.width
+                            spacing: Ui.spacingM
+                            Rectangle {
+                                width: 40; height: 40; radius: Theme.radius("m")
+                                color: Theme.secondaryContainer
+                                DIcon { anchors.centerIn: parent; name: "speaker"; color: Theme.onSecondaryContainer }
+                            }
+                            Column {
+                                width: parent.width - 40 - Ui.spacingM
+                                anchors.verticalCenter: parent.verticalCenter
+                                StyledText { width: parent.width; visible: text !== ""; text: devCard.out.typeText || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { width: parent.width; text: devCard.modelData.name || "Unnamed"; font.weight: Ui.fontWeightMedium }
+                                StyledText { width: parent.width; visible: text !== ""; text: devCard.modelData.product && devCard.modelData.product.name ? devCard.modelData.product.name : (devCard.out.device || ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { width: parent.width; visible: text !== ""; text: devCard.out.deviceInfo || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                            }
+                        }
+                        // "DEVICE INFO": RAAT devices that report a version (menu_audiodevice_info).
+                        LinkText {
+                            visible: !!devCard.dev.hasDeviceInfo
+                            text: "DEVICE INFO"
+                            color: Theme.primary
+                            font.pixelSize: Ui.fontSizeSmall
+                            font.weight: Ui.fontWeightMedium
+                            onActivated: deviceInfo.openFor(devCard.dev)
+                        }
                         DeviceRow {
                             visible: !!devCard.modelData.supportsAutoSleep
                             title: "Auto standby"
@@ -194,17 +291,33 @@ Popup {
                             onActivated: devSetup.begin("autoStandby", devCard.modelData.oid)
                         }
                         DeviceRow {
+                            id: limitsRow
                             visible: !!devCard.modelData.supportsVolumeLimits
+                            enabled: devCard.limitsOk
                             title: "Volume limits"
                             detail: "Set volume limits for safe and comfortable listening."
                             value: "Comfort " + root.limitText(devCard.modelData.volumeSoftLimit) + " · Safety " + root.limitText(devCard.modelData.volumeHardLimitMin) + " to " + root.limitText(devCard.modelData.volumeHardLimitMax)
-                            button: "Set limits"
-                            onActivated: devSetup.begin("volumeLimits", devCard.modelData.oid)
+                            button: "Volume Limits"
+                            onActivated: { root.limitsNag = false; devSetup.begin("volumeLimits", devCard.modelData.oid); }
+                            // popup_zone_volume_limits_tip: the blue pointer at the first endpoint's button after the nag.
+                            Rectangle {
+                                visible: root.limitsNag && devCard.limitsOk && root.endpoints.findIndex(e => !!e.supportsVolumeLimits) === devCard.index
+                                z: 10
+                                width: tipText.implicitWidth + Ui.spacingL * 2
+                                height: 32
+                                radius: Theme.radius("s")
+                                color: Theme.primary
+                                anchors.right: parent.right
+                                anchors.bottom: parent.top
+                                anchors.bottomMargin: Ui.spacingXS
+                                StyledText { id: tipText; anchors.centerIn: parent; text: "Set volume limits here"; color: Theme.onPrimary; font.weight: Ui.fontWeightBold }
+                                Rectangle { width: 10; height: 10; rotation: 45; color: Theme.primary; anchors.horizontalCenter: parent.right; anchors.horizontalCenterOffset: -40; y: parent.height - 5 }
+                            }
                         }
                         DeviceRow {
-                            title: "Device Setup"
+                            title: "Device setup"
                             detail: devCard.modelData.product && devCard.modelData.product.name ? "" : "Unidentified device"
-                            button: "Device Setup"
+                            button: "Device setup"
                             onActivated: devSetup.begin("device", devCard.modelData.oid)
                         }
                     }
@@ -213,25 +326,89 @@ Popup {
         }
         }
 
-        // --- sleep timer (Roon's 15 min / 30 / 45 / 1 hr / 2 hrs) -------------------------------
+        // --- sleep timer (dialog_zone_timer) -----------------------------------------------------
         Column {
+            id: sleepSection
             visible: root.mode === "sleep"
             width: parent.width
             spacing: Ui.spacingM
-            StyledText {
-                width: parent.width
-                text: root.zs.sleepOn && root.zs.sleepUntil ? "Stops at " + Qt.formatTime(root.zs.sleepUntil, "HH:mm") + "." : "Playback stops after:"
-                color: Theme.onSurfaceVariant
+            StyledText { width: parent.width; text: root.zone.name || ""; font.weight: Ui.fontWeightMedium }
+            // A grouped zone lists its endpoints, an unnamed one as a field.
+            Repeater {
+                model: (root.zone.outputs || []).length > 1 ? root.zone.outputs : []
+                delegate: EndpointLines { required property var modelData; width: sleepSection.width; output: modelData; renamable: true }
             }
-            ConnectedButtonGroup {
-                buttonHeight: Ui.buttonHeightS
-                value: root.zs.sleepOn ? String(root.zs.sleepMinutes) : ""
-                options: [15, 30, 45, 60, 120].map(m => ({ text: m < 60 ? m + " min" : (m / 60) + (m === 60 ? " hr" : " hrs"), value: String(m) }))
-                onSelected: v => Roon.zoneSetting("sleep", Number(v))
+            DSlider {
+                id: sleepSlider
+                width: parent.width
+                from: 0
+                to: 4
+                value: root.sleepStop
+                showStop: true
+                enabled: !root.sleepRunning
+                opacity: enabled ? 1 : 0.5
+                onMoved: v => root.sleepStop = Math.round(v)
+                onReleased: v => root.sleepStop = Math.round(v)
+            }
+            Item {
+                width: parent.width
+                height: 24
+                opacity: sleepSlider.enabled ? 1 : 0.5
+                Repeater {
+                    model: root.sleepLabels
+                    delegate: StyledText {
+                        required property var modelData
+                        required property int index
+                        x: Math.max(0, Math.min(parent.width - width, index / 4 * parent.width - width / 2))
+                        text: modelData
+                        color: root.sleepStop === index ? Theme.primary : Theme.onSurfaceVariant
+                        font.weight: root.sleepStop === index ? Ui.fontWeightMedium : Theme.fontWeight
+                        MouseArea { anchors.fill: parent; anchors.margins: -6; enabled: sleepSlider.enabled; cursorShape: Qt.PointingHandCursor; onClicked: root.sleepStop = index }
+                    }
+                }
+            }
+            StyledText {
+                visible: root.sleepRunning
+                width: parent.width
+                text: root.sleepStatus()
+                color: Theme.onSurfaceVariant
+                font.pixelSize: Ui.fontSizeSmall
+                font.weight: Ui.fontWeightMedium
             }
         }
 
-        DeviceSetupDialog { id: devSetup }
+        // Parented to the overlay the dialog itself sits in, so they open while it is closed too (the zone menu).
+        DeviceSetupDialog { id: devSetup; parent: root.parent; anchors.centerIn: root.parent }
+        DeviceInfoDialog { id: deviceInfo; parent: root.parent; anchors.centerIn: root.parent }
+        // Roon's "Choose a zone" (dialog_audio_device_picker): which endpoint to set up.
+        DDialog {
+            id: chooser
+            parent: root.parent
+            anchors.centerIn: root.parent
+            heading: "Choose a zone"
+            dialogWidth: 400
+            DTextField { id: chooseFilter; width: parent.width; placeholder: "Filter" }
+            Repeater {
+                model: root.endpoints.filter(e => chooseFilter.text === "" || (e.name || "").toLowerCase().indexOf(chooseFilter.text.toLowerCase()) >= 0)
+                delegate: ListRow {
+                    required property var modelData
+                    width: parent.width
+                    height: 60
+                    onClicked: { chooser.close(); devSetup.begin("device", modelData.oid); }
+                    Row {
+                        anchors.fill: parent
+                        spacing: Ui.spacingM
+                        DIcon { name: "speaker"; anchors.verticalCenter: parent.verticalCenter; color: Theme.onSurfaceVariant }
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { text: modelData.name || "Unnamed" }
+                            StyledText { text: root.audioDevice(modelData.oid).name || root.outputOf(modelData).device || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                        }
+                    }
+                }
+            }
+            buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: chooser.close() } ]
+        }
         // Roon's "Zone icons" picker.
         DDialog {
             id: iconDialog
@@ -241,7 +418,7 @@ Popup {
                 width: parent.width
                 spacing: Ui.spacingS
                 Repeater {
-                    model: root.zoneIcons
+                    model: icons.icons
                     delegate: Rectangle {
                         required property var modelData
                         readonly property bool current: modelData[0] === root.zoneIconKey || (modelData[0] === "default" && root.zoneIconKey === "")
@@ -266,12 +443,17 @@ Popup {
             anchors.right: parent.right
             spacing: Ui.spacingS
             DButton {
-                visible: root.mode === "sleep" && !!root.zs.sleepOn
-                variant: "text"; text: "Turn off"
+                visible: root.mode === "sleep" && root.sleepRunning
+                variant: "tonal"; text: "Cancel sleep timer"
                 onClicked: Roon.zoneSetting("sleep", 0)
             }
             DButton {
-                variant: "text"; text: "Done"
+                visible: root.mode === "sleep" && !root.sleepRunning
+                variant: "filled"; text: "Set sleep timer"
+                onClicked: { Roon.zoneSetting("sleep", root.sleepStops[root.sleepStop]); root.close(); }
+            }
+            DButton {
+                variant: "text"; text: root.mode === "sleep" ? "Close" : "Done"
                 onClicked: root.close()   // aboutToHide commits the name
             }
         }

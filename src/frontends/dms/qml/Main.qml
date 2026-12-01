@@ -213,6 +213,7 @@ ApplicationWindow {
         // Round 6: "r6-<surface>[-<variant>]" selects rows on that page and does what the variant names (selection bar hooks).
         const r6 = /^r6-([a-z]+)(?:-(.+))?$/.exec(name);
         if (r6) { r6Shot.start2(r6[1], r6[2] || ""); return; }
+        if (name.startsWith("b-")) { shotB.run(name.substring(2)); return; }
         switch (name) {
         case "queue": sideTab = "queue"; queueOpen = true; break;
         case "lyrics": sideTab = "lyrics"; queueOpen = true; break;
@@ -616,6 +617,7 @@ ApplicationWindow {
         for (let i = 0; i < it.children.length; i++) { const f = findFlickable(it.children[i]); if (f) return f; }
         return null;
     }
+    ShotHooksB { id: shotB; win: win; player: player }
     // --scroll: the page's own Flickable (the page itself, or the list inside it).
     function scrollPage(y) {
         const f = findFlickable(pageLoader.item);
@@ -1820,6 +1822,7 @@ ApplicationWindow {
         lyricsOpen: (win.queueOpen && win.sideTab === "lyrics") || (win.nowPlayingOpen && !!pageLoader.item && pageLoader.item.current === "Lyrics")
         onOpenAlbum: key => win.openAlbum(key)
         onOpenArtist: key => win.openArtist(key)
+        onOpenAudioSettings: win.navigate("settings", { tab: "audio" })
         function showSide(tab) {
             if (win.queueOpen && win.sideTab === tab) {
                 win.queueOpen = false;
@@ -1874,6 +1877,8 @@ ApplicationWindow {
     }
     Shortcut { sequence: "Ctrl+Left"; onActivated: win.back() }
     Shortcut { sequence: "Ctrl+Right"; onActivated: win.forward() }
+    // Roon: Ctrl+/ opens MUSE (the volume popup names it).
+    Shortcut { sequence: "Ctrl+/"; onActivated: player.openDsp() }
     Shortcut { sequence: "Ctrl+Up"; onActivated: player.nudgeVolume(+1) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: player.nudgeVolume(-1) }
     Shortcut { sequence: "Ctrl+M"; onActivated: player.toggleMute() }

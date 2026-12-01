@@ -91,6 +91,19 @@ qt_add_qml_module(loom-dms
         qml/shell/AlbumImagesDialog.qml
         qml/shell/DspDialog.qml
         qml/shell/DeviceSetupDialog.qml
+        # Parity round 7, group B: zones, now playing, queue, detail pages.
+        qml/shell/zones/ZoneIconMap.qml
+        qml/shell/zones/TipIcon.qml
+        qml/shell/zones/EndpointLines.qml
+        qml/shell/zones/GroupZonesDialog.qml
+        qml/shell/zones/ZoneInfoDialog.qml
+        qml/shell/zones/TransferZoneDialog.qml
+        qml/shell/zones/DeviceInfoDialog.qml
+        qml/shell/zones/DevicePickerDialog.qml
+        qml/pages/AudioSettings.qml
+        qml/shell/VolumeOsd.qml
+        qml/shell/PlayToast.qml
+        qml/shell/ShotHooksB.qml
         qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml

@@ -3,32 +3,48 @@ import QtQuick.Controls.Basic
 import Loom
 
 // Roon's device popups, all one setup transaction on the Core (docs: Zone settings): Auto standby,
-// Volume limits and Device Setup ("Identify this device"). begin() sends zoneSetupBegin; the controls
-// change the open transaction; Save commits it (zoneSetupSave), Cancel, Escape or a click outside
-// abort it (zoneSetupCancel).
+// Volume limits (popup_audio_device_volume_limits) and Device setup (dialog_audio_device_setup).
+// begin() sends zoneSetupBegin; the controls change the open transaction; Save commits it
+// (zoneSetupSave, sensitive with unsaved changes), Cancel, Escape or a click outside abort it
+// (zoneSetupCancel).
 DDialog {
     id: root
     property string kind: "autoStandby"   // autoStandby | volumeLimits | device
     property string endpoint: ""
     property bool committed: false
+    property bool advanced: false
     readonly property var ep: (Roon.zoneSetup.endpoints || []).find(e => e.oid === endpoint) || ({})
     readonly property var setup: Roon.zoneSetup.setup || ({})
     readonly property bool ready: !!setup.active && setup.kind === kind && !!setup.loaded
     readonly property var limits: setup.volumeLimits || ({})
     readonly property var device: setup.device || ({})
-    readonly property bool dbScale: ((Roon.currentZone.outputs || [])[0] || ({})).volumeType === "db"
+    readonly property var fields: device.fields || []
+    readonly property var output: (Roon.currentZone.outputs || []).find(o => o.endpointOid === endpoint) || ((Roon.currentZone.outputs || [])[0] || ({}))
+    readonly property bool dbScale: output.controlType === "DigitalAttenuationDb" || output.volumeType === "db"
 
-    heading: kind === "autoStandby" ? "Auto standby" : kind === "volumeLimits" ? "Volume limits" : "Device Setup"
-    dialogWidth: 460
+    heading: kind === "autoStandby" ? "Auto standby" : kind === "volumeLimits" ? "Volume limits" : "Device setup"
+    dialogWidth: kind === "device" ? 520 : 460
 
     function begin(k, endpointOid) {
         kind = k;
         endpoint = endpointOid;
         committed = false;
-        productFilter.text = "";
-        picking = false;
+        advanced = false;
         Roon.muse("zoneSetupBegin", { endpoint: endpointOid, kind: k });
         open();
+    }
+    // Settings > Audio's device menu: the same dialog on a device row (zoneSetupBeginDevice).
+    function beginDevice(deviceOid) {
+        kind = "device";
+        endpoint = "";
+        committed = false;
+        advanced = false;
+        Roon.muse("zoneSetupBeginDevice", { oid: deviceOid });
+        open();
+    }
+    function openPicker(bridged) {
+        picker.begin({ bridged: bridged, device: device.deviceOid || "", deviceName: bridged ? device.bridgedDeviceName : device.deviceName,
+                       product: bridged ? device.bridgedProduct : device.product });
     }
     onClosed: if (!committed) Roon.muse("zoneSetupCancel")
     function save() { committed = true; Roon.muse("zoneSetupSave"); close(); }
@@ -39,14 +55,17 @@ DDialog {
         return (s / 3600) + (s === 3600 ? " hour" : " hours");
     }
     function limitText(v) { return Math.round(v * 10) / 10 + (dbScale ? " dB" : ""); }
+    function setField(key, value) { Roon.muse("zoneSetupSet", { field: key, value: value }); }
+    function setLimits(min, max, soft) { Roon.muse("zoneSetupVolumeLimits", { hardMin: min, hardMax: max, soft: soft }); }
+    component Head: StyledText { font.weight: Ui.fontWeightMedium }
+    component Help: StyledText { width: parent ? parent.width : 0; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
 
-    property bool picking: false
-    Timer { id: filterTimer; interval: 250; onTriggered: Roon.muse("zoneSetupProducts", { filter: productFilter.text.trim() }) }
+    DevicePickerDialog { id: picker }
 
     // ---- shared: the device this is for ---------------------------------------------------------
     StyledText {
         width: parent.width
-        visible: root.ep.name !== undefined
+        visible: root.kind !== "device" && root.ep.name !== undefined
         text: root.ep.name || ""
         font.weight: Ui.fontWeightMedium
         wrapMode: Text.WordWrap
@@ -60,25 +79,14 @@ DDialog {
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
-    StyledText {
-        width: parent.width
-        visible: !root.ready && !setup.error
-        text: "Loading…"
-        color: Theme.onSurfaceVariant
-    }
+    BusyIndicator { visible: !root.ready && !setup.error; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
 
     // ---- Auto standby ----------------------------------------------------------------------------
     Column {
         width: parent.width
         spacing: Ui.spacingM
         visible: root.kind === "autoStandby" && root.ready
-        StyledText {
-            width: parent.width
-            text: "Roon will automatically set your device to standby if you haven't played anything recently."
-            color: Theme.onSurfaceVariant
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-        }
+        Help { text: "Roon will automatically set your device to standby if you haven't played anything recently."; font.pixelSize: Ui.fontSizeMedium }
         Flow {
             width: parent.width
             spacing: Ui.spacingS
@@ -100,173 +108,256 @@ DDialog {
         width: parent.width
         spacing: Ui.spacingM
         visible: root.kind === "volumeLimits" && root.ready
-        StyledText {
+        Row {
             width: parent.width
-            text: "Set volume limits for safe and comfortable listening."
-            color: Theme.onSurfaceVariant
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+            spacing: Ui.spacingS
+            StyledText {
+                width: parent.width - resetLink.width - Ui.spacingS
+                textFormat: Text.StyledText
+                text: "Set volume limits for safe and comfortable listening. <a href=\"https://go.roonlabs.com/Roon/Volume_Limits\">Learn more.</a>"
+                linkColor: Theme.primary
+                color: Theme.onSurfaceVariant
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                onLinkActivated: link => Ui.openWeb(link)
+                MouseArea { anchors.fill: parent; acceptedButtons: Qt.NoButton; cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+            }
+            // Roon's title link "Reset": the device's own range, the comfort limit at the top.
+            DButton { id: resetLink; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Reset"; enabled: !!root.limits.canReset; onClicked: Roon.muse("zoneSetupVolumeLimitsReset") }
         }
-        StyledText { text: "Comfort limit"; font.weight: Ui.fontWeightMedium }
-        StyledText {
+        Row {
+            spacing: Ui.spacingM
+            DIcon { name: "speaker"; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter }
+            StyledText { text: root.ep.name || ""; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
+        }
+        Head { text: "Comfort limit" }
+        Help { text: "Set a limit here to ensure the volume slider can't be raised above a comfortable level. Only the + and - buttons can be used above this limit." }
+        // The comfort handle between the safety limits; the part above it is the red zone.
+        Item {
+            id: limitSlider
             width: parent.width
-            text: "Set a limit here to ensure the volume slider can't be raised above a comfortable level. Only the + and - buttons can be used above this limit."
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+            height: 40
+            readonly property real lo: root.limits.hardMin !== undefined ? root.limits.hardMin : 0
+            readonly property real hi: root.limits.hardMax !== undefined ? root.limits.hardMax : 100
+            readonly property real soft: root.limits.soft !== undefined ? root.limits.soft : hi
+            property real dragSoft: soft
+            readonly property real shown: drag.pressed ? dragSoft : soft
+            readonly property real ratio: hi > lo ? Math.max(0, Math.min(1, (shown - lo) / (hi - lo))) : 1
+            function valueAt(x) { return Math.round((lo + Math.max(0, Math.min(1, x / width)) * (hi - lo)) * 2) / 2; }
+            Rectangle { y: 16; width: parent.width; height: 8; radius: 4; color: Theme.withAlpha(Theme.error, 0.35) }
+            Rectangle { y: 16; width: parent.width * limitSlider.ratio; height: 8; radius: 4; color: Theme.primary }
+            Rectangle {
+                x: parent.width * limitSlider.ratio - width / 2
+                y: 6
+                width: 6; height: 28; radius: 3
+                color: Theme.primary
+            }
+            MouseArea {
+                id: drag
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onPressed: m => limitSlider.dragSoft = limitSlider.valueAt(m.x)
+                onPositionChanged: m => limitSlider.dragSoft = limitSlider.valueAt(m.x)
+                onReleased: root.setLimits(limitSlider.lo, limitSlider.hi, limitSlider.dragSoft)
+            }
         }
-        NumberField {
-            from: root.limits.hardMin !== undefined ? root.limits.hardMin : 0
-            to: root.limits.hardMax !== undefined ? root.limits.hardMax : 100
-            value: root.limits.soft || 0
-            unit: root.dbScale ? "dB" : ""
-            onCommit: v => Roon.muse("zoneSetupVolumeLimits", { hardMin: root.limits.hardMin, hardMax: root.limits.hardMax, soft: v })
-        }
-        StyledText { text: "Safety limits"; font.weight: Ui.fontWeightMedium }
-        StyledText {
+        Row {
             width: parent.width
-            text: "Set limits for minimum and maximum volume that reflect the usable volume range for this device."
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+            StyledText { width: parent.width / 3; text: root.limitText(limitSlider.lo); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            StyledText { width: parent.width / 3; horizontalAlignment: Text.AlignHCenter; text: root.limitText(limitSlider.shown); font.weight: Ui.fontWeightMedium }
+            StyledText { width: parent.width / 3; horizontalAlignment: Text.AlignRight; text: root.limitText(limitSlider.hi); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
         }
+        Head { text: "Safety limits" }
+        Help { text: "Set limits for minimum and maximum volume that reflect the usable volume range for this device." }
         Row {
             spacing: Ui.spacingM
             Column {
                 spacing: Ui.spacingXS
-                StyledText { text: "Minimum"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                StyledText { text: "Min"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                 NumberField {
                     from: root.ep.minVolume !== undefined ? root.ep.minVolume : 0
                     to: root.limits.hardMax !== undefined ? root.limits.hardMax : 100
                     value: root.limits.hardMin || 0
                     unit: root.dbScale ? "dB" : ""
-                    onCommit: v => Roon.muse("zoneSetupVolumeLimits", { hardMin: v, hardMax: root.limits.hardMax, soft: root.limits.soft })
+                    onCommit: v => root.setLimits(v, root.limits.hardMax, Math.max(v, root.limits.soft))
                 }
             }
             Column {
                 spacing: Ui.spacingXS
-                StyledText { text: "Maximum"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                StyledText { text: "Max"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                 NumberField {
                     from: root.limits.hardMin !== undefined ? root.limits.hardMin : 0
                     to: root.ep.maxVolume !== undefined ? root.ep.maxVolume : 100
                     value: root.limits.hardMax || 0
                     unit: root.dbScale ? "dB" : ""
-                    onCommit: v => Roon.muse("zoneSetupVolumeLimits", { hardMin: root.limits.hardMin, hardMax: v, soft: root.limits.soft })
+                    onCommit: v => root.setLimits(root.limits.hardMin, v, Math.min(v, root.limits.soft))
                 }
             }
         }
-        StyledText { text: "Device limits"; font.weight: Ui.fontWeightMedium }
-        StyledText {
-            width: parent.width
-            text: "These are the minimum and maximum Volume limits as reported by your device."
-            color: Theme.onSurfaceVariant
-            font.pixelSize: Ui.fontSizeSmall
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
+        Head { text: "Device limits" }
+        Help { text: "These are the minimum and maximum Volume limits as reported by your device." }
+        Row {
+            spacing: Ui.spacingXXL
+            Column {
+                StyledText { text: "Min"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                StyledText { text: root.limitText(root.ep.minVolume || 0); font.pixelSize: Ui.fontSizeXLarge }
+            }
+            Column {
+                StyledText { text: "Max"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                StyledText { text: root.limitText(root.ep.maxVolume || 0); font.pixelSize: Ui.fontSizeXLarge }
+            }
         }
-        StyledText { text: root.limitText(root.ep.minVolume || 0) + " to " + root.limitText(root.ep.maxVolume || 0) }
     }
 
-    // ---- Device Setup: identify this device ------------------------------------------------------
+    // ---- Device setup ---------------------------------------------------------------------------
     Column {
         width: parent.width
         spacing: Ui.spacingM
         visible: root.kind === "device" && root.ready
-        Rectangle {
-            width: parent.width
-            height: idRow.implicitHeight + Ui.spacingL * 2
-            radius: Theme.radius("l")
-            color: Theme.surfaceContainerHighest
-            Row {
-                id: idRow
-                anchors.fill: parent
-                anchors.margins: Ui.spacingL
-                spacing: Ui.spacingM
-                DIcon { name: "speaker"; anchors.verticalCenter: parent.verticalCenter; color: Theme.primary }
-                Column {
-                    width: parent.width - 40 - Ui.spacingM
-                    anchors.verticalCenter: parent.verticalCenter
-                    StyledText {
-                        width: parent.width
-                        text: root.device.product && root.device.product.name ? root.device.product.name : "Unidentified device"
-                        font.weight: Ui.fontWeightMedium
-                    }
-                    StyledText {
-                        width: parent.width
-                        visible: text !== ""
-                        text: root.device.product && root.device.product.vendor ? root.device.product.vendor : ""
-                        color: Theme.onSurfaceVariant
-                        font.pixelSize: Ui.fontSizeSmall
-                    }
-                    StyledText {
-                        width: parent.width
-                        visible: !!root.device.supportsBridgedProduct
-                        text: "Bridge device: " + (root.device.bridgedProduct && root.device.bridgedProduct.name ? root.device.bridgedProduct.name : "Unidentified device")
-                        color: Theme.onSurfaceVariant
-                        font.pixelSize: Ui.fontSizeSmall
+        // Roon's title link "Load defaults".
+        DButton { anchors.right: parent.right; variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "restart_alt"; text: "Load defaults"; onClicked: Roon.muse("zoneSetupRestoreDefaults") }
+        // Product header(s): "Audio device" (or "Bridge device"), the product, the device name, Identify.
+        Repeater {
+            model: [false].concat(root.device.supportsBridgedProduct ? [true] : [])
+            delegate: Rectangle {
+                id: prod
+                required property var modelData
+                readonly property bool isBridged: modelData
+                readonly property var product: (isBridged ? root.device.bridgedProduct : root.device.product) || ({})
+                readonly property bool canIdentify: isBridged ? !!root.device.supportsBridgedProduct : !!root.device.supportsProduct
+                width: parent.width
+                height: prodRow.implicitHeight + Ui.spacingL * 2
+                radius: Theme.radius("l")
+                color: Theme.surfaceContainerHighest
+                Row {
+                    id: prodRow
+                    anchors.fill: parent
+                    anchors.margins: Ui.spacingL
+                    spacing: Ui.spacingM
+                    CoverArt { width: 56; height: 56; imageKey: prod.product.lineArt || ""; placeholderIcon: "speaker"; anchors.verticalCenter: parent.verticalCenter }
+                    Column {
+                        width: parent.width - 56 - Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { text: prod.isBridged || (!prod.isBridged && root.device.supportsBridgedProduct) ? (prod.isBridged ? "Audio device" : "Bridge device") : "Audio device"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                        StyledText { width: parent.width; text: prod.product.name || "Unidentified device"; font.weight: Ui.fontWeightMedium }
+                        StyledText { width: parent.width; visible: text !== ""; text: (prod.isBridged ? root.device.bridgedDeviceName : root.device.deviceName) || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                        LinkText {
+                            visible: prod.canIdentify
+                            text: prod.product.name ? "Not your device?" : "Identify this device"
+                            color: Theme.primary
+                            font.pixelSize: Ui.fontSizeSmall
+                            onActivated: root.openPicker(prod.isBridged)
+                        }
                     }
                 }
             }
+        }
+        Repeater {
+            model: root.fields.filter(f => !f.advanced)
+            delegate: FieldRow { required property var modelData; field: modelData; width: parent.width }
         }
         DButton {
-            visible: !!root.device.supportsProduct && !root.picking
-            variant: "tonal"
-            iconName: "search"
-            text: root.device.product && root.device.product.name ? "Not your device?" : "Identify this device"
-            onClicked: { root.picking = true; Roon.muse("zoneSetupProducts", { filter: "" }); productFilter.focusAndSelect(); }
+            visible: root.fields.some(f => !!f.advanced)
+            variant: "text"
+            iconName: root.advanced ? "arrow_drop_up" : "arrow_drop_down"
+            iconTrailing: true
+            text: root.advanced ? "Hide advanced" : "Show advanced"
+            onClicked: root.advanced = !root.advanced
         }
-        Column {
+        Repeater {
+            model: root.advanced ? root.fields.filter(f => !!f.advanced) : []
+            delegate: FieldRow { required property var modelData; field: modelData; width: parent.width }
+        }
+    }
+
+    // One Device setup field (setup.device.fields[]): a switch, a dropdown, a number, or the
+    // external source controls list.
+    component FieldRow: Column {
+        id: fr
+        property var field: ({})
+        spacing: Ui.spacingXS
+        Row {
             width: parent.width
-            spacing: Ui.spacingS
-            visible: root.picking
-            DTextField {
-                id: productFilter
-                width: parent.width
-                placeholder: "Search for your device"
-                onEdited: filterTimer.restart()
+            spacing: Ui.spacingM
+            StyledText {
+                width: parent.width - ctrl.width - Ui.spacingM
+                text: fr.field.label || ""
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+                anchors.verticalCenter: parent.verticalCenter
             }
-            Rectangle {
-                width: parent.width
-                height: Math.min(220, Math.max(48, prodList.contentHeight))
-                radius: Theme.radius("m")
-                color: Theme.surfaceContainerLow
-                clip: true
-                ListView {
-                    id: prodList
+            Item {
+                id: ctrl
+                width: fr.field.kind === "switch" ? sw.width : fr.field.kind === "sources" ? 0 : 220
+                height: fr.field.kind === "switch" ? sw.height : fr.field.kind === "sources" ? 0 : 44
+                anchors.verticalCenter: parent.verticalCenter
+                DToggle {
+                    id: sw
+                    visible: fr.field.kind === "switch"
+                    enabled: !fr.field.locked
+                    checked: !!fr.field.value
+                    onToggled: on => root.setField(fr.field.key, on)
+                }
+                ChoiceField {
+                    visible: fr.field.kind === "choice"
                     anchors.fill: parent
-                    model: Roon.zoneSetup.products || []
-                    boundsBehavior: Flickable.StopAtBounds
-                    ScrollBar.vertical: ScrollBar {}
-                    delegate: Item {
-                        required property var modelData
-                        width: prodList.width
-                        height: 48
-                        readonly property bool current: !!root.device.product && root.device.product.oid === modelData.oid
-                        Rectangle { anchors.fill: parent; color: current ? Theme.secondaryContainer : "transparent" }
-                        StateLayer { hovered: pm.containsMouse; pressed: pm.pressed }
-                        Column {
-                            anchors.left: parent.left; anchors.leftMargin: Ui.spacingL
-                            anchors.right: parent.right; anchors.rightMargin: Ui.spacingL
-                            anchors.verticalCenter: parent.verticalCenter
-                            StyledText { width: parent.width; text: modelData.name }
-                            StyledText { width: parent.width; text: modelData.vendor + (modelData.roonReady ? " · Roon Ready" : ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                        }
-                        MouseArea { id: pm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Roon.muse("zoneSetupIdentify", { product: modelData.oid }) }
-                    }
+                    fieldWidth: 220
+                    enabled: !fr.field.locked
+                    options: fr.field.options || []
+                    value: fr.field.value
+                    onChoose: v => root.setField(fr.field.key, v)
+                }
+                DTextField {
+                    id: num
+                    visible: fr.field.kind === "number"
+                    anchors.fill: parent
+                    placeholder: fr.field.placeholder || ""
+                    text: fr.field.value === null || fr.field.value === undefined ? "" : String(fr.field.value)
+                    onAccepted: root.setField(fr.field.key, text.trim() === "" ? null : Number(text.trim()))
                 }
             }
-            StyledText {
-                visible: (Roon.zoneSetup.products || []).length === 0
-                text: "No devices found."
-                color: Theme.onSurfaceVariant
+        }
+        Help { visible: !!fr.field.help; text: fr.field.help || "" }
+        // External source controls: the set ones with a remove button, then "Add external source control".
+        Column {
+            visible: fr.field.kind === "sources"
+            width: parent.width
+            spacing: Ui.spacingXS
+            readonly property var set: Array.isArray(fr.field.value) ? fr.field.value : []
+            readonly property var opts: fr.field.options || []
+            Repeater {
+                model: parent.set
+                delegate: Row {
+                    required property var modelData
+                    width: parent.width
+                    spacing: Ui.spacingS
+                    readonly property var opt: (fr.field.options || []).find(o => o.value === modelData) || ({ label: String(modelData) })
+                    StyledText { width: parent.width - 40 - Ui.spacingS; text: opt.label; anchors.verticalCenter: parent.verticalCenter }
+                    DIconButton { icon: "close"; tooltip: "Remove"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setField(fr.field.key, (Array.isArray(fr.field.value) ? fr.field.value : []).filter(v => v !== modelData)) }
+                }
+            }
+            DButton {
+                id: addSrc
+                visible: parent.opts.some(o => parent.set.indexOf(o.value) < 0)
+                variant: "text"
+                iconName: "add"
+                text: fr.field.addLabel || "Add external source control"
+                onClicked: srcMenu.open()
+                DMenu {
+                    id: srcMenu
+                    y: addSrc.height
+                    items: (fr.field.options || []).filter(o => (Array.isArray(fr.field.value) ? fr.field.value : []).indexOf(o.value) < 0).map(o => ({ text: o.label, action: String(o.value) }))
+                    onTriggered: a => {
+                        const o = (fr.field.options || []).find(x => String(x.value) === a);
+                        if (o) root.setField(fr.field.key, (Array.isArray(fr.field.value) ? fr.field.value : []).concat([o.value]));
+                    }
+                }
             }
         }
     }
 
     buttons: [
         DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
-        DButton { variant: "filled"; text: "Save"; enabled: root.ready; onClicked: root.save() }
+        DButton { variant: "filled"; text: "Save"; enabled: root.ready && (root.kind === "autoStandby" || !!root.setup.hasUnsavedChanges); onClicked: root.save() }
     ]
 }
