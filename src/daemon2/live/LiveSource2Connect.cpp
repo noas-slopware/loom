@@ -28,6 +28,18 @@ namespace loom::daemon2::live {
 Bytes playParameters(loom::intern2::Remoting &rem, const std::string &how)
 {
     loom::intern2::Fields m;
+    // Roon's "... from here" actions (client ConvertParameters): the priority of the plain action and IsFromHere (the
+    // Core keeps the first track first when shuffling, Queue.InsertEndForPlayNow). The client's ClickElement is not in
+    // the Core's PlayParameters schema (struct-schemas.json), so it is not sent.
+    if (how.ends_with("FromHere")) {
+        const std::string base = how.substr(0, how.size() - 8);
+        if (base == "next")
+            m.push_back({"Priority", Value(3)});
+        else if (base == "queue")
+            m.push_back({"Priority", Value(4)});
+        m.push_back({"IsFromHere", Value(true)});
+        return loom::intern2::buildStruct(rem, "Sooloos.Broker.Api.PlayParameters", m);
+    }
     if (how == "next")
         m.push_back({"Priority", Value(3)});
     else if (how == "queue")
@@ -338,7 +350,7 @@ void LiveSource2::play(const std::string &method, const std::vector<std::string>
 {
     const RoonObject *zone = internalZone();
     if (!zone) {
-        m_roon.notify(std::format("Couldn't play {}: pick a zone first.", what));
+        m_roon.notify(kNoZoneText);
         return;
     }
     Remoting &rem = m_session->remoting();
@@ -944,7 +956,7 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
     if (action == "radio") {
         const RoonObject *zone = internalZone();
         if (!zone) {
-            m_roon.notify("Couldn't start radio: pick a zone first.");
+            m_roon.notify(kNoZoneText);
             return;
         }
         const Bytes swim = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.SwimParameters",

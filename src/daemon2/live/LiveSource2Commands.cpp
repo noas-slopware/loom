@@ -238,7 +238,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             // Roon Radio seeded by this album: Transport::PlaySwim(Zone, Sooid, SwimParameters{Albums}).
             const RoonObject *zone = internalZone();
             if (!zone) {
-                m_roon.notify("Couldn't start radio: pick a zone first.");
+                m_roon.notify(kNoZoneText);
                 return;
             }
             Fields swimFields;
@@ -294,7 +294,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             // Transport::PlayChannel(Zone, Sooid, Channel, ResultCallback<PlayFeedback>)
             const RoonObject *zone = internalZone();
             if (!zone) {
-                m_roon.notify("Couldn't play the station: pick a zone first.");
+                m_roon.notify(kNoZoneText);
                 return;
             }
             const std::string title = jstr(args, "title");
@@ -1093,7 +1093,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const std::string name = jstr(args, "name");
         const RoonObject *zone = internalZone();
         if (!zone) {
-            m_roon.notify(std::format("Couldn't play {}: pick a zone first.", name));
+            m_roon.notify(kNoZoneText);
             return;
         }
         const RoonObject *broker = m_session->graph().object(m_session->serviceOid("Broker"));
@@ -1274,7 +1274,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         // brooexposure_BROKERZone.method_play_tags: PlaySwim with SwimParameters{Tags [tag], ...}.
         const RoonObject *zone = internalZone();
         if (!zone) {
-            m_roon.notify("Couldn't play the tag: pick a zone first.");
+            m_roon.notify(kNoZoneText);
             return;
         }
         if (!m_tagOid)
@@ -1536,7 +1536,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         if (how == "radio") {
             const RoonObject *zone = internalZone();
             if (!zone) {
-                m_roon.notify("Couldn't start radio: pick a zone first.");
+                m_roon.notify(kNoZoneText);
                 return;
             }
             Fields swimFields;
@@ -1590,6 +1590,11 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         if (how == "from")   // this track, then the rest of the album
             play("PlayTracks", {"IEnumerable<TrackBase>"},
                  Args().refCollection(std::vector<uint64_t>(tracks.begin() + index, tracks.end())).data(), "now", title);
+        else if (how.ends_with("FromHere"))   // Roon's "Play from here" / "Add next from here" / "Queue from here" (tracks_from_here)
+            play("PlayTracks", {"IEnumerable<TrackBase>"},
+                 Args().refCollection(std::vector<uint64_t>(tracks.begin() + index, tracks.end())).data(), how, title);
+        else if (how == "radio")   // play_tracks with start_radio: PlaySwim seeded by the track
+            playSelection("track", {tracks.at(size_t(index))}, "radio");
         else
             play("PlayTrack", {"TrackBase"}, Args().ref(tracks.at(size_t(index))).data(), how, title);
         return;

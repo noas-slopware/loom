@@ -251,7 +251,7 @@ void LiveSource2::playBrowserView(const std::string &page, const std::string &ho
     const std::string what = page == "tracks" ? "your tracks" : page == "artists" ? "your artists"
                            : page == "composers" ? "your composers" : "your compositions";
     if (!zone) {
-        m_roon.notify(std::format("Couldn't play {}: pick a zone first.", what));
+        m_roon.notify(kNoZoneText);
         return;
     }
     Fields c = browserCriteria(page);

@@ -77,6 +77,8 @@ A client should not write a value into its own copy and wait: send `setSetting` 
 | `subgenreOrder` | `{order: "albums" \| "name", ascending: bool}` | Genre page's Subgenres sort. Both fields required. |
 | `folderView` | `{columns: [string], sort: int, direction: int}` | Folder table: visible columns (FolderItemOrdering names), sort column (0..13), direction (0 the column's own, 1 up, 2 down). Any subset is a patch. The prop also carries `defaultColumns` (read-only). |
 | `playlistsSort`, `railPlaylistsSort` | `{key: "name" \| "tracks" \| "length" \| "modified", ascending: bool}` | My Playlists page and the rail's list. `setSetting` takes `ascending` optionally; without it the key's own direction applies (name up, the rest down). It sets, it never flips. |
+| `playActions` | see [Play actions](#play-actions) | Settings > Play actions. `setSetting` takes `{id, items}` or a list of them. |
+| `radioPopups` | `{hideRadioPopup: bool, hideDisablePopup: bool, count: int}` | Roon Radio's "coming up" popups (Roon's `hide_radio_popup`, `hide_disable_popup`, `radio_popup_count`); `setSetting` takes any subset. See [Roon Radio and the queue](#roon-radio-and-the-queue). |
 | `prefs` | `{<name>: bool \| string}` | Roon's General prefs, see below. |
 | `prefs.<name>` (`setSetting` only) | bool or string, per name | One entry of `prefs`. `setSetting {key: "prefs"}` with an object value takes several at once. |
 
@@ -510,6 +512,69 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 
 What "Improve this artist image..." does in Roon: it opens Roon's Art Director web page for the artist (`https://go.roonlabs.com/Roon/artdirector-artist/<RoonPerformerId>`); the client makes no Core call, so loomd only supplies the id and URL. The only image choice the Core itself takes is the album cover from the album's own images (above). Inferred / not read: the `showdismiss` opener and its recommendation type, who passes `showremovetag` (Roon's tag page; the opener isn't readable), the `can_report_junk_content` and `enable_link_sharing` bits' values (her lab shows the link-sharing-off order). Also inferred: `libraryObject` as `Source == 1` (the script compares the enum's string with 'Local', which a .NET flags enum prints only for exactly Local). Checked: `dialog_export` is opened only from this menu and from the queue picker, so tags, genres and stations have no Export.
 
+## Play actions
+
+Roon's play buttons and play menus (`pawmashers.broo`: `setup_play_button_logic`, `play_button_logic`, `pawmasher_menu`) and
+Settings > Play actions (`settings.broo`: `settings_play_actions_pane`, `menu_customize_play_buttons`). loomd evaluates them;
+a frontend draws the lists it gets.
+
+Actions (`how`, Roon's id, Roon's name): `now` play_now "Play now", `next` add_next "Add next", `queue` add_to_queue "Queue",
+`shuffle` shuffle_play "Shuffle", `radio` start_radio "Start radio", `nowFromHere` play_now_from_here "Play from here",
+`nextFromHere` add_next_from_here "Add next from here", `queueFromHere` add_to_queue_from_here "Queue from here".
+
+Prop `playActions` (a setting, like the keys under [Settings](#settings)):
+```
+playActions {
+  categories: [{id, name, items: [how], valid: [how], defaults: [how], customized: bool}],   // Roon's order, below
+  labels: {how: label}
+}
+```
+Categories (Settings rows, in order; `valid` in Roon's order): `albums` "Albums" (default now, next, queue, radio; valid
+shuffle, now, next, queue, radio), `tracks_in_album` "Tracks in albums" (nowFromHere, now, next, queue, radio; valid
+nowFromHere, nextFromHere, queueFromHere, now, next, queue, radio), `playlists` "Playlists and mixes" (now, shuffle, next,
+queue; valid shuffle, now, next, queue), `tags` "Tags" (shuffle), `tracks_in_playlist` "Tracks in playlists and mixes" (as
+Tracks in albums), `tracks_and_performances` "Tracks and recordings" (now, next, queue, radio), `compositions` "Compositions"
+(now, next, queue; valid adds shuffle), `composers_artists` "Composers and artists" (now, radio; valid adds shuffle),
+`labels` "Labels" (shuffle). `items` is the user's list in the user's order (the first is the one-click action), else the
+defaults. Roon's two unnamed categories, `uncounted` (genres, a browser's "play all": now, shuffle, next, queue, radio) and
+`channels` (live radio: now), are not customisable and not listed.
+
+`call setSetting {key: "playActions", value}`: `value` is `{id, items}` or a list of them. `items` is a list of `how` (order
+kept, duplicates and actions the category doesn't allow dropped); `items: null` is Roon's "Reset to default". An unknown or
+unnamed `id` rejects the whole call. loomd writes Roon's format (`[{id, items: [roon ids]}]`, every named category) to
+Loom.conf `ui/playActions`; until then it reads Roon's own `play_actions` setting. As in Roon, a list saved empty stays empty
+until loomd restarts, then the category is back to its defaults.
+
+Settings texts: header "Play actions", "Customize which options are displayed when playing different kinds of content.",
+per row the category name and a "Customize" link; the popup has one switch per `valid` action with a drag handle, "One click
+action" under the first row, and "Reset to default" (`items: null`); every change is saved at once.
+
+Where the lists go (`play_button_logic`): `selectionBar.play`, `trackMenu.menu.play` (one item and lists) and the play
+buttons of the pages. Each entry is `{how, label, default: true}` (`default` is always true now: the list is the user's).
+The category: tracks on an album page (`context: "albumTrack"`) are Tracks in albums, tracks on a playlist page (`context:
+"playlistItem"`) Tracks in playlists and mixes, other tracks and recordings Tracks and recordings; albums and discs Albums;
+artists and composers Composers and artists; compositions Compositions; playlists and mixes Playlists and mixes; tags Tags;
+labels Labels; genres and browsers uncounted; stations channels. Then Roon removes: Start radio for any browser selection
+except one artist or composer, a browser, tags, recordings, composers, compositions, labels, discs, a show, and more than one
+of anything; Play now for more than one artist or composer (`selection_count` > 1) and for station lists other than one;
+Shuffle when an artist or composer isn't a library one; for genres that are all outside the library everything but Start
+radio, else Add next and Queue; everything when no track of the selection is playable. A queue row and the now-playing track
+have no play menu (`play: []`). The page buttons use the same lists: the frontend takes `playActions` for the page's
+category and leaves out what the rules above remove for that one item (a show album: no Start radio; an artist that isn't in
+the library: no Shuffle; a composition: no Start radio).
+
+The menu row for `queue` reads "Queue (<time>)" when a zone is selected: `<time>` is `queueInfo.lengthSecondsRemaining`
+minus the playing position, as Roon's clock text (m:ss, h:mm:ss).
+
+Calls: `playSelection {kind, oids, how}`, `playAlbumTrack {index, how}` (album page; `nowFromHere`, `nextFromHere`,
+`queueFromHere` play that track and the rest of the album, `PlayTracks` with `PlayParameters.IsFromHere`; `radio` is
+`PlaySwim` seeded by the track; the older `how: "from"` is `nowFromHere` without IsFromHere), `playPlaylist {playlist?, from,
+how}` (a playlist row; the `...FromHere` actions send `IsFromHere`). Roon's alerts, as `message` events: a `how` no action
+has: "No Play actions available - Please visit Settings to customize Play actions"; no zone: "No Audio device selected!
+Choose an output below, then try again."; tracks not loaded yet: "Null Tracks: <n> out of <m> tracks are still loading,
+please try again." (Roon's title "Null Tracks" before the colon). The empty play menu shows "No Play actions available" and
+"Visit [Settings] to customize Play actions." (the link opens Settings > Play actions).
+
 ## Selection bar
 
 Roon's selection bar, as its client builds it: `selectionbar_unified` (`selectionbars.broo` in `ui.broox`, client 2.75 build 1728), its functions `get_selection_data`, `menu_button_visible`, `edit_visible` / `edit_click`, `merge_visible` / `merge_text` / `merge_click`, `remove_visible` / `remove_click`, `delete_visible` / `delete_sensitivity` / `delete_click`, `selectionbar_count` / `selectionbar_customcount` / `selectionbar_clear`, the play button's `play_button_logic` / `playmenu` (`pawmasher_menu`) with the Settings > Play actions table (`Goverrides_validitems`), the dialogs `dialog_merge_performers`, `dialog_merge_works`, `confirm_and_delete_playlists`, `confirm_and_delete_tags`, the editors `dialog_edit_tracks` / `dialog_edit_albums`, and the client models behind them (`Roon.Client.BrooModels`: `MultiTrackEdit`, `MultiAlbumEdit`, `ManyTrackEdit`, `ManyAlbumEdit`, `VirtualBrowser`, `brooexposure_BROKERZone`, `brooexposure_BROKERLibrary`). Everything loomd2 serves for it is listed here; loomd-qt has none of it.
@@ -605,7 +670,7 @@ selectionBar {
   countText: "N selected",
   selectAll: bool,                                  // the ▾ with "Select all" / "Select none" (browsers)
   selectMenu: [{id: "selectAll", label: "Select all"}, {id: "selectNone", label: "Select none"}],
-  play: [{how: "now"|"next"|"queue"|"shuffle"|"radio", label, default: bool}],   // default false: one the user may add
+  play: [{how, label, default: true}],              // the user's Play actions for the selection (see "Play actions"); empty: no play button
   more: bool,                                       // ⋯
   edit?: {label: "Edit"},                           // history
   merge?: {label: "Merge artists"|"Merge composers"|"Merge compositions", kind},

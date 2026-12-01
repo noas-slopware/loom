@@ -730,13 +730,14 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   oid                      list:tags rows, tag page tag / genre rows, the genre prop and its subgenres: the Tag / genre
 //                            object the item-menu calls take (dropped only where the oracle's row has no oid at all)
 //   performanceOid           work page recording rows: the recording's Performance (itemMenu / itemExport kind performance)
+//   playActions, radioPopups Settings > Play actions and Roon Radio's popup settings (docs "Play actions", "Roon Radio popups")
 const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
                                              "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
-                                             "performanceOid"};
+                                             "performanceOid", "playActions", "radioPopups"};
     return names;
 }
 
@@ -1435,6 +1436,17 @@ TEST_CASE(loomd2SelectionBar)
         push("objects 11"),                                                                                                    // 24
         {"track menu", callArgs("itemMenu", Json{{"kind", "track"}, {"oids", tracks}, {"hint", Json{{"context", "albumTrack"}}}})}, // 25
         {"partial", callArgs("itemAction", Json{{"kind", "album"}, {"oids", Json::array({"9801", "99999"})}, {"action", "ban"}})}, // 26
+        // Settings > Play actions (docs "Play actions"): the user's list is what every play menu shows.
+        {"albums actions", callArgs("setSetting", Json{{"key", "playActions"},
+                                                       {"value", Json::array({Json{{"id", "albums"}, {"items", Json::array({"shuffle", "now", "radio", "nowFromHere"})}}})}})}, // 27
+        {"album menu customized", callArgs("itemMenu", Json{{"kind", "album"}, {"oids", albums}, {"hint", Json{{"context", "grid"}}}})}, // 28
+        {"one album menu", callArgs("itemMenu", Json{{"kind", "album"}, {"oid", "9801"}, {"hint", Json{{"context", "grid"}}}})},   // 29
+        {"album track menu", callArgs("itemMenu", Json{{"kind", "track"}, {"oid", "9811"}, {"hint", Json{{"context", "albumTrack"}}}})}, // 30
+        {"albums reset", callArgs("setSetting", Json{{"key", "playActions"}, {"value", Json{{"id", "albums"}, {"items", nullptr}}}})}, // 31
+        {"bad category", callArgs("setSetting", Json{{"key", "playActions"}, {"value", Json::array({Json{{"id", "uncounted"}, {"items", Json::array()}}})}})}, // 32
+        {"no action", callArgs("playSelection", Json{{"kind", "album"}, {"oids", albums}, {"how", "start_radio"}})},             // 33
+        {"empty actions", callArgs("setSetting", Json{{"key", "playActions"}, {"value", Json::array({Json{{"id", "albums"}, {"items", Json::array({"radio"})}}})}})}, // 34
+        {"albums bar empty", callArgs("selectionBar", Json{{"surface", "albums"}, {"kind", "album"}, {"oids", albums}})},      // 35
     };
     std::string log;
     const Json rec = record(LOOMD2_PATH, &log, steps, extend);
@@ -1457,11 +1469,11 @@ TEST_CASE(loomd2SelectionBar)
                          jget(state(i), "messages").dump().c_str());
 
     // The ⋯ for two library albums from a grid: Roon's entries for a list (no Share / Go to folder: one item only), the header
-    // counts them, Ban is plural, and the play button's menu has no Start radio (more than one item).
+    // counts them, Ban is plural, and the play button's menu is the Albums list without Start radio (more than one item).
     const Json &am = jget(jget(props(2), "trackMenu"), "menu");
     CHECK_EQ(labels(jget(am, "entries")), std::string("Add to tag | Export... | Edit... | Ban 2 albums"));
     CHECK_EQ(jstr(jget(am, "header"), "title"), std::string("2 albums"));
-    CHECK_EQ(labels(jget(am, "play")), std::string("Play now | Add next | Queue | Shuffle"));
+    CHECK_EQ(labels(jget(am, "play")), std::string("Play now | Add next | Queue"));
     CHECK(jbool(jget(props(2), "trackMenu"), "selection"));
     CHECK_EQ(jint(jget(props(2), "trackMenu"), "count"), 2);
 
@@ -1493,10 +1505,12 @@ TEST_CASE(loomd2SelectionBar)
     CHECK(contains(calls(13), "Library::EditPerformerMappings(Sooloos.Broker.Api.PerformerMappingEdit, Base.ResultCallback)"));
     CHECK(contains(calls(13), "01cc5e02cc5d"));
 
-    // The bar on the artists browser: count, play (Play now; Shuffle as an extra), ⋯, Merge artists; nothing else.
+    // The bar on the artists browser: count, ⋯, Merge artists; nothing else. Two artists leave no play action with the
+    // default "Composers and artists" list (play_button_logic: selection_count > 1 drops Play now, more than one drops
+    // Start radio), so the play button doesn't show.
     const Json &ab = jget(props(15), "selectionBar");
     CHECK_EQ(jstr(ab, "countText"), std::string("2 selected"));
-    CHECK_EQ(labels(jget(ab, "play")), std::string("Play now | Shuffle"));
+    CHECK_EQ(labels(jget(ab, "play")), std::string(""));
     CHECK_EQ(jstr(jget(ab, "merge"), "label"), std::string("Merge artists"));
     CHECK(jbool(ab, "more"));
     CHECK(!ab.contains("delete") && !ab.contains("remove") && !ab.contains("edit"));
@@ -1546,6 +1560,30 @@ TEST_CASE(loomd2SelectionBar)
     // A selection with an item that isn't there any more is refused whole, never acted on in part.
     CHECK(!contains(calls(26), "FavoriteOrBan"));
     CHECK(contains(jget(state(26), "messages").dump(), "Some of the selected items aren't loaded any more"));
+
+    // Play actions: the saved list, in the user's order, minus what Roon removes (Start radio for two albums), and what a
+    // category doesn't allow dropped on save (Play from here isn't an Albums action).
+    auto category = [&](size_t i, const std::string &id) {
+        for (const Json &c : jget(jget(props(i), "playActions"), "categories"))
+            if (jstr(c, "id") == id)
+                return c;
+        return Json();
+    };
+    CHECK_EQ(jget(category(26, "albums"), "items").dump(), std::string(R"(["now","next","queue","radio"])"));
+    CHECK(!jbool(category(26, "albums"), "customized"));
+    CHECK_EQ(jget(category(27, "albums"), "items").dump(), std::string(R"(["shuffle","now","radio"])"));
+    CHECK(jbool(category(27, "albums"), "customized"));
+    CHECK_EQ(labels(jget(jget(jget(props(28), "trackMenu"), "menu"), "play")), std::string("Shuffle | Play now"));
+    CHECK_EQ(labels(jget(jget(jget(props(29), "trackMenu"), "menu"), "play")), std::string("Shuffle | Play now | Start radio"));
+    // An album page row: "Tracks in albums", Play from here first.
+    CHECK_EQ(labels(jget(jget(jget(props(30), "trackMenu"), "menu"), "play")),
+             std::string("Play from here | Play now | Add next | Queue | Start radio"));
+    CHECK_EQ(jget(category(31, "albums"), "items").dump(), std::string(R"(["now","next","queue","radio"])"));
+    CHECK_EQ(jget(category(32, "albums"), "items").dump(), std::string(R"(["now","next","queue","radio"])"));   // refused whole
+    CHECK(contains(jget(state(33), "messages").dump(), "No Play actions available - Please visit Settings to customize Play actions"));
+    CHECK(jget(state(33), "calls").empty());
+    // Only Start radio for Albums: two albums leave nothing, the bar has no play button.
+    CHECK(jget(jget(props(35), "selectionBar"), "play").empty());
 }
 
 HARNESS_MAIN()

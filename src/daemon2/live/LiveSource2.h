@@ -13,6 +13,7 @@
 #pragma once
 
 #include "PagedQuery2.h"
+#include "PlayActions2.h"
 
 #include "daemon2/Controller.h"
 #include "daemon2/DaemonState.h"
@@ -486,6 +487,9 @@ private:
     uint64_t m_folderOid = 0;
     std::string m_folderFilter;
     int m_folderSeq = 0;
+
+    // ---- LivePlay2.cpp: Roon's play menu for one item (PlayActions2.h) ----
+    Json itemPlayButtons(const std::string &kind, const RoonObject *x, const Json &hint) const;
 
     // ---- added by the port (members a ported file needed that the Qt header did not have) ----
 

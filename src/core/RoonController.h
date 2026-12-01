@@ -533,6 +533,15 @@ public:
     Q_PROPERTY(QVariantMap selectionBar READ selectionBar NOTIFY selectionBarChanged)
     QVariantMap selectionBar() const { return m_selectionBar; }
     void setSelectionBar(const QVariantMap &m) { if (m != m_selectionBar) { m_selectionBar = m; emit selectionBarChanged(); } }
+    // Settings > Play actions: {categories:[{id, name, items, valid, defaults, customized}], labels:{how: label}}; change it
+    // with setSetting {key: "playActions"}. loomd2 only (docs "Play actions").
+    Q_PROPERTY(QVariantMap playActions READ playActions NOTIFY playActionsChanged)
+    QVariantMap playActions() const { return m_playActions; }
+    void setPlayActions(const QVariantMap &m) { if (m != m_playActions) { m_playActions = m; emit playActionsChanged(); } }
+    // Roon Radio's popups: {hideRadioPopup, hideDisablePopup, count}; setSetting {key: "radioPopups"}. loomd2 only.
+    Q_PROPERTY(QVariantMap radioPopups READ radioPopups NOTIFY radioPopupsChanged)
+    QVariantMap radioPopups() const { return m_radioPopups; }
+    void setRadioPopups(const QVariantMap &m) { if (m != m_radioPopups) { m_radioPopups = m; emit radioPopupsChanged(); } }
     // The Merge dialog (mergeLoad {kind, oids}): {kind, title, prompt, text, loading, saving?, items:[{oid, name|title, image,
     // albums?, compositions?, recordings?, period?, dates?, form?, instrumentation?}]}; {merged} after mergeCommit. loomd2 only.
     Q_PROPERTY(QVariantMap mergeInfo READ mergeInfo NOTIFY mergeInfoChanged)
@@ -1054,6 +1063,8 @@ signals:
     void albumImagesChanged();
     void queuePartsChanged();
     void selectionBarChanged();
+    void playActionsChanged();
+    void radioPopupsChanged();
     void mergeInfoChanged();
     void liveRadioChanged();
     void radioInfoChanged();
@@ -1169,6 +1180,8 @@ private:
     QVariantMap m_albumImages;
     QVariantMap m_queueParts;
     QVariantMap m_selectionBar;
+    QVariantMap m_playActions;
+    QVariantMap m_radioPopups;
     QVariantMap m_mergeInfo;
     QVariantMap m_liveRadio;
     QVariantMap m_radioInfo;
