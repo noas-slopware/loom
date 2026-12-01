@@ -1,6 +1,7 @@
 // Drag and drop import (win_dragdrop, win_import_dups): files dropped on the window are copied into an import location
 // of the Core (importFiles). Images only are not an import; no import location gives Roon's "Import error".
 #include "settings.h"
+#include "../menus.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -204,6 +205,7 @@ void installImportDrop(GtkWidget *window)
     }), nullptr);
     gtk_widget_add_controller(window, GTK_EVENT_CONTROLLER(dt));
     sui::watchImportDuplicates();
+    watchShareErrors();   // group C's other app-wide dialog
 }
 
 } // namespace loom::gtk

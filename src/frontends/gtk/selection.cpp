@@ -1,4 +1,5 @@
 #include "selection.h"
+#include "pages/settings.h"
 
 #include "app.h"
 #include "pages/pages.h"
@@ -372,8 +373,10 @@ void Selection::redraw(bool force)
                 onClick(more, [this, more] { selectionMore(*this, more); });
                 gtk_box_append(GTK_BOX(m_end), more);
             }
+            // Roon's play button: the user's Settings > Play actions list for the selection's kind (loomd's `play`), the first
+            // entry the click, the others the dropdown; none left: Roon's "No Play actions available".
             JsonArray *play = jarr(p, "play");
-            if (jlen(play)) {
+            if (jlen(play) > 1) {
                 GtkWidget *split = adw_split_button_new();
                 gtk_widget_set_name(split, "sel-play");
                 addClasses(split, {"suggested-action"});
@@ -383,13 +386,8 @@ void Selection::redraw(bool force)
                 GtkWidget *box = vbox(0);
                 gtk_widget_set_size_request(box, 180, -1);
                 GtkWidget *pop = gtk_popover_new();
-                bool extras = false;
-                for (guint i = 0; i < jlen(play); ++i) {
+                for (guint i = 1; i < jlen(play); ++i) {
                     JsonObject *e = jat(play, i);
-                    if (!jbool(e, "default", true) && !extras) {
-                        extras = true;
-                        gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
-                    }
                     const std::string how = jstr(e, "how");
                     gtk_box_append(GTK_BOX(box), menuRow("sel-play-" + how, jstr(e, "label"), pop, [this, how] { selectionPlay(*this, how); }));
                 }
@@ -402,6 +400,22 @@ void Selection::redraw(bool force)
                 const std::string first = jstr(jat(play, 0), "how");
                 onClick(split, [this, first] { selectionPlay(*this, first); });
                 gtk_box_append(GTK_BOX(m_end), split);
+            } else if (jlen(play) == 1) {
+                GtkWidget *one = gtk_button_new_with_label(jstr(jat(play, 0), "label").c_str());
+                addClasses(one, {"suggested-action"});
+                gtk_widget_set_valign(one, GTK_ALIGN_CENTER);
+                gtk_widget_set_name(one, "sel-play");
+                const std::string first = jstr(jat(play, 0), "how");
+                onClick(one, [this, first] { selectionPlay(*this, first); });
+                gtk_box_append(GTK_BOX(m_end), one);
+            } else if (jarr(p, "play") && jint(p, "count", 1) > 0) {
+                GtkWidget *none = gtk_button_new_with_label("No Play actions available");
+                addClasses(none, {"flat"});
+                gtk_widget_set_valign(none, GTK_ALIGN_CENTER);
+                gtk_widget_set_tooltip_text(none, "Please visit Settings to customize Play actions");
+                gtk_widget_set_name(none, "sel-play-none");
+                onClick(none, [] { openSettings("playactions"); });
+                gtk_box_append(GTK_BOX(m_end), none);
             }
         }
         // the count of this answer

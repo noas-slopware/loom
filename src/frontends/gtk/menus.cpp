@@ -64,7 +64,7 @@ void confirm(const std::string &heading, const std::string &body, const std::str
              std::function<void()> onClosed = {})
 {
     AdwDialog *d = adw_alert_dialog_new(heading.c_str(), body.c_str());
-    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "ok", acceptLabel.c_str(), nullptr);
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", acceptLabel == "Yes" ? "No" : "Cancel", "ok", acceptLabel.c_str(), nullptr);
     adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "ok", ADW_RESPONSE_DESTRUCTIVE);
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
     auto *fn = new std::function<void()>(std::move(onAccept));
@@ -401,9 +401,27 @@ std::string menuTargetOid(Menu *m)
     return m->kind == "album" ? jstr(S().propObj("album"), "oid") : std::string();
 }
 
+// confirm_and_delete_tags for one tag (YESNO)
 void deleteConfirm(const std::string &what, const std::string &name, std::function<void()> yes)
 {
-    confirm("Delete 1 " + what, "Are you sure you want to delete “" + name + "”?", "Delete", std::move(yes));
+    confirm("Delete 1 " + what, "Are you sure you want to delete the " + what + " \"" + name + "\"?", "Yes", std::move(yes));
+}
+
+// dialog_drops_info, opened by the artist menu's "Contribute Essentials" (open {dialog: dropsInfo}).
+static void dropsInfoDialogC()
+{
+    AdwDialog *d = adw_alert_dialog_new("Share the part that hits.",
+                                        "Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a "
+                                        "caption from the person who shared it, so you can hear exactly what they heard in it.\n\nMake your own Drops, save finds to "
+                                        "collections, and follow people whose taste you love.");
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "no", "No thanks", "get", "Get Drops", nullptr);
+    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "get", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "no");
+    g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer) {
+        if (g_strcmp0(resp, "get") == 0)
+            app().openUri("https://go.roonlabs.com/Roon/gotdrops");
+    }), nullptr);
+    app().present(d);
 }
 
 // An entry was chosen. e is a private copy (the menu prop may be replaced meanwhile).
@@ -427,7 +445,7 @@ void entryChosen(Menu *m, const J &entry)
         if (id == "addTag") {
             openTagPicker(anchor, ck, "", &target);
         } else if (id == "export") {
-            openItemExportDialogArgs(J(jobj(call, "args")));
+            openExportCards(J(jobj(call, "args")));
         } else if (id == "edit") {
             openMultiEditor(jstr(jobj(call, "args"), "kind"), J(jobj(call, "args")));
         } else if (id == "deleteTag" || id == "deletePlaylist") {
@@ -467,12 +485,12 @@ void entryChosen(Menu *m, const J &entry)
     if (id == "shareLink" || id == "share") {
         JsonObject *args = jobj(call, "args");
         const std::string k = jstr(args, "kind");
-        openShareDialog(k.empty() ? (ck == "album" || ck == "artist" ? ck : "track") : k, jstr(args, "oid").empty() ? oid : jstr(args, "oid"));
+        openShareEntry(k.empty() ? (ck == "album" || ck == "artist" ? ck : "track") : k, jstr(args, "oid").empty() ? oid : jstr(args, "oid"), id == "shareLink");
         return;
     }
     if (id == "export") {
         JsonObject *args = jobj(call, "args");
-        openItemExportDialog(jstr(args, "kind").empty() ? kind : jstr(args, "kind"), jstr(args, "oid").empty() ? oid : jstr(args, "oid"));
+        openExportCards(J{{"kind", jstr(args, "kind").empty() ? kind : jstr(args, "kind")}, {"oid", jstr(args, "oid").empty() ? oid : jstr(args, "oid")}});
         return;
     }
     if (id == "goAlbum") { a.openAlbum(jstr(open, "key")); return; }
@@ -496,6 +514,8 @@ void entryChosen(Menu *m, const J &entry)
             const std::string target = menuTargetOid(m);
             if (!target.empty())
                 openMetadataEditor(kind == "album" ? "album" : "track", target);
+        } else if (kind == "artist" || kind == "composer" || kind == "work") {
+            openMetadataEditor(kind, menuTargetOid(m).empty() ? oid : menuTargetOid(m));   // dialog_edit_performers / dialog_edit_works
         } else if (kind == "playlist") {
             editPlaylist(oid);
         } else if (kind == "tag") {
@@ -522,8 +542,12 @@ void entryChosen(Menu *m, const J &entry)
         return;
     }
     if (id == "deletePlaylist") { confirmDeletePlaylist(oid); return; }
-    if (id == "saveLocal") { return; }   // only on Cores without playlist parameters: not offered
+    if (id == "saveLocal") { sendCall(); return; }   // clonePlaylistToLocal (only on Cores without playlist parameters)
     if (call) { sendCall(); return; }
+    if (open && jstr(open, "dialog") == "dropsInfo") {   // Contribute Essentials
+        dropsInfoDialogC();
+        return;
+    }
     if (open) {
         const std::string page = jstr(open, "page");
         if (page == "album") a.openAlbum(jstr(open, "key"));
@@ -1404,10 +1428,9 @@ void confirmDeletePlaylist(const std::string &oid)
 {
     JsonObject *p = playlistRow(oid);
     const std::string name = p ? jstr(p, "title") : jstr(S().propObj("trackMenu"), "title");
-    confirm("Delete playlist",
-            "Are you sure you want to delete the playlist \"" + name +
-                "\"? Playlists from your hard drive will be permanently deleted. Playlists from streaming services will be removed from that service.",
-            "Delete", [oid] { S().call("deletePlaylist", J{{"oid", oid}}); });
+    // confirm_and_delete_playlists for one playlist (DELETECANCEL)
+    confirm("Delete 1 playlist", "Are you sure you want to delete the playlist \"" + name + "\"?\n\nDeleting playlists cannot be undone.", "Delete",
+            [oid] { S().call("deletePlaylist", J{{"oid", oid}}); });
 }
 
 // ============================================================================================

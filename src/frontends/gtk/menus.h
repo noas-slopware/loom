@@ -57,6 +57,12 @@ void openQueueExportDialog(const std::string &scope);
 
 // "Share…": asks the Core for a link to an album, track or artist (kind album | track | artist) and offers Copy link.
 void openShareDialog(const std::string &kind, const std::string &oid);
+// exportshare.cpp: Roon's Export dialog (Folder / Soundiiz / Excel cards) for itemExport args, the Share entry (a link with
+// Copy link and Email, or the image card when the Core doesn't share links; linkEntry: the "shareLink" entry), and the
+// app-wide watcher that shows dialog_share_error.
+void openExportCards(const J &itemExportArgs);
+void openShareEntry(const std::string &kind, const std::string &oid, bool linkEntry);
+void watchShareErrors();
 
 // Playlist actions (rail +, My Playlists, ⋯ menus).
 void newPlaylist();

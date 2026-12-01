@@ -5,6 +5,7 @@
 #include "menus.h"
 
 #include "app.h"
+#include "editparts.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -39,6 +40,14 @@ struct StringsField {   // genres, labels: the union is shown, the user adds and
     GtkWidget *box = nullptr;
 };
 
+// Credits and primary artist links of the multi editor: adds and removes only (MultiCreditsEditUnit / MultiPerformersEditUnit).
+struct PeopleField {
+    std::string key;
+    std::vector<J> values;           // every item's, for reference (the remove picker's rows)
+    std::vector<J> adds, removes;
+    GtkWidget *summary = nullptr;
+};
+
 struct PrefRow {
     std::string key, title;
     GtkWidget *row = nullptr;   // an AdwComboRow: No change / Prefer Roon's data / Prefer file data
@@ -52,6 +61,9 @@ struct MEditor {
     std::vector<std::string> oids; // what loomd resolved (editInfo.oids)
     std::vector<std::unique_ptr<MField>> fields;
     std::vector<StringsField> lists;
+    std::vector<std::shared_ptr<PeopleField>> people;
+    GtkWidget *typeRow = nullptr;    // Album type: "Mixed" until one is chosen
+    std::string typeLoaded;
     std::vector<PrefRow> prefs;
     GtkWidget *importRow = nullptr;
     std::vector<std::string> importChoices;   // "", "creation", "modification"
@@ -105,6 +117,11 @@ bool fieldValid(const MField *f)
 
 bool dirty(const MEditor *e)
 {
+    for (const auto &pf : e->people)
+        if (!pf->adds.empty() || !pf->removes.empty())
+            return true;
+    if (e->typeRow && adw_combo_row_get_selected(ADW_COMBO_ROW(e->typeRow)) > 0)
+        return true;
     for (const auto &f : e->fields)
         if (fieldChanged(f.get()))
             return true;
@@ -156,6 +173,17 @@ J saveFields(MEditor *e)
     for (const StringsField &l : e->lists)
         if (!l.adds.empty() || !l.removes.empty())
             fields.set(l.key.c_str(), J{{"adds", Jv::strings(l.adds)}, {"removes", Jv::strings(l.removes)}});
+    for (const auto &pf : e->people)
+        if (!pf->adds.empty() || !pf->removes.empty()) {
+            std::vector<Jv> a(pf->adds.begin(), pf->adds.end()), r(pf->removes.begin(), pf->removes.end());
+            fields.set(pf->key.c_str(), J{{"adds", Jv::array(a)}, {"removes", Jv::array(r)}});
+        }
+    if (e->typeRow) {
+        static const char *types[] = {"", "Main", "Single", "ExtendedPlay", "Soundtrack", "Other"};
+        const guint i = adw_combo_row_get_selected(ADW_COMBO_ROW(e->typeRow));
+        if (i > 0 && i < 6 && types[i] != e->typeLoaded)
+            fields.set("type", types[i]);
+    }
     return fields;
 }
 
@@ -435,8 +463,85 @@ GtkWidget *optionsPage(MEditor *e)
     return page;
 }
 
+std::string personName(const J &j)
+{
+    JsonObject *o = j.obj();
+    if (jobj(o, "performer"))
+        return jstr(jobj(o, "performer"), "name") + (jstr(o, "role").empty() ? "" : " (" + jstr(o, "role") + ")");
+    return jstr(o, "name");
+}
+
+// "Credits" / "Primary artist links": Add (Choose artist, then Choose role for credits) and Remove (popup_remove_objects_picker).
+void addPeople(MEditor *e, GtkWidget *page, JsonObject *fields, const char *key, const char *title, bool credits)
+{
+    JsonObject *f = jobj(fields, key);
+    if (!f)
+        return;
+    auto pf = std::make_shared<PeopleField>();
+    pf->key = key;
+    JsonArray *vals = jarr(f, "values");
+    for (guint i = 0; i < jlen(vals); ++i)
+        pf->values.push_back(J(jat(vals, i)));
+    e->people.push_back(pf);
+    GtkWidget *g = adw_preferences_group_new();
+    adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), title);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+    pf->summary = adw_action_row_new();
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), pf->summary);
+    auto show = [pf, credits] {
+        std::string s = std::to_string(pf->values.size()) + (credits ? " credits" : " artists");
+        if (!pf->adds.empty())
+            s += " \u00b7 " + std::to_string(pf->adds.size()) + " added";
+        if (!pf->removes.empty())
+            s += " \u00b7 " + std::to_string(pf->removes.size()) + " removed";
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(pf->summary), s.c_str());
+    };
+    show();
+    GtkWidget *add = gtk_button_new_with_label("Add");
+    GtkWidget *rm = gtk_button_new_with_label("Remove");
+    for (GtkWidget *b : {add, rm}) {
+        addClasses(b, {"flat"});
+        gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+        adw_action_row_add_suffix(ADW_ACTION_ROW(pf->summary), b);
+    }
+    gtk_widget_set_name(add, ("medit-" + pf->key + "-add").c_str());
+    gtk_widget_set_name(rm, ("medit-" + pf->key + "-remove").c_str());
+    onClick(add, [e, pf, credits, show] {
+        pickArtist("Choose artist", [e, pf, credits, show](const J &perf) {
+            JsonObject *p = perf.obj();
+            J who = jstr(p, "id").empty() ? J{{"name", jstr(p, "name")}} : J{{"id", jstr(p, "id")}, {"name", jstr(p, "name")}};
+            if (!credits) {
+                pf->adds.push_back(who);
+                show();
+                refreshState(e);
+                return;
+            }
+            pickRole([e, pf, show, who](const std::string &role) {
+                pf->adds.push_back(J{{"performer", who}, {"role", role}});
+                show();
+                refreshState(e);
+            });
+        });
+    });
+    onClick(rm, [e, pf, show, title, credits] {
+        std::vector<std::pair<std::string, std::string>> rows;
+        for (const J &v : pf->values)
+            rows.push_back({personName(v), ""});
+        removeObjectsPicker(credits ? "Remove credits" : "Remove primary artist links", rows, [e, pf, show](const std::vector<int> &marked) {
+            for (int i : marked)
+                if (size_t(i) < pf->values.size())
+                    pf->removes.push_back(pf->values[size_t(i)]);
+            show();
+            refreshState(e);
+        });
+        (void)title;
+    });
+}
+
 void build(MEditor *e, JsonObject *info)
 {
+    e->people.clear();
+    e->typeRow = nullptr;
     e->fields.clear();
     e->lists.clear();
     e->importRow = nullptr;
@@ -467,6 +572,7 @@ void build(MEditor *e, JsonObject *info)
             addField(e, flags, fields, "pick", "Pick", FType::Bool);
             addField(e, flags, fields, "explicit", "Contains explicit lyrics", FType::Bool);
             addField(e, flags, fields, "hidden", "Hidden", FType::Bool);
+            addPeople(e, edit, fields, "credits", "Credits", true);
         } else {
             addField(e, g, fields, "performedBy", "Album artist", FType::String);
             addField(e, g, fields, "version", "Version", FType::String);
@@ -483,8 +589,24 @@ void build(MEditor *e, JsonObject *info)
             addField(e, flags, fields, "hidden", "Hidden", FType::Bool);
             addList(e, edit, fields, "genres", "Genres", "Search for genre");
             addList(e, edit, fields, "labels", "Labels", "Search for label");
+            // Album type: Roon's choices, "Mixed" when the albums differ
+            JsonObject *t = jobj(fields, "type");
+            e->typeLoaded = jbool(t, "mixed") ? "" : jstr(t, "value");
+            e->typeRow = adw_combo_row_new();
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(e->typeRow), "Album type");
+            const std::string cur = e->typeLoaded.empty() ? "Mixed" : e->typeLoaded;
+            const char *types[] = {cur.c_str(), "Main", "Single", "ExtendedPlay", "Soundtrack", "Other", nullptr};
+            GtkStringList *tl = gtk_string_list_new(types);
+            adw_combo_row_set_model(ADW_COMBO_ROW(e->typeRow), G_LIST_MODEL(tl));
+            g_object_unref(tl);
+            gtk_widget_set_name(e->typeRow, "medit-type");
+            on(e->typeRow, "notify::selected", [e] { refreshState(e); });
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), e->typeRow);
+            addPeople(e, edit, fields, "mainPerformers", "Primary artist links", false);
         }
         adw_preferences_page_add(ADW_PREFERENCES_PAGE(edit), ADW_PREFERENCES_GROUP(flags));
+        if (e->kind != "track")
+            addPeople(e, edit, fields, "credits", "Credits", true);
         if (e->kind == "track") {
             JsonObject *imp = jobj(info, "importDate");
             if (jbool(imp, "fromCreation") || jbool(imp, "fromModification")) {
