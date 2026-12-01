@@ -316,6 +316,14 @@ gboolean runStep(gpointer u)
         openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
     } else if (op == "queuerow") {
         openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now", true);
+    } else if (op == "respond") {
+        // respond:<id>  answers the open AdwAlertDialog as a click on that response would
+        if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win); d && ADW_IS_ALERT_DIALOG(d)) {
+            g_signal_emit_by_name(d, "response", arg.c_str());
+            adw_dialog_force_close(d);
+        } else {
+            g_printerr("step %s: no alert dialog\n", st.c_str());
+        }
     } else if (op == "hook") {
         // hook:<name>  runs a page's screenshot hook (pageShotHooks) as a step, so a shot after a wait sees it settled
         auto it = pageShotHooks().find(arg);
@@ -663,7 +671,7 @@ void shotNavigate(App &a)
             return G_SOURCE_REMOVE;
         }, new std::string(hook));
     }
-    if (p == "folder") {
+    if (p == "folder" && k.find("location=") == std::string::npos) {
         JsonObject *root = a.store.model("list:folderRoots")->row(0);
         if (!root) {
             a.store.call("loadList", J{{"name", "folders"}});
@@ -728,6 +736,11 @@ void shotNavigate(App &a)
         else if (p == "playlist") a.openPlaylist(key);
         else if (p == "genre") a.openGenre(key);
         else if (p == "tag") a.openTag(key);
+        else if (p == "folder") {   // --key "location=<id>;path=<relative path>"
+            const size_t l = key.find("location="), pa = key.find(";path=");
+            if (l != std::string::npos && pa != std::string::npos)
+                a.openFolder(key.substr(l + 9, pa - l - 9), key.substr(pa + 6));
+        }
         return;
     }
     // Shell fixtures: popovers and dialogs (nothing in them is pressed).

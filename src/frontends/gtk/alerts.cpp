@@ -218,8 +218,9 @@ void openAlerts()
 }
 
 // The top bar's triangle: shown while the Core has anything to say, with the count of what needs attention.
-GtkWidget *alertsButton()
+GtkWidget *alertsButton(bool headerCopy)
 {
+    const bool headerCopyFlag = headerCopy;
     GtkWidget *b = gtk_button_new();
     gtk_widget_add_css_class(b, "alerts-button");
     gtk_widget_set_name(b, "alerts-button");
@@ -234,7 +235,7 @@ GtkWidget *alertsButton()
     gtk_button_set_child(GTK_BUTTON(b), in);
     gtk_widget_add_css_class(b, "flat");
     onClick(b, [] { openAlerts(); });
-    auto refresh = [b, icon, count, spin] {
+    auto refresh = [b, icon, count, spin, headerCopyFlag] {
         JsonObject *a = S().propObj("alerts");
         const gint64 n = jint(a, "count", 0), total = jint(a, "total", 0);
         // Roon's top bar icon (topbar.broo 431-466): the alert (red) wins, then the spinner while work runs, then "Completed"
@@ -252,7 +253,7 @@ GtkWidget *alertsButton()
         working = working || jbool(er, "running");
         const bool paused = !jbool(er, "running") && jstr(er, "status") == "Paused";
         completed = completed || (!jbool(er, "running") && jstr(er, "status") == "Success");
-        gtk_widget_set_visible(b, total > 0 || working || completed || paused);
+        gtk_widget_set_visible(b, (total > 0 || working || completed || paused) && !(n == 0 && headerCopyFlag && windowCollapsed()));
         gtk_label_set_text(GTK_LABEL(count), n > 0 ? std::to_string(n).c_str() : "");
         gtk_widget_set_visible(count, n > 0);
         gtk_widget_set_visible(icon, n > 0 || !working);
@@ -269,6 +270,7 @@ GtkWidget *alertsButton()
         gtk_widget_set_tooltip_text(b, n > 0 ? "Alerts" : working ? "Background work" : paused ? "Paused" : "Completed");
     };
     S().watchMany(b, {"alerts", "exportRun"}, refresh);
+    onCollapsedChanged(b, refresh);
     return b;
 }
 

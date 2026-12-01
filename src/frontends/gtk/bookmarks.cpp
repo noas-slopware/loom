@@ -456,8 +456,8 @@ void installBookmarks()
     }, false);
     // the stack, saved on every move and put back once per run when the Core is there
     on(a.nav, "notify::visible-page", [] { saveStack(); });
-    if (!a.shot.page.empty() || !a.shot.out.empty())
-        return;
+    if ((!a.shot.page.empty() || !a.shot.out.empty()) && !g_getenv("LOOM_GTK_TEST_RESTORE"))
+        return;   // test runs open the page they are asked for (LOOM_GTK_TEST_RESTORE=1 tests the restore itself)
     auto *done = new bool(false);
     S().watchMany(a.win, {"internalLink", "coreId"}, [done] {
         if (*done || S().propStr("internalLink") != "connected" || S().propStr("coreId").empty())

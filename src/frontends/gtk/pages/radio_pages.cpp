@@ -120,7 +120,14 @@ GtkWidget *stationTile(JsonObject *r)
     onClick(play, [held] { S().call("activateRow", held); });
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
     gtk_box_append(GTK_BOX(col), ov);
-    GtkWidget *t = label(jstr(r, "title"), {"heading"});
+    GtkWidget *t = markupLabel("<a href=\"station\">" + esc(jstr(r, "title")) + "</a>", {"heading"});
+    {
+        const std::string skey = jstr(r, "key");
+        g_signal_connect_data(t, "activate-link", cb(+[](GtkLabel *, const char *, gpointer k) -> gboolean {
+            app().go("radiostation", {{"key", static_cast<const char *>(k)}});
+            return TRUE;
+        }), g_strdup(skey.c_str()), +[](gpointer d, GClosure *) { g_free(d); }, GConnectFlags(0));
+    }
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
     gtk_box_append(GTK_BOX(col), t);
@@ -130,7 +137,8 @@ GtkWidget *stationTile(JsonObject *r)
     gtk_box_append(GTK_BOX(col), sub);
     GtkWidget *stop = focusWrap(col);
     const std::string key = jstr(r, "key");
-    onActivate(stop, [key] { app().go("radiostation", {{"key", key}}); });
+    onActivate(stop, [held] { S().call("activateRow", held); });
+    (void)key;
     onContextMenu(col, [col, held](double x, double y) {
         openItemMenuAt(col, x, y, "station", jstr(held.obj(), "oid"),
                        J{{"title", jstr(held.obj(), "title")}, {"subtitle", jstr(held.obj(), "subtitle")}, {"image", jstr(held.obj(), "image")},
@@ -212,7 +220,68 @@ void fillStations(GtkWidget *flow, const std::vector<JsonObject *> &rows, size_t
 struct Browser {
     std::set<std::string> languages;
     int radius = 100;
+    std::string filter;
 };
+
+const int kRadii[] = {25, 50, 100, 250, 500};
+
+bool radiusKm()
+{
+    const char *lc = g_getenv("LC_MEASUREMENT") ? g_getenv("LC_MEASUREMENT") : g_getenv("LANG") ? g_getenv("LANG") : "en_US";
+    return stateBool("radio", "km", !hasPrefix(lc, "en_US"));
+}
+
+// "Local stations radius": one entry per radius, the choice is remembered (radio_local_distance) and reloads the list
+GtkWidget *radiusPicker(const std::shared_ptr<Browser> &b, std::function<void()> changed)
+{
+    GtkWidget *mb = gtk_menu_button_new();
+    addClasses(mb, {"flat"});
+    gtk_widget_set_name(mb, "radio-radius");
+    const char *unit = radiusKm() ? " kilometer radius" : " mile radius";
+    gtk_menu_button_set_label(GTK_MENU_BUTTON(mb), (std::to_string(b->radius) + unit).c_str());
+    GtkWidget *pop = gtk_popover_new();
+    adaptivePopover(pop, "Local stations radius");
+    GtkWidget *box = vbox(2);
+    setMargins(box, 6);
+    gtk_box_append(GTK_BOX(box), label("Local stations radius", {"heading"}));
+    for (int r : kRadii) {
+        GtkWidget *it = gtk_button_new_with_label((std::to_string(r) + unit).c_str());
+        addClasses(it, {"flat"});
+        gtk_widget_set_name(it, ("radio-radius-" + std::to_string(r)).c_str());
+        onClick(it, [mb, pop, b, r, unit, changed] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            b->radius = r;
+            g_key_file_set_integer(app().state, "radio", "radius", r);
+            app().saveState();
+            gtk_menu_button_set_label(GTK_MENU_BUTTON(mb), (std::to_string(r) + unit).c_str());
+            changed();
+        });
+        gtk_box_append(GTK_BOX(box), it);
+    }
+    gtk_popover_set_child(GTK_POPOVER(pop), box);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    return mb;
+}
+
+bool matchesFilter(JsonObject *r, const std::string &f)
+{
+    if (f.empty())
+        return true;
+    const std::string n = lower(f);
+    for (const char *k : {"title", "subtitle", "detail"})
+        if (lower(jstr(r, k)).find(n) != std::string::npos)
+            return true;
+    return false;
+}
+
+std::vector<JsonObject *> filtered(const std::vector<JsonObject *> &rows, const std::string &f)
+{
+    std::vector<JsonObject *> out;
+    for (JsonObject *r : rows)
+        if (matchesFilter(r, f))
+            out.push_back(r);
+    return out;
+}
 
 void loadLocal(const Browser &b)
 {
@@ -390,6 +459,8 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
     listsStyle();
     Page p = makePage(args, "Live Radio", {true, 1400});
     auto b = std::make_shared<Browser>();
+    if (const int saved = g_key_file_get_integer(app().state, "radio", "radius", nullptr); saved > 0)
+        b->radius = saved;
     GtkWidget *top = hbox(10);
     GtkWidget *addLink = gtk_button_new_with_label("Add station");
     addClasses(addLink, {"flat"});
@@ -407,8 +478,10 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
     gtk_box_append(GTK_BOX(p.body), top);
     gtk_box_append(GTK_BOX(p.body), errorBox);
     Section recent = section("Recently played", nullptr, [] { app().go("radioall", {{"section", "recent"}, {"title", "Recently played"}}); });
-    Section local = section("Local stations", sortDropdown("local", true, [renderAll] { (*renderAll)(); }),
-                            [] { app().go("radioall", {{"section", "local"}, {"title", "Local stations"}}); });
+    GtkWidget *localExtra = hbox(6);
+    gtk_box_append(GTK_BOX(localExtra), radiusPicker(b, [b] { loadLocal(*b); }));
+    gtk_box_append(GTK_BOX(localExtra), sortDropdown("local", true, [renderAll] { (*renderAll)(); }));
+    Section local = section("Local stations", localExtra, [] { app().go("radioall", {{"section", "local"}, {"title", "Local stations"}}); });
     Section popular = section("Popular stations", sortDropdown("popular", false, [renderAll] { (*renderAll)(); }),
                               [] { app().go("radioall", {{"section", "popular"}, {"title", "Popular stations"}}); });
     Section cats = section("Categories", nullptr, {});
@@ -420,9 +493,27 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
     gtk_widget_set_name(local.root, "radio-local");
     gtk_widget_set_name(popular.root, "radio-popular");
     gtk_widget_set_name(cats.root, "radio-categories");
+    {
+        GtkWidget *entry = delayedEntry("Filter", 250, [b, renderAll](const std::string &t) {
+            b->filter = t;
+            (*renderAll)();
+        });
+        gtk_widget_set_name(entry, "radio-filter");
+        GtkWidget *clamp = adw_clamp_new();
+        adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 420);
+        adw_clamp_set_child(ADW_CLAMP(clamp), entry);
+        GtkWidget *bar = gtk_search_bar_new();
+        gtk_search_bar_set_child(GTK_SEARCH_BAR(bar), clamp);
+        gtk_search_bar_connect_entry(GTK_SEARCH_BAR(bar), GTK_EDITABLE(entry));
+        adw_toolbar_view_add_top_bar(p.toolbar, bar);
+        GtkWidget *toggle = headerButton("loom-filter-symbolic", "Filter", "Filter", true);
+        gtk_widget_set_name(toggle, "radio-filter-toggle");
+        adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), toggle);
+        g_object_bind_property(toggle, "active", bar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
+    }
     *renderAll = [b, recent, local, popular, cats, errorBox] {
-        const auto rec = rowsOf("list:recentradio"), loc = sorted(rowsOf("list:localradio"), loadSort("local")),
-                   pop = sorted(rowsOf("list:liveradio"), loadSort("popular")), cat = rowsOf("list:radiocategories");
+        const auto rec = filtered(rowsOf("list:recentradio"), b->filter), loc = filtered(sorted(rowsOf("list:localradio"), loadSort("local")), b->filter),
+                   pop = filtered(sorted(rowsOf("list:liveradio"), loadSort("popular")), b->filter), cat = filtered(rowsOf("list:radiocategories"), b->filter);
         fillStations(recent.body, rec, 12);
         gtk_widget_set_visible(recent.root, !rec.empty());
         fillStations(local.body, loc, 12);
@@ -441,6 +532,8 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
                 network = network || jbool(jobj(ms, id), "network");
         if (network)
             gtk_box_append(GTK_BOX(errorBox), statusPage("network-offline-symbolic", "Live Radio is unavailable", "Please check your internet connection."));
+        else if (!b->filter.empty() && rec.empty() && loc.empty() && pop.empty() && cat.empty())
+            gtk_box_append(GTK_BOX(errorBox), statusPage("system-search-symbolic", "No stations match \"" + b->filter + "\"."));
         else if (!b->languages.empty() && loc.empty() && S().model("list:localradio")->known)
             gtk_box_append(GTK_BOX(errorBox), statusPage("system-search-symbolic", "No stations match the current focus"));
         for (GtkWidget *w : {recent.root, local.root, popular.root, cats.root})

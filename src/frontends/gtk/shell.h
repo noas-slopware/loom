@@ -15,7 +15,7 @@ void buildShell(App &app);
 // search and the profile menu at the end.
 void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root);
 // Roon's alerts: the triangle in the top bar (shown while there is anything to say), the list, the toasts.
-GtkWidget *alertsButton();
+GtkWidget *alertsButton(bool headerCopy = false);   // headerCopy: the page header's copy, hidden on phones while nothing needs attention
 void openAlerts();
 void installAlerts();
 void showShortcuts();

@@ -567,7 +567,8 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), toggle);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), forwardButton());
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), profileButton());
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), alertsButton());
+    GtkWidget *alerts = alertsButton(true);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), alerts);
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), notificationsButton());
     if (GtkWidget *share = shareButton(args))
         adw_header_bar_pack_end(ADW_HEADER_BAR(header), share);
