@@ -6,6 +6,7 @@
 
 #include "app.h"
 #include "editparts.h"
+#include "wizards.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -446,6 +447,19 @@ GtkWidget *optionsPage(MEditor *e)
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
         on(row, "activated", [e] { S().call("versionsGroup", J{{"oids", Jv::strings(e->oids)}}); });
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+        // "Merge albums": the track grouping editor over every selected album (loomd answers Roon's over-150 warning)
+        GtkWidget *merge = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(merge), "Merge albums");
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(merge), "Merges the selected albums into one new album.");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(merge), gtk_image_new_from_icon_name("list-add-symbolic"));
+        gtk_widget_set_name(merge, "medit-merge-albums");
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(merge), TRUE);
+        on(merge, "activated", [e] {
+            const std::vector<std::string> oids = e->oids;
+            adw_dialog_close(e->dialog);
+            openAlbumizer(oids, {});
+        });
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), merge);
     }
     GtkWidget *del = adw_action_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(del), alb ? "Delete albums" : "Delete tracks");
