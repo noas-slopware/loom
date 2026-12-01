@@ -28,7 +28,7 @@ Kirigami.ScrollablePage {
     // (explore.broo): "Featured Artist", "Featured Performer", "Featured Composition", "Featured Collaboration",
     // "Hot Track", "Blast from your past" and "You've been listening to a lot of <style>, try this". Roon has no
     // heading for the other shelves, so they have none here; their albums carry Roon's own per-album labels
-    // ("Released This Month in 2010", "Released <date>") instead.
+    // ("Released This Month in 2010", "Released <date>", "Added Today") instead.
     readonly property var layout: [
         ["recentlyImported", "", "album"],
         ["recentlyReleased", "", "album"],
@@ -60,6 +60,12 @@ Kirigami.ScrollablePage {
             const y = String(r.date || "").match(/(?:1[89]|20)\d\d/);
             return "Released This " + (r.period === "week" ? "Week" : "Month") + (y ? " in " + y[0] : "");
         }
+        if (key === "recentlyImported" && r.importedMs) {
+            // Roon's explore has only "Added Today" and "Added Yesterday" (ui.broox explore strings); older imports get no label.
+            const day = 86400000, now = new Date(), t0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+            const n = Math.max(0, Math.ceil((t0 - r.importedMs) / day));
+            return n === 0 ? "Added Today" : n === 1 ? "Added Yesterday" : "";
+        }
         if (key === "recentlyReleased")
             return r.date ? "Released " + r.date : "";
         return "";
@@ -85,7 +91,7 @@ Kirigami.ScrollablePage {
                 id: shelf
                 required property var modelData
                 readonly property string kind: modelData[2]
-                readonly property bool labelled: modelData[0] === "releasedInThePast" || modelData[0] === "recentlyReleased"
+                readonly property bool labelled: modelData[0] === "releasedInThePast" || modelData[0] === "recentlyReleased" || modelData[0] === "recentlyImported"
                 Layout.fillWidth: true
                 showArrows: !pg.compact
                 title: pg.headingFor(modelData[0], modelData[1])
