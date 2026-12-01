@@ -180,6 +180,55 @@ qt_add_qml_module(loom-kirigami
         qml/muse/HeadphoneEqEditor.qml
 )
 
+# Parity round 7, group A (shell; Home, Discover, Listen Later, History; library browsers; services, radio, search).
+# One block per slice so parallel edits never touch the same lines.
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/shell/ShellOverlays.qml
+    qml/shell/SearchPopup.qml
+    qml/shell/NotificationsPopup.qml
+    qml/shell/MessageHero.qml
+    qml/shell/SupportDialog.qml
+    qml/shell/AlertBar.qml
+    qml/shell/ConnectionScreen.qml
+    qml/shell/RoonOsDialog.qml
+    qml/shell/ImportFlow.qml
+)
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/DailyPicksPage.qml
+    qml/ExploreGenrePage.qml
+    qml/ListeningDetailsDialog.qml
+    qml/MovePlaysDialog.qml
+    qml/UpdateBanner.qml
+    qml/RecentCell.qml
+    qml/ViewAllPage.qml
+)
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/MoveFolderDialog.qml
+    qml/ImageViewerDialog.qml
+    qml/FocusLayout.qml
+    qml/FocusColumn.qml
+    qml/FocusMiniDialog.qml
+    qml/FocusYearDialog.qml
+    qml/FocusImportDialog.qml
+    qml/FocusNumberDialog.qml
+    qml/components/LibraryEmptyState.qml
+    qml/components/TrackMarks.qml
+    qml/components/JumpPanel.qml
+    qml/components/SectionScrollBar.qml
+)
+qt_target_qml_sources(loom-kirigami QML_FILES
+    qml/StationPage.qml
+    qml/RadioStationsPage.qml
+    qml/NugsReleasesPage.qml
+    qml/NugsArtistsByYearPage.qml
+    qml/NugsTracksPage.qml
+    qml/NugsSearchAllPage.qml
+    qml/components/HighlightLabel.qml
+    qml/components/StationSort.qml
+    qml/components/StationCell.qml
+    qml/components/CategoryCard.qml
+)
+
 # The QML import scan only exists to link static QML plugins. With a shared Qt there is
 # nothing to link, and it warns about every KF6 QML module (Kirigami, Kirigami Addons,
 # KI18n, qqc2-desktop-style) since they export no static plugin targets.
