@@ -51,6 +51,7 @@ add_executable(loom-gtk
     pages/pages.h
     pages/common.cpp
     pages/home.cpp
+    pages/home_more.h pages/home_more.cpp
     pages/discover.cpp
     pages/albums.cpp
     pages/focus.cpp pages/focus.h

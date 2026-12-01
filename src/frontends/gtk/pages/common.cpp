@@ -1,6 +1,7 @@
 #include "pages.h"
 
 #include "../shell.h"
+#include "home_more.h"
 
 #include <ctime>
 #include <list>
@@ -217,6 +218,7 @@ const PageDef *findPage(const std::string &id)
         {"home", pageHome, true},
         {"homemore", pageHomeMore, false},
         {"homestats", pageHomeStats, false},
+        {"dailypicks", pageDailyPicksAll, false},
         {"discover", pageDiscover, false},
         {"albums", pageAlbums, true},
         {"album", pageAlbum, false},
