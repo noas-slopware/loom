@@ -253,6 +253,7 @@ Item {
     Component {
         id: radioAllPage
         Flickable {
+            id: ra
             readonly property var a: root.win.current.args
             contentHeight: allCol.height + Ui.spacingXXL
             clip: true
@@ -261,23 +262,23 @@ Item {
             Component.onCompleted: Roon.loadList(a.list, a.args || {})
             property string sort: "popularity"
             property bool flipped: false
-            RowsArray { id: allRows; source: Roon.list(parent.a.list); byName: parent.sort === "name"; reversed: parent.flipped }
+            RowsArray { id: allRows; source: Roon.list(ra.a.list); byName: ra.sort === "name"; reversed: ra.flipped }
             Column {
                 id: allCol
                 x: Ui.spacingXL
                 width: parent.width - Ui.spacingXL * 2
                 spacing: Ui.spacingL
-                PageHeader { title: parent.parent.a.title || ""; subtitle: Ui.countOf(allRows.rows.length, "stations") }
+                PageHeader { title: ra.a.title || ""; subtitle: Ui.countOf(allRows.rows.length, "stations") }
                 RadioSection {
                     width: parent.width
                     title: ""
                     rows: allRows.rows
                     maxRows: 0
-                    sortOptions: parent.parent.a.list === "recentradio" ? [] : [{ value: "popularity", label: "Popularity" }, { value: "name", label: "Name" }]
-                    sortValue: parent.parent.sort
-                    flipped: parent.parent.flipped
-                    onSortChosen: v => parent.parent.sort = v
-                    onFlip: parent.parent.flipped = !parent.parent.flipped
+                    sortOptions: ra.a.list === "recentradio" ? [] : [{ value: "popularity", label: "Popularity" }, { value: "name", label: "Name" }]
+                    sortValue: ra.sort
+                    flipped: ra.flipped
+                    onSortChosen: v => ra.sort = v
+                    onFlip: ra.flipped = !ra.flipped
                     onOpenStation: row => root.openStation(row)
                 }
             }
@@ -568,10 +569,10 @@ Item {
         id: coreScreen
         parent: root.pane
         z: 4
-        anchors.top: root.topBar ? root.topBar.bottom : undefined
+        y: root.topBar ? root.topBar.height : 0
+        height: parent ? parent.height - y : 0
         anchors.left: parent ? parent.left : undefined
         anchors.right: parent ? parent.right : undefined
-        anchors.bottom: parent ? parent.bottom : undefined
         onChooseCore: root.chooseCore()
         onOpenBackups: root.win.navigate("settings", { tab: "backups" })
     }

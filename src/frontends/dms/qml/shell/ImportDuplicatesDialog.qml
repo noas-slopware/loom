@@ -11,7 +11,8 @@ DDialog {
     readonly property var st: Roon.importStatus || ({})
     readonly property var dups: st.duplicates || []
     property var ticked: ({})
-    readonly property var chosen: dups.filter(d => ticked[d.path] !== false).map(d => d.path)
+    // Plain JS strings: the call's args go out as JSON.
+    readonly property var chosen: dups.filter(d => ticked[d.path] !== false).map(d => String(d.path))
     readonly property bool wanted: dups.length > 0
     onWantedChanged: if (wanted) { ticked = ({}); open(); } else close()
     Component.onCompleted: if (wanted) open()
@@ -76,7 +77,7 @@ DDialog {
             variant: "filled"
             enabled: root.chosen.length > 0
             text: root.chosen.length === 1 ? "Import 1 duplicate" : "Import " + root.chosen.length + " duplicates"
-            onClicked: { root.answered = true; Roon.muse("importDuplicates", { paths: root.chosen }); root.close(); }
+            onClicked: { root.answered = true; Roon.muse("importDuplicates", { paths: JSON.parse(JSON.stringify(root.chosen)) }); root.close(); }
         }
     ]
 }

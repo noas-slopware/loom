@@ -150,7 +150,7 @@ Item {
                         urls: [fUrl.text.trim()].concat((received.urls || []).slice(1)).filter(x => x !== "") };
             if (imageFile !== "") a.image = imageFile;
             if (removeImage) a.removeImage = true;
-            Roon.muse("liveRadioStationSave", a);
+            Roon.muse("liveRadioStationSave", JSON.parse(JSON.stringify(a)));
         }
         Field { id: fName; label: "Name"; original: editor.received.name || "" }
         Field { id: fDesc; label: "Description"; original: editor.received.description || "" }

@@ -37,7 +37,7 @@ Flickable {
     function focusFilter() { filterField.open = true; }
     function loadLocal() {
         const a = { radius: sorts.radius, ordering: sorts.localSort === "popularity" ? "popular" : "location" };
-        if (langs.length > 0) a.languages = langs;
+        if (langs.length > 0) a.languages = JSON.parse(JSON.stringify(langs));
         Roon.loadList("localradio", a);
     }
     // Popular stations come in the Core's popularity order; "Name" sorts them here.
