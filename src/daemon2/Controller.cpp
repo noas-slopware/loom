@@ -421,9 +421,11 @@ void Controller::onSettingsDirEvent()
     }
     if (!ours)
         return;
-    // Props only change when a value differs, so loomd2's own writes cost a diff and nothing else.
+    // Through set(), never seed(): seed marks a value as sent and would swallow a change still
+    // waiting to go out (chooseSort writes the file, the event lands before the flush). set() only
+    // sends what differs, so loomd2's own writes cost a diff and nothing else.
     refreshSettingsProps();
-    loadSorts();
+    set("sorts", readSorts());
 }
 
 void Controller::seedProps()
@@ -493,6 +495,11 @@ Json Controller::sortOptionsAll()
 
 void Controller::loadSorts()
 {
+    m_state.props.seed(Json{{"sorts", readSorts()}});
+}
+
+Json Controller::readSorts() const
+{
     IniSettings s(m_state.settingsFile());
     Json sorts = Json::object();
     for (const auto &[page, options] : sortTable()) {
@@ -510,7 +517,7 @@ void Controller::loadSorts()
         const bool asc = s.boolValue("ui/sort/" + page + "/asc", o->asc);
         sorts[page] = sortEntry(*o, asc);
     }
-    m_state.props.seed(Json{{"sorts", sorts}});
+    return sorts;
 }
 
 void Controller::chooseSort(const std::string &page, const std::string &key)

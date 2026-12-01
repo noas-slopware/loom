@@ -275,6 +275,7 @@ private:
     void set(const std::string &name, Json v) { m_state.props.set(name, std::move(v)); }
     bool boolSetting(const std::string &key, bool def) const;
     void loadSorts();
+    Json readSorts() const;
     void prefsChanged() { refreshSettingsProps(); }
     // Qt frontends write some keys straight into Loom.conf (QSettings); the Qt loomd re-read it at
     // every flush. loomd2 watches the file with inotify and refreshes the derived props on a change.

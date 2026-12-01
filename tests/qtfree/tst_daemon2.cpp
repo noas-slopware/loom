@@ -994,4 +994,20 @@ TEST_CASE(settingsFileWatch)
     CHECK(state.props.get("showTrackNumbers") == Json(true));
 }
 
+TEST_CASE(sortSurvivesSettingsWatch)
+{
+    const std::string dir = scratchDir("sortwatch");
+    const std::string file = dir + "/Loom.conf";
+    writeFileAtomic(file, "", mode_t(0600));
+    DaemonState state(file);
+    loom::daemon2::Controller ctl(state);
+    ctl.chooseSort("albums", "title");
+    CHECK_EQ(jstr(state.props.get("sorts")["albums"]["key"]), std::string("title"));
+    std::fprintf(stderr, "    file after chooseSort: [%s]\n", std::string(*readFile(file)).c_str());
+    const uint64_t deadline = Loop::nowUsec() + 500'000;
+    while (Loop::nowUsec() < deadline)
+        Loop::instance().processEvents(50);
+    CHECK_EQ(jstr(state.props.get("sorts")["albums"]["key"]), std::string("title"));
+}
+
 HARNESS_MAIN()
