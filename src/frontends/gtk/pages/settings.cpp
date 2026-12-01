@@ -384,39 +384,75 @@ void sortGroup(GtkWidget *page)
 }
 
 // A combo over listenLaterPrefs.<key> with fixed stops; a value between two stops shows the nearest.
+// dialog_listen_later_preferences: a slider with five stops per threshold ("Never" first); a drag end or a click on a stop saves.
 void thresholdRow(GtkWidget *g, const char *title, const char *key, const std::vector<std::pair<std::string, double>> &stops, double def)
 {
-    std::vector<Choice> choices;
+    GtkWidget *row = adw_preferences_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
+    gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
+    GtkWidget *box = vbox(6);
+    setMargins(box, 10, 12, 6, 12);
+    gtk_box_append(GTK_BOX(box), label(title));
+    GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, double(stops.size() - 1), 1);
+    gtk_scale_set_draw_value(GTK_SCALE(scale), FALSE);
+    gtk_range_set_round_digits(GTK_RANGE(scale), 0);
     for (size_t i = 0; i < stops.size(); ++i)
-        choices.push_back({stops[i].first, std::to_string(i)});
+        gtk_scale_add_mark(GTK_SCALE(scale), double(i), GTK_POS_BOTTOM, stops[i].first.c_str());
+    gtk_widget_set_name(scale, (std::string("listenlater-") + key).c_str());
+    gtk_box_append(GTK_BOX(box), scale);
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+    gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
     const std::string k = key;
-    GtkWidget *row = comboRow(g, title, nullptr, choices, [k, stops, def] {
-        JsonObject *p = st().propObj("listenLaterPrefs");
-        const double cur = jhas(p, k.c_str()) ? jnum(p, k.c_str()) : def;
-        size_t best = 0;
-        for (size_t i = 1; i < stops.size(); ++i)
-            if (std::fabs(stops[i].second - cur) < std::fabs(stops[best].second - cur))
-                best = i;
-        return std::to_string(best);
-    }, [k, stops](const std::string &v) {
-        const size_t i = size_t(std::atoi(v.c_str()));
+    auto *syncing = new bool(false);
+    g_object_set_data_full(G_OBJECT(scale), "syncing", syncing, +[](gpointer d) { delete static_cast<bool *>(d); });
+    auto send = [k, stops, scale, syncing] {
+        if (*syncing)
+            return;
+        const size_t i = size_t(std::lround(gtk_range_get_value(GTK_RANGE(scale))));
         if (i >= stops.size())
             return;
         if (k == "duration")
             st().call("listenLaterThreshold", J{{"key", k.c_str()}, {"value", int(std::lround(stops[i].second))}});
         else
             st().call("listenLaterThreshold", J{{"key", k.c_str()}, {"value", stops[i].second}});
-    }, {"listenLaterPrefs"});
-    st().watch(row, "listenLaterPrefs", [row] {
-        const bool loaded = jbool(st().propObj("listenLaterPrefs"), "loaded");
+    };
+    on(scale, "value-changed", [scale, syncing] {
+        if (*syncing)
+            return;
+        const double v = std::round(gtk_range_get_value(GTK_RANGE(scale)));   // the stops only
+        if (v != gtk_range_get_value(GTK_RANGE(scale))) {
+            *syncing = true;
+            gtk_range_set_value(GTK_RANGE(scale), v);
+            *syncing = false;
+        }
+    });
+    GtkGesture *release = gtk_gesture_click_new();
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(release), GTK_PHASE_CAPTURE);
+    on(release, "released", send);
+    gtk_widget_add_controller(scale, GTK_EVENT_CONTROLLER(release));
+    setStepAction(scale, [scale, send](const std::string &v) {   // act:listenlater-duration=<stop index>
+        gtk_range_set_value(GTK_RANGE(scale), std::atof(v.c_str()));
+        send();
+    });
+    st().watch(row, "listenLaterPrefs", [row, scale, k, stops, def, syncing] {
+        JsonObject *p = st().propObj("listenLaterPrefs");
+        const bool loaded = jbool(p, "loaded");
         gtk_widget_set_sensitive(row, loaded);
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), loaded ? "" : "Connect to your Core to change this.");
+        const double cur = jhas(p, k.c_str()) ? jnum(p, k.c_str()) : def;
+        size_t best = 0;
+        for (size_t i = 1; i < stops.size(); ++i)
+            if (std::fabs(stops[i].second - cur) < std::fabs(stops[best].second - cur))
+                best = i;
+        *syncing = true;
+        gtk_range_set_value(GTK_RANGE(scale), double(best));
+        *syncing = false;
     });
 }
 
 void listenLaterGroup(GtkWidget *page)
 {
-    GtkWidget *g = group(page, "Listen Later", "Customize when items are marked as played: Roon moves content to the Played section after either one.");
+    GtkWidget *g = group(page, "Listen Later", "Move content to the Played section after either:");
     propSwitch(g, "Show Listen Later on Home", "listenLaterOnHome", false, "A Listen Later card after Recent activity.");
     thresholdRow(g, "Duration played", "duration", {{"Never", 0}, {"15 min", 900}, {"30 min", 1800}, {"1 hr", 3600}, {"2 hrs", 7200}}, 1800);
     thresholdRow(g, "Percentage played (albums and tracks only)", "percent", {{"Never", 0}, {"25%", 0.25}, {"50%", 0.5}, {"75%", 0.75}, {"100%", 1.0}}, 0.25);

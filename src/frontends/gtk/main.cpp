@@ -17,6 +17,7 @@
 #include <adwaita.h>
 
 #include <algorithm>
+#include <map>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -315,6 +316,21 @@ gboolean runStep(gpointer u)
         openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
     } else if (op == "queuerow") {
         openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now", true);
+    } else if (op == "respond") {
+        // respond:<id>  answers the open AdwAlertDialog as a click on that response would
+        if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win); d && ADW_IS_ALERT_DIALOG(d)) {
+            g_signal_emit_by_name(d, "response", arg.c_str());
+            adw_dialog_force_close(d);
+        } else {
+            g_printerr("step %s: no alert dialog\n", st.c_str());
+        }
+    } else if (op == "hook") {
+        // hook:<name>  runs a page's screenshot hook (pageShotHooks) as a step, so a shot after a wait sees it settled
+        auto it = pageShotHooks().find(arg);
+        if (it != pageShotHooks().end())
+            g_shotPop = it->second();
+        else
+            g_printerr("step %s: no hook\n", st.c_str());
     } else if (op == "gallery") {
         openAlbumImages(arg.empty() ? "1" : arg);
     } else if (op == "closedialog") {
@@ -655,7 +671,7 @@ void shotNavigate(App &a)
             return G_SOURCE_REMOVE;
         }, new std::string(hook));
     }
-    if (p == "folder") {
+    if (p == "folder" && k.find("location=") == std::string::npos) {
         JsonObject *root = a.store.model("list:folderRoots")->row(0);
         if (!root) {
             a.store.call("loadList", J{{"name", "folders"}});
@@ -720,6 +736,11 @@ void shotNavigate(App &a)
         else if (p == "playlist") a.openPlaylist(key);
         else if (p == "genre") a.openGenre(key);
         else if (p == "tag") a.openTag(key);
+        else if (p == "folder") {   // --key "location=<id>;path=<relative path>"
+            const size_t l = key.find("location="), pa = key.find(";path=");
+            if (l != std::string::npos && pa != std::string::npos)
+                a.openFolder(key.substr(l + 9, pa - l - 9), key.substr(pa + 6));
+        }
         return;
     }
     // Shell fixtures: popovers and dialogs (nothing in them is pressed).
@@ -850,6 +871,20 @@ void shotNavigate(App &a)
     }
     if (hasPrefix(p, "service:")) {   // a streaming service page: --key <tab id>
         a.go(p, {{"section", k}});
+        return;
+    }
+    if (findPage(p) && k.find('=') != std::string::npos) {   // --key "name=value;name=value": the page's own arguments
+        std::map<std::string, std::string> args;
+        for (size_t at = 0; at < k.size();) {
+            size_t end = k.find(';', at);
+            if (end == std::string::npos)
+                end = k.size();
+            const std::string kv = k.substr(at, end - at);
+            if (const size_t eq = kv.find('='); eq != std::string::npos)
+                args[kv.substr(0, eq)] = kv.substr(eq + 1);
+            at = end + 1;
+        }
+        a.go(p, args);
         return;
     }
     if (findPage(p))

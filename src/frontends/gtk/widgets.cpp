@@ -1432,7 +1432,15 @@ GtkWidget *sortButton(const std::string &page)
     setMargins(list, 6);
     gtk_popover_set_child(GTK_POPOVER(pop), list);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
-    GtkWidget *dice = iconButton("loom-dice-symbolic", "Randomize", {"flat", "circular"});
+    GtkWidget *dice = iconButton("loom-dice-symbolic", "Randomize again", {"flat", "circular"});
+    gtk_widget_set_name(dice, "sort-randomize");
+    // Roon's one-time tip on My Albums (popup_random_sort_albums_tip, registry random_sort_launch_tooltip_albums)
+    if (page == "albums" && app().shot.out.empty() && !g_key_file_get_boolean(app().state, "tips", "randomSortAlbums", nullptr)) {
+        g_key_file_set_boolean(app().state, "tips", "randomSortAlbums", TRUE);
+        app().saveState();
+        // GNOME shows a one-time hint as a toast: Roon's two lines, once the page is on screen
+        g_idle_add_once(+[](gpointer) { app().toast("New random sort: Your collection, reshuffled every time!"); }, nullptr);
+    }
     onClick(dice, [page] { app().store.call("chooseSort", J{{"page", page}, {"key", "random"}}); });
     gtk_box_append(GTK_BOX(box), mb);
     gtk_box_append(GTK_BOX(box), dice);

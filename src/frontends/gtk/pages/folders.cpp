@@ -125,8 +125,90 @@ GtkWidget *clipped(GtkWidget *l)
 
 bool playable(JsonObject *r) { return jstr(r, "kind") == "folder" || jstr(r, "kind") == "track"; }
 
+// Roon's dialog_image_viewer: the image fitted to the window over a dark backdrop, a close button, previous and next.
+void openImageViewer(const std::vector<std::string> &urls, size_t start)
+{
+    if (urls.empty())
+        return;
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Image");
+    adw_dialog_set_content_width(d, 900);
+    adw_dialog_set_content_height(d, 700);
+    GtkWidget *tv = adw_toolbar_view_new();
+    gtk_widget_add_css_class(tv, "image-viewer");
+    GtkWidget *hb = adw_header_bar_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    adw_toolbar_view_set_extend_content_to_top_edge(ADW_TOOLBAR_VIEW(tv), TRUE);
+    GtkWidget *ov = gtk_overlay_new();
+    GtkWidget *pic = gtk_picture_new();
+    gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_CONTAIN);
+    gtk_widget_set_vexpand(pic, TRUE);
+    gtk_widget_set_hexpand(pic, TRUE);
+    gtk_overlay_set_child(GTK_OVERLAY(ov), pic);
+    GtkWidget *prev = iconButton("go-previous-symbolic", "Previous", {"osd", "circular"});
+    GtkWidget *next = iconButton("go-next-symbolic", "Next", {"osd", "circular"});
+    gtk_widget_set_name(prev, "image-viewer-prev");
+    gtk_widget_set_name(next, "image-viewer-next");
+    for (GtkWidget *b : {prev, next}) {
+        gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+        setMargins(b, 18);
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), b);
+    }
+    gtk_widget_set_halign(prev, GTK_ALIGN_START);
+    gtk_widget_set_halign(next, GTK_ALIGN_END);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), ov);
+    adw_dialog_set_child(d, tv);
+    auto at = std::make_shared<size_t>(start);
+    auto show = [urls, at, pic, prev, next] {
+        app().art.loadInto(GTK_PICTURE(pic), urls[*at], 1200, "1by1");
+        gtk_widget_set_visible(prev, *at > 0);
+        gtk_widget_set_visible(next, *at + 1 < urls.size());
+    };
+    onClick(prev, [at, show] {
+        if (*at > 0) {
+            --*at;
+            show();
+        }
+    });
+    onClick(next, [at, show, n = urls.size()] {
+        if (*at + 1 < n) {
+            ++*at;
+            show();
+        }
+    });
+    show();
+    app().present(d);
+}
+
+// An auxiliary file of the folder: an image opens Roon's image viewer (the folder's images, previous / next), a document
+// opens with the desktop's viewer (<artBase>/auxfile/<id>, Roon's "Open file").
+void openAuxFile(JsonObject *r)
+{
+    const std::string base = S().propStr("artBase");
+    if (base.empty() || jstr(r, "auxFileId").empty())
+        return;
+    if (jstr(r, "auxType") != "image") {
+        app().openUri(base + "/auxfile/" + jstr(r, "auxFileId"));
+        return;
+    }
+    std::vector<std::string> urls;
+    size_t at = 0;
+    Model *m = S().model("library:folderItems");
+    for (int i = 0; i < m->count(); ++i)
+        if (JsonObject *x = m->row(i); x && jstr(x, "auxType") == "image" && !jstr(x, "auxFileId").empty()) {
+            if (jstr(x, "auxFileId") == jstr(r, "auxFileId"))
+                at = urls.size();
+            urls.push_back(base + "/auxfile/" + jstr(x, "auxFileId"));
+        }
+    openImageViewer(urls, at);
+}
+
 void openRow(JsonObject *r)
 {
+    if (jstr(r, "kind") == "file" && !jstr(r, "auxFileId").empty() && jstr(r, "auxFileId") != "0") {
+        openAuxFile(r);
+        return;
+    }
     if (jstr(r, "kind") == "folder")
         app().openFolder(jstr(r, "location"), jstr(r, "path"));
     else if (jstr(r, "kind") == "track" && !jstr(r, "oid").empty())
@@ -162,13 +244,43 @@ std::vector<TableColumn> folderColumns()
                 gtk_box_append(GTK_BOX(texts), name);
                 gtk_box_append(GTK_BOX(texts), sub);
                 gtk_box_append(GTK_BOX(row), texts);
+                GtkWidget *openBtn = gtk_button_new_with_label("Open file");
+                addClasses(openBtn, {"flat"});
+                gtk_widget_set_valign(openBtn, GTK_ALIGN_CENTER);
+                gtk_widget_set_visible(openBtn, FALSE);
+                gtk_box_append(GTK_BOX(row), openBtn);
+                onClick(openBtn, [tc] {
+                    if (tc->row)
+                        openAuxFile(tc->row);
+                });
                 tc->root = row;
-                auto update = [tc, lead, name, sub] {
+                auto update = [tc, lead, name, sub, openBtn] {
                     JsonObject *r = tc->row;
                     if (!r)
                         return;
                     lead->set(r);
-                    gtk_label_set_text(GTK_LABEL(name), jstr(r, "name").c_str());
+                    std::string marks;
+                    if (jstr(r, "kind") == "track") {
+                        auto tag = [&marks](const char *t) { marks += std::string("  <span foreground=\"#e01b24\" size=\"small\" weight=\"bold\">") + t + "</span>"; };
+                        if (jhas(r, "available") && !jbool(r, "available"))
+                            tag("Unavailable");
+                        if (jbool(r, "corrupt"))
+                            tag("Corrupt");
+                        if (jbool(r, "isLive"))
+                            tag("Live");
+                    }
+                    gtk_label_set_markup(GTK_LABEL(name), (esc(jstr(r, "name")) + marks).c_str());
+                    const bool aux = jstr(r, "kind") == "file" && !jstr(r, "auxFileId").empty() && jstr(r, "auxFileId") != "0";
+                    gtk_widget_set_visible(openBtn, aux && jstr(r, "auxType") != "image");
+                    if (jstr(r, "kind") == "skipped") {
+                        gtk_label_set_text(GTK_LABEL(sub), (jstr(r, "reasonText").empty() ? jstr(r, "subtitle") : jstr(r, "reasonText")).c_str());
+                        gtk_widget_add_css_class(sub, "error");
+                        gtk_widget_remove_css_class(sub, "dim-label");
+                        gtk_widget_set_visible(sub, TRUE);
+                        return;
+                    }
+                    gtk_widget_remove_css_class(sub, "error");
+                    gtk_widget_add_css_class(sub, "dim-label");
                     if (playable(r))
                         gtk_widget_remove_css_class(name, "dim-label");
                     else
@@ -256,7 +368,17 @@ GtkWidget *folderListView(const std::string &modelId)
         JsonObject *r = loom_row_get(w->item);
         const std::string kind = jstr(r, "kind");
         w->lead.set(r);
-        gtk_label_set_text(GTK_LABEL(w->name), jstr(r, "name").c_str());
+        std::string marks;
+        if (kind == "track") {
+            auto tag = [&marks](const char *t) { marks += std::string("  <span foreground=\"#e01b24\" size=\"small\" weight=\"bold\">") + t + "</span>"; };
+            if (jhas(r, "available") && !jbool(r, "available"))
+                tag("Unavailable");
+            if (jbool(r, "corrupt"))
+                tag("Corrupt");
+            if (jbool(r, "isLive"))
+                tag("Live");
+        }
+        gtk_label_set_markup(GTK_LABEL(w->name), (esc(jstr(r, "name")) + marks).c_str());
         if (playable(r))
             gtk_widget_remove_css_class(w->name, "dim-label");
         else
@@ -266,6 +388,17 @@ GtkWidget *folderListView(const std::string &modelId)
             const std::string a = jstr(r, "artist"), b = jstr(r, "album");
             sub = a.empty() ? b : b.empty() ? a : a + " · " + b;
         }
+        if (kind == "skipped" && !jstr(r, "reasonText").empty())
+            sub = jstr(r, "reasonText");
+        if (kind == "skipped") {
+            gtk_widget_add_css_class(w->sub, "error");
+            gtk_widget_remove_css_class(w->sub, "dim-label");
+        } else {
+            gtk_widget_remove_css_class(w->sub, "error");
+            gtk_widget_add_css_class(w->sub, "dim-label");
+        }
+        if (kind == "file" && !jstr(r, "auxFileId").empty() && jstr(r, "auxFileId") != "0")
+            sub = jstr(r, "auxType") == "image" ? "Image" : "Open file";   // a tap opens it (the viewer or the document)
         gtk_label_set_text(GTK_LABEL(w->sub), sub.c_str());
         gtk_widget_set_visible(w->sub, !sub.empty());
         gtk_label_set_text(GTK_LABEL(w->trail), jstr(r, kind == "track" ? "length" : "size").c_str());
@@ -364,7 +497,7 @@ void renderHeader(Fp *s)
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
     gtk_box_append(GTK_BOX(info), t);
-    const std::string sub = !err.empty() ? err : jbool(fi, "loading") ? "Loading…" : jstr(fi, "subtitle");
+    const std::string sub = !err.empty() ? err : jbool(fi, "loading") ? "Loading…" : !jstr(fi, "countText").empty() ? jstr(fi, "countText") : jstr(fi, "subtitle");
     gtk_box_append(GTK_BOX(info), label(sub, {"dim-label"}));
     if (err.empty() && !jbool(fi, "loading")) {
         GtkWidget *btns = hbox(8);

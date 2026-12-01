@@ -68,7 +68,16 @@ GtkWidget *cellsFlow();
 GtkWidget *sourceBadges(JsonArray *sources);
 
 // Roon's "Edit station" dialog for a station row's key (liveRadioStationEdit / Save / Close).
-void openStationEditor(const std::string &key);
+void openStationEditor(const std::string &key);   // "" = the editor loomd opened in create mode (Add station)
+// Roon's Add station: "Live Radio browser" / "Manually add station", then "Enter station URL".
+void openAddStation();
+void openAddStationUrl();
+
+// Roon's playlist folder dialogs (playlist_folders.cpp).
+void folderNameDialog(const std::string &folderId, const std::string &parentId, const std::string &current);   // rename, or new under parentId
+void deleteFolderDialog(const std::string &folderId, const std::string &name);
+void moveFolderDialog(const std::string &folderId);
+void playlistFolderBrowser(const std::string &oid, bool copy);   // Move playlist / Copy playlist
 
 // --- misc ------------------------------------------------------------------------------------
 // A search entry that reports its text after `delayMs` of quiet. setText never reports.

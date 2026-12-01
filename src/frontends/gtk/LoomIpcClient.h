@@ -20,6 +20,8 @@ public:
 
     void setSocketName(const std::string &name) { m_socketName = name; }
     void setDryRun(bool on) { m_dryRun = on; }
+    bool dryRun() const { return m_dryRun; }
+    const std::string &socketName() const { return m_socketName; }
     void setMessageCallback(MessageCallback cb) { m_onMessage = std::move(cb); }
     void setConnectionCallback(ConnCallback cb) { m_onConn = std::move(cb); }
 

@@ -77,10 +77,22 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
             GtkWidget *btns = hbox(8);
             gtk_widget_set_halign(btns, GTK_ALIGN_END);
             if (kind == "bgworkStale") {
+                GtkWidget *learn = gtk_button_new_with_label("Learn more");
+                addClasses(learn, {"flat"});
+                gtk_widget_set_name(learn, "alert-learn-more");
+                onClick(learn, [] { app().openUri("https://go.roonlabs.com/Roon/Help_BackgroundWork"); });
+                gtk_box_append(GTK_BOX(btns), learn);
                 GtkWidget *snooze = gtk_button_new_with_label("Remind Me Later");
                 gtk_widget_set_name(snooze, "alert-snooze");
                 onClick(snooze, [] { S().call("alertsSnooze"); });
                 gtk_box_append(GTK_BOX(btns), snooze);
+                if (!action) {
+                    GtkWidget *sched = gtk_button_new_with_label("Change Schedule");
+                    gtk_widget_add_css_class(sched, "suggested-action");
+                    gtk_widget_set_name(sched, "alert-change-schedule");
+                    onClick(sched, [] { openSettings("core/library"); });
+                    gtk_box_append(GTK_BOX(btns), sched);
+                }
             }
             if (action) {
                 GtkWidget *go = gtk_button_new_with_label(jstr(action, "label").c_str());
@@ -112,10 +124,84 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), pb);
             }
         }
+        if (!detail.empty()) {
+            GtkWidget *info = gtk_menu_button_new();
+            gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(info), "help-about-symbolic");
+            addClasses(info, {"flat", "circular"});
+            gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
+            gtk_widget_set_tooltip_text(info, "More information");
+            gtk_widget_set_name(info, ("alert-info-" + id).c_str());
+            GtkWidget *pop = gtk_popover_new();
+            gtk_widget_add_css_class(pop, "osd");
+            GtkWidget *pl = label(detail);
+            gtk_label_set_wrap(GTK_LABEL(pl), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(pl), 40);
+            setMargins(pl, 8);
+            gtk_popover_set_child(GTK_POPOVER(pop), pl);
+            gtk_menu_button_set_popover(GTK_MENU_BUTTON(info), pop);
+            if (ADW_IS_EXPANDER_ROW(row))
+                adw_expander_row_add_suffix(ADW_EXPANDER_ROW(row), info);
+            else
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), info);
+        }
         gtk_widget_set_name(row, ("alert-" + id).c_str());
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
     gtk_widget_set_visible(empty, jlen(items) == 0);
+}
+
+// Roon's Exports block of dialog_bgwork: the export run with "Clean up", "Pause all", "Resume all", "No current exports."
+void fillExports(GtkWidget *box)
+{
+    clearChildren(box);
+    JsonObject *er = S().propObj("exportRun");
+    GtkWidget *head = hbox(6);
+    GtkWidget *title = label("File exporter:", {"heading"});
+    gtk_widget_set_hexpand(title, TRUE);
+    gtk_box_append(GTK_BOX(head), title);
+    const std::string st = jstr(er, "status");
+    const bool running = jbool(er, "running");
+    auto link = [head](const char *text, const char *name, std::function<void()> fn) {
+        GtkWidget *b = gtk_button_new_with_label(text);
+        addClasses(b, {"flat"});
+        gtk_widget_set_name(b, name);
+        onClick(b, std::move(fn));
+        gtk_box_append(GTK_BOX(head), b);
+    };
+    const bool has = er && !jstr(er, "dest").empty();
+    if (has && !running)
+        link("Clean up", "exports-cleanup", [] { S().call("exportRunClear"); });
+    if (running)
+        link("Pause all", "exports-pause", [] { S().call("exportCancel"); });
+    if (has && !running && st == "Paused") {
+        const std::string dest = jstr(er, "dest");
+        link("Resume all", "exports-resume", [dest] { S().call("exportRun", J{{"dest", dest}}); });
+    }
+    gtk_box_append(GTK_BOX(box), head);
+    if (!has) {
+        gtk_box_append(GTK_BOX(box), label("No current exports.", {"dim-label"}));
+        return;
+    }
+    const gint64 total = jint(er, "trackCount", 0), done = jint(er, "completedTrackCount", 0), failed = jint(er, "failedTrackCount", 0);
+    std::string state = running ? "Exporting" : st == "Paused" ? "Paused" : st == "Success" ? "Complete" : st == "Failed" ? "Failed" : st;
+    if (st == "NotAvailable")
+        state = "Failed, destination not available";
+    GtkWidget *row = adw_action_row_new();
+    adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(er, "dest").c_str());
+    std::string sub = state + "  ·  " + std::to_string(done) + " of " + std::to_string(total) + " tracks";
+    if (failed > 0)
+        sub += "  ·  " + std::to_string(failed) + (failed == 1 ? " track failed" : " tracks failed");
+    adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
+    gtk_widget_set_name(row, "exports-row");
+    GtkWidget *list = gtk_list_box_new();
+    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
+    gtk_widget_add_css_class(list, "boxed-list");
+    gtk_list_box_append(GTK_LIST_BOX(list), row);
+    gtk_box_append(GTK_BOX(box), list);
+    GtkWidget *hint = label("To get a detailed view of your completed, failed, or in-progress exports, check the exports list.", {"dim-label", "caption"});
+    gtk_label_set_wrap(GTK_LABEL(hint), TRUE);
+    gtk_box_append(GTK_BOX(box), hint);
 }
 
 } // namespace
@@ -140,6 +226,10 @@ void openAlerts()
     gtk_box_append(GTK_BOX(box), list);
     GtkWidget *empty = statusPage("object-select-symbolic", "Nothing needs your attention", "Roon has no alerts right now.");
     gtk_box_append(GTK_BOX(box), empty);
+    GtkWidget *exports = vbox(6);
+    gtk_widget_set_name(exports, "exports-block");
+    gtk_box_append(GTK_BOX(box), exports);
+    S().watch(exports, "exportRun", [exports] { fillExports(exports); });
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
     adw_dialog_set_child(d, tv);
@@ -148,33 +238,59 @@ void openAlerts()
 }
 
 // The top bar's triangle: shown while the Core has anything to say, with the count of what needs attention.
-GtkWidget *alertsButton()
+GtkWidget *alertsButton(bool headerCopy)
 {
+    const bool headerCopyFlag = headerCopy;
     GtkWidget *b = gtk_button_new();
     gtk_widget_add_css_class(b, "alerts-button");
     gtk_widget_set_name(b, "alerts-button");
     GtkWidget *in = hbox(4);
     GtkWidget *icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
     GtkWidget *count = label("", {"caption-heading"});
+    GtkWidget *spin = adw_spinner_new();
+    gtk_widget_set_size_request(spin, 16, 16);
+    gtk_box_append(GTK_BOX(in), spin);
     gtk_box_append(GTK_BOX(in), icon);
     gtk_box_append(GTK_BOX(in), count);
     gtk_button_set_child(GTK_BUTTON(b), in);
     gtk_widget_add_css_class(b, "flat");
     onClick(b, [] { openAlerts(); });
-    auto refresh = [b, icon, count] {
+    auto refresh = [b, icon, count, spin, headerCopyFlag] {
         JsonObject *a = S().propObj("alerts");
         const gint64 n = jint(a, "count", 0), total = jint(a, "total", 0);
-        gtk_widget_set_visible(b, total > 0);
+        // Roon's top bar icon (topbar.broo 431-466): the alert (red) wins, then the spinner while work runs, then "Completed"
+        // while a finished job waits; paused exports show the paused icon.
+        bool working = false, completed = false;
+        JsonArray *items = jarr(a, "items");
+        for (guint i = 0; i < jlen(items); ++i) {
+            JsonObject *it = jat(items, i);
+            if (jbool(it, "complete"))
+                completed = true;
+            else if (jstr(it, "severity") == "progress")
+                working = true;
+        }
+        JsonObject *er = S().propObj("exportRun");
+        working = working || jbool(er, "running");
+        const bool paused = !jbool(er, "running") && jstr(er, "status") == "Paused";
+        completed = completed || (!jbool(er, "running") && jstr(er, "status") == "Success");
+        gtk_widget_set_visible(b, (total > 0 || working || completed || paused) && !(n == 0 && headerCopyFlag && windowCollapsed()));
         gtk_label_set_text(GTK_LABEL(count), n > 0 ? std::to_string(n).c_str() : "");
         gtk_widget_set_visible(count, n > 0);
-        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : "view-refresh-symbolic");
+        gtk_widget_set_visible(icon, n > 0 || !working);
+        gtk_widget_set_visible(spin, n == 0 && working);
+        gtk_image_set_from_icon_name(GTK_IMAGE(icon), n > 0 ? "dialog-warning-symbolic" : paused ? "media-playback-pause-symbolic" : "object-select-symbolic");
         if (n > 0)
-            gtk_widget_add_css_class(b, "warning");
+            gtk_widget_add_css_class(b, "error");
         else
-            gtk_widget_remove_css_class(b, "warning");
-        gtk_widget_set_tooltip_text(b, n == 0 ? "Roon is busy in the background" : n == 1 ? "1 alert needs your attention" : (std::to_string(n) + " alerts need your attention").c_str());
+            gtk_widget_remove_css_class(b, "error");
+        if (n == 0 && completed && !working)
+            gtk_widget_add_css_class(b, "accent");
+        else
+            gtk_widget_remove_css_class(b, "accent");
+        gtk_widget_set_tooltip_text(b, n > 0 ? "Alerts" : working ? "Background work" : paused ? "Paused" : "Completed");
     };
-    S().watch(b, "alerts", refresh);
+    S().watchMany(b, {"alerts", "exportRun"}, refresh);
+    onCollapsedChanged(b, refresh);
     return b;
 }
 
@@ -195,8 +311,17 @@ void installAlerts()
             if (!seen->insert(id).second || *first)
                 continue;
             const std::string text = jstr(t, "text");
-            if (!text.empty())
-                app().toast(text);
+            if (text.empty())
+                continue;
+            AdwToast *toast = adw_toast_new(text.c_str());
+            if (jbool(t, "sticky"))
+                adw_toast_set_timeout(toast, 0);   // Roon's sync toasts stay until clicked
+            if (lower(jstr(t, "textKey")).find("hqp") != std::string::npos || lower(jstr(t, "type")).find("hqp") != std::string::npos) {
+                adw_toast_set_button_label(toast, "Learn More");
+                g_signal_connect(toast, "button-clicked", cb(+[](AdwToast *, gpointer) { app().openUri("https://go.roonlabs.com/Roon/HQP_Auth"); }), nullptr);
+            }
+            if (app().toasts)
+                adw_toast_overlay_add_toast(app().toasts, toast);
         }
         *first = false;
     }, true);

@@ -192,9 +192,18 @@ static Page browserPage(const NavArgs &args, const std::string &title, const std
     auto update = [p, stack, modelId, title, noun](const ModelChange &) {
         Model *m = S().model(modelId);
         stateSet(stack, m->count() > 0 ? "content" : (m->known && !m->loading) ? "empty" : "loading");
-        p.setTitle(adw_window_title_get_title(p.title), m->known && !noun.empty() ? fmtThousands(std::max(m->total, m->count())) + " " + noun : "");
+        // Roon: "N of M artists" while a filter, the heart or Focus narrows the browser (M: the library's count)
+        const int n = std::max(m->total, m->count());
+        const std::string page = modelId == "artists" ? "artists" : modelId == "library:composers" ? "composers" : std::string();
+        JsonObject *v = page.empty() ? nullptr : jobj(S().propObj("browserViews"), page.c_str());
+        const bool narrowed = v && (!jstr(v, "filter").empty() || jbool(v, "favorites") || jlen(jarr(v, "focus")) > 0);
+        const gint64 all = page.empty() ? 0 : jint(jobj(S().propObj("home"), "stats"), page.c_str(), 0);
+        p.setTitle(adw_window_title_get_title(p.title), !m->known || noun.empty() ? ""
+                                                        : narrowed && all > n ? fmtThousands(n) + " of " + fmtThousands(all) + " " + noun
+                                                                              : fmtThousands(n) + " " + noun);
     };
     S().watchModel(stack, modelId, update);
+    S().watch(stack, "browserViews", [update] { update({}); }, false);
     update({});
     if (load)
         p.onShowing(load);
@@ -444,15 +453,19 @@ GtkWidget *sourceBadges(JsonArray *sources)
     GtkWidget *box = hbox(4);
     for (guint i = 0; i < jlen(sources); ++i) {
         const std::string s = jstrAt(sources, i);
-        if (s == "library") {
-            GtkWidget *ic = gtk_image_new_from_icon_name("folder-music-symbolic");
-            gtk_widget_set_tooltip_text(ic, "In your library");
-            gtk_widget_add_css_class(ic, "dim-label");
-            gtk_image_set_pixel_size(GTK_IMAGE(ic), 14);
-            gtk_box_append(GTK_BOX(box), ic);
+        if (s == "library") {   // Roon: library copies say "Local"
+            GtkWidget *b = label("Local", {"result-badge"});
+            gtk_widget_set_tooltip_text(b, "In your library");
+            gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
+            gtk_box_append(GTK_BOX(box), b);
             continue;
         }
-        const char *name = s == "tidal" ? "TIDAL" : s == "qobuz" ? "Qobuz" : s == "kkbox" ? "KKBOX" : s == "nugs" ? "nugs.net" : nullptr;
+        // Settings' album badges hide a service's indicator (show_album_tidal / _qobuz / _kkbox / _nugs)
+        const char *pref = s == "tidal" ? "albumTidal" : s == "qobuz" ? "albumQobuz" : s == "kkbox" ? "albumKkbox" : s == "nugs" ? "albumNugs" : nullptr;
+        if (pref && !app().store.pref(pref, true))
+            continue;
+        // Roon's indicator names (search results): "Qobuz", "Tidal", "KKBox"; nugs has its own
+        const char *name = s == "tidal" ? "Tidal" : s == "qobuz" ? "Qobuz" : s == "kkbox" ? "KKBox" : s == "nugs" ? "nugs.net" : nullptr;
         if (!name)
             continue;
         GtkWidget *b = label(name, {"result-badge"});

@@ -84,8 +84,10 @@ GtkWidget *coverCell(bool artist)
         gtk_widget_set_size_request(titleLabel, o.size, -1);
         gtk_label_set_max_width_chars(GTK_LABEL(titleLabel), 16);
     }
-    attachSet(root, [ac, date](JsonObject *r) {
+    attachSet(root, [ac, date, artist](JsonObject *r) {
         ac->set(r);
+        if (artist && !jstr(r, "showsText").empty())   // nugs artists: "1 Show" / "N Shows"
+            ac->setLines(jstr(r, "showsText"), "");
         if (date) {
             const std::string d = jstr(r, "date");
             gtk_label_set_text(GTK_LABEL(date), d.c_str());
@@ -576,7 +578,28 @@ void fill(ShelfCtx *c)
             break;
         }
     const std::string service = c->spec.service, kind = c->sec.kind;
-    while (int(c->built.size()) < want && m->row(int(c->built.size()))) {
+    while (kind == "years" && int(c->built.size()) < want && m->row(int(c->built.size()))) {
+        // nugs Browse: a decade's heading and a tile per year (opens the year's artists)
+        JsonObject *r = m->row(int(c->built.size()));
+        GtkWidget *dec = vbox(8);
+        gtk_box_append(GTK_BOX(dec), label(jstr(r, "title"), {"heading"}));
+        GtkWidget *years = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(years), 8);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(years), 8);
+        JsonArray *ys = jarr(r, "years");
+        for (guint i = 0; i < jlen(ys); ++i) {
+            const std::string y = jstrAt(ys, i);
+            GtkWidget *b = gtk_button_new_with_label(y.c_str());
+            addClasses(b, {"pill"});
+            gtk_widget_set_name(b, ("nugs-year-" + y).c_str());
+            onClick(b, [y] { app().go("nugsyear", {{"year", y}}); });
+            adw_wrap_box_append(ADW_WRAP_BOX(years), b);
+        }
+        gtk_box_append(GTK_BOX(dec), years);
+        c->add(dec);
+        c->built.push_back(jstr(r, "key"));
+    }
+    while (kind != "years" && int(c->built.size()) < want && m->row(int(c->built.size()))) {
         JsonObject *r = m->row(int(c->built.size()));
         GtkWidget *cell = cellMake(kind, service, kind == std::string("playlists") && !c->sec.grid ? 320 : 0);
         cellSet(cell, r);
@@ -593,10 +616,21 @@ void fill(ShelfCtx *c)
     if (c->scroller)
         gtk_widget_set_visible(c->scroller, !c->built.empty());
     gtk_widget_set_visible(c->spin, !has && loading);
+    // Roon's lines: the shelf's own load failure (modelStatus: "Error loading content", "Failed to load aritists"), the empty
+    // sentence, or what it says while it loads
+    JsonObject *failure = jobj(S().propObj("modelStatus"), c->id.c_str());
+    const bool failed = jbool(failure, "failed");
     const bool showEmpty = !has && !loading && c->sec.empty && *c->sec.empty;
+    const bool showLoading = !has && loading && c->sec.loading && *c->sec.loading;
     if (c->empty) {
-        gtk_label_set_text(GTK_LABEL(c->empty), c->sec.empty);
-        gtk_widget_set_visible(c->empty, showEmpty);
+        const std::string text = failed ? (jstr(failure, "text").empty() ? std::string("Error loading content") : jstr(failure, "text"))
+                                 : showLoading ? std::string(c->sec.loading) : std::string(c->sec.empty);
+        gtk_label_set_text(GTK_LABEL(c->empty), text.c_str());
+        gtk_widget_set_visible(c->empty, failed || showEmpty || showLoading);
+    }
+    if (failed) {
+        gtk_widget_set_visible(c->spin, FALSE);
+        gtk_widget_set_visible(c->root, TRUE);
     }
     updateMore(c);
     // My TIDAL collection shows everything: the next page follows this one.
@@ -690,6 +724,7 @@ GtkWidget *shelfFor(const Spec &specIn, const Section &sec)
     g_object_set_data_full(G_OBJECT(c->root), "shelf-ctx", c, +[](gpointer p) { delete static_cast<ShelfCtx *>(p); });
 
     S().watchModel(c->root, c->id, [c](const ModelChange &) { fill(c); });
+    S().watch(c->root, "modelStatus", [c] { fill(c); }, false);
     S().call("shelf", c->spec.call(false));
     fill(c);
     return c->root;

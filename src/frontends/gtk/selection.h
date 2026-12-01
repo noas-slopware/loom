@@ -39,6 +39,7 @@ public:
     std::function<J(const std::string &id)> singleHint;                  // one selected item: the hint of its own menu
     std::function<void(Selection &)> onEdit;                              // the bar's Edit (History's editor)
     std::function<void(bool on)> modeChanged;                             // the page shows or hides its check boxes
+    std::function<void(const std::string &id)> beforeSelect;              // mixed lists: picking another kind starts over with it
 
     // --- state ---
     bool on() const { return m_on; }

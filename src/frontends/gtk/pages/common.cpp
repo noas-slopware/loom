@@ -1,6 +1,7 @@
 #include "pages.h"
 
 #include "../shell.h"
+#include "home_more.h"
 
 #include <ctime>
 #include <list>
@@ -97,6 +98,7 @@ Page makePage(const NavArgs &args, const std::string &title, const PageOptions &
     p.header = adw_header_bar_new();
     p.title = ADW_WINDOW_TITLE(adw_window_title_new(title.c_str(), ""));
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(p.header), GTK_WIDGET(p.title));
+    titleScrollsToTop(GTK_WIDGET(p.title), GTK_WIDGET(p.toolbar));   // Roon: a click on the title scrolls to the top
     const PageDef *def = findPage(args.page);
     addHeaderActions(p.header, args, def && def->root);
     adw_toolbar_view_add_top_bar(p.toolbar, p.header);
@@ -216,6 +218,7 @@ const PageDef *findPage(const std::string &id)
         {"home", pageHome, true},
         {"homemore", pageHomeMore, false},
         {"homestats", pageHomeStats, false},
+        {"dailypicks", pageDailyPicksAll, false},
         {"discover", pageDiscover, false},
         {"albums", pageAlbums, true},
         {"album", pageAlbum, false},
@@ -228,13 +231,21 @@ const PageDef *findPage(const std::string &id)
         {"history", pageHistory, true},
         {"listenlater", pageListenLater, true},
         {"myliveradio", pageMyLiveRadio, true},
-        {"liveradio", pageLiveRadio, true},
+        {"liveradio", pageLiveRadioBrowser, true},
+        {"radioall", pageRadioAll, false},
+        {"radiocategory", pageRadioCategory, false},
+        {"radiostation", pageRadioStation, false},
+        {"nugsyear", pageNugsYear, false},
+        {"nugssong", pageNugsSong, false},
+        {"nugsvenue", pageNugsVenue, false},
+        {"nugssearch", pageNugsSearchAll, false},
         {"tags", pageTags, true},
         {"tag", pageTag, false},
         {"genres", pageGenres, true},
         {"genre", pageGenre, false},
         {"genrealbums", pageGenreAlbums, false},
         {"genreartists", pageGenreArtists, false},
+        {"genreworks", pageGenreWorks, false},
         {"playlists", pagePlaylists, true},
         {"playlist", pagePlaylist, false},
         {"folders", pageFolders, true},

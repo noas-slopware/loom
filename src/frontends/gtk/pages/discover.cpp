@@ -2,6 +2,8 @@
 // (docs/ipc-protocol.md "Discover"): who was born today, what came out in the past week, a blast from your past,
 // styles and decades, hot tracks. The page asks for the data when it opens and lets go of it when it closes.
 #include "browse.h"
+#include "home_more.h"
+#include "../selection.h"
 #include "pages.h"
 
 #include "../menus.h"
@@ -12,6 +14,9 @@
 namespace loom::gtk {
 
 namespace {
+
+Selection *g_discoverSel = nullptr;   // Discover's boxes select (one kind at a time)
+
 
 Store &S() { return app().store; }
 
@@ -26,7 +31,11 @@ GtkWidget *labelledAlbums(JsonArray *rows, const std::function<std::string(JsonO
     Shelf s = shelf("");
     for (guint i = 0; i < jlen(rows); ++i) {
         JsonObject *r = jat(rows, i);
-        auto *cell = new AlbumCell(CellOptions{false, 168, true, "album"});
+        CellOptions co{false, 168, true, "album"};
+        co.select = g_discoverSel;
+        co.selectRole = "oid";
+        noteKind(g_discoverSel, jstr(r, "oid"), "album");
+        auto *cell = new AlbumCell(co);
         cell->set(r);
         const std::string label = labelOf(r);
         cell->setLines(jstr(r, "artist").empty() ? jstr(r, "subtitle") : jstr(r, "artist"), label.empty() ? jstr(r, "format") : label);
@@ -42,7 +51,11 @@ GtkWidget *peopleWithLines(const std::string &title, JsonArray *rows, const char
     Shelf s = shelf(title);
     for (guint i = 0; i < jlen(rows); ++i) {
         JsonObject *r = jat(rows, i);
-        auto *cell = new AlbumCell(CellOptions{true, 150, false, "artist"});
+        CellOptions co{true, 150, false, "artist"};
+        co.select = g_discoverSel;
+        co.selectRole = "oid";
+        noteKind(g_discoverSel, jstr(r, "oid"), "artist");
+        auto *cell = new AlbumCell(co);
         cell->set(r);
         const std::string line = lineField ? jstr(r, lineField) : std::string();
         if (!line.empty())
@@ -158,6 +171,8 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
 {
     browseStyle();
     Page p = makePage(args, "Discover", {true, 1200});
+    g_discoverSel = mixedSelection(p, "explore", "Select");
+    onDestroy(p.widget(), [] { g_discoverSel = nullptr; });
     GtkWidget *holder = vbox(32);
     gtk_box_append(GTK_BOX(p.body), holder);
     p.onShowing([] { S().call("discoverLoad", J()); });
@@ -197,7 +212,9 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
                 g_date_time_unref(at);
             }
             g_date_time_unref(now);
-            return days == 0 ? std::string("Added Today") : days == 1 ? std::string("Added Yesterday") : std::string();
+            if (!jstr(r, "caption").empty())
+                return jstr(r, "caption");   // loomd's line in Roon's words, "Added N days ago" included
+            return days == 0 ? std::string("Added Today") : days == 1 ? std::string("Added Yesterday") : days > 1 ? "Added " + std::to_string(days) + " days ago" : std::string();
         }));
         add(labelledAlbums(jarr(sh, "recentlyReleased"), [](JsonObject *r) { return jstr(r, "date").empty() ? std::string() : "Released " + jstr(r, "date"); }));
         add(albumShelf("Blast from your past", jarr(sh, "blastFromPast")));
@@ -215,7 +232,7 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
         add(tilesShelf("", jarr(sh, "decades"), true));
         add(worksShelf("Featured Composition", jarr(sh, "works")));
         if (!gtk_widget_get_first_child(holder) || jbool(d, "failed"))   // Roon has no failure text: it says there is too little music
-            gtk_box_append(GTK_BOX(holder), statusPage("system-search-symbolic", "There isn't enough music in your library.", "", "Add Music", [] { openSettings("storage"); }));
+            gtk_box_append(GTK_BOX(holder), statusPage("system-search-symbolic", "There isn't enough music in your library.", "", "Add Music", [] { openAddMusicDialog(); }));
     };
     S().watch(holder, "discover", render);
     return p.page;

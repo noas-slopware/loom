@@ -42,11 +42,18 @@ add_executable(loom-gtk
     queueparts.cpp
     alerts.cpp
     shell.h shell.cpp
+    shell_more.cpp
+    shell_connect.cpp
+    search_popup.cpp
+    bookmarks.cpp
+    jump.cpp
+    importdrop.cpp
     LoomIpcClient.h LoomIpcClient.cpp
     ArtLoader.h ArtLoader.cpp
     pages/pages.h
     pages/common.cpp
     pages/home.cpp
+    pages/home_more.h pages/home_more.cpp
     pages/discover.cpp
     pages/albums.cpp
     pages/focus.cpp pages/focus.h
@@ -60,9 +67,12 @@ add_executable(loom-gtk
     pages/tables.cpp
     pages/radio.cpp
     pages/radio_edit.cpp
+    pages/radio_pages.cpp
+    pages/nugs_pages.cpp
     pages/tags.cpp
     pages/genres.cpp
     pages/playlists.cpp
+    pages/playlist_folders.cpp
     pages/playlist.cpp
     pages/folders.cpp
     pages/search.cpp
