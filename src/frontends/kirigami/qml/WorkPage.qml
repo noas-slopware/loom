@@ -22,11 +22,69 @@ Kirigami.ScrollablePage {
     readonly property bool hasPerformed: rows.some(r => !!r.performed)
 
     title: w.title || "Composition"
+    // Roon's pinned title bar line (DT-130): the name slides in once the header has scrolled away; a click glides to the top.
+    titleDelegate: Component { PinnedTitle { flickable: page.flickable; title: page.w.title || "" } }
 
     function reload() {
         if (navArgs && navArgs.key)
             Roon.openWork(String(navArgs.key));
     }
+
+    // work_status (DT-88): Roon's own words come from loomd (statusText); "Loaded" has none.
+    readonly property string status: String(w.status || "")
+    readonly property bool failed: status !== "" && status !== "Loaded" && status !== "InProgress"
+    readonly property string stateText: w.statusText || (page.current ? "Loading composition..." : "")
+    // Roon's "N recordings" link jumps to the recordings (or albums) row.
+    function scrollToRecordings() {
+        if (!flickable)
+            return;
+        const y = recsHeading.mapToItem(flickable.contentItem, 0, 0).y;
+        scrollAnim.stop();
+        scrollAnim.from = flickable.contentY;
+        scrollAnim.to = Math.max(flickable.originY, y - Kirigami.Units.gridUnit);
+        scrollAnim.start();
+    }
+    NumberAnimation { id: scrollAnim; target: page.flickable; property: "contentY"; duration: Kirigami.Units.longDuration; easing.type: Easing.OutCubic }
+    function copyTitle() {
+        clip.text = page.w.title || "";
+        clip.selectAll();
+        clip.copy();
+        if (Router.window)
+            Router.window.showPassiveNotification("Copied to clipboard");
+    }
+    // A person of a strip: the artist at the Discography, filtered to this work when loomd gives the work's oid.
+    function openPerson(p) {
+        if (!p || !p.key)
+            return;
+        const it = Router.window.openArtist(String(p.key));
+        if (it && it.selectTab)
+            it.selectTab("discography");
+        if (page.w.oid)
+            Roon.muse("artistRecordingsView", { view: { focus: [{ column: "works", id: String(page.w.oid), text: page.w.title || "", exclude: false }], complete: true } });
+    }
+    // The composer's Compositions tab with this work's form (work_more_form "view all").
+    function openMoreForm() {
+        const c = (w.composers || [])[0];
+        if (!c || !c.key)
+            return;
+        const it = Router.window.openArtist(String(c.key));
+        if (it && it.selectTab)
+            it.selectTab("compositions");
+        const form = (w.moreForm || ({})).form;
+        if (form)
+            Roon.muse("artistWorksView", { view: { focus: [{ column: "form", id: String(form), text: String(form), exclude: false }] } });
+    }
+    // Screenshot hooks ("work@shotFocus", "work@shotMore@instrumentation", "work@shotRemoveTag").
+    function shotFocus() { workFocus.open = true; focusScroll.restart(); }
+    Timer { id: focusScroll; interval: 500; onTriggered: page.scrollToRecordings() }
+    function shotMore(id) { workFocus.shotMore(id); }
+    function shotFocusApplied() { workFocus.shotApply("performers"); focusScroll.restart(); }
+    function shotApply(id) { workFocus.shotApply(id); }
+    function shotParts() { partsOpen = true; }
+    function shotRemoveTag() { const t = (w.tags || [])[0]; if (t) removeTag.ask(t); }
+    function shotRecordings() { scrollToRecordings(); }
+    function shotAll() { const p = topConductors; if (p) p.openAll(); }
+    property bool partsOpen: false
 
     // Roon's orderings (Core TrackOrderingFactory / AlbumOrderingFactory) and their default directions.
     readonly property var recordingSorts: [{ text: "Recording date", value: "Date", asc: false }, { text: "Release date", value: "ReleaseDate", asc: false },
@@ -69,6 +127,7 @@ Kirigami.ScrollablePage {
 
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing * 1.5
+        TextEdit { id: clip; visible: false }
 
         // ------------------------------------------------------------ header
         ColumnLayout {
@@ -84,10 +143,21 @@ Kirigami.ScrollablePage {
             Kirigami.Heading {
                 Layout.fillWidth: true
                 level: 1
-                text: page.loaded ? page.w.title : (page.w.error || (page.current ? "Loading the composition…" : ""))
+                visible: page.loaded
+                text: page.w.title || ""
                 wrapMode: Text.Wrap
                 maximumLineCount: 4
                 elide: Text.ElideRight
+                // Roon: a long press copies the title.
+                TapHandler {
+                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus
+                    onLongPressed: page.copyTitle()
+                }
+                TapHandler {
+                    acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                    acceptedButtons: Qt.RightButton
+                    onTapped: page.copyTitle()
+                }
             }
             LinkLine {
                 Layout.fillWidth: true
@@ -97,10 +167,14 @@ Kirigami.ScrollablePage {
                 font.pointSize: Kirigami.Theme.defaultFont.pointSize * 1.1
                 color: Kirigami.Theme.textColor
             }
-            Controls.Label {
-                Layout.fillWidth: true
+            // work_detail.performances: "1 recording" / "N recordings" scrolls to the recordings.
+            LinkText {
                 visible: (page.w.recordings || 0) > 0
                 text: Ui.plural(page.w.recordings || 0, "recording")
+                href: "x"
+                routed: false
+                baseColor: Kirigami.Theme.linkColor
+                onActivated: page.scrollToRecordings()
             }
             Controls.Label {
                 Layout.fillWidth: true
@@ -109,6 +183,23 @@ Kirigami.ScrollablePage {
                 color: Kirigami.Theme.disabledTextColor
                 text: [page.w.period || "", page.w.instrumentation || "", page.w.form || "",
                        page.w.minutes ? Ui.plural(page.w.minutes, "minute") : ""].filter(s => s !== "").join(", ")
+            }
+            // work_detail.tag_link.tag: chips; a tap opens the tag, the cross asks to remove it from the work.
+            Flow {
+                Layout.fillWidth: true
+                visible: (page.w.tags || []).length > 0
+                spacing: Kirigami.Units.smallSpacing
+                Repeater {
+                    model: page.w.tags || []
+                    delegate: Kirigami.Chip {
+                        required property var modelData
+                        text: modelData.name || ""
+                        icon.name: "tag"
+                        closable: true
+                        onClicked: Router.go("tag", modelData.key)
+                        onRemoved: removeTag.ask(modelData)
+                    }
+                }
             }
             Flow {
                 Layout.fillWidth: true
@@ -135,17 +226,123 @@ Kirigami.ScrollablePage {
             }
         }
 
+        // work_status (DT-88): loading, not found, deleted and the errors, in Roon's words.
+        Controls.BusyIndicator {
+            Layout.alignment: Qt.AlignHCenter
+            visible: !page.loaded && !page.failed
+            running: visible
+        }
+        Controls.Label {
+            Layout.fillWidth: true
+            visible: !page.loaded && page.stateText !== ""
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.Wrap
+            color: page.failed ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.disabledTextColor
+            text: page.stateText
+        }
+
+        // work_detail.description: the text, its source (chips when expanded) and, under it, who it mentions.
         EditorialCard {
+            id: description
             Layout.fillWidth: true
             texts: (page.w.texts || []).length > 0 ? page.w.texts
                    : page.w.blurb ? [{ text: page.w.blurb, source: "Roon", url: "", author: "" }] : []
         }
+        LinkLine {
+            Layout.fillWidth: true
+            visible: links.length > 0
+            label: "Mentioned in this description:"
+            links: ((description.shown && description.shown.mentions) || []).map(m => ({ key: m.key, name: m.name, kind: m.kind }))
+            font: Ui.smallFont
+        }
 
-        PeopleCarousel {
+        // The work's Parts (Work.Parts): section titles, part title, role and first line; five until expanded.
+        ColumnLayout {
+            id: parts
+            readonly property var all: page.w.parts || []
+            readonly property var shown: page.partsOpen ? all : all.slice(0, 5)
+            Layout.fillWidth: true
+            visible: all.length > 0
+            spacing: 0
+            Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Parts"; Layout.bottomMargin: Kirigami.Units.smallSpacing }
+            Repeater {
+                model: parts.shown
+                delegate: ColumnLayout {
+                    id: part
+                    required property var modelData
+                    required property int index
+                    readonly property bool newSection: !!modelData.section && (index === 0 || parts.shown[index - 1].section !== modelData.section)
+                    Layout.fillWidth: true
+                    spacing: 0
+                    Controls.Label {
+                        visible: part.newSection
+                        Layout.fillWidth: true
+                        Layout.topMargin: index === 0 ? 0 : Kirigami.Units.largeSpacing
+                        text: part.modelData.section || ""
+                        color: Kirigami.Theme.disabledTextColor
+                        font.weight: Font.DemiBold
+                        wrapMode: Text.Wrap
+                    }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        Layout.topMargin: Kirigami.Units.smallSpacing
+                        spacing: Kirigami.Units.largeSpacing
+                        Controls.Label {
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 1.6
+                            Layout.alignment: Qt.AlignTop
+                            horizontalAlignment: Text.AlignRight
+                            text: part.modelData.sequence > 0 ? part.modelData.sequence : ""
+                            color: Kirigami.Theme.disabledTextColor
+                            font.features: { "tnum": 1 }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                text: (part.modelData.title || "") + (part.modelData.alternate ? " (alternate)" : "")
+                                wrapMode: Text.Wrap
+                            }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                visible: text !== ""
+                                text: [part.modelData.role || "", part.modelData.firstLine || ""].filter(s => s !== "").join(" · ")
+                                wrapMode: Text.Wrap
+                                color: Kirigami.Theme.disabledTextColor
+                                font: Ui.smallFont
+                            }
+                        }
+                    }
+                }
+            }
+            Controls.Button {
+                visible: parts.all.length > 5
+                Layout.topMargin: Kirigami.Units.smallSpacing
+                flat: true
+                text: page.partsOpen ? "Show fewer parts" : "Show all " + parts.all.length + " parts"
+                icon.name: page.partsOpen ? "arrow-up" : "arrow-down"
+                onClicked: page.partsOpen = !page.partsOpen
+            }
+        }
+
+        WorkPeople {
             Layout.fillWidth: true
             title: "Top performers"
             rows: page.w.topPerformers || []
-            subtitleLines: 1
+            onPicked: person => page.openPerson(person)
+        }
+        WorkPeople {
+            id: topConductors
+            Layout.fillWidth: true
+            title: "Top conductors"
+            rows: page.w.topConductors || []
+            onPicked: person => page.openPerson(person)
+        }
+        WorkPeople {
+            Layout.fillWidth: true
+            title: "Top ensembles"
+            rows: page.w.topEnsembles || []
+            onPicked: person => page.openPerson(person)
         }
 
         Shelf {
@@ -154,6 +351,9 @@ Kirigami.ScrollablePage {
             readonly property string composer: (page.w.composers || []).length > 0 ? page.w.composers[0].name : ""
             Layout.fillWidth: true
             title: more.form ? "Popular " + page.plural(more.form) + (composer ? " by " + composer : "") : "More by " + composer
+            showMore: !!more.form && !!composer
+            moreText: "View all"
+            onMore: page.openMoreForm()
             itemWidth: Math.min(Kirigami.Units.gridUnit * 18, Math.max(Kirigami.Units.gridUnit * 12, (width - Kirigami.Units.largeSpacing) / 2))
             itemHeight: Kirigami.Units.gridUnit * 6.5
             model: more.works || []
@@ -168,11 +368,22 @@ Kirigami.ScrollablePage {
 
         // ------------------------------------------------------------ All recordings
         Kirigami.Heading {
+            id: recsHeading
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.largeSpacing
             level: 2
-            text: "All recordings"
+            text: page.albumsView ? "All albums" : "All recordings"
             visible: page.loaded
+        }
+        // The Focus panel of the recordings (or albums) browser: Format, Source, Performers, Conductors, Ensembles,
+        // Producers, Genre, Label, Composers (workdetails.broo focus_work_details_*_defaults).
+        WorkFocus {
+            id: workFocus
+            Layout.fillWidth: true
+            visible: page.loaded && (page.w.focus || []).length > 0
+            columns: page.w.focus || []
+            view: page.view
+            onChangeRequested: delta => page.change(delta)
         }
         Flow {
             Layout.fillWidth: true
@@ -207,6 +418,8 @@ Kirigami.ScrollablePage {
                 text: page.view.text || ""
                 onTextEdited: filterTimer.restart()
                 onAccepted: { filterTimer.stop(); page.change({ text: text }); }
+                // work_detail.performances_filter / albums_filter: the "/" key.
+                Shortcut { sequence: "/"; enabled: page.visible && !filter.activeFocus; onActivated: filter.forceActiveFocus() }
                 Timer {
                     id: filterTimer
                     interval: 300
@@ -316,7 +529,7 @@ Kirigami.ScrollablePage {
                                 }
                                 LinkLine {
                                     Layout.fillWidth: true
-                                    label: "On"
+                                    label: "Appears on"
                                     visible: !!entry.modelData.albumKey
                                     links: entry.modelData.albumKey ? [{ key: entry.modelData.albumKey, name: entry.modelData.album || "" }] : []
                                     kind: "album"
@@ -324,6 +537,14 @@ Kirigami.ScrollablePage {
                                     wrapMode: Text.NoWrap
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
+                                }
+                                Controls.Label {
+                                    Layout.fillWidth: true
+                                    visible: !!entry.modelData.performed
+                                    text: "Performed " + (entry.modelData.performed || "")
+                                    elide: Text.ElideRight
+                                    color: Kirigami.Theme.disabledTextColor
+                                    font: Ui.smallFont
                                 }
                             }
                             // wide: Roon's columns
@@ -353,7 +574,7 @@ Kirigami.ScrollablePage {
                                 Layout.horizontalStretchFactor: 4
                                 visible: !page.narrow
                                 spacing: 2
-                                Controls.Label { text: "PERFORMED BY"; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
+                                Controls.Label { text: "Performed by"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 LinkLine {
                                     Layout.fillWidth: true
                                     visible: (entry.modelData.performerLinks || []).length > 0
@@ -379,7 +600,7 @@ Kirigami.ScrollablePage {
                                 Layout.horizontalStretchFactor: 4
                                 visible: !page.narrow
                                 spacing: 2
-                                Controls.Label { text: "APPEARS ON"; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
+                                Controls.Label { text: "Appears on"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 LinkText {
                                     Layout.fillWidth: true
                                     text: entry.modelData.album || ""
@@ -395,7 +616,7 @@ Kirigami.ScrollablePage {
                                 Layout.horizontalStretchFactor: 3
                                 visible: !page.narrow && page.hasPerformed
                                 spacing: 2
-                                Controls.Label { text: "PERFORMED"; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
+                                Controls.Label { text: "Performed"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 Controls.Label {
                                     Layout.fillWidth: true
                                     text: entry.modelData.performed || ""
@@ -444,15 +665,60 @@ Kirigami.ScrollablePage {
 
         Controls.BusyIndicator {
             Layout.alignment: Qt.AlignHCenter
-            visible: !!page.w.loading || !page.loaded
+            visible: page.loaded && !!page.w.loading
             running: visible
         }
-        Controls.Label {
+        // Nothing narrows the list and still nothing: Roon's missing-content text.
+        ColumnLayout {
             Layout.fillWidth: true
             visible: page.loaded && !page.w.loading && page.w.total === 0
-            horizontalAlignment: Text.AlignHCenter
-            color: Kirigami.Theme.disabledTextColor
-            text: page.albumsView ? "No albums match." : "No recordings match."
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                text: page.albumsView ? (page.narrowedView ? "No albums match." : "Albums unavailable") : (page.narrowedView ? "No recordings match." : "Recordings unavailable")
+                font.weight: page.narrowedView ? Font.Normal : Font.DemiBold
+                color: page.narrowedView ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor
+            }
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: !page.narrowedView
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: "Make sure your storage device is connected or check your internet connection and streaming services settings."
+                color: Kirigami.Theme.disabledTextColor
+            }
         }
     }
+
+    // popup_remove_tag: "remove this tag from the work" (the chip's cross).
+    SheetDialog {
+        id: removeTag
+        property var tag: ({})
+        function ask(t) { tag = t; open(); }
+        title: "Remove tag"
+        preferredWidth: Kirigami.Units.gridUnit * 22
+        padding: Kirigami.Units.largeSpacing
+        standardButtons: Kirigami.Dialog.NoButton
+        customFooterActions: [
+            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: removeTag.close() },
+            Kirigami.Action {
+                text: "Remove"
+                icon.name: "list-remove"
+                onTriggered: {
+                    Roon.loadTagsFor("work");
+                    Roon.muse("tagItem", { tag: String(removeTag.tag.oid || ""), on: false });
+                    removeTag.close();
+                }
+            }
+        ]
+        ColumnLayout {
+            Controls.Label {
+                Layout.fillWidth: true
+                wrapMode: Text.Wrap
+                text: "Remove \"" + (removeTag.tag.name || "") + "\" from " + (page.w.title || "this composition") + "?"
+            }
+        }
+    }
+    readonly property bool narrowedView: !!view.library || !!view.favorites || (view.text || "") !== "" || (view.focus || []).length > 0
 }

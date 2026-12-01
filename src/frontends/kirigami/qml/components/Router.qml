@@ -11,6 +11,16 @@ QtObject {
     property double lastFire: 0        // when a right click or long press last fired (ContextTrigger)
     property var selBar: null          // the selection bar of the page that is selecting (screenshot hooks press its buttons)
     property var queuePane: null       // the queue pane that is showing (screenshot hooks drive it)
+    property var radioAlerts: null     // Roon Radio's bar and popups (qml/shell/RadioAlerts.qml): showFeedback, showAdded
+    // Who needs Roon's next pick (radioRecommendation {on}): the queue card, the bar, Be the DJ. Each asks with its own key.
+    property var radioWants: ({})
+    function radioWant(key, on) {
+        if (!!radioWants[key] === !!on)
+            return;
+        const w = Object.assign({}, radioWants);
+        if (on) w[key] = true; else delete w[key];
+        radioWants = w;
+    }
 
     function href(kind, key) {
         return "loom://" + kind + "/" + encodeURIComponent(String(key === undefined || key === null ? "" : key));
@@ -49,6 +59,8 @@ QtObject {
         case "genre": w.openGenre(key); return true;
         case "tag": w.openTag(key); return true;
         case "playlist": w.openPlaylist(key); return true;
+        case "mix": w.openMix(key); return true;
+        case "label": w.openLabel(key); return true;
         case "page": w.showPage(key, ""); return true;
         }
         console.warn("Router: unknown kind", kind);

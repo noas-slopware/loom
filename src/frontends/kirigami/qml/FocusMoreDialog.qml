@@ -18,10 +18,13 @@ SheetDialog {
     property string genreSort: "library"   // library (Roon's order) | alpha
     property var expanded: ({})            // genre name -> true
     property var tree: ({})                // genre name -> [{name, albums, artists, subgenreCount, expandable}]
+    property var modes: ({})               // the page's column -> "all" | "any" (And / Or of dialog_minifocus_list)
     signal valueClicked(var column, var value)
+    signal modeChosen(string column, string mode)
     signal rangeChosen(string columnId, string id, string text, var extra)
     signal cleared(string columnId)
 
+    readonly property string modeNow: modes[column.id] || column.mode || (column.id === "labels" ? "any" : "all")
     readonly property bool remote: column.more === "remote"
     readonly property bool isGenres: column.id === "genres"
     readonly property bool hasBitrate: column.id === "samplerate" && !!column.bitrate && column.bitrate.max > 0
@@ -114,6 +117,18 @@ SheetDialog {
                 placeholderText: "Filter"
                 onTextChanged: if (visible && root.remote) searchTimer.restart()
                 Timer { id: searchTimer; interval: 300; onTriggered: Roon.loadFocusMore(root.column.id, search.text.trim()) }
+            }
+            Controls.ToolButton {
+                id: modeBtn
+                visible: !!root.column.multi
+                icon.name: root.modeNow === "any" ? "merge" : "view-list-details"
+                text: root.modeNow === "any" ? "Match any" : "Match all"
+                onClicked: modeMenu.popup(modeBtn, 0, modeBtn.height)
+                SheetMenu {
+                    id: modeMenu
+                    Controls.MenuItem { text: "Match all"; checkable: true; checked: root.modeNow === "all"; onTriggered: root.modeChosen(root.column.id, "all") }
+                    Controls.MenuItem { text: "Match any"; checkable: true; checked: root.modeNow === "any"; onTriggered: root.modeChosen(root.column.id, "any") }
+                }
             }
             Controls.ToolButton {
                 id: genreSortBtn

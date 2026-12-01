@@ -160,6 +160,31 @@ ColumnLayout {
                                     border.color: Kirigami.Theme.disabledTextColor
                                 }
                             }
+                            // Roon's leading bubble: the source's format in caps, an output's streaming kind, MQA, the
+                            // final output (loomd's `bubble`); other stages have only the rail.
+                            Item {
+                                readonly property string bubble: st.modelData.bubble || ""
+                                readonly property string format: st.index === 0 && bubble === "" ? String(st.modelData.subtitle || "").split(" ")[0].toUpperCase() : ""
+                                readonly property var icons: ({
+                                    signal_path_meridian: "audio-speakers", signal_path_airplay: "network-wireless", signal_path_devialet: "audio-speakers",
+                                    signal_path_sonos: "audio-speakers", signal_path_kef: "audio-speakers", signal_path_songcast_direct: "network-wired",
+                                    signal_path_roonspeakers: "audio-card", signal_path_default_output: "audio-speakers"
+                                })
+                                visible: bubble !== "" || format !== ""
+                                Layout.preferredWidth: Kirigami.Units.iconSizes.medium
+                                Layout.preferredHeight: Kirigami.Units.iconSizes.medium
+                                Kirigami.Icon {
+                                    anchors.fill: parent
+                                    visible: !!parent.icons[parent.bubble]
+                                    source: parent.icons[parent.bubble] || ""
+                                }
+                                Controls.Label {
+                                    anchors.centerIn: parent
+                                    visible: parent.bubble === "signal_path_mqa" || parent.format !== ""
+                                    text: parent.bubble === "signal_path_mqa" ? "MQA" : parent.format
+                                    font: Ui.smallFont
+                                }
+                            }
                             ColumnLayout {
                                 Layout.fillWidth: true
                                 Layout.topMargin: Kirigami.Units.smallSpacing + 2

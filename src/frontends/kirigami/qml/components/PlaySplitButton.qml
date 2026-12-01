@@ -22,12 +22,20 @@ RowLayout {
     property string text: "Play now"
     signal play(string how)
 
-    readonly property var names: ({ now: "Play now", shuffle: "Shuffle", next: "Add next", queue: "Queue", radio: "Start radio" })
+    readonly property var names: ({ now: "Play now", shuffle: "Shuffle", next: "Add next", queue: Ui.queueLabel(), radio: "Start radio",
+                                    nowFromHere: "Play from here", nextFromHere: "Add next from here", queueFromHere: "Queue from here" })
+    // Roon's Play actions (Settings > Play actions, loomd's playActions): the category of this kind of page.
+    readonly property var category: ({ album: "albums", playlist: "playlists", work: "compositions", artist: "composers_artists", tag: "tags" })[kind] || ""
+    readonly property var roonItems: {
+        const cats = (Roon.playActions && Roon.playActions.categories) || [];
+        const c = cats.find(x => x.id === root.category);
+        return c ? (c.items || []).filter(h => root.defaults.indexOf(h) >= 0 || root.kind === "tag") : null;
+    }
     readonly property var icons: ({ now: "media-playback-start", shuffle: "media-playlist-shuffle", next: "media-skip-forward",
                                     queue: "list-add", radio: "radio" })
     // Settings > Play actions narrows the list and picks what the main button does.
-    readonly property var options: PlayActions.options(kind, defaults)
-    readonly property string oneClick: PlayActions.oneClick(kind, options)
+    readonly property var options: roonItems !== null ? roonItems : PlayActions.options(kind, defaults)
+    readonly property string oneClick: roonItems !== null ? (roonItems[0] || "") : PlayActions.oneClick(kind, options)
     readonly property var defaults: hows || ({
         album: ["now", "shuffle", "next", "queue", "radio"],
         artist: ["now", "radio"],
@@ -41,8 +49,25 @@ RowLayout {
 
     spacing: 0
 
+    // No Play actions left for this category: Roon's empty play menu.
+    Controls.Button {
+        visible: root.oneClick === ""
+        icon.name: "configure"
+        text: "No Play actions available"
+        onClicked: noPlay.popup(this, 0, height)
+        SheetMenu {
+            id: noPlay
+            Controls.MenuItem { enabled: false; text: "No Play actions available" }
+            Controls.MenuItem {
+                icon.name: "configure"
+                text: "Visit Settings to customize Play actions."
+                onTriggered: if (Router.window) Router.window.go("settings", { section: "playactions" })
+            }
+        }
+    }
     Controls.Button {
         id: main
+        visible: root.oneClick !== ""
         highlighted: true
         text: root.oneClick === "now" ? root.text : root.names[root.oneClick]
         icon.name: root.icons[root.oneClick] || "media-playback-start"
@@ -50,7 +75,7 @@ RowLayout {
     }
     Controls.Button {
         id: arrow
-        visible: root.options.length > 1
+        visible: root.oneClick !== "" && root.options.length > 1
         highlighted: true
         icon.name: "arrow-down"
         display: Controls.AbstractButton.IconOnly
