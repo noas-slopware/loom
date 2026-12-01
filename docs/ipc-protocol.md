@@ -35,7 +35,7 @@ followed immediately by a `snapshot` (for `"full"`) or `state` (for `"mini"`).
 - `open`: `{ "event": "open", "req": { "page": "nowplaying", "zone": "...", ... } }`
 
 ## Client -> Server Commands
-- `call`: `{ "cmd": "call", "method": "<name>", "args": { ... } }` (e.g. `playPause`, `next`, `previous`, `seek`, `volume`, `mute`, `openAlbum`, `openArtist`, `search`, `playAlbum`, etc.)
+- `call`: `{ "cmd": "call", "method": "<name>", "args": { ... } }` (e.g. `playpause`, `next`, `previous`, `seek`, `volume`, `mute`, `openAlbum`, `openArtist`, `search`, `playAlbum`, etc.)
 - `setProp`: `{ "cmd": "setProp", "name": "currentZoneId" | "autoApproveExtensions" | "manualCoreHost" | "tagsView" | "albumsView" | "folderView", "value": ... }`
 - `setSetting` (a `call`): `{ "cmd": "call", "method": "setSetting", "args": { "key": "showTrackNumbers", "value": true } }`. Changes one UI setting in `loomd` (see [Settings](#settings)); the new value comes back to every `full` client as a `props` diff.
 - `setPref` (a `call`): `{ "method": "setPref", "args": { "key": "showHidden", "value": true } }`, the older form of `setSetting` with key `prefs.<name>` (no type check).
