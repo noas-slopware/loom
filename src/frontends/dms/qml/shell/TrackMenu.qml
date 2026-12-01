@@ -333,7 +333,7 @@ Popup {
             const url = en.open && en.open.url ? en.open.url : (root.t.improveImageUrl || "");
             // Screenshot / mock runs must not start a browser.
             if (Roon.mock || Qt.application.arguments.indexOf("--dry-run") >= 0) console.log("loom: would open " + url);
-            else Qt.openUrlExternally(url);
+            else Ui.openExternal(url);
             return;
         }
         // Dialogs of the frontend's own.

@@ -11,6 +11,8 @@ Flickable {
     signal openWork(string key)
     signal openGenre(string name)
     signal addMusic
+    // Roon's genre view-all (component_view_all_explore_genre): header, title and the box's albums.
+    signal openViewAll(string header, string title, var albums)
     readonly property var d: Roon.discover || ({})
     readonly property var shelves: d.shelves || ({})
     readonly property real margin: Ui.spacingXL
@@ -90,6 +92,9 @@ Flickable {
                 visible: rows.length > 0
                 height: visible ? implicitHeight : 0
                 title: modelData[1]
+                // Roon's view-all of the albums a box shows (the decade and genre boxes).
+                showMore: ["decades", "styles", "styleDecades", "labels", "labelDecades"].indexOf(key) >= 0
+                onMoreClicked: root.openViewAll("Discover", rows[0] ? (rows[0].genreTitle || rows[0].caption || rows[0].label || "") : "", rows)
                 itemWidth: Ui.coverCell
                 itemHeight: 270
                 model: rows
@@ -103,10 +108,14 @@ Flickable {
                     isPick: !!modelData.isPick
                     title: modelData.title || modelData.name || ""
                     subtitle: shelf.kind === "track" ? "by " + (modelData.subtitle || modelData.artist || "") : (modelData.artist || modelData.subtitle || "")
-                    detail: root.caption(shelf.key, modelData)
+                    // loomd's `caption` is Roon's line for the box ("Added N days ago", "Genre", ...).
+                    detail: modelData.caption || (modelData.genreTitle ? "Genre" : "") || root.caption(shelf.key, modelData)
                     playable: shelf.kind === "album" || (shelf.kind === "track" && !!modelData.oid) || shelf.kind === "work"
                     onClicked: {
-                        if (shelf.kind === "artist") root.openArtist(modelData.key);
+                        // Genre boxes (styles, style decades) open the genre; decades the decade's albums.
+                        if (modelData.genre && (shelf.key === "styles" || shelf.key === "styleDecades")) root.openGenre(modelData.genre);
+                        else if (shelf.key === "decades" && modelData.decade) root.openViewAll("Discover", modelData.decade + "s", root.shelves.decades.filter(r => r.decade === modelData.decade));
+                        else if (shelf.kind === "artist") root.openArtist(modelData.key);
                         else if (shelf.kind === "work") root.openWork(modelData.key);
                         else if (shelf.kind === "track") root.openAlbum(modelData.albumKey);
                         else root.openAlbum(modelData.key);

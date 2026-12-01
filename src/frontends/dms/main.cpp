@@ -286,6 +286,10 @@ int main(int argc, char **argv)
         launchRequest.insert(QStringLiteral("page"), p.value(QStringLiteral("page")));
     if (p.isSet(QStringLiteral("search")))
         launchRequest.insert(QStringLiteral("search"), p.value(QStringLiteral("search")));
+    // A Roon share link (roon://open/album?...): loomd translates it and opens the page (Roon's win_main).
+    for (const QString &arg : p.positionalArguments())
+        if (arg.startsWith(QLatin1String("roon://")))
+            launchRequest.insert(QStringLiteral("shareLink"), arg);
     if (p.isSet(QStringLiteral("album")) && !p.isSet(QStringLiteral("screenshot")))
         launchRequest.insert(QStringLiteral("album"), p.value(QStringLiteral("album")));
     if (p.isSet(QStringLiteral("artist")) && !p.isSet(QStringLiteral("screenshot")))
@@ -379,6 +383,8 @@ int main(int argc, char **argv)
                           || req.contains(QStringLiteral("playlist")) || req.contains(QStringLiteral("work"));
         if (hasLink)
             QMetaObject::invokeMethod(win, "openDeepLink", Q_ARG(QVariant, req));
+        if (req.contains(QStringLiteral("shareLink")))
+            QMetaObject::invokeMethod(win, "openShareLink", Q_ARG(QVariant, req.value(QStringLiteral("shareLink"))));
         if (req.value(QStringLiteral("raise")).toBool() || req.value(QStringLiteral("cmd")).toString() == QLatin1String("open") || hasLink) {
             win->show();
             win->raise();

@@ -90,7 +90,7 @@ DDialog {
                         buttonHeight: Ui.buttonHeightXS
                         text: row.it.action ? row.it.action.label : ""
                         onClicked: {
-                            if (row.it.action.url) { Qt.openUrlExternally(row.it.action.url); return; }
+                            if (row.it.action.url) { Ui.openExternal(row.it.action.url); return; }
                             root.close();
                             root.openTarget(row.it.action.target || "");
                         }

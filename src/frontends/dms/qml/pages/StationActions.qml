@@ -1,112 +1,202 @@
 import QtQuick
+import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import Loom
 
-// A Live Radio station's menu and editor. openMenu(row, anchor) shows "Edit station"; the editor
-// (Roon's "Edit station": name, description, website, stream URLs) loads the station through
-// liveRadioStationEdit, saves with liveRadioStationSave and always ends with liveRadioStationClose.
+// Live Radio station dialogs, Roon's (radiobrowser.broo):
+// - dialog_add_or_browse: "Live Radio browser" or "Manually add station";
+// - dialog_add_channel "Enter station URL": the URL ("Paste from clipboard"), the Knowledge Base link,
+//   "Add station" (liveRadioStationAdd {url}: AddChannelByUrl) with Roon's errors in a closable banner;
+// - dialog_edit_channel, in create mode ("Add station") after a URL resolves and in edit mode ("Edit station"):
+//   Name, Description, Website, Broadcast location, Frequency, Band, Languages, Stream URL (copy), Image
+//   ("Remove image"), a reset check mark per field that puts back the received value, Roon's save errors.
+//   liveRadioStationEdit {key} loads it, liveRadioStationSave writes it, liveRadioStationClose ends it.
 Item {
     id: root
     visible: false
+    signal browse
+    signal toast(string text)
     property string pendingKey: ""
-    property string error: ""
-    property var urls: [""]
+    property bool expectEditor: false
+    readonly property var lr: Roon.liveRadio || ({})
+    readonly property var se: lr.stationEdit || ({})
 
-    function openMenu(row, anchor) {
-        root.pendingKey = String(row.key || "");
-        menu.openFrom(anchor);
+    // A field with Roon's reset check mark (shown once it differs from the received value).
+    component Field: Column {
+        id: fc
+        property alias label: lab.text
+        property alias text: tf.text
+        property string original: ""
+        width: parent ? parent.width : 0
+        spacing: 2
+        StyledText { id: lab; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+        Row {
+            width: parent.width
+            spacing: Ui.spacingXS
+            DTextField { id: tf; width: parent.width - 44 }
+            DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "check"; tooltip: "Reset"; visible: tf.text !== fc.original; onClicked: tf.text = fc.original }
+        }
     }
+    function openMenu(row, anchor) { Ui.itemMenu("station", row.oid || "", anchor, { context: "stationPage", title: row.title || "", key: row.key || "" }); }
     function edit(key) {
         root.pendingKey = String(key || "");
+        root.expectEditor = true;
         Roon.muse("liveRadioStationEdit", { key: root.pendingKey });
+        Qt.callLater(() => conn.onLiveRadioChanged());
     }
-    function validUrl(u) { return /^https?:\/\//i.test(u.trim()); }
-    function save() {
-        const s = Roon.liveRadio.stationEdit || ({});
-        const list = root.urls.map(u => u.trim()).filter(u => u !== "");
-        if (name.text.trim() === "")
-            return;
-        if (list.some(u => !root.validUrl(u))) {
-            root.error = "Please enter a valid HTTP or HTTPS URL";
-            return;
-        }
-        Roon.muse("liveRadioStationSave", { key: s.key, name: name.text.trim(), description: desc.text.trim(), website: site.text.trim(), urls: list });
-        dialog.close();
-    }
+    function add() { chooser.open(); }
+    function addByUrl() { urlField.text = ""; Roon.muse("liveRadioAddErrorClear", {}); urlDlg.open(); }
 
-    DMenu {
-        id: menu
-        function openFrom(item) {
-            const p = item.mapToItem(Overlay.overlay, item.width, item.height);
-            x = Math.max(Ui.spacingS, Math.min(p.x - implicitWidth, Overlay.overlay.width - implicitWidth - Ui.spacingS));
-            y = Math.min(p.y, Overlay.overlay.height - 120);
-            parent = Overlay.overlay;
-            open();
-        }
-        items: [{ text: "Edit station", icon: "edit", action: "edit" }]
-        onTriggered: a => root.edit(root.pendingKey)
-    }
+    // The editor opens when loomd fills stationEdit for the key we asked for, or for a URL that resolved.
     Connections {
+        id: conn
         target: Roon
         function onLiveRadioChanged() {
-            const s = Roon.liveRadio.stationEdit || ({});
-            if (s.key && s.key === root.pendingKey && !dialog.visible) {
-                name.text = s.name || "";
-                desc.text = s.description || "";
-                site.text = s.website || "";
-                root.urls = (s.urls && s.urls.length) ? s.urls.slice() : [""];
-                root.error = "";
-                dialog.open();
+            const s = root.se;
+            if (!editor.visible && s.key && root.expectEditor && (s.mode === "create" || s.key === root.pendingKey)) {
+                root.expectEditor = false;
+                urlDlg.close();
+                editor.load(s);
+                editor.open();
+            }
+            if (editor.visible && s.saved) {
+                editor.close();
             }
         }
     }
+
+    // dialog_add_or_browse.
     DDialog {
-        id: dialog
-        heading: "Edit station"
-        dialogWidth: 480
-        onClosed: { Roon.muse("liveRadioStationClose", {}); root.pendingKey = ""; }
-        StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-        DTextField { id: name; width: parent.width; error: text.trim() === "" }
-        StyledText { text: "Description"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-        DTextField { id: desc; width: parent.width }
-        StyledText { text: "Website"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-        DTextField { id: site; width: parent.width }
-        StyledText { text: "Stream URLs"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+        id: chooser
+        heading: "Add station"
         Repeater {
-            model: root.urls.length
-            delegate: Row {
-                id: urlRow
+            model: [{ icon: "radio", text: "Live Radio browser", act: "browse" }, { icon: "link", text: "Manually add station", act: "url" }]
+            delegate: ListRow {
+                required property var modelData
                 required property int index
-                width: dialog.width - Ui.spacingXL * 2
+                width: parent.width
+                height: 56
+                first: index === 0; last: index === 1
+                onClicked: { chooser.close(); if (modelData.act === "browse") root.browse(); else root.addByUrl(); }
+                DIcon { id: ci; anchors.verticalCenter: parent.verticalCenter; name: modelData.icon; color: Theme.primary }
+                StyledText { anchors.left: ci.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; font.pixelSize: Ui.fontSizeLarge }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: chooser.close() } ]
+    }
+
+    // dialog_add_channel.
+    DDialog {
+        id: urlDlg
+        heading: "Enter station URL"
+        dialogWidth: 520
+        onOpened: urlField.focusAndSelect()
+        function submit() {
+            if (urlField.text.trim() === "") return;
+            root.expectEditor = true;
+            Roon.muse("liveRadioStationAdd", { url: urlField.text.trim() });
+        }
+        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Enter the URL of any internet radio stream in MP3, AAC, or FLAC format. You can also enter links to TuneIn stations" }
+        DTextField { id: urlField; width: parent.width; label: "URL"; placeholder: "https://"; onAccepted: urlDlg.submit() }
+        DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "content_paste"; text: "Paste from clipboard"; onClicked: { urlField.inputItem.selectAll(); urlField.inputItem.paste(); } }
+        // Roon's closable error banner.
+        Rectangle {
+            visible: !!(root.lr.addError || {}).text
+            width: parent.width
+            height: visible ? errText.height + Ui.spacingM * 2 : 0
+            radius: Theme.radius("m")
+            color: Theme.errorContainer
+            StyledText { id: errText; x: Ui.spacingM; y: Ui.spacingM; width: parent.width - Ui.spacingM * 2 - 40; text: (root.lr.addError || {}).text || ""; color: Theme.onErrorContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            DIconButton { anchors.right: parent.right; anchors.top: parent.top; buttonSize: 36; icon: "close"; tooltip: "Close"; onClicked: Roon.muse("liveRadioAddErrorClear", {}) }
+        }
+        Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            textFormat: Text.RichText
+            font.family: Theme.fontFamily
+            font.pixelSize: Ui.fontSizeMedium
+            color: Theme.onSurfaceVariant
+            text: "For more information, visit our <a href=\"http://go.roonlabs.com/Roon/kbinternetradio\" style=\"color:" + Theme.primary + "; text-decoration:none;\">Knowledge Base</a>."
+            onLinkActivated: link => Ui.openExternal(link)
+            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+        }
+        BusyIndicator { visible: !!root.lr.adding; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
+        buttons: [
+            DButton { variant: "text"; text: "Cancel"; onClicked: urlDlg.close() },
+            DButton { variant: "filled"; text: "Add station"; enabled: urlField.text.trim() !== "" && !root.lr.adding; onClicked: urlDlg.submit() }
+        ]
+    }
+
+    // dialog_edit_channel.
+    DDialog {
+        id: editor
+        property var received: ({})
+        property string imageFile: ""
+        property bool removeImage: false
+        heading: root.se.title || "Edit station"
+        dialogWidth: 560
+        onClosed: { Roon.muse("liveRadioStationClose", {}); root.pendingKey = ""; }
+        function load(s) {
+            received = s;
+            fName.text = s.name || ""; fDesc.text = s.description || ""; fSite.text = s.website || "";
+            fLoc.text = s.location || ""; fFreq.text = s.frequency || ""; fBand.text = s.band || "";
+            fLang.text = (s.languages || []).join(", "); fUrl.text = (s.urls || [])[0] || s.url || "";
+            imageFile = ""; removeImage = false;
+        }
+        function save() {
+            const a = { key: root.se.key, name: fName.text.trim(), description: fDesc.text.trim(), website: fSite.text.trim(),
+                        location: fLoc.text.trim(), frequency: fFreq.text.trim(), band: fBand.text.trim(),
+                        languages: fLang.text.split(",").map(x => x.trim()).filter(x => x !== ""),
+                        urls: [fUrl.text.trim()].concat((received.urls || []).slice(1)).filter(x => x !== "") };
+            if (imageFile !== "") a.image = imageFile;
+            if (removeImage) a.removeImage = true;
+            Roon.muse("liveRadioStationSave", a);
+        }
+        Field { id: fName; label: "Name"; original: editor.received.name || "" }
+        Field { id: fDesc; label: "Description"; original: editor.received.description || "" }
+        Field { id: fSite; label: "Website"; original: editor.received.website || "" }
+        Field { id: fLoc; label: "Broadcast location"; original: editor.received.location || "" }
+        Field { id: fFreq; label: "Frequency"; original: editor.received.frequency || "" }
+        Field { id: fBand; label: "Band"; original: editor.received.band || "" }
+        Field { id: fLang; label: "Languages"; original: (editor.received.languages || []).join(", ") }
+        Column {
+            width: parent.width
+            spacing: 2
+            StyledText { text: "Stream URL"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            Row {
+                width: parent.width
                 spacing: Ui.spacingXS
-                DTextField {
-                    width: parent.width - 44
-                    placeholder: "https://"
-                    error: root.error !== "" && text.trim() !== "" && !root.validUrl(text)
-                    text: root.urls[urlRow.index] || ""
-                    onEdited: { const u = root.urls.slice(); u[urlRow.index] = text; root.urls = u; root.error = ""; }
-                }
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "close"
-                    tooltip: "Remove URL"
-                    enabled: root.urls.length > 1
-                    onClicked: { const u = root.urls.slice(); u.splice(urlRow.index, 1); root.urls = u; }
+                DTextField { id: fUrl; width: parent.width - 88 }
+                DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "content_copy"; tooltip: "Copy"; onClicked: { clip.copy(fUrl.text); root.toast("Copied to clipboard"); } }
+                DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "check"; tooltip: "Reset"; visible: fUrl.text !== ((editor.received.urls || [])[0] || editor.received.url || ""); onClicked: fUrl.text = (editor.received.urls || [])[0] || editor.received.url || "" }
+            }
+        }
+        // "Image": the picture, a picker and "Remove image".
+        Row {
+            width: parent.width
+            spacing: Ui.spacingM
+            CoverArt { width: 72; height: 72; radius: Theme.radius("m"); placeholderIcon: "radio"; imageKey: editor.removeImage ? "" : editor.imageFile !== "" ? "file://" + editor.imageFile : (root.se.image || "") }
+            Column {
+                anchors.verticalCenter: parent.verticalCenter
+                StyledText { text: "Image"; font.weight: Ui.fontWeightMedium }
+                Row {
+                    spacing: Ui.spacingXS
+                    DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Add image"; onClicked: { if (Ui.sandboxed) console.log("loom: file picker (sandboxed)"); else imagePicker.open(); } }
+                    DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Remove image"; enabled: !editor.removeImage && (!!root.se.image || editor.imageFile !== ""); onClicked: { editor.imageFile = ""; editor.removeImage = true; } }
                 }
             }
         }
-        DButton { variant: "text"; iconName: "add"; text: "Add URL"; onClicked: root.urls = root.urls.concat([""]) }
-        StyledText {
-            visible: ((Roon.liveRadio.stationEdit || {}).location || (Roon.liveRadio.stationEdit || {}).frequency || "") !== ""
-            width: parent.width
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            color: Theme.onSurfaceVariant
-            text: { const s = Roon.liveRadio.stationEdit || {}; return [s.location, s.frequency, (s.languages || []).join(", ")].filter(x => x).join(" · "); }
-        }
-        StyledText { visible: root.error !== ""; width: parent.width; text: root.error; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { visible: !!(root.se.error || {}).text; width: parent.width; text: (root.se.error || {}).text || ""; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         buttons: [
-            DButton { variant: "text"; text: "Cancel"; onClicked: dialog.close() },
-            DButton { variant: "filled"; text: "Save"; enabled: name.text.trim() !== ""; opacity: enabled ? 1 : 0.38; onClicked: root.save() }
+            DButton { variant: "text"; text: "Cancel"; onClicked: editor.close() },
+            DButton { variant: "filled"; text: root.se.saveLabel || "Save"; enabled: !root.se.saving; onClicked: editor.save() }
         ]
+    }
+    ClipboardHelper { id: clip }
+    FileDialog {
+        id: imagePicker
+        title: "Image"
+        nameFilters: ["Images (*.png *.jpg *.jpeg)"]
+        onAccepted: { editor.imageFile = String(selectedFile).replace(/^file:\/\//, ""); editor.removeImage = false; }
     }
 }

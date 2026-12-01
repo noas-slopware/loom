@@ -131,7 +131,7 @@ Popup {
                     onClicked: {
                         // Screenshot / mock runs must not start a browser.
                         if (Roon.mock || Qt.application.arguments.indexOf("--dry-run") >= 0) console.log("loom: would open " + root.s.url);
-                        else Qt.openUrlExternally(root.s.url);
+                        else Ui.openExternal(root.s.url);
                     }
                 }
             }

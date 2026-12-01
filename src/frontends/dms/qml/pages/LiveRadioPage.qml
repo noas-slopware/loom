@@ -1,147 +1,197 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import Loom
 
-// Live Radio: Roon's categories as a chip row (M3E filter chips), the stations of the chosen one
-// below; a click plays the station. Local stations (radius + languages) and Recently played sit
-// in the same row; a station's ⋯ opens "Edit station".
-Item {
+// Roon's Live Radio browser (component_internetradio_browser, radiobrowser.broo:143): "Recently played",
+// "Local stations" (with its radius and Roon's "Sort by" Popularity / Name / Frequency), "Categories" (cards,
+// a click opens the category page) and "Popular stations" ("Sort by" Popularity / Name), each with "More"
+// (the section's view-all). The language picker ("Languages", "Reset") narrows the local stations; the
+// Filter ("/") narrows every section on the client. Sorts are remembered (radio_browse_*_sort[_flip]).
+Flickable {
     id: root
     signal activated(var row)
-    // "" = Popular, "@local" = Local stations, "@recent" = Recently played, else a category key.
-    property string category: ""
-    readonly property bool local: category === "@local"
-    property int radius: 100
-    property bool byPopularity: false
+    signal openStation(var row)
+    signal openCategory(var row)
+    signal openAll(string list, string title, var args)
+    readonly property real margin: Ui.spacingXL
+    contentHeight: col.height + Ui.spacingXXL
+    clip: true
+    boundsBehavior: Flickable.StopAtBounds
+    ScrollBar.vertical: ScrollBar {}
+    SmoothWheel {}
+
+    Settings {
+        id: sorts
+        category: "liveradio"
+        property string popularSort: "popularity"
+        property bool popularFlip: false
+        property string localSort: "frequency"
+        property bool localFlip: false
+        property int radius: 100
+    }
     property var langs: []
-    readonly property bool miles: Qt.locale().measurementSystem !== Locale.MetricSystem
-    readonly property string listName: local ? "localradio" : category === "@recent" ? "recentradio" : "liveradio"
-    readonly property var radii: [25, 50, 100, 250, 500]
-    function focusFilter() { filter.open = true; }
-    function load() {
-        if (local) {
-            const a = { radius: radius, ordering: byPopularity ? "popular" : "location" };
-            if (langs.length > 0) a.languages = langs;
-            Roon.loadList("localradio", a);
-        } else if (category === "@recent") {
-            Roon.loadList("recentradio");
-        } else {
-            Roon.loadList("liveradio", category === "" ? {} : { category: category });
-        }
-    }
-    function loadLanguages() { Roon.muse("liveRadioLanguages", { radius: radius, ordering: byPopularity ? "popular" : "location" }); }
-    function pick(c) {
-        category = c;
-        langs = [];
-        if (c === "@local") loadLanguages();
-        load();
-    }
-    Component.onCompleted: { Roon.loadList("radiocategories"); load(); }
-
-    FilteredRows { id: filtered; source: Roon.list(root.listName); text: filterText }
     property string filterText: ""
-
-    LibraryListPage {
-        id: stations
-        anchors.fill: parent
-        anchors.topMargin: header.height
-        rows: filtered.model
-        title: ""
-        noun: "stations"
-        placeholderIcon: "radio"
-        emptyTitle: "No stations"
-        emptyText: root.filterText !== "" ? "No station matches the filter." : root.category === "@recent" ? "Stations you play show up here." : "Roon has no stations here."
-        showMore: true
-        onActivated: row => root.activated(row)
-        onMoreRequested: (row, anchor) => Ui.itemMenu("station", row.oid || "", anchor, { context: "stationPage", title: row.title || "", subtitle: row.subtitle || "", image: row.image || "", key: row.key || "" })
+    readonly property bool miles: Qt.locale().measurementSystem !== Locale.MetricSystem
+    readonly property var radii: [25, 50, 100, 250, 500]
+    function focusFilter() { filterField.open = true; }
+    function loadLocal() {
+        const a = { radius: sorts.radius, ordering: sorts.localSort === "popularity" ? "popular" : "location" };
+        if (langs.length > 0) a.languages = langs;
+        Roon.loadList("localradio", a);
     }
-    StationActions { id: actions }
+    // Popular stations come in the Core's popularity order; "Name" sorts them here.
+    function loadPopular() { Roon.loadList("liveradio", {}); }
+    function loadLanguages() { Roon.muse("liveRadioLanguages", { radius: sorts.radius, ordering: sorts.localSort === "popularity" ? "popular" : "location" }); }
+    Component.onCompleted: { Roon.loadList("recentradio"); Roon.loadList("radiocategories"); loadLocal(); loadPopular(); loadLanguages(); }
+    // Screenshot hooks (Main / ShellA).
+    function pick(what) { if (what === "@local") localSec.more(); else if (what === "@recent") recentSec.more(); }
+
+    RowsArray { id: recent; source: Roon.list("recentradio"); text: root.filterText }
+    RowsArray { id: local; source: Roon.list("localradio"); text: root.filterText; byName: sorts.localSort === "name"; reversed: sorts.localFlip }
+    RowsArray { id: cats; source: Roon.list("radiocategories"); text: root.filterText }
+    RowsArray { id: popular; source: Roon.list("liveradio"); text: root.filterText; byName: sorts.popularSort === "name"; reversed: sorts.popularFlip }
+    readonly property var status: Roon.modelStatus || ({})
+    readonly property bool networkError: ["list:liveradio", "list:localradio", "list:radiocategories"].some(k => !!(status[k] || {}).network)
+    readonly property bool allEmpty: recent.rows.length + local.rows.length + cats.rows.length + popular.rows.length === 0
+
     Column {
-        id: header
-        x: Ui.spacingXL
-        width: parent.width - Ui.spacingXL * 2
-        spacing: Ui.spacingM
-        PageHeader { title: "Live Radio" }
-        // The chip row is exactly as tall as the chips, so the stations start one header gap
-        // below them, as lists do under a page header elsewhere.
+        id: col
+        x: root.margin
+        width: root.width - root.margin * 2
+        spacing: Ui.spacingXL
         Item {
             width: parent.width
-            height: chipRow.height
-            Flickable {
-                anchors.left: parent.left
-                anchors.right: filter.left
-                anchors.rightMargin: Ui.spacingM
-                height: chipRow.height
-                contentWidth: chipRow.width
-                clip: true
-                boundsBehavior: Flickable.StopAtBounds
-                Row {
-                    id: chipRow
-                    spacing: Ui.spacingS
-                    DChip { text: "Popular"; selected: root.category === ""; onClicked: root.pick("") }
-                    DChip { text: "Local stations"; iconName: "location_on"; selected: root.local; onClicked: root.pick("@local") }
-                    DChip { text: "Recently played"; iconName: "history"; selected: root.category === "@recent"; onClicked: root.pick("@recent") }
-                    Repeater {
-                        model: Roon.list("radiocategories")
-                        delegate: DChip {
-                            required property string key
-                            required property string title
-                            text: title
-                            selected: root.category === key
-                            onClicked: root.pick(key)
+            height: Math.max(ph.height, headTools.height)
+            PageHeader { id: ph; title: "Live Radio"; width: parent.width - headTools.width }
+            Row {
+                id: headTools
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                anchors.bottomMargin: Ui.spacingS
+                spacing: Ui.spacingS
+                // Roon's language picker button: a world icon and the picked languages.
+                DButton {
+                    id: langBtn
+                    variant: "tonal"
+                    buttonHeight: Ui.buttonHeightXS
+                    iconName: "language"
+                    text: root.langs.length ? root.langs.join(", ") : "Languages"
+                    maximumWidth: 220
+                    onClicked: langPop.open()
+                    Popup {
+                        id: langPop
+                        y: langBtn.height + Ui.spacingXS
+                        width: 280
+                        padding: Ui.spacingL
+                        background: Rectangle { color: Theme.surfaceContainer; radius: Theme.radius("l") }
+                        contentItem: Column {
+                            spacing: Ui.spacingS
+                            Item {
+                                width: parent.width; height: Ui.buttonHeightXS
+                                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Languages"; font.weight: Ui.fontWeightMedium }
+                                DButton { anchors.right: parent.right; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Reset"; enabled: root.langs.length > 0; onClicked: { root.langs = []; root.loadLocal(); } }
+                            }
+                            Flow {
+                                width: parent.width
+                                spacing: Ui.spacingS
+                                Repeater {
+                                    model: Roon.liveRadio.languages || []
+                                    delegate: DChip {
+                                        required property var modelData
+                                        readonly property string lang: typeof modelData === "string" ? modelData : modelData.name
+                                        text: lang
+                                        selected: root.langs.indexOf(lang) >= 0
+                                        onClicked: {
+                                            const i = root.langs.indexOf(lang);
+                                            root.langs = i >= 0 ? root.langs.filter(l => l !== lang) : root.langs.concat([lang]);
+                                            root.loadLocal();
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
-            }
-            FilterField {
-                id: filter
-                anchors.right: parent.right
-                anchors.verticalCenter: parent.verticalCenter
-                text: root.filterText
-                onChanged: t => root.filterText = t
+                FilterField { id: filterField; text: root.filterText; onChanged: t => root.filterText = t }
             }
         }
-        // Local stations: radius, ordering and languages (docs: Live Radio).
+        // Network error in place of the sections, and Roon's empty lines.
         Column {
-            visible: root.local
+            visible: root.networkError
             width: parent.width
             spacing: Ui.spacingS
-            Flow {
+            DIcon { name: "cloud_off"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
+            StyledText { text: "Network error: Please check your internet connection."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeLarge; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        }
+        StyledText {
+            visible: !root.networkError && root.allEmpty && root.filterText !== ""
+            text: "No stations match \"" + root.filterText + "\"."
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeLarge
+        }
+        StyledText {
+            visible: !root.networkError && root.allEmpty && root.filterText === "" && root.langs.length > 0
+            text: "No stations match the current focus"
+            color: Theme.onSurfaceVariant
+            font.pixelSize: Ui.fontSizeLarge
+        }
+        RadioSection {
+            id: recentSec
+            visible: !root.networkError && rows.length > 0
+            width: parent.width
+            title: "Recently played"
+            rows: recent.rows
+            onMore: root.openAll("recentradio", "Recently played", {})
+            onOpenStation: row => root.openStation(row)
+        }
+        Column {
+            visible: !root.networkError
+            width: parent.width
+            spacing: Ui.spacingS
+            RadioSection {
+                id: localSec
                 width: parent.width
-                spacing: Ui.spacingM
-                ChoiceField {
-                    fieldWidth: 220
-                    enabled: !root.byPopularity
-                    options: root.radii.map(r => ({ value: r, label: r + (root.miles ? " mile radius" : " kilometer radius") }))
-                    value: root.radius
-                    onChoose: v => { root.radius = v; root.langs = []; root.loadLanguages(); root.load(); }
-                }
-                ConnectedButtonGroup {
-                    buttonHeight: Ui.buttonHeightXS
-                    value: root.byPopularity ? "popular" : "location"
-                    options: [{ text: "By frequency", value: "location" }, { text: "By popularity", value: "popular" }]
-                    onSelected: v => { root.byPopularity = v === "popular"; root.langs = []; root.loadLanguages(); root.load(); }
-                }
+                title: "Local stations"
+                rows: local.rows
+                sortOptions: [{ value: "popularity", label: "Popularity" }, { value: "name", label: "Name" }, { value: "frequency", label: "Frequency" }]
+                sortValue: sorts.localSort
+                flipped: sorts.localFlip
+                onSortChosen: v => { sorts.localSort = v; root.loadLocal(); root.loadLanguages(); }
+                onFlip: sorts.localFlip = !sorts.localFlip
+                onMore: root.openAll("localradio", "Local stations", { radius: sorts.radius, ordering: sorts.localSort === "popularity" ? "popular" : "location", languages: root.langs })
+                onOpenStation: row => root.openStation(row)
             }
-            Flow {
-                visible: (Roon.liveRadio.languages || []).length > 0
-                width: parent.width
-                spacing: Ui.spacingS
-                StyledText { height: Ui.buttonHeightXS; verticalAlignment: Text.AlignVCenter; text: "Languages"; color: Theme.onSurfaceVariant }
-                Repeater {
-                    model: Roon.liveRadio.languages || []
-                    delegate: DChip {
-                        required property string modelData
-                        text: modelData
-                        selected: root.langs.indexOf(modelData) >= 0
-                        onClicked: {
-                            const i = root.langs.indexOf(modelData);
-                            root.langs = i >= 0 ? root.langs.filter(l => l !== modelData) : root.langs.concat([modelData]);
-                            root.load();
-                        }
-                    }
-                }
+            // "Local stations radius": 25 ... 500 miles (or kilometers).
+            ChoiceField {
+                visible: localSec.visible
+                fieldWidth: 220
+                options: root.radii.map(r => ({ value: r, label: r + (root.miles ? " mile radius" : " kilometer radius") }))
+                value: sorts.radius
+                onChoose: v => { sorts.radius = v; root.loadLocal(); root.loadLanguages(); }
             }
+        }
+        RadioSection {
+            visible: !root.networkError && rows.length > 0
+            width: parent.width
+            title: "Categories"
+            kind: "category"
+            rows: cats.rows
+            maxRows: 0
+            onOpenCategory: row => root.openCategory(row)
+        }
+        RadioSection {
+            visible: !root.networkError && rows.length > 0
+            width: parent.width
+            title: "Popular stations"
+            rows: popular.rows
+            sortOptions: [{ value: "popularity", label: "Popularity" }, { value: "name", label: "Name" }]
+            sortValue: sorts.popularSort
+            flipped: sorts.popularFlip
+            onSortChosen: v => { sorts.popularSort = v; root.loadPopular(); }
+            onFlip: sorts.popularFlip = !sorts.popularFlip
+            onMore: root.openAll("liveradio", "Popular stations", {})
+            onOpenStation: row => root.openStation(row)
         }
     }
 }
