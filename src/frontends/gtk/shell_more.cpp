@@ -422,7 +422,8 @@ std::vector<BarItem> barItems()
                        {{"Update all", [] { S().call("updatesInstall"); }}, {"View details", [] { openSettings("core"); }}}, {}});
     // Roon's no_backups: no backup was ever made and none is scheduled (the X hides it for good).
     JsonObject *bk = S().propObj("backups");
-    if (bk && !jlen(jarr(bk, "schedules")) && jint(jobj(bk, "immediate"), "lastSuccessMs", 0) == 0) {
+    if (bk && jhas(bk, "schedules") && jhas(bk, "immediate") && !jlen(jarr(bk, "schedules")) && !jlen(jarr(bk, "items"))
+        && jint(jobj(bk, "immediate"), "lastSuccessMs", 0) == 0) {
         const bool hidden = g_key_file_get_boolean(app().state, "alerts", "hideBackupWarning", nullptr);
         if (!hidden)
             out.push_back({"no_backups", "backup", "You haven't backed up Roon yet!", "Regular backups keep your playlists, tags, edits, and play history safe.",
@@ -432,19 +433,28 @@ std::vector<BarItem> barItems()
                                app().saveState();
                            }});
     }
-    // page_reload: the page's own load failed (a shelf or list of it in modelStatus)
-    if (JsonObject *ms = S().propObj("modelStatus")) {
+    // page_reload: the load of the page on screen failed (its shelves on a streaming page, its lists on a Live Radio page)
+    const std::string cur = app().current().page;
+    const bool shelfPage = app().isServicePage(cur);
+    const bool radioPage = cur == "liveradio" || cur == "radiocategory" || cur == "radioall" || cur == "myliveradio";
+    if (JsonObject *ms = S().propObj("modelStatus"); ms && (shelfPage || radioPage)) {
         GList *keys = json_object_get_members(ms);
         bool any = false;
-        for (GList *k = keys; k; k = k->next)
-            any = any || jbool(jobj(ms, static_cast<const char *>(k->data)), "failed");
+        for (GList *k = keys; k; k = k->next) {
+            const std::string id = static_cast<const char *>(k->data);
+            if ((shelfPage && hasPrefix(id, "shelf:")) || (radioPage && hasPrefix(id, "list:")))
+                any = any || jbool(jobj(ms, id.c_str()), "failed");
+        }
         g_list_free(keys);
         if (any)
             out.push_back({"page_reload", "error", "Error loading page", "Please check your network connection.", {{"Reload page", [] { reloadPage(); }}}, {}});
     }
     JsonObject *er = S().propObj("exportRun");
     const std::string est = jstr(er, "status");
-    if (er && !jbool(er, "running") && (est == "Success" || est == "Failed"))
+    static bool sawRun = false;   // what is there at startup is history: only a run that ends while Loom watches
+    if (jbool(er, "running"))
+        sawRun = true;
+    if (er && sawRun && !jbool(er, "running") && (est == "Success" || est == "Failed"))
         out.push_back({est == "Success" ? "export_completed" : "export_failed", est == "Success" ? "info" : "error",
                        est == "Success" ? "Export completed" : "Export failed to complete", "", {{"View", [] { openAlerts(); }}}, {}});
     return out;
@@ -513,6 +523,7 @@ GtkWidget *alertBar()
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), any);
     };
     S().watchMany(rev, {"alerts", "updates", "backups", "modelStatus", "exportRun"}, [rebuild] { (*rebuild)(); });
+    on(app().nav, "notify::visible-page", [rebuild] { (*rebuild)(); });
     // Roon re-checks auto-hidden items on a timer: a dismissed one comes back when it is raised again later.
     S().watchMany(rev, {"updates", "exportRun"}, [] {
         dismissedBars().erase("update_available");
@@ -657,7 +668,7 @@ void volumeKey(const std::string &how)
         for (JsonObject *o : outs)
             anyUnmuted = anyUnmuted || !jbool(o, "muted");
         for (JsonObject *o : outs)
-            if (jbool(o, "muted") == anyUnmuted)   // "mute" toggles: only the ones not yet in the target state
+            if (jbool(o, "muted") != anyUnmuted)   // "mute" toggles: only the ones not yet in the target state (all muted when any was not)
                 S().call("mute", J{{"output", jstr(o, "id")}});
         return;
     }
@@ -814,10 +825,15 @@ GtkWidget *forwardButton()
     gtk_widget_set_visible(b, !app().forwardStack.empty());
     // the sidebar's copy is made before the navigation view: follow it once it is there
     g_idle_add_full(G_PRIORITY_DEFAULT, +[](gpointer w) -> gboolean {
-        if (app().nav)
+        if (app().nav) {
             g_signal_connect_object(app().nav, "notify::visible-page", cb(+[](GObject *, GParamSpec *, gpointer btn) {
                 gtk_widget_set_visible(GTK_WIDGET(btn), !app().forwardStack.empty());
             }), w, GConnectFlags(0));
+            // a page popped by Back goes onto the forward stack in the shell's own "popped" handler (connected before this one)
+            g_signal_connect_object(app().nav, "popped", cb(+[](GObject *, GObject *, gpointer btn) {
+                gtk_widget_set_visible(GTK_WIDGET(btn), !app().forwardStack.empty());
+            }), w, GConnectFlags(0));
+        }
         return G_SOURCE_REMOVE;
     }, g_object_ref(b), g_object_unref);
     return b;

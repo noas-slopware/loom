@@ -1361,42 +1361,6 @@ void movePlaylist(const std::string &oid)
     playlistFolderBrowser(oid, false);   // Roon's dialog_playlist_folder_browser (pages/playlist_folders.cpp)
 }
 
-[[maybe_unused]] static void movePlaylistFlat(const std::string &oid)
-{
-    JsonObject *p = playlistRow(oid);
-    AdwDialog *d = adw_dialog_new();
-    adw_dialog_set_title(d, "Move playlist");
-    adw_dialog_set_content_width(d, 420);
-    GtkWidget *tv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g = adw_preferences_group_new();
-    adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), esc("Choose a folder for \"" + jstr(p, "title") + "\".").c_str());
-    auto addRow = [&](const std::string &title, const std::string &fid) {
-        GtkWidget *row = adw_action_row_new();
-        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
-        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title.c_str());
-        adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("folder-symbolic"));
-        if (fid == jstr(p, "folderId"))
-            adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("object-select-symbolic"));
-        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-        on(row, "activated", [d, oid, fid] {
-            S().call("movePlaylist", J{{"oid", oid}, {"folderId", fid}});
-            adw_dialog_close(d);
-        });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-    };
-    addRow("My Playlists (top level)", "");
-    JsonArray *fl = S().propArr("playlistFolders");
-    for (guint i = 0; i < jlen(fl); ++i)
-        if (jbool(jat(fl, i), "custom"))
-            addRow(jstr(jat(fl, i), "name"), jstr(jat(fl, i), "id"));
-    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
-    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
-    adw_dialog_set_child(d, tv);
-    app().present(d);
-}
-
 void confirmDeletePlaylist(const std::string &oid)
 {
     JsonObject *p = playlistRow(oid);

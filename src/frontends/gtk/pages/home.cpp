@@ -929,47 +929,6 @@ GtkWidget *statsSection(JsonObject *s7)
     return box;
 }
 
-GtkWidget *stations(JsonArray *rows)
-{
-    if (!jlen(rows))
-        return nullptr;
-    GtkWidget *box = vbox(12);
-    GtkWidget *more = gtk_button_new_with_label("More live radio");
-    gtk_widget_add_css_class(more, "flat");
-    onClick(more, [] { app().go("liveradio"); });
-    gtk_box_append(GTK_BOX(box), sectionHeader("Popular local stations", more));
-    GtkWidget *fb = gtk_flow_box_new();
-    gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
-    gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
-    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 4);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
-    for (guint i = 0; i < jlen(rows); ++i) {
-        JsonObject *r = jat(rows, i);
-        GtkWidget *b = gtk_button_new();
-        gtk_widget_add_css_class(b, "card");
-        GtkWidget *row = hbox(12);
-        setMargins(row, 8);
-        gtk_box_append(GTK_BOX(row), cover(jstr(r, "image"), 56, CoverShape::Square, "loom-radio-symbolic"));
-        GtkWidget *col = vbox(2);
-        gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
-        gtk_widget_set_hexpand(col, TRUE);
-        for (auto [t, cls] : {std::pair{jstr(r, "title"), "heading"}, std::pair{jstr(r, "subtitle"), "dim-label"}}) {
-            GtkWidget *l = label(t, {cls});
-            gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
-            gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
-            gtk_box_append(GTK_BOX(col), l);
-        }
-        gtk_box_append(GTK_BOX(row), col);
-        gtk_button_set_child(GTK_BUTTON(b), row);
-        J rowCopy(r);
-        onClick(b, [rowCopy] { S().call("activateRow", rowCopy); });
-        flowAppend(fb, b);
-    }
-    gtk_box_append(GTK_BOX(box), fb);
-    return box;
-}
-
 GtkWidget *featured(JsonArray *rows)
 {
     if (!jlen(rows))
@@ -1027,35 +986,6 @@ GtkWidget *featured(JsonArray *rows)
         gtk_box_append(GTK_BOX(box), card);
     }
     return box;
-}
-
-GtkWidget *tidalPlaylists()
-{
-    JsonArray *services = S().propArr("services");
-    bool tidal = false;
-    for (guint i = 0; i < jlen(services); ++i)
-        tidal = tidal || jstr(jat(services, i), "id") == "tidal";
-    if (!tidal)
-        return nullptr;
-    const std::string key = "tidal/GetRecommendedPlaylists";
-    Shelf s = shelf("TIDAL playlists");
-    S().call("shelf", J{{"service", "tidal"}, {"method", "GetRecommendedPlaylists"}, {"key", key}});
-    auto fill = [s, key](const ModelChange &) {
-        Model *m = S().model("shelf:" + key);
-        s.clear();
-        for (int i = 0; i < m->count(); ++i)
-            if (JsonObject *r = m->row(i)) {
-                auto *cell = new AlbumCell(CellOptions{false, 168, true, "playlist"});
-                cell->set(r);
-                cell->setLines("TIDAL", "");
-                s.add(cell->widget());
-            }
-        gtk_widget_set_visible(s.root, m->count() > 0);
-    };
-    S().watchModel(s.root, "shelf:" + key, fill);
-    fill({});
-    S().fetchRows("shelf:" + key, 0, 30);
-    return s.root;
 }
 
 // A column of sections that are built when they come near the viewport (see the comment at its use).

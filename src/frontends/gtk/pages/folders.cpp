@@ -205,7 +205,7 @@ void openAuxFile(JsonObject *r)
 
 void openRow(JsonObject *r)
 {
-    if (jstr(r, "kind") == "file" && !jstr(r, "auxFileId").empty()) {
+    if (jstr(r, "kind") == "file" && !jstr(r, "auxFileId").empty() && jstr(r, "auxFileId") != "0") {
         openAuxFile(r);
         return;
     }

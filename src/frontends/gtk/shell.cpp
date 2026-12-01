@@ -654,69 +654,6 @@ void addBookmarkDialog()
 
 void manageBookmarksDialog() { manageBookmarks(); }
 
-[[maybe_unused]] static void manageBookmarksDialogLocal()
-{
-    AdwDialog *d = adw_dialog_new();
-    adw_dialog_set_title(d, "Bookmarks");
-    adw_dialog_set_content_width(d, 460);
-    adw_dialog_set_content_height(d, 480);
-    GtkWidget *tv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *group = adw_preferences_group_new();
-    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(group));
-    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
-    adw_dialog_set_child(d, tv);
-    auto *rows = new std::vector<GtkWidget *>;
-    g_object_set_data_full(G_OBJECT(group), "rows", rows, +[](gpointer p) { delete static_cast<std::vector<GtkWidget *> *>(p); });
-    auto rebuild = std::make_shared<std::function<void()>>();
-    *rebuild = [group, rows, rebuild] {
-        for (GtkWidget *r : *rows)
-            adw_preferences_group_remove(ADW_PREFERENCES_GROUP(group), r);
-        rows->clear();
-        const auto list = app().bookmarks();
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(group), list.empty() ? "No bookmarks yet. Press Ctrl+B on any page to add one." : nullptr);
-        for (size_t i = 0; i < list.size(); ++i) {
-            GtkWidget *row = adw_entry_row_new();
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Name");
-            gtk_editable_set_text(GTK_EDITABLE(row), list[i].name.c_str());
-            adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(row), TRUE);
-            on(row, "apply", [row, i] {
-                auto l = app().bookmarks();
-                if (i < l.size()) {
-                    l[i].name = gtk_editable_get_text(GTK_EDITABLE(row));
-                    app().setBookmarks(l);
-                }
-            });
-            GtkWidget *up = iconButton("go-up-symbolic", "Move up", {"flat"});
-            gtk_widget_set_sensitive(up, i > 0);
-            onClick(up, [i, rebuild] {
-                auto l = app().bookmarks();
-                if (i > 0 && i < l.size()) {
-                    std::swap(l[i], l[i - 1]);
-                    app().setBookmarks(l);
-                    (*rebuild)();
-                }
-            });
-            GtkWidget *del = iconButton("user-trash-symbolic", "Remove", {"flat"});
-            onClick(del, [i, rebuild] {
-                auto l = app().bookmarks();
-                if (i < l.size()) {
-                    l.erase(l.begin() + long(i));
-                    app().setBookmarks(l);
-                    (*rebuild)();
-                }
-            });
-            adw_entry_row_add_suffix(ADW_ENTRY_ROW(row), up);
-            adw_entry_row_add_suffix(ADW_ENTRY_ROW(row), del);
-            adw_preferences_group_add(ADW_PREFERENCES_GROUP(group), row);
-            rows->push_back(row);
-        }
-    };
-    (*rebuild)();
-    app().present(d);
-}
-
 // ============================================================================================
 void buildShell(App &a)
 {
