@@ -197,16 +197,18 @@ TEST_CASE(fileSignatureMatchesRoon)
 TEST_CASE(tagsMatchRoonExtractor)
 {
     const auto roon = roonTags();
-    REQUIRE(roon.size() >= 12);
+    REQUIRE(roon.size() >= 20);
     for (const auto &[file, expected] : roon) {
         TagPairs mine;
         REQUIRE(readTags(kMedia + file, mine));
         // Same keys and values in the same order, except what TagLib computes differently from Roon's own
-        // decoders: bitrate (Roon: the audio stream's own rate) and the Ogg length (Roon's Ogg reader gives 0).
+        // decoders: bitrate (Roon: the audio stream's own rate) and the Ogg length (Roon's Ogg reader gives 0). DSF, DSDIFF
+        // and Wave64 facts are read the way Roon reads them, bitrate included.
+        const bool own = file.ends_with(".dsf") || file.ends_with(".dff") || file.ends_with(".w64");
         auto keep = [&](const TagPairs &t) {
             TagPairs o;
             for (const auto &kv : t)
-                if (kv.first != "bitrate" && !(file.ends_with(".ogg") && (kv.first == "length" || kv.first == "lengthms")))
+                if ((own || kv.first != "bitrate") && !(file.ends_with(".ogg") && (kv.first == "length" || kv.first == "lengthms")))
                     o.push_back(kv);
             return o;
         };

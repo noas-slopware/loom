@@ -144,13 +144,18 @@ std::string exportCleanPath(std::string_view text)
     return out;
 }
 
-std::string exportOutputPath(const std::optional<std::string> &albumArtist, const std::optional<std::string> &album,
-                             const std::string &albumVersion, const std::optional<std::string> &title, int trackNumber,
-                             int mediaNumber, bool mqa, const std::string &sourcePath)
+std::string exportOutputDir(const std::optional<std::string> &albumArtist, const std::optional<std::string> &album,
+                            const std::string &albumVersion)
 {
     const std::string artistDir = exportCleanPath(albumArtist ? *albumArtist : "Unknown Artist");
     const std::string albumDir = exportCleanPath(album ? *album : "Unknown Album");
     const std::string version = albumVersion.empty() ? std::string() : " (" + exportCleanPath(albumVersion) + ")";
+    return artistDir + "/" + albumDir + version;
+}
+
+std::string exportOutputFile(const std::optional<std::string> &title, int trackNumber, int mediaNumber, bool mqa,
+                             const std::string &sourcePath)
+{
     const std::string name = exportCleanPath(title ? *title : "Unknown Title");
     std::string file = mediaNumber <= 0 ? std::format("{:02} {}", trackNumber, name)
                                         : std::format("{}-{:02} {}", mediaNumber, trackNumber, name);
@@ -163,7 +168,15 @@ std::string exportOutputPath(const std::optional<std::string> &albumArtist, cons
     const std::string ext = dot != std::string::npos && (!hasSlash || dot > slash) && dot + 1 < sourcePath.size()
                                 ? sourcePath.substr(dot)
                                 : std::string();
-    return normalizeNfc(artistDir + "/" + albumDir + version + "/" + file + ext);
+    return file + ext;
+}
+
+std::string exportOutputPath(const std::optional<std::string> &albumArtist, const std::optional<std::string> &album,
+                             const std::string &albumVersion, const std::optional<std::string> &title, int trackNumber,
+                             int mediaNumber, bool mqa, const std::string &sourcePath)
+{
+    return normalizeNfc(exportOutputDir(albumArtist, album, albumVersion) + "/"
+                        + exportOutputFile(title, trackNumber, mediaNumber, mqa, sourcePath));
 }
 
 Call getDiscoverData(Remoting &rem, const Bytes &profile, int birthYear, int maxCount)
