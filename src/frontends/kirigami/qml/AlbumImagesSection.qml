@@ -89,7 +89,7 @@ ColumnLayout {
 
     Kirigami.PromptDialog {
         id: confirm
-        title: "Set as album cover"
+        title: "Are you sure?"
         subtitle: "Are you sure you want to set this image as the album cover?"
         standardButtons: Kirigami.Dialog.Yes | Kirigami.Dialog.No
         onAccepted: Roon.muse("albumSetMainImage", { oid: root.oid, image: root.chosen })

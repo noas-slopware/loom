@@ -28,6 +28,8 @@ Controls.ItemDelegate {
     property bool showPlays: true
     property bool showHeart: true
     property bool showCredits: true
+    property bool showMarks: true          // Live, explicit, lyrics / LRC icons, Track pick (rows that carry those fields)
+    property bool showBan: true            // the heart cycles favorite, banned, none on rows that carry `banned`
     property string subtitle               // plain line when the row has no credit data
     property string context                // Roon's opener for the track menu: "albumTrack", "tracks", "history", ...
     property var menuHint: ({})
@@ -56,6 +58,26 @@ Controls.ItemDelegate {
                 if (p.oid && !seen[p.oid]) { seen[p.oid] = true; out.push({ oid: String(p.oid), name: p.name || "" }); }
             }
         return out;
+    }
+
+    // Roon's menu_track_credits: Composers, Conductors, Performers, Ensembles.
+    readonly property var creditSections: [
+        { title: "Composers", people: track.composedBy || [] },
+        { title: "Conductors", people: track.conductedBy || [] },
+        { title: "Performers", people: track.performedBy || [] },
+        { title: "Ensembles", people: track.ensembles || [] }
+    ].filter(x => x.people.length > 0)
+    readonly property bool hasExtraCredits: (track.conductedBy || []).length + (track.librettistsBy || []).length + (track.ensembles || []).length > 0
+    readonly property string placeDate: [track.location || "", track.performanceDate ? (track.performanceEndDate && track.performanceEndDate !== track.performanceDate ? track.performanceDate + " - " + track.performanceEndDate : track.performanceDate) : ""].filter(x => x !== "").join(" · ")
+    // Roon's heart: favorite, then banned, then none.
+    function cycleHeart() {
+        const fav = !!track.favorite;
+        if (showBan && track.banned === true)
+            Roon.itemAction("track", track.oid, "unban");
+        else if (showBan && track.banned !== undefined && fav)
+            Roon.itemAction("track", track.oid, "ban");
+        else
+            Roon.trackAction(track.oid, fav ? "unfavorite" : "favorite");
     }
 
     function openMenu() {
@@ -133,18 +155,52 @@ Controls.ItemDelegate {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
             spacing: 0
-            Controls.Label {
+            RowLayout {
                 Layout.fillWidth: true
-                text: root.track.title || ""
-                elide: Text.ElideRight
-                maximumLineCount: 2
-                wrapMode: Text.Wrap
-                color: root.nowPlaying ? Kirigami.Theme.linkColor : Kirigami.Theme.textColor
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Label {
+                    Layout.fillWidth: true
+                    text: root.track.title || ""
+                    elide: Text.ElideRight
+                    maximumLineCount: 2
+                    wrapMode: Text.Wrap
+                    color: root.nowPlaying ? Kirigami.Theme.linkColor : root.track.banned ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.textColor
+                    opacity: root.track.available === false ? 0.5 : 1
+                }
+                Controls.Label {
+                    visible: root.showMarks && !!root.track.isLive
+                    text: "Live"
+                    color: Kirigami.Theme.disabledTextColor
+                    font: Ui.smallFont
+                }
+                ExplicitTag { visible: root.showMarks && !!root.track.explicit }
+                Kirigami.Icon {
+                    visible: root.showMarks && !!root.track.isPick
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                    Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                    source: "starred-symbolic"
+                    color: Kirigami.Theme.neutralTextColor
+                    Controls.ToolTip.visible: pickHover.hovered
+                    Controls.ToolTip.text: "Track pick"
+                    HoverHandler { id: pickHover }
+                }
+                Controls.ToolButton {
+                    visible: root.showMarks && (!!root.track.hasLyrics || !!root.track.hasLrc) && !!root.track.oid
+                    Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing * 2
+                    Layout.preferredHeight: Layout.preferredWidth
+                    icon.name: root.track.hasLrc ? "media-playlist-repeat" : "view-media-lyrics"
+                    text: root.track.hasLrc ? "Synced lyrics" : "Lyrics"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                    onClicked: Roon.trackAction(root.track.oid, "lyrics")
+                }
             }
             Controls.Label {
                 Layout.fillWidth: true
                 visible: root.showFormat && !!root.track.format
-                text: root.track.format || ""
+                text: (root.track.format || "") + (root.track.kbps && String(root.track.format || "").indexOf("kbps") < 0 ? ", " + root.track.kbps + " kbps" : "")
                 elide: Text.ElideRight
                 font: Ui.smallFont
                 color: Kirigami.Theme.disabledTextColor
@@ -160,8 +216,31 @@ Controls.ItemDelegate {
             CreditLine { Layout.fillWidth: true; label: "Composed by"; people: root.credits.composed; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
             CreditLine { Layout.fillWidth: true; label: "Arranged by"; people: root.credits.arranged; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
             CreditLine { Layout.fillWidth: true; label: "Lyrics by"; people: root.credits.lyrics; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+            CreditLine { Layout.fillWidth: true; label: "Libretto by"; people: !root.narrow && root.showCredits ? (root.track.librettistsBy || []) : []; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+            CreditLine { Layout.fillWidth: true; label: "Conducted by"; people: !root.narrow && root.showCredits ? (root.track.conductedBy || []) : []; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+            CreditLine { Layout.fillWidth: true; label: "Ensembles:"; people: !root.narrow && root.showCredits ? (root.track.ensembles || []) : []; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+            Controls.Label {
+                Layout.fillWidth: true
+                visible: root.showCredits && root.placeDate !== ""
+                text: root.placeDate
+                elide: Text.ElideRight
+                font: Ui.smallFont
+                color: Kirigami.Theme.disabledTextColor
+            }
             LinkLine { Layout.fillWidth: true; label: "Playlists:"; kind: "playlist"; links: Roon.showPlaylistLinks ? (root.track.playlists || []) : []; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
             LinkLine { Layout.fillWidth: true; label: "Tags:"; kind: "tag"; links: Roon.showTagLinks ? (root.track.tags || []) : []; font: Ui.smallFont; wrapMode: Text.NoWrap; elide: Text.ElideRight }
+        }
+        // A narrow row folds the credit lines into Roon's menu_track_credits.
+        Controls.ToolButton {
+            visible: root.narrow && root.creditSections.length > 0
+            icon.name: "user"
+            text: "Credits"
+            display: Controls.AbstractButton.IconOnly
+            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.text: text
+            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+            onClicked: creditsMenu.open()
+            CreditsMenu { id: creditsMenu; sections: root.creditSections; parent: Controls.Overlay.overlay }
         }
         // Roon's ◉N: recordings of this composition (library only with "Show library counts").
         Controls.ToolButton {
@@ -170,22 +249,24 @@ Controls.ItemDelegate {
             text: String(root.recordingCount)
             display: Controls.AbstractButton.TextBesideIcon
             Controls.ToolTip.visible: hovered
-            Controls.ToolTip.text: root.recordingCount + (Roon.prefs.libraryCounts ? " recordings in your library" : " recordings")
+            Controls.ToolTip.text: (Roon.prefs.libraryCounts ? root.recordingCount + " recordings in your library" : root.recordingCount + " recordings")
+                                   + (root.track.recordings !== undefined && root.track.libraryRecordings !== undefined ? " (" + root.track.recordings + " total, " + root.track.libraryRecordings + " in your library)" : "")
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: if (root.track.workId) Router.go("work", root.track.workId)
         }
         Controls.ToolButton {
             visible: root.showHeart && !!root.track.oid
             readonly property bool fav: !!root.track.favorite
-            icon.name: fav ? "emblem-favorite" : "emblem-favorite-symbolic"
-            icon.color: fav ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
-            text: fav ? "Remove from favorites" : "Add to favorites"
+            readonly property bool banned: root.showBan && root.track.banned === true
+            icon.name: banned ? "dialog-cancel" : fav ? "emblem-favorite" : "emblem-favorite-symbolic"
+            icon.color: banned || fav ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+            text: banned ? "Remove ban" : fav ? (root.showBan && root.track.banned !== undefined ? "Ban this track" : "Remove from favorites") : "Add to favorites"
             display: Controls.AbstractButton.IconOnly
-            checked: fav
+            checked: fav || banned
             Controls.ToolTip.visible: hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-            onClicked: Roon.trackAction(root.track.oid, fav ? "unfavorite" : "favorite")
+            onClicked: root.cycleHeart()
         }
         Controls.Label {
             visible: !!root.track.length
