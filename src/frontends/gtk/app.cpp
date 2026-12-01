@@ -191,11 +191,10 @@ void App::refreshCurrent()
 
 void App::openUri(const std::string &uri)
 {
-    // Test runs (screenshots, --dry-run, a mock loomd) never open a browser: they only log the link.
-    if (!shot.out.empty() || store.ipc().dryRun() || store.ipc().socketName().find("mock") != std::string::npos) {
-        g_printerr("openUri (not opened in a test run): %s\n", uri.c_str());
-    // Test runs (screenshots, scripted steps, a mock or dry daemon) never leave the sandbox: log the URL only.
-    if (!shot.out.empty() || !shot.page.empty() || std::getenv("LOOM_NO_EXTERNAL")) {
+    // Test runs (screenshots, scripted steps, --dry-run, a mock loomd, LOOM_NO_EXTERNAL) never leave the sandbox: the link
+    // is only logged.
+    if (!shot.out.empty() || !shot.page.empty() || store.ipc().dryRun() || store.ipc().socketName().find("mock") != std::string::npos
+        || std::getenv("LOOM_NO_EXTERNAL")) {
         g_printerr("loom-gtk: openUri (not opened in a test run): %s\n", uri.c_str());
         return;
     }

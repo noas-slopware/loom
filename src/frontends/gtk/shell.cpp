@@ -413,7 +413,6 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>Up", [] { volumeShortcut("up"); });
     shortcut(sc, "<Control>Down", [] { volumeShortcut("down"); });
     shortcut(sc, "<Control>m", [] { volumeShortcut("mute"); });
-    shortcut(sc, "<Control>slash", [] { openDsp(); });   // Roon: MUSE, ⌘/
     shortcut(sc, "<Control>e", [] {
         if (adw_bottom_sheet_get_open(app().sheet))
             app().closeNowPlaying();
@@ -457,7 +456,6 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>Right", [] { app().forward(); });
     shortcut(sc, "<Alt>Right", [] { app().forward(); });
     shortcut(sc, "<Control>comma", [] { app().go("settings"); });
-    shortcut(sc, "<Control>slash", [] { openMuse(); });   // Roon: Ctrl-/ "Show MUSE"
     shortcut(sc, "F5", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>r", [] { app().refreshCurrent(); });
     shortcut(sc, "<Control>question", [] { showShortcuts(); });
