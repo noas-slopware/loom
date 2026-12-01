@@ -583,6 +583,24 @@ QVariantMap historyRow(const ObjectGraph &g, const RoonObject &play)
 
 } // namespace
 
+void LiveSource::refreshAlbumFlags()
+{
+    const RoonObject *al = m_albumOid ? m_session->graph().object(m_albumOid) : nullptr;
+    if (!al || !al->loaded)
+        return;
+    QVariantMap a = m_roon->album();
+    if (a.isEmpty())
+        return;
+    a.insert(QStringLiteral("favorite"), profileFlag(al->field(QStringLiteral("IsFavorite")), m_session->profileId()));
+    a.insert(QStringLiteral("hidden"), al->field(QStringLiteral("IsHidden")).toBool());
+    a.insert(QStringLiteral("isDuplicate"), al->field(QStringLiteral("IsDuplicate")).toBool());
+    a.insert(QStringLiteral("isPick"), al->field(QStringLiteral("IsPick")).toBool());
+    a.insert(QStringLiteral("rating"), al->field(QStringLiteral("Rating")).isValid() ? al->field(QStringLiteral("Rating")).toInt() : -1);
+    a.insert(QStringLiteral("profileRating"), profileRatingFor(al->field(QStringLiteral("ProfileRating")).toByteArray(), m_session->profileId()));
+    if (a != m_roon->album())
+        m_roon->setAlbum(a);
+}
+
 namespace {
 // Roon's win_delete lines, verbatim ("deleted" in red is the frontend's job).
 QString deleteSummary(int local, int tidal, int qobuz, int kkbox)
@@ -1275,6 +1293,8 @@ void LiveSource::onReady()
             || type.contains(QLatin1String("RoonApiAuthorization>")))
             publishExtensions();
         museObjectChanged(oid, type);
+        if (oid && oid == m_albumOid)
+            refreshAlbumFlags();   // hide / pick / rating / heart edits arrive as updates of the open Album
         if (type.endsWith(QLatin1String(".Location")) || type.endsWith(QLatin1String(".StorageConfig"))
             || type.contains(QLatin1String("DataList<Sooloos.Broker.Api.Location>")))
             m_storageTimer.start();
