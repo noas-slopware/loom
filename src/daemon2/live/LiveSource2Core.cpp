@@ -1134,8 +1134,11 @@ void LiveSource2::publishDisplays()
             continue;
         const uint64_t activeZoneOid = d->ref("ActiveZone");
         const RoonObject *az = activeZoneOid ? g.object(activeZoneOid) : nullptr;
-        const int t = d->field("Type").toInt();
-        const std::string typeStr = t == 1 ? "Chromecast" : t == 2 ? "Web display" : "Display";
+        // ZoneDisplay::Type is a string (TypeDirectory.cs; the Core's IZoneDisplay.Type: CastDevice "cast", RockDisplayDevice
+        // "rock", ZoneDisplayServiceConsumer / TizenDisplayRaatAudioDevice "roonapi"). Roon's Settings > Displays names them
+        // "Chromecast", "RoonOS" and, for anything else, "Web display" (settings.broo:2608-2610).
+        const std::string rawType = d->field("Type").toString();
+        const std::string typeStr = rawType == "cast" ? "Chromecast" : rawType == "rock" ? "RoonOS" : "Web display";
         rows.push_back(Json::object({
             {"oid", std::to_string(d->oid)},
             {"name", name},
@@ -1155,7 +1158,7 @@ void LiveSource2::publishDisplays()
             {"supportsEnabled", d->field("SupportsIsEnabled").toBool()},
             {"supportsLyrics", d->field("SupportsEnableLyrics").toBool()},
             {"lyrics", d->field("EnableLyrics").toBool()},
-            // ZoneDisplay::Type is a string in TypeDirectory.cs but is read as an int above (always 0 for text): the raw value, to settle it live.
+            // The Core's own value ("cast", "rock", "roonapi"), for a frontend that wants more than Roon's three names.
             {"typeRaw", d->field("Type").toJson()},
         }));
     }
