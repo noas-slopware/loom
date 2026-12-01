@@ -192,9 +192,18 @@ static Page browserPage(const NavArgs &args, const std::string &title, const std
     auto update = [p, stack, modelId, title, noun](const ModelChange &) {
         Model *m = S().model(modelId);
         stateSet(stack, m->count() > 0 ? "content" : (m->known && !m->loading) ? "empty" : "loading");
-        p.setTitle(adw_window_title_get_title(p.title), m->known && !noun.empty() ? fmtThousands(std::max(m->total, m->count())) + " " + noun : "");
+        // Roon: "N of M artists" while a filter, the heart or Focus narrows the browser (M: the library's count)
+        const int n = std::max(m->total, m->count());
+        const std::string page = modelId == "artists" ? "artists" : modelId == "library:composers" ? "composers" : std::string();
+        JsonObject *v = page.empty() ? nullptr : jobj(S().propObj("browserViews"), page.c_str());
+        const bool narrowed = v && (!jstr(v, "filter").empty() || jbool(v, "favorites") || jlen(jarr(v, "focus")) > 0);
+        const gint64 all = page.empty() ? 0 : jint(jobj(S().propObj("home"), "stats"), page.c_str(), 0);
+        p.setTitle(adw_window_title_get_title(p.title), !m->known || noun.empty() ? ""
+                                                        : narrowed && all > n ? fmtThousands(n) + " of " + fmtThousands(all) + " " + noun
+                                                                              : fmtThousands(n) + " " + noun);
     };
     S().watchModel(stack, modelId, update);
+    S().watch(stack, "browserViews", [update] { update({}); }, false);
     update({});
     if (load)
         p.onShowing(load);

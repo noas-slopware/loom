@@ -234,9 +234,11 @@ GtkWidget *description(const std::string &text, bool open, std::function<void()>
     gtk_label_set_ellipsize(GTK_LABEL(l), open ? PANGO_ELLIPSIZE_NONE : PANGO_ELLIPSIZE_END);
     gtk_box_append(GTK_BOX(inner), l);
     if (open || text.size() > 200 || text.find('\n') != std::string::npos) {
-        GtkWidget *b = gtk_button_new_with_label(open ? "Show less" : "Read more");
-        gtk_widget_add_css_class(b, "flat");
-        gtk_widget_set_halign(b, GTK_ALIGN_END);
+        GtkWidget *b = gtk_button_new_from_icon_name(open ? "pan-up-symbolic" : "pan-down-symbolic");
+        gtk_widget_set_tooltip_text(b, open ? "Show less" : "Show more");
+        gtk_widget_set_name(b, "genre-description-toggle");
+        addClasses(b, {"flat", "circular"});
+        gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
         onClick(b, toggle);
         gtk_box_append(GTK_BOX(inner), b);
     }
@@ -317,7 +319,8 @@ void updateGenre(const GenreP &st)
         st->head->add([st] { return sigOf(genreNow(st), {"missing"}); }, [st]() -> GtkWidget * {
             if (!jbool(genreNow(st), "missing"))
                 return nullptr;
-            return statusPage("media-optical-cd-audio-symbolic", "The genre \"" + st->name + "\" was not found in your library.");
+            return statusPage("media-optical-cd-audio-symbolic", "The genre \"" + st->name + "\" was not found in your library.",
+                              "It may have existed in the past, but your library no longer has any " + st->name + ".");
         });
         st->head->add([st] { return sigOf(genreNow(st), {"description"}) + (st->descOpen ? "o" : "c"); }, [st]() -> GtkWidget * {
             const std::string text = jstr(genreNow(st), "description");
@@ -355,6 +358,27 @@ void updateGenre(const GenreP &st)
                       [st]() -> GtkWidget * { return releasesShelf("Recommended albums", jarr(genreNow(st), "recommended")); });
         st->rest->add([st] { return sigOf(genreNow(st), {"recommendedArtists"}); },
                       [st]() -> GtkWidget * { return peopleShelf("Recommended artists", jarr(genreNow(st), "recommendedArtists")); });
+        st->rest->add([st] { return sigOf(genreNow(st), {"topComposers"}); },
+                      [st]() -> GtkWidget * { return peopleShelf("Top composers", jarr(genreNow(st), "topComposers")); });
+        st->rest->add([st] { return sigOf(genreNow(st), {"worksByForm"}); }, [st]() -> GtkWidget * {
+            JsonArray *forms = jarr(genreNow(st), "worksByForm");
+            if (!jlen(forms))
+                return nullptr;
+            GtkWidget *box = vbox(24);
+            for (guint i = 0; i < jlen(forms); ++i) {
+                JsonObject *f = jat(forms, i);
+                JsonArray *works = jarr(f, "works");
+                if (!jlen(works))
+                    continue;
+                const std::string title = jstr(f, "title").empty() ? std::string("Notable compositions") : jstr(f, "title");
+                Shelf s = shelf(title, [st] { app().go("compositions"); });
+                gtk_widget_set_name(s.root, "genre-notable-compositions");
+                for (guint k = 0; k < jlen(works); ++k)
+                    s.add(albumCell(jat(works, k), CellOptions{false, 150, false, "work"}));
+                gtk_box_append(GTK_BOX(box), s.root);
+            }
+            return box;
+        });
         st->rest->add([st] { return sigOf(genreNow(st), {"stations"}) + (st->narrow ? "n" : "w"); }, [st]() -> GtkWidget * {
             JsonArray *rows = jarr(genreNow(st), "stations");
             if (jlen(rows) == 0)
@@ -440,7 +464,7 @@ void updateGenre(const GenreP &st)
 
 AdwNavigationPage *pageGenres(const NavArgs &args)
 {
-    GtkWidget *empty = statusPage("view-grid-symbolic", "No genres");
+    GtkWidget *empty = statusPage("view-grid-symbolic", "We didn't find any genres in your library");
     Page p = tilePage(args, "Genres", "list:genres", "genres", genreModelGrid("list:genres"), empty, [] {
         S().call("loadList", J{{"name", "genres"}});
         S().fetchRows("list:genres", 0, 125);

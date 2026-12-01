@@ -70,6 +70,7 @@ add_executable(loom-gtk
     pages/tags.cpp
     pages/genres.cpp
     pages/playlists.cpp
+    pages/playlist_folders.cpp
     pages/playlist.cpp
     pages/folders.cpp
     pages/search.cpp

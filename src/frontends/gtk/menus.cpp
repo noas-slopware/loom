@@ -1259,20 +1259,12 @@ void newSmartPlaylist()
     app().present(d);
 }
 
-void newPlaylistFolder(const std::string &parentId)
-{
-    prompt("New folder", "", "", "Create", [parentId](const std::string &name) { S().call("createPlaylistFolder", J{{"name", name}, {"parentId", parentId}}); });
-}
+// Roon's folder dialogs live in pages/playlist_folders.cpp
+void newPlaylistFolder(const std::string &parentId) { folderNameDialog("", parentId, ""); }
 
-void renamePlaylistFolder(const std::string &folderId, const std::string &name)
-{
-    prompt("Rename folder", "", name, "Save", [folderId](const std::string &n) { S().call("renamePlaylistFolder", J{{"folderId", folderId}, {"name", n}}); });
-}
+void renamePlaylistFolder(const std::string &folderId, const std::string &name) { folderNameDialog(folderId, "", name); }
 
-void confirmDeletePlaylistFolder(const std::string &folderId, const std::string &name)
-{
-    confirm("Delete folder", "Delete the folder \"" + name + "\"?", "Delete", [folderId] { S().call("deletePlaylistFolder", J{{"folderId", folderId}}); });
-}
+void confirmDeletePlaylistFolder(const std::string &folderId, const std::string &name) { deleteFolderDialog(folderId, name); }
 
 void editPlaylist(const std::string &oid)
 {
@@ -1365,6 +1357,11 @@ void editPlaylist(const std::string &oid)
 }
 
 void movePlaylist(const std::string &oid)
+{
+    playlistFolderBrowser(oid, false);   // Roon's dialog_playlist_folder_browser (pages/playlist_folders.cpp)
+}
+
+[[maybe_unused]] static void movePlaylistFlat(const std::string &oid)
 {
     JsonObject *p = playlistRow(oid);
     AdwDialog *d = adw_dialog_new();

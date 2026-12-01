@@ -3,6 +3,7 @@
 #include "lists.h"
 
 #include <algorithm>
+#include <map>
 #include <memory>
 
 namespace loom::gtk::focus {
@@ -532,6 +533,8 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
         onClick(b, [colCopy, vcopy, panel] { toggleValue(colCopy.obj(), vcopy.obj(), panel->page); });
         gtk_box_append(GTK_BOX(col), b);
     }
+    if (!jlen(vals) && !jstr(c, "empty").empty())
+        gtk_box_append(GTK_BOX(col), label(jstr(c, "empty"), {"dim-label", "caption"}));
     if (!jstr(c, "more").empty()) {
         GtkWidget *more = gtk_button_new_with_label("View more");
         addClasses(more, {"flat", "focus-value"});
@@ -707,7 +710,6 @@ GtkWidget *panel(const std::string &page)
             GtkWidget *l = hbox(12);
             gtk_widget_set_halign(l, GTK_ALIGN_CENTER);
             gtk_box_append(GTK_BOX(l), adw_spinner_new());
-            gtk_box_append(GTK_BOX(l), label("Loading Focus…", {"dim-label"}));
             gtk_box_append(GTK_BOX(pn->row), l);
             pn->restore = -1;
             return;
@@ -955,9 +957,34 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
         if (bar->empty) {
             const std::string hint = emptyHint(page);
             adw_status_page_set_description(ADW_STATUS_PAGE(bar->empty), esc(hint.empty() ? bar->emptyBase : hint).c_str());
+            PageScope sc(page);
+            const std::string filter = jstr(view(), "filter");
+            if (!filter.empty()) {
+                static const std::map<std::string, std::string> nouns{{"albums", "albums"}, {"artists", "artists"}, {"composers", "composers"},
+                                                                      {"works", "compositions"}, {"tracks", "tracks"}, {"tags", "tags"},
+                                                                      {"genres", "genres"}, {"playlists", "playlists"}};
+                auto it = nouns.find(page);
+                adw_status_page_set_title(ADW_STATUS_PAGE(bar->empty), (it != nouns.end() ? "No " + it->second + " match \"" + filter + "\""
+                                                                                            : "No matches for \"" + filter + "\"").c_str());
+            } else if (hint.empty()) {
+                // nothing narrows the view: an offline storage location (Roon's library.storage_offline), else the empty library
+                bool offline = false;
+                JsonArray *items = jarr(S().propObj("alerts"), "items");
+                for (guint i = 0; i < jlen(items); ++i)
+                    offline = offline || jstr(jat(items, i), "kind") == "storage";
+                static const std::map<std::string, std::string> lib{{"albums", "albums"}, {"tracks", "tracks"}, {"works", "compositions"},
+                                                                    {"artists", "artists"}, {"composers", "composers"}};
+                auto it = lib.find(page);
+                if (offline) {
+                    adw_status_page_set_title(ADW_STATUS_PAGE(bar->empty), "It looks like one of your Storage locations could be offline.");
+                    adw_status_page_set_description(ADW_STATUS_PAGE(bar->empty), "Go to Storage settings and make sure everything is connected.");
+                } else if (it != lib.end()) {
+                    adw_status_page_set_title(ADW_STATUS_PAGE(bar->empty), ("You don't have any " + it->second + " in your library").c_str());
+                }
+            }
         }
     };
-    S().watchMany(box, {"albumsView", "browserViews"}, update);
+    S().watchMany(box, {"albumsView", "browserViews", "alerts"}, update);
     return box;
 }
 

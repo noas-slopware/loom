@@ -5,6 +5,7 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "lists.h"
 #include "../selection.h"
 #include "service-common.h"
 
@@ -58,9 +59,9 @@ GtkWidget *folderTile(bool tidal)
 GtkWidget *newMenu(Pl *s)
 {
     GMenu *m = g_menu_new();
-    g_menu_append(m, "New Playlist", "pl.playlist");
+    g_menu_append(m, "New playlist", "pl.playlist");
     g_menu_append(m, "New Smart Playlist", "pl.smart");
-    g_menu_append(m, "New Folder", "pl.folder");
+    g_menu_append(m, "New folder", "pl.folder");
     GtkWidget *mb = gtk_menu_button_new();
     GtkWidget *content = adw_button_content_new();
     adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), "list-add-symbolic");
@@ -78,7 +79,7 @@ GtkWidget *newMenu(Pl *s)
     };
     add("playlist", [] { newPlaylist(); });
     add("smart", [] { newSmartPlaylist(); });
-    add("folder", [s] { newPlaylistFolder(s->folderId); });
+    add("folder", [s] { folderNameDialog("", s->folderId, ""); });
     gtk_widget_insert_action_group(mb, "pl", G_ACTION_GROUP(group));
     g_object_unref(group);
     return mb;
@@ -143,8 +144,9 @@ GtkWidget *folderRow(Pl *s, JsonObject *f)
     adw_action_row_add_prefix(ADW_ACTION_ROW(row), folderTile(jbool(f, "tidal")));
     if (jbool(f, "custom")) {
         GMenu *m = g_menu_new();
-        g_menu_append(m, "Rename Folder…", "folder.rename");
-        g_menu_append(m, "Delete Folder", "folder.delete");
+        g_menu_append(m, "Rename...", "folder.rename");
+        g_menu_append(m, "Move...", "folder.move");
+        g_menu_append(m, "Delete...", "folder.delete");
         GtkWidget *mb = gtk_menu_button_new();
         gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-horizontal-symbolic");
         gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(m));
@@ -154,9 +156,13 @@ GtkWidget *folderRow(Pl *s, JsonObject *f)
         gtk_widget_set_tooltip_text(mb, "More");
         GSimpleActionGroup *group = g_simple_action_group_new();
         GSimpleAction *ren = g_simple_action_new("rename", nullptr);
-        on(ren, "activate", [id, name] { renamePlaylistFolder(id, name); });
+        on(ren, "activate", [id, name] { folderNameDialog(id, "", name); });
         GSimpleAction *del = g_simple_action_new("delete", nullptr);
-        on(del, "activate", [id, name] { confirmDeletePlaylistFolder(id, name); });
+        on(del, "activate", [id, name] { deleteFolderDialog(id, name); });
+        GSimpleAction *mv = g_simple_action_new("move", nullptr);
+        on(mv, "activate", [id] { moveFolderDialog(id); });
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(mv));
+        g_object_unref(mv);
         g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(ren));
         g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(del));
         g_object_unref(ren);
@@ -303,7 +309,7 @@ void render(Pl *s)
     gtk_widget_set_visible(s->empty, nothing);
     if (nothing) {
         const std::string t = !s->filter.empty() ? "No playlists or folders match \"" + s->filter + "\""
-                            : cur ? "No playlists in this folder yet."
+                            : cur ? "No playlists here yet!. Create a new playlist, or browse to another folder!"
                                   : "Your playlists will go here. Create one to get started!";
         adw_status_page_set_title(ADW_STATUS_PAGE(s->empty), t.c_str());
     }

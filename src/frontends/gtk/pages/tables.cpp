@@ -142,6 +142,45 @@ Cell *linkCell(std::string keyRole, std::string textRole, std::string kind)
 
 // Cover (or the bars while it plays) and the title.
 // firstOnly: History marks only its newest play of the playing track (the one that is on).
+// The per-column filter of a table column (browserViews[page].columns), "" when the column has none.
+std::string columnFilterKey(const std::string &page, const std::string &col)
+{
+    static const std::map<std::string, std::string> tracks{{"title", "title"}, {"album", "album"}, {"artist", "albumArtist"},
+                                                           {"artists", "artist"}, {"composer", "composer"}, {"path", "path"}};
+    static const std::map<std::string, std::string> works{{"title", "title"}, {"composer", "composer"}, {"period", "period"},
+                                                          {"form", "form"}, {"instrumentation", "instrumentation"}};
+    const auto &m = page == "tracks" ? tracks : works;
+    if (page != "tracks" && page != "works")
+        return {};
+    auto it = m.find(col);
+    return it == m.end() ? std::string() : it->second;
+}
+
+// popup_spreadsheet_filter: one input ("Filter"), applied as it is typed; an empty one clears the column's filter.
+void columnFilterDialog(const std::string &page, const std::string &key)
+{
+    JsonObject *view = jobj(S().propObj("browserViews"), page.c_str());
+    AdwDialog *d = adw_alert_dialog_new("Filter", nullptr);
+    GtkWidget *entry = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(entry), "Filter");
+    gtk_editable_set_text(GTK_EDITABLE(entry), jstr(jobj(view, "columns"), key.c_str()).c_str());
+    gtk_widget_set_name(entry, "column-filter");
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "close", "Close");
+    auto send = [page, key, entry] {
+        JsonObject *v = jobj(S().propObj("browserViews"), page.c_str());
+        J cols(jobj(v, "columns") ? jobj(v, "columns") : json_object_new());
+        cols.set(key.c_str(), std::string(gtk_editable_get_text(GTK_EDITABLE(entry))));
+        J next(v ? v : json_object_new());
+        next.set("columns", cols);
+        S().call("browserView", J{{"page", page}, {"view", next}});
+    };
+    on(entry, "search-changed", send);
+    on(entry, "activate", [d] { adw_dialog_close(d); });
+    app().present(d);
+    gtk_widget_grab_focus(entry);
+}
+
 // Roon's red marks after a track title: "Unavailable" (not playable), "Corrupt", " Live".
 std::string rowTags(JsonObject *row)
 {
@@ -422,8 +461,32 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         g_signal_connect(f, "teardown", drop, nullptr);
         const ColDef &def = t->spec.cols[i];
         GtkColumnViewColumn *col = gtk_column_view_column_new(def.title.c_str(), f);
-        if (def.width > 0)
+        const std::string widthKey = t->spec.stateKey + "." + def.id;
+        const int saved = t->spec.stateKey.empty() ? 0 : g_key_file_get_integer(app().state, "tableWidths", widthKey.c_str(), nullptr);
+        if (saved > 0)
+            gtk_column_view_column_set_fixed_width(col, saved);
+        else if (def.width > 0)
             gtk_column_view_column_set_fixed_width(col, def.width);
+        if (def.id != "more" && !t->spec.stateKey.empty()) {
+            gtk_column_view_column_set_resizable(col, TRUE);
+            g_signal_connect_data(col, "notify::fixed-width", cb(+[](GtkColumnViewColumn *c, GParamSpec *, gpointer key) {
+                const int w = gtk_column_view_column_get_fixed_width(c);
+                if (w > 0) {
+                    g_key_file_set_integer(app().state, "tableWidths", static_cast<const char *>(key), w);
+                    app().saveState();
+                }
+            }), g_strdup(widthKey.c_str()), +[](gpointer p, GClosure *) { g_free(p); }, GConnectFlags(0));
+        }
+        // LB-56 / LB-67: Roon's per-column text filters (popup_spreadsheet_filter), from the header's menu
+        if (const std::string fkey = columnFilterKey(t->spec.page, def.id); !fkey.empty()) {
+            GMenu *hm = g_menu_new();
+            GMenuItem *it = g_menu_item_new("Filter", nullptr);
+            g_menu_item_set_action_and_target_value(it, "tbl.filter", g_variant_new_string(fkey.c_str()));
+            g_menu_append_item(hm, it);
+            g_object_unref(it);
+            gtk_column_view_column_set_header_menu(col, G_MENU_MODEL(hm));
+            g_object_unref(hm);
+        }
         gtk_column_view_column_set_expand(col, def.expand);
         if (!def.sort.empty()) {
             GtkSorter *none = GTK_SORTER(gtk_custom_sorter_new(sortNothing, nullptr, nullptr));
@@ -455,6 +518,29 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
     }
     gtk_column_view_set_model(GTK_COLUMN_VIEW(view), sel);
     g_object_unref(sel);
+    if (!t->spec.page.empty()) {
+        GSimpleActionGroup *group = g_simple_action_group_new();
+        GSimpleAction *fa = g_simple_action_new("filter", G_VARIANT_TYPE_STRING);
+        g_signal_connect_data(fa, "activate", cb(+[](GSimpleAction *, GVariant *v, gpointer page) {
+            columnFilterDialog(static_cast<const char *>(page), g_variant_get_string(v, nullptr));
+        }), g_strdup(t->spec.page.c_str()), +[](gpointer p, GClosure *) { g_free(p); }, GConnectFlags(0));
+        g_action_map_add_action(G_ACTION_MAP(group), G_ACTION(fa));
+        g_object_unref(fa);
+        gtk_widget_insert_action_group(view, "tbl", G_ACTION_GROUP(group));
+        g_object_unref(group);
+        // the headers say which columns filter now
+        S().watch(view, "browserViews", [t] {
+            JsonObject *cols = jobj(jobj(S().propObj("browserViews"), t->spec.page.c_str()), "columns");
+            for (const ColDef &d : t->spec.cols) {
+                const std::string fk = columnFilterKey(t->spec.page, d.id);
+                auto it = t->byId.find(d.id);
+                if (fk.empty() || it == t->byId.end())
+                    continue;
+                const std::string val = jstr(cols, fk.c_str());
+                gtk_column_view_column_set_title(it->second, (val.empty() ? d.title : d.title + ": " + val).c_str());
+            }
+        });
+    }
 
     {
         GtkEventController *keys = gtk_event_controller_key_new();
@@ -842,7 +928,8 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
         JsonObject *v = jobj(S().propObj("browserViews"), viewPage.c_str());
         const bool narrowed = v && (!jstr(v, "filter").empty() || jbool(v, "favorites") || jlen(jarr(v, "focus")) > 0);
         const gint64 all = viewPage == "tracks" ? jint(jobj(S().propObj("home"), "stats"), "tracks", 0) : 0;
-        p.setTitle(title, !m->known ? "" : narrowed && all > n ? fmtThousands(n) + " of " + fmtThousands(all) + " " + noun : fmtThousands(n) + " " + word);
+        const std::string shownTitle = viewPage == "works" && jbool(v, "classical") ? std::string("My Classical Compositions") : title;
+        p.setTitle(shownTitle, !m->known ? "" : narrowed && all > n ? fmtThousands(n) + " of " + fmtThousands(all) + " " + noun : fmtThousands(n) + " " + word);
     };
     S().watch(stack, "browserViews", [update] { update({}); }, false);
     S().watchModel(stack, modelId, update);
@@ -872,8 +959,8 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
     s.placeholder = "audio-x-generic-symbolic";
     // Roon's default columns (survey N5c); the others it lists need data the Core doesn't send.
     s.cols = {
-        {"number", "#", "", 44, false, true, [] { return textCell("number", true, true); }},
-        {"title", "Track", "title", 0, true, true, [] { return titleCell("audio-x-generic-symbolic"); }},
+        {"number", "Track number", "", 70, false, true, [] { return textCell("number", true, true); }},
+        {"title", "Track name", "title", 0, true, true, [] { return titleCell("audio-x-generic-symbolic"); }},
         {"length", "Length", "length", 84, false, true, [] { return textCell("length", true, true); }},
         {"artist", "Album artist", "album_artist", 0, true, true, [] { return textCell("subtitle"); }},
         {"album", "Album", "album", 0, true, true, [] { return linkCell("albumKey", "albumTitle", "album"); }},
@@ -946,7 +1033,21 @@ AdwNavigationPage *pageCompositions(const NavArgs &args)
     s.narrowSub = [](JsonObject *r) { return join2(jstr(r, "subtitle"), join2(jstr(r, "date"), join2(jstr(r, "period"), jstr(r, "form")))); };
     s.narrowTrail = "";
     s.empty = statusPage("loom-composition-symbolic", "No compositions", "Compositions in your library show up here.");
-    s.bar = focus::BarSpec{"works", "compositions", true, true, true, {}, nullptr, "Compositions in your library show up here."};
+    // workbrowser_classical_toggle: "Show all compositions" / "Show Only classical compositions" (sic)
+    GtkWidget *classical = gtk_button_new_with_label("Show Only classical compositions");
+    addClasses(classical, {"flat"});
+    gtk_widget_set_valign(classical, GTK_ALIGN_CENTER);
+    gtk_widget_set_name(classical, "works-classical");
+    onClick(classical, [] {
+        JsonObject *v = jobj(S().propObj("browserViews"), "works");
+        J next(v ? v : json_object_new());
+        next.set("classical", !jbool(v, "classical"));
+        S().call("browserView", J{{"page", "works"}, {"view", next}});
+    });
+    S().watch(classical, "browserViews", [classical] {
+        gtk_button_set_label(GTK_BUTTON(classical), jbool(jobj(S().propObj("browserViews"), "works"), "classical") ? "Show all compositions" : "Show Only classical compositions");
+    });
+    s.bar = focus::BarSpec{"works", "compositions", true, true, true, {classical}, nullptr, "Compositions in your library show up here."};
     s.load = [] { S().fetchRows("library:works", 0, 125); };
     s.selectRole = "oid";
     s.selectTip = "Select compositions";
