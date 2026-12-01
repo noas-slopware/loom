@@ -142,8 +142,16 @@ Prop `signalPath` (the selected zone; updates live):
 { quality: "Inactive"|"LowQuality"|"HighQuality"|"Lossless"|"Enhanced"|"None", label, tone, clipping, clickable, tooltip,
   processingSpeed, dropoutCount, dropoutSeconds,
   endpoints:[{ id, name, available, supportsMuse, quality, label, tone, clipping, processingSpeed,
-               stages:[{ uid, kind, title, subtitle, quality, label, tone, learnMore }] }] }
+               stages:[{ uid, kind, title, subtitle, quality, label, tone, learnMore, bubble }] }] }
 ```
+Stage texts are Roon's (`win_signal_path`): `title`, `learnMore` and, for stages loomd has no own subtitle for (vendor DSP,
+amplifiers, MQA, WiSA, EQ, ...), `subtitle` come from the popup's rules (`src/daemon2/live/SignalPathTexts2.inc`, generated
+from the disassembly: about 270 titles, 270 explanations and 320 subtitles, first match wins). The Output title stays the
+device model of the first output and RAAT's the device name. A stage loomd can't name is "Unknown filter" with "Unknown
+element in the Signal path. Check to make sure your software is up to date.". `bubble` is the stage's leading image:
+`signal_path_meridian`, `_airplay` (also Cast), `_devialet`, `_sonos`, `_kef`, `_songcast_direct`, `_roonspeakers` (also
+RAAT), `signal_path_mqa` (the first MQA stage), `signal_path_default_output` (the last stage), or "" (the source shows the
+format in caps, other stages the circle and dot).
 `tone` -> Roon's dot: `purple` Lossless (sparkle, edge #9D88EE), `blue` Enhanced (sparkle, edge #5D9CE1), `green` High quality (#57C6B9), `yellow` Lossy (#E6BB72), `red` clipping (#E02954), `off` grey (light #2C2C2E at 40%, dark #FFFFFF at 10%), not clickable. The dot sits left of Previous; clicking opens the popup: "Signal path: <label>", "Click on any stage of the path to Learn more", per endpoint its stages; clicking a stage shows `learnMore`.
 
 ## Roon Radio and the queue
@@ -151,6 +159,78 @@ Prop `signalPath` (the selected zone; updates live):
 Prop `radioInfo` `{auto, canAutoNow, running, channel, loop, paused, status, recomputing, supportsLibraryOnly, libraryOnly, supportsExplicitFilter, explicitFilter, supportsFeedback, debugId, seed}`. Idle panel (`!running`): "Roon Radio", "Automatically pick music based on your queue" (or "Paused when loop is on" when `paused`), switch Yes/No (`call radio {on}`, insensitive while `paused`). Running panel: `seed` text, "Limit Roon Radio to library" switch when `supportsLibraryOnly` (`setRadioLibraryOnly {on}`), End (`endRadio`). Radio ⋮: "Filter explicit content in Roon Radio" (`setRadioExplicitFilter {on}`), "Limit Roon Radio to library", "Copy Roon Radio Debug ID" (`debugId`).
 
 Prop `queueInfo` `{count, currentIndex (-1 = nothing current), trackCountRemaining, lengthSecondsRemaining, lengthSeconds, clearLabel ("Clear upcoming"|"Clear all"|""), liveRadio}`. Header: "N tracks remaining (m:ss)" / "1 track remaining (m:ss)" / "Nothing queued"; `clearLabel` link -> `call clearQueueAuto` (click and long-press). Queue rows have `kind`: `now`, `upcoming`, `played`, `skipped` (consecutive `skipped` rows show as one "N skipped items" group, Expand/Collapse), and `thumbsUp`. Selection bar: `queueMoveTo {ids, to: "next"|"end"}`, `radioThumb {id, up}`.
+
+Queue rows also carry (loomd2, `queue_row` in queue.broo): `secondsPlayed`, `playedPercent` (0..100) and `playedBy` (the
+profile) for "Played <percent> by <profile> <when>" with `lastPlayed` (ISO date, "" = never), `available` / `corrupt`
+("Unavailable" / "Corrupt" after the title), `favorite` (the heart), `hasLyrics` (the "View lyrics" button: `trackAction
+{oid: trackOid, action: "lyrics"}`), `artists` (`[{key, name}]`, the artist line's links) and `currentPart`
+(1-based playing part of a multi-track item, 0 = none: Now Playing's "Part <currentPart> of <partCount>").
+
+Drag and drop with a selection: `call queueMoveItems {ids: [row ids], where: "before"|"after", relativeTo: row id}`
+(`Queue::MoveItems(IEnumerable<TransportItem>, InsertionPoint, TransportItem)`); the current item can't be dragged.
+
+Roon Radio's next pick (the recommendation card at the end of the queue and the "Coming up" bar): send `call
+radioRecommendation {on: true}` while a queue page or the bar is showing (`on: false` when none is; Roon builds its swim
+browser only then). Prop `radioRecommendation {zone, swim, loading, status, item: {id, trackOid, title, workTitle, artist,
+image, albumKey, length} | null}` (`Swim::UpcomingItemsQuery`, the first item); hide the card while `loading`. Thumbs up
+`call radioAddToQueue {id: item.id}` (`Swim::AddToQueue`; Roon then shows "ADDED TO QUEUE" with the title and an arrow to the
+queue), thumbs down `call radioPickAnother {id}` (`Swim::PickAnother`, then the feedback popup). The bar: "Coming up in
+<n> seconds" when Roon Radio is on, the zone isn't a live radio channel, loop is off, and
+`queueInfo.lengthSecondsRemaining` minus the position is small; dismiss X. Its popup settings are the `radioPopups` setting:
+after a few bars ("count", raised by the frontend each time one shows) Roon asks "Disable Roon Radio notifications? You
+can turn them back on in Settings > Setup." with "Disable Roon Radio notifications" (`hideRadioPopup: true`) and "Keep
+notifications enabled" (`hideDisablePopup: true`); no bar while `hideRadioPopup`.
+
+Lyrics credit: prop `lyricsCredit {trackOid, author, publisher}` follows the playing track's Roon lyrics (" - <author>
+(<publisher>)" under the text, then "Lyrics Licensed & Provided by LyricFind"); the "View lyrics..." sheet
+(`trackSheet` kind `lyrics`) carries `author` and `publisher` too.
+
+## Zones and outputs
+
+What the internal link adds to `zones` (loomd2; the public API's zones are the base, matched by `hex(ZoneId)` or the name;
+outputs by `hex(EndpointId)`, the name or the order). Zone: `zoneOid`, `mode` ("Track" | "Channel" | "AudioInputTrack" |
+"AudioInputChannel"), `canPlay`, `canPause`, `canSkip` (transport buttons follow these with `canNext`, `canPrevious`,
+`canSeek`), `canUndo`, `sleepPendingAtTrackEnd` (the `sleep_badge`), `iconKey`, `isPrivate`, `canGroup` (Roon's "Group"
+button: the first endpoint has a link candidate), `supportsLevelingTarget` / `levelingTarget`, `supportsLevelingDefault` /
+`levelingDefault`; in mode Channel `channel {oid, key, name, location, image, title, subtitle, trackTitle, albumTitle,
+mainPerformer, trackImage, length}` (the station page is `key`), in the AudioInput modes `audioInput {displayName, oneLine1,
+twoLine1, twoLine2, threeLine1, threeLine2, threeLine3, icon, image, length}` (the X stops the zone: `stop`). Each output:
+`endpointOid`, `endpointName` ("" shows as "Unnamed"), `type` (Local, Meridian, AirPlay, Sonavox, Raat, Squeezebox,
+HQPlayer, Sonos, Devialet, Kef, Linn, Cast), `typeText` (Zone info: "Connected Audio device", "Meridian Audio networked
+device", "AirPlay networked device", "Devialet AIR device", "Sonos networked device", "KEF networked device", "Squeezebox
+networked device", "RAAT Audio device" or the RAAT server's machine name, else "Networked Audio device"), `device` (the line
+under the name: the device name, Squeezebox its model, Meridian "<model>#<serial>"), `deviceInfo` (interface name or IP
+address), `isPrivate` (the `matter_private` badge, "Private audio output"), `available` (else `bgwork_error`, "Zone is not
+available"), `controlType` (None, DigitalAttenuationDb, Meridian, Other, Fixed, Incremental, TemporarilyUnavailable,
+HiddenNumber), `supportsVolumeLimits`, `hardMin`, `hardMax`, `softLimit`, `supportsStandby`, `isStandby`, `linkCandidates
+[{output, zone}]` (what may join this zone; every other output is one of "<n> zones can't be grouped here.").
+
+Calls (all `call`, `zone` = a zone id, default the selected zone; `output` = an output id):
+- `skip {zone?}` (`Zone::Skip()`, the "Skip" button of skip-only streams), `stop {zone?}` (long press on Pause).
+- `undo {zone?}` (`Zone::Undo()`): the play toast's "Undo". Prop `playFeedback {seq, zone, text, undo}` after every play:
+  `text` is Roon's ("Playing 1 track", "Playing <n> tracks", "Playing tracks", "1 track Added to queue", "<n> tracks Added to
+  queue", "1 track will play next", "<n> tracks will play next", "Shuffling ...", "Started live radio", "Playing <artist>",
+  "Started Roon Radio", "Started shuffle", "Wait until Measurement is Complete", "Nothing to play"); show "Undo" while `undo`
+  and the zone's `canUndo`.
+- `outputRename {output, name}` (`Endpoint::SetName`; "" = Unnamed).
+- `volumeStep {output, dir: "up"|"down", limit: "softlimit"|"hardlimit", step?}`: Roon's + / - buttons (tooltips "Volume
+  up" / "Volume down"): an Incremental control gets `IncrementVolumeDouble(±step)`, the rest `SetVolumeDouble` of the stepped
+  value, stopping at the soft limit (`limit: "softlimit"`) or the hard maximum and at the hard minimum; a press unmutes.
+  Repeat while held. The slider's drag stops at `softLimit` until released.
+- `standby {output}` (`Endpoint::ToggleStandby()`), `convenienceSwitch {output}` (`Endpoint::ConvenienceSwitch`).
+- `group {zone?, outputs: [output ids]}`: Roon's grouping dialog's Save: the zone keeps its first output and ends up with
+  exactly `outputs` (`Transport::UnlinkEndpoints` of the unticked, then `LinkEndpoints(zone, ticked candidates)`);
+  `ungroup {zone?}` (`UnlinkEndpoints` of all of them). The selected zone then follows the first output's new zone.
+- `transfer {zone?, to}` (`Transport::Transfer(from, to)`); on success the selected zone becomes `to`.
+- Prop `zoneOp {op: "link"|"transfer", state: "busy"|"done"|"failed", text: "Linking..."|"Transferring...", error, seq}`
+  drives the spinner and the error (Roon's transfer error text lives in its translation table, not in the client: show the
+  status).
+- `zoneSetting {key: "levelingTarget", value: -14..-25}` ("-14LUFS (Default)" ... "-25LUFS") and `{key: "levelingDefault",
+  value: 0..-24}` ("No Adjustment", "-1dB" ... "-24dB"); a crossfade above 0 seconds from 0 also sets the analysis speed to
+  Normal when it is Off. `zoneSettings` carries `sleepPendingAtTrackEnd` ("Playback will stop at the end of this track"),
+  the leveling fields and `analysisSupported` (the Crossfade row shows only then).
+
+Without the internal link, `group`, `ungroup` and `transfer` go through the extension API as before.
 
 ## Extensions
 
