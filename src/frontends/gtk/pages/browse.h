@@ -130,7 +130,8 @@ GtkWidget *artistEssentials(const std::string &artistKey);
 GtkWidget *artistConcerts(const std::string &artistKey);
 
 // Roon's genre editor (genre ⋯ > Edit…) as a dialog.
-void openGenreEditor(const std::string &name);
+// The genre editor; oid = the genre object (loadGenreEdit {oid}), "" = by name.
+void openGenreEditor(const std::string &name, const std::string &oid = {});
 
 // Calls fn when the page's scroller gets within `px` of its end.
 void onNearEnd(GtkWidget *scroller, GtkWidget *owner, double px, std::function<void()> fn);

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <tuple>
 
 namespace loom::gtk {
 
@@ -465,7 +466,27 @@ GtkWidget *flowRoot(std::function<void(const std::string &)> open)
     return root;
 }
 
-void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &rows)
+// Right-click, long-press and the Menu key on a genre tile: Roon's genre menu for that genre (its object id).
+void genreTileMenu(GtkWidget *tile, const std::string &oid, const std::string &name)
+{
+    if (oid.empty())
+        return;
+    const J hint{{"title", name}, {"subtitle", "Genre"}, {"context", "grid"}};
+    onContextMenu(tile, [tile, oid, hint](double x, double y) { openItemMenuAt(tile, x, y, "genre", oid, hint); });
+    GtkEventController *keys = gtk_event_controller_key_new();
+    g_signal_connect_data(keys, "key-pressed", cb(+[](GtkEventControllerKey *, guint keyval, guint, GdkModifierType state, gpointer ud) -> gboolean {
+        if (keyval != GDK_KEY_Menu && !(keyval == GDK_KEY_F10 && (state & GDK_SHIFT_MASK)))
+            return FALSE;
+        auto *a = static_cast<std::tuple<GtkWidget *, std::string, J> *>(ud);
+        GtkWidget *t = std::get<0>(*a);
+        openItemMenuAt(t, gtk_widget_get_width(t) / 2.0, gtk_widget_get_height(t) / 2.0, "genre", std::get<1>(*a), std::get<2>(*a));
+        return TRUE;
+    }), new std::tuple<GtkWidget *, std::string, J>(tile, oid, hint),
+        +[](gpointer p, GClosure *) { delete static_cast<std::tuple<GtkWidget *, std::string, J> *>(p); }, GConnectFlags(0));
+    gtk_widget_add_controller(tile, keys);
+}
+
+void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &rows, const std::vector<std::string> &oids = {})
 {
     auto *fd = static_cast<FlowData *>(g_object_get_data(G_OBJECT(root), "flow-data"));
     clearChildren(fd->wrap);
@@ -475,6 +496,8 @@ void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &ro
         genreTileSet(tile, r[0], r[1], r[2]);
         const std::string name = r[0];
         onActivate(tile, [fd, name] { fd->open(name); });
+        if (size_t i = size_t(&r - rows.data()); i < oids.size())
+            genreTileMenu(tile, oids[i], name);
         adw_wrap_box_append(ADW_WRAP_BOX(fd->wrap), tile);
         fd->tiles.push_back(tile);
     }
@@ -497,10 +520,13 @@ GtkWidget *genreModelGrid(const std::string &modelId)
     auto fill = [root, modelId](const ModelChange &) {
         Model *m = S().model(modelId);
         std::vector<std::array<std::string, 3>> rows;
+        std::vector<std::string> oids;
         for (int i = 0; i < m->count(); ++i)
-            if (JsonObject *r = m->row(i))
+            if (JsonObject *r = m->row(i)) {
                 rows.push_back({jstr(r, "title").empty() ? jstr(r, "key") : jstr(r, "title"), jstr(r, "image"), jstr(r, "trailing")});
-        flowFill(root, rows);
+                oids.push_back(jstr(r, "oid"));
+            }
+        flowFill(root, rows, oids);
     };
     setMargins(root, 6, 18, 24, 18);
     S().watchModel(root, modelId, fill);

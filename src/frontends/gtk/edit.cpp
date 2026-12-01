@@ -371,6 +371,54 @@ void build(Editor *e, JsonObject *info)
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(flags), e->pickRow);
     }
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(flags));
+    // Your file (local files only): rescan, re-identify, re-analyze with Roon's descriptions, and Delete (the same flow as the selection bar).
+    if (JsonObject *t = jobj(info, "title"); t && jbool(t, "hasFile")) {
+        const bool alb = e->kind == "album";
+        GtkWidget *fg = adw_preferences_group_new();
+        adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(fg), "Your file");
+        struct Op {
+            const char *name, *call, *icon, *album, *track, *albumText, *trackText;
+        };
+        static const Op ops[] = {
+            {"edit-rescan", "libReScan", "view-refresh-symbolic", "Rescan album", "Rescan track",
+             "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album.",
+             "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder."},
+            {"edit-reidentify", "libReIdentify", "system-search-symbolic", "Re-identify album", "Re-identify track",
+             "Tries to match these albums to Roon's database, just like a new import. This will not affect any edits you've made previously.",
+             "Tries to match these tracks to Roon's database, just like a new import. This will not affect any edits you've made previously."},
+            {"edit-reanalyze", "libReAnalyze", "emblem-system-symbolic", "Re-analyze album", "Re-analyze track",
+             "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis.",
+             "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis."},
+        };
+        for (const Op &op : ops) {
+            GtkWidget *row = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), alb ? op.album : op.track);
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(row), alb ? op.albumText : op.trackText);
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+            adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name(op.icon));
+            gtk_widget_set_name(row, op.name);
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+            const std::string method = op.call, kind = e->kind, oid = e->oid;
+            on(row, "activated", [method, kind, oid] { S().call(method, J{{"kind", kind}, {"oids", Jv::strings({oid})}}); });
+            adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), row);
+        }
+        GtkWidget *del = adw_action_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(del), "Delete…");
+        adw_action_row_add_prefix(ADW_ACTION_ROW(del), gtk_image_new_from_icon_name("user-trash-symbolic"));
+        gtk_widget_add_css_class(del, "error");
+        gtk_widget_set_name(del, "edit-delete");
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(del), TRUE);
+        {
+            const std::string kind = e->kind, oid = e->oid;
+            on(del, "activated", [e, kind, oid] {
+                adw_dialog_close(e->dialog);
+                S().call("previewDelete", J{{"kind", kind}, {"oid", oid}});
+            });
+        }
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), del);
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(fg));
+    }
     if (anyEdit(info, e->kind)) {
         GtkWidget *rg = adw_preferences_group_new();
         GtkWidget *rb = gtk_button_new_with_label("Revert edits");
@@ -475,6 +523,7 @@ void openMetadataEditor(const std::string &kind, const std::string &oidIn)
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
     e->stack = adw_view_stack_new();
     e->body = vbox(0);
+    gtk_widget_set_name(e->body, "edit-body");
     adw_view_stack_add_named(ADW_VIEW_STACK(e->stack), spinnerPage(), "loading");
     adw_view_stack_add_named(ADW_VIEW_STACK(e->stack), statusPage("dialog-warning-symbolic", "Roon didn't send the editor.", "Close this and try again."), "failed");
     adw_view_stack_add_named(ADW_VIEW_STACK(e->stack), e->body, "form");

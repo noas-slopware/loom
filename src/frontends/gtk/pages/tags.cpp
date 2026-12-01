@@ -195,13 +195,15 @@ AdwNavigationPage *pageTags(const NavArgs &args)
                     tr = "1 item";
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(tr, {"dim-label", "numeric"}));
             }
-            const std::string key = jstr(r, "key"), toid = jstr(r, "oid").empty() ? key : jstr(r, "oid");
+            const std::string key = jstr(r, "key"), toid = jstr(r, "oid");   // the Tag object: loomd refuses a TagId sent as oid
             const J rowHint{{"title", jstr(r, "title")}, {"subtitle", "Tag"}, {"context", "grid"}, {"shared", jbool(r, "shared")}};
             GtkWidget *more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
             gtk_widget_set_valign(more, GTK_ALIGN_CENTER);
+            gtk_widget_set_sensitive(more, !toid.empty());
             onClick(more, [more, toid, rowHint] { openItemMenu(more, "tag", toid, rowHint); });
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), more);
-            onContextMenu(row, [row, toid, rowHint](double x, double y) { openItemMenuAt(row, x, y, "tag", toid, rowHint); });
+            if (!toid.empty())
+                onContextMenu(row, [row, toid, rowHint](double x, double y) { openItemMenuAt(row, x, y, "tag", toid, rowHint); });
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
             setRowActivate(row, [key] { app().openTag(key); });
@@ -328,7 +330,7 @@ GtkWidget *sectionFor(const std::string &kind, const std::string &title, const s
             GtkWidget *more = row.more;
             auto tagOid = [] {
                 JsonObject *info = S().propObj("tagInfo");
-                return jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
+                return jstr(info, "oid");
             };
             onClick(more, [more, copy, tagOid] { trackMenuFor(more, copy.obj(), "tagItem", J{{"tagOid", tagOid()}}); });
             onContextMenu(row.root, [root = row.root, copy, tagOid](double x, double y) {
@@ -412,7 +414,8 @@ void renderTag(const std::shared_ptr<TagPageState> &st)
             GtkWidget *mb = iconButton("view-more-symbolic", "More", {"circular"});
             gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
             gtk_widget_set_name(mb, "tag-more");
-            const std::string tagOid = jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
+            const std::string tagOid = jstr(info, "oid");
+            gtk_widget_set_sensitive(mb, !tagOid.empty());
             onClick(mb, [mb, tagOid, name, shared] {
                 openItemMenu(mb, "tag", tagOid, J{{"title", name}, {"subtitle", "Tag"}, {"shared", shared}, {"context", "tagPage"}});
             });
@@ -525,29 +528,14 @@ AdwNavigationPage *pageTag(const NavArgs &args)
         if (!s)
             return;
         JsonObject *info = S().propObj("tagInfo");
-        const std::string oid = jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
+        const std::string oid = jstr(info, "oid");
         promptDialog("Rename tag", {}, "Name", jstr(info, "name"), "Save", [oid](const std::string &n) {
             S().call("renameTag", J{{"oid", oid}, {"name", n}});
         });
     });
-    st->actions.add("shared", [] {
-        JsonObject *info = S().propObj("tagInfo");
-        const std::string oid = jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
-        if (jbool(info, "shared")) {
-            // Assign to the current profile.
-            std::string prof;
-            JsonArray *ps = S().propArr("profiles");
-            for (guint i = 0; i < jlen(ps); ++i)
-                if (jstr(jat(ps, i), "id") == S().propStr("profileId"))
-                    prof = jstr(jat(ps, i), "oid").empty() ? jstr(jat(ps, i), "id") : jstr(jat(ps, i), "oid");
-            S().call("setTagOwner", J{{"oid", oid}, {"profileOid", prof}});
-        } else {
-            S().call("setTagOwner", J{{"oid", oid}, {"profileOid", ""}});
-        }
-    });
     st->actions.add("delete", [] {
         JsonObject *info = S().propObj("tagInfo");
-        const std::string oid = jstr(info, "oid").empty() ? jstr(info, "id") : jstr(info, "oid");
+        const std::string oid = jstr(info, "oid");
         deleteTagConfirm(oid, jstr(info, "name"));
     });
 

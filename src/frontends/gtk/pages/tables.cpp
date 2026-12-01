@@ -840,23 +840,22 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
     s.selectRole = "oid";
     s.selectTip = "Select tracks";
     s.selectSetup = [](Selection &sel) {
-        SelAction act;
-        act.label = "Actions";
-        act.icon = "view-more-symbolic";
-        act.name = "tracks-actions";
-        act.choices = [] {
-            return std::vector<std::pair<std::string, std::string>>{{"Hide tracks", "hide"}, {"Unhide tracks", "unhide"}, {"Rescan tracks", "rescan"},
-                                                                     {"Re-identify tracks", "reidentify"}, {"Re-analyze tracks", "reanalyze"}};
+        SelectionTarget t;
+        t.kind = "track";
+        t.row = [](const std::string &id) -> JsonObject * {
+            Model *m = S().model("library:tracks");
+            for (int i = 0; i < m->count(); ++i)
+                if (JsonObject *r = m->row(i); r && jstr(r, "oid") == id)
+                    return r;
+            return nullptr;
         };
-        Selection *self = &sel;
-        act.run = [self](const std::vector<std::string> &ids, const std::string &what) {
-            if (what == "hide" || what == "unhide")
-                S().call("libHide", J{{"kind", "track"}, {"oids", Jv::strings(ids)}, {"hide", what == "hide"}});
+        t.menu = [row = t.row](GtkWidget *anchor, const std::string &id) {
+            if (JsonObject *r = row(id))
+                trackMenuFor(anchor, r, "tracks");
             else
-                S().call(what == "rescan" ? "libReScan" : what == "reidentify" ? "libReIdentify" : "libReAnalyze", J{{"kind", "track"}, {"oids", Jv::strings(ids)}});
-            self->setOn(false);
+                openItemMenu(anchor, "track", id, J{{"context", "tracks"}});
         };
-        sel.actions = {act};
+        librarySelectionActions(sel, t);
     };
     return tablePage(args, std::move(s));
 }

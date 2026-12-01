@@ -3,6 +3,8 @@
 // open, and the paged cover grid.
 #include "focus.h"
 #include "lists.h"
+#include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 
@@ -31,8 +33,58 @@ AdwNavigationPage *pageAlbums(const NavArgs &args)
     spec.emptyBase = "Nothing in your library matches this view.";
     adw_toolbar_view_add_top_bar(p.toolbar, focus::browserBar(p, spec));
 
+    // Multi-select (Roon's selection bar): a header toggle, checks on the covers and the bar at the bottom.
+    auto *sel = new Selection;
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    auto rowFor = [](const std::string &oid) -> JsonObject * {
+        Model *m = S().model("albums");
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i); r && jstr(r, "oid") == oid)
+                return r;
+        return nullptr;
+    };
+    sel->allIds = [] {
+        std::vector<std::string> v;
+        Model *m = S().model("albums");
+        for (int i = 0; i < m->count(); ++i)
+            if (JsonObject *r = m->row(i))
+                v.push_back(jstr(r, "oid"));
+        return v;
+    };
+    SelectionTarget target;
+    target.kind = "album";
+    target.row = rowFor;
+    target.menu = [rowFor](GtkWidget *anchor, const std::string &oid) {
+        J hint{{"context", "grid"}};
+        if (JsonObject *r = rowFor(oid)) {
+            hint.set("title", jstr(r, "title")).set("subtitle", jstr(r, "artist")).set("image", jstr(r, "image"));
+            if (!jstr(r, "key").empty())
+                hint.set("albumKey", jstr(r, "key"));
+        }
+        openItemMenu(anchor, "album", oid, hint);
+    };
+    librarySelectionActions(*sel, target);
+    GtkWidget *toggle = gtk_toggle_button_new();
+    gtk_button_set_icon_name(GTK_BUTTON(toggle), "selection-mode-symbolic");
+    gtk_widget_set_name(toggle, "select-toggle");
+    gtk_widget_set_tooltip_text(toggle, "Select albums");
+    adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), toggle);
+    GtkWidget *bar = sel->bar();
+    adw_toolbar_view_add_bottom_bar(p.toolbar, bar);
+    adw_toolbar_view_set_reveal_bottom_bars(p.toolbar, FALSE);
+    AdwToolbarView *toolbar = p.toolbar;
+    sel->modeChanged = [toggle, toolbar](bool on) {
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), on);
+        adw_toolbar_view_set_reveal_bottom_bars(toolbar, on);
+    };
+    on(toggle, "toggled", [toggle, sel] { sel->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
+    onDestroy(p.widget(), [sel] { sel->modeChanged = nullptr; });
+
     // The grid.
-    GtkWidget *grid = cellGrid("albums", CellOptions{false, 168, true, "album"});
+    CellOptions cellOpts{false, 168, true, "album"};
+    cellOpts.select = sel;
+    cellOpts.selectRole = "oid";
+    GtkWidget *grid = cellGrid("albums", cellOpts);
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), grid);

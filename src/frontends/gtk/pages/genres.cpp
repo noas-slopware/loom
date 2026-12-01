@@ -93,9 +93,9 @@ void editorSync(Editor *e)
 
 } // namespace
 
-void openGenreEditor(const std::string &name)
+void openGenreEditor(const std::string &name, const std::string &oid)
 {
-    S().call("loadGenreEdit", J{{"name", name}});
+    S().call("loadGenreEdit", oid.empty() ? J{{"name", name}} : J{{"oid", oid}});
     auto *e = new Editor;
     e->name = name;
     AdwDialog *d = adw_dialog_new();
@@ -258,13 +258,14 @@ JsonObject *genreNow(const GenreP &st)
     return g && jstr(g, "name") == st->name ? g : nullptr;
 }
 
-GtkWidget *genreMenu(const std::string &name)
+GtkWidget *genreMenu(const std::string &name, const std::string &oid)
 {
     // Roon's genre menu (Add to tag, Edit...): the item menu of the open genre
     GtkWidget *mb = iconButton("view-more-symbolic", "More", {"circular"});
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
     gtk_widget_set_name(mb, "genre-more");
-    onClick(mb, [mb, name] { openItemMenu(mb, "genre", "", J{{"title", name}, {"subtitle", "Genre"}, {"context", "grid"}}); });
+    gtk_widget_set_sensitive(mb, !oid.empty());   // the menu is about that genre object
+    onClick(mb, [mb, name, oid] { openItemMenu(mb, "genre", oid, J{{"title", name}, {"subtitle", "Genre"}, {"context", "grid"}}); });
     return mb;
 }
 
@@ -284,13 +285,13 @@ GtkWidget *buildGenreHero(const GenreP &st, JsonObject *g)
         const std::string parent = jstr(g, "parent");
         if (!parent.empty())
             h.eyebrowMarkup = "Subgenre of <a href=\"" + esc(href("genre", parent)) + "\">" + esc(parent) + "</a>";
-        const std::string name = st->name;
-        h.buttons = [name](bool onImage) {
+        const std::string name = st->name, goid = jstr(g, "oid");
+        h.buttons = [name, goid](bool onImage) {
             GtkWidget *buttons = adw_wrap_box_new();
             adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
             adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("genre", [name](const std::string &how) { S().call("playGenre", J{{"name", name}, {"how", how}}); }));
-            GtkWidget *more = genreMenu(name);
+            GtkWidget *more = genreMenu(name, goid);
             if (onImage)
                 gtk_widget_add_css_class(more, "osd");
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), more);

@@ -50,6 +50,12 @@ public:
     // Roon's selection bar: count, Select all / Deselect all, the actions, close.
     GtkWidget *bar();
     std::vector<std::string> list() const { return std::vector<std::string>(ids.begin(), ids.end()); }
+    // The selected ids in the list's own order (allIds order), for actions that play them; falls back to list().
+    std::vector<std::string> ordered() const;
+    // The bar's button named `name` (SelAction::name), or nullptr: where a menu from the bar anchors.
+    GtkWidget *button(const std::string &name) const;
+    // Puts one check button back in step with `ids` (a recycled grid cell was bound to another item).
+    void syncCheck(GtkWidget *check);
 
     // The selection Ctrl+A / Ctrl+D act on (the one in select mode), or nullptr.
     static Selection *active();
@@ -66,5 +72,15 @@ private:
     std::vector<GtkWidget *> m_buttons;
     friend struct SelectionBarCtx;
 };
+
+// What a library list's selection bar offers (Roon's: count, Select all / Deselect all, Play, Edit, the ⋯ menu, Delete). Items are tracks or
+// albums, named by their object ids. Hide / Unhide, Rescan, Re-identify, Re-analyze and "Group alternate versions" take every selected item;
+// the calls for Edit, ⋯ and Delete take one object, so those buttons wait for exactly one.
+struct SelectionTarget {
+    std::string kind;   // "track" | "album"
+    std::function<JsonObject *(const std::string &id)> row;                // the item's row, when it is loaded
+    std::function<void(GtkWidget *anchor, const std::string &id)> menu;    // the item's ⋯ menu
+};
+void librarySelectionActions(Selection &sel, const SelectionTarget &target);
 
 } // namespace loom::gtk

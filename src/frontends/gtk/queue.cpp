@@ -600,7 +600,7 @@ GtkWidget *queuePage()
     gtk_widget_set_tooltip_text(shuf, "Shuffle");
     GtkWidget *more = iconButton("view-more-symbolic", "Queue", {"flat"});
     gtk_widget_set_name(more, "queue-more");
-    onClick(more, [more] { openItemMenu(more, "queueAll", "", J()); });
+    onClick(more, [more] { openItemMenu(more, "queueAll", "", J{{"title", "Queue"}}); });
     gtk_box_append(GTK_BOX(bar), loop);
     gtk_box_append(GTK_BOX(bar), shuf);
     gtk_box_append(GTK_BOX(bar), more);
@@ -796,7 +796,7 @@ GtkWidget *queuePage()
                 r->lastX = r->lastY = -1;
                 auto it = q->index.find(id);
                 JsonObject *o = it == q->index.end() ? nullptr : rowAt(it->second);
-                openQueueRowMenu(r->box, x, y, id, o && kindOf(o) == "now");
+                openQueueRowMenu(r->box, x, y, id, o && kindOf(o) == "now", o && jbool(o, "viewParts"));
                 break;
             }
     }), q);

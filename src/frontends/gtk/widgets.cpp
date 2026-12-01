@@ -1,4 +1,5 @@
 #include "widgets.h"
+#include "selection.h"
 
 #include "menus.h"
 
@@ -262,7 +263,11 @@ void adaptivePopover(GtkWidget *pop, const std::string &title)
             auto *pop = GTK_WIDGET(ud);
             auto *s = static_cast<SheetState *>(g_object_get_data(G_OBJECT(pop), "sheet-state"));
             if (s && s->child) {
-                gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(gtk_widget_get_ancestor(s->child, GTK_TYPE_SCROLLED_WINDOW)), nullptr);
+                // The sheet's own scroller holds it (through a viewport). Start above the content: a menu's content is a scroller itself,
+                // and the ancestor of a widget includes the widget, which would empty the menu instead of taking it out of the sheet.
+                if (GtkWidget *up = gtk_widget_get_parent(s->child))
+                    if (GtkWidget *sheet = gtk_widget_get_ancestor(up, GTK_TYPE_SCROLLED_WINDOW))
+                        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sheet), nullptr);
                 gtk_popover_set_child(GTK_POPOVER(pop), s->child);
                 g_object_unref(s->child);
                 s->child = nullptr;
@@ -536,7 +541,7 @@ std::string peopleMarkup(JsonArray *people, const std::string &label, const std:
         return {};
     bool verbatim = false;
     for (guint i = 0; i < n; ++i)
-        if (jstr(jat(people, i), "key").empty())
+        if (jstr(jat(people, i), "key").empty() && jstr(jat(people, i), "oid").empty())
             verbatim = true;
     std::string out = label.empty() ? std::string() : esc(label) + " ";
     for (guint i = 0; i < n; ++i) {
@@ -547,10 +552,12 @@ std::string peopleMarkup(JsonArray *people, const std::string &label, const std:
         const std::string key = jstr(p, "key");
         if (i > 0 && !verbatim)
             out += ", ";
-        if (key.empty())
-            out += esc(name);
-        else
+        if (!key.empty())
             out += "<a href=\"" + esc(href(kind, key)) + "\">" + esc(name) + "</a>";
+        else if (kind == "artist" && !jstr(p, "oid").empty())   // loomd knows the performer by object only: it opens by oid
+            out += "<a href=\"" + esc(href("artistoid", jstr(p, "oid"))) + "\">" + esc(name) + "</a>";
+        else
+            out += esc(name);
     }
     return out;
 }
@@ -837,6 +844,21 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_widget_set_can_focus(m_play, FALSE);
     gtk_widget_set_visible(m_play, opts.playable && !opts.round);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_play);
+    if (opts.select) {
+        // Roon's multi-select: a check on the cover while selecting. The cell stays the keyboard stop (Enter toggles it there).
+        m_check = gtk_check_button_new();
+        addClasses(m_check, {"selection-mode"});
+        gtk_widget_set_halign(m_check, GTK_ALIGN_START);
+        gtk_widget_set_valign(m_check, GTK_ALIGN_START);
+        setMargins(m_check, 8);
+        gtk_widget_set_can_target(m_check, FALSE);
+        gtk_widget_set_focusable(m_check, FALSE);
+        gtk_widget_set_visible(m_check, opts.select->on());
+        g_object_set_data(G_OBJECT(m_check), "sel-follows-mode", GINT_TO_POINTER(1));
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_check);
+        const std::string role = opts.selectRole.empty() ? "oid" : opts.selectRole;
+        opts.select->attach(m_check, [this, role] { return m_row ? jstr(m_row, role.c_str()) : std::string(); });
+    }
     m_badges = hbox(4);
     gtk_widget_set_halign(m_badges, GTK_ALIGN_START);
     gtk_widget_set_valign(m_badges, GTK_ALIGN_END);
@@ -875,6 +897,12 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     onActivate(m_root, [this] {
         if (!m_row)
             return;
+        if (m_check && m_opts.select->on()) {   // selecting: a click picks the cell instead of opening it
+            const std::string id = jstr(m_row, m_opts.selectRole.empty() ? "oid" : m_opts.selectRole.c_str());
+            if (!id.empty())
+                m_opts.select->toggle(id);
+            return;
+        }
         if (onOpen)
             onOpen(m_row);
         else
@@ -933,6 +961,8 @@ void AlbumCell::set(JsonObject *row)
     if (m_row)
         json_object_unref(m_row);
     m_row = row ? json_object_ref(row) : nullptr;
+    if (m_check)
+        m_opts.select->syncCheck(m_check);
     std::string title = jstr(row, "title");
     if (title.empty())
         title = jstr(row, "name");
@@ -1122,9 +1152,29 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     GtkWidget *box = hbox(12);
     setMargins(box, 8, 6, 8, 10);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
-    if (opts.activate) {
-        auto *fn = new std::function<void()>(opts.activate);
+    const std::string selId = jstr(t, "oid");
+    if (opts.activate || (opts.select && !selId.empty())) {
+        Selection *sel = opts.select;
+        auto act = opts.activate;
+        auto *fn = new std::function<void()>([sel, selId, act] {
+            if (sel && !selId.empty() && sel->on())   // selecting: a click picks the row instead of playing it
+                sel->toggle(selId);
+            else if (act)
+                act();
+        });
         g_object_set_data_full(G_OBJECT(row), "loom-activate", fn, +[](gpointer p) { delete static_cast<std::function<void()> *>(p); });
+    }
+    if (opts.select && !selId.empty()) {
+        // Roon's multi-select: a check in front of the row while selecting; it takes the keyboard too (Space).
+        GtkWidget *check = gtk_check_button_new();
+        addClasses(check, {"selection-mode"});
+        gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(check, "track-select");
+        gtk_widget_set_visible(check, opts.select->on());
+        g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+        gtk_accessible_update_property(GTK_ACCESSIBLE(check), GTK_ACCESSIBLE_PROPERTY_LABEL, ("Select " + jstr(t, "title")).c_str(), -1);
+        opts.select->attach(check, [selId] { return selId; });
+        gtk_box_append(GTK_BOX(box), check);
     }
 
     const std::string trackKey = jstr(t, "trackKey").empty() ? jstr(t, "key") : jstr(t, "trackKey");

@@ -45,7 +45,9 @@ struct WorkSort {
 
 struct State {
     Page p;
-    std::string key;
+    std::string key, oid;   // oid: opened by the PerformerLite object (no PerformerId yet): the key is taken from the first answer
+    bool asked = false, answered = false;
+    std::string staleKey;   // the artist prop's key when the page asked: not the answer to an oid request
     bool built = false;
     bool askedMenu = false;
     bool narrow = false;
@@ -65,6 +67,8 @@ using StateP = std::shared_ptr<State>;
 JsonObject *artistNow(const StateP &st)
 {
     JsonObject *ar = S().propObj("artist");
+    if (st->key.empty() && st->asked && ar && !jstr(ar, "name").empty() && (st->answered || jstr(ar, "key") != st->staleKey))
+        st->key = jstr(ar, "key");   // the answer to openArtist {oid}: the prop's key is that PerformerId
     return ar && jstr(ar, "key") == st->key && !jstr(ar, "name").empty() ? ar : nullptr;
 }
 
@@ -633,6 +637,7 @@ AdwNavigationPage *pageArtist(const NavArgs &args)
     auto st = std::make_shared<State>();
     st->p = p;
     st->key = args.get("key");
+    st->oid = st->key.empty() ? args.get("oid") : std::string();
     GtkWidget *loading = spinnerPage();
     GtkWidget *holder = vbox(24);
     gtk_widget_set_visible(holder, FALSE);
@@ -640,15 +645,26 @@ AdwNavigationPage *pageArtist(const NavArgs &args)
     gtk_box_append(GTK_BOX(p.body), holder);
     g_object_set_data(G_OBJECT(p.page), "holder", holder);
     g_object_set_data(G_OBJECT(p.page), "loading", loading);
-    const std::string key = st->key;
-    p.onShowing([key] { S().call("openArtist", J{{"key", key}}); });
+    const std::string key = st->key, oid = st->oid;
+    std::weak_ptr<State> weakSt = st;
+    p.onShowing([weakSt, key, oid] {
+        if (auto s = weakSt.lock(); s && key.empty() && !s->asked) {
+            s->asked = true;
+            s->staleKey = jstr(S().propObj("artist"), "key");
+        }
+        S().call("openArtist", key.empty() ? J{{"oid", oid}} : J{{"key", key}});
+    });
     onDestroy(holder, [st] {   // the slots' closures hold st: break the cycle
         st->heroSlots.reset();
         st->overview.reset();
         st->disco.reset();
         st->works.reset();
     });
-    S().watch(holder, "artist", [st] { update(st); });
+    S().watch(holder, "artist", [st] {
+        if (st->asked)
+            st->answered = true;
+        update(st);
+    });
     S().watch(holder, "artistExtras", [st] {
         if (st->built && st->overview)
             st->overview->refresh();

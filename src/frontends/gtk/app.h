@@ -59,6 +59,8 @@ public:
     void go(const std::string &page, std::map<std::string, std::string> a = {}) { navigate(NavArgs{page, std::move(a)}); }
     void openAlbum(const std::string &key) { if (!key.empty()) go("album", {{"key", key}}); }
     void openArtist(const std::string &key) { if (!key.empty()) go("artist", {{"key", key}}); }
+    // An artist loomd named by its PerformerLite object (a menu entry or credit that came without the PerformerId): openArtist {oid}.
+    void openArtistByOid(const std::string &oid) { if (!oid.empty()) go("artist", {{"oid", oid}}); }
     void openWork(const std::string &key) { if (!key.empty()) go("work", {{"key", key}}); }
     void openPlaylist(const std::string &oid) { if (!oid.empty()) go("playlist", {{"oid", oid}}); }
     void openGenre(const std::string &name) { if (!name.empty()) go("genre", {{"name", name}}); }

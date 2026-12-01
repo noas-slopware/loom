@@ -209,6 +209,8 @@ bool App::activateLink(const std::string &uri)
             openAlbum(key);
         else if (kind == "artist")
             openArtist(key);
+        else if (kind == "artistoid")
+            openArtistByOid(key);
         else if (kind == "work")
             openWork(key);
         else if (kind == "playlist")

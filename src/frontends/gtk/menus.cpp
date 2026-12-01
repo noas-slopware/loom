@@ -76,6 +76,107 @@ void confirm(const std::string &heading, const std::string &body, const std::str
     app().present(d);
 }
 
+// Roon's tag editor ("Edit tag": the name, and the Owner: "Shared (visible to all profiles)" or one profile). Only what changed is sent.
+// `shared` is -1 when the caller doesn't know who owns the tag: the Owner row is then left out.
+void openTagEditor(const std::string &oid, const std::string &name, int shared)
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "Edit tag");
+    adw_dialog_set_content_width(d, 440);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hb = adw_header_bar_new();
+    adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hb), FALSE);
+    adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hb), FALSE);
+    GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+    gtk_widget_set_name(cancel, "tag-edit-cancel");
+    GtkWidget *save = gtk_button_new_with_label("Save");
+    gtk_widget_set_name(save, "tag-edit-save");
+    addClasses(save, {"suggested-action"});
+    gtk_widget_set_sensitive(save, FALSE);
+    adw_header_bar_pack_start(ADW_HEADER_BAR(hb), cancel);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(hb), save);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *g = adw_preferences_group_new();
+    GtkWidget *entry = adw_entry_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(entry), "Rename tag");
+    gtk_widget_set_name(entry, "tag-edit-name");
+    gtk_editable_set_text(GTK_EDITABLE(entry), name.c_str());
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), entry);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+
+    // Owner: the profiles' oids sit behind the combo rows (index 0 = shared)
+    auto owners = std::make_shared<std::vector<std::string>>();
+    GtkWidget *owner = nullptr;
+    int ownerLoaded = 0;
+    if (shared >= 0) {
+        GtkStringList *items = gtk_string_list_new(nullptr);
+        gtk_string_list_append(items, "Shared (visible to all profiles)");
+        owners->push_back("");
+        int mine = 0;
+        JsonArray *ps = S().propArr("profiles");
+        for (guint i = 0; i < jlen(ps); ++i) {
+            JsonObject *p = jat(ps, i);
+            gtk_string_list_append(items, jstr(p, "name").c_str());
+            owners->push_back(jstr(p, "oid").empty() ? jstr(p, "id") : jstr(p, "oid"));
+            if (jstr(p, "id") == S().propStr("profileId"))
+                mine = int(owners->size()) - 1;
+        }
+        GtkWidget *og = adw_preferences_group_new();
+        owner = adw_combo_row_new();
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(owner), "Owner");
+        gtk_widget_set_name(owner, "tag-edit-owner");
+        adw_combo_row_set_use_subtitle(ADW_COMBO_ROW(owner), TRUE);
+        adw_combo_row_set_model(ADW_COMBO_ROW(owner), G_LIST_MODEL(items));
+        g_object_unref(items);
+        ownerLoaded = shared ? 0 : mine;   // the owner of a profile's tag isn't sent: it is the profile whose tags these are
+        adw_combo_row_set_selected(ADW_COMBO_ROW(owner), guint(ownerLoaded));
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(og), owner);
+        adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(og));
+    }
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
+    adw_dialog_set_child(d, tv);
+    auto changed = [entry, owner, ownerLoaded, name, save] {
+        gchar *t = g_strstrip(g_strdup(gtk_editable_get_text(GTK_EDITABLE(entry))));
+        const std::string text = t;
+        g_free(t);
+        const bool renamed = !text.empty() && text != name;
+        const bool moved = owner && int(adw_combo_row_get_selected(ADW_COMBO_ROW(owner))) != ownerLoaded;
+        const bool bad = text.empty();
+        if (bad)
+            gtk_widget_add_css_class(entry, "error");
+        else
+            gtk_widget_remove_css_class(entry, "error");
+        gtk_widget_set_sensitive(save, !bad && (renamed || moved));
+    };
+    on(entry, "changed", changed);
+    if (owner)
+        on(owner, "notify::selected", changed);
+    auto doSave = [d, entry, owner, ownerLoaded, name, oid, owners] {
+        gchar *t = g_strstrip(g_strdup(gtk_editable_get_text(GTK_EDITABLE(entry))));
+        const std::string text = t;
+        g_free(t);
+        if (text.empty())
+            return;
+        if (text != name)
+            S().call("renameTag", J{{"oid", oid}, {"name", text}});
+        if (owner) {
+            const int sel = int(adw_combo_row_get_selected(ADW_COMBO_ROW(owner)));
+            if (sel != ownerLoaded && sel >= 0 && sel < int(owners->size()))
+                S().call("setTagOwner", J{{"oid", oid}, {"profileOid", (*owners)[size_t(sel)]}});
+        }
+        adw_dialog_close(d);
+    };
+    onClick(save, doSave);
+    on(entry, "entry-activated", [save, doSave] {
+        if (gtk_widget_get_sensitive(save))
+            doSave();
+    });
+    onClick(cancel, [d] { adw_dialog_close(d); });
+    app().present(d);
+    gtk_widget_grab_focus(entry);
+}
+
 // --- the item menu ---------------------------------------------------------------------------
 // loomd builds Roon's menu (docs/ipc-protocol.md "Item menus"): trackMenu.menu holds the header (with the heart), the three quick
 // tiles and the entries in Roon's order. This file only draws it and maps each entry id to its handler.
@@ -124,6 +225,8 @@ const char *entryIcon(const std::string &id)
         {"saveMix", "document-save-symbolic"}, {"deletePlaylist", "user-trash-symbolic"},
         {"removeQueue", "list-remove-symbolic"}, {"dismiss", "window-close-symbolic"},
         {"ban", "action-unavailable-symbolic"}, {"unban", "action-unavailable-symbolic"},
+        {"queuePlaylist", "view-list-symbolic"}, {"queueTag", "loom-tag-symbolic"}, {"queueExport", "document-save-symbolic"},
+        {"radioExplicitFilter", "loom-radio-symbolic"}, {"radioLibraryOnly", "loom-radio-symbolic"}, {"radioDebugId", "edit-copy-symbolic"},
     };
     auto it = icons.find(id);
     return it == icons.end() ? "view-more-symbolic" : it->second;
@@ -140,24 +243,14 @@ const char *tileIcon(const std::string &id, bool selected)
     return "loom-tag-symbolic";
 }
 
-// The artist page key for a menu entry's oid. Roon's entries carry the PerformerLite object id; the artist page opens by the
-// PerformerId, which the credits that came with the item also carry.
-std::string artistKeyFor(Menu *m, const std::string &oid)
+// "Go to <name>": the entry's open map carries the PerformerId as `key` (loomd reads it from the PerformerLite); without one the page
+// asks loomd by the PerformerLite's `oid`.
+void openArtistEntry(JsonObject *open)
 {
-    auto scan = [&](JsonArray *arr) -> std::string {
-        for (guint i = 0; i < jlen(arr); ++i) {
-            JsonObject *p = jat(arr, i);
-            if (jstr(p, "oid") == oid && !jstr(p, "key").empty())
-                return jstr(p, "key");
-        }
-        return {};
-    };
-    JsonObject *album = S().propObj("album");
-    for (JsonArray *arr : {jarr(S().propObj("trackMenu"), "artists"), jarr(m->hint.obj(), "artists"), jarr(album, "artists"), jarr(album, "credited"),
-                           jarr(S().propObj("nowPlayingInfo"), "artists")})
-        if (std::string k = scan(arr); !k.empty())
-            return k;
-    return oid;   // loomd gives no key for it: the best we have
+    if (!jstr(open, "key").empty())
+        app().openArtist(jstr(open, "key"));
+    else
+        app().openArtistByOid(jstr(open, "oid"));
 }
 
 // Opening a link in the browser; a screenshot run only says which one it would open.
@@ -291,6 +384,23 @@ void entryChosen(Menu *m, const J &entry)
         if (call)
             S().call(jstr(call, "method"), J(jobj(call, "args")));
     };
+    if (id == "queuePlaylist") {
+        queueScopePicker("select a playlist", [](const std::string &scope) { openPlaylistPicker("queueAll", "", J{{"scope", scope}}, true); });
+        return;
+    }
+    if (id == "queueTag") {
+        queueScopePicker("select a tag", [](const std::string &scope) { openQueueTagDialog(scope); });
+        return;
+    }
+    if (id == "queueExport") {
+        queueScopePicker("choose export options", [](const std::string &scope) { openQueueExportDialog(scope); });
+        return;
+    }
+    if (!jstr(e, "copy").empty()) {   // Roon Radio Debug ID: the entry says what goes on the clipboard
+        gdk_clipboard_set_text(gdk_display_get_clipboard(gdk_display_get_default()), jstr(e, "copy").c_str());
+        app().toast("Copied to clipboard.");
+        return;
+    }
     if (id == "addTag") { openTagPicker(anchor, kind == "queue" ? "queue" : ck, oid); return; }
     if (id == "removeFromTag") {
         S().call("loadTagsFor", J{{"kind", ck}, {"oid", oid}});
@@ -313,7 +423,7 @@ void entryChosen(Menu *m, const J &entry)
         return;
     }
     if (id == "goAlbum") { a.openAlbum(jstr(open, "key")); return; }
-    if (id == "goArtist" || id == "goComposer" || id == "goPerformer") { a.openArtist(artistKeyFor(m, jstr(open, "oid"))); return; }
+    if (id == "goArtist" || id == "goComposer" || id == "goPerformer") { openArtistEntry(open); return; }
     if (id == "goWork") { a.openWork(jstr(open, "key")); return; }
     if (id == "viewAlbums") {
         const std::string performer = jstr(open, "performer");
@@ -336,9 +446,10 @@ void entryChosen(Menu *m, const J &entry)
         } else if (kind == "playlist") {
             editPlaylist(oid);
         } else if (kind == "tag") {
-            prompt("Rename tag", "", title, "Save", [oid](const std::string &name) { S().call("renameTag", J{{"oid", oid}, {"name", name}}); });
+            JsonObject *hint = m->hint.obj();
+            openTagEditor(oid, title, jhas(hint, "shared") ? (jbool(hint, "shared") ? 1 : 0) : -1);
         } else if (kind == "genre") {
-            openGenreEditor(title);
+            openGenreEditor(title, oid);
         } else if (kind == "station") {
             openStationEditor(jstr(m->hint.obj(), "stationKey"));
         }
@@ -363,13 +474,15 @@ void entryChosen(Menu *m, const J &entry)
     if (open) {
         const std::string page = jstr(open, "page");
         if (page == "album") a.openAlbum(jstr(open, "key"));
-        else if (page == "artist") a.openArtist(artistKeyFor(m, jstr(open, "oid")));
+        else if (page == "artist") openArtistEntry(open);
         else if (page == "work") a.openWork(jstr(open, "key"));
         else if (!jstr(open, "url").empty()) openExternal(jstr(open, "url"));
     }
 }
 
-// Play entries stay in this menu for the rows that have no play button of their own: after Roon's list, never inside it.
+// Play entries stay in this menu for the rows that have no play button of their own (the doc allows it): after Roon's list, never inside it.
+// Hide / Unhide, Rescan, Re-identify, Re-analyze and Delete are not here: Roon keeps them in the editor's "Your file" section and in the
+// selection bar.
 struct Extra {
     const char *icon, *text, *action, *tip;
     bool header;
@@ -409,69 +522,14 @@ void extras(Menu *m, JsonObject *t, std::vector<Extra> &out)
         out.push_back({"media-playlist-consecutive-symbolic", "Add next", "rec:next", "", false});
         out.push_back({"view-list-symbolic", "Queue", "rec:queue", "", false});
     }
-    if (kind == "tag" && jhas(t, "shared")) {
-        sep();
-        out.push_back({"avatar-default-symbolic", jbool(t, "shared") ? "Assign to my profile" : "Make shared (all profiles)", "tagShared", "", false});
-    }
-    // Library maintenance Roon keeps in its selection bar (hide, rescan, delete): kept here for the rows that have no selection bar.
-    if ((kind == "track" || kind == "album") && jbool(t, "inLibrary")) {
-        const bool alb = kind == "album";
-        out.push_back({"", "Visibility in Roon", "", "", true});
-        if (jbool(t, "hidden"))
-            out.push_back({"view-reveal-symbolic", alb ? "Unhide album" : "Unhide track", "unhide",
-                           alb ? "Unhides albums you've previously hidden in Roon. To see all hidden albums, visit Settings."
-                               : "Unhides tracks you've previously hidden in Roon. To see all hidden tracks, visit Settings.", false});
-        else
-            out.push_back({"view-conceal-symbolic", alb ? "Hide album" : "Hide track", "hide",
-                           alb ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings."
-                               : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings.", false});
-    }
-    if ((kind == "track" || kind == "album") && jbool(t, "local")) {
-        const bool alb = kind == "album";
-        out.push_back({"", "Your file", "", "", true});
-        out.push_back({"view-refresh-symbolic", alb ? "Rescan album" : "Rescan track", "rescan",
-                       alb ? "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album."
-                           : "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder.", false});
-        out.push_back({"system-search-symbolic", alb ? "Re-identify album" : "Re-identify track", "reidentify",
-                       alb ? "Tries to match these albums to Roon's database, just like a new import. This will not affect any edits you've made previously."
-                           : "Tries to match these tracks to Roon's database, just like a new import. This will not affect any edits you've made previously.", false});
-        out.push_back({"emblem-system-symbolic", alb ? "Re-analyze album" : "Re-analyze track", "reanalyze",
-                       alb ? "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis."
-                           : "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis.", false});
-        out.push_back({"user-trash-symbolic", "Delete…", "removeLibrary", "", false});
-    }
 }
 
 void extraChosen(Menu *m, const std::string &x)
 {
     const std::string kind = m->kind, oid = m->oid;
     closeMenu(m);
-    if (x == "removeLibrary") { S().call("previewDelete", J{{"kind", kind}, {"oid", oid}}); return; }
     if (hasPrefix(x, "rec:")) {
         S().call("playRecording", J{{"index", int(jint(m->hint.obj(), "recordingIndex", 0))}, {"how", x.substr(4)}});
-        return;
-    }
-    if (x == "tagShared") {
-        // a shared tag goes to the current profile, a profile's tag becomes shared
-        const bool shared = jbool(S().propObj("trackMenu"), "shared");
-        std::string prof;
-        if (shared) {
-            JsonArray *ps = S().propArr("profiles");
-            for (guint i = 0; i < jlen(ps); ++i)
-                if (jstr(jat(ps, i), "id") == S().propStr("profileId"))
-                    prof = jstr(jat(ps, i), "oid").empty() ? jstr(jat(ps, i), "id") : jstr(jat(ps, i), "oid");
-        }
-        S().call("setTagOwner", J{{"oid", oid}, {"profileOid", prof}});
-        return;
-    }
-    if (x == "hide" || x == "unhide" || x == "rescan" || x == "reidentify" || x == "reanalyze") {
-        const std::string target = menuTargetOid(m), what = kind == "album" ? "album" : "track";
-        if (target.empty())
-            return;
-        if (x == "hide" || x == "unhide")
-            S().call("libHide", J{{"kind", what}, {"oids", Jv::strings({target})}, {"hide", x == "hide"}});
-        else
-            S().call(x == "rescan" ? "libReScan" : x == "reidentify" ? "libReIdentify" : "libReAnalyze", J{{"kind", what}, {"oids", Jv::strings({target})}});
         return;
     }
     if (hasPrefix(x, "play:")) {
@@ -492,7 +550,9 @@ void extraChosen(Menu *m, const std::string &x)
     S().call("itemAction", J{{"kind", kind}, {"oid", oid}, {"action", x}, {"args", J()}});   // track: now / next / queue / radio
 }
 
-GtkWidget *menuButton(const std::string &name, const std::string &text, const char *icon, const std::string &tip, std::function<void()> fn)
+// checked: -1 = not a check item, 0 / 1 = a check item with that state (a check mark at the end, and the accessible "checked" state).
+GtkWidget *menuButton(const std::string &name, const std::string &text, const char *icon, const std::string &tip, std::function<void()> fn,
+                      bool enabled = true, int checked = -1)
 {
     GtkWidget *b = gtk_button_new();
     addClasses(b, {"flat", "menu-entry"});
@@ -506,7 +566,14 @@ GtkWidget *menuButton(const std::string &name, const std::string &text, const ch
     gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
     gtk_widget_set_hexpand(l, TRUE);
     gtk_box_append(GTK_BOX(row), l);
+    if (checked >= 0) {
+        GtkWidget *tick = gtk_image_new_from_icon_name("object-select-symbolic");
+        gtk_widget_set_opacity(tick, checked ? 1.0 : 0.0);   // keeps the width, so the labels don't shift
+        gtk_box_append(GTK_BOX(row), tick);
+        gtk_accessible_update_state(GTK_ACCESSIBLE(b), GTK_ACCESSIBLE_STATE_CHECKED, checked ? GTK_ACCESSIBLE_TRISTATE_TRUE : GTK_ACCESSIBLE_TRISTATE_FALSE, -1);
+    }
     gtk_button_set_child(GTK_BUTTON(b), row);
+    gtk_widget_set_sensitive(b, enabled);
     onClick(b, std::move(fn));
     return b;
 }
@@ -525,7 +592,9 @@ GtkWidget *headerRow(Menu *m, JsonObject *hdr, JsonObject *t)
                                                                               : "media-optical-cd-audio-symbolic";
     const std::string title = jstr(hdr, "title").empty() ? jstr(t, "title") : jstr(hdr, "title");
     const std::string image = jstr(hdr, "image").empty() ? jstr(t, "image") : jstr(hdr, "image");
-    if (jbool(hdr, "round") || jbool(t, "round") || kind == "artist" || kind == "composer")
+    if (kind == "queueAll")
+        ;   // the queue has no picture: just its name
+    else if (jbool(hdr, "round") || jbool(t, "round") || kind == "artist" || kind == "composer")
         gtk_box_append(GTK_BOX(head), avatar(title, image, 48));
     else
         gtk_box_append(GTK_BOX(head), cover(image, 48, CoverShape::Square, ph));
@@ -590,38 +659,6 @@ GtkWidget *firstButton(GtkWidget *w)
     return nullptr;
 }
 
-// The queue's ⋮ menu has no menu from loomd (it is Roon's queue_add_menu): the three entries, then the radio switches on a phone.
-void buildQueueAll(Menu *m)
-{
-    const bool phone = windowCollapsed();
-    auto entry = [&](const char *id, const char *text, const char *icon, std::function<void()> fn) {
-        gtk_box_append(GTK_BOX(m->box), menuButton(std::string("menu-") + id, text, icon, "", [m, fn] {
-            closeMenu(m);
-            fn();
-        }));
-    };
-    entry("queuePlaylist", "Add to a playlist...", "view-list-symbolic", [] {
-        queueScopePicker("select a playlist", [](const std::string &scope) { openPlaylistPicker("queueAll", "", J{{"scope", scope}}, true); });
-    });
-    entry("queueTag", "Add to tag...", "loom-tag-symbolic", [] {
-        queueScopePicker("select a tag", [](const std::string &scope) { openQueueTagDialog(scope); });
-    });
-    if (!phone)
-        entry("queueExport", "Export...", "document-save-symbolic", [] {
-            queueScopePicker("choose export options", [](const std::string &scope) { openQueueExportDialog(scope); });
-        });
-    if (phone) {
-        GtkWidget *radio = vbox(2);
-        if (appendRadioMenuItems(radio, [m] { closeMenu(m); })) {
-            gtk_box_append(GTK_BOX(m->box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
-            gtk_box_append(GTK_BOX(m->box), radio);
-        } else {
-            g_object_ref_sink(radio);
-            g_object_unref(radio);
-        }
-    }
-}
-
 // A popover parented by hand is only sized again when its parent allocates: ask for it after the content changed.
 void represent(GtkWidget *pop)
 {
@@ -640,19 +677,6 @@ void menuRebuild(Menu *m)
     if (GtkWidget *f = focusedLeaf(m->box))
         focusName = gtk_widget_get_name(f);
     clearChildren(m->box);
-    if (m->kind == "queueAll") {
-        buildQueueAll(m);
-        if (!m->focused) {
-            m->focused = true;
-            if (GtkWidget *b = firstButton(m->box))
-                gtk_widget_grab_focus(b);
-        }
-        showMenu(m);
-        if (GtkWidget *b = firstButton(m->box))
-            gtk_widget_grab_focus(b);
-        represent(m->pop);
-        return;
-    }
     JsonObject *live = S().propObj("trackMenu");
     // The entries carry calls for one item: draw them only for the answer to this very request (the hint's `req` comes back in the map).
     const bool fresh = live && jstr(live, "req") == m->token && jstr(live, "kind") == m->kind;
@@ -727,7 +751,9 @@ void menuRebuild(Menu *m)
         if (id == "goArtist")
             name += "-" + std::to_string(artistN++);
         J copy(e);
-        gtk_box_append(GTK_BOX(m->box), menuButton(name, jstr(e, "label"), entryIcon(id), "", [m, copy] { entryChosen(m, copy); }));
+        const int checked = jbool(e, "checkable") ? (jbool(e, "checked") ? 1 : 0) : -1;
+        gtk_box_append(GTK_BOX(m->box), menuButton(name, jstr(e, "label"), entryIcon(id), "", [m, copy] { entryChosen(m, copy); },
+                                                   jbool(e, "enabled", true), checked));
     }
 
     // what this toolkit keeps in the menu beyond Roon's list
@@ -862,7 +888,7 @@ bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kin
 }
 
 // Roon's row menu of a queue row (menu_queue_row): clicking the row. Its ⋯ and right-click are the item menu.
-void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current)
+void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts)
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "item-menu");
@@ -886,6 +912,13 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
         add("queue-row-playnow", "Play this now", "media-playback-start-symbolic", "playNow");
     add("queue-row-playfrom", "Play from here", "media-playlist-consecutive-symbolic", "playFromHere");
     add("queue-row-remove", "Remove", "list-remove-symbolic", "remove");
+    if (viewParts) {
+        GtkWidget *b = menuButton("queue-row-parts", "View parts...", "view-list-symbolic", "", [pop, id] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            openQueueParts(id);
+        });
+        gtk_box_append(GTK_BOX(box), b);
+    }
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     on(pop, "closed", [pop] {
         g_idle_add_once(+[](gpointer p) {
@@ -984,8 +1017,6 @@ void openTagPicker(GtkWidget *anchor, const std::string &kind, const std::string
 {
     if (kind.empty())
         S().call("loadTags");
-    else if (kind == "genre")
-        S().call("loadTagsFor", J{{"kind", "genre"}, {"oid", ""}});
     else
         S().call("loadTagsFor", J{{"kind", kind}, {"oid", oid}});
     GtkWidget *pop = gtk_popover_new();

@@ -1,5 +1,6 @@
 #include "selection.h"
 
+#include "app.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -21,7 +22,8 @@ Selection::~Selection()
         g_active = nullptr;
 }
 
-Selection *Selection::active() { return g_active; }
+// Only while its page is on screen: a selection left on under another page is not the one Ctrl+A or Escape mean.
+Selection *Selection::active() { return g_active && g_active->m_bar && gtk_widget_get_mapped(g_active->m_bar) ? g_active : nullptr; }
 
 void Selection::setOn(bool on)
 {
@@ -88,6 +90,35 @@ void Selection::attach(GtkWidget *check, std::function<std::string()> id)
     m_syncing = false;
 }
 
+std::vector<std::string> Selection::ordered() const
+{
+    if (!allIds)
+        return list();
+    std::vector<std::string> out;
+    for (const std::string &id : allIds())
+        if (ids.count(id))
+            out.push_back(id);
+    return out;
+}
+
+GtkWidget *Selection::button(const std::string &name) const
+{
+    for (GtkWidget *b : m_buttons)
+        if (name == gtk_widget_get_name(b))
+            return b;
+    return nullptr;
+}
+
+void Selection::syncCheck(GtkWidget *check)
+{
+    for (const Check &c : m_checks)
+        if (c.w == check) {
+            m_syncing = true;
+            gtk_check_button_set_active(GTK_CHECK_BUTTON(check), ids.count(c.id()) > 0);
+            m_syncing = false;
+        }
+}
+
 void Selection::changed()
 {
     m_syncing = true;
@@ -139,6 +170,9 @@ GtkWidget *Selection::bar()
             gtk_menu_button_set_child(GTK_MENU_BUTTON(b), content);
             GtkWidget *pop = gtk_popover_new();
             gtk_menu_button_set_popover(GTK_MENU_BUTTON(b), pop);
+            gtk_widget_set_name(pop, ("sel-menu-" + a.name).c_str());
+            if (!app().shot.out.empty())
+                gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // headless screenshots have no seat to grab
             // the menu is built when it opens: what can be chosen may change
             g_signal_connect(pop, "show", cb(+[](GtkWidget *popover, gpointer ud) {
                 auto *pair = static_cast<SelIdx *>(ud);
@@ -150,7 +184,8 @@ GtkWidget *Selection::bar()
                 if (choices.empty())
                     gtk_box_append(GTK_BOX(box), label("Nothing to choose here.", {"dim-label"}));
                 for (const auto &[text, value] : choices) {
-                    GtkWidget *item = gtk_button_new_with_label(text.c_str());
+                    GtkWidget *item = gtk_button_new();
+                    gtk_button_set_child(GTK_BUTTON(item), label(text, {}, 0.0f));   // menu rows read from the start edge
                     addClasses(item, {"flat"});
                     gtk_widget_set_name(item, ("sel-choice-" + value).c_str());
                     const std::string v = value;
@@ -164,6 +199,7 @@ GtkWidget *Selection::bar()
                 }
                 gtk_popover_set_child(GTK_POPOVER(popover), box);
             }), new SelIdx(this, i));
+            adaptivePopover(pop, a.label);   // a bottom sheet while the window is narrow
         } else {
             b = gtk_button_new();
             GtkWidget *content = adw_button_content_new();

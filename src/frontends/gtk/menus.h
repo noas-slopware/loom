@@ -21,8 +21,11 @@ void openItemMenu(GtkWidget *anchor, const std::string &kind, const std::string 
 void atPointer(GtkWidget *anchor, double x, double y, const std::function<void()> &fn);
 // openItemMenu at a point of the anchor.
 void openItemMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, const std::string &oid, const J &hint = J());
-// Roon's menu_queue_row, opened by clicking a queue row: Play this now / Play from here / Remove. id = the queue item's id.
-void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current);
+// Roon's menu_queue_row, opened by clicking a queue row: Play this now / Play from here / Remove / View parts... (viewParts: the row's flag).
+// id = the queue item's id.
+void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts);
+// Roon's win_queue_parts: the parts (movements) of a queue item; "Play this now" / "Play from here" per part.
+void openQueueParts(const std::string &itemId);
 
 // Export... on one item (kind track | album | artist | composer | work | performance | playlist | mix | queue): itemExport -> exportInfo.
 void openItemExportDialog(const std::string &kind, const std::string &oid);

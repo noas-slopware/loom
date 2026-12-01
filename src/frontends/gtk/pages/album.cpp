@@ -3,6 +3,7 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "../selection.h"
 #include "browse.h"
 
 #include <algorithm>
@@ -22,6 +23,9 @@ struct View {
     std::string filter, creditKey, creditName, creditsFilter;
     bool favorites = false;
     int disc = 0;   // 0 = all discs
+    // Multi-select over the track list: the selection outlives the renders; the toggle is the current render's.
+    std::unique_ptr<Selection> sel;
+    GtkWidget *selToggle = nullptr;
 };
 
 // Whether a track has the person (any of its credit arrays holds their key).
@@ -303,6 +307,18 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             });
             gtk_box_append(GTK_BOX(bar), dd);
         }
+        if (view->sel) {
+            GtkWidget *toggle = gtk_toggle_button_new();
+            gtk_button_set_icon_name(GTK_BUTTON(toggle), "selection-mode-symbolic");
+            gtk_widget_set_name(toggle, "select-toggle");
+            gtk_widget_set_tooltip_text(toggle, "Select tracks");
+            gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(toggle), view->sel->on());
+            Selection *sel = view->sel.get();
+            on(toggle, "toggled", [toggle, sel] { sel->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
+            view->selToggle = toggle;
+            g_object_add_weak_pointer(G_OBJECT(toggle), reinterpret_cast<gpointer *>(&view->selToggle));
+            gtk_box_append(GTK_BOX(bar), toggle);
+        }
         GtkWidget *heart = gtk_toggle_button_new();
         gtk_button_set_icon_name(GTK_BUTTON(heart), "loom-heart-symbolic");
         gtk_widget_set_tooltip_text(heart, "Favorites only");
@@ -382,6 +398,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             const gint64 d = jint(t, "disc", 0);
             o.number = (d > 0 ? std::to_string(d) + " - " : (discs > 1 ? "" : "1 - ")) + std::to_string(jint(t, "number", 0));
         }
+        o.select = view->sel.get();
         const int index = int(i);
         o.activate = [index] { S().call("playAlbumTrack", J{{"index", index}, {"how", "from"}}); };
         o.menuHint = J{{"albumKey", albumKey}, {"hidden", jbool(t, "hidden")}};
@@ -403,7 +420,6 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         GtkWidget *row = trackRow(t, o);
         if (jbool(t, "hidden"))
             gtk_widget_add_css_class(row, "track-hidden");
-        setRowActivate(row, o.activate);
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
     if (!jlen(tracks))
@@ -711,6 +727,46 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
     gtk_box_append(GTK_BOX(p.body), holder);
     auto *tab = new View;
     g_object_set_data_full(G_OBJECT(holder), "tab", tab, +[](gpointer d) { delete static_cast<View *>(d); });
+    // Roon's selection bar for the track list (select tracks, then play, edit, the ⋯ menu or delete one).
+    tab->sel = std::make_unique<Selection>();
+    {
+        Selection *sel = tab->sel.get();
+        auto rowFor = [](const std::string &oid) -> JsonObject * {
+            JsonArray *tracks = jarr(S().propObj("album"), "tracks");
+            for (guint i = 0; i < jlen(tracks); ++i)
+                if (jstr(jat(tracks, i), "oid") == oid)
+                    return jat(tracks, i);
+            return nullptr;
+        };
+        sel->allIds = [tab] {
+            std::vector<std::string> v;
+            JsonArray *tracks = jarr(S().propObj("album"), "tracks");
+            for (guint i = 0; i < jlen(tracks); ++i)
+                if (trackMatches(jat(tracks, i), *tab))
+                    v.push_back(jstr(jat(tracks, i), "oid"));
+            return v;
+        };
+        SelectionTarget target;
+        target.kind = "track";
+        target.row = rowFor;
+        target.menu = [rowFor, key](GtkWidget *anchor, const std::string &oid) {
+            J hint{{"context", "albumTrack"}, {"albumKey", key}};
+            if (JsonObject *r = rowFor(oid))
+                hint.set("title", jstr(r, "title")).set("image", jstr(r, "image")).set("hidden", jbool(r, "hidden"));
+            openItemMenu(anchor, "track", oid, hint);
+        };
+        librarySelectionActions(*sel, target);
+        GtkWidget *bar = sel->bar();
+        adw_toolbar_view_add_bottom_bar(p.toolbar, bar);
+        adw_toolbar_view_set_reveal_bottom_bars(p.toolbar, FALSE);
+        AdwToolbarView *toolbar = p.toolbar;
+        sel->modeChanged = [tab, toolbar](bool on) {
+            adw_toolbar_view_set_reveal_bottom_bars(toolbar, on);
+            if (tab->selToggle && gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(tab->selToggle)) != on)
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(tab->selToggle), on);
+        };
+        onDestroy(p.widget(), [sel] { sel->modeChanged = nullptr; });
+    }
     p.onShowing([key] { S().call("openAlbum", J{{"key", key}}); });
     // The album prop holds whichever album was opened last: only this page's album renders here.
     S().watch(holder, "album", [p, holder, loading, key, tab] {

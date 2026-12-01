@@ -462,6 +462,10 @@ void installShortcuts(App &a)
             openMetadataEditor("album", "");
     });
     shortcut(sc, "Escape", [] {
+        if (Selection *sel = Selection::active()) {   // selecting: Escape stops it first
+            sel->setOn(false);
+            return;
+        }
         if (adw_bottom_sheet_get_open(app().sheet))
             app().closeNowPlaying();
         else

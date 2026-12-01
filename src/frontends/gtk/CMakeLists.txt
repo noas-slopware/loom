@@ -30,7 +30,7 @@ add_executable(loom-gtk
     menus.h menus.cpp
     albumimages.cpp
     edit.cpp
-    selection.h selection.cpp
+    selection.h selection.cpp selectionbars.cpp
     deleteflow.cpp
     lyrics.h lyrics.cpp
     player.h player.cpp
@@ -39,6 +39,7 @@ add_executable(loom-gtk
     muse.h muse.cpp muse_eq.cpp
     queue.h queue.cpp
     queuetools.cpp
+    queueparts.cpp
     alerts.cpp
     shell.h shell.cpp
     LoomIpcClient.h LoomIpcClient.cpp

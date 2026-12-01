@@ -22,6 +22,7 @@ button.kb-proxy { min-width: 0; min-height: 0; padding: 0; border-radius: 12px; 
 
 /* cells */
 .album-cell { padding: 0; }
+.album-cell checkbutton.selection-mode check { box-shadow: 0 0 0 1px alpha(black, 0.30), 0 1px 4px alpha(black, 0.35); }
 .album-cell .cell-title { font-weight: 600; min-height: 2.5em; }
 .album-cell.round { margin: 8px 6px 2px 6px; }
 .album-cell .cell-play { opacity: 0; transition: opacity 150ms ease-out; }

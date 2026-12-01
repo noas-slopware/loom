@@ -94,12 +94,16 @@ GtkWidget *nowPlayingBars();
 // Whether trackKey is what plays now (nowPlayingInfo.trackKey).
 bool isNowPlaying(const std::string &trackKey);
 
+class Selection;
+
 // --- album cell ------------------------------------------------------------------------------
 struct CellOptions {
     bool round = false;           // artists: round photo + initials, centred text
     int size = 168;               // cover size
     bool playable = false;        // a Play button on hover
     std::string kind = "album";   // what the row is: album, artist, playlist, track, ...
+    Selection *select = nullptr;  // multi-select: the cell gets a check (shown in select mode) and a click toggles it there
+    std::string selectRole;       // the row's field that names the item in the selection (oid)
 };
 // A grid cell with update(): GridView factories reuse one per slot.
 class AlbumCell {
@@ -117,7 +121,7 @@ public:
 
 private:
     CellOptions m_opts;
-    GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_stars, *m_play, *m_badges;
+    GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_stars, *m_play, *m_badges, *m_check = nullptr;
     JsonObject *m_row = nullptr;
 };
 // A one-off cell for shelves and flow boxes.
@@ -159,6 +163,7 @@ struct TrackRowOptions {
     bool showPlays = false;
     bool showRecordings = false;
     bool showHeart = true;
+    Selection *select = nullptr;      // multi-select: a check in front of the row (select mode) and a click toggles it there; the id is the track's oid
     std::function<void()> activate;   // the row's click (play)
     J menuHint;                       // extra hint fields for the ⋯ menu
 };

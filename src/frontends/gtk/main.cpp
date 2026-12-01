@@ -9,6 +9,7 @@
 #include "pages/settings.h"
 #include "player.h"
 #include "menus.h"
+#include "selection.h"
 #include "muse.h"
 #include "shell.h"
 #include "signalpath.h"
@@ -308,12 +309,29 @@ gboolean runStep(gpointer u)
         J hint{{"context", f[2]}, {"scenario", f[3]}};
         if (f[4] == "x")
             hint.set("tagOid", "7");
+        if (f[4] == "shared" || f[4] == "mine")
+            hint.set("shared", f[4] == "shared");   // a tag row: who owns it
         if (std::getenv("LOOM_MENU_NOPT")) openItemMenu(GTK_WIDGET(a->player->bottomBar()), f[0], f[1], hint); else
         openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
     } else if (op == "queuerow") {
-        openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now");
+        openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now", true);
     } else if (op == "gallery") {
         openAlbumImages(arg.empty() ? "1" : arg);
+    } else if (op == "closedialog") {
+        // closedialog  closes the open dialog the way its close button does (the "closed" handlers run)
+        if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win))
+            adw_dialog_close(d);
+        else
+            g_printerr("step %s: no dialog\n", st.c_str());
+    } else if (op == "selectfirst") {
+        // selectfirst:<n>  ticks the first n items of the list that is in select mode (the bar's count and buttons follow)
+        if (Selection *sel = Selection::active(); sel && sel->allIds) {
+            const std::vector<std::string> all = sel->allIds();
+            for (size_t i = 0; i < all.size() && i < size_t(std::max(0, std::atoi(arg.c_str()))); ++i)
+                sel->set(all[i], true);
+        } else {
+            g_printerr("step %s: no selection is on\n", st.c_str());
+        }
     } else if (op == "respond") {
         // answers the open AdwAlertDialog with response id <arg> and closes it
         if (GtkWidget *d = findType(GTK_WIDGET(a->win), ADW_TYPE_ALERT_DIALOG)) {
@@ -551,7 +569,7 @@ gboolean finishShot(gpointer u)
     saveWidgetPng(w, GTK_NATIVE(a->win), a->shot.out);
     // Popovers are their own surfaces: save the open one next to the window shot.
     GtkWidget *pop = a->shot.page == "popmenu" ? openPopover(GTK_WIDGET(a->win)) : a->shot.page == "zones" ? a->player->zonePopover() : a->shot.page == "volume" ? a->player->volumePopover()
-                   : (a->shot.page == "trackmenu" || a->shot.page == "albummenu" || a->shot.page == "menulocal") ? lastItemMenu() : g_shotPop;
+                   : (a->shot.page == "trackmenu" || a->shot.page == "albummenu") ? lastItemMenu() : g_shotPop;
     if (!pop || !gtk_widget_get_visible(pop))
         pop = openPopover(w);
     if (pop && gtk_widget_get_visible(pop))
@@ -672,10 +690,6 @@ void shotNavigate(App &a)
     if (p == "delete") {   // the delete flow over a mock/real preview: --key <kind>:<oid>
         const size_t c = k.find(':');
         a.store.call("previewDelete", J{{"kind", c == std::string::npos ? "album" : k.substr(0, c)}, {"oid", c == std::string::npos ? "1" : k.substr(c + 1)}});
-        return;
-    }
-    if (p == "menulocal") {   // an album menu whose map says local: "Delete…" shows
-        openItemMenu(GTK_WIDGET(a.player->bottomBar()), k == "track" ? "track" : "album", "1", J{{"title", "A local album"}, {"subtitle", "Someone"}, {"local", true}, {"albumKey", "44335"}});
         return;
     }
     if (p == "zones") { a.player->popupZones(); return; }
