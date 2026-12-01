@@ -149,9 +149,9 @@ Call radioGetChannelData(const Bytes &channelId);
 // description / website / urls replaced from `changes` (an IPC object).
 Call radioEditStation(Remoting &rem, const ValueMap &received, const loom::base::Json &changes);
 
-// ---- 20 Qobuz / KKBOX / nugs shelves -------------------------------------------------------------------
+// ---- 20 Qobuz / KKBOX / nugs / TIDAL shelves -----------------------------------------------------------
 struct ShelfSpec {
-    std::string service;       // "Qobuz" | "KKBox" | "Nugs"
+    std::string service;       // "Qobuz" | "KKBox" | "Nugs" | "Tidal"
     std::string method;
     std::string element;       // "AlbumLite" | "Playlist" | "TrackLite" | "PerformerLite" | "NugsArtist"
     bool genreFilter = false;  // Qobuz: third parameter IList<string> filter_genre_ids

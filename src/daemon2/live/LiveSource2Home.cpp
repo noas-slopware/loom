@@ -1224,10 +1224,13 @@ void LiveSource2::loadShelf(const Json &a)
     const int offset = more ? int(retainedSize(key)) : 0;
     const int gen = more ? shelfGen(key) : ++m_shelfGen[key];
     constexpr int kPage = 50;   // Roon's services answer up to 100 per call
-    // Qobuz / KKBOX / nugs: the shelf table (intern/GapCalls.h) names each method's element type and, for Qobuz, the
+    // Qobuz / KKBOX / nugs / TIDAL: the shelf table (intern/GapCalls.h) names each method's element type and, for Qobuz, the
     // genre filter (a comma separated list of Qobuz genre ids in `path`; none = "All genres").
     const bool tidal = type == "Tidal";
-    const auto spec = tidal ? std::optional<calls::ShelfSpec>() : calls::shelfSpec(type, method);
+    const std::string by = loom::base::jstr(a, "kind");   // genre / mood shelves
+    // TIDAL's (int, int) shelves are in the table too (the element type from TypeDirectory, the same call bytes); its
+    // genre / mood shelves and GetGenres / GetMoods are built below.
+    const auto spec = tidal && (by == "genre" || by == "mood") ? std::optional<calls::ShelfSpec>() : calls::shelfSpec(type, method);
     const bool qobuzGenres = type == "Qobuz" && method == "GetGenres";
     if (!tidal && !spec && !qobuzGenres)
         return;
@@ -1243,7 +1246,6 @@ void LiveSource2::loadShelf(const Json &a)
         of = spec->element;
     std::vector<std::string> params;
     Bytes args;
-    const std::string by = loom::base::jstr(a, "kind");   // genre / mood shelves
     if (qobuzGenres) {
         const Call c = calls::qobuzGenres(loom::base::jstr(a, "parent"));
         params = c.types;
