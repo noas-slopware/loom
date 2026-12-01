@@ -11,8 +11,8 @@ import LoomKirigami
 SheetDialog {
     id: root
     readonly property var names: ({
-        Nowplaying: "Now playing", Lyrics: "Lyrics", Composition: "Composition description",
-        Review: "Album review", Bio: "Artist bio", Credits: "Track credits"
+        Nowplaying: "Album art", Disc: "Disc art", Lyrics: "Lyrics", Composition: "Composition description",
+        Review: "Album review", Bio: "Artist bio", Credits: "Track credits", Clean: "Artist photo"
     })
     title: "Customize"
     preferredWidth: Kirigami.Units.gridUnit * 24
@@ -20,7 +20,15 @@ SheetDialog {
     customFooterActions: [ Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() } ]
 
     property var pages: []
-    onAboutToShow: pages = (Roon.nowPlayingPages || []).map(p => ({ type: String(p.type), bg: p.bg === undefined ? null : p.bg, checked: !!p.checked }))
+    // Roon's list has every page; one the stored list lacks (a file from before Disc art) is added after Album art, off.
+    onAboutToShow: {
+        const l = (Roon.nowPlayingPages || []).map(p => ({ type: String(p.type), bg: p.bg === undefined ? "Album" : p.bg, checked: !!p.checked }));
+        for (const t of ["Disc", "Clean"]) {
+            if (!l.some(p => p.type === t))
+                l.splice(t === "Disc" ? Math.min(1, l.length) : l.length, 0, { type: t, bg: t === "Clean" ? null : "Album", checked: false });
+        }
+        pages = l;
+    }
     function save(list) {
         pages = list;
         Roon.nowPlayingPages = list;
@@ -88,20 +96,6 @@ SheetDialog {
                         onClicked: root.move(row.index, 1)
                     }
                 }
-                RowLayout {
-                    visible: row.modelData.type === "Nowplaying" && row.modelData.checked
-                    Layout.fillWidth: true
-                    Layout.leftMargin: Kirigami.Units.gridUnit * 3
-                    Layout.rightMargin: Kirigami.Units.largeSpacing
-                    Layout.bottomMargin: Kirigami.Units.smallSpacing
-                    Controls.Label { text: "Background:" }
-                    Controls.ComboBox {
-                        Layout.fillWidth: true
-                        model: ["Album art", "Artist photo"]
-                        currentIndex: row.modelData.bg === "Artist" ? 1 : 0
-                        onActivated: index => root.set(row.index, "bg", index === 1 ? "Artist" : "Album")
-                    }
-                }
             }
         }
         Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
@@ -110,6 +104,12 @@ SheetDialog {
             text: "Show track format"
             checked: Roon.nowPlayingFormat
             onToggled: Roon.nowPlayingFormat = checked
+        }
+        Controls.SwitchDelegate {
+            Layout.fillWidth: true
+            text: "Album art: Cycle through gallery"
+            checked: !!Roon.prefs.nowPlayingRotateArt
+            onToggled: Roon.setPref("nowPlayingRotateArt", checked)
         }
     }
 }

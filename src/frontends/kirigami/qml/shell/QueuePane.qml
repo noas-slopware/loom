@@ -33,13 +33,50 @@ Item {
     property var expanded: ({})          // first row id of a skipped group -> true while open
     property var selected: ({})          // queue row id -> true
     readonly property int selectedCount: Object.keys(selected).length
-
+    readonly property bool phone: Router.window ? Router.window.compact : false
+    readonly property bool narrow: width < Kirigami.Units.gridUnit * 30
+    readonly property var rec: Roon.radioRecommendation || ({})
+    readonly property string myName: { const p = (Roon.profiles || []).find(x => x.id === Roon.profileId); return p ? String(p.name) : ""; }
+    // "Played 100% by <profile> <when>": when = today, yesterday, "n days ago", else the date.
+    function whenText(iso) {
+        if (!iso)
+            return "";
+        const d = new Date(iso);
+        if (isNaN(d.getTime()))
+            return "";
+        const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(d).setHours(0, 0, 0, 0)) / 86400000);
+        if (days <= 0) return "today";
+        if (days === 1) return "yesterday";
+        if (days < 30) return days + " days ago";
+        return d.toLocaleDateString(Qt.locale(), Locale.ShortFormat);
+    }
+    // The queue row's album (the row has no key of its own: the item menu's answer has it).
+    property string albumAsk: ""
+    function goAlbum(id) {
+        albumAsk = String(id);
+        Roon.itemMenu("queue", albumAsk, {});
+    }
+    Connections {
+        target: Roon
+        function onTrackMenuChanged() {
+            const t = Roon.trackMenu || ({});
+            if (root.albumAsk === "" || String(t.oid) !== root.albumAsk)
+                return;
+            root.albumAsk = "";
+            const e = ((t.menu && t.menu.entries) || []).find(x => x.id === "goAlbum");
+            const key = e && e.open ? e.open.key : t.albumKey;
+            if (key)
+                Router.go("album", String(key));
+        }
+    }
     function headerText() {
         if (qi.liveRadio)
-            return "Live radio playing";
+            return phone ? "Live Radio" : "Live radio playing";
         const n = remainingCount;
         if (n <= 0)
             return "Nothing queued";
+        if (phone)
+            return n + " remaining";
         return (n === 1 ? "1 track" : n + " tracks") + " remaining (" + Ui.formatTime(Number(qi.lengthSecondsRemaining) || 0) + ")";
     }
     function rowKind(r) {
@@ -104,6 +141,78 @@ Item {
         selected = s;
     }
     function clearSelection() { selected = ({}); }
+    // The selection bar's Move: the selected rows (queue order) to the next slot or the end.
+    function moveSelected(to) {
+        Roon.muse("queueMoveTo", { ids: selectedIds(), to: to });
+        clearSelection();
+    }
+    // A row dragged from list index `from` onto `to`: a selection moves as a whole (queueMoveItems, before or after the row
+    // dropped on, never the playing item), a single row moves alone.
+    function dropRows(from, to) {
+        const a = list.rowAt(from), b = list.rowAt(to);
+        if (!a || !b || to === from)
+            return;
+        if (selectedCount > 1 && isSelected(a.id)) {
+            if (isSelected(b.id))
+                return;
+            const ids = selectedIds().filter(id => id !== currentId());
+            Roon.muse("queueMoveItems", { ids: ids, where: to > from ? "after" : "before", relativeTo: String(b.id) });
+            clearSelection();
+        } else {
+            Roon.moveQueueItem(String(a.id), String(b.id));
+        }
+    }
+    // Shot hooks: Move to end, and a multi-drag of the two selected rows onto the last row.
+    function shotMoveEnd() { selectUpcoming(2); moveSelected("end"); }
+    function shotMultiDrag() {
+        selectUpcoming(2);
+        let first = -1;
+        for (let i = 0; i < entries.length; i++)
+            if (entries[i].type === "row" && isSelected(entries[i].row.id)) { first = i; break; }
+        if (first >= 0)
+            dropRows(first, entries.length - 1);
+    }
+    function currentId() {
+        for (let i = 0; i < Roon.queue.count; i++)
+            if (Roon.queue.get(i).current)
+                return String(Roon.queue.get(i).id);
+        return "";
+    }
+    // Roon's selection menu (queue_menu_selection): every rule reads the rows' kind and addedBy.
+    function selectWhere(what) {
+        const m = Roon.queue, s = {};
+        let from = false;
+        for (let i = 0; i < m.count; i++) {
+            const r = m.get(i), id = String(r.id), k = rowKind(r);
+            let on = false;
+            switch (what) {
+            case "all": on = true; break;
+            case "played": on = k === "played"; break;
+            case "skipped": on = k === "skipped"; break;
+            case "mine": on = !!r.addedBy && r.addedBy === myName; break;
+            case "others": on = !!r.addedBy && r.addedBy !== myName; break;
+            case "here":
+                if (selected[id]) from = true;
+                on = from;
+                break;
+            }
+            if (on) s[id] = true;
+        }
+        selected = s;
+    }
+    readonly property bool hasOthers: { Roon.queue.count; entries; for (let i = 0; i < Roon.queue.count; i++) { const a = Roon.queue.get(i).addedBy; if (a && a !== myName) return true; } return false; }
+    readonly property bool hasPlayed: { entries; for (let i = 0; i < Roon.queue.count; i++) if (rowKind(Roon.queue.get(i)) === "played") return true; return false; }
+    readonly property bool hasSkipped: { entries; for (let i = 0; i < Roon.queue.count; i++) if (rowKind(Roon.queue.get(i)) === "skipped") return true; return false; }
+    // Ctrl+A / Ctrl+D / Delete while rows are selected (the pages' own Ctrl+A and Ctrl+D stay theirs).
+    readonly property bool keysOn: visible && tab === "queue" && selectedCount > 0 && Router.queuePane === root
+    Shortcut { sequence: "Ctrl+A"; enabled: root.keysOn; onActivated: root.selectWhere("all") }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.keysOn; onActivated: root.clearSelection() }
+    Shortcut { sequence: "Delete"; enabled: root.keysOn; onActivated: root.removeSelected() }
+    function removeSelected() {
+        for (const id of selectedIds())
+            Roon.removeQueueItem(id);
+        clearSelection();
+    }
     // Selected ids in the queue's own order (Move keeps it).
     function selectedIds() {
         const ids = [], m = Roon.queue;
@@ -171,17 +280,25 @@ Item {
         property string qid: ""
         property bool current: false
         property bool viewParts: false
+        // Roon's phone menu words them in title case ("Play This Now", "Play From Here", "Go To Album", "View Parts").
         Controls.MenuItem {
-            text: "Play this now"
+            text: root.phone ? "Play This Now" : "Play this now"
             icon.name: "media-playback-start"
             visible: !rowMenu.current
             height: visible ? implicitHeight : 0
             onTriggered: Roon.itemAction("queue", rowMenu.qid, "playNow", {})
         }
-        Controls.MenuItem { text: "Play from here"; icon.name: "media-seek-forward"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "playFromHere", {}) }
+        Controls.MenuItem { text: root.phone ? "Play From Here" : "Play from here"; icon.name: "media-seek-forward"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "playFromHere", {}) }
+        Controls.MenuItem {
+            text: "Go To Album"
+            icon.name: "media-album-cover"
+            visible: root.phone
+            height: visible ? implicitHeight : 0
+            onTriggered: root.goAlbum(rowMenu.qid)
+        }
         Controls.MenuItem { text: "Remove"; icon.name: "list-remove"; onTriggered: Roon.itemAction("queue", rowMenu.qid, "remove", {}) }
         Controls.MenuItem {
-            text: "View parts..."
+            text: root.phone ? "View Parts" : "View parts..."
             icon.name: "view-list-details"
             visible: rowMenu.viewParts
             height: visible ? implicitHeight : 0
@@ -279,25 +396,40 @@ Item {
                         Controls.MenuItem {
                             text: "Move to next"
                             icon.name: "go-up"
-                            onTriggered: { Roon.muse("queueMoveTo", { ids: root.selectedIds(), to: "next" }); root.clearSelection(); }
+                            onTriggered: root.moveSelected("next")
                         }
                         Controls.MenuItem {
                             text: "Move to end"
                             icon.name: "go-down"
-                            onTriggered: { Roon.muse("queueMoveTo", { ids: root.selectedIds(), to: "end" }); root.clearSelection(); }
+                            onTriggered: root.moveSelected("end")
                         }
                     }
                 }
                 Controls.ToolButton {
                     icon.name: "list-remove"
                     text: "Remove from queue"
-                    display: root.width > Kirigami.Units.gridUnit * 24 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
+                    display: root.width > Kirigami.Units.gridUnit * 34 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
                     Controls.ToolTip.visible: hovered && display === Controls.AbstractButton.IconOnly
                     Controls.ToolTip.text: text
-                    onClicked: {
-                        for (const id of root.selectedIds())
-                            Roon.removeQueueItem(id);
-                        root.clearSelection();
+                    onClicked: root.removeSelected()
+                }
+                Controls.ToolButton {
+                    id: selMore
+                    icon.name: "overflow-menu"
+                    text: "Selection"
+                    display: Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.text: text
+                    onClicked: selMenu.popup(selMore, selMore.width - selMenu.width, selMore.height)
+                    SheetMenu {
+                        id: selMenu
+                        Controls.MenuItem { text: "Select all"; onTriggered: root.selectWhere("all") }
+                        Controls.MenuItem { text: "Select none"; onTriggered: root.clearSelection() }
+                        Controls.MenuItem { text: "Select played"; visible: root.hasPlayed; height: visible ? implicitHeight : 0; onTriggered: root.selectWhere("played") }
+                        Controls.MenuItem { text: "Select skipped"; visible: root.hasSkipped; height: visible ? implicitHeight : 0; onTriggered: root.selectWhere("skipped") }
+                        Controls.MenuItem { text: "Select from here"; onTriggered: root.selectWhere("here") }
+                        Controls.MenuItem { text: "Select added by me"; visible: root.hasOthers; height: visible ? implicitHeight : 0; onTriggered: root.selectWhere("mine") }
+                        Controls.MenuItem { text: "Select added by others"; visible: root.hasOthers; height: visible ? implicitHeight : 0; onTriggered: root.selectWhere("others") }
                     }
                 }
                 Controls.ToolButton {
@@ -314,6 +446,7 @@ Item {
 
         LyricsView {
             visible: root.tab === "lyrics"
+            windowMode: true
             Layout.fillWidth: true
             Layout.fillHeight: true
             Layout.margins: Kirigami.Units.largeSpacing
@@ -461,6 +594,15 @@ Item {
                             readonly property bool played: ld.modelData.kind === "played" || ld.modelData.kind === "skipped"
                             readonly property bool fromRadio: !!r.fromRadio
                             readonly property bool picked: root.isSelected(qid)
+                            // Roon's third line: "Played <percent> by <profile> <when>", "Added by <profile>" when someone else queued it.
+                            readonly property string third: {
+                                const parts = [];
+                                if (Number(r.playedPercent) > 0 && r.playedBy)
+                                    parts.push("Played " + r.playedPercent + "% by " + r.playedBy + (r.lastPlayed ? " " + root.whenText(r.lastPlayed) : ""));
+                                if (r.addedBy && r.addedBy !== root.myName)
+                                    parts.push("Added by " + r.addedBy);
+                                return parts.join(" · ");
+                            }
                             width: ld.width
                             highlighted: current || picked
                             opacity: list.dragFrom === ld.index ? 0.85 : played ? 0.6 : 1
@@ -499,76 +641,110 @@ Item {
                                     focusPolicy: Qt.NoFocus
                                     onClicked: root.toggleSelected(row.qid)
                                 }
+                                // The cover (dimmed when played); a tap goes to the album, the playing row shows its state.
                                 CoverImage {
                                     Layout.preferredWidth: Kirigami.Units.iconSizes.large
                                     Layout.preferredHeight: Kirigami.Units.iconSizes.large
                                     imageKey: row.r.image || ""
                                     requestSize: 120
+                                    opacity: row.played ? 0.55 : 1
                                     Rectangle {
                                         anchors.fill: parent
                                         visible: row.current
                                         radius: Kirigami.Units.cornerRadius
                                         color: Qt.rgba(0, 0, 0, 0.45)
                                     }
-                                    NowPlayingBars { anchors.centerIn: parent; visible: row.current; color: "white" }
+                                    NowPlayingBars { anchors.centerIn: parent; visible: row.current && Roon.playing; color: "white" }
+                                    Kirigami.Icon {
+                                        anchors.centerIn: parent
+                                        visible: row.current && !Roon.playing
+                                        width: Kirigami.Units.iconSizes.smallMedium
+                                        height: width
+                                        source: "media-playback-pause"
+                                        color: "white"
+                                    }
+                                    TapHandler {
+                                        enabled: root.selectedCount === 0
+                                        onTapped: root.goAlbum(row.qid)
+                                    }
                                 }
                                 ColumnLayout {
                                     Layout.fillWidth: true
                                     spacing: 0
-                                    Controls.Label {
+                                    RowLayout {
                                         Layout.fillWidth: true
-                                        text: row.r.title || ""
+                                        spacing: Kirigami.Units.smallSpacing
+                                        Controls.Label {
+                                            Layout.fillWidth: true
+                                            text: row.r.title || ""
+                                            elide: Text.ElideRight
+                                            color: row.fg
+                                        }
+                                        Controls.Label {
+                                            visible: row.r.available === false || !!row.r.corrupt
+                                            text: row.r.available === false ? "Unavailable" : "Corrupt"
+                                            font: Ui.smallFont
+                                            color: Kirigami.Theme.negativeTextColor
+                                        }
+                                    }
+                                    LinkLine {
+                                        Layout.fillWidth: true
+                                        visible: (row.r.artists || []).length > 0
+                                        links: row.r.artists || []
+                                        kind: "artist"
+                                        font: Ui.smallFont
+                                        maximumLineCount: 1
                                         elide: Text.ElideRight
-                                        color: row.fg
+                                        color: row.fg2
                                     }
                                     Controls.Label {
                                         Layout.fillWidth: true
-                                        readonly property string who: row.fromRadio ? "Roon Radio" : (row.r.addedBy ? "Added by " + row.r.addedBy : "")
-                                        readonly property string base: row.current ? "Now playing · " + (row.r.artist || "") : (row.r.artist || "")
-                                        text: who ? base + " · " + who : base
+                                        visible: (row.r.artists || []).length === 0
+                                        text: row.r.artist || ""
                                         elide: Text.ElideRight
                                         font: Ui.smallFont
                                         color: row.fg2
                                     }
-                                }
-                                Controls.Label {
-                                    text: Ui.formatTime(row.r.length)
-                                    color: row.fg2
-                                    font.features: { "tnum": 1 }
-                                }
-                                Controls.ToolButton {
-                                    visible: row.fromRadio && !!root.ri.supportsFeedback && !row.played
-                                    icon.name: row.r.thumbsUp ? "rating" : "rating-unrated"
-                                    text: row.r.thumbsUp ? "Remove thumbs up" : "Thumbs up"
-                                    display: Controls.AbstractButton.IconOnly
-                                    icon.color: row.fg
-                                    Controls.ToolTip.visible: hovered
-                                    Controls.ToolTip.text: text
-                                    onClicked: Roon.muse("radioThumb", { id: row.qid, up: !row.r.thumbsUp })
-                                }
-                                // Roon Radio feedback: "I don't like this track" and why, under "This doesn't fit".
-                                Controls.ToolButton {
-                                    id: thumbDown
-                                    visible: row.fromRadio && !!root.ri.supportsFeedback && !row.played && root.selectedCount === 0
-                                    icon.name: "dialog-cancel"
-                                    text: "I don't like this track"
-                                    display: Controls.AbstractButton.IconOnly
-                                    icon.color: row.fg
-                                    Controls.ToolTip.visible: hovered
-                                    Controls.ToolTip.text: text
-                                    onClicked: dislikeMenu.popup(thumbDown, thumbDown.width - dislikeMenu.implicitWidth, thumbDown.height)
-                                    SheetMenu {
-                                        id: dislikeMenu
-                                        Controls.MenuItem { text: "I don't like this track"; icon.name: "dialog-cancel"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "dislike" }) }
-                                        Controls.MenuItem { text: "I don't want to hear this right now"; icon.name: "chronometer"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "not_right_now" }) }
-                                        Controls.MenuSeparator {}
-                                        Controls.MenuItem { text: "This doesn't fit"; enabled: false; font.weight: Font.DemiBold }
-                                        Controls.MenuItem { text: "Not related"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "bad_for_seed" }) }
-                                        Controls.MenuItem { text: "Bad for radio"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "bad_for_radio" }) }
-                                        Controls.MenuItem { text: "Holiday music"; onTriggered: Roon.muse("radioFeedback", { id: row.qid, key: "holiday" }) }
+                                    QueueRowActs { visible: root.narrow; pane: root; rowItem: row }
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: Kirigami.Units.smallSpacing
+                                        visible: row.third !== "" || row.fromRadio
+                                        Kirigami.Icon {
+                                            visible: row.fromRadio
+                                            source: "radio"
+                                            color: row.fg2
+                                            Layout.preferredWidth: Kirigami.Units.iconSizes.small
+                                            Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                                        }
+                                        Controls.Label {
+                                            Layout.fillWidth: true
+                                            text: row.third
+                                            elide: Text.ElideRight
+                                            font: Ui.smallFont
+                                            color: row.fg2
+                                        }
                                     }
                                 }
                                 Controls.ToolButton {
+                                    padding: Kirigami.Units.smallSpacing
+                                    visible: !!row.r.hasLyrics && root.selectedCount === 0
+                                    icon.name: "view-media-lyrics"
+                                    text: "View lyrics"
+                                    display: root.phone || root.width < Kirigami.Units.gridUnit * 28 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
+                                    icon.color: row.fg
+                                    Controls.ToolTip.visible: hovered && display === Controls.AbstractButton.IconOnly
+                                    Controls.ToolTip.text: text
+                                    onClicked: Roon.trackAction(String(row.r.trackOid), "lyrics")
+                                }
+                                Controls.Label {
+                                    text: (Number(row.r.partCount) || 1) > 1 ? row.r.partCount + " parts" : Ui.formatTime(row.r.length)
+                                    color: row.fg2
+                                    font.features: { "tnum": 1 }
+                                }
+                                QueueRowActs { visible: !root.narrow; pane: root; rowItem: row }
+                                Controls.ToolButton {
+                                    padding: Kirigami.Units.smallSpacing
                                     visible: root.selectedCount === 0
                                     icon.name: "overflow-menu"
                                     text: "More"
@@ -576,22 +752,34 @@ Item {
                                     icon.color: row.fg
                                     onClicked: Router.window.openContextMenu("queue", row.qid, { context: "queue", title: row.r.title, subtitle: row.r.artist, image: row.r.image, current: row.current, trackOid: row.r.trackOid })
                                 }
+                                // The drag handle: with rows selected the whole selection moves (the pill counts them).
                                 Item {
-                                    visible: root.selectedCount === 0
                                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                                     Layout.fillHeight: true
+                                    Rectangle {
+                                        visible: list.dragFrom === ld.index && root.selectedCount > 1 && row.picked
+                                        anchors.right: parent.left
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        implicitWidth: pill.implicitWidth + Kirigami.Units.largeSpacing
+                                        implicitHeight: pill.implicitHeight + Kirigami.Units.smallSpacing
+                                        width: implicitWidth
+                                        height: implicitHeight
+                                        radius: height / 2
+                                        color: Kirigami.Theme.highlightColor
+                                        Controls.Label { id: pill; anchors.centerIn: parent; text: root.selectedCount + " selected"; color: Kirigami.Theme.highlightedTextColor; font: Ui.smallFont }
+                                    }
                                     Kirigami.Icon {
                                         anchors.centerIn: parent
                                         width: Kirigami.Units.iconSizes.small
                                         height: width
-                                        visible: row.fromRadio || !row.current
-                                        source: row.fromRadio ? "radio" : "handle-sort"
+                                        visible: !row.current
+                                        source: "handle-sort"
                                         color: row.fg2
                                     }
                                     MouseArea {
                                         anchors.fill: parent
                                         anchors.margins: -Kirigami.Units.smallSpacing
-                                        enabled: !row.fromRadio && !row.current
+                                        enabled: !row.current
                                         cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
                                         preventStealing: true
                                         property real startY: 0
@@ -612,9 +800,7 @@ Item {
                                             const from = list.dragFrom, to = list.dropOn;
                                             list.dragFrom = -1;
                                             list.dragDy = 0;
-                                            const a = list.rowAt(from), b = list.rowAt(to);
-                                            if (a && b && to !== from)
-                                                Roon.moveQueueItem(String(a.id), String(b.id));
+                                            root.dropRows(from, to);
                                         }
                                         onCanceled: { list.dragFrom = -1; list.dragDy = 0; }
                                     }
@@ -670,6 +856,57 @@ Item {
                 }
             }
         }
+
+        // ---- Roon Radio's next pick (radioRecommendation): cover, title, artists; thumbs up adds it, thumbs down picks another.
+        Kirigami.Separator { Layout.fillWidth: true; visible: recCard.visible }
+        RowLayout {
+            id: recCard
+            readonly property var pick: root.rec.item || null
+            visible: root.tab === "queue" && !!root.ri.running && !root.ri.channel && !!pick && !root.rec.loading
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
+            CoverImage {
+                Layout.preferredWidth: Kirigami.Units.iconSizes.large
+                Layout.preferredHeight: Kirigami.Units.iconSizes.large
+                imageKey: recCard.pick ? (recCard.pick.image || "") : ""
+                requestSize: 120
+                TapHandler { enabled: !!recCard.pick && !!recCard.pick.albumKey; onTapped: Router.go("album", String(recCard.pick.albumKey)) }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
+            }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 0
+                Controls.Label { Layout.fillWidth: true; text: recCard.pick ? (recCard.pick.workTitle || recCard.pick.title || "") : ""; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                Controls.Label { Layout.fillWidth: true; text: recCard.pick ? (recCard.pick.artist || "") : ""; color: Kirigami.Theme.disabledTextColor; elide: Text.ElideRight }
+            }
+            Controls.ToolButton {
+                icon.name: "love"
+                text: "Add to queue"
+                display: Controls.AbstractButton.IconOnly
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: text
+                onClicked: {
+                    Roon.muse("radioAddToQueue", { id: String(recCard.pick.id) });
+                    if (Router.radioAlerts) Router.radioAlerts.showAdded(recCard.pick.workTitle || recCard.pick.title);
+                }
+            }
+            Controls.ToolButton {
+                icon.name: "dialog-cancel"
+                text: "Pick another"
+                display: Controls.AbstractButton.IconOnly
+                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.text: text
+                onClicked: {
+                    const id = String(recCard.pick.id), t = recCard.pick.workTitle || recCard.pick.title;
+                    Roon.muse("radioPickAnother", { id: id });
+                    if (Router.radioAlerts) Router.radioAlerts.showFeedback(id, t);
+                }
+            }
+        }
+        // The card needs radioRecommendation {on} while it can show (RadioAlerts keeps it on for every asker).
+        readonly property bool wantsRec: root.visible && root.tab === "queue" && !!root.ri.running && !root.ri.channel
+        onWantsRecChanged: Router.radioWant(root.phone ? "queue-phone" : "queue-side", wantsRec)
 
         // ---- Roon Radio
         Kirigami.Separator { Layout.fillWidth: true; visible: root.tab === "queue" }
@@ -757,9 +994,9 @@ Item {
                 font: Ui.smallFont
                 color: Kirigami.Theme.disabledTextColor
             }
+            // Switching "auto" off is how Roon ends the radio, so the switch stays while it runs.
             RowLayout {
                 Layout.fillWidth: true
-                visible: !radio.running
                 spacing: Kirigami.Units.largeSpacing
                 Controls.Switch {
                     id: autoSwitch
@@ -790,12 +1027,15 @@ Item {
                 }
                 Controls.Label { text: libSwitch.checked ? "Yes" : "No"; color: Kirigami.Theme.disabledTextColor }
             }
+            // Roon has no End button: the radio stops when "Automatically pick music" is switched off or something else plays.
             Controls.Button {
-                visible: radio.running
-                text: "End"
-                icon.name: "media-playback-stop"
-                onClicked: Roon.muse("endRadio")
+                visible: radio.running && (root.rec.items || []).length >= 2
+                flat: true
+                icon.name: "view-media-equalizer"
+                text: "Be the DJ"
+                onClicked: { djLoader.active = true; djLoader.item.open(); }
             }
+            Loader { id: djLoader; active: false; sourceComponent: BeTheDjDialog {} }
         }
     }
 }
