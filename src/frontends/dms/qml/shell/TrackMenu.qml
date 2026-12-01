@@ -27,6 +27,26 @@ Popup {
     signal askName(string kind, string oid, string action, string title, string name)
     signal confirmDelete(string kind, string oid, string name)
     signal toast(string text)
+    // Edit album… / Edit track…: the metadata editor (shell/EditorDialog.qml) for this item's object id.
+    signal editRequested(string kind, string oid)
+    // The menu map has no `hidden`: the page that opened it hands it over in the hint, else it is read from
+    // the open album (its own tracks, or the album itself).
+    readonly property bool hiddenNow: {
+        if (t.hidden !== undefined)
+            return !!t.hidden;
+        const o = kind === "queue" ? (t.trackOid || "") : (t.oid || "");
+        if (kind === "track") {
+            for (const r of (Roon.album.tracks || []))
+                if (r.oid === o)
+                    return !!r.hidden;
+            return false;
+        }
+        if (kind === "album")
+            return (o === "" || o === Roon.album.oid || (!!t.albumKey && t.albumKey === Roon.album.key)) && !!Roon.album.hidden;
+        return false;
+    }
+    // The object id library edits name: an album menu opened from the page's header has an empty one (the open album).
+    readonly property string editOid: kind === "queue" ? (t.trackOid || "") : (t.oid || (kind === "album" ? (Roon.album.oid || "") : ""))
     ClipboardHelper { id: clip }
     function copyText(text) { clip.copy(text); toast("Copied to clipboard."); }
 
@@ -95,6 +115,30 @@ Popup {
 
     // Roon's entries for this kind, in its order. Play options stay at the end: DuxRoon rows have no
     // selection bar with a Play now split, so the menu is where Add next / Queue live.
+    // Edit, Visibility in Roon and Your file (Roon's library edits; texts verbatim from the docs). `what` is "track" or "album".
+    function libraryEntries(e, what) {
+        const t = root.t, hid = root.hiddenNow, album = what === "album";
+        if (t.local)
+            e.push({ icon: "edit", text: album ? "Edit album…" : "Edit track…", action: "edit" });
+        e.push({ separator: true });
+        e.push({ header: true, text: "Visibility in Roon" });
+        e.push({ icon: hid ? "visibility" : "visibility_off", text: (hid ? "Unhide " : "Hide ") + what, action: "hide",
+                 tip: album ? (hid ? "Unhides albums you've previously hidden in Roon. To see all hidden albums, visit Settings."
+                                   : "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings.")
+                            : (hid ? "Unhides tracks you've previously hidden in Roon. To see all hidden tracks, visit Settings."
+                                   : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings.") });
+        if (t.local) {
+            e.push({ header: true, text: "Your file" });
+            e.push({ icon: "refresh", text: "Rescan " + what, action: "libReScan",
+                     tip: album ? "Rescans the selected albums for changes to file tags and embedded artwork. This will also scan for cover art saved in the same folder as the album."
+                                : "Checks for updated information in your file tags. This will also scan for updated cover art embedded in your files or saved in the same folder." });
+            e.push({ icon: "manage_search", text: "Re-identify " + what, action: "libReIdentify",
+                     tip: "Tries to match " + (album ? "this album" : "these tracks") + " to Roon's database, just like a new import. This will not affect any edits you've made previously." });
+            e.push({ icon: "graphic_eq", text: "Re-analyze " + what, action: "libReAnalyze",
+                     tip: album ? "Re-analyzes the selected tracks for corruption and queues them for another round of audio analysis."
+                                : "Re-analyzes these files for corruption and queues them for a fresh round of audio analysis." });
+        }
+    }
     function entries() {
         const t = root.t, e = [];
         const sep = () => { if (e.length && !e[e.length - 1].separator) e.push({ separator: true }); };
@@ -150,6 +194,8 @@ Popup {
             e.push({ icon: "block", text: t.banned ? "Unban this track" : "Ban this track", action: t.banned ? "unban" : "ban" });
             if (kind === "queue")
                 return e;   // a queue row plays from the entries at the top
+            if (t.inLibrary && !streaming)
+                libraryEntries(e, "track");
             sep();
             e.push({ icon: "play_arrow", text: "Play now", action: "now" });
             e.push({ icon: "playlist_play", text: "Add next", action: "next" });
@@ -164,6 +210,8 @@ Popup {
             if (t.local)
                 e.push({ icon: "delete_forever", text: "Delete…", action: "removeLibrary" });
             e.push({ icon: "block", text: t.banned ? "Unban this album" : "Ban this album", action: t.banned ? "unban" : "ban" });
+            if (t.inLibrary && !t.service)
+                libraryEntries(e, "album");
             sep();
             e.push({ icon: "shuffle", text: "Shuffle", action: "play:shuffle" });
             e.push({ icon: "playlist_play", text: "Add next", action: "play:next" });
@@ -220,6 +268,14 @@ Popup {
             if (doid) Roon.requestRemoveFromLibrary(dk, doid); else Roon.muse("previewDelete", { kind: dk, oid: "" });
             return;
         }
+        if (a === "edit") { close(); root.editRequested(k === "album" ? "album" : "track", root.editOid); return; }
+        if (a === "hide" || a === "libReScan" || a === "libReIdentify" || a === "libReAnalyze") {
+            close();
+            const lk = k === "album" ? "album" : "track";
+            if (root.editOid === "") return;
+            Roon.muse(a === "hide" ? "libHide" : a, a === "hide" ? { kind: lk, oids: [root.editOid], hide: !root.hiddenNow } : { kind: lk, oids: [root.editOid] });
+            return;
+        }
         if (a === "radioExplicit") { close(); Roon.muse("setRadioExplicitFilter", { on: !Roon.radioInfo.explicitFilter }); return; }
         if (a === "radioLibrary") { close(); Roon.muse("setRadioLibraryOnly", { on: !Roon.radioInfo.libraryOnly }); return; }
         if (a === "radioDebug") { close(); root.copyText(Roon.radioInfo.debugId || ""); return; }
@@ -253,9 +309,12 @@ Popup {
         id: row
         property var entry: ({})
         width: parent ? parent.width : 0
-        height: entry.separator ? 9 : 44
+        height: entry.separator ? 9 : entry.header ? 32 : 44
         radius: Theme.radius("xs")
         color: "transparent"
+        ToolTip.visible: !!entry.tip && area.containsMouse
+        ToolTip.delay: 600
+        ToolTip.text: entry.tip || ""
         Rectangle {
             visible: !!row.entry.separator
             anchors.centerIn: parent
@@ -264,9 +323,18 @@ Popup {
             color: Theme.outlineVariant
             opacity: 0.6
         }
-        StateLayer { visible: !row.entry.separator; radius: row.radius; hovered: area.containsMouse; pressed: area.pressed }
+        StateLayer { visible: !row.entry.separator && !row.entry.header; radius: row.radius; hovered: area.containsMouse; pressed: area.pressed }
+        StyledText {
+            visible: !!row.entry.header
+            x: root.inset
+            anchors.verticalCenter: parent.verticalCenter
+            text: row.entry.text || ""
+            font.pixelSize: Ui.fontSizeSmall
+            font.weight: Ui.fontWeightMedium
+            color: Theme.onSurfaceVariant
+        }
         Row {
-            visible: !row.entry.separator
+            visible: !row.entry.separator && !row.entry.header
             x: root.inset
             anchors.verticalCenter: parent.verticalCenter
             spacing: Ui.spacingM
@@ -293,7 +361,7 @@ Popup {
         MouseArea {
             id: area
             anchors.fill: parent
-            enabled: !row.entry.separator
+            enabled: !row.entry.separator && !row.entry.header
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
             onClicked: root.trigger(row.entry)

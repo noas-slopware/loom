@@ -24,7 +24,27 @@ Item {
     readonly property var artist: Roon.nowPlayingArtist
     readonly property bool playing: !!np.title
 
-    Component.onCompleted: Roon.wantNowPlayingDetails(true)
+    Component.onCompleted: { Roon.wantNowPlayingDetails(true); refreshFeedbackRow(); }
+    // Roon Radio's thumbs for the playing track: only when its queue row came from the radio.
+    property var feedbackRow: null
+    readonly property var radio: Roon.radioInfo || ({})
+    readonly property bool canFeedback: !!feedbackRow && !!radio.supportsFeedback
+    function refreshFeedbackRow() {
+        let found = null;
+        for (let i = 0; i < Roon.queue.count; i++) {
+            const q = Roon.queue.get(i);
+            if (q.current) { found = q.fromRadio ? q : null; break; }
+        }
+        feedbackRow = found;
+    }
+    Connections {
+        target: Roon.queue
+        function onModelReset() { Qt.callLater(root.refreshFeedbackRow); }
+        function onRowsInserted() { Qt.callLater(root.refreshFeedbackRow); }
+        function onRowsRemoved() { Qt.callLater(root.refreshFeedbackRow); }
+        function onDataChanged() { Qt.callLater(root.refreshFeedbackRow); }
+    }
+    RadioFeedbackMenu { id: feedbackMenu }
     Component.onDestruction: Roon.wantNowPlayingDetails(false)
 
     // --- pages ------------------------------------------------------------------------------
@@ -256,6 +276,25 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 text: fmt
                 selected: true
+            }
+            DIconButton {
+                id: thumbUp
+                visible: root.canFeedback
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "thumb_up"
+                iconFilled: !!root.feedbackRow && !!root.feedbackRow.thumbsUp
+                iconColor: iconFilled ? Theme.primary : Theme.onSurfaceVariant
+                tooltip: iconFilled ? "Remove thumbs up" : "Thumbs up"
+                onClicked: Roon.muse("radioThumb", { id: root.feedbackRow.id, up: !root.feedbackRow.thumbsUp })
+            }
+            DIconButton {
+                id: thumbDown
+                visible: root.canFeedback
+                anchors.verticalCenter: parent.verticalCenter
+                icon: "thumb_down"
+                iconColor: Theme.onSurfaceVariant
+                tooltip: "Thumbs down"
+                onClicked: { feedbackMenu.itemId = root.feedbackRow.id; feedbackMenu.parent = thumbDown; feedbackMenu.x = 0; feedbackMenu.y = thumbDown.height + 2; feedbackMenu.open(); }
             }
             DIconButton {
                 id: more

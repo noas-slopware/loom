@@ -32,6 +32,34 @@ Item {
     property bool reorderable: false
     // Extra header content under the title (a playlist's play buttons...).
     property Component headerExtra: null
+    // Selection mode (History editor, ...): rows show a checkbox, a click ticks them, the bar at the bottom holds the
+    // page's actions (`selectionActions`). selectRole is the row role that names a row ("playOid").
+    property bool selecting: false
+    property string selectRole: ""
+    property var selection: ({})
+    readonly property int selectedCount: Object.keys(selection).length
+    property string selectionLabel: ""
+    property Component selectionActions: null
+    function toggleSelected(row) {
+        const k = row ? row[selectRole] : "";
+        if (!k) return;
+        const s = Object.assign({}, selection);
+        if (s[k]) delete s[k]; else s[k] = row;
+        selection = s;
+    }
+    function jumpTo(i) { list.positionViewAtIndex(i, ListView.Beginning); }
+    function clearSelection() { selection = ({}); }
+    function closeSelection() { selection = ({}); selecting = false; }
+    function selectedRows() { return Object.keys(selection).map(k => selection[k]); }
+    function selectAllLoaded() {
+        if (!rows || rows.count > 1000) return;
+        const s = {};
+        for (let i = 0; i < rows.count; i++) { const r = rows.get(i); if (r && r[selectRole]) s[r[selectRole]] = r; }
+        selection = s;
+    }
+    Keys.onEscapePressed: if (selecting) closeSelection()
+    Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: root.selectAllLoaded() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: root.clearSelection() }
 
     readonly property real margin: Ui.spacingXL
 
@@ -118,11 +146,22 @@ Item {
             first: index === 0 || (root.sectionRole !== "" && ListView.section !== ListView.previousSection)
             last: index === list.count - 1 || (root.sectionRole !== "" && ListView.section !== ListView.nextSection)
             readonly property bool nowPlaying: !!row.model.trackKey && row.model.trackKey === Roon.nowPlayingInfo.trackKey
-            selected: nowPlaying
-            onClicked: root.activated(root.rows.get(index))
+            readonly property bool ticked: root.selecting && !!root.selectRole && !!root.selection[row.model[root.selectRole]]
+            selected: nowPlaying || ticked
+            onClicked: root.selecting ? root.toggleSelected(root.rows.get(index)) : root.activated(root.rows.get(index))
             onContextRequested: (x, y) => { if (root.showMore) root.moreRequested(root.rows.get(index), row.pointerAt(x, y)); }
+            DCheck {
+                visible: root.selecting
+                width: 40
+                anchors.left: parent.left
+                anchors.verticalCenter: parent.verticalCenter
+                checked: row.ticked
+                onToggled: root.toggleSelected(root.rows.get(row.index))
+                Accessible.name: "Select " + (row.model.title || "")
+            }
             Row {
                 anchors.left: parent.left
+                anchors.leftMargin: root.selecting ? 44 : 0
                 anchors.right: trailingText.left
                 anchors.rightMargin: Ui.spacingL
                 anchors.verticalCenter: parent.verticalCenter
@@ -206,5 +245,11 @@ Item {
                 font.features: { "tnum": 1 }
             }
         }
+    }
+    SelectionBar {
+        visible: root.selecting
+        text: root.selectionLabel !== "" ? root.selectionLabel : root.selectedCount + " selected"
+        onClosed: root.closeSelection()
+        Loader { sourceComponent: root.selectionActions }
     }
 }

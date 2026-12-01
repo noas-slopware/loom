@@ -21,7 +21,12 @@ Item {
     signal forward
     signal openSettings
     signal refresh
+    // The overflow menu (Roon's ⋯ next to the gear).
+    property bool fullScreen: false
+    signal toggleFullScreen
+    signal showShortcuts
     function openProfileMenu() { profileMenu.open(); }
+    function openMoreMenu() { moreMenu.open(); }
 
     height: 64
 
@@ -46,6 +51,33 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         spacing: Ui.spacingXS
         visible: !root.closeMode
+        // Roon's ⋯: Community, Support, Roon Store, Enter / Exit full screen (plus the shortcuts list).
+        DIconButton {
+            id: moreButton
+            icon: "more_horiz"
+            tooltip: "More"
+            onClicked: moreMenu.opened ? moreMenu.close() : moreMenu.open()
+            DMenu {
+                id: moreMenu
+                x: moreButton.width - width
+                y: moreButton.height + Ui.spacingS
+                items: [
+                    { text: "Community", icon: "forum", action: "community" },
+                    { text: "Support", icon: "support", action: "support" },
+                    { text: "Roon Store", icon: "storefront", action: "store" },
+                    { separator: true },
+                    { text: "Keyboard shortcuts", icon: "keyboard", action: "shortcuts" },
+                    { text: root.fullScreen ? "Exit full screen" : "Enter full screen", icon: root.fullScreen ? "fullscreen_exit" : "fullscreen", action: "fullscreen" }
+                ]
+                onTriggered: action => {
+                    if (action === "community") Qt.openUrlExternally("https://go.roonlabs.com/Roon/community");
+                    else if (action === "support") Qt.openUrlExternally("https://go.roonlabs.com/Roon/HelpCenter");
+                    else if (action === "store") Qt.openUrlExternally("https://go.roonlabs.com/Roon/sidebar-roonstore");
+                    else if (action === "shortcuts") root.showShortcuts();
+                    else if (action === "fullscreen") root.toggleFullScreen();
+                }
+            }
+        }
         // Roon's bookmarks: Add bookmark…, the saved ones (open that page), Manage bookmarks.
         DIconButton {
             id: bookmarkButton

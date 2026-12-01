@@ -7,7 +7,63 @@ import Loom
 Flickable {
     id: root
     readonly property real margin: Ui.spacingXL
+    signal showShortcuts
+    // Tabs (Roon's Settings tabs): General is the page as it was; the rest come from the Core.
+    property string tab: "general"
+    readonly property var tabs: [
+        { id: "general", text: "General" }, { id: "setup", text: "Setup" }, { id: "arc", text: "Roon ARC" },
+        { id: "backups", text: "Backups" }, { id: "library", text: "Library" }, { id: "services", text: "Services" }
+    ]
+    // docs: Core settings. The server settings, backups, library counts and logins arrive as props after coreLoad.
+    readonly property var server: Roon.serverSettings || ({})
+    readonly property var serverInfo: server.server || ({})
+    readonly property var account: server.account || ({})
+    readonly property var setup: server.setup || ({})
+    readonly property var arc: server.arc || ({})
+    readonly property var backups: Roon.backups || ({})
+    readonly property var maint: Roon.libraryMaintenance || ({})
+    readonly property var counts: maint.counts || ({})
+    readonly property var analysis: maint.analysis || ({})
+    function setTab(t) {
+        tab = t;
+        contentY = 0;
+        if (t === "library") { Roon.muse("maintenanceLoad"); Roon.muse("importSettingsLoad"); }
+        if (t === "backups") findBackups();
+    }
+    function findBackups() {
+        const sch = (backups.schedules || [])[0];
+        if (sch && sch.location) Roon.muse("backupsFind", { location: sch.location.oid });
+    }
+    Component.onCompleted: Roon.muse("coreLoad")
+    function when(ms) { return ms > 0 ? new Date(ms).toLocaleString(Qt.locale(), Locale.ShortFormat) : ""; }
+    function clock(sec) { const h = Math.floor(sec / 3600) % 24, m = Math.floor(sec % 3600 / 60); return (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m; }
+    function every(sec) {
+        if (sec % 86400 === 0) return sec === 86400 ? "every day" : "every " + (sec / 86400) + " days";
+        if (sec % 3600 === 0) return sec === 3600 ? "every hour" : "every " + (sec / 3600) + " hours";
+        return "every " + Math.round(sec / 60) + " minutes";
+    }
+    function humanize(name) {
+        const t = String(name).replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+        return t.charAt(0).toUpperCase() + t.slice(1);
+    }
+    function backupLine(st) {
+        if (!st) return "";
+        if (st.state && st.state !== "Idle" && st.state !== "None") return st.state + (st.percent ? " (" + Math.round(st.percent) + "%)" : "");
+        const lines = [];
+        if (st.lastSuccessMs > 0) lines.push("Last successful backup at " + when(st.lastSuccessMs));
+        if (st.lastFailedMs > 0 && st.lastFailedMs >= (st.lastSuccessMs || 0)) lines.push("Backup failed at " + when(st.lastFailedMs) + (st.lastFailedError ? ": " + st.lastFailedError : ""));
+        return lines.join("\n");
+    }
     function openDialog(which) {
+        // Screenshot hooks: tab:<id>, and the Core-settings dialogs (skipped, import, backuplist, backupconfirm, hqplayer, cleanup, remotes).
+        if (which.indexOf("tab:") === 0) { setTab(which.substring(4)); return; }
+        if (which === "skipped") { setTab("library"); skippedDlg.begin(); return; }
+        if (which === "import") { setTab("library"); importDlg.open(); return; }
+        if (which === "backuplist") { setTab("backups"); backupListDlg.open(); return; }
+        if (which === "backupconfirm") { setTab("backups"); backupConfirm.entry = "x"; backupConfirm.open(); return; }
+        if (which === "hqplayer") { setTab("setup"); hqDlg.ask("localhost"); return; }
+        if (which === "cleanup") { setTab("library"); cleanConfirm.open(); return; }
+        if (which === "remotes") { setTab("setup"); remotesConfirm.open(); return; }
         // Screenshot hooks for the Storage dialogs: storage-add | -edit | -browse | -share | -remove.
         if (which === "storageSection") { contentY = Math.max(0, storageHead.mapToItem(col, 0, 0).y - Ui.spacingL); return; }
         if (which.indexOf("storage-") === 0) {
@@ -41,6 +97,121 @@ Flickable {
 
     SettingsDialogs { id: dialogs }
     StorageDialog { id: storageDlg }
+    // ---- Core settings dialogs (docs: Core settings) -----------------------------------------------
+    ConfirmDialog {
+        id: remotesConfirm
+        heading: "Stop accepting remotes?"
+        message: "Remotes like Loom lose their connection to this Roon Server when this is off, and you can only turn it back on from Roon on the server itself."
+        confirmText: "Turn off"
+        onConfirmed: Roon.muse("coreSetEnableServer", { on: false })
+    }
+    TextPrompt {
+        id: hqDlg
+        heading: "Add HQPlayer output"
+        message: "Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave \"localhost\"."
+        label: "Host name or IP address"
+        confirmText: "Add"
+        emptyError: "Enter a network address"
+        onAccepted: text => Roon.muse("coreAddHqPlayer", { host: text })
+    }
+    ConfirmDialog {
+        id: cleanConfirm
+        heading: "Clean up library"
+        message: "Clean up stale data in your library database."
+        confirmText: "Clean up library"
+        onConfirmed: Roon.muse("libraryCleanUp")
+    }
+    ConfirmDialog {
+        id: backupConfirm
+        property string entry: ""
+        property string path: ""
+        heading: "Confirm backup"
+        message: "Are you sure you want to start a backup? Playback will stop and Roon will be unavailable for a few minutes before the backup starts. Any music playing will also stop."
+        confirmText: "Start"
+        onConfirmed: Roon.muse("backupNowManual", { entry: entry })
+    }
+    Connections {
+        target: storageDlg
+        function onPicked(entry, path) { backupConfirm.entry = entry; backupConfirm.path = path; backupConfirm.open(); }
+    }
+    DDialog {
+        id: backupListDlg
+        heading: "Backups found"
+        dialogWidth: 560
+        StyledText { visible: (root.backups.items || []).length === 0; text: "No backups found."; color: Theme.onSurfaceVariant }
+        Repeater {
+            model: root.backups.items || []
+            delegate: Column {
+                required property var modelData
+                width: parent.width
+                StyledText { width: parent.width; text: modelData.backupName || modelData.machineName }
+                StyledText { width: parent.width; text: (modelData.machineName ? modelData.machineName + " · " : "") + root.when(modelData.dateMs) + (modelData.description ? " · " + modelData.description : ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: backupListDlg.close() } ]
+    }
+    DDialog {
+        id: skippedDlg
+        function begin() { Roon.muse("skippedFilesLoad"); open(); }
+        heading: "Skipped files"
+        dialogWidth: 720
+        StyledText { width: parent.width; text: "See a list of files that Roon skipped while importing."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        Row {
+            width: parent.width
+            StyledText { width: parent.width * 0.3; text: "Storage location"; font.weight: Ui.fontWeightMedium }
+            StyledText { width: parent.width * 0.7; text: "Path to file"; font.weight: Ui.fontWeightMedium }
+        }
+        StyledText { visible: (root.maint.skipped || []).length === 0; text: "No skipped files."; color: Theme.onSurfaceVariant }
+        Repeater {
+            model: root.maint.skipped || []
+            delegate: Column {
+                required property var modelData
+                width: parent.width
+                Row {
+                    width: parent.width
+                    StyledText { width: parent.width * 0.3; text: modelData.storage }
+                    StyledText { width: parent.width * 0.7; text: modelData.path; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+                }
+                StyledText { width: parent.width; visible: !!modelData.reason; text: modelData.reason; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Close"; onClicked: skippedDlg.close() } ]
+    }
+    DDialog {
+        id: importDlg
+        readonly property var imp: root.maint.import || ({})
+        onAboutToShow: Roon.muse("importSettingsLoad")
+        heading: "Import settings"
+        dialogWidth: 640
+        StyledText { width: parent.width; text: "Settings relating to how your music files are imported into Roon."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        Repeater {
+            model: Object.keys(importDlg.imp).filter(k => typeof importDlg.imp[k] === "boolean")
+            delegate: Item {
+                id: impRow
+                required property string modelData
+                width: parent.width
+                height: 48
+                StyledText { anchors.left: parent.left; anchors.right: impSw.left; anchors.rightMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: root.humanize(impRow.modelData) }
+                DToggle { id: impSw; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; checked: !!importDlg.imp[impRow.modelData]; onToggled: on => { const c = {}; c[impRow.modelData] = on; Roon.muse("importSettingsSet", { changes: c }); } }
+            }
+        }
+        Repeater {
+            model: ["ArtistTagDelimiters", "GenreTagDelimiters"].filter(k => importDlg.imp[k] !== undefined)
+            delegate: Column {
+                id: delRow
+                required property string modelData
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: root.humanize(delRow.modelData); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                DTextField {
+                    width: parent.width
+                    text: String(importDlg.imp[delRow.modelData] || "")
+                    onAccepted: { const c = {}; c[delRow.modelData] = text; Roon.muse("importSettingsSet", { changes: c }); }
+                }
+            }
+        }
+        buttons: [ DButton { variant: "text"; text: "Done"; onClicked: importDlg.close() } ]
+    }
     ConfirmDialog {
         id: removeFolder
         property var target: null
@@ -184,6 +355,65 @@ Flickable {
         spacing: 2
 
         PageHeader { title: "Settings"; bottomPadding: Ui.spacingL }
+        Flickable {
+            id: tabBar
+            width: parent.width
+            height: tabRow.height + Ui.spacingM
+            contentWidth: tabRow.width
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            Row {
+                id: tabRow
+                spacing: Ui.spacingS
+                Repeater {
+                    model: root.tabs
+                    delegate: DChip {
+                        required property var modelData
+                        text: modelData.text
+                        selected: root.tab === modelData.id
+                        onClicked: root.setTab(modelData.id)
+                    }
+                }
+            }
+        }
+        Column {
+        id: generalCol
+        visible: root.tab === "general"
+        width: parent.width
+        spacing: 2
+
+        // --- Roon Server (the Core's own name and the account it is signed in with) ----------------
+        Section { text: "Roon Server" }
+        SettingRow {
+            first: true
+            title: "Roon Server name"
+            detail: root.setup.name ? "" : "Appears once Loom is connected to your Roon Core."
+            trailing: [
+                DTextField {
+                    id: srvName
+                    width: 220
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.setup.name || root.serverInfo.name || ""
+                    onAccepted: if (text.trim() !== "" && text.trim() !== (root.setup.name || "")) Roon.muse("coreSetMachineName", { name: text.trim() })
+                },
+                DButton {
+                    buttonHeight: Ui.buttonHeightXS
+                    variant: "tonal"
+                    text: "Save"
+                    enabled: srvName.text.trim() !== "" && srvName.text.trim() !== (root.setup.name || "")
+                    onClicked: Roon.muse("coreSetMachineName", { name: srvName.text.trim() })
+                }
+            ]
+        }
+        SettingRow {
+            title: "Signed in as"
+            detail: root.account.status === "LoggedIn" ? ((root.account.firstName || "") + " " + (root.account.lastName || "")).trim() : "Not signed in"
+        }
+        SettingRow {
+            last: true
+            title: "Account"
+            detail: [root.account.email, root.account.country].filter(x => !!x).join(" · ")
+        }
 
         // --- Roon Core ----------------------------------------------------------------
         Section { text: "Roon Core" }
@@ -578,7 +808,6 @@ Flickable {
         Section { text: "Appearance" }
         SettingRow {
             first: true
-            last: true
             title: "Theme"
             detail: Theme.fromShell ? "Colours come from Dux Modular Shell." : "Dux Modular Shell isn't running: built-in colours."
             trailing: ConnectedButtonGroup {
@@ -587,6 +816,20 @@ Flickable {
                 options: [{ text: "Shell", value: "shell" }, { text: "Light", value: "light" }, { text: "Dark", value: "dark" }]
                 onSelected: v => Theme.preference = v
             }
+        }
+        ToggleRow {
+            title: "Show tooltips on hover"
+            detail: "The short labels that appear when the pointer rests on a button."
+            checked: Ui.tooltips
+            onToggled: on => Ui.setTooltips(on)
+        }
+        SettingRow {
+            last: true
+            interactive: true
+            title: "Keyboard shortcuts"
+            detail: "Every shortcut Loom knows, like Roon's."
+            onClicked: root.showShortcuts()
+            trailing: DButton { variant: "tonal"; iconName: "keyboard"; text: "View"; buttonHeight: Ui.buttonHeightXS; onClicked: root.showShortcuts() }
         }
 
         // --- Lyrics --------------------------------------------------------------------
@@ -779,6 +1022,333 @@ Flickable {
                   + "Looks follow Dux Modular Shell (MIT) and Material 3 Expressive.\n\n"
                   + "App icon: Lucide Spool (ISC). Icons: Material Symbols (Apache-2.0). Font: DM Serif Display (OFL).\n\n"
                   + "Licensed GPL-3.0-or-later. Source: github.com/noas-slopware/loom"
+        }
+        }   // generalCol
+
+        // ================================ Setup ================================================
+        Column {
+            id: setupCol
+            visible: root.tab === "setup"
+            width: parent.width
+            spacing: 2
+            Note { visible: !root.setup.name && !root.serverInfo.name; text: "Roon Server settings appear once Loom is connected to your Roon Core." }
+            Section { text: "Setup" }
+            SettingRow {
+                first: true
+                title: "Roon Server name"
+                detail: root.serverInfo.nameDefault ? "Default: " + root.serverInfo.nameDefault : ""
+                trailing: [
+                    DTextField {
+                        id: setupName
+                        width: 220
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: root.setup.name || ""
+                        onAccepted: if (text.trim() !== "" && text.trim() !== (root.setup.name || "")) Roon.muse("coreSetMachineName", { name: text.trim() })
+                    },
+                    DButton {
+                        buttonHeight: Ui.buttonHeightXS
+                        variant: "tonal"
+                        text: "Save"
+                        enabled: setupName.text.trim() !== "" && setupName.text.trim() !== (root.setup.name || "")
+                        onClicked: Roon.muse("coreSetMachineName", { name: setupName.text.trim() })
+                    }
+                ]
+            }
+            ToggleRow {
+                readonly property var sq: root.setup.squeezebox || ({})
+                visible: !!sq.supported
+                title: "Enable Squeezebox support"
+                detail: sq.activity || ""
+                checked: !!sq.enabled
+                onToggled: on => Roon.muse("coreSetEnableSqueezebox", { on: on })
+            }
+            ToggleRow {
+                readonly property var rm: root.setup.remotes || ({})
+                visible: !!rm.supported
+                title: "Accept connections from remotes"
+                detail: "Remotes like Loom connect to your Roon Server this way."
+                checked: !!rm.enabled
+                onToggled: on => { if (on) Roon.muse("coreSetEnableServer", { on: true }); else remotesConfirm.open(); }
+            }
+            ChoiceRow {
+                readonly property var up: root.setup.update || ({})
+                visible: !!up.supported
+                title: "Software updates"
+                detail: value === "AutoAlways" ? "Updates install on their own." : value === "AskAlways" ? "Roon asks before it installs an update." : "Updates that work with your remotes install on their own."
+                value: up.mode
+                options: [{ value: "AutoCompatible", text: "Compatible" }, { value: "AutoAlways", text: "Always" }, { value: "AskAlways", text: "Ask" }]
+                onChosen: v => Roon.muse("coreSetUpdateMode", { mode: v })
+            }
+            SettingRow {
+                readonly property var sc: root.setup.songcast || ({})
+                visible: !!sc.supported
+                title: "Subnet for Linn streaming"
+                trailing: ChoiceField {
+                    anchors.verticalCenter: parent.verticalCenter
+                    fieldWidth: 220
+                    options: ((root.setup.songcast || ({})).subnets || []).map(x => ({ value: x, label: x }))
+                    value: (root.setup.songcast || ({})).subnet
+                    onChoose: v => Roon.muse("coreSetSongcastSubnet", { subnet: v })
+                }
+            }
+            SettingRow {
+                readonly property var hq: root.setup.hqplayer || ({})
+                visible: !!hq.supported
+                last: true
+                title: "HQPlayer"
+                detail: "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS."
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "add"; text: "Add HQPlayer"; onClicked: hqDlg.ask("localhost") }
+            }
+        }
+
+        // ================================ Roon ARC =============================================
+        Column {
+            id: arcCol
+            visible: root.tab === "arc"
+            width: parent.width
+            spacing: 2
+            Note { visible: !root.arc.supported; text: "Roon ARC isn't available on this Roon Server." }
+            Section { text: "Roon ARC" }
+            Note { text: "Download Roon ARC to connect Roon from outside your home." }
+            SettingRow {
+                first: true
+                title: root.arc.ready ? "Ready" : "Not ready"
+                detail: root.arc.status === "ManualPortInUse" ? "Port " + root.arc.port + " is already in use. Either change the listening port or close any applications which may be using this port."
+                      : root.arc.status === "NoInternet" ? "Unable to test Roon ARC access. Check your Internet connection."
+                      : root.arc.ready ? "Roon ARC can securely access your Roon Server."
+                      : "Roon ARC will not be able to access your Roon Server." + (root.arc.reason ? "\n" + root.arc.reason : "")
+                trailing: LinkState { anchors.verticalCenter: parent.verticalCenter; state: root.arc.ready ? "connected" : "offline"; visible: false }
+            }
+            SettingRow {
+                visible: !!root.arc.tailscaleText || (root.arc.tailscale && root.arc.tailscale !== "Unknown")
+                title: "Tailscale remote access"
+                detail: root.arc.tailscaleText || root.arc.tailscale
+            }
+            SettingRow {
+                last: true
+                title: "Listening port"
+                detail: "Set the local port your Roon Server will listen on. This port is used for a secure connection between Roon ARC and your Roon Server."
+                trailing: StyledText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.arc.port === null || root.arc.port === undefined ? "Automatic" : root.arc.port === 0 ? "Off" : String(root.arc.port)
+                    font.weight: Ui.fontWeightMedium
+                }
+            }
+            Section { text: "Roon Server information" }
+            Repeater {
+                model: [
+                    { t: "Hostname", v: root.serverInfo.coreName || root.serverInfo.name },
+                    { t: "MAC Address", v: root.arc.mac },
+                    { t: "IPv6 Address", v: root.arc.externalIpv6 },
+                    { t: "IPv4 Address", v: root.arc.localIp }
+                ]
+                delegate: SettingRow {
+                    id: infoRow
+                    required property var modelData
+                    required property int index
+                    first: index === 0
+                    last: index === 3
+                    visible: !!modelData.v
+                    title: modelData.t
+                    detail: modelData.v || ""
+                    trailing: DIconButton { anchors.verticalCenter: parent.verticalCenter; icon: "content_copy"; tooltip: "Copy"; onClicked: clip.copy(infoRow.modelData.v) }
+                }
+            }
+            ClipboardHelper { id: clip }
+        }
+
+        // ================================ Backups ==============================================
+        Column {
+            id: backupsCol
+            visible: root.tab === "backups"
+            width: parent.width
+            spacing: 2
+            Section { text: "Scheduled backups" }
+            Note { visible: (root.backups.schedules || []).length === 0; text: "You do not have any scheduled backups configured." }
+            Repeater {
+                model: root.backups.schedules || []
+                delegate: SettingRow {
+                    id: schedRow
+                    required property var modelData
+                    required property int index
+                    first: index === 0
+                    title: (modelData.location && (modelData.location.name || modelData.location.path)) || "Backup"
+                    detail: (modelData.location && modelData.location.path ? modelData.location.path + "\n" : "")
+                          + "Starts at " + root.clock(modelData.secondsAfterMidnightLocal || 0) + ", " + root.every(modelData.secondsBetweenBackups || 86400)
+                          + ", keeping " + (modelData.backupsKept || 0) + (modelData.backupsKept === 1 ? " backup" : " backups")
+                          + (root.backupLine(modelData.status) !== "" ? "\n" + root.backupLine(modelData.status) : "")
+                    trailing: [
+                        DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Backup manager"; onClicked: { root.findBackups(); backupListDlg.open(); } },
+                        DButton { buttonHeight: Ui.buttonHeightXS; variant: "filled"; iconName: "backup"; text: "Force backup now"; onClicked: Roon.muse("backupNowAutomatic", { oid: schedRow.modelData.oid }) }
+                    ]
+                }
+            }
+            Section { text: "Manual backup" }
+            SettingRow {
+                first: true
+                last: true
+                title: "Manual backup"
+                detail: (root.backupLine(root.backups.immediate) !== "" ? root.backupLine(root.backups.immediate) + "\n" : "")
+                      + "Backup your Roon database immediately. Playback will stop and Roon will be unavailable for a few minutes before the backup starts."
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "filled"; iconName: "play_arrow"; text: "Start"; onClicked: storageDlg.pickFolder() }
+            }
+        }
+
+        // ================================ Library ==============================================
+        Column {
+            id: libraryCol
+            visible: root.tab === "library"
+            width: parent.width
+            spacing: 2
+            Section { text: "Library maintenance" }
+            SettingRow {
+                first: true
+                title: (root.counts.available || 0) + " of " + (root.counts.total || 0) + " files available"
+            }
+            SettingRow {
+                visible: (root.counts.deleted || 0) > 0
+                title: root.counts.deleted === 1 ? "Clean up 1 deleted file" : "Clean up " + root.counts.deleted + " deleted files"
+                detail: "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."
+            }
+            SettingRow {
+                visible: (root.counts.unconfigured || 0) > 0
+                title: root.counts.unconfigured === 1 ? "Clean up 1 file that is not Associated with a storage location" : "Clean up " + root.counts.unconfigured + " files that are not Associated with a storage location"
+                detail: "These files are unavailable because the storage location that they were Associated with no longer exists."
+            }
+            SettingRow {
+                visible: (root.counts.disabled || 0) > 0
+                title: root.counts.disabled === 1 ? "Clean up 1 file that is Associated with a disabled Storage location" : "Clean up " + root.counts.disabled + " files that are Associated with disabled Storage locations"
+                detail: "These files are unavailable because the storage location or account that they were associated is disabled."
+            }
+            SettingRow {
+                last: true
+                title: "Clean up stale data in your library database."
+                trailing: DButton {
+                    buttonHeight: Ui.buttonHeightXS
+                    variant: "filled"
+                    iconName: "cleaning_services"
+                    text: "Clean up library"
+                    enabled: (root.counts.deleted || 0) + (root.counts.unconfigured || 0) + (root.counts.disabled || 0) > 0
+                    onClicked: cleanConfirm.open()
+                }
+            }
+            Section { text: "Skipped files" }
+            SettingRow {
+                first: true
+                last: true
+                interactive: true
+                title: "Skipped files"
+                detail: "See a list of files that Roon skipped while importing."
+                onClicked: skippedDlg.begin()
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "list"; text: "View"; onClicked: skippedDlg.begin() }
+            }
+            Section { text: "Audio analysis" }
+            ChoiceRow {
+                first: true
+                visible: !!root.analysis.supported
+                title: "Background audio analysis speed"
+                detail: "Music files in your library are analyzed to generate the data that drives volume leveling, crossfade, and waveform displays."
+                value: root.analysis.speed
+                options: [{ value: "Off", text: "Off" }, { value: "Normal", text: "Normal" }, { value: "Fast", text: "Fast" }, { value: "Scheduled", text: "Scheduled" }]
+                onChosen: v => Roon.muse("analysisSet", v === "Fast" ? { speed: v, parallel: root.analysis.parallel || 2 } : { speed: v })
+            }
+            SettingRow {
+                visible: !!root.analysis.supported && root.analysis.speed === "Fast" && !!root.analysis.parallelSupported
+                title: "Fast (" + (root.analysis.parallel || 1) + " cores)"
+                trailing: NumberField {
+                    anchors.verticalCenter: parent.verticalCenter
+                    from: 1
+                    to: root.analysis.parallelMax || 1
+                    value: root.analysis.parallel || 1
+                    onCommit: v => Roon.muse("analysisSet", { speed: "Fast", parallel: v })
+                }
+            }
+            SettingRow {
+                visible: !!root.analysis.supported && root.analysis.speed === "Scheduled"
+                title: "Background Work"
+                detail: "Schedule library metadata updates and system maintenance"
+                trailing: [
+                    ChoiceField {
+                        anchors.verticalCenter: parent.verticalCenter
+                        fieldWidth: 110
+                        enabled: !root.analysis.scheduleDisabled
+                        options: Array.from({ length: 24 }, (_, h) => ({ value: h * 3600, label: root.clock(h * 3600) }))
+                        value: Math.floor((root.analysis.scheduleStart || 0) / 3600) * 3600
+                        onChoose: v => Roon.muse("analysisSet", { scheduleStart: v })
+                    },
+                    ChoiceField {
+                        anchors.verticalCenter: parent.verticalCenter
+                        fieldWidth: 110
+                        enabled: !root.analysis.scheduleDisabled
+                        options: Array.from({ length: 24 }, (_, h) => ({ value: h * 3600, label: root.clock(h * 3600) }))
+                        value: Math.floor((root.analysis.scheduleEnd || 0) / 3600) * 3600
+                        onChoose: v => Roon.muse("analysisSet", { scheduleEnd: v })
+                    }
+                ]
+            }
+            ToggleRow {
+                visible: !!root.analysis.supported && root.analysis.speed === "Scheduled"
+                title: "Unscheduled"
+                detail: "Analysis can happen at any time, including during playback."
+                checked: !!root.analysis.scheduleDisabled
+                onToggled: on => Roon.muse("analysisSet", { scheduleDisabled: on })
+            }
+            ToggleRow {
+                visible: !!root.analysis.supported && !!root.analysis.onDemandSupported
+                title: "On-demand audio analysis speed"
+                detail: "When a music file that hasn't yet been analyzed is played, analysis is performed on-demand."
+                checked: !!root.analysis.onDemand
+                onToggled: on => Roon.muse("analysisSet", { onDemand: on })
+            }
+            Note { visible: !!root.analysis.supported; text: "Crossfade, volume leveling, and waveform displays depend on audio analysis. Turning off on-demand audio analysis may cause them to stop working." }
+            Section { text: "Import settings" }
+            SettingRow {
+                first: true
+                last: true
+                interactive: true
+                title: "Import settings"
+                detail: "Settings relating to how your music files are imported into Roon."
+                onClicked: importDlg.open()
+                trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "tune"; text: "Edit"; onClicked: importDlg.open() }
+            }
+        }
+
+        // ================================ Services =============================================
+        Column {
+            id: servicesCol
+            visible: root.tab === "services"
+            width: parent.width
+            spacing: 2
+            Section { text: "Connected to your server" }
+            Note { visible: (Roon.serviceLogins || []).length === 0; text: "Streaming and scrobbling services appear once Loom is connected to your Roon Core." }
+            Repeater {
+                id: loginRep
+                model: Roon.serviceLogins || []
+                delegate: SettingRow {
+                    id: loginRow
+                    required property var modelData
+                    required property int index
+                    first: index === 0
+                    last: index === loginRep.count - 1
+                    title: modelData.name
+                    detail: modelData.username || ""
+                    trailing: Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        height: 28
+                        width: loginText.implicitWidth + Ui.spacingM * 2
+                        radius: Theme.radius("s")
+                        color: loginRow.modelData.signedIn ? Theme.secondaryContainer : loginRow.modelData.status === "NoAccountConfigured" || loginRow.modelData.status === "NotSupported" || loginRow.modelData.status === "Disabled" ? Theme.surfaceContainerHighest : Theme.errorContainer
+                        StyledText {
+                            id: loginText
+                            anchors.centerIn: parent
+                            font.pixelSize: Ui.fontSizeSmall
+                            font.weight: Ui.fontWeightMedium
+                            text: loginRow.modelData.statusText || loginRow.modelData.status
+                            color: loginRow.modelData.signedIn ? Theme.onSecondaryContainer : loginRow.modelData.status === "NoAccountConfigured" || loginRow.modelData.status === "NotSupported" || loginRow.modelData.status === "Disabled" ? Theme.onSurfaceVariant : Theme.onErrorContainer
+                        }
+                    }
+                }
+            }
         }
     }
 }

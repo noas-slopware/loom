@@ -13,6 +13,10 @@ Item {
     readonly property var applied: view.focus || []
     readonly property bool narrowed: applied.length > 0 || !!view.favorites || !!(view.filter || "").trim()
     property bool filtering: false
+    // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
+    function focusFilter() { filtering = true; }
+    // Ctrl+G: the Focus panel.
+    function toggleFocus() { focusOpen = !focusOpen; }
     property bool focusOpen: false
     // The panel lives in the grid's header: when it opens or closes, keep the header in view
     // (GridView would otherwise hold the first cover still and push the header up).
@@ -187,6 +191,7 @@ Item {
                     spacing: Ui.spacingS
                     Rectangle {
                         visible: root.filtering
+                        onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                         width: 220
                         height: Ui.buttonHeightXS
                         radius: height / 2

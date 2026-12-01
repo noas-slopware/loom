@@ -19,6 +19,8 @@ Item {
     readonly property real margin: Ui.spacingXL
     readonly property bool showArt: Roon.prefs.folderArt === true
     property bool filtering: false
+    // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
+    function focusFilter() { filtering = true; }
     property string filterText: ""
     property string opened: ""
 
@@ -270,6 +272,7 @@ Item {
                     spacing: Ui.spacingXS
                     Rectangle {
                         visible: root.filtering
+                        onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                         width: 220
                         height: Ui.buttonHeightXS
                         radius: height / 2

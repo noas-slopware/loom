@@ -13,6 +13,7 @@ Flickable {
     signal openAlbum(string key)
     signal openArtist(string key)
     signal openPlaylist(string oid)
+    signal openMore(string title, var rows)
     signal navigateTo(string page)
     readonly property var h: Roon.home
     readonly property real margin: Ui.spacingXL
@@ -49,6 +50,8 @@ Flickable {
         // What the cover's Play does: albums play, tracks play, playlists play (Roon's Home
         // cards all carry a play button); unset = no Play on this card.
         property var play: null
+        // The item menu's kind for right-click / long-press: set by a shelf of one kind (playlists), else from the row.
+        property string menuAs: ""
         signal activated
         width: 184
         height: 184 + 72
@@ -61,7 +64,7 @@ Flickable {
             detail: card.row.kind === "track" ? "by " + (card.row.subtitle || "") : (card.row.format || card.row.when || "")
             circle: card.round
             onClicked: card.activated()
-            menuKind: card.row.oid && card.row.kind === "album" ? "album" : ""
+            menuKind: !card.row.oid ? "" : card.menuAs !== "" ? card.menuAs : ["album", "track", "artist"].indexOf(card.row.kind) >= 0 ? card.row.kind : ""
             menuOid: card.row.oid || ""
             menuHint: ({ title: card.row.title || "", subtitle: card.row.artist || "", image: card.row.image || "", albumKey: card.row.key || "" })
             playable: !!card.play
@@ -143,6 +146,8 @@ Flickable {
                 options: [{ text: "Played", value: "played" }, { text: "Added", value: "added" }]
                 onSelected: v => root.recentTab = v
             }
+            showMore: true
+            onMoreClicked: root.openMore("Recent activity: " + (root.recentTab === "played" ? "Played" : "Added"), root.recentTab === "played" ? (root.h.recentPlayed || []) : (root.h.recentAdded || []))
             model: root.recentTab === "played" ? (root.h.recentPlayed || []) : (root.h.recentAdded || [])
             delegate: CoverCard {
                 required property var modelData
@@ -189,8 +194,9 @@ Flickable {
                     required property string image
                     required property string key
                     required property string kind
+                    required property string oid
                     width: 184; height: 184 + 72
-                    AlbumCell { width: parent.width; imageKey: image; title: parent.title; subtitle: parent.subtitle; onClicked: kind === "album" ? root.openAlbum(key) : null; playable: kind === "album"; onPlayClicked: Roon.playAlbum(key, "now") }
+                    AlbumCell { width: parent.width; imageKey: image; title: parent.title; subtitle: parent.subtitle; menuKind: oid && ["album", "track", "artist"].indexOf(kind) >= 0 ? kind : ""; menuOid: oid; menuHint: ({ title: parent.title, subtitle: parent.subtitle, image: image, albumKey: key }); onClicked: kind === "album" ? root.openAlbum(key) : null; playable: kind === "album"; onPlayClicked: Roon.playAlbum(key, "now") }
                 }
             }
         }
@@ -273,6 +279,8 @@ Flickable {
                 options: [{ text: "Albums", value: "albums" }, { text: "Singles", value: "singles" }]
                 onSelected: v => root.singles = v === "singles"
             }
+            showMore: true
+            onMoreClicked: root.openMore("New releases for you", root.singles ? (root.h.newSingles || []) : (root.h.newAlbums || []))
             model: root.singles ? (root.h.newSingles || []) : (root.h.newAlbums || [])
             delegate: Rectangle {
                 id: nr
@@ -387,10 +395,13 @@ Flickable {
             title: "Playlists by Roon"
             itemWidth: 184
             itemHeight: 184 + 72
+            showMore: true
+            onMoreClicked: root.openMore("Playlists by Roon", root.h.roonPlaylists || [])
             model: root.h.roonPlaylists || []
             delegate: CoverCard {
                 required property var modelData
                 row: modelData
+                menuAs: "playlist"
                 onActivated: root.openPlaylist(modelData.oid)
                 play: modelData.oid ? () => Roon.playHome("playlist", modelData.oid) : null
             }
@@ -672,11 +683,14 @@ Flickable {
             title: "Your recent artists"
             itemWidth: 184
             itemHeight: 184 + 48
+            showMore: true
+            onMoreClicked: root.openMore("Your recent artists", (root.h.recentArtists || []).map(a => Object.assign({ kind: "artist" }, a)))
             model: root.h.recentArtists || []
             delegate: CoverCard {
                 required property var modelData
                 row: modelData
                 round: true
+                menuAs: "artist"
                 onActivated: root.openArtist(modelData.key)
             }
         }
@@ -686,7 +700,7 @@ Flickable {
             visible: (root.h.featured || []).length > 0
             width: parent.width
             spacing: Ui.spacingM
-            Heading { text: "Genres for you" }
+            Heading { text: "Genres for you"; DButton { variant: "tonal"; text: "More"; buttonHeight: Ui.buttonHeightXS; onClicked: root.navigateTo("genres") } }
             Repeater {
                 model: root.h.featured || []
                 delegate: Rectangle {

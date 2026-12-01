@@ -24,6 +24,7 @@ Rectangle {
     function openVolume() { volumePopup.open(); }
     function openZones() { zonePicker.open(); }
     function openZoneDialog(m) { zoneDialog.mode = m; zoneDialog.open(); }
+    function zoneHook(which) { zoneDialog.mode = "settings"; zoneDialog.open(); zoneDialog.hook(which); }
     function openDisplays() { displaysDialog.open(); }
     function openDsp() { dspDialog.open(); }
     // Screenshot hook: open MUSE on the first filter of this kind.
@@ -188,6 +189,7 @@ Rectangle {
                 length: root.np.length || 0
                 position: Roon.position
                 playing: root.playing
+                waveform: Roon.waveform
                 anchors.verticalCenter: parent.verticalCenter
                 onSeekRequested: s => Roon.seek(s)
             }
@@ -323,6 +325,7 @@ Rectangle {
         onTransferZone: { close(); zonePicker.openIn("transfer"); }
         onZoneSettings: { close(); zoneDialog.mode = "settings"; zoneDialog.open(); }
         onSleepTimer: { close(); zoneDialog.mode = "sleep"; zoneDialog.open(); }
+        onSetLimits: { close(); zoneHook("limits"); }
         onOpenDisplays: { close(); displaysDialog.open(); }
         onOpenDsp: { close(); dspDialog.open(); }
     }

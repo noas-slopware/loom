@@ -26,6 +26,24 @@ Item {
 
     readonly property real margin: Ui.spacingXL
     readonly property var view: Roon.searchView
+    // Autocomplete (docs: Search autocomplete): the dropdown shows while she types, until Enter,
+    // "See all results" or a pick. The full search (the results page) runs on those.
+    property bool suggesting: false
+    readonly property var sug: Roon.searchSuggest || ({})
+    // Artist and album rows come as the library's own row maps (name / artist, no kind): shape them like search results.
+    function suggestItem(r) {
+        const k = r.suggestKind;
+        return Object.assign({}, r, { kind: r.kind || k, title: r.title || r.name || "", subtitle: r.subtitle || (k === "album" ? r.artist : "") || "" });
+    }
+    readonly property var sugRows: sug.terms === input.text.trim() ? (sug.rows || []).map(suggestItem) : []
+    // Text filter on the results (Roon: the Filter next to the Library toggle), client side.
+    property bool filtering: false
+    property string resultFilter: ""
+    function passes(x) {
+        const f = root.resultFilter.trim().toLowerCase();
+        if (!root.filtering || f === "") return true;
+        return String(x.title || x.name || "").toLowerCase().indexOf(f) >= 0 || String(x.subtitle || x.artist || "").toLowerCase().indexOf(f) >= 0;
+    }
     readonly property bool typed: input.text.trim() !== ""
     // Roon remembers the Library toggle.
     Settings { id: prefs; category: "search"; property bool libraryOnly: false }
@@ -45,7 +63,7 @@ Item {
     // Library only: library items, shown as their library copy.
     function rows(id) {
         const xs = root.view[id] || [];
-        return root.libraryOnly ? xs.filter(x => x.lib).map(x => x.libRow || x) : xs;
+        return (root.libraryOnly ? xs.filter(x => x.lib).map(x => x.libRow || x) : xs).filter(root.passes);
     }
     readonly property var topHit: (root.libraryOnly ? root.view.libTop : root.view.top) || ({})
     readonly property bool anyResult: root.topHit.title !== undefined || root.sections.some(s => root.rows(s.id).length > 0)
@@ -53,11 +71,24 @@ Item {
     readonly property var sectionInfo: root.sections.find(s => s.id === root.section) || null
 
     function runSearch(text) { debounce.stop(); Roon.search(text); }
+    // "/" (Main.qml): the results Filter.
+    function focusFilter() { filtering = true; filterField.forceActiveFocus(); }
+    function closeSuggest() { suggesting = false; debounce.stop(); Roon.muse("searchSuggestClear"); }
+    function pickSuggestion(r) {
+        closeSuggest();
+        if (r.suggestKind === "text") {
+            input.text = r.title;
+            submit();
+        } else {
+            open(r, true);
+        }
+    }
     // Enter: search now (unless these results are already up) and record the query.
     function submit() {
         const t = input.text.trim();
         if (t === "")
             return;
+        closeSuggest();
         if (root.view.terms !== input.text || root.view.state === "error")
             runSearch(input.text);
         Roon.addRecentSearch({ kind: "query", title: t });
@@ -113,6 +144,8 @@ Item {
         root.open(item, false);
         return true;
     }
+    // Screenshot hook: type into the field like a user (autocomplete dropdown).
+    function hookType(text) { input.text = text; suggesting = true; Roon.muse("searchSuggest", { terms: text.trim() }); }
     function hookRecents(what) {
         if (what === "remove" && Roon.recentSearches.length)
             Roon.removeRecentSearch(Roon.recentSearches[0].id);
@@ -142,7 +175,7 @@ Item {
         }
     }
     // Roon's autocomplete waits for a pause in typing too.
-    Timer { id: debounce; interval: 250; onTriggered: Roon.search(input.text) }
+    Timer { id: debounce; interval: 250; onTriggered: if (root.suggesting && input.text.trim() !== "") Roon.muse("searchSuggest", { terms: input.text.trim() }) }
 
     // A baseline-anchored text line: siblings line up whatever font the glyphs fall back to.
     component Line: StyledText {
@@ -441,7 +474,7 @@ Item {
             id: input
             anchors.left: fieldIcon.right
             anchors.leftMargin: Ui.spacingM
-            anchors.right: clearButton.visible ? clearButton.left : libToggle.left
+            anchors.right: clearButton.visible ? clearButton.left : filterToggle.left
             anchors.rightMargin: Ui.spacingS
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.onSurface
@@ -456,12 +489,16 @@ Item {
                 if (root.section !== "")
                     root.remember(text, "");   // editing a view-all page goes back to all results
                 if (text.trim() === "") {
+                    root.closeSuggest();
                     root.runSearch("");
                     root.remember("", "");
                 } else {
+                    root.suggesting = true;
                     debounce.restart();
                 }
             }
+            Keys.onEscapePressed: event => { if (root.suggesting) { root.closeSuggest(); event.accepted = true; } else event.accepted = false; }
+            Keys.onDownPressed: if (root.suggesting) sugList.forceActiveFocus()
             StyledText {
                 anchors.fill: parent
                 text: "Artists, albums, tracks, composers…"
@@ -473,24 +510,35 @@ Item {
         DIconButton {
             id: clearButton
             visible: input.text !== ""
-            anchors.right: libToggle.left
+            anchors.right: filterToggle.left
             anchors.rightMargin: Ui.spacingS
             anchors.verticalCenter: parent.verticalCenter
             icon: "close"
             tooltip: "Clear"
             onClicked: {
                 input.text = "";
+                root.closeSuggest();
                 root.runSearch("");
                 root.remember("", "");
                 input.forceActiveFocus();
             }
         }
         DChip {
+            id: filterToggle
+            anchors.right: libToggle.left
+            anchors.rightMargin: Ui.spacingS
+            anchors.verticalCenter: parent.verticalCenter
+            text: root.width > 720 ? "Filter" : ""
+            iconName: "filter_list"
+            selected: root.filtering
+            onClicked: { root.filtering = !root.filtering; if (!root.filtering) root.resultFilter = ""; else filterField.forceActiveFocus(); }
+        }
+        DChip {
             id: libToggle
             anchors.right: parent.right
             anchors.rightMargin: Ui.spacingM
             anchors.verticalCenter: parent.verticalCenter
-            text: "Library only"
+            text: root.width > 720 ? "Library only" : ""
             iconName: "library_music"
             selected: root.libraryOnly
             onClicked: root.libraryOnly = !root.libraryOnly
@@ -624,6 +672,13 @@ Item {
                 font.pixelSize: Ui.fontSizeDisplay
                 renderType: Text.QtRendering
             }
+            DTextField {
+                id: filterField
+                visible: root.typed && root.filtering
+                width: Math.min(parent.width, 420)
+                placeholder: "Filter these results"
+                onEdited: root.resultFilter = text
+            }
             Rectangle {
                 visible: root.typed && root.view.state === "timeout"
                 width: parent.width
@@ -730,6 +785,110 @@ Item {
                     variant: "tonal"
                     text: root.view.state === "error" ? "Try again" : "Show all results"
                     onClicked: root.view.state === "error" ? root.runSearch(input.text) : (root.libraryOnly = false)
+                }
+            }
+        }
+    }
+
+    // --- Autocomplete dropdown (docs: Search autocomplete) ---------------------------------------
+    Rectangle {
+        id: suggestPanel
+        visible: root.suggesting && root.typed
+        z: 20
+        x: root.margin
+        y: field.y + field.height + Ui.spacingXS
+        width: field.width
+        height: Math.min(sugCol.implicitHeight + Ui.spacingS * 2, root.height - y - Ui.spacingL)
+        radius: Theme.radius("xl")
+        color: Theme.surfaceContainerHigh
+        border.width: 1
+        border.color: Theme.outlineVariant
+        clip: true
+        Flickable {
+            id: sugFlick
+            anchors.fill: parent
+            anchors.margins: Ui.spacingS
+            contentHeight: sugCol.implicitHeight
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {}
+            SmoothWheel {}
+            Column {
+                id: sugCol
+                width: sugFlick.width
+                StyledText {
+                    visible: !!root.sug.notice
+                    width: parent.width
+                    padding: Ui.spacingM
+                    text: root.sug.notice || ""
+                    color: Theme.onSurfaceVariant
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                StyledText {
+                    visible: root.sugRows.length === 0
+                    width: parent.width
+                    padding: Ui.spacingM
+                    text: root.sug.loading || root.sug.terms !== input.text.trim() ? "Searching…" : "No results found"
+                    color: Theme.onSurfaceVariant
+                }
+                ListView {
+                    id: sugList
+                    width: parent.width
+                    height: contentHeight
+                    interactive: false
+                    model: root.sugRows
+                    currentIndex: -1
+                    keyNavigationEnabled: true
+                    Keys.onReturnPressed: if (currentIndex >= 0) root.pickSuggestion(root.sugRows[currentIndex])
+                    Keys.onEnterPressed: if (currentIndex >= 0) root.pickSuggestion(root.sugRows[currentIndex])
+                    Keys.onEscapePressed: { root.closeSuggest(); input.forceActiveFocus(); }
+                    delegate: Item {
+                        id: sr
+                        required property var modelData
+                        required property int index
+                        readonly property bool isText: modelData.suggestKind === "text"
+                        readonly property bool round: modelData.suggestKind === "artist"
+                        width: sugList.width
+                        height: 52
+                        Rectangle { anchors.fill: parent; radius: Theme.radius("m"); color: sugList.activeFocus && sugList.currentIndex === sr.index ? Theme.secondaryContainer : "transparent" }
+                        StateLayer { radius: Theme.radius("m"); hovered: sm.containsMouse; pressed: sm.pressed }
+                        Item {
+                            id: sLead
+                            x: Ui.spacingM
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 36; height: 36
+                            DIcon { visible: sr.isText || sr.modelData.suggestKind === "tag" || sr.modelData.suggestKind === "genre"; anchors.centerIn: parent
+                                    name: sr.isText ? "search" : sr.modelData.suggestKind === "tag" ? "sell" : "category" }
+                            CoverArt {
+                                visible: !(sr.isText || sr.modelData.suggestKind === "tag" || sr.modelData.suggestKind === "genre")
+                                anchors.fill: parent
+                                requestSize: 72
+                                circle: sr.round
+                                radius: Theme.radius("xs")
+                                imageKey: sr.modelData.image || ""
+                                placeholderIcon: sr.modelData.suggestKind === "artist" ? "person" : sr.modelData.suggestKind === "work" ? "piano" : sr.modelData.suggestKind === "playlist" ? "queue_music" : "music_note"
+                            }
+                        }
+                        Column {
+                            anchors.left: sLead.right
+                            anchors.leftMargin: Ui.spacingM
+                            anchors.right: parent.right
+                            anchors.rightMargin: Ui.spacingM
+                            anchors.verticalCenter: parent.verticalCenter
+                            StyledText { width: parent.width; text: sr.modelData.title || "" }
+                            StyledText { width: parent.width; visible: text !== ""; text: sr.modelData.subtitle || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                        }
+                        MouseArea { id: sm; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.pickSuggestion(sr.modelData) }
+                    }
+                }
+                Item {
+                    width: parent.width
+                    height: 48
+                    Rectangle { anchors.fill: parent; radius: Theme.radius("m"); color: "transparent" }
+                    StateLayer { radius: Theme.radius("m"); hovered: allMouse.containsMouse; pressed: allMouse.pressed }
+                    StyledText { anchors.centerIn: parent; text: "See all results"; color: Theme.primary; font.weight: Ui.fontWeightMedium }
+                    MouseArea { id: allMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: root.submit() }
                 }
             }
         }

@@ -135,6 +135,13 @@ Flickable {
                         onMenuTriggered: a => Roon.playWork(a)
                     }
                     DIconButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "favorite"
+                        variant: root.work.favorite ? "filled" : "tonal"
+                        tooltip: root.work.favorite ? "Remove from favourites" : "Add to favourites"
+                        onClicked: Roon.itemAction("work", "", root.work.favorite ? "unfavorite" : "favorite")
+                    }
+                    DIconButton {
                         id: workMore
                         anchors.verticalCenter: parent.verticalCenter
                         icon: "more_horiz"

@@ -18,6 +18,8 @@ Flickable {
     readonly property var sort: Roon.playlistsSort
     readonly property var sortNames: ({ name: "Name", tracks: "Track count", length: "Length", modified: "Date modified" })
     property bool filtering: Roon.playlistsFilter !== ""
+    // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
+    function focusFilter() { filtering = true; }
     contentHeight: col.height + Ui.spacingXXL
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -105,6 +107,7 @@ Flickable {
                 spacing: Ui.spacingXS
                 Rectangle {
                     visible: root.filtering
+                    onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                     width: 220
                     height: Ui.buttonHeightXS
                     radius: height / 2

@@ -55,6 +55,8 @@ qt_add_qml_module(loom
         qml/widgets/TrackCell.qml
         qml/widgets/GenreTile.qml
         qml/widgets/SignalDot.qml
+        qml/widgets/StarRating.qml
+        qml/widgets/SelectionBar.qml
         qml/widgets/ContextTap.qml
         qml/widgets/ClipboardHelper.qml
         qml/widgets/DDialog.qml
@@ -78,9 +80,12 @@ qt_add_qml_module(loom
         qml/shell/SettingsDialogs.qml
         qml/shell/DisplaysDialog.qml
         qml/shell/DspDialog.qml
+        qml/shell/DeviceSetupDialog.qml
+        qml/shell/KeyboardShortcutsDialog.qml
         qml/shell/SignalPathPopup.qml
         qml/shell/StorageDialog.qml
         qml/shell/DeleteDialog.qml
+        qml/shell/EditorDialog.qml
         qml/shell/muse/MuseControls.qml
         qml/shell/muse/ParametricEqEditor.qml
         qml/shell/muse/PeqEditor.qml
@@ -96,6 +101,7 @@ qt_add_qml_module(loom
         qml/shell/PlaylistActions.qml
         qml/shell/PlayerBar.qml
         qml/shell/QueuePane.qml
+        qml/shell/RadioFeedbackMenu.qml
         qml/shell/VolumePopup.qml
         qml/shell/ZonePicker.qml
         qml/pages/HomePage.qml
@@ -116,11 +122,17 @@ qt_add_qml_module(loom
         qml/pages/ServiceGenrePage.qml
         qml/pages/SettingsPage.qml
         qml/pages/LibraryListPage.qml
+        qml/pages/HistoryPage.qml
+        qml/pages/TracksPage.qml
+        qml/pages/ListenLaterPage.qml
         qml/pages/ArtistPage.qml
         qml/pages/WorkPage.qml
         qml/pages/AlbumGridPage.qml
         qml/pages/GenrePage.qml
         qml/pages/LiveRadioPage.qml
+        qml/pages/FilteredRows.qml
+        qml/pages/HomeMorePage.qml
+        qml/pages/StationActions.qml
         qml/pages/PlaylistPage.qml
         qml/pages/FoldersPage.qml
         qml/pages/FolderPage.qml

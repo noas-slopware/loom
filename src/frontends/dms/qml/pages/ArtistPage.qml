@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtCore
 import Loom
 
 // Artist page: Roon's content (play the artist, Roon Radio from them, their albums in
@@ -11,10 +12,20 @@ Flickable {
     signal openWork(string key)
     signal openGenre(string name)
     signal itemMenu(string kind, string oid, var anchorItem, var hint)
+    signal openSearch(string terms)
     readonly property var artist: Roon.artist
     property string tab: "overview"
     onArtistChanged: if (artist.key !== shownKey) { shownKey = artist.key || ""; tab = "overview"; }
     property string shownKey: ""
+    // Essentials and concerts (docs: Artist extras). The extras belong to the open artist only when their key matches.
+    readonly property var extras: String(Roon.artistExtras.key || "") === String(artist.key || "") && artist.key ? Roon.artistExtras : ({})
+    readonly property var essentials: extras.essentials || ({})
+    readonly property var essentialItems: essentials.items || []
+    readonly property var concerts: extras.concerts || ({})
+    // "Show Essentials on artist pages" (client setting) and the per-artist hide (essentialsHide).
+    Settings { id: artistPrefs; category: "artist"; property bool showEssentials: true }
+    property var hiddenEssentials: ({})
+    readonly property bool essentialsHidden: !artistPrefs.showEssentials || !!hiddenEssentials[String(artist.key)]
     readonly property real margin: Ui.spacingXL
     readonly property real gap: Ui.spacingXL
     readonly property int columns: Math.max(2, Math.floor((width - margin * 2 + gap) / (Ui.coverCell + gap)))
@@ -170,6 +181,25 @@ Flickable {
                         onMenuTriggered: a => Roon.playArtist(a)
                     }
                     DButton { variant: "tonal"; iconName: "radio"; text: "Start radio"; onClicked: Roon.playArtist("radio") }
+                    // Roon's hero heart and Listen Later (the daemon resolves the open artist).
+                    DIconButton {
+                        id: artistHeart
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: parent.topPadding / 2
+                        icon: "favorite"
+                        variant: root.artist.favorite ? "filled" : "tonal"
+                        tooltip: root.artist.favorite ? "Remove from favourites" : "Add to favourites"
+                        onClicked: Roon.itemAction("artist", "", root.artist.favorite ? "unfavorite" : "favorite")
+                    }
+                    DIconButton {
+                        id: artistLater
+                        anchors.verticalCenter: parent.verticalCenter
+                        anchors.verticalCenterOffset: parent.topPadding / 2
+                        icon: "schedule"
+                        variant: "tonal"
+                        tooltip: "Listen Later"
+                        onClicked: Roon.itemAction("artist", "", "listenLater")
+                    }
                     // Roon's artist ⋯ (survey [N9b]); same height as the pills, centred on them.
                     DIconButton {
                         id: artistMore
@@ -366,6 +396,148 @@ Flickable {
             visible: root.tab === "overview"
             width: parent.width
             spacing: Ui.spacingXL
+        // Essentials: Roon's strip of short clips picked for this artist. Qt Multimedia is not part of Loom's
+        // dependencies, so a click opens the item instead of playing the clip: a search for it.
+        Column {
+            id: essentialsStrip
+            visible: root.essentials.supported === true && root.essentialItems.length > 0
+            width: parent.width
+            spacing: Ui.spacingM
+            DMenu {
+                id: essentialsMenu
+                function openAt(item) {
+                    const p = item.mapToItem(root, item.width, item.height + Ui.spacingXS);
+                    x = Math.max(Ui.spacingS, p.x - implicitWidth);
+                    y = p.y;
+                    open();
+                }
+                parent: root
+                items: [
+                    { text: root.hiddenEssentials[String(root.artist.key)] ? "Show Essentials for this artist" : "Hide Essentials for this artist", icon: root.hiddenEssentials[String(root.artist.key)] ? "visibility" : "visibility_off", action: "artist" },
+                    { text: "Show Essentials on artist pages", toggle: true, checked: artistPrefs.showEssentials, action: "all", keepOpen: true }
+                ]
+                onTriggered: a => {
+                    if (a === "artist") {
+                        const k = String(root.artist.key), h = Object.assign({}, root.hiddenEssentials), hide = !h[k];
+                        h[k] = hide;
+                        root.hiddenEssentials = h;
+                        Roon.muse("essentialsHide", { hidden: hide });
+                    } else if (a === "all") {
+                        artistPrefs.showEssentials = !artistPrefs.showEssentials;
+                    }
+                }
+            }
+            Carousel {
+                width: parent.width
+                title: "Discover the Essentials"
+                showArrows: !root.essentialsHidden
+                headerExtra: DIconButton {
+                    id: essentialsMore
+                    icon: "more_vert"
+                    variant: "tonal"
+                    tooltip: "More"
+                    onClicked: essentialsMenu.openAt(essentialsMore)
+                }
+                itemWidth: 320
+                itemHeight: root.essentialsHidden ? 0 : 92
+                model: root.essentialsHidden ? [] : root.essentialItems
+                delegate: Rectangle {
+                    id: ecard
+                    required property var modelData
+                    width: 320; height: 92
+                    radius: Theme.radius("l")
+                    color: Theme.surfaceContainerLow
+                    StateLayer { radius: ecard.radius; hovered: ema.containsMouse; pressed: ema.pressed }
+                    CoverArt {
+                        id: ecover
+                        x: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
+                        width: 68; height: 68
+                        imageKey: ecard.modelData.image || ""
+                        requestSize: 160
+                        radius: Theme.radius("m")
+                        placeholderIcon: "music_note"
+                    }
+                    Column {
+                        anchors.left: ecover.right; anchors.leftMargin: Ui.spacingM
+                        anchors.right: parent.right; anchors.rightMargin: Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: 2
+                        StyledText { width: parent.width; text: ecard.modelData.track || ""; font.weight: Ui.fontWeightMedium }
+                        StyledText { width: parent.width; text: [ecard.modelData.album || "", ecard.modelData.year ? String(ecard.modelData.year) : ""].filter(x => x).join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                        StyledText { width: parent.width; visible: !!(ecard.modelData.sharer && ecard.modelData.sharer.name); text: ecard.modelData.sharer ? "Shared by " + ecard.modelData.sharer.name : ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    }
+                    MouseArea {
+                        id: ema
+                        anchors.fill: parent
+                        hoverEnabled: true
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: root.openSearch([ecard.modelData.track || "", root.artist.name || ""].filter(x => x).join(" "))
+                    }
+                }
+            }
+            StyledText {
+                visible: root.essentialsHidden
+                text: "Essentials are hidden. Use the menu to show them."
+                color: Theme.onSurfaceVariant
+            }
+        }
+
+        // Upcoming concerts (Songkick events through the Core): each row opens the event page.
+        Column {
+            id: concertsBox
+            readonly property var rows: root.concerts.all && root.concerts.all.length ? root.concerts.all : (root.concerts.featured || [])
+            readonly property var featuredIds: (root.concerts.featured || []).map(c => c.id)
+            property bool showAll: false
+            visible: root.concerts.loading === false && !root.concerts.failed
+            width: parent.width
+            spacing: Ui.spacingS
+            StyledText { text: "Upcoming Concerts"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+            StyledText { visible: concertsBox.rows.length === 0; text: "No upcoming concerts"; color: Theme.onSurfaceVariant }
+            Repeater {
+                model: concertsBox.showAll ? concertsBox.rows : concertsBox.rows.slice(0, 4)
+                delegate: ListRow {
+                    id: crow
+                    required property var modelData
+                    width: concertsBox.width
+                    height: 64
+                    first: true; last: true
+                    onClicked: if (modelData.url) Qt.openUrlExternally(modelData.url)
+                    Rectangle {
+                        id: dateBadge
+                        x: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
+                        width: 48; height: 48; radius: Theme.radius("m")
+                        color: Theme.secondaryContainer
+                        Column {
+                            anchors.centerIn: parent
+                            StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(new Date(crow.modelData.date), "MMM").toUpperCase(); font.pixelSize: Ui.fontSizeSmall; color: Theme.onSecondaryContainer }
+                            StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: Qt.formatDate(new Date(crow.modelData.date), "d"); font.weight: Ui.fontWeightMedium; color: Theme.onSecondaryContainer }
+                        }
+                    }
+                    Column {
+                        anchors.left: dateBadge.right; anchors.leftMargin: Ui.spacingM
+                        anchors.right: tags.left; anchors.rightMargin: Ui.spacingS
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: crow.modelData.name || ""; font.weight: Ui.fontWeightMedium; font.strikeout: !!crow.modelData.canceled }
+                        StyledText { width: parent.width; text: [crow.modelData.venue || "", crow.modelData.location || ""].filter(x => x).join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                    }
+                    Row {
+                        id: tags
+                        anchors.right: parent.right; anchors.rightMargin: Ui.spacingM
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing: Ui.spacingS
+                        DChip { visible: !!crow.modelData.canceled; text: "Canceled" }
+                        DChip { visible: concertsBox.featuredIds.indexOf(crow.modelData.id) >= 0; text: "Featured" }
+                    }
+                }
+            }
+            DButton {
+                visible: concertsBox.rows.length > 4
+                variant: "text"
+                text: concertsBox.showAll ? "Show fewer" : "Show all " + concertsBox.rows.length
+                onClicked: concertsBox.showAll = !concertsBox.showAll
+            }
+        }
+
         // Genre chips (Roon's artist genres: POP/ROCK, etc., each opens its genre page).
         Flow {
             width: parent.width

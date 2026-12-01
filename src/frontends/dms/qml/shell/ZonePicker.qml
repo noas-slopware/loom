@@ -77,7 +77,7 @@ Popup {
                             color: zoneRow.current ? Theme.onSecondaryContainer : Theme.onSurface
                         }
                         StyledText {
-                            text: zoneRow.modelData.nowPlaying ? zoneRow.modelData.nowPlaying.title + " · " + zoneRow.modelData.nowPlaying.artist
+                            text: zoneRow.modelData.nowPlaying && zoneRow.modelData.nowPlaying.title ? zoneRow.modelData.nowPlaying.title + " · " + zoneRow.modelData.nowPlaying.artist
                                                                : root.stateText(zoneRow.modelData.state)
                             width: root.availableWidth - 90
                             font.pixelSize: Ui.fontSizeSmall
@@ -164,6 +164,15 @@ Popup {
             }
         }
         Item { width: 1; height: Ui.spacingXS }
+        // Roon's zone picker footer: Pause all (every zone that can pause; the daemon loops over them).
+        DButton {
+            visible: root.mode === "select" && (Roon.zones || []).some(z => z.state === "playing")
+            anchors.right: parent.right
+            variant: "text"
+            iconName: "pause"
+            text: "Pause all"
+            onClicked: { Roon.muse("pauseAllZones"); root.close(); }
+        }
         Row {
             anchors.right: parent.right
             spacing: Ui.spacingS

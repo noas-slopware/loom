@@ -12,7 +12,14 @@ Popup {
     signal sleepTimer
     signal openDisplays
     signal openDsp
+    signal setLimits
     readonly property var zone: Roon.currentZone
+    readonly property var outputs: zone.outputs || []
+    readonly property bool grouped: outputs.length > 1
+    readonly property bool allMuted: outputs.length > 0 && outputs.every(o => !!o.muted)
+    // Roon nudges the user to set limits while none are set (the comfort limit is at the top, or the safety range is the whole device range).
+    readonly property var limitEp: (Roon.zoneSetup.endpoints || []).find(e => !!e.supportsVolumeLimits)
+    readonly property bool suggestLimits: !!limitEp && (limitEp.volumeSoftLimit >= limitEp.volumeHardLimitMax || limitEp.volumeSoftLimit <= limitEp.volumeHardLimitMin)
     readonly property bool anyDisplayActive: (Roon.displays || []).some(d => !!d.activeOnCurrent)
 
     width: 360
@@ -89,6 +96,31 @@ Popup {
                     }
                 }
             }
+        }
+        // Grouped zones: one button mutes or unmutes every output (the daemon loops over them).
+        DButton {
+            visible: root.grouped
+            width: parent.width
+            variant: "tonal"
+            iconName: root.allMuted ? "volume_up" : "volume_off"
+            text: root.allMuted ? "UnMute all" : "Mute all"
+            buttonHeight: Ui.buttonHeightXS
+            onClicked: Roon.muse("muteAll", { on: !root.allMuted })
+        }
+        Row {
+            visible: root.suggestLimits
+            width: parent.width
+            spacing: Ui.spacingM
+            StyledText {
+                width: parent.width - limitsBtn.width - Ui.spacingM
+                anchors.verticalCenter: parent.verticalCenter
+                text: "Volume limits ensure your music doesn't get too loud."
+                color: Theme.onSurfaceVariant
+                font.pixelSize: Ui.fontSizeSmall
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
+            }
+            DButton { id: limitsBtn; anchors.verticalCenter: parent.verticalCenter; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Set limits now"; onClicked: root.setLimits() }
         }
         Rectangle { width: parent.width; height: 1; color: Theme.outlineVariant; opacity: 0.6 }
         // Roon's volume popup entries: Displays (cast / Web display) and MUSE (DSP / Signal path).

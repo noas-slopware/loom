@@ -10,7 +10,7 @@ ToolTip {
     property Item target
     parent: target
     delay: 600
-    visible: true
+    visible: Ui.tooltips
     margins: Ui.spacingS
     padding: 0
     leftPadding: Ui.spacingS

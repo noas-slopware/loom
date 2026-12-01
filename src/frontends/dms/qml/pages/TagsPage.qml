@@ -13,6 +13,8 @@ Item {
     readonly property var view: Roon.tagsView
     readonly property var rows: Roon.list("tags")
     property bool filtering: (view.filter || "") !== ""
+    // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
+    function focusFilter() { filtering = true; }
     // Roon's SORT BY options, in its order.
     readonly property var sortOptions: [{ key: "name", text: "Name" }, { key: "created", text: "Date created" }, { key: "modified", text: "Date modified" }]
     readonly property string sortText: (sortOptions.find(o => o.key === (view.sort || "name")) || sortOptions[0]).text
@@ -75,6 +77,7 @@ Item {
                     spacing: Ui.spacingXS
                     Rectangle {
                         visible: root.filtering
+                        onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                         width: 220
                         height: Ui.buttonHeightXS
                         radius: height / 2

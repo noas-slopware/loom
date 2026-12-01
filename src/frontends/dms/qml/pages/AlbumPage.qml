@@ -16,6 +16,40 @@ Flickable {
     signal openAlbum(string key)
     signal openWork(string key)
     property string tab: "tracks"
+    // Track toolbar (Roon: Focus, All discs, heart filter, Filter) and the Credits tab's "N tracks" link.
+    property string trackFilter: ""
+    property bool onlyFavorites: false
+    property int discFilter: 0
+    property var creditFilter: null          // {key, name}: only that person's tracks
+    property var picked: ({})                // Versions tab selection: album oid -> true
+    readonly property int pickedCount: Object.keys(picked).length
+    function personIn(t, key) {
+        for (const k in t) {
+            const v = t[k];
+            if (k === "playlists" || k === "tags" || !Array.isArray(v) || v.length === 0 || typeof v[0] !== "object" || v[0] === null || v[0].key === undefined)
+                continue;
+            for (const p of v)
+                if (String(p.key) === String(key))
+                    return true;
+        }
+        return false;
+    }
+    // The track rows that pass the toolbar (each keeps its place in the album as _i, which Play uses).
+    readonly property var shownTracks: {
+        const all = root.album.tracks || [], q = root.trackFilter.trim().toLowerCase(), out = [];
+        for (let i = 0; i < all.length; i++) {
+            const t = all[i];
+            if (root.onlyFavorites && !t.favorite) continue;
+            if (root.discFilter > 0 && (t.disc || 1) !== root.discFilter) continue;
+            if (root.creditFilter && !root.personIn(t, root.creditFilter.key)) continue;
+            if (q !== "" && ((t.title || "") + " " + (t.artist || "")).toLowerCase().indexOf(q) < 0) continue;
+            out.push(Object.assign({}, t, { _i: i }));
+        }
+        return out;
+    }
+    readonly property bool hiddenAlbum: !!album.hidden
+    onAlbumChanged: { if (album.key !== undefined && album.key !== _shownKey) { _shownKey = album.key; trackFilter = ""; onlyFavorites = false; discFilter = 0; creditFilter = null; picked = ({}); } }
+    property var _shownKey: undefined
     function lengthText(secs) {
         const h = Math.floor(secs / 3600), m = Math.round((secs % 3600) / 60);
         return h > 0 ? h + " hr " + m + " min" : m + " min";
@@ -124,9 +158,40 @@ Flickable {
                         color: Theme.onSurfaceVariant
                         rightPadding: (root.album.genres || []).length ? Ui.spacingXS : 0
                     }
+                    StyledText {
+                        visible: root.hiddenAlbum
+                        height: 32
+                        text: "Hidden"
+                        font.weight: Ui.fontWeightMedium
+                        color: Theme.error
+                        rightPadding: Ui.spacingXS
+                    }
                     Repeater {
                         model: root.album.genres || []
                         delegate: DChip { required property string modelData; text: modelData; onClicked: root.openGenre(modelData) }
+                    }
+                }
+                // Roon's "Rating" (this profile's, half stars) and the album Pick.
+                Flow {
+                    width: parent.width
+                    spacing: Ui.spacingM
+                    visible: !!root.album.oid
+                    StyledText { height: stars.height; verticalAlignment: Text.AlignVCenter; text: "Rating"; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
+                    StarRating {
+                        id: stars
+                        value: root.album.profileRating !== undefined ? root.album.profileRating : -1
+                        onRated: n => Roon.muse("albumRating", n > 0 ? { oid: root.album.oid, stars: n } : { oid: root.album.oid, clear: true })
+                    }
+                    DButton {
+                        visible: stars.value > 0
+                        variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Clear"
+                        onClicked: Roon.muse("albumRating", { oid: root.album.oid, clear: true })
+                    }
+                    DChip {
+                        text: "Pick"
+                        iconName: "workspace_premium"
+                        selected: !!root.album.isPick
+                        onClicked: Roon.muse("albumPick", { oid: root.album.oid, on: !root.album.isPick })
                     }
                 }
                 Row {
@@ -155,6 +220,12 @@ Flickable {
                             onClicked: Roon.albumAction(root.album.favorite ? "unfavorite" : "favorite")
                         }
                         DIconButton {
+                            icon: "schedule"
+                            variant: "tonal"
+                            tooltip: "Add to Listen Later"
+                            onClicked: Roon.albumAction("listenLater")
+                        }
+                        DIconButton {
                             id: tagsButton
                             icon: "sell"
                             variant: "tonal"
@@ -172,7 +243,7 @@ Flickable {
                             variant: "tonal"
                             tooltip: "More"
                             onClicked: root.itemMenu("album", "", albumMore, { title: root.album.title, subtitle: root.album.artist,
-                                                                                image: root.album.image, artists: root.album.artists || [], albumKey: root.album.key })
+                                                                                image: root.album.image, artists: root.album.artists || [], albumKey: root.album.key, hidden: root.hiddenAlbum })
                         }
                     }
                 }
@@ -232,11 +303,42 @@ Flickable {
             Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: 1; color: Theme.outlineVariant }
         }
 
-        // Versions: library copies first, then streaming ones (Roon's VERSIONS tab).
+        // Versions: library copies first, then streaming ones (Roon's VERSIONS tab). Library rows
+        // can be ticked and grouped; a grouped row's menu makes it primary or takes it out of the group.
         Column {
             visible: root.tab === "versions"
             width: parent.width
             spacing: Ui.spacingS
+            readonly property var libraryRows: (root.album.versions || []).filter(v => v.library)
+            Column {
+                visible: parent.libraryRows.length > 1
+                width: parent.width
+                spacing: Ui.spacingXS
+                StyledText { text: "Group alternate versions"; font.weight: Ui.fontWeightMedium }
+                StyledText {
+                    width: parent.width
+                    text: "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking Other versions of this album."
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Ui.fontSizeSmall
+                    wrapMode: Text.WordWrap
+                    elide: Text.ElideNone
+                }
+                Row {
+                    spacing: Ui.spacingS
+                    topPadding: Ui.spacingS
+                    DButton {
+                        variant: "tonal"; buttonHeight: Ui.buttonHeightS; iconName: "join"
+                        text: "Group selected versions"
+                        enabled: root.pickedCount >= 2
+                        onClicked: { Roon.muse("versionsGroup", { oids: Object.keys(root.picked) }); root.picked = ({}); }
+                    }
+                    DButton {
+                        variant: "text"; buttonHeight: Ui.buttonHeightS
+                        text: "Group all"
+                        onClicked: { Roon.muse("versionsGroup", { oids: parent.parent.parent.libraryRows.map(v => v.oid) }); root.picked = ({}); }
+                    }
+                }
+            }
             Repeater {
                 model: [{ label: "In your library", lib: true }, { label: "Streaming", lib: false }]
                 delegate: Column {
@@ -262,24 +364,63 @@ Flickable {
                             first: index === 0; last: index === vgroup.rows.length - 1
                             selected: !!modelData.current
                             onClicked: if (!modelData.current) root.openAlbum(modelData.key)
-                            CoverArt { id: vcov; width: 52; height: 52; anchors.verticalCenter: parent.verticalCenter; imageKey: vrow.modelData.image || ""; requestSize: 120; radius: Theme.radius("s") }
+                            menuKind: "album"; menuOid: modelData.oid || ""
+                            menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
+                            DCheck {
+                                id: vcheck
+                                visible: vgroup.modelData.lib
+                                width: vgroup.modelData.lib ? 40 : 0
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked: !!root.picked[vrow.modelData.oid]
+                                onToggled: on => { const p = Object.assign({}, root.picked); if (on) p[vrow.modelData.oid] = true; else delete p[vrow.modelData.oid]; root.picked = p; }
+                                Accessible.name: "Select " + vrow.modelData.title
+                            }
+                            CoverArt { id: vcov; x: vcheck.width; width: 52; height: 52; anchors.verticalCenter: parent.verticalCenter; imageKey: vrow.modelData.image || ""; requestSize: 120; radius: Theme.radius("s") }
                             Column {
                                 anchors.left: vcov.right; anchors.leftMargin: Ui.spacingM
                                 anchors.right: vmeta.left; anchors.rightMargin: Ui.spacingM
                                 anchors.verticalCenter: parent.verticalCenter
                                 StyledText { width: parent.width; text: vrow.modelData.title; font.weight: Ui.fontWeightMedium }
-                                StyledText { width: parent.width; text: vrow.modelData.artist || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { width: parent.width; text: [vrow.modelData.artist || "", vrow.modelData.grouped ? "Grouped" : ""].filter(x => x !== "").join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                             }
                             Column {
                                 id: vmeta
+                                anchors.right: vmore.left
+                                anchors.rightMargin: Ui.spacingS
+                                anchors.verticalCenter: parent.verticalCenter
+                                StyledText { anchors.right: parent.right; text: vrow.modelData.current ? "Currently viewing" : (vrow.modelData.tracks ? vrow.modelData.tracks + " tracks" : ""); color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; text: vrow.modelData.format || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                            }
+                            DIconButton {
+                                id: vmore
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                StyledText { anchors.right: parent.right; text: vrow.modelData.current ? "Viewing now" : (vrow.modelData.tracks ? vrow.modelData.tracks + " tracks" : ""); color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                                StyledText { anchors.right: parent.right; text: vrow.modelData.format || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                icon: "more_horiz"; tooltip: "More"
+                                onClicked: {
+                                    versionMenu.row = vrow.modelData;
+                                    versionMenu.parent = vmore;
+                                    versionMenu.y = vmore.height;
+                                    versionMenu.x = vmore.width - versionMenu.width;
+                                    versionMenu.open();
+                                }
                             }
                         }
                     }
                 }
+            }
+        }
+        DMenu {
+            id: versionMenu
+            property var row: ({})
+            // Roon's row menu: Make primary / Remove from group, only for versions grouped with this album.
+            items: [{ text: "Make primary", icon: "star", action: "primary", enabled: !!versionMenu.row.grouped },
+                    { text: "Remove from group", icon: "link_off", action: "remove", enabled: !!versionMenu.row.grouped },
+                    { text: "Open album", icon: "album", action: "open", enabled: !versionMenu.row.current }]
+            onTriggered: a => {
+                close();
+                if (a === "primary") Roon.muse("versionsMakePrimary", { oid: versionMenu.row.oid });
+                else if (a === "remove") Roon.muse("versionsRemove", { oid: versionMenu.row.oid });
+                else if (a === "open") root.openAlbum(versionMenu.row.key);
             }
         }
 
@@ -337,11 +478,21 @@ Flickable {
                             FontMetrics { id: roleMetrics; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeSmall }
                         }
                         StyledText {
+                            id: countLink
                             width: parent.width
                             horizontalAlignment: Text.AlignHCenter
                             text: person.modelData.trackCount === 1 ? "1 track" : person.modelData.trackCount + " tracks"
                             color: Theme.primary
                             font.pixelSize: Ui.fontSizeSmall
+                            font.underline: countArea.containsMouse
+                            // Roon: the "N tracks" link filters the track list to that person.
+                            MouseArea {
+                                id: countArea
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: { root.creditFilter = { key: person.modelData.key, name: person.modelData.name }; root.tab = "tracks"; }
+                            }
                         }
                     }
                     MouseArea {
@@ -377,14 +528,49 @@ Flickable {
             visible: root.tab === "tracks"
             width: parent.width
             spacing: 2
+            // Roon's track toolbar: heart filter, All discs, Filter (and the person picked on the Credits tab).
+            Flow {
+                width: parent.width
+                spacing: Ui.spacingS
+                bottomPadding: Ui.spacingS
+                DChip {
+                    iconName: "favorite"
+                    selected: root.onlyFavorites
+                    onClicked: root.onlyFavorites = !root.onlyFavorites
+                    Accessible.name: "Only favourites"
+                }
+                ChoiceField {
+                    visible: !!root.album.multiDisc
+                    fieldWidth: 160
+                    value: root.discFilter
+                    options: [{ value: 0, label: "All discs" }].concat(Array.from({ length: root.album.discs || 0 }, (_, i) => ({ value: i + 1, label: "Disc " + (i + 1) })))
+                    onChoose: v => root.discFilter = v
+                }
+                FilterField { onChanged: t => root.trackFilter = t }
+                DChip {
+                    visible: !!root.creditFilter
+                    text: root.creditFilter ? root.creditFilter.name : ""
+                    iconName: "badge"
+                    selected: true
+                    removable: true
+                    onClicked: root.creditFilter = null
+                    onRemoved: root.creditFilter = null
+                }
+            }
+            StyledText {
+                visible: root.shownTracks.length === 0 && (root.album.tracks || []).length > 0
+                text: "No tracks match."
+                color: Theme.onSurfaceVariant
+                topPadding: Ui.spacingM
+            }
             Repeater {
                 id: tracks
-                model: root.album.tracks || []
+                model: root.shownTracks
                 delegate: Column {
                     id: trackWrap
                     required property var modelData
                     required property int index
-                    readonly property var allTracks: root.album.tracks || []
+                    readonly property var allTracks: root.shownTracks
                     readonly property int discNum: modelData.disc || 1
                     readonly property bool startsDisc: !!root.album.multiDisc && (index === 0 || (allTracks[index - 1].disc || 1) !== discNum)
                     readonly property bool endsDisc: !root.album.multiDisc ? (index === tracks.count - 1) : (index === tracks.count - 1 || (allTracks[index + 1].disc || 1) !== discNum)
@@ -442,10 +628,11 @@ Flickable {
                         first: root.album.multiDisc ? trackWrap.startsDisc : (index === 0)
                         last: trackWrap.endsDisc
                         // Roon: a track's play button plays it and the rest of the album after it.
-                        onClicked: Roon.playAlbumTrack(index, "from")
+                        onClicked: Roon.playAlbumTrack(modelData._i, "from")
                         onContextRequested: (x, y) => root.trackMenu(tr.modelData.oid, tr.pointerAt(x, y))
                         readonly property bool nowPlaying: !!tr.modelData.key && tr.modelData.key === Roon.nowPlayingInfo.trackKey
                         selected: nowPlaying
+                        opacity: tr.modelData.hidden ? 0.55 : 1
                         // Fixed leading column like Roon: ▶ always (the bars while it plays), then the
                         // "disc - track" number when that setting is on. Nothing appears or moves on hover.
                         Item {
@@ -530,6 +717,20 @@ Flickable {
                                 }
                                 ToolTip.visible: recMouse.containsMouse
                                 ToolTip.text: count + (libraryOnly ? " recordings in your library" : " recordings")
+                            }
+                            DIcon {
+                                visible: !!tr.modelData.isPick
+                                name: "workspace_premium"; filled: true; size: Ui.iconSizeSmall; color: Theme.tertiary
+                                anchors.verticalCenter: parent.verticalCenter
+                                ToolTip.visible: pickTip.containsMouse; ToolTip.text: "Pick"
+                                MouseArea { id: pickTip; anchors.fill: parent; hoverEnabled: true }
+                            }
+                            DIcon {
+                                visible: !!tr.modelData.hidden
+                                name: "visibility_off"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant
+                                anchors.verticalCenter: parent.verticalCenter
+                                ToolTip.visible: hidTip.containsMouse; ToolTip.text: "Hidden"
+                                MouseArea { id: hidTip; anchors.fill: parent; hoverEnabled: true }
                             }
                             // M3 toggle icon button: outlined heart at rest, filled in primary when on.
                             DIconButton {

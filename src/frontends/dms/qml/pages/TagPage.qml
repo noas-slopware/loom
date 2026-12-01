@@ -20,6 +20,8 @@ Item {
     readonly property var items: Roon.list("tagItems")
     readonly property real margin: Ui.spacingXL
     property bool filtering: false
+    // The shell's "/" shortcut: show the Filter field (it takes the focus when it appears).
+    function focusFilter() { filtering = true; }
     property string filter: ""
     readonly property bool current: info.id === root.tagId
 
@@ -159,6 +161,7 @@ Item {
                             visible: (root.info.count || 0) > 0
                             Rectangle {
                                 visible: root.filtering
+                                onVisibleChanged: if (visible) filterInput.forceActiveFocus()
                                 width: 220
                                 height: Ui.buttonHeightXS
                                 radius: height / 2

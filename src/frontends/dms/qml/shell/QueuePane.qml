@@ -60,6 +60,7 @@ Rectangle {
         list.dragDy = a && b ? b.y - a.y + 8 : 0;
     }
     ClipboardHelper { id: clip }
+    RadioFeedbackMenu { id: feedbackMenu }
 
     radius: Theme.radius("xl")
     color: Theme.surface
@@ -320,18 +321,13 @@ Rectangle {
             onNowRowChanged: if (!userScrolled) Qt.callLater(jumpToNow)   // the next track starts
             onVisibleChanged: if (visible) Qt.callLater(() => { list.jumpToNow(); list.userScrolled = false; })
 
-            section.property: "played"
-            section.delegate: StyledText {
-                required property string section
-                text: section === "true" ? "Played" : "Upcoming"
-                height: 36
-                leftPadding: Ui.spacingS
-                verticalAlignment: Text.AlignBottom
-                bottomPadding: Ui.spacingXS
-                color: Theme.onSurfaceVariant
-                font.pixelSize: Ui.fontSizeSmall
-                font.weight: Ui.fontWeightMedium
+            // Roon's three blocks: what was played (skipped runs folded inside it), the playing track on its own, what is upcoming.
+            function groupOf(r) {
+                const k = kindOf(r);
+                return k === "played" || k === "skipped" ? "played" : k === "now" ? "now" : "upcoming";
             }
+            function groupTitle(g) { return g === "played" ? "Played" : g === "now" ? "Now playing" : "Upcoming"; }
+
             delegate: Column {
                 id: cell
                 required property int index
@@ -352,8 +348,25 @@ Rectangle {
                 readonly property var prev: list.model.get(index - 1)
                 readonly property var next: list.model.get(index + 1)
                 readonly property bool thumbed: !!rowData.thumbsUp || kind === "thumbsUp"
+                readonly property string block: list.groupOf(rowData)
+                readonly property bool blockFirst: index === 0 || list.groupOf(prev) !== block
+                readonly property bool blockLast: index === list.count - 1 || list.groupOf(next) !== block
                 width: list.width
                 spacing: 2
+
+                // The block's heading (Played / Now playing / Upcoming).
+                StyledText {
+                    visible: cell.blockFirst
+                    width: parent.width
+                    height: visible ? 36 : 0
+                    text: list.groupTitle(cell.block)
+                    leftPadding: Ui.spacingS
+                    verticalAlignment: Text.AlignBottom
+                    bottomPadding: Ui.spacingXS
+                    color: Theme.onSurfaceVariant
+                    font.pixelSize: Ui.fontSizeSmall
+                    font.weight: Ui.fontWeightMedium
+                }
 
                 // The fold: "N skipped items" with Expand / Collapse, above the first skipped row.
                 ListRow {
@@ -387,8 +400,8 @@ Rectangle {
                     visible: !cell.folded
                     width: parent.width
                     height: visible ? 64 : 0
-                    first: cell.index === 0 || cell.prev.played !== cell.played
-                    last: cell.index === list.count - 1 || cell.next.played !== cell.played
+                    first: cell.blockFirst
+                    last: cell.blockLast
                     selected: cell.current
                     readonly property bool held: list.dragFrom === cell.index
                     readonly property bool picked: !!root.picked[cell.id]
@@ -427,7 +440,7 @@ Rectangle {
                     Column {
                         anchors.left: thumb.right
                         anchors.leftMargin: Ui.spacingM
-                        anchors.right: thumbBtn.visible ? thumbBtn.left : len.left
+                        anchors.right: thumbDownBtn.visible ? thumbDownBtn.left : len.left
                         anchors.rightMargin: Ui.spacingS
                         anchors.verticalCenter: parent.verticalCenter
                         StyledText { width: parent.width; text: cell.title; font.weight: Ui.fontWeightMedium; color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurface }
@@ -440,7 +453,19 @@ Rectangle {
                             color: cell.current ? Theme.onSecondaryContainer : row.picked ? Theme.onTertiaryContainer : Theme.onSurfaceVariant
                         }
                     }
-                    // Roon Radio's feedback: a thumbs up on a radio pick (a call per tap, the Core says what is set).
+                    // Roon Radio's feedback: a thumbs down opens Roon's reasons, a thumbs up is a call per tap (the Core says what is set).
+                    DIconButton {
+                        id: thumbDownBtn
+                        visible: thumbBtn.visible
+                        anchors.right: thumbBtn.left
+                        anchors.verticalCenter: parent.verticalCenter
+                        icon: "thumb_down"
+                        iconColor: Theme.onSurfaceVariant
+                        buttonSize: 32
+                        iconSize: Ui.iconSizeMedium
+                        tooltip: "Thumbs down"
+                        onClicked: { feedbackMenu.itemId = cell.id; feedbackMenu.parent = thumbDownBtn; feedbackMenu.x = thumbDownBtn.width - feedbackMenu.width; feedbackMenu.y = thumbDownBtn.height + 2; feedbackMenu.open(); }
+                    }
                     DIconButton {
                         id: thumbBtn
                         visible: cell.fromRadio && !!root.radio.supportsFeedback

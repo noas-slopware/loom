@@ -77,6 +77,10 @@ DDialog {
         }
         close();
     }
+    // Manual backup: the same Core folder picker, no folder dialog around it. picked(entry, path) on Select.
+    property bool pickOnly: false
+    signal picked(string entry, string path)
+    function pickFolder() { pickOnly = true; picker.begin(); }
     function openPicker() {
         picker.begin();
     }
@@ -233,8 +237,14 @@ DDialog {
             Roon.muse("storageEntries", { drive: drive, entry: p.entry });
         }
         function choose() {
-            root.entryOid = entry;
-            root.folderPath = path;
+            const asked = root.pickOnly;
+            root.pickOnly = false;
+            if (asked) {
+                root.picked(entry, path);
+            } else {
+                root.entryOid = entry;
+                root.folderPath = path;
+            }
             close();
         }
         // A listing, or the list of drives, comes back as the storageBrowse prop.
@@ -259,8 +269,8 @@ DDialog {
                 }
             }
         }
-        onClosed: Roon.muse("storageCloseBrowse")
-        heading: "Choose music storage folder"
+        onClosed: { root.pickOnly = false; Roon.muse("storageCloseBrowse"); }
+        heading: root.pickOnly ? "Choose backup folder" : "Choose music storage folder"
         dialogWidth: 640
         Row {
             width: parent.width
