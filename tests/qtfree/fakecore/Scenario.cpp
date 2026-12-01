@@ -193,11 +193,11 @@ SceneMembers extraMembers(const std::string &t)
                 {"ListenBrainzUsername", PT::String}};
     if (t == "AlbumLite")
         return {{"Source", PT::Int}, {"Type", PT::Int}, {"MainPerformers", PT::Object}, {"ContentSource", PT::Int}, {"ContainsExplicitContent", PT::Bool},
-                {"LocalizedTitle", PT::Object}, {"LocalizedPerformedBy", PT::Object}};
+                {"LocalizedTitle", PT::Object}, {"LocalizedPerformedBy", PT::Object}, {"ProfileRating", PT::ByteArray}, {"IsPick", PT::Bool}};
     if (t == "PerformerLite")
         return {{"Avatar", PT::Object}, {"Photo", PT::Object}, {"AvatarCount", PT::Int}, {"PhotoCount", PT::Int}, {"Source", PT::Int},
                 {"IsClassicalComposer", PT::Bool}, {"Classicalness", PT::Double}, {"LocalizedName", PT::Object}, {"IsFavorite", PT::ByteArray},
-                {"IsListenLater", PT::ByteArray}, {"IsBanned", PT::ByteArray}, {"IsDiscoveryStripHidden", PT::ByteArray}};
+                {"IsListenLater", PT::ByteArray}, {"IsBanned", PT::ByteArray}, {"IsDiscoveryStripHidden", PT::ByteArray}, {"BirthDate", PT::ByteArray}};
     return {};
 }
 
@@ -1224,7 +1224,7 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
     // Displays and audio devices.
     s.type("ZoneDisplay", {{"Name", PT::String},
                            {"ActiveZone", PT::Object},
-                           {"Type", PT::Int},
+                           {"Type", PT::String},   // "string Sooloos.Broker.Api.ZoneDisplay::Type" (TypeDirectory.cs)
                            {"SupportsIsEnabled", PT::Bool},
                            {"IsEnabled", PT::Bool},
                            {"SupportsEnableLyrics", PT::Bool},
@@ -1562,13 +1562,13 @@ void addCoreObjects(FakeCore &core, std::vector<uint64_t> &rootRefs)
     s.list(kAutoZones, "Zone", {kZoneOid});
     s.list(kNoZones, "Zone", {});
     s.obj(2201, "ZoneDisplay",
-          {{"Name", "Test Chromecast"}, {"ActiveZone", ObjRef{kZoneOid}}, {"Type", 1}, {"SupportsIsEnabled", true}, {"IsEnabled", true},
+          {{"Name", "Test Chromecast"}, {"ActiveZone", ObjRef{kZoneOid}}, {"Type", "cast"}, {"SupportsIsEnabled", true}, {"IsEnabled", true},
            {"SupportsEnableLyrics", true}, {"EnableLyrics", true}, {"AutomaticZones", ObjRef{kAutoZones}}});
     s.obj(2202, "ZoneDisplay",
-          {{"Name", "Test Web Display"}, {"Type", 2}, {"SupportsIsEnabled", true}, {"IsEnabled", false}, {"SupportsEnableLyrics", true},
+          {{"Name", "Test Web Display"}, {"Type", "roonapi"}, {"SupportsIsEnabled", true}, {"IsEnabled", false}, {"SupportsEnableLyrics", true},
            {"EnableLyrics", false}, {"AutomaticZones", ObjRef{kNoZones}}});
-    s.obj(2203, "ZoneDisplay", {{"Name", "Test Display"}, {"Type", 0}, {"SupportsIsEnabled", false}, {"IsEnabled", false}});
-    s.obj(2206, "ZoneDisplay", {{"Type", 1}});   // nameless: skipped
+    s.obj(2203, "ZoneDisplay", {{"Name", "Test Display"}, {"Type", "rock"}, {"SupportsIsEnabled", false}, {"IsEnabled", false}});
+    s.obj(2206, "ZoneDisplay", {{"Type", "cast"}});   // nameless: skipped
 
     // ---- audio devices ----
     s.list(kRaatServers, "RaatServer", {2301, 2302}, true);

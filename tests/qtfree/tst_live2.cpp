@@ -18,6 +18,8 @@
 #include "fakecore/FakeCore.h"
 #include "fakecore/Scenario.h"
 
+#include "roon2/intern/Args.h"
+
 #include "base/IniSettings.h"
 #include "base/JsonWriter.h"
 #include "base/Loop.h"
@@ -27,6 +29,7 @@
 
 #include <fcntl.h>
 #include <filesystem>
+#include <functional>
 #include <set>
 #include <signal.h>
 #include <sys/wait.h>
@@ -73,6 +76,13 @@ bool privateNetwork()
 
 const std::string kZoneIdHex = "0110203040506070809000aabbccddeeff";
 constexpr int kTracks = 2500;
+const std::string kProfileHex = "0104f8f025da53d0498315a4c56ec489e8";   // setupScenario's profile 5
+
+// ProfileData<int?> for profile 5: count, then per profile sooid, has-value, value.
+Value profileRating(int halfStars)
+{
+    return Value(Bytes(BinaryWriter().integer(1).sooid(fromHex(kProfileHex)).boolean(true).integer(halfStars).data()));
+}
 
 // ---- the scenario --------------------------------------------------------------------------------
 
@@ -108,7 +118,7 @@ void setupScenario(FakeCore &core)
     // hung off the root so the session's sweep keeps them.
     std::vector<uint64_t> extras;
     loom::fake::addCoreObjects(core, extras);
-    const Value profile(fromHex("0104f8f025da53d0498315a4c56ec489e8"));
+    const Value profile(fromHex(kProfileHex));
     core.initial(core.pushObject(3, api + "RootService", {{"Library", ObjRef{10}}, {"Transport", ObjRef{11}}, {"Profiles", ObjRef{6}},
                                                         {"Extras", ObjRef{1999}}}));
     core.initial(core.pushList(1999, api + "DataList<" + api + "Extra>", extras));
@@ -184,6 +194,11 @@ void setupScenario(FakeCore &core)
                                                                          {"Image", ObjRef{img}}, {"AlbumFormat", ObjRef{fmt}}};
                         if (rows[i].dr > 0)
                             f.emplace_back("LoudnessRange", rows[i].dr);
+                        // Customize album display: this profile's rating on the first album, a pick on the second.
+                        if (i == 0)
+                            f.emplace_back("ProfileRating", profileRating(8));
+                        if (i == 1)
+                            f.emplace_back("IsPick", true);
                         r.before += core.pushObject(obj, api + "AlbumLite", f);
                     } else {
                         r.before += core.pushObject(obj, api + "PerformerLite", {{"PerformerId", Value(uint64_t(rows[i].id))}, {"Name", rows[i].title}});
@@ -348,7 +363,10 @@ void maskVolatile(Json &state)
 
 struct Step {
     std::string label;
-    Json request;   // null: just wait
+    Json request;   // null: just wait (or run `fake`)
+    // loomd2-only scripts: what the fake Core pushes on its own in this step (an UPDATEOBJ, an event), given what the
+    // frontend holds so far.
+    std::function<void(FakeCore &, const View &)> fake = {};
 };
 
 // Generic args every swept command gets: an existing object (the now-playing queue item), the open
@@ -517,8 +535,10 @@ pid_t spawnDaemon(const std::string &binary, const std::string &dir, const std::
     return pid;
 }
 
-// Runs the script against `binary`; the recording: [{label, state}] (null when the run failed).
-Json record(const std::string &binary, std::string *log)
+// Runs `steps` (the comparison script by default) against `binary`, on setupScenario's fake Core plus `extend`;
+// the recording: [{label, state}] (null when the run failed).
+Json record(const std::string &binary, std::string *log, const std::vector<Step> &steps = script(),
+            const std::function<void(FakeCore &)> &extend = {})
 {
     const std::string dir = makeDir();
     if (dir.empty())
@@ -533,6 +553,8 @@ Json record(const std::string &binary, std::string *log)
     FakeCore core;
     core.soodAnswers = false;   // until our client has its snapshot
     setupScenario(core);
+    if (extend)
+        extend(core);
     if (!core.start()) {
         *log = "fake core: " + core.error();
         return nullptr;
@@ -565,12 +587,14 @@ Json record(const std::string &binary, std::string *log)
         for (const int64_t until = Loop::nowMs() + 10000; !view.gotSnapshot && Loop::nowMs() < until;)
             Loop::instance().processEvents(10);
         core.soodAnswers = true;
-        for (const Step &step : script()) {
+        for (const Step &step : steps) {
             view.messages.clear();
             view.rowEvents = 0;
             const size_t callsBefore = core.calls().size();
             const size_t typesBefore = core.clientTypes().size();
-            if (step.request.is_null()) {
+            if (step.fake) {
+                step.fake(core, view);
+            } else if (step.request.is_null()) {
                 // Connected: both links up, zones in, the initial loads settled.
                 const int64_t until = Loop::nowMs() + 15000;
                 while (Loop::nowMs() < until && !(jstr(view.props, "internalLink") == "connected" && jstr(view.props, "publicLink") == "connected"
@@ -692,6 +716,59 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
         out.push_back(std::format("{}: {} != {}", path, dumpJson(a).substr(0, 300), dumpJson(b).substr(0, 300)));
 }
 
+// What loomd2 sends that the Qt loomd (frozen, the oracle) never will: docs/ipc-protocol.md documents each. A name
+// listed here is dropped from loomd2's recording only where the oracle has nothing at the same path, so wherever the
+// oracle does have it (the album prop's editorial `rating` and `isPick`, for one) it is still compared.
+//   rating, isPick           album rows: AlbumLite.ProfileRating for this profile and IsPick (Customize album display)
+//   text                     alerts.toasts rows: Roon's words for TextKey + TextParameters
+//   year                     Discover performer rows: PerformerLite.BirthDate's year
+//   albumPick, albumRating   props.prefs ("Show album pick badge" / "Show album rating")
+//   prefs/albumPick, prefs/albumRating   their seeds in Loom.conf (the "files" step)
+const std::set<std::string> &loomd2Additions()
+{
+    static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
+                                             "prefs/albumRating"};
+    return names;
+}
+
+void dropAdditions(const Json &oracle, Json &mine)
+{
+    if (oracle.is_object() && mine.is_object()) {
+        for (auto it = mine.begin(); it != mine.end();) {
+            if (!oracle.contains(it.key()) && loomd2Additions().contains(it.key())) {
+                it = mine.erase(it);
+                continue;
+            }
+            if (oracle.contains(it.key()))
+                dropAdditions(oracle[it.key()], it.value());
+            ++it;
+        }
+    } else if (oracle.is_array() && mine.is_array() && oracle.size() == mine.size()) {
+        for (size_t i = 0; i < mine.size(); ++i)
+            dropAdditions(oracle[i], mine[i]);
+    }
+}
+
+// One value that changed on purpose: props.displays[*].type. ZoneDisplay::Type is a string ("cast", "rock", "roonapi");
+// the Qt loomd read it as an int, so every display was "Display" there. loomd2 sends Roon's names (settings.broo:2608-2610).
+// Checked here against typeRaw, then the oracle's value is put back so the rest of the row is compared as usual.
+void acceptDisplayTypes(const Json &oracle, Json &mine)
+{
+    const Json &od = jget(jget(oracle, "props"), "displays");
+    if (!mine.contains("props") || !mine["props"].contains("displays"))
+        return;
+    Json &md = mine["props"]["displays"];
+    if (!od.is_array() || !md.is_array() || od.size() != md.size())
+        return;
+    for (size_t i = 0; i < md.size(); ++i) {
+        const std::string raw = jstr(md[i], "typeRaw");
+        const std::string want = raw == "cast" ? "Chromecast" : raw == "rock" ? "RoonOS" : "Web display";
+        CHECK_EQ(jstr(md[i], "type"), want);
+        if (od[i].contains("type"))
+            md[i]["type"] = od[i]["type"];
+    }
+}
+
 } // namespace
 
 TEST_CASE(loomd2AgainstQtLoomd)
@@ -722,6 +799,11 @@ TEST_CASE(loomd2AgainstQtLoomd)
     const Json &albums = jget(jget(jget(jat(mine, 1), "state"), "models"), "albums");
     CHECK_EQ(jint(jget(albums, "meta"), "total"), 3);
     CHECK_EQ(jstr(jget(jget(albums, "rows"), "0"), "title"), std::string("Blue Train"));
+    // Customize album display: this profile's half stars (-1 for none) and the pick flag on every album row.
+    CHECK_EQ(jint(jget(jget(albums, "rows"), "0"), "rating"), 8);
+    CHECK(!jbool(jget(jget(albums, "rows"), "0"), "isPick"));
+    CHECK_EQ(jint(jget(jget(albums, "rows"), "1"), "rating"), -1);
+    CHECK(jbool(jget(jget(albums, "rows"), "1"), "isPick"));
     CHECK(jbool(jget(jat(mine, script().size()), "state"), "version"));
     // Two readers far apart in My Tracks: both regions arrive, then the list is quiet.
     for (const Json &step : mine) {
@@ -759,9 +841,14 @@ TEST_CASE(loomd2AgainstQtLoomd)
     REQUIRE(oracle.size() == mine.size());
     if (const char *out = std::getenv("LOOM_LIVE_OUT"); out && *out)
         writeFileAtomic(out, dumpJsonIndented(mine));
+    Json mineCompared = mine;
+    for (size_t i = 0; i < mine.size(); ++i) {
+        dropAdditions(oracle[i]["state"], mineCompared[i]["state"]);
+        acceptDisplayTypes(oracle[i]["state"], mineCompared[i]["state"]);
+    }
     for (size_t i = 0; i < mine.size(); ++i) {
         std::vector<std::string> d;
-        diff(oracle[i]["state"], mine[i]["state"], "", d);
+        diff(oracle[i]["state"], mineCompared[i]["state"], "", d);
         if (!d.empty()) {
             std::fprintf(stderr, "    step \"%s\" differs from %s (oracle != loomd2):\n", jstr(mine[i], "label").c_str(), source.c_str());
             for (const std::string &s : d)
@@ -769,6 +856,203 @@ TEST_CASE(loomd2AgainstQtLoomd)
         }
         CHECK(d.empty());
     }
+}
+
+// ---- loomd2 only: what the Qt loomd never had --------------------------------------------------------------------
+//
+// The same fake Core plus what these steps need (an Alert type, TIDAL favourites, a Discover result), and frames the
+// Core pushes on its own (an AlbumLite update, an AlertIssued event). Shapes follow TypeDirectory.cs; the Alert event's
+// argument encoding is the daemon's inference (the inline value form of a call argument), so that step proves the
+// daemon and this test agree, not that a real Core sends exactly this.
+
+namespace {
+
+struct InlineType {
+    int id = 0;
+    loom::fake::SceneMembers members;
+};
+
+// An inline value object: marker 1, type id, length, sparse fields (1-based member index), 0.
+Bytes inlineValue(const InlineType &t, const loom::fake::SceneFields &fields)
+{
+    BinaryWriter body;
+    for (const auto &[name, value] : fields)
+        for (size_t i = 0; i < t.members.size(); ++i)
+            if (t.members[i].first == name) {
+                body.flexInt(int64_t(i + 1)).raw(loom::intern2::serializeValue(int(t.members[i].second), value.isRef() ? Value(value.refOid()) : value));
+                break;
+            }
+    body.flexInt(0);
+    return BinaryWriter().flexLong(1).integer(t.id).integer(int64_t(body.size())).raw(body.data()).data();
+}
+
+struct Additions {
+    InlineType alert, featuredPerformer;
+    int featuredPerformers = 0;   // DataList<FeaturedPerformer>
+};
+
+void extendForAdditions(FakeCore &core, const std::shared_ptr<Additions> &add)
+{
+    using PT = PropType;
+    const std::string api = "Sooloos.Broker.Api.";
+    // Broker::AlertIssued(Alert): TypeDirectory.cs 9279 (Alert, a value type).
+    add->alert.members = {{"AlertId", PT::Sooid}, {"Type", PT::Enum}, {"Sender", PT::String}, {"Name", PT::String},
+                          {"WaitUntilIdle", PT::Bool}, {"TextKey", PT::String}, {"TextParameters", PT::ByteArray}};
+    add->alert.id = core.simpleType(api + "Alert", add->alert.members);
+
+    // MY TIDAL COLLECTION: Tidal::GetFavoriteArtists(int, int, cb<PartialList<PerformerLite>>).
+    core.dataListType(api + "PerformerLite");
+    core.simpleType("Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.PerformerLite>", {{"Items", PT::Object}, {"TotalCount", PT::Int}});
+    core.on("Tidal::GetFavoriteArtists(", [&core, api](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before += core.pushObject(9101, api + "PerformerLite", {{"PerformerId", Value(uint64_t(91))}, {"Name", "Harbor Choir"}});
+        r.before += core.pushObject(9102, api + "PerformerLite", {{"PerformerId", Value(uint64_t(92))}, {"Name", "Dana Whitcomb"}});
+        r.before += core.pushList(9103, api + "DataList<" + api + "PerformerLite>", {9101, 9102});
+        r.before += core.pushObject(9100, "Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.PerformerLite>", {{"Items", ObjRef{9103}}, {"TotalCount", 2}});
+        r.payload = BinaryWriter().flexLong(9100).data();
+        r.after = FakeCore::flush();
+        return r;
+    });
+
+    // Discover: Library::GetDiscoverData -> DiscoverResult with one featured performer who has a BirthDate; every other
+    // shelf empty.
+    static const std::vector<std::pair<std::string, std::string>> shelves = {
+        {"Works", "FeaturedWork"}, {"MainPerformers", "FeaturedPerformer"}, {"AlbumsReleasedInThePast", "AlbumReleaseInThePast"},
+        {"RecentlyImportedAlbums", "FeaturedAlbum"}, {"RecentlyReleasedAlbums", "FeaturedAlbum"}, {"BlastFromPastAlbums", "FeaturedAlbum"},
+        {"AlbumsFromMuchPlayedStyle", "FromMuchPlayedStyle"}, {"TrackCollaborations", "TrackCollaboration"},
+        {"Collaborators", "FeaturedPerformer"}, {"Labels", "FeaturedLabel"}, {"StyleDecades", "FeaturedStyleDecade"},
+        {"LabelDecades", "FeaturedLabelDecade"}, {"Styles", "FeaturedStyle"}, {"Decades", "FeaturedDecade"}, {"HotTracks", "FeaturedTrack"}};
+    std::set<std::string> elements;
+    loom::fake::SceneMembers resultMembers;
+    for (const auto &[field, element] : shelves) {
+        resultMembers.push_back({field, PT::Object});
+        if (elements.insert(element).second) {
+            const int id = core.dataListType(api + element);
+            if (element == "FeaturedPerformer")
+                add->featuredPerformers = id;
+        }
+    }
+    core.simpleType(api + "DiscoverResult", resultMembers);
+    add->featuredPerformer.members = {{"Performer", PT::Object}, {"Biography", PT::String}, {"ClassicalBiography", PT::String}};
+    add->featuredPerformer.id = core.simpleType(api + "FeaturedPerformer", add->featuredPerformer.members);
+    core.on("Library::GetDiscoverData(", [&core, api, add](const FakeCore::Call &) {
+        FakeCore::Reply r;
+        r.before += core.pushObject(9201, api + "PerformerLite", {{"PerformerId", Value(uint64_t(93))}, {"Name", "Orla Penn"},
+                                                                  {"BirthDate", Value(Bytes(BinaryWriter().flexInt((int64_t(1926) << 16) | (5 << 8) | 26).data()))}});
+        r.before += core.pushObject(9202, api + "PerformerLite", {{"PerformerId", Value(uint64_t(94))}, {"Name", "Marlow Quintet"}});
+        loom::fake::SceneFields result;
+        uint64_t oid = 9210;
+        for (const auto &[field, element] : shelves) {
+            ++oid;
+            result.push_back({field, ObjRef{oid}});
+            if (field == "MainPerformers" || field == "Collaborators") {
+                const uint64_t who = field == "MainPerformers" ? 9201 : 9202;
+                BinaryWriter w;
+                w.flexLong(oid).flexInt(add->featuredPerformers).integer(1)
+                    .raw(inlineValue(add->featuredPerformer, {{"Performer", ObjRef{who}}, {"Biography", "A short biography."}}));
+                r.before += loom::intern2::encodeRequest(loom::intern2::SrvPushObj, w.data(), std::nullopt);
+            } else {
+                r.before += core.pushList(oid, api + "DataList<" + api + element + ">", {});
+            }
+        }
+        r.before += core.pushObject(9200, api + "DiscoverResult", result);
+        r.payload = BinaryWriter().flexLong(9200).data();
+        r.after = FakeCore::flush();
+        return r;
+    });
+}
+
+const Json &rowsOf(const Json &state, const std::string &model) { return jget(jget(jget(state, "models"), model), "rows"); }
+
+} // namespace
+
+TEST_CASE(loomd2Additions)
+{
+    if (!privateNetwork()) {
+        CHECK(!std::getenv("LOOM_NETNS"));
+        std::printf("    (skipped: not in a private network namespace; run through tests/qtfree/netns-run.sh)\n");
+        return;
+    }
+    auto add = std::make_shared<Additions>();
+    const std::string api = "Sooloos.Broker.Api.";
+    const std::vector<Step> steps = {
+        {"connected", nullptr},
+        {"fetch albums", Json{{"cmd", "fetchRows"}, {"id", "albums"}, {"start", 0}, {"count", 50}}},
+        // The Core answers a rating / pick edit with an UPDATEOBJ of the album (the whole object, sparse).
+        {"album edited", nullptr, [api](FakeCore &core, const View &view) {
+             const auto it = view.rows.find("albums");
+             const uint64_t obj = it == view.rows.end() || !it->second.contains(1) ? 0
+                                  : parseUInt64(jstr(it->second.at(1), "oid")).value_or(0);
+             core.send(core.updateObject(obj, api + "AlbumLite", {{"AlbumId", Value(uint64_t(7002))}, {"Title", "Kind of Blue"},
+                                                                  {"PerformedBy", "[[12|Miles Davis]]"}, {"IsCompilation", false},
+                                                                  {"Image", ObjRef{obj + 2}}, {"AlbumFormat", ObjRef{obj + 3}},
+                                                                  {"LoudnessRange", 11.0}, {"ProfileRating", profileRating(6)}})
+                       + FakeCore::flush());
+         }},
+        {"alert", nullptr, [add](FakeCore &core, const View &) {
+             const Bytes params = BinaryWriter().flexInt(1).string("count").string("2").data();
+             core.send(core.event(2000, "Sooloos.Broker.Api.Broker::AlertIssued",
+                                  inlineValue(add->alert, {{"AlertId", Value(fromHex("0b0102030405060708090a0b0c0d0e0f10"))}, {"Type", 1},
+                                                           {"Sender", "transport"}, {"TextKey", "skipped_unavailable_tracks"},
+                                                           {"TextParameters", Value(params)}}))
+                       + FakeCore::flush());
+         }},
+        {"tidal collection", Json{{"cmd", "call"}, {"method", "shelf"},
+                                  {"args", Json{{"service", "tidal"}, {"method", "GetFavoriteArtists"}, {"key", "tidal/GetFavoriteArtists"}}}}},
+        {"discover", Json{{"cmd", "call"}, {"method", "discoverLoad"}, {"args", Json::object()}}},
+    };
+    std::string log;
+    const Json rec = record(LOOMD2_PATH, &log, steps, [add](FakeCore &core) { extendForAdditions(core, add); });
+    if (rec.is_null())
+        std::fprintf(stderr, "%s\n", log.c_str());
+    REQUIRE(rec.is_array());
+    REQUIRE(rec.size() >= steps.size());
+    auto state = [&](size_t i) -> const Json & { return jget(rec[i], "state"); };
+
+    // Settings, displays, updates (connected).
+    const Json &props = jget(state(0), "props");
+    CHECK(jget(props, "prefs").contains("albumPick") && !jbool(jget(props, "prefs"), "albumPick"));
+    CHECK(jget(props, "prefs").contains("albumRating") && !jbool(jget(props, "prefs"), "albumRating"));
+    std::map<std::string, std::string> types;
+    for (const Json &d : jget(props, "displays"))
+        types[jstr(d, "name")] = jstr(d, "type") + "/" + jstr(d, "typeRaw");
+    CHECK_EQ(types["Test Chromecast"], std::string("Chromecast/cast"));
+    CHECK_EQ(types["Test Web Display"], std::string("Web display/roonapi"));
+    CHECK_EQ(types["Test Display"], std::string("RoonOS/rock"));
+    CHECK(jget(props, "updates").is_object() && !jget(props, "updates").empty());
+
+    // Album rows, then the same row after the Core's update; the other rows stay as they were.
+    CHECK_EQ(jint(jget(rowsOf(state(1), "albums"), "0"), "rating"), 8);
+    CHECK(jbool(jget(rowsOf(state(1), "albums"), "1"), "isPick"));
+    CHECK_EQ(jint(jget(rowsOf(state(2), "albums"), "1"), "rating"), 6);
+    CHECK(!jbool(jget(rowsOf(state(2), "albums"), "1"), "isPick"));
+    CHECK_EQ(jint(jget(rowsOf(state(2), "albums"), "0"), "rating"), 8);
+    CHECK_EQ(jstr(jget(rowsOf(state(2), "albums"), "1"), "title"), std::string("Kind of Blue"));
+    CHECK(jint(state(2), "rowEvents") >= 1);
+
+    // The toast with Roon's words next to the key.
+    const Json &toasts = jget(jget(jget(state(3), "props"), "alerts"), "toasts");
+    REQUIRE(toasts.is_array() && toasts.size() == 1);
+    CHECK_EQ(jstr(toasts[0], "textKey"), std::string("skipped_unavailable_tracks"));
+    CHECK_EQ(jstr(toasts[0], "text"), std::string("2 tracks skipped due to unavailability."));
+    CHECK_EQ(jstr(toasts[0], "type"), std::string("error"));
+
+    // MY TIDAL COLLECTION's Favorite Artists shelf.
+    const Json &fav = rowsOf(state(4), "shelf:tidal/GetFavoriteArtists");
+    CHECK_EQ(jstr(jget(fav, "0"), "name"), std::string("Harbor Choir"));
+    CHECK_EQ(jstr(jget(fav, "1"), "name"), std::string("Dana Whitcomb"));
+    CHECK(contains(jget(state(4), "calls").dump(), "Tidal::GetFavoriteArtists(int, int, Base.ResultCallback<Sooloos.Broker.Api.PartialList<Sooloos.Broker.Api.PerformerLite>>)"));
+
+    // Discover: the performer's birth year, none for one without a BirthDate.
+    const Json &discover = jget(jget(state(5), "props"), "discover");
+    const Json &main = jget(jget(discover, "shelves"), "mainPerformers");
+    REQUIRE(main.is_array() && main.size() == 1);
+    CHECK_EQ(jstr(main[0], "name"), std::string("Orla Penn"));
+    CHECK_EQ(jint(main[0], "year"), 1926);
+    const Json &collab = jget(jget(discover, "shelves"), "collaborators");
+    REQUIRE(collab.is_array() && collab.size() == 1);
+    CHECK(!collab[0].contains("year"));
+    CHECK(!jbool(discover, "loading"));
 }
 
 HARNESS_MAIN()
