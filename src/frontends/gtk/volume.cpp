@@ -204,9 +204,11 @@ GtkWidget *sliderRow(JsonObject *o, GtkWidget *pop)
     g_signal_connect(scale, "change-value", cb(+[](GtkRange *range, GtkScrollType, double value, gpointer ud) -> gboolean {
         auto *c = static_cast<VolCtx *>(ud);
         const double soft = softLimit(c->o);
+        bool held = false;   // held at the comfort limit: the handler places the knob itself
         if (!c->pastSoft && value > soft) {
             value = soft;
             gtk_range_set_value(range, value);
+            held = true;
         }
         markBusy(c->pop);
         c->pending = std::clamp(value, hardMin(c->o), hardMax(c->o));
@@ -218,7 +220,7 @@ GtkWidget *sliderRow(JsonObject *o, GtkWidget *pop)
                 S().call("volume", J{{"output", c->oid}, {"value", c->pending}});
                 return G_SOURCE_REMOVE;
             }, c);
-        return TRUE;
+        return held ? TRUE : FALSE;   // otherwise the knob follows the drag
     }), ctx);
     return col;
 }

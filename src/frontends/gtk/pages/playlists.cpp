@@ -316,6 +316,7 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     svc::css();
     auto *s = new Pl;
     s->page = makePage(args, "My Playlists", {true, 1100});
+    s->folderId = args.get("folder");   // a playlist page's folder link opens that folder (group B)
     Page &p = s->page;
     g_object_set_data_full(G_OBJECT(p.page), "pl-state", s, +[](gpointer d) { delete static_cast<Pl *>(d); });
 

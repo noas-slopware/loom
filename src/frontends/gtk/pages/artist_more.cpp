@@ -90,8 +90,32 @@ GtkWidget *artistViewAllMenu(JsonObject *ar)
     GtkWidget *pop = gtk_popover_new();
     GtkWidget *box = vbox(2);
     setMargins(box, 4);
-    const std::string oid = jstr(ar, "oid").empty() ? jstr(ar, "performerOid") : jstr(ar, "oid");
     const std::string key = jstr(ar, "key"), name = jstr(ar, "name");
+    // the performer object id the artist's item menu carries ("View albums in library": open.performer), read at the click
+    auto resolve = [key]() -> std::string {
+        std::function<std::string(JsonNode *)> performerOf = [&](JsonNode *n) -> std::string {
+            if (JsonObject *o = jobj(n)) {
+                if (jstr(o, "id") == "viewAlbums" || jstr(o, "id") == "viewTracks")
+                    return jstr(jobj(o, "open"), "performer");
+                GList *ms = json_object_get_members(o);
+                std::string found;
+                for (GList *m = ms; m && found.empty(); m = m->next)
+                    found = performerOf(json_object_get_member(o, static_cast<const char *>(m->data)));
+                g_list_free(ms);
+                return found;
+            }
+            if (JsonArray *a = jarr(n))
+                for (guint i = 0; i < jlen(a); ++i)
+                    if (std::string f = performerOf(json_array_get_element(a, i)); !f.empty())
+                        return f;
+            return {};
+        };
+        JsonObject *tm = S().propObj("trackMenu");
+        std::string id = jstr(tm, "kind") == "artist" ? performerOf(jmember(tm, "menu")) : std::string();
+        if (id.empty())
+            id = jstr(S().propObj("artist"), "oid");
+        return id.empty() ? key : id;
+    };
     auto item = [&](const char *text, const char *wname, std::function<void()> fn) {
         GtkWidget *b = gtk_button_new_with_label(text);
         addClasses(b, {"flat"});
@@ -102,12 +126,13 @@ GtkWidget *artistViewAllMenu(JsonObject *ar)
         });
         gtk_box_append(GTK_BOX(box), b);
     };
-    const std::string id = oid.empty() ? key : oid;
-    item("View all tracks", "artist-viewall-tracks", [id, name] {
+    item("View all tracks", "artist-viewall-tracks", [resolve, name] {
+        const std::string id = resolve();
         S().call("browserView", J{{"page", "tracks"}, {"view", J{{"focus", Jv::array({J{{"column", "performers"}, {"id", id}, {"text", name}, {"exclude", false}}})}}}});
         app().go("tracks");
     });
-    item("View all albums", "artist-viewall-albums", [id, name] {
+    item("View all albums", "artist-viewall-albums", [resolve, name] {
+        const std::string id = resolve();
         S().setProp("albumsView", J{{"focus", Jv::array({J{{"column", "performers"}, {"id", id}, {"text", name}, {"exclude", false}}})}, {"favorites", false}, {"filter", ""}});
         app().go("albums");
     });

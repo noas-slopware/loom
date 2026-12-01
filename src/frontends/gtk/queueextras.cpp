@@ -223,6 +223,8 @@ struct Bar {
     bool asking = false;        // radioRecommendation {on} sent
     bool counted = false;       // radioPopups.count raised for this item
     gint64 lastSeq = -1;
+    std::string shownSig;          // what the card shows (rebuilt only when it changes)
+    GtkWidget *countdown = nullptr;
 };
 
 void barUpdate(Bar *b)
@@ -249,12 +251,21 @@ void barUpdate(Bar *b)
     if (!show) {
         if (gtk_widget_get_visible(b->pop))
             gtk_popover_popdown(GTK_POPOVER(b->pop));
+        b->shownSig.clear();
         return;
     }
-    clearChildren(b->box);
     const int secs = std::max(1, int(std::lround(left)));
+    const std::string countText = "Coming up in " + std::to_string(secs) + (secs == 1 ? " second" : " seconds");
+    const std::string sig = id + "|" + std::to_string(jint(pops, "count", 0) >= 3 && !jbool(pops, "hideDisablePopup"));
+    if (sig == b->shownSig && b->countdown && gtk_widget_get_visible(b->pop)) {
+        gtk_label_set_text(GTK_LABEL(b->countdown), countText.c_str());   // a tick only moves the count
+        return;
+    }
+    b->shownSig = sig;
+    clearChildren(b->box);
     GtkWidget *head = hbox(6);
-    GtkWidget *t = label("Coming up in " + std::to_string(secs) + (secs == 1 ? " second" : " seconds"), {"caption-heading"});
+    GtkWidget *t = label(countText, {"caption-heading"});
+    b->countdown = t;
     gtk_widget_set_hexpand(t, TRUE);
     gtk_box_append(GTK_BOX(head), t);
     GtkWidget *x = iconButton("window-close-symbolic", "Dismiss", {"flat", "circular"});

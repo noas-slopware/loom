@@ -438,17 +438,30 @@ GtkWidget *npArtistPhotoPage()
         }
     };
     S().watch(ov, "nowPlayingFile", show);
-    auto *fn = new std::function<void()>([show, idx] {
+    // only while the page is on screen (no timer runs for a hidden page)
+    struct Rot {
+        std::function<void()> next;
+        guint timer = 0;
+    };
+    auto *rot = new Rot{[show, idx] {
         ++*idx;
         show();
+    }};
+    on(ov, "map", [rot] {
+        if (!rot->timer)
+            rot->timer = g_timeout_add_seconds(12, +[](gpointer p) -> gboolean {
+                static_cast<Rot *>(p)->next();
+                return G_SOURCE_CONTINUE;
+            }, rot);
     });
-    const guint timer = g_timeout_add_seconds(12, +[](gpointer p) -> gboolean {
-        (*static_cast<std::function<void()> *>(p))();
-        return G_SOURCE_CONTINUE;
-    }, fn);
-    onDestroy(ov, [timer, fn] {
-        g_source_remove(timer);
-        delete fn;
+    on(ov, "unmap", [rot] {
+        if (rot->timer)
+            g_source_remove(rot->timer), rot->timer = 0;
+    });
+    onDestroy(ov, [rot] {
+        if (rot->timer)
+            g_source_remove(rot->timer);
+        delete rot;
     });
     return ov;
 }
@@ -629,7 +642,7 @@ GtkWidget *npGalleryStrip(GtkWidget *coverWidget)
             g_source_remove(g->timer);
             g->timer = 0;
         }
-        if (jlen(imgs) > 1 && S().pref("nowPlayingRotateArt", false) && !g->user) {
+        if (jlen(imgs) > 1 && S().pref("nowPlayingRotateArt", false) && !g->user && gtk_widget_get_mapped(g->col)) {
             const int ms = std::max(2000, atoi(S().prefStr("nowPlayingRotateArtSpeed", "22000").c_str()));
             static std::function<void(G *, int)> step;
             step = showImage;
@@ -645,6 +658,12 @@ GtkWidget *npGalleryStrip(GtkWidget *coverWidget)
         }
     };
     S().watchMany(col, {"nowPlayingFile", "albumImages", "prefs"}, rebuild);
+    // the rotation runs only while Now Playing is on screen
+    on(col, "map", rebuild);
+    on(col, "unmap", [g] {
+        if (g->timer)
+            g_source_remove(g->timer), g->timer = 0;
+    });
     return col;
 }
 

@@ -111,7 +111,7 @@ GtkWidget *workExtras(JsonObject *w)
             addClasses(b, {"chip-tag"});
             const std::string key = jstr(t, "key"), toid = jstr(t, "oid");
             gtk_widget_set_name(b, ("work-tag-" + key).c_str());
-            onClick(b, [key, toid] { app().openTag(toid.empty() ? key : toid); });
+            onClick(b, [key, toid] { app().openTag(key.empty() ? toid : key); });
             const std::string woid = jstr(w, "oid");
             onContextMenu(b, [b, toid, woid](double, double) {
                 GtkWidget *pop = gtk_popover_new();
