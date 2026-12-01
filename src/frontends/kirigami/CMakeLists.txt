@@ -170,6 +170,9 @@ qt_add_qml_module(loom-kirigami
         qml/muse/MuseEditor.qml
         qml/muse/MuseControls.qml
         qml/muse/MuseDialogs.qml
+        qml/muse/MuseIntro.qml
+        qml/muse/MusePresetMenu.qml
+        qml/muse/AudezePresetsEditor.qml
         qml/muse/DspNumber.qml
         qml/muse/EqGraph.qml
         qml/muse/ParametricEqEditor.qml

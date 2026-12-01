@@ -38,9 +38,9 @@ ColumnLayout {
         s.bands[i] = Object.assign({}, s.bands[i], patch);
         send(s);
     }
-    function addBand() {
+    function addBand(type) {
         const s = clone(root.cur);
-        s.bands.push(EqMath.defaults("equalize_frequency", 1000));
+        s.bands.push(EqMath.defaults(type || "equalize_frequency", 1000));
         root.selected = s.bands.length - 1;
         send(s);
     }
@@ -97,34 +97,26 @@ ColumnLayout {
             Controls.ToolTip.visible: hovered
             Controls.ToolTip.text: text
             onClicked: eqMenu.popup(eqMenuBtn, 0, eqMenuBtn.height)
-            SheetMenu {
+            // Roon's menu_parametric_equalizer: a row loads (no question), ⋮ renames or deletes, "Save EQ as..." at the foot.
+            MusePresetMenu {
                 id: eqMenu
-                Controls.MenuItem { text: "Load EQ"; enabled: false }
-                Repeater {
-                    model: root.eqPresets || []
-                    delegate: Controls.MenuItem {
-                        required property var modelData
-                        text: modelData.name || ""
-                        icon.name: "document-open"
-                        onTriggered: Roon.muse("dspEqLoadPreset", { oid: root.specOid, preset: modelData.oid })
-                    }
-                }
-                Controls.MenuItem { text: "You don't have any saved EQs"; enabled: false; visible: (root.eqPresets || []).length === 0; height: visible ? implicitHeight : 0 }
-                Controls.MenuSeparator {}
-                Controls.MenuItem {
-                    text: "Save EQ as…"
-                    icon.name: "document-save-as"
-                    onTriggered: root.dlg.askName("Save EQ", "EQ name", "", "Save", name => Roon.muse("dspEqSavePreset", { oid: root.specOid, name: name }))
-                }
-                Controls.MenuItem {
-                    text: "Rename or delete EQ…"
-                    icon.name: "document-edit"
-                    enabled: (root.eqPresets || []).length > 0
-                    onTriggered: eqManage.open()
-                }
+                presets: root.eqPresets || []
+                footerText: "Save EQ as..."
+                emptyText: "You don't have any saved EQs"
+                onLoad: p => Roon.muse("dspEqLoadPreset", { oid: root.specOid, preset: p.oid })
+                onEdit: p => root.dlg.askPreset({ title: "Rename EQ", label: "EQ name", text: p.name, placeholder: "New preset name", self: p.name,
+                                                  presets: root.eqPresets, onSave: name => Roon.muse("dspEqRenamePreset", { oid: p.oid, name: name }),
+                                                  deleteText: "Delete",
+                                                  onDelete: () => root.dlg.confirm("Delete preset?", "Are you sure you want to delete this preset? This can't be undone", "Delete",
+                                                                                   () => Roon.muse("dspEqDeletePreset", { oid: p.oid })) })
+                onFooter: root.dlg.askPreset({ title: "Save preset", label: "Preset name", presets: root.eqPresets,
+                                               onSave: name => Roon.muse("dspEqSavePreset", { oid: root.specOid, name: name }) })
             }
         }
     }
+    // Screenshot hooks (through MusePage): the EQ menu and the type picker.
+    function shotEqMenu() { eqMenu.popup(eqMenuBtn, 0, eqMenuBtn.height); }
+    function shotTypePicker() { typePicker.pick(-1); }
 
     EqGraph {
         id: graph
@@ -171,7 +163,7 @@ ColumnLayout {
         Controls.Button {
             text: "Add band"
             icon.name: "list-add"
-            onClicked: root.addBand()
+            onClicked: typePicker.pick(-1)
         }
     }
     FormCard.FormCard {
@@ -238,7 +230,7 @@ ColumnLayout {
     Controls.Label {
         Layout.fillWidth: true
         visible: root.bands.length === 0
-        text: "This EQ has no bands. Add one to start shaping the sound."
+        text: "Tap above to add a band."
         wrapMode: Text.Wrap
         color: Kirigami.Theme.disabledTextColor
     }
@@ -248,15 +240,11 @@ ColumnLayout {
         maximumWidth: Kirigami.Units.gridUnit * 80
         Layout.fillWidth: true
         visible: !!root.band
-        FormCard.FormComboBoxDelegate {
+        FormCard.FormButtonDelegate {
             text: "Type"
-            description: root.band && root.band.type === "equalize_frequency"
-                         ? "Adjust the loudness of a specific frequency. Sometimes referred to as \"Parametric\" or \"Presence\" filters." : ""
-            model: EqMath.TYPES
-            textRole: "label"
-            valueRole: "value"
-            currentIndex: root.band ? Math.max(0, EqMath.TYPES.findIndex(t => t.value === root.band.type)) : 0
-            onActivated: i => root.editBand(root.selected, EqMath.retype(root.band, EqMath.TYPES[i].value))
+            description: root.band ? EqMath.typeInfo(root.band.type).label : ""
+            icon.name: "view-media-equalizer"
+            onClicked: typePicker.pick(root.selected)
         }
         FormCard.FormDelegateSeparator {}
         DspNumber {
@@ -309,29 +297,73 @@ ColumnLayout {
         }
     }
 
-    // ---- EQ presets: rename or delete
+    // ---- Roon's band type picker (popup_filter_type_picker): a small response curve, the name and Roon's
+    // description per type. pick(-1) adds a band of the chosen type; pick(i) changes band i's type.
     SheetDialog {
-        id: eqManage
-        title: "EQ presets"
-        preferredWidth: Kirigami.Units.gridUnit * 22
+        id: typePicker
+        property int target: -1
+        function pick(i) { target = i; open(); }
+        title: "Type"
+        preferredWidth: Kirigami.Units.gridUnit * 28
         padding: 0
-        standardButtons: Kirigami.Dialog.Close
+        standardButtons: Kirigami.Dialog.Cancel
         ColumnLayout {
             spacing: 0
             Repeater {
-                model: root.eqPresets || []
+                model: EqMath.TYPES
                 delegate: Controls.ItemDelegate {
+                    id: tp
                     required property var modelData
+                    readonly property bool current: typePicker.target >= 0 && !!root.bands[typePicker.target] && root.bands[typePicker.target].type === modelData.value
                     Layout.fillWidth: true
-                    text: modelData.name || ""
-                    icon.name: "document-edit"
+                    highlighted: current
                     onClicked: {
-                        const p = modelData;
-                        eqManage.close();
-                        root.dlg.askName("Rename EQ", "EQ name", p.name || "", "Rename",
-                            name => Roon.muse("dspEqRenamePreset", { oid: p.oid, name: name }),
-                            "Delete",
-                            () => root.dlg.confirm("Delete preset?", "Are you sure you want to delete this preset? This can't be undone", "Delete", () => Roon.muse("dspEqDeletePreset", { oid: p.oid })));
+                        typePicker.close();
+                        if (typePicker.target < 0) root.addBand(tp.modelData.value);
+                        else root.editBand(typePicker.target, EqMath.retype(root.bands[typePicker.target], tp.modelData.value));
+                    }
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Canvas {
+                            id: pic
+                            Layout.preferredWidth: Kirigami.Units.gridUnit * 3.5
+                            Layout.preferredHeight: Kirigami.Units.gridUnit * 2.2
+                            Layout.alignment: Qt.AlignTop
+                            readonly property color ink: Kirigami.Theme.highlightColor
+                            readonly property color base: Kirigami.Theme.disabledTextColor
+                            onInkChanged: requestPaint()
+                            onPaint: {
+                                const ctx = getContext("2d");
+                                ctx.reset();
+                                const b = EqMath.defaults(tp.modelData.value, 1000);
+                                if (tp.modelData.gain) b.gainDb = 9;
+                                if (tp.modelData.slope) b.order = 2;
+                                const yFor = db => height / 2 - db / 13 * (height / 2 - 2);
+                                ctx.strokeStyle = base; ctx.lineWidth = 1;
+                                ctx.beginPath(); ctx.moveTo(0, height / 2); ctx.lineTo(width, height / 2); ctx.stroke();
+                                ctx.strokeStyle = ink; ctx.lineWidth = 2;
+                                ctx.beginPath();
+                                for (let x = 0; x <= width; x += 2) {
+                                    const f = EqMath.MIN_F * Math.exp(x / width * Math.log(EqMath.MAX_F / EqMath.MIN_F));
+                                    const y = yFor(Math.max(-13, Math.min(13, EqMath.bandDb(b, f))));
+                                    if (x === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+                                }
+                                ctx.stroke();
+                            }
+                        }
+                        ColumnLayout {
+                            Layout.fillWidth: true
+                            spacing: 0
+                            Controls.Label { Layout.fillWidth: true; text: tp.modelData.label; font.weight: Font.DemiBold }
+                            Controls.Label {
+                                Layout.fillWidth: true
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 20   // wrap here, not widen the dialog
+                                text: tp.modelData.desc
+                                wrapMode: Text.Wrap
+                                font: Ui.smallFont
+                                color: Kirigami.Theme.disabledTextColor
+                            }
+                        }
                     }
                 }
             }

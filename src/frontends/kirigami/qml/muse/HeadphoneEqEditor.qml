@@ -5,11 +5,12 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
-// Roon's Headphone EQ (Open Headphone DB): loads the database when the editor opens, a search box
-// (dspHeadphoneBrowse {query}), the vendor list, then the vendor's products and their presets;
-// choosing a preset is dspHeadphoneSetPreset. The selected preset shows with "Export to Parametric
-// EQ" (dspHeadphoneExport). Roon.dspHeadphoneDb is { vendors [{oid, name, count}] } or
-// { products [{oid, name, vendor, type, presets [{oid, author, type, details}]}] }.
+// Roon's Headphone EQ (Open Headphone DB): loads the database when the editor opens; the selected
+// preset on top ("Selected", product, vendor, author, details, "Clear", the update line, "Export to
+// Parametric EQ"); then the browser: "All manufacturers" > vendor, a search box, vendor cards with
+// their logos, products with their line art and "<n> preset(s)", and each product's presets with
+// "Select". Roon.dspHeadphoneDb is { vendors [{oid, name, count, image}] } or
+// { products [{oid, name, vendor, type, count, image, presets [{oid, author, type, details}]}] }.
 ColumnLayout {
     id: root
     property var item: ({})
@@ -18,40 +19,96 @@ ColumnLayout {
     readonly property var vendors: db.vendors || []
     readonly property var products: db.products || []
     readonly property var sel: item.selected || null
+    readonly property var upd: item.updatedPreset || null
     property string vendorName: ""
+    property string vendorOid: ""
+    readonly property string query: search.text.trim()
     spacing: Kirigami.Units.largeSpacing
 
     Component.onCompleted: if (item.subOid) Roon.muse("dspHeadphoneLoad", { oid: item.subOid })
+
+    function browse(vendor) {
+        const a = { oid: item.subOid };
+        if (vendor) a.vendor = vendor;
+        if (query !== "") a.query = query;
+        Roon.muse("dspHeadphoneBrowse", a);
+    }
+    function allManufacturers() { search.text = ""; vendorName = ""; vendorOid = ""; Roon.muse("dspHeadphoneBrowse", { oid: item.subOid }); }
+    function exportPreset() {
+        dlg.askPreset({ title: "Save parametric EQ preset", label: "Name", emptyError: "",
+                        text: sel ? [sel.author, sel.product].filter(s => !!s).join(" - ") : "",
+                        presets: Roon.zoneDsp && Roon.zoneDsp.config ? Roon.zoneDsp.config.eqPresets || [] : [],
+                        onSave: name => Roon.muse("dspHeadphoneExport", { oid: item.subOid, name: name }) });
+    }
+
+    // load errors: Roon's sentence with the reason
+    RowLayout {
+        Layout.fillWidth: true
+        visible: !!root.item.loadErrorText
+        spacing: Kirigami.Units.smallSpacing
+        Kirigami.Icon { source: "dialog-error"; color: Kirigami.Theme.negativeTextColor; Layout.preferredWidth: Kirigami.Units.iconSizes.small; Layout.preferredHeight: Layout.preferredWidth }
+        Controls.Label { Layout.fillWidth: true; text: root.item.loadErrorText || ""; wrapMode: Text.Wrap; color: Kirigami.Theme.negativeTextColor }
+    }
+
+    // the selected preset
+    FormCard.FormCard {
+        maximumWidth: Kirigami.Units.gridUnit * 80
+        Layout.fillWidth: true
+        visible: !!root.sel
+        FormCard.AbstractFormDelegate {
+            Layout.fillWidth: true
+            hoverEnabled: false
+            contentItem: ColumnLayout {
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Label { text: "Selected"; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                Controls.Label { Layout.fillWidth: true; text: root.sel ? root.sel.product || "" : ""; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                Controls.Label { Layout.fillWidth: true; visible: !!root.sel && !!root.sel.vendor; text: root.sel ? root.sel.vendor || "" : ""; wrapMode: Text.Wrap }
+                Controls.Label { Layout.fillWidth: true; visible: !!root.sel && !!root.sel.author; text: root.sel ? root.sel.author || "" : ""; font.weight: Font.DemiBold; wrapMode: Text.Wrap }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    visible: !!root.sel && !!root.sel.details
+                    text: root.sel ? root.sel.details || "" : ""
+                    wrapMode: Text.Wrap
+                    color: Kirigami.Theme.disabledTextColor
+                }
+                RowLayout {
+                    Layout.fillWidth: true
+                    visible: !!root.upd
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Icon { source: "dialog-information"; Layout.preferredWidth: Kirigami.Units.iconSizes.small; Layout.preferredHeight: Layout.preferredWidth }
+                    Controls.Label { Layout.fillWidth: true; text: "There's an updated version of this preset"; wrapMode: Text.Wrap }
+                    Controls.Button {
+                        text: "Update"
+                        onClicked: Roon.muse("dspHeadphoneSetPreset", { oid: root.item.subOid, preset: root.upd.oid })
+                    }
+                }
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Controls.Button {
+                        text: "Export to Parametric EQ"
+                        icon.name: "document-export"
+                        onClicked: root.exportPreset()
+                    }
+                    Controls.Button {
+                        text: "Clear"
+                        icon.name: "edit-clear"
+                        onClicked: Roon.muse("dspHeadphoneSetPreset", { oid: root.item.subOid, preset: null })
+                    }
+                }
+            }
+        }
+    }
 
     FormCard.FormCard {
         maximumWidth: Kirigami.Units.gridUnit * 80
         Layout.fillWidth: true
         FormCard.FormTextDelegate {
-            visible: !!root.sel
-            text: root.sel ? (root.sel.vendor + " " + root.sel.product).trim() : ""
-            description: root.sel && root.sel.author ? "Preset created by " + root.sel.author : ""
-        }
-        FormCard.FormDelegateSeparator { visible: !!root.sel }
-        FormCard.FormTextDelegate {
             visible: !root.sel
             text: "No headphone selected"
-            description: root.item.loadStatus && root.item.loadStatus !== "Success" ? "Database: " + root.item.loadStatus : (root.item.vendorCount ? root.item.vendorCount + " vendors available." : "")
+            description: root.item.vendorCount ? root.item.vendorCount + " vendors available." : ""
         }
-        FormCard.FormButtonDelegate {
-            visible: !!root.sel && !!root.item.hasUpdate
-            text: "There's an updated version of this preset. Update"
-            icon.name: "view-refresh"
-            onClicked: Roon.muse("dspHeadphoneSetPreset", { oid: root.item.subOid, preset: root.sel.oid })
-        }
-        FormCard.FormDelegateSeparator { visible: !!root.sel && !!root.item.hasUpdate }
-        FormCard.FormButtonDelegate {
-            visible: !!root.sel
-            text: "Export to Parametric EQ"
-            icon.name: "document-export"
-            onClicked: root.dlg.askName("Save parametric EQ preset", "Preset name", root.sel ? (root.sel.vendor + " " + root.sel.product).trim() : "", "Save",
-                                        name => Roon.muse("dspHeadphoneExport", { oid: root.item.subOid, name: name }))
-        }
-        FormCard.FormDelegateSeparator { visible: !!root.sel }
+        FormCard.FormDelegateSeparator { visible: !root.sel }
         FormCard.FormButtonDelegate {
             text: root.item.customUrl ? "Custom repo: " + root.item.customUrl : "Use custom repo"
             icon.name: "folder-remote"
@@ -63,32 +120,33 @@ ColumnLayout {
         FormCard.FormTextDelegate { text: "Distributed by OPRA from Roon" }
     }
 
-    // search
-    Controls.TextField {
-        id: search
+    // breadcrumb: All manufacturers > vendor
+    RowLayout {
         Layout.fillWidth: true
-        placeholderText: "Search by model name"
-        inputMethodHints: Qt.ImhNoPredictiveText
-        onTextEdited: searchTimer.restart()
-        onAccepted: { searchTimer.stop(); root.runSearch(); }
-        Timer { id: searchTimer; interval: 350; onTriggered: root.runSearch() }
-    }
-    function runSearch() {
-        root.vendorName = "";
-        Roon.muse("dspHeadphoneBrowse", search.text.trim() === "" ? { oid: item.subOid } : { oid: item.subOid, query: search.text.trim() });
+        spacing: Kirigami.Units.smallSpacing
+        Controls.ToolButton {
+            text: "All manufacturers"
+            enabled: root.vendorName !== "" || root.products.length > 0
+            onClicked: root.allManufacturers()
+        }
+        Kirigami.Icon { visible: root.vendorName !== ""; source: "arrow-right"; Layout.preferredWidth: Kirigami.Units.iconSizes.small; Layout.preferredHeight: Layout.preferredWidth }
+        Controls.Label { visible: root.vendorName !== ""; text: root.vendorName; font.weight: Font.DemiBold }
+        Item { Layout.fillWidth: true }
     }
 
-    // back from a vendor or search result to the vendors
-    Controls.Button {
-        visible: root.products.length > 0 || root.vendorName !== ""
-        text: "All vendors"
-        icon.name: "go-previous"
-        onClicked: { search.text = ""; root.vendorName = ""; Roon.muse("dspHeadphoneBrowse", { oid: root.item.subOid }); }
+    // search
+    Kirigami.SearchField {
+        id: search
+        Layout.fillWidth: true
+        placeholderText: root.vendorName !== "" ? "Search by model name" : "Search by model name or manufacturer"
+        inputMethodHints: Qt.ImhNoPredictiveText
+        delaySearch: true
+        onAccepted: root.browse(root.vendorOid)
     }
 
     Controls.Frame {
         Layout.fillWidth: true
-        Layout.preferredHeight: Kirigami.Units.gridUnit * 20
+        Layout.preferredHeight: Kirigami.Units.gridUnit * 22
         padding: 0
         ListView {
             id: list
@@ -105,16 +163,20 @@ ColumnLayout {
                 Component {
                     id: vendorComp
                     Controls.ItemDelegate {
-                        text: ld.modelData.name || ""
-                        icon.name: "folder"
                         width: ld.width
                         contentItem: RowLayout {
                             spacing: Kirigami.Units.largeSpacing
-                            Kirigami.Icon { Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Layout.preferredWidth; source: "folder" }
+                            CoverImage {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2
+                                Layout.preferredHeight: Layout.preferredWidth
+                                imageKey: ld.modelData.image || ""
+                                requestSize: 120
+                                fallbackIcon: "audio-headphones"
+                            }
                             Controls.Label { Layout.fillWidth: true; text: ld.modelData.name || ""; elide: Text.ElideRight }
                             Controls.Label { text: ld.modelData.count; color: Kirigami.Theme.disabledTextColor }
                         }
-                        onClicked: { root.vendorName = ld.modelData.name; Roon.muse("dspHeadphoneBrowse", { oid: root.item.subOid, vendor: ld.modelData.oid }); }
+                        onClicked: { root.vendorName = ld.modelData.name; root.vendorOid = ld.modelData.oid; search.text = ""; Roon.muse("dspHeadphoneBrowse", { oid: root.item.subOid, vendor: ld.modelData.oid }); }
                     }
                 }
                 Component {
@@ -122,12 +184,33 @@ ColumnLayout {
                     ColumnLayout {
                         width: ld.width
                         spacing: 0
-                        Controls.Label {
+                        RowLayout {
                             Layout.fillWidth: true
                             Layout.margins: Kirigami.Units.largeSpacing
-                            text: (ld.modelData.vendor ? ld.modelData.vendor + " " : "") + ld.modelData.name
-                            font.weight: Font.DemiBold
-                            wrapMode: Text.Wrap
+                            spacing: Kirigami.Units.largeSpacing
+                            CoverImage {
+                                Layout.preferredWidth: Kirigami.Units.gridUnit * 2.5
+                                Layout.preferredHeight: Layout.preferredWidth
+                                imageKey: ld.modelData.image || ""
+                                requestSize: 120
+                                fallbackIcon: "audio-headphones"
+                            }
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Controls.Label {
+                                    Layout.fillWidth: true
+                                    text: (ld.modelData.vendor ? ld.modelData.vendor + " " : "") + ld.modelData.name
+                                    font.weight: Font.DemiBold
+                                    wrapMode: Text.Wrap
+                                }
+                                Controls.Label {
+                                    readonly property int n: ld.modelData.count !== undefined ? ld.modelData.count : (ld.modelData.presets || []).length
+                                    text: n + (n === 1 ? " preset" : " presets")
+                                    font: Ui.smallFont
+                                    color: Kirigami.Theme.disabledTextColor
+                                }
+                            }
                         }
                         Controls.Label {
                             Layout.fillWidth: true
@@ -140,13 +223,29 @@ ColumnLayout {
                         Repeater {
                             model: ld.modelData.presets || []
                             delegate: Controls.ItemDelegate {
+                                id: pr
                                 required property var modelData
                                 readonly property bool current: !!root.sel && root.sel.oid === modelData.oid
                                 Layout.fillWidth: true
                                 highlighted: current
-                                text: (modelData.author || "Preset") + (modelData.details ? " · " + modelData.details : "")
-                                icon.name: current ? "checkmark" : "audio-headphones"
-                                onClicked: Roon.muse("dspHeadphoneSetPreset", { oid: root.item.subOid, preset: modelData.oid })
+                                onClicked: Roon.muse("dspHeadphoneSetPreset", { oid: root.item.subOid, preset: pr.modelData.oid })
+                                contentItem: RowLayout {
+                                    spacing: Kirigami.Units.largeSpacing
+                                    ColumnLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 0
+                                        Controls.Label { Layout.fillWidth: true; text: pr.modelData.author || "Preset"; font.weight: Font.DemiBold; elide: Text.ElideRight }
+                                        Controls.Label {
+                                            Layout.fillWidth: true
+                                            visible: !!pr.modelData.details
+                                            text: pr.modelData.details || ""
+                                            wrapMode: Text.Wrap
+                                            font: Ui.smallFont
+                                            color: Kirigami.Theme.disabledTextColor
+                                        }
+                                    }
+                                    Controls.Label { text: pr.current ? "Selected" : "Select"; color: pr.current ? Kirigami.Theme.disabledTextColor : Kirigami.Theme.linkColor }
+                                }
                             }
                         }
                         Kirigami.Separator { Layout.fillWidth: true }
@@ -154,11 +253,25 @@ ColumnLayout {
                 }
             }
         }
-        Controls.Label {
+        ColumnLayout {
             anchors.centerIn: parent
+            width: parent.width - Kirigami.Units.gridUnit * 2
             visible: list.count === 0
-            text: root.item.loadStatus && root.item.loadStatus !== "Success" ? "Loading the headphone database…" : "Nothing found."
-            color: Kirigami.Theme.disabledTextColor
+            spacing: Kirigami.Units.smallSpacing
+            Controls.Label {
+                Layout.fillWidth: true
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                text: root.query !== "" ? "No matches for \"" + root.query + "\"."
+                    : root.item.loadStatus === "IsLoading" || !root.item.loadStatus ? "Loading the headphone database…" : ""
+                color: Kirigami.Theme.disabledTextColor
+            }
+            Controls.Button {
+                Layout.alignment: Qt.AlignHCenter
+                visible: root.query !== ""
+                text: "Reset"
+                onClicked: { search.text = ""; root.browse(root.vendorOid); }
+            }
         }
     }
 }

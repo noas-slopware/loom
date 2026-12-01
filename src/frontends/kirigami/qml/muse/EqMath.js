@@ -7,14 +7,22 @@
 var FS = 48000;
 var MIN_F = 20, MAX_F = 22000, MIN_G = -24, MAX_G = 24, MIN_Q = 0.01, MAX_Q = 100, MIN_PRE = -12, MAX_PRE = 12;
 
+// Roon's band types in its picker order (popup_filter_type_picker), with its names and descriptions verbatim.
 var TYPES = [
-    { value: "equalize_frequency", label: "Peak/dip", gain: true, q: true, slope: false },
-    { value: "low_shelf", label: "Low shelf", gain: true, q: true, slope: false },
-    { value: "high_shelf", label: "High shelf", gain: true, q: true, slope: false },
-    { value: "low_pass", label: "Low pass", gain: false, q: false, slope: true },
-    { value: "high_pass", label: "High pass", gain: false, q: false, slope: true },
-    { value: "band_pass", label: "Band pass", gain: false, q: true, slope: false },
-    { value: "band_stop", label: "Band stop", gain: false, q: true, slope: false }
+    { value: "equalize_frequency", label: "Peak/dip", gain: true, q: true, slope: false,
+      desc: "Adjust the loudness of a specific frequency. Sometimes referred to as \"Parametric\" or \"Presence\" filters." },
+    { value: "high_shelf", label: "High shelf", gain: true, q: true, slope: false,
+      desc: "Adjust the loudness of high frequencies, without adjusting lower frequencies." },
+    { value: "low_shelf", label: "Low shelf", gain: true, q: true, slope: false,
+      desc: "Adjust the loudness of low frequencies, without adjusting higher frequencies." },
+    { value: "high_pass", label: "High pass", gain: false, q: false, slope: true,
+      desc: "Preserve high frequencies and attenuate low frequencies." },
+    { value: "low_pass", label: "Low pass", gain: false, q: false, slope: true,
+      desc: "Preserve low frequencies and attenuate high frequencies." },
+    { value: "band_pass", label: "Band Pass", gain: false, q: true, slope: false,
+      desc: "Preserve a segment of the frequency range while attenuating higher and lower frequencies" },
+    { value: "band_stop", label: "Band stop", gain: false, q: true, slope: false,
+      desc: "Severely attenuate part of the frequency range, without affecting higher or lower frequencies. Steep band-stop filters are sometimes referred to as \"notch\" filters." }
 ];
 
 function typeInfo(t) {

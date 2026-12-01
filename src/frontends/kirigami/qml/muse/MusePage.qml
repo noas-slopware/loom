@@ -20,7 +20,42 @@ Kirigami.Page {
     // Roon's order: the fixed filters before, the ones you arranged, the fixed ones after.
     readonly property var items: (dsp.items || []).slice().sort((a, b) => ({ before: 0, items: 1, after: 2 })[a.group] - ({ before: 0, items: 1, after: 2 })[b.group])
     readonly property bool split: width >= Kirigami.Units.gridUnit * 44
+    // Roon's expand mode: the editor takes the whole width (the list hides); Escape leaves it.
+    property bool expanded: false
     property string selectedOid: ""
+    readonly property bool modified: !!cfg && !!cfg.activePresetIsModified
+    Shortcut { sequence: "Escape"; enabled: page.expanded; onActivated: page.expanded = false }
+    // Loads a preset; Roon asks first only when the active preset has unsaved changes.
+    function loadPreset(p) {
+        if (modified)
+            dlg.confirm("Load preset?", "This will replace the configuration for MUSE with the selected preset. It cannot be undone.", "Yes",
+                        () => Roon.muse("loadDspPreset", { oid: p.oid }), "No");
+        else
+            Roon.muse("loadDspPreset", { oid: p.oid });
+    }
+    function savePresetAs() {
+        dlg.askPreset({ title: "Save preset", label: "Preset name", presets: cfg ? cfg.presets : [],
+                        onSave: name => Roon.muse("dspSavePreset", { name: name }) });
+    }
+    function editPreset(p) {
+        dlg.askPreset({ title: "Rename preset", label: "Preset name", text: p.name, placeholder: "New preset name", self: p.name,
+                        presets: cfg ? cfg.presets : [], onSave: name => Roon.muse("dspRenamePreset", { oid: p.oid, name: name }),
+                        deleteText: "Delete",
+                        onDelete: () => dlg.confirm("Delete preset?", "Are you sure you want to delete this preset? This can't be undone", "Delete",
+                                                    () => Roon.muse("dspDeletePreset", { oid: p.oid })) });
+    }
+    // Screenshot hooks: "muse@shotPresetMenu", "muse@shotSaveAs", "muse@shotEditPreset", "muse@shotLoad".
+    function shotPresetMenu() { presetMenu.popup(presetLine, 0, presetLine.height); }
+    function shotSaveAs() { savePresetAs(); }
+    function shotEditPreset() { if (cfg && cfg.presets && cfg.presets.length) editPreset(cfg.presets[0]); }
+    function shotLoad() { if (cfg && cfg.presets && cfg.presets.length) loadPreset(cfg.presets[1] || cfg.presets[0]); }
+    function shotExpand(kind) { showKind(kind || "parametricEq"); expanded = true; }
+    // "muse@shotIn@parametricEq~shotEqMenu": pick the filter, then call the editor's hook.
+    function shotIn(spec) {
+        const p = String(spec || "").split("~");
+        showKind(p[0]);
+        Qt.callLater(() => { if (split) sideEditor.shot(p[1]); });
+    }
     readonly property var selectedItem: items.find(i => i.oid === selectedOid) || null
 
     // Screenshot hook: pick a filter by its kind ("page@showKind@parametricEq").
@@ -50,6 +85,13 @@ Kirigami.Page {
             visible: !!page.cfg && !!page.cfg.isApplyPending
             displayHint: Kirigami.DisplayHint.KeepVisible
             onTriggered: Roon.muse("dspApply")
+        },
+        Kirigami.Action {
+            text: page.expanded ? "Show filters" : "Expand editor"
+            icon.name: page.expanded ? "sidebar-expand-left" : "sidebar-collapse-left"
+            visible: page.split && !!page.cfg && !!page.selectedItem
+            tooltip: page.expanded ? "Show the filter list again (Esc)" : "Give the editor the whole width"
+            onTriggered: page.expanded = !page.expanded
         },
         Kirigami.Action {
             text: "More"
@@ -96,6 +138,7 @@ Kirigami.Page {
             Layout.fillHeight: true
             Layout.fillWidth: !page.split
             Layout.preferredWidth: page.split ? Kirigami.Units.gridUnit * 24 : -1
+            visible: !(page.split && page.expanded)
             contentWidth: availableWidth
             Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
 
@@ -106,22 +149,15 @@ Kirigami.Page {
 
                 Item { Layout.preferredHeight: Kirigami.Units.smallSpacing }
 
-                // intro
-                ColumnLayout {
+                // intro (on a wide window the editor side shows the rest of it when a filter has no panel)
+                MuseIntro {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.largeSpacing
                     Layout.rightMargin: Kirigami.Units.largeSpacing
-                    spacing: Kirigami.Units.smallSpacing
-                    Kirigami.Heading { Layout.fillWidth: true; level: 2; text: "Precision audio control"; wrapMode: Text.Wrap }
-                    Controls.Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.Wrap
-                        text: "MUSE algorithmically alters the audio signal, using tools like EQ, upsampling, and more."
-                        color: Kirigami.Theme.disabledTextColor
-                    }
+                    compact: page.split
                 }
 
-                // endpoint picker, only when the zone has several
+                // endpoint picker, only when the zone has several; the endpoint's name is edited in place
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.largeSpacing
@@ -130,56 +166,71 @@ Kirigami.Page {
                     FormCard.FormComboBoxDelegate {
                         text: "Endpoint"
                         description: "Grouped zone"
-                        model: page.dsp.endpoints || []
+                        model: (page.dsp.endpoints || []).map(e => ({ oid: e.oid, name: e.name || "Unnamed" }))
                         textRole: "name"
                         valueRole: "oid"
                         currentIndex: Math.max(0, (page.dsp.endpoints || []).findIndex(e => e.oid === page.dsp.endpoint))
                         onActivated: i => Roon.muse("dspSelectEndpoint", { oid: page.dsp.endpoints[i].oid })
                     }
+                    FormCard.FormDelegateSeparator {}
+                    FormCard.FormTextFieldDelegate {
+                        id: endpointName
+                        readonly property var ep: (page.dsp.endpoints || []).find(e => e.oid === page.dsp.endpoint) || null
+                        label: "Name"
+                        placeholderText: "Unnamed"
+                        text: ep ? ep.name || "" : ""
+                        onEditingFinished: if (ep && text.trim() !== (ep.name || "")) Roon.muse("dspRenameEndpoint", { oid: ep.oid, name: text.trim() })
+                    }
                 }
 
-                // presets
-                FormCard.FormHeader { Layout.fillWidth: true; Layout.leftMargin: Kirigami.Units.largeSpacing; title: "Presets" }
+                // presets: Roon's line "Presets", the active one ("*" when modified) and its menu
                 FormCard.FormCard {
                     Layout.fillWidth: true
                     Layout.leftMargin: Kirigami.Units.largeSpacing
                     Layout.rightMargin: Kirigami.Units.largeSpacing
-                    FormCard.FormTextDelegate {
-                        text: page.cfg && page.cfg.activePreset ? page.cfg.activePreset.name : "No preset set"
-                        description: page.cfg && page.cfg.activePresetIsModified ? "Modified" : ""
+                    FormCard.AbstractFormDelegate {
+                        id: presetLine
+                        Layout.fillWidth: true
+                        onClicked: presetMenu.popup(presetLine, 0, presetLine.height)
+                        contentItem: RowLayout {
+                            spacing: Kirigami.Units.smallSpacing
+                            ColumnLayout {
+                                Layout.fillWidth: true
+                                spacing: 0
+                                Controls.Label { text: "Presets"; font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
+                                Controls.Label {
+                                    Layout.fillWidth: true
+                                    text: (page.cfg && page.cfg.activePreset ? page.cfg.activePreset.name : "No preset set") + (page.modified ? "*" : "")
+                                    font.weight: Font.DemiBold
+                                    elide: Text.ElideRight
+                                }
+                            }
+                            Kirigami.Icon { source: "arrow-down"; Layout.preferredWidth: Kirigami.Units.iconSizes.small; Layout.preferredHeight: Layout.preferredWidth }
+                        }
+                        MusePresetMenu {
+                            id: presetMenu
+                            presets: page.cfg ? page.cfg.presets || [] : []
+                            footerText: "Save preset as..."
+                            onLoad: p => page.loadPreset(p)
+                            onEdit: p => page.editPreset(p)
+                            onFooter: page.savePresetAs()
+                        }
                     }
                     FormCard.AbstractFormDelegate {
                         Layout.fillWidth: true
+                        visible: page.modified
                         hoverEnabled: false
                         contentItem: Flow {
                             spacing: Kirigami.Units.smallSpacing
                             Controls.Button {
-                                visible: !!page.cfg && !!page.cfg.activePresetIsModified
                                 text: "Save"
                                 icon.name: "document-save"
                                 onClicked: Roon.muse("dspSaveActive")
                             }
                             Controls.Button {
-                                visible: !!page.cfg && !!page.cfg.activePresetIsModified
                                 text: "Revert"
                                 icon.name: "document-revert"
                                 onClicked: Roon.muse("dspRevert")
-                            }
-                            Controls.Button {
-                                text: "Save preset as…"
-                                icon.name: "document-save-as"
-                                onClicked: dlg.askName("Save preset", "Preset name", "", "Save", name => Roon.muse("dspSavePreset", { name: name }))
-                            }
-                            Controls.Button {
-                                text: "Load preset…"
-                                icon.name: "document-open"
-                                enabled: !!page.cfg && (page.cfg.presets || []).length > 0
-                                onClicked: loadDialog.open()
-                            }
-                            Controls.Button {
-                                text: "Manage presets"
-                                icon.name: "document-edit"
-                                onClicked: manageDialog.open()
                             }
                         }
                     }
@@ -210,15 +261,51 @@ Kirigami.Page {
                             required property var modelData
                             required property int index
                             readonly property bool selected: page.split && page.selectedOid === modelData.oid
+                            // Roon's drag handle (rows you arranged only): dropping moves the filter by as many
+                            // rows as it was dragged, one dspMoveItem per row, staying inside the arranged group.
+                            property real dragY: 0
+                            readonly property var arranged: page.items.filter(i => i.group === "items")
+                            readonly property int posInGroup: arranged.findIndex(i => i.oid === modelData.oid)
                             Layout.fillWidth: true
                             spacing: 0
+                            z: handleArea.pressed ? 10 : 0
+                            transform: Translate { y: fr.dragY }
                             FormCard.FormDelegateSeparator { visible: fr.index > 0 }
                             FormCard.AbstractFormDelegate {
                                 Layout.fillWidth: true
-                                highlighted: fr.selected
+                                highlighted: fr.selected || handleArea.pressed
                                 onClicked: page.openEditor(fr.modelData.oid)
                                 contentItem: RowLayout {
                                     spacing: Kirigami.Units.smallSpacing
+                                    Kirigami.Icon {
+                                        visible: fr.modelData.group === "items" && fr.arranged.length > 1
+                                        Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
+                                        Layout.preferredHeight: Layout.preferredWidth
+                                        source: "handle-sort"
+                                        color: Kirigami.Theme.disabledTextColor
+                                        Controls.ToolTip.visible: handleArea.containsMouse && !handleArea.pressed
+                                        Controls.ToolTip.text: "Drag to reorder"
+                                        MouseArea {
+                                            id: handleArea
+                                            anchors.fill: parent
+                                            anchors.margins: -Kirigami.Units.smallSpacing
+                                            hoverEnabled: true
+                                            preventStealing: true
+                                            cursorShape: pressed ? Qt.ClosedHandCursor : Qt.OpenHandCursor
+                                            property real startY: 0
+                                            onPressed: m => startY = mapToItem(left, m.x, m.y).y
+                                            onPositionChanged: m => { if (pressed) fr.dragY = mapToItem(left, m.x, m.y).y - startY; }
+                                            onReleased: {
+                                                const steps = Math.round(fr.dragY / Math.max(1, fr.height));
+                                                fr.dragY = 0;
+                                                const to = Math.max(0, Math.min(fr.arranged.length - 1, fr.posInGroup + steps));
+                                                const n = to - fr.posInGroup;
+                                                for (let k = 0; k < Math.abs(n); ++k)
+                                                    Roon.muse("dspMoveItem", { oid: fr.modelData.oid, dir: n < 0 ? "up" : "down" });
+                                            }
+                                            onCanceled: fr.dragY = 0
+                                        }
+                                    }
                                     ColumnLayout {
                                         Layout.fillWidth: true
                                         spacing: 0
@@ -298,7 +385,7 @@ Kirigami.Page {
             }
         }
 
-        Kirigami.Separator { Layout.fillHeight: true; visible: page.split }
+        Kirigami.Separator { Layout.fillHeight: true; visible: page.split && !page.expanded }
 
         Controls.ScrollView {
             id: rightScroll
@@ -308,6 +395,7 @@ Kirigami.Page {
             contentWidth: availableWidth
             Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
             MuseEditor {
+                id: sideEditor
                 x: Kirigami.Units.largeSpacing
                 y: Kirigami.Units.largeSpacing
                 width: rightScroll.availableWidth - Kirigami.Units.largeSpacing * 2
@@ -334,84 +422,6 @@ Kirigami.Page {
                     text: modelData.label || modelData.value
                     icon.name: "view-media-equalizer"
                     onClicked: { addDialog.close(); Roon.muse("dspAddItem", { type: modelData.value }); }
-                }
-            }
-        }
-    }
-    SheetDialog {
-        id: loadDialog
-        title: "Load preset"
-        preferredWidth: Kirigami.Units.gridUnit * 22
-        padding: 0
-        standardButtons: Kirigami.Dialog.Cancel
-        ColumnLayout {
-            spacing: 0
-            Repeater {
-                model: page.cfg ? page.cfg.presets || [] : []
-                delegate: Controls.ItemDelegate {
-                    required property var modelData
-                    Layout.fillWidth: true
-                    text: modelData.name
-                    icon.name: "document-open"
-                    onClicked: {
-                        loadDialog.close();
-                        dlg.confirm("Load preset?", "This will replace the configuration for MUSE with the selected preset. It cannot be undone.", "Load", () => Roon.muse("loadDspPreset", { oid: modelData.oid }));
-                    }
-                }
-            }
-        }
-    }
-    SheetDialog {
-        id: manageDialog
-        title: "Manage presets"
-        preferredWidth: Kirigami.Units.gridUnit * 22
-        padding: 0
-        standardButtons: Kirigami.Dialog.Close
-        ColumnLayout {
-            spacing: 0
-            Controls.Label {
-                Layout.fillWidth: true
-                Layout.margins: Kirigami.Units.largeSpacing
-                visible: !page.cfg || (page.cfg.presets || []).length === 0
-                text: "You don't have any presets"
-                color: Kirigami.Theme.disabledTextColor
-            }
-            Repeater {
-                model: page.cfg ? page.cfg.presets || [] : []
-                delegate: Controls.ItemDelegate {
-                    id: pr
-                    required property var modelData
-                    Layout.fillWidth: true
-                    hoverEnabled: false
-                    down: false
-                    contentItem: RowLayout {
-                        spacing: Kirigami.Units.smallSpacing
-                        Controls.Label { Layout.fillWidth: true; text: pr.modelData.name; elide: Text.ElideRight }
-                        Controls.ToolButton {
-                            icon.name: "document-edit"
-                            text: "Rename"
-                            display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
-                            Controls.ToolTip.text: text
-                            onClicked: {
-                                manageDialog.close();
-                                dlg.askName("Rename preset", "New preset name", pr.modelData.name, "Rename",
-                                            name => Roon.muse("dspRenamePreset", { oid: pr.modelData.oid, name: name }));
-                            }
-                        }
-                        Controls.ToolButton {
-                            icon.name: "edit-delete"
-                            text: "Delete"
-                            display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
-                            Controls.ToolTip.text: text
-                            onClicked: {
-                                manageDialog.close();
-                                dlg.confirm("Delete preset?", "Are you sure you want to delete this preset? This can't be undone", "Delete",
-                                            () => Roon.muse("dspDeletePreset", { oid: pr.modelData.oid }));
-                            }
-                        }
-                    }
                 }
             }
         }
