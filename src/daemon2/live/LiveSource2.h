@@ -622,6 +622,7 @@ private:
     void startNetworkDevices();             // start: Roon Bridges on the network
     bool handleImportCommand(const std::string &command, const Json &args);
     bool handleExportCommand(const std::string &command, const Json &args);
+    bool handleBookmarkPageCommand(const std::string &command, const Json &args);   // LiveBookmarkPages2.cpp (SH-45)
     struct LinkState;
     std::shared_ptr<LinkState> m_link;
     LinkState &link();

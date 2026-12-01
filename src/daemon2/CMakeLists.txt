@@ -59,6 +59,7 @@ add_library(loom_daemon2 STATIC
     live/LiveExport2.cpp
     live/RoonMedia2.h live/RoonMedia2.cpp
     live/MusicTags2.h live/MusicTags2.cpp
+    live/LiveBookmarks2.h live/LiveBookmarks2.cpp live/LiveBookmarkPages2.cpp
     live/PlayActions2.h live/PlayActions2.cpp
     live/LivePlay2.cpp
     live/LiveTransport2.cpp

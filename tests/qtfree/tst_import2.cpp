@@ -6,6 +6,7 @@
 //  - Writing Roon's tag names back (export) and reading them again.
 #include "Harness.h"
 
+#include "daemon2/live/LiveBookmarks2.h"
 #include "daemon2/live/RoonMedia2.h"
 #include "roon2/RnetJsonClient.h"
 #include "roon2/SoodQuery.h"
@@ -260,6 +261,38 @@ TEST_CASE(imageFacts)
     CHECK_EQ(int(fileTypeForPath("/a/b.FLAC")), int(MediaFileType::Audio_Flac));
     CHECK_EQ(int(mediaTypeForImport(fileTypeForPath("/a/b.m3u"))), int(MediaFileType::Unknown_File));
     CHECK_EQ(int(fileTypeForPath("/a/notes.txt")), int(MediaFileType::Unknown_File));
+}
+
+TEST_CASE(bookmarkData)
+{
+    using namespace loom::daemon2;
+    // PersistentAlbumId.ToBinary: type 2, version 1, a broker Guid, a library Sooid, one external id.
+    Bytes bin = loom::base::fromHex("0201" "01" "00112233445566778899aabbccddeeff" "04000000" "0502abcd" "01000000" "03000000" "070201");
+    const auto id = parsePersistentId(bin);
+    REQUIRE(id.has_value());
+    CHECK_EQ(loom::base::jint((*id)["type"]), 2);
+    CHECK_EQ(loom::base::jstr((*id)["libraryId"]), std::string("0502abcd"));
+    CHECK_EQ(loom::base::jstr((*id)["externalIds"][0]), std::string("070201"));
+    CHECK_EQ(loom::base::toHex(persistentIdBinary(*id)), loom::base::toHex(bin));
+    // What albumdetails saves (album_id: Base64 of that) opens as an album page.
+    const Json t = bookmarkTarget("albumdetails", Json{{"album_id", bookmarkBase64Encode(bin)}});
+    CHECK_EQ(loom::base::jstr(t["page"]), std::string("album"));
+    CHECK_EQ(loom::base::jstr(t["persistentId"]["brokerId"]), std::string("00112233445566778899aabbccddeeff"));
+    CHECK_EQ(loom::base::jstr(bookmarkTarget("unifiedsearch", Json{{"terms", "miles"}})["terms"]), std::string("miles"));
+    CHECK_EQ(loom::base::jstr(bookmarkTarget("genrebrowser", Json::object())["page"]), std::string("genres"));
+    CHECK_EQ(loom::base::jstr(bookmarkTarget("genrebrowser", Json{{"genre", "Jazz"}})["genre"]), std::string("Jazz"));
+    CHECK_EQ(loom::base::jstr(bookmarkTarget("composerdetails", Json::object())["page"]), std::string("artist"));
+    CHECK_EQ(loom::base::jbool(bookmarkTarget("concerts", Json::object())["restorable"]), false);
+    CHECK_EQ(loom::base::jstr(bookmarkTarget("albumbrowser", Json::object())["page"]), std::string("albums"));
+    // Sooid text: "<type>:<datatype>:<data>" with a Guid, a string and base64 binary.
+    const auto g = sooidFromText("12:1:00112233-4455-6677-8899-aabbccddeeff");
+    REQUIRE(g.has_value());
+    CHECK_EQ(loom::base::toHex(*g), std::string("0c01" "33221100554477668899aabbccddeeff"));
+    CHECK_EQ(sooidText(*g), std::string("12:1:00112233-4455-6677-8899-aabbccddeeff"));
+    CHECK_EQ(sooidText(*sooidFromText("3:0:abc")), std::string("3:0:abc"));
+    CHECK_EQ(sooidText(*sooidFromText("5:2:AQID")), std::string("5:2:AQID"));
+    const Json pl = bookmarkTarget("playlistdetails", Json{{"playlist_id", "12:1:00112233-4455-6677-8899-aabbccddeeff"}});
+    CHECK_EQ(loom::base::jstr(pl["sooid"]), std::string("0c01" "33221100554477668899aabbccddeeff"));
 }
 
 HARNESS_MAIN()

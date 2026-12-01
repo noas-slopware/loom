@@ -88,7 +88,8 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
     if (handleCatalogCommand(command, args) || handleShellCommand(command, args) || handleShareCommand(command, args))
         return;
     // Parity round 2, agent H (LiveLink2.cpp, LiveImport2.cpp, LiveExport2.cpp).
-    if (handleLinkCommand(command, args) || handleImportCommand(command, args) || handleExportCommand(command, args))
+    if (handleLinkCommand(command, args) || handleImportCommand(command, args) || handleExportCommand(command, args)
+        || handleBookmarkPageCommand(command, args))
         return;
     if (handleViewCommand(command, args) || handleMoreCommand(command, args))
         return;

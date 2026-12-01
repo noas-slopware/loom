@@ -1,0 +1,214 @@
+// LiveSource2: bookmarkOpen / bookmarkAddPage (SH-45), the Core side of Roon's bookmark data (LiveBookmarks2.h):
+// RootBase.get_album_by_bookmark_id / get_performer_by_bookmark_id / get_work_by_bookmark_id (Library::GetAlbumLite /
+// GetPerformerLite / GetWork on the decoded PersistentXId) and brooexposure_BROKER<X>Base.generate_bookmark_id
+// (Base64(Library::GetPersistent<X>Id(o).ToBinary())). See docs/ipc-protocol.md "Bookmarks on the Core".
+#include "LiveBookmarks2.h"
+#include "LiveRows2.h"
+#include "LiveSource2.h"
+
+#include "roon2/intern/Args.h"
+#include "roon2/intern/Session.h"
+#include "roon2/intern/Wire.h"
+
+#include "base/Strings.h"
+
+#include <format>
+#include <map>
+
+namespace loom::daemon2 {
+
+using namespace loom::intern2;
+using namespace loom::daemon2::live;
+using loom::base::Json;
+using loom::base::jget;
+using loom::base::jstr;
+
+namespace {
+
+const char *persistentStruct(int type) { return type == 2 ? "PersistentAlbumId" : type == 1 ? "PersistentPerformerId" : "PersistentWorkId"; }
+const char *persistentMember(int type) { return type == 2 ? "Album" : type == 1 ? "Performer" : "Work"; }
+
+// The remoting struct of a persistent id (Roon_Broker_Api_PersistentAlbumId_Adapter.Serialize): BrokerId, Library<X>Id,
+// External<X>Ids as a length-prefixed (count, sooids).
+Bytes persistentStructArg(Remoting &rem, const Json &id)
+{
+    const int type = loom::base::jint(jget(id, "type"));
+    const std::string m = persistentMember(type);
+    Fields f;
+    const Bytes broker = loom::base::fromHex(jstr(jget(id, "brokerId")));
+    if (broker.size() == 16)
+        f.push_back({"BrokerId", Value(broker)});
+    const Bytes lib = loom::base::fromHex(jstr(jget(id, "libraryId")));
+    if (!lib.empty())
+        f.push_back({"Library" + m + "Id", Value(lib)});
+    BinaryWriter body;
+    const Json &ext = jget(id, "externalIds");
+    body.integer(int64_t(ext.is_array() ? ext.size() : 0));
+    for (const Json &e : ext.is_array() ? ext : Json::array())
+        body.sooid(loom::base::fromHex(jstr(e)));
+    f.push_back({"External" + m + "Ids", Value(BinaryWriter().integer(int64_t(body.size())).raw(body.data()).data())});
+    return buildStruct(rem, std::string("Sooloos.Broker.Api.") + persistentStruct(type), f);
+}
+
+// A returned persistent id (the adapter's Deserialize) as the JSON parsePersistentId gives.
+Json persistentFromValue(int type, const Value &v)
+{
+    const std::string m = persistentMember(type);
+    Json out{{"type", type}};
+    const Bytes broker = v.get("BrokerId").toByteArray();
+    if (broker.size() == 16)
+        out["brokerId"] = loom::base::toHex(broker);
+    const Bytes lib = v.get("Library" + m + "Id").toByteArray();
+    if (!lib.empty())
+        out["libraryId"] = loom::base::toHex(lib);
+    Json ext = Json::array();
+    const Bytes raw = v.get("External" + m + "Ids").toByteArray();
+    for (int skipLength = 0; skipLength < 2 && ext.empty(); ++skipLength) {
+        BinaryReader r(raw);
+        if (skipLength)
+            r.integer();
+        const int32_t n = r.integer();
+        Json got = Json::array();
+        for (int32_t i = 0; i < n && r.ok(); ++i)
+            got.push_back(loom::base::toHex(r.sooid()));
+        if (r.ok() && r.atEnd())
+            ext = got;
+    }
+    out["externalIds"] = ext;
+    return out;
+}
+
+} // namespace
+
+bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Json &args)
+{
+    if (command != "bookmarkOpen" && command != "bookmarkAddPage")
+        return false;
+    if (!m_session || m_session->state() != Session::State::Ready)
+        return true;
+    const ObjectGraph &g = m_session->graph();
+    const uint64_t library = m_session->serviceOid("Library");
+    const auto alive = m_life.guard();
+
+    // The object whose id field holds this Sooid (playlists, mixes, tags the Core already sent).
+    auto findBySooid = [&g](const std::string &page, const Bytes &sooid) -> uint64_t {
+        const char *field = page == "playlist" ? "PlaylistId" : page == "mix" ? "MixId" : "TagId";
+        const std::vector<std::string> types = page == "playlist" ? std::vector<std::string>{"Playlist"}
+                                             : page == "mix"      ? std::vector<std::string>{"Mix"}
+                                                                  : std::vector<std::string>{"Tag", "TagLite"};
+        for (const std::string &t : types)
+            for (const RoonObject *o : g.objectsOfType(t))
+                if (o->field(field).toByteArray() == sooid)
+                    return o->oid;
+        return 0;
+    };
+
+    if (command == "bookmarkOpen") {
+        const std::string id = jstr(jget(args, "id"));
+        Json target;
+        for (const Json &b : coreBookmarkItems())
+            if (jstr(jget(b, "id")) == id)
+                target = bookmarkTarget(jstr(jget(b, "type")), jget(b, "data"));
+        if (target.is_null())
+            return true;
+        target["id"] = id;
+        const std::string page = jstr(jget(target, "page"));
+        if ((page == "album" || page == "artist" || page == "work") && target.contains("persistentId")) {
+            const int type = loom::base::jint(jget(target["persistentId"], "type"));
+            const std::string method = page == "album" ? "GetAlbumLite" : page == "artist" ? "GetPerformerLite" : "GetWork";
+            const std::string ret = page == "album" ? "AlbumLite" : page == "artist" ? "PerformerLite" : "Work";
+            m_session->call(library, "Library", method, {persistentStruct(type), "ResultCallback<" + ret + ">"},
+                            Args().raw(persistentStructArg(m_session->remoting(), target["persistentId"])).data(),
+                            [this, alive, target, page](const CallResult &r) mutable {
+                                if (!alive || !m_session)
+                                    return;
+                                const ObjectGraph &g = m_session->graph();
+                                const Value v = r.success ? g.decodeReturnValue(r.payload) : Value();
+                                const RoonObject *o = g.object(v.isRef() ? v.refOid() : 0);
+                                if (!o) {
+                                    target["failed"] = true;
+                                    target["status"] = r.status;
+                                } else {
+                                    target["oid"] = std::to_string(o->oid);
+                                    if (page == "album")
+                                        target["key"] = jstr(jget(liveAlbumRow(g, *o), "key"));
+                                    target["title"] = o->str(page == "artist" ? "Name" : "Title");
+                                }
+                                m_roon.props().set("bookmarkOpen", target);
+                            });
+            return true;
+        }
+        if (target.contains("sooid"))
+            if (const uint64_t oid = findBySooid(page, loom::base::fromHex(jstr(target["sooid"]))))
+                target["oid"] = std::to_string(oid);
+        m_roon.props().set("bookmarkOpen", target);
+        return true;
+    }
+
+    // bookmarkAddPage {name, page, oid | terms | genre}: Roon's type and data for a Loom page.
+    const std::string name = jstr(jget(args, "name"));
+    const std::string page = jstr(jget(args, "page"));
+    auto add = [this](const std::string &name, const std::string &type, const Json &data) {
+        handleShellCommand("bookmarkAdd", Json{{"name", name}, {"type", type}, {"data", data}});
+    };
+    static const std::map<std::string, std::string> plainBack{
+        {"home", "home"}, {"explore", "explore"}, {"tidal", "tidal"}, {"qobuz", "qobuz"}, {"kkbox", "kkbox"}, {"nugs", "nugs"},
+        {"queue", "queue"}, {"nowPlaying", "nowplaying"}, {"albums", "albumbrowser"}, {"artists", "artistbrowser"},
+        {"composers", "composerbrowser"}, {"works", "workbrowser"}, {"tracks", "trackbrowser"}, {"tags", "tagbrowser"},
+        {"history", "historybrowser"}, {"radio", "internetradiobrowser"}, {"radioLibrary", "internetradiolibrary"},
+        {"folders", "folderbrowsertoplevel"}, {"genres", "genrebrowser"}, {"playlists", "playlistbrowser"}};
+    if (const auto it = plainBack.find(page); it != plainBack.end()) {
+        Json data = Json::object();
+        if (page == "playlists")   // playlistbrowser v2: filter '' (all), sortv2 'DateD' (its defaults)
+            data = Json{{"filter", ""}, {"sortv2", "DateD"}};
+        add(name, it->second, data);
+        return true;
+    }
+    if (page == "search") {
+        add(name, "unifiedsearch", Json{{"terms", jstr(jget(args, "terms"))}});
+        return true;
+    }
+    if (page == "genre") {
+        add(name, "genrebrowser", Json{{"genre", jstr(jget(args, "genre"))}});
+        return true;
+    }
+    const auto oid = loom::base::parseUInt64(jstr(jget(args, "oid")));
+    const RoonObject *o = g.object(oid.value_or(0));
+    if (!o) {
+        m_roon.notify("That isn't loaded any more; open it again.");
+        return true;
+    }
+    if (page == "playlist" || page == "mix" || page == "tag") {
+        const char *field = page == "playlist" ? "PlaylistId" : page == "mix" ? "MixId" : "TagId";
+        const char *key = page == "playlist" ? "playlist_id" : page == "mix" ? "mix_id" : "tag_id";
+        const char *type = page == "playlist" ? "playlistdetails" : page == "mix" ? "mixdetails" : "tagdetails";
+        add(name, type, Json{{key, sooidText(o->field(field).toByteArray())}});
+        return true;
+    }
+    if (page == "album" || page == "artist" || page == "work") {
+        const int type = page == "album" ? 2 : page == "artist" ? 1 : 4;
+        const std::string what = page == "album" ? "Album" : page == "artist" ? "Performer" : "Work";
+        m_session->call(library, "Library", "GetPersistent" + what + "Id", {what + "Base", std::string("ResultCallback<") + persistentStruct(type) + ">"},
+                        Args().ref(o->oid).data(), [this, alive, add, name, page, type](const CallResult &r) {
+                            if (!alive || !m_session)
+                                return;
+                            if (!r.success) {
+                                m_roon.notify(std::format("Roon couldn't make that bookmark ({}).", r.status));
+                                return;
+                            }
+                            const Json id = persistentFromValue(type, m_session->graph().decodeReturnValue(r.payload));
+                            const std::string b64 = bookmarkBase64Encode(persistentIdBinary(id));
+                            if (page == "album")
+                                add(name, "albumdetails", Json{{"album_id", b64}});
+                            else if (page == "artist")
+                                add(name, "artistdetails", Json{{"performer_id", b64}});
+                            else
+                                add(name, "workdetails", Json{{"work_id", b64}});
+                        });
+        return true;
+    }
+    m_roon.notify("Roon has no bookmark for this page.");
+    return true;
+}
+
+} // namespace loom::daemon2

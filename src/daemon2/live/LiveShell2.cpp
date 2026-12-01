@@ -5,6 +5,7 @@
 // (RootBase._ParseBackToAppUrl -> Sharing::TranslateShareLink), the streaming playlist sync and TIDAL favourites-limit
 // toasts (alerts.broo) and the import location picker (import.broo). See docs/ipc-protocol.md "Shell services".
 #include "LiveSource2.h"
+#include "LiveBookmarks2.h"
 #include "LiveRows2.h"
 
 #include "roon2/intern/CatalogCalls.h"
@@ -224,7 +225,8 @@ Json LiveSource2::coreBookmarkItems() const
         const std::string id = jstr(m, "mode");   // the bookmark's id rides in "mode" (add_bookmark)
         if (id.empty())
             continue;
-        byId[id] = Json{{"id", id}, {"name", jstr(m, "name")}, {"type", jstr(m, "type")}, {"data", jget(m, "data")}};
+        byId[id] = Json{{"id", id}, {"name", jstr(m, "name")}, {"type", jstr(m, "type")}, {"data", jget(m, "data")},
+                        {"target", bookmarkTarget(jstr(m, "type"), jget(m, "data"))}};   // SH-45, LiveBookmarks2.cpp
         dictOrder.push_back(id);
     }
     // get_bookmarks: the saved order first, then whatever else the Core has.
