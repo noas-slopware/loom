@@ -285,6 +285,7 @@ void openGenreEditorRoon(const std::string &name, const std::string &oid)
     g->dlg = adw_dialog_new();
     adw_dialog_set_title(g->dlg, "Genres editor");
     adw_dialog_set_content_width(g->dlg, 480);
+    adw_dialog_set_content_height(g->dlg, 600);
     GtkWidget *tv = adw_toolbar_view_new();
     GtkWidget *hdr = adw_header_bar_new();
     adw_header_bar_set_show_end_title_buttons(ADW_HEADER_BAR(hdr), FALSE);
@@ -411,6 +412,41 @@ void openGenreEditorRoon(const std::string &name, const std::string &oid)
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
     adw_dialog_set_child(g->dlg, tv);
     app().present(g->dlg);
+}
+
+} // namespace loom::gtk
+
+namespace loom::gtk {
+
+// dialog_file_tags: "File tags", the file's tag names and values in a scrolling list. tags: [{key, value}].
+void fileTagsDialog(const std::string &subtitle, JsonArray *tags)
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, "File tags");
+    adw_dialog_set_content_width(d, 480);
+    adw_dialog_set_content_height(d, 520);
+    GtkWidget *tv = adw_toolbar_view_new();
+    GtkWidget *hdr = adw_header_bar_new();
+    adw_header_bar_set_title_widget(ADW_HEADER_BAR(hdr), adw_window_title_new("File tags", subtitle.c_str()));
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
+    GtkWidget *page = adw_preferences_page_new();
+    GtkWidget *g = adw_preferences_group_new();
+    for (guint i = 0; i < jlen(tags); ++i) {
+        JsonObject *t = jat(tags, i);
+        GtkWidget *row = adw_action_row_new();
+        gtk_widget_add_css_class(row, "property");
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(t, "key").c_str());
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(t, "value").c_str());
+        adw_action_row_set_subtitle_selectable(ADW_ACTION_ROW(row), TRUE);
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
+    }
+    if (!jlen(tags))
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), "This file has no tags.");
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
+    adw_dialog_set_child(d, tv);
+    app().present(d);
 }
 
 } // namespace loom::gtk

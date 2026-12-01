@@ -70,6 +70,7 @@ void tagPickerForm();
 void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string &tagName, const std::string &kind, const std::string &oid);
 void tagLinksRemoveMenu(GtkWidget *label, JsonArray *tags, const std::string &trackOid);
 void openGenreEditorRoon(const std::string &name, const std::string &oid);
+void fileTagsDialog(const std::string &subtitle, JsonArray *tags);   // dialog_file_tags
 
 // Playlist actions (rail +, My Playlists, ⋯ menus).
 void newPlaylist();

@@ -1142,27 +1142,29 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
     GtkWidget *sg = adw_preferences_group_new();
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(sg), switcher);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(sg));
+    // the playlists you can add to, read afresh on every render (the rows follow playlistRows)
+    auto addables = [addable] {
+        std::vector<JsonObject *> v;
+        JsonArray *rows = S().propArr("playlistRows");
+        for (guint i = 0; i < jlen(rows); ++i)
+            if (addable(jat(rows, i)))
+                v.push_back(jat(rows, i));
+        return v;
+    };
+    auto boxed = [] {
+        GtkWidget *l = gtk_list_box_new();
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(l), GTK_SELECTION_NONE);
+        gtk_widget_add_css_class(l, "boxed-list");
+        return l;
+    };
     // Recent: the latest changed first
-    GtkWidget *recent = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(recent), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(recent, "boxed-list");
-    std::vector<JsonObject *> sorted;
-    JsonArray *rows = S().propArr("playlistRows");
-    for (guint i = 0; i < jlen(rows); ++i)
-        if (addable(jat(rows, i)))
-            sorted.push_back(jat(rows, i));
-    std::vector<JsonObject *> byTime = sorted;
-    std::stable_sort(byTime.begin(), byTime.end(), [](JsonObject *x, JsonObject *y) { return jint(x, "modified", 0) > jint(y, "modified", 0); });
-    for (size_t i = 0; i < byTime.size() && i < 20; ++i)
-        gtk_list_box_append(GTK_LIST_BOX(recent), playlistRow(byTime[i]));
+    GtkWidget *recent = boxed();
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), recent, "recent", "Recent", "document-open-recent-symbolic");
     // All: folders then playlists, by name, one folder at a time
-    GtkWidget *all = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(all), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(all, "boxed-list");
+    GtkWidget *all = boxed();
     auto folder = std::make_shared<std::string>();
     auto renderAll = std::make_shared<std::function<void()>>();
-    *renderAll = [all, folder, renderAll, playlistRow, addable] {
+    *renderAll = [all, folder, renderAll, playlistRow, addables] {
         clearChildren(all);
         JsonArray *folders = S().propArr("playlistFolders");
         if (!folder->empty()) {
@@ -1174,6 +1176,7 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(up), "Back");
             adw_action_row_add_prefix(ADW_ACTION_ROW(up), gtk_image_new_from_icon_name("go-previous-symbolic"));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(up), TRUE);
+            gtk_widget_set_name(up, "picker-back");
             on(up, "activated", [folder, parent, renderAll] {
                 *folder = parent;
                 (*renderAll)();
@@ -1201,15 +1204,13 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
             gtk_list_box_append(GTK_LIST_BOX(all), r);
         }
         std::vector<JsonObject *> ps;
-        JsonArray *rows2 = S().propArr("playlistRows");
-        for (guint i = 0; i < jlen(rows2); ++i)
-            if (addable(jat(rows2, i)) && jstr(jat(rows2, i), "folderId") == *folder)
-                ps.push_back(jat(rows2, i));
+        for (JsonObject *pl : addables())
+            if (jstr(pl, "folderId") == *folder)
+                ps.push_back(pl);
         std::sort(ps.begin(), ps.end(), [](JsonObject *x, JsonObject *y) { return jstr(x, "sortKey") < jstr(y, "sortKey"); });
         for (JsonObject *pl : ps)
             gtk_list_box_append(GTK_LIST_BOX(all), playlistRow(pl));
     };
-    (*renderAll)();
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), all, "all", "All", "view-list-symbolic");
     // Search
     GtkWidget *sbox = vbox(12);
@@ -1217,25 +1218,33 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Filter");
     gtk_widget_set_name(filter, "picker-filter");
     gtk_box_append(GTK_BOX(sbox), filter);
-    GtkWidget *found = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(found), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(found, "boxed-list");
+    GtkWidget *found = boxed();
     gtk_box_append(GTK_BOX(sbox), found);
-    on(filter, "search-changed", [filter, found, sorted, playlistRow] {
+    auto renderFound = [filter, found, addables, playlistRow] {
         clearChildren(found);
         const std::string q = lower(gtk_editable_get_text(GTK_EDITABLE(filter)));
         if (q.empty())
             return;
-        for (JsonObject *pl : sorted)
+        for (JsonObject *pl : addables())
             if (lower(jstr(pl, "title")).find(q) != std::string::npos)
                 gtk_list_box_append(GTK_LIST_BOX(found), playlistRow(pl));
-    });
+    };
+    on(filter, "search-changed", renderFound);
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), sbox, "search", "Search", "system-search-symbolic");
     GtkWidget *holder = adw_preferences_group_new();
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(holder), stack);
-    if (sorted.empty())
-        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(holder), canCreate ? "No playlists here yet. Name a new one above." : "No playlists here yet.");
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(holder));
+    S().watchMany(holder, {"playlistRows", "playlistFolders"}, [recent, holder, canCreate, addables, playlistRow, renderAll, renderFound] {
+        clearChildren(recent);
+        std::vector<JsonObject *> byTime = addables();
+        std::stable_sort(byTime.begin(), byTime.end(), [](JsonObject *x, JsonObject *y) { return jint(x, "modified", 0) > jint(y, "modified", 0); });
+        for (size_t i = 0; i < byTime.size() && i < 20; ++i)
+            gtk_list_box_append(GTK_LIST_BOX(recent), playlistRow(byTime[i]));
+        adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(holder),
+                                              !byTime.empty() ? nullptr : canCreate ? "No playlists here yet. Name a new one above." : "No playlists here yet.");
+        (*renderAll)();
+        renderFound();
+    });
     app().present(d);
 }
 

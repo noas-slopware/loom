@@ -675,12 +675,14 @@ void build(MEditor *e, JsonObject *info)
         }
     }
 
-    // the two tabs of Roon's editor: the fields, and Options
+    // Roon's tabs: the fields, the metadata preferences, and the options
+    const bool trk = e->kind == "track";
     GtkWidget *stack = adw_view_stack_new();
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), edit, "edit", e->kind == "track" ? "Edit tracks" : "Edit albums");
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), prefsPage(e, std::max<int>(int(e->oids.size()), int(jint(info, "count", 0)))), "prefs", "Metadata preference");
-    adw_view_stack_add_titled(ADW_VIEW_STACK(stack), optionsPage(e), "options", "Options");
-    adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(e->tabs), ADW_VIEW_STACK(stack));
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), edit, "edit", trk ? "Edit tracks" : "Edit albums", "document-edit-symbolic");
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), prefsPage(e, std::max<int>(int(e->oids.size()), int(jint(info, "count", 0)))), "prefs",
+                                        "Metadata preference", "emblem-system-symbolic");
+    adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(stack), optionsPage(e), "options", trk ? "Track options" : "Album options", "view-more-symbolic");
+    adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(e->tabs), ADW_VIEW_STACK(stack));
     gtk_widget_set_vexpand(stack, TRUE);
     clearChildren(e->body);
     gtk_box_append(GTK_BOX(e->body), stack);
@@ -762,10 +764,14 @@ void openMultiEditor(const std::string &kindIn, const J &target)
     addClasses(e->save, {"suggested-action"});
     gtk_widget_set_sensitive(e->save, FALSE);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), e->save);
-    e->tabs = adw_inline_view_switcher_new();   // Roon's two tabs, text only
-    adw_inline_view_switcher_set_display_mode(ADW_INLINE_VIEW_SWITCHER(e->tabs), ADW_INLINE_VIEW_SWITCHER_LABELS);
-    adw_header_bar_set_title_widget(ADW_HEADER_BAR(hb), e->tabs);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
+    // Roon's three tabs under the header, as in the single editor
+    e->tabs = adw_view_switcher_new();
+    adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(e->tabs), ADW_VIEW_SWITCHER_POLICY_WIDE);
+    gtk_widget_set_name(e->tabs, "medit-tabs");
+    gtk_widget_set_halign(e->tabs, GTK_ALIGN_CENTER);
+    setMargins(e->tabs, 6, 12, 6, 12);
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), e->tabs);
     e->stack = adw_view_stack_new();
     e->body = vbox(0);
     gtk_widget_set_name(e->body, "medit-body");

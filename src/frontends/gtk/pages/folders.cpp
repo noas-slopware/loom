@@ -5,6 +5,7 @@
 #include "pages.h"
 
 #include "../menus.h"
+#include "../selection.h"
 #include "table.h"
 
 #include <algorithm>
@@ -133,7 +134,7 @@ void openRow(JsonObject *r)
         S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}});
 }
 
-std::vector<TableColumn> folderColumns()
+std::vector<TableColumn> folderColumns(Selection *sel = nullptr)
 {
     std::vector<TableColumn> cols;
     for (const FolderCol &d : kFolderCols) {
@@ -146,10 +147,13 @@ std::vector<TableColumn> folderColumns()
         const std::string role = d.role;
         const bool right = d.right;
         if (role == "name") {
-            c.make = [] {
+            c.make = [sel] {
                 auto *tc = new TableCell;
                 GtkWidget *row = hbox(12);
                 setMargins(row, 6, 6, 6, 6);
+                GtkWidget *check = sel ? folderRowCheck(*sel, tc) : nullptr;   // selection mode
+                if (check)
+                    gtk_box_append(GTK_BOX(row), check);
                 auto *lead = new Lead(makeLead(44));
                 g_object_set_data_full(G_OBJECT(row), "lead", lead, +[](gpointer p) { delete static_cast<Lead *>(p); });
                 gtk_box_append(GTK_BOX(row), lead->stack);
@@ -163,10 +167,12 @@ std::vector<TableColumn> folderColumns()
                 gtk_box_append(GTK_BOX(texts), sub);
                 gtk_box_append(GTK_BOX(row), texts);
                 tc->root = row;
-                auto update = [tc, lead, name, sub] {
+                auto update = [tc, lead, name, sub, check] {
                     JsonObject *r = tc->row;
                     if (!r)
                         return;
+                    if (check)
+                        folderRowCheckSync(check, r);
                     lead->set(r);
                     gtk_label_set_text(GTK_LABEL(name), jstr(r, "name").c_str());
                     if (playable(r))
@@ -287,6 +293,7 @@ struct Fp {
     Page p;
     std::string location, path, filter;
     Table table;
+    Selection sel;
     GtkWidget *crumbs = nullptr, *hero = nullptr, *count = nullptr, *stack = nullptr, *views = nullptr, *filterToggle = nullptr, *filterEntry = nullptr;
     GtkWidget *filterRev = nullptr, *gear = nullptr, *heart = nullptr, *heroBox = nullptr;
     guint timer = 0;
@@ -570,7 +577,7 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
     adw_clamp_set_child(ADW_CLAMP(clamp), head);
 
-    s->table = tableNew("library:folderItems", folderColumns(), [](JsonObject *r, guint) { openRow(r); },
+    s->table = tableNew("library:folderItems", folderColumns(&s->sel), [](JsonObject *r, guint) { openRow(r); },
                         [s](const std::string &id, GtkSortType) {
                             int ord = -1;
                             for (const FolderCol &d : kFolderCols)
@@ -602,6 +609,7 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
     gtk_box_append(GTK_BOX(root), clamp);
     gtk_box_append(GTK_BOX(root), s->stack);
     p.setContent(root, GTK_SCROLLED_WINDOW(s->table.scroller));
+    setupFolderSelection(p, s->sel);   // "N tracks selected"
 
     on(s->filterToggle, "toggled", [s] {
         const bool on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(s->filterToggle));

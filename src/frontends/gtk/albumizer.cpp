@@ -14,6 +14,7 @@
 #include "store.h"
 #include "widgets.h"
 #include "wizards.h"
+#include "menus.h"
 
 #include <adwaita.h>
 
@@ -632,7 +633,16 @@ GtkWidget *trackRow(Ed *e, JsonObject *t, int disc, int index)
     GtkWidget *info = iconButton("dialog-information-symbolic", "File information");
     named(info, "albumizer-track-info-" + oid);
     const std::string title = jstr(t, "title"), path = jstr(t, "path");
-    onClick(info, [title, path] { showFileInfo(title, path); });
+    if (JsonArray *ftags = jarr(t, "fileTags")) {   // Roon's row info: dialog_file_tags
+        json_array_ref(ftags);
+        g_object_set_data_full(G_OBJECT(info), "file-tags", ftags, +[](gpointer p) { json_array_unref(static_cast<JsonArray *>(p)); });
+    }
+    onClick(info, [info, title, path] {
+        if (auto *ft = static_cast<JsonArray *>(g_object_get_data(G_OBJECT(info), "file-tags")))
+            fileTagsDialog(path.empty() ? title : path, ft);
+        else
+            showFileInfo(title, path);
+    });
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), info);
     GtkWidget *h = handle("albumizer-track-handle-" + oid);
     adw_action_row_add_suffix(ADW_ACTION_ROW(row), h);

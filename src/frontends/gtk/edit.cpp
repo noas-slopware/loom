@@ -1293,6 +1293,7 @@ void openMetadataEditor(const std::string &kindIn, const std::string &oidIn)
     e->optionsPage = adw_preferences_page_new();
     e->prefsPage = adw_preferences_page_new();
     e->editPage = adw_preferences_page_new();
+    gtk_widget_set_name(e->editPage, "edit-page");
     const bool lib = what == "album" || what == "track";
     adw_view_stack_add_titled_with_icon(ADW_VIEW_STACK(e->tabs), e->editPage, "edit",
                                         what == "album" ? "Edit album" : what == "track" ? "Edit track" : what == "work" ? "Edit composition" : "Edit artist",

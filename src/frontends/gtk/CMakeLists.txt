@@ -76,7 +76,7 @@ add_executable(loom-gtk
     pages/settings.h
     pages/settings_sub.cpp
     pages/settings_server.cpp
-    pages/settings_tabs.cpp pages/settings_backups.cpp pages/settings_library.cpp pages/settings_play.cpp pages/settings_about.cpp pages/settings_ext.cpp pages/importdrop.cpp
+    pages/settings_tabs.cpp pages/settings_backups.cpp pages/settings_library.cpp pages/settings_play.cpp pages/settings_about.cpp pages/settings_ext.cpp pages/importdrop.cpp pages/folderselect.cpp
     pages/storage.cpp
     ${LOOM_GTK_GRESOURCE_C}
 )

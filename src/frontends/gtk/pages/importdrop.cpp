@@ -237,6 +237,19 @@ static void registerShotHooks()
     };
     h["revert"] = []() -> GtkWidget * { revertEditsDialog(jarr(app().store.propObj("editInfo"), "revert"), [](const std::vector<std::string> &) {}); return nullptr; };
     h["role"] = []() -> GtkWidget * { pickRole([](const std::string &) {}); return nullptr; };
+    h["tags"] = []() -> GtkWidget * { openTagPicker(GTK_WIDGET(app().win), "album", "14129"); return nullptr; };
+    h["remove-tag"] = []() -> GtkWidget * {
+        GtkWidget *anchor = GTK_WIDGET(app().win);
+        openRemoveTagMenu(anchor, gtk_widget_get_width(anchor) / 2.0, gtk_widget_get_height(anchor) / 3.0, "Favourites", "track", "61422508");
+        return nullptr;
+    };
+    h["genre"] = []() -> GtkWidget * { openGenreEditorRoon("J-Pop", "70002"); return nullptr; };
+    h["playlist-picker"] = []() -> GtkWidget * { openPlaylistPicker("album", "14129", J(), true); return nullptr; };
+    h["file-tags"] = []() -> GtkWidget * {
+        JsonObject *f = jobj(app().store.propObj("nowPlayingFile"), "file");
+        fileTagsDialog(jstr(f, "path"), jarr(f, "fileTags"));
+        return nullptr;
+    };
     // LOOM_GTK_FIXTURE=<json file> (test runs only): its top-level keys are set as props (the mock echoes setProp) before a
     // hook opens its dialog, for dialogs whose data only follows a call the mock doesn't answer.
     if (const char *fx = g_getenv("LOOM_GTK_FIXTURE"); fx && sandboxed()) {

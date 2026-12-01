@@ -121,4 +121,13 @@ AdwNavigationPage *pageService(const NavArgs &);
 AdwNavigationPage *pageServiceMore(const NavArgs &);
 AdwNavigationPage *pageServiceGenre(const NavArgs &);
 
+// folderselect.cpp: the folder browser's selection (surface folder) and the composer page's compositions (surface composer).
+class Selection;
+struct TableCell;
+void setupFolderSelection(const Page &p, Selection &sel);
+GtkWidget *folderRowCheck(Selection &sel, TableCell *tc);
+void folderRowCheckSync(GtkWidget *check, JsonObject *row);   // the check shows on track rows only
+void setupComposerWorksSelection(const Page &p, Selection &sel, GtkWidget *tabs, std::function<std::vector<std::string>()> loadedWorkOids);
+GtkWidget *withSelectionCheck(Selection &sel, const std::string &id, GtkWidget *child);
+
 } // namespace loom::gtk
