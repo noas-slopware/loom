@@ -551,7 +551,7 @@ void buildDisplaysPage(GtkWidget *page, bool showType)
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g2));
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g2), "Web display");
     {
-        GtkWidget *about = linkLabel("Launch a Roon web display in a supported browser. See <a href=\"http://go.roonlabs.com/Roon/kbzonedisplay\">this article</a> for more information.", {"dim-label"});
+        GtkWidget *about = label("Launch a Roon web display in a supported browser.", {"dim-label"});
         gtk_label_set_wrap(GTK_LABEL(about), TRUE);
         gtk_widget_set_margin_bottom(about, 6);
         adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g2), nullptr);

@@ -93,7 +93,6 @@ void uncertifiedDialog(JsonObject *d, std::function<void()> enable)
         gtk_label_set_justify(GTK_LABEL(l), GTK_JUSTIFY_CENTER);
         gtk_box_append(GTK_BOX(box), l);
     }
-    gtk_box_append(GTK_BOX(box), linkLabel("<a href=\"http://go.roonlabs.com/Roon/uncertifiedroonreadylearnmore\">Learn more about Roon Ready certification</a>", {}, 0.5f));
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(dlg), box);
     adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dlg), "cancel", "Cancel");
     adw_alert_dialog_add_response(ADW_ALERT_DIALOG(dlg), "enable", "Enable");
@@ -125,8 +124,8 @@ void addHqPlayer()
 {
     AdwDialog *d = adw_alert_dialog_new("Add HQPlayer output", nullptr);
     GtkWidget *box = vbox(8);
-    GtkWidget *t = linkLabel("Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave "
-                             "\"localhost\". <a href=\"http://go.roonlabs.com/Roon/kbhqplayer\">Knowledge Base</a>");
+    GtkWidget *t = label("Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave "
+                         "\"localhost\".");
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_box_append(GTK_BOX(box), t);
     GtkWidget *e = gtk_entry_new();

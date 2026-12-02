@@ -116,7 +116,6 @@ void findRoonOs()
             rows.push_back(r);
         }
     });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), linkRow("More about Roon OS", "https://go.roonlabs.com/Roon/RoonOSInfo"));
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
     adw_dialog_set_child(d, tv);
     presentOver(d);
@@ -199,7 +198,6 @@ GtkWidget *setupPrefs()
     st().watch(g2, "serverSettings", [g2] { gtk_widget_set_visible(g2, jbool(jobj(setupObj(), "squeezebox"), "supported", true)); });
 
     GtkWidget *g4 = group(page, "HQPlayer", "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g4), linkRow("To purchase HQPlayer or Learn more, here", "http://go.roonlabs.com/Roon/signalpath-signalyst"));
     GtkWidget *host = adw_entry_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(host), "Add HQPlayer");
     adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(host), TRUE);
@@ -271,12 +269,7 @@ std::string arcDetail(JsonObject *arc)
 GtkWidget *arcPrefs()
 {
     GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g1 = group(page, "Roon ARC", "Download Roon ARC to connect Roon from outside your home.");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("Learn more", "https://go.roonlabs.com/Roon/mobile_port_forwarding"));
-    // ST-100: Roon's pane (settings.broo:717-718) hides the App Store button only on Android and the Google Play button only on
-    // iOS, so a Linux client shows both.
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("App Store", "https://go.roonlabs.com/Roon/ARC_appstore"));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("Google Play", "https://go.roonlabs.com/Roon/ARC_playstore"));
+    group(page, "Roon ARC", "Roon ARC reaches your Roon Server from outside your home.");
 
     // status block: dot, "Testing..." / "Ready" / "Not ready", Roon's sub-line, the details when not ready
     GtkWidget *g2 = group(page, nullptr);
@@ -290,7 +283,6 @@ GtkWidget *arcPrefs()
     GtkWidget *upnp = actionRow("Please ensure UPnP is enabled on all routers so Roon can automatically configure your network for ARC", "");
     adw_action_row_set_title_lines(ADW_ACTION_ROW(upnp), 0);
     adw_expander_row_add_row(ADW_EXPANDER_ROW(status), upnp);
-    adw_expander_row_add_row(ADW_EXPANDER_ROW(status), linkRow("Troubleshooting", "https://go.roonlabs.com/Roon/mobile_port_troubleshooting"));
     GtkWidget *diag = copyRow("Diagnostics data for Roon Support", [] { return jstr(arcObj(), "reason"); }, {"serverSettings"});
     gtk_widget_set_name(diag, "arc-diagnostics");
     adw_expander_row_add_row(ADW_EXPANDER_ROW(status), diag);
@@ -330,7 +322,6 @@ GtkWidget *arcPrefs()
     // Listening port, Reset and the advanced server information
     GtkWidget *g3 = group(page, "Listening port",
                           "Set the local port your Roon Server will listen on. This port is used for a secure connection between Roon ARC and your Roon Server.");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), linkRow("More info", "https://go.roonlabs.com/Roon/mobile_port_troubleshooting"));
     GtkWidget *ip = copyRow("Roon Server IP", [] { return jstr(arcObj(), "localIp").empty() ? jstr(jobj(st().propObj("serverSettings"), "server"), "ipAddress") : jstr(arcObj(), "localIp"); },
                             {"serverSettings"});
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), ip);

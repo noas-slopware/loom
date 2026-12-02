@@ -43,8 +43,6 @@ void bridgeCards(GtkWidget *page)
             adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
             adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("network-server-symbolic"));
             gtk_widget_set_name(row, "about-bridge");
-            if (!jstr(u, "changeLogUrl").empty())
-                adw_action_row_add_suffix(ADW_ACTION_ROW(row), webButton("Read Change Log", jstr(u, "changeLogUrl")));
             if (jbool(u, "installVisible")) {
                 GtkWidget *ib = rowButton("Click here to install", [uid] { st().call("roonBridgeUpdate", J{{"uniqueId", uid}, {"action", "install"}}); }, {"suggested-action"});
                 gtk_widget_set_name(ib, "about-bridge-install");
@@ -68,36 +66,6 @@ void bridgeCards(GtkWidget *page)
     });
 }
 
-void linkTiles(GtkWidget *page)
-{
-    GtkWidget *g = group(page, "Roon");
-    struct T {
-        const char *title, *text, *url;
-    };
-    static const T tiles[] = {
-        {"Roon", "Learn more about Roon’s features and how to get the most out of your listening.", "https://roonlabs.com"},
-        {"Nucleus", "The silent, high-performance, power efficient Roon Server, designed by the Roon team.", "https://go.roonlabs.com/Roon/about-nucleus"},
-        {"Roon ARC", "Download Roon ARC to access your library from anywhere.", "https://go.roonlabs.com/Roon/about-arc"},
-        {"Roon Bridge", "Expand your Roon system by adding audio playback to your other devices.", "https://go.roonlabs.com/Roon/about-roonbridge"},
-        {"ROCK", "Build your own Intel-based Roon Server using our do-it-yourself Roon OS installer.", "https://go.roonlabs.com/Roon/about-rock"},
-        {"Roon Ready", "Learn about Roon’s streaming technology and the hundreds of products that use it.", "https://go.roonlabs.com/Roon/about-roonready"},
-        {"Roon Tested", "Find out more about compatible audio devices from over 200 audio brands.", "https://go.roonlabs.com/Roon/about-roontested"},
-        {"Partners", "Learn about hundreds of audio manufacturers that work with Roon.", "https://go.roonlabs.com/Roon/about-partners"},
-    };
-    for (const T &t : tiles) {
-        GtkWidget *row = actionRow(t.title, t.text);
-        adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
-        adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("adw-external-link-symbolic"));
-        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
-        const std::string url = t.url;
-        on(row, "activated", [url] { app().openUri(url); });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-    }
-    GtkWidget *legal = group(page, nullptr);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(legal), linkRow("Privacy policy", "https://go.roonlabs.com/Roon/privacypolicy"));
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(legal), linkRow("Terms and conditions", "https://go.roonlabs.com/Roon/termsconditions"));
-}
-
 } // namespace
 
 GtkWidget *aboutTab()
@@ -113,7 +81,6 @@ GtkWidget *aboutTab()
     gtk_widget_set_name(row, "about-loom");
     on(row, "activated", [] { showAbout(); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(loom), row);
-    linkTiles(page);
     return page;
 }
 

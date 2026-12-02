@@ -380,10 +380,11 @@ GtkWidget *skippedPrefs()
     st().call("skippedFilesLoad");
     GtkWidget *page = adw_preferences_page_new();
     GtkWidget *intro = group(page, nullptr);
-    GtkWidget *introText = webLabel(linkMarkup(
+    GtkWidget *introText = label(
         "When you add a folder, Roon tries to import any supported audio or image file that it finds there. Files that Roon was unable to import are listed below, "
         "along with the reason for the failure. Note that this list does not include Unsupported file formats, or files that Roon wasn’t able to read due to the "
-        "name of the file or the folder it’s stored in. More information can be found ", "here", "https://go.roonlabs.com/Roon/help-skipped-files", "."), {"dim-label"});
+        "name of the file or the folder it’s stored in.", {"dim-label"});
+    gtk_label_set_wrap(GTK_LABEL(introText), TRUE);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(intro), introText);
     GtkWidget *g = group(page, nullptr);
     struct State {
@@ -633,8 +634,7 @@ void scheduleDialog()
     adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), f->save);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
     GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g0 = group(page, nullptr, "Configure when your server can run background metadata updates and maintenance processes.");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g0), linkRow("Learn more", "https://go.roonlabs.com/Roon/Help_BackgroundWork"));
+    group(page, nullptr, "Configure when your server can run background metadata updates and maintenance processes.");
     auto hourRows = [&](const char *title, gint64 seconds, GtkWidget **h, GtkWidget **ap, const char *name) {
         GtkWidget *g = group(page, title);
         const int hr = int((seconds / 3600) % 24);

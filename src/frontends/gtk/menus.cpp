@@ -247,7 +247,7 @@ const char *entryIcon(const std::string &id)
         {"goPerformer", "avatar-default-symbolic"}, {"goWork", "audio-x-generic-symbolic"},
         {"fileInfo", "dialog-information-symbolic"}, {"export", "document-save-symbolic"}, {"goFolder", "folder-open-symbolic"},
         {"viewTracks", "audio-x-generic-symbolic"}, {"viewAlbums", "media-optical-cd-audio-symbolic"},
-        {"edit", "document-edit-symbolic"}, {"improveImage", "image-x-generic-symbolic"},
+        {"edit", "document-edit-symbolic"},
         {"hideEssentials", "view-conceal-symbolic"}, {"showEssentials", "view-reveal-symbolic"},
         {"deleteTag", "user-trash-symbolic"}, {"reportJunk", "dialog-warning-symbolic"},
         {"move", "folder-symbolic"}, {"copy", "edit-copy-symbolic"}, {"saveLocal", "document-save-symbolic"},
@@ -419,13 +419,8 @@ static void dropsInfoDialogC()
                                         "Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a "
                                         "caption from the person who shared it, so you can hear exactly what they heard in it.\n\nMake your own Drops, save finds to "
                                         "collections, and follow people whose taste you love.");
-    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "no", "No thanks", "get", "Get Drops", nullptr);
-    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "get", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "no", "Close");
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "no");
-    g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer) {
-        if (g_strcmp0(resp, "get") == 0)
-            app().openUri("https://go.roonlabs.com/Roon/gotdrops");
-    }), nullptr);
     app().present(d);
 }
 
@@ -513,7 +508,6 @@ void entryChosen(Menu *m, const J &entry)
         S().call("loadList", J{{"name", "tracks"}, {"filter", title}});
         return;
     }
-    if (id == "improveImage") { openExternal(jstr(open, "url")); return; }
     if (id == "edit") {
         if (kind == "track" || kind == "queue" || kind == "album") {
             const std::string target = menuTargetOid(m);

@@ -155,14 +155,6 @@ GtkWidget *primaryMenuButton()
     g_menu_append(s2, "About Loom", "app.about");
     g_menu_append_section(menu, nullptr, G_MENU_MODEL(s2));
     g_object_unref(s2);
-    // Roon's ⋯ menu links
-    GMenu *s3 = g_menu_new();
-    g_menu_append(s3, "Community", "app.community");
-    g_menu_append(s3, "Support", "app.support");
-    g_menu_append(s3, "Roon Store", "app.store");
-    g_menu_append(s3, "Help", "app.help");
-    g_menu_append_section(menu, nullptr, G_MENU_MODEL(s3));
-    g_object_unref(s3);
     GtkWidget *mb = gtk_menu_button_new();
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "open-menu-symbolic");
     gtk_menu_button_set_primary(GTK_MENU_BUTTON(mb), TRUE);
@@ -515,18 +507,6 @@ void manualCoreDialog()
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "IP address or hostname   (ex. 1.2.3.4)");
     GtkWidget *extra = vbox(6);
     gtk_box_append(GTK_BOX(extra), entry);
-    // Roon's two links of this window: "Remote connections" (configureserver) and "let us know" (supportforums)
-    GtkWidget *links = hbox(6);
-    gtk_widget_set_halign(links, GTK_ALIGN_CENTER);
-    for (const auto &[text, url] : {std::pair{"Remote connections", "http://go.roonlabs.com/Roon/configureserver"},
-                                    std::pair{"Let us know", "http://go.roonlabs.com/Roon/supportforums"}}) {
-        GtkWidget *b = gtk_button_new_with_label(text);
-        addClasses(b, {"flat", "accent"});
-        const std::string u = url;
-        onClick(b, [u] { app().openUri(u); });
-        gtk_box_append(GTK_BOX(links), b);
-    }
-    gtk_box_append(GTK_BOX(extra), links);
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), extra);
     if (!S().propStr("manualCoreHost").empty())
         adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "clear", "Clear");
@@ -775,14 +755,8 @@ void buildShell(App &a)
         gtk_widget_set_tooltip_text(bm, "Bookmarks");
         gtk_widget_add_css_class(bm, "flat");
         gtk_widget_set_name(bm, "sidebar-bookmarks");
-        // Roon's sidebar "More" menu (sidebar_context_menu): Community, Support, Roon Store, Enter / Exit full screen
+        // Roon's sidebar "More" menu (sidebar_context_menu): Enter / Exit full screen (Community, Support and Roon Store are Roon identity)
         GMenu *more = g_menu_new();
-        GMenu *links = g_menu_new();
-        g_menu_append(links, "Community", "app.community");
-        g_menu_append(links, "Support", "app.support");
-        g_menu_append(links, "Roon Store", "app.store");
-        g_menu_append_section(more, nullptr, G_MENU_MODEL(links));
-        g_object_unref(links);
         g_menu_append_section(more, nullptr, G_MENU_MODEL(g_shell.fullscreenSection));
         GtkWidget *mb = gtk_menu_button_new();
         gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
@@ -873,10 +847,6 @@ void buildShell(App &a)
     addAction("settings", [] { app().go("settings"); });
     addAction("shortcuts", [] { showShortcuts(); });
     addAction("about", [] { showAbout(); });
-    addAction("community", [] { app().openUri("https://go.roonlabs.com/Roon/community"); });
-    addAction("support", [] { openSupportDialog(); });
-    addAction("store", [] { app().openUri("https://go.roonlabs.com/Roon/sidebar-roonstore"); });
-    addAction("help", [] { app().openUri("http://go.roonlabs.com/Roon/help"); });
     addAction("about-roon", [] { openSettings("core"); });   // Roon's host menu "About": Settings on the Roon Server's page
     on(a.win, "notify::fullscreened", [] {
         GMenu *fs = g_shell.fullscreenSection;

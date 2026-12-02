@@ -160,15 +160,6 @@ void watchHero()
 }
 
 // --- library / database screens (SH-77 .. SH-79) and the Core version screens (SH-75) ------------------------------------------
-GtkWidget *helpLink(const std::string &text, const std::string &url)
-{
-    GtkWidget *b = gtk_button_new_with_label(text.c_str());
-    addClasses(b, {"flat", "accent"});
-    gtk_widget_set_halign(b, GTK_ALIGN_CENTER);
-    onClick(b, [url] { openWeb(url); });
-    return b;
-}
-
 GtkWidget *switchCoreLink(const std::string &text)
 {
     GtkWidget *b = gtk_button_new_with_label(text.empty() ? "Select a different Roon Server" : text.c_str());
@@ -200,9 +191,6 @@ void fillLibraryScreen(GtkWidget *holder)
         gtk_widget_set_size_request(spin, 48, 48);
         gtk_box_prepend(GTK_BOX(extra), spin);
     }
-    const std::string url = jstr(ls, "helpUrl");
-    if (!url.empty())
-        gtk_box_append(GTK_BOX(extra), helpLink(state == "failed" || state == "corrupt" ? "Help Center" : "Let us know", url));
     if (state == "corrupt") {
         GtkWidget *restore = gtk_button_new_with_label("Restore a backup");
         addClasses(restore, {"pill", "suggested-action"});
@@ -221,21 +209,18 @@ void fillVersionScreen(GtkWidget *holder)
     clearChildren(holder);
     JsonObject *vm = S().propObj("coreVersionMismatch");
     const std::string screen = jstr(vm, "screen");
-    std::string title, text, moreUrl;
+    std::string title, text;
     if (screen == "softwareUpdateNeeded") {
         title = "Software update needed";
-        text = "Roon is trying to connect, but it looks like one or more devices on your network need a software update.";
+        text = "Loom is trying to connect, but it looks like one or more devices on your network need a software update.";
     } else if (screen == "incompatibleVersions") {
         title = "Incompatible versions";
-        text = "Roon is trying to connect but your Roon Server and Roon Remote are running different versions.";
-        moreUrl = "https://go.roonlabs.com/Roon/incompatible_versions";
+        text = "Loom is trying to connect but your Roon Server and Loom are running different versions.";
     } else if (screen == "legacy") {
         title = "One of your devices is running Roon Legacy";
-        moreUrl = "https://go.roonlabs.com/Roon/roon2_legacy_versions";
     } else {
         title = "Time for an upgrade";
-        text = jbool(vm, "notCompatible") ? "This device does not support Roon 2.0" : "Install a new version of Roon to continue.";
-        moreUrl = "https://go.roonlabs.com/Roon/roon2_incompatible";
+        text = jbool(vm, "notCompatible") ? "This device does not support Roon 2.0" : "Install a new version of Loom to continue.";
     }
     AdwStatusPage *sp = ADW_STATUS_PAGE(adw_status_page_new());
     adw_status_page_set_icon_name(sp, "software-update-available-symbolic");
@@ -275,7 +260,7 @@ void fillVersionScreen(GtkWidget *holder)
         gtk_widget_set_name(upd, "version-update-now");
         onClick(upd, [] { S().call("coreVersionUpdate"); });
         gtk_box_append(GTK_BOX(box), upd);
-        GtkWidget *next = label("In order to connect, first click \"Update now\" above. For more information about resolving mismatched versions visit our Help Center.",
+        GtkWidget *next = label("In order to connect, first click \"Update now\" above.",
                                 {"dim-label"}, 0.5f);
         gtk_label_set_wrap(GTK_LABEL(next), TRUE);
         gtk_label_set_justify(GTK_LABEL(next), GTK_JUSTIFY_CENTER);
@@ -288,8 +273,6 @@ void fillVersionScreen(GtkWidget *holder)
     gtk_widget_set_name(check, "version-check");
     onClick(check, [] { S().call("coreVersionCheck"); });
     gtk_box_append(GTK_BOX(box), check);
-    if (!moreUrl.empty())
-        gtk_box_append(GTK_BOX(box), helpLink("More info", moreUrl));
     gtk_box_append(GTK_BOX(box), switchCoreLink({}));
     adw_status_page_set_child(sp, box);
     gtk_box_append(GTK_BOX(holder), GTK_WIDGET(sp));
@@ -321,7 +304,7 @@ GtkWidget *resumingBar()
     gtk_widget_set_tooltip_text(help, "Help");
     gtk_widget_set_name(help, "resuming-help");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *pl = label("Roon will resume automatically as soon as your Roon Server is available.");
+    GtkWidget *pl = label("Loom will resume automatically as soon as your Roon Server is available.");
     gtk_label_set_wrap(GTK_LABEL(pl), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(pl), 32);
     setMargins(pl, 8);
@@ -736,40 +719,6 @@ void sidebarKeys()
 
 // ============================================================================================================================
 bool shellWasConnected() { return g_everConnected; }
-
-void openSupportDialog()
-{
-    AdwDialog *d = adw_dialog_new();
-    adw_dialog_set_title(d, "Support");
-    adw_dialog_set_content_width(d, 460);
-    GtkWidget *tv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *box = vbox(18);
-    setMargins(box, 12, 24, 24, 24);
-    gtk_box_append(GTK_BOX(box), label("How can we help?", {"title-2"}, 0.5f));
-    GtkWidget *entry = gtk_search_entry_new();
-    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(entry), "Search");
-    gtk_widget_set_name(entry, "support-search");
-    on(entry, "activate", [entry] {
-        const std::string q = gtk_editable_get_text(GTK_EDITABLE(entry));
-        if (q.empty())
-            return;
-        gchar *e = g_uri_escape_string(q.c_str(), nullptr, FALSE);
-        openWeb(std::string("http://go.roonlabs.com/Roon/searchsupport/") + e);
-        g_free(e);
-    });
-    gtk_box_append(GTK_BOX(box), entry);
-    GtkWidget *list = gtk_list_box_new();
-    gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
-    gtk_widget_add_css_class(list, "boxed-list");
-    gtk_list_box_append(GTK_LIST_BOX(list), linkRow("Roon help center", "Find help and learn more about Roon", "https://go.roonlabs.com/Roon/HelpCenter", "support-helpcenter"));
-    gtk_list_box_append(GTK_LIST_BOX(list), linkRow("Roon community", "Get help from our support team and community of experts", "https://go.roonlabs.com/Roon/CommunitySupport",
-                                                    "support-community"));
-    gtk_box_append(GTK_BOX(box), list);
-    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), box);
-    adw_dialog_set_child(d, tv);
-    app().present(d);
-}
 
 GtkWidget *notificationsButton()
 {

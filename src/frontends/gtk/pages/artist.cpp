@@ -143,8 +143,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
     h.avatarName = name;
     h.avatarImage = !jstr(ar, "image").empty() ? jstr(ar, "image") : jstr(ar, "avatar");
     const std::string img = h.avatarImage;
-    const std::string performerId = jstr(ar, "roonPerformerId");
-    h.buttons = [st, name, img, performerId](bool onImage) {
+    h.buttons = [st, name, img](bool onImage) {
         GtkWidget *buttons = adw_wrap_box_new();
         adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
         adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
@@ -162,19 +161,6 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
         onClick(more, [more, hint] { openItemMenu(more, "artist", "", hint); });
         for (GtkWidget *w : {heart, later, more})
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), w);
-        // DT-50: "Improve this photo" ("Add a photo" without one) and the photo credit, both Roon's artdirector page
-        if (!performerId.empty()) {
-            const std::string url = "https://go.roonlabs.com/Roon/artdirector-artist/" + performerId;
-            GtkWidget *improve = gtk_button_new_with_label(img.empty() ? "Add a photo" : "Improve this photo");
-            addClasses(improve, onImage ? std::initializer_list<const char *>{"pill", "osd"} : std::initializer_list<const char *>{"pill"});
-            gtk_widget_set_name(improve, "artist-improve-photo");
-            onClick(improve, [url] { app().openUri(url); });
-            adw_wrap_box_append(ADW_WRAP_BOX(buttons), improve);
-            GtkWidget *credit = iconButton("help-about-symbolic", "Photo credit", onImage ? std::initializer_list<const char *>{"circular", "osd"} : std::initializer_list<const char *>{"circular", "flat"});
-            gtk_widget_set_name(credit, "artist-photo-credit");
-            onClick(credit, [url] { app().openUri(url); });
-            adw_wrap_box_append(ADW_WRAP_BOX(buttons), credit);
-        }
         st->heart = heart;
         st->later = later;
         g_object_add_weak_pointer(G_OBJECT(heart), reinterpret_cast<gpointer *>(&st->heart));
