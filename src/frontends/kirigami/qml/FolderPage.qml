@@ -22,15 +22,15 @@ Kirigami.ScrollablePage {
     readonly property bool compact: root.compact
     readonly property bool showArt: Roon.prefs.folderArt === true
     property string filterText: ""
-    // Roon's selection in the folder browser: the track rows ticked, in view order (a folder row is not a track: loomd
-    // counts the oids it is given, so folders stay out of the selection).
+    // Roon's selection in the folder browser: track and folder rows ticked, in view order. loomd expands a folder to the tracks
+    // under it (selectionBar: "N tracks selected"; every selection command runs on those tracks).
     SelectionState {
         id: selState
         provider: function () {
             const out = [];
             for (let i = 0; i < page.items.count; ++i) {
                 const r = page.items.get(i);
-                if (r && r.kind === "track" && r.oid) out.push({ oid: String(r.oid), i: i });
+                if (r && (r.kind === "track" || r.kind === "folder") && r.oid) out.push({ oid: String(r.oid), i: i });
             }
             return out;
         }
@@ -630,7 +630,7 @@ Kirigami.ScrollablePage {
                 }
                 const r = page.items.get(index);
                 if (selState.active) {
-                    if (isTrack) selState.toggle(String(r.oid), index);
+                    if ((isTrack || isFolder) && r.oid) selState.toggle(String(r.oid), index);
                     return;
                 }
                 if (page.pickedCount > 0 && isFolder)
@@ -654,9 +654,9 @@ Kirigami.ScrollablePage {
                 spacing: page.compact ? Kirigami.Units.largeSpacing : page.cellSpacing
                 Controls.CheckBox {
                     visible: selState.active
-                    enabled: row.isTrack
-                    opacity: row.isTrack ? 1 : 0
-                    checked: row.isTrack && selState.isPicked(row.model.oid || "")
+                    enabled: (row.isTrack || row.isFolder) && !!row.model.oid
+                    opacity: (row.isTrack || row.isFolder) && !!row.model.oid ? 1 : 0
+                    checked: (row.isTrack || row.isFolder) && selState.isPicked(row.model.oid || "")
                     onToggled: selState.toggle(String(row.model.oid || ""), row.index)
                 }
                 // Phone: lead, two lines, length. Desktop: the chosen columns.
