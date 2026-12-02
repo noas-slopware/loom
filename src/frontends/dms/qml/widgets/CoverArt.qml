@@ -44,7 +44,12 @@ Item {
         sourceSize: Qt.size(root.requestSize, root.requestSize)
         fillMode: Image.PreserveAspectCrop
         smooth: true
-        mipmap: true
+        // Mipmaps for the large art only. Qt keeps small textures (up to 256 px) in its shared atlas, which has no
+        // mipmaps: asking for them copies the texture out of the atlas, and when two items show the same small image
+        // (the profile avatar in the top bar and the profile menu) the copy has already dropped its pixels
+        // ("QSGPlainTexture: Mipmap settings changed without having image data available"). Small art is drawn at
+        // about half its requested size, where plain linear filtering is enough.
+        mipmap: root.requestSize > 256
         asynchronous: true
         cache: true
         visible: false
