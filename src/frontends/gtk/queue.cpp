@@ -982,7 +982,7 @@ GtkWidget *queuePage()
                 r->lastX = r->lastY = -1;
                 auto it = q->index.find(id);
                 JsonObject *o = it == q->index.end() ? nullptr : rowAt(it->second);
-                openQueueRowMenu(r->box, x, y, id, o && kindOf(o) == "now", o && jbool(o, "viewParts"));
+                openQueueRowMenu(r->box, x, y, id, o && kindOf(o) == "now", o && jbool(o, "viewParts"), o ? jstr(o, "albumKey") : std::string());
                 break;
             }
     }), q);

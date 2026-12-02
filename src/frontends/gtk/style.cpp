@@ -86,6 +86,8 @@ button.play-button { min-width: 40px; min-height: 40px; background-color: alpha(
 /* now playing */
 .now-playing { background-color: @window_bg_color; }
 .np-backdrop { filter: blur(80px) saturate(1.3); opacity: 0.32; }
+.np-backdrop.np-bg-text { opacity: 0.14; }
+.np-backdrop.np-bg-clean { opacity: 0; }
 .np-title { font-size: 1.6em; }
 .np-album { font-size: 1.1em; }
 button.np-play { min-width: 56px; min-height: 56px; -gtk-icon-size: 24px; }

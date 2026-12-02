@@ -23,7 +23,7 @@ void atPointer(GtkWidget *anchor, double x, double y, const std::function<void()
 void openItemMenuAt(GtkWidget *anchor, double x, double y, const std::string &kind, const std::string &oid, const J &hint = J());
 // Roon's menu_queue_row, opened by clicking a queue row: Play this now / Play from here / Remove / View parts... (viewParts: the row's flag).
 // id = the queue item's id.
-void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts);
+void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts, const std::string &albumKey = {});
 // Roon's win_queue_parts: the parts (movements) of a queue item; "Play this now" / "Play from here" per part.
 void openQueueParts(const std::string &itemId);
 

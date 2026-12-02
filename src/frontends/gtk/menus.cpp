@@ -1011,7 +1011,7 @@ bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kin
 }
 
 // Roon's row menu of a queue row (menu_queue_row): clicking the row. Its ⋯ and right-click are the item menu.
-void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts)
+void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts, const std::string &albumKey)
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "item-menu");
@@ -1031,12 +1031,19 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
             S().call("itemAction", J{{"kind", "queue"}, {"oid", id}, {"action", a}, {"args", J()}});
         }));
     };
+    // Roon's phone menu (phone_menu_queue_row_consuming) has capitalised words and a "Go To Album" entry (NP-66, NP-103)
+    const bool phone = windowCollapsed();
     if (!current)
-        add("queue-row-playnow", "Play this now", "media-playback-start-symbolic", "playNow");
-    add("queue-row-playfrom", "Play from here", "media-playlist-consecutive-symbolic", "playFromHere");
+        add("queue-row-playnow", phone ? "Play This Now" : "Play this now", "media-playback-start-symbolic", "playNow");
+    add("queue-row-playfrom", phone ? "Play From Here" : "Play from here", "media-playlist-consecutive-symbolic", "playFromHere");
+    if (phone && !albumKey.empty())
+        gtk_box_append(GTK_BOX(box), menuButton("queue-row-album", "Go To Album", "media-optical-cd-audio-symbolic", "", [pop, albumKey] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            app().openAlbum(albumKey);
+        }));
     add("queue-row-remove", "Remove", "list-remove-symbolic", "remove");
     if (viewParts) {
-        GtkWidget *b = menuButton("queue-row-parts", "View parts...", "view-list-symbolic", "", [pop, id] {
+        GtkWidget *b = menuButton("queue-row-parts", phone ? "View Parts" : "View parts...", "view-list-symbolic", "", [pop, id] {
             gtk_popover_popdown(GTK_POPOVER(pop));
             openQueueParts(id);
         });

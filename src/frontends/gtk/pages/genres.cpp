@@ -333,8 +333,39 @@ void updateGenre(const GenreP &st)
                 st->head->refresh();
             });
         });
-        // Albums / Artists in your library: the same library queries as the MORE grids.
+        // LB-80 genre_library: two tiles. The first builds an album Focus with this genre and opens My Albums, the second the same for Artists.
         const std::string name = st->name;
+        {
+            GtkWidget *tiles = hbox(12);
+            gtk_widget_set_name(tiles, "genre-library-tiles");
+            auto tile = [&](const char *title, const char *icon, const char *id, std::function<void()> fn) {
+                GtkWidget *b = gtk_button_new();
+                addClasses(b, {"card"});
+                gtk_widget_set_hexpand(b, TRUE);
+                gtk_widget_set_name(b, id);
+                GtkWidget *in = hbox(12);
+                setMargins(in, 14);
+                gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name(icon));
+                GtkWidget *l = label(title, {"heading"}, 0.0f);
+                gtk_widget_set_hexpand(l, TRUE);
+                gtk_box_append(GTK_BOX(in), l);
+                gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name("go-next-symbolic"));
+                gtk_button_set_child(GTK_BUTTON(b), in);
+                onClick(b, std::move(fn));
+                gtk_box_append(GTK_BOX(tiles), b);
+            };
+            const J focus = J{{"column", "genres"}, {"id", name}, {"text", name}, {"exclude", false}};
+            tile("Albums in your library", "media-optical-cd-audio-symbolic", "genre-library-albums", [name, focus] {
+                S().setProp("albumsView", J{{"focus", Jv::array({focus})}, {"favorites", false}, {"filter", ""}});
+                app().go("albums");
+            });
+            tile("Artists in your library", "avatar-default-symbolic", "genre-library-artists", [name, focus] {
+                S().call("browserView", J{{"page", "artists"}, {"view", J{{"focus", Jv::array({focus})}, {"favorites", false}, {"filter", ""}}}});
+                app().go("artists");
+            });
+            gtk_box_append(GTK_BOX(holder), tiles);
+        }
+        // The same library queries as the MORE grids, as shelves of the first albums and artists.
         auto libShelf = [holder, name](const char *title, const std::string &model, bool round, std::function<void()> more) {
             Shelf s = shelf(title, more);
             gtk_box_append(GTK_BOX(holder), s.root);

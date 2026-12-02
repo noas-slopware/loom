@@ -323,7 +323,7 @@ gboolean runStep(gpointer u)
         if (std::getenv("LOOM_MENU_NOPT")) openItemMenu(GTK_WIDGET(a->player->bottomBar()), f[0], f[1], hint); else
         openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
     } else if (op == "queuerow") {
-        openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now", true);
+        openQueueRowMenu(GTK_WIDGET(a->win), 200, 140, "52686002", arg == "now", true, "44335");
     } else if (op == "respond") {
         // respond:<id>  answers the open AdwAlertDialog as a click on that response would
         if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win); d && ADW_IS_ALERT_DIALOG(d)) {
