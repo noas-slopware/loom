@@ -42,6 +42,15 @@ Flickable {
         }
         return true;
     }
+    // Roon's spinner over the tab while any of its shelves still loads (nothing to show yet).
+    readonly property bool tabLoading: {
+        shelfRev;
+        for (let i = 0; i < shelves.count; i++) {
+            const it = shelves.itemAt(i);
+            if (it && it.model && it.model.loading && it.model.count === 0) return true;
+        }
+        return false;
+    }
     readonly property real margin: Ui.spacingXL
 
     // { title, method, kind, layout?, hideEmpty?, emptyText?, genre? }; Roon's labels, top to bottom.
@@ -254,6 +263,7 @@ Flickable {
             topPadding: Ui.spacingXXL
         }
 
+        BusyIndicator { visible: root.tabLoading; running: visible; width: 48; height: 48 }
         Repeater {
             id: shelves
             model: root.sections[root.activeSection] || []

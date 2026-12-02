@@ -70,7 +70,48 @@ DDialog {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: Ui.spacingXS
-                StyledText { width: parent.width; text: row.it.title + (row.it.severity === "progress" ? ":" : ""); font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                Item {
+                    width: parent.width
+                    height: Math.max(titleText.implicitHeight, row.hasMore ? infoBtn.height : 0)
+                    StyledText {
+                        id: titleText
+                        anchors.left: parent.left
+                        anchors.right: infoBtn.visible ? infoBtn.left : parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: row.it.title + (row.it.severity === "progress" ? ":" : "")
+                        font.pixelSize: Ui.fontSizeLarge
+                        font.weight: Ui.fontWeightMedium
+                    }
+                    // Roon's popup_bgwork_info: a black popup with white text explains the row.
+                    DIconButton {
+                        id: infoBtn
+                        visible: row.hasMore
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        buttonSize: Ui.buttonHeightXS
+                        icon: "info"
+                        iconSize: Ui.iconSizeMedium
+                        tooltip: "More information"
+                        onClicked: infoPopup.opened ? infoPopup.close() : infoPopup.open()
+                    }
+                    Popup {
+                        id: infoPopup
+                        parent: infoBtn
+                        x: infoBtn.width - width
+                        y: infoBtn.height + Ui.spacingXS
+                        width: Math.min(320, root.width - Ui.spacingXL * 2)
+                        padding: Ui.spacingM
+                        closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
+                        background: Rectangle { color: Theme.inverseSurface; radius: Theme.radius("s") }
+                        contentItem: StyledText {
+                            text: row.it.detail || ""
+                            color: Theme.inverseOnSurface
+                            wrapMode: Text.WordWrap
+                            elide: Text.ElideNone
+                            font.pixelSize: Ui.fontSizeSmall
+                        }
+                    }
+                }
                 StyledText { width: parent.width; text: row.it.text; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant }
                 // dialog_background_work_stale: "Next Scheduled: starting at 2 AM (in 5 hours)".
                 StyledText {
@@ -134,6 +175,7 @@ DDialog {
                         text: "Learn more"
                         onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/Help_BackgroundWork")
                     }
+                    // Loom's own inline explanation stays next to Roon's info popup.
                     DButton {
                         visible: row.hasMore
                         variant: "text"

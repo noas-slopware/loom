@@ -200,7 +200,7 @@ Rectangle {
                     border.width: root.current && root.current.oid === modelData.oid ? 3 : 0
                     border.color: Theme.primary
                     CoverArt { anchors.fill: parent; anchors.margins: 3; imageKey: modelData.key || ""; requestSize: 144 }
-                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.changed({ pref: "edit", value: { oid: modelData.oid } }) }
+                    MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: root.changed({ pref: "edit", value: { oid: modelData.oid } }); onDoubleClicked: if (modelData.key) Ui.bigImage(modelData.key) }
                 }
             }
             DButton { anchors.verticalCenter: parent.verticalCenter; variant: "tonal"; iconName: "add_photo_alternate"; text: root.has(root.current) ? "Change image" : "Add image"; buttonHeight: Ui.buttonHeightXS; onClicked: root.addImage() }

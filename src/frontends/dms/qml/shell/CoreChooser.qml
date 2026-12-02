@@ -10,6 +10,7 @@ import Loom
 Popup {
     id: root
     signal needHelpFinding
+    signal configureRoonOs
     modal: true
     dim: true
     focus: true
@@ -21,14 +22,30 @@ Popup {
     background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.5) }
 
+    // Roon's status line per Core (loomd probes every discovered Core: cores[].status / statusText).
     function stateText(c) {
-        if (c.id !== Roon.coreId) return "";
-        switch (Roon.internalLink) {
-        case "connected": return "Ready";
-        case "connecting": return "Connecting...";
-        case "authenticating": return "Initializing...";
-        default: return "Connecting...";
+        if (c.id === Roon.coreId) {
+            switch (Roon.internalLink) {
+            case "connected": return "Ready";
+            case "authenticating": return "Initializing...";
+            default: return "Connecting...";
+            }
         }
+        return c.statusText || "";
+    }
+    function failed(c) { return c.id !== Roon.coreId && c.status === "connectionFailed"; }
+    function needsUpdate(c) { return c.status === "updateRequired"; }
+    // "Last seen <time ago>" under "Connection failed" (cores[].lastSeenMs).
+    function lastSeen(c) {
+        if (!c.lastSeenMs) return "";
+        const s = Math.max(0, Math.round((Date.now() - c.lastSeenMs) / 1000));
+        if (s < 60) return "Last seen just now";
+        const m = Math.round(s / 60);
+        if (m < 60) return "Last seen " + m + (m === 1 ? " minute ago" : " minutes ago");
+        const h = Math.round(m / 60);
+        if (h < 24) return "Last seen " + h + (h === 1 ? " hour ago" : " hours ago");
+        const d = Math.round(h / 24);
+        return "Last seen " + d + (d === 1 ? " day ago" : " days ago");
     }
 
     contentItem: Flickable {
@@ -79,8 +96,14 @@ Popup {
                         anchors.verticalCenter: parent.verticalCenter
                         StyledText { width: parent.width; text: card.modelData.name || ""; font.weight: Ui.fontWeightMedium; font.pixelSize: Ui.fontSizeLarge }
                         StyledText { width: parent.width; visible: !!card.modelData.version; text: "Version " + (card.modelData.version || ""); color: Theme.onSurfaceVariant }
-                        StyledText { width: parent.width; visible: !!card.modelData.host; text: "/" + (card.modelData.host || ""); color: Theme.onSurfaceVariant }
-                        StyledText { width: parent.width; visible: text !== ""; text: root.stateText(card.modelData); color: Theme.primary }
+                        StyledText { width: parent.width; visible: !!card.modelData.osVersion; text: card.modelData.osVersion || ""; color: Theme.onSurfaceVariant }
+                        StyledText { width: parent.width; visible: !!(card.modelData.ipAddress || card.modelData.host); text: "/" + (card.modelData.ipAddress || card.modelData.host || ""); color: Theme.onSurfaceVariant }
+                        StyledText {
+                            width: parent.width; visible: text !== ""
+                            text: root.stateText(card.modelData)
+                            color: root.failed(card.modelData) || root.needsUpdate(card.modelData) ? Theme.error : Theme.primary
+                        }
+                        StyledText { width: parent.width; visible: root.failed(card.modelData) && text !== ""; text: root.lastSeen(card.modelData); color: Theme.onSurfaceVariant }
                     }
                 }
             }
@@ -100,6 +123,13 @@ Popup {
                 variant: "text"
                 text: "Need help finding your Roon Server?"
                 onClicked: { root.close(); root.needHelpFinding(); }
+            }
+            // "Configure Roon OS devices" (login.broo:1377): the Roon OS devices on the network.
+            DButton {
+                variant: "text"
+                iconName: "search"
+                text: "Configure Roon OS devices"
+                onClicked: root.configureRoonOs()
             }
             Rectangle {
                 width: parent.width

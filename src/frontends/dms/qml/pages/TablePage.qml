@@ -75,7 +75,7 @@ Item {
     // sort and the per-column search all stay reachable.
     readonly property var activeColumns: chosenColumns
     function toggleColumn(role, isExtra) {
-        const p = { off: (colPrefs.off || []).slice(), on: (colPrefs.on || []).slice() };
+        const p = { off: (colPrefs.off || []).slice(), on: (colPrefs.on || []).slice(), w: colPrefs.w || ({}) };
         const list = isExtra ? p.on : p.off, at = list.indexOf(role);
         if (at >= 0) list.splice(at, 1); else list.push(role);
         colStore.json = JSON.stringify(p);
@@ -90,6 +90,23 @@ Item {
         }
         return v === undefined || v === null ? "" : String(v);
     }
+    // Roon's row heart (set_favorite) and the links of a row's artists, composers and album: the page answers.
+    signal heartClicked(var row)
+    signal linkActivated(string kind, string key)
+    // Resizable columns (matter_spreadsheet_header_drag_handle): a width the user dragged, remembered per page next to the
+    // column choice; "Restore defaults" clears it. While a handle is dragged liveRole / liveWidth carry the width.
+    property string liveRole: ""
+    property real liveWidth: 0
+    function colW(c) {
+        if (c.role === liveRole && liveWidth > 0) return liveWidth;
+        const w = (colPrefs.w || ({}))[c.role];
+        return w > 0 ? w : (c.width || 0);
+    }
+    function saveWidth(role, w) {
+        const p = { off: (colPrefs.off || []).slice(), on: (colPrefs.on || []).slice(), w: Object.assign({}, colPrefs.w || {}) };
+        p.w[role] = Math.round(w);
+        colStore.json = JSON.stringify(p);
+    }
     property bool showMore: false
     property string placeholderIcon: "music_note"
     signal activated(var row)
@@ -102,16 +119,16 @@ Item {
     // the page scrolls sideways (the header and the rows move together).
     readonly property real neededWidth: {
         let w = root.moreWidth + Ui.spacingL * (root.activeColumns.length + 1);
-        for (const c of root.activeColumns) w += c.width ? c.width : 120;
+        for (const c of root.activeColumns) w += root.colW(c) ? root.colW(c) : 120;
         return w;
     }
     // Fixed columns keep their width, the rest share what's left by flex.
     function widths(total) {
         const gaps = Ui.spacingL * (root.activeColumns.length - 1);
         let fixed = 0, flex = 0;
-        for (const c of root.activeColumns) { if (c.width) fixed += c.width; else flex += c.flex || 1; }
+        for (const c of root.activeColumns) { if (root.colW(c)) fixed += root.colW(c); else flex += c.flex || 1; }
         const room = Math.max(0, total - fixed - gaps - root.moreWidth - Ui.spacingL * 2);
-        return root.activeColumns.map(c => c.width ? c.width : room * (c.flex || 1) / flex);
+        return root.activeColumns.map(c => root.colW(c) ? root.colW(c) : room * (c.flex || 1) / flex);
     }
 
     ListView {
@@ -308,6 +325,30 @@ Item {
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: Roon.chooseSort(root.sortPage, head.modelData.sort)
                             }
+                            // The drag handle on the header's edge: a drag resizes the column, the width is remembered.
+                            Rectangle {
+                                x: head.width + Ui.spacingL / 2 - width / 2
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 2; height: 18; radius: 1
+                                color: gripMouse.containsMouse || gripMouse.pressed ? Theme.primary : Theme.outlineVariant
+                                MouseArea {
+                                    id: gripMouse
+                                    property real startX: 0
+                                    property real startW: 0
+                                    anchors.centerIn: parent
+                                    width: 14; height: 32
+                                    hoverEnabled: true
+                                    cursorShape: Qt.SplitHCursor
+                                    preventStealing: true
+                                    onPressed: mouse => { startX = mapToItem(root, mouse.x, 0).x; startW = head.width; }
+                                    onPositionChanged: mouse => {
+                                        if (!pressed) return;
+                                        root.liveRole = head.modelData.role;
+                                        root.liveWidth = Math.max(56, Math.min(900, startW + mapToItem(root, mouse.x, 0).x - startX));
+                                    }
+                                    onReleased: { if (root.liveRole !== "") root.saveWidth(root.liveRole, root.liveWidth); root.liveRole = ""; root.liveWidth = 0; }
+                                }
+                            }
                         }
                     }
                 }
@@ -349,6 +390,9 @@ Item {
                         required property int index
                         width: list.colWidths[index] || 0
                         height: 44
+                        // The names of a links column (artists / composers of the row) as the row's own list.
+                        readonly property var linkList: cell.modelData.linksRole && root.rows ? ((root.rows.get(row.index) || ({}))[cell.modelData.linksRole] || []) : []
+                        readonly property bool hasLinks: (linkList.length || 0) > 0
                         Row {
                             visible: !!cell.modelData.art
                             anchors.fill: parent
@@ -372,7 +416,7 @@ Item {
                                 }
                             }
                             Column {
-                                width: parent.width - 44 - Ui.spacingM
+                                width: parent.width - 44 - Ui.spacingM - (heart.visible ? heart.width + Ui.spacingXS : 0)
                                 anchors.verticalCenter: parent.verticalCenter
                                 StyledText {
                                     width: parent.width
@@ -397,8 +441,54 @@ Item {
                                 }
                             }
                         }
+                        // Roon's favorite heart: it toggles favorite, and shows a ban.
+                        DIconButton {
+                            id: heart
+                            readonly property var r: root.rows ? root.rows.get(row.index) || ({}) : ({})
+                            visible: !!cell.modelData.heart && (r.favorite !== undefined || r.banned !== undefined || r.kind === "work")
+                            anchors.right: parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            buttonSize: 36; iconSize: Ui.iconSizeMedium
+                            icon: r.banned ? "block" : "favorite"
+                            iconFilled: !!r.favorite
+                            iconColor: r.favorite ? Theme.error : Theme.onSurfaceVariant
+                            tooltip: r.banned ? "Banned" : r.favorite ? "Remove from favorites" : "Add to favorites"
+                            onClicked: root.heartClicked(r)
+                        }
+                        // Artist, composer and album names are links (track_browser_track_artists, ..._composers, the album).
+                        LinkLine {
+                            visible: !cell.modelData.art && cell.hasLinks
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            links: cell.linkList
+                            separator: " / "
+                            fontSize: Ui.fontSizeMedium
+                            nameColor: Theme.onSurfaceVariant
+                            elide: Text.ElideRight
+                            onActivated: key => root.linkActivated(cell.modelData.linkKind || "artist", key)
+                        }
+                        LinkText {
+                            visible: !cell.modelData.art && !cell.hasLinks && !!cell.modelData.linkKey && !!row.model[cell.modelData.linkKey]
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.cellText(row.model, cell.modelData)
+                            color: containsHover ? Theme.primary : Theme.onSurfaceVariant
+                            elide: Text.ElideRight
+                            readonly property bool containsHover: font.underline
+                            onActivated: root.linkActivated(cell.modelData.linkKind || "album", String(row.model[cell.modelData.linkKey]))
+                        }
+                        // Roon's location link (relative_path -> popup_skipped_path_location): the path opens its popup.
+                        LinkText {
+                            visible: !cell.modelData.art && !!cell.modelData.pathLink
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: root.cellText(row.model, cell.modelData)
+                            color: font.underline ? Theme.primary : Theme.onSurfaceVariant
+                            elide: Text.ElideRight
+                            onActivated: { pathPopup.path = String(row.model[cell.modelData.role] || ""); pathPopup.location = String(row.model.location || ""); pathPopup.open(); }
+                        }
                         StyledText {
-                            visible: !cell.modelData.art
+                            visible: !cell.modelData.art && !cell.hasLinks && !(cell.modelData.linkKey && row.model[cell.modelData.linkKey]) && !cell.modelData.pathLink
                             width: parent.width
                             anchors.verticalCenter: parent.verticalCenter
                             text: root.cellText(row.model, cell.modelData)
@@ -419,6 +509,21 @@ Item {
                 onClicked: root.moreRequested(root.rows.get(row.index), moreButton)
             }
         }
+    }
+    // popup_skipped_path_location: where the file is.
+    DDialog {
+        id: pathPopup
+        property string path: ""
+        property string location: ""
+        heading: "File location"
+        dialogWidth: 520
+        StyledText { visible: pathPopup.location !== ""; width: parent.width; text: "Storage location: " + pathPopup.location; color: Theme.onSurfaceVariant; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+        StyledText { width: parent.width; text: pathPopup.path; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone }
+        buttons: [
+            DButton { variant: "text"; text: "Copy path"; onClicked: { clip.copy(pathPopup.path); pathPopup.close(); } },
+            DButton { text: "Done"; onClicked: pathPopup.close() }
+        ]
+        ClipboardHelper { id: clip }
     }
     Shortcut { sequence: "Ctrl+A"; enabled: root.selecting && root.visible; onActivated: tableSel.selectAll() }
     Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: tableSel.selectNone() }

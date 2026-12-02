@@ -79,6 +79,20 @@ Rectangle {
                 text: "Need help?"
                 onClicked: Ui.openExternal("http://go.roonlabs.com/Roon/localroonserverhelp")
             }
+            // "Hitting the road?" (win_localserver_disconnected, win_disconnected_broker): Roon ARC's store badges.
+            StyledText { visible: root.wasConnected; anchors.verticalCenter: parent.verticalCenter; text: "Hitting the road?"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+            DButton {
+                visible: root.wasConnected
+                variant: "text"; buttonHeight: Ui.buttonHeightXS
+                text: "App Store"
+                onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/ARC_appstore")
+            }
+            DButton {
+                visible: root.wasConnected
+                variant: "text"; buttonHeight: Ui.buttonHeightXS
+                text: "Google Play"
+                onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/ARC_playstore")
+            }
             DIconButton {
                 id: infoBtn
                 visible: root.wasConnected

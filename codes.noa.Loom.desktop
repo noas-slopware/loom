@@ -7,3 +7,12 @@ Icon=codes.noa.Loom
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;
 StartupWMClass=codes.noa.Loom
+Actions=ToggleFullscreen;Quit;
+
+[Desktop Action ToggleFullscreen]
+Name=Toggle fullscreen mode
+Exec=loom-dms --toggle-fullscreen
+
+[Desktop Action Quit]
+Name=Quit Loom
+Exec=loom-dms --quit

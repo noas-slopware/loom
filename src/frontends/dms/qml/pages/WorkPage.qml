@@ -181,11 +181,33 @@ Flickable {
 
         // Description: her editorial sources in order; Roon's own blurb when none has text.
         EditorialCard {
+            id: workDescription
             onOpenAlbum: key => root.openAlbum(key)
             width: parent.width
             texts: (root.work.texts || []).length ? root.work.texts
                    : root.work.blurb ? [{ text: root.work.blurb, source: "Roon", url: "", author: "" }] : []
             onOpenArtist: key => root.openArtist(key)
+        }
+        // "Mentioned in this description": the albums and performers the shown text links to.
+        Column {
+            readonly property var mentions: workDescription.shown ? (workDescription.shown.mentions || []) : []
+            visible: mentions.length > 0
+            width: parent.width
+            spacing: Ui.spacingS
+            StyledText { text: "Mentioned in this description"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+            Flow {
+                width: parent.width
+                spacing: Ui.spacingS
+                Repeater {
+                    model: parent.parent.mentions
+                    delegate: DChip {
+                        required property var modelData
+                        iconName: modelData.kind === "album" ? "album" : "person"
+                        text: modelData.name
+                        onClicked: modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
+                    }
+                }
+            }
         }
 
         // Roon's "Parts" of the composition (work.parts): section headings, part title, role, first line.

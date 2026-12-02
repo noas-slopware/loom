@@ -221,7 +221,11 @@ Column {
     }
 
     // Roon's footer attribution.
-    LinkText { text: "Distributed by OPRA from Roon"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/OPRA_attribution") }
+    Row {
+        spacing: Ui.spacingL
+        LinkText { text: "Distributed by OPRA from Roon"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/OPRA_attribution") }
+        LinkText { text: "About OPRA"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/OPRA") }
+    }
     Row {
         spacing: Ui.spacingS
         DButton { variant: "text"; text: "Use custom repo"; buttonHeight: Ui.buttonHeightXS; onClicked: repoPrompt.ask(root.item ? root.item.customUrl || "" : "") }

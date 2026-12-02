@@ -88,6 +88,47 @@ Item {
     readonly property bool anyUnfiltered: (root.view.top || {}).title !== undefined || root.sections.some(s => (root.view[s.id] || []).length > 0)
     readonly property var sectionInfo: root.sections.find(s => s.id === root.section) || null
 
+    // Roon's result selection (SV-91): album, track, artist, composer and work cells (unifiedalbum, unifiedtrack, performer,
+    // composer, work) join one selection of one kind; Ctrl+A selects every result of that kind, Ctrl+D none, Ctrl+click or a
+    // tick starts it, a click ticks while it runs. The shared bar is loomd's selectionBar for that kind's surface.
+    property string selKind: ""
+    readonly property var kindSurface: ({ album: "albums", track: "tracks", artist: "artists", composer: "composers", work: "works" })
+    SelectionState {
+        id: srSel
+        surface: root.kindSurface[root.selKind] || "albums"
+        kind: root.selKind || "album"
+        context: root.selKind === "track" ? "tracks" : "grid"
+    }
+    readonly property alias sel: srSel
+    readonly property bool selecting: srSel.active
+    function pickable(m) { return !!m && !!m.oid && !!root.kindSurface[m.kind]; }
+    function pick(m) {
+        if (!root.pickable(m)) return;
+        if (srSel.active && root.selKind !== "" && root.selKind !== m.kind) srSel.selectNone();
+        root.selKind = m.kind;
+        if (!srSel.active) srSel.begin();
+        srSel.toggle(String(m.oid), { oid: String(m.oid), key: m.key || "" });
+    }
+    // A click: ticks while selecting (or with Ctrl), opens otherwise.
+    function activate(m) {
+        if (root.pickable(m) && (srSel.active || (Qt.application.keyboardModifiers & Qt.ControlModifier))) root.pick(m);
+        else root.open(m);
+    }
+    function isTicked(m) { return srSel.active && !!m && !!m.oid && root.selKind === m.kind && srSel.ticked(String(m.oid)); }
+    function closeSelection() { srSel.close(); root.selKind = ""; }
+    function selectAll() {
+        let kind = root.selKind;
+        if (kind === "") for (const s of root.sections) { const r = root.rows(s.id).find(x => root.pickable(x)); if (r) { kind = r.kind; break; } }
+        if (kind === "") return;
+        root.selKind = kind;
+        if (!srSel.active) srSel.begin();
+        const p = {};
+        for (const s of root.sections) for (const r of root.rows(s.id)) if (r.kind === kind && root.pickable(r)) p[String(r.oid)] = { oid: String(r.oid), key: r.key || "" };
+        srSel.all = false; srSel.except = ({}); srSel.picked = p; srSel.bump();
+    }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.visible && root.typed; onActivated: root.selectAll() }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: srSel.selectNone() }
+    SelectionBar { sel: srSel; visible: srSel.active }
     function runSearch(text) { debounce.stop(); Roon.search(text); }
     // "/" (Main.qml): the results Filter.
     function focusFilter() { filtering = true; filterField.forceActiveFocus(); }
@@ -262,11 +303,14 @@ Item {
         property bool round: false
         property bool menu: false
         property bool detailLine: false
+        readonly property bool ticked: root.isTicked(rr.item)
         signal activated
         signal menuRequested(var anchor)
         height: art + Ui.spacingS * 2
         radius: Theme.radius("m")
         color: "transparent"
+        border.width: rr.ticked ? 3 : 0
+        border.color: Theme.primary
         StateLayer { radius: rr.radius; hovered: rrMouse.containsMouse; pressed: rrMouse.pressed }
         MouseArea { id: rrMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!rrCtx.consumeClick()) rr.activated(); } }
         // Right-click / long-press: the row's ⋯ menu at the pointer.
@@ -332,6 +376,7 @@ Item {
         id: cc
         property var item: ({})
         property bool round: false
+        readonly property bool ticked: root.isTicked(cc.item)
         signal activated
         height: width + Ui.spacingS + (cc.item.subtitle && !cc.round ? 44 : 24)
         CoverArt {
@@ -370,6 +415,8 @@ Item {
                 color: Theme.onSurfaceVariant
             }
         }
+        Rectangle { visible: cc.ticked; x: 0; y: 0; width: ccArt.width; height: ccArt.height; radius: cc.round ? width / 2 : ccArt.radius; color: "transparent"; border.width: 3; border.color: Theme.primary }
+        Rectangle { visible: cc.ticked; x: Ui.spacingS; y: Ui.spacingS; width: 24; height: 24; radius: 12; color: Theme.primary; DIcon { anchors.centerIn: parent; name: "check"; size: Ui.iconSizeSmall; color: Theme.onPrimary } }
         MouseArea { id: ccMouse; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ccCtx.consumeClick()) cc.activated(); } }
         ContextTap { id: ccCtx; onRequested: (x, y) => root.menuAt(cc.item, cc, x, y, cc.round) }
     }
@@ -411,7 +458,7 @@ Item {
                     width: sec.cellWidth
                     item: modelData
                     round: sec.info.style === "circles"
-                    onActivated: root.open(modelData)
+                    onActivated: root.activate(modelData)
                 }
             }
             Repeater {
@@ -423,7 +470,7 @@ Item {
                     art: sec.info.style === "rows" ? 64 : 48
                     detailLine: sec.info.style === "rows"
                     menu: sec.info.style === "tracks" && !!modelData.oid
-                    onActivated: root.open(modelData)
+                    onActivated: root.activate(modelData)
                     onMenuRequested: anchor => root.trackMenu(modelData.oid, anchor)
                 }
             }
@@ -437,8 +484,10 @@ Item {
                     height: 64 + Ui.spacingS * 2
                     radius: Theme.radius("m")
                     color: "transparent"
+                    border.width: root.isTicked(wk.modelData) ? 3 : 0
+                    border.color: Theme.primary
                     StateLayer { visible: !!wk.modelData.key; radius: wk.radius; hovered: wkArea.containsMouse; pressed: wkArea.pressed }
-                    MouseArea { id: wkArea; anchors.fill: parent; enabled: !!wk.modelData.key; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!wkCtx.consumeClick()) root.open(wk.modelData); } }
+                    MouseArea { id: wkArea; anchors.fill: parent; enabled: !!wk.modelData.key; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!wkCtx.consumeClick()) root.activate(wk.modelData); } }
                     ContextTap { id: wkCtx; onRequested: (x, y) => root.menuAt(wk.modelData, wk, x, y, false) }
                     CoverArt {
                         id: wkArt
@@ -910,6 +959,8 @@ Item {
                     keyNavigationEnabled: true
                     Keys.onReturnPressed: if (currentIndex >= 0) root.pickSuggestion(root.sugRows[currentIndex])
                     Keys.onEnterPressed: if (currentIndex >= 0) root.pickSuggestion(root.sugRows[currentIndex])
+                    // Up from the first row hands the cursor back to the field (it starts on none, like Roon).
+                    Keys.onUpPressed: { if (currentIndex <= 0) { currentIndex = -1; input.forceActiveFocus(); } else decrementCurrentIndex(); }
                     Keys.onEscapePressed: { root.closeSuggest(); input.forceActiveFocus(); }
                     delegate: Item {
                         id: sr

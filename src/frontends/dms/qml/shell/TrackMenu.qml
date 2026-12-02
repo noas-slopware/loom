@@ -29,6 +29,7 @@ Popup {
     signal viewArtistTracks(string name)
     signal editPlaylist(string oid)
     signal movePlaylist(string oid)
+    signal copyPlaylist(string oid)
     signal addToPlaylist(string kind, string oid, var args, bool canCreate)
     signal editTags(string kind, string oid)
     signal askName(string kind, string oid, string action, string title, string name)
@@ -384,6 +385,7 @@ Popup {
         }
         if (id === "deleteTag") { root.deleteTag(oid, title); return; }
         if (id === "move") { root.movePlaylist(oid); return; }
+        if (id === "copy" && k === "playlist") { root.copyPlaylist(oid); return; }
         if (id === "copy") { root.askName(k, oid, "copy", "Copy playlist", title + " (copy)"); return; }
         if (id === "deletePlaylist") { root.confirmDelete(k, oid, title); return; }
         if (id === "saveMix") { Roon.muse("saveDailyMix", en.call ? en.call.args : { oid: oid }); root.toast("Saving the mix as a playlist."); return; }

@@ -985,6 +985,7 @@ Flickable {
                 title: "Prefer edited versions (\"Clean\")"; detail: "This does not block access to explicit content."
                 checked: !!Roon.corePrefs.preferEdited; onToggled: on => Roon.setCorePref("preferEdited", on)
             }
+            LinkText { text: "More info"; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/streaming-content-preferences") }
             Note { topPadding: Ui.spacingM; text: "How would you like Roon to treat MQA encoded content?" }
             Repeater {
                 id: mqa
@@ -1423,37 +1424,7 @@ Flickable {
                 onClicked: roonOsDlg.begin()
                 trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "search"; text: "Find Roon OS"; onClicked: roonOsDlg.begin() }
             }
-            DDialog {
-                id: roonOsDlg
-                readonly property var ro: Roon.roonOs || ({})
-                function begin() { Roon.muse("roonOsScan"); open(); }
-                heading: "Roon OS Devices"
-                bodySpacing: 2
-                StyledText { visible: !!roonOsDlg.ro.searching || (roonOsDlg.ro.items || []).length === 0; width: parent.width; text: "Searching for Roon OS Server..."; font.weight: Ui.fontWeightMedium }
-                StyledText { visible: (roonOsDlg.ro.items || []).length === 0; width: parent.width; text: "Make sure your Nucleus or Roon OS Server is turned on and connected to your network."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                Repeater {
-                    model: roonOsDlg.ro.items || []
-                    delegate: ListRow {
-                        required property var modelData
-                        required property int index
-                        width: roonOsDlg.availableWidth
-                        height: osCol.implicitHeight + Ui.spacingM * 2
-                        first: index === 0
-                        last: index === (roonOsDlg.ro.items || []).length - 1
-                        onClicked: Ui.openWebLink(modelData.url)
-                        Column {
-                            id: osCol
-                            anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                            StyledText { width: parent.width; text: [modelData.vendor, modelData.model].filter(x => !!x).join(" ") || "Roon OS"; font.pixelSize: Ui.fontSizeLarge }
-                            StyledText { width: parent.width; text: modelData.ip || ""; color: Theme.primary }
-                            StyledText { width: parent.width; visible: !!modelData.version; text: "Version: " + (modelData.version || ""); color: Theme.onSurfaceVariant }
-                            StyledText { width: parent.width; visible: !!modelData.serial; text: "Serial: " + (modelData.serial || ""); color: Theme.onSurfaceVariant }
-                        }
-                    }
-                }
-                LinkText { text: "More about Roon OS"; color: Theme.primary; topPadding: Ui.spacingS; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/RoonOSInfo") }
-                buttons: [ DButton { variant: "filled"; text: "Done"; onClicked: roonOsDlg.close() } ]
-            }
+            RoonOsDialog { id: roonOsDlg }
         }
 
         // ================================ Roon ARC =============================================

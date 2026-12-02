@@ -449,10 +449,23 @@ Item {
                                 Rectangle { anchors.fill: parent; visible: row.nowPlaying; radius: Theme.radius("s"); color: Theme.withAlpha(Theme.secondaryContainer, 0.85) }
                                 NowPlayingBars { anchors.centerIn: parent; visible: row.nowPlaying; color: Theme.onSecondaryContainer }
                             }
+                            // Roon's favorite / ban heart on a track row (set_favorite:common-track-browser).
+                            DIconButton {
+                                id: rowHeart
+                                visible: row.isTrack && (row.full.favorite !== undefined || row.full.banned !== undefined)
+                                anchors.right: parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                buttonSize: 36; iconSize: Ui.iconSizeMedium
+                                icon: row.full.banned ? "block" : "favorite"
+                                iconFilled: !!row.full.favorite
+                                iconColor: row.full.favorite ? Theme.error : Theme.onSurfaceVariant
+                                tooltip: row.full.banned ? "Banned" : row.full.favorite ? "Remove from favorites" : "Add to favorites"
+                                onClicked: Roon.trackAction(row.full.oid, row.full.favorite ? "unfavorite" : "favorite")
+                            }
                             Column {
                                 anchors.left: lead.right
                                 anchors.leftMargin: Ui.spacingM
-                                anchors.right: parent.right
+                                anchors.right: rowHeart.visible ? rowHeart.left : parent.right
                                 anchors.verticalCenter: parent.verticalCenter
                                 StyledText {
                                     width: parent.width
@@ -465,6 +478,28 @@ Item {
                                     visible: text !== ""
                                     text: row.isTrack ? "" : row.kind === "skipped" && row.full.reasonText ? row.full.reasonText : row.model.subtitle || ""
                                     color: row.kind === "skipped" && row.full.reasonText ? Theme.error : Theme.onSurfaceVariant
+                                }
+                                // A track's marks: red "Unavailable" / "Corrupt" / "Live", the lyrics marks and its source.
+                                StyledText {
+                                    readonly property var marks: [].concat(row.full.available === false ? ["Unavailable"] : [], row.full.corrupt ? ["Corrupt"] : [], row.full.isLive ? ["Live"] : [])
+                                    readonly property var info: [].concat(row.full.hasLrc ? ["LRC"] : row.full.hasLyrics ? ["Lyrics"] : [], row.full.service !== undefined ? [row.full.service || "Local"] : [])
+                                    visible: row.isTrack && marks.length + info.length > 0
+                                    width: parent.width
+                                    textFormat: Text.StyledText
+                                    text: marks.map(m => "<font color=\"" + Theme.error + "\">" + m + "</font>").concat(info).join("  ")
+                                    font.pixelSize: Ui.fontSizeSmall
+                                    color: Theme.onSurfaceVariant
+                                }
+                                // Artist and album as links (track_browser_track_artists, the album link).
+                                LinkLine {
+                                    readonly property var people: (row.full.artists || [])
+                                    visible: row.isTrack && people.length > 0
+                                    width: parent.width
+                                    links: people
+                                    separator: " / "
+                                    fontSize: Ui.fontSizeSmall
+                                    elide: Text.ElideRight
+                                    onActivated: key => Window.window.openArtist(key, "")
                                 }
                             }
                             DButton {

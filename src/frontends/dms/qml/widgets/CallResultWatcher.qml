@@ -9,11 +9,15 @@ Item {
     property int since: 0
     property bool armed: false
     signal got(bool ok, string text)
+    // Roon's win_spinner text while the Core works on this call ("" = no busy window).
+    property string busyText: ({ createPlaylistFolder: "Creating...", createSmartPlaylist: "Creating...", renamePlaylistFolder: "Renaming...",
+                                 storageAdd: "Adding...", storageAddShare: "Adding...", storageEdit: "Saving..." })[call] || ""
     function arm() {
         since = Roon.callResult.seq > 0 ? Roon.callResult.seq : 0;
         armed = true;
+        if (busyText !== "") Ui.busy(busyText);
     }
-    function disarm() { armed = false; }
+    function disarm() { armed = false; if (busyText !== "") Ui.busyDone(); }
     Connections {
         target: Roon
         function onCallResultChanged() {
@@ -21,6 +25,7 @@ Item {
             if (!root.armed || r.call !== root.call || !(r.seq > root.since))
                 return;
             root.armed = false;
+            if (root.busyText !== "") Ui.busyDone();
             root.got(r.ok === true, r.text ? String(r.text) : "");
         }
     }

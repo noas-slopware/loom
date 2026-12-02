@@ -149,7 +149,9 @@ Rectangle {
                 color: Theme.onSurfaceVariant
             }
             Item {
-                visible: col.modelData.more !== ""
+                // Roon's View more: a list, the year histogram on Release date, the bitrate limits on Sample rate.
+                visible: col.modelData.more !== "" || (col.modelData.id === "decade" && (col.modelData.years || []).length > 1)
+                         || (col.modelData.id === "samplerate" && !!col.modelData.bitrate && col.modelData.bitrate.max > 0)
                 width: col.width
                 height: 30
                 StyledText {

@@ -30,6 +30,15 @@ Item {
     signal toggleFullScreen
     signal showShortcuts
     signal openAlerts
+    // The sidebar bottom bar opens these menus from its own buttons, upward.
+    function showMenuAt(which, item) {
+        const m = which === "bookmarks" ? bookmarkMenu : which === "more" ? moreMenu : profileMenu;
+        m.parent = item;
+        const h = m.height > 0 ? m.height : m.implicitHeight;
+        m.x = which === "profile" ? 0 : -(m.width > 0 ? m.width : m.implicitWidth) / 2;
+        m.y = -h - Ui.spacingS;
+        m.open();
+    }
     function openProfileMenu() { profileMenu.open(); }
     function openMoreMenu() { moreMenu.open(); }
     function openNotifications() { notifications.open(); }

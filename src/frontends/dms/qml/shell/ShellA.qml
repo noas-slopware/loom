@@ -337,12 +337,52 @@ Item {
             required property string modelData
             Shortcut {
                 sequence: index < 9 ? String(index + 1) : index === 9 ? "0" : "-"
-                enabled: root.win && root.win.drawerOpen
+                // The always-shown desktop rail answers them too (a focused text field keeps its own keys:
+                // Qt lets a TextInput override a plain-key shortcut).
+                enabled: root.win && (root.win.drawerOpen || !Ui.compact)
                 onActivated: { root.win.drawerOpen = false; root.win.navigate(modelData, {}); }
             }
         }
     }
     Shortcut { sequence: "Esc"; enabled: root.win && root.win.drawerOpen; onActivated: root.win.drawerOpen = false }
+    // Roon's hover arrows at the window edges (gesture_*_desktop_button, main.broo:2823-2835): a round
+    // arrow fades in when the pointer nears the left or right edge and steps through the history.
+    Repeater {
+        model: [{ side: "left", icon: "arrow_back", tip: "Back" }, { side: "right", icon: "arrow_forward", tip: "Forward" }]
+        delegate: Item {
+            id: edge
+            required property var modelData
+            readonly property bool isBack: modelData.side === "left"
+            readonly property bool can: root.win ? (isBack ? root.win.historyIndex > 0 : root.win.historyIndex < root.win.history.length - 1) : false
+            width: Ui.spacingXXL * 2; height: Ui.spacingXXL * 4
+            anchors.verticalCenter: parent.verticalCenter
+            x: isBack ? 0 : parent.width - width
+            visible: !Ui.compact && can
+            HoverHandler { id: edgeHover }
+            Rectangle {
+                id: edgeBtn
+                anchors.verticalCenter: parent.verticalCenter
+                x: edge.isBack ? Ui.spacingS : parent.width - width - Ui.spacingS
+                width: Ui.buttonHeightM; height: width; radius: width / 2
+                color: Theme.secondaryContainer
+                opacity: edgeHover.hovered ? 0.95 : 0
+                scale: edgeHover.hovered ? 1 : 0.8
+                Behavior on opacity { NumberAnimation { duration: Ui.defaultEffects } }
+                Behavior on scale { NumberAnimation { duration: Ui.defaultEffects } }
+                DIcon { anchors.centerIn: parent; name: edge.modelData.icon; color: Theme.onSecondaryContainer }
+                Accessible.role: Accessible.Button
+                Accessible.name: edge.modelData.tip
+                StateLayer { radius: parent.radius; hovered: edgeMouse.containsMouse; pressed: edgeMouse.pressed }
+                MouseArea {
+                    id: edgeMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: { if (edge.isBack) root.win.back(); else root.win.forward(); }
+                }
+            }
+        }
+    }
     // The mouse's back and forward buttons: Roon's history arrows (SH-28).
     TapHandler {
         acceptedButtons: Qt.BackButton | Qt.ForwardButton
@@ -379,6 +419,35 @@ Item {
     }
     VolumeFeedback { id: feedback; anchors.horizontalCenter: parent.horizontalCenter; y: Ui.spacingXXL * 2 }
 
+    // ---- Roon's busy window (win_spinner, SH-12): a spinner and one of the label__spinner_* texts while a
+    // call waits for the Core (Ui.busy / Ui.busyDone). A safety timer closes it if no answer ever comes.
+    Popup {
+        id: busyWindow
+        property string text: "Loading..."
+        parent: Overlay.overlay
+        anchors.centerIn: Overlay.overlay
+        modal: true
+        dim: true
+        focus: false
+        closePolicy: Popup.CloseOnEscape
+        padding: Ui.spacingXL
+        background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
+        Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
+        contentItem: Row {
+            spacing: Ui.spacingL
+            BusyIndicator { running: busyWindow.visible; anchors.verticalCenter: parent.verticalCenter; width: 40; height: 40 }
+            StyledText { anchors.verticalCenter: parent.verticalCenter; text: busyWindow.text; font.pixelSize: Ui.fontSizeLarge }
+        }
+        onOpened: busyGuard.restart()
+        onClosed: busyGuard.stop()
+        Timer { id: busyGuard; interval: 20000; onTriggered: busyWindow.close() }
+    }
+    Connections {
+        target: Ui
+        function onBusy(text) { busyWindow.text = text || "Loading..."; busyWindow.open(); }
+        function onBusyDone() { busyWindow.close(); }
+    }
+
     // ---- Drag and drop import (SH-84, SH-85, SH-86) ----------------------------------------------
     DropArea {
         anchors.fill: parent
@@ -405,13 +474,73 @@ Item {
         }
     }
 
+    // ---- Roon's "Added to ..." toasts (alerts.broo win_alert_*, SH-62) ---------------------------------
+    // Roon makes them in the client after its own actions, so Loom makes them from the command it sends:
+    // library, Listen Later, tag, playlist, folder; "N albums" / "N tracks" / ... for several items.
+    function countText(n, noun) { return n === 1 ? "1 " + noun : n + " " + noun + "s"; }
+    function addedToast(command, a) {
+        a = a || {};
+        const n = (a.oids && a.oids.length) || 0;
+        const tm = Roon.trackMenu || ({});
+        const nouns = { track: "track", artist: "artist", station: "live radio station", album: "album", composer: "composer", work: "composition" };
+        const what = a.title || (a.args && a.args.title) || (tm.oid && String(tm.oid) === String(a.oid) ? tm.title || "" : "") || a.name
+                     || (n > 1 ? countText(n, nouns[a.kind] || "item") : "");
+        switch (command) {
+        case "itemAction":
+            if (a.action === "addLibrary") return ["Added to library", what];
+            if (a.action === "listenLater") return ["Added to Listen Later", what];
+            if (a.action === "playlist") return ["Added to playlist", (a.args && a.args.playlistName) || what];
+            if (a.action === "newPlaylist") return ["Created playlist", (a.args && a.args.name) || what];
+            return null;
+        case "createPlaylist": return ["Created playlist", a.name || ""];
+        case "createTag": return ["Created tag", a.name || ""];
+        case "tagItem": return [a.on === false ? "Removed tag" : "Added to tag", a.tagName || a.name || ""];
+        case "copyPlaylistToFolder": return ["Copied playlist", a.name || ""];
+        case "movePlaylist": return ["Moved playlist", a.name || ""];
+        case "playlistFolderMove": return ["Moved folder", a.name || ""];
+        case "deletePlaylistFolder": return ["Deleted folder", a.name || ""];
+        case "dspHeadphoneExport": return ["Saved to parametric EQ!", ""];
+        case "playSelection":
+            return a.how === "listenLater" ? ["Added to Listen Later", n > 0 ? countText(n, nouns[a.kind] || "item") : ""] : null;
+        }
+        return null;
+    }
+    Connections {
+        target: Roon
+        function onCommandRequested(command, args) {
+            const t = root.addedToast(command, args);
+            if (t && root.snackbar) root.snackbar.show(t[1] ? t[0] + ": " + t[1] : t[0]);
+        }
+    }
+
+    TrayIcon { win: root.win }
+    BigImageDialog { id: bigImage }
+    Connections { target: Ui; function onBigImage(key) { bigImage.show(key); } }
+
+    // ---- Onboarding wizards (SH-80, SH-81) and Add Music (HM-53) -----------------------------------
+    OnboardingWizard { id: wizard; onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }) }
+    function openWizard(step) { wizard.openAt(step); }
+    AddMusicDialog { id: addMusic; onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }); onOpenWizard: root.openWizard("folders") }
+    function openAddMusic() { addMusic.open(); }
+    // Roon runs the wizards when a Core is set up; Loom offers them once per Core that has no enabled music
+    // location at all (never in mock, screenshot or dry runs).
+    Settings { id: wizardStore; category: "onboarding"; property string doneCores: "" }
+    readonly property bool needsWizard: !Ui.sandboxed && Roon.internalLink === "connected" && !!Roon.coreId
+        && (Roon.storage.locations || []).length > 0 && !(Roon.storage.locations || []).some(l => l.isEnabled)
+        && wizardStore.doneCores.split(",").indexOf(Roon.coreId) < 0
+    onNeedsWizardChanged: if (needsWizard) {
+        wizardStore.doneCores = (wizardStore.doneCores ? wizardStore.doneCores + "," : "") + Roon.coreId;
+        openWizard("folders");
+    }
+
     // ---- Support, About, Help (SH-56, SH-89) -------------------------------------------------------
     SupportDialog { id: supportDlg }
     function openSupport() { supportDlg.open(); }
 
     // ---- Core chooser (SH-71) and "Select a different Roon Server" ----------------------------------
     signal needHelpFinding
-    CoreChooser { id: chooser; onNeedHelpFinding: root.needHelpFinding() }
+    RoonOsDialog { id: roonOs }
+    CoreChooser { id: chooser; onNeedHelpFinding: root.needHelpFinding(); onConfigureRoonOs: roonOs.begin() }
     function chooseCore() { chooser.open(); }
     // At start without a chosen Core and several to pick from: Roon's chooser comes first.
     Timer {

@@ -12,6 +12,18 @@ Item {
     readonly property var rows: Roon.list("genres")
     readonly property real margin: Ui.spacingXL
     property var bar: null
+    // Roon's genre selection (GMS_select_all / GMS_select_none): the shared bar from loomd's `selectionBar` (surface genres, kind genre).
+    SelectionState {
+        id: genSel
+        surface: "genres"; kind: "genre"; context: "grid"
+        loadedRows: function () { const out = []; for (let i = 0; i < root.rows.count; i++) { const r = root.rows.get(i); if (r && r.oid) out.push({ key: String(r.oid), row: { oid: String(r.oid) } }); } return out; }
+    }
+    readonly property alias sel: genSel
+    readonly property bool selecting: genSel.active
+    function closeSelection() { genSel.close(); }
+    Shortcut { sequence: "Ctrl+A"; enabled: root.visible; onActivated: { if (!genSel.active) genSel.begin(); genSel.selectAll(); } }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: genSel.selectNone() }
+    Shortcut { sequence: "Esc"; enabled: root.selecting && root.visible; onActivated: genSel.close() }
     function focusFilter() { if (bar) bar.focusFilter(); }
     function setFilterText(t) { if (bar) bar.shotFilter(t); }
     readonly property string filterText: Roon.browserViews.genres ? Roon.browserViews.genres.filter || "" : ""
@@ -45,7 +57,17 @@ Item {
                 hasFocus: false; hasHeart: false; hasPlay: false
                 barWidth: grid.width - grid.gap
                 Component.onCompleted: root.bar = genresBar
-                tools: Component { SortButton { page: "genres" } }
+                tools: Component {
+                    Row {
+                        spacing: Ui.spacingS
+                        DButton {
+                            variant: genSel.active ? "filled" : "tonal"
+                            iconName: "checklist"; text: "Select"; buttonHeight: Ui.buttonHeightXS
+                            onClicked: genSel.toggleMode()
+                        }
+                        SortButton { page: "genres" }
+                    }
+                }
             }
             BusyIndicator { visible: root.rows.loading && root.rows.count === 0; running: visible; width: 64; height: 64 }
             StyledText {
@@ -82,10 +104,27 @@ Item {
                     wrapMode: Text.WordWrap
                     maximumLineCount: 2
                 }
+                // A picked tile: a wash of the primary colour and a tick.
+                readonly property bool ticked: genSel.active && genSel.ticked(String(cell.model.oid || ""))
+                Rectangle { anchors.fill: parent; radius: Theme.radius("l"); visible: parent.ticked; color: Theme.withAlpha(Theme.primary, 0.45); border.width: 3; border.color: Theme.primary }
+                DIcon { visible: parent.ticked; anchors.right: parent.right; anchors.top: parent.top; anchors.margins: Ui.spacingM; name: "check_circle"; filled: true; color: "#ffffff" }
                 StateLayer { radius: Theme.radius("l"); stateColor: "#ffffff"; hovered: area.containsMouse; pressed: area.pressed }
-                MouseArea { id: area; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { if (!ctx.consumeClick()) root.openGenre(cell.model.title || cell.model.key); } }
+                MouseArea {
+                    id: area
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: mouse => {
+                        if (ctx.consumeClick()) return;
+                        const oid = String(cell.model.oid || "");
+                        if (genSel.active && oid) genSel.toggle(oid, { oid: oid });
+                        else if ((mouse.modifiers & Qt.ControlModifier) && oid) { genSel.begin(); genSel.toggle(oid, { oid: oid }); }
+                        else root.openGenre(cell.model.title || cell.model.key);
+                    }
+                }
                 ContextTap { id: ctx; onRequested: (x, y) => { if (cell.model.oid) Ui.contextMenu("genre", String(cell.model.oid), cell, x, y, { title: cell.model.title || cell.model.key || "", play: false }); } }
             }
         }
     }
+    SelectionBar { sel: genSel; visible: genSel.active }
 }

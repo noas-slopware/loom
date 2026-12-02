@@ -116,6 +116,19 @@ Column {
         LinkText { text: "Privacy policy"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/privacypolicy") }
         LinkText { text: "Terms and conditions"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/termsconditions") }
     }
+    // The links of Roon's about footer and copyright window: open source, the change logs and the data credits.
+    Flow {
+        width: root.width
+        spacing: Ui.spacingL
+        bottomPadding: Ui.spacingM
+        LinkText { text: "Open source"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/oss") }
+        LinkText { text: "Open source components"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://roonlabs.com/open-source-components/") }
+        LinkText { text: "Change log"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/changelog") }
+        LinkText { text: "Roon Bridge change log"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/bridgechangelog?branch=production") }
+        LinkText { text: "MusicBrainz"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("https://musicbrainz.org/") }
+        LinkText { text: "CC0"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/MBzCC0") }
+        LinkText { text: "Xiph.Org"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; onActivated: Ui.openWebLink("http://www.xiph.org/") }
+    }
 
     // popup_version_device_info: "<label>  -  <value>" rows.
     DDialog {
