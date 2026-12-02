@@ -61,6 +61,7 @@ Kirigami.ScrollablePage {
             required property var modelData
             width: ListView.view.width
             hoverEnabled: false
+            background: null   // the row does nothing (its Unmerge link does): no focus highlight on the first row
             down: false
             contentItem: GridLayout {
                 columns: page.width > Kirigami.Units.gridUnit * 38 ? 4 : 1
