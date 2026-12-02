@@ -842,6 +842,9 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     // Connect on the first reply from our Core (or any Core the first time);
     // the rest of the reply window only matters when nothing answered.
     m_conns.push_back(m_sood.coreFound.scoped([this](const roon2::CoreInfo &c) {
+        m_coreProbes[c.uniqueId].lastSeenMs = loom::base::currentMSecsSinceEpoch();
+        if (!(m_haveCore && c.uniqueId == m_core.uniqueId))
+            probeCore(c);
         publishCores();
         if (m_session || m_choosingCore)
             return;
@@ -981,14 +984,76 @@ void LiveSource2::shutdown()
     }
 }
 
+void LiveSource2::probeCore(const roon2::CoreInfo &c)
+{
+    CoreProbe &p = m_coreProbes[c.uniqueId];
+    const int64_t now = loom::base::currentMSecsSinceEpoch();
+    if (p.session || (p.probedAtMs && now - p.probedAtMs < 60000))
+        return;
+    p.probedAtMs = now;
+    p.status = "connecting";
+    p.conns.clear();
+    p.session = std::make_unique<Session>(m_loop);
+    Session *s = p.session.get();
+    const std::string id = c.uniqueId;
+    auto done = [this, id](const std::string &status) {
+        const auto it = m_coreProbes.find(id);
+        if (it == m_coreProbes.end() || !it->second.session)
+            return;
+        it->second.status = status;
+        it->second.conns.clear();
+        it->second.session->close();
+        m_loop.deleteLater(std::move(it->second.session));
+        publishCores();
+    };
+    // RemoteBrokerV2.OnConnectResponse: ConnectResponse -> Connected ("Ready"), InvalidVersionResponse -> InvalidVersion
+    // ("Update required"); a connection that closes first -> ConnectionFailed ("Connection failed").
+    p.conns.push_back(s->connectMessage.scoped([done](const Json &msg) {
+        const std::string type = loom::base::jstr(loom::base::jget(msg, "_type"));
+        done(type.ends_with(".InvalidVersionResponse") ? "updateRequired" : type.ends_with(".ConnectResponse") ? "ready" : "connectionFailed");
+    }));
+    p.conns.push_back(s->closed.scoped([done](const std::string &) { done("connectionFailed"); }));
+    s->open(c.host, c.uniqueId);
+}
+
+// cores[]: {id, name, version, host, ipAddress, osVersion, lastSeenMs, status, statusText} (win_choosebroker,
+// login.broo:1289-1550: "Ready", "Connecting...", "Initializing...", "Connection failed" (+ "Last seen <time ago>"),
+// "Update required"). Loom's own Core: the live session's state.
 void LiveSource2::publishCores()
 {
+    auto row = [this](const roon2::CoreInfo &c) {
+        Json r = Json::object({{"id", c.uniqueId}, {"name", c.name}, {"version", c.version}, {"host", c.host},
+                               {"ipAddress", c.host}, {"osVersion", loom::base::jstr(c.props, "os_version")}});
+        std::string status;
+        if (m_haveCore && c.uniqueId == m_core.uniqueId) {
+            const Session::State st = m_session ? m_session->state() : Session::State::Closed;
+            if (loom::base::jbool(loom::base::jget(m_roon.props().get("coreVersionMismatch"), "active")))
+                status = "updateRequired";
+            else
+                status = st == Session::State::Ready     ? "ready"
+                         : st == Session::State::Loading ? "initializing"
+                         : st == Session::State::Connecting || st == Session::State::Idle ? "connecting"
+                                                         : "connectionFailed";
+        } else if (const auto it = m_coreProbes.find(c.uniqueId); it != m_coreProbes.end()) {
+            status = it->second.status;
+        } else {
+            status = "connecting";
+        }
+        if (const auto it = m_coreProbes.find(c.uniqueId); it != m_coreProbes.end() && it->second.lastSeenMs)
+            r["lastSeenMs"] = it->second.lastSeenMs;
+        r["status"] = status;
+        r["statusText"] = status == "ready"              ? "Ready"
+                          : status == "initializing"     ? "Initializing..."
+                          : status == "updateRequired"   ? "Update required"
+                          : status == "connectionFailed" ? "Connection failed"
+                                                         : "Connecting...";
+        return r;
+    };
     Json cores = Json::array();
     for (const roon2::CoreInfo &c : m_sood.cores())
-        cores.push_back(Json::object({{"id", c.uniqueId}, {"name", c.name}, {"version", c.version}, {"host", c.host}}));
+        cores.push_back(row(c));
     if (m_haveCore && std::ranges::none_of(cores, [&](const Json &v) { return loom::base::jstr(v, "id") == m_core.uniqueId; }))
-        cores.insert(cores.begin(), Json::object({{"id", m_core.uniqueId}, {"name", m_core.name},
-                                                  {"version", m_core.version}, {"host", m_core.host}}));
+        cores.insert(cores.begin(), row(m_core));
     m_roon.setCores(cores, m_haveCore ? m_core.uniqueId : std::string(), m_haveCore ? m_core.version : std::string());
 }
 

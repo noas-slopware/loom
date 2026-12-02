@@ -118,6 +118,19 @@ private:
               const std::string &what);
     std::vector<uint64_t> albumTrackOids() const;
     void publishCores();
+    // win_choosebroker's per-Core state (SH-71): Roon's DistributedBroker connects to every Core it discovers
+    // (RemoteBrokerV2.Heartbeat -> InitConnection.Connect) and the card shows that connection's status. loomd opens a
+    // short Session to each Core other than its own when discovery finds it (again at most once a minute while
+    // discovery keeps answering), takes the first handshake reply and closes it.
+    struct CoreProbe {
+        std::unique_ptr<Session> session;
+        std::string status = "connecting";   // connecting | initializing | ready | connectionFailed | updateRequired
+        int64_t lastSeenMs = 0;              // the last SOOD reply (RemoteBrokerV2._last_seen)
+        int64_t probedAtMs = 0;
+        std::vector<loom::base::ScopedConnection> conns;
+    };
+    std::map<std::string, CoreProbe> m_coreProbes;
+    void probeCore(const roon2::CoreInfo &c);
     void publishProfiles();
     void restartLibrary();
 

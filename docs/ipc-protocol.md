@@ -1464,6 +1464,15 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
 - `exportPauseAll` (= exportCancel; Export.PauseAll: every active group Paused, the running one after its current track),
   `exportResumeAll` (Export.RetryAll: failed groups back to the active list, Paused ones Pending; the destination's
   .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: the completed list empties).
+- `cores[]` (the Core chooser, win_choosebroker, SH-71): `{id, name, version, host, ipAddress, osVersion, lastSeenMs,
+  status, statusText}`. `status` connecting | initializing | ready | connectionFailed | updateRequired, `statusText`
+  "Connecting..." / "Initializing..." / "Ready" / "Connection failed" / "Update required". Roon's DistributedBroker
+  connects to every Core it discovers (RemoteBrokerV2.Heartbeat); loomd opens a short Session to each Core other than
+  its own when discovery finds it (again at most once a minute while discovery answers), takes the first handshake
+  reply (ConnectResponse -> ready, InvalidVersionResponse -> updateRequired, closed -> connectionFailed) and closes
+  it. Its own Core's status is the live session's. `lastSeenMs` is the last discovery reply (RemoteBrokerV2._last_seen;
+  Roon: "Last seen <time ago>" under "Connection failed"). `osVersion` comes from the discovery reply when the Core
+  sends one.
 - `disconnectCore`: the Server card's "Disconnect": both links drop, the chosen Core is forgotten, discovery keeps `cores`
   filled and nothing connects until `chooseCore` / `connectManualCore`.
 - `focusMore {column: "tags", tagProfile?, sharedTags?}`: the Tags picker's whose-tags drop-down; rows carry `profile`,
