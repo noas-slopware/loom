@@ -76,7 +76,7 @@ std::vector<JsonObject *> sorted(std::vector<JsonObject *> rows, const Sort &s)
 GtkWidget *sortDropdown(const std::string &id, bool frequency, std::function<void()> changed)
 {
     auto sort = std::make_shared<Sort>(loadSort(id));
-    GtkWidget *box = hbox(sp::xs);
+    GtkWidget *box = hbox(sp::toolbar);
     GtkWidget *sortLabel = label("Sort by", {"dim-label", "caption"});
     gtk_box_append(GTK_BOX(box), sortLabel);
     auto place = [sortLabel] { gtk_widget_set_visible(sortLabel, !windowCollapsed()); };   // a phone keeps the room for the title

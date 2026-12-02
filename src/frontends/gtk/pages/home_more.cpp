@@ -181,7 +181,7 @@ GtkWidget *homeDiscoverTile()
     GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_hexpand(col, TRUE);
     gtk_box_append(GTK_BOX(col), label("Discover", {"title-3"}));
-    GtkWidget *t = label("Roon’s classic way to explore your library and re-discover music you’ve collected.", {"dim-label"});
+    GtkWidget *t = label("Loom’s classic way to explore your library and re-discover music you’ve collected.", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(t), 1);   // wraps to the tile's width instead of asking for the whole sentence

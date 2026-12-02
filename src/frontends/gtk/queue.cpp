@@ -371,7 +371,7 @@ void refreshSelectionUi(QueueView *q)
 
 GtkWidget *selectionBar(QueueView *q)
 {
-    GtkWidget *bar = hbox(sp::xs);
+    GtkWidget *bar = hbox(sp::toolbar);
     setMargins(bar, 0, sp::s, 0, sp::s);
     GtkWidget *close = iconButton("window-close-symbolic", "Clear selection", {"flat", "circular"});
     gtk_widget_set_name(close, "queue-sel-close");
@@ -616,7 +616,7 @@ void radioRebuild(QueueView *q)
     }
     gtk_widget_set_visible(q->radioBox, TRUE);
     const bool running = jbool(ri, "running");
-    GtkWidget *head = hbox(sp::xs);
+    GtkWidget *head = hbox(sp::toolbar);
     GtkWidget *t = label("Roon Radio", {"heading"});
     gtk_widget_set_hexpand(t, TRUE);
     gtk_box_append(GTK_BOX(head), t);
@@ -699,7 +699,7 @@ GtkWidget *queuePage()
 
     // header: remaining text, Clear upcoming / Clear all, loop, shuffle, ⋮
     q->bars = gtk_stack_new();
-    GtkWidget *bar = hbox(sp::xs);
+    GtkWidget *bar = hbox(sp::toolbar);
     setMargins(bar, 0, sp::s, 0, sp::s);
     q->count = label("", {"heading"});
     gtk_widget_set_hexpand(q->count, TRUE);

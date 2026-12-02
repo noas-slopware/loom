@@ -70,7 +70,7 @@ GtkWidget *recCard(JsonObject *it, GtkWidget *anchorForFeedback, bool vertical)
     gtk_label_set_max_width_chars(GTK_LABEL(al), 1);
     gtk_box_append(GTK_BOX(t), al);
     gtk_box_append(GTK_BOX(card), t);
-    GtkWidget *btns = hbox(sp::xs);
+    GtkWidget *btns = hbox(sp::toolbar);
     gtk_widget_set_halign(btns, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(btns, GTK_ALIGN_CENTER);
     GtkWidget *up = iconButton("loom-thumbs-up-symbolic", "Add to queue", {"flat", "circular", "thumb"});

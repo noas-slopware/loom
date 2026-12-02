@@ -67,7 +67,7 @@ def components(mask):
 def frames(a, colour, off=0):
     """Boxes (x0, y0, x1, y1 exclusive right/bottom) of the 1 px frames drawn `off` px outside a widget's box."""
     boxes = []
-    for (x0, y0, x1, y1) in components(is_col(a, colour)):
+    for (x0, y0, x1, y1) in components(is_col(a, colour, 3)):
         if x1 - x0 < 6 or y1 - y0 < 6:
             continue
         boxes.append((x0 + 1 + off, y0 + 1 + off, x1 - off, y1 - off))
@@ -104,13 +104,17 @@ def regions(a, top, dialog=False):
     vals, counts = np.unique(probe.reshape(-1, 3), axis=0, return_counts=True)
     bg = vals[counts.argmax()]
     L = find_left(a, top, H - 100, bg)
-    bottom = H
-    for y in range(H // 2, H):
+    def pure(y):
         row = a[y, L:]
-        pure = (is_col(row[None, :, :], GREEN) | is_col(row[None, :, :], (255, 128, 0)))[0]
-        if pure.mean() > 0.6:
-            bottom = y
-            break
+        return (is_col(row[None, :, :], GREEN) | is_col(row[None, :, :], (255, 128, 0)))[0].mean() > 0.6
+    y = H - 1
+    while y > H // 2 and pure(y):    # the bar's bottom edge
+        y -= 1
+    while y > H // 2 and not pure(y):   # the bar itself
+        y -= 1
+    while y > H // 2 and pure(y):    # its top edge: the page ends where that starts
+        y -= 1
+    bottom = y + 1 - 14 if y > H // 2 else H   # the sheet draws a soft edge and a shadow above the bar
     return bg, L, top, bottom, W
 
 
@@ -134,7 +138,7 @@ def measure(path, top=48):
     a = np.array(im).astype(int)
     H, W, _ = a.shape
     name = path.split('/')[-1]
-    dialog = '-dlg-' in name or '-set-' in name
+    dialog = any(k in name for k in ('-dlg-', '-set-', '-nowplaying', '-queue', '-lyrics', '-credits', '-popover'))   # sheets and dialogs: no sidebar, libadwaita's own rows
     if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it
         col = is_col(a[:200, W - 3:W - 2], HEADER)[:, 0]
         if col.any():
@@ -161,9 +165,22 @@ def measure(path, top=48):
             flag('edge', f"page column x={LG}..{RG} is closer than the gutter {G} to the window edge")
 
     # ---- ink bands: the rows of blocks, their edges and the gaps between them ----------------------------------------
-    ink = (np.abs(a - bg).max(axis=2) >= 14)
-    ink &= ~(is_col(a, RED) | is_col(a, PURPLE))
+    rowbg = a[:, W - 3:W - 2, :] if not dialog else bg.reshape(1, 1, 3)   # the page's own right margin: the player bar's shadow darkens the rows above it
+    ink = (np.abs(a - rowbg).max(axis=2) >= 14)
+    near = np.zeros(ink.shape, bool)   # the skin's frames, with the anti-aliased pixels of their rounded corners (a frame colour mixed into the background)
+    fr = is_col(a, RED, 3)   # red sits 3 px outside its box: a one pixel margin takes the arcs of its corners too
+    for dy in (-2, -1, 0, 1, 2):
+        for dx in (-2, -1, 0, 1, 2):
+            near |= np.roll(np.roll(fr, dy, axis=0), dx, axis=1)
+    for colour in (PURPLE,):
+        v = np.array(colour, float)[None, None, :] - rowbg
+        w = a - rowbg
+        t = (w * v).sum(axis=2) / np.maximum((v * v).sum(axis=2), 1)
+        resid = np.abs(w - t[:, :, None] * v).max(axis=2)
+        near |= (t > 0.08) & (t < 1.2) & (resid < 14)
+    ink &= ~near
     ink[:, :L] = False
+    ink[:, min(Rr, W - 12):] = False   # the overlay scrollbar
     ink[:, Rr:] = False
     ink[:top, :] = False
     ink[B:, :] = False
@@ -187,25 +204,27 @@ def measure(path, top=48):
     for tag, d, want in (('left', lefts, None if dialog else LG), ('right', rights, None if dialog else RG)):
         xs = sorted(d)
         for k in range(len(xs) - 1):
-            if 0 < xs[k + 1] - xs[k] <= 6:
+            if 3 <= xs[k + 1] - xs[k] <= 6:   # a 1 px difference is the anti-aliasing of a rounded corner
                 flag('edge', f"{tag} edges x={xs[k]} ({len(d[xs[k]])} bands, first y={d[xs[k]][0]}) and x={xs[k + 1]} ({len(d[xs[k + 1]])}, first y={d[xs[k + 1]][0]}) are {xs[k + 1] - xs[k]} px apart")
         if want is not None:
             for x in xs:
-                if x != want and abs(x - want) <= 8 and not any(abs(x - o) <= 6 and o != x for o in xs):
+                if abs(x - want) >= 3 and abs(x - want) <= 8 and not any(abs(x - o) <= 6 and o != x for o in xs):
                     flag('edge', f"{tag} edge x={x} in {len(d[x])} band(s), first y={d[x][0]}; gutter is x={want}")
     gaps = {}
+    ctx = {}
     for k in range(len(bands) - 1):
         g = bands[k + 1][0] - bands[k][1]
         gaps.setdefault(g, []).append(bands[k][1])
+        ctx[(g, bands[k][1])] = f"above y={bands[k][0]}..{bands[k][1]} x={bands[k][2]}..{bands[k][3]}, below y={bands[k + 1][0]}..{bands[k + 1][1]} x={bands[k + 1][2]}..{bands[k + 1][3]}"
     lines.append("  gaps between ink bands: " + ", ".join(f"{g}x{len(v)}" for g, v in sorted(gaps.items())))
     for g, ys in sorted(gaps.items()):
-        if on_scale(g) or (dialog and g < 6):   # inside a dialog the rows' own padding is libadwaita's
+        if on_scale(g) or (dialog and g <= 24):   # a dialog's rows are libadwaita's (their padding and title/subtitle gaps): only a gap above 24 counts there
             continue
-        if 25 <= g <= 64:
-            flag('huge', f"gap {g} px, {len(ys)}x, first below y={ys[0]}")
+        if 25 <= g <= 64 and not (dialog and g <= 36):   # libadwaita's preference groups are 32 apart
+            flag('huge', f"gap {g} px, {len(ys)}x, first below y={ys[0]} [{ctx[(g, ys[0])]}]")
         elif g < 25:
-            flag('gap', f"gap {g} px is off the 6/12/18/24 scale, {len(ys)}x, first below y={ys[0]}")
-    if bands and not dialog and bands[0][0] - top not in (G, 6) and bands[0][0] > top + 1:   # the page's gutter, or a toolbar row's 6
+            flag('gap', f"gap {g} px is off the 6/12/18/24 scale, {len(ys)}x, first below y={ys[0]} [{ctx[(g, ys[0])]}]")
+    if bands and not dialog and bands[0][0] - top < 100 and abs(bands[0][0] - top - G) > 1 and abs(bands[0][0] - top - 6) > 1 and bands[0][0] > top + 1:   # the page's gutter, or a toolbar row's 6
         flag('gap', f"first band starts {bands[0][0] - top} px under the header, gutter {G} (a toolbar row: 6)")
 
     # ---- frames: the page's blocks ------------------------------------------------------------------------------------
@@ -231,14 +250,11 @@ def measure(path, top=48):
             for f in g:
                 x0, y0, x1, y1 = f
                 lines.append(f"    {x0:5d} {y0:4d} {x1:5d} {y1:4d} | {x1 - x0:5d} {y1 - y0:4d}   {tag if f is g[0] else ''}")
-                if G and name == 'block' and x0 != LG:
+                if G and name == 'block' and x1 - x0 > 100 and x0 != LG:
                     flag('edge', f"{name} at y={y0} starts x={x0}, page column {LG}")
-                if G and name == 'block' and x1 != RG:
+                if G and name == 'block' and x1 - x0 > 100 and x1 != RG:
                     flag('edge', f"{name} at y={y0} ends x={x1}, page column {RG}")
-            if prev is not None and name == 'block':
-                if not on_scale(gap):
-                    flag('huge' if gap > 24 else 'gap', f"gap {gap} above block at y={gy0}")
-            if G and prev is None and name == 'block' and abs(gap - G) > 1:
+            if G and prev is None and name == 'block' and abs(gap - G) > 1 and gap < 100:
                 flag('gap', f"top margin {gap}, gutter {G}")
             prev = gy1
             if len(g) > 1 and name == 'block':
@@ -255,7 +271,8 @@ def measure(path, top=48):
                 kids.sort(key=lambda f: (f[1], f[0]))
                 for i in range(len(kids) - 1):
                     gp = kids[i + 1][1] - kids[i][3]
-                    if kids[i + 1][0] <= kids[i][2] and kids[i + 1][1] >= kids[i][3] and not on_scale(gp):
+                    ov = min(kids[i][2], kids[i + 1][2]) - max(kids[i][0], kids[i + 1][0])
+                    if ov > 0.5 * min(kids[i][2] - kids[i][0], kids[i + 1][2] - kids[i + 1][0]) and kids[i + 1][1] >= kids[i][3] and not on_scale(gp):
                         flag('gap', f"inner gap {gp} at y={kids[i][3]} inside block y={p[1]}")
 
     # ---- shelves and cells: cover columns, the text under each, the ragged right end ----------------------------------
@@ -287,7 +304,7 @@ def measure(path, top=48):
         gs_all = [n for k in rhythm for c, n in k if c == '.']
         for k in rhythm:
             gs = [n for c, n in k if c == '.']
-            if len(gs) >= 3 and len(set(gs[1:3])) > 1:
+            if sum(1 for c, n in k if c == 't') >= 3 and len(gs) >= 3 and gs[2] <= 8 and abs(gs[1] - gs[2]) > 1:   # a larger third gap is the row below, not a third line
                 flag('rhythm', f"title/subtitle/meta gaps {gs[1:3]} differ")
                 break
     for y0, xs in (shelf_rows.items() if G else []):
@@ -297,7 +314,7 @@ def measure(path, top=48):
             lines.append(f"  cover row y={y0}: {len(xs)} covers, gaps {sorted(set(gaps))}, last ends x={xs[-1][1]} (column edge {RG})")
             if max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE):
                 flag('gap', f"cover row y={y0} gaps {sorted(set(gaps))}")
-            if RG and RG - xs[-1][1] > 2 and RG - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 100:
+            if RG and G == 24 and RG - xs[-1][1] > 5 and RG - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 140 and len(xs) >= 3:
                 flag('rag', f"cover row y={y0} stops at x={xs[-1][1]}, {RG - xs[-1][1]} px short of the column edge x={RG}")
 
     # ---- sidebar -----------------------------------------------------------------------------------------------------

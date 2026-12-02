@@ -35,6 +35,8 @@ static void loom_focus_box_init(LoomFocusBox *) {}
 struct LoomSquare {
     GtkWidget parent;
     GtkWidget *child;
+    int lastWidth;
+    guint idle;
 };
 struct LoomSquareClass {
     GtkWidgetClass parent_class;
@@ -60,12 +62,23 @@ static void loom_square_allocate(GtkWidget *w, int width, int height, int baseli
     auto *self = reinterpret_cast<LoomSquare *>(w);
     if (self->child)
         gtk_widget_allocate(self->child, width, height, baseline, nullptr);
-    if (height != width)
-        gtk_widget_queue_resize(w);   // the height asked for was computed from an older width: ask again
+    if (height != width && width != self->lastWidth && !self->idle) {   // the height asked for was computed from an older width: ask again, once the allocation is over
+        self->lastWidth = width;
+        self->idle = g_idle_add_full(G_PRIORITY_HIGH_IDLE, +[](gpointer d) -> gboolean {
+            auto *sq = static_cast<LoomSquare *>(d);
+            sq->idle = 0;
+            gtk_widget_queue_resize(GTK_WIDGET(sq));
+            return G_SOURCE_REMOVE;
+        }, self, nullptr);
+    }
 }
 static void loom_square_dispose(GObject *o)
 {
     auto *self = reinterpret_cast<LoomSquare *>(o);
+    if (self->idle) {
+        g_source_remove(self->idle);
+        self->idle = 0;
+    }
     if (self->child) {
         gtk_widget_unparent(self->child);
         self->child = nullptr;
@@ -403,6 +416,16 @@ void setMargins(GtkWidget *w, int top, int end, int bottom, int start)
     gtk_widget_set_margin_start(w, start);
 }
 void setMargins(GtkWidget *w, int all) { setMargins(w, all, all, all, all); }
+
+void gutterMargins(GtkWidget *w, int top, int bottom)
+{
+    auto apply = [w, top, bottom] {
+        const int side = windowCollapsed() ? sp::gutterNarrow : sp::gutter;
+        setMargins(w, top, side, bottom, side);
+    };
+    apply();
+    onCollapsedChanged(w, apply);
+}
 
 // ============================================================================================
 // covers & people
@@ -1145,12 +1168,15 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
     s.root = vbox(sp::m);
     gtk_widget_add_css_class(s.root, "shelf");
     s.header = hbox(sp::m);
+    gtk_widget_set_size_request(s.header, -1, 36);   // a heading row is as tall as its arrow buttons whether they show or not: shelves with and without arrows have the same header
     GtkWidget *t = label(title, {"title-4"});
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
     gtk_widget_set_visible(t, !title.empty());   // a shelf Roon gives no heading keeps its arrows only
     gtk_box_append(GTK_BOX(s.header), t);
-    gtk_box_append(GTK_BOX(s.header), spacer());
-    GtkWidget *arrows = hbox(sp::xs);
+    GtkWidget *gap = spacer();
+    g_object_set_data(G_OBJECT(gap), "header-spacer", GINT_TO_POINTER(1));
+    gtk_box_append(GTK_BOX(s.header), gap);
+    GtkWidget *arrows = hbox(sp::toolbar);
     GtkWidget *prev = iconButton("go-previous-symbolic", "Previous", {"circular", "flat"});
     GtkWidget *next = iconButton("go-next-symbolic", "Next", {"circular", "flat"});
     gtk_box_append(GTK_BOX(arrows), prev);
@@ -1170,11 +1196,39 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
     GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(sw));
     if (windowCollapsed())   // phones swipe the row; the arrows would push the header wider than the screen
         g_object_set_data(G_OBJECT(arrows), "force-hidden", GINT_TO_POINTER(1));
-    auto update = [adj, arrows, prev, next] {
+    // A change of visibility inside a layout pass would allocate the arrows in a header that was measured without them (GTK warns of a
+    // negative height under themes that pad buttons), so once the shelf is on screen it is made between two passes.
+    auto setVisible = [](GtkWidget *w, bool v) {
+        if (gtk_widget_get_visible(w) == v)
+            return;
+        if (!gtk_widget_get_mapped(w)) {
+            gtk_widget_set_visible(w, v);
+            return;
+        }
+        struct D {
+            GtkWidget *w;
+            bool v;
+        };
+        g_idle_add_once(+[](gpointer d) {
+            auto *x = static_cast<D *>(d);
+            gtk_widget_set_visible(x->w, x->v);
+            g_object_unref(x->w);
+            delete x;
+        }, new D{GTK_WIDGET(g_object_ref(w)), v});
+    };
+    auto update = [adj, arrows, prev, next, header = s.header, setVisible] {
         const double v = gtk_adjustment_get_value(adj), up = gtk_adjustment_get_upper(adj), page = gtk_adjustment_get_page_size(adj);
-        gtk_widget_set_visible(arrows, up > page + 1 && !g_object_get_data(G_OBJECT(arrows), "force-hidden"));
+        const bool arrowsOn = up > page + 1 && !g_object_get_data(G_OBJECT(arrows), "force-hidden");
+        setVisible(arrows, arrowsOn);
         gtk_widget_set_sensitive(prev, v > 0.5);
         gtk_widget_set_sensitive(next, v < up - page - 0.5);
+        // A shelf without a title whose arrows are hidden has nothing in its header: the header goes, with the gap it would leave.
+        if (!g_object_get_data(G_OBJECT(header), "header-pinned")) {
+            bool any = arrowsOn;
+            for (GtkWidget *c = gtk_widget_get_first_child(header); c && !any; c = gtk_widget_get_next_sibling(c))
+                any = c != arrows && gtk_widget_get_visible(c) && !g_object_get_data(G_OBJECT(c), "header-spacer");
+            setVisible(header, any);
+        }
     };
     on(adj, "changed", update);
     on(adj, "value-changed", update);
@@ -1186,16 +1240,22 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
             return;
         GtkWidget *first = gtk_widget_get_first_child(row);
         AlbumCell *lead = first ? AlbumCell::from(first) : nullptr;
+        // the cell's own size, or the size a card tagged "shelf-fit-width" asks for
+        const int base = lead ? (lead->round() ? 0 : lead->baseSize()) : first ? GPOINTER_TO_INT(g_object_get_data(G_OBJECT(first), "shelf-fit-width")) : 0;
         const int avail = int(gtk_adjustment_get_page_size(adj));
-        if (!lead || lead->round() || avail < 100)
+        if (base <= 0 || avail < 100)
             return;
-        const int gap = sp::cell, base = lead->baseSize();
+        const int gap = sp::cell;
         const int n = std::max(1, (avail + gap) / (base + gap));
         const int spare = avail - (n - 1) * gap, w = spare / n, extra = spare % n;
         int i = 0;
-        for (GtkWidget *c = first; c; c = gtk_widget_get_next_sibling(c), ++i)
+        for (GtkWidget *c = first; c; c = gtk_widget_get_next_sibling(c), ++i) {
+            const int cw = w + (i < extra ? 1 : 0);
             if (AlbumCell *ac = AlbumCell::from(c))
-                ac->setWidth(w + (i < extra ? 1 : 0));
+                ac->setWidth(cw);
+            else if (g_object_get_data(G_OBJECT(c), "shelf-fit-width"))
+                gtk_widget_set_size_request(c, cw, -1);
+        }
     };
     on(adj, "changed", fit);
     onClick(prev, [adj, sw] { scrollTo(adj, sw, gtk_adjustment_get_value(adj) - gtk_adjustment_get_page_size(adj) * 0.9); });
@@ -2019,7 +2079,7 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
     gtk_widget_add_css_class(card, "editorial");
     g_object_set_data_full(G_OBJECT(card), "ed", e, +[](gpointer p) { delete static_cast<EdState *>(p); });
 
-    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 18 : 24);
+    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? sp::l : sp::xl);
     setMargins(row, sp::l);
     gtk_box_append(GTK_BOX(card), row);
 

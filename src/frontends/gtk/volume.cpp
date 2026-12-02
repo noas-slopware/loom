@@ -147,7 +147,7 @@ GtkWidget *sliderRow(JsonObject *o, GtkWidget *pop)
     const std::string oid = jstr(o, "id");
     const double lo = hardMin(o), hi = hardMax(o), soft = softLimit(o);
     GtkWidget *col = vbox(0);
-    GtkWidget *row = hbox(sp::xs);
+    GtkWidget *row = hbox(sp::toolbar);
     GtkWidget *mute = iconButton(jbool(o, "muted") ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic", jbool(o, "muted") ? "Unmute" : "Mute", {"flat", "circular"});
     gtk_widget_set_valign(mute, GTK_ALIGN_CENTER);
     gtk_widget_set_name(mute, ("volume-mute-" + oid).c_str());
@@ -230,7 +230,7 @@ GtkWidget *sliderRow(JsonObject *o, GtkWidget *pop)
 GtkWidget *incrementalRow(JsonObject *o)
 {
     const std::string oid = jstr(o, "id");
-    GtkWidget *row = hbox(sp::xs);
+    GtkWidget *row = hbox(sp::toolbar);
     GtkWidget *hint = label("", {"dim-label"});
     gtk_widget_set_hexpand(hint, TRUE);
     gtk_widget_set_name(hint, ("volume-hint-" + oid).c_str());
@@ -297,7 +297,7 @@ void fillVolumePopup(GtkWidget *box, GtkWidget *pop)
     const bool audioInput = hasPrefix(jstr(z, "mode"), "AudioInput");
 
     // the zone's buttons (Roon's row above the list)
-    GtkWidget *head = hbox(sp::xs);
+    GtkWidget *head = hbox(sp::toolbar);
     GtkWidget *name = label(jstr(z, "name"), {"heading"});
     gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
     gtk_widget_set_hexpand(name, TRUE);

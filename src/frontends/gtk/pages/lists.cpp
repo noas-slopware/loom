@@ -451,7 +451,7 @@ GtkWidget *cellsFlow()
 
 GtkWidget *sourceBadges(JsonArray *sources)
 {
-    GtkWidget *box = hbox(sp::xs);
+    GtkWidget *box = hbox(sp::toolbar);
     for (guint i = 0; i < jlen(sources); ++i) {
         const std::string s = jstrAt(sources, i);
         if (s == "library") {   // Roon: library copies say "Local"

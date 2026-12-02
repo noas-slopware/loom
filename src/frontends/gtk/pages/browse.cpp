@@ -181,7 +181,7 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         GtkWidget *text = textBlock(true);
         gtk_widget_add_css_class(text, "banner-text");
         gtk_widget_set_valign(text, GTK_ALIGN_END);
-        setMargins(text, 12, narrow ? 12 : 24, narrow ? 12 : 20, narrow ? 12 : 24);
+        setMargins(text, sp::m, narrow ? sp::m : sp::xl, narrow ? sp::m : sp::l, narrow ? sp::m : sp::xl);
         if (!narrow && s.buttons) {
             GtkWidget *b = s.buttons(true);
             gtk_widget_set_margin_top(b, sp::s);
@@ -196,7 +196,7 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         return root;
     }
 
-    GtkWidget *card = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 12 : 24);
+    GtkWidget *card = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? sp::m : sp::xl);
     addClasses(card, {"card", "hero-card"});
     if (!s.avatarName.empty()) {
         GtkWidget *av = avatar(s.avatarName, s.avatarImage, narrow ? 120 : 160);
@@ -617,7 +617,7 @@ GtkWidget *genreModelGrid(const std::string &modelId)
             }
         flowFill(root, rows, oids);
     };
-    setMargins(root, sp::s, sp::xl, sp::xl, sp::xl);
+    gutterMargins(root, sp::s, sp::xl);
     S().watchModel(root, modelId, fill);
     fill({});
     return root;

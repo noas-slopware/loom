@@ -26,6 +26,7 @@ constexpr int gutterNarrow = m;     // the same on a phone
 constexpr int cellHalf = cell / 2;               // a grid cell's own padding: two of them make the gap between cells
 constexpr int gridInset = gutter - cellHalf;     // a cell grid's padding, so the first cover sits on the gutter
 constexpr int gridInsetNarrow = gutterNarrow - cellHalf;
+constexpr int gridInsetTop = l - s - cellHalf;   // under a toolbar row (its own 6 px) the first cover row sits 18 px down
 
 // "$m" -> "12px" and so on, for the stylesheet.
 inline std::string expand(std::string css)
@@ -36,7 +37,7 @@ inline std::string expand(std::string css)
     };
     // longest names first: "$gutter_narrow" before "$gutter", "$xs" before "$s"
     static const T tokens[] = {{"$gutter_narrow", gutterNarrow}, {"$gutter", gutter}, {"$section", section}, {"$group", group},
-                               {"$gridinset_narrow", gridInsetNarrow}, {"$gridinset", gridInset}, {"$cellhalf", cellHalf}, {"$card", card}, {"$cell", cell}, {"$text", text}, {"$toolbar", toolbar},
+                               {"$gridinset_narrow", gridInsetNarrow}, {"$gridinset_top", gridInsetTop}, {"$gridinset", gridInset}, {"$cellhalf", cellHalf}, {"$card", card}, {"$cell", cell}, {"$text", text}, {"$toolbar", toolbar},
                                {"$xs", xs}, {"$xl", xl}, {"$s", s}, {"$m", m}, {"$l", l}};
     for (const T &t : tokens) {
         const std::string key = t.name, val = std::to_string(t.px) + "px";

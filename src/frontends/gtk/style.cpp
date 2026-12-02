@@ -22,7 +22,7 @@ constexpr const char *kCss = R"css(
 .kb-activatable:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; border-radius: 8px; }
 gridview.cell-grid > child:focus-visible { outline: 2px solid @accent_color; outline-offset: -2px; }
 
-button.kb-proxy { min-width: 0; min-height: 0; padding: 0; border-radius: 12px; }
+button.kb-proxy { border-radius: 12px; }
 
 /* cells */
 .album-cell { padding: 0; }
@@ -34,9 +34,8 @@ button.kb-proxy { min-width: 0; min-height: 0; padding: 0; border-radius: 12px; 
 .cell-badge { background-color: alpha(black, 0.58); color: white; border-radius: 9999px; padding: 0 8px; font-size: 0.72em;
               font-weight: 700; min-height: 22px; letter-spacing: 0.02em; }
 image.cell-badge { padding: 0; min-width: 22px; -gtk-icon-size: 12px; }
-gridview.cell-grid { background: none; padding: $gridinset; }
-.narrow gridview.cell-grid { padding: $gridinset_narrow; }
-gridview.cell-grid > child { padding: $cellhalf; border-radius: 12px; }
+gridview.cell-grid { background: none; }
+gridview.cell-grid > child { border-radius: 12px; }
 gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { background: none; }
 
 /* links read as text until hovered */
@@ -171,6 +170,7 @@ picture { opacity: 0; }
 button, menubutton { background-color: #00ff00; background-image: none; }
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
 separator { background-color: #0000ff; }
+columnview row { background-color: #d8ffd8; }
 headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none; }
 .page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
 .page-body > * > * { outline: 1px solid #a000ff; outline-offset: 0; }
@@ -180,6 +180,13 @@ headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none;
 // above the application's, so the few rules of it that change a box Loom sizes are answered here at the same priority, after it.
 constexpr const char *kLayoutCss = R"css(
 flowboxchild { padding: 0; }
+/* a focus proxy has no box of its own: a theme's button padding on top of min-height 0 gave its icon a negative height (GtkImage "height -12" under Orchis) */
+button.kb-proxy { min-width: 0; min-height: 0; padding: 0; }
+gridview.cell-grid { padding: $gridinset_top $gridinset $gridinset $gridinset; }
+.narrow gridview.cell-grid { padding: $gridinset_top $gridinset_narrow $gridinset_narrow $gridinset_narrow; }
+gridview.cell-grid > child { padding: $cellhalf; }
+.page-block { margin-left: $gutter; margin-right: $gutter; }
+.narrow .page-block { margin-left: $gutter_narrow; margin-right: $gutter_narrow; }
 )css";
 
 void loadLayoutOverrides()

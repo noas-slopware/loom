@@ -293,7 +293,7 @@ GtkWidget *alertsButton(bool headerCopy)
     GtkWidget *b = gtk_button_new();
     gtk_widget_add_css_class(b, "alerts-button");
     gtk_widget_set_name(b, "alerts-button");
-    GtkWidget *in = hbox(sp::xs);
+    GtkWidget *in = hbox(sp::toolbar);
     GtkWidget *icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
     GtkWidget *count = label("", {"caption-heading"});
     GtkWidget *spin = adw_spinner_new();

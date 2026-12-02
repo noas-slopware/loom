@@ -67,6 +67,9 @@ void flowAppend(GtkWidget *flowBox, GtkWidget *child);
 void adaptivePopover(GtkWidget *popover, const std::string &title);
 void setMargins(GtkWidget *w, int top, int end, int bottom, int start);
 void setMargins(GtkWidget *w, int all);
+// The page gutter on both sides (24 px, 12 on a phone, following the window), `top` and `bottom` above and below: for a block that sits in the page
+// without the page body's own margin (a toolbar row, a hero).
+void gutterMargins(GtkWidget *w, int top, int bottom);
 
 // --- covers & people -------------------------------------------------------------------------
 enum class CoverShape { Square, Round };

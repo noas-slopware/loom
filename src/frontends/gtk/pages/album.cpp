@@ -138,7 +138,7 @@ GtkWidget *hero(JsonObject *a, bool narrow)
 {
     const std::string key = jstr(a, "key");
     // Wide: cover beside the text, bottom-aligned; narrow: cover on top, everything centred.
-    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 18 : 24);
+    GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? sp::l : sp::xl);
     GtkWidget *art = cover(jstr(a, "image"), narrow ? 220 : 240, CoverShape::Square, "media-optical-cd-audio-symbolic", "large");
     if (narrow)
         gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
@@ -940,9 +940,10 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     GtkWidget *sw = adw_inline_view_switcher_new();
     adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(sw), ADW_VIEW_STACK(stack));
     gtk_widget_set_halign(sw, GTK_ALIGN_START);
-    gtk_widget_set_margin_top(sw, sp::s);
-    gtk_box_append(GTK_BOX(holder), sw);
-    gtk_box_append(GTK_BOX(holder), stack);
+    GtkWidget *tabs = vbox(sp::m);   // the switcher and the page it switches are one section
+    gtk_box_append(GTK_BOX(tabs), sw);
+    gtk_box_append(GTK_BOX(tabs), stack);
+    gtk_box_append(GTK_BOX(holder), tabs);
     if (adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), tab->c_str()))
         adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(stack), tab->c_str());
     on(stack, "notify::visible-child-name", [stack, tab] {

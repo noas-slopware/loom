@@ -239,7 +239,7 @@ AdwNavigationPage *pageServiceMore(const NavArgs &args)
     GtkWidget *root = vbox(0);
     if (tracks) {
         GtkWidget *bar = hbox(sp::s);
-        setMargins(bar, sp::m, sp::xl, sp::s, sp::xl);
+        gutterMargins(bar, sp::m, sp::s);
         gtk_box_append(GTK_BOX(bar), playSplit("playlist", [id](const std::string &how) {
             Model *m = S().model(id);
             S().ensureAll(id);

@@ -35,7 +35,7 @@ GtkWidget *statTiles(JsonObject *stats)
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
-    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 4);
+    gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), windowCollapsed() ? 2 : 4);   // a phone shows two by two, never three and one left over
     gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     struct T {
@@ -164,6 +164,7 @@ GtkWidget *listenLater()
     gtk_widget_set_name(empty, "home-listenlater-empty");
     Shelf s = shelf("");
     gtk_widget_set_visible(s.header, FALSE);
+    g_object_set_data(G_OBJECT(s.header), "header-pinned", GINT_TO_POINTER(1));
     gtk_box_append(GTK_BOX(box), empty);
     gtk_box_append(GTK_BOX(box), s.root);
     auto update = [s, empty](const ModelChange &) {
@@ -378,6 +379,7 @@ GtkWidget *newReleases(JsonObject *h, bool *singles)
             GtkWidget *card = hboxFocus(sp::m);
             addClasses(card, {"card", "release-card"});
             gtk_widget_set_size_request(card, 360, 156);
+            g_object_set_data(G_OBJECT(card), "shelf-fit-width", GINT_TO_POINTER(360));   // the shelf shares its width out over whole cards
             GtkWidget *col = vbox(sp::xs);
             gtk_widget_set_hexpand(col, TRUE);
             GtkWidget *ar = label(jstr(r, "artist"), {"title-4"});
@@ -433,6 +435,7 @@ GtkWidget *mixes(JsonArray *rows)
         gtk_widget_set_overflow(ov, GTK_OVERFLOW_HIDDEN);
         GtkWidget *bg = cover(jstr(r, "image"), 300, CoverShape::Square, "loom-playlist-symbolic");
         gtk_widget_set_size_request(bg, 300, 190);
+        g_object_set_data(G_OBJECT(ov), "shelf-fit-width", GINT_TO_POINTER(300));
         coverSetKey(bg, jstr(r, "image"));
         gtk_overlay_set_child(GTK_OVERLAY(ov), bg);
         GtkWidget *scrim = vbox(0);
@@ -532,10 +535,10 @@ GtkWidget *recentListening(JsonObject *l, bool narrow)
 {
     if (!l)
         return nullptr;
-    GtkWidget *card = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 0 : 32);
+    GtkWidget *card = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 0 : sp::xl);
     gtk_widget_add_css_class(card, "card");
     GtkWidget *left = vbox(sp::xs);
-    setMargins(left, 24, 24, narrow ? 0 : 24, 24);
+    setMargins(left, sp::xl, sp::xl, narrow ? 0 : sp::xl, sp::xl);
     gtk_widget_set_valign(left, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(left), label("Recent listening", {"heading"}));
     gtk_box_append(GTK_BOX(left), label(hm(jnum(l, "total")), {"title-1", "accent"}));
@@ -554,7 +557,7 @@ GtkWidget *recentListening(JsonObject *l, bool narrow)
     gtk_box_append(GTK_BOX(card), left);
     GtkWidget *right = vbox(sp::xs);
     gtk_widget_set_hexpand(right, TRUE);
-    setMargins(right, 20, narrow ? 16 : 24, 20, narrow ? 16 : 0);
+    setMargins(right, sp::l, narrow ? sp::m : sp::xl, sp::l, narrow ? sp::m : 0);
     GtkWidget *days = hbox(0);
     gtk_widget_set_halign(days, GTK_ALIGN_END);
     for (const char *d : {"M", "T", "W", "T", "F", "S", "S"}) {
@@ -672,7 +675,6 @@ std::string periodName(const std::string &k)
 GtkWidget *statsMoreBody(const std::string &kind)
 {
     GtkWidget *box = vbox(sp::m);
-    setMargins(box, sp::m, sp::xl, sp::xl, sp::xl);
     GtkWidget *bar = hbox(sp::s);
     GtkWidget *dd = gtk_drop_down_new(nullptr, nullptr);
     gtk_widget_set_name(dd, "stats-period");
@@ -1160,7 +1162,7 @@ AdwNavigationPage *pageHome(const NavArgs &args)
             gtk_box_append(GTK_BOX(holder), spinnerPage());
             return;
         }
-        GtkWidget *top = vbox(sp::l);
+        GtkWidget *top = vbox(sp::card);
         GtkWidget *hello = hbox(sp::m);
         GtkWidget *greeting = label(jstr(h, "greeting").empty() ? "Home" : jstr(h, "greeting"), {"title-1"});
         gtk_widget_set_hexpand(greeting, TRUE);

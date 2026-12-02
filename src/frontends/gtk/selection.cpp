@@ -490,7 +490,7 @@ GtkWidget *Selection::bar()
     m_bar = gtk_action_bar_new();
     gtk_widget_add_css_class(m_bar, "selection-bar");
     gtk_widget_set_name(m_bar, "selection-bar");
-    m_start = hbox(sp::xs);
+    m_start = hbox(sp::toolbar);
     m_end = hbox(sp::s);
     gtk_action_bar_pack_start(GTK_ACTION_BAR(m_bar), m_start);
     gtk_action_bar_pack_end(GTK_ACTION_BAR(m_bar), m_end);

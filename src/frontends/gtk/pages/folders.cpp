@@ -519,7 +519,7 @@ void renderHeader(Fp *s)
     const std::string err = jstr(fi, "error");
     const std::string title = jstr(fi, "title");
     s->p.setTitle(title, err.empty() ? jstr(fi, "subtitle") : "");
-    GtkWidget *row = hbox(s->narrow ? 14 : 24);
+    GtkWidget *row = hbox(s->narrow ? sp::m : sp::xl);
     gtk_box_append(GTK_BOX(row), cover(S().pref("folderArt", false) ? jstr(fi, "image") : "", s->narrow ? 96 : 128, CoverShape::Square, "folder-symbolic",
                                        s->narrow ? "small" : "large"));
     GtkWidget *info = vbox(sp::s);
@@ -728,14 +728,14 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
     gtk_box_append(GTK_BOX(bar), s->gear);
 
     GtkWidget *head = vbox(sp::m);
-    setMargins(head, sp::m, sp::xl, sp::s, sp::xl);
+    gutterMargins(head, sp::m, sp::s);
     gtk_box_append(GTK_BOX(head), s->crumbs);
     gtk_box_append(GTK_BOX(head), s->hero);
     gtk_box_append(GTK_BOX(head), bar);
     gtk_box_append(GTK_BOX(head), s->filterRev);
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
-    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 1200);
     adw_clamp_set_child(ADW_CLAMP(clamp), head);
 
     s->table = tableNew("library:folderItems", folderColumns(&s->sel), [](JsonObject *r, guint) { openRow(r); },

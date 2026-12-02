@@ -140,7 +140,7 @@ GtkWidget *tabScroller(GtkWidget **boxOut)
     gtk_widget_set_vexpand(sw, TRUE);
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
-    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 1200);
     GtkWidget *box = vbox(sp::xl);
     gtk_widget_add_css_class(box, "page-body");
     adw_clamp_set_child(ADW_CLAMP(clamp), box);

@@ -128,7 +128,7 @@ Page makePage(const NavArgs &args, const std::string &title, const PageOptions &
         if (opts.clamp > 0) {
             GtkWidget *clamp = adw_clamp_new();
             adw_clamp_set_maximum_size(ADW_CLAMP(clamp), opts.clamp);
-            adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), std::min(800, opts.clamp));
+            adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), opts.clamp);   // no tightening: the column is the clamp or the window, so every block of a page shares its edges
             adw_clamp_set_child(ADW_CLAMP(clamp), p.body);
             gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(p.scroll), clamp);
         } else {

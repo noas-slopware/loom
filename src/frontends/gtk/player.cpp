@@ -923,7 +923,13 @@ Player::Player(App &a)
     m_bar = gtk_overlay_new();
     gtk_widget_add_css_class(m_bar, "mini-player");
     GtkWidget *row = hbox(sp::m);
-    setMargins(row, sp::s, sp::m, sp::s, sp::m);
+    // The bar's content sits on the page gutter, like every block above it (the bottom sheet adds 6 px of its own on each side).
+    auto barSides = [row] {
+        const int side = (windowCollapsed() ? sp::gutterNarrow : sp::gutter) - sp::s;
+        setMargins(row, sp::s, side, sp::s, side);
+    };
+    barSides();
+    onCollapsedChanged(row, barSides);
     gtk_overlay_set_child(GTK_OVERLAY(m_bar), row);
     GtkWidget *art = cover("", 48, CoverShape::Square, "audio-x-generic-symbolic");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);

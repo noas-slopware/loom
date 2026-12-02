@@ -900,7 +900,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
     gtk_widget_add_css_class(mb, "focus-head");
     gtk_widget_set_halign(mb, GTK_ALIGN_START);
     gtk_widget_set_visible(mb, !(panel->wrapped && cid == "inspector2"));   // LB-122: the small-screen Inspector is one group, its second column goes under the first's heading
-    GtkWidget *in = hbox(sp::xs);
+    GtkWidget *in = hbox(sp::toolbar);
     if (isPinned)
         gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name("view-pin-symbolic"));
     gchar *up = g_utf8_strup(jstr(c, "title").c_str(), -1);
@@ -1443,7 +1443,7 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
     GtkWidget *box = vbox(0);
     g_object_set_data_full(G_OBJECT(box), "bar", bar, +[](gpointer d) { delete static_cast<Bar *>(d); });
     GtkWidget *tools = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, sp::m);
-    setMargins(tools, sp::s, sp::xl, sp::s, sp::xl);
+    gutterMargins(tools, sp::s, sp::s);
     gtk_box_append(GTK_BOX(box), tools);
     GtkWidget *left = adw_wrap_box_new();
     bar->left = left;

@@ -935,7 +935,7 @@ GtkWidget *sidebarBottomBar(GtkWidget *bookmarksButton, GtkWidget *profile, GtkW
 {
     GtkWidget *bar = gtk_center_box_new();
     gtk_widget_add_css_class(bar, "toolbar");
-    GtkWidget *start = hbox(sp::xs);
+    GtkWidget *start = hbox(sp::toolbar);
     gtk_box_append(GTK_BOX(start), forwardButton());
     gtk_box_append(GTK_BOX(start), alertsButton());
     gtk_box_append(GTK_BOX(start), notificationsButton());
@@ -946,7 +946,7 @@ GtkWidget *sidebarBottomBar(GtkWidget *bookmarksButton, GtkWidget *profile, GtkW
     onClick(gear, [] { app().go("settings"); });
     gtk_box_append(GTK_BOX(start), gear);
     gtk_center_box_set_start_widget(GTK_CENTER_BOX(bar), start);
-    GtkWidget *end = hbox(sp::xs);
+    GtkWidget *end = hbox(sp::toolbar);
     if (profile)
         gtk_box_append(GTK_BOX(end), profile);
     if (more)

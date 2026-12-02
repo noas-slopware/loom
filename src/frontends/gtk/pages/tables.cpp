@@ -314,7 +314,7 @@ Cell *titleCell(const char *placeholder, bool firstOnly = false)
     auto *first = new bool(true);
     g_object_set_data_full(G_OBJECT(box), "track-key", key, +[](gpointer p) { delete static_cast<std::string *>(p); });
     g_object_set_data_full(G_OBJECT(box), "first", first, +[](gpointer p) { delete static_cast<bool *>(p); });
-    GtkWidget *icons = hbox(sp::xs);
+    GtkWidget *icons = hbox(sp::toolbar);
     gtk_widget_set_valign(icons, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(box), icons);
     c->bind = [art, scrim, t, key, first, firstOnly, icons](JsonObject *row, guint pos) {
@@ -882,8 +882,9 @@ GtkWidget *scrollerFor(GtkWidget *child, int maxSize)
 {
     GtkWidget *clamp = adw_clamp_scrollable_new();
     adw_clamp_scrollable_set_maximum_size(ADW_CLAMP_SCROLLABLE(clamp), maxSize);
-    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), 900);
+    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), maxSize);   // no tightening: the block fills the page column up to its maximum
     adw_clamp_scrollable_set_child(ADW_CLAMP_SCROLLABLE(clamp), child);
+    gtk_widget_add_css_class(child, "page-block");   // the page gutter on both sides
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(sw, TRUE);

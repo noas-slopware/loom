@@ -550,7 +550,7 @@ GtkWidget *presetMenu(const EqPtr &st)
         gtk_box_append(GTK_BOX(box), label("Save/load EQ", {"heading", "dim-label"}));
     for (guint i = 0; i < jlen(presets); ++i) {
         const std::string poid = jstr(jat(presets, i), "oid"), name = jstr(jat(presets, i), "name");
-        GtkWidget *row = hbox(sp::xs);
+        GtkWidget *row = hbox(sp::toolbar);
         GtkWidget *load = gtk_button_new();
         addClasses(load, {"flat", "menu-entry"});
         gtk_widget_set_hexpand(load, TRUE);

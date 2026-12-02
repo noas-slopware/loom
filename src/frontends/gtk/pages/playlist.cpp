@@ -487,7 +487,7 @@ void renderHero(Pp *s)
     const std::string title = jstr(info, "title"), image = jstr(row, "image");
     s->p.setTitle(title);
     clearChildren(s->hero);
-    GtkWidget *top = hbox(narrow ? 14 : 24);
+    GtkWidget *top = hbox(narrow ? sp::m : sp::xl);
     gtk_box_append(GTK_BOX(top), cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
                                        narrow ? "small" : "large"));
     GtkWidget *info_ = vbox(sp::s);
@@ -688,9 +688,9 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     GtkWidget *root = vbox(0);
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
-    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 1200);
     s->hero = vbox(sp::m);
-    setMargins(s->hero, sp::l, sp::xl, sp::m, sp::xl);
+    gutterMargins(s->hero, sp::xl, sp::m);
     adw_clamp_set_child(ADW_CLAMP(clamp), s->hero);
     gtk_box_append(GTK_BOX(root), clamp);
     // Filter tracks: every word must be in the title, artist or album (the Core has no filter here, the rows are all loaded)
@@ -726,7 +726,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     gtk_widget_set_name(fentry, "playlist-filter");
     GtkWidget *fclamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(fclamp), 1200);
-    adw_clamp_set_tightening_threshold(ADW_CLAMP(fclamp), 900);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(fclamp), 1200);
     setMargins(fentry, 0, sp::xl, sp::s, sp::xl);
     adw_clamp_set_child(ADW_CLAMP(fclamp), fentry);
     gtk_box_append(GTK_BOX(root), fclamp);

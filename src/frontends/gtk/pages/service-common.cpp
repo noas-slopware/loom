@@ -696,9 +696,6 @@ GtkWidget *shelfFor(const Spec &specIn, const Section &sec)
         c->items = sh.row;
         c->more = sh.more;
         c->scroller = gtk_widget_get_ancestor(sh.row, GTK_TYPE_SCROLLED_WINDOW);
-        // Cover, date, a two-line title, artist and format line: the row measures a line short otherwise.
-        if (kind == "albums")
-            gtk_widget_set_size_request(sh.row, -1, 282);
         if (c->more)
             gtk_widget_set_visible(c->more, FALSE);
         // The arrows are the header's third child (title, spacer, arrows, More).

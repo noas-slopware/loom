@@ -251,7 +251,7 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
     };
     const std::string performedTitle = jstr(r, "performedLabel").empty() ? std::string("PERFORMED") : [&] { gchar *u = g_utf8_strup(jstr(r, "performedLabel").c_str(), -1); std::string out = u; g_free(u); return out; }();
     const std::string performedText = jstr(r, "performedText").empty() ? jstr(r, "performed") : jstr(r, "performedText");
-    GtkWidget *end = hbox(sp::xs);
+    GtkWidget *end = hbox(sp::toolbar);
     gtk_widget_set_valign(end, narrow ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
     const std::string len = jnum(r, "length") > 0 ? fmtTime(jnum(r, "length")) : std::string();
     if (!len.empty())
