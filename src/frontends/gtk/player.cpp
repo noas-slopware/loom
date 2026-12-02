@@ -1250,8 +1250,17 @@ Player::Player(App &a)
         const std::string f = jstr(info, "format").empty() ? jstr(np, "format") : jstr(info, "format");
         gtk_label_set_text(GTK_LABEL(fmt), f.c_str());
         gtk_widget_set_visible(fmt, !f.empty() && !t.empty() && s.propBool("nowPlayingFormat", true) && !jobj(npf, "file") && !special);
-        // Backdrop: the blurred cover (Roon's albumblurbg; the page's `bg` stays Roon's default, "Album").
+        // Backdrop: the blurred cover (Roon's albumblurbg, the page's default `bg` "Album"), or Loom's own extra, the
+        // artist's photo, when Now playing's background is "Artist".
         std::string bg = jstr(np, "image");
+        JsonArray *pages = s.propArr("nowPlayingPages");
+        for (guint i = 0; i < jlen(pages); ++i)
+            if (jstr(jat(pages, i), "type") == "Nowplaying" && jstr(jat(pages, i), "bg") == "Artist") {
+                JsonObject *ar = s.propObj("nowPlayingArtist");
+                const std::string photo = jstr(ar, "banner").empty() ? jstr(ar, "image") : jstr(ar, "banner");
+                if (!photo.empty())
+                    bg = photo;
+            }
         if (bg.empty())
             gtk_picture_set_paintable(GTK_PICTURE(backdrop), nullptr);
         else
@@ -1649,6 +1658,26 @@ void openNpCustomize()
                 }
                 adw_preferences_group_add(ADW_PREFERENCES_GROUP(pages), row);
                 rows->push_back(row);
+                if (p.type == "Nowplaying" && p.checked) {
+                    GtkWidget *bg = adw_combo_row_new();
+                    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(bg), "Background");
+                    GtkStringList *sl = gtk_string_list_new(nullptr);
+                    gtk_string_list_append(sl, "Album art");
+                    gtk_string_list_append(sl, "Artist photo");
+                    adw_combo_row_set_model(ADW_COMBO_ROW(bg), G_LIST_MODEL(sl));
+                    g_object_unref(sl);
+                    adw_combo_row_set_selected(ADW_COMBO_ROW(bg), p.bg == "Artist" ? 1 : 0);
+                    on(bg, "notify::selected", [bg] {
+                        std::vector<NpPage> l = npPages();
+                        const std::string want = adw_combo_row_get_selected(ADW_COMBO_ROW(bg)) == 1 ? "Artist" : "Album";
+                        for (NpPage &q : l)
+                            if (q.type == "Nowplaying" && q.bg != want)
+                                q.bg = want;
+                        npSave(l);
+                    });
+                    adw_preferences_group_add(ADW_PREFERENCES_GROUP(pages), bg);
+                    rows->push_back(bg);
+                }
             }
         });
     });
