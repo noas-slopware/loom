@@ -360,10 +360,35 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
         }
     };
     S().watchModel(waiting, "list:listenlater", [render](const ModelChange &) { render(); });
-    filterBar(p, "Filter Listen Later", [render, filter](const std::string &t) {
+    FilterBar fb = filterBar(p, "Filter Listen Later", [render, filter](const std::string &t) {
         *filter = t;
         render();
     });
+    // On a phone the header bar already holds select, the played-items menu, search, alerts and the profile: Filter moves to a row under it
+    // (the header is wider than the screen with any theme whose buttons are a little roomier than libadwaita's).
+    GtkWidget *phoneRow = hbox(6);
+    gtk_widget_set_halign(phoneRow, GTK_ALIGN_END);
+    gtk_box_insert_child_after(GTK_BOX(p.body), phoneRow, head);
+    GtkWidget *header = p.header, *filterToggle = fb.toggle;
+    auto place = [header, filterToggle, phoneRow] {
+        const bool phone = windowCollapsed();
+        const bool inRow = gtk_widget_get_parent(filterToggle) == phoneRow;
+        if (phone == inRow)
+            return;
+        g_object_ref(filterToggle);
+        if (phone) {
+            adw_header_bar_remove(ADW_HEADER_BAR(header), filterToggle);
+            gtk_box_append(GTK_BOX(phoneRow), filterToggle);
+        } else {
+            gtk_box_remove(GTK_BOX(phoneRow), filterToggle);
+            adw_header_bar_pack_end(ADW_HEADER_BAR(header), filterToggle);
+        }
+        g_object_unref(filterToggle);
+        gtk_widget_set_visible(phoneRow, phone);
+    };
+    gtk_widget_set_visible(phoneRow, false);
+    place();
+    onCollapsedChanged(phoneRow, place);
     render();
     p.onShowing([] { loadList("listenlater"); S().fetchRows("list:listenlater", 0, 100); });
     return p.page;

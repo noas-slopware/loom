@@ -13,11 +13,10 @@ namespace {
 // sheets, dialogs, shortcut labels) and the nodes whose structure changed since (button contents) then have no rules at all.
 // These are libadwaita 1.10's own structural rules for them (spacing, padding, radius, sizes and the minimum of the widget's
 // own look), with its theme variables replaced by the named colours every GTK theme defines, so they work on top of any theme.
-// The theme keeps its colours, fonts and everything it styles itself. Loaded only while the theme is not Adwaita.
+// The theme keeps its colours, fonts and everything it styles itself. Loaded only while the theme is not Adwaita (gtk-theme-name is "Adwaita-empty" when libadwaita runs its own sheet).
 constexpr const char *kCompatCss = R"css(
 /* button contents (icon and label of a button) */
 buttoncontent > box { border-spacing: 6px; }
-buttoncontent > box > label { font-weight: bold; }
 buttoncontent > box > label:dir(ltr) { padding-right: 2px; }
 buttoncontent > box > label:dir(rtl) { padding-left: 2px; }
 .arrow-button > box > buttoncontent > box > label:dir(ltr), splitbutton > button > buttoncontent > box > label:dir(ltr) { padding-right: 0; }
@@ -128,7 +127,7 @@ void syncCompat()
     GtkSettings *st = gtk_settings_get_default();
     gchar *name = nullptr;
     g_object_get(st, "gtk-theme-name", &name, nullptr);
-    const bool need = name && *name && std::strcmp(name, "Adwaita") != 0;   // libadwaita loads its stylesheet only for Adwaita
+    const bool need = name && *name && std::strcmp(name, "Adwaita") != 0 && std::strcmp(name, "Adwaita-empty") != 0;   // libadwaita renames Adwaita to Adwaita-empty and loads its own stylesheet; any other theme replaces it
     g_free(name);
     if (need == g_compatOn)
         return;
