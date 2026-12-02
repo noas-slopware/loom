@@ -615,16 +615,18 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
     GtkWidget *profile = profileButton();
     GtkWidget *alerts = alertsButton(true);
     GtkWidget *bell = notificationsButton();
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), profile);
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), alerts);
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), bell);
+    // One box for the three, shown or hidden as a whole: the buttons keep their own show / hide logic (alerts only with
+    // work, the bell only with messages), and a hidden box takes no room in the header (child-visible alone left their
+    // space empty).
+    GtkWidget *sidebarCopies = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, sp::toolbar);
+    gtk_box_append(GTK_BOX(sidebarCopies), bell);
+    gtk_box_append(GTK_BOX(sidebarCopies), alerts);
+    gtk_box_append(GTK_BOX(sidebarCopies), profile);
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), sidebarCopies);
     {
-        // child-visible, not visible: the buttons keep their own show / hide logic (alerts only with work, the bell only
-        // with messages); GTK lays out neither when either is off.
-        auto sync = [profile, alerts, bell] {
+        auto sync = [sidebarCopies] {
             const bool sidebarBar = adw_overlay_split_view_get_show_sidebar(app().split) && !adw_overlay_split_view_get_collapsed(app().split);
-            for (GtkWidget *w : {profile, alerts, bell})
-                gtk_widget_set_child_visible(w, !sidebarBar);
+            gtk_widget_set_visible(sidebarCopies, !sidebarBar);
         };
         on(app().split, "notify::show-sidebar", sync);
         on(app().split, "notify::collapsed", sync);
