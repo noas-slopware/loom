@@ -20,6 +20,72 @@ Store &S() { return app().store; }
 JsonObject *viewOf(JsonObject *ar, const char *field) { return jobj(ar, field); }
 } // namespace
 
+namespace {
+struct PendingRecordings {
+    std::string artistKey, composerOid, composerName;
+} g_pendingRec;
+} // namespace
+
+std::function<void(JsonObject *)> composerPersonOpener(const std::string &prop, const std::string &field)
+{
+    if (prop != "artist" || (field != "topPerformers" && field != "topConductors" && field != "topEnsembles"))
+        return {};
+    JsonObject *ar = S().propObj("artist");
+    const std::string oid = jstr(ar, "oid"), name = jstr(ar, "name");
+    if (oid.empty())
+        return {};
+    return [oid, name](JsonObject *p) {
+        const std::string key = jstr(p, "key");
+        if (key.empty())
+            return;
+        g_pendingRec = {key, oid, name};
+        app().openArtist(key);
+    };
+}
+
+namespace {
+struct PendingWorks {
+    std::string artistKey, form;
+} g_pendingWorks;
+} // namespace
+
+void openComposerCompositions(const std::string &composerKey, const std::string &form)
+{
+    if (composerKey.empty())
+        return;
+    g_pendingWorks = {composerKey, form};
+    app().openArtist(composerKey);
+}
+
+void applyPendingComposerWorks(GtkWidget *stack, const std::string &artistKey)
+{
+    if (g_pendingWorks.artistKey.empty() || g_pendingWorks.artistKey != artistKey)
+        return;
+    if (!adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), "compositions"))
+        return;   // the tab arrives with the composer's works: try again on the next update
+    const PendingWorks p = g_pendingWorks;
+    g_pendingWorks = {};
+    adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(stack), "compositions");
+    if (!p.form.empty()) {
+        J focus = J{{"column", "form"}, {"id", p.form}, {"text", p.form}, {"exclude", false}};
+        S().call("artistWorksView", mergedView(jobj(S().propObj("artist"), "worksView"), {{"focus", Jv::array({Jv(focus)})}}));
+    }
+}
+
+void applyPendingComposerRecordings(GtkWidget *stack, const std::string &artistKey)
+{
+    if (g_pendingRec.artistKey.empty() || g_pendingRec.artistKey != artistKey)
+        return;
+    const PendingRecordings p = g_pendingRec;
+    g_pendingRec = {};
+    adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(stack), "discography");
+    artistDiscoMode() = "recordings";
+    J focus = J{{"column", "composers"}, {"id", p.composerOid}, {"text", p.composerName}, {"exclude", false}};
+    S().call("artistRecordingsView", J{{"view", J{{"focus", Jv::array({Jv(focus)})}, {"complete", true}}}});
+    if (artistDiscoRefresh())
+        artistDiscoRefresh()();
+}
+
 std::string &artistDiscoMode()
 {
     static std::string mode = "albums";

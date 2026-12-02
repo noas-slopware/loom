@@ -87,8 +87,14 @@ GtkWidget *viewAllShelf(const std::string &title, const std::string &prop, const
     auto open = [title, prop, field, kind, subtitle, yearLabels] {
         app().go("viewall", {{"prop", prop}, {"field", field}, {"kind", kind}, {"title", title}, {"subtitle", subtitle}, {"yearLabels", yearLabels ? "1" : ""}});
     };
-    if (kind == "people")
+    if (kind == "people") {
+        if (auto opener = composerPersonOpener(prop, field); opener && jlen(rows)) {
+            CellOptions co{true, 150, false, "artist"};
+            co.open = opener;
+            return rowsShelf(title, rows, co, open);
+        }
         return peopleShelf(title, rows, open);
+    }
     if (kind == "albums")
         return albumsShelf(subtitle.empty() ? title : title + " · " + subtitle, rows, open);
     // tracks: the heading with "View all"

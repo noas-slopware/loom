@@ -106,6 +106,7 @@ struct CellOptions {
     std::string kind = "album";   // what the row is: album, artist, playlist, track, ...
     Selection *select = nullptr;  // multi-select: the cell gets a check (shown in select mode) and a click toggles it there
     std::string selectRole;       // the row's field that names the item in the selection (oid)
+    std::function<void(JsonObject *)> open;   // replaces the default click (open the item); empty: the default
 };
 // A grid cell with update(): GridView factories reuse one per slot.
 class AlbumCell {
@@ -166,11 +167,15 @@ struct TrackRowOptions {
     bool showPlays = false;
     bool showRecordings = false;
     bool showHeart = true;
+    bool marks = false;               // Roon's credited-on listing: the "Track pick" star, " Live" after the title, a lyrics icon
+    bool creditsMenu = false;         // DT-43: a Credits button (Composers / Conductors / Performers / Ensembles) when many people are credited
     Selection *select = nullptr;      // multi-select: a check in front of the row (select mode) and a click toggles it there; the id is the track's oid
     std::function<void()> activate;   // the row's click (play)
     J menuHint;                       // extra hint fields for the ⋯ menu
 };
 GtkWidget *trackRow(JsonObject *track, const TrackRowOptions &opts);
+// Roon's menu_track_credits: a popover with the track's Composers, Conductors, Performers and Ensembles; a name goes to the artist.
+GtkWidget *trackCreditsButton(JsonObject *track);
 
 // --- play split ------------------------------------------------------------------------------
 // AdwSplitButton "Play now" with Roon's menu for that kind:

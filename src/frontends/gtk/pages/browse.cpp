@@ -292,11 +292,11 @@ GtkWidget *releaseCard(JsonObject *a)
     return b;
 }
 
-GtkWidget *worksShelf(const std::string &title, JsonArray *works)
+GtkWidget *worksShelf(const std::string &title, JsonArray *works, std::function<void()> onMore)
 {
     if (jlen(works) == 0)
         return nullptr;
-    Shelf s = shelf(title);
+    Shelf s = shelf(title, std::move(onMore));
     for (guint i = 0; i < jlen(works); ++i)
         s.add(workCard(jat(works, i), false, 320));
     return s.root;

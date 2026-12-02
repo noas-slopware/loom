@@ -494,6 +494,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         o.showPlays = !narrow;
         o.showRecordings = !narrow;
         o.credits = trackCredits(t, a);
+        o.creditsMenu = true;   // DT-43
         if (S().propBool("showPlaylistLinks", false))
             o.links.push_back({"Playlists:", {jarr(t, "playlists"), "playlist"}});
         if (S().propBool("showTagLinks", false))
@@ -535,7 +536,15 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         GtkWidget *row = trackRow(t, o);
         if (jbool(t, "hidden"))
             gtk_widget_add_css_class(row, "track-hidden");
-        if (!view->highlight.empty() && (jstr(t, "trackKey") == view->highlight || jstr(t, "key") == view->highlight)) {
+        // the highlight is a track key, or a comma list of track oids / keys (a recording's album link, DT-98)
+        const bool highlighted = !view->highlight.empty() && [&] {
+            const std::string h = "," + view->highlight + ",";
+            for (const char *k : {"trackKey", "key", "oid"})
+                if (!jstr(t, k).empty() && h.find("," + jstr(t, k) + ",") != std::string::npos)
+                    return true;
+            return false;
+        }();
+        if (highlighted) {
             gtk_widget_add_css_class(row, "share-highlight");   // SH-05
             gtk_widget_set_name(row, "track-highlighted");
             g_idle_add_once(+[](gpointer w) {
@@ -580,6 +589,61 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         gtk_box_append(GTK_BOX(box), statusPage("system-search-symbolic", "No tracks match."));
     gtk_box_append(GTK_BOX(outer), box);
     return outer;
+}
+
+// DT-44 `dialog_credits_track_listing`: from a credits tile, the tracks of this album the person is credited on, with
+// Roon's row (number, play, "Track pick", now-playing bars, title + " Live", lyrics icons, the credits joined, heart / ban, length,
+// More); a tap plays from that track. Loom's own "show only these tracks on the page" stays as a button.
+void openCreditListing(JsonObject *a, const std::string &key, const std::string &name, std::function<void()> filterPage)
+{
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_title(d, name.c_str());
+    adw_dialog_set_content_width(d, 560);
+    adw_dialog_set_content_height(d, 560);
+    GtkWidget *tv = adw_toolbar_view_new();
+    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
+    GtkWidget *box = vbox(8);
+    setMargins(box, 12);
+    GtkWidget *head = vbox(2);
+    gtk_box_append(GTK_BOX(head), label(name, {"title-3"}));
+    gtk_box_append(GTK_BOX(head), label("Credited on " + jstr(a, "title"), {"dim-label"}));
+    gtk_box_append(GTK_BOX(box), head);
+    GtkWidget *list = boxedList();
+    gtk_widget_set_name(list, "credit-listing");
+    JsonArray *tracks = jarr(a, "tracks");
+    for (guint i = 0; i < jlen(tracks); ++i) {
+        JsonObject *t = jat(tracks, i);
+        if (!credited(t, key))
+            continue;
+        TrackRowOptions o;
+        o.context = "albumTrack";
+        o.marks = true;
+        for (const auto &[lbl, field] : std::vector<std::pair<const char *, const char *>>{{"Performed by", "performedBy"}, {"Composed by", "composedBy"}, {"Arranged by", "arrangedBy"},
+                                                                                           {"Lyrics by", "lyricsBy"}, {"Libretto by", "librettistsBy"}, {"Conducted by", "conductedBy"}, {"Ensemble", "ensembles"}})
+            o.credits.emplace_back(lbl, jarr(t, field));
+        if (jint(t, "number", 0) > 0)
+            o.number = std::to_string(jint(t, "number", 0));
+        const int index = int(i);
+        o.activate = [index] { S().call("playAlbumTrack", J{{"index", index}, {"how", "from"}}); };
+        o.menuHint = J{{"albumKey", jstr(a, "key")}, {"hidden", jbool(t, "hidden")}, {"trackIndex", index}};
+        gtk_list_box_append(GTK_LIST_BOX(list), trackRow(t, o));
+    }
+    gtk_box_append(GTK_BOX(box), list);
+    GtkWidget *filter = gtk_button_new_with_label("Show only these tracks on the page");
+    addClasses(filter, {"flat"});
+    gtk_widget_set_halign(filter, GTK_ALIGN_START);
+    gtk_widget_set_name(filter, "credit-listing-filter");
+    onClick(filter, [d, filterPage] {
+        adw_dialog_close(d);
+        filterPage();
+    });
+    gtk_box_append(GTK_BOX(box), filter);
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
+    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
+    adw_dialog_set_child(d, tv);
+    app().present(d);
 }
 
 GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::string &key, const std::string &name)> showTracks)
@@ -636,8 +700,8 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
         addClasses(count, {"flat", "accent", "caption"});
         gtk_widget_set_halign(count, GTK_ALIGN_CENTER);
         gtk_widget_set_name(count, ("credit-tracks-" + key).c_str());
-        gtk_widget_set_tooltip_text(count, ("Show only the tracks with " + pname).c_str());
-        onClick(count, [showTracks, key, pname] { showTracks(key, pname); });
+        gtk_widget_set_tooltip_text(count, ("The tracks " + pname + " is credited on").c_str());
+        onClick(count, [showTracks, key, pname] { openCreditListing(S().propObj("album"), key, pname, [showTracks, key, pname] { showTracks(key, pname); }); });
         gtk_box_append(GTK_BOX(tile), count);
         onActivate(tile, [key] { app().openArtist(key); });
         // right-click / long-press: the artist's menu (the person's own oid, which the Core sends with each credit)
