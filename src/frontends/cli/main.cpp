@@ -20,7 +20,7 @@ const std::set<std::string> kValueOpts = {"socket", "zone", "timeout", "color", 
                                           "album", "artist", "search", "wait-prop", "send", "page", "select",
                                           "focus", "match", "sort", "text", "favorites", "set", "add", "remove", "pref", "image", "dir"};
 const std::set<std::string> kFlagOpts = {"json", "no-spawn", "help", "version", "follow", "all", "names",
-                                         "now", "next", "queue", "shuffle", "radio", "yes", "advanced"};
+                                         "now", "next", "queue", "shuffle", "radio", "yes", "advanced", "library", "remove-image", "dry-run"};
 
 bool looksNumeric(const std::string &s)
 {

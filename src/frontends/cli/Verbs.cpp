@@ -325,6 +325,11 @@ Built buildArgs(App &a, const std::vector<Arg> &spec, const std::vector<std::str
             ++p;
             break;
         }
+        case 'u': {   // an id, or "root" for the top of the tree (an empty id)
+            b.values[s.name] = lowerOf(t) == "root" ? std::string() : t;
+            ++p;
+            break;
+        }
         case 'p': {   // a secret: "-" reads one line from stdin, so it stays out of ps
             std::string v = t;
             if (t == "-") {
@@ -634,6 +639,19 @@ bool stateHolds(App &a, const Json &args)
         for (auto it = match.begin(); it != match.end(); ++it)
             if (jpath(root, it.key()) != it.value())
                 return false;
+    // "any": one of several states (a "*" value means: there is something there).
+    const Json &any = jget(args, "any");
+    if (any.is_array() && !any.empty()) {
+        bool hit = false;
+        for (const auto &alt : any)
+            for (auto it = alt.begin(); it != alt.end(); ++it) {
+                const Json &have = jpath(root, it.key());
+                if (it.value().is_string() && it.value().get<std::string>() == "*" ? (!have.is_null() && !(have.is_string() && have.get<std::string>().empty())) : have == it.value())
+                    hit = true;
+            }
+        if (!hit)
+            return false;
+    }
     return true;
 }
 
@@ -677,7 +695,16 @@ void runSteps(App &a, std::shared_ptr<std::vector<CallSpec>> calls, size_t i)
                 const Json &root = a.store.prop(jstr(args, "prop"));
                 const std::string okPath = jstr(args, "ok");
                 const Json &okv = jpath(root, okPath);
-                const bool good = okPath.empty() || !okv.is_boolean() || okv.get<bool>();
+                bool good = okPath.empty() || !okv.is_boolean() || okv.get<bool>();
+                const std::string failPath = jstr(args, "fail");
+                std::string failText;
+                if (!failPath.empty()) {   // a non-empty text there is Roon's error
+                    const Json &fv = jpath(root, failPath);
+                    if (fv.is_string() && !fv.get<std::string>().empty()) {
+                        good = false;
+                        failText = fv.get<std::string>();
+                    }
+                }
                 const std::string textPath = jstr(args, "text");
                 const Json &tv = jpath(root, textPath);
                 std::string text = tv.is_string() ? tv.get<std::string>() : std::string();
@@ -695,8 +722,13 @@ void runSteps(App &a, std::shared_ptr<std::vector<CallSpec>> calls, size_t i)
                     if (!lines.empty())
                         text = lines;
                 }
+                if (!failText.empty())
+                    text = failText;
                 if (good && text.empty())
                     text = jstr(args, "say");
+                for (size_t k = i + 1; k < calls->size(); ++k)   // the calls after the result (closing what was opened)
+                    if ((*calls)[k].method[0] != '@')
+                        a.ipc.call((*calls)[k].method, (*calls)[k].args);
                 finishWith(a, good, text);
             });
             return;

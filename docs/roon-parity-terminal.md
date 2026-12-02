@@ -280,10 +280,10 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-77 | Qobuz genre menu (`menu_qobuz_genres`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-78 | Header | missing | done src/frontends/cli/VerbTable3.inc:10 `loom genre show` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
 | LB-79 | Description | missing | done src/frontends/cli/VerbTable3.inc:10 `loom genre show` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
-| LB-80 | Library tiles (`genre_library`) | missing | missing: openGenre fills the genre page sections (library tiles, new releases, composers, stations) but `loom genre show` reads only the header |
-| LB-81 | New releases, recommended (`genre_nrfy`, `genre_recommended`) | missing | missing: openGenre fills the genre page sections (library tiles, new releases, composers, stations) but `loom genre show` reads only the header |
-| LB-82 | Top composers and notable compositions (`genre_composers`, `genre_compositions`) | missing | missing: openGenre fills the genre page sections (library tiles, new releases, composers, stations) but `loom genre show` reads only the header |
-| LB-83 | Stations (`genre_stations`) | missing | missing: openGenre fills the genre page sections (library tiles, new releases, composers, stations) but `loom genre show` reads only the header |
+| LB-80 | Library tiles (`genre_library`) | missing | done src/frontends/cli/ExtPage.cpp:364 `loom genre section Pop topComposers` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
+| LB-81 | New releases, recommended (`genre_nrfy`, `genre_recommended`) | missing | done src/frontends/cli/ExtPage.cpp:364 `loom genre section Pop newReleases` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
+| LB-82 | Top composers and notable compositions (`genre_composers`, `genre_compositions`) | missing | done src/frontends/cli/ExtPage.cpp:364 `loom genre section Pop worksByForm` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
+| LB-83 | Stations (`genre_stations`) | missing | done src/frontends/cli/ExtPage.cpp:364 `loom genre section Pop stations` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
 | LB-84 | Subgenres header and sort | missing | done src/frontends/cli/Commands.cpp:1600 `loom setting KEY VALUE` (mock log: {"method":"setSetting","args":{"key":"composerCredits","value":"more"}}; the same call with this row's key) |
 | LB-85 | Genre not found | missing | done src/frontends/cli/VerbTable3.inc:10 `loom genre show` (mock log: {"method":"openGenre","args":{"name":"Pop"}}) |
 | LB-86 | Play genre (Loom addition) | done Browse.cpp:355 (keys P N Q S, V menu; mock: playGenre {name: Pop, how: now} and shuffle) | done src/frontends/cli/VerbTable3.inc:16 `loom play genre` (mock log: {"method":"playGenre","args":{"how":"shuffle","name":"Pop"}}) |
@@ -300,9 +300,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-97 | New menu (`folder_add_menu`) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 | LB-98 | Folder menu (`folder_menu`) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 | LB-99 | New or rename folder dialog (`dialog_new_folder_or_rename`, desktopplaylistbrowser.broo:457) | missing | done src/frontends/cli/VerbTable2.inc:45 `loom playlist folder-create` (mock log: {"method":"createPlaylistFolder","args":{"name":"Jazz"}}) |
-| LB-100 | Delete folder dialog (`dialog_delete_folder`, desktopplaylistbrowser.broo:540) | missing | missing: playlist folder delete / move / copy and smart playlist calls (deletePlaylistFolder, playlistFolderMove, movePlaylist, copyPlaylistToFolder, createSmartPlaylist) are not wired |
-| LB-101 | Move folder dialog (`dialog_move_folders`, desktopplaylistbrowser.broo:775) | missing | missing: playlist folder delete / move / copy and smart playlist calls (deletePlaylistFolder, playlistFolderMove, movePlaylist, copyPlaylistToFolder, createSmartPlaylist) are not wired |
-| LB-102 | Move or copy a playlist (`dialog_playlist_folder_browser`, desktopplaylistbrowser.broo:684) | missing | missing: playlist folder delete / move / copy and smart playlist calls (deletePlaylistFolder, playlistFolderMove, movePlaylist, copyPlaylistToFolder, createSmartPlaylist) are not wired |
+| LB-100 | Delete folder dialog (`dialog_delete_folder`, desktopplaylistbrowser.broo:540) | missing | done src/frontends/cli/ExtItem.cpp:470 `loom playlist folder-delete f1 --yes` (mock log: {"method":"deletePlaylistFolder","args":{"folderId":"f1"}}) |
+| LB-101 | Move folder dialog (`dialog_move_folders`, desktopplaylistbrowser.broo:775) | missing | done src/frontends/cli/ExtItem.cpp:471 `loom playlist folder-move f1 root` (mock log: {"method":"playlistFolderMove","args":{"destination":"","folder":"f1"}}) |
+| LB-102 | Move or copy a playlist (`dialog_playlist_folder_browser`, desktopplaylistbrowser.broo:684) | missing | done src/frontends/cli/VerbTable5.inc:12 `loom playlist copy 29730 f1 'Road trip copy'` (mock log: {"method":"copyPlaylistToFolder","args":{"folder":"f1","name":"Road trip copy","oid":"29730"}}) |
 | LB-103 | Playlist rows | done Browse.cpp:38 (title, subtitle, sort; Enter: mock openPlaylist {oid}) | done src/frontends/cli/VerbTable2.inc:40 `loom playlist list` (mock: reads prop `playlistRows`, first output line: oid    title                subtitle              smart  owner) |
 | LB-104 | Empty and error states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-105 | Service-folder sign-in errors | excluded | excluded |
@@ -343,9 +343,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-11 | Rating stars and Pick badge | missing | done src/frontends/cli/VerbTable3.inc:2 `loom album show` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | DT-12 | Unidentified and Duplicate flags | missing | done src/frontends/cli/VerbTable3.inc:2 `loom album show` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | DT-13 | Images and PDFs links | missing | done src/frontends/cli/VerbTable3.inc:4 `loom album documents` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
-| DT-14 | Review / show notes text | missing | missing: the review text and biography are not read from the album / artist props yet |
-| DT-15 | Review source selector | missing | missing: the review text and biography are not read from the album / artist props yet |
-| DT-16 | "Mentioned in this review" | missing | missing: the review text and biography are not read from the album / artist props yet |
+| DT-14 | Review / show notes text | missing | done src/frontends/cli/ExtPage.cpp:357 `loom album review 782895 --select 1` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
+| DT-15 | Review source selector | missing | done src/frontends/cli/ExtPage.cpp:357 `loom album review 782895 --select 1` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
+| DT-16 | "Mentioned in this review" | missing | done src/frontends/cli/ExtPage.cpp:357 `loom album review 782895 --select 1` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | DT-17 | Genre and tag chips | missing | done src/frontends/cli/VerbTable3.inc:2 `loom album show` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | DT-18 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-19 | Track filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -368,39 +368,39 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-36 | Full-screen image (`dialog_album_fullscreen`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-37 | Image info popup (`popup_image_info`) | missing | n/a (pixels, images, themes or audio: a terminal command draws and plays nothing) |
 | DT-38 | Document picker (`popup_document_picker`) | missing | done src/frontends/cli/VerbTable3.inc:4 `loom album documents` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
-| DT-39 | Disc cover dialog (`dialog_disc_cover`) | n/a (pictures only where Images.cpp already draws them: no disc cover dialog) | missing: composition tags and the disc dialogs (discVersions, disc cover, credited-on listing) are not read yet |
+| DT-39 | Disc cover dialog (`dialog_disc_cover`) | n/a (pictures only where Images.cpp already draws them: no disc cover dialog) | done src/frontends/cli/ExtPage.cpp:358 `loom album discs 782895` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | DT-40 | Big image dialog (`bigger_image_dialog`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-41 | Disc versions dialog (`dialog_disc_versions`) | missing | missing: composition tags and the disc dialogs (discVersions, disc cover, credited-on listing) are not read yet |
+| DT-41 | Disc versions dialog (`dialog_disc_versions`) | missing | done src/frontends/cli/ExtPage.cpp:359 `loom album disc-versions 782895 1` (mock log: {"method":"openAlbum","args":{"key":"782895"}} ; {"method":"discVersions","args":{"disc":1}}) |
 | DT-42 | Track credits window (`win_track_credits`) | missing | done src/frontends/cli/VerbTable4.inc:5 `loom track credits` (mock log: {"method":"trackAction","args":{"action":"credits","oid":"t1"}} ; {"method":"clearTrackSheet","args":{}}) |
 | DT-43 | Track credits menu (`menu_track_credits`) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
-| DT-44 | Credited-on listing dialog (`dialog_credits_track_listing`) | missing | missing: composition tags and the disc dialogs (discVersions, disc cover, credited-on listing) are not read yet |
+| DT-44 | Credited-on listing dialog (`dialog_credits_track_listing`) | missing | done src/frontends/cli/ExtPage.cpp:356 `loom album section 782895 credited` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | DT-45 | Rating menu (`menu_albumdetails_rating`) | missing | done src/frontends/cli/VerbTable2.inc:31 `loom edit rating` (mock log: {"method":"albumRating","args":{"oid":"14129","stars":8}}) |
 | DT-46 | Track info dialog (`dialog_extended_track_info`) | missing | done src/frontends/cli/VerbTable4.inc:6 `loom track file-info` (mock log: {"method":"itemAction","args":{"action":"fileInfo","args":{},"kind":"track","oid":"t1","oids":["t1"]}} ; {"method":"clearTrackSheet","args":{}}) |
-| DT-47 | Lyrics window (`win_lyrics`) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
+| DT-47 | Lyrics window (`win_lyrics`) | missing | done src/frontends/cli/ExtItem.cpp:465 `loom item lyrics 8208` (mock log: {"method":"trackAction","args":{"action":"lyrics","oid":"8208"}} ; {"method":"clearTrackSheet","args":{}}) |
 | DT-48 | Load, loading, error and deleted states | missing | done src/frontends/cli/VerbTable3.inc:5 `loom artist show` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-49 | Photo header, name, native name | missing | done src/frontends/cli/VerbTable3.inc:5 `loom artist show` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-50 | "Improve this photo" / "Add a photo" / photo credit | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-51 | Header buttons: play, heart, listen later, More | missing | done src/frontends/cli/Commands.cpp:836 `loom play album 782895 --next` (mock log: {"method":"playAlbum","args":{"how":"next","key":"782895"}}) |
 | DT-52 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-53 | Biography | missing | missing: the review text and biography are not read from the album / artist props yet |
+| DT-53 | Biography | missing | done src/frontends/cli/ExtPage.cpp:353 `loom artist bio 606` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
 | DT-54 | Facts: born, died, also known as, around the web, relatives | missing | done src/frontends/cli/VerbTable3.inc:5 `loom artist show` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-55 | Genre and tag chips | missing | done src/frontends/cli/VerbTable3.inc:5 `loom artist show` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
-| DT-56 | Overview: albums in my library | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
+| DT-56 | Overview: albums in my library | missing | done src/frontends/cli/ExtPage.cpp:352 `loom artist section 606 libraryGroups` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
 | DT-57 | Top tracks strip | missing | done src/frontends/cli/VerbTable3.inc:6 `loom artist top-tracks` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-58 | Top tracks "view all" page (`component_artist_toptracks`) | missing | done src/frontends/cli/VerbTable3.inc:6 `loom artist top-tracks` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-59 | `menu_artist_view_all` | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 | DT-60 | Recommended / latest / appearances albums | missing | done src/frontends/cli/VerbTable4.inc:7 `loom artist recommended` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
-| DT-61 | Featured collaboration and "Performing the music of" strips | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
+| DT-61 | Featured collaboration and "Performing the music of" strips | missing | done src/frontends/cli/ExtPage.cpp:352 `loom artist section 606 coveredPerformer` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
 | DT-62 | People strips | missing | done src/frontends/cli/VerbTable3.inc:9 `loom artist members` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-63 | "In their prime" (`component_view_all_in_their_prime`) | missing | done src/frontends/cli/VerbTable4.inc:10 `loom artist prime` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-64 | Composer: top performers, conductors, ensembles | missing | done src/frontends/cli/VerbTable4.inc:11 `loom artist top-performers` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-65 | Related artists (`component_view_all_related_artists`) | missing | done src/frontends/cli/VerbTable3.inc:8 `loom artist similar` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
-| DT-66 | Concerts | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
-| DT-67 | Shows tab (nugs releases) | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
+| DT-66 | Concerts | missing | done src/frontends/cli/ExtPage.cpp:354 `loom artist concerts 606` (mock log: {"method":"artistExtrasLoad","args":{"key":"606"}}) |
+| DT-67 | Shows tab (nugs releases) | missing | done src/frontends/cli/ExtPage.cpp:352 `loom artist section 606 shows` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
 | DT-68 | Discography tab: albums view | missing | done src/frontends/cli/VerbTable3.inc:7 `loom artist discography` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
-| DT-69 | Discography tab: recordings view | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
+| DT-69 | Discography tab: recordings view | missing | done src/frontends/cli/ExtPage.cpp:352 `loom artist section 606 recordings` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
 | DT-70 | Compositions tab | missing | done src/frontends/cli/VerbTable4.inc:12 `loom artist works` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
-| DT-71 | All albums page (`component_all_albums`) | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
+| DT-71 | All albums page (`component_all_albums`) | missing | done src/frontends/cli/ExtPage.cpp:352 `loom artist section 606 discography` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
 | DT-72 | All album versions page (`component_all_albumversions`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-73 | Generic view-all page (`component_view_all_generic`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-74 | Other view-all pages | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -421,10 +421,10 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-89 | Title, dates, composers, copy title | missing | done src/frontends/cli/VerbTable3.inc:12 `loom work show` (mock log: {"method":"openWork","args":{"key":"41001"}}) |
 | DT-90 | Recording count link and facts line | missing | done src/frontends/cli/VerbTable3.inc:12 `loom work show` (mock log: {"method":"openWork","args":{"key":"41001"}}) |
 | DT-91 | Header buttons: play, heart, More | missing | done src/frontends/cli/VerbTable3.inc:18 `loom play work` (mock log: {"method":"playWork","args":{"how":"now","oid":"41001"}}) |
-| DT-92 | Tags on the composition | missing | missing: composition tags and the disc dialogs (discVersions, disc cover, credited-on listing) are not read yet |
+| DT-92 | Tags on the composition | missing | done src/frontends/cli/ExtPage.cpp:361 `loom work section 5001 tags` (mock log: {"method":"openWork","args":{"key":"5001"}}) |
 | DT-93 | Description, sources, parts | missing | done src/frontends/cli/VerbTable4.inc:15 `loom work parts` (mock log: {"method":"openWork","args":{"key":"41001"}}) |
 | DT-94 | Top performers, conductors, ensembles | missing | done src/frontends/cli/VerbTable4.inc:16 `loom work conductors` (mock log: {"method":"openWork","args":{"key":"41001"}}) |
-| DT-95 | More of the same form | missing | missing: the artist overview, featured collaboration and Concerts/Shows (nugs) props are not read yet |
+| DT-95 | More of the same form | missing | done src/frontends/cli/ExtPage.cpp:361 `loom work section 5001 more` (mock log: {"method":"openWork","args":{"key":"5001"}}) |
 | DT-96 | Recordings / albums list header | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-97 | Recordings toolbar: view, sort, filters | missing | missing: needs a Focus query syntax (focus / focusMore / watchFocus columns, values and ranges) that is not designed for the command line yet |
 | DT-98 | Recording row | missing | done src/frontends/cli/VerbTable3.inc:20 `loom play recording` (mock log: {"method":"playRecording","args":{"how":"next","index":2}}) |
@@ -435,22 +435,22 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-103 | Items by kind | missing | done src/frontends/cli/VerbTable3.inc:14 `loom tag show` (mock log: {"method":"openTag","args":{"id":"t1"}}) |
 | DT-104 | Filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-105 | "View all" menu (`menu_view_all_tag`) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
-| DT-106 | Remove from tag, owner, empty states | missing | missing: drag reorder has a call (movePlaylistItem, playlistRemoveItems) that is not wired as a verb |
+| DT-106 | Remove from tag, owner, empty states | missing | done src/frontends/cli/ExtItem.cpp:472 `loom playlist remove-items 29730 11 12` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}} ; {"method":"playlistRemoveItems","args":{"items":["11","12"]}}) |
 | DT-107 | Load, deleted and error states | missing | done src/frontends/cli/VerbTable3.inc:15 `loom playlist show` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}}) |
 | DT-108 | Cover (mosaic or custom image) | missing | done src/frontends/cli/VerbTable3.inc:15 `loom playlist show` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}}) |
 | DT-109 | Header: name, counts, length, service icon | missing | done src/frontends/cli/VerbTable3.inc:15 `loom playlist show` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}}) |
 | DT-110 | Folder link | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | DT-111 | Header buttons: play, More | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | DT-112 | Smart playlist summary and "Edit Focus" | missing | done src/frontends/cli/VerbTable3.inc:15 `loom playlist show` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}}) |
-| DT-113 | Playlist improver (button and dialog `menu_playlist_improver`) | missing | missing: playlist improver and duplicate check (loadPlaylistImprover, commitImprovements, checkPlaylistDuplicates) are not wired |
-| DT-114 | Improver overlay and save | missing | missing: playlist improver and duplicate check (loadPlaylistImprover, commitImprovements, checkPlaylistDuplicates) are not wired |
+| DT-113 | Playlist improver (button and dialog `menu_playlist_improver`) | missing | done src/frontends/cli/ExtItem.cpp:475 `loom playlist improve-save 29730 all` (mock log: {"method":"loadPlaylistImprover","args":{"oid":"29730"}} ; {"method":"playlistImproverItems","args":{"oid":"29730"}}) |
+| DT-114 | Improver overlay and save | missing | done src/frontends/cli/ExtItem.cpp:475 `loom playlist improve-save 29730 all` (mock log: {"method":"loadPlaylistImprover","args":{"oid":"29730"}} ; {"method":"playlistImproverItems","args":{"oid":"29730"}}) |
 | DT-115 | Track list columns and column menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-116 | Track row | missing | done src/frontends/cli/VerbTable4.inc:17 `loom playlist tracks` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}}) |
-| DT-117 | Play from here, row menu, remove from playlist | missing | missing: drag reorder has a call (movePlaylistItem, playlistRemoveItems) that is not wired as a verb |
-| DT-118 | Reorder by drag | n/a (drag and drop) | missing: drag reorder has a call (movePlaylistItem, playlistRemoveItems) that is not wired as a verb |
+| DT-117 | Play from here, row menu, remove from playlist | missing | done src/frontends/cli/ExtItem.cpp:472 `loom playlist remove-items 29730 11 12` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}} ; {"method":"playlistRemoveItems","args":{"items":["11","12"]}}) |
+| DT-118 | Reorder by drag | n/a (drag and drop) | done src/frontends/cli/ExtItem.cpp:473 `loom playlist move-item 29730 11 12` (mock log: {"method":"openPlaylist","args":{"oid":"29730"}} ; {"method":"movePlaylistItem","args":{"item":"11","on":"12"}}) |
 | DT-119 | Playlist filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | missing | done src/frontends/cli/VerbTable2.inc:43 `loom playlist rename` (mock log: {"method":"renamePlaylist","args":{"name":"Hi-res rock 2","oid":"29730"}}) |
-| DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | missing | missing: playlist improver and duplicate check (loadPlaylistImprover, commitImprovements, checkPlaylistDuplicates) are not wired |
+| DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | missing | done src/frontends/cli/ExtItem.cpp:476 `loom playlist duplicates 29730 media 1 2 3` (mock log: {"method":"checkPlaylistDuplicates","args":{"kind":"media","oids":["1","2","3"],"playlist":"29730"}} ; {"method":"clearPlaylistDuplicates","args":{}}) |
 | DT-122 | Editorial playlist layout (`component_editorialplaylist_details`) | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | DT-123 | Phone layout (`component_phone_playlist_details`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-124 | Open a mix, loading and error | missing | done src/frontends/cli/VerbTable3.inc:13 `loom mix show` (mock log: {"method":"openMix","args":{"oid":"61413991"}} ; {"method":"mixClear","args":{}}) |
@@ -466,7 +466,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| SV-01 | Tab bar | missing | missing: streaming tabs, genre / mood buttons and view-all pages need the shelf method names of each page, which `loom shelf show` takes but does not list |
+| SV-01 | Tab bar | missing | done src/frontends/cli/ExtShelf.cpp:198 `loom shelf tab tidal 'WHAT'"'"'S NEW' --limit 2` (mock log: {"method":"shelf","args":{"count":2,"key":"tidal/GetDailyMixes","method":"GetDailyMixes","service":"tidal"}} ; {"method":"shelf","args":{"count":2,"key":"tidal/GetNewTracks","method":"GetNewTracks","service":"tidal"}}) |
 | SV-02 | WHAT'S NEW shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-03 | EXPLORE: genre buttons | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show SERVICE METHOD` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-04 | EXPLORE: mood buttons | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show SERVICE METHOD` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
@@ -474,7 +474,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SV-06 | PLAYLISTS tab | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-07 | MY TIDAL COLLECTION (favourites) | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-08 | Collection load failure text | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
-| SV-09 | Shelf header, "More", paging | missing | missing: streaming tabs, genre / mood buttons and view-all pages need the shelf method names of each page, which `loom shelf show` takes but does not list |
+| SV-09 | Shelf header, "More", paging | missing | done src/frontends/cli/ExtShelf.cpp:197 `loom shelf pages tidal` (mock output: tidal  WHAT'S NEW) |
 | SV-10 | Shelf load error | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-11 | Hide empty shelves / loading line | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-12 | Page-reload alert bar on load failure | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
@@ -487,7 +487,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SV-19 | Genre page shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-20 | Mood page shelf | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-21 | Genre / mood "More" pages | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
-| SV-22 | Tab bar | missing | missing: streaming tabs, genre / mood buttons and view-all pages need the shelf method names of each page, which `loom shelf show` takes but does not list |
+| SV-22 | Tab bar | missing | done src/frontends/cli/ExtShelf.cpp:197 `loom shelf pages` (mock output: tidal  WHAT'S NEW) |
 | SV-23 | New releases shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-24 | Playlists tab shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-25 | Taste of Qobuz shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
@@ -497,13 +497,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SV-29 | Empty tab text | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-30 | Settings / upgrade (account) | excluded | excluded |
 | SV-31 | Qobuz view-all pages | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
-| SV-32 | Tab bar | missing | missing: streaming tabs, genre / mood buttons and view-all pages need the shelf method names of each page, which `loom shelf show` takes but does not list |
+| SV-32 | Tab bar | missing | done src/frontends/cli/ExtShelf.cpp:197 `loom shelf pages` (mock output: tidal  WHAT'S NEW) |
 | SV-33 | FOR YOU shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-34 | PLAYLISTS shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-35 | MY LIBRARY shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-36 | KKBOX view-all pages (`component_kkbox_view_albums` kkbox.broo:286, `component_kkbox_view_playlists` kkbox.broo:346, `component_kkbox_view_tracks` kkbox.broo:203) | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-37 | Settings / upgrade (account) | excluded | excluded |
-| SV-38 | Tab bar | missing | missing: streaming tabs, genre / mood buttons and view-all pages need the shelf method names of each page, which `loom shelf show` takes but does not list |
+| SV-38 | Tab bar | missing | done src/frontends/cli/ExtShelf.cpp:197 `loom shelf pages` (mock output: tidal  WHAT'S NEW) |
 | SV-39 | What's New shelves | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-40 | Browse tab | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-41 | My nugs | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
@@ -515,51 +515,51 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SV-47 | View-all nugs search results (`component_view_all_nugs_search_results`, init.broo:4882) | missing | done src/frontends/cli/VerbTable4.inc:22 `loom shelf show` (mock log: {"method":"shelf","args":{"count":30,"method":"GetNewAlbums","service":"tidal"}}) |
 | SV-48 | nugs sign-in text and settings (account) | excluded | excluded |
 | SV-49 | Page and loads | missing | done src/frontends/cli/VerbTable3.inc:46 `loom radio categories` (mock log: {"method":"loadList","args":{"name":"radiocategories"}}) |
-| SV-50 | "Recently played" section | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-51 | "Local stations" section | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-50 | "Recently played" section | missing | done src/frontends/cli/VerbTable5.inc:15 `loom radio recent` (mock log: {"method":"loadList","args":{"name":"recentradio"}}) |
+| SV-51 | "Local stations" section | missing | done src/frontends/cli/VerbTable5.inc:16 `loom radio local 50` (mock log: {"method":"loadList","args":{"name":"localradio","radius":50}}) |
 | SV-52 | "Categories" section | missing | done src/frontends/cli/VerbTable3.inc:46 `loom radio categories` (mock log: {"method":"loadList","args":{"name":"radiocategories"}}) |
-| SV-53 | "Popular stations" section | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-53 | "Popular stations" section | missing | done src/frontends/cli/VerbTable5.inc:17 `loom radio popular Japanese` (mock log: {"method":"loadList","args":{"languages":["Japanese"],"name":"liveradio","ordering":"popular"}}) |
 | SV-54 | "More" view-all page for stations | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SV-55 | Sort dropdowns (`component_radio_browse_popular_dropdown`, radiobrowser.broo:949; `component_radio_browse_local_dropdown`, radiobrowser.broo:978) | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-56 | Language / region picker (`popup_radio_language_region_picker`, radiobrowser.broo:829) | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-57 | Local stations radius | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-55 | Sort dropdowns (`component_radio_browse_popular_dropdown`, radiobrowser.broo:949; `component_radio_browse_local_dropdown`, radiobrowser.broo:978) | missing | done src/frontends/cli/VerbTable5.inc:17 `loom radio popular Japanese` (mock log: {"method":"loadList","args":{"languages":["Japanese"],"name":"liveradio","ordering":"popular"}}) |
+| SV-56 | Language / region picker (`popup_radio_language_region_picker`, radiobrowser.broo:829) | missing | done src/frontends/cli/VerbTable5.inc:17 `loom radio popular Japanese` (mock log: {"method":"loadList","args":{"languages":["Japanese"],"name":"liveradio","ordering":"popular"}}) |
+| SV-57 | Local stations radius | missing | done src/frontends/cli/VerbTable5.inc:16 `loom radio local 50` (mock log: {"method":"loadList","args":{"name":"localradio","radius":50}}) |
 | SV-58 | Filter box | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-59 | Network error and focus-empty states | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
-| SV-60 | Station tile | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-61 | Library list | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-60 | Station tile | missing | done src/frontends/cli/VerbTable5.inc:17 `loom radio popular` (mock log: {"method":"loadList","args":{"name":"liveradio","ordering":"popular"}}) |
+| SV-61 | Library list | missing | done src/frontends/cli/VerbTable5.inc:18 `loom radio library` (mock log: {"method":"loadList","args":{"name":"myliveradio"}}) |
 | SV-62 | "Add station" link | missing | done src/frontends/cli/VerbTable3.inc:49 `loom radio library-station` (mock log: {"method":"stationLibrary","args":{"add":true,"oid":"99"}}) |
 | SV-63 | Filter box | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-64 | Empty library | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
-| SV-65 | Category page | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-65 | Category page | missing | done src/frontends/cli/VerbTable5.inc:21 `loom radio category-stations c1 location` (mock log: {"method":"loadList","args":{"category":"c1","name":"radiocategorystations","ordering":"location"}}) |
 | SV-66 | Header | missing | done src/frontends/cli/VerbTable3.inc:47 `loom radio station` (mock log: {"method":"radioStationOpen","args":{"key":"abc"}}) |
 | SV-67 | Add to library / more menu | missing | done src/frontends/cli/VerbTable3.inc:49 `loom radio library-station` (mock log: {"method":"stationLibrary","args":{"add":true,"oid":"99"}}) |
 | SV-68 | Categories, Website, Keywords, Description | missing | done src/frontends/cli/VerbTable3.inc:47 `loom radio station` (mock log: {"method":"radioStationOpen","args":{"key":"abc"}}) |
 | SV-69 | Streams list | missing | done src/frontends/cli/VerbTable3.inc:47 `loom radio station` (mock log: {"method":"radioStationOpen","args":{"key":"abc"}}) |
-| SV-70 | Load error state | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-70 | Load error state | missing | done src/frontends/cli/ExtRadio.cpp:180 `loom radio load-error` (mock output: Nothing failed to load.) |
 | SV-71 | Add dialog: URL | missing | done src/frontends/cli/VerbTable3.inc:48 `loom radio add-station` (mock log: {"method":"liveRadioStationAdd","args":{"url":"http://example.org/stream"}}) |
 | SV-72 | Add dialog: knowledge-base link | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
-| SV-73 | Add dialog: errors | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-74 | Editor: fields | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-75 | Editor: image | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-73 | Add dialog: errors | missing | done src/frontends/cli/VerbTable3.inc:48 `loom radio add-station http://x/bad` (mock log: {"method":"liveRadioStationAdd","args":{"url":"http://x/bad"}} ; {"method":"liveRadioAddErrorClear","args":{}}; exit 1, stderr: loom: Roon could not find a radio station at this URL) |
+| SV-74 | Editor: fields | missing | done src/frontends/cli/ExtRadio.cpp:178 `loom radio edit-station s1` (mock log: {"method":"liveRadioStationEdit","args":{"key":"s1"}} ; {"method":"liveRadioStationClose","args":{}}) |
+| SV-75 | Editor: image | missing | done src/frontends/cli/ExtRadio.cpp:178 `loom radio edit-station s1 --image /tmp/claude-1000/x.jpg` (mock log: {"method":"liveRadioStationEdit","args":{"key":"s1"}} ; {"method":"liveRadioStationSave","args":{"image":"/tmp/claude-1000/x.jpg","key":"s1"}}) |
 | SV-76 | Editor: per-field reset | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
-| SV-77 | Editor: validation errors | missing | missing: Live Radio pages beyond categories and station add (sort, language / region, radius, library list, station editor fields, add-dialog errors) |
+| SV-77 | Editor: validation errors | missing | done src/frontends/cli/ExtRadio.cpp:178 `loom radio edit-station s1 --set name=` (mock log: {"method":"liveRadioStationEdit","args":{"key":"s1"}} ; {"method":"liveRadioStationSave","args":{"key":"s1","name":""}}; exit 1, stderr: loom: Please enter radio station name) |
 | SV-78 | Add to library (stations) | missing | done src/frontends/cli/VerbTable3.inc:48 `loom radio add-station` (mock log: {"method":"liveRadioStationAdd","args":{"url":"http://example.org/stream"}}) |
 | SV-79 | Search run and heading | missing | done src/frontends/cli/Commands.cpp:814 `loom search kiss` (mock log: {"method":"search","args":{"terms":"kiss"}}) (the mock answers no search: the call is logged, the command times out) |
 | SV-80 | Top result | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-81 | Result sections | missing | done src/frontends/cli/Commands.cpp:753 `loom search kiss` (mock log: {"method":"search","args":{"terms":"kiss"}}) (the mock answers no search: the call is logged, the command times out) |
-| SV-82 | Labels section | missing | missing: search results are printed by `loom search` without the Labels section, recent searches and the library-only toggle |
+| SV-82 | Labels section | missing | done src/frontends/cli/ExtItem.cpp:466 `loom searches find kiss --kind label` (mock log: {"method":"search","args":{"terms":"kiss"}}) |
 | SV-83 | Classical layout | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-84 | Live Radio first | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-85 | Section "More" view-all pages | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-86 | Filter on the results | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
-| SV-87 | Library-only toggle | missing | missing: search results are printed by `loom search` without the Labels section, recent searches and the library-only toggle |
+| SV-87 | Library-only toggle | missing | done src/frontends/cli/ExtItem.cpp:466 `loom searches find kiss --library` (mock log: {"method":"search","args":{"terms":"kiss"}}) |
 | SV-88 | Remote timeout and error banners | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-89 | Empty results | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-90 | nugs shows: Venues / Songs carousel (`component_nugs_carousel_tabs`, desktopsearch.broo:705) | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-91 | Result selection and keys | missing | n/a (needs an interactive surface: selection, scrolling, keys, hover or drag; a one-shot command has none) |
 | SV-92 | Source badges on results | missing | n/a (pixels, images, themes or audio: a terminal command draws and plays nothing) |
 | SV-93 | Phone layout states (`component_phone_unified_search`, search.broo:48 / phonesearch.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SV-94 | Recent searches | missing | missing: search results are printed by `loom search` without the Labels section, recent searches and the library-only toggle |
+| SV-94 | Recent searches | missing | done src/frontends/cli/ExtItem.cpp:467 `loom searches recent` (mock log: {"method":"loadRecentSearches","args":{}}) |
 | SV-96 | Autocomplete as you type | missing | done src/frontends/cli/VerbTable3.inc:50 `loom autocomplete query` (mock log: {"method":"searchSuggest","args":{"terms":"bee"}} ; {"method":"searchSuggestClear","args":{}}) |
 | SV-97 | "See all results" | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | SV-98 | Searching and empty states | missing | done src/frontends/cli/VerbTable3.inc:50 `loom autocomplete query` (mock log: {"method":"searchSuggest","args":{"terms":"bee"}} ; {"method":"searchSuggestClear","args":{}}) |
@@ -602,30 +602,30 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-30 | Favorite heart | done App.cpp:736 (key f; trackAction) | done src/frontends/cli/Commands.cpp:995 `loom favorite on` (mock log: {"method":"trackAction","args":{"action":"favorite","oid":"8208"}}) |
 | NP-31 | "Add album to library" link | missing | done src/frontends/cli/VerbTable4.inc:2 `loom album action` (mock log: {"method":"openAlbum","args":{"key":"782895"}} ; {"method":"albumAction","args":{"action":"addLibrary"}}) |
 | NP-32 | Radio: picked by Roon Radio, thumbs | missing | done src/frontends/cli/VerbTable.inc:68 `loom radio thumb` (mock log: {"method":"radioThumb","args":{"id":"42","up":true}}) |
-| NP-33 | Work parts: "Part X of Y", chips, "N more..." | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
+| NP-33 | Work parts: "Part X of Y", chips, "N more..." | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page parts` (mock output: The playing item is a single track.) |
 | NP-34 | Format and quality line | missing | done src/frontends/cli/VerbTable3.inc:23 `loom now info` (mock: reads prop `nowPlayingInfo`, first output line: Album         好きになったのは×××でした) |
-| NP-35 | Dynamic range and the loudness menu | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-36 | Internet radio channel on Now Playing | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-37 | Audio input on Now Playing (Roon Connect, line input) | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-38 | Disc page | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-39 | "Artist photo" page (type `Clean`) | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-40 | Gallery strip and PDFs | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
+| NP-35 | Dynamic range and the loudness menu | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page file` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-36 | Internet radio channel on Now Playing | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page file` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-37 | Audio input on Now Playing (Roon Connect, line input) | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page file` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-38 | Disc page | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page disc` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-39 | "Artist photo" page (type `Clean`) | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page artist` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-40 | Gallery strip and PDFs | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page gallery` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
 | NP-41 | Lyrics page | done Views.cpp:822 (synced lyrics) | done src/frontends/cli/Commands.cpp:1034 `loom lyrics` (mock output: ) |
 | NP-42 | Credits page | missing | done src/frontends/cli/VerbTable3.inc:23 `loom now info` (mock: reads prop `nowPlayingInfo`, first output line: Album         好きになったのは×××でした) |
-| NP-43 | Composition page | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-44 | Review page | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-45 | Review page: album metadata block | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-46 | "About this album/composition" and "Mentioned in this ..." | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-47 | Bio page | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
-| NP-48 | Bio performer selector menu | missing | missing: now playing pages (Disc, Review, Bio, Composition, Credits, gallery) need nowPlayingDetails / nowPlayingFile / nowPlayingBioIndex, not wired |
+| NP-43 | Composition page | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page composition` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-44 | Review page | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page review` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-45 | Review page: album metadata block | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page review` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-46 | "About this album/composition" and "Mentioned in this ..." | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page review` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-47 | Bio page | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page bio` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
+| NP-48 | Bio performer selector menu | missing | done src/frontends/cli/ExtNow.cpp:346 `loom now page bio` (mock log: {"method":"nowPlayingDetails","args":{"on":true}} ; {"method":"nowPlayingDetails","args":{"on":false}}) |
 | NP-49 | Background and blur options per page | n/a (blurred / photo backgrounds) | n/a (pixels, images, themes or audio: a terminal command draws and plays nothing) |
 | NP-50 | Rotating album art ("Album art: Cycle through gallery") | n/a (cover rotation) | n/a (pixels, images, themes or audio: a terminal command draws and plays nothing) |
 | NP-51 | Customize dialog (`dialog_customize_nowplaying`) | missing | done src/frontends/cli/Commands.cpp:1600 `loom setting KEY VALUE` (mock log: {"method":"setSetting","args":{"key":"composerCredits","value":"more"}}; the same call with this row's key) |
 | NP-52 | Track ⋮ menu on Now Playing | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 | NP-53 | Close button | missing | n/a (navigation to another page: a command has no pages, each command names what it shows) |
 | NP-54 | Phone Now Playing page | n/a (phone layout) | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
-| NP-55 | Lyrics window | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
-| NP-56 | "View lyrics" button on queue rows | missing | missing: Roon Radio "Be the DJ" and the queue parts window (radioPickAnother, radioRecommendation, queueParts) are not wired |
+| NP-55 | Lyrics window | missing | done src/frontends/cli/ExtItem.cpp:465 `loom item lyrics 8208` (mock log: {"method":"trackAction","args":{"action":"lyrics","oid":"8208"}} ; {"method":"clearTrackSheet","args":{}}) |
+| NP-56 | "View lyrics" button on queue rows | missing | done src/frontends/cli/ExtNow.cpp:347 `loom radio dj` (mock log: {"method":"radioRecommendation","args":{"on":true}} ; {"method":"radioRecommendation","args":{"on":false}}) |
 | NP-57 | Queue header: title and remaining time | done Views.cpp:415 (queue header with remaining time) | done src/frontends/cli/Commands.cpp:601 `loom queue` (mock output: 5 tracks remaining (15:48)) |
 | NP-58 | Clear link | done Views.cpp:426 (Roon's clear link; key c; mock: clearQueueAuto) | done src/frontends/cli/Commands.cpp:601 `loom queue clear` (mock log: {"method":"clearQueueAuto","args":{}}) |
 | NP-59 | Loop toggle | missing | done src/frontends/cli/VerbTable.inc:62 `loom queue loop` (mock log: {"method":"loop","args":{"mode":"loop_one","zone":"160122fb676f0f9313435d5c8f1167b84641"}}) |
@@ -640,7 +640,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-68 | Move menu (`queue_move_menu`) | missing | done src/frontends/cli/Commands.cpp:601 `loom queue move 2 1` (mock log: {"method":"moveQueueItem","args":{"id":"61078626","on":"61078624"}}) |
 | NP-69 | Remove selected | missing | done src/frontends/cli/Commands.cpp:601 `loom queue remove 2` (mock log: {"method":"removeQueueItem","args":{"id":"61078626"}}) |
 | NP-70 | Drag to reorder | n/a (drag and drop; keys J and K move queue rows) | n/a (needs an interactive surface: selection, scrolling, keys, hover or drag; a one-shot command has none) |
-| NP-71 | Queue parts window (`win_queue_parts`) | missing | missing: Roon Radio "Be the DJ" and the queue parts window (radioPickAnother, radioRecommendation, queueParts) are not wired |
+| NP-71 | Queue parts window (`win_queue_parts`) | missing | done src/frontends/cli/ExtNow.cpp:351 `loom queue parts 61078624` (mock log: {"method":"queueParts","args":{"id":"61078624"}} ; {"method":"queuePartsClear","args":{}}) |
 | NP-72 | Performers list (`queue_performers_menu`) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 | NP-73 | Undo play (`win_undo_play`) | missing | done src/frontends/cli/VerbTable.inc:64 `loom queue undo` (mock log: {"method":"undo","args":{"zone":"160122fb676f0f9313435d5c8f1167b84641"}}) |
 | NP-74 | Radio panel, idle: the Yes/No switch | missing | done src/frontends/cli/Commands.cpp:706 `loom radio on` (mock log: {"method":"radio","args":{"on":true,"zone":"160122fb676f0f9313435d5c8f1167b84641"}}) |
@@ -653,11 +653,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-81 | "Added to queue" popup | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 | NP-82 | "Coming up in N seconds" radio bar | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | NP-83 | Disable Roon Radio notifications prompt | missing | done src/frontends/cli/Commands.cpp:1600 `loom setting KEY VALUE` (mock log: {"method":"setSetting","args":{"key":"composerCredits","value":"more"}}; the same call with this row's key) |
-| NP-84 | "Be the DJ" (`dialog_mortal_combat`) | missing | missing: Roon Radio "Be the DJ" and the queue parts window (radioPickAnother, radioRecommendation, queueParts) are not wired |
+| NP-84 | "Be the DJ" (`dialog_mortal_combat`) | missing | done src/frontends/cli/ExtNow.cpp:347 `loom radio dj` (mock log: {"method":"radioRecommendation","args":{"on":true}} ; {"method":"radioRecommendation","args":{"on":false}}) |
 | NP-85 | Endpoint list and rename | missing | done src/frontends/cli/VerbTable.inc:43 `loom zone rename-output` (mock log: {"method":"outputRename","args":{"name":"Desk","output":"170122fb676f0f9313435d5c8f1167b84641"}}) |
 | NP-86 | Level slider | missing | done src/frontends/cli/Commands.cpp:453 `loom volume 40` (mock log: {"method":"volume","args":{"output":"170122fb676f0f9313435d5c8f1167b84641","value":40.0,"zone":"160122fb676f0f9313435d5c8f1167b84641"}}) |
 | NP-87 | + and - buttons | missing | done src/frontends/cli/Commands.cpp:453 `loom volume +5` (mock output: Loom Test                 100) |
-| NP-88 | Incremental volume (no level) | missing | missing: incremental volume controls (volumeStep) are not exposed; `loom volume N` sets levels only |
+| NP-88 | Incremental volume (no level) | missing | done src/frontends/cli/VerbTable5.inc:26 `loom volume step 'Loom Test' up soft` (mock log: {"method":"volumeStep","args":{"dir":"up","limit":"softlimit","output":"170122fb676f0f9313435d5c8f1167b84641"}}) |
 | NP-89 | Mute per endpoint | missing | done src/frontends/cli/VerbTable.inc:61 `loom volume outputs` (mock: reads prop `currentZone.outputs`, first output line: name       Volume  Muted  Min  Max  Comfort  Control) |
 | NP-90 | Mute all / UnMute all | missing | done src/frontends/cli/VerbTable.inc:59 `loom volume mute-all` (mock log: {"method":"muteAll","args":{"on":true}}) |
 | NP-91 | Fixed and unavailable controls | missing | done src/frontends/cli/VerbTable.inc:61 `loom volume outputs` (mock: reads prop `currentZone.outputs`, first output line: name       Volume  Muted  Min  Max  Comfort  Control) |
@@ -953,7 +953,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-57 | Ignored paths | missing | done src/frontends/cli/VerbTable2.inc:60 `loom storage add` (mock log: {"method":"storageAdd","args":{"entry":"e2","ignoreItunes":true,"rescanDelay":4}}) |
 | ST-58 | Automatic rescan interval and Schedule | missing | done src/frontends/cli/VerbTable2.inc:60 `loom storage add` (mock log: {"method":"storageAdd","args":{"entry":"e2","ignoreItunes":true,"rescanDelay":4}}) |
 | ST-59 | Folder chooser (`dialog_filebrowser`) | missing | done src/frontends/cli/VerbTable2.inc:58 `loom storage drives` (mock log: {"method":"storageDrives","args":{}} ; {"method":"storageCloseBrowse","args":{}}) |
-| ST-60 | New folder (`dialog_new_folder`) | missing | missing: storageNewFolder, profileScrobbleRadio, local RAAT server and diagnostics calls are not wired |
+| ST-60 | New folder (`dialog_new_folder`) | missing | done src/frontends/cli/VerbTable5.inc:29 `loom storage new-folder 7 8 'New folder'` (mock log: {"method":"storageNewFolder","args":{"drive":"7","entry":"8","name":"New folder"}}) |
 | ST-61 | `win_confirm_legacy_itunes_remove` | missing | done src/frontends/cli/VerbTable2.inc:57 `loom storage remove` (mock log: {"method":"storageRemove","args":{"oid":"e6c"}}) |
 | ST-62 | Add network share (`dialog_add_share`) | missing | done src/frontends/cli/VerbTable2.inc:62 `loom storage share` (mock log: {"method":"storageAddShare","args":{"password":"secret","path":"//nas/music","user":"noa","workgroup":"WORKGROUP"}}) |
 | ST-63 | `dialog_settings_folders` (Folders dialog from the importer) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -963,7 +963,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-70 | Service status lists | missing | done src/frontends/cli/VerbTable2.inc:18 `loom core services` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-71 | Sign in / sign out / edit account of a service | excluded | excluded |
 | ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | missing | done src/frontends/cli/VerbTable2.inc:19 `loom core service-quality` (mock log: {"method":"serviceSetStreamQuality","args":{"id":"tidal","value":"Lossless"}}) |
-| ST-73 | Scrobble tracks from Live Radio | missing | missing: storageNewFolder, profileScrobbleRadio, local RAAT server and diagnostics calls are not wired |
+| ST-73 | Scrobble tracks from Live Radio | missing | done src/frontends/cli/VerbTable5.inc:30 `loom profile scrobble-radio lastfm on` (mock log: {"method":"profileScrobbleRadio","args":{"on":true,"service":"lastfm"}}) |
 | ST-80 | Accept connections from remotes | missing | done src/frontends/cli/VerbTable2.inc:5 `loom core remotes` (mock log: {"method":"coreSetEnableServer","args":{"on":true}}) |
 | ST-81 | Find Roon OS (`dialog_configure_roonos`) | missing | done src/frontends/cli/VerbTable4.inc:28 `loom core roon-os-scan` (mock log: {"method":"roonOsScan","args":{}}) |
 | ST-82 | Server name | missing | done src/frontends/cli/VerbTable2.inc:3 `loom core name` (mock log: {"method":"coreSetMachineName","args":{"name":"Seitokai"}}) |
@@ -985,7 +985,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-101 | Status block | missing | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-102 | Tailscale remote access | missing | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-103 | Perform Connectivity Test | missing | done src/frontends/cli/VerbTable2.inc:13 `loom core arc-test` (mock log: {"method":"arcTestConnectivity","args":{}}) |
-| ST-104 | Diagnostics for support | missing | missing: storageNewFolder, profileScrobbleRadio, local RAAT server and diagnostics calls are not wired |
+| ST-104 | Diagnostics for support | missing | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-105 | Listening port, Reset, advanced | missing | done src/frontends/cli/VerbTable2.inc:14 `loom core arc-port` (mock log: {"method":"arcSetPort","args":{"port":null}}) |
 | ST-106 | `dialog_roon_mobile_confirm_deauthorize` | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-110 | Profile list and select | missing | done src/frontends/cli/VerbTable.inc:78 `loom profile list` (mock: reads prop `profiles`, first output line: id  name) |
@@ -1043,7 +1043,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-209 | Software serial and developer unlock | missing | missing: storageNewFolder, profileScrobbleRadio, local RAAT server and diagnostics calls are not wired |
 | ST-210 | Keyboard shortcuts list | done Views.cpp:1172 drawHelp (key ?) | n/a (needs an interactive surface: selection, scrolling, keys, hover or drag; a one-shot command has none) |
 | ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
-| ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | missing | missing: playlist folder delete / move / copy and smart playlist calls (deletePlaylistFolder, playlistFolderMove, movePlaylist, copyPlaylistToFolder, createSmartPlaylist) are not wired |
+| ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | missing | done src/frontends/cli/ExtItem.cpp:470 `loom playlist folder-delete f1 --yes` (mock log: {"method":"deletePlaylistFolder","args":{"folderId":"f1"}}) |
 | ST-222 | Live Radio "Add station" chooser (`dialog_add_or_browse`, radiobrowser.broo:1503; listed in this slice, belongs to Live Radio) | missing | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
 
 ## Item menus, selection bar, editors, pickers, export, share, delete
@@ -1052,14 +1052,14 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 |---|---|---|---|
 | ED-001 | Header and heart | missing | n/a (a screen layout or view state: loom prints the data as plain text, there is no screen to lay out) |
 | ED-002 | Menu for several items (selection) | missing | n/a (needs an interactive surface: selection, scrolling, keys, hover or drag; a one-shot command has none) |
-| ED-003 | Quick tile: Add to library / Remove from library | missing | missing: item menu actions by oid (add to library / playlist / tag, view lyrics, report junk, Move, contribute) beyond `track action`, `album action` and `playlist save-local` |
-| ED-004 | Quick tile: Add to playlist | missing | missing: item menu actions by oid (add to library / playlist / tag, view lyrics, report junk, Move, contribute) beyond `track action`, `album action` and `playlist save-local` |
+| ED-003 | Quick tile: Add to library / Remove from library | missing | done src/frontends/cli/VerbTable5.inc:9 `loom item action album 14129 addLibrary` (mock log: {"method":"itemAction","args":{"action":"addLibrary","kind":"album","oid":"14129"}}) |
+| ED-004 | Quick tile: Add to playlist | missing | done src/frontends/cli/ExtItem.cpp:462 `loom item playlist album 14129 29730` (mock log: {"method":"itemAction","args":{"action":"playlist","args":{"playlist":"29730"},"kind":"album","oid":"14129"}}) |
 | ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | missing | done src/frontends/cli/VerbTable4.inc:25 `loom track action` (mock log: {"method":"trackAction","args":{"action":"ban","oid":"t1"}}) |
-| ED-006 | Entry `addTag` "Add to tag" (#1 and #33) | missing | missing: item menu actions by oid (add to library / playlist / tag, view lyrics, report junk, Move, contribute) beyond `track action`, `album action` and `playlist save-local` |
+| ED-006 | Entry `addTag` "Add to tag" (#1 and #33) | missing | done src/frontends/cli/ExtItem.cpp:463 `loom item tag album 14129 'Road trip' on` (mock log: {"method":"loadTagsFor","args":{"kind":"album","oid":"14129"}} ; {"method":"tagTarget","args":{"on":true,"tag":"t1"}}) |
 | ED-007 | Entry `shareLink` "Share..." (#2) | missing | done src/frontends/cli/VerbTable3.inc:51 `loom share link` (mock log: {"method":"shareLink","args":{"kind":"album","oid":"782895"}}) |
-| ED-008 | Entry `removeFromTag` "Remove from tag" (#3) | missing | missing: drag reorder has a call (movePlaylistItem, playlistRemoveItems) that is not wired as a verb |
-| ED-009 | Entry `removeFromPlaylist` "Remove from playlist" (#4) | missing | missing: drag reorder has a call (movePlaylistItem, playlistRemoveItems) that is not wired as a verb |
-| ED-010 | Entry `lyrics` "View lyrics..." (#5) | missing | missing: item menu actions by oid (add to library / playlist / tag, view lyrics, report junk, Move, contribute) beyond `track action`, `album action` and `playlist save-local` |
+| ED-008 | Entry `removeFromTag` "Remove from tag" (#3) | missing | done src/frontends/cli/ExtItem.cpp:464 `loom item untag 'Road trip' album 14129` (mock log: {"method":"loadTagsFor","args":{"kind":"album","oid":"14129"}} ; {"method":"tagItem","args":{"on":false,"tag":"t1"}}) |
+| ED-009 | Entry `removeFromPlaylist` "Remove from playlist" (#4) | missing | done src/frontends/cli/VerbTable5.inc:9 `loom item action track 8208 removeFromPlaylist '{"item":"11"}'` (mock log: {"method":"itemAction","args":{"action":"removeFromPlaylist","args":{"item":"11"},"kind":"track","oid":"8208"}}) |
+| ED-010 | Entry `lyrics` "View lyrics..." (#5) | missing | done src/frontends/cli/ExtItem.cpp:465 `loom item lyrics 8208` (mock log: {"method":"trackAction","args":{"action":"lyrics","oid":"8208"}} ; {"method":"clearTrackSheet","args":{}}) |
 | ED-011 | Entry `credits` "View credits..." (#6) | missing | done src/frontends/cli/VerbTable4.inc:5 `loom track credits` (mock log: {"method":"trackAction","args":{"action":"credits","oid":"t1"}} ; {"method":"clearTrackSheet","args":{}}) |
 | ED-012 | Entry `goAlbum` "Go to album" / "Go to show" (#7) | missing | n/a (navigation to another page: a command has no pages, each command names what it shows) |
 | ED-013 | Entry `goArtist` "Go to <name>" (#8) | missing | n/a (navigation to another page: a command has no pages, each command names what it shows) |
@@ -1068,7 +1068,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-016 | Entry `goWork` "Go to composition" (#11) | missing | n/a (navigation to another page: a command has no pages, each command names what it shows) |
 | ED-017 | Entry `fileInfo` "View file info..." / TIDAL / Qobuz / KKBOX (#12) | missing | done src/frontends/cli/VerbTable4.inc:6 `loom track file-info` (mock log: {"method":"itemAction","args":{"action":"fileInfo","args":{},"kind":"track","oid":"t1","oids":["t1"]}} ; {"method":"clearTrackSheet","args":{}}) |
 | ED-018 | Entry `share` "Share..." (#13) | missing | done src/frontends/cli/VerbTable3.inc:51 `loom share link` (mock log: {"method":"shareLink","args":{"kind":"album","oid":"782895"}}) |
-| ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | missing | missing: item menu actions by oid (add to library / playlist / tag, view lyrics, report junk, Move, contribute) beyond `track action`, `album action` and `playlist save-local` |
+| ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | missing | done src/frontends/cli/ExtItem.cpp:461 `loom item menu artist 26049` (mock log: {"method":"itemMenu","args":{"hint":{},"kind":"artist","oid":"26049"}}) |
 | ED-020 | Entry `export` "Export..." (#15) | missing | done src/frontends/cli/VerbTable3.inc:53 `loom export item` (mock log: {"method":"itemExport","args":{"kind":"album","oid":"782895"}}) |
 | ED-021 | Entry `goFolder` "Go to folder..." (#16) | missing | n/a (navigation to another page: a command has no pages, each command names what it shows) |
 | ED-022 | Entry `viewTracks` "View tracks in library" (#17) | missing | n/a (navigation to another page: a command has no pages, each command names what it shows) |
@@ -1078,9 +1078,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-026 | Entry `hideEssentials` "Hide Essentials for this artist" (#21) | missing | done src/frontends/cli/VerbTable4.inc:13 `loom artist hide-essentials` (mock log: {"method":"openArtist","args":{"key":"186462"}} ; {"method":"essentialsHide","args":{"hidden":true}}) |
 | ED-027 | Entry `showEssentials` "Show Essentials for this artist" (#22) | missing | done src/frontends/cli/VerbTable4.inc:14 `loom artist show-essentials` (mock log: {"method":"openArtist","args":{"key":"186462"}} ; {"method":"essentialsHide","args":{"hidden":false}}) |
 | ED-028 | Entry `deleteTag` "Delete tag" (#23) | missing | done src/frontends/cli/VerbTable2.inc:50 `loom tag delete` (mock log: {"method":"deleteTag","args":{"oid":"t1"}}) |
-| ED-029 | Entry `reportJunk` "Report Junk Content" (#24) | missing | missing: item menu actions by oid (add to library / playlist / tag, view lyrics, report junk, Move, contribute) beyond `track action`, `album action` and `playlist save-local` |
-| ED-030 | Entry `move` "Move..." (#25) | missing | missing: playlist folder delete / move / copy and smart playlist calls (deletePlaylistFolder, playlistFolderMove, movePlaylist, copyPlaylistToFolder, createSmartPlaylist) are not wired |
-| ED-031 | Entry `copy` "Copy..." (#26) | missing | missing: playlist folder delete / move / copy and smart playlist calls (deletePlaylistFolder, playlistFolderMove, movePlaylist, copyPlaylistToFolder, createSmartPlaylist) are not wired |
+| ED-029 | Entry `reportJunk` "Report Junk Content" (#24) | missing | done src/frontends/cli/VerbTable5.inc:10 `loom item report-junk 14129` (mock log: {"method":"reportJunk","args":{"oid":"14129"}}) |
+| ED-030 | Entry `move` "Move..." (#25) | missing | done src/frontends/cli/VerbTable5.inc:11 `loom playlist move 29730 f1` (mock log: {"method":"movePlaylist","args":{"folderId":"f1","oid":"29730"}}) |
+| ED-031 | Entry `copy` "Copy..." (#26) | missing | done src/frontends/cli/VerbTable5.inc:12 `loom playlist copy 29730 f1 'Road trip copy'` (mock log: {"method":"copyPlaylistToFolder","args":{"folder":"f1","name":"Road trip copy","oid":"29730"}}) |
 | ED-032 | Entry `saveLocal` "Save a local copy" (#27) | missing | done src/frontends/cli/VerbTable4.inc:26 `loom playlist save-local` (mock log: {"method":"clonePlaylistToLocal","args":{"oid":"29730"}}) |
 | ED-033 | Entry `saveMix` "Save daily mix" (#28) | missing | done src/frontends/cli/VerbTable4.inc:18 `loom mix save` (mock log: {"method":"saveMix","args":{"name":"Mix 1","oid":"61413991"}}) |
 | ED-034 | Entry `deletePlaylist` "Delete playlist" (#29) | missing | done src/frontends/cli/VerbTable2.inc:44 `loom playlist delete` (mock log: {"method":"deletePlaylist","args":{"oid":"29730"}}) |

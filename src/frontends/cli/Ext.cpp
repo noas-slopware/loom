@@ -12,6 +12,11 @@ const std::vector<ExtVerb> &extVerbs()
         extEdit2(v);
         extView(v);
         extMuse(v);
+        extItem(v);
+        extPage(v);
+        extNow(v);
+        extRadio(v);
+        extShelf(v);
         return v;
     }();
     return all;
@@ -21,6 +26,8 @@ const std::vector<ExtNoun> &extNouns()
 {
     static const std::vector<ExtNoun> all = {
         {"merge", "Merge artists, composers or compositions."},
+        {"item", "What Roon's item menus do for one item: menu, add to playlist or tag, lyrics."},
+        {"searches", "Search with every section, and the recent searches."},
         {"view", "The filter, heart, Focus and sort of the library browsers (My Albums, Artists, Tracks, ...)."},
     };
     return all;

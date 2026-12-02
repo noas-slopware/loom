@@ -72,6 +72,28 @@ void startWait(App &a, const std::string &top, std::function<bool()> ready, int 
 
 } // namespace
 
+void waitModel(App &a, const std::string &id, int ms, std::function<void(bool)> cb)
+{
+    auto w = std::make_shared<Waiter>(a.loop);
+    auto finish = [w, cb](bool ok) {
+        if (w->finished)
+            return;
+        w->finished = true;
+        w->timer.stop();
+        cb(ok);
+    };
+    w->timer.setSingleShot(true);
+    w->timer.setCallback([finish] { finish(false); });
+    w->timer.start(ms);
+    a.store.modelChanged.connect([&a, w, id, finish](const std::string &mid, const client2::ModelChange &) {
+        if (w->finished || mid != id)
+            return;
+        const client2::Model *m = a.store.findModel(id);
+        if (m && m->known && !m->loading)
+            finish(true);
+    });
+}
+
 void waitProp(App &a, const std::string &top, std::function<bool()> ready, int ms, std::function<void(bool)> cb)
 {
     startWait(a, top, std::move(ready), ms, std::move(cb), false);

@@ -24,6 +24,10 @@ void waitProp(App &a, const std::string &top, std::function<bool()> ready, int m
 // Same, but also tries `ready()` at once.
 void waitPropNow(App &a, const std::string &top, std::function<bool()> ready, int ms, std::function<void(bool)> cb);
 
+// Calls `cb(true)` when the row model `id` has changed and is not loading any more (`cb(false)` after `ms`). Rows of a paged model
+// are fetched with Store::ensureRows by the caller.
+void waitModel(App &a, const std::string &id, int ms, std::function<void(bool)> cb);
+
 // The usual end of a writer: wait up to a second for loomd's `message`, print it, exit 1 when it reads like a failure.
 void finishWithMessage(App &a, int ms = 1000);
 

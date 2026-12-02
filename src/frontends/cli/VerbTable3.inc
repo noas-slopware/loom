@@ -44,8 +44,8 @@
 
     // ---- radio, search, share, export ---------------------------------------------------------------------------
     {"radio", "categories", "", nullptr, "model:list:radiocategories", "title,kind,key", R"J([["loadList",{"name":"radiocategories"}]])J", "SV-49 SV-52", nullptr, "List the Live Radio categories."},
-    {"radio", "station", "key:s", nullptr, "liveRadio", "", "radioStationOpen", "SV-66 SV-68 SV-69", nullptr, "Show a Live Radio station."},
-    {"radio", "add-station", "url:s", "liveRadioStationAdd", nullptr, nullptr, nullptr, "SV-71 SV-78", nullptr, "Add a Live Radio station by URL."},
+    {"radio", "station", "key:s", nullptr, "radioStation", "name,location,frequencyBand:Frequency,type,categories,description,website,keywords,languages,explicit:Explicit,adFree:Ad-free,inLibrary:In library,streams", "radioStationOpen", "SV-66 SV-68 SV-69", nullptr, "Show a Live Radio station.", "radioStationClose"},
+    {"radio", "add-station", "url:s", R"J([["liveRadioStationAdd",{"url":"$url"}],["@result",{"prop":"liveRadio","any":[{"addError.text":"*"},{"stationEdit.mode":"create"}],"fail":"addError.text","say":"Roon found a station at that URL. loom radio new-station URL adds it with the fields you set.","ms":20000}],["liveRadioAddErrorClear",{}]])J", nullptr, nullptr, nullptr, "SV-71 SV-73 SV-78", nullptr, "Check a Live Radio station URL (Roon's Add dialog): prints Roon's error or says it found a station."},
     {"radio", "library-station", "oid:s on:b", R"J([["stationLibrary",{"oid":"$oid","add":"$on"}]])J", nullptr, nullptr, nullptr, "SV-62 SV-67", nullptr, "Add a station to your library, or take it out."},
     {"autocomplete", "query", "terms:r", nullptr, "searchSuggest.rows", "suggestKind:Kind,title,subtitle", "searchSuggest", "SH-33 SV-96 SV-98", nullptr, "Suggestions for what you type in Search.", "searchSuggestClear"},
     {"share", "link", "kind:k(album|artist|track) oid:s", nullptr, "shareLink", "url,failed", "shareLink", "SH-38 ED-007 ED-018 ED-141 ED-142 ED-143", nullptr, "Make a share link for an album, artist or track."},
