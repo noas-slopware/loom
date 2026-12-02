@@ -381,15 +381,14 @@ Popup {
                                     // Roon's drag handle on the user's filters: drop it to move the filter (one dspMoveItem per place).
                                     DIcon {
                                         id: grip
-                                        opacity: fr.movable ? 1 : 0   // the slot stays so every filter's icon starts at the same x
-                                        width: Ui.iconSizeMedium
+                                        visible: fr.movable
+                                        width: visible ? Ui.iconSizeMedium : 0
                                         anchors.verticalCenter: parent.verticalCenter
                                         name: "drag_indicator"
                                         size: Ui.iconSizeMedium
                                         color: Theme.onSurfaceVariant
                                         MouseArea {
                                             id: dragArea
-                                            enabled: fr.movable
                                             anchors.fill: parent
                                             anchors.margins: -6
                                             cursorShape: Qt.SizeVerCursor
@@ -408,7 +407,7 @@ Popup {
                                             }
                                         }
                                     }
-                                    DIcon { id: ic; anchors.left: grip.right; anchors.leftMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(fr.modelData.kind); color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
+                                    DIcon { id: ic; anchors.left: grip.right; anchors.leftMargin: grip.visible ? Ui.spacingS : 0; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(fr.modelData.kind); color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
                                     StyledText {
                                         anchors.left: ic.right
                                         anchors.leftMargin: Ui.spacingM
@@ -430,8 +429,6 @@ Popup {
                                             checked: !!fr.modelData.enabled
                                             onToggled: on => Roon.muse("setDspItemEnabled", { oid: fr.modelData.oid, on: on })
                                         }
-                                        // Rows without a menu keep its slot, so the switches line up down the list.
-                                        Item { width: 36; height: 1; visible: !rowMore.visible; anchors.verticalCenter: parent.verticalCenter }
                                         DIconButton {
                                             id: rowMore
                                             visible: fr.movable || !!fr.modelData.canRemove
