@@ -31,7 +31,7 @@ Popup {
         spacing: Ui.spacingL
         Column {
             width: parent.width
-            spacing: Ui.spacingXS
+            spacing: Ui.spacingL   // the headline to its supporting text, as in every DDialog
             StyledText { text: "Displays"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
