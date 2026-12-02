@@ -201,7 +201,16 @@ Item {
             height: 60
             first: index === 0
             last: index === tracksView.count - 1
-            onClicked: Roon.trackAction(row.model.oid, "now")
+            // Roon plays the clicked track and queues the ones after it (a view-all list of tracks plays from here).
+            onClicked: {
+                const oids = [];
+                for (let i = row.index; i < root.model.count; ++i) {
+                    const r = root.model.get(i);
+                    if (r && r.oid) oids.push(String(r.oid));
+                }
+                if (oids.length > 1) Roon.muse("playSelection", { kind: "track", oids: oids, how: "now" });
+                else Roon.trackAction(row.model.oid, "now");
+            }
             onContextRequested: (x, y) => root.trackMenu(row.model.oid, row.pointerAt(x, y))
             Row {
                 anchors.fill: parent

@@ -239,14 +239,14 @@ Flickable {
                     spacing: Ui.spacingS
                     topPadding: Ui.spacingS
                     DSplitButton {
-                        text: "Play"
-                        iconName: "play_arrow"
-                        menuItems: [
-                            { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                            { text: "Add next", icon: "playlist_play", action: "next" },
-                            { text: "Queue", icon: "queue_music", action: "queue" }
-                        ]
-                        onClicked: Roon.playArtist("now")
+                        // Settings > Play actions, "Composers and artists" (radio is its own button here).
+                        readonly property var spec: Ui.playButton("composers_artists", ["radio"])
+                        visible: !spec.empty
+                        text: spec.first === "now" ? "Play" : spec.text
+                        iconName: spec.icon
+                        hasMenu: spec.hasMenu
+                        menuItems: spec.menu
+                        onClicked: Roon.playArtist(spec.first)
                         onMenuTriggered: a => Roon.playArtist(a)
                     }
                     DButton { variant: "tonal"; iconName: "radio"; text: "Start radio"; onClicked: Roon.playArtist("radio") }

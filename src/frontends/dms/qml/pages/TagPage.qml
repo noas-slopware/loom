@@ -145,15 +145,15 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Ui.spacingS
                             DSplitButton {
-                                visible: root.info.smart || root.info.count > 0
+                                // Settings > Play actions, "Tags".
+                                readonly property var spec: Ui.playButton("tags")
+                                visible: (root.info.smart || root.info.count > 0) && !spec.empty
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Play now"
-                                iconName: "play_arrow"
-                                menuItems: [
-                                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                                    { text: "Start radio", icon: "radio", action: "radio" }
-                                ]
-                                onClicked: Roon.playTag("now")
+                                text: spec.text
+                                iconName: spec.icon
+                                hasMenu: spec.hasMenu
+                                menuItems: spec.menu
+                                onClicked: Roon.playTag(spec.first)
                                 onMenuTriggered: a => Roon.playTag(a)
                             }
                             // Roon's "View all" (menu_view_all_tag): the browsers with this tag as their Focus.

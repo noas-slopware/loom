@@ -86,15 +86,14 @@ Flickable {
                     spacing: Ui.spacingS
                     topPadding: Ui.spacingS
                     DSplitButton {
-                        text: "Play now"
-                        iconName: "play_arrow"
-                        menuItems: [
-                            { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                            { text: "Add next", icon: "playlist_play", action: "next" },
-                            { text: "Queue", icon: "queue_music", action: "queue" },
-                            { text: "Start radio", icon: "radio", action: "radio" }
-                        ]
-                        onClicked: Roon.playHome("mix", root.oid, "now")
+                        // Settings > Play actions, "Playlists and mixes".
+                        readonly property var spec: Ui.playButton("playlists")
+                        visible: !spec.empty
+                        text: spec.text
+                        iconName: spec.icon
+                        hasMenu: spec.hasMenu
+                        menuItems: spec.menu
+                        onClicked: Roon.playHome("mix", root.oid, spec.first)
                         onMenuTriggered: a => Roon.playHome("mix", root.oid, a)
                     }
                     DButton { variant: "tonal"; iconName: "playlist_add"; text: "Save"; onClicked: saveDlg.begin() }

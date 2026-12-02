@@ -151,10 +151,12 @@ Item {
         Accessible.name: "Pick"
         DIcon { anchors.centerIn: parent; name: "workspace_premium"; filled: true; size: Ui.iconSizeSmall; color: Theme.tertiary }
     }
-    Row {
+    // The badges wrap inside the cover (a narrow phone cell holds fewer pills per line).
+    Flow {
         anchors.left: cover.left
         anchors.bottom: cover.bottom
         anchors.margins: Ui.spacingS
+        width: cover.width - Ui.spacingS * 2
         spacing: Ui.spacingXS
         Rectangle {
             visible: (root.tidal && Roon.prefs.albumTidal !== false && !root.circle) || root.rowTidal

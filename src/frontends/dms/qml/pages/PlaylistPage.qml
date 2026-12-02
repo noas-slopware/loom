@@ -64,15 +64,15 @@ LibraryListPage {
             spacing: Ui.spacingS
             DSplitButton {
                 id: play
+                // Settings > Play actions, "Playlists and mixes".
+                readonly property var spec: Ui.playButton("playlists")
+                visible: !spec.empty
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Play now"
-                iconName: "play_arrow"
-                menuItems: [
-                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                    { text: "Add next", icon: "playlist_play", action: "next" },
-                    { text: "Queue", icon: "queue_music", action: "queue" }
-                ]
-                onClicked: Roon.playPlaylist("now")
+                text: spec.text
+                iconName: spec.icon
+                hasMenu: spec.hasMenu
+                menuItems: spec.menu
+                onClicked: Roon.playPlaylist(spec.first)
                 onMenuTriggered: a => Roon.playPlaylist(a)
             }
             DButton {

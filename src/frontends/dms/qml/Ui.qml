@@ -190,6 +190,26 @@ QtObject {
         return output.volumeType === "db" ? v + " dB" : String(Math.round(output.volume));
     }
 
+    // A page's split Play button as Roon's play_button_logic builds it from Settings > Play actions (prop playActions):
+    // the category's first item is the one-click action, the rest the menu. `skip` names actions the page draws as its own
+    // button (Start radio). The Queue entry carries the queue's remaining time, "Queue (12:34)". `items` empty = no button.
+    readonly property var playIcons: ({ now: "play_arrow", next: "playlist_play", queue: "queue_music", shuffle: "shuffle", radio: "radio",
+                                        nowFromHere: "play_arrow", nextFromHere: "playlist_play", queueFromHere: "queue_music" })
+    function playButton(category, skip) {
+        const pa = Roon.playActions;
+        const cats = pa && pa.categories ? pa.categories : [];
+        const labels = pa && pa.labels ? pa.labels : ({});
+        let c = null;
+        for (let i = 0; i < cats.length; ++i)
+            if (cats[i].id === category) c = cats[i];
+        if (!c)
+            return { found: false, first: "now", text: "Play now", icon: "play_arrow", menu: [], hasMenu: false, empty: false };
+        const items = (c.items || []).filter(h => !skip || skip.indexOf(h) < 0);
+        const secs = Roon.queueInfo.lengthSecondsRemaining;
+        const label = h => (labels[h] || h) + (h === "queue" && secs > 0 ? " (" + formatTime(secs) + ")" : "");
+        return { found: true, first: items.length ? items[0] : "now", text: items.length ? label(items[0]) : "", icon: items.length ? (playIcons[items[0]] || "play_arrow") : "play_arrow",
+                 menu: items.slice(1).map(h => ({ text: label(h), icon: playIcons[h] || "play_arrow", action: h })), hasMenu: items.length > 1, empty: items.length === 0 };
+    }
     function formatTime(seconds) {
         if (seconds === undefined || seconds < 0 || isNaN(seconds))
             return "";
