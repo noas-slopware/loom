@@ -322,12 +322,14 @@ Popup {
                 anchors.top: parent.top
                 anchors.bottom: parent.bottom
                 anchors.left: parent.left
-                width: root.narrow ? parent.width : 320
+                // Wide enough that the fixed rows' names ("Sample rate conversion") fit between the shared columns.
+                width: root.narrow ? parent.width : 352
+                // Headers line up with the cards under them: the left edge, and the right edge short of the scrollbar's room.
                 Item {
                     id: listHead
-                    width: parent.width
+                    width: parent.width - 8
                     height: 48
-                    StyledText { anchors.left: parent.left; anchors.leftMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; text: "Filters"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
+                    StyledText { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; text: "Filters"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium; color: Theme.primary }
                     Row {
                         visible: !!root.cfg && (root.cfg.canBypass || root.cfg.canRestore || root.cfg.isBypass)
                         spacing: Ui.spacingS
@@ -379,10 +381,11 @@ Popup {
                                     onClicked: root.pick(fr.modelData.oid)
                                     z: dragArea.drag.active ? 10 : 0
                                     // Roon's drag handle on the user's filters: drop it to move the filter (one dspMoveItem per place).
+                                    // Fixed rows keep its place empty, so every row's icon, name and switch share columns.
                                     DIcon {
                                         id: grip
                                         visible: fr.movable
-                                        width: visible ? Ui.iconSizeMedium : 0
+                                        width: Ui.iconSizeMedium
                                         anchors.verticalCenter: parent.verticalCenter
                                         name: "drag_indicator"
                                         size: Ui.iconSizeMedium
@@ -407,7 +410,7 @@ Popup {
                                             }
                                         }
                                     }
-                                    DIcon { id: ic; anchors.left: grip.right; anchors.leftMargin: grip.visible ? Ui.spacingS : 0; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(fr.modelData.kind); color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
+                                    DIcon { id: ic; anchors.left: grip.right; anchors.leftMargin: Ui.spacingS; anchors.verticalCenter: parent.verticalCenter; name: root.kindIcon(fr.modelData.kind); color: lr.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant }
                                     StyledText {
                                         anchors.left: ic.right
                                         anchors.leftMargin: Ui.spacingM
@@ -431,7 +434,10 @@ Popup {
                                         }
                                         DIconButton {
                                             id: rowMore
-                                            visible: fr.movable || !!fr.modelData.canRemove
+                                            // a row without the menu keeps its place (the switches stay in one column)
+                                            readonly property bool has: fr.movable || !!fr.modelData.canRemove
+                                            opacity: has ? 1 : 0
+                                            enabled: has
                                             icon: "more_vert"
                                             tooltip: "More"
                                             buttonSize: 36
@@ -484,7 +490,7 @@ Popup {
                 anchors.leftMargin: root.narrow || root.expanded ? 0 : Ui.spacingL
                 Item {
                     id: editHead
-                    width: parent.width
+                    width: parent.width - 12
                     height: 48
                     visible: !!root.sel || root.intro
                     DIconButton { id: back; visible: root.narrow; icon: "arrow_back"; tooltip: "Back"; anchors.verticalCenter: parent.verticalCenter; onClicked: { root.showEditor = false; root.intro = false; } }
@@ -500,7 +506,7 @@ Popup {
                     }
                     StyledText {
                         anchors.left: expandBtn.visible ? expandBtn.right : back.visible ? back.right : parent.left
-                        anchors.leftMargin: Ui.spacingS
+                        anchors.leftMargin: expandBtn.visible || back.visible ? Ui.spacingS : 0
                         anchors.right: editSw.left
                         anchors.verticalCenter: parent.verticalCenter
                         text: root.sel ? root.sel.title || "Unknown filter" : ""
@@ -532,7 +538,6 @@ Popup {
                         StyledText {
                             visible: !!root.sel && !!root.sel.description
                             width: parent.width
-                            leftPadding: Ui.spacingS
                             textFormat: Text.StyledText
                             text: root.sel ? root.linkify(root.sel.description || "", root.sel.descriptionLinks || []) : ""
                             linkColor: Theme.primary
