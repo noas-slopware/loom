@@ -457,7 +457,7 @@ Item {
             host.edit(k, oid);
             return;
         case "move": host.openMovePlaylist(oid); return;
-        case "copy": host.openCopyPlaylist(oid, host.name()); return;
+        case "copy": plDialogs.openCopyPlaylist(oid); return;   // Roon: the folder browser as "Copy playlist" / "Copy here"
         case "deletePlaylist": host.confirmDeletePlaylist(oid, host.name()); return;
         case "deleteTag": host.confirmDeleteTag(oid, host.name()); return;
         case "hideEssentials":

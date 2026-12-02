@@ -776,6 +776,17 @@ Kirigami.Page {
                                     Kirigami.Heading { Layout.fillWidth: true; level: 2; text: page.channel.name || ""; wrapMode: Text.Wrap }
                                     Controls.Label { Layout.fillWidth: true; visible: !!page.channel.location; text: page.channel.location || ""; color: Kirigami.Theme.disabledTextColor; elide: Text.ElideRight }
                                 }
+                                // Roon's radio_favorite heart: the station is in My Live Radio (channel.inLibrary); a tap adds or removes it.
+                                Controls.ToolButton {
+                                    visible: !!(page.channel.oid || page.channel.key)
+                                    icon.name: page.channel.inLibrary ? "emblem-favorite" : "emblem-favorite-symbolic"
+                                    icon.color: page.channel.inLibrary ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+                                    text: page.channel.inLibrary ? "Remove from library" : "Add to library"
+                                    display: Controls.AbstractButton.IconOnly
+                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.text: text
+                                    onClicked: Roon.muse("stationLibrary", { oid: page.channel.oid || page.channel.key, add: !page.channel.inLibrary })
+                                }
                             }
                         }
                         Controls.Label {

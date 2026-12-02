@@ -185,7 +185,7 @@ Kirigami.ScrollablePage {
                             if (rk !== "genre" && rk !== "decade") pg.pick(rk, modelData.oid, rk === "track" ? modelData.albumKey : modelData.key);
                         } else if (rk === "artist") root.openArtist(modelData.key);
                         else if (rk === "work") root.openWork(modelData.key);
-                        else if (rk === "track") root.openAlbum(modelData.albumKey);
+                        else if (rk === "track") root.openAlbum(modelData.albumKey, modelData.key);
                         else if (rk === "genre") root.openGenre(modelData.genre || modelData.title);
                         else if (rk === "decade") {
                             Roon.setAlbumsView({ focus: [{ column: "decade", id: String(modelData.key).replace(/s$/, ""), text: modelData.title, exclude: false }], favorites: false, filter: "" });

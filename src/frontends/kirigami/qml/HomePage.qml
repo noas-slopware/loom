@@ -17,6 +17,7 @@ Kirigami.ScrollablePage {
     readonly property var h: Roon.home || ({})
     readonly property var stats: h.stats || ({})
     property int pickIndex: 0
+    FeaturedTracksDialog { id: featTracks }
     readonly property bool compact: width < Kirigami.Units.gridUnit * 36
     // Chart colour: the highlight pulled toward the text colour, so bars stay readable on a pale highlight.
     readonly property color accent: Kirigami.ColorUtils.linearInterpolation(Kirigami.Theme.highlightColor, Kirigami.Theme.textColor, 0.3)
@@ -667,7 +668,16 @@ Kirigami.ScrollablePage {
                                ? Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.1)
                                : Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.05)
                     }
-                    onClicked: root.openAlbum(modelData.key)
+                    onClicked: if (!nrMenu.consumed) root.openAlbum(modelData.key)
+                    // Right click / long press: the album menu with Roon's "Dismiss from this list".
+                    ContextTrigger {
+                        id: nrMenu
+                        z: 1
+                        menuKind: "album"
+                        menuOid: nr.modelData.oid || ""
+                        menuContext: "home"
+                        menuHint: ({ title: nr.modelData.title || "", subtitle: nr.modelData.artist || "", image: nr.modelData.image || "", albumKey: nr.modelData.key || "", dismissList: "NewReleasesForYou" })
+                    }
                     contentItem: RowLayout {
                         spacing: Kirigami.Units.largeSpacing
                         ColumnLayout {
@@ -1507,6 +1517,15 @@ Kirigami.ScrollablePage {
                                 text: "Play tracks"
                                 enabled: (feat.modelData.tracks || []).length > 0
                                 onClicked: Roon.playHome("tracks", feat.modelData.tracks.join(","))
+                            }
+                            // Roon's "view all tracks" link (featured_covered_performer_view_all_tracks).
+                            Controls.Label {
+                                visible: (feat.modelData.trackRows || []).length > 0
+                                text: "View all tracks"
+                                color: Kirigami.Theme.linkColor
+                                HoverHandler { cursorShape: Qt.PointingHandCursor }
+                                TapHandler { onTapped: featTracks.openFor(feat.modelData.title, feat.modelData.trackRows) }
+                                Accessible.role: Accessible.Link
                             }
                         }
                         ListView {

@@ -94,6 +94,7 @@ SheetDialog {
             args.schedule = schedule.checked;
         }
         error = "";
+        waitSeq = Number((Roon.callResult || {}).seq) || 0;
         pending = true;
         if (editing) {
             args.oid = location.oid;
@@ -107,8 +108,31 @@ SheetDialog {
     }
     onClosed: Roon.muse("storageCloseBrowse")
 
+    // Roon's "Backup in progress. Please save after backup is complete." while a backup destination has a progress state.
+    function backupBusy() {
+        if ((Roon.libraryStatus || ({})).backupInProgress)
+            return true;
+        const list = (Roon.backups || ({})).schedules || [];
+        for (let i = 0; i < list.length; i++)
+            if (list[i].status && list[i].status.state)
+                return true;
+        return false;
+    }
+    readonly property bool backupRunning: backupBusy()
+    // Waiting for the Core's answer: callResult {call: storageAdd | storageEdit, seq, ok, text} (Roon's banner texts).
+    property int waitSeq: 0
     Connections {
         target: Roon
+        function onCallResultChanged() {
+            const r = Roon.callResult || ({});
+            if (!root.pending || (r.call !== "storageAdd" && r.call !== "storageEdit") || (Number(r.seq) || 0) <= root.waitSeq)
+                return;
+            root.pending = false;
+            if (r.ok)
+                root.close();
+            else
+                root.error = r.text || "There was an Unexpected error: " + (r.status || "");
+        }
         function onMessage(text) {
             if (root.pending)
                 root.error = root.errorTexts[text] || ("There was an Unexpected error: " + text);
@@ -140,6 +164,13 @@ SheetDialog {
             visible: root.error !== ""
             type: Kirigami.MessageType.Error
             text: root.error
+        }
+        Kirigami.InlineMessage {
+            Layout.fillWidth: true
+            Layout.margins: Kirigami.Units.largeSpacing
+            visible: root.backupRunning
+            type: Kirigami.MessageType.Warning
+            text: "Backup in progress. Please save after backup is complete."
         }
 
         FormCard.FormHeader { title: "Folder"; visible: root.canPick }

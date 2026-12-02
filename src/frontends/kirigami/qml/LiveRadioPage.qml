@@ -13,8 +13,7 @@ Kirigami.ScrollablePage {
     title: "Live Radio"
     property var navArgs: ({})
     function reload() {
-        Roon.loadList("radiocategories");
-        Roon.loadList("liveradio");
+        loadPopular();
         loadLocal();
         Roon.loadList("recentradio");
     }
@@ -34,6 +33,12 @@ Kirigami.ScrollablePage {
     readonly property string langText: langs.length > 0 ? langs.join(", ") : "Languages"
     readonly property var allLangs: (Roon.liveRadio && Roon.liveRadio.languages) || []
 
+    // The pick filters every list of the page (Roon): the popular stations and the categories take `languages` too.
+    function loadPopular() {
+        const a = langs.length > 0 ? { languages: langs } : {};
+        Roon.loadList("radiocategories", a);
+        Roon.loadList("liveradio", a);
+    }
     function loadLocal() {
         Roon.muse("liveRadioLanguages", { radius: radius });
         const a = { radius: radius };
@@ -43,6 +48,7 @@ Kirigami.ScrollablePage {
     }
     function toggleLang(l) {
         langs = langs.indexOf(l) >= 0 ? langs.filter(x => x !== l) : langs.concat([l]);
+        loadPopular();
         loadLocal();
     }
     function activateFilter() { filterField.forceActiveFocus(); }
@@ -82,7 +88,7 @@ Kirigami.ScrollablePage {
         standardButtons: Kirigami.Dialog.NoButton
         padding: Kirigami.Units.largeSpacing
         customFooterActions: [
-            Kirigami.Action { text: "Reset"; icon.name: "edit-reset"; enabled: pg.langs.length > 0; onTriggered: { pg.langs = []; pg.loadLocal(); } }
+            Kirigami.Action { text: "Reset"; icon.name: "edit-reset"; enabled: pg.langs.length > 0; onTriggered: { pg.langs = []; pg.loadPopular(); pg.loadLocal(); } }
         ]
         ColumnLayout {
             spacing: 0

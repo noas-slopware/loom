@@ -341,9 +341,9 @@ SheetDialog {
                 visible: root.tab === "prefs"
                 kind: root.kind
                 count: 1
-                withTracks: false
+                withTracks: root.isAlbum
                 prefs: {
-                    const out = {}, e = sess.edits;
+                    const out = Object.assign({}, sess.trackPrefs), e = sess.edits;
                     for (const k of Object.keys(e))
                         if (e[k].pref && e[k].pref !== "edit")
                             out[k] = e[k].pref;
@@ -352,6 +352,8 @@ SheetDialog {
                     return out;
                 }
                 canUse: function (key, v) {
+                    if (sess.isTrackPrefKey(key))
+                        return true;
                     if (key === "importDate") {
                         const t = sess.unit("importDate");
                         return v === "roon" ? !!t.hasMeta : !!(t.fileTimes && (v === "creation" ? t.fileTimes.fromCreation : t.fileTimes.fromModification));
@@ -360,6 +362,10 @@ SheetDialog {
                     return u.kind !== undefined && (v === "meta" ? !!u.hasMeta : v === "file" ? !!u.hasFile : !!u.canBase);
                 }
                 onSetPref: (key, v) => {
+                    if (sess.isTrackPrefKey(key)) {
+                        sess.setTrackPref(key, v);
+                        return;
+                    }
                     if (key === "importDate" && (v === "creation" || v === "modification")) {
                         sess.importMode = v;
                         return;
@@ -372,6 +378,10 @@ SheetDialog {
                     sess.setUnit(key === "importDate" ? "importDate" : key, v === "roon" ? "meta" : v);
                 }
                 onClearPref: key => {
+                    if (sess.isTrackPrefKey(key)) {
+                        sess.setTrackPref(key, "");
+                        return;
+                    }
                     if (key === "importDate")
                         sess.importMode = "";
                     if (sess.edits[key])

@@ -261,8 +261,27 @@ Item {
                 }
                 Roon.createPlaylistFolder(n, parentId);
             }
-            close();
+            // Roon keeps the dialog open and shows the Core's answer in the banner; callResult closes it on ok.
+            waitSeq = Number((Roon.callResult || {}).seq) || 0;
+            waiting = true;
         }
+        property bool waiting: false
+        property int waitSeq: 0
+        Connections {
+            target: Roon
+            enabled: folderDialog.waiting
+            function onCallResultChanged() {
+                const r = Roon.callResult || ({});
+                if ((r.call !== "createPlaylistFolder" && r.call !== "renamePlaylistFolder") || (Number(r.seq) || 0) <= folderDialog.waitSeq)
+                    return;
+                folderDialog.waiting = false;
+                if (r.ok)
+                    folderDialog.close();
+                else
+                    folderDialog.error = r.text || "There was an Unexpected error: " + (r.status || "");
+            }
+        }
+        onClosed: waiting = false
         customFooterActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: folderDialog.close() },
             Kirigami.Action { text: "Save"; icon.name: "document-save"; onTriggered: folderDialog.save() }
@@ -351,8 +370,31 @@ Item {
                 Roon.createSmartPlaylist(n, "tracks");
             else
                 Roon.createSmartPlaylist(n);
-            close();
+            if (mode === "tracks") {
+                close();
+                return;
+            }
+            // The views' Create: Roon keeps the dialog open and shows the Core's answer; callResult closes it on ok.
+            waitSeq = Number((Roon.callResult || {}).seq) || 0;
+            waiting = true;
         }
+        property bool waiting: false
+        property int waitSeq: 0
+        Connections {
+            target: Roon
+            enabled: smartDialog.waiting
+            function onCallResultChanged() {
+                const r = Roon.callResult || ({});
+                if (r.call !== "createSmartPlaylist" || (Number(r.seq) || 0) <= smartDialog.waitSeq)
+                    return;
+                smartDialog.waiting = false;
+                if (r.ok)
+                    smartDialog.close();
+                else
+                    smartDialog.error = r.text || "There was an Unexpected error: " + (r.status || "");
+            }
+        }
+        onClosed: waiting = false
         title: "New Smart Playlist"
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: mode === "pick" ? 0 : Kirigami.Units.largeSpacing

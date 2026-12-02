@@ -15,6 +15,7 @@ SheetDialog {
     readonly property var info: Roon.editInfo || ({})
     readonly property bool multi: !!info.multi
     readonly property bool isAlbum: info.kind === "album"
+    readonly property bool isWork: info.kind === "work"
     readonly property bool many: info.mode === "many"
     readonly property bool ready: multi && !info.loading && !info.failed && (many || !!info.fields)
     readonly property var fields: info.fields || ({})
@@ -33,7 +34,7 @@ SheetDialog {
     property string pickKey: ""
     property var pendingPerformer: null
     readonly property bool dirty: Object.keys(edits).length > 0 || Object.keys(prefs).length > 0 || importDate !== ""
-    readonly property string noun: isAlbum ? "albums" : "tracks"
+    readonly property string noun: isAlbum ? "albums" : isWork ? "compositions" : "tracks"
 
     readonly property var trackDefs: [
         { id: "mediaNumber", label: "Media number", type: "int" }, { id: "live", label: "Live", type: "bool" }, { id: "pick", label: "Pick", type: "bool" },
@@ -49,12 +50,17 @@ SheetDialog {
         { id: "compilation", label: "Compilation", type: "bool" }, { id: "live", label: "Live", type: "bool" }, { id: "pick", label: "Pick", type: "bool" },
         { id: "genres", label: "Genres", type: "strings" }, { id: "labels", label: "Labels", type: "strings" },
         { id: "credits", label: "Credits", type: "credits" }, { id: "mainPerformers", label: "Primary artist links", type: "performers" }]
+    // Several compositions (MultiWorkEdit): type, period, form, the composition dates and the composers as adds and removes.
+    readonly property var workDefs: [
+        { id: "type", label: "Type", type: "text" }, { id: "period", label: "Period", type: "text" }, { id: "form", label: "Form", type: "text" },
+        { id: "compositionStartDate", label: "Composition start date", type: "date" }, { id: "compositionEndDate", label: "Composition end date", type: "date" },
+        { id: "composers", label: "Composers", type: "performers" }]
     // Only the fields the Core sent.
-    readonly property var defs: (isAlbum ? albumDefs : trackDefs).filter(d => fields[d.id] !== undefined)
+    readonly property var defs: (isAlbum ? albumDefs : isWork ? workDefs : trackDefs).filter(d => fields[d.id] !== undefined)
     readonly property var tabs: [
-        { id: "edit", label: isAlbum ? "Edit albums" : "Edit tracks", visible: !many },
-        { id: "prefs", label: "Metadata preference" },
-        { id: "options", label: isAlbum ? "Album options" : "Track options" }
+        { id: "edit", label: isAlbum ? "Edit albums" : isWork ? "Edit compositions" : "Edit tracks", visible: !many },
+        { id: "prefs", label: "Metadata preference", visible: !isWork },
+        { id: "options", label: isAlbum ? "Album options" : isWork ? "Composition options" : "Track options" }
     ]
 
     function openFor(kind, selection) {
@@ -69,7 +75,7 @@ SheetDialog {
         open();
     }
     function unit(k) { return fields[k] || ({}); }
-    function listKind(k) { return k === "credits" ? "credits" : k === "mainPerformers" ? "performers" : "strings"; }
+    function listKind(k) { return k === "credits" ? "credits" : (k === "mainPerformers" || k === "composers") ? "performers" : "strings"; }
     function setEdit(k, v) {
         const e = Object.assign({}, edits);
         e[k] = v;
@@ -126,7 +132,7 @@ SheetDialog {
         const le = listEdit(k), already = [];
         items.forEach((it, i) => { if (U.indexOfElement(kd, le.removes, it.el) >= 0) already.push(i); });
         pickKey = k;
-        remover.openFor(kd === "credits" ? "Remove credits" : "Remove primary artist links", items, already);
+        remover.openFor(kd === "credits" ? "Remove credits" : "Remove primary artist links", items, already);   // Roon uses this text for the composers of several compositions too
     }
 
     // ---- preferences
@@ -246,6 +252,10 @@ SheetDialog {
             listRemove("credits", (unit("credits").values || [])[1]);
             setPref("title", "meta"); setPref("live", "file"); importDate = "creation";
         }
+        if (isWork) {
+            setEdit("period", "Baroque"); setEdit("form", "Sonata"); setEdit("compositionStartDate", "1717"); setEdit("compositionEndDate", "1720-05");
+            listAdd("composers", { id: "1003", name: "オッカ", oid: "27362", image: "" });
+        }
     }
     // Compatibility with the old test hook: set one of everything, save, press every options button.
     function runCalls() {
@@ -258,7 +268,7 @@ SheetDialog {
         Roon.muse("previewDelete", { kind: info.kind, oids: oids });
     }
 
-    title: isAlbum ? "Album editor" : "Track editor"
+    title: isAlbum ? "Album editor" : isWork ? "Composition editor" : "Track editor"
     preferredWidth: Kirigami.Units.gridUnit * 36
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
@@ -365,7 +375,7 @@ SheetDialog {
                 Layout.fillWidth: true
                 visible: root.tabId === "options"
                 host: root
-                kind: root.isAlbum ? "album" : "track"
+                kind: root.isAlbum ? "album" : root.isWork ? "work" : "track"
                 oids: root.oids
                 single: false
                 hasFile: true

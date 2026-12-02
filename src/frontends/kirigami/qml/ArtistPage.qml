@@ -532,6 +532,7 @@ Kirigami.ScrollablePage {
                 title: "Albums"
                 buttonText: "Discography"
                 onButton: page.selectTab("discography")
+                dismissLists: ({ recommended: "PerformerRecommendedAlbums", latest: "PerformerLatestAlbums", appearsOn: "PerformerAppearsOnAlbums" })
                 tabs: [{ id: "recommended", label: "Recommended", albums: page.ar.recommended || [] },
                        { id: "latest", label: "Latest", albums: page.ar.latest || [] },
                        { id: "appearsOn", label: "Appearances", albums: page.ar.appearsOn || [] }]
@@ -618,6 +619,7 @@ Kirigami.ScrollablePage {
                     width: artistNewShelf.itemWidth
                     height: artistNewShelf.itemHeight
                     release: modelData
+                    dismissList: "PerformerNewReleases"
                 }
             }
 

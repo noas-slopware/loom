@@ -77,6 +77,30 @@ Kirigami.ScrollablePage {
     function shotVersions() { selectTab("versions"); }
     function shotInfoTab() { selectTab("info"); }
     function shotScrolled(px) { if (page.flickable) page.flickable.contentY = Number(px) || 600; }
+    // Share links with a track (Main.openDeepLink): the Tracks tab with that track marked and scrolled to.
+    property string highlightKey: ""
+    function highlightTrack(key) {
+        highlightKey = String(key || "");
+        if (highlightKey === "")
+            return;
+        selectTab("tracks");
+        highlightTimer.restart();
+        Qt.callLater(scrollToHighlight);
+    }
+    function scrollToHighlight() {
+        if (highlightKey === "" || !page.flickable)
+            return;
+        for (let i = 0; i < trackRepeater.count; i++) {
+            const it = trackRepeater.itemAt(i);
+            if (it && String(it.track.key || "") === highlightKey) {
+                const y = it.mapToItem(page.flickable.contentItem, 0, 0).y;
+                page.flickable.contentY = Math.max(0, Math.min(Math.max(0, page.flickable.contentHeight - page.flickable.height), y - Kirigami.Units.gridUnit * 6));
+                return;
+            }
+        }
+    }
+    onTracksChanged: if (highlightKey !== "") Qt.callLater(scrollToHighlight)
+    Timer { id: highlightTimer; interval: 6000; onTriggered: page.highlightKey = "" }
     function reload() {
         if (navArgs && navArgs.key)
             Roon.openAlbum(String(navArgs.key));
@@ -264,7 +288,7 @@ Kirigami.ScrollablePage {
                 }
                 Flow {
                     Layout.fillWidth: true
-                    visible: !!page.a.typeName || (page.a.genres || []).length > 0
+                    visible: !!page.a.typeName || (page.a.genres || []).length > 0 || (page.a.tags || []).length > 0
                     spacing: Kirigami.Units.smallSpacing
                     Controls.Label {
                         visible: !!page.a.typeName
@@ -274,6 +298,17 @@ Kirigami.ScrollablePage {
                         text: page.a.typeName || ""
                         font.weight: Font.DemiBold
                         color: Kirigami.Theme.disabledTextColor
+                    }
+                    // Roon: tags first (light blue), then genres; a tag opens the tag page, a genre the genre page.
+                    Repeater {
+                        model: page.a.tags || []
+                        delegate: Kirigami.Chip {
+                            required property var modelData
+                            text: modelData.name || ""
+                            closable: false
+                            icon.name: "tag"
+                            onClicked: Router.go("tag", modelData.key || modelData.oid)
+                        }
                     }
                     Repeater {
                         model: page.a.genres || []
@@ -626,6 +661,7 @@ Kirigami.ScrollablePage {
                         selectable: true
                         selectMode: selState.active
                         picked: selState.isPicked(entry.track.oid)
+                        flash: page.highlightKey !== "" && String(entry.track.key || "") === page.highlightKey
                         onActivated: selState.active ? selState.toggle(entry.track.oid, entry.modelData.i) : Roon.playAlbumTrack(entry.modelData.i, "from")
                         onCtrlActivated: selState.toggle(entry.track.oid, entry.modelData.i)
                     }

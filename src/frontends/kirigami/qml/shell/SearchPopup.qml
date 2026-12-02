@@ -69,7 +69,7 @@ Controls.Popup {
         case "artist": case "composer": if (r.key) w.openArtist(r.key); break;
         case "album": if (r.key) w.openAlbum(r.key); break;
         case "work": if (r.key) w.openWork(r.key); break;
-        case "track": if (r.albumKey) w.openAlbum(r.albumKey); break;
+        case "track": if (r.albumKey) w.openAlbum(r.albumKey, r.key); break;
         case "playlist": if (r.oid) w.openPlaylist(r.oid); break;
         case "genre": if (r.title) w.openGenre(r.title); break;
         case "tag": if (r.key) w.openTag(r.key); else w.showPage("tags"); break;

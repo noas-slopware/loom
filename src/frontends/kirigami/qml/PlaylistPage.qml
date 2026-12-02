@@ -28,7 +28,12 @@ Kirigami.ScrollablePage {
     readonly property bool canEditCover: !!extras.supportsCover && !!info.editable && !info.smart && !extras.readOnly
     readonly property var smartFocus: (Roon.smartPlaylistFocus && Roon.smartPlaylistFocus.oid === oid) ? Roon.smartPlaylistFocus : ({})
     property string tab: "tracks"          // the editorial layout's Tracks | Info
-    property bool onlyDuplicates: false    // the column menu's "Only show duplicates"
+    property bool onlyDuplicates: false    // the column menu's "Only show duplicates" (the Core filters: openPlaylist {onlyDuplicates})
+    function setOnlyDuplicates(on) {
+        onlyDuplicates = on;
+        if (oid !== "")
+            Roon.muse("openPlaylist", { oid: oid, onlyDuplicates: on });
+    }
     // Roon's pinned title bar line (DT-130, editorial_playlist_detail.scroll_to_top): a click glides to the top of the list.
     titleDelegate: Component { PinnedTitle { flickable: list; title: page.info.title || "" } }
     onOidChanged: askExtras()
@@ -145,15 +150,15 @@ Kirigami.ScrollablePage {
         { id: "length", text: "Length", have: true },
         { id: "albumartist", text: "Album artist", have: true },
         { id: "artist", text: "Artist", have: true },
-        { id: "composer", text: "Composer", have: false },
+        { id: "composer", text: "Composer", have: true },
         { id: "album", text: "Album", have: true },
         { id: "date", text: "Release date", have: true },
-        { id: "dateadded", text: "Date added", have: false },
-        { id: "dynamicrange", text: "Dynamic range", have: false },
-        { id: "format", text: "Format", have: false },
-        { id: "plays", text: "Plays", have: false },
-        { id: "lastplayed", text: "Last played", have: false },
-        { id: "path", text: "Path", have: false }
+        { id: "dateadded", text: "Date added", have: true },
+        { id: "dynamicrange", text: "Dynamic range", have: true },
+        { id: "format", text: "Format", have: true },
+        { id: "plays", text: "Plays", have: true },
+        { id: "lastplayed", text: "Last played", have: true },
+        { id: "path", text: "Path", have: true }
     ]
     readonly property string defaultColumns: "length,albumartist,album"
     readonly property var chosen: columnSettings.columns.split(",")
@@ -173,6 +178,13 @@ Kirigami.ScrollablePage {
         case "artist": return m.artist || "";
         case "album": return m.detail || "";
         case "date": return m.date || "";
+        case "composer": return m.composer || "";
+        case "dateadded": return m.dateAdded || "";
+        case "dynamicrange": return m.dynamicRange || "";
+        case "format": return m.format || "";
+        case "plays": return m.plays !== undefined && m.plays !== null ? String(m.plays) : "";
+        case "lastplayed": return m.lastPlayed || "";
+        case "path": return m.path || "";
         }
         return "";
     }
@@ -193,8 +205,6 @@ Kirigami.ScrollablePage {
     // The Filter above the table: only the rows it shows are the rows Select all takes.
     function rowMatches(m) {
         const f = filterText.trim().toLowerCase();
-        if (onlyDuplicates && !duplicateKeys[m.trackKey || ""])
-            return false;
         return f === "" || [m.title, artistOf(m), m.detail, m.albumTitle].some(t => String(t || "").toLowerCase().indexOf(f) >= 0);
     }
     function shotBar(n) { selState.active = true; for (let i = 0; i < (Number(n) || 1); i++) { const r = rows.get(i); selState.toggle(r.key, i, r.oid); } }
@@ -233,7 +243,7 @@ Kirigami.ScrollablePage {
     function shotOverlay(type) { startImprover(type || "MatchUnavailable"); }
     function shotColumns() { if (list.headerItem) list.headerItem.openColumns(); }
     function shotEdit() { root.openEditPlaylist(page.oid); }
-    function shotFocus() { smartFocusDialog.open(); }
+    function shotFocus() { editFocus(); }
     function shotInfo() { tab = "info"; }
     function shotDup() { Router.window.checkPlaylistDuplicates(page.oid, "media", ["1"], function () { console.log("ADD GOES AHEAD"); }); }
     function shotGone() { gone = true; }
@@ -307,7 +317,12 @@ Kirigami.ScrollablePage {
     }
     // The improver overlay (DT-114) and the smart playlist's Edit Focus (DT-112).
     PlaylistImproverOverlay { id: overlay }
-    PlaylistSmartFocusDialog { id: smartFocusDialog; oid: page.oid; title_: page.info.title || ""; kind: page.smartFocus.kind || "album" }
+    // Roon's "Edit Focus" (playlist_detail.edit_focus): loomd loads the playlist's criteria into the albums or tracks browser
+    // (smartPlaylistEdit {oid}); that page then shows "Editing the Focus of ..." with Save (updateSmartPlaylist) and Cancel.
+    function editFocus() {
+        Roon.muse("smartPlaylistEdit", { oid: oid });
+        Router.window.openPage(smartFocus.page === "tracks" || smartFocus.kind === "track" ? "tracks" : "albums", "", { editSmart: { oid: oid, name: info.title || "" } });
+    }
 
     // A row's own padding, so the header lines up with the rows.
     Controls.ItemDelegate { id: probe; visible: false }
@@ -563,7 +578,7 @@ Kirigami.ScrollablePage {
                             Controls.ToolTip.visible: hovered && page.compact
                             Controls.ToolTip.text: "Edit Focus"
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                            onClicked: smartFocusDialog.open()
+                            onClicked: page.editFocus()
                         }
                         // playlist improver: shown with the Core's badge count (or while it checks).
                         Controls.Button {
@@ -744,13 +759,13 @@ Kirigami.ScrollablePage {
                                 Controls.ItemDelegate {
                                     Layout.fillWidth: true
                                     text: "Restore defaults"
-                                    onClicked: { columnSettings.columns = page.defaultColumns; page.onlyDuplicates = false; chooser.close(); }
+                                    onClicked: { columnSettings.columns = page.defaultColumns; if (page.onlyDuplicates) page.setOnlyDuplicates(false); chooser.close(); }
                                 }
                                 Controls.CheckDelegate {
                                     Layout.fillWidth: true
                                     text: "Only show duplicates"
                                     checked: page.onlyDuplicates
-                                    onClicked: page.onlyDuplicates = !page.onlyDuplicates
+                                    onClicked: page.setOnlyDuplicates(!page.onlyDuplicates)
                                 }
                             }
                         }

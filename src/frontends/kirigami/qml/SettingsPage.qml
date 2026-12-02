@@ -295,7 +295,7 @@ FormCard.FormCardPage {
                     text: "Disconnect"
                     description: "Choose a different Roon Server."
                     icon.name: "dialog-close"
-                    onClicked: Roon.connectManualCore("")
+                    onClicked: Roon.muse("disconnectCore", {})
                 }
             }
             NeedHelpDialog { id: coreDialog }

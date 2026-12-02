@@ -10,6 +10,7 @@ import LoomKirigami
 Kirigami.AbstractCard {
     id: card
     property var release: ({})
+    property string dismissList: ""   // the Core's recommendation list: the menu offers "Dismiss from this list"
     property bool wide: true         // false: the cover on top, for a phone-width card
 
     showClickFeedback: true
@@ -18,7 +19,7 @@ Kirigami.AbstractCard {
     ContextTrigger {
         menuKind: "album"
         menuOid: card.release.oid || ""
-        menuHint: ({ title: card.release.title || "", subtitle: card.release.artist || "", image: card.release.image || "", albumKey: card.release.key || "" })
+        menuHint: ({ title: card.release.title || "", subtitle: card.release.artist || "", image: card.release.image || "", albumKey: card.release.key || "", dismissList: card.dismissList })
     }
 
     contentItem: RowLayout {

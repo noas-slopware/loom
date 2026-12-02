@@ -14,6 +14,7 @@ ColumnLayout {
     property string currentId: ""
     property string buttonText: ""
     property real itemWidth: Kirigami.Units.gridUnit * 10
+    property var dismissLists: ({})        // tab id -> the Core's recommendation list key ("Dismiss from this list")
     signal button
 
     readonly property var shownTabs: (tabs || []).filter(t => (t.albums || []).length > 0)
@@ -92,6 +93,7 @@ ColumnLayout {
             menuKind: "album"
             menuOid: modelData.oid || ""
             menuKey: modelData.key
+            menuDismiss: root.dismissLists[root.current.id] || ""
             onClicked: Router.go("album", modelData.key)
             onPlayClicked: Roon.playAlbum(modelData.key, "now")
         }

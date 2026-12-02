@@ -212,7 +212,7 @@ Kirigami.ScrollablePage {
         case "composer": root.openArtist(item.key); break;
         case "album": root.openAlbum(item.key); break;
         case "work": root.openWork(item.key); break;
-        case "track": if (item.albumKey) root.openAlbum(item.albumKey); break;
+        case "track": if (item.albumKey) root.openAlbum(item.albumKey, item.key); break;
         case "playlist": root.openPlaylist(item.oid); break;
         case "genre": root.openGenre(item.title); break;
         case "tag": if (item.key) root.openTag(item.key); else root.showPage("tags"); break;
@@ -507,6 +507,9 @@ Kirigami.ScrollablePage {
                         text: lab.modelData.title || ""
                         elide: Text.ElideRight
                     }
+                    // A label opens its page (the label focus), as the album page's label links do.
+                    TapHandler { onTapped: Router.go("label", lab.modelData.title || "") }
+                    HoverHandler { cursorShape: Qt.PointingHandCursor }
                 }
             }
         }

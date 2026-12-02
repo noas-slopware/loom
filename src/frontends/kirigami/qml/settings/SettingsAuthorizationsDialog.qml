@@ -60,7 +60,7 @@ SheetDialog {
                 required property var modelData
                 width: ListView.view.width
                 readonly property bool isSelf: modelData.extensionId === Roon.selfExtensionId
-                readonly property string seen: root.when(modelData.lastConnectedMs)
+                readonly property string seen: modelData.lastSeenText || root.when(modelData.lastConnectedMs)
                 hoverEnabled: false
                 down: false
                 contentItem: RowLayout {
@@ -121,7 +121,7 @@ SheetDialog {
                             font: Ui.smallFont
                             wrapMode: Text.Wrap
                             color: Kirigami.Theme.disabledTextColor
-                            text: "Services authorized: " + (row.modelData.services || []).join(", ")
+                            text: "Services authorized: " + (row.modelData.servicesText || (row.modelData.services || []).join(", "))
                         }
                         Controls.Label {
                             Layout.fillWidth: true

@@ -74,7 +74,7 @@ SheetDialog {
                     { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false },
                     { key: "albumListenLater", label: "Show album listen later badge", on: Roon.prefs.albumListenLater !== false },
                     { key: "albumFavorite", label: "Show album favorite badge", on: Roon.prefs.albumFavorite !== false },
-                    { key: "albumBanned", label: "Show album banned badge", on: Roon.prefs.albumBanned !== false },
+                    { key: "albumBanned", label: "Show album banned badge", on: Roon.prefs.albumBanned !== false, show: !!(Roon.libraryStatus || {}).supportsGlobalBans },   // Roon: only with supports_global_bans
                     { key: "albumLive", label: "Show live badge", on: !!Roon.prefs.albumLive },
                     { key: "albumBootleg", label: "Show bootleg badge", on: !!Roon.prefs.albumBootleg },
                     { key: "albumVersion", label: "Show album version", on: !!Roon.prefs.albumVersion },

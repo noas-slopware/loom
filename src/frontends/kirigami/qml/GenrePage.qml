@@ -41,6 +41,12 @@ Kirigami.ScrollablePage {
         Roon.loadGenreArtists(name);
     }
     function reload() { load(); }
+    // Roon's genre_browser_page_up / _page_down: one page of the scroll.
+    function pageBy(dir) {
+        const f = page.flickable;
+        if (f)
+            f.contentY = Math.max(0, Math.min(Math.max(0, f.contentHeight - f.height), f.contentY + dir * f.height * 0.9));
+    }
     function sync() { if (name !== "" && name !== asked) load(); }
     Component.onCompleted: sync()
     onGenreNameChanged: sync()
@@ -222,12 +228,33 @@ Kirigami.ScrollablePage {
                 required property var modelData
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
-                Kirigami.Heading { level: 3; text: formBlock.modelData.title || "Notable compositions" }
+                property bool all: false
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing
+                    Kirigami.Heading { Layout.fillWidth: true; level: 3; text: formBlock.modelData.title || "Notable compositions"; elide: Text.ElideRight }
+                    // Roon's "view all" of the form's works (GMS_go_viewall:work) and the genre browser's page up / page down.
+                    Controls.ToolButton {
+                        visible: (formBlock.modelData.works || []).length > 8
+                        text: formBlock.all ? "Show fewer" : "View all"
+                        onClicked: formBlock.all = !formBlock.all
+                    }
+                    Controls.ToolButton {
+                        icon.name: "go-up"; text: "Page up"; display: Controls.AbstractButton.IconOnly
+                        Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                        onClicked: page.pageBy(-1)
+                    }
+                    Controls.ToolButton {
+                        icon.name: "go-down"; text: "Page down"; display: Controls.AbstractButton.IconOnly
+                        Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                        onClicked: page.pageBy(1)
+                    }
+                }
                 Flow {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.smallSpacing
                     Repeater {
-                        model: (formBlock.modelData.works || []).slice(0, 8)
+                        model: formBlock.all ? (formBlock.modelData.works || []) : (formBlock.modelData.works || []).slice(0, 8)
                         delegate: CompositionCard {
                             required property var modelData
                             width: Math.min(Kirigami.Units.gridUnit * 16, formBlock.width)
@@ -321,6 +348,7 @@ Kirigami.ScrollablePage {
                 width: newShelf.itemWidth
                 height: newShelf.itemHeight
                 release: modelData
+                dismissList: "GenreNewReleases"
             }
         }
         Rectangle {

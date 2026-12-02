@@ -37,6 +37,7 @@ Item {
     property string menuOid
     property string menuKey
     property string menuContext: "grid"   // Roon's opener: grid, home, search
+    property string menuDismiss           // a recommendation list's Core key: the menu then offers "Dismiss from this list"
     // Selecting (Roon's selection bar): the cover shows a tick, ticked ones an outline. The page decides what a click does.
     property bool selectMode: false
     property bool picked: false
@@ -65,7 +66,7 @@ Item {
         menuKind: root.menuKind
         menuOid: root.menuOid
         menuContext: root.menuContext
-        menuHint: ({ title: root.title, subtitle: root.subtitle, image: root.imageKey, round: root.circle, albumKey: root.menuKey })
+        menuHint: ({ title: root.title, subtitle: root.subtitle, image: root.imageKey, round: root.circle, albumKey: root.menuKey, dismissList: root.menuDismiss })
     }
 
     // The cover or the round avatar, built only for the kind this cell is, and the hover Play button

@@ -505,12 +505,25 @@ Kirigami.ScrollablePage {
                     focusPolicy: Qt.NoFocus
                     onClicked: selState.toggle(pRow.model.oid, pRow.index)
                 }
-                CoverImage {
+                // Roon's cover: the custom one, else four quarters of the first covers; a shared playlist wears a people badge.
+                PlaylistCover {
                     Layout.preferredWidth: Kirigami.Units.iconSizes.huge
                     Layout.preferredHeight: Kirigami.Units.iconSizes.huge
                     imageKey: pRow.model.image || ""
-                    requestSize: 160
-                    fallbackIcon: pRow.model.smart ? "tools-wizard" : "view-media-playlist"
+                    images: pRow.model.images || []
+                    collage: !!pRow.model.collage
+                    smart: !!pRow.model.smart
+                    Kirigami.Icon {
+                        visible: !!pRow.model.shared
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        width: Kirigami.Units.iconSizes.smallMedium
+                        height: width
+                        source: "group"
+                        Controls.ToolTip.visible: sharedHover.hovered
+                        Controls.ToolTip.text: "Shared playlist"
+                        HoverHandler { id: sharedHover }
+                    }
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
@@ -523,6 +536,13 @@ Kirigami.ScrollablePage {
                             text: pRow.model.title || ""
                             elide: Text.ElideRight
                             font.weight: Font.DemiBold
+                        }
+                        // The service mark of a TIDAL / Qobuz / KKBOX playlist.
+                        Controls.Label {
+                            visible: !!pRow.model.service
+                            text: pRow.model.service || ""
+                            font: Ui.smallFont
+                            color: Kirigami.Theme.disabledTextColor
                         }
                         Controls.Label {
                             visible: !!pRow.model.smart

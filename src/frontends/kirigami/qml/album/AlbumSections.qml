@@ -12,6 +12,10 @@ ColumnLayout {
     property var album: ({})
     readonly property var a: album || ({})
     property string showsTab: "latest"
+    property string moreTab: "library"
+    // Roon's "More from <artist>" tabs: "My library" and, when the Core has them, "Popular releases" / "Selected discography".
+    readonly property var timeline: (a.moreFromArtistTimeline || []).map(r => Object.assign({}, r, { overline: String(r.key) === String(a.key) ? "This album" : (r.overline || "") }))
+    readonly property bool hasTimeline: timeline.length > 0
     spacing: Kirigami.Units.largeSpacing
 
     component AlbumShelf: Shelf {
@@ -28,6 +32,7 @@ ColumnLayout {
             title: modelData.title || ""
             subtitle: modelData.artist || ""
             detail: modelData.format || ""
+            overline: modelData.overline || ""
             compilation: !!modelData.compilation
             rating: modelData.rating === undefined ? -1 : modelData.rating
             isPick: !!modelData.isPick
@@ -42,22 +47,30 @@ ColumnLayout {
 
     AlbumShelf {
         title: "More from " + (root.a.artist || "this artist") + " in your library"
-        rows: (root.a.moreFromArtist || []).filter(x => x.key !== root.a.key)
+        rows: root.hasTimeline && root.moreTab === "timeline" ? root.timeline : (root.a.moreFromArtist || []).filter(x => x.key !== root.a.key)
+        showMore: rows.length > 0
+        onMore: Router.window.openArtistViewAll(root.hasTimeline && root.moreTab === "timeline" ? "albumTimeline" : "albumMoreFromArtist")
+        PageTabs {
+            visible: root.hasTimeline
+            currentId: root.moreTab
+            tabs: [{ id: "library", label: "My library" }, { id: "timeline", label: root.a.moreFromArtistTimelineTitle || "Popular releases" }]
+            onSelected: id => root.moreTab = id
+        }
         Controls.Button {
             visible: !!(root.a.artists || [])[0]
             text: "Discography"
             onClicked: Router.go("artist", root.a.artists[0].key)
         }
     }
-    AlbumShelf { title: "Recommended for you"; rows: root.a.recommended || [] }
-    AlbumShelf { title: "Similar albums"; rows: root.a.similar || [] }
+    AlbumShelf { title: "Recommended for you"; rows: root.a.recommended || []; showMore: rows.length > 0; onMore: Router.window.openArtistViewAll("albumRecommended") }
+    AlbumShelf { title: "Similar albums"; rows: root.a.similar || []; showMore: rows.length > 0; onMore: Router.window.openArtistViewAll("albumSimilar") }
     AlbumShelf {
         title: "More from collaborators"
         rows: root.a.moreFromCollaborators ? root.a.moreFromCollaborators.albums || [] : []
         showMore: true
         onMore: Router.window.openArtistViewAll("albumCollaborators")
     }
-    PeopleCarousel { Layout.fillWidth: true; title: "Similar performers"; rows: root.a.similarPerformers || [] }
+    PeopleCarousel { Layout.fillWidth: true; title: "Similar performers"; rows: root.a.similarPerformers || []; showMore: rows.length > 0; moreText: "View all"; onMore: Router.window.openArtistViewAll("albumPerformers") }
     Repeater {
         model: root.a.moreFromGenre || []
         delegate: AlbumShelf {

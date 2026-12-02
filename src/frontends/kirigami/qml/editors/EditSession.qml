@@ -13,15 +13,23 @@ QtObject {
     property var discEdits: ({})            // mediaNumber -> { title?, releaseDate?, artwork?, link?, memberAlbumId? }
     property var typeAhead: ({})            // test hook: field key -> text typed into its autocomplete box
     property string importMode: ""          // "creation" | "modification": the import date set from the file (tracks)
+    property var trackPrefs: ({})           // album: the preferences for the album's tracks (Metadata preference, "Set preference for the tracks")
     property string kind: "album"
     property string oid: ""
 
-    readonly property bool dirty: Object.keys(edits).length > 0 || Object.keys(discEdits).length > 0 || importMode !== ""
+    readonly property bool dirty: Object.keys(edits).length > 0 || Object.keys(discEdits).length > 0 || importMode !== "" || Object.keys(trackPrefs).length > 0
     readonly property bool valid: checkValid()
     readonly property var skipped: ["hidden", "rating"]    // hidden is the Options buttons; Roon has no rating field in its editor
     readonly property var keys: ((info.order || []).filter(k => skipped.indexOf(k) < 0 && !(kind === "work" && k === "type")))
 
-    function reset() { edits = ({}); discEdits = ({}); importMode = ""; }
+    function reset() { edits = ({}); discEdits = ({}); importMode = ""; trackPrefs = ({}); }
+    // The keys of the tracks group (PreferencesPanel.albumTrackRows).
+    function isTrackPrefKey(k) { return kind === "album" && ["trackTitle", "trackTrackNumber", "trackMediaNumber", "trackPerformanceLocation", "trackPerformanceStartDate", "trackPerformanceEndDate", "trackImportDate"].indexOf(k) >= 0; }
+    function setTrackPref(k, v) {
+        const p = Object.assign({}, trackPrefs);
+        if (v === "") delete p[k]; else p[k] = v;
+        trackPrefs = p;
+    }
     function unit(k) { return info[k] || ({}); }
     function isList(k) { const t = unit(k).kind; return t === "strings" || t === "performers" || t === "credits"; }
 
@@ -172,6 +180,8 @@ QtObject {
             a.discs = nums.map(n => { const d = Object.assign({ mediaNumber: Number(n) }, discEdits[n]); delete d.memberTitle; return d; });
         if (importMode !== "")
             a.importDate = importMode;
+        if (Object.keys(trackPrefs).length > 0)
+            a.prefs = trackPrefs;     // editSave on one album takes prefs as the multi editor does
         return a;
     }
 }
