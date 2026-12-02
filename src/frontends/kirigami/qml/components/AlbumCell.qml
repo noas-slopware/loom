@@ -288,14 +288,17 @@ Item {
         height: Kirigami.Units.iconSizes.small + Kirigami.Units.smallSpacing
         width: label !== "" ? Math.max(height, lbl.implicitWidth + Kirigami.Units.smallSpacing * 2 + (iconName !== "" ? Kirigami.Units.iconSizes.small : 0)) : height
         radius: height / 2
-        color: Qt.rgba(0, 0, 0, 0.62)
+        color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.04)
+        opacity: 0.94
+        border.width: 1
+        border.color: Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.25)
         Controls.Label {
             id: lbl
             anchors.verticalCenter: parent.verticalCenter
             x: parent.iconName !== "" ? parent.height * 0.25 + Kirigami.Units.iconSizes.small : (parent.width - width) / 2
             visible: parent.label !== ""
             text: parent.label
-            color: "white"
+            color: Kirigami.Theme.textColor
             font.pointSize: Ui.smallFont.pointSize
             font.weight: Font.Bold
         }
@@ -306,7 +309,7 @@ Item {
             width: Kirigami.Units.iconSizes.small - 2
             height: width
             source: parent.iconName
-            color: "white"
+            color: Kirigami.Theme.textColor
             isMask: true
         }
     }

@@ -323,18 +323,20 @@ Kirigami.ScrollablePage {
                 visible: !selState.active
                 Controls.Label {
                     Layout.leftMargin: Kirigami.Units.smallSpacing
+                    Layout.fillWidth: pg.compact
                     text: pg.countText
                     color: Kirigami.Theme.disabledTextColor
                     elide: Text.ElideRight
                 }
                 // "Show all compositions" / "Show Only classical compositions" (workbrowser_classical_toggle; the capital O is Roon's).
-                Controls.Label { visible: pg.sortPage === "works"; text: "·"; color: Kirigami.Theme.disabledTextColor }
+                // On a phone it sits on its own line under the toolbar so Select and Sort keep their room.
+                Controls.Label { visible: pg.sortPage === "works" && !pg.compact; text: "·"; color: Kirigami.Theme.disabledTextColor }
                 Kirigami.LinkButton {
-                    visible: pg.sortPage === "works"
+                    visible: pg.sortPage === "works" && !pg.compact
                     text: pg.classical ? "Show all compositions" : "Show Only classical compositions"
                     onClicked: pg.setView({ classical: !pg.classical })
                 }
-                Item { Layout.fillWidth: true }
+                Item { Layout.fillWidth: true; visible: !pg.compact }
                 Controls.ToolButton {
                     visible: pg.libraryBar
                     icon.name: "edit-select-all"
@@ -419,6 +421,12 @@ Kirigami.ScrollablePage {
                         Controls.MenuItem { text: "Restore defaults"; icon.name: "edit-undo"; onTriggered: { store.hidden = "[]"; store.extra = "[]"; store.sizes = "{}"; } }
                     }
                 }
+            }
+            Kirigami.LinkButton {
+                Layout.leftMargin: Kirigami.Units.smallSpacing
+                visible: pg.sortPage === "works" && pg.compact && !selState.active
+                text: pg.classical ? "Show all compositions" : "Show Only classical compositions"
+                onClicked: pg.setView({ classical: !pg.classical })
             }
             // Column headers: sort by clicking, the glyph filters the column, the edge drags it wider or narrower.
             Item {
@@ -558,8 +566,8 @@ Kirigami.ScrollablePage {
                 height: toolsBar.implicitHeight + Kirigami.Units.largeSpacing
                 BrowserBar {
                     id: toolsBar
-                    x: Kirigami.Units.smallSpacing
-                    width: parent.width - Kirigami.Units.smallSpacing * 2
+                    x: pg.rowPad
+                    width: parent.width - pg.rowPad * 2
                     page: pg.sortPage
                     editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})
                     showFilter: false

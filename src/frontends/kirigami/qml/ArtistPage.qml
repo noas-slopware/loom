@@ -145,9 +145,7 @@ Kirigami.ScrollablePage {
     Timer { id: scrollTimer; interval: 1200; onTriggered: if (page.flickable) page.flickable.contentY = page.scrollTarget }
     function shotDeck(i) { selectTab("overview"); essentials.shotDeck(i); }
     function shotDeckMenu() { selectTab("overview"); essentials.shotDeckMenu(); }
-    function shotDeckInfo() { selectTab("overview"); essentials.shotDeckInfo(); }
     function shotDeckLast() { selectTab("overview"); essentials.shotDeckLast(); }
-    function shotCreate() { selectTab("overview"); essentials.shotCreate(); }
     function shotViewMenu() { viewAllMenu.openMenu(); }
     function shotDisco(fn, arg) { selectTab("discography"); Qt.callLater(() => { const d = discoLoader.item; if (d && typeof d[fn] === "function") d[fn](arg); }); }
     function shotFocus() { shotDisco("shotFocus"); }

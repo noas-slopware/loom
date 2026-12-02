@@ -32,7 +32,6 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 24
     padding: Kirigami.Units.largeSpacing
 
-    signal infoRequested(string mode)
     function load() { Roon.muse("essentialsDeckLoad", { focus: index }); }
     function openAt(i) {
         index = Math.max(0, i);
@@ -81,7 +80,6 @@ SheetDialog {
 
     // Screenshot hooks.
     function shotMenu() { cardMenu.popup(menuButton, 0, menuButton.height); }
-    function shotInfo() { infoRequested("shared"); }
     function shotStep(d) { step(Number(d) || 1); }
     function shotListenLater() { llButton.clicked(); }
 
@@ -255,11 +253,13 @@ SheetDialog {
                 color: Kirigami.Theme.disabledTextColor
                 elide: Text.ElideRight
             }
-            Controls.ToolButton {
-                Layout.alignment: Qt.AlignHCenter
+            Controls.Label {
+                Layout.fillWidth: true
                 visible: !!root.card.sharedBy
+                horizontalAlignment: Text.AlignHCenter
                 text: root.card.sharedBy || ""
-                onClicked: root.infoRequested("shared")
+                color: Kirigami.Theme.disabledTextColor
+                elide: Text.ElideRight
             }
         }
         RowLayout {
@@ -300,8 +300,6 @@ SheetDialog {
                                 if (o.page === "album") {
                                     root.close();
                                     Router.go("album", o.key);
-                                } else if (o.dialog === "dropsInfo") {
-                                    root.infoRequested(o.mode || "contribute");
                                 }
                             }
                         }

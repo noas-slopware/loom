@@ -368,7 +368,6 @@ Item {
         if (!l)
             return;
         if (l.url) { Qt.openUrlExternally(l.url); return; }   // test runs only log it (main.cpp)
-        if (l.dialog === "dropsInfo") { host.closeMenu(); dropsInfo.open(); return; }   // "Contribute Essentials"
         if (l.page === "album") Router.go("album", String(l.key));
         else if (l.page === "work") Router.go("work", String(l.key));
         else if (l.page === "artist") {
@@ -644,7 +643,6 @@ Item {
     IdentifyWizard { id: identifyWizard }
     AlbumizerWindow { id: albumizerWindow }
     FileTagsDialog { id: fileTagsDialog }
-    MenuDropsInfo { id: dropsInfo }
     ShareCardDialog { id: shareCard }
     function openShareCard(kind, oid) { shareCard.openFor(kind, oid); }
     // "ctx@shotShareCard@album~13863" (screenshot hooks cannot carry two arguments).
@@ -659,7 +657,6 @@ Item {
     function shotEditor(spec) { if (typeof editor.shot === "function") editor.shot(spec); }
     function shotMultiEdit(spec) { if (typeof multiEditor.shot === "function") multiEditor.shot(spec); }
     function shotDelete(step) { deleteFlow.shot(step); }          // "ctx@shotDelete@items"
-    function shotDropsInfo() { dropsInfo.open(); }
     // "ctx@shotFolderBar@2": a folder page (the snapshot's folder rows) with n tracks ticked.
     function shotFolderBar(n) {
         const it = Router.window.openFolder("shot", "");

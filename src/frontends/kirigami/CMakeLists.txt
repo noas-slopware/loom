@@ -177,8 +177,6 @@ qt_add_qml_module(loom-kirigami
         qml/artist/ArtistDiscography.qml
         qml/artist/ArtistShows.qml
         qml/artist/ArtistPickerPopup.qml
-        qml/components/DropsInfoDialog.qml
-        qml/components/DropsCreateDialog.qml
         qml/components/EssentialsDeck.qml
         qml/components/SeekSlider.qml
         qml/components/MeterBar.qml
@@ -396,7 +394,6 @@ qt_target_qml_sources(loom-kirigami QML_FILES
 # Slice C (lead): item menus, selection bar, delete, pickers, share and export.
 qt_target_qml_sources(loom-kirigami QML_FILES
     qml/muse/MuseIntro.qml
-    qml/menus/MenuDropsInfo.qml
 )
 
 # The QML import scan only exists to link static QML plugins. With a shared Qt there is

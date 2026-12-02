@@ -1059,13 +1059,21 @@ Kirigami.Page {
                 Layout.fillWidth: true
                 Controls.Label { text: Ui.formatTime(mseek.pressed ? mseek.value : Roon.position); font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
                 Item { Layout.fillWidth: true }
+                // The signal path light between the times, with its quality.
+                SignalDotButton {
+                    id: npDot
+                    Layout.alignment: Qt.AlignVCenter
+                    visible: clickable || (sp.tone || "off") !== "off"
+                    showLabel: true
+                    onOpenPopup: if (Router.window) Router.window.openSignalPath(npDot)
+                }
+                Item { Layout.fillWidth: true }
                 Controls.Label { text: Ui.formatTime(page.np.length || 0); font: Ui.smallFont; color: Kirigami.Theme.disabledTextColor }
             }
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: Kirigami.Units.smallSpacing
                 readonly property string loopMode: Roon.currentZone.loop || "disabled"
-                SignalDotButton { id: npDot; onOpenPopup: if (Router.window) Router.window.openSignalPath(npDot) }
                 Controls.ToolButton { icon.name: "media-skip-backward"; text: "Previous"; display: Controls.AbstractButton.IconOnly; onClicked: Roon.previous() }
                 Controls.RoundButton {
                     icon.name: Roon.playing ? "media-playback-pause" : "media-playback-start"
