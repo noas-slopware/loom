@@ -237,7 +237,15 @@ void App::runMenuEntry(const Json &tm, const Json &e)
     } else if (id == "improveImage") {
         showMessage("Roon's Art Director page: " + jstr(open, "url"), 9000);
     } else if (id == "edit") {
-        openEditor(kind, oid);
+        const Json &ea = jget(call, "args");
+        if (jget(ea, "oids").is_array() && jget(ea, "oids").size() > 1) {
+            std::vector<std::string> os;
+            for (const auto &o : jget(ea, "oids"))
+                os.push_back(o.get<std::string>());
+            openMultiEditor(jstr(ea, "kind"), os);
+        } else {
+            openEditor(kind, oid);
+        }
     } else if (id == "deleteTag") {
         confirm("Delete 1 tag: are you sure you want to delete the tag \"" + jstr(tm, "title") + "\"? (y/n)", [this, oid] {
             m_ipc.call("deleteTag", Json{{"oid", oid}});

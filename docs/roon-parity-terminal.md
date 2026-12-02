@@ -1112,68 +1112,68 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-060 | Delete entry points | done Menus.cpp:129 m_ipc.call("previewDelete" (the "Remove from library" tile and the bar) | missing |
 | ED-061 | Confirm: delete playlists (`confirm_and_delete_playlists`) | done Menus.cpp:240 id == "deletePlaylist" (y/n confirm, deletePlaylist) | missing |
 | ED-062 | Confirm: delete tags (`confirm_and_delete_tags`) | done Menus.cpp:235 id == "deleteTag" (y/n confirm, deleteTag) | missing |
-| ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | missing | missing |
+| ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | done Editors.cpp:71 void App::openEditorPanel (Save, Cancel and an Esc guard ("Discard your changes?"); the generic editor over editInfo.order; mock: editLoad {kind album, oid}, editSave {fields {title {pref edit, value}}}) | missing |
 | ED-064 | Options: identify album | missing | missing |
 | ED-065 | Options: "Missing or extra tracks" | missing | missing |
 | ED-066 | Options: "Merge albums" | missing | missing |
-| ED-067 | Options: "Group alternate versions" | missing | missing |
-| ED-068 | Options: "Hide albums" / "Unhide albums" | missing | missing |
-| ED-069 | Options: Rescan albums | missing | missing |
-| ED-070 | Options: Re-identify albums | missing | missing |
-| ED-071 | Options: Re-analyze albums | missing | missing |
-| ED-072 | Options: Delete albums | missing | missing |
-| ED-073 | Preferences tab (albums) | missing | missing |
-| ED-074 | Layered field component (every Edit field) | missing | missing |
-| ED-075 | Album field: Title | missing | missing |
-| ED-076 | Album field: Album artist | missing | missing |
-| ED-077 | Album field: Primary artist links | missing | missing |
-| ED-078 | Album field: Version | missing | missing |
-| ED-079 | Album field: Album type | missing | missing |
-| ED-080 | Album field: Genres | missing | missing |
-| ED-081 | Album field: Labels | missing | missing |
-| ED-082 | Album fields: Release country, Product code, Catalog number | missing | missing |
-| ED-083 | Album fields: Release date, Original release date | missing | missing |
-| ED-084 | Album fields: Recording start date, Recording end date | missing | missing |
-| ED-085 | Album field: Credits | missing | missing |
-| ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | missing | missing |
-| ED-087 | Album field: Multi-part composition grouping | missing | missing |
-| ED-088 | Album field: Album artwork | missing | missing |
+| ED-067 | Options: "Group alternate versions" | done Editors.cpp:310 versionsGroup (Group alternate versions (two or more albums)) | missing |
+| ED-068 | Options: "Hide albums" / "Unhide albums" | done Editors.cpp:302 Hide (Hide / Unhide albums) | missing |
+| ED-069 | Options: Rescan albums | done Editors.cpp:306 libReScan | missing |
+| ED-070 | Options: Re-identify albums | done Editors.cpp:307 libReIdentify | missing |
+| ED-071 | Options: Re-analyze albums | done Editors.cpp:308 libReAnalyze | missing |
+| ED-072 | Options: Delete albums | done Editors.cpp:314 previewDelete (Delete albums) | missing |
+| ED-073 | Preferences tab (albums) | done Editors.cpp:137 Prefer Roon (M on a field: Prefer Roon / Prefer file / Prefer best / Clear my edit; the layer shows in brackets) | missing |
+| ED-074 | Layered field component (every Edit field) | done Editors.cpp:158 auto layerMenu (the layered field: value, its layer, the menu of layers) | missing |
+| ED-075 | Album field: Title | done Editors.cpp:174 kind == "string" // kind ==  (Title: the generic editor over editInfo.order; mock: editLoad {kind album, oid}, editSave {fields {title {pref edit, value}}}) | missing |
+| ED-076 | Album field: Album artist | done Editors.cpp:174 kind == "string" // kind ==  (Album artist) | missing |
+| ED-077 | Album field: Primary artist links | done Editors.cpp:201 kind == "strings" // kind == (Primary artist links: remove, add by name (no artist search picker)) | missing |
+| ED-078 | Album field: Version | done Editors.cpp:174 kind == "string" // kind ==  (Version) | missing |
+| ED-079 | Album field: Album type | done Editors.cpp:189 kind == "enum" (Album type: Main, Single, ExtendedPlay, Soundtrack, Other) | missing |
+| ED-080 | Album field: Genres | done Editors.cpp:201 kind == "strings" // kind == (Genres: remove, add a value (no genre search)) | missing |
+| ED-081 | Album field: Labels | done Editors.cpp:201 kind == "strings" // kind == (Labels) | missing |
+| ED-082 | Album fields: Release country, Product code, Catalog number | done Editors.cpp:174 kind == "string" // kind ==  (Release country, Product code, Catalog number) | missing |
+| ED-083 | Album fields: Release date, Original release date | done Editors.cpp:174 kind == "string" // kind ==  (Release date and Original release date, YYYY[-MM[-DD]]) | missing |
+| ED-084 | Album fields: Recording start date, Recording end date | done Editors.cpp:174 kind == "string" // kind ==  (Recording start / end date) | missing |
+| ED-085 | Album field: Credits | done Editors.cpp:230 Role (Composer, Vocals, Prod (Credits: remove, add a credit (name, role)) | missing |
+| ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | done Editors.cpp:184 kind == "bool" (Live, Pick, Contains explicit lyrics, Bootleg, Compilation) | missing |
+| ED-087 | Album field: Multi-part composition grouping | done Editors.cpp:246 kind == "grouping" (Disable multi-part compositions on this album) | missing |
+| ED-088 | Album field: Album artwork | done Editors.cpp:238 kind == "image" (Add an image…: mainImage {pref edit, upload {path}}; Prefer best) | missing |
 | ED-089 | Album field: Disc metadata | missing | missing |
-| ED-090 | Revert edits button and confirm | missing | missing |
+| ED-090 | Revert edits button and confirm | done Editors.cpp:135 Revert edits… | missing |
 | ED-091 | Help popup "Edit tracks" | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ED-092 | Revert albums dialog (`dialog_revert_album_edits`) | missing | missing |
-| ED-093 | Track editor shell and tabs | missing | missing |
+| ED-092 | Revert albums dialog (`dialog_revert_album_edits`) | done Editors.cpp:253 void App::openRevertEdits (Roon's warning text; editRevert {kind, oid, fields}) | missing |
+| ED-093 | Track editor shell and tabs | done Editors.cpp:75 "Track editor" | missing |
 | ED-094 | Options: "Group tracks" (track grouping editor) | missing | missing |
-| ED-095 | Options: Hide tracks / Unhide tracks | missing | missing |
-| ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | missing | missing |
-| ED-097 | Options: Delete tracks | missing | missing |
-| ED-098 | Preferences tab (tracks) | missing | missing |
-| ED-099 | Track fields: Title, Track number, Media number | missing | missing |
-| ED-100 | Track fields: Recording location, start date, end date | missing | missing |
-| ED-101 | Track flags: Live, Pick, Contains explicit lyrics | missing | missing |
-| ED-102 | Track field: Import date | missing | missing |
-| ED-103 | Track field: Credits | missing | missing |
-| ED-104 | Revert tracks dialog (`dialog_revert_track_edits`) | missing | missing |
-| ED-105 | Multi track editor | missing | missing |
-| ED-106 | Multi album editor | missing | missing |
+| ED-095 | Options: Hide tracks / Unhide tracks | done Editors.cpp:302 Unhide (libHide {kind, oids, hide}, with Roon's help text) | missing |
+| ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | done Editors.cpp:306 libReScan (Rescan, Re-identify, Re-analyze tracks) | missing |
+| ED-097 | Options: Delete tracks | done Editors.cpp:314 previewDelete (Delete tracks: the delete flow) | missing |
+| ED-098 | Preferences tab (tracks) | done Editors.cpp:137 Prefer Roon | missing |
+| ED-099 | Track fields: Title, Track number, Media number | done Editors.cpp:174 kind == "int" (Title, Track number, Media number) | missing |
+| ED-100 | Track fields: Recording location, start date, end date | done Editors.cpp:174 kind == "string" // kind ==  (Recording location, start and end date) | missing |
+| ED-101 | Track flags: Live, Pick, Contains explicit lyrics | done Editors.cpp:184 kind == "bool" (Live, Pick, Contains explicit lyrics) | missing |
+| ED-102 | Track field: Import date | done Editors.cpp:174 kind == "datetime" (Import date (YYYY-MM-DDTHH:MM:SS)) | missing |
+| ED-103 | Track field: Credits | done Editors.cpp:230 Role (Composer, Vocals, Prod | missing |
+| ED-104 | Revert tracks dialog (`dialog_revert_track_edits`) | done Editors.cpp:253 void App::openRevertEdits | missing |
+| ED-105 | Multi track editor | done Editors.cpp:111 for (const auto &[key, f] :  (multi editor over editInfo.fields; Mixed; not driven) | missing |
+| ED-106 | Multi album editor | done Editors.cpp:111 for (const auto &[key, f] :  (not driven) | missing |
 | ED-107 | "Many" mode (1000 or more) | missing | missing |
-| ED-108 | Performer / artist editor (`dialog_edit_performers`, edit.broo:4907) | missing | missing |
-| ED-109 | Performer photo | missing | missing |
-| ED-110 | Revert artist edits (`dialog_revert_performer_edits`) | missing | missing |
-| ED-111 | Composition editor (`dialog_edit_works`, edit.broo:4500) | missing | missing |
-| ED-112 | Revert composition edits (`dialog_revert_work_edits`) | missing | missing |
+| ED-108 | Performer / artist editor (`dialog_edit_performers`, edit.broo:4907) | done Editors.cpp:44 kind == "artist" // kind ==  (Name, sort name, type, places, dates, country, genres, Is classical composer?: the generic editor over editInfo.order; mock: editLoad {kind album, oid}, editSave {fields {title {pref edit, value}}}) | missing |
+| ED-109 | Performer photo | done Editors.cpp:238 kind == "image" (Photo: a file path) | missing |
+| ED-110 | Revert artist edits (`dialog_revert_performer_edits`) | done Editors.cpp:253 void App::openRevertEdits | missing |
+| ED-111 | Composition editor (`dialog_edit_works`, edit.broo:4500) | done Editors.cpp:75 "Composition editor" (Title, composers, period, form, type, start / end date) | missing |
+| ED-112 | Revert composition edits (`dialog_revert_work_edits`) | done Editors.cpp:253 void App::openRevertEdits | missing |
 | ED-113 | Genre editor (`dialog_genre_edit`, edit.broo:2565) | missing | missing |
 | ED-114 | Parent genre picker (`dialog_edit_parent_genre`, edit.broo:2735) | missing | missing |
 | ED-115 | Edit image dialog (`dialog_edit_image`, edit.broo:2496) | n/a (crop / zoom image editor is pixel-only) | missing |
-| ED-116 | History editor (`dialog_edit_history`, matter.broo:4440 "History editor") | missing | missing |
+| ED-116 | History editor (`dialog_edit_history`, matter.broo:4440 "History editor") | done Editors.cpp:405 void App::openHistoryEditor (e on marked History rows; historyMove {plays, profile}, historyDelete {plays}) | missing |
 | ED-117 | Merge artists / composers (`dialog_merge_performers`, edit.broo:4821) | missing | missing |
 | ED-118 | Merge compositions (`dialog_merge_works`, edit.broo:4733) | missing | missing |
 | ED-119 | File tags dialog (`dialog_file_tags`, ui.broo:1950) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ED-120 | Text editor dialog (`dialog_texteditor`, ui.broo:1566) | missing | missing |
+| ED-120 | Text editor dialog (`dialog_texteditor`, ui.broo:1566) | done Editors.cpp:119 openPrompt( (one-line text prompt, used for every text field) | missing |
 | ED-121 | Edit credits popup (`popup_edit_credits`, edit.broo:5443) | missing | missing |
 | ED-122 | Role picker (`popup_role_picker`, edit.broo:5341) | missing | missing |
-| ED-123 | Create artist popup (`popup_create_artist`, edit.broo:5389) | missing | missing |
-| ED-124 | Remove objects picker (`popup_remove_objects_picker`, edit.broo:5571) | missing | missing |
+| ED-123 | Create artist popup (`popup_create_artist`, edit.broo:5389) | done Editors.cpp:227 Json{{"name", x}} (Create artist: an artist typed by name) | missing |
+| ED-124 | Remove objects picker (`popup_remove_objects_picker`, edit.broo:5571) | done Editors.cpp:209 "Remove" (Remove on every linked artist, credit and value) | missing |
 | ED-125 | Disc list (`dialog_edit_discs`, edit.broo:3901) | missing | missing |
 | ED-126 | Disc editor (`dialog_edit_disc`, edit.broo:4023) | missing | missing |
 | ED-127 | Identify disc (`dialog_identify_disc`, edit.broo:4190) | missing | missing |

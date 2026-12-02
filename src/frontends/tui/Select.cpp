@@ -187,6 +187,16 @@ bool App::selKey(const InputEvent &e)
         });
         return true;
     }
+    if (k == 'e' && jget(bar, "edit").is_object() && m_markSurface == "history") {
+        std::vector<std::string> plays;
+        const client2::Model *hm = m_store.findModel("library:history");
+        for (int i = 0; hm && i < hm->count(); ++i)
+            if (hm->hasRow(i) && m_marked.count(jstr(hm->row(i), "oid")) && !jstr(hm->row(i), "playOid").empty())
+                plays.push_back(jstr(hm->row(i), "playOid"));
+        if (!plays.empty())
+            openHistoryEditor(plays);
+        return true;
+    }
     if (k == 'g' && jget(bar, "merge").is_object() && !m_markAll) {
         openMerge(m_markKind == "composer" ? "composer" : m_markKind, std::vector<std::string>(m_marked.begin(), m_marked.end()));
         return true;
@@ -214,6 +224,8 @@ void App::drawSelectionBar(const Rect &r)
     }
     if (jget(bar, "merge").is_object())
         line += "  g merge";
+    if (jget(bar, "edit").is_object())
+        line += "  e edit";
     if (jget(bar, "delete").is_object())
         line += "  D delete";
     line += "  ^A all  Esc";

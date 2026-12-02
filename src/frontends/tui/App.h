@@ -161,6 +161,15 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Editors.cpp
+    void openMultiEditor(const std::string &kind, const std::vector<std::string> &oids);
+    void openEditorPanel(const std::string &kind, const std::vector<std::string> &oids, bool multi);
+    void addEditorField(std::vector<PRow> &rows, const std::string &key, const Json &u, const std::shared_ptr<Json> &pending);
+    void openRevertEdits(const std::string &kind, const std::vector<std::string> &oids, bool multi, const Json &ei);
+    void openEditorOptions(const std::string &kind, const std::vector<std::string> &oids);
+    void openPlaylistEditor(const std::string &oid);
+    void openTagEditor(const std::string &oid);
+    void openHistoryEditor(const std::vector<std::string> &plays);
     // Focus.cpp
     Json focusView(const std::string &page) const;
     void focusApply(const std::string &page, Json focus);
