@@ -66,6 +66,41 @@ GtkWidget *barButton(const char *icon, const std::string &text, const std::strin
 
 void selectionTestCtrl(bool on) { g_testCtrl = on; }
 
+namespace {
+struct SelectKeys {
+    GtkWidget *anchor;
+    std::function<void()> all, none;
+};
+std::vector<SelectKeys> &selectKeys()
+{
+    static std::vector<SelectKeys> v;
+    return v;
+}
+} // namespace
+
+void registerSelectKeys(GtkWidget *anchor, std::function<void()> all, std::function<void()> none)
+{
+    selectKeys().push_back({anchor, std::move(all), std::move(none)});
+    onDestroy(anchor, [anchor] {
+        auto &v = selectKeys();
+        v.erase(std::remove_if(v.begin(), v.end(), [anchor](const SelectKeys &k) { return k.anchor == anchor; }), v.end());
+    });
+}
+
+bool runSelectKeys(bool all)
+{
+    auto &v = selectKeys();
+    for (size_t i = v.size(); i-- > 0;) {
+        if (!gtk_widget_get_mapped(v[i].anchor))
+            continue;
+        std::function<void()> fn = all ? v[i].all : v[i].none;   // the handler may change the list
+        if (fn)
+            fn();
+        return fn != nullptr;
+    }
+    return false;
+}
+
 Selection::Selection() = default;
 
 Selection::~Selection()
@@ -505,6 +540,10 @@ GtkWidget *attachSelection(const Page &p, Selection &sel, const char *tip)
             inner(on);
     };
     on(toggle, "toggled", [toggle, self] { self->setOn(gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(toggle))); });
+    registerSelectKeys(toggle, [self] {
+        self->setOn(true);
+        self->selectAll();
+    }, [self] { self->selectNone(); });
     onDestroy(p.widget(), [self] { self->modeChanged = nullptr; });
     return toggle;
 }

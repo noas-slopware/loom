@@ -126,12 +126,12 @@ void applyTransport(JsonObject *z, GtkWidget *play, GtkWidget *prev, GtkWidget *
 {
     const bool playing = jstr(z, "state") == "playing";
     gtk_button_set_icon_name(GTK_BUTTON(play), playing ? "media-playback-pause-symbolic" : "media-playback-start-symbolic");
-    gtk_widget_set_tooltip_text(play, playing ? "Pause (Space)" : "Play (Space)");
+    setKeyTip(play, playing ? "Pause (Space)" : "Play (Space)");
     gtk_widget_set_sensitive(play, z && (playing ? jbool(z, "canPause", true) || jbool(z, "canPlay", true) : jbool(z, "canPlay", true)));
     gtk_widget_set_sensitive(prev, jbool(z, "canPrevious", true));
     const bool canNext = jbool(z, "canNext", true), canSkip = jbool(z, "canSkip");
     gtk_widget_set_sensitive(next, canNext || canSkip);
-    gtk_widget_set_tooltip_text(next, canNext ? "Next (Ctrl+K)" : canSkip ? "Skip" : "Back");
+    setKeyTip(next, canNext ? "Next (Ctrl+K)" : canSkip ? "Skip" : "Back");
     const std::string mode = jstr(z, "mode");
     gtk_widget_set_visible(stop, mode == "Channel" || hasPrefix(mode, "AudioInput"));
 }
@@ -442,6 +442,42 @@ void displayRow(GtkWidget *group, JsonObject *d, std::vector<GtkWidget *> &rows,
         GtkWidget *kind = label(jstr(d, "type"), {"dim-label", "caption"});
         gtk_widget_set_valign(kind, GTK_ALIGN_CENTER);
         adw_expander_row_add_suffix(ADW_EXPANDER_ROW(ex), kind);
+    }
+    // ST-161: Roon's menu_display_settings as a menu on the row: Rename display, Disable / Enable display, Enable lyrics
+    {
+        GMenu *menu = g_menu_new();
+        GSimpleActionGroup *ag = g_simple_action_group_new();
+        const bool enabledNow = jbool(d, "enabled", true);
+        auto item = [&](const std::string &label, const char *act, std::function<void()> fn, int checked = -1) {
+            g_menu_append(menu, label.c_str(), (std::string("display.") + act).c_str());
+            // checked >= 0: Roon's check item ("Enable lyrics" is ticked while lyrics are on)
+            GSimpleAction *a = checked < 0 ? g_simple_action_new(act, nullptr) : g_simple_action_new_stateful(act, nullptr, g_variant_new_boolean(checked > 0));
+            auto *f = new std::function<void()>(std::move(fn));
+            g_signal_connect_data(a, "activate", G_CALLBACK(+[](GSimpleAction *, GVariant *, gpointer u) { (*static_cast<std::function<void()> *>(u))(); }), f,
+                                  +[](gpointer u, GClosure *) { delete static_cast<std::function<void()> *>(u); }, GConnectFlags(0));
+            g_action_map_add_action(G_ACTION_MAP(ag), G_ACTION(a));
+            g_object_unref(a);
+        };
+        item("Rename display", "rename", [oid, name] {
+            promptDialog("Rename display", "", "Display name", name, "Rename", [oid](const std::string &n) { S().call("renameDisplay", J{{"oid", oid}, {"name", n}}); });
+        });
+        if (jbool(d, "supportsEnabled"))
+            item(enabledNow ? "Disable display" : "Enable display", "toggle", [oid, enabledNow] { S().call("setDisplayEnabled", J{{"oid", oid}, {"enabled", !enabledNow}}); });
+        if (jbool(d, "supportsLyrics")) {
+            const bool ly = jbool(d, "lyrics");
+            item("Enable lyrics", "lyrics", [oid, ly] { S().call("setDisplayLyrics", J{{"oid", oid}, {"enabled", !ly}}); }, ly ? 1 : 0);
+        }
+        GtkWidget *mb = gtk_menu_button_new();
+        gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "view-more-symbolic");
+        gtk_menu_button_set_menu_model(GTK_MENU_BUTTON(mb), G_MENU_MODEL(menu));
+        gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+        gtk_widget_set_tooltip_text(mb, "Display settings");
+        gtk_widget_set_name(mb, ("display-menu-" + oid).c_str());
+        addClasses(mb, {"flat"});
+        gtk_widget_insert_action_group(mb, "display", G_ACTION_GROUP(ag));
+        g_object_unref(ag);
+        g_object_unref(menu);
+        adw_expander_row_add_suffix(ADW_EXPANDER_ROW(ex), mb);
     }
     adw_expander_row_set_expanded(ADW_EXPANDER_ROW(ex), openDisplayRows().count(oid) > 0);
     on(ex, "notify::expanded", [ex, oid] {
@@ -912,13 +948,13 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(m_wideOnly), m_volBtn);
     gtk_widget_add_css_class(m_wideOnly, "mini-tools");
     gtk_box_append(GTK_BOX(row), m_wideOnly);
-    GtkWidget *prev = transportButton("media-skip-backward-symbolic", "Previous", [] { S().call("previous"); });
+    GtkWidget *prev = transportButton("media-skip-backward-symbolic", "Previous (Ctrl+J)", [] { S().call("previous"); });
     GtkWidget *play = iconButton("media-playback-start-symbolic", "Play", {"circular", "play-button"});
     gtk_widget_set_name(play, "mini-play");
     onClick(play, [] { S().call("playpause"); });
     holdToStop(play);
     // Roon's Next is Skip on a skip-only stream and a Back placeholder when neither is allowed
-    GtkWidget *next = transportButton("media-skip-forward-symbolic", "Next", [] {
+    GtkWidget *next = transportButton("media-skip-forward-symbolic", "Next (Ctrl+K)", [] {
         JsonObject *z = S().currentZone();
         S().call(!jbool(z, "canNext", true) && jbool(z, "canSkip") ? "skip" : "next");
     });

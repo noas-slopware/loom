@@ -237,4 +237,35 @@ void keyTooltip(GtkWidget *w, const std::string &text, std::initializer_list<con
     gtk_widget_set_tooltip_markup(w, markup.c_str());
 }
 
+void setKeyTip(GtkWidget *w, const std::string &text)
+{
+    const size_t open = text.rfind(" (");
+    if (open == std::string::npos || text.back() != ')') {
+        gtk_widget_set_tooltip_text(w, text.c_str());
+        return;
+    }
+    const std::string name = text.substr(0, open), keys = text.substr(open + 2, text.size() - open - 3);
+    if (keys != "Space" && keys != "/" && keys.rfind("Ctrl+", 0) != 0) {
+        gtk_widget_set_tooltip_text(w, text.c_str());
+        return;
+    }
+    std::string markup = esc(name) + "   ";
+    size_t at = 0;
+    while (true) {
+        const size_t plus = keys.find('+', at);
+        std::string k = keys.substr(at, plus == std::string::npos ? std::string::npos : plus - at);
+        if (k == "Up")
+            k = "\u2191";
+        else if (k == "Down")
+            k = "\u2193";
+        else if (k == "Space")
+            k = "Spacebar";
+        markup += std::string(" <span font_family=\"monospace\" size=\"small\" bgcolor=\"#808080\" bgalpha=\"30%\"> ") + esc(k) + " </span>";
+        if (plus == std::string::npos)
+            break;
+        at = plus + 1;
+    }
+    gtk_widget_set_tooltip_markup(w, markup.c_str());
+}
+
 } // namespace loom::gtk

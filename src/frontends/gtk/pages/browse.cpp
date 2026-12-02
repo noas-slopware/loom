@@ -1,9 +1,11 @@
 #include "browse.h"
 
 #include "../menus.h"
+#include "../selection.h"
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <tuple>
 
 namespace loom::gtk {
@@ -23,6 +25,7 @@ button.work-card .work-title, button.release-card .release-artist { font-weight:
 .source-badge { background-color: alpha(var(--accent-bg-color), 0.16); color: var(--accent-color); border-radius: 9999px;
                 padding: 1px 8px; font-size: 0.75em; font-weight: 700; }
 .genre-tile { border-radius: 12px; background-color: alpha(var(--accent-bg-color), 0.28); }
+.genre-tile .tile-scrim.tile-picked { background-image: none; background-color: alpha(@accent_bg_color, 0.55); }
 .genre-tile .tile-scrim { background-image: linear-gradient(to bottom, alpha(black, 0) 25%, alpha(black, 0.72)); }
 .genre-tile label { color: white; text-shadow: 0 1px 3px alpha(black, 0.5); }
 .genre-tile label.tile-sub { color: alpha(white, 0.85); }
@@ -381,6 +384,7 @@ GtkWidget *genreTile()
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     addKeyboardStop(ov, clamp);
     g_object_set_data(G_OBJECT(clamp), "pic", pic);
+    g_object_set_data(G_OBJECT(clamp), "scrim", scrim);
     g_object_set_data(G_OBJECT(clamp), "name", name);
     g_object_set_data(G_OBJECT(clamp), "sub", sub);
     return clamp;
@@ -409,7 +413,35 @@ struct FlowData {
     int width = 0;
     bool queued = false;
     std::function<void(const std::string &)> open;
+    // LB-76: a tile can be picked (Ctrl+click, then every click), Ctrl+A picks all, Ctrl+D none. loomd has no selection bar for genres.
+    std::set<std::string> picked;
+    bool pickable = false;
+    std::function<void(size_t)> pickedChanged;
 };
+
+void flowPaint(FlowData *fd)
+{
+    for (GtkWidget *t : fd->tiles) {
+        const char *n = static_cast<const char *>(g_object_get_data(G_OBJECT(t), "tile-name"));
+        GtkWidget *scrim = GTK_WIDGET(g_object_get_data(G_OBJECT(t), "scrim"));
+        if (n && scrim) {
+            if (fd->picked.count(n))
+                gtk_widget_add_css_class(scrim, "tile-picked");
+            else
+                gtk_widget_remove_css_class(scrim, "tile-picked");
+        }
+    }
+    if (fd->pickedChanged)
+        fd->pickedChanged(fd->picked.size());
+}
+
+bool ctrlHeld()
+{
+    GdkDisplay *d = gdk_display_get_default();
+    GdkSeat *seat = d ? gdk_display_get_default_seat(d) : nullptr;
+    GdkDevice *kb = seat ? gdk_seat_get_keyboard(seat) : nullptr;
+    return kb && (gdk_device_get_modifier_state(kb) & GDK_CONTROL_MASK);
+}
 
 void flowSize(FlowData *fd)
 {
@@ -495,13 +527,22 @@ void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &ro
         GtkWidget *tile = genreTile();
         genreTileSet(tile, r[0], r[1], r[2]);
         const std::string name = r[0];
-        onActivate(tile, [fd, name] { fd->open(name); });
+        onActivate(tile, [fd, name] {
+            if (fd->pickable && (!fd->picked.empty() || ctrlHeld())) {
+                if (!fd->picked.erase(name))
+                    fd->picked.insert(name);
+                flowPaint(fd);
+                return;
+            }
+            fd->open(name);
+        });
         if (size_t i = size_t(&r - rows.data()); i < oids.size())
             genreTileMenu(tile, oids[i], name);
         adw_wrap_box_append(ADW_WRAP_BOX(fd->wrap), tile);
         fd->tiles.push_back(tile);
     }
     flowSize(fd);
+    flowPaint(fd);
 }
 } // namespace
 
@@ -517,6 +558,18 @@ TileGrid tileGrid(std::function<void(const std::string &)> open)
 GtkWidget *genreModelGrid(const std::string &modelId)
 {
     GtkWidget *root = flowRoot([](const std::string &n) { app().openGenre(n); });
+    auto *fd = static_cast<FlowData *>(g_object_get_data(G_OBJECT(root), "flow-data"));
+    fd->pickable = true;
+    registerSelectKeys(root, [root, fd] {
+        for (GtkWidget *t : fd->tiles)
+            if (const char *n = static_cast<const char *>(g_object_get_data(G_OBJECT(t), "tile-name")))
+                fd->picked.insert(n);
+        flowPaint(fd);
+    }, [fd] {
+        fd->picked.clear();
+        flowPaint(fd);
+    });
+    fd->pickedChanged = [root](size_t n) { gtk_widget_set_tooltip_text(root, n ? (std::to_string(n) + (n == 1 ? " genre selected" : " genres selected")).c_str() : nullptr); };
     auto fill = [root, modelId](const ModelChange &) {
         Model *m = S().model(modelId);
         std::vector<std::array<std::string, 3>> rows;

@@ -49,6 +49,8 @@ GtkWidget *vboxFocus(int spacing);
 GtkWidget *focusWrap(GtkWidget *child);
 GtkWidget *spacer();
 void clearChildren(GtkWidget *container);   // GtkBox, GtkFlowBox, GtkListBox, AdwWrapBox
+// Roon's tooltip_with_keys: "Name (Ctrl+K)" / "Name (Space)" becomes the text plus key caps.
+void setKeyTip(GtkWidget *w, const std::string &text);
 GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_list<const char *> classes = {"flat"});
 // A header bar button (toggle or plain) with an icon and a label that drops to the icon alone while the window is narrow
 // (the header must stay inside a phone's width).

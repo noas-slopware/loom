@@ -509,7 +509,7 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
         gtk_search_bar_set_child(GTK_SEARCH_BAR(bar), clamp);
         gtk_search_bar_connect_entry(GTK_SEARCH_BAR(bar), GTK_EDITABLE(entry));
         adw_toolbar_view_add_top_bar(p.toolbar, bar);
-        GtkWidget *toggle = headerButton("loom-filter-symbolic", "Filter", "Filter", true);
+        GtkWidget *toggle = headerButton("loom-filter-symbolic", "Filter", "Filter (/)", true);
         gtk_widget_set_name(toggle, "radio-filter-toggle");
         adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), toggle);
         g_object_bind_property(toggle, "active", bar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));

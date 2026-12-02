@@ -462,10 +462,14 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>a", [] {
         if (Selection *sel = Selection::active())
             sel->selectAll();
+        else
+            runSelectKeys(true);
     });
     shortcut(sc, "<Control>d", [] {
         if (Selection *sel = Selection::active())
             sel->selectNone();
+        else
+            runSelectKeys(false);
     });
     shortcut(sc, "<Control>i", [] {
         // Roon's editor for what the page shows: the open album, playlist or genre (tracks have Edit track… in their ⋯ menu).

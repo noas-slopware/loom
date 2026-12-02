@@ -92,6 +92,11 @@ private:
     std::shared_ptr<bool> m_alive = std::make_shared<bool>(true);
 };
 
+// Ctrl+A / Ctrl+D on a page whose selection mode is off (Roon: GMS_select_all / GMS_select_none start selecting). A page registers the
+// two handlers against a widget of its own; they stay until that widget is destroyed, and only the newest one that is on screen runs.
+void registerSelectKeys(GtkWidget *anchor, std::function<void()> all, std::function<void()> none);
+bool runSelectKeys(bool all);
+
 // Screenshot runs: act as if Ctrl were held on the next clicks.
 void selectionTestCtrl(bool on);
 
