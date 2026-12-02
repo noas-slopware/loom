@@ -172,6 +172,8 @@ void App::runMenuEntry(const Json &tm, const Json &e)
             } else if (id == "queueTag") {
                 openTagPicker("queueAll", "");
             } else {
+                m_exportKind = "queue";
+                m_exportOid.clear();
                 m_ipc.call("queueExport", Json{{"scope", scope}});
                 openExportPanel();
             }
@@ -205,7 +207,9 @@ void App::runMenuEntry(const Json &tm, const Json &e)
         }
     } else if (id == "export") {
         const Json &args = jget(call, "args");
-        m_ipc.call("itemExport", Json{{"kind", jstr(args, "kind").empty() ? kind : jstr(args, "kind")}, {"oid", jstr(args, "oid").empty() ? oid : jstr(args, "oid")}});
+        m_exportKind = jstr(args, "kind").empty() ? kind : jstr(args, "kind");
+        m_exportOid = jstr(args, "oid").empty() ? oid : jstr(args, "oid");
+        m_ipc.call("itemExport", Json{{"kind", m_exportKind}, {"oid", m_exportOid}});
         openExportPanel();
     } else if (id == "goAlbum") {
         openAlbum(jstr(open, "key"));
@@ -460,11 +464,11 @@ void App::openExportPanel()
             rows.push_back(pText(s(run, "status") + "  " + std::to_string(jint(run, "completedTrackCount")) + " done, " + std::to_string(jint(run, "failedTrackCount")) + " failed", true));
         if (jbool(ss, "soundiiz") && scope != "work") {
             rows.push_back(pHead("Soundiiz"));
-            rows.push_back(pItem("Generate a Soundiiz file", "", [this, scope] { m_ipc.call("spreadsheetExport", Json{{"format", "soundiiz"}, {"kind", scope}, {"oid", jstr(m_store.prop("exportInfo"), "oid")}}); }));
+            rows.push_back(pItem("Generate a Soundiiz file", "", [this, scope] { m_ipc.call("spreadsheetExport", Json{{"format", "soundiiz"}, {"kind", m_exportKind.empty() ? scope : m_exportKind}, {"oid", m_exportOid}}); }));
         }
         if (jbool(ss, "excel")) {
             rows.push_back(pHead("Excel"));
-            rows.push_back(pItem("Generate an Excel file", "", [this, scope] { m_ipc.call("spreadsheetExport", Json{{"format", "excel"}, {"kind", scope}, {"oid", jstr(m_store.prop("exportInfo"), "oid")}}); }));
+            rows.push_back(pItem("Generate an Excel file", "", [this, scope] { m_ipc.call("spreadsheetExport", Json{{"format", "excel"}, {"kind", m_exportKind.empty() ? scope : m_exportKind}, {"oid", m_exportOid}}); }));
         }
         const Json &sx = m_store.prop("spreadsheetExport");
         if (sx.is_object() && !jstr(sx, "status").empty())

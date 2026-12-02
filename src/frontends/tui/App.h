@@ -408,6 +408,7 @@ private:
     std::set<std::string> m_toastsSeen, m_homeShelves;
     std::string m_comingTrack, m_comingDismissed;
     bool m_folderWait = false;
+    std::string m_exportKind, m_exportOid;
     int m_menuToken = 0;
     std::string m_menuReq;
     Json m_menuHint = Json::object();
