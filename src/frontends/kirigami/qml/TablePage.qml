@@ -569,10 +569,12 @@ Kirigami.ScrollablePage {
             sourceComponent: Item {
                 readonly property alias bar: toolsBar
                 width: parent ? parent.width : 0
-                height: toolsBar.implicitHeight + Kirigami.Units.largeSpacing
+                // largeSpacing above and below: the bar sat right on the column header's rule (1 px).
+                height: toolsBar.implicitHeight + Kirigami.Units.largeSpacing * 2
                 BrowserBar {
                     id: toolsBar
                     x: pg.rowPad
+                    y: Kirigami.Units.largeSpacing
                     width: parent.width - pg.rowPad * 2 - pg.barW
                     page: pg.sortPage
                     editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})
