@@ -30,6 +30,8 @@ Kirigami.ScrollablePage {
     readonly property var recentRows: Roon.list("recentradio")
     readonly property bool wide: width >= Kirigami.Units.gridUnit * 40
     readonly property int cols: Math.max(2, Math.floor((width - Kirigami.Units.largeSpacing * 2) / (Kirigami.Units.gridUnit * 10)))
+    // One tile's width: a row with fewer stations than columns keeps the size of a full row, it does not stretch.
+    readonly property real cellW: (width - Kirigami.Units.largeSpacing * 2 - Kirigami.Units.largeSpacing * (cols - 1)) / cols
     readonly property string langText: langs.length > 0 ? langs.join(", ") : "Languages"
     readonly property var allLangs: (Roon.liveRadio && Roon.liveRadio.languages) || []
 
@@ -127,6 +129,7 @@ Kirigami.ScrollablePage {
                 required property var modelData
                 Layout.fillWidth: true
                 Layout.preferredWidth: 1
+                Layout.maximumWidth: pg.cellW
                 Layout.alignment: Qt.AlignTop
                 row: modelData
             }
@@ -234,6 +237,7 @@ Kirigami.ScrollablePage {
                             required property var modelData
                             Layout.fillWidth: true
                             Layout.preferredWidth: 1
+                            Layout.maximumWidth: pg.cellW
                             Layout.alignment: Qt.AlignTop
                             imageKey: modelData.image || ""
                             title: modelData.title || ""

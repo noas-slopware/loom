@@ -13,6 +13,8 @@ Kirigami.ScrollablePage {
 
     property var navArgs: ({})
     function reload() {}
+    // The page's own scroll bar is off: the grid carries the section scroll bar (SectionScrollBar), which takes barW of its right edge.
+    verticalScrollBarPolicy: Controls.ScrollBar.AlwaysOff
 
     // The toolbar (play, Focus, heart, chips, sort, filter, the Focus panel) is BrowserBar, inside the grid's header.
     property var bar: null
@@ -72,9 +74,10 @@ Kirigami.ScrollablePage {
         id: grid
         readonly property real gap: Kirigami.Units.largeSpacing
         readonly property real target: Roon.prefs.allowMoreCovers ? Kirigami.Units.gridUnit * 8.5 : Kirigami.Units.gridUnit * 11
-        readonly property int columns: Math.max(2, Math.floor(width / target))
+        readonly property real barW: sectionBar.implicitWidth
+        readonly property int columns: Math.max(2, Math.floor((width - barW) / target))
         clip: true
-        cellWidth: Math.floor(width / columns)
+        cellWidth: Math.floor((width - barW) / columns)
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 4.3
         model: Roon.albums
         boundsBehavior: Flickable.StopAtBounds
@@ -82,7 +85,7 @@ Kirigami.ScrollablePage {
         Component.onCompleted: forceActiveFocus()
         Keys.onPressed: ev => ev.accepted = jump.handleKey(ev)
         onContentYChanged: if (bar) bar.dismissTip()
-        Controls.ScrollBar.vertical: SectionScrollBar { page: "albums"; view: grid }
+        Controls.ScrollBar.vertical: SectionScrollBar { id: sectionBar; page: "albums"; view: grid }
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: grid.forceActiveFocus() }
         JumpPanel { id: jump; page: "albums"; view: grid }
 
@@ -100,7 +103,7 @@ Kirigami.ScrollablePage {
         }
 
         header: Item {
-            width: grid.width
+            width: grid.width - grid.barW
             height: headCol.implicitHeight + Kirigami.Units.largeSpacing
             ColumnLayout {
                 id: headCol

@@ -1003,6 +1003,8 @@ Kirigami.ApplicationWindow {
                  && ((root.currentPage === "album" && !!Roon.album.oid) || (root.currentPage === "artist" && !!Roon.artist.oid))
         onTriggered: ctxHost.openShare(root.currentPage, root.currentPage === "album" ? Roon.album.oid : Roon.artist.oid)
     }
+    // The top bar's background work, notifications, bookmarks and profile copies exist only while the sidebar with its bottom bar
+    // is not showing (Roon: $Gsmallscreen, topbar.broo:574-685; on the desktop they live in the sidebar bottom bar, home.broo:4842-4930).
     // Roon's background work icon (topbar.broo:431-466): one icon, a spinner while work runs, a red alert when a row
     // needs attention ("Alerts"), a blue check when finished work waits to be seen ("Completed"), paused exports.
     // (Written without `(Roon.x || {}).y`: Qt 6's qmlcachegen segfaults compiling that lookup in this file.)
@@ -1011,11 +1013,13 @@ Kirigami.ApplicationWindow {
     readonly property bool bgWorking: bgItems.some(a => a.severity === "progress" && !a.complete) || bgExport.running === true
     readonly property bool bgCompleted: bgItems.some(a => a.complete) || bgExport.status === "Success"
     readonly property bool bgPaused: bgExport.status === "Paused"
+    readonly property bool alertsWanted: (Roon.alerts.total || 0) > 0 || root.bgWorking || root.bgPaused || root.bgCompleted
+    readonly property bool notificationsWanted: !!Roon.coreMessages && Roon.coreMessages.hasMessages === true
     Kirigami.Action {
         id: alertsAction
         icon.name: "dialog-warning"
         text: "Alerts"
-        visible: (Roon.alerts.total || 0) > 0 || root.bgWorking || root.bgPaused || root.bgCompleted
+        visible: root.compact && root.alertsWanted
         displayHint: Kirigami.DisplayHint.KeepVisible
         onTriggered: root.openAlerts()
         displayComponent: Controls.ToolButton {
@@ -1060,7 +1064,7 @@ Kirigami.ApplicationWindow {
         id: notificationsAction
         icon.name: "notifications"
         text: "Notifications"
-        visible: !!Roon.coreMessages && Roon.coreMessages.hasMessages === true
+        visible: root.compact && root.notificationsWanted
         displayHint: Kirigami.DisplayHint.KeepVisible
         onTriggered: shell.openNotifications(null)
         displayComponent: Controls.ToolButton {
@@ -1098,6 +1102,7 @@ Kirigami.ApplicationWindow {
         icon.name: "bookmarks"
         text: "Bookmarks"
         tooltip: "Bookmarks (Ctrl+B)"
+        visible: root.compact
         onTriggered: bookmarksMenu.popup()
         displayComponent: Controls.ToolButton {
             id: bmButton
@@ -1116,6 +1121,7 @@ Kirigami.ApplicationWindow {
         id: profileAction
         icon.name: "user"
         text: root.me ? root.me.name : "Profile"
+        visible: root.compact
         displayHint: Kirigami.DisplayHint.KeepVisible
         onTriggered: profileMenu.popup()
         displayComponent: Controls.ToolButton {
@@ -1407,7 +1413,7 @@ Kirigami.ApplicationWindow {
                     onClicked: root.goForward()
                 }
                 SideButton {
-                    visible: alertsAction.visible
+                    visible: root.alertsWanted
                     icon.name: (Roon.alerts.count || 0) > 0 ? "dialog-warning" : root.bgCompleted && !root.bgWorking ? "dialog-ok" : "view-refresh"
                     icon.color: (Roon.alerts.count || 0) > 0 ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                     text: (Roon.alerts.count || 0) > 0 ? "Alerts" : root.bgCompleted && !root.bgWorking ? "Completed" : "Background work"
@@ -1415,7 +1421,7 @@ Kirigami.ApplicationWindow {
                 }
                 SideButton {
                     id: sideBell
-                    visible: notificationsAction.visible
+                    visible: root.notificationsWanted
                     icon.name: "notifications"
                     text: "Notifications"
                     onClicked: shell.openNotifications(sideBell)

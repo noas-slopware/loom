@@ -147,7 +147,10 @@ Kirigami.ScrollablePage {
         const room = Math.max(0, total - rowPad * 2 - fixed - gaps - moreWidth);
         return shown.map(c => fixedUnits(c) > 0 ? fixedUnits(c) * Kirigami.Units.gridUnit : room * (c.flex || 1) / Math.max(0.01, flex));
     }
-    readonly property var colW: widths(list.width)
+    // The page's own scroll bar is off: the list carries the section scroll bar (SectionScrollBar), which takes barW of its right edge.
+    verticalScrollBarPolicy: Controls.ScrollBar.AlwaysOff
+    readonly property real barW: tableBar.implicitWidth
+    readonly property var colW: widths(list.width - barW)
 
     readonly property bool narrowedNow: !!bview.favorites || (bview.focus || []).length > 0 || (bview.filter || "").trim() !== ""
         || Object.keys(colFilters).some(k => String(colFilters[k] || "").trim() !== "")
@@ -544,7 +547,7 @@ Kirigami.ScrollablePage {
         focus: true
         Component.onCompleted: forceActiveFocus()
         Keys.onPressed: ev => ev.accepted = jump.handleKey(ev)
-        Controls.ScrollBar.vertical: SectionScrollBar { page: pg.sortPage; view: list }
+        Controls.ScrollBar.vertical: SectionScrollBar { id: tableBar; page: pg.sortPage; view: list }
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: list.forceActiveFocus() }
         JumpPanel { id: jump; page: pg.sortPage; view: list }
         // The header grows with the Focus panel; a ListView keeps the first row where it was and pushes the header
@@ -567,7 +570,7 @@ Kirigami.ScrollablePage {
                 BrowserBar {
                     id: toolsBar
                     x: pg.rowPad
-                    width: parent.width - pg.rowPad * 2
+                    width: parent.width - pg.rowPad * 2 - pg.barW
                     page: pg.sortPage
                     editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})
                     showFilter: false
@@ -591,7 +594,7 @@ Kirigami.ScrollablePage {
             readonly property bool nowPlaying: !!model.trackKey && model.trackKey === Roon.nowPlayingInfo.trackKey
             width: ListView.view.width
             leftPadding: pg.rowPad
-            rightPadding: pg.rowPad
+            rightPadding: pg.rowPad + pg.barW
             topPadding: Kirigami.Units.smallSpacing
             bottomPadding: Kirigami.Units.smallSpacing
             highlighted: selState.active && selState.isPicked(pg.rowKey(row.model))

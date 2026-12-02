@@ -495,14 +495,14 @@ FormCard.FormCardPage {
             Kirigami.PromptDialog {
                 id: hiddenHelp
                 title: "Show hidden tracks and albums"
-                subtitle: "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Roon does not display these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown."
+                subtitle: "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Loom does not display these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown."
                 standardButtons: Kirigami.Dialog.Ok
             }
             SettingsAlbumDisplayDialog { id: albumDisplayDialog }
             SettingsOrderedDialog {
                 id: languagesDialog
                 title: "Languages for artist and album names"
-                intro: "Roon will display artist and album names in the languages you can read. Order the list below to reflect which languages you're most comfortable with."
+                intro: "Loom will display artist and album names in the languages you can read. Order the list below to reflect which languages you're most comfortable with."
                 source: Roon.nameLanguages || []
                 keepOne: true
                 labelOf: item => String(item.native || item.tag || "")
@@ -511,7 +511,7 @@ FormCard.FormCardPage {
             SettingsOrderedDialog {
                 id: editorialDialog
                 title: "Editorial sources"
-                intro: "Roon can display long form text like album descriptions and artist biographies from multiple sources."
+                intro: "Loom can display long form text like album descriptions and artist biographies from multiple sources."
                 source: Roon.editorialList || []
                 labelOf: item => String(item.name || item.source || "")
                 overlineOf: item => {
@@ -758,7 +758,7 @@ FormCard.FormCardPage {
             SettingsFieldsDialog {
                 id: raatNameDialog
                 title: "RAAT endpoint name"
-                message: "How this device appears under Roon's Settings › Audio. Leave blank to use the default hostname."
+                message: "How this device appears under Settings › Audio. Leave blank to use the default hostname."
                 label1: "Name"
                 needFirst: false
                 onSubmitted: first => Roon.setRaatEndpointConfig({ name: first })

@@ -23,7 +23,7 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !root.compact
         wrapMode: Text.Wrap
-        text: "No system is perfect. No room is perfect. No content is perfect. Roon offers a suite of algorithms that can be used to help all of them reach their full potential."
+        text: "No system is perfect. No room is perfect. No content is perfect. MUSE offers a suite of algorithms that can be used to help all of them reach their full potential."
         color: Kirigami.Theme.disabledTextColor
     }
 }
