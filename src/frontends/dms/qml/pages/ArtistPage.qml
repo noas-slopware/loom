@@ -373,6 +373,7 @@ Flickable {
             }
             ChoiceField {
                 fieldWidth: 170
+                toolbarHeight: Ui.buttonHeightXS   // the chips' height in this row
                 placeholder: "Sort by"
                 value: String(discoBar.dv.sort || "Popularity").replace(/^date$/, "Date").replace(/^popularity$/, "Popularity").replace(/^title$/, "Title")
                 options: discoBar.sorts.map(s => ({ value: s[0], label: s[1] }))
@@ -979,6 +980,8 @@ Flickable {
                 StyledText { text: "Albums in my library"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; anchors.verticalCenter: parent.verticalCenter }
                 ChoiceField {
                     fieldWidth: 160
+                    toolbarHeight: Ui.buttonHeightS   // the direction button's height beside it
+                    anchors.verticalCenter: parent.verticalCenter
                     value: overview.libSort
                     options: [{ value: "Popularity", label: "Popularity" }, { value: "ReleaseDate", label: "Release date" }, { value: "Title", label: "Title" }]
                     onChoose: v => overview.setLibSort(v, v !== "Popularity")
