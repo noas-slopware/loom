@@ -1,5 +1,5 @@
     // ---- more detail pages, shelves, folders, track sheets -----------------------------------------------------
-    {"album", "action", "key:s action:k(addLibrary|listenLater|removeListenLater|ban|unban)", R"J([["openAlbum",{"key":"$key"}],["albumAction",{"action":"$action"}]])J", nullptr, nullptr, nullptr, "DT-06 DT-07 DT-08 NP-31", nullptr, "Add the album to the library, Listen Later on or off, ban or unban it."},
+    {"album", "action", "key:s action:k(addLibrary|listenLater|removeListenLater|ban|unban)", R"J([["openAlbum",{"key":"$key"}],["@wait",{"prop":"album","when":{"key":"$key"},"now":true}],["albumAction",{"action":"$action"}]])J", nullptr, nullptr, nullptr, "DT-06 DT-07 DT-08 NP-31", nullptr, "Add the album to the library, Listen Later on or off, ban or unban it."},
     {"album", "versions", "key:s", nullptr, "album.versions", "title,version,format,library,grouped,current", "openAlbum", "DT-29", nullptr, "List the versions of an album."},
     {"album", "complete", "key:s", nullptr, "album.completeAlbum", "service,id,text", "openAlbum", "DT-31", nullptr, "Where the complete album is on a streaming service."},
     {"track", "credits", "oid:s", nullptr, "trackSheet.credits", "section,role,name,type", R"J([["trackAction",{"oid":"$oid","action":"credits"}]])J", "DT-27 DT-42 ED-011", nullptr, "Show the credits of a track.", "clearTrackSheet"},
@@ -10,8 +10,8 @@
     {"artist", "prime", "key:s", nullptr, "artist.heyday.albums", "title,artist", "openArtist", "DT-63", nullptr, "List an artist's albums from their prime."},
     {"artist", "top-performers", "key:s", nullptr, "artist.topPerformers", "name", "openArtist", "DT-64", nullptr, "List a composer's top performers."},
     {"artist", "works", "key:s", nullptr, "artist.works", "title,subtitle", "openArtist", "DT-70", nullptr, "List a composer's compositions."},
-    {"artist", "hide-essentials", "key:s", R"J([["openArtist",{"key":"$key"}],["essentialsHide",{"hidden":true}]])J", nullptr, nullptr, nullptr, "DT-76 ED-026", nullptr, "Hide Essentials for this artist."},
-    {"artist", "show-essentials", "key:s", R"J([["openArtist",{"key":"$key"}],["essentialsHide",{"hidden":false}]])J", nullptr, nullptr, nullptr, "DT-76 ED-027", nullptr, "Show Essentials for this artist."},
+    {"artist", "hide-essentials", "key:s", R"J([["openArtist",{"key":"$key"}],["@wait",{"prop":"artist","when":{"key":"$key"},"now":true}],["essentialsHide",{"hidden":true}]])J", nullptr, nullptr, nullptr, "DT-76 ED-026", nullptr, "Hide Essentials for this artist."},
+    {"artist", "show-essentials", "key:s", R"J([["openArtist",{"key":"$key"}],["@wait",{"prop":"artist","when":{"key":"$key"},"now":true}],["essentialsHide",{"hidden":false}]])J", nullptr, nullptr, nullptr, "DT-76 ED-027", nullptr, "Show Essentials for this artist."},
     {"work", "parts", "key:s", nullptr, "work.parts", "sequence:#,title,role,section", "openWork", "DT-93", nullptr, "List the parts of a composition."},
     {"work", "conductors", "key:s", nullptr, "work.topConductors", "name,title", "openWork", "DT-94", nullptr, "List the top conductors of a composition."},
     {"playlist", "tracks", "oid:s", nullptr, "model:list:playlistTracks", "title,subtitle,trailing", "openPlaylist", "DT-116", nullptr, "List the tracks of a playlist."},

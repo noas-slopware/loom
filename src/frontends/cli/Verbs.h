@@ -11,6 +11,29 @@
 
 namespace loom::cli {
 
+// A verb written in C++ (Ext*.cpp): it parses its own positionals and options, talks to loomd with Flow.h's helpers and
+// must end with a.done() / a.fail() / finishWith().
+struct ExtCtx {
+    App &a;
+    std::vector<std::string> pos;
+};
+struct ExtVerb {
+    const char *cmd;
+    const char *sub;
+    const char *usage;   // the arguments, for --help and the usage error
+    const char *desc;
+    const char *rows;    // parity rows this verb closes
+    size_t minArgs;
+    void (*fn)(ExtCtx &);
+};
+struct ExtNoun {
+    const char *name;
+    const char *summary;
+};
+// Every Ext table, in order (Ext.cpp).
+const std::vector<ExtVerb> &extVerbs();
+const std::vector<ExtNoun> &extNouns();
+
 // Runs the verb `a.o.command a.o.args[0]` when there is one. Sets *handled; the return value is the
 // exit code (Usage for a bad argument list).
 int runVerb(App &a, bool *handled);

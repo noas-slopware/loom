@@ -2,12 +2,15 @@
 // calls, waits for loomd's message, or prints a prop. The verbs themselves are in VerbTable.inc.
 #include "Verbs.h"
 
+#include "Flow.h"
+
 #include "base/Strings.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <deque>
+#include <filesystem>
 #include <memory>
 
 namespace loom::cli {
@@ -311,6 +314,22 @@ Built buildArgs(App &a, const std::vector<Arg> &spec, const std::vector<std::str
             ++p;
             break;
         }
+        case 'f': {   // a file on this machine (loomd reads it, so the path goes out absolute)
+            std::error_code ec;
+            const std::string full = std::filesystem::absolute(t, ec).lexically_normal().string();
+            if (!std::filesystem::is_regular_file(full, ec)) {
+                bad("no such file: " + full);
+                return b;
+            }
+            b.values[s.name] = full;
+            ++p;
+            break;
+        }
+        case 'u': {   // an id, or "root" for the top of the tree (an empty id)
+            b.values[s.name] = lowerOf(t) == "root" ? std::string() : t;
+            ++p;
+            break;
+        }
         case 'p': {   // a secret: "-" reads one line from stdin, so it stays out of ps
             std::string v = t;
             if (t == "-") {
@@ -591,15 +610,6 @@ void printValue(App &a, const Verb &v, const Json &val)
     a.out(scalarText(val));
 }
 
-bool failureWords(const std::string &m)
-{
-    for (const char *w : {"Couldn't", "couldn't", "can't", "Can't", "didn't", "isn't", "refused", "Invalid", "not accepted", "Unable", "unable",
-                          "failed", "Failed", "error", "Error", "Nothing to"})
-        if (m.find(w) != std::string::npos)
-            return true;
-    return false;
-}
-
 Json modelRows(App &a, const std::string &id)
 {
     Json out = Json::array();
@@ -607,6 +617,139 @@ Json modelRows(App &a, const std::string &id)
         for (int i = 0; i < m->count(); ++i)
             out.push_back(m->row(i));
     return out;
+}
+
+// "@wait" {prop, when: {path: value}, ms}: hold the next call until the prop `prop` changes to a state where every
+// path (inside the prop) has its value; "@result" {prop, match: {path: value}, ok, text}: wait for that prop, then print
+// its `text` (exit 1 when `ok` is false) instead of loomd's message.
+bool stateHolds(App &a, const Json &args)
+{
+    const std::string top = jstr(args, "prop");
+    const Json &root = a.store.prop(top);
+    const Json &when = jget(args, "when");
+    if (when.is_object())
+        for (auto it = when.begin(); it != when.end(); ++it) {
+            const Json &have = jpath(root, it.key());
+            if (it.value().is_boolean() ? (have.is_boolean() ? have.get<bool>() != it.value().get<bool>() : true)
+                                        : have != it.value())
+                return false;
+        }
+    const Json &match = jget(args, "match");
+    if (match.is_object())
+        for (auto it = match.begin(); it != match.end(); ++it)
+            if (jpath(root, it.key()) != it.value())
+                return false;
+    // "any": one of several states (a "*" value means: there is something there).
+    const Json &any = jget(args, "any");
+    if (any.is_array() && !any.empty()) {
+        bool hit = false;
+        for (const auto &alt : any)
+            for (auto it = alt.begin(); it != alt.end(); ++it) {
+                const Json &have = jpath(root, it.key());
+                if (it.value().is_string() && it.value().get<std::string>() == "*" ? (!have.is_null() && !(have.is_string() && have.get<std::string>().empty())) : have == it.value())
+                    hit = true;
+            }
+        if (!hit)
+            return false;
+    }
+    return true;
+}
+
+void runSteps(App &a, std::shared_ptr<std::vector<CallSpec>> calls, size_t i)
+{
+    for (; i < calls->size(); ++i) {
+        const CallSpec &c = (*calls)[i];
+        if (c.method == "@wait" || c.method == "@result") {
+            const Json args = c.args;
+            const bool isResult = c.method == "@result";
+            const int ms = jget(args, "ms").is_number() ? int(args["ms"].get<int64_t>()) : 8000;
+            auto over = std::make_shared<bool>(false);
+            if (jbool(args, "msg")) {   // a failure message from loomd ends the wait at once
+                auto arm = std::make_shared<std::function<void()>>();
+                *arm = [&a, over, arm, ms] {
+                    a.awaitMessage(ms, [&a, over, arm](const std::string &m) {
+                        if (*over || m.empty())
+                            return;
+                        if (failureWords(m)) {
+                            *over = true;
+                            finishWith(a, false, m);
+                            return;
+                        }
+                        (*arm)();
+                    });
+                };
+                (*arm)();
+            }
+            (jbool(args, "now") ? waitPropNow : waitProp)(a, jstr(args, "prop"), [&a, args] { return stateHolds(a, args); }, ms, [&a, calls, i, args, isResult, over](bool ok) {
+                if (*over)
+                    return;
+                *over = true;
+                if (!ok) {
+                    a.fail(TimedOut, "Roon didn't answer in time (waiting for " + jstr(args, "prop") + ").");
+                    return;
+                }
+                if (!isResult) {
+                    runSteps(a, calls, i + 1);
+                    return;
+                }
+                const Json &root = a.store.prop(jstr(args, "prop"));
+                const std::string okPath = jstr(args, "ok");
+                const Json &okv = jpath(root, okPath);
+                bool good = okPath.empty() || !okv.is_boolean() || okv.get<bool>();
+                const std::string failPath = jstr(args, "fail");
+                std::string failText;
+                if (!failPath.empty()) {   // a non-empty text there is Roon's error
+                    const Json &fv = jpath(root, failPath);
+                    if (fv.is_string() && !fv.get<std::string>().empty()) {
+                        good = false;
+                        failText = fv.get<std::string>();
+                    }
+                }
+                const std::string textPath = jstr(args, "text");
+                const Json &tv = jpath(root, textPath);
+                std::string text = tv.is_string() ? tv.get<std::string>() : std::string();
+                if (const std::string listPath = jstr(args, "list"); !listPath.empty()) {   // one line per row, {key} filled from the row
+                    std::string lines;
+                    for (const auto &row : jpath(root, listPath)) {
+                        std::string l = jstr(args, "item");
+                        for (auto it = row.begin(); it != row.end(); ++it) {
+                            const std::string tok = "{" + it.key() + "}";
+                            for (size_t at; (at = l.find(tok)) != std::string::npos;)
+                                l.replace(at, tok.size(), scalarText(it.value()));
+                        }
+                        lines += (lines.empty() ? "" : "\n") + l;
+                    }
+                    if (!lines.empty())
+                        text = lines;
+                }
+                if (!failText.empty())
+                    text = failText;
+                if (good && text.empty())
+                    text = jstr(args, "say");
+                for (size_t k = i + 1; k < calls->size(); ++k)   // the calls after the result (closing what was opened)
+                    if ((*calls)[k].method[0] != '@')
+                        a.ipc.call((*calls)[k].method, (*calls)[k].args);
+                finishWith(a, good, text);
+            });
+            return;
+        }
+        if (c.method == "@say") {
+            const Json &t = jget(c.args, "text");
+            if (!a.o.json && t.is_string())
+                a.out(sanitize(t.get<std::string>()));
+            continue;
+        }
+        a.ipc.call(c.method, c.args);
+    }
+    finishWithMessage(a);
+}
+
+const ExtVerb *findExt(const std::string &cmd, const std::string &sub)
+{
+    for (const ExtVerb &e : extVerbs())
+        if (cmd == e.cmd && sub == e.sub)
+            return &e;
+    return nullptr;
 }
 
 const Verb *findVerb(const std::string &cmd, const std::string &sub)
@@ -625,8 +768,21 @@ int runVerb(App &a, bool *handled)
     if (a.o.args.empty())
         return Ok;
     const Verb *v = findVerb(a.o.command, a.o.args[0]);
-    if (!v)
-        return Ok;
+    if (!v) {
+        const ExtVerb *e = findExt(a.o.command, a.o.args[0]);
+        if (!e)
+            return Ok;
+        *handled = true;
+        const std::vector<std::string> epos(a.o.args.begin() + 1, a.o.args.end());
+        if (epos.size() < e->minArgs) {
+            std::fprintf(stderr, "loom: needs %s %s %s\n", e->cmd, e->sub, e->usage);
+            return Usage;
+        }
+        return a.run("full", [&a, e, epos] {
+            ExtCtx c{a, epos};
+            e->fn(c);
+        });
+    }
     *handled = true;
     const std::vector<Arg> spec = parseSpec(v->spec);
     size_t required = 0;
@@ -660,12 +816,16 @@ int runVerb(App &a, bool *handled)
                     propPath.replace(at, tok.size(), it.value().is_string() ? it.value().get<std::string>() : "");
             }
             auto finished = std::make_shared<bool>(false);
-            auto print = [&a, v, finished, propPath] {
+            // A prop that is still loading ({loading: true}) is not printed until its next change, unless time ran out.
+            auto print = [&a, v, finished, propPath](bool force) {
                 if (*finished)
+                    return;
+                const Json val = propPath.starts_with("model:") ? modelRows(a, propPath.substr(6)) : pathGet(a.store.props(), propPath);
+                if (!force && val.is_object() && jbool(val, "loading"))
                     return;
                 *finished = true;
                 a.disarmTimeout();
-                printValue(a, *v, propPath.starts_with("model:") ? modelRows(a, propPath.substr(6)) : pathGet(a.store.props(), propPath));
+                printValue(a, *v, val);
                 if (v->close && *v->close)
                     a.ipc.call(v->close);
                 a.done(Ok);
@@ -675,54 +835,54 @@ int runVerb(App &a, bool *handled)
             if (v->load && *v->load) {
                 a.store.propChanged.connect([top, print](const std::string &n) {
                     if (n == top)
-                        print();
+                        print(false);
                 });
                 if (isModel)
                     a.store.modelChanged.connect([&a, top, print](const std::string &id, const client2::ModelChange &c) {
                         const client2::Model *m = a.store.findModel(id);
                         if (id == top.substr(6) && c.reset && m && !m->loading)
-                            print();
+                            print(false);
                     });
-                a.awaitMessage(2500, [print](const std::string &) { print(); });
+                a.awaitMessage(2500, [print](const std::string &) { print(true); });
                 std::vector<CallSpec> pre = buildCalls(Verb{v->cmd, v->sub, v->spec, v->load, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
                                                        spec, b.values);
                 for (const CallSpec &c : pre)
                     a.ipc.call(c.method, c.args);
             } else {
-                print();
+                print(true);
             }
             return;
         }
-        // Writer.
-        const std::vector<CallSpec> calls = buildCalls(*v, spec, b.values);
-        for (const CallSpec &c : calls)
-            a.ipc.call(c.method, c.args);
-        a.awaitMessage(1000, [&a](const std::string &m) {
-            if (a.o.json)
-                a.printJson(Json{{"ok", !failureWords(m)}, {"message", m}});
-            else if (!m.empty())
-                a.out(sanitize(m));
-            a.done(failureWords(m) ? Failed : Ok);
-        });
+        // Writer: the calls in order. "@wait" and "@result" steps hold the rest back until loomd's prop answers.
+        auto calls = std::make_shared<std::vector<CallSpec>>(buildCalls(*v, spec, b.values));
+        runSteps(a, calls, 0);
     });
 }
 
 void applyVerbHelp(std::vector<CommandHelp> &list)
 {
     static std::deque<std::string> store;
-    std::vector<std::string> nouns;
+    struct HelpVerb {
+        std::string cmd, usage, desc;
+    };
+    std::vector<HelpVerb> all;
     for (const Verb &v : kVerbs)
+        all.push_back({v.cmd, verbUsage(v), std::string(v.desc) + (v.confirm ? " (needs --yes)" : "")});
+    for (const ExtVerb &e : extVerbs())
+        all.push_back({e.cmd, std::string(e.cmd) + " " + e.sub + (*e.usage ? " " : "") + e.usage, e.desc});
+    std::vector<std::string> nouns;
+    for (const HelpVerb &v : all)
         if (std::find(nouns.begin(), nouns.end(), v.cmd) == nouns.end())
             nouns.push_back(v.cmd);
     for (const std::string &n : nouns) {
         std::string usage, details = "Verbs:\n";
-        for (const Verb &v : kVerbs) {
+        for (const HelpVerb &v : all) {
             if (n != v.cmd)
                 continue;
-            usage += (usage.empty() ? "" : "\n       loom ") + verbUsage(v);
-            std::string line = "  " + verbUsage(v);
+            usage += (usage.empty() ? "" : "\n       loom ") + v.usage;
+            std::string line = "  " + v.usage;
             line.resize(std::max<size_t>(line.size() + 2, 38), ' ');
-            details += line + v.desc + (v.confirm ? " (needs --yes)" : "") + "\n";
+            details += line + v.desc + "\n";
         }
         auto it = std::find_if(list.begin(), list.end(), [&n](const CommandHelp &c) { return n == c.name; });
         if (it != list.end()) {
@@ -734,6 +894,9 @@ void applyVerbHelp(std::vector<CommandHelp> &list)
         } else {
             const char *summary = "";
             for (const Noun &nn : kNouns)
+                if (n == nn.name)
+                    summary = nn.summary;
+            for (const ExtNoun &nn : extNouns())
                 if (n == nn.name)
                     summary = nn.summary;
             store.push_back(n);
