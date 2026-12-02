@@ -379,7 +379,7 @@ Item {
                 icon.name: edge.back ? "go-previous" : "go-next"
                 text: edge.back ? "Back" : "Forward"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: edge.back ? shell.window.goBack() : shell.window.goForward()

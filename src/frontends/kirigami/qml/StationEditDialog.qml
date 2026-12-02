@@ -138,7 +138,7 @@ SheetDialog {
             display: Controls.AbstractButton.IconOnly
             enabled: field.text !== rf.received && !root.saving
             onClicked: field.text = rf.received
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: "Reset to the received value"
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
@@ -197,7 +197,7 @@ SheetDialog {
                             text: "Copy"
                             display: Controls.AbstractButton.IconOnly
                             onClicked: root.copyUrl(String(root.urls[ur.index] || ""))
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: "Copy to clipboard"
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         }
@@ -220,7 +220,7 @@ SheetDialog {
                         display: Controls.AbstractButton.IconOnly
                         enabled: JSON.stringify(root.urls) !== JSON.stringify(root.received.urls || []) && !root.saving
                         onClicked: root.urls = (root.received.urls || []).slice()
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: "Reset to the received value"
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     }

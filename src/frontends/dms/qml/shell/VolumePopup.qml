@@ -67,7 +67,7 @@ Popup {
         property var output: ({})
         property string dir: "up"
         icon: dir === "up" ? "add_circle" : "do_not_disturb_on"
-        tooltip: (dir === "up" ? "Volume up" : "Volume down") + (dir === "up" ? " (Ctrl+Up)" : " (Ctrl+Down)")
+        tooltip: (dir === "up" ? "Volume up" : "Volume down") + (dir === "up" ? "	Ctrl+Up" : "	Ctrl+Down")
         signal stepped
         onClicked: {}
         Timer { id: rep; interval: 400; repeat: true; onTriggered: { interval = 120; root.step(sb.output, sb.dir); sb.stepped(); } }
@@ -269,7 +269,7 @@ Popup {
                 variant: !!Roon.zoneDsp.config && !Roon.zoneDsp.config.isBypass ? "filled" : "tonal"
                 iconName: "tune"
                 text: "MUSE"
-                tooltip: "MUSE (Ctrl+/)"
+                tooltip: "MUSE	Ctrl+/"
                 buttonHeight: Ui.buttonHeightXS
                 onClicked: root.openDsp()
             }

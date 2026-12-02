@@ -341,7 +341,7 @@ ColumnLayout {
                 display: Controls.AbstractButton.TextBesideIcon
                 checkable: true
                 checked: bar.focusOpen
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Focus (Ctrl+G)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: bar.toggleFocus()
@@ -355,7 +355,7 @@ ColumnLayout {
                 display: Controls.AbstractButton.IconOnly
                 checkable: true
                 checked: !!bar.view.favorites
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: bar.updateView({ favorites: !bar.view.favorites })
@@ -407,7 +407,7 @@ ColumnLayout {
                 text: (bar.view.filter || "").trim() !== "" ? (bar.view.filter || "").trim() : "Filter"
                 font.weight: (bar.view.filter || "").trim() !== "" ? Font.Bold : Font.Normal
                 onClicked: bar.activateFilter()
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Filter (/)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }

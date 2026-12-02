@@ -48,7 +48,27 @@ SheetDialog {
     // Roon's popup_tag_picker: changes are staged here and go out on "Save" (one tagTarget per changed tag); "Cancel" drops them.
     property var staged: ({})        // tag oid -> true (add) | false (remove)
     property string filterText: ""
-    readonly property var shownTags: (Roon.tags || []).filter(t => filterText === "" || String(t.name || "").toLowerCase().indexOf(filterText.toLowerCase()) >= 0)
+    // The whose-tags drop-down ("My Tags" or a profile's name) and the "Shared Tags" switch (`hide_shared_tags`): tag rows carry
+    // `mine`, `profile`, `profileName` and `shared`.
+    property string profileSel: "mine"
+    property bool showShared: true
+    readonly property var profileChoices: {
+        const out = [{ id: "mine", name: "My Tags" }], seen = {};
+        for (const t of (Roon.tags || []))
+            if (!t.mine && !t.shared && t.profile && !seen[t.profile]) {
+                seen[t.profile] = true;
+                out.push({ id: String(t.profile), name: t.profileName || String(t.profile) });
+            }
+        return out;
+    }
+    function ownerOk(t) {
+        if (t.shared)
+            return showShared;
+        if (t.mine === undefined && !t.profile)
+            return true;   // an older loomd: no owner info, everything shows
+        return profileSel === "mine" ? !!t.mine : String(t.profile) === profileSel;
+    }
+    readonly property var shownTags: (Roon.tags || []).filter(t => ownerOk(t) && (filterText === "" || String(t.name || "").toLowerCase().indexOf(filterText.toLowerCase()) >= 0))
     function stateOf(t) {
         const s = staged[String(t.oid || "")];
         return s === true ? "all" : s === false ? "none" : t.checked ? "all" : t.partial ? "some" : "none";
@@ -68,7 +88,7 @@ SheetDialog {
         staged = ({});
         close();
     }
-    onOpened: { staged = ({}); filterText = ""; filterField.text = ""; }
+    onOpened: { staged = ({}); filterText = ""; filterField.text = ""; profileSel = "mine"; showShared = true; }
 
     title: "Manage tags"
     preferredWidth: Kirigami.Units.gridUnit * 22
@@ -88,6 +108,28 @@ SheetDialog {
             Layout.margins: Kirigami.Units.largeSpacing
             placeholderText: "Filter"
             onTextChanged: root.filterText = text.trim()
+        }
+        RowLayout {
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.largeSpacing
+            visible: root.profileChoices.length > 1 || (Roon.tags || []).some(t => t.shared)
+            Controls.ComboBox {
+                Layout.fillWidth: true
+                visible: root.profileChoices.length > 1
+                model: root.profileChoices
+                textRole: "name"
+                valueRole: "id"
+                currentIndex: Math.max(0, root.profileChoices.findIndex(c => c.id === root.profileSel))
+                onActivated: idx => root.profileSel = root.profileChoices[idx].id
+            }
+            Controls.Switch {
+                text: "Shared Tags"
+                checked: root.showShared
+                onToggled: root.showShared = checked
+            }
         }
         RowLayout {
             Layout.fillWidth: true

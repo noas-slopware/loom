@@ -61,7 +61,7 @@ Controls.Popup {
             text: root.closeLabel
             display: Controls.AbstractButton.IconOnly
             onClicked: root.close()
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }

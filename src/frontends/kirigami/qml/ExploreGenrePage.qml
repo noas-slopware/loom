@@ -3,10 +3,11 @@ import QtQuick.Controls as Controls
 import org.kde.kirigami as Kirigami
 import LoomKirigami
 
-// Discover's genre box, view all (HM-57): a small all-caps header ("Genre"), the genre as the title and the box's
-// albums in a wrap grid with the release year over the first album of each year. navArgs: { genre, title?, header? };
-// the albums are the Discover rows of that genre (loomd's genre boxes: `styles` and `styleDecades`, each row an
-// album with its genre). Without a genre the first genre box.
+// A genre box, view all (HM-57, component_view_all_explore_genre): a small all-caps header (the box's `header`), the genre
+// as the title and the box's albums in a wrap grid with the release year over the first album of each year.
+// navArgs: { genre, title?, header?, albums? }. Roon opens it from the album page's "More from <genre>" box, which passes
+// the box's albums (album.moreFromGenre[].albums); without `albums` (Discover's genre rows, one featured album each) the
+// page lists the Discover rows of that genre (`styles` and `styleDecades`). Without a genre the first genre box.
 ViewAllPage {
     id: page
     readonly property var sh: (Roon.discover && Roon.discover.shelves) || ({})
@@ -15,7 +16,7 @@ ViewAllPage {
     byYear: true
     kicker: navArgs && navArgs.header ? String(navArgs.header) : "Genre"
     heading: navArgs && navArgs.title ? String(navArgs.title) : genre
-    albums: boxRows.filter(r => String(r.genre || "") === genre)
+    albums: navArgs && navArgs.albums && navArgs.albums.length > 0 ? navArgs.albums : boxRows.filter(r => String(r.genre || "") === genre)
     function reload() { Roon.loadDiscover(); }
     Component.onCompleted: if (boxRows.length === 0) Roon.loadDiscover()
 }

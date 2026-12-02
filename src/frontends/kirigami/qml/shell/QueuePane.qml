@@ -339,7 +339,7 @@ Item {
                     text: root.loopMode === "loop_one" ? "Loop one" : root.loopMode === "loop" ? "Loop" : "Loop off"
                     display: Controls.AbstractButton.IconOnly
                     checked: root.loopMode !== "disabled"
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: Roon.setLoop(root.loopMode === "disabled" ? "loop" : root.loopMode === "loop" ? "loop_one" : "disabled")
                 }
@@ -349,7 +349,7 @@ Item {
                     text: "Shuffle"
                     display: Controls.AbstractButton.IconOnly
                     checked: !!root.zone.shuffle
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: Roon.setShuffle(!root.zone.shuffle)
                 }
@@ -358,7 +358,7 @@ Item {
                     icon.name: "overflow-menu"
                     text: "Queue actions"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: Router.window.openContextMenu("queueAll", "", { title: "Queue" })
                 }
@@ -367,7 +367,7 @@ Item {
                     icon.name: "window-close"
                     text: "Close"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Close (Ctrl+E)"
                     onClicked: root.close()
                 }
@@ -409,7 +409,7 @@ Item {
                     icon.name: "list-remove"
                     text: "Remove from queue"
                     display: root.width > Kirigami.Units.gridUnit * 34 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered && display === Controls.AbstractButton.IconOnly
+                    Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && display === Controls.AbstractButton.IconOnly)
                     Controls.ToolTip.text: text
                     onClicked: root.removeSelected()
                 }
@@ -418,7 +418,7 @@ Item {
                     icon.name: "overflow-menu"
                     text: "Selection"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: selMenu.popup(selMore, selMore.width - selMenu.width, selMore.height)
                     SheetMenu {
@@ -436,7 +436,7 @@ Item {
                     icon.name: "window-close"
                     text: "Clear selection"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: root.clearSelection()
                 }
@@ -733,7 +733,7 @@ Item {
                                     text: "View lyrics"
                                     display: root.phone || root.width < Kirigami.Units.gridUnit * 28 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                                     icon.color: row.fg
-                                    Controls.ToolTip.visible: hovered && display === Controls.AbstractButton.IconOnly
+                                    Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && display === Controls.AbstractButton.IconOnly)
                                     Controls.ToolTip.text: text
                                     onClicked: Roon.trackAction(String(row.r.trackOid), "lyrics")
                                 }
@@ -884,7 +884,7 @@ Item {
                 icon.name: "love"
                 text: "Add to queue"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: {
                     Roon.muse("radioAddToQueue", { id: String(recCard.pick.id) });
@@ -895,7 +895,7 @@ Item {
                 icon.name: "dialog-cancel"
                 text: "Pick another"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: {
                     const id = String(recCard.pick.id), t = recCard.pick.workTitle || recCard.pick.title;
@@ -947,7 +947,7 @@ Item {
                     icon.name: "overflow-menu"
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: radioMenu.popup(radioMore, radioMore.width - radioMenu.width, radioMore.height)
                     SheetMenu {

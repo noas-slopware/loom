@@ -79,7 +79,7 @@ Kirigami.ScrollablePage {
                     text: "Select"
                     display: Controls.AbstractButton.IconOnly
                     onClicked: selState.active = true
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Select albums (or Ctrl+click)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -91,7 +91,7 @@ Kirigami.ScrollablePage {
                     placeholderText: "Filter"
                     text: pg.filterText
                     onTextEdited: pg.filterText = text
-                    Controls.ToolTip.visible: hovered && text === ""
+                    Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && text === "")
                     Controls.ToolTip.text: "Filter (/)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }

@@ -389,7 +389,7 @@ Kirigami.ScrollablePage {
                 LayoutMirroring.enabled: true
                 LayoutMirroring.childrenInherit: true
                 onClicked: genreDialog.open()
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Choose genres"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }

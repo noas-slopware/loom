@@ -84,7 +84,7 @@ SheetDialog {
                                 icon.name: "overflow-menu"
                                 text: "Backup options"
                                 display: Controls.AbstractButton.IconOnly
-                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                 Controls.ToolTip.text: text
                                 onClicked: { root.target = sched.modelData; rowMenu.popup(rowMore, rowMore.width - rowMenu.width, rowMore.height); }
                             }

@@ -127,7 +127,7 @@ ColumnLayout {
                 display: Controls.AbstractButton.IconOnly
                 checkable: true
                 checked: !!root.viewNow.favorites
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.update({ favorites: !root.viewNow.favorites })

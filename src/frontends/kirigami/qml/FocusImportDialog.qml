@@ -170,7 +170,7 @@ SheetDialog {
                     color: root.heat(modelData.count)
                     opacity: inside ? 1 : 0.3
                     HoverHandler { id: hh }
-                    Controls.ToolTip.visible: hh.hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hh.hovered
                     Controls.ToolTip.text: root.niceDate(modelData.day) + (modelData.count > 0 ? ": " + modelData.count + (modelData.count === 1 ? " album" : " albums") : "")
                 }
             }

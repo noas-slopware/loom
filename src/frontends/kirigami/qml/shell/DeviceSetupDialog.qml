@@ -267,7 +267,7 @@ SheetDialog {
                     icon.name: "edit-delete-remove"
                     text: "Remove"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: root.setField(row.field.key, (row.field.value || []).map(x => x.oid).filter(o => o !== parent.modelData.oid))
                 }

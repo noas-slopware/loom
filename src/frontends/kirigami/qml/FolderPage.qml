@@ -393,7 +393,7 @@ Kirigami.ScrollablePage {
                             text: fav ? "Remove from favorite folders" : "Add to favorite folders"
                             display: Controls.AbstractButton.IconOnly
                             checked: fav
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: Roon.favoriteFolder(!fav)
@@ -426,7 +426,7 @@ Kirigami.ScrollablePage {
                     display: page.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                     enabled: page.items.count > 0
                     onClicked: selState.active = true
-                    Controls.ToolTip.visible: hovered && page.compact
+                    Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && page.compact)
                     Controls.ToolTip.text: text
                 }
                 spacing: Kirigami.Units.smallSpacing
@@ -456,7 +456,7 @@ Kirigami.ScrollablePage {
                     icon.name: page.ascending ? "view-sort-ascending" : "view-sort-descending"
                     text: "Sort"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: sortMenu.popup(sortButton, sortButton.width - sortMenu.width, sortButton.height)
                     SheetMenu {
@@ -484,7 +484,7 @@ Kirigami.ScrollablePage {
                     text: "Columns"
                     display: Controls.AbstractButton.IconOnly
                     checked: chooser.visible
-                    Controls.ToolTip.visible: hovered && !chooser.visible
+                    Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && !chooser.visible)
                     Controls.ToolTip.text: "Choose columns"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: chooser.visible ? chooser.close() : chooser.open()
@@ -755,7 +755,7 @@ Kirigami.ScrollablePage {
                     icon.name: "overflow-menu"
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: {

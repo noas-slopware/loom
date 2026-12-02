@@ -13,6 +13,9 @@ Popup {
     default property alias body: bodyCol.data
     property alias buttons: buttonRow.data
     property bool showButtons: true
+    // The shell keeps the open popups for its --press test hook.
+    onAboutToShow: { const w = root.contentItem ? root.contentItem.Window.window : null; if (w && w.popupOpened) w.popupOpened(root); }
+    onClosed: { const w = root.contentItem ? root.contentItem.Window.window : null; if (w && w.popupClosed) w.popupClosed(root); }
     // Screenshot hook: the body scrolled to its end.
     function scrollToEnd() { flick.contentY = Math.max(0, flick.contentHeight - flick.height); }
 

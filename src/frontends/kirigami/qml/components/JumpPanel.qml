@@ -167,7 +167,7 @@ Item {
                     icon.name: "edit-clear-locationbar-rtl"
                     text: "Backspace"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Backspace"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: root.backspace()
@@ -176,7 +176,7 @@ Item {
                     icon.name: "window-close-symbolic"
                     text: "Close"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Close (Esc)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: root.close()
@@ -194,7 +194,7 @@ Item {
                         text: String(modelData.char || "").toUpperCase()
                         flat: true
                         implicitWidth: Kirigami.Units.gridUnit * 2
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: modelData.count + (modelData.count === 1 ? " item" : " items")
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: root.add(modelData.char)

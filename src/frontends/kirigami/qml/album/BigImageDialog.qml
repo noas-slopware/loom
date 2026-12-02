@@ -9,10 +9,11 @@ import LoomKirigami
 Controls.Popup {
     id: root
     property string imageKey: ""
+    property string localPath: ""     // a picked file the editor has not saved yet (the editors' previews)
     readonly property Item overlay: Controls.Overlay.overlay
     readonly property real side: overlay ? Math.min(overlay.width, overlay.height) * 0.9 : 0
 
-    function show(key) { imageKey = String(key || ""); open(); }
+    function show(key, path) { imageKey = String(key || ""); localPath = String(path || ""); open(); }
 
     parent: overlay
     modal: true
@@ -24,11 +25,22 @@ Controls.Popup {
     y: overlay ? (overlay.height - side) / 2 : 0
     closePolicy: Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside
     background: Item {}
-    contentItem: CoverImage {
-        imageKey: root.imageKey
-        requestSize: 1200
-        radius: Kirigami.Units.cornerRadius
-        shadow: true
+    contentItem: Item {
+        CoverImage {
+            anchors.fill: parent
+            visible: root.localPath === ""
+            imageKey: root.imageKey
+            requestSize: 1200
+            radius: Kirigami.Units.cornerRadius
+            shadow: true
+        }
+        Image {
+            anchors.fill: parent
+            visible: root.localPath !== ""
+            source: root.localPath !== "" ? "file://" + root.localPath : ""
+            fillMode: Image.PreserveAspectFit
+            asynchronous: true
+        }
         TapHandler { onTapped: root.close() }
     }
 }

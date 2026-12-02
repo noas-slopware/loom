@@ -76,7 +76,7 @@ Controls.ToolBar {
                     cursorShape: Qt.PointingHandCursor
                     onClicked: bar.openNowPlaying()
                 }
-                Controls.ToolTip.visible: coverHover.hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && coverHover.hovered
                 Controls.ToolTip.text: "Now Playing (Ctrl+S)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 HoverHandler { id: coverHover }
@@ -143,7 +143,7 @@ Controls.ToolBar {
                     flat: false
                     // Roon: Play follows the zone's play flag, Pause its pause flag.
                     enabled: pauses ? bar.zone.canPause !== false : bar.zone.canPlay !== false
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text + " (Space)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     property bool held: false
@@ -228,7 +228,7 @@ Controls.ToolBar {
                 text: bar.zone.name || "No zone"
                 display: room > Kirigami.Units.gridUnit * 6 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
                 down: pressed
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Zones: " + text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: bar.openZones()
@@ -252,7 +252,7 @@ Controls.ToolBar {
                 icon.name: Ui.volumeIcon(bar.output)
                 text: Ui.volumeText(bar.output)
                 display: bar.sideWidth > Kirigami.Units.gridUnit * 16 ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Volume " + text + " (Ctrl+Up / Ctrl+Down)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: bar.openVolume()
@@ -297,12 +297,12 @@ Controls.ToolBar {
         Layout.preferredHeight: Kirigami.Units.iconSizes.small
         color: Kirigami.Theme.disabledTextColor
         HoverHandler { id: sh }
-        Controls.ToolTip.visible: sh.hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && sh.hovered
         Controls.ToolTip.text: tip
     }
     component Tool: Controls.ToolButton {
         display: Controls.AbstractButton.IconOnly
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
     }

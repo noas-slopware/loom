@@ -86,7 +86,7 @@ SheetDialog {
                 icon.name: "window-close"
                 display: Controls.AbstractButton.IconOnly
                 text: "Remove network share"
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: { removeShare.drive = dr.modelData; removeShare.open(); }
             }
@@ -191,7 +191,7 @@ SheetDialog {
                     display: Controls.AbstractButton.IconOnly
                     text: "Refresh"
                     enabled: !!root.br.entry
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: root.refresh()
                 }
@@ -200,7 +200,7 @@ SheetDialog {
                     display: Controls.AbstractButton.IconOnly
                     text: "Up"
                     enabled: !root.br.isRoot && !!root.br.parent
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: root.openEntry(root.br.parent)
                 }

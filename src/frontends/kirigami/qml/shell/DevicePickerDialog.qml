@@ -99,7 +99,7 @@ SheetDialog {
                 icon.name: "go-previous"
                 text: "Back"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: { root.vendor = null; root.reload(); }
             }

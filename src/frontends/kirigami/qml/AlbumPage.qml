@@ -258,7 +258,7 @@ Kirigami.ScrollablePage {
                     elide: Text.ElideRight
                     // Roon copies the title with a gesture and says "Copied to clipboard".
                     TapHandler { acceptedButtons: Qt.LeftButton; gesturePolicy: TapHandler.WithinBounds; onDoubleTapped: page.copyTitle() }
-                    Controls.ToolTip.visible: titleHover.hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && titleHover.hovered
                     Controls.ToolTip.text: "Double click to copy"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay * 2
                     HoverHandler { id: titleHover }
@@ -346,7 +346,7 @@ Kirigami.ScrollablePage {
                         text: banned ? "Remove ban" : fav ? "Ban this album" : "Add to favorites"
                         display: Controls.AbstractButton.IconOnly
                         checked: banned || fav
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: Roon.albumAction(banned ? "unban" : fav ? "ban" : "favorite")
@@ -357,7 +357,7 @@ Kirigami.ScrollablePage {
                         display: Controls.AbstractButton.IconOnly
                         checkable: true
                         checked: !!page.a.listenLater
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: Roon.albumAction(page.a.listenLater ? "removeListenLater" : "listenLater")
@@ -366,7 +366,7 @@ Kirigami.ScrollablePage {
                         icon.name: "tag"
                         text: "Tags"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: Router.window.openTagPicker("album")
@@ -375,7 +375,7 @@ Kirigami.ScrollablePage {
                         icon.name: "overflow-menu"
                         text: "More"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: Router.window.openContextMenu("album", "", { context: "albumPage", header: true, title: page.a.title || "", subtitle: page.a.artist || "",
@@ -518,7 +518,7 @@ Kirigami.ScrollablePage {
                 Controls.ToolButton {
                     icon.name: "edit-select-all"
                     text: "Select"
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Select tracks (or Ctrl+click)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: selState.active = true
@@ -529,7 +529,7 @@ Kirigami.ScrollablePage {
                     text: "Focus"
                     checkable: true
                     checked: page.focusOpen || albumFocus.active
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Focus (Ctrl+G)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: page.focusOpen = !page.focusOpen
@@ -564,7 +564,7 @@ Kirigami.ScrollablePage {
                     display: Controls.AbstractButton.IconOnly
                     checkable: true
                     checked: page.heartOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: page.heartOnly = !page.heartOnly

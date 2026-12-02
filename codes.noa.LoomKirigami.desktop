@@ -7,3 +7,12 @@ Icon=codes.noa.Loom
 Terminal=false
 Categories=AudioVideo;Audio;Music;Player;Qt;KDE;
 StartupWMClass=codes.noa.LoomKirigami
+Actions=ToggleFullscreen;Quit;
+
+[Desktop Action ToggleFullscreen]
+Name=Toggle fullscreen mode
+Exec=loom-kirigami --toggle-fullscreen
+
+[Desktop Action Quit]
+Name=Quit Loom
+Exec=loom-kirigami --quit

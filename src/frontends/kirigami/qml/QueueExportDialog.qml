@@ -132,4 +132,5 @@ Item {
     // Screenshot hooks (the Kirigami shell test pages call these through the item menu host).
     function shotFolder(dest) { folderDlg.setDest(dest || ""); folderDlg.open(); }
     function shotExports() { exportsDlg.open(); }
+    function shotExportCalls() { exportsDlg.open(); exportsDlg.shotAll(); }
 }

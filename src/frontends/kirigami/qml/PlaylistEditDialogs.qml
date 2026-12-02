@@ -436,7 +436,7 @@ Item {
                     if (p && p.openFocus)
                         p.openFocus();
                 }
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Opens My Albums with Focus, where you pick the criteria and save the Smart Playlist."
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
@@ -451,7 +451,7 @@ Item {
                     if (p && p.openFocus)
                         p.openFocus();
                 }
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Opens My Tracks with Focus, where you pick the criteria and save the Smart Playlist."
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }

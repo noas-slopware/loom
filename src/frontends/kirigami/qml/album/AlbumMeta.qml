@@ -111,7 +111,7 @@ ColumnLayout {
                 readOnly: true
                 value: Math.max(0, Number(root.a.profileRating) > 0 ? Number(root.a.profileRating) : Number(root.a.rating) || 0)
             }
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: "Rating"
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.openRating(stars)
@@ -122,7 +122,7 @@ ColumnLayout {
             color: Kirigami.Theme.neutralTextColor
             Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
             Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-            Controls.ToolTip.visible: pickHover.hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && pickHover.hovered
             Controls.ToolTip.text: "Pick"
             HoverHandler { id: pickHover }
         }

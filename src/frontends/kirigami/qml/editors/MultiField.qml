@@ -47,6 +47,8 @@ ColumnLayout {
             case "int": return cInt;
             case "date": return cDate;
             case "bool": return cBool;
+            case "choice": return cChoice;
+            case "datetime": return cDateTime;
             case "strings": return cStrings;
             case "performers": return cPerformers;
             case "credits": return cCredits;
@@ -87,6 +89,29 @@ ColumnLayout {
         DateBoxes {
             text: root.edited ? String(root.host.edits[root.def.id]) : (root.u.mixed || U.blank(root.u.value) ? "" : String(root.u.value))
             onEdited: value => root.host.setEdit(root.def.id, value)
+        }
+    }
+    // An optional enum (the albums' type): "Mixed" until picked.
+    Component {
+        id: cChoice
+        Controls.ComboBox {
+            readonly property string shown: root.edited ? String(root.host.edits[root.def.id]) : (root.u.mixed || U.blank(root.u.value) ? "" : String(root.u.value))
+            model: root.def.choices || []
+            currentIndex: (root.def.choices || []).indexOf(shown)
+            displayText: currentIndex < 0 ? (root.u.mixed ? "Mixed" : "No value set") : currentText
+            onActivated: idx => root.host.setEdit(root.def.id, (root.def.choices || [])[idx])
+        }
+    }
+    // A typed date and time ("YYYY-MM-DD HH:MM:SS", local; the tracks' import date: Roon's six parts).
+    Component {
+        id: cDateTime
+        Controls.TextField {
+            text: root.edited ? String(root.host.edits[root.def.id]).replace("T", " ") : (root.u.mixed || U.blank(root.u.value) ? "" : String(root.u.value).replace("T", " "))
+            placeholderText: root.u.mixed ? "Mixed" : "YYYY-MM-DD HH:MM:SS"
+            inputMethodHints: Qt.ImhPreferNumbers
+            validator: RegularExpressionValidator { regularExpression: /^[\d -:]{0,19}$/ }
+            color: root.edited && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
+            onTextEdited: root.host.setEdit(root.def.id, text.replace(" ", "T"))
         }
     }
     Component {

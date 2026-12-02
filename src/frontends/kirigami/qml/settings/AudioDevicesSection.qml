@@ -211,7 +211,7 @@ ColumnLayout {
                             icon.name: "document-edit"
                             text: "Rename zone"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: { nameField.text = tile.d.zoneName || ""; tile.renaming = true; nameField.forceActiveFocus(); }
                         }
@@ -271,7 +271,7 @@ ColumnLayout {
                     icon.name: "configure"
                     text: "Device settings"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: devMenu.popup(menuBtn, 0, menuBtn.height)
                     SheetMenu {

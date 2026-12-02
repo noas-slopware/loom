@@ -22,7 +22,6 @@ Popup {
     modal: sheet
     dim: sheet
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-    onAboutToShow: Qt.callLater(placeSheet)
     onHeightChanged: if (visible) placeSheet()
     property var items: []   // [{ text, icon, action, separator, keepOpen, header, checked, trailingIcon, enabled, toggle }]
     // Menus with any icon keep an icon column on every item, so the labels line up.
@@ -31,7 +30,14 @@ Popup {
 
     padding: Ui.spacingXS
     focus: true
-    onOpened: { for (let i = 0; i < rep.count; i++) { const r = rep.itemAt(i); if (r && r.clickable) { r.forceActiveFocus(); break; } } }
+    onOpened: {
+        for (let i = 0; i < rep.count; i++) { const r = rep.itemAt(i); if (r && r.clickable) { r.forceActiveFocus(); break; } }
+    }
+    onAboutToShow: {
+        Qt.callLater(placeSheet);
+        const w = root.contentItem ? root.contentItem.Window.window : null; if (w && w.popupOpened) w.popupOpened(root);
+    }
+    onClosed: { const w = root.contentItem ? root.contentItem.Window.window : null; if (w && w.popupClosed) w.popupClosed(root); }
     margins: Ui.spacingS   // stay inside the window
     implicitWidth: Math.max(200, column.implicitWidth + padding * 2)
     width: sheet ? Overlay.overlay.width : implicitWidth

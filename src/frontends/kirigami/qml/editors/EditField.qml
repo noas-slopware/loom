@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import QtCore
 import LoomKirigami
 import "EditUtil.js" as U
 
@@ -113,7 +114,7 @@ ColumnLayout {
             source: root.sourceIcon
             color: Kirigami.Theme.disabledTextColor
             Controls.ToolTip.text: root.sourceTip
-            Controls.ToolTip.visible: srcHover.hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && srcHover.hovered
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             HoverHandler { id: srcHover }
         }
@@ -138,7 +139,7 @@ ColumnLayout {
             display: Controls.AbstractButton.IconOnly
             text: "Revert"
             Controls.ToolTip.text: "Revert"
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.session.revertUnit(root.fieldKey)
         }
@@ -303,6 +304,13 @@ ColumnLayout {
                     fillMode: Image.PreserveAspectCrop
                     asynchronous: true
                 }
+                // `edit_albums.main_image`: a click on the preview opens `bigger_image_dialog`.
+                TapHandler {
+                    enabled: !!imgRow.obj
+                    onTapped: bigImage.show(imgRow.obj && imgRow.obj.key ? imgRow.obj.key : "", imgRow.obj && imgRow.obj.path ? imgRow.obj.path : "")
+                }
+                HoverHandler { enabled: !!imgRow.obj; cursorShape: Qt.PointingHandCursor }
+                BigImageDialog { id: bigImage }
             }
             ColumnLayout {
                 Layout.fillWidth: true
@@ -381,6 +389,7 @@ ColumnLayout {
                     id: entry
                     Layout.fillWidth: true
                     kind: root.fieldKey === "labels" ? "labels" : "genres"
+                    language: localizedSwitch.visible && localizedSwitch.checked ? Qt.locale().name.split("_")[0] : ""
                     autoText: root.session.typeAhead[root.fieldKey] || ""
                     placeholderText: root.fieldKey === "labels" ? "Additional labels?" : "Search for genre"
                     onAccepted: add.clicked()
@@ -393,6 +402,17 @@ ColumnLayout {
                     enabled: entry.text.trim() !== ""
                     onClicked: { root.session.listAdd(root.fieldKey, entry.text.trim()); entry.text = ""; }
                 }
+            }
+            // text_filter_language: with the Library's localized names on, the genre suggestions match the genres' names in
+            // the current language (libraryStatus.localizedNamesEnabled).
+            Controls.Switch {
+                id: localizedSwitch
+                Layout.fillWidth: true
+                visible: root.fieldKey === "genres" && !!(Roon.libraryStatus || ({})).localizedNamesEnabled
+                text: "Localized genre names"
+                checked: genreLang.localized
+                onToggled: genreLang.localized = checked
+                Settings { id: genreLang; category: "editor"; property bool localized: false }
             }
         }
     }

@@ -26,7 +26,7 @@ Controls.ToolButton {
             tone: root.sp.tone || "off"
         }
     }
-    Controls.ToolTip.visible: tip.hovered && !!root.sp.tooltip
+    Controls.ToolTip.visible: ClientOptions.tooltips && (tip.hovered && !!root.sp.tooltip)
     Controls.ToolTip.text: root.sp.tooltip || ""
     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
     HoverHandler { id: tip }

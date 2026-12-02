@@ -46,7 +46,7 @@ Item {
         text: root.title
         Behavior on opacity { NumberAnimation { duration: Kirigami.Units.shortDuration } }
         Accessible.name: "Scroll to top: " + root.title
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: "Back to top"
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: root.glide()

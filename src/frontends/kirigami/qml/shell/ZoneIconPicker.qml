@@ -30,7 +30,7 @@ SheetDialog {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 4.5
                 highlighted: root.currentKey === modelData[0]
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: modelData[2]
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 contentItem: ColumnLayout {

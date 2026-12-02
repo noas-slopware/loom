@@ -43,16 +43,28 @@ SheetDialog {
         else
             Roon.itemAction(root.kind, root.oid, action, args);
     }
+    // checkPlaylistDuplicates' kind for the menu's kind (the objects' ids: tracks, albums and works are media).
+    readonly property string dupKind: ({ track: "media", album: "media", work: "media", artist: "performers", performance: "performances", playlist: "playlists" })[root.kind] || ""
+    // Roon asks Playlists::CheckDuplicate first (addmenu.broo:3816): with duplicates the dialog offers its add buttons, and
+    // "Skip duplicates" / "Add only new tracks" add with excludeDuplicates.
     function pick(playlistOid) {
         close();
-        root.send("playlist", extra({ playlist: playlistOid }));
+        const oids = root.selArgs ? (root.selArgs.oids || []) : (root.oid !== "" ? [root.oid] : []);
+        if (root.dupKind === "" || root.scope !== "" || oids.length === 0 || !Router.window) {
+            root.send("playlist", extra({ playlist: playlistOid }));
+            return;
+        }
+        Router.window.checkPlaylistDuplicates(playlistOid, root.dupKind, oids, exclude => {
+            root.send("playlist", extra(exclude ? { playlist: playlistOid, excludeDuplicates: true } : { playlist: playlistOid }));
+        });
     }
     function create() {
         const name = newName.text.trim();
         if (name === "")
             return;
         close();
-        root.send("newPlaylist", extra({ name: name }));
+        // "New playlist" on the All tab makes it in the open folder (itemAction newPlaylist {folder}).
+        root.send("newPlaylist", extra(root.tab === "all" && root.folder !== "" ? { name: name, folder: root.folder } : { name: name }));
     }
 
 
@@ -88,6 +100,8 @@ SheetDialog {
     }
     onOpened: { tab = "recent"; folder = ""; filterText = ""; searchField.text = ""; }
     function shotTab(t) { tab = t || "all"; }
+    // Screenshot / call-check hook: "New playlist" typed on the All tab inside folder f.
+    function shotCreate(f, n) { tab = "all"; folder = f; newName.text = n; create(); }
 
     title: tab === "search" ? "Search" : "Add to playlist"
     preferredWidth: Kirigami.Units.gridUnit * 24
@@ -122,7 +136,7 @@ SheetDialog {
                 icon.name: root.tab === "search" ? "go-previous" : "search"
                 text: root.tab === "search" ? "Back" : "Search"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: { if (root.tab === "search") root.tab = "recent"; else { root.tab = "search"; searchField.forceActiveFocus(); } }
             }

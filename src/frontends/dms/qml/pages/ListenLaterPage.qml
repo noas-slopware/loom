@@ -17,6 +17,9 @@ LibraryListPage {
     title: "Listen Later"; noun: "items"; placeholderIcon: "schedule"
     sectionRole: "section"
     showRemove: true
+    // Roon's selection (HM-68): the covers toggle, the shared bar acts on the chosen items (surface listenLater: one kind, no Ctrl+A / Ctrl+D).
+    selectRole: "oid"; selSurface: "listenLater"; selContext: "listenLater"
+    selKind: rows && rows.count > 0 ? (rows.get(0).kind || "album") : "album"
     showMore: true
     // Empty: "Your musical to do list" (nothing at all) or "You're all caught up" (everything played).
     emptyTitle: root.filterText !== "" ? "" : root.source.count === 0 ? "Your musical to do list" : "You're all caught up"
@@ -74,6 +77,7 @@ LibraryListPage {
             Component.onCompleted: root.bar = llBar
             function openFilter() { ff.open = true; }
             FilterField { id: ff; anchors.verticalCenter: parent.verticalCenter; text: root.filterText; onChanged: t => root.filterText = t }
+            DButton { anchors.verticalCenter: parent.verticalCenter; variant: root.selecting ? "filled" : "tonal"; iconName: "checklist"; text: "Select"; buttonHeight: Ui.buttonHeightXS; onClicked: root.sel.toggleMode() }
             DIconButton {
                 id: llMore
                 icon: "more_horiz"

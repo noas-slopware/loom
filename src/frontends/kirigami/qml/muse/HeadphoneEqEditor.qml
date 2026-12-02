@@ -117,7 +117,34 @@ ColumnLayout {
                                         root.item.customUrl ? "Clear Custom Repo" : "",
                                         () => Roon.muse("dspHeadphoneSetCustomUrl", { oid: root.item.subOid, url: "" }))
         }
-        FormCard.FormTextDelegate { text: "Distributed by OPRA from Roon" }
+        FormCard.FormDelegateSeparator {}
+        // settings_dsp.ohd_see_here and dsp_headphone_eq_attribution (the copyright link).
+        FormCard.AbstractFormDelegate {
+            hoverEnabled: false
+            background: null
+            contentItem: ColumnLayout {
+                spacing: Kirigami.Units.smallSpacing
+                Controls.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    linkColor: Kirigami.Theme.linkColor
+                    text: "OPRA is an open, community-maintained directory of product information and EQ compensation curves that optimize a wide range of headphone models. For more information or to contribute <a href=\"https://go.roonlabs.com/Roon/OPRA\">see here</a>."
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                }
+                Controls.Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.Wrap
+                    textFormat: Text.StyledText
+                    linkColor: Kirigami.Theme.linkColor
+                    color: Kirigami.Theme.disabledTextColor
+                    text: "Distributed by <a href=\"https://go.roonlabs.com/Roon/OPRA_attribution\">OPRA from Roon</a>"
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                }
+            }
+        }
     }
 
     // breadcrumb: All manufacturers > vendor

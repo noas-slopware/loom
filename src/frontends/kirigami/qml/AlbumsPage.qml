@@ -122,7 +122,7 @@ Kirigami.ScrollablePage {
                         text: "Select"
                         display: pg.width < Kirigami.Units.gridUnit * 30 ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                         onClicked: selState.active = true
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: "Select albums (or Ctrl+click)"
                     }
                 }

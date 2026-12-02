@@ -67,7 +67,7 @@ Controls.Popup {
                 text: "Close"
                 display: Controls.AbstractButton.IconOnly
                 onClicked: root.close()
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
@@ -91,6 +91,13 @@ Controls.Popup {
             }
         }
 
+        // `tooLarge` (albumdetails.broo:1577): the front cover (or the only image) is over the cover size limit.
+        Controls.Label {
+            Layout.alignment: Qt.AlignHCenter
+            visible: !!root.shownImage && !!root.shownImage.tooLarge
+            text: "This image is too large to use as a cover"
+            color: "white"
+        }
         Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: root.loading; running: visible }
         Controls.Label {
             Layout.alignment: Qt.AlignHCenter
@@ -256,7 +263,7 @@ Controls.Popup {
                     if (!i)
                         return "";
                     const dims = i.width && i.height ? i.width + " x " + i.height : "";
-                    return [i.format || "", dims, i.bpp ? i.bpp + "bpp" : ""].filter(s => s !== "").join(", ");
+                    return [i.format || "", dims, i.bpp ? i.bpp + "bpp" : "", i.tooLarge ? "This image is too large to use as a cover" : ""].filter(s => s !== "").join(", ");
                 }
             }
             Controls.Button {

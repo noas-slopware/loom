@@ -3,12 +3,15 @@
 // keyboard switch belongs to the device's own input method, so it is not offered here.)
 #pragma once
 
+#include <QCoreApplication>
 #include <QCursor>
+#include <QDebug>
 #include <QDir>
 #include <QDirIterator>
 #include <QFont>
 #include <QGuiApplication>
 #include <QObject>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QtQmlIntegration/qqmlintegration.h>
@@ -70,6 +73,17 @@ public:
     {
         QDir(cacheDir()).removeRecursively();
         emit changed();
+    }
+    // Roon's "Restart now": start this program again with the same arguments, then quit. A screenshot, mock or dry
+    // run never launches anything (main.cpp sets sandboxed), it only quits.
+    static inline bool sandboxed = false;
+    Q_INVOKABLE void restart()
+    {
+        if (sandboxed)
+            qInfo() << "BLOCKED restart (test run)";
+        else
+            QProcess::startDetached(QCoreApplication::applicationFilePath(), QCoreApplication::arguments().mid(1));
+        QCoreApplication::quit();
     }
 
 signals:

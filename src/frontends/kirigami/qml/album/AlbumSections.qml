@@ -77,6 +77,9 @@ ColumnLayout {
             required property var modelData
             title: modelData.header + " " + modelData.title + (modelData.subheader ? " " + modelData.subheader : "")
             rows: modelData.albums || []
+            // The box's own "view all" (component_view_all_explore_genre: GMS_go_viewall_explore_genre with this box's albums).
+            showMore: rows.length > 0
+            onMore: Router.window.go("exploregenre", { genre: modelData.genre || modelData.title, title: modelData.title, header: modelData.header || "", albums: modelData.albums || [] })
             Controls.Button {
                 text: modelData.title
                 onClicked: Router.go("genre", modelData.genre || modelData.title)

@@ -11,6 +11,9 @@ Controls.TextField {
     id: root
     property string kind: "places"
     property int maxRows: 6
+    // genres: the language the filter matches the genre terms in (the editors' "Localized genre names" switch =
+    // GenreFocus.TextFilterLanguage); "" matches the English names.
+    property string language: ""
     signal picked(string name)
     // Test hook (the screenshot harness sends key events without text): types this text as the user would.
     property string autoText: ""
@@ -31,7 +34,7 @@ Controls.TextField {
     Timer {
         id: ask
         interval: 250
-        onTriggered: if (root.term !== "") Roon.muse("editPicker", { kind: root.kind, filter: root.term })
+        onTriggered: if (root.term !== "") Roon.muse("editPicker", root.language !== "" ? { kind: root.kind, filter: root.term, language: root.language } : { kind: root.kind, filter: root.term })
     }
 
     Controls.Popup {

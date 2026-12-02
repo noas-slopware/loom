@@ -283,7 +283,7 @@ Kirigami.Page {
                                         Layout.preferredHeight: Layout.preferredWidth
                                         source: "handle-sort"
                                         color: Kirigami.Theme.disabledTextColor
-                                        Controls.ToolTip.visible: handleArea.containsMouse && !handleArea.pressed
+                                        Controls.ToolTip.visible: ClientOptions.tooltips && (handleArea.containsMouse && !handleArea.pressed)
                                         Controls.ToolTip.text: "Drag to reorder"
                                         MouseArea {
                                             id: handleArea
@@ -321,7 +321,7 @@ Kirigami.Page {
                                     Controls.Switch {
                                         enabled: !!fr.modelData.canToggle
                                         checked: !!fr.modelData.enabled
-                                        Controls.ToolTip.visible: hovered
+                                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                         Controls.ToolTip.text: checked ? "Turn this filter off" : "Turn this filter on"
                                         onToggled: Roon.muse("setDspItemEnabled", { oid: fr.modelData.oid, on: checked })
                                     }
@@ -330,7 +330,7 @@ Kirigami.Page {
                                         icon.name: "overflow-menu"
                                         text: "Filter actions"
                                         display: Controls.AbstractButton.IconOnly
-                                        Controls.ToolTip.visible: hovered
+                                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                         Controls.ToolTip.text: text
                                         onClicked: rowMenu.popup(rowMenuBtn, 0, rowMenuBtn.height)
                                         SheetMenu {

@@ -319,36 +319,23 @@ Popup {
                 font.weight: Ui.fontWeightMedium
                 color: Theme.primary
             }
-            Column {
-                width: parent.width
-                spacing: Ui.spacingXS
-                StyledText { text: "Minimum: " + root.rangeLo; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-                DSlider {
-                    width: parent.width
-                    from: parent.parent.loBound
-                    to: parent.parent.hiBound
+            // Roon's number popup (menu_focus_inspector_number): a min input, "-" and a max input; the values clamp to the stat range.
+            Row {
+                spacing: Ui.spacingM
+                NumberField {
+                    width: 140
+                    steppers: false
+                    from: parent.parent.loBound; to: parent.parent.hiBound
                     value: root.rangeLo
-                    onMoved: v => {
-                        const n = Math.round(v);
-                        root.rangeLo = n;
-                        if (root.rangeHi < n) root.rangeHi = n;
-                    }
+                    onCommit: v => { root.rangeLo = Math.round(v); if (root.rangeHi < root.rangeLo) root.rangeHi = root.rangeLo; }
                 }
-            }
-            Column {
-                width: parent.width
-                spacing: Ui.spacingXS
-                StyledText { text: "Maximum: " + root.rangeHi; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-                DSlider {
-                    width: parent.width
-                    from: parent.parent.loBound
-                    to: parent.parent.hiBound
+                StyledText { anchors.verticalCenter: parent.verticalCenter; text: "-" }
+                NumberField {
+                    width: 140
+                    steppers: false
+                    from: parent.parent.loBound; to: parent.parent.hiBound
                     value: root.rangeHi
-                    onMoved: v => {
-                        const n = Math.round(v);
-                        root.rangeHi = n;
-                        if (root.rangeLo > n) root.rangeLo = n;
-                    }
+                    onCommit: v => { root.rangeHi = Math.round(v); if (root.rangeLo > root.rangeHi) root.rangeLo = root.rangeHi; }
                 }
             }
         }

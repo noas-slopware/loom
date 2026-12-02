@@ -12,7 +12,6 @@ ColumnLayout {
     spacing: 0
     readonly property var info: Roon.storage || ({})
     readonly property var itunes: info.itunes || ({})
-    property var removeLocation: null
     property var legacyLocation: null
 
     // Screenshot / deep-link hook: open one of this section's dialogs by name.
@@ -21,7 +20,7 @@ ColumnLayout {
         else if (which === "storageedit") { const l = (Roon.storage.locations || []).find(x => x.canEditOptions && x.type === "CIFSShare") || (Roon.storage.locations || []).find(x => x.canEditOptions); if (l) storageDialog.openEdit(l); }
         else if (which === "storagepicker") { storageDialog.openAdd(); storageDialog.openPicker(); }
         else if (which === "storageshare") storageShare.open();
-        else if (which === "storageremove") { const l = (Roon.storage.locations || []).find(x => x.canRemove); if (l) { root.removeLocation = l; removeStorage.open(); } }
+        else if (which === "storageremove") { const l = (Roon.storage.locations || []).find(x => x.canRemove); if (l) Roon.muse("storageRemove", { oid: l.oid }); }
         else if (which === "itunesremove") { const l = (root.itunes.locations || [])[0]; if (l) { root.legacyLocation = l; legacyDialog.open(); } }
     }
     function addFolder() { storageDialog.openAdd(); }
@@ -143,7 +142,7 @@ ColumnLayout {
                             icon.name: "overflow-menu"
                             text: "More"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: locMenu.popup(locMore, locMore.width - locMenu.width, locMore.height)
                             SheetMenu {
@@ -174,7 +173,9 @@ ColumnLayout {
                                     height: visible ? implicitHeight : 0
                                     text: "Remove"
                                     icon.name: "edit-delete"
-                                    onTriggered: { root.removeLocation = loc.modelData; removeStorage.open(); }
+                                    // Roon removes a normal folder at once ("Removing folder..." row state from loomd); only a legacy
+                                    // iTunes library asks first (legacyDialog below).
+                                    onTriggered: Roon.muse("storageRemove", { oid: loc.modelData.oid })
                                 }
                             }
                         }
@@ -225,7 +226,7 @@ ColumnLayout {
                             icon.name: "edit-delete"
                             display: Controls.AbstractButton.IconOnly
                             text: "Remove"
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: { root.legacyLocation = it.modelData; legacyDialog.open(); }
                         }
@@ -240,20 +241,5 @@ ColumnLayout {
     SettingsITunesRemoveDialog {
         id: legacyDialog
         onConfirmed: { if (root.legacyLocation) Roon.muse("storageRemove", { oid: root.legacyLocation.oid }); }
-    }
-    // Loom asks before it removes a folder (Roon removes it at once and shows "Removing").
-    Kirigami.PromptDialog {
-        id: removeStorage
-        title: "Remove folder?"
-        subtitle: "Roon will stop watching this folder and its tracks leave your library. Your files are not deleted."
-        standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: removeStorage.close() },
-            Kirigami.Action {
-                text: "Remove"
-                icon.name: "edit-delete"
-                onTriggered: { if (root.removeLocation) Roon.muse("storageRemove", { oid: root.removeLocation.oid }); removeStorage.close(); }
-            }
-        ]
     }
 }

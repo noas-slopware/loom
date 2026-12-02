@@ -289,7 +289,7 @@ Controls.Popup {
         Layout.preferredHeight: root.compact ? Kirigami.Units.gridUnit * 2.5 : -1
         display: Controls.AbstractButton.IconOnly
         checkable: false
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
     }

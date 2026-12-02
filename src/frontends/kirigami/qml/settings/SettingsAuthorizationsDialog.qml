@@ -137,7 +137,7 @@ SheetDialog {
                         icon.name: row.isSelf ? "lock" : "edit-delete"
                         display: Controls.AbstractButton.IconOnly
                         text: row.isSelf ? "Required" : "Remove"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.revokeAuthorization(row.modelData.oid)
                     }

@@ -141,7 +141,7 @@ Kirigami.ScrollablePage {
                 icon.name: "overflow-menu"
                 text: "More"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: Router.window.openContextMenu("genre", page.g.oid || "", { header: true, title: page.name })
@@ -241,12 +241,12 @@ Kirigami.ScrollablePage {
                     }
                     Controls.ToolButton {
                         icon.name: "go-up"; text: "Page up"; display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
                         onClicked: page.pageBy(-1)
                     }
                     Controls.ToolButton {
                         icon.name: "go-down"; text: "Page down"; display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
                         onClicked: page.pageBy(1)
                     }
                 }

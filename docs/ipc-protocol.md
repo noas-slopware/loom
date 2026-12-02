@@ -264,7 +264,7 @@ Without the internal link, `group`, `ungroup` and `transfer` go through the exte
 
 Prop `storage {locations:[{oid, id, name, type: "WatchedFolder"|"DefaultMusicFolder"|"CIFSShare", path, isOnline, isEnabled, offlineReason, isScanning, scannedFileCount, musicFileCount, lastScanMs, realTime, canRemove, canEnableDisable, canRescan, canEditLocation, canEditOptions, config{ignorePatterns, ignoreItunes, ignorePlaylists, rescanDelay, schedule}}], defaultIgnorePatterns}`. Row menu entries only when the matching `can*` is true: Force rescan (`storageRescan {oid}`), Disable/Enable (`storageDisable|storageEnable {oid}`), Edit (`storageEdit {oid, entry?, ignorePatterns?, ignoreItunes?, ignorePlaylists?, rescanDelay?, schedule?}`), Remove (`storageRemove {oid}`, confirm first).
 
-Add folder: `storageDrives` -> prop `storageBrowse {drives:[{oid, title, subtitle, type, error, root, default}]}`; `storageEntries {drive, entry}` -> `storageBrowse {drive, entry, path, isRoot, entries:[{oid, name, path, restricted, readOnly}]}` (folders on the Core machine); `storageNewFolder {drive, entry, name}`; then `storageAdd {entry, ignorePatterns, ignoreItunes, ignorePlaylists, rescanDelay, schedule}`; `storageCloseBrowse` when the dialog closes. Network share: `storageAddShare {path, username, password, workgroup}`, `storageRemoveShare {drive}`. `rescanDelay` is in hours (Roon's "Automatic rescan interval"); `schedule` = "Only rescan during scheduled background work".
+Add folder: `storageDrives` -> prop `storageBrowse {drives:[{oid, title, subtitle, type, error, root, default}]}`; `storageEntries {drive, entry}` -> `storageBrowse {drive, entry, path, isRoot, restricted, readOnly, entries:[{oid, name, path, restricted, readOnly}], files}` (folders on the Core machine; top-level `restricted` is the open folder's `IsRestrictedAccess`: Roon's warning "Using this directory is not recommended in Roon. Using paths in this directory will most likely cause usability and potentially data loss problems now, and in the future."; the macOS /Volumes warning needs a macOS client and never shows); `storageEntries {drive, entry, up: n}` goes `n` folders up from `entry` (Roon's breadcrumb: Drive.CdUp(count), `GetParent` n times) and lists that folder; `storageNewFolder {drive, entry, name}`; then `storageAdd {entry, ignorePatterns, ignoreItunes, ignorePlaylists, rescanDelay, schedule}`; `storageCloseBrowse` when the dialog closes. Network share: `storageAddShare {path, username, password, workgroup}`, `storageRemoveShare {drive}`. `rescanDelay` is in hours (Roon's "Automatic rescan interval"); `schedule` = "Only rescan during scheduled background work".
 
 Files in the chooser (ST-59): `storageBrowse` also has `files: [{oid, name, path, restricted, readOnly, isDirectory: false, size, sizeText}]`, the folder's files that aren't hidden (Roon's Drive.Cd lists folders first, then files, each by name; `entries` stay folders only and now carry `isDirectory: true`, `size`, `sizeText: ""`). Roon draws the size on file rows only, as `format_file_size` prints it (`sizeText`): "N bytes" under 1000, "N KB" (rounded up) under 1000000, "N.N MB" / "N.N GB" (one decimal, rounded down). A file row isn't a folder: tapping it only selects it, as in Roon.
 
@@ -1453,8 +1453,26 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
   "This folder does not support sub-folders", "Folder hierarchy is too deep.", "There was an Unexpected error: <status>"),
   `createSmartPlaylist` ("Enter a valid name" / "There was an Unexpected error: <status>") and `versionsGroup` (ok with
   `albumKey` / `albumOid` of the primary album, to open its versions as Roon does).
-- `exportPauseAll` (= exportCancel), `exportResumeAll` (Export.RetryAll: the last paused or failed group runs again; the
-  destination's .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: only a finished group goes).
+- Exports are Roon's client queue (Export.cs): every `exportRun {dest, cleanUp?}` adds a group made from the current
+  `exportInfo` to the active list, and the groups run one at a time (Export._Spin). Prop `exports {active, completed,
+  failed, isActive}`: rows `{id, status, statusText, location, started, ended?, trackCount, completedTrackCount,
+  failedTrackCount, playlistCount, completedPlaylistCount, failedPlaylistCount, progressText, failedText}` (dialog_exports,
+  topbar.broo:1914-1962: statusText "Exporting" / "Queued" / "Paused" / "" (Success) / "Failed, out of space" / "Failed,
+  destination not available" / "Failed, not authorized" / "Failed"; progressText "X of 1 track" / "X of N tracks", a
+  queued group "N tracks"; failedText "1 track failed" / "N tracks failed"; Roon lists failed, then active, then
+  completed). `exportRun` stays the running (or last) group's detail.
+- `exportPauseAll` (= exportCancel; Export.PauseAll: every active group Paused, the running one after its current track),
+  `exportResumeAll` (Export.RetryAll: failed groups back to the active list, Paused ones Pending; the destination's
+  .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: the completed list empties).
+- `cores[]` (the Core chooser, win_choosebroker, SH-71): `{id, name, version, host, ipAddress, osVersion, lastSeenMs,
+  status, statusText}`. `status` connecting | initializing | ready | connectionFailed | updateRequired, `statusText`
+  "Connecting..." / "Initializing..." / "Ready" / "Connection failed" / "Update required". Roon's DistributedBroker
+  connects to every Core it discovers (RemoteBrokerV2.Heartbeat); loomd opens a short Session to each Core other than
+  its own when discovery finds it (again at most once a minute while discovery answers), takes the first handshake
+  reply (ConnectResponse -> ready, InvalidVersionResponse -> updateRequired, closed -> connectionFailed) and closes
+  it. Its own Core's status is the live session's. `lastSeenMs` is the last discovery reply (RemoteBrokerV2._last_seen;
+  Roon: "Last seen <time ago>" under "Connection failed"). `osVersion` comes from the discovery reply when the Core
+  sends one.
 - `disconnectCore`: the Server card's "Disconnect": both links drop, the chosen Core is forgotten, discovery keeps `cores`
   filled and nothing connects until `chooseCore` / `connectManualCore`.
 - `focusMore {column: "tags", tagProfile?, sharedTags?}`: the Tags picker's whose-tags drop-down; rows carry `profile`,
