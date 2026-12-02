@@ -111,7 +111,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        color: root.clean ? Theme.withAlpha("#000000", 0.9)
+        color: root.clean && !Theme.isLight ? Theme.withAlpha("#000000", 0.9)
              : Theme.withAlpha(Theme.surface, (root.photoKey !== "" ? (Theme.isLight ? 0.4 : 0.55) : (Theme.isLight ? 0.55 : 0.6))
                                               + (root.textPage ? 0.18 : 0) + (root.channel ? 0.1 : 0))
     }
