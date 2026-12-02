@@ -206,9 +206,9 @@ Kirigami.ScrollablePage {
                         { title: "YOUR FILES", icon: "folder-music", action: "Add folder",
                           text: "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way.", go: "storage" },
                         { title: "Add some music", icon: "internet-services", action: "Connect a service",
-                          text: "Roon helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.", go: "services" },
+                          text: "Loom helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.", go: "services" },
                         { title: "Play some music", icon: "media-playback-start", action: "Search",
-                          text: "As you listen to music, Roon learns what you love and makes recommendations just for you. Your recommendations will appear here, so get started by searching for your favorites now!", go: "search" }
+                          text: "As you listen to music, Loom learns what you love and makes recommendations just for you. Your recommendations will appear here, so get started by searching for your favorites now!", go: "search" }
                     ]
                     delegate: Kirigami.AbstractCard {
                         id: emptyCard
@@ -324,7 +324,7 @@ Kirigami.ScrollablePage {
                     Controls.Label {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
-                        text: "Roon’s classic way to explore your library and re-discover music you’ve collected."
+                        text: "The classic way to explore your library and re-discover music you’ve collected."
                     }
                 }
                 Kirigami.Icon {

@@ -109,12 +109,12 @@ ColumnLayout {
         Layout.fillWidth: true
         visible: !root.isWork
         spacing: Kirigami.Units.largeSpacing
-        Head { text: "Visibility in Roon" }
+        Head { text: "Visibility in Loom" }
         OptRow {
             label: "Hide " + root.noun
             icon: "view-hidden"
-            text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings."
-                               : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings."
+            text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Loom, although this can be changed from Settings."
+                               : "Sets these tracks as hidden. Hidden tracks are not shown in Loom by default, although this can be changed from Settings."
             onTriggered: { root.send("libHide", { hide: true }); root.host.closeEditor(); }
         }
         OptRow {
@@ -159,7 +159,7 @@ ColumnLayout {
         visible: !root.isWork
         label: "Delete " + root.noun
         icon: "edit-delete"
-        text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."
+        text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your library."
         onTriggered: { const k = root.kind, o = root.oids; root.host.closeEditor(); Roon.muse("previewDelete", { kind: k, oids: o }); }
     }
 

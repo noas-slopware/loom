@@ -12,6 +12,8 @@ Kirigami.ScrollablePage {
     property bool composersMode: false
     property var navArgs: ({})
     function reload() {}
+    // The page's own scroll bar is off: the grid carries the section scroll bar (SectionScrollBar), which takes barW of its right edge.
+    verticalScrollBarPolicy: Controls.ScrollBar.AlwaysOff
 
     readonly property string sortPageKey: composersMode ? "composers" : "artists"
     property var bar: null
@@ -67,9 +69,14 @@ Kirigami.ScrollablePage {
     GridView {
         id: grid
         readonly property real gap: Kirigami.Units.largeSpacing
-        readonly property int columns: Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 9.5)))
+        // The page gutter is largeSpacing: the cells keep gap / 2 each, the grid's margins make up the rest.
+        readonly property real inset: Math.max(0, Kirigami.Units.largeSpacing - gap / 2)
+        leftMargin: inset
+        rightMargin: inset
+        readonly property real barW: Kirigami.Settings.isMobile ? 0 : sectionBar.implicitWidth
+        readonly property int columns: Math.max(2, Math.floor((width - barW - inset * 2) / (Kirigami.Units.gridUnit * 9.5)))
         clip: true
-        cellWidth: Math.floor(width / columns)
+        cellWidth: Math.floor((width - barW - inset * 2) / columns)
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 2.2
         model: pg.listModel
         boundsBehavior: Flickable.StopAtBounds
@@ -77,17 +84,17 @@ Kirigami.ScrollablePage {
         Component.onCompleted: forceActiveFocus()
         Keys.onPressed: ev => ev.accepted = jump.handleKey(ev)
         onContentYChanged: if (bar) bar.dismissTip()
-        Controls.ScrollBar.vertical: SectionScrollBar { page: pg.sortPageKey; view: grid }
+        Controls.ScrollBar.vertical: SectionScrollBar { id: sectionBar; page: pg.sortPageKey; view: grid }
         TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: grid.forceActiveFocus() }
         JumpPanel { id: jump; page: pg.sortPageKey; view: grid }
 
         header: Item {
-            width: grid.width
+            width: grid.width - grid.barW - grid.inset * 2
             height: headCol.implicitHeight + Kirigami.Units.largeSpacing
             ColumnLayout {
                 id: headCol
-                x: Kirigami.Units.smallSpacing
-                width: parent.width - Kirigami.Units.smallSpacing * 2
+                x: Kirigami.Units.largeSpacing - grid.inset
+                width: parent.width - (Kirigami.Units.largeSpacing - grid.inset) * 2
                 spacing: Kirigami.Units.smallSpacing
                 // Roon: "4 of 879 composers · Show all composers" on one line.
                 RowLayout {

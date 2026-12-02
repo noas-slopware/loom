@@ -159,7 +159,7 @@ SheetDialog {
             wrapMode: Text.Wrap
             font: Ui.smallFont
             color: Kirigami.Theme.disabledTextColor
-            text: "Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone."
+            text: "Your age and birthday are used to improve and personalize music recommendations. Loom never shares your age with anyone."
         }
 
         // "Connected to your profile": the scrobblers (edit only).

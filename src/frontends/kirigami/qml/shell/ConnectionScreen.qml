@@ -186,7 +186,7 @@ Controls.Popup {
             }
             Para {
                 text: Roon.internalLink === "connecting"
-                      ? "Roon is still trying to connect, but it's taking longer than normal."
+                      ? "Loom is still trying to connect, but it's taking longer than normal."
                       : "Your Roon Server doesn't seem to be running."
             }
             Para { text: "Check that your Roon Server is on and connected. You may also want to confirm your network settings and firewall." }

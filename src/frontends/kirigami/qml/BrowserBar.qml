@@ -287,6 +287,7 @@ ColumnLayout {
         x: sortButton.width - width
         y: -height - Kirigami.Units.smallSpacing
         padding: Kirigami.Units.largeSpacing
+        margins: Kirigami.Units.largeSpacing   // stays inside the window (on a phone the sort button is at the left edge)
         closePolicy: Controls.Popup.CloseOnPressOutside | Controls.Popup.CloseOnEscape
         background: Rectangle {
             radius: Kirigami.Units.cornerRadius * 2

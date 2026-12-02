@@ -419,7 +419,7 @@ SheetDialog {
     // The link "Edit tracks" (edit_albums.track_edit_help).
     Kirigami.PromptDialog {
         title: "Edit tracks"
-        subtitle: "To Edit tracks in Roon, select them with a right-click (or a long tap on touch) then choose Edit"
+        subtitle: "To Edit tracks in Loom, select them with a right-click (or a long tap on touch) then choose Edit"
         visible: root.helpAsked
         standardButtons: Kirigami.Dialog.Close
         onClosed: root.helpAsked = false
