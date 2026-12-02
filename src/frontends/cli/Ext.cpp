@@ -17,6 +17,7 @@ const std::vector<ExtVerb> &extVerbs()
         extNow(v);
         extRadio(v);
         extShelf(v);
+        extMisc(v);
         return v;
     }();
     return all;
@@ -28,6 +29,7 @@ const std::vector<ExtNoun> &extNouns()
         {"merge", "Merge artists, composers or compositions."},
         {"item", "What Roon's item menus do for one item: menu, add to playlist or tag, lyrics."},
         {"searches", "Search with every section, and the recent searches."},
+        {"import", "Copy files into the library, and the duplicate files found."},
         {"view", "The filter, heart, Focus and sort of the library browsers (My Albums, Artists, Tracks, ...)."},
     };
     return all;

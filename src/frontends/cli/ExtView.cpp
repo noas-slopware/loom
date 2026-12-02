@@ -188,6 +188,9 @@ bool parseWant(const std::string &t, Want *w)
 }
 
 // Resolves the wanted values one after the other (a "View more" search is a call and an answer), then cb(rows, error).
+// Where the Focus columns of the current command are: the panel (focusColumns), or a detail page's own panel (artist.discographyFocus, ...).
+std::string gColumnsPath = "focusColumns";
+
 void resolveFocus(App &a, std::shared_ptr<std::vector<Want>> wants, size_t i, std::shared_ptr<Json> rows, std::function<void(const Json &, const std::string &)> cb)
 {
     if (i >= wants->size()) {
@@ -195,7 +198,7 @@ void resolveFocus(App &a, std::shared_ptr<std::vector<Want>> wants, size_t i, st
         return;
     }
     const Want w = (*wants)[i];
-    const Json cols = a.store.prop("focusColumns");
+    const Json cols = jpath(a.store.props(), gColumnsPath);
     const Json *col = columnNamed(cols, w.col);
     if (!col) {
         // A flag or a range of the Inspector columns (corrupt, banned, trackcount, ...) is named by its own id.
@@ -803,6 +806,175 @@ void smartShow(ExtCtx &c)
     });
 }
 
+// ---- the browsers of detail pages: an artist's Discography / Recordings / Compositions, a composition's Albums / Recordings --------------
+
+struct DetailKind {
+    const char *noun, *which, *call, *viewProp, *focusPath;
+};
+const DetailKind kDetails[] = {
+    {"artist", "discography", "artistDiscographyView", "discographyView", "artist.discographyFocus"},
+    {"artist", "recordings", "artistRecordingsView", "recordingsView", "artist.recordingsFocus"},
+    {"artist", "works", "artistWorksView", "worksView", "artist.worksFocus"},
+    {"work", "albums", "workView", "view", "work.focus"},
+    {"work", "recordings", "workView", "view", "work.focus"},
+};
+
+// loom artist view KEY discography|recordings|works / loom work view KEY albums|recordings
+//   [--sort SORT[:asc|desc]] [--text TEXT] [--favorites on|off] [--set library=on|off] [--set complete=on|off] [--focus COLUMN=VALUE]...
+void detailView(ExtCtx &c)
+{
+    App &a = c.a;
+    const std::string noun = a.o.command, key = c.pos[0], which = lower(c.pos[1]);
+    const DetailKind *dk = nullptr;
+    for (const DetailKind &d : kDetails)
+        if (noun == d.noun && which == d.which)
+            dk = &d;
+    if (!dk) {
+        a.fail(Usage, noun == "artist" ? "WHICH is discography, recordings or works" : "WHICH is albums or recordings");
+        return;
+    }
+    a.ipc.call(noun == "artist" ? "openArtist" : "openWork", Json{{"key", key}});
+    const std::string prop = noun;
+    waitPropNow(a, "", [&a, prop, key] { const Json &v = a.store.prop(prop); return jstr(v, "key") == key || jstr(v, "oid") == key; }, 9000, [&a, dk, which, key](bool ok) {
+        if (!ok) {
+            a.fail(Failed, "Roon didn't open that page.");
+            return;
+        }
+        const std::string noun2 = dk->noun;
+        const Json page = a.store.prop(noun2);
+        Json view = noun2 == "artist" ? jget(page, dk->viewProp) : jget(page, "view");
+        if (!view.is_object())
+            view = Json::object();
+        if (noun2 == "work")
+            view["view"] = which;
+        if (a.o.values.count("text"))
+            view["text"] = a.o.value("text");
+        if (a.o.values.count("favorites")) {
+            bool on = false;
+            if (!parseSwitch(a.o.value("favorites"), &on)) {
+                a.fail(Usage, "--favorites takes on or off");
+                return;
+            }
+            view["favorites"] = on;
+        }
+        for (const std::string &t : a.o.all("set")) {
+            const size_t eq = t.find('=');
+            const std::string k = t.substr(0, eq);
+            bool on = false;
+            if (eq == std::string::npos || (k != "library" && k != "complete") || !parseSwitch(t.substr(eq + 1), &on)) {
+                a.fail(Usage, "--set takes library=on|off or complete=on|off (recordings: Only complete performances)");
+                return;
+            }
+            view[k] = on;
+        }
+        for (const std::string &t : a.o.all("match")) {
+            const size_t eq = t.find('=');
+            const std::string v = eq == std::string::npos ? "" : lower(t.substr(eq + 1));
+            if (eq == std::string::npos || (v != "all" && v != "any")) {
+                a.fail(Usage, "--match takes COLUMN=all or COLUMN=any");
+                return;
+            }
+            view["modes"][t.substr(0, eq)] = v;
+        }
+        if (a.o.values.count("sort")) {
+            std::string s = a.o.value("sort"), dir;
+            if (const size_t cpos = s.find(':'); cpos != std::string::npos) {
+                dir = lower(s.substr(cpos + 1));
+                s.resize(cpos);
+            }
+            static const char *sorts[] = {"Popularity", "Date", "ReleaseDate", "Title", "AlbumTitle"};
+            std::string found;
+            for (const char *x : sorts)
+                if (lower(x) == lower(s))
+                    found = x;
+            if (found.empty() || (!dir.empty() && dir != "asc" && dir != "desc")) {
+                a.fail(Usage, "--sort is Popularity, Date, ReleaseDate, Title or AlbumTitle, then :asc or :desc");
+                return;
+            }
+            view[noun2 == "work" ? "ordering" : "sort"] = found;
+            if (!dir.empty())
+                view["ascending"] = dir == "asc";
+        }
+        auto send = [&a, dk, noun2, view, key](const Json &focusRows, bool replace) {
+            Json v = view;
+            if (replace)
+                v["focus"] = focusRows;
+            a.ipc.call(dk->call, noun2 == "artist" ? Json{{"view", v}} : v);
+            a.awaitMessage(900, [&a, v](const std::string &) {
+                if (a.o.json)
+                    a.printJson(v);
+                else
+                    a.out("Applied: " + v.dump());
+                a.done(Ok);
+            });
+        };
+        const auto &focusArgs = a.o.all("focus");
+        if (focusArgs.empty()) {
+            if (view.empty() || (a.o.values.empty() && a.o.all("set").empty())) {
+                // nothing to change: show the panel and the view
+                const std::string fp = dk->focusPath;
+                const Json &cols = jpath(a.store.props(), fp);
+                if (a.o.json) {
+                    a.printJson(Json{{"view", view}, {"focus", cols}});
+                } else {
+                    a.out(a.bold(noun2 + " " + which) + a.dim("  " + view.dump()));
+                    for (const auto &col : cols) {
+                        a.out(sanitize(jstr(col, "title")) + a.dim("  [" + jstr(col, "id") + "]"));
+                        for (const auto &v : jget(col, "values"))
+                            a.out("    " + fitCols(sanitize(jstr(v, "text")), 30) + fitCols(std::to_string(jint(v, "count")), 8) + a.dim(jstr(v, "id")) + (jbool(v, "selected") ? "  applied" : ""));
+                    }
+                }
+                a.done(Ok);
+                return;
+            }
+            send(Json::array(), false);
+            return;
+        }
+        auto wants = std::make_shared<std::vector<Want>>();
+        for (const std::string &t : focusArgs) {
+            Want w;
+            if (!parseWant(t, &w)) {
+                a.fail(Usage, "--focus takes COLUMN=VALUE or COLUMN!=VALUE");
+                return;
+            }
+            wants->push_back(w);
+        }
+        gColumnsPath = dk->focusPath;
+        resolveFocus(a, wants, 0, std::make_shared<Json>(Json::array()), [&a, send](const Json &rows, const std::string &err) {
+            gColumnsPath = "focusColumns";
+            if (!err.empty()) {
+                a.fail(Failed, err);
+                return;
+            }
+            send(rows, true);
+        });
+    });
+}
+
+void artistLibrarySort(ExtCtx &c)
+{
+    App &a = c.a;
+    std::string s = c.pos[0], dir;
+    if (const size_t cpos = s.find(':'); cpos != std::string::npos) {
+        dir = lower(s.substr(cpos + 1));
+        s.resize(cpos);
+    }
+    static const char *sorts[] = {"Popularity", "ReleaseDate", "Title"};
+    std::string found;
+    for (const char *x : sorts)
+        if (lower(x) == lower(s))
+            found = x;
+    if (found.empty()) {
+        a.fail(Usage, "SORT is Popularity, ReleaseDate or Title (then :asc or :desc)");
+        return;
+    }
+    Json args = Json{{"sort", found}};
+    if (!dir.empty())
+        args["ascending"] = dir == "asc";
+    a.ipc.call("artistLibrarySort", args);
+    finishSent(a, "Sorted albums in my library by " + found + ".");
+}
+
 } // namespace
 
 void extView(std::vector<ExtVerb> &out)
@@ -821,6 +993,9 @@ void extView(std::vector<ExtVerb> &out)
         {"view", "smart-update", "PLAYLIST_OID [--page albums|tracks]", "Save the stored view into an existing Smart Playlist.", "LB-109", 1, smartUpdate},
         {"view", "smart-edit", "PLAYLIST_OID", "Load a Smart Playlist's focus into its browser's view (Edit Focus).", "LB-109 LB-39", 1, smartEdit},
         {"view", "smart-show", "PLAYLIST_OID", "Show the focus saved in a Smart Playlist.", "LB-109", 1, smartShow},
+        {"artist", "view", "KEY discography|recordings|works [--sort Popularity|Date|ReleaseDate|Title[:asc|desc]] [--text TEXT] [--favorites on|off] [--set library=on] [--set complete=on] [--focus COLUMN=VALUE]...", "Change what an artist's Discography, Recordings or Compositions list shows (sort, filter, Library toggle, Only complete performances, Focus). Without options it shows the Focus columns.", "DT-68 DT-69 DT-70 DT-97 DT-131", 2, detailView},
+        {"work", "view", "KEY albums|recordings [--sort ...] [--text TEXT] [--favorites on|off] [--set library=on] [--set complete=on] [--focus COLUMN=VALUE]...", "The same for a composition page: View Albums / Recordings, Sort by, Only complete recordings, Filter, Focus.", "DT-97 DT-131", 2, detailView},
+        {"artist", "library-sort", "SORT[:asc|desc]", "Sort the \"Albums in my library\" of the artist page (Popularity, ReleaseDate, Title).", "DT-56", 1, artistLibrarySort},
     };
     for (const ExtVerb &v : table)
         out.push_back(v);

@@ -343,6 +343,33 @@ void albumDiscVersions(ExtCtx &c)
     });
 }
 
+void artistFind(ExtCtx &c)
+{
+    App &a = c.a;
+    std::string text;
+    for (size_t i = 0; i < c.pos.size(); ++i)
+        text += (i ? " " : "") + c.pos[i];
+    a.ipc.call("artistPicker", Json{{"filter", text}});
+    waitProp(a, "artistPicker", [&a, text] { const Json &p = a.store.prop("artistPicker"); return jstr(p, "filter") == text && !jbool(p, "loading"); }, 8000, [&a](bool ok) {
+        const Json p = a.store.prop("artistPicker");
+        a.ipc.call("artistPickerClear");
+        if (!ok) {
+            a.fail(TimedOut, "Roon didn't answer in time.");
+            return;
+        }
+        if (a.o.json) {
+            a.printJson(jget(p, "rows"));
+            a.done(Ok);
+            return;
+        }
+        if (jget(p, "rows").empty())
+            a.out(a.dim("No results found"));
+        for (const auto &r : jget(p, "rows"))
+            a.out("  " + fitCols(jstr(r, "key"), 12) + sanitize(!jstr(r, "name").empty() ? jstr(r, "name") : jstr(r, "title")) + (jstr(r, "subtitle").empty() ? "" : a.dim(" - " + sanitize(jstr(r, "subtitle")))));
+        a.done(Ok);
+    });
+}
+
 } // namespace
 
 void extPage(std::vector<ExtVerb> &out)
@@ -350,6 +377,7 @@ void extPage(std::vector<ExtVerb> &out)
     static const ExtVerb table[] = {
         {"artist", "sections", "KEY", "List the sections of an artist page (what `artist section` can print).", "DT-56 DT-61 DT-71", 1, sectionsList},
         {"artist", "section", "KEY NAME [--limit N]", "Print one section of the artist page: libraryGroups, discography, featuredCollaboration, coveredPerformer, shows, recordings, heyday, alsoFrom, newReleases, ... (NAME may be a dotted path).", "DT-56 DT-61 DT-67 DT-69 DT-71", 2, sectionShow},
+        {"artist", "find", "TEXT...", "Choose artist: search the artists by name (the picker of the artist pages); the first column is the KEY the artist verbs take.", "DT-86", 1, artistFind},
         {"artist", "bio", "KEY [--select N]", "The biography with its sources (Roon's text picker) and the artists and albums mentioned in it.", "DT-53", 1, artistBio},
         {"artist", "concerts", "KEY", "Upcoming concerts of an artist.", "DT-66", 1, artistConcerts},
         {"album", "sections", "KEY", "List the sections of an album page.", "DT-32", 1, sectionsList},
