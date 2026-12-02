@@ -406,6 +406,27 @@ void App::handle(const InputEvent &e)
         scheduleRender();
         return;
     }
+    if (!m_menu.empty()) {
+        handleMenu(e);
+        scheduleRender();
+        return;
+    }
+    if (m_browseFilterEditing) {
+        handleText(e, m_browseFilter, [this] {
+            m_browseFilterEditing = false;
+            const std::string page = browsePage();
+            if (!page.empty()) {
+                Json v = jget(m_store.prop("browserViews"), page);
+                if (!v.is_object())
+                    v = Json::object();
+                v["filter"] = base::trimmed(m_browseFilter);
+                m_ipc.call("browserView", Json{{"page", page}, {"view", v}});
+            }
+            m_browse = {};
+        }, [this] { m_browseFilterEditing = false; });
+        scheduleRender();
+        return;
+    }
     if (m_searchEditing) {
         handleText(e, m_searchText, [this] {
             m_searchEditing = false;
@@ -476,6 +497,8 @@ void App::go(View v)
         m_searchEditing = true;
     if (v == View::Library)
         m_filterText = currentFilter();
+    if (v == View::Browse)
+        browseLoad();
 }
 
 void App::back()
@@ -531,6 +554,14 @@ void App::playItem(const Json &row, const std::string &kind, const std::string &
             return;
         }
         m_ipc.call("playHome", Json{{"kind", "playlist"}, {"oid", jstr(row, "oid")}, {"how", how}});
+    } else if (kind == "mix") {
+        m_ipc.call("playHome", Json{{"kind", "mix"}, {"oid", jstr(row, "oid")}, {"how", how}});
+    } else if (kind == "work") {
+        m_ipc.call("playWork", Json{{"how", how}, {"oid", jstr(row, "oid")}});
+    } else if (kind == "genre") {
+        m_ipc.call("playGenre", Json{{"name", client2::firstStr(row, {"key", "title"})}, {"how", how}});
+    } else if (kind == "tag") {
+        m_ipc.call("playTag", Json{{"id", jstr(row, "key")}, {"how", how}});
     } else if (kind == "track") {
         m_ipc.call("trackAction", Json{{"oid", jstr(row, "oid")}, {"action", how == "shuffle" ? std::string("now") : how}});
     } else {
@@ -591,11 +622,17 @@ void App::seekBy(double delta)
     seekTo(m_store.position() + delta);
 }
 
+const char *App::libPage(int tab)
+{
+    static const char *pages[] = {"albums", "artists", "tracks", "composers", "works"};
+    return pages[std::clamp(tab, 0, 4)];
+}
+
 std::string App::currentFilter() const
 {
     if (m_libTab == 0)
         return jstr(m_store.prop("albumsView"), "filter");
-    return jstr(jget(m_store.prop("browserViews"), m_libTab == 1 ? "artists" : "tracks"), "filter");
+    return jstr(jget(m_store.prop("browserViews"), libPage(m_libTab)), "filter");
 }
 
 void App::applyFilter()
@@ -610,13 +647,13 @@ void App::applyFilter()
         m_ipc.setProp("albumsView", v);
         m_albums = {};
     } else {
-        const std::string page = m_libTab == 1 ? "artists" : "tracks";
+        const std::string page = libPage(m_libTab);
         Json v = jget(m_store.prop("browserViews"), page);
         if (!v.is_object())
             v = Json::object();
         v["filter"] = filter;
         m_ipc.call("browserView", Json{{"page", page}, {"view", v}});
-        (m_libTab == 1 ? m_artists : m_tracks) = {};
+        (m_libTab == 1 ? m_artists : m_libTab == 2 ? m_tracks : m_libTab == 3 ? m_composers : m_works) = {};
     }
 }
 
@@ -640,16 +677,17 @@ bool App::handleGlobal(const InputEvent &e)
     case '4': go(View::Search); return true;
     case '5': go(View::Lyrics); return true;
     case '6': go(View::Muse); return true;
+    case '7': go(View::Browse); return true;
     case KeyTab:
     case KeyBackTab: {
-        static const View order[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse};
+        static const View order[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse, View::Browse};
         int i = 0;
-        for (int j = 0; j < 6; ++j)
+        for (int j = 0; j < 7; ++j)
             if (order[j] == m_view)
                 i = j;
         if (m_view == View::Album || m_view == View::Artist)
             i = 2;
-        go(order[(i + (k == KeyTab ? 1 : 5)) % 6]);
+        go(order[(i + (k == KeyTab ? 1 : 6)) % 7]);
         return true;
     }
     case ' ':

@@ -11,7 +11,8 @@ is Loom's full-screen terminal client of
 Loom's Roon backend daemon (started when it isn't running). It shows what plays with its cover
 art, the signal path quality dot in Roon's colours and synced lyrics, and has the queue with
 Roon Radio, the library (album grid with covers, artists, tracks), search, album and artist
-pages, MUSE and a zone picker. It follows the terminal's light or dark background.
+pages, MUSE, a zone picker and a Browse view (Home, History, Listen Later, Genres, Tags,
+Playlists). It follows the terminal's light or dark background.
 .PP
 Cover art uses the Kitty graphics protocol (Kitty, Ghostty, WezTerm, Konsole), iTerm2 inline
 images (iTerm2, WezTerm, mintty, VS Code), Sixel (foot, xterm, WezTerm, mlterm, Konsole, Windows
@@ -42,8 +43,8 @@ Help.
 Version.
 .SH KEYS
 .TP
-.BR 1 \- 6 ", " Tab
-Now Playing, Queue, Library, Search, Lyrics, MUSE.
+.BR 1 \- 7 ", " Tab
+Now Playing, Queue, Library, Search, Lyrics, MUSE, Browse.
 .TP
 .B Space
 Play / pause.
@@ -81,8 +82,25 @@ Back from an album or artist page; clears the library filter.
 .B /
 Filter the library (Albums, Artists, Tracks, through loomd's library views) or edit the search.
 .TP
-.B a i t
-Library: Albums, Artists, Tracks.
+.B a i t C w
+Library: Albums, Artists, Tracks, Composers, Compositions.
+.TP
+.B o
+Library and Browse: the sort menu (Roon's sort options of the page; choosing the current one flips the direction).
+.TP
+.B *
+Library: the heart filter (favorites only).
+.TP
+.B V
+Library: play everything in view (Play now, Shuffle, Add next, Queue, Start radio). In an open genre, tag or playlist:
+play it as a whole.
+.TP
+.BR h " " l ", " \(<- " " \(->
+Browse: the previous / next page (Home, History, Listen Later, Genres, Tags, Playlists). Enter opens a genre, tag or
+playlist (Esc goes back), an album or artist; on tracks it plays.
+.TP
+.B u x
+Browse > Listen Later: Mark all as unplayed, Clear all played.
 .TP
 .B d J K c r
 Queue: remove, move down / up, clear (Roon's Clear link), Roon Radio on / off / end.

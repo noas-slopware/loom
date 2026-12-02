@@ -38,7 +38,7 @@ struct Theme {
     static Theme make(bool light);
 };
 
-enum class View { NowPlaying, Queue, Library, Search, Lyrics, Muse, Album, Artist };
+enum class View { NowPlaying, Queue, Library, Search, Lyrics, Muse, Browse, Album, Artist };
 
 struct ListState {
     int sel = 0;
@@ -76,6 +76,10 @@ private:
     void drawSearch(const Rect &r);
     void drawLyrics(const Rect &r);
     void drawMuse(const Rect &r);
+    void drawBrowse(const Rect &r);
+    void drawMenu();
+    // A generic list of rows with `title`/`subtitle`/`trailing` (history, genres, tags, composers ...).
+    void drawRows(const Rect &r, ListState &st, int count, const std::function<const Json &(int)> &rowAt, const std::function<void(const Json &)> &activate);
     void drawAlbum(const Rect &r);
     void drawArtist(const Rect &r);
     void drawZonePicker();
@@ -90,6 +94,8 @@ private:
     // --- actions ---
     bool handleGlobal(const InputEvent &e);
     bool handleView(const InputEvent &e);
+    bool handleBrowse(const InputEvent &e);
+    bool handleMenu(const InputEvent &e);
     bool handleText(const InputEvent &e, std::string &text, std::function<void()> submit, std::function<void()> cancel);
     void go(View v);
     void back();
@@ -105,6 +111,25 @@ private:
     // The filter loomd applies to the open library tab (albumsView / browserViews[page]).
     std::string currentFilter() const;
     void confirm(const std::string &text, std::function<void()> yes);
+    // A small pick-one overlay (the TUI's version of Roon's popup menus): j/k, Enter, a mnemonic key, Esc.
+    struct MenuItem {
+        std::string label;
+        int key = 0;
+        std::function<void()> fn;
+    };
+    void openMenu(const std::string &title, std::vector<MenuItem> items);
+    // Sort menu of a page (Roon's sort dropdown: sortOptionsAll[page], chooseSort).
+    void openSortMenu(const std::string &page);
+    // "Play everything in view" (playBrowserView) for tracks, artists, composers, works.
+    void openPlayViewMenu(const std::string &page);
+    static const char *libPage(int tab);
+    // Browse view: Home, History, Listen Later, Genres, Tags, Playlists.
+    int browseCount();
+    const Json &browseRow(int i);
+    void browseLoad();
+    void browseOpenRow(const Json &row);
+    void browsePlay(const std::string &how);
+    std::string browsePage() const;
 
     // --- data helpers ---
     std::string art(const std::string &key, int size) const;
@@ -133,8 +158,17 @@ private:
     // view state
     View m_view = View::NowPlaying;
     std::vector<View> m_backStack;
-    int m_libTab = 0;            // 0 albums, 1 artists, 2 tracks
-    ListState m_queue, m_albums, m_artists, m_tracks, m_search, m_album, m_artist, m_muse, m_zones, m_lyrics;
+    int m_libTab = 0;            // 0 albums, 1 artists, 2 tracks, 3 composers, 4 compositions
+    int m_browseTab = 0;
+    ListState m_browse;
+    std::string m_drillModel, m_drillTitle, m_drillKind, m_drillKey;   // an open genre / tag / playlist
+    std::vector<Json> m_browseFlat;                                    // rows of the prop-based pages
+    bool m_browseFilterEditing = false;
+    std::string m_browseFilter;
+    std::string m_menuTitle;
+    std::vector<MenuItem> m_menu;
+    int m_menuSel = 0;
+    ListState m_queue, m_albums, m_artists, m_tracks, m_composers, m_works, m_search, m_album, m_artist, m_muse, m_zones, m_lyrics;
     int m_gridCols = 1;
     bool m_help = false, m_zonePicker = false;
     bool m_searchEditing = false, m_filterEditing = false;

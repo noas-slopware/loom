@@ -10,6 +10,7 @@ add_executable(loom-tui
     Images.h Images.cpp
     App.h App.cpp
     Views.cpp
+    Browse.cpp
 )
 set_target_properties(loom-tui PROPERTIES AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_compile_definitions(loom-tui PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
