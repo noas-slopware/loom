@@ -105,6 +105,7 @@ Flickable {
                     circle: shelf.kind === "artist"
                     imageKey: modelData.image || ""
                     rating: modelData.rating !== undefined ? modelData.rating : -1
+                    row: modelData
                     isPick: !!modelData.isPick
                     title: modelData.title || modelData.name || ""
                     subtitle: shelf.kind === "track" ? "by " + (modelData.subtitle || modelData.artist || "") : (modelData.artist || modelData.subtitle || "")

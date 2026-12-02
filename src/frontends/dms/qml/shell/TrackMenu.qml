@@ -233,11 +233,34 @@ Popup {
             out.push({ kind: "separator" });
             for (const p of pl)
                 out.push(p);
+        } else if (root.hint.play !== false && kind !== "queueAll" && m.play !== undefined && m.play !== null && m.play.length === 0) {
+            // play_menu.settings: no valid Play action ("No Play actions available", then the link to Settings).
+            out.push({ kind: "separator" });
+            out.push({ kind: "entry", id: "noPlayActions", icon: "play_disabled", text: "No Play actions available", entry: { id: "noPlayActions" }, enabled: false });
+            out.push({ kind: "entry", id: "playActionsSettings", icon: "settings", text: "Visit Settings to customize Play actions.", entry: { id: "playActionsSettings" } });
         }
         return out;
     }
+    // "Queue (12:34)": Roon appends the queue's remaining time (queueInfo.lengthSecondsRemaining) to the Queue entry.
+    function queueLabel(label) {
+        const s = Roon.queueInfo.lengthSecondsRemaining;
+        return s > 0 ? label + " (" + Ui.formatTime(s) + ")" : label;
+    }
+    readonly property var playIcons: ({ now: "play_arrow", next: "playlist_play", queue: "queue_music", shuffle: "shuffle", radio: "radio",
+                                        nowFromHere: "play_arrow", nextFromHere: "playlist_play", queueFromHere: "queue_music" })
     function playRows() {
         const p = (icon, text, how) => ({ kind: "entry", id: "play:" + how, icon: icon, text: text, entry: { id: "play:" + how } });
+        // loomd sends the user's Play actions for this item (Settings > Play actions through play_button_logic): the list is
+        // Roon's, in the user's order, and an empty one means no play entries ("No Play actions available").
+        const lp = root.menu ? root.menu.play : undefined;
+        if (lp !== undefined && lp !== null && lp.length !== undefined) {
+            const out = [];
+            for (let i = 0; i < lp.length; ++i) {
+                const a = lp[i];
+                out.push(p(root.playIcons[a.how] || "play_arrow", a.how === "queue" ? root.queueLabel(a.label || "Queue") : (a.label || a.how), a.how));
+            }
+            return out;
+        }
         if (kind === "track")
             return [p("play_arrow", "Play now", "now"), p("playlist_play", "Add next", "next"), p("queue_music", "Queue", "queue"), p("radio", "Start radio", "radio")];
         if (kind === "album")
@@ -370,6 +393,7 @@ Popup {
         if (id === "queueExport") { root.queuePicker("export"); return; }
         if (id === "radioDebugId") { root.copyText(en.copy || ""); return; }
         // Play actions of rows that have no play button of their own: always on this menu's item.
+        if (id === "playActionsSettings") { Window.window.navigate("settings", { tab: "playactions" }); return; }
         if (id.startsWith("play:")) {
             const how = id.substring(5);
             if (k === "track") Roon.itemAction("track", oid, how, {});
@@ -378,6 +402,7 @@ Popup {
             else if (k === "playlist") Roon.playPlaylist(how, "", oid);
             else if (k === "work") Roon.playWork(how, oid);
             else if (k === "performance") Roon.playRecording(root.hint.recIndex, how);
+            else Roon.itemAction(root.callKind, oid, how, {});
             return;
         }
         // "Contribute Essentials": Roon's Drops info dialog (drops_info_dialog).

@@ -80,9 +80,9 @@ Column {
             id: srv
             required property var modelData
             readonly property var devices: modelData.devices || []
-            // Roon keeps the uncommon devices folded away; Loom folds the ones that are not enabled.
-            readonly property var shown: devices.filter(d => !!d.enabled)
-            readonly property var hidden: devices.filter(d => !d.enabled)
+            // Roon keeps the uncommon devices folded away (is_shown_device: loomd sends `shown` per device).
+            readonly property var shown: devices.filter(d => d.shown !== undefined ? !!d.shown : !!d.enabled)
+            readonly property var hidden: devices.filter(d => d.shown !== undefined ? !d.shown : !d.enabled)
             readonly property bool all: !!root.shownAll[modelData.oid]
             width: root.width
             spacing: Ui.spacingS

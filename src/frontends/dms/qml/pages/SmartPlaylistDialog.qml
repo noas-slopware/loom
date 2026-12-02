@@ -16,12 +16,25 @@ Popup {
     padding: Ui.spacingXL
     background: Rectangle { color: Theme.surfaceContainerHigh; radius: Theme.radius("xl") }
     Overlay.modal: Rectangle { color: Theme.withAlpha(Theme.scrim, 0.32) }
-    onAboutToShow: { nameField.text = ""; nameField.forceActiveFocus(); }
+    property string problem: ""
+    onAboutToShow: { nameField.text = ""; problem = ""; watch.disarm(); nameField.forceActiveFocus(); }
     function create() {
         if (nameField.text.trim() === "")
             return;
+        problem = "";
+        // Roon keeps the box open on an error ("Enter a valid name", "There was an Unexpected error: <status>").
+        if (Roon.mock) {
+            Roon.createSmartPlaylist(nameField.text.trim(), root.page);
+            root.close();
+            return;
+        }
+        watch.arm();
         Roon.createSmartPlaylist(nameField.text.trim(), root.page);
-        root.close();
+    }
+    CallResultWatcher {
+        id: watch
+        call: "createSmartPlaylist"
+        onGot: (ok, text) => { if (ok) root.close(); else root.problem = text; }
     }
 
     contentItem: Column {
@@ -60,6 +73,7 @@ Popup {
                 }
             }
         }
+        StyledText { visible: root.problem !== ""; width: parent.width; text: root.problem; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         Row {
             anchors.right: parent.right
             spacing: Ui.spacingS

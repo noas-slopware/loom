@@ -81,6 +81,7 @@ Item {
                 width: parent.width - grid.gap
                 imageKey: cell.modelData.image || ""
                 rating: cell.modelData.rating !== undefined ? cell.modelData.rating : -1
+                row: cell.modelData
                 isPick: !!cell.modelData.isPick
                 title: cell.modelData.title || ""
                 subtitle: cell.modelData.artist || ""

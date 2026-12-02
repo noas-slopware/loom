@@ -22,7 +22,22 @@ LibraryListPage {
     property string filterText: ""
     property var columns: ({ artist: true, album: true, length: true })
     rowFilter: filterText === "" ? null : (r => [r.title, r.subtitle, r.detail, r.artist, r.album].join(" ").toLowerCase().indexOf(filterText) >= 0)
-    subtitleOf: r => [columns.artist ? r.subtitle || r.artist || "" : "", columns.album ? r.detail || r.album || "" : "", columns.length ? r.trailing || (r.length ? Ui.formatTime(r.length) : "") : ""].filter(s => s !== "").join(" · ")
+    // The spreadsheet columns the rows carry (playlist rows: albumArtist, composer, format, dynamicRange, dateAdded, plays,
+    // lastPlayed, path), after Artist / Album / Length.
+    readonly property var extraColumns: [
+        { key: "albumArtist", text: "Album artist" }, { key: "composer", text: "Composer" }, { key: "format", text: "Format" },
+        { key: "dynamicRange", text: "Dynamic range" }, { key: "dateAdded", text: "Date added" }, { key: "plays", text: "Plays" },
+        { key: "lastPlayed", text: "Last played" }, { key: "path", text: "Path" }
+    ]
+    subtitleOf: r => {
+        const out = [columns.artist ? r.subtitle || r.artist || "" : "", columns.album ? r.detail || r.album || "" : "", columns.length ? r.trailing || (r.length ? Ui.formatTime(r.length) : "") : ""];
+        for (let i = 0; i < extraColumns.length; ++i) {
+            const k = extraColumns[i].key;
+            if (columns[k] && r[k] !== undefined && r[k] !== "" && r[k] !== null)
+                out.push((k === "plays" ? "Plays: " : "") + String(r[k]));
+        }
+        return out.filter(s => s !== "").join(" · ");
+    }
     function shownCount() {
         if (filterText === "") return rows ? rows.count : 0;
         let n = 0;
@@ -49,15 +64,15 @@ LibraryListPage {
             spacing: Ui.spacingS
             DSplitButton {
                 id: play
+                // Settings > Play actions, "Playlists and mixes".
+                readonly property var spec: Ui.playButton("playlists")
+                visible: !spec.empty
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Play now"
-                iconName: "play_arrow"
-                menuItems: [
-                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                    { text: "Add next", icon: "playlist_play", action: "next" },
-                    { text: "Queue", icon: "queue_music", action: "queue" }
-                ]
-                onClicked: Roon.playPlaylist("now")
+                text: spec.text
+                iconName: spec.icon
+                hasMenu: spec.hasMenu
+                menuItems: spec.menu
+                onClicked: Roon.playPlaylist(spec.first)
                 onMenuTriggered: a => Roon.playPlaylist(a)
             }
             DButton {
@@ -104,11 +119,14 @@ LibraryListPage {
                     items: [{ text: "Track name", checked: true, enabled: false, action: "title" },
                             { text: "Artist", checked: !!root.columns.artist, action: "artist" },
                             { text: "Album", checked: !!root.columns.album, action: "album" },
-                            { text: "Length", checked: !!root.columns.length, action: "length" },
-                            { separator: true },
-                            { text: "Restore defaults", action: "reset" }]
+                            { text: "Length", checked: !!root.columns.length, action: "length" }]
+                        .concat(root.extraColumns.map(c => ({ text: c.text, checked: !!root.columns[c.key], action: c.key })))
+                        .concat([{ separator: true },
+                            { text: "Only show duplicates", checked: !!root.info.onlyDuplicates, action: "dups" },
+                            { text: "Restore defaults", action: "reset" }])
                     onTriggered: a => {
-                        if (a === "reset") root.columns = { artist: true, album: true, length: true };
+                        if (a === "reset") { root.columns = { artist: true, album: true, length: true }; if (root.info.onlyDuplicates) Roon.muse("openPlaylist", { oid: root.info.oid, onlyDuplicates: false }); }
+                        else if (a === "dups") Roon.muse("openPlaylist", { oid: root.info.oid, onlyDuplicates: !root.info.onlyDuplicates });
                         else { const c = Object.assign({}, root.columns); c[a] = !c[a]; root.columns = c; }
                     }
                 }

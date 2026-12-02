@@ -79,6 +79,7 @@ Flickable {
         AlbumCell {
             width: parent.width
             imageKey: card.row.image || ""
+            row: card.row.kind === "album" ? card.row : null
             rating: card.row.rating !== undefined && card.row.kind === "album" ? card.row.rating : -1
             isPick: card.row.kind === "album" && !!card.row.isPick
             title: card.row.title || ""
@@ -1059,6 +1060,14 @@ Flickable {
                             text: "Play tracks"
                             enabled: (feat.modelData.tracks || []).length > 0
                             onClicked: Roon.playHome("tracks", feat.modelData.tracks.join(","))
+                        }
+                        // The card's tracks as rows: Roon's "view all tracks" page (home.featured[].trackRows).
+                        DButton {
+                            variant: "text"
+                            iconName: "queue_music"
+                            text: "View all tracks"
+                            visible: (feat.modelData.trackRows || []).length > 0
+                            onClicked: root.openMore(feat.modelData.label || feat.modelData.title || "Tracks", feat.modelData.trackRows.map(r => Object.assign({ kind: "track", detail: r.album || "", subtitle: r.artist || "" }, r)))
                         }
                     }
                     Row {

@@ -145,15 +145,15 @@ Item {
                             anchors.verticalCenter: parent.verticalCenter
                             spacing: Ui.spacingS
                             DSplitButton {
-                                visible: root.info.smart || root.info.count > 0
+                                // Settings > Play actions, "Tags".
+                                readonly property var spec: Ui.playButton("tags")
+                                visible: (root.info.smart || root.info.count > 0) && !spec.empty
                                 anchors.verticalCenter: parent.verticalCenter
-                                text: "Play now"
-                                iconName: "play_arrow"
-                                menuItems: [
-                                    { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                                    { text: "Start radio", icon: "radio", action: "radio" }
-                                ]
-                                onClicked: Roon.playTag("now")
+                                text: spec.text
+                                iconName: spec.icon
+                                hasMenu: spec.hasMenu
+                                menuItems: spec.menu
+                                onClicked: Roon.playTag(spec.first)
                                 onMenuTriggered: a => Roon.playTag(a)
                             }
                             // Roon's "View all" (menu_view_all_tag): the browsers with this tag as their Focus.
@@ -299,7 +299,7 @@ Item {
                                 title: modelData.title || ""
                                 subtitle: modelData.subtitle || ""
                                 detail: modelData.detail || ""
-                                compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
+                                compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                                 onClicked: section.modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
                                 menuKind: section.modelData.kind === "album" ? "album" : section.modelData.kind === "composer" ? "composer" : "artist"
                                 menuOid: modelData.oid || ""

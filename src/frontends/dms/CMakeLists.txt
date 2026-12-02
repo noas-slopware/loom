@@ -67,6 +67,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/ChoiceField.qml
         qml/widgets/DCheck.qml
         qml/widgets/TextPrompt.qml
+        qml/widgets/CallResultWatcher.qml
         qml/widgets/ConfirmDialog.qml
         qml/shell/NavRail.qml
         qml/shell/RailItem.qml

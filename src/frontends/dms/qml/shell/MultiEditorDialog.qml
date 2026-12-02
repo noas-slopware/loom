@@ -63,9 +63,12 @@ DDialog {
         { key: "live", label: "Live", type: "bool" },
         { key: "pick", label: "Pick", type: "bool" },
         { key: "explicit", label: "Contains explicit lyrics", type: "bool" },
+        // The typed import date (EditRequiredVal<DateTime>): local "YYYY-MM-DDTHH:MM:SS".
+        { key: "importDate", label: "Import date", type: "datetime" },
         { key: "pick", label: "Pick", type: "bool", dup: true }
     ]
     readonly property var albumFields: [
+        { key: "type", label: "Album type", type: "choice", choices: ["Main", "Single", "ExtendedPlay", "Soundtrack", "Other"] },
         { key: "version", label: "Version", type: "text" },
         { key: "performedBy", label: "Performed by", type: "text" },
         { key: "country", label: "Release country", type: "text" },
@@ -83,14 +86,16 @@ DDialog {
     readonly property var listFields: isAlbum ? [{ key: "genres", label: "Genres", hint: "Search for genre" }, { key: "labels", label: "Labels", hint: "Search for label" }] : []
     readonly property var prefFields: isAlbum
         ? [["title", "Title"], ["performedBy", "Album artist"], ["originalReleaseDate", "Original release date"], ["releaseDate", "Release date"],
-           ["compilation", "Compilation"], ["labels", "Labels"], ["country", "Release country"], ["productCode", "Product code"], ["catalogNumber", "Catalog number"]]
+           ["compilation", "Compilation"], ["labels", "Labels"], ["country", "Release country"], ["productCode", "Product code"], ["catalogNumber", "Catalog number"],
+           ["mainImage", "Artwork"], ["performanceGrouping", "Multi-part composition grouping"]]
         : [["title", "Title"], ["mediaNumber", "Media number"], ["trackNumber", "Track number"], ["live", "Live"], ["performanceLocation", "Recording location"],
-           ["performanceStartDate", "Recording start date"], ["performanceEndDate", "Recording end date"]]
+           ["performanceStartDate", "Recording start date"], ["performanceEndDate", "Recording end date"], ["importDate", "Import date"]]
 
     function touched(k) { return edits[k] !== undefined; }
     function setEdit(k, v) { const e = Object.assign({}, edits); e[k] = v; edits = e; }
     function unit(k) { return fields[k] || ({ mixed: true }); }
     function shown(k) { return touched(k) ? edits[k] : (unit(k).mixed ? undefined : unit(k).value); }
+    function validDateTime(t) { return /^\s*\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?\s*$/.test(String(t)); }
     function validDate(t) { return String(t).trim() === "" || /^\s*\d{4}(-\d{1,2}(-\d{1,2})?)?\s*$/.test(t); }
     function listValues(k) {
         const base = ((unit(k).values) || []).filter(v => listEdits[k].removes.indexOf(v) < 0);
@@ -124,6 +129,7 @@ DDialog {
     readonly property var allFields: (isAlbum ? albumFields : trackFields).filter(f => !f.dup)
     readonly property bool datesValid: {
         for (const f of allFields) if (f.type === "date" && touched(f.key) && !validDate(edits[f.key])) return false;
+        for (const f of allFields) if (f.type === "datetime" && touched(f.key) && !validDateTime(edits[f.key])) return false;
         return true;
     }
     function changedFields() {
@@ -131,7 +137,7 @@ DDialog {
         for (const f of allFields) {
             if (!touched(f.key)) continue;
             const v = edits[f.key];
-            out[f.key] = f.type === "int" ? parseInt(v, 10) : f.type === "bool" ? !!v : String(v).trim();
+            out[f.key] = f.type === "int" ? parseInt(v, 10) : f.type === "bool" ? !!v : f.type === "datetime" ? String(v).trim().replace(/^(\d{4}-\d{2}-\d{2})$/, "$1T00:00:00").replace(/T(\d{2}:\d{2})$/, "T$1:00") : String(v).trim();
         }
         for (const l of listFields) {
             const e = listEdits[l.key];
@@ -175,7 +181,11 @@ DDialog {
     }
     function changedPrefs() {
         const out = {};
-        for (const k of Object.keys(prefDraft)) if (prefDraft[k] === "meta" || prefDraft[k] === "file") out[k] = prefDraft[k];
+        for (const k of Object.keys(prefDraft)) {
+            if (prefDraft[k] !== "meta" && prefDraft[k] !== "file") continue;
+            // ImportDate takes "roon" (Prefer Roon import time) or "modification" (the file's modification time).
+            out[k] = k === "importDate" ? (prefDraft[k] === "meta" ? "roon" : "modification") : prefDraft[k];
+        }
         return out;
     }
     readonly property bool dirty: ready && (Object.keys(changedFields()).length > 0 || Object.keys(changedPrefs()).length > 0 || importDraft !== "")
@@ -228,12 +238,21 @@ DDialog {
                 width: parent.width
                 spacing: 2
                 StyledText { text: fld.modelData.label; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                ChoiceField {
+                    visible: fld.modelData.type === "choice"
+                    width: parent.width
+                    options: (fld.modelData.choices || []).map(c => ({ value: c, label: c }))
+                    value: fld.v === undefined || fld.v === null ? "" : String(fld.v)
+                    placeholder: fld.mixedNow ? "Mixed" : "No value set"
+                    onChoose: v => root.setEdit(fld.modelData.key, v)
+                }
                 DTextField {
-                    visible: fld.modelData.type !== "bool"
+                    visible: fld.modelData.type !== "bool" && fld.modelData.type !== "choice"
                     width: parent.width
                     text: fld.v === undefined || fld.v === null ? "" : String(fld.v)
                     placeholder: fld.mixedNow ? "Mixed" : root.touched(fld.modelData.key) ? "(blank)" : "No value set"
                     error: (fld.modelData.type === "date" && root.touched(fld.modelData.key) && !root.validDate(root.edits[fld.modelData.key]))
+                           || (fld.modelData.type === "datetime" && root.touched(fld.modelData.key) && !root.validDateTime(root.edits[fld.modelData.key]))
                            || (fld.modelData.type === "int" && root.touched(fld.modelData.key) && !/^\s*\d+\s*$/.test(String(root.edits[fld.modelData.key])))
                     onEdited: root.setEdit(fld.modelData.key, inputItem.text)
                 }

@@ -74,6 +74,8 @@ DDialog {
         StyledText { text: root.images.length === 1 ? "1 of 1 image" : (root.picked + 1) + " of " + root.images.length + " images"; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
         LinkText { text: "Image info"; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter; onActivated: imageInfo.open() }
     }
+    // albumdetails.broo:1577: the front cover (or the only image) over 16 MB.
+    StyledText { visible: !!root.current && root.current.tooLarge === true; width: parent.width; text: "This image is too large to use as a cover"; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     Column {
         visible: !!root.current
         width: parent.width
@@ -144,16 +146,18 @@ DDialog {
             onClicked: coverConfirm.open()
         }
     ]
+    function sizeText(b) { if (!(b >= 0)) return ""; if (b < 1000) return b + " bytes"; if (b < 1000000) return Math.ceil(b / 1000) + " KB"; if (b < 1000000000) return (Math.floor(b / 100000) / 10) + " MB"; return (Math.floor(b / 100000000) / 10) + " GB"; }
     // popup_image_info: the file's path, its format and size, and "Set as album cover".
     DDialog {
         id: imageInfo
         heading: "Image info"
         dialogWidth: 400
         StyledText { width: parent.width; text: root.current ? root.current.subtitle || root.current.title || "" : ""; wrapMode: Text.WrapAnywhere }
-        StyledText { text: root.current && root.current.width ? [root.current.format || "", root.current.width + " x " + root.current.height, root.current.bpp ? root.current.bpp + "bpp" : ""].filter(x => !!x).join(" · ") : ""; color: Theme.onSurfaceVariant }
+        StyledText { text: root.current && root.current.width ? [root.current.format || "", root.current.width + " x " + root.current.height, root.current.bpp ? root.current.bpp + "bpp" : "", root.current.fileSize >= 0 ? root.sizeText(root.current.fileSize) : ""].filter(x => !!x).join(" · ") : ""; color: Theme.onSurfaceVariant }
+        StyledText { visible: !!root.current && root.current.tooLarge === true; width: parent.width; text: "This image is too large to use as a cover"; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         buttons: [
             DButton { variant: "text"; text: "Close"; onClicked: imageInfo.close() },
-            DButton { visible: !!root.g.supportsSetMain; variant: "tonal"; text: "Set as album cover"; onClicked: { imageInfo.close(); coverConfirm.open(); } }
+            DButton { visible: !!root.g.supportsSetMain; enabled: !(root.current && root.current.tooLarge === true); variant: "tonal"; text: "Set as album cover"; onClicked: { imageInfo.close(); coverConfirm.open(); } }
         ]
     }
     // dialog_album_fullscreen: the image on black, scaled to fit.

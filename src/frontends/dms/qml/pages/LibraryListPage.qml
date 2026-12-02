@@ -48,6 +48,9 @@ Item {
     property Component headerExtra: null
     property var rowFilter: null     // page hooks: which rows show, and the line under the title
     property var subtitleOf: null
+    // Optional per-row links in the line under the title (History's artist and album): [{text, kind: "artist" | "album", key}].
+    property var linksOf: null
+    signal linkActivated(string kind, string key)
     // Selection mode ("Select", Ctrl+click): rows show a checkbox, a click ticks them, the bar at the bottom is loomd's
     // `selectionBar` for this surface. selectRole is the row role that names a row ("playOid"); a page that sets it also sets
     // selSurface / selKind / selPage ("" when the list has no query behind it: Select all then picks the loaded rows) /
@@ -240,9 +243,27 @@ Item {
                             }
                         }
                     }
+                    Row {
+                        id: linkLine
+                        readonly property var links: root.linksOf ? root.linksOf(row.full) : []
+                        visible: links.length > 0
+                        width: parent.width
+                        spacing: Ui.spacingXS
+                        Repeater {
+                            model: linkLine.links
+                            delegate: Row {
+                                id: lk
+                                required property var modelData
+                                required property int index
+                                spacing: Ui.spacingXS
+                                StyledText { visible: lk.index > 0; text: "\u00b7"; color: Theme.onSurfaceVariant }
+                                LinkText { text: lk.modelData.text; linkEnabled: !!lk.modelData.key; color: Theme.onSurfaceVariant; onActivated: root.linkActivated(lk.modelData.kind, lk.modelData.key) }
+                            }
+                        }
+                    }
                     StyledText {
                         width: parent.width
-                        visible: text !== ""
+                        visible: text !== "" && !linkLine.visible
                         text: root.subtitleOf ? root.subtitleOf(row.model) : [row.model.subtitle || "", row.model.detail || "", Ui.compact ? (root.trailingOf ? root.trailingOf(row.full) : row.model.trailing || "") : ""].filter(s => s !== "").join(" · ")
                         color: Theme.onSurfaceVariant
                     }

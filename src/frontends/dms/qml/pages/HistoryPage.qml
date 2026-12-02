@@ -29,6 +29,21 @@ LibraryListPage {
     trailingOf: row => [root.played(row.playedAt), row.playedText || ""].filter(x => x).join("   ")
     // Roon's red marks on the track name.
     tagsOf: row => [].concat(row.isLive ? [{ text: "Live" }] : [], row.available === false ? [{ text: "Unavailable" }] : [], row.corrupt ? [{ text: "Corrupt" }] : [])
+    // Roon's artist and album links in the row.
+    signal openArtist(string key)
+    signal openAlbum(string key)
+    linksOf: row => {
+        const out = [];
+        const a = row.artists || [];
+        for (let i = 0; i < a.length; ++i)
+            out.push({ text: a[i].name, kind: "artist", key: a[i].key });
+        if (a.length === 0 && row.subtitle)
+            out.push({ text: row.subtitle, kind: "artist", key: "" });
+        if (row.albumKey || row.album)
+            out.push({ text: row.album || row.detail || "", kind: "album", key: row.albumKey || "" });
+        return out.filter(l => l.text !== "");
+    }
+    onLinkActivated: (kind, key) => { if (kind === "artist") root.openArtist(key); else root.openAlbum(key); }
     emptyText: "You haven't played anything yet."
     selectRole: "playOid"; selSurface: "history"; selKind: "track"; selPage: "history"; selContext: "history"
     onActivated: row => root.playTrack(row.oid)

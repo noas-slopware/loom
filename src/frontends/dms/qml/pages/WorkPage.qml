@@ -82,7 +82,7 @@ Flickable {
                 spacing: Ui.spacingS
                 StyledText {
                     visible: text !== ""
-                    text: root.work.year || ""
+                    text: root.work.compositionDates || root.work.year || ""
                     color: Theme.onSurfaceVariant
                     font.pixelSize: Ui.fontSizeMedium
                     font.weight: Ui.fontWeightMedium
@@ -149,14 +149,15 @@ Flickable {
                     visible: !!root.work.title
                     spacing: Ui.spacingS
                     DSplitButton {
+                        // Settings > Play actions, "Compositions".
+                        readonly property var spec: Ui.playButton("compositions")
                         anchors.verticalCenter: parent.verticalCenter
-                        text: "Play now"
-                        iconName: "play_arrow"
-                        menuItems: [
-                            { text: "Add next", icon: "playlist_play", action: "next" },
-                            { text: "Queue", icon: "queue_music", action: "queue" }
-                        ]
-                        onClicked: Roon.playWork("now")
+                        visible: !spec.empty
+                        text: spec.text
+                        iconName: spec.icon
+                        hasMenu: spec.hasMenu
+                        menuItems: spec.menu
+                        onClicked: Roon.playWork(spec.first)
                         onMenuTriggered: a => Roon.playWork(a)
                     }
                     DIconButton {
@@ -489,7 +490,7 @@ Flickable {
                     title: modelData.title || ""
                     subtitle: modelData.artist || ""
                     detail: [modelData.year || "", modelData.format || ""].filter(s => s).join(" · ")
-                    compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
+                    compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                     onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                     playable: true
                     onPlayClicked: Roon.playAlbum(modelData.key, "now")

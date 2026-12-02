@@ -163,6 +163,16 @@ Popup {
                         }
                         DIconButton { icon: "edit"; tooltip: "Rename"; buttonSize: 32; onClicked: renameEndpoint.ask(root.endpointName()) }
                     }
+                    // The endpoint's audio device line (settings_dsp.broo:4247-4289): the device name, model or address by type.
+                    StyledText {
+                        readonly property var ep: root.endpoints.find(e => e.oid === root.dsp.endpoint) || ({})
+                        visible: !!ep.device
+                        text: ep.device || ""
+                        width: Math.min(implicitWidth, root.narrow ? 150 : 260)
+                        elide: Text.ElideRight
+                        font.pixelSize: Ui.fontSizeSmall
+                        color: Theme.onSurfaceVariant
+                    }
                 }
                 DIconButton { icon: "close"; tooltip: "Close"; anchors.verticalCenter: parent.verticalCenter; onClicked: root.close() }
             }

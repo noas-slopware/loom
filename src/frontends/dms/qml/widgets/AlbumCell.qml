@@ -14,6 +14,25 @@ Item {
     property bool explicitContent: false
     property bool tidal: false         // TIDAL mark in the badge corner
     property bool inLibrary: false     // streaming album also in the user's library
+    // The album row the cell shows: its Customize album display badges (favorite, listen later, banned, Qobuz,
+    // KKBOX, nugs, MQA, live, bootleg, version) read from it, each behind its own switch (the album... prefs).
+    property var row: null
+    readonly property var badgeRow: row || ({})
+    readonly property bool plain: !circle
+    readonly property bool badgeFavorite: plain && badgeRow.favorite === true && Roon.prefs.albumFavorite !== false
+    readonly property bool badgeListenLater: plain && badgeRow.listenLater === true && Roon.prefs.albumListenLater !== false
+    readonly property bool badgeBanned: plain && badgeRow.banned === true && Roon.prefs.albumBanned !== false
+    readonly property bool badgeQobuz: plain && badgeRow.isQobuz === true && Roon.prefs.albumQobuz !== false
+    readonly property bool badgeKkbox: plain && badgeRow.isKkbox === true && Roon.prefs.albumKkbox !== false
+    readonly property bool badgeNugs: plain && badgeRow.isShow === true && Roon.prefs.albumNugs !== false
+    readonly property bool badgeMqa: plain && badgeRow.isMqa === true && !!Roon.prefs.albumMqa
+    readonly property bool badgeLive: plain && badgeRow.isLive === true && !!Roon.prefs.albumLive
+    readonly property bool badgeBootleg: plain && badgeRow.isBootleg === true && !!Roon.prefs.albumBootleg
+    readonly property bool rowTidal: plain && badgeRow.isTidal === true && Roon.prefs.albumTidal !== false
+    readonly property bool rowInLibrary: plain && badgeRow.inLibrary === true && Roon.prefs.albumInLibrary !== false
+    readonly property bool rowExplicit: plain && badgeRow.explicit === true && Roon.prefs.albumExplicit !== false
+    // "Show album version": the version text follows the format line.
+    readonly property string detailText: root.detail + (plain && !!Roon.prefs.albumVersion && !!badgeRow.version ? (root.detail !== "" ? " | " : "") + badgeRow.version : "")
     // This profile's rating (half stars 0..10, -1 none) and the album Pick: drawn when Customize album
     // display has "Show album rating" / "Show album pick badge" on (both off by default, like Roon).
     property int rating: -1
@@ -116,7 +135,7 @@ Item {
         }
     }
     ExplicitBadge {
-        visible: root.explicitContent && Roon.prefs.albumExplicit !== false && !root.circle
+        visible: (root.explicitContent && Roon.prefs.albumExplicit !== false && !root.circle) || root.rowExplicit
         anchors.left: cover.left
         anchors.top: cover.top
         anchors.margins: Ui.spacingS
@@ -132,22 +151,58 @@ Item {
         Accessible.name: "Pick"
         DIcon { anchors.centerIn: parent; name: "workspace_premium"; filled: true; size: Ui.iconSizeSmall; color: Theme.tertiary }
     }
-    Row {
+    // The badges wrap inside the cover (a narrow phone cell holds fewer pills per line).
+    Flow {
         anchors.left: cover.left
         anchors.bottom: cover.bottom
         anchors.margins: Ui.spacingS
+        width: cover.width - Ui.spacingS * 2
         spacing: Ui.spacingXS
         Rectangle {
-            visible: root.tidal && Roon.prefs.albumTidal !== false && !root.circle
+            visible: (root.tidal && Roon.prefs.albumTidal !== false && !root.circle) || root.rowTidal
             width: 28; height: 28; radius: 14
             color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
             TidalMark { anchors.centerIn: parent; size: 15 }
         }
         Rectangle {
-            visible: root.inLibrary && Roon.prefs.albumInLibrary !== false && !root.circle
+            visible: (root.inLibrary && Roon.prefs.albumInLibrary !== false && !root.circle) || root.rowInLibrary
             width: 28; height: 28; radius: 14
             color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
             DIcon { anchors.centerIn: parent; name: "library_music"; size: Ui.iconSizeSmall; color: Theme.primary }
+        }
+        Rectangle {
+            visible: root.badgeFavorite
+            width: 28; height: 28; radius: 14
+            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            Accessible.name: "Favorite"
+            DIcon { anchors.centerIn: parent; name: "favorite"; filled: true; size: Ui.iconSizeSmall; color: Theme.error }
+        }
+        Rectangle {
+            visible: root.badgeListenLater
+            width: 28; height: 28; radius: 14
+            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            Accessible.name: "Listen Later"
+            DIcon { anchors.centerIn: parent; name: "schedule"; size: Ui.iconSizeSmall; color: Theme.primary }
+        }
+        Rectangle {
+            visible: root.badgeBanned
+            width: 28; height: 28; radius: 14
+            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            Accessible.name: "Banned"
+            DIcon { anchors.centerIn: parent; name: "block"; size: Ui.iconSizeSmall; color: Theme.error }
+        }
+        Repeater {
+            // Service and kind marks: a short label in a pill (Roon draws its own artwork for each).
+            model: [
+                { on: root.badgeQobuz, label: "Qobuz" }, { on: root.badgeKkbox, label: "KKBOX" }, { on: root.badgeNugs, label: "nugs" },
+                { on: root.badgeMqa, label: "MQA" }, { on: root.badgeLive, label: "Live" }, { on: root.badgeBootleg, label: "Bootleg" }
+            ].filter(b => b.on)
+            delegate: Rectangle {
+                required property var modelData
+                height: 28; width: pillText.implicitWidth + Ui.spacingM * 2; radius: 14
+                color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+                StyledText { id: pillText; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium }
+            }
         }
         Rectangle {
             visible: root.compilation && !!Roon.prefs.albumCompilation && !root.circle
@@ -186,8 +241,8 @@ Item {
         }
         StyledText {
             width: parent.width
-            text: root.detail
-            visible: root.detail !== ""
+            text: root.detailText
+            visible: root.detailText !== ""
             color: Theme.onSurfaceVariant
             font.pixelSize: Ui.fontSizeSmall
         }

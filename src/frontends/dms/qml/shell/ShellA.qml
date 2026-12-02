@@ -114,6 +114,10 @@ Item {
             const replace = (page, args) => { root.win.back(); root.win.go(page, args); };
             if (o.failed || !o.oid) { root.win.setArgs({ id: String(o.id), failed: true }); return; }
             if (o.page === "album" && o.key) replace("album", { key: String(o.key) });
+            else if (o.page === "artist" && o.key) { root.win.back(); root.win.openArtist(String(o.key)); }
+            else if (o.page === "work" && o.key) { root.win.back(); root.win.openWork(String(o.key)); }
+            else if (o.page === "tag") { root.win.back(); root.win.openTag(String(o.key || o.oid)); }
+            else if (o.page === "mix") { root.win.back(); root.win.openMix(String(o.oid)); }
             else if (o.page === "artist") { root.win.back(); root.win.openArtist("", String(o.oid)); }
             else if (o.page === "playlist") { root.win.back(); root.win.openPlaylist(String(o.oid)); }
             else root.win.setArgs({ id: String(o.id), failed: true });

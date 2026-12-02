@@ -254,6 +254,9 @@ Flickable {
                     required property string subtitle
                     required property string image
                     required property bool smart
+                    required property var images
+                    required property bool collage
+                    required property bool shared
                     width: col.width
                     height: 80
                     first: index === 0
@@ -286,7 +289,33 @@ Flickable {
                         radius: Theme.radius("m")
                         color: pl.smart ? Theme.tertiaryContainer : Theme.secondaryContainer
                         DIcon { anchors.centerIn: parent; name: pl.smart ? "auto_awesome_motion" : "queue_music"; color: pl.smart ? Theme.onTertiaryContainer : Theme.onSecondaryContainer }
-                        CoverArt { anchors.fill: parent; visible: pl.image !== ""; imageKey: pl.image; radius: Theme.radius("m"); requestSize: 112 }
+                        CoverArt { anchors.fill: parent; visible: pl.image !== "" && !pl.collage; imageKey: pl.image; radius: Theme.radius("m"); requestSize: 112 }
+                        // No custom cover and not exactly one image: Roon's four-quarter collage.
+                        Grid {
+                            visible: pl.collage && pl.images.length > 0
+                            anchors.fill: parent
+                            columns: 2
+                            Repeater {
+                                model: pl.collage ? 4 : 0
+                                delegate: CoverArt {
+                                    required property int index
+                                    width: icon.width / 2; height: icon.height / 2
+                                    visible: index < pl.images.length
+                                    imageKey: index < pl.images.length ? String(pl.images[index]) : ""
+                                    radius: 0
+                                    requestSize: 56
+                                }
+                            }
+                        }
+                        // matter_global_icon: a playlist with no owner is shared.
+                        Rectangle {
+                            visible: pl.shared
+                            anchors.right: parent.right; anchors.bottom: parent.bottom
+                            anchors.rightMargin: -4; anchors.bottomMargin: -4
+                            width: 22; height: 22; radius: 11
+                            color: Theme.surfaceContainerHighest
+                            DIcon { anchors.centerIn: parent; name: "public"; size: Ui.iconSizeSmall - 2; color: Theme.onSurfaceVariant }
+                        }
                     }
                     Column {
                         anchors.left: icon.right

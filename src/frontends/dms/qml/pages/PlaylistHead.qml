@@ -34,10 +34,19 @@ Column {
 
     // Roon's loading state until the playlist arrives.
     Row {
-        visible: !root.info.oid
+        visible: !root.info.oid || root.info.status === "InProgress"
         spacing: Ui.spacingM
         BusyIndicator { running: parent.visible; width: 32; height: 32 }
         StyledText { text: "Loading playlist..."; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+    }
+    // Roon's load error and deleted texts (playlistInfo.status Error / Deleted).
+    StyledText {
+        visible: root.info.status === "Error" || root.info.status === "Deleted"
+        width: parent ? parent.width : 0
+        text: root.info.statusText || ""
+        color: Theme.error
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
     }
     Row {
         spacing: Ui.spacingL
@@ -119,7 +128,14 @@ Column {
         }
         DButton {
             variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "filter_alt"; text: "Edit Focus"
-            onClicked: { Roon.muse("smartPlaylistFocus", { oid: root.info.oid }); Window.window.navigate(root.sf.kind === "album" ? "albums" : "tracks", {}); }
+            onClicked: {
+                // Roon's Edit Focus: the playlist's criteria go back into the browser (smartPlaylistEdit), which then offers to
+                // save them into the playlist (updateSmartPlaylist).
+                const page = root.sf.page || (root.sf.kind === "album" ? "albums" : "tracks");
+                Roon.muse("smartPlaylistEdit", { oid: root.info.oid });
+                Window.window.editingSmart = { oid: root.info.oid, name: root.info.title || root.sf.name || "", page: page };
+                Window.window.navigate(page, {});
+            }
         }
     }
     FileDialog {

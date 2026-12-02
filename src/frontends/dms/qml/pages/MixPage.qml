@@ -86,15 +86,14 @@ Flickable {
                     spacing: Ui.spacingS
                     topPadding: Ui.spacingS
                     DSplitButton {
-                        text: "Play now"
-                        iconName: "play_arrow"
-                        menuItems: [
-                            { text: "Shuffle", icon: "shuffle", action: "shuffle" },
-                            { text: "Add next", icon: "playlist_play", action: "next" },
-                            { text: "Queue", icon: "queue_music", action: "queue" },
-                            { text: "Start radio", icon: "radio", action: "radio" }
-                        ]
-                        onClicked: Roon.playHome("mix", root.oid, "now")
+                        // Settings > Play actions, "Playlists and mixes".
+                        readonly property var spec: Ui.playButton("playlists")
+                        visible: !spec.empty
+                        text: spec.text
+                        iconName: spec.icon
+                        hasMenu: spec.hasMenu
+                        menuItems: spec.menu
+                        onClicked: Roon.playHome("mix", root.oid, spec.first)
                         onMenuTriggered: a => Roon.playHome("mix", root.oid, a)
                     }
                     DButton { variant: "tonal"; iconName: "playlist_add"; text: "Save"; onClicked: saveDlg.begin() }
@@ -136,7 +135,7 @@ Flickable {
                 Row {
                     anchors.left: mcov.right
                     anchors.leftMargin: Ui.spacingM
-                    anchors.right: mrMore.left
+                    anchors.right: mrPlay.left
                     anchors.verticalCenter: parent.verticalCenter
                     readonly property real w: width - 60
                     StyledText { width: Ui.compact ? parent.w : parent.w * 0.4; text: (mr.r.title || "") + (mr.r.isLive ? " Live" : ""); font.weight: Ui.fontWeightMedium }
@@ -155,6 +154,15 @@ Flickable {
                         onActivated: Window.window.openAlbum(mr.r.albumKey)
                     }
                     StyledText { width: 60; horizontalAlignment: Text.AlignRight; text: mr.r.trailing || (mr.r.length ? Ui.formatTime(mr.r.length) : ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                }
+                // Roon's "play from here": PlayMix from_index (a mixItems row's `index`).
+                DIconButton {
+                    id: mrPlay
+                    anchors.right: mrMore.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "play_arrow"
+                    tooltip: "Play from here"
+                    onClicked: Roon.muse("playHome", { kind: "mix", oid: root.oid, how: "now", from: mr.r.index !== undefined ? mr.r.index : mr.index })
                 }
                 DIconButton {
                     id: mrMore

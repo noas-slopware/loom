@@ -41,9 +41,13 @@ Flickable {
         Roon.loadList("localradio", a);
     }
     // Popular stations come in the Core's popularity order; "Name" sorts them here.
-    function loadPopular() { Roon.loadList("liveradio", {}); }
+    // The language pick filters every list (RadioBrowseCriteria.RequireLanguages): popular, categories and local.
+    function langArgs() { return langs.length > 0 ? { languages: JSON.parse(JSON.stringify(langs)) } : {}; }
+    function loadPopular() { Roon.loadList("liveradio", langArgs()); }
+    function loadCats() { Roon.loadList("radiocategories", langArgs()); }
+    function loadAllLists() { loadLocal(); loadPopular(); loadCats(); }
     function loadLanguages() { Roon.muse("liveRadioLanguages", { radius: sorts.radius, ordering: sorts.localSort === "popularity" ? "popular" : "location" }); }
-    Component.onCompleted: { Roon.loadList("recentradio"); Roon.loadList("radiocategories"); loadLocal(); loadPopular(); loadLanguages(); }
+    Component.onCompleted: { Roon.loadList("recentradio"); loadCats(); loadLocal(); loadPopular(); loadLanguages(); }
     // Screenshot hooks (Main / ShellA).
     function pick(what) { if (what === "@local") localSec.more(); else if (what === "@recent") recentSec.more(); }
 
@@ -90,7 +94,7 @@ Flickable {
                             Item {
                                 width: parent.width; height: Ui.buttonHeightXS
                                 StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Languages"; font.weight: Ui.fontWeightMedium }
-                                DButton { anchors.right: parent.right; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Reset"; enabled: root.langs.length > 0; onClicked: { root.langs = []; root.loadLocal(); } }
+                                DButton { anchors.right: parent.right; variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Reset"; enabled: root.langs.length > 0; onClicked: { root.langs = []; root.loadAllLists(); } }
                             }
                             Flow {
                                 width: parent.width
@@ -105,7 +109,7 @@ Flickable {
                                         onClicked: {
                                             const i = root.langs.indexOf(lang);
                                             root.langs = i >= 0 ? root.langs.filter(l => l !== lang) : root.langs.concat([lang]);
-                                            root.loadLocal();
+                                            root.loadAllLists();
                                         }
                                     }
                                 }
@@ -190,7 +194,7 @@ Flickable {
             flipped: sorts.popularFlip
             onSortChosen: v => { sorts.popularSort = v; root.loadPopular(); }
             onFlip: sorts.popularFlip = !sorts.popularFlip
-            onMore: root.openAll("liveradio", "Popular stations", {})
+            onMore: root.openAll("liveradio", "Popular stations", root.langArgs())
             onOpenStation: row => root.openStation(row)
         }
     }
