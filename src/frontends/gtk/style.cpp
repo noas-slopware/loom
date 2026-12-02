@@ -199,13 +199,21 @@ void loadLayoutOverrides()
     g_object_unref(css);
 }
 
+// LOOM_MEASURE_SKIN=2 (stock libadwaita): its cards and boxed lists are drawn with soft shadows that are no part of their box, so they
+// are taken away and the boxes filled instead.
+constexpr const char *kMeasureFlatCss = R"css(
+* { box-shadow: none; }
+.card, list.boxed-list, .boxed-list { background-color: #e0e0f0; }
+)css";
+
 void loadMeasureSkin()
 {
     const char *on = std::getenv("LOOM_MEASURE_SKIN");
     if (!on || !*on)
         return;
     GtkCssProvider *css = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(css, kMeasureCss);
+    const std::string sheet = std::string(kMeasureCss) + (on[0] == '2' ? kMeasureFlatCss : "");
+    gtk_css_provider_load_from_string(css, sheet.c_str());
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER);
     g_object_unref(css);
 }

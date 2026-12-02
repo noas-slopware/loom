@@ -337,7 +337,7 @@ def measure(path, top=48):
                 flag('side', f"sidebar header starts x={sorted(set(h[0] for h in hd))}, row icons x={icon_x}")
 
     # ---- player bar: the painted boxes along its middle line and the gaps between them -------------------------------
-    if barTop < H - 30 and not dialog:
+    if barTop < H - 30 and not dialog and G == 24:   # the phone bar is a different layout: one row would measure its text
         yy = barTop + (H - barTop) // 2 + 2
         ink_row = (np.abs(a[yy] - bg).max(axis=1) >= 26)
         xs, cur = [], None
