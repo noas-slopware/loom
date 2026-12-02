@@ -91,6 +91,8 @@ Item {
                 text: root.model ? (root.model.total + (root.kind === "tracks" ? " tracks" : root.kind === "artists" ? " artists" : root.kind === "albums" ? " albums" : " playlists")) : ""
                 color: Theme.onSurfaceVariant
             }
+            LoadingState { visible: !!root.model && root.model.count === 0 && !!root.model.loading; width: parent.width }
+            EmptyState { visible: !!root.model && root.model.count === 0 && !root.model.loading; width: parent.width; icon: "search_off"; text: "Nothing to show here yet." }
             // Track table header.
             Row {
                 visible: root.kind === "tracks"

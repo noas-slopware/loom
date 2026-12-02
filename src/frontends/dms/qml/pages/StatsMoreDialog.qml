@@ -39,8 +39,8 @@ DDialog {
                 onTriggered: a => Roon.loadHomeStatsMore(root.kind, a)
             }
         }
-        StyledText { visible: root.mine && !!root.info.loading; anchors.verticalCenter: parent.verticalCenter; text: "Loading…"; color: Theme.onSurfaceVariant }
-    }
+        }
+    LoadingState { compact: true; visible: root.mine && !!root.info.loading; width: parent.width }
     StyledText {
         visible: root.mine && !root.info.loading && root.rows.length === 0
         text: root.info.failed ? "Loom couldn't load this list." : "Nothing played in that time."

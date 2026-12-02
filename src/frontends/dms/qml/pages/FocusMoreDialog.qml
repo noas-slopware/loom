@@ -378,12 +378,8 @@ Popup {
                 }
             }
         }
-        StyledText {
-            anchors.centerIn: list
-            visible: root.mode === "list" && list.count === 0
-            text: root.loading ? "Loading…" : "Nothing matches."
-            color: Theme.onSurfaceVariant
-        }
+        LoadingState { compact: true; anchors.centerIn: list; width: list.width; visible: root.mode === "list" && list.count === 0 && root.loading }
+        EmptyState { compact: true; anchors.centerIn: list; width: list.width; visible: root.mode === "list" && list.count === 0 && !root.loading; icon: "search_off"; text: "Nothing matches." }
 
         // --- Date range mode ("Added in the last" View more) ----------------------------
         Column {

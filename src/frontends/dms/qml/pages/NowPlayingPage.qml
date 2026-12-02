@@ -173,7 +173,7 @@ Item {
     readonly property real heroGap: split ? gap : Ui.spacingXL
     readonly property real heroGroupW: split || side ? heroCover + heroGap + heroInfoW : Math.max(stackCover, stackInfoW)
     readonly property real heroX: (width - heroGroupW) / 2
-    readonly property real heroY: split ? bodyTop + (bodyH - splitCover) / 2
+    readonly property real heroY: split ? Math.max(bodyTop, (height - splitCover) / 2)   // centred in the page, not in what is left under the top bar
                                 : side ? sideTop + (sideH - sideCover) / 2
                                 : bodyTop + Math.max(0, (bodyH - stackCover - Ui.spacingXL - heroInfo.implicitHeight) / 2)
     // Other pages: compact column (wide) or a header row (narrow).

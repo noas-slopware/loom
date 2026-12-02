@@ -127,12 +127,8 @@ Item {
         id: bookmarkLoadingPage
         Item {
             readonly property bool failed: !!root.win.current.args.failed
-            Column {
-                anchors.centerIn: parent
-                spacing: Ui.spacingL
-                BusyIndicator { visible: !parent.parent.failed; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
-                StyledText { anchors.horizontalCenter: parent.horizontalCenter; text: parent.parent.failed ? "Error loading saved page" : "Loading..."; font.pixelSize: Ui.fontSizeXLarge; color: Theme.onSurfaceVariant }
-            }
+            LoadingState { visible: !parent.failed; anchors.centerIn: parent; width: Math.min(parent.width - Ui.spacingXXL * 2, 360); text: "Loading…" }
+            EmptyState { visible: parent.failed; anchors.centerIn: parent; width: Math.min(parent.width - Ui.spacingXXL * 2, 360); icon: "error"; text: "Error loading saved page" }
         }
     }
 
@@ -193,10 +189,11 @@ Item {
                     }
                     FilterField { id: nsFilter; anchors.verticalCenter: parent.verticalCenter; text: ns.filter; onChanged: t => ns.filter = t }
                 }
-                StyledText {
-                    visible: ns.filter !== "" && ns.shown.length === 0
-                    text: (ns.tab === "venues" ? "No venues match \"" : "No songs match \"") + ns.filter + "\""
-                    color: Theme.onSurfaceVariant
+                EmptyState {
+                    visible: ns.shown.length === 0
+                    width: parent.width
+                    icon: "search_off"
+                    text: ns.filter !== "" ? (ns.tab === "venues" ? "No venues match \"" : "No songs match \"") + ns.filter + "\"" : ns.tab === "venues" ? "No venues found." : "No songs found."
                 }
                 Flow {
                     width: parent.width
@@ -287,6 +284,8 @@ Item {
                     onFlip: ra.flipped = !ra.flipped
                     onOpenStation: row => root.openStation(row)
                 }
+                LoadingState { visible: allRows.rows.length === 0 && !!Roon.list(ra.a.list).loading; width: parent.width }
+                EmptyState { visible: allRows.rows.length === 0 && !Roon.list(ra.a.list).loading; width: parent.width; icon: "radio"; text: "No stations to show." }
             }
         }
     }

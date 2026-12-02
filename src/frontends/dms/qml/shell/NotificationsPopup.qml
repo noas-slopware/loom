@@ -45,6 +45,7 @@ Popup {
         padding: Ui.spacingL
         spacing: Ui.spacingM
         StyledText { text: "Notifications"; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium }
+        EmptyState { compact: true; visible: root.items.length === 0; width: root.width - Ui.spacingL * 2; icon: "notifications"; text: "You have no notifications." }
         Flickable {
             width: root.width - Ui.spacingL * 2
             height: Math.min(list.height, root.winH * 0.6)

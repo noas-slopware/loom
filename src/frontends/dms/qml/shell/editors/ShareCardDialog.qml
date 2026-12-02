@@ -78,7 +78,7 @@ DDialog {
         visible: root.page === 1
         width: parent.width
         spacing: Ui.spacingS
-        StyledText { visible: !!root.sc.loading; text: "Loading..."; color: Theme.onSurfaceVariant }
+        LoadingState { compact: true; visible: !!root.sc.loading; width: parent.width }
         StyledText { visible: !!root.sc.error; width: parent.width; text: root.sc.error || ""; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         DTextField { width: parent.width; label: "Comment"; placeholder: "Say something about this " + (root.isShow ? "show" : root.kind) + "!"; text: root.comment; onEdited: root.comment = text }
         DTextField { width: parent.width; label: "Your name"; text: root.author; onEdited: root.author = text }

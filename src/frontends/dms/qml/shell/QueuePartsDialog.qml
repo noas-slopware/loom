@@ -146,14 +146,8 @@ Popup {
                 x: Ui.spacingXL
                 width: flick.width - Ui.spacingXL * 2
                 spacing: 2
-                StyledText {
-                    visible: root.parts.length === 0
-                    width: parent.width
-                    text: root.mine && root.q.loading !== false ? "Loading…" : "Nothing to show."
-                    color: Theme.onSurfaceVariant
-                    topPadding: Ui.spacingS
-                    bottomPadding: Ui.spacingS
-                }
+                LoadingState { compact: true; visible: root.parts.length === 0 && root.mine && root.q.loading !== false; width: parent.width }
+                EmptyState { compact: true; visible: root.parts.length === 0 && !(root.mine && root.q.loading !== false); width: parent.width; icon: "queue_music"; text: "Nothing to show." }
                 Repeater {
                     id: partRep
                     model: root.parts

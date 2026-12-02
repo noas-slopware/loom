@@ -81,7 +81,7 @@ DDialog {
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
     }
-    BusyIndicator { visible: !root.ready && !setup.error; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
+    LoadingState { compact: true; visible: !root.ready && !setup.error; width: parent.width }
 
     // ---- Auto standby ----------------------------------------------------------------------------
     Column {

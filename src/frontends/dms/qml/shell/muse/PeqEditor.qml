@@ -70,14 +70,7 @@ Column {
             }
         }
     }
-    StyledText {
-        visible: root.filters.length === 0
-        width: parent.width
-        text: "You have no filters. Add filters by tapping below."
-        color: Theme.onSurfaceVariant
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
-    }
+    EmptyState { compact: true; visible: root.filters.length === 0; width: parent.width; icon: "equalizer"; text: "You have no filters. Add filters by tapping below." }
 
     Repeater {
         model: root.filters

@@ -34,15 +34,8 @@ Flickable {
         topPadding: Ui.spacingM
 
         // Load failure: Roon's "Station unavailable" / "Station no longer exists" / "Error loading station".
-        Column {
-            visible: root.failed
-            width: parent.width
-            spacing: Ui.spacingS
-            DIcon { name: "radio"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
-            StyledText { text: root.err.title || ""; font.pixelSize: Ui.fontSizeXXLarge }
-            StyledText { visible: !!root.err.text; text: root.err.text || ""; color: Theme.onSurfaceVariant }
-        }
-        BusyIndicator { visible: !root.failed && (!!root.s.loading || root.s.key !== root.key); running: visible }
+        EmptyState { visible: root.failed; width: parent.width; icon: "radio"; text: root.err.title || ""; hint: root.err.text || "" }
+        LoadingState { visible: !root.failed && (!!root.s.loading || root.s.key !== root.key); width: parent.width }
 
         // Header.
         Flow {

@@ -129,7 +129,7 @@ Item {
                         title: root.current && root.info.name ? root.info.name : root.info.state === "notfound" ? "Tag" : ""
                         subtitle: {
                             if (!root.current || root.info.state === "loading")
-                                return "Loading…";
+                                return "";
                             const bits = [];
                             if (root.info.smart) bits.push("Smart tag");
                             if (root.info.shared) bits.push("Shared");
@@ -243,6 +243,7 @@ Item {
                 }
             }
 
+            LoadingState { width: parent.width; visible: !root.current || root.info.state === "loading" }
             EmptyState {
                 width: parent.width
                 visible: root.current && (root.info.state === "notfound" || root.info.state === "error"

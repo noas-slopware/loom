@@ -81,6 +81,8 @@ LibraryListPage {
             DIconButton {
                 id: llMore
                 icon: "more_horiz"
+                buttonSize: Ui.buttonHeightXS
+                anchors.verticalCenter: parent.verticalCenter
                 tooltip: "More"
                 onClicked: llMenu.open()
                 DMenu {

@@ -85,8 +85,8 @@ Flickable {
         spacing: Ui.spacingXL
         PageHeader {
             title: "Discover"
-            subtitle: root.d.loading ? "Loading…" : ""
         }
+        LoadingState { visible: !!root.d.loading; width: parent.width }
         Repeater {
             model: root.order
             delegate: Carousel {

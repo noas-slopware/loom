@@ -32,7 +32,7 @@ DDialog {
     function len(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60); }
     function togglePick(list, v) { return list.indexOf(v) >= 0 ? list.filter(x => x !== v) : list.concat([v]); }
 
-    StyledText { visible: !!root.az.loading; text: "Loading..."; color: Theme.onSurfaceVariant }
+    LoadingState { compact: true; visible: !!root.az.loading; width: parent.width }
     StyledText { visible: !!root.az.warning; width: parent.width; text: root.az.warning || ""; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     StyledText { visible: !!root.az.summary; width: parent.width; text: root.az.summary || ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     Flow {
@@ -216,7 +216,7 @@ DDialog {
         function begin() { picked = []; findText.text = ""; open(); }
         StyledText { width: parent.width; bottomPadding: Ui.spacingS; text: "Search tracks in your library by file name, artist, album, and track tags. This search can take a few seconds, so please be patient."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         DTextField { id: findText; width: parent.width; placeholder: "Search for tracks in your library"; onAccepted: Roon.muse("albumizerFindMissing", { text: text.trim() }) }
-        StyledText { visible: !!findMissing.fm.loading; text: "Searching..."; color: Theme.onSurfaceVariant }
+        LoadingState { compact: true; visible: !!findMissing.fm.loading; text: "Searching…"; width: parent.width }
         StyledText { visible: !!findMissing.fm.countText; text: findMissing.fm.countText || ""; color: Theme.onSurfaceVariant; topPadding: Ui.spacingS }
         Row {
             visible: (findMissing.fm.results || []).length > 0
@@ -279,7 +279,7 @@ DDialog {
         dialogWidth: 560
         bodySpacing: 2
         function begin(oid) { Roon.itemAction("track", oid, "fileInfo", {}); open(); }
-        StyledText { visible: fileTags.tags.length === 0; text: "Loading..."; color: Theme.onSurfaceVariant }
+        LoadingState { compact: true; visible: fileTags.tags.length === 0; width: parent.width }
         Repeater {
             model: fileTags.tags
             delegate: Row {

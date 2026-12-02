@@ -115,8 +115,9 @@ Item {
                 title: root.title
                 subtitle: root.subtitleText !== "" ? root.subtitleText
                         : root.rows && root.rows.count > 0 ? Ui.countOf(root.rows.count, root.noun)
-                        : root.rows && root.rows.loading ? "Loading…" : root.emptyTitle !== "" ? "" : root.emptyText
+                        : root.rows && root.rows.loading ? "" : root.emptyTitle !== "" ? "" : root.emptyText
             }
+            LoadingState { visible: root.title !== "" && !!root.rows && root.rows.loading && root.rows.count === 0; width: parent.width }
             Loader { sourceComponent: root.headerExtra; active: root.headerExtra !== null }
             Rectangle {
                 readonly property bool empty: !!root.rows && root.rows.count === 0 && !root.rows.loading && root.emptyTitle !== ""

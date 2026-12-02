@@ -34,20 +34,8 @@ DDialog {
     function shotConfirm() { coverConfirm.open(); }
     function shotYes() { coverConfirm.confirmed(); }
 
-    StyledText {
-        visible: !!root.g.loading && root.images.length === 0
-        width: parent.width
-        text: "Loading…"
-        color: Theme.onSurfaceVariant
-    }
-    StyledText {
-        visible: !root.g.loading && root.images.length === 0
-        width: parent.width
-        wrapMode: Text.WordWrap
-        elide: Text.ElideNone
-        text: "Loom has no images for this album."
-        color: Theme.onSurfaceVariant
-    }
+    LoadingState { compact: true; visible: !!root.g.loading && root.images.length === 0; width: parent.width }
+    EmptyState { compact: true; visible: !root.g.loading && root.images.length === 0; width: parent.width; icon: "image"; text: "Loom has no images for this album." }
     // The chosen image, as big as the dialog allows.
     Rectangle {
         visible: !!root.current

@@ -242,7 +242,7 @@ Flickable {
                 }
             }
         }
-        StyledText { visible: skippedDlg.rows.length === 0; text: (root.maint.skipped || []).length === 0 ? "No skipped files." : "No matches."; color: Theme.onSurfaceVariant }
+        EmptyState { compact: true; visible: skippedDlg.rows.length === 0; width: parent.width; icon: "task_alt"; text: (root.maint.skipped || []).length === 0 ? "No skipped files." : "No matches." }
         Repeater {
             model: skippedDlg.rows
             delegate: Row {
@@ -359,8 +359,10 @@ Flickable {
         width: parent ? parent.width : 0
         // Compact windows: a control that would crowd the text drops under it, left-aligned.
         readonly property bool stacked: Ui.compact && trail.width > (width - Ui.spacingL * 2) * 0.4
+        // One rhythm for every row of a group: 72 (the M3 two-line item) whether it has a supporting line or not,
+        // taller only when the text wraps or a control needs the room.
         height: stacked ? texts.implicitHeight + trail.height + Ui.spacingM * 2 + Ui.spacingS
-                        : Math.max(d.visible ? 72 : 56, texts.implicitHeight + Ui.spacingM * 2)
+                        : Math.max(72, texts.implicitHeight + Ui.spacingM * 2, trail.height + Ui.spacingM * 2)
         Column {
             id: texts
             x: 0
@@ -375,6 +377,15 @@ Flickable {
             x: stacked ? 0 : parent.width - width
             y: stacked ? texts.y + texts.height + Ui.spacingS : (parent.height - height) / 2
             spacing: Ui.spacingS
+            // Every control sits on the row's centre line, a button as much as a field.
+            function centre() {
+                for (let i = 0; i < children.length; i++) {
+                    const c = children[i];
+                    if (c && c.anchors !== undefined && c.visible !== undefined)
+                        c.anchors.verticalCenter = trail.verticalCenter;
+                }
+            }
+            onChildrenChanged: centre()
         }
     }
     component LinkState: Rectangle {
@@ -438,15 +449,15 @@ Flickable {
         spacing: 2
 
         PageHeader { id: settingsHead; width: parent.width; title: "Settings"; bottomPadding: Ui.spacingL }
-        Flickable {
+        // The tabs wrap onto more lines when the window is too narrow for one (M3 chips wrap or scroll; a
+        // wrapped row never hides a tab behind its edge).
+        Item {
             id: tabBar
             width: parent.width
             height: tabRow.height + Ui.spacingM
-            contentWidth: tabRow.width
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            Row {
+            Flow {
                 id: tabRow
+                width: parent.width
                 spacing: Ui.spacingS
                 Repeater {
                     model: root.tabs

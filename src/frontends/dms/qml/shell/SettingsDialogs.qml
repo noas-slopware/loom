@@ -70,7 +70,17 @@ Item {
             Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Customize album display"; font.pixelSize: Ui.fontSizeXXLarge }
+            Flickable {
+              id: optsFlick
+              width: parent.width
+              height: Math.min(optsRow.height, (albumDisplayDialog.parent ? albumDisplayDialog.parent.height : 800) - 240)
+              contentHeight: optsRow.height
+              clip: true
+              boundsBehavior: Flickable.StopAtBounds
+              interactive: contentHeight > height
+              ScrollBar.vertical: ScrollBar { policy: optsFlick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
             Row {
+                id: optsRow
                 width: parent.width
                 spacing: Ui.spacingXL
                 // Live preview tile, mirroring Roon's left preview panel.
@@ -150,6 +160,7 @@ Item {
                         }
                     }
                 }
+            }
             }
             DButton { anchors.right: parent.right; variant: "text"; text: "Done"; onClicked: albumDisplayDialog.close() }
         }

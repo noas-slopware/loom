@@ -95,7 +95,7 @@ DDialog {
             StyledText { width: parent.width; visible: !!root.header.performedBy; text: root.header.performedBy || ""; color: Theme.onSurfaceVariant }
         }
     }
-    StyledText { visible: !root.ready && !root.info.failed; text: "Loading..."; color: Theme.onSurfaceVariant }
+    LoadingState { compact: true; visible: !root.ready && !root.info.failed; width: parent.width }
     StyledText { visible: !!root.info.failed && String(root.info.oid || "") === root.oid; text: "There was an Unexpected error: " + (root.info.status || ""); color: Theme.error }
     Flow {
         width: parent.width

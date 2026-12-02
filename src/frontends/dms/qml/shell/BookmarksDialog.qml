@@ -65,11 +65,7 @@ Popup {
             color: Theme.error
         }
 
-        StyledText {
-            visible: root.mode === "manage" && root.bookmarks.length === 0
-            text: "You don't have any bookmarks"
-            color: Theme.onSurfaceVariant
-        }
+        EmptyState { compact: true; visible: root.mode === "manage" && root.bookmarks.length === 0; width: parent.width; icon: "bookmark"; text: "You don't have any bookmarks" }
         // The delete bar (manage_bookmarks.delete_bar) while anything is ticked.
         Rectangle {
             visible: root.mode === "manage" && root.pickedIds.length > 0

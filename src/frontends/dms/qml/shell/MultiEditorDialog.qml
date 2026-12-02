@@ -212,7 +212,7 @@ DDialog {
         text: (root.info.header || ({})).title || ""
         color: Theme.onSurfaceVariant
     }
-    StyledText { visible: !root.ready && !root.failed; text: "Loading…"; color: Theme.onSurfaceVariant }
+    LoadingState { compact: true; visible: !root.ready && !root.failed; width: parent.width }
     StyledText { visible: root.failed; width: parent.width; text: "Your Roon Server didn't send the editor."; color: Theme.error }
     ConnectedButtonGroup {
         visible: root.ready

@@ -40,9 +40,10 @@ Flickable {
         x: root.margin
         width: root.width - root.margin * 2
         spacing: Ui.spacingXL
-        PageHeader { title: root.c.name || ""; subtitle: root.c.loading ? "Loading..." : "" }
+        PageHeader { title: root.c.name || "" }
+        LoadingState { visible: !!root.c.loading && !root.c.failed; width: parent.width }
         StyledText { visible: !!root.c.description; width: parent.width; text: root.c.description || ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        StyledText { visible: !!root.c.failed; width: parent.width; text: "Error loading content"; color: Theme.error; font.pixelSize: Ui.fontSizeLarge }
+        EmptyState { visible: !!root.c.failed; width: parent.width; icon: "error"; text: "Error loading content" }
         RadioSection {
             width: parent.width
             title: "Local stations"

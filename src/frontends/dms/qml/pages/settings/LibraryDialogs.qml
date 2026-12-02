@@ -80,7 +80,7 @@ Item {
         dialogWidth: 640
         bodySpacing: 2
         DTextField { width: parent.width; placeholder: unmerge.kind === "artist" ? "Filter artists" : "Filter compositions"; onEdited: unmerge.filter = text }
-        StyledText { visible: !!root.lm.loading; text: "Loading"; color: Theme.onSurfaceVariant; topPadding: Ui.spacingS }
+        LoadingState { compact: true; visible: !!root.lm.loading; width: parent.width }
         Repeater {
             model: unmerge.rows
             delegate: ListRow {
@@ -123,7 +123,7 @@ Item {
             StyledText { width: parent.width / 2; text: "Genres from your files"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
             StyledText { width: parent.width / 2; text: "Genres in Loom"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
         }
-        StyledText { visible: !!root.lm.loading; text: "Loading"; color: Theme.onSurfaceVariant }
+        LoadingState { compact: true; visible: !!root.lm.loading; width: parent.width }
         Repeater {
             model: genres.rows
             delegate: ListRow {
