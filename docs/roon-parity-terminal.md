@@ -1,0 +1,1209 @@
+# Loom terminal frontends: Roon parity (loom-tui, loom)
+
+Status of every docs/roon-parity.md row for the TUI and the CLI (branch `terminal`; rules in
+~/.local/share/loom-re/TERMINAL-BRIEF.md). Cells: `done <file:line> <token> (evidence)`, `partial ... (missing: ...)`,
+`missing`, `n/a (<why it doesn't fit a terminal / a one-shot command>)`, `excluded` (Roon account, as in roon-parity.md).
+
+
+## Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| SH-01 | Window layout: sidebar + top bar + page + footer; sidebar shown permanently on large screens unless the setting `always_show_sidebar` is `hide` | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-02 | Full screen toggle: F11 / Ctrl+Enter, sidebar "Enter full screen" / "Exit full screen", choosebroker "Toggle fullscreen mode" | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-03 | Resolution warning when the window is smaller than the minimum | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-04 | Burn-in banner and analytics debug overlay | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-05 | Share link opens the shared page at startup | missing | missing |
+| SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-07 | Page restore from a saved bookmark (`GMS_restore_bookmark`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-08 | Loading / failed saved page (`component_loading_bookmark`, topbar.broo:1385) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-09 | Navigation stack survives restarts (per Core) | missing | missing |
+| SH-10 | Dialog / popup stack (`$nav`, nav.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-11 | Generic confirmation window (`win_confirmation`, ui.broo:1634) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-12 | Busy spinner window (`win_spinner`, ui.broo:1526) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-13 | Type-to-jump on browser pages (`setup_jumpto_keys`, `handle_jumpto_key`, `alphanav_add`, `alphanav_backspace`, `show_jumpto_feedback_panel`, `hide_jumpto_feedback_panel`, `jumpto_feedback_panel`, browser.broo:254-363, main.broo:2392-2420) | missing | missing |
+| SH-14 | Scroll keys on lists, grids and page grids (`setup_scroll_key_handlers_for_list`, `setup_scroll_key_handlers_for_grid`, `setup_scroll_key_handlers_for_pagegrid`, init.broo:305-333) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-15 | TAB / ANDROIDMENU: show or hide the sidebar | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-16 | Ctrl+B: add bookmark | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-17 | Ctrl+F / BROWSERSEARCH / ANDROIDSEARCH: open search | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-18 | Ctrl+E: queue page toggle | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-19 | Ctrl+S: now playing page toggle | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-20 | Ctrl+/: DSP page toggle and DSP settings of the first endpoint | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-21 | Ctrl+Y: History | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-22 | Ctrl+, : Settings | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-23 | Ctrl+I: edit the thing on the page | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-24 | Transport keys: SPACE / MEDIAPLAYPAUSE play-pause, MEDIAPLAY, MEDIAPAUSE, ^J / MEDIAPREVIOUSTRACK / MEDIAREVERSE previous, ^K / MEDIANEXTTRACK / MEDIAFORWARD next, ^T / MEDIASTOP stop | missing | missing |
+| SH-25 | Hardware media keys and system volume keys | missing | missing |
+| SH-26 | Ctrl+Up / Ctrl+Down volume, Ctrl+M mute (+ volume feedback panel) | missing | missing |
+| SH-27 | Escape | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-28 | Back/forward keys (see SH-06) and mouse / gesture buttons | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-29 | Sidebar keys 1 to 9, 0, - and ? | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-30 | Keyboard shortcuts help | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-31 | Page filter key `/` and Focus key (listed in tooltips) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-103 | Tooltips with key hints (`tooltip_with_keys`, tooltip_objects.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-32 | Top bar title: click scrolls the page to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-33 | Search icon and search popup with autocomplete (`popup_search`, topbar.broo:705-1100) | missing | missing |
+| SH-34 | Back button | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-35 | Forward button | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-36 | Refresh button | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-37 | Menu (hamburger) button | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-38 | Share button on album and artist pages | missing | missing |
+| SH-39 | Background work state icon (spinner, paused, alert, completed) | missing | missing |
+| SH-40 | Notifications bell (Core messages) | missing | missing |
+| SH-41 | Bookmarks button and menu (`popup_bookmarks`, topbar.broo:1103-1135) | missing | missing |
+| SH-42 | Add bookmark dialog (`dialog_add_bookmark`, topbar.broo:1158) | missing | missing |
+| SH-43 | Manage bookmarks dialog (`dialog_manage_bookmarks`, topbar.broo:1275-1385) | missing | missing |
+| SH-44 | Rename bookmark dialog (`dialog_rename_bookmark`, topbar.broo:1217) | missing | missing |
+| SH-45 | Bookmark storage: shared with the Core | missing | missing |
+| SH-46 | Profile button and profile popup (`popup_profiles`, popups.broo:736; top bar `topbar_profile`, topbar.broo:685) | missing | missing |
+| SH-47 | "Manage profiles" link in the profile popup | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-48 | Account nag in the top bar (`topbar_nag_alert`, topbar.broo:300-325) | excluded | excluded |
+| SH-49 | Sidebar header (logo) and "Back to app" | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-50 | Browse section: Home, Genres, streaming services, Live Radio, Listen Later, Tags, History | missing | missing |
+| SH-51 | My Library section | missing | missing |
+| SH-52 | Playlists in the sidebar: header link, list, sort menu, "New playlist..." | missing | missing |
+| SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-54 | Sidebar "More" menu (`sidebar_context_menu`, home.broo:4644-4670) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-55 | "New playlist" menu (`sidebar_new_playlist_menu`, home.broo:5294-5312) | missing | missing |
+| SH-56 | Support dialog (`dialog_settings_help`, settings.broo:4420-4460) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-57 | Sidebar dev rows | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-58 | Sidebar auto-hide and Escape | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-59 | Playback and device alerts (`win_alert`, alerts.broo:4-8, 270-366) | missing | missing |
+| SH-60 | Notification bar (`win_notification`, alerts.broo:244-262) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-61 | "Undo play" toast (`win_undo_play`, alerts.broo:76-84, 367-385) | missing | missing |
+| SH-62 | Added-to toasts: library, listen later, tag, playlist(s), folder, no tracks, improver, parametric EQ | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-63 | Streaming playlist sync and service limit toasts | missing | missing |
+| SH-64 | Alert bar (`component_alertbar`, alertbar.broo:315-550): in-scope kinds | missing | missing |
+| SH-65 | Alert bar: service login and subscription errors | excluded | excluded |
+| SH-66 | Background work dialog (`dialog_bgwork`, topbar.broo:1450-1990; matter.broo:4412) | missing | missing |
+| SH-67 | Stale background work dialog (`dialog_background_work_stale`, topbar.broo:1833-1880) | missing | missing |
+| SH-68 | Background work info popup (`popup_bgwork_info`, topbar.broo:1987) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-69 | Notifications popup (`popup_notifications`, topbar.broo:2001-2080) | missing | missing |
+| SH-70 | Message hero (`component_message_hero`, messages.broo:70-110) | missing | missing |
+| SH-71 | Choose a Roon Server (`win_choosebroker`, login.broo:1289-1550) | missing | missing |
+| SH-72 | Need help finding your Roon Server (`win_need_help_finding_core`, login.broo:1226-1281) | missing | missing |
+| SH-73 | Starting the local server (`win_starting_localserver`, login.broo:1557) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-74 | Waiting for the local server (`win_localserver_disconnected`, login.broo:1601-1662) | missing | missing |
+| SH-75 | Waiting for a remote server (`win_disconnected_broker`, login.broo:1752-2062) | missing | missing |
+| SH-76 | Connection lost overlay (`resuming_connection`, `win_resuming_connection_info`, ui.broo:1460-1510) | missing | missing |
+| SH-77 | Library loading, database update and load failures (`win_apploading`, login.broo:1667-1750) | missing | missing |
+| SH-78 | Corrupt database (`win_database_is_corrupt`, login.broo:3949) | missing | missing |
+| SH-79 | Database storage unavailable (`win_database_storage_unavailable`, login.broo:3983) | missing | missing |
+| SH-80 | Folder setup wizard (`win_wizard_folders`, login.broo:2068-2340) | missing | missing |
+| SH-81 | Audio device setup wizard (`win_wizard_audio_devices`, login.broo:3582-3948) | missing | missing |
+| SH-82 | New-onboarding test dialog (`dialog_newonboarding`, login.broo:1034-1096) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-83 | iOS lock screen warning (`dialog_ios_lockscreen_warning`, settings.broo:2430-2455) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-84 | Drop files or folders on the window (`ev_drag_drop_newfiles_cb`, `ev_drag_drop_newdir_cb`, `win_dragdrop`) | missing | missing |
+| SH-85 | Duplicate files found (`win_import_dups`, import.broo:295-410) | missing | missing |
+| SH-86 | Import location picker (`importlocation_picker`, import.broo:190-290) | missing | missing |
+| SH-87 | Systray / taskbar labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-88 | Other host labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-90 | Album documents picker (`popup_document_picker`, albumdetails.broo:1481-1510, opened at 4194) | missing | missing |
+| SH-91 | Matter menu shells (`profile_menu`, `matter_dropdown_menu`, `sidebar_context_menu`, `sidebar_new_playlist_menu`, matter.broo:4137, 4370) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-92 | Connection and startup help links | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-93 | Sidebar and support links | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-94 | Alerts and messages | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-95 | Storage and library help | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-96 | Audio, DSP and zone help | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-97 | Settings: mobile, about, legal, changelog | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-98 | Metadata and art help | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-99 | Account, trial and billing links | excluded | excluded |
+| SH-100 | Roon account login, sign-up, nucleus activation, terms, license, membership | excluded | excluded |
+| SH-101 | Streaming and scrobbling service sign-in | excluded | excluded |
+| SH-102 | Dev and test windows | n/a (loomd: n/a) | n/a (loomd: n/a) |
+
+## Home, Discover, Listen Later, History
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| HM-01 | Greeting | missing | missing |
+| HM-02 | Library count tiles | missing | missing |
+| HM-03 | Discover tile | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-04 | Recent activity card and Played / Added tabs (`component_recents_tabs`, home.broo:164) | missing | missing |
+| HM-05 | Recent activity item kinds and actions | missing | missing |
+| HM-06 | Recent activity MORE (view all) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-07 | Listen Later card on Home | missing | missing |
+| HM-08 | Listen Later card: view all | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-09 | Daily Picks hero | missing | missing |
+| HM-10 | Daily Picks box templates and reason lines | missing | missing |
+| HM-11 | Daily Picks paging | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-12 | Daily Picks view all (`component_view_all_daily_picks`, dailypicksviewall.broo:9) | missing | missing |
+| HM-13 | Daily Picks day rollover | missing | missing |
+| HM-14 | Daily Picks debug lines | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-15 | New releases for you card (`component_new_releases_for_you_tabs`, home.broo:488) | missing | missing |
+| HM-16 | New releases sort dropdown (`component_new_releases_for_you_dropdown`, home.broo:510) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-17 | New releases empty text | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-18 | New releases MORE | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-19 | Your Daily Mixes | missing | missing |
+| HM-20 | Daily mix tile: play and menu | missing | missing |
+| HM-21 | Playlists by Roon | missing | missing |
+| HM-22 | Recent listening card | missing | missing |
+| HM-23 | Calendar day / week click: listening details | missing | missing |
+| HM-24 | What you've been listening to: period dropdown | missing | missing |
+| HM-25 | Genres donut and legend | missing | missing |
+| HM-26 | Genre legend entries are links | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-27 | Your top artists card | missing | missing |
+| HM-28 | Your top releases card | missing | missing |
+| HM-29 | MORE on the three stats cards | missing | missing |
+| HM-30 | Radio card: Recent / Local | missing | missing |
+| HM-31 | Qobuz Playlists shelf | missing | missing |
+| HM-32 | TIDAL Playlists shelf | missing | missing |
+| HM-33 | Your recent artists | missing | missing |
+| HM-34 | Genres for you | missing | missing |
+| HM-35 | Recommended artists | missing | missing |
+| HM-36 | Featured covered performer | missing | missing |
+| HM-37 | Featured collaboration | missing | missing |
+| HM-38 | Dismiss from this list | missing | missing |
+| HM-39 | Home empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-40 | "Needs an update" banner | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-41 | Select Home cells | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-42 | Home reload triggers and scroll restore | missing | missing |
+| HM-43 | Home MORE page | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-44 | Service sign-up promos on an empty Home | excluded | excluded |
+| HM-45 | Listening details dialog (`dialog_profile_listening_details`) | missing | missing |
+| HM-46 | Top genres dialog (`dialog_profile_stats_top_genres`) | missing | missing |
+| HM-47 | Top artists dialog (`dialog_profile_stats_top_performers`) | missing | missing |
+| HM-48 | Top releases dialog (`dialog_profile_stats_top_albums`) | missing | missing |
+| HM-49 | Discover page and data | missing | missing |
+| HM-50 | Box kinds and their captions | missing | missing |
+| HM-51 | Discover box actions | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-52 | "Unavailable" boxes | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-53 | Discover empty state and Add Music | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-54 | Discover reload (^R) | missing | missing |
+| HM-55 | Version-incompatible banner | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-56 | Discover view-all grid (`component_view_all_discover`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-57 | Explore genre view-all (`component_view_all_explore_genre`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-58 | Listen Later page header and counts | missing | missing |
+| HM-59 | Listen Later empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-60 | Listen Later row | missing | missing |
+| HM-61 | Page menu: Mark all as unplayed | missing | missing |
+| HM-62 | Page menu: Clear all played | missing | missing |
+| HM-63 | Page menu test entries | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-64 | Played section marker and jumps | missing | missing |
+| HM-65 | Filter box | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| HM-66 | Listen Later preferences dialog (`dialog_listen_later_preferences`, settings.broo:6334) | missing | missing |
+| HM-67 | Settings rows for Listen Later | missing | missing |
+| HM-68 | Select items and bulk actions | missing | missing |
+| HM-69 | Add to Listen Later (from items) | missing | missing |
+| HM-70 | History page title and count | missing | missing |
+| HM-71 | History columns | missing | missing |
+| HM-72 | Relative play times | missing | missing |
+| HM-73 | History row click | missing | missing |
+| HM-74 | History row ⋯ menu | missing | missing |
+| HM-75 | History filter | missing | missing |
+| HM-76 | History select, select all, select none | missing | missing |
+| HM-77 | History editor dialog (`dialog_edit_history`, edit.broo:5133) | missing | missing |
+| HM-78 | Delete plays | missing | missing |
+| HM-79 | Move plays (`dialog_move_plays`, matter.broo:4412) | missing | missing |
+
+## Library browsers and Focus
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| LB-01 | Focus toggle | missing | missing |
+| LB-02 | Favorites heart | missing | missing |
+| LB-03 | Applied Focus chips | missing | missing |
+| LB-04 | Create Smart Playlist | missing | missing |
+| LB-05 | Sort dropdown and direction | missing | missing |
+| LB-06 | Text filter | missing | missing |
+| LB-07 | Empty results while narrowed | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-08 | Select all and none | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-09 | Type to jump (alpha navigation) | missing | missing |
+| LB-10 | Play everything in view (Loom addition) | missing | missing |
+| LB-11 | Column header menu (`menu_focus_column_dropdown`) | missing | missing |
+| LB-12 | Pin a column | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-13 | Panel paging and loading | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-14 | Genres column | missing | missing |
+| LB-15 | Release date column | missing | missing |
+| LB-16 | Year range dialog (`menu_focus_year`) | missing | missing |
+| LB-17 | People, labels and places columns | missing | missing |
+| LB-18 | Most played column | missing | missing |
+| LB-19 | Played in the last column | missing | missing |
+| LB-20 | Rating column | missing | missing |
+| LB-21 | Added in the last column | missing | missing |
+| LB-22 | Import-date dialog (`menu_focus_added`) | missing | missing |
+| LB-23 | Album type column | missing | missing |
+| LB-24 | Other column | missing | missing |
+| LB-25 | Format, Sample rate, Bit depth, Channel layout columns | missing | missing |
+| LB-26 | List dialogs for people, places and genres | missing | missing |
+| LB-27 | Inspector columns (Albums) | missing | missing |
+| LB-28 | Number range popup (`menu_focus_inspector_number`) | missing | missing |
+| LB-29 | Tags picker (`menu_focus_tags`, `menu_focus_performer_tags`, `menu_focus_composer_tags`) | missing | missing |
+| LB-30 | Focus state is remembered | missing | missing |
+| LB-31 | Details-page mini focus (`dialog_minifocus`, `dialog_minifocus_list`, `menu_focus_dropdown`, `menu_focus_quality_dropdown`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-32 | Title and counts | missing | missing |
+| LB-33 | Album grid (the only view mode) | missing | missing |
+| LB-34 | Sort options | missing | missing |
+| LB-35 | Random sort and "Randomize again" | missing | missing |
+| LB-36 | Random-sort launch tip (`popup_random_sort_albums_tip`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-37 | Settings that reorder the list | missing | missing |
+| LB-38 | Offline storage and empty library | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-39 | Mini-focus and smart-playlist editor dialogs (`dialog_albumbrowser_minifocus`, `dialog_smartplaylist_editor_album`) | missing | missing |
+| LB-40 | Title and counts | missing | missing |
+| LB-41 | Artist grid | missing | missing |
+| LB-42 | Sort options | missing | missing |
+| LB-43 | Focus columns on Artists | missing | missing |
+| LB-44 | Mini-focus dialog (`dialog_artistbrowser_minifocus`) | missing | missing |
+| LB-45 | Artist ordering preference | missing | missing |
+| LB-46 | Title, count and classical switch | missing | missing |
+| LB-47 | Sort options | missing | missing |
+| LB-48 | Focus columns on Composers | missing | missing |
+| LB-49 | Empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-50 | Mini-focus dialog (`dialog_composerbrowser_minifocus`) | missing | missing |
+| LB-51 | Composer ordering preference | missing | missing |
+| LB-52 | Title and counts | missing | missing |
+| LB-53 | Table and default columns | missing | missing |
+| LB-54 | Column chooser (gear) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-55 | Sort by header click | missing | missing |
+| LB-56 | Per-column text filters | missing | missing |
+| LB-57 | Resize columns | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-58 | Row contents and in-row actions | missing | missing |
+| LB-59 | Tracks Focus columns | missing | missing |
+| LB-60 | Track smart-playlist editor (`dialog_trackfocus`, `dialog_smartplaylist_editor_track`) | missing | missing |
+| LB-61 | Phone track list (`component_phone_track_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-62 | Offline storage and empty library | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-63 | Type to jump and Select all | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-64 | Title, count and classical switch | missing | missing |
+| LB-65 | Table, columns and gear | missing | missing |
+| LB-66 | Sort by header click | missing | missing |
+| LB-67 | Per-column text filters | missing | missing |
+| LB-68 | Compositions Focus columns | missing | missing |
+| LB-69 | Work mini-focus dialog (`dialog_workfocus`) | missing | missing |
+| LB-70 | Phone composition list (`component_phone_work_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-71 | Title | missing | missing |
+| LB-72 | Tile grid | missing | missing |
+| LB-73 | Sort | missing | missing |
+| LB-74 | Text filter | missing | missing |
+| LB-75 | Empty and loading states | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-76 | Select all and none | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-77 | Qobuz genre menu (`menu_qobuz_genres`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-78 | Header | missing | missing |
+| LB-79 | Description | missing | missing |
+| LB-80 | Library tiles (`genre_library`) | missing | missing |
+| LB-81 | New releases, recommended (`genre_nrfy`, `genre_recommended`) | missing | missing |
+| LB-82 | Top composers and notable compositions (`genre_composers`, `genre_compositions`) | missing | missing |
+| LB-83 | Stations (`genre_stations`) | missing | missing |
+| LB-84 | Subgenres header and sort | missing | missing |
+| LB-85 | Genre not found | missing | missing |
+| LB-86 | Play genre (Loom addition) | missing | missing |
+| LB-87 | Title and owner dropdown | missing | missing |
+| LB-88 | Sort | missing | missing |
+| LB-89 | Filter and "/" | missing | missing |
+| LB-90 | Tag grid and select | missing | missing |
+| LB-91 | Empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-92 | New tag (`popup_create_tag`) | missing | missing |
+| LB-93 | Title, folder name and counts | missing | missing |
+| LB-94 | Folder tiles and navigation | missing | missing |
+| LB-95 | Sort options | missing | missing |
+| LB-96 | Filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-97 | New menu (`folder_add_menu`) | missing | missing |
+| LB-98 | Folder menu (`folder_menu`) | missing | missing |
+| LB-99 | New or rename folder dialog (`dialog_new_folder_or_rename`, desktopplaylistbrowser.broo:457) | missing | missing |
+| LB-100 | Delete folder dialog (`dialog_delete_folder`, desktopplaylistbrowser.broo:540) | missing | missing |
+| LB-101 | Move folder dialog (`dialog_move_folders`, desktopplaylistbrowser.broo:775) | missing | missing |
+| LB-102 | Move or copy a playlist (`dialog_playlist_folder_browser`, desktopplaylistbrowser.broo:684) | missing | missing |
+| LB-103 | Playlist rows | missing | missing |
+| LB-104 | Empty and error states | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-105 | Service-folder sign-in errors | excluded | excluded |
+| LB-106 | Old playlist browser (`component_playlist_browser`, `playlistbrowser_old`) | missing | missing |
+| LB-107 | Pick the kind (`popup_initialize_playlist_smart`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-108 | Name and create (`popup_create_playlist_smart`) | missing | missing |
+| LB-109 | Edit an existing smart playlist's focus (`dialog_playlist_edit_playlist_tag`) | missing | missing |
+| LB-110 | Details-page columns menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-111 | Top level: title and sections | missing | missing |
+| LB-112 | Folder page header and breadcrumbs | missing | missing |
+| LB-113 | Counts line | missing | missing |
+| LB-114 | Filter | missing | missing |
+| LB-115 | Sort options (list header / phone dropdown) | missing | missing |
+| LB-116 | Column chooser (`folderbrowser_spreadsheet_menu`) | missing | missing |
+| LB-117 | Row kinds | missing | missing |
+| LB-118 | Skipped-file reasons | missing | missing |
+| LB-119 | Open file and image viewer (`dialog_image_viewer`) | missing | missing |
+| LB-120 | Select, play and keys | missing | missing |
+| LB-121 | Phone folder list (`component_phone_folder_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| LB-122 | Generic inspector dialog (`menu_focus_inspector`, focus.broo:958) | missing | missing |
+| LB-123 | Scrolling list shell (`dynamiclist.broo`) | missing | missing |
+| LB-124 | Page memory and bookmarks | n/a (loomd: n/a) | n/a (loomd: n/a) |
+
+## Detail pages: album, artist, composition, tag, playlist, mix, label
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| DT-01 | Load, loading, error and deleted states | missing | missing |
+| DT-02 | Cover image, opens the image gallery | missing | missing |
+| DT-03 | Title, copy to clipboard | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-04 | Artist links and release date line | missing | missing |
+| DT-05 | Header play buttons | missing | missing |
+| DT-06 | "Add to Library" button | missing | missing |
+| DT-07 | Heart (favorite / ban) | missing | missing |
+| DT-08 | Listen later toggle | missing | missing |
+| DT-09 | "More" menu button | missing | missing |
+| DT-10 | Metadata block: Length, Type, Format, Dynamic range, Version, Released, Recorded, Added | missing | missing |
+| DT-11 | Rating stars and Pick badge | missing | missing |
+| DT-12 | Unidentified and Duplicate flags | missing | missing |
+| DT-13 | Images and PDFs links | missing | missing |
+| DT-14 | Review / show notes text | missing | missing |
+| DT-15 | Review source selector | missing | missing |
+| DT-16 | "Mentioned in this review" | missing | missing |
+| DT-17 | Genre and tag chips | missing | missing |
+| DT-18 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-19 | Track filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-20 | Focus panel (^G) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-21 | Disc header and disc actions | missing | missing |
+| DT-22 | Track row: number, title, state marks | missing | missing |
+| DT-23 | Track credit info lines and playlists/tags | missing | missing |
+| DT-24 | Track row right side | missing | missing |
+| DT-25 | Track click, play from here, selection | missing | missing |
+| DT-26 | Scroll ruler and disc flag | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-27 | Credits tab | missing | missing |
+| DT-28 | Credit role click goes to the label browser | missing | missing |
+| DT-29 | Versions tab | missing | missing |
+| DT-30 | Library version row menu | missing | missing |
+| DT-31 | "View complete album on" banners | missing | missing |
+| DT-32 | Sections under the track list | missing | missing |
+| DT-33 | Quality, source and length labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-34 | `album_performers_menu` (artist chooser popup) | missing | missing |
+| DT-35 | Album gallery (`dialog_album_gallery`) | missing | missing |
+| DT-36 | Full-screen image (`dialog_album_fullscreen`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-37 | Image info popup (`popup_image_info`) | missing | missing |
+| DT-38 | Document picker (`popup_document_picker`) | missing | missing |
+| DT-39 | Disc cover dialog (`dialog_disc_cover`) | missing | missing |
+| DT-40 | Big image dialog (`bigger_image_dialog`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-41 | Disc versions dialog (`dialog_disc_versions`) | missing | missing |
+| DT-42 | Track credits window (`win_track_credits`) | missing | missing |
+| DT-43 | Track credits menu (`menu_track_credits`) | missing | missing |
+| DT-44 | Credited-on listing dialog (`dialog_credits_track_listing`) | missing | missing |
+| DT-45 | Rating menu (`menu_albumdetails_rating`) | missing | missing |
+| DT-46 | Track info dialog (`dialog_extended_track_info`) | missing | missing |
+| DT-47 | Lyrics window (`win_lyrics`) | missing | missing |
+| DT-48 | Load, loading, error and deleted states | missing | missing |
+| DT-49 | Photo header, name, native name | missing | missing |
+| DT-50 | "Improve this photo" / "Add a photo" / photo credit | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-51 | Header buttons: play, heart, listen later, More | missing | missing |
+| DT-52 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-53 | Biography | missing | missing |
+| DT-54 | Facts: born, died, also known as, around the web, relatives | missing | missing |
+| DT-55 | Genre and tag chips | missing | missing |
+| DT-56 | Overview: albums in my library | missing | missing |
+| DT-57 | Top tracks strip | missing | missing |
+| DT-58 | Top tracks "view all" page (`component_artist_toptracks`) | missing | missing |
+| DT-59 | `menu_artist_view_all` | missing | missing |
+| DT-60 | Recommended / latest / appearances albums | missing | missing |
+| DT-61 | Featured collaboration and "Performing the music of" strips | missing | missing |
+| DT-62 | People strips | missing | missing |
+| DT-63 | "In their prime" (`component_view_all_in_their_prime`) | missing | missing |
+| DT-64 | Composer: top performers, conductors, ensembles | missing | missing |
+| DT-65 | Related artists (`component_view_all_related_artists`) | missing | missing |
+| DT-66 | Concerts | missing | missing |
+| DT-67 | Shows tab (nugs releases) | missing | missing |
+| DT-68 | Discography tab: albums view | missing | missing |
+| DT-69 | Discography tab: recordings view | missing | missing |
+| DT-70 | Compositions tab | missing | missing |
+| DT-71 | All albums page (`component_all_albums`) | missing | missing |
+| DT-72 | All album versions page (`component_all_albumversions`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-73 | Generic view-all page (`component_view_all_generic`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-74 | Other view-all pages | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-75 | Essentials strip (Drops) | missing | missing |
+| DT-76 | Hide / show Essentials | missing | missing |
+| DT-77 | Essentials deck player (`essentials_hero`, `essentials_sheet`) | missing | missing |
+| DT-78 | Card menu (`menu_essentials_card`) | missing | missing |
+| DT-79 | Muted and retry overlays | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-80 | Drops info dialog (`dialog_drops_info`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-81 | Drops create dialog (`dialog_drops_create`) and strings | excluded | excluded |
+| DT-82 | Drops license report (`dialog_drops_license_report`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-83 | Drops web view PoC (`dialog_drops_webview`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-84 | Drops modal PoC (`dialog_drops_modal`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-85 | Drops lifecycle PoC (`dialog_drops_lifecycle`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-86 | Artist picker popup (`popup_artist_picker`) | missing | missing |
+| DT-87 | Performer bio selector (`menu_performer_bio_selector`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-88 | Load, loading and error states | missing | missing |
+| DT-89 | Title, dates, composers, copy title | missing | missing |
+| DT-90 | Recording count link and facts line | missing | missing |
+| DT-91 | Header buttons: play, heart, More | missing | missing |
+| DT-92 | Tags on the composition | missing | missing |
+| DT-93 | Description, sources, parts | missing | missing |
+| DT-94 | Top performers, conductors, ensembles | missing | missing |
+| DT-95 | More of the same form | missing | missing |
+| DT-96 | Recordings / albums list header | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-97 | Recordings toolbar: view, sort, filters | missing | missing |
+| DT-98 | Recording row | missing | missing |
+| DT-99 | Albums list rows | missing | missing |
+| DT-100 | Load and not-found state | missing | missing |
+| DT-101 | Header: mosaic, name, counts | missing | missing |
+| DT-102 | Header buttons: play and More | missing | missing |
+| DT-103 | Items by kind | missing | missing |
+| DT-104 | Filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-105 | "View all" menu (`menu_view_all_tag`) | missing | missing |
+| DT-106 | Remove from tag, owner, empty states | missing | missing |
+| DT-107 | Load, deleted and error states | missing | missing |
+| DT-108 | Cover (mosaic or custom image) | missing | missing |
+| DT-109 | Header: name, counts, length, service icon | missing | missing |
+| DT-110 | Folder link | missing | missing |
+| DT-111 | Header buttons: play, More | missing | missing |
+| DT-112 | Smart playlist summary and "Edit Focus" | missing | missing |
+| DT-113 | Playlist improver (button and dialog `menu_playlist_improver`) | missing | missing |
+| DT-114 | Improver overlay and save | missing | missing |
+| DT-115 | Track list columns and column menu (`playlist_spreadsheet_menu`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-116 | Track row | missing | missing |
+| DT-117 | Play from here, row menu, remove from playlist | missing | missing |
+| DT-118 | Reorder by drag | missing | missing |
+| DT-119 | Playlist filter | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | missing | missing |
+| DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | missing | missing |
+| DT-122 | Editorial playlist layout (`component_editorialplaylist_details`) | missing | missing |
+| DT-123 | Phone layout (`component_phone_playlist_details`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-124 | Open a mix, loading and error | missing | missing |
+| DT-125 | Header: cover, name, description, counts | missing | missing |
+| DT-126 | Play buttons | missing | missing |
+| DT-127 | Save as playlist (`popup_save_mix`) | missing | missing |
+| DT-128 | Track list | missing | missing |
+| DT-129 | Label page = album browser filtered by label | missing | missing |
+| DT-130 | Pinned title bar that scrolls to the top | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-131 | Focus value pickers used on detail pages (`dialog_minifocus`, `dialog_minifocus_list`, `menu_focus_dropdown`, `menu_focus_quality_dropdown`) | missing | missing |
+
+## Streaming services, Live Radio, Search
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| SV-01 | Tab bar | missing | missing |
+| SV-02 | WHAT'S NEW shelves | missing | missing |
+| SV-03 | EXPLORE: genre buttons | missing | missing |
+| SV-04 | EXPLORE: mood buttons | missing | missing |
+| SV-05 | EXPLORE shelves | missing | missing |
+| SV-06 | PLAYLISTS tab | missing | missing |
+| SV-07 | MY TIDAL COLLECTION (favourites) | missing | missing |
+| SV-08 | Collection load failure text | missing | missing |
+| SV-09 | Shelf header, "More", paging | missing | missing |
+| SV-10 | Shelf load error | missing | missing |
+| SV-11 | Hide empty shelves / loading line | missing | missing |
+| SV-12 | Page-reload alert bar on load failure | missing | missing |
+| SV-13 | Page state: tab, scroll position, reload | missing | missing |
+| SV-14 | Settings button (account) | excluded | excluded |
+| SV-15 | "Upgrade your TIDAL account." / "You aren't currently signed into TIDAL." | excluded | excluded |
+| SV-16 | View-all page for albums / artists / playlists / mixes | missing | missing |
+| SV-17 | View-all page for tracks | missing | missing |
+| SV-18 | Keyboard select all / none on view pages | missing | missing |
+| SV-19 | Genre page shelves | missing | missing |
+| SV-20 | Mood page shelf | missing | missing |
+| SV-21 | Genre / mood "More" pages | missing | missing |
+| SV-22 | Tab bar | missing | missing |
+| SV-23 | New releases shelves | missing | missing |
+| SV-24 | Playlists tab shelves | missing | missing |
+| SV-25 | Taste of Qobuz shelves | missing | missing |
+| SV-26 | My Qobuz | missing | missing |
+| SV-27 | "Genres:" filter row | missing | missing |
+| SV-28 | Genre menu (`menu_qobuz_genres`, desktopqobuz.broo:2) | missing | missing |
+| SV-29 | Empty tab text | missing | missing |
+| SV-30 | Settings / upgrade (account) | excluded | excluded |
+| SV-31 | Qobuz view-all pages | missing | missing |
+| SV-32 | Tab bar | missing | missing |
+| SV-33 | FOR YOU shelves | missing | missing |
+| SV-34 | PLAYLISTS shelves | missing | missing |
+| SV-35 | MY LIBRARY shelves | missing | missing |
+| SV-36 | KKBOX view-all pages (`component_kkbox_view_albums` kkbox.broo:286, `component_kkbox_view_playlists` kkbox.broo:346, `component_kkbox_view_tracks` kkbox.broo:203) | missing | missing |
+| SV-37 | Settings / upgrade (account) | excluded | excluded |
+| SV-38 | Tab bar | missing | missing |
+| SV-39 | What's New shelves | missing | missing |
+| SV-40 | Browse tab | missing | missing |
+| SV-41 | My nugs | missing | missing |
+| SV-42 | nugs view-all pages (`component_nugs_view_albums` nugs.broo:355, `component_nugs_view_artists` nugs.broo:511) | missing | missing |
+| SV-43 | Artists-by-year page (`component_nugs_view_artists_by_year`, nugs.broo:726) | missing | missing |
+| SV-44 | nugs tracks page (`component_nugs_view_tracks`, nugs.broo:897) | missing | missing |
+| SV-45 | Songs-releases page (`component_nugs_song_releases`, nugssongreleases.broo:2) | missing | missing |
+| SV-46 | Venue-releases page (`component_nugs_venue_releases`, nugsvenuereleases.broo:2) | missing | missing |
+| SV-47 | View-all nugs search results (`component_view_all_nugs_search_results`, init.broo:4882) | missing | missing |
+| SV-48 | nugs sign-in text and settings (account) | excluded | excluded |
+| SV-49 | Page and loads | missing | missing |
+| SV-50 | "Recently played" section | missing | missing |
+| SV-51 | "Local stations" section | missing | missing |
+| SV-52 | "Categories" section | missing | missing |
+| SV-53 | "Popular stations" section | missing | missing |
+| SV-54 | "More" view-all page for stations | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SV-55 | Sort dropdowns (`component_radio_browse_popular_dropdown`, radiobrowser.broo:949; `component_radio_browse_local_dropdown`, radiobrowser.broo:978) | missing | missing |
+| SV-56 | Language / region picker (`popup_radio_language_region_picker`, radiobrowser.broo:829) | missing | missing |
+| SV-57 | Local stations radius | missing | missing |
+| SV-58 | Filter box | missing | missing |
+| SV-59 | Network error and focus-empty states | missing | missing |
+| SV-60 | Station tile | missing | missing |
+| SV-61 | Library list | missing | missing |
+| SV-62 | "Add station" link | missing | missing |
+| SV-63 | Filter box | missing | missing |
+| SV-64 | Empty library | missing | missing |
+| SV-65 | Category page | missing | missing |
+| SV-66 | Header | missing | missing |
+| SV-67 | Add to library / more menu | missing | missing |
+| SV-68 | Categories, Website, Keywords, Description | missing | missing |
+| SV-69 | Streams list | missing | missing |
+| SV-70 | Load error state | missing | missing |
+| SV-71 | Add dialog: URL | missing | missing |
+| SV-72 | Add dialog: knowledge-base link | missing | missing |
+| SV-73 | Add dialog: errors | missing | missing |
+| SV-74 | Editor: fields | missing | missing |
+| SV-75 | Editor: image | missing | missing |
+| SV-76 | Editor: per-field reset | missing | missing |
+| SV-77 | Editor: validation errors | missing | missing |
+| SV-78 | Add to library (stations) | missing | missing |
+| SV-79 | Search run and heading | missing | missing |
+| SV-80 | Top result | missing | missing |
+| SV-81 | Result sections | missing | missing |
+| SV-82 | Labels section | missing | missing |
+| SV-83 | Classical layout | missing | missing |
+| SV-84 | Live Radio first | missing | missing |
+| SV-85 | Section "More" view-all pages | missing | missing |
+| SV-86 | Filter on the results | missing | missing |
+| SV-87 | Library-only toggle | missing | missing |
+| SV-88 | Remote timeout and error banners | missing | missing |
+| SV-89 | Empty results | missing | missing |
+| SV-90 | nugs shows: Venues / Songs carousel (`component_nugs_carousel_tabs`, desktopsearch.broo:705) | missing | missing |
+| SV-91 | Result selection and keys | missing | missing |
+| SV-92 | Source badges on results | missing | missing |
+| SV-93 | Phone layout states (`component_phone_unified_search`, search.broo:48 / phonesearch.broo) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SV-94 | Recent searches | missing | missing |
+| SV-96 | Autocomplete as you type | missing | missing |
+| SV-97 | "See all results" | missing | missing |
+| SV-98 | Searching and empty states | missing | missing |
+| SV-99 | Remote timeout and error in the popup | missing | missing |
+| SV-95 | Keyboard and dismissal | missing | missing |
+
+## Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| NP-01 | Now-playing block: cover, title, artists | missing | missing |
+| NP-02 | Footer variants for internet-radio channel and audio input | missing | missing |
+| NP-03 | "No audio devices found" panel | missing | missing |
+| NP-04 | Previous | missing | missing |
+| NP-05 | Play / Pause | missing | missing |
+| NP-06 | Stop button | missing | missing |
+| NP-07 | Next | missing | missing |
+| NP-08 | Skip and Back placeholders | missing | missing |
+| NP-09 | Transport enable/disable from zone flags | missing | missing |
+| NP-10 | Signal-path dot in the footer | missing | missing |
+| NP-11 | Seek bar with waveform | missing | missing |
+| NP-12 | Seek gesture (begin/end transport seek) | missing | missing |
+| NP-13 | Time display | missing | missing |
+| NP-14 | Loop and shuffle status icons beside the time | missing | missing |
+| NP-15 | Footer Queue button | missing | missing |
+| NP-16 | Footer zone button | missing | missing |
+| NP-17 | Footer volume button | missing | missing |
+| NP-18 | Hotkeys named by the footer and volume tooltips | missing | missing |
+| NP-19 | Phone mini player: panel, play/pause/stop | missing | missing |
+| NP-20 | Phone mini player: progress strip, zone, volume | missing | missing |
+| NP-21 | Play menu entries and texts | missing | missing |
+| NP-22 | Default and valid actions per category | missing | missing |
+| NP-23 | Settings "Play actions" overrides and the empty menu | missing | missing |
+| NP-24 | Play errors | missing | missing |
+| NP-25 | Page list, filtering and page switching | missing | missing |
+| NP-26 | Page icon bar and Customize button | missing | missing |
+| NP-27 | Now playing page: cover art | missing | missing |
+| NP-28 | Title, performers, "More..." | missing | missing |
+| NP-29 | Album line, show date and location | missing | missing |
+| NP-30 | Favorite heart | missing | missing |
+| NP-31 | "Add album to library" link | missing | missing |
+| NP-32 | Radio: picked by Roon Radio, thumbs | missing | missing |
+| NP-33 | Work parts: "Part X of Y", chips, "N more..." | missing | missing |
+| NP-34 | Format and quality line | missing | missing |
+| NP-35 | Dynamic range and the loudness menu | missing | missing |
+| NP-36 | Internet radio channel on Now Playing | missing | missing |
+| NP-37 | Audio input on Now Playing (Roon Connect, line input) | missing | missing |
+| NP-38 | Disc page | missing | missing |
+| NP-39 | "Artist photo" page (type `Clean`) | missing | missing |
+| NP-40 | Gallery strip and PDFs | missing | missing |
+| NP-41 | Lyrics page | missing | missing |
+| NP-42 | Credits page | missing | missing |
+| NP-43 | Composition page | missing | missing |
+| NP-44 | Review page | missing | missing |
+| NP-45 | Review page: album metadata block | missing | missing |
+| NP-46 | "About this album/composition" and "Mentioned in this ..." | missing | missing |
+| NP-47 | Bio page | missing | missing |
+| NP-48 | Bio performer selector menu | missing | missing |
+| NP-49 | Background and blur options per page | missing | missing |
+| NP-50 | Rotating album art ("Album art: Cycle through gallery") | missing | missing |
+| NP-51 | Customize dialog (`dialog_customize_nowplaying`) | missing | missing |
+| NP-52 | Track ⋮ menu on Now Playing | missing | missing |
+| NP-53 | Close button | missing | missing |
+| NP-54 | Phone Now Playing page | missing | missing |
+| NP-55 | Lyrics window | missing | missing |
+| NP-56 | "View lyrics" button on queue rows | missing | missing |
+| NP-57 | Queue header: title and remaining time | missing | missing |
+| NP-58 | Clear link | missing | missing |
+| NP-59 | Loop toggle | missing | missing |
+| NP-60 | Shuffle toggle | missing | missing |
+| NP-61 | Queue ⋮ menu (`queue_add_menu`) | missing | missing |
+| NP-62 | Queue picker (`dialog_queue_picker`) | missing | missing |
+| NP-63 | Queue rows: layout and texts | missing | missing |
+| NP-64 | Queue groups: played, now playing, upcoming | missing | missing |
+| NP-65 | Skipped items group | missing | missing |
+| NP-66 | Queue row menu (`menu_queue_row`) | missing | missing |
+| NP-67 | Select, selection bar and selection menu | missing | missing |
+| NP-68 | Move menu (`queue_move_menu`) | missing | missing |
+| NP-69 | Remove selected | missing | missing |
+| NP-70 | Drag to reorder | missing | missing |
+| NP-71 | Queue parts window (`win_queue_parts`) | missing | missing |
+| NP-72 | Performers list (`queue_performers_menu`) | missing | missing |
+| NP-73 | Undo play (`win_undo_play`) | missing | missing |
+| NP-74 | Radio panel, idle: the Yes/No switch | missing | missing |
+| NP-75 | Radio panel, running: seed and status | missing | missing |
+| NP-76 | Limit Roon Radio to library | missing | missing |
+| NP-77 | End radio | missing | missing |
+| NP-78 | Radio ⋮ menu (`radio_add_menu`) | missing | missing |
+| NP-79 | Radio recommendation card and thumbs | missing | missing |
+| NP-80 | Thumbs-down feedback popup | missing | missing |
+| NP-81 | "Added to queue" popup | missing | missing |
+| NP-82 | "Coming up in N seconds" radio bar | missing | missing |
+| NP-83 | Disable Roon Radio notifications prompt | missing | missing |
+| NP-84 | "Be the DJ" (`dialog_mortal_combat`) | missing | missing |
+| NP-85 | Endpoint list and rename | missing | missing |
+| NP-86 | Level slider | missing | missing |
+| NP-87 | + and - buttons | missing | missing |
+| NP-88 | Incremental volume (no level) | missing | missing |
+| NP-89 | Mute per endpoint | missing | missing |
+| NP-90 | Mute all / UnMute all | missing | missing |
+| NP-91 | Fixed and unavailable controls | missing | missing |
+| NP-92 | Standby and zone buttons row | missing | missing |
+| NP-93 | Volume limits nag (`popup_zone_volume_limits_nag`) | missing | missing |
+| NP-94 | Volume limits tip (`popup_zone_volume_limits_tip`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| NP-95 | Volume OSD (`volume_feedback_panel`) | missing | missing |
+| NP-96 | Signal path window: endpoints and quality | missing | missing |
+| NP-97 | Stage chain and bubbles | missing | missing |
+| NP-98 | Stage titles and explanations (Roon core stages) | missing | missing |
+| NP-99 | Device and vendor DSP stages | missing | missing |
+| NP-100 | Stage explanation popup (`win_signal_path_description`) | missing | missing |
+| NP-101 | Sleep timer dialog: duration and Set / Cancel | missing | missing |
+| NP-102 | Sleep timer status line and badge | missing | missing |
+| NP-103 | Phone queue page | missing | missing |
+
+## Zones, grouping, transfer, zone settings, audio devices, displays
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| ZN-01 | Open the zone picker | missing | missing |
+| ZN-02 | Zone rows: icon, zone name, one line per endpoint | missing | missing |
+| ZN-03 | Device detail line under each endpoint | missing | missing |
+| ZN-04 | Private audio output badge | missing | missing |
+| ZN-05 | Zone not available marker | missing | missing |
+| ZN-06 | Rename an endpoint inline | missing | missing |
+| ZN-07 | Select a zone | missing | missing |
+| ZN-08 | Per-zone play / pause button | missing | missing |
+| ZN-09 | Now playing text on a zone row | missing | missing |
+| ZN-10 | Pause all | missing | missing |
+| ZN-11 | Group button | missing | missing |
+| ZN-12 | No zones message | missing | missing |
+| ZN-13 | Footer empty state | missing | missing |
+| ZN-14 | Minimal zone list (`popup_zones`) | missing | missing |
+| ZN-15 | "Transfer zone" menu item | missing | missing |
+| ZN-16 | "Zone settings" menu item | missing | missing |
+| ZN-17 | "Device setup" menu item | missing | missing |
+| ZN-18 | "MUSE" menu item | missing | missing |
+| ZN-19 | Choose the endpoint to set up | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ZN-20 | Dialog frame | missing | missing |
+| ZN-21 | Ungroup link | missing | missing |
+| ZN-22 | "Currently in zone" list | missing | missing |
+| ZN-23 | "Add to zone" list | missing | missing |
+| ZN-24 | Zones that cannot join, with "Why?" | missing | missing |
+| ZN-25 | "Why?" popup (`win_group_endpoint_unavailable`, popups.broo:1400) | missing | missing |
+| ZN-26 | Zone info popup (`win_endpoint_description`, popups.broo:1202) | missing | missing |
+| ZN-27 | Save the grouping | missing | missing |
+| ZN-28 | Cancel grouping | missing | missing |
+| ZN-29 | Transfer dialog layout | missing | missing |
+| ZN-30 | Transfer action and errors | missing | missing |
+| ZN-31 | Open Zone settings | missing | missing |
+| ZN-32 | Zone name | missing | missing |
+| ZN-33 | Zone icon row | missing | missing |
+| ZN-34 | Zone icon picker (`popup_zone_icon_picker`, popups.broo:2688) | missing | missing |
+| ZN-35 | "Zone options" header | missing | missing |
+| ZN-36 | Crossfade time | missing | missing |
+| ZN-37 | Volume leveling | missing | missing |
+| ZN-38 | Target volume level | missing | missing |
+| ZN-39 | Volume adjustment when loudness is unknown | missing | missing |
+| ZN-40 | Audio devices of the zone | missing | missing |
+| ZN-41 | DEVICE INFO link | missing | missing |
+| ZN-42 | Auto Standby button | missing | missing |
+| ZN-43 | Volume Limits button | missing | missing |
+| ZN-44 | Device Setup button | missing | missing |
+| ZN-45 | Volume limits tip | missing | missing |
+| ZN-46 | Auto standby popup | missing | missing |
+| ZN-47 | Standby delay choices | missing | missing |
+| ZN-48 | Volume limits popup frame | missing | missing |
+| ZN-49 | Comfort limit | missing | missing |
+| ZN-50 | Safety limits | missing | missing |
+| ZN-51 | Device limits (read-only) | missing | missing |
+| ZN-52 | Reset, Save, Cancel | missing | missing |
+| ZN-53 | Dialog frame | missing | missing |
+| ZN-54 | Product header and "Identify this device" | missing | missing |
+| ZN-55 | Bridged product | missing | missing |
+| ZN-56 | Private zone | missing | missing |
+| ZN-57 | Exclusive mode | missing | missing |
+| ZN-58 | DSD playback strategy | missing | missing |
+| ZN-59 | MQA capabilities | missing | missing |
+| ZN-60 | Volume control | missing | missing |
+| ZN-61 | Resync Delay | missing | missing |
+| ZN-62 | External source controls | missing | missing |
+| ZN-63 | Show advanced | missing | missing |
+| ZN-64 | AirPlay compatibility mode | missing | missing |
+| ZN-65 | Squeezebox: Now playing display | missing | missing |
+| ZN-66 | Squeezebox: Now playing display (Second Screen) | missing | missing |
+| ZN-67 | Squeezebox: Standby display | missing | missing |
+| ZN-68 | Squeezebox: Display brightness | missing | missing |
+| ZN-69 | Squeezebox: Time zone | missing | missing |
+| ZN-70 | Squeezebox: 24 hour clock | missing | missing |
+| ZN-71 | Squeezebox: FLAC compression | missing | missing |
+| ZN-72 | Max sample rate (PCM) | missing | missing |
+| ZN-73 | Max bits per sample (PCM) | missing | missing |
+| ZN-74 | Max sample rate (DSD) | missing | missing |
+| ZN-75 | RAAT: Zone grouping delay | missing | missing |
+| ZN-76 | RAAT: Clock master priority | missing | missing |
+| ZN-77 | Enable MQA core decoder | missing | missing |
+| ZN-78 | RAAT: Disable MQA USB HID protocol | missing | missing |
+| ZN-79 | RAAT: Enable event mode | missing | missing |
+| ZN-80 | RAAT: Enable integer mode | missing | missing |
+| ZN-81 | RAAT: Force max volume | missing | missing |
+| ZN-82 | RAAT: Use maximum buffer size | missing | missing |
+| ZN-83 | RAAT: Use power-of-2 buffer sizes | missing | missing |
+| ZN-84 | RAAT: misreporting workaround | missing | missing |
+| ZN-85 | RAAT: Buffer size | missing | missing |
+| ZN-86 | Devialet: Buffer size | missing | missing |
+| ZN-87 | Channel layout | missing | missing |
+| ZN-88 | Send stereo/mono content as the layout | missing | missing |
+| ZN-89 | Swap rear and surround channels | missing | missing |
+| ZN-90 | Multichannel mixing | missing | missing |
+| ZN-91 | Add external source control menu | missing | missing |
+| ZN-92 | Find your device (`dialog_device_picker`) | missing | missing |
+| ZN-93 | Endpoint setting help texts | missing | missing |
+| ZN-94 | "This PC" group | missing | missing |
+| ZN-95 | "Connected to Roon Server" group | missing | missing |
+| ZN-133 | Scan for devices | missing | missing |
+| ZN-96 | Device tile | missing | missing |
+| ZN-97 | Enable button | missing | missing |
+| ZN-98 | Identify the product while enabling (naming flow) | missing | missing |
+| ZN-99 | Status line | missing | missing |
+| ZN-100 | Rename the zone of a device | missing | missing |
+| ZN-101 | HDMI display badge | missing | missing |
+| ZN-102 | Output name and system output text | missing | missing |
+| ZN-103 | Connection caption | missing | missing |
+| ZN-104 | Uncertified Roon Ready device | missing | missing |
+| ZN-105 | Uncertified Roon Ready dialog (`dialog_uncertified_roonready`, settings_audio.broo:1270) | missing | missing |
+| ZN-106 | Device settings menu | missing | missing |
+| ZN-107 | Menu: Retry | missing | missing |
+| ZN-108 | Menu: Remove (HQPlayer) | missing | missing |
+| ZN-109 | Menu: Force Exit | missing | missing |
+| ZN-110 | Menu: Disable | missing | missing |
+| ZN-111 | Device info popup (`menu_audiodevice_info`, settings.broo:5856) | missing | missing |
+| ZN-112 | Show or hide uncommon devices | missing | missing |
+| ZN-113 | Device sections by kind | missing | missing |
+| ZN-114 | Squeezebox section | missing | missing |
+| ZN-115 | HQPlayer section | missing | missing |
+| ZN-116 | Add HQPlayer dialog (`dialog_add_hqplayer`, settings_audio.broo:1341) | missing | missing |
+| ZN-117 | HQPlayer added (`dialog_added_hqplayer`, settings_audio.broo:1405) | missing | missing |
+| ZN-118 | Enable an AirPlay device (`dialog_airplay_password`, settings_audio.broo:1477) | missing | missing |
+| ZN-119 | Older software warning | missing | missing |
+| ZN-120 | Find Roon OS devices (`dialog_configure_roonos`, settings.broo:4131) | missing | missing |
+| ZN-121 | Endpoint settings menu (`menu_endpoint_settings`, popups.broo:4138) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ZN-122 | Open the Displays dialog | missing | missing |
+| ZN-123 | Display now / Stop display | missing | missing |
+| ZN-124 | Start on playback | missing | missing |
+| ZN-125 | No displays | missing | missing |
+| ZN-126 | Settings > Displays list | missing | missing |
+| ZN-127 | Display menu: Rename display | missing | missing |
+| ZN-128 | Display menu: Disable display / Enable display | missing | missing |
+| ZN-129 | Display menu: Enable lyrics | missing | missing |
+| ZN-130 | Rename display dialog (`new_dialog_rename_display_zone`) | missing | missing |
+| ZN-131 | Web display block | missing | missing |
+| ZN-132 | Mute all / UnMute all | missing | missing |
+
+## MUSE (DSP engine)
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| MU-01 | Open page, load the zone's DspConfig, no-zone state | missing | missing |
+| MU-02 | Phone variant `component_phone_dsp` | missing | missing |
+| MU-03 | Header logo, intro card, "Learn more" | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| MU-04 | Endpoint picker for a grouped zone | missing | missing |
+| MU-05 | Rename an endpoint from the picker | missing | missing |
+| MU-06 | MUSE engine on/off | missing | missing |
+| MU-07 | Preset line and preset menu | missing | missing |
+| MU-08 | Save (write changes into the active preset) | missing | missing |
+| MU-09 | Revert | missing | missing |
+| MU-10 | Load a preset (list in the preset menu) | missing | missing |
+| MU-11 | Per-preset edit (rename) dialog `dialog_edit_dsp_preset` | missing | missing |
+| MU-12 | Delete a preset | missing | missing |
+| MU-13 | Save preset as `dialog_save_dsp_preset` | missing | missing |
+| MU-14 | Manage presets `dialog_manage_dsp_presets` | missing | missing |
+| MU-15 | Apply changes | missing | missing |
+| MU-16 | Settings menu `menu_dsp_settings` | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| MU-17 | Automatically apply settings | missing | missing |
+| MU-18 | Reset to default | missing | missing |
+| MU-19 | Bypass all filters / restore | missing | missing |
+| MU-20 | Filter list rows | missing | missing |
+| MU-21 | Drag a filter row to reorder | missing | missing |
+| MU-22 | Row menu `menu_dsp_item`: Move up / Move down | missing | missing |
+| MU-23 | Enable/disable a whole filter | missing | missing |
+| MU-24 | "Remove filter" | missing | missing |
+| MU-25 | "Add filter" button and `dialog_dsp_add_item` | missing | missing |
+| MU-26 | Add-filter type keys and labels | missing | missing |
+| MU-27 | Editor pane when a kind has no panel | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| MU-30 | Explanation text | missing | missing |
+| MU-31 | Headroom adjustment (dB) | missing | missing |
+| MU-32 | Show clipping indicator | missing | missing |
+| MU-33 | Mode dropdown | missing | missing |
+| MU-34 | DSD sample rate | missing | missing |
+| MU-35 | Per-input-rate output table | missing | missing |
+| MU-36 | Conversion filter | missing | missing |
+| MU-37 | Sigma-Delta modulator and SDM gain | missing | missing |
+| MU-38 | Parallelize modulator, native DSD processing | missing | missing |
+| MU-39 | DSD to PCM filter and gain | missing | missing |
+| MU-40 | Explanation and link | missing | missing |
+| MU-41 | Preset | missing | missing |
+| MU-42 | Cut frequency and feed level | missing | missing |
+| MU-43 | Description | missing | missing |
+| MU-44 | Per-speaker rows | missing | missing |
+| MU-45 | Invert phase for all channels | missing | missing |
+| MU-46 | Description and current filter | missing | missing |
+| MU-47 | Browse and upload a filter | missing | missing |
+| MU-48 | Clear the filter | missing | missing |
+| MU-49 | Parse errors dialog `dialog_convolution_parse_errors` | missing | missing |
+| MU-50 | Error key texts | missing | missing |
+| MU-51 | Convolution on phone/tablet platforms | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| MU-52 | Header, response graph, draggable band dots | missing | missing |
+| MU-53 | Zoom the graph | missing | missing |
+| MU-54 | Pre-gain slider | missing | missing |
+| MU-55 | Band selector menu `menu_dsp_band_selector` and Add band | missing | missing |
+| MU-56 | Band options menu `menu_band_options` and remove confirm | missing | missing |
+| MU-57 | Band type picker `popup_filter_type_picker` | missing | missing |
+| MU-58 | Band parameters | missing | missing |
+| MU-59 | "Save/load EQ" menu `menu_parametric_equalizer` | missing | missing |
+| MU-60 | Expand/collapse the editor and Esc | missing | missing |
+| MU-61 | Operation list and empty state | missing | missing |
+| MU-62 | Add operation `new_menu_peq_add_filter` | missing | missing |
+| MU-63 | Operation menu `new_menu_peq_filter`: Enable / Disable / Remove | missing | missing |
+| MU-64 | Drag an operation to reorder | missing | missing |
+| MU-65 | Parametric equalizer operation | missing | missing |
+| MU-66 | Generic IIR filter (sos) | missing | missing |
+| MU-67 | Mix (remix) rules | missing | missing |
+| MU-68 | Add mixing rule `dialog_dsp_peq_add_mixing_rule` | missing | missing |
+| MU-69 | Delay operation | missing | missing |
+| MU-70 | Volume operation | missing | missing |
+| MU-71 | Invert phase and Mute channels operations, "Apply to channels:" | missing | missing |
+| MU-72 | Show all channels | missing | missing |
+| MU-73 | Load the database when the editor opens | missing | missing |
+| MU-74 | Browse vendors, products, presets | missing | missing |
+| MU-75 | Search | missing | missing |
+| MU-76 | Select a preset, selected card, update | missing | missing |
+| MU-77 | Clear selected preset | missing | missing |
+| MU-78 | Export to Parametric EQ `dialog_ohd_export_to_parametric` | missing | missing |
+| MU-79 | Custom repo `dialog_ohd_custom_url` and Clear Custom Repo | missing | missing |
+| MU-80 | Load status and errors | missing | missing |
+| MU-81 | Attribution | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| MU-82 | Audeze presets list | missing | missing |
+| MU-83 | Audeze "Customize": mix and filter type | missing | missing |
+| MU-84 | Audeze room emulation (`audeze_spatializer`) | missing | missing |
+| MU-85 | Sonarworks (`sonarworks_sr`) | missing | missing |
+| MU-86 | Radiance (room correction) | missing | missing |
+
+## Settings
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| ST-01 | Tab menu and tab order | missing | missing |
+| ST-02 | Open Settings with Ctrl+, | missing | missing |
+| ST-03 | Quill API tab (`settings_quill_api_*`) | missing | missing |
+| ST-04 | Bits, Dev and Drops tabs (`settings_bits`, `settings_dev`, `settings_drops`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ST-05 | Account tab (`settings_account_pane`) | excluded | excluded |
+| ST-10 | Server card and Disconnect | missing | missing |
+| ST-11 | "Signed in as", My Roon account link, log out | excluded | excluded |
+| ST-12 | Language dropdown and "Help translate Roon" | missing | missing |
+| ST-13 | Always show the sidebar | missing | missing |
+| ST-14 | Show playlists in the sidebar | missing | missing |
+| ST-15 | Customize album display (entry) | missing | missing |
+| ST-16 | Allow for more covers and photos | missing | missing |
+| ST-17 | Show hidden tracks and albums, with help popup | missing | missing |
+| ST-18 | Folder browser shows cover art when available | missing | missing |
+| ST-19 | Show composer credits | missing | missing |
+| ST-20 | Show Essentials for all artists | missing | missing |
+| ST-21 | Languages for artist and album names | missing | missing |
+| ST-22 | Editorial sources | missing | missing |
+| ST-23 | `dialog_metadata_localization_preferences` | missing | missing |
+| ST-24 | `dialog_metadata_content_preferences` | missing | missing |
+| ST-25 | Album page preferences: track numbers, playlist links, track tag links | missing | missing |
+| ST-26 | Show library counts for recordings | missing | missing |
+| ST-27 | Artist page preferences: Essentials | missing | missing |
+| ST-28 | Show Drops creation suggestions | missing | missing |
+| ST-29 | Browser sort preferences | missing | missing |
+| ST-30 | Listen Later preferences: Show Listen Later on Home | missing | missing |
+| ST-31 | Customize when items are marked as played (`dialog_listen_later_preferences`) | missing | missing |
+| ST-32 | Streaming content preferences: service preference | missing | missing |
+| ST-33 | Prefer edited versions ("Clean") | missing | missing |
+| ST-34 | MQA preference | missing | missing |
+| ST-40 | Dialog with live preview | missing | missing |
+| ST-41 | Listen later, favorite and banned badges | missing | missing |
+| ST-42 | Pick badge and rating | missing | missing |
+| ST-43 | In library, TIDAL, explicit and compilation badges | missing | missing |
+| ST-44 | Qobuz, KKBOX, nugs and MQA badges | missing | missing |
+| ST-45 | Live and bootleg badges | missing | missing |
+| ST-46 | Album format and dynamic range | missing | missing |
+| ST-47 | Album version | missing | missing |
+| ST-50 | Folders list | missing | missing |
+| ST-51 | Row status lines | missing | missing |
+| ST-52 | iTunes Libraries (legacy) section | missing | missing |
+| ST-53 | Location menu (`menu_location`) | missing | missing |
+| ST-54 | Remove folder confirmation | missing | missing |
+| ST-55 | Add folder | missing | missing |
+| ST-56 | `dialog_edit_location` (Add / Edit storage location) | missing | missing |
+| ST-57 | Ignored paths | missing | missing |
+| ST-58 | Automatic rescan interval and Schedule | missing | missing |
+| ST-59 | Folder chooser (`dialog_filebrowser`) | missing | missing |
+| ST-60 | New folder (`dialog_new_folder`) | missing | missing |
+| ST-61 | `win_confirm_legacy_itunes_remove` | missing | missing |
+| ST-62 | Add network share (`dialog_add_share`) | missing | missing |
+| ST-63 | `dialog_settings_folders` (Folders dialog from the importer) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ST-64 | Add music dialog (`dialog_add_music`) and drag-and-drop import | missing | missing |
+| ST-65 | Import location picker (`win_importlocation_picker`, `win_importlocation_adder`) | missing | missing |
+| ST-66 | `popup_filesystementry` | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ST-70 | Service status lists | missing | missing |
+| ST-71 | Sign in / sign out / edit account of a service | excluded | excluded |
+| ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | missing | missing |
+| ST-73 | Scrobble tracks from Live Radio | missing | missing |
+| ST-80 | Accept connections from remotes | missing | missing |
+| ST-81 | Find Roon OS (`dialog_configure_roonos`) | missing | missing |
+| ST-82 | Server name | missing | missing |
+| ST-83 | Keep screen awake | missing | missing |
+| ST-84 | Theme | missing | missing |
+| ST-85 | Text size | missing | missing |
+| ST-86 | macOS media key support (`dialog_enable_media_keys`) | missing | missing |
+| ST-87 | Hide mouse pointer | missing | missing |
+| ST-88 | Enable on-screen keyboard | missing | missing |
+| ST-89 | Show hover tooltips | missing | missing |
+| ST-90 | Lock Screen controls (`dialog_ios_lockscreen_warning`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ST-91 | Roon Radio notifications | missing | missing |
+| ST-92 | Clear image cache | missing | missing |
+| ST-93 | Enable Squeezebox support | missing | missing |
+| ST-94 | HQPlayer | missing | missing |
+| ST-95 | Subnet for Linn streaming | missing | missing |
+| ST-96 | Enable local RAATServer | missing | missing |
+| ST-100 | Intro, "Learn more" and store buttons | missing | missing |
+| ST-101 | Status block | missing | missing |
+| ST-102 | Tailscale remote access | missing | missing |
+| ST-103 | Perform Connectivity Test | missing | missing |
+| ST-104 | Diagnostics for support | missing | missing |
+| ST-105 | Listening port, Reset, advanced | missing | missing |
+| ST-106 | `dialog_roon_mobile_confirm_deauthorize` | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ST-110 | Profile list and select | missing | missing |
+| ST-111 | New profile (`win_create_profile`) | missing | missing |
+| ST-112 | Edit profile (`win_edit_profile`) | missing | missing |
+| ST-113 | Delete profile (`dialog_delete_profile`) | missing | missing |
+| ST-120 | Play actions pane | missing | missing |
+| ST-121 | Customize popup: toggle, reorder, one-click | missing | missing |
+| ST-122 | Reset to default | missing | missing |
+| ST-123 | Where the saved list is used | missing | missing |
+| ST-130 | Library pane rows | missing | missing |
+| ST-131 | Import settings page (`component_import_settings`) | missing | missing |
+| ST-132 | Un-merge artists (`component_unmerge_artist_settings`) | missing | missing |
+| ST-133 | Un-merge compositions (`component_unmerge_composition_settings`) | missing | missing |
+| ST-134 | Genre mappings page (`component_edit_genre_mappings`) and help (`win_genre_mapping_help`) | missing | missing |
+| ST-135 | Edit genre mapping (`dialog_edit_genre_mapping`) | missing | missing |
+| ST-136 | Skipped files page (`component_skipped_files`) | missing | missing |
+| ST-137 | Skipped path location popup (`popup_skipped_path_location`) | missing | missing |
+| ST-138 | Library maintenance (`dialog_library_maintenance`) | missing | missing |
+| ST-139 | Background audio analysis speed | missing | missing |
+| ST-140 | Background Audio Analysis mode dialog (`dialog_audio_analysis_mode`) | missing | missing |
+| ST-141 | On-demand audio analysis speed | missing | missing |
+| ST-142 | Background Work row and schedule dialog (`dialog_background_work_schedule`) | missing | missing |
+| ST-150 | Audio tab | missing | missing |
+| ST-160 | Display cards | missing | missing |
+| ST-161 | Display menu | missing | missing |
+| ST-162 | Web display | missing | missing |
+| ST-170 | Backups pane and warning | missing | missing |
+| ST-171 | Scheduled backups dialog (`dialog_automatic_backups`) | missing | missing |
+| ST-172 | Schedule menu (`menu_backup_options`) | missing | missing |
+| ST-173 | Backup status (`backup_status_immediate`, "Backup status") | missing | missing |
+| ST-174 | Backup now (manual) (`dialog_manual_backups`) | missing | missing |
+| ST-175 | Add or edit a schedule (`dialog_edit_backup`) | missing | missing |
+| ST-176 | Remove schedule (`dialog_remove_backup_destination`) | missing | missing |
+| ST-177 | Find backups: list, restore, delete (`dialog_backups_restore_items`, `win_backup_restore`) | missing | missing |
+| ST-178 | Delete backup progress (`dialog_delete_backup`) | missing | missing |
+| ST-179 | Restore progress window (`win_backup_restore`) | missing | missing |
+| ST-180 | Backup in progress window (`win_backup_in_progress`) | missing | missing |
+| ST-181 | Dropbox authentication code (`dialog_dropbox_auth_code`) | excluded | excluded |
+| ST-182 | Backup migration reminder (`dialog_backup_migration_reminder`, login.broo:888) | missing | missing |
+| ST-190 | Extension list and actions | missing | missing |
+| ST-191 | Discovered extensions header and empty state | missing | missing |
+| ST-192 | Auto-approve Loom and DMS (Loom only) | missing | missing |
+| ST-193 | Authorizations dialog (`dialog_extension_authorizations`) | missing | missing |
+| ST-194 | Extension settings dialog (`dialog_extension_settings`) | missing | missing |
+| ST-200 | Version and change-log line | missing | missing |
+| ST-201 | Update status, check, install, relaunch | missing | missing |
+| ST-202 | Update mode popup (`popup_device_update`) | missing | missing |
+| ST-203 | Device info popup (`popup_version_device_info`) | missing | missing |
+| ST-204 | Roon Bridge cards | missing | missing |
+| ST-205 | Link tiles to Roon's sites | missing | missing |
+| ST-206 | Privacy policy and Terms and conditions | missing | missing |
+| ST-207 | Copyright info (`dialog_copyright_info`) | missing | missing |
+| ST-208 | The Team (`dialog_team`) | missing | missing |
+| ST-209 | Software serial and developer unlock | missing | missing |
+| ST-210 | Keyboard shortcuts list | missing | missing |
+| ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | missing | missing |
+| ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | missing | missing |
+| ST-222 | Live Radio "Add station" chooser (`dialog_add_or_browse`, radiobrowser.broo:1503; listed in this slice, belongs to Live Radio) | missing | missing |
+
+## Item menus, selection bar, editors, pickers, export, share, delete
+
+| ID | Feature | TUI | CLI |
+|---|---|---|---|
+| ED-001 | Header and heart | missing | missing |
+| ED-002 | Menu for several items (selection) | missing | missing |
+| ED-003 | Quick tile: Add to library / Remove from library | missing | missing |
+| ED-004 | Quick tile: Add to playlist | missing | missing |
+| ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | missing | missing |
+| ED-006 | Entry `addTag` "Add to tag" (#1 and #33) | missing | missing |
+| ED-007 | Entry `shareLink` "Share..." (#2) | missing | missing |
+| ED-008 | Entry `removeFromTag` "Remove from tag" (#3) | missing | missing |
+| ED-009 | Entry `removeFromPlaylist` "Remove from playlist" (#4) | missing | missing |
+| ED-010 | Entry `lyrics` "View lyrics..." (#5) | missing | missing |
+| ED-011 | Entry `credits` "View credits..." (#6) | missing | missing |
+| ED-012 | Entry `goAlbum` "Go to album" / "Go to show" (#7) | missing | missing |
+| ED-013 | Entry `goArtist` "Go to <name>" (#8) | missing | missing |
+| ED-014 | Entry `goComposer` "Go to composer" (#9) | missing | missing |
+| ED-015 | Entry `goPerformer` "Go to performer" (#10) | missing | missing |
+| ED-016 | Entry `goWork` "Go to composition" (#11) | missing | missing |
+| ED-017 | Entry `fileInfo` "View file info..." / TIDAL / Qobuz / KKBOX (#12) | missing | missing |
+| ED-018 | Entry `share` "Share..." (#13) | missing | missing |
+| ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | missing | missing |
+| ED-020 | Entry `export` "Export..." (#15) | missing | missing |
+| ED-021 | Entry `goFolder` "Go to folder..." (#16) | missing | missing |
+| ED-022 | Entry `viewTracks` "View tracks in library" (#17) | missing | missing |
+| ED-023 | Entry `viewAlbums` "View albums in library" (#18) | missing | missing |
+| ED-024 | Entry `edit` "Edit..." (#19) | missing | missing |
+| ED-025 | Entry `improveImage` "Improve this artist image..." (#20) | missing | missing |
+| ED-026 | Entry `hideEssentials` "Hide Essentials for this artist" (#21) | missing | missing |
+| ED-027 | Entry `showEssentials` "Show Essentials for this artist" (#22) | missing | missing |
+| ED-028 | Entry `deleteTag` "Delete tag" (#23) | missing | missing |
+| ED-029 | Entry `reportJunk` "Report Junk Content" (#24) | missing | missing |
+| ED-030 | Entry `move` "Move..." (#25) | missing | missing |
+| ED-031 | Entry `copy` "Copy..." (#26) | missing | missing |
+| ED-032 | Entry `saveLocal` "Save a local copy" (#27) | missing | missing |
+| ED-033 | Entry `saveMix` "Save daily mix" (#28) | missing | missing |
+| ED-034 | Entry `deletePlaylist` "Delete playlist" (#29) | missing | missing |
+| ED-035 | Entry `removeQueue` "Remove from queue" (#30) | missing | missing |
+| ED-036 | Entry `dismiss` "Dismiss from this list" (#31) | missing | missing |
+| ED-037 | Entries `ban` / `unban` "Ban this track" / "Unban this ..." (#32) | missing | missing |
+| ED-038 | Queue header ⋮ entries (queue picker, tag, export) | missing | missing |
+| ED-039 | Queue ⋮ radio switches and debug id (phone layout) | missing | missing |
+| ED-040 | Bar shell: count, clear, Escape | missing | missing |
+| ED-041 | Count drop-down "Select all" / "Select none" | missing | missing |
+| ED-042 | Play split button and its menu | missing | missing |
+| ED-043 | Bar ⋯ button | missing | missing |
+| ED-044 | Surface: My Albums | missing | missing |
+| ED-045 | Surface: My Tracks | missing | missing |
+| ED-046 | Surface: album track list | missing | missing |
+| ED-047 | Surfaces: Artists / Composers / Compositions / Playlists / Tags browsers | missing | missing |
+| ED-048 | Merge button text and visibility | missing | missing |
+| ED-049 | Merge on a composer page's compositions | missing | missing |
+| ED-050 | Surface: playlist page Remove button | missing | missing |
+| ED-051 | Surface: Playlists browser Delete button | missing | missing |
+| ED-052 | Surface: Tags browser Delete button | missing | missing |
+| ED-053 | Surface: History (Edit button, kind of items) | missing | missing |
+| ED-054 | Library folder browser: selection bar | missing | missing |
+| ED-055 | Queue and bookmarks bars | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ED-056 | Delete summary (`win_delete`) | missing | missing |
+| ED-057 | "View items" (`win_delete_view_items`) | missing | missing |
+| ED-058 | Confirmation (`dialog_confirm_delete`) | missing | missing |
+| ED-059 | Result (`win_delete_results`) | missing | missing |
+| ED-060 | Delete entry points | missing | missing |
+| ED-061 | Confirm: delete playlists (`confirm_and_delete_playlists`) | missing | missing |
+| ED-062 | Confirm: delete tags (`confirm_and_delete_tags`) | missing | missing |
+| ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | missing | missing |
+| ED-064 | Options: identify album | missing | missing |
+| ED-065 | Options: "Missing or extra tracks" | missing | missing |
+| ED-066 | Options: "Merge albums" | missing | missing |
+| ED-067 | Options: "Group alternate versions" | missing | missing |
+| ED-068 | Options: "Hide albums" / "Unhide albums" | missing | missing |
+| ED-069 | Options: Rescan albums | missing | missing |
+| ED-070 | Options: Re-identify albums | missing | missing |
+| ED-071 | Options: Re-analyze albums | missing | missing |
+| ED-072 | Options: Delete albums | missing | missing |
+| ED-073 | Preferences tab (albums) | missing | missing |
+| ED-074 | Layered field component (every Edit field) | missing | missing |
+| ED-075 | Album field: Title | missing | missing |
+| ED-076 | Album field: Album artist | missing | missing |
+| ED-077 | Album field: Primary artist links | missing | missing |
+| ED-078 | Album field: Version | missing | missing |
+| ED-079 | Album field: Album type | missing | missing |
+| ED-080 | Album field: Genres | missing | missing |
+| ED-081 | Album field: Labels | missing | missing |
+| ED-082 | Album fields: Release country, Product code, Catalog number | missing | missing |
+| ED-083 | Album fields: Release date, Original release date | missing | missing |
+| ED-084 | Album fields: Recording start date, Recording end date | missing | missing |
+| ED-085 | Album field: Credits | missing | missing |
+| ED-086 | Album flags: Live, Pick, Contains explicit lyrics, Bootleg, Compilation | missing | missing |
+| ED-087 | Album field: Multi-part composition grouping | missing | missing |
+| ED-088 | Album field: Album artwork | missing | missing |
+| ED-089 | Album field: Disc metadata | missing | missing |
+| ED-090 | Revert edits button and confirm | missing | missing |
+| ED-091 | Help popup "Edit tracks" | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ED-092 | Revert albums dialog (`dialog_revert_album_edits`) | missing | missing |
+| ED-093 | Track editor shell and tabs | missing | missing |
+| ED-094 | Options: "Group tracks" (track grouping editor) | missing | missing |
+| ED-095 | Options: Hide tracks / Unhide tracks | missing | missing |
+| ED-096 | Options: Rescan / Re-identify / Re-analyze tracks | missing | missing |
+| ED-097 | Options: Delete tracks | missing | missing |
+| ED-098 | Preferences tab (tracks) | missing | missing |
+| ED-099 | Track fields: Title, Track number, Media number | missing | missing |
+| ED-100 | Track fields: Recording location, start date, end date | missing | missing |
+| ED-101 | Track flags: Live, Pick, Contains explicit lyrics | missing | missing |
+| ED-102 | Track field: Import date | missing | missing |
+| ED-103 | Track field: Credits | missing | missing |
+| ED-104 | Revert tracks dialog (`dialog_revert_track_edits`) | missing | missing |
+| ED-105 | Multi track editor | missing | missing |
+| ED-106 | Multi album editor | missing | missing |
+| ED-107 | "Many" mode (1000 or more) | missing | missing |
+| ED-108 | Performer / artist editor (`dialog_edit_performers`, edit.broo:4907) | missing | missing |
+| ED-109 | Performer photo | missing | missing |
+| ED-110 | Revert artist edits (`dialog_revert_performer_edits`) | missing | missing |
+| ED-111 | Composition editor (`dialog_edit_works`, edit.broo:4500) | missing | missing |
+| ED-112 | Revert composition edits (`dialog_revert_work_edits`) | missing | missing |
+| ED-113 | Genre editor (`dialog_genre_edit`, edit.broo:2565) | missing | missing |
+| ED-114 | Parent genre picker (`dialog_edit_parent_genre`, edit.broo:2735) | missing | missing |
+| ED-115 | Edit image dialog (`dialog_edit_image`, edit.broo:2496) | missing | missing |
+| ED-116 | History editor (`dialog_edit_history`, matter.broo:4440 "History editor") | missing | missing |
+| ED-117 | Merge artists / composers (`dialog_merge_performers`, edit.broo:4821) | missing | missing |
+| ED-118 | Merge compositions (`dialog_merge_works`, edit.broo:4733) | missing | missing |
+| ED-119 | File tags dialog (`dialog_file_tags`, ui.broo:1950) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ED-120 | Text editor dialog (`dialog_texteditor`, ui.broo:1566) | missing | missing |
+| ED-121 | Edit credits popup (`popup_edit_credits`, edit.broo:5443) | missing | missing |
+| ED-122 | Role picker (`popup_role_picker`, edit.broo:5341) | missing | missing |
+| ED-123 | Create artist popup (`popup_create_artist`, edit.broo:5389) | missing | missing |
+| ED-124 | Remove objects picker (`popup_remove_objects_picker`, edit.broo:5571) | missing | missing |
+| ED-125 | Disc list (`dialog_edit_discs`, edit.broo:3901) | missing | missing |
+| ED-126 | Disc editor (`dialog_edit_disc`, edit.broo:4023) | missing | missing |
+| ED-127 | Identify disc (`dialog_identify_disc`, edit.broo:4190) | missing | missing |
+| ED-128 | Tag picker (`popup_tag_picker`, addmenu.broo:3223) | missing | missing |
+| ED-129 | Create tag popup (`popup_create_tag`, addmenu.broo:3348) | missing | missing |
+| ED-130 | Remove tag popup (`popup_remove_tag`, workdetails.broo:1294) | missing | missing |
+| ED-131 | Playlist picker v1 (`dialog_playlist_picker_v1`, addmenu.broo:3399) | missing | missing |
+| ED-132 | Playlist picker v2 (`dialog_playlist_picker_v2`, addmenu.broo:3573) | missing | missing |
+| ED-133 | Create playlist popup (`popup_create_playlist`, addmenu.broo:3741) | missing | missing |
+| ED-134 | Duplicate tracks dialog (addmenu.broo:3816, `dialog_playlist_duplicate_warning`, slice D) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ED-135 | Filter type picker (`popup_filter_type_picker`, settings_dsp.broo:1777) | missing | missing |
+| ED-136 | Export card "Folder" | missing | missing |
+| ED-137 | Export card "Soundiiz" | missing | missing |
+| ED-138 | Export card "Excel" | missing | missing |
+| ED-139 | Export to folder (`dialog_export_to_folder`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| ED-140 | Exports list (`dialog_exports`) | missing | missing |
+| ED-141 | Share-to popup (`popup_share_link`) | missing | missing |
+| ED-142 | Share link dialog (`dialog_share_link`, socialshare.broo:7) | missing | missing |
+| ED-143 | Share error (`dialog_share_error`, socialshare.broo:163) | missing | missing |
+| ED-144 | Share album card (`dialog_share_album`, socialshare.broo:483) | missing | missing |
+| ED-145 | Share track card (`dialog_share_track`) | missing | missing |
+| ED-146 | Share artist card (`dialog_share_artist`) | missing | missing |
+| ED-147 | Lyrics line picker (`dialog_share_track_lyrics`, socialshare.broo:1643) | missing | missing |
+| ED-148 | Share rating popup (`share_rating_popup`, :1537) | missing | missing |
+| ED-149 | Artist share pickers (`popup_sharing_artist_album_picker` :1748, `popup_sharing_artist_credits_picker` :1817, `popup_sharing_artist_related_picker` :1884) | missing | missing |
+| ED-150 | Metadata wizard (identify album) | missing | missing |
+| ED-151 | Track grouping editor (`win_albumizer`) | missing | missing |
+| ED-152 | Albumizer: add tracks (`dialog_albumizer_add_tracks`, :1120) | missing | missing |
+| ED-153 | Albumizer: find missing tracks (`dialog_albumizer_find_missing_tracks`, :1207) | missing | missing |
+| ED-154 | Albumizer: merge discs (`dialog_albumizer_merge_discs`, :1409) | missing | missing |
+| ED-155 | Albumizer: move tracks (`dialog_albumizer_move_tracks`, :1459) | missing | missing |
+| ED-156 | Albumizer: confirm fix duplicates (`dialog_albumizer_confirm_fix_duplicates`, matter.broo:4412 / correction.broo:1381) | missing | missing |
+| ED-157 | Albumizer: renumber warning (`dialog_albumizer_renumber_warning`, correction.broo:20) | missing | missing |
