@@ -71,11 +71,14 @@ DDialog {
                 Item {
                     id: lrAction
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    width: lrCheck.visible ? 190 : lrRemove.visible ? lrRemove.width : 0
+                    width: lrCheck.visible ? lrCheck.width : lrRemove.visible ? lrRemove.width : 0
                     height: 40
                     DCheck {
                         id: lrCheck
-                        width: 190
+                        // the label's own width (a fixed 190 left the folder name a few pixels on a phone); measured apart,
+                        // since the checkbox sizes its label from its own width
+                        width: 40 + Ui.spacingS + Math.ceil(watchTm.advanceWidth) + 2
+                        TextMetrics { id: watchTm; font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium; text: lrCheck.text }
                         visible: lr.builtIn && lr.modelData.canEnableDisable !== false
                         text: "Watch for music"
                         checked: !!lr.modelData.isEnabled
