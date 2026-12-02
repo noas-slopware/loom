@@ -273,6 +273,10 @@ GtkWidget *arcPrefs()
     GtkWidget *page = adw_preferences_page_new();
     GtkWidget *g1 = group(page, "Roon ARC", "Download Roon ARC to connect Roon from outside your home.");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("Learn more", "https://go.roonlabs.com/Roon/mobile_port_forwarding"));
+    // ST-100: Roon's pane (settings.broo:717-718) hides the App Store button only on Android and the Google Play button only on
+    // iOS, so a Linux client shows both.
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("App Store", "https://go.roonlabs.com/Roon/ARC_appstore"));
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g1), linkRow("Google Play", "https://go.roonlabs.com/Roon/ARC_playstore"));
 
     // status block: dot, "Testing..." / "Ready" / "Not ready", Roon's sub-line, the details when not ready
     GtkWidget *g2 = group(page, nullptr);
