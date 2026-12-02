@@ -23,20 +23,24 @@ Column {
     signal more
     signal openStation(var row)
     signal openCategory(var row)
-    readonly property real cardWidth: Ui.compact ? (width - Ui.spacingM) / 2 : 184
-    readonly property int perRow: Math.max(1, Math.floor((width + Ui.spacingM) / (cardWidth + Ui.spacingM)))
+    // Cards share the row: as many as fit at 184 px, then widened to fill it, so the last column ends on the page gutter.
+    readonly property int perRow: Ui.compact ? 2 : Math.max(1, Math.floor((width + Ui.spacingM) / (184 + Ui.spacingM)))
+    readonly property real cardWidth: Math.floor((width - (perRow - 1) * Ui.spacingM) * 100 / perRow) / 100
     readonly property var shown: maxRows > 0 ? rows.slice(0, perRow * maxRows) : rows
     visible: rows.length > 0
     spacing: Ui.spacingM
 
     Item {
+        visible: root.title !== "" || root.sortOptions.length > 0 || (root.showMore && root.maxRows > 0 && root.rows.length > root.shown.length)
+        // On a phone the sort controls sit under the title instead of squeezing it to an ellipsis.
+        readonly property bool stacked: Ui.compact && root.title !== "" && root.sortOptions.length > 0
         width: parent.width
-        height: 40
-        StyledText { id: head; anchors.verticalCenter: parent.verticalCenter; text: root.title; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; width: Math.min(implicitWidth, parent.width - tools.width - Ui.spacingS) }
+        height: stacked ? 40 + Ui.spacingXS + Ui.buttonHeightXS : 40
+        StyledText { id: head; y: (40 - height) / 2; text: root.title; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; width: parent.stacked ? parent.width : Math.min(implicitWidth, parent.width - tools.width - Ui.spacingS) }
         Row {
             id: tools
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            y: parent.stacked ? 40 + Ui.spacingXS : (parent.height - height) / 2
             spacing: Ui.spacingXS
             StyledText { visible: root.sortOptions.length > 0 && !Ui.compact; anchors.verticalCenter: parent.verticalCenter; text: "SORT BY"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
             DButton {

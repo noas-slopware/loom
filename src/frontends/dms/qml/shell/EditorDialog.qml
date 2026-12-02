@@ -205,7 +205,7 @@ DDialog {
                 height: 52
                 interactive: false
                 first: index === 0
-                StyledText { anchors.left: parent.left; anchors.right: prOpts.left; anchors.verticalCenter: parent.verticalCenter; text: pr.modelData === "mainImage" ? "Artwork" : pr.u.label }
+                StyledText { anchors.left: parent.left; anchors.right: prOpts.left; anchors.verticalCenter: parent.verticalCenter; text: pr.modelData === "mainImage" ? "Artwork" : (pr.u ? pr.u.label || "" : "") }
                 Row {
                     id: prOpts
                     anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter

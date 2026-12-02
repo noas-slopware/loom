@@ -53,12 +53,12 @@ Column {
         title: root.title
         showMore: root.more && !!root.model && root.model.total > 0
         onMoreClicked: root.openMore(root.moreSpec())
-        itemWidth: root.kind === "playlists" ? Math.floor((width - 2 * Ui.spacingL) / 3)
+        itemWidth: root.kind === "playlists" ? Math.floor((width - (Ui.compact ? 1 : 2) * Ui.spacingL) * 100 / (Ui.compact ? 2 : 3)) / 100
                  : root.kind === "genres" || root.kind === "moods" ? 168 : Ui.coverCell
         itemHeight: root.bare ? 40
-                  : root.kind === "playlists" ? Math.round(itemWidth * 0.74)
+                  : root.kind === "playlists" ? Math.max(148, Math.round(itemWidth * 0.74))
                   : root.kind === "genres" || root.kind === "moods" ? 64
-                  : root.kind === "mixes" ? Ui.coverCell + 64 : Ui.coverCell + 92
+                  : root.kind === "mixes" ? Ui.coverCell + 64 : root.kind === "artists" ? Ui.coverCell + 44 : Ui.coverCell + 92
         model: visible ? root.model : null
         delegate: root.kind === "playlists" ? playlistDelegate
                 : root.kind === "mixes" ? mixDelegate
@@ -203,16 +203,17 @@ Column {
         id: trackGrid
         visible: root.kind === "tracks" && root.layout === "carousel"
         width: parent.width
-        columns: 3
+        // Roon's three columns, fewer when the page is narrow (a phone gets one) so a track line never squeezes.
+        columns: width >= 720 ? 3 : width >= 480 ? 2 : 1
         columnSpacing: Ui.spacingL
         rowSpacing: Ui.spacingXS
-        readonly property real cellWidth: (width - 2 * columnSpacing) / 3
+        readonly property real cellWidth: (width - (columns - 1) * columnSpacing) / columns
         Repeater {
             model: trackGrid.visible ? root.model : null
             delegate: TrackCell {
                 required property var model
                 required property int index
-                visible: index < 9
+                visible: index < trackGrid.columns * 3
                 width: trackGrid.cellWidth
                 imageKey: model.image
                 title: model.title

@@ -192,8 +192,24 @@ Flickable {
                 TidalMark { visible: root.service === "tidal"; size: 42; anchors.verticalCenter: parent.verticalCenter }
                 PageHeader { title: root.serviceName }
             }
+            // On a phone the tabs wrap onto a second line (no chip is ever cut off); wider windows keep the connected group.
+            Flow {
+                visible: Ui.compact
+                width: parent.width
+                spacing: Ui.spacingS
+                Repeater {
+                    model: Ui.compact ? root.tabs : []
+                    delegate: DButton {
+                        required property var modelData
+                        variant: modelData.value === root.activeSection ? "filled" : "tonal"
+                        text: modelData.text
+                        onClicked: root.sectionSelected(modelData.value)
+                    }
+                }
+            }
             // The tabs scroll sideways when the window is narrower than they are.
             Flickable {
+                visible: !Ui.compact
                 width: parent.width
                 height: tabGroup.height
                 contentWidth: tabGroup.width

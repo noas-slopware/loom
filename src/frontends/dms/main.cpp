@@ -240,6 +240,11 @@ void isolateTestConfig(int argc, char **argv)
             if (g_testConfigDir.rfind("/tmp/loom-test-config-", 0) == 0)
                 std::filesystem::remove_all(g_testConfigDir, ec);
         });
+    } else {
+        // No temp folder (disk full, quota): a test run still must not touch the user's settings, so point the config
+        // folder at a place that cannot be written. QML Settings then reports "Failed to initialize QSettings" (with a
+        // misleading organizationName line): that is this fallback, not an application bug.
+        ::setenv("XDG_CONFIG_HOME", "/nonexistent/loom-test-config", 1);
     }
 }
 } // namespace

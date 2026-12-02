@@ -55,6 +55,9 @@ StyledText {
     }
     // Largest count that fits (whole links only; the first one always shows, clipped if need be).
     function refit() {
+        // Qt.callLater can run this while the item is being torn down, when its functions are already gone.
+        if (typeof root.fits !== "function")
+            return;
         const n = root.links.length;
         root.fittedChars = -1;
         if (!root.eliding || n === 0 || root.width <= 0) {

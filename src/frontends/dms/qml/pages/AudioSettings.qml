@@ -20,6 +20,9 @@ Column {
     readonly property var hq: serverSetup.hqplayer || ({})
     property var shownAll: ({})        // server oid -> the hidden devices are shown
     property string pendingHq: ""
+    // Device tiles share the row: as many as fit at 340 px, widened so the last column ends on the page gutter.
+    readonly property int tileColumns: Ui.compact ? 1 : Math.max(1, Math.floor((width + Ui.spacingS) / (340 + Ui.spacingS)))
+    readonly property real tileWidth: Math.floor((width - (tileColumns - 1) * Ui.spacingS) / tileColumns)
     signal zoneRenameRequested(string zoneOid, string zoneName)
 
     component Section: StyledText {
@@ -239,7 +242,7 @@ Column {
         id: tile
         property var device: ({})
         readonly property bool on: !!device.enabled
-        width: Ui.compact ? root.width : Math.min(root.width, 340)
+        width: root.tileWidth
         height: tileCol.implicitHeight + Ui.spacingL * 2
         radius: Theme.radius("l")
         color: on ? Theme.surfaceContainerHigh : Theme.surfaceContainerLow
