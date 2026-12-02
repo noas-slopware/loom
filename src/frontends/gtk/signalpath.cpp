@@ -39,7 +39,7 @@ Rgba toneColor(const std::string &tone)
     return isDark() ? hex(0xFFFFFF, 0.10) : hex(0x2C2C2E, 0.40);
 }
 
-// A four point sparkle: concave sides, white core fading into the edge colour.
+// A four point sparkle: concave sides.
 void sparkle(cairo_t *cr, double cx, double cy, double R, double pinch, Rgba edge)
 {
     const double d = R * pinch;
@@ -50,26 +50,40 @@ void sparkle(cairo_t *cr, double cx, double cy, double R, double pinch, Rgba edg
     cairo_curve_to(cr, cx - d, cy + d, cx - d, cy + d, cx - R, cy);
     cairo_curve_to(cr, cx - d, cy - d, cx - d, cy - d, cx, cy - R);
     cairo_close_path(cr);
-    cairo_pattern_t *g = cairo_pattern_create_radial(cx, cy, 0, cx, cy, R);
-    cairo_pattern_add_color_stop_rgba(g, 0.0, 1, 1, 1, 1);
-    cairo_pattern_add_color_stop_rgba(g, 0.2, 1, 1, 1, 1);
-    cairo_pattern_add_color_stop_rgba(g, 0.55, edge.r, edge.g, edge.b, 1);
-    cairo_pattern_add_color_stop_rgba(g, 1.0, edge.r, edge.g, edge.b, 0.92);
+    // solid in the tone colour with a hairline edge, so it holds on a light background too
+    cairo_set_source_rgba(cr, edge.r, edge.g, edge.b, 1);
+    cairo_fill_preserve(cr);
+    cairo_set_source_rgba(cr, edge.r * 0.72, edge.g * 0.72, edge.b * 0.72, 0.75);
+    cairo_set_line_width(cr, 0.8);
+    cairo_stroke(cr);
+    // the white core
+    cairo_pattern_t *g = cairo_pattern_create_radial(cx, cy, 0, cx, cy, R * 0.42);
+    cairo_pattern_add_color_stop_rgba(g, 0.0, 1, 1, 1, 0.95);
+    cairo_pattern_add_color_stop_rgba(g, 0.55, 1, 1, 1, 0.7);
+    cairo_pattern_add_color_stop_rgba(g, 1.0, 1, 1, 1, 0.0);
     cairo_set_source(cr, g);
+    cairo_arc(cr, cx, cy, R * 0.42, 0, 2 * G_PI);
     cairo_fill(cr);
     cairo_pattern_destroy(g);
 }
 
+// The light: a lit dot with a soft halo, or Roon's sparkle for Lossless and Enhanced.
 void drawTone(cairo_t *cr, double w, double h, const std::string &tone)
 {
     const double cx = w / 2, cy = h / 2, half = std::min(w, h) / 2;
     const Rgba c = toneColor(tone);
     if (tone == "purple") {
-        sparkle(cr, cx, cy, half * 0.96, 0.17, c);
+        sparkle(cr, cx, cy, half, 0.3, c);
     } else if (tone == "blue") {
-        sparkle(cr, cx, cy, half, 0.1, c);
+        sparkle(cr, cx, cy, half, 0.26, c);
     } else {
-        cairo_arc(cr, cx, cy, half * 0.71, 0, 2 * G_PI);   // 17 px of a 24 px box
+        const bool lit = tone == "green" || tone == "yellow" || tone == "red";
+        if (lit) {
+            cairo_arc(cr, cx, cy, half, 0, 2 * G_PI);   // halo
+            cairo_set_source_rgba(cr, c.r, c.g, c.b, 0.22);
+            cairo_fill(cr);
+        }
+        cairo_arc(cr, cx, cy, half * (lit ? 0.6 : 0.5), 0, 2 * G_PI);
         cairo_set_source_rgba(cr, c.r, c.g, c.b, c.a);
         cairo_fill(cr);
     }
@@ -215,7 +229,7 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
         gtk_box_append(GTK_BOX(text), sub);
     }
     gtk_box_append(GTK_BOX(row), text);
-    GtkWidget *dot = toneArea(14);
+    GtkWidget *dot = toneArea(16);
     toneSet(dot, jstr(st, "tone"));
     if (!jstr(st, "label").empty())
         gtk_widget_set_tooltip_text(dot, jstr(st, "label").c_str());
@@ -233,7 +247,11 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
     gtk_widget_add_css_class(more, "stage-learn");
     gtk_revealer_set_child(GTK_REVEALER(rev), more);
     gtk_revealer_set_reveal_child(GTK_REVEALER(rev), g_openStages.count(key) > 0);
-    gtk_widget_set_sensitive(btn, !jstr(st, "learnMore").empty());
+    {   // a stage with nothing to learn stays readable, it just does not react
+        const bool more = !jstr(st, "learnMore").empty();
+        gtk_widget_set_can_target(btn, more);
+        gtk_widget_set_focusable(btn, more);
+    }
     onClick(btn, [rev, key] {
         const bool open = !gtk_revealer_get_reveal_child(GTK_REVEALER(rev));
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), open);
@@ -284,7 +302,7 @@ void fillCard(GtkWidget *root)
         gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(name), 1);
         gtk_widget_set_hexpand(name, TRUE);
-        GtkWidget *dot = toneArea(14);
+        GtkWidget *dot = toneArea(16);
         toneSet(dot, jstr(ep, "tone"));
         const std::string tip = qualityTip(ep);
         if (!tip.empty())
@@ -417,20 +435,42 @@ void openSignalPath(GtkWidget *anchor)
     gtk_popover_popup(GTK_POPOVER(pop));
 }
 
-GtkWidget *signalDot()
+GtkWidget *signalDot(bool withLabel)
 {
     GtkWidget *btn = gtk_button_new();
-    addClasses(btn, {"flat", "circular", "signal-dot-button"});
+    addClasses(btn, withLabel ? std::initializer_list<const char *>{"signal-dot-button", "signal-pill"}
+                              : std::initializer_list<const char *>{"flat", "circular", "signal-dot-button"});
     gtk_widget_set_name(btn, "signal-dot");
     gtk_widget_set_valign(btn, GTK_ALIGN_CENTER);
-    GtkWidget *area = toneArea(28);
-    gtk_button_set_child(GTK_BUTTON(btn), area);
+    GtkWidget *area = toneArea(withLabel ? 16 : 18);
+    GtkWidget *name = nullptr;
+    if (withLabel) {
+        // the light with its words ("Lossless", "High quality", "Clipping") as one integrated control
+        GtkWidget *row = hbox(8);
+        name = gtk_label_new(nullptr);
+        gtk_widget_add_css_class(name, "signal-pill-label");
+        gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
+        gtk_box_append(GTK_BOX(row), area);
+        gtk_box_append(GTK_BOX(row), name);
+        gtk_button_set_child(GTK_BUTTON(btn), row);
+    } else {
+        gtk_button_set_child(GTK_BUTTON(btn), area);
+    }
     // The click does nothing when the dot is not clickable (off: no tooltip, no pointer, no focus).
     onClick(btn, [btn] { openSignalPath(btn); });
-    S().watch(btn, "signalPath", [btn, area] {
+    S().watch(btn, "signalPath", [btn, area, name] {
         JsonObject *sp = S().propObj("signalPath");
         const std::string tone = sp ? jstr(sp, "tone") : "off";
         toneSet(area, tone.empty() ? "off" : tone);
+        if (name) {
+            const std::string words = jbool(sp, "clipping") ? "Clipping" : jstr(sp, "label");
+            gtk_label_set_text(GTK_LABEL(name), words.c_str());
+            gtk_widget_set_visible(name, !words.empty());
+            if (words.empty())
+                gtk_widget_add_css_class(btn, "bare");
+            else
+                gtk_widget_remove_css_class(btn, "bare");
+        }
         const bool clickable = jbool(sp, "clickable");
         const std::string tip = jstr(sp, "tooltip");
         gtk_widget_set_tooltip_text(btn, tip.empty() ? nullptr : tip.c_str());

@@ -825,6 +825,8 @@ void buildShell(App &a)
     adw_breakpoint_add_setter(bp, G_OBJECT(a.split), "collapsed", &t);
     g_value_set_boolean(&t, FALSE);
     adw_breakpoint_add_setter(bp, G_OBJECT(a.player->wideOnly()), "visible", &t);
+    g_value_set_boolean(&t, TRUE);
+    adw_breakpoint_add_setter(bp, G_OBJECT(a.player->narrowDot()), "visible", &t);
     g_value_unset(&t);
     // Style hook for phone widths: `.narrow .page-body` (tighter side margins) and the like.
     {

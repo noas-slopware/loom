@@ -1011,7 +1011,7 @@ int main(int argc, char **argv)
             adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_DARK);
         else if (!a->shot.out.empty())
             adw_style_manager_set_color_scheme(adw_style_manager_get_default(), ADW_COLOR_SCHEME_FORCE_LIGHT);
-        if (!a->shot.out.empty())   // screenshots show what a stock GNOME gets: the Adwaita icon theme
+        if (!a->shot.out.empty() && !std::getenv("LOOM_GTK_REAL_ICONS"))   // screenshots show what a stock GNOME gets: the Adwaita icon theme (LOOM_GTK_REAL_ICONS=1 keeps the desktop one)
             g_object_set(gtk_settings_get_default(), "gtk-icon-theme-name", "Adwaita", nullptr);
         const double cpu0 = [] { timespec ts; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &ts); return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6; }();
         buildShell(*a);

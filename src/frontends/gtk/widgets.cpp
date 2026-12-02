@@ -865,7 +865,6 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_widget_set_halign(m_badges, GTK_ALIGN_START);
     gtk_widget_set_valign(m_badges, GTK_ALIGN_END);
     setMargins(m_badges, 8);
-    gtk_widget_set_can_target(m_badges, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_badges);
     gtk_box_append(GTK_BOX(m_root), ov);
 

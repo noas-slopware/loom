@@ -941,12 +941,16 @@ Player::Player(App &a)
     gtk_box_append(GTK_BOX(meta), title);
     gtk_box_append(GTK_BOX(meta), artists);
     gtk_box_append(GTK_BOX(row), meta);
-    m_wideOnly = hbox(6);
+    // The tools read as one capsule: zone, the signal path light with its words, volume. All three share one height.
+    m_wideOnly = hbox(0);
     m_zoneBtn = zoneButton(true);
     m_volBtn = volumeButton(false);
     gtk_box_append(GTK_BOX(m_wideOnly), m_zoneBtn);
+    gtk_box_append(GTK_BOX(m_wideOnly), signalDot(true));
     gtk_box_append(GTK_BOX(m_wideOnly), m_volBtn);
     gtk_widget_add_css_class(m_wideOnly, "mini-tools");
+    gtk_widget_add_css_class(m_wideOnly, "linked");
+    gtk_widget_set_valign(m_wideOnly, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(row), m_wideOnly);
     GtkWidget *prev = transportButton("media-skip-backward-symbolic", "Previous (Ctrl+J)", [] { S().call("previous"); });
     GtkWidget *play = iconButton("media-playback-start-symbolic", "Play", {"circular", "play-button"});
@@ -961,11 +965,18 @@ Player::Player(App &a)
     gtk_widget_set_name(next, "mini-next");
     GtkWidget *stop = transportButton("media-playback-stop-symbolic", "Stop", [] { S().call("stop"); });
     gtk_widget_set_name(stop, "mini-stop");
-    gtk_box_append(GTK_BOX(row), signalDot());
-    gtk_box_append(GTK_BOX(row), prev);
-    gtk_box_append(GTK_BOX(row), play);
-    gtk_box_append(GTK_BOX(row), stop);
-    gtk_box_append(GTK_BOX(row), next);
+    // narrow windows drop the capsule: the light alone stays, beside the transport
+    m_narrowDot = signalDot();
+    gtk_widget_set_visible(m_narrowDot, FALSE);
+    gtk_box_append(GTK_BOX(row), m_narrowDot);
+    GtkWidget *miniTransport = hbox(4);
+    gtk_widget_add_css_class(miniTransport, "mini-transport");
+    gtk_widget_set_valign(miniTransport, GTK_ALIGN_CENTER);
+    gtk_box_append(GTK_BOX(miniTransport), prev);
+    gtk_box_append(GTK_BOX(miniTransport), play);
+    gtk_box_append(GTK_BOX(miniTransport), stop);
+    gtk_box_append(GTK_BOX(miniTransport), next);
+    gtk_box_append(GTK_BOX(row), miniTransport);
     // NP-03 / ZN-13: with no zone at all, only "No audio devices found" and "Audio"
     GtkWidget *noAudio = hbox(12);
     gtk_widget_set_name(noAudio, "mini-no-audio");
@@ -1147,7 +1158,16 @@ Player::Player(App &a)
     GtkWidget *fmt = label("", {"format-chip"});
     gtk_widget_set_halign(fmt, GTK_ALIGN_CENTER);
     gtk_widget_set_margin_top(fmt, 4);
-    gtk_box_append(GTK_BOX(info), fmt);
+    // the format and the signal path light read as one line under the credits
+    GtkWidget *fmtRow = hbox(8);
+    gtk_widget_set_halign(fmtRow, GTK_ALIGN_CENTER);
+    gtk_widget_set_margin_top(fmtRow, 4);
+    gtk_widget_set_margin_top(fmt, 0);
+    GtkWidget *npLight = signalDot(true);
+    gtk_widget_add_css_class(npLight, "signal-pill-solo");
+    gtk_box_append(GTK_BOX(fmtRow), fmt);
+    gtk_box_append(GTK_BOX(fmtRow), npLight);
+    gtk_box_append(GTK_BOX(info), fmtRow);
     gtk_box_append(GTK_BOX(pcol), info);
     gtk_box_append(GTK_BOX(pcol), seekBar());
 
@@ -1171,7 +1191,7 @@ Player::Player(App &a)
     gtk_button_set_icon_name(GTK_BUTTON(loop), "media-playlist-repeat-symbolic");
     addClasses(loop, {"flat", "circular"});
     gtk_widget_set_valign(loop, GTK_ALIGN_CENTER);
-    for (GtkWidget *w : {shuffle, signalDot(), bigPrev, bigPlay, bigStop, bigNext, loop})
+    for (GtkWidget *w : {shuffle, bigPrev, bigPlay, bigStop, bigNext, loop})
         gtk_box_append(GTK_BOX(transport), w);
     gtk_box_append(GTK_BOX(pcol), transport);
     g_signal_connect(loop, "clicked", cb(+[](GtkButton *b, gpointer) {

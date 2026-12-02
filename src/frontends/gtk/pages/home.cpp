@@ -230,15 +230,12 @@ GtkWidget *dailyPicks(JsonArray *boxes, int *pick, bool narrow)
     for (GtkWidget *w : {date, title, what, why, pager})
         gtk_box_append(GTK_BOX(col), w);
     gtk_box_append(GTK_BOX(card), col);
-    GtkWidget *art = cover("", narrow ? 200 : 220, CoverShape::Square, "media-optical-cd-audio-symbolic", "large");
+    GtkWidget *art = cover("", narrow ? 200 : 180, CoverShape::Square, "media-optical-cd-audio-symbolic", "large");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
     if (narrow)
         gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
     GtkWidget *artStop = focusWrap(art);   // the cover opens the album: a Tab stop of its own
-    if (narrow)
-        gtk_box_prepend(GTK_BOX(card), artStop);
-    else
-        gtk_box_append(GTK_BOX(card), artStop);
+    gtk_box_prepend(GTK_BOX(card), artStop);   // the cover leads, the words follow it
     auto *keyHolder = new std::string;
     g_object_set_data_full(G_OBJECT(card), "key", keyHolder, +[](gpointer d) { delete static_cast<std::string *>(d); });
     onActivate(artStop, [keyHolder] {
@@ -640,7 +637,7 @@ std::string periodName(const std::string &k)
 GtkWidget *statsMoreBody(const std::string &kind)
 {
     GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 24, 18);
+    setMargins(box, 12, 24, 24, 24);
     GtkWidget *bar = hbox(8);
     GtkWidget *dd = gtk_drop_down_new(nullptr, nullptr);
     gtk_widget_set_name(dd, "stats-period");
@@ -1046,9 +1043,14 @@ private:
         it.done = true;
         GtkWidget *w = it.build();
         gtk_widget_set_size_request(it.slot, -1, -1);
-        if (w)
+        if (w) {
             gtk_box_append(GTK_BOX(it.slot), w);
-        else
+            // A section that hides itself (no TIDAL playlists yet) takes its slot with it, or the page keeps an empty gap.
+            gtk_widget_set_visible(it.slot, gtk_widget_get_visible(w));
+            g_signal_connect(w, "notify::visible", G_CALLBACK(+[](GObject *o, GParamSpec *, gpointer slot) {
+                gtk_widget_set_visible(GTK_WIDGET(slot), gtk_widget_get_visible(GTK_WIDGET(o)));
+            }), it.slot);
+        } else
             gtk_widget_set_visible(it.slot, FALSE);
     }
     void schedule()

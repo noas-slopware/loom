@@ -27,10 +27,10 @@ button.kb-proxy { min-width: 0; min-height: 0; padding: 0; border-radius: 12px; 
 .album-cell.round { margin: 8px 6px 2px 6px; }
 .album-cell .cell-play { opacity: 0; transition: opacity 150ms ease-out; }
 .album-cell:hover .cell-play, .album-cell .cell-play:focus-visible { opacity: 1; }
-.cell-badge { background-color: alpha(@window_bg_color, 0.92); color: @window_fg_color; border-radius: 9999px;
-              padding: 2px 7px; font-size: 0.75em; font-weight: 700; min-height: 18px; }
-image.cell-badge { padding: 4px; -gtk-icon-size: 12px; }
-gridview.cell-grid { background: none; padding: 12px 18px 24px 18px; }
+.cell-badge { background-color: alpha(black, 0.58); color: white; border-radius: 9999px; padding: 0 8px; font-size: 0.72em;
+              font-weight: 700; min-height: 22px; letter-spacing: 0.02em; }
+image.cell-badge { padding: 0; min-width: 22px; -gtk-icon-size: 12px; }
+gridview.cell-grid { background: none; padding: 12px 16px 24px 16px; }
 gridview.cell-grid > child { padding: 10px 8px; border-radius: 12px; }
 gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { background: none; }
 
@@ -117,6 +117,14 @@ button.thumb:checked { color: var(--accent-color); }
 
 /* signal path */
 button.signal-dot-button { min-width: 36px; min-height: 36px; padding: 0; }
+button.signal-pill { min-width: 0; padding: 0 14px; border-radius: 0; }
+button.signal-pill.bare { padding: 0 12px; }
+button.signal-pill.signal-pill-solo { border-radius: 9999px; min-height: 24px; padding: 0 10px 0 8px; background: none; box-shadow: none; }
+button.signal-pill.signal-pill-solo:hover { background-color: alpha(currentColor, 0.08); }
+button.signal-pill .signal-pill-label { font-weight: 500; }
+.mini-tools > button { min-height: 36px; }
+.mini-transport button.circular { min-width: 40px; min-height: 40px; padding: 0; }
+.mini-transport { margin-left: 12px; }
 button.signal-dot-button.static:hover, button.signal-dot-button.static:active { background: none; }
 button.stage-row { padding: 6px 8px; min-height: 34px; border-radius: 8px; }
 .stage-title { font-weight: 500; }

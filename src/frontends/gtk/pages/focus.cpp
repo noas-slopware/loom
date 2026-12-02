@@ -1442,7 +1442,7 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
     GtkWidget *box = vbox(0);
     g_object_set_data_full(G_OBJECT(box), "bar", bar, +[](gpointer d) { delete static_cast<Bar *>(d); });
     GtkWidget *tools = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    setMargins(tools, 6, 18, 8, 18);
+    setMargins(tools, 6, 24, 8, 24);
     gtk_box_append(GTK_BOX(box), tools);
     GtkWidget *left = adw_wrap_box_new();
     bar->left = left;
@@ -1510,7 +1510,7 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
     if (spec.focus) {
         revealer = gtk_revealer_new();
         GtkWidget *panelW = panel(page);
-        setMargins(panelW, 0, 18, 8, 18);
+        setMargins(panelW, 0, 24, 8, 24);
         gtk_revealer_set_child(GTK_REVEALER(revealer), panelW);
         gtk_box_append(GTK_BOX(box), revealer);
         // Focus open: the Core recomputes the columns' counts only while somebody watches, one page at a time.

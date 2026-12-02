@@ -224,9 +224,11 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
 static GtkWidget *clipLabel(const std::string &text, std::initializer_list<const char *> classes, int lines)
 {
     GtkWidget *l = label(text, classes);
-    gtk_label_set_wrap(GTK_LABEL(l), TRUE);
-    gtk_label_set_wrap_mode(GTK_LABEL(l), PANGO_WRAP_WORD_CHAR);
-    gtk_label_set_lines(GTK_LABEL(l), lines);
+    if (lines > 1) {   // one line just ellipsizes; wrapping a one-line label makes GTK measure it inconsistently
+        gtk_label_set_wrap(GTK_LABEL(l), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(l), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_lines(GTK_LABEL(l), lines);
+    }
     gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
     return l;
@@ -614,7 +616,7 @@ GtkWidget *genreModelGrid(const std::string &modelId)
             }
         flowFill(root, rows, oids);
     };
-    setMargins(root, 6, 18, 24, 18);
+    setMargins(root, 6, 24, 24, 24);
     S().watchModel(root, modelId, fill);
     fill({});
     return root;

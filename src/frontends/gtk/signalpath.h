@@ -12,7 +12,7 @@ namespace loom::gtk {
 
 // The dot as a button: drawn per `signalPath.tone`, tooltip from `tooltip`, click opens the
 // signal path unless `clickable` is false.
-GtkWidget *signalDot();
+GtkWidget *signalDot(bool withLabel = false);
 // Opens the popover over `anchor` (wide windows) or a bottom sheet (narrow windows).
 void openSignalPath(GtkWidget *anchor);
 // The card (title, hint, endpoints with their stage chains) bound to the `signalPath` prop.
