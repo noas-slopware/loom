@@ -5,6 +5,7 @@
 #include "LiveSource2.h"
 #include "ExportNaming2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 #include "daemon2/Ipc.h"
 
 #include "roon2/intern/Args.h"
@@ -20,11 +21,13 @@
 #include "base/Unicode.h"
 
 #include <chrono>
+#include <ctime>
 #include <algorithm>
 #include <format>
 #include <functional>
 #include <optional>
 #include <regex>
+#include <set>
 #include <set>
 #include <utility>
 
@@ -472,6 +475,17 @@ void LiveSource2::startExport(const std::string &scope, const std::string &title
                                       {"tracks", rows}, {"manifestCsv", loom::base::join(csv, "\n")}});
             if (!title.empty())
                 info["title"] = title;
+            // dialog_export_to_folder (sync.broo:343-360): "<N> <kind>(s) will be exported" for the items the export was
+            // opened with (one item from a menu; the queue's tracks).
+            {
+                static const std::set<std::string> items{"album", "artist", "composer", "work", "performance", "track", "playlist", "mix"};
+                const bool one = items.contains(scope);
+                const int n = one ? 1 : int(rows.size());
+                const std::string kind = one ? scope : std::string("track");
+                info["itemCount"] = n;
+                info["itemKind"] = kind;
+                info["itemsText"] = exportItemsText(kind, n);
+            }
             m_roon.setExportInfo(info);
             return complete;
         }, 20);
@@ -1072,8 +1086,27 @@ void LiveSource2::publishAlerts()
         const std::string sev = jstr(it, "severity");
         attention += sev == "warning" || sev == "error";
     }
-    m_roon.setAlerts(Json::object({{"items", items}, {"toasts", toasts}, {"count", attention},
-                                   {"total", int(items.size())}}));
+    Json out = Json::object({{"items", items}, {"toasts", toasts}, {"count", attention}, {"total", int(items.size())}});
+    // dialog_bgwork (topbar.broo:1477) "Next scheduled: Starting at <h> (in N hours)." and dialog_background_work_stale
+    // "Next Scheduled: starting at <h> (in N hours)": hours_until_next_scheduled (topbar.broo:1560-1576) from the current
+    // hour and Settings.background_work_scheduled_start_hour (BackgroundWorkScheduledStartSecondsAfterMidnight / 3600).
+    // Computed when the prop is published; `hours` counts from that hour.
+    if (const RoonObject *settings = broker ? g.object(broker->ref("Settings")) : nullptr) {
+        const int start = settings->field("BackgroundWorkScheduledStartSecondsAfterMidnight").toInt() / 3600;
+        const std::time_t now = std::time(nullptr);
+        std::tm lt{};
+        ::localtime_r(&now, &lt);
+        const int hour = lt.tm_hour;
+        const int hours = hour < start ? start - hour : hour > start ? 24 - hour + start : 24;
+        const std::string when = formatBackgroundWorkHour(start);
+        const std::string unit = hours == 1 ? "hour" : "hours";
+        out["nextScheduled"] = Json::object({
+            {"startHour", start}, {"hours", hours}, {"startText", when},
+            {"text", std::format("Next scheduled: Starting at {} (in {} {}).", when, hours, unit)},
+            {"staleText", std::format("Next Scheduled: starting at {} (in {} {})", when, hours, unit)},
+            {"schedulingDisabled", settings->field("BackgroundWorkSchedulingDisabled").toBool()}});
+    }
+    m_roon.setAlerts(out);
 }
 
 // Broker::AlertIssued(Alert): Roon's toasts (the alert bar). Kept as a short history in alerts.toasts: {id, type: info|error, sender, name,

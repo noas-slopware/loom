@@ -346,6 +346,18 @@ void LiveSource2::publishLibraryStatus()
     refreshLibraryFlags(g, m_session->serviceOid("Library"));
     out["supportsGlobalBans"] = g_librarySupportsGlobalBans;
     out["supportsListenLater"] = g_librarySupportsListenLater;
+    // artistbrowser_title "N of M artists": M is library.main_performer_count_including_hidden with Show hidden on, else
+    // main_performer_count (Library.MainPerformerCount / MainPerformerCountIncludingHidden); the hidden counts likewise.
+    if (const RoonObject *lib = g.object(m_session->serviceOid("Library"))) {
+        for (const char *f : {"MainPerformerCount", "MainPerformerCountIncludingHidden", "HiddenTrackCount", "HiddenAlbumCount",
+                              "HiddenWorkCount"}) {
+            std::string key = f;
+            key[0] = char(std::tolower(static_cast<unsigned char>(key[0])));
+            out[key] = lib->field(f).isValid() ? Json(lib->field(f).toInt()) : Json(nullptr);
+        }
+        // library.localized_names_enabled: the genre editor's "Localized genre names" switch shows only with it (ED-080).
+        out["localizedNamesEnabled"] = lib->field("IsLocalizedNamesEnabled").toBool();
+    }
     if (!ls) {
         out["state"] = "ready";
         m_roon.props().set("libraryStatus", out);

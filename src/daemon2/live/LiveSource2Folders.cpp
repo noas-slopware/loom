@@ -8,6 +8,7 @@
 
 #include "roon2/intern/Calls.h"
 #include "roon2/intern/FolderCalls.h"
+#include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Wire.h"
 
@@ -1195,6 +1196,25 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
         const std::vector<uint64_t> ids = trackIdsOf(k, target, args);
         if (name.empty() || ids.empty())
             return;
+        // `folder` (a playlistFolders id): the picker's "New playlist" in the open folder: CreatePlaylistFromParameters
+        // {Profile, Name, PlaylistFolderId}, then add_media (Roon's Playlists.CreatePlaylist + the add).
+        if (const std::string folderHex = jstr(args, "folder"); !folderHex.empty()) {
+            const PlaylistCall c = createPlaylistCall(m_session->remoting(), profileObjectOid(), name, loom::base::fromHex(folderHex));
+            const auto life = m_life.guard();
+            m_session->call(playlists, "Playlists", c.method, c.paramTypes, c.args, [this, life, name, ids, playlists](const CallResult &r) {
+                if (!life)
+                    return;
+                const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+                if (!v.isRef() || !v.refOid()) {
+                    m_roon.notify(r.status == "Duplicate" ? std::string("Playlist already exists")
+                                                          : std::format("Roon didn't make the playlist ({}).", r.status));
+                    return;
+                }
+                sendCall(playlists, calls::playlistAddMedia(v.refOid(), ids), std::format("Made the playlist {}.", name),
+                         "Roon didn't add them to the playlist (%1).");
+            }, 15000);
+            return;
+        }
         sendCall(playlists, calls::playlistCreate(profileObjectOid(), name, ids), std::format("Made the playlist {}.", name),
                  "Roon didn't make the playlist (%1).");
         return;

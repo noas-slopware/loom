@@ -17,6 +17,7 @@
 #include "roon2/intern/Calls.h"
 #include "roon2/intern/GapCalls.h"
 #include "roon2/intern/MoreCalls.h"
+#include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/SelectionCalls.h"
 #include "roon2/intern/Session.h"
@@ -647,6 +648,27 @@ void LiveSource2::selectionAction(const std::string &kind, const std::vector<uin
         }
         if (name.empty())
             return;
+        // dialog_playlist_picker_v2's "New playlist" in the open folder (`folder`: a playlistFolders id): Roon's
+        // Playlists.CreatePlaylist(profile, name, overwrite, folderid) = CreatePlaylistFromParameters(PlaylistParameters
+        // {Profile, Name, PlaylistFolderId}), then the items go in (add_media / add_albums / ...).
+        if (const std::string folderHex = jstr(args, "folder"); !folderHex.empty()) {
+            const PlaylistCall c = createPlaylistCall(m_session->remoting(), profileObjectOid(), name, loom::base::fromHex(folderHex));
+            const auto life = m_life.guard();
+            m_session->call(playlists, "Playlists", c.method, c.paramTypes, c.args, [this, life, name, addTo](const CallResult &r) {
+                if (!life)
+                    return;
+                if (!r.success) {
+                    m_roon.notify(r.status == "Duplicate" ? std::string("Playlist already exists")
+                                                          : std::format("Roon didn't make the playlist ({}).", r.status));
+                    return;
+                }
+                m_roon.notify(std::format("Made the playlist {}.", name));
+                const Value v = m_session->graph().decodeReturnValue(r.payload);
+                if (v.isRef() && v.refOid())
+                    addTo(v.refOid(), name);
+            }, 15000);
+            return;
+        }
         // New playlist: Playlists::Create with the tracks; other kinds go in after it exists.
         std::vector<uint64_t> ids;
         if (k == "track")

@@ -841,7 +841,7 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     // the rest of the reply window only matters when nothing answered.
     m_conns.push_back(m_sood.coreFound.scoped([this](const roon2::CoreInfo &c) {
         publishCores();
-        if (m_session)
+        if (m_session || m_choosingCore)
             return;
         const std::string wanted = loom::base::IniSettings(m_state.settingsFile()).stringValue("core/uniqueId");
         if (!wanted.empty() && c.uniqueId != wanted)
@@ -854,6 +854,10 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     m_conns.push_back(m_sood.finished.scoped([this] {
         if (m_session)
             return;
+        if (m_choosingCore) {   // the Core chooser: the list is in `cores`, nothing connects by itself
+            m_roon.setConnection(std::string(), "disconnected", "disconnected");
+            return;
+        }
         m_roon.setConnection(std::string(), "searching", "searching");
         scheduleRetry();
     }));
@@ -1253,10 +1257,22 @@ void LiveSource2::publishAudioDevices()
     // 1. RAAT Servers (desktops, bridges, embedded Loom RAAT endpoints, streamers).
     for (const RoonObject *srv : g.resolveItems(g.object(tr->ref("RaatServers")))) {
         Json devs = Json::array();
+        // settings_audio.broo:764-767 is_shown_device: every device of a Nucleus / Nucleus+; else an enabled, system-output
+        // or USB device, or one with a (candidate) product that isn't a secondary driver. The rest fold under "Show all" /
+        // "Show <n> more" / "Hide <n>" (raat_hidden_devices).
+        const std::string model = srv->str("Model");
+        int hidden = 0;
         for (const RoonObject *d : g.resolveItems(g.object(srv->ref("Devices")))) {
             if (d->str("Name").empty())
                 continue;
-            devs.push_back(deviceRow(d, "RaatServerAudioDevice", "raat"));
+            Json row = deviceRow(d, "RaatServerAudioDevice", "raat");
+            const bool hasProduct = d->ref("Product") != 0 || d->str("ProductState") == "candidate_match";
+            const bool shown = model == "Nucleus" || model == "Nucleus+" || d->field("IsEnabled").toBool()
+                               || d->field("IsSystemOutput").toBool() || d->field("IsUsbDevice").toBool()
+                               || (hasProduct && !d->field("IsSecondaryDriver").toBool());
+            row["shown"] = shown;
+            hidden += shown ? 0 : 1;
+            devs.push_back(row);
         }
         if (devs.empty())
             continue;
@@ -1268,6 +1284,8 @@ void LiveSource2::publishAudioDevices()
             {"devices", devs},
         });
         group.update(audioServerExtras(srv));
+        group["hiddenCount"] = hidden;
+        group["shownCount"] = int(devs.size()) - hidden;
         groups.push_back(group);
     }
 

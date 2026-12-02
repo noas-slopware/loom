@@ -386,6 +386,9 @@ void LiveSource2::decorateZones(Json &zones)
                                 {"key", cho ? loom::base::toHex(cho->field("ChannelId").toByteArray()) : std::string()},
                                 {"name", memberOf(g, ch, "Name").toString()},
                                 {"location", memberOf(g, ch, "Location").toString()},
+                                // radio_favorite: the heart is the station's library state (Channel.IsInLibrary;
+                                // stationLibrary {oid, add} toggles it).
+                                {"inLibrary", memberOf(g, ch, "IsInLibrary").toBool()},
                                 {"image", imageOf(g, memberOf(g, ch, "Image"))},
                                 {"title", memberOf(g, np, "Title").toString()},
                                 {"subtitle", memberOf(g, np, "Subtitle").toString()},

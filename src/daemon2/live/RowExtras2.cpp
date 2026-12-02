@@ -298,6 +298,24 @@ std::string playlistFolderErrorText(const std::string &status)
     return "There was an Unexpected error: " + status;
 }
 
+std::string exportItemsText(const std::string &kind, int count)
+{
+    std::string one = "item", many = "items";
+    if (kind == "artist")
+        one = "artist", many = "playlists";   // Roon's own plural here
+    else if (kind == "album")
+        one = "album", many = "albums";
+    else if (kind == "track" || kind == "queue")
+        one = "track", many = "tracks";
+    else if (kind == "work")
+        one = "composition", many = "compositions";
+    else if (kind == "playlist")
+        one = "playlist", many = "playlists";
+    else if (kind == "composer")
+        one = "composer", many = "composers";
+    return count == 1 ? "1 " + one + " will be exported" : std::format("{} {} will be exported", count, many);
+}
+
 Json tagChips(const ObjectGraph &g, uint64_t list)
 {
     Json out = Json::array();

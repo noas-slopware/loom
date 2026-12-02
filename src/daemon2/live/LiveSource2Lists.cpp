@@ -956,7 +956,15 @@ void LiveSource2::loadTags(std::function<void()> then)
                     continue;
                 }
                 const bool explicitTag = t->typeName.ends_with("ExplicitTag") || t->typeName.ends_with("ExplicitTagLite");
+                // popup_tag_picker's profile drop-down ("My Tags" / a profile's name) and "Shared Tags" switch: TagLite.Profile,
+                // the owner (none = shared).
+                const RoonObject *owner = g.object(t->ref("Profile"));
+                const std::string ownerId = owner ? loom::base::toHex(owner->field("ProfileId").toByteArray()) : std::string();
                 rows.push_back(Json{{"oid", std::to_string(t->oid)},
+                                    {"profile", ownerId},
+                                    {"profileName", owner ? owner->str("Name") : std::string()},
+                                    {"shared", !t->ref("Profile")},
+                                    {"mine", owner && owner->field("ProfileId").toByteArray() == m_session->profileId()},
                                     {"name", t->str("Name")},
                                     {"count", t->field("ItemCount").toInt()},
                                     {"created", t->field("CreatedTime").toLongLong() & ((int64_t(1) << 62) - 1)},

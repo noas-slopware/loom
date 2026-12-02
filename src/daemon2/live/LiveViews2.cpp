@@ -118,6 +118,11 @@ Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &pr
                 {"plays", playCountFor(play, profileId)},
                 {"lastPlayed", dateText(last)}, {"lastPlayedMs", last},
                 {"path", t.str("PathName")},
+                // The location link (TrackLite is a FolderItem: ContentLocation {LocationId, RelativePath}; Roon's link shows
+                // relative_path and opens popup_skipped_path_location): `location` is the storage location's id as `storage`
+                // rows and folderInfo carry it (hex), `relativePath` the path inside it.
+                {"location", locationHex(t)},
+                {"relativePath", t.field("ContentLocation").get("RelativePath").toString()},
                 // The row's marks and heart (track_browser row: "Unavailable", "Corrupt", " Live", LRC / lyrics / listen later
                 // icons, the source icon, favourite or ban). docs "Library browsers".
                 {"available", t.fields.contains("IsAvailable") ? t.field("IsAvailable").toBool() : true},

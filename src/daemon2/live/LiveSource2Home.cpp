@@ -1381,9 +1381,11 @@ void LiveSource2::loadShelf(const Json &a)
             loom::base::logWarning("loomd: {}: {}", key, r.status);
             if (offset == 0)
                 model->setTotal(model->count());
-            // Roon: "Error loading content" in the shelf's place; TIDAL's favourite artists "Failed to load aritists" (sic).
+            // Roon: "Error loading content" in the shelf's place; TIDAL's favourite artists "Failed to load aritists" (sic),
+            // Qobuz's "Failed to load artists" (desktopqobuz.broo:694).
             setModelStatus("shelf:" + key, r.status, type == "Tidal" && method == "GetFavoriteArtists" ? "Failed to load aritists"
-                                                                                                     : "Error loading content");
+                                                     : type == "Qobuz" && method == "GetFavoriteArtists" ? "Failed to load artists"
+                                                                                                         : "Error loading content");
             return;
         }
         clearModelStatus("shelf:" + key);

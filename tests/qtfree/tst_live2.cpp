@@ -855,7 +855,11 @@ const std::set<std::string> &loomd2Additions()
                                              "isRoonFolder", "subPlaylists", "subFolders", "fileSize", "relativePath", "bpp",
                                              "imageType", "frontCover", "tooLarge", "performedByPeople", "composedBy",
                                              "conductedBy", "featuring", "ensembles", "mainPerformers", "performedLabel",
-                                             "performedText", "recordingDate", "releaseDate", "dateText", "appearsOn"};
+                                             "performedText", "recordingDate", "releaseDate", "dateText", "appearsOn",
+                                             "productManualUrl", "bridgeManualUrl", "shown", "hiddenCount", "shownCount", "location",
+                                             "nextScheduled", "mainPerformerCount", "mainPerformerCountIncludingHidden", "hiddenTrackCount",
+                                             "hiddenAlbumCount", "hiddenWorkCount", "localizedNamesEnabled", "profile", "profileName", "mine",
+                                             "itemCount", "itemKind", "itemsText", "albumKey", "page", "view", "inLibrary", "statusText", "status"};
     return names;
 }
 

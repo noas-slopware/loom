@@ -1135,6 +1135,13 @@ void LiveSource2::publishSignalPath()
         const RoonObject *dev = g.object(ep->ref("Device"));
         const RoonObject *cc = dev ? g.object(dev->ref("CommonConfig")) : nullptr;
         e["supportsMuse"] = b(cc, "SupportsDspConfig");
+        // win_signal_path (popups.broo:4072): "View product manual" links, Endpoint.BridgeProduct.ManualUrl
+        // (zone_volume_popup.bridge_manual) and Endpoint.Product.ManualUrl (product_manual); "" = no link.
+        for (const auto &[field, key] : {std::pair<const char *, const char *>{"Product", "productManualUrl"},
+                                         {"BridgeProduct", "bridgeManualUrl"}}) {
+            const RoonObject *prod = g.object(ep->ref(field));
+            e[key] = prod ? s(prod, "ManualUrl") : std::string();
+        }
         if (avail && sp && b(sp, "IsClipping"))
             clipping = true;
         endpoints.push_back(e);

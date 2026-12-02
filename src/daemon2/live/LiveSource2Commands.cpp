@@ -109,12 +109,21 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         m_sood.query(2500, hosts);
         return;
     }
-    if (command == "connectManualCore") {
-        if (jhas(args, "host")) {
+    if (command == "connectManualCore" || command == "disconnectCore") {
+        // disconnectCore: the Server card's "Disconnect" (settings_server_disconnect): Roon removes the broker, clears
+        // brokerchoice_lastchoice and shows the Core chooser. loomd drops both links, forgets the chosen Core and keeps
+        // discovering for the chooser (`cores`) without connecting until chooseCore / connectManualCore.
+        const bool drop = command == "disconnectCore";
+        if (jhas(args, "host") && !drop) {
             const std::string h = trimmed(jstr(args, "host"));
             m_roon.setManualCoreHost(h);
             IniSettings(m_state.settingsFile()).remove("core/uniqueId");
         }
+        if (drop) {
+            IniSettings(m_state.settingsFile()).remove("core/uniqueId");
+            m_public.shutdown();
+        }
+        m_choosingCore = drop;
         m_retry.stop();
         m_attempt = 0;
         m_haveCore = false;
@@ -123,9 +132,14 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             m_loop.deleteLater(std::move(m_session));
         }
         discover();
+        if (drop) {
+            m_roon.setConnection(std::string(), "disconnected", "disconnected");
+            publishCores();
+        }
         return;
     }
     if (command == "chooseCore") {
+        m_choosingCore = false;
         const std::string id = jstr(args, "id");
         const std::vector<roon2::CoreInfo> cores = m_sood.cores();
         for (const roon2::CoreInfo &c : cores)

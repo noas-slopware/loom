@@ -687,8 +687,12 @@ bool EditorsImpl::handleAlbumizer(LiveSource2 &s, const std::string &command, co
             // The first track's album now is the new one (GMS_go_album_details(newalbum)).
             const RoonObject *t = self->m_session->graph().object(firstTrack);
             Json out{{"saved", true}};
-            if (t && t->ref("Album"))
+            if (t && t->ref("Album")) {
                 out["album"] = std::to_string(t->ref("Album"));
+                // The album page opens by AlbumId (openAlbum key): the new album's, when its object has it already.
+                if (const RoonObject *al = self->m_session->graph().object(t->ref("Album")); al && al->field("AlbumId").isValid())
+                    out["albumKey"] = std::to_string(al->field("AlbumId").toULongLong());
+            }
             self->m_roon.setAlbumizer(out);
         }, 30000);
         return true;
