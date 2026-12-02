@@ -21,8 +21,12 @@ SheetDialog {
     property bool waiting: false
     readonly property var dup: Roon.playlistDuplicates || ({})
     property string newName: ""        // set for a New playlist check (no playlist oid yet)
-    readonly property bool mine: newName !== "" ? (dup.playlist || "") === "" && dup.name === newName
-                                                : dup.playlist === playlistOid && playlistOid !== ""
+    // Whether the answer in `dup` is for the add being waited on. A function, not a binding: it runs inside
+    // onDupChanged, where a binding on `dup` would still hold its old value.
+    function isMine(d) {
+        return newName !== "" ? (d.playlist || "") === "" && d.name === newName
+                              : d.playlist === playlistOid && playlistOid !== "";
+    }
 
     function check(playlist, kind, oids, andThen, name) {
         playlistOid = String(playlist);
@@ -46,7 +50,7 @@ SheetDialog {
             f(!!exclude);
     }
     onDupChanged: {
-        if (!waiting || !mine)
+        if (!waiting || !isMine(dup))
             return;
         if ((dup.duplicates || 0) > 0 && dup.title)
             open();
