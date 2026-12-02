@@ -50,23 +50,45 @@ static void loom_square_measure(GtkWidget *w, GtkOrientation o, int forSize, int
     if (!self->child)
         return;
     if (o == GTK_ORIENTATION_HORIZONTAL) {
+        if (ADW_IS_AVATAR(self->child)) {   // a round photo takes the width of its cell like a cover: the size it was made with is only its natural width
+            *nat = GPOINTER_TO_INT(g_object_get_data(G_OBJECT(self->child), "square-nat"));
+            return;
+        }
         gtk_widget_measure(self->child, o, -1, min, nat, nullptr, nullptr);
         return;
     }
-    // A parent that measures its height before it knows the width (a shelf's row) passes -1: the width it has now is the best answer.
-    const int w_ = forSize > 0 ? forSize : gtk_widget_get_width(w);
+    // A parent that measures its height before it knows the width (a shelf's row) passes -1: the width it has now is the best answer
+    // (a photo not yet allocated: the size it was made with, which is what it can draw).
+    int w_ = forSize > 0 ? forSize : gtk_widget_get_width(w);
+    if (w_ <= 0 && ADW_IS_AVATAR(self->child))
+        w_ = adw_avatar_get_size(ADW_AVATAR(self->child));
     *min = *nat = std::max(0, w_);
 }
 static void loom_square_allocate(GtkWidget *w, int width, int height, int baseline)
 {
     auto *self = reinterpret_cast<LoomSquare *>(w);
-    if (self->child)
+    if (self->child && ADW_IS_AVATAR(self->child)) {
+        // An AdwAvatar draws exactly its size and cannot be given less. Until the idle below has set that size to the width given here,
+        // the circle keeps the size it has, centred in the square.
+        const int sz = adw_avatar_get_size(ADW_AVATAR(self->child));
+        if (sz == width && sz == height) {
+            gtk_widget_allocate(self->child, width, height, baseline, nullptr);
+        } else {
+            graphene_point_t at = GRAPHENE_POINT_INIT((width - sz) / 2.f, (height - sz) / 2.f);
+            gtk_widget_allocate(self->child, sz, sz, -1, gsk_transform_translate(nullptr, &at));
+        }
+    } else if (self->child) {
         gtk_widget_allocate(self->child, width, height, baseline, nullptr);
-    if (height != width && width != self->lastWidth && !self->idle) {   // the height asked for was computed from an older width: ask again, once the allocation is over
+    }
+    const bool photo = self->child && ADW_IS_AVATAR(self->child) && adw_avatar_get_size(ADW_AVATAR(self->child)) != width;
+    if ((height != width || photo) && width != self->lastWidth && !self->idle) {   // the height asked for was computed from an older width: ask again, once the allocation is over
         self->lastWidth = width;
         self->idle = g_idle_add_full(G_PRIORITY_HIGH_IDLE, +[](gpointer d) -> gboolean {
             auto *sq = static_cast<LoomSquare *>(d);
             sq->idle = 0;
+            const int now = gtk_widget_get_width(GTK_WIDGET(sq));
+            if (sq->child && ADW_IS_AVATAR(sq->child) && now > 0 && adw_avatar_get_size(ADW_AVATAR(sq->child)) != now)
+                adw_avatar_set_size(ADW_AVATAR(sq->child), now);   // the circle follows the width it was given
             gtk_widget_queue_resize(GTK_WIDGET(sq));
             return G_SOURCE_REMOVE;
         }, self, nullptr);
@@ -421,7 +443,8 @@ void gutterMargins(GtkWidget *w, int top, int bottom)
 {
     auto apply = [w, top, bottom] {
         const int side = windowCollapsed() ? sp::gutterNarrow : sp::gutter;
-        setMargins(w, top, side, bottom, side);
+        // a block at the page's top asks for the gutter there too: on a phone that is the phone's gutter (12), as at the sides
+        setMargins(w, top == sp::gutter ? side : top, side, bottom == sp::gutter ? side : bottom, side);
     };
     apply();
     onCollapsedChanged(w, apply);
@@ -910,7 +933,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     if (opts.round)
         gtk_widget_add_css_class(m_root, "round");
     gtk_widget_set_size_request(m_root, opts.size, -1);
-    gtk_widget_set_halign(m_root, opts.round ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);   // a cover cell takes its column's width (a shelf sets it): the covers of a row end on the gutter
+    gtk_widget_set_halign(m_root, GTK_ALIGN_FILL);   // a cover cell takes its column's width (a shelf sets it): the covers of a row end on the gutter
     gtk_widget_set_valign(m_root, GTK_ALIGN_START);
     g_object_set_data(G_OBJECT(m_root), "album-cell", this);
     g_object_weak_ref(G_OBJECT(m_root), +[](gpointer p, GObject *) { delete static_cast<AlbumCell *>(p); }, this);
@@ -918,9 +941,10 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     GtkWidget *ov = gtk_overlay_new();
     if (opts.round) {
         m_cover = avatar("", "", opts.size);
-        gtk_overlay_set_child(GTK_OVERLAY(ov), m_cover);
+        g_object_set_data(G_OBJECT(m_cover), "square-nat", GINT_TO_POINTER(opts.size));
+        gtk_overlay_set_child(GTK_OVERLAY(ov), loomSquareNew(m_cover));   // as wide as its cell, like a cover
     } else {
-        m_cover = cover("", opts.size);
+        m_cover = opts.placeholder ? cover("", opts.size, CoverShape::Square, opts.placeholder) : cover("", opts.size);
         gtk_widget_set_size_request(m_cover, -1, -1);
         gtk_widget_set_halign(m_cover, GTK_ALIGN_FILL);
         gtk_widget_set_valign(m_cover, GTK_ALIGN_FILL);
@@ -963,13 +987,31 @@ AlbumCell::AlbumCell(const CellOptions &opts)
 
     const float xa = opts.round ? 0.5f : 0.0f;
     m_title = label("", {"cell-title"}, xa);
-    // One line (the tooltip has the whole title): title, subtitle and meta then stack with the same rhythm in every cell, and the
-    // sub lines of a row of cells sit on the same baseline without a reserved empty line under short titles.
+    // Roon wraps a grid cell's title to two lines and ends it with an ellipsis; a shelf's cells (Shelf::add) keep one. The tooltip has the
+    // whole title. Title, subtitle and meta follow each other with the same rhythm in every cell; the room a short title leaves is under the last line.
     gtk_label_set_ellipsize(GTK_LABEL(m_title), PANGO_ELLIPSIZE_END);
+    gtk_label_set_wrap(GTK_LABEL(m_title), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(m_title), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_lines(GTK_LABEL(m_title), 2);
     gtk_label_set_max_width_chars(GTK_LABEL(m_title), 1);
     gtk_label_set_width_chars(GTK_LABEL(m_title), 2);   // a title of one or two letters would measure narrower than the ellipsis it reserves ("min width 13 / natural 11")
     gtk_label_set_justify(GTK_LABEL(m_title), opts.round ? GTK_JUSTIFY_CENTER : GTK_JUSTIFY_LEFT);
     gtk_widget_set_margin_top(m_title, sp::s);   // cover -> title
+    if (opts.titleOpen)
+        g_signal_connect(m_title, "activate-link", cb(+[](GtkLabel *, const char *, gpointer ud) -> gboolean {
+            auto *self = static_cast<AlbumCell *>(ud);
+            // the same release may reach the cell's own click after the label: the link has answered it (an idle forgets that again,
+            // whether or not the cell saw the release)
+            self->m_linkFired = true;
+            g_idle_add_full(G_PRIORITY_DEFAULT, +[](gpointer p) -> gboolean {   // the cell lives as long as its widget, held here
+                if (AlbumCell *c = AlbumCell::from(GTK_WIDGET(p)))
+                    c->m_linkFired = false;
+                return G_SOURCE_REMOVE;
+            }, g_object_ref(self->m_root), g_object_unref);
+            if (self->m_row)
+                self->m_opts.titleOpen(self->m_row);
+            return TRUE;
+        }), this);
     m_sub = label("", {"dim-label"}, xa);
     gtk_widget_set_margin_top(m_sub, sp::text);
     gtk_label_set_ellipsize(GTK_LABEL(m_sub), PANGO_ELLIPSIZE_END);
@@ -978,19 +1020,52 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_label_set_ellipsize(GTK_LABEL(m_detail), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(m_detail), 1);
     gtk_widget_set_margin_top(m_detail, sp::text);
-    gtk_box_append(GTK_BOX(m_root), m_title);
-    gtk_box_append(GTK_BOX(m_root), m_sub);
-    gtk_box_append(GTK_BOX(m_root), m_detail);
+    GtkWidget *text = vbox(0);
+    gtk_box_append(GTK_BOX(text), m_title);
+    gtk_box_append(GTK_BOX(text), m_sub);
+    gtk_box_append(GTK_BOX(text), m_detail);
     // Roon's "Show album rating": this profile's stars under the format line (read only here).
     m_stars = starRating(0, {}, 12);
     gtk_widget_set_can_target(m_stars, FALSE);
     gtk_widget_set_halign(m_stars, opts.round ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
     gtk_widget_set_margin_top(m_stars, sp::text);
     gtk_widget_set_visible(m_stars, FALSE);
-    gtk_box_append(GTK_BOX(m_root), m_stars);
+    gtk_box_append(GTK_BOX(text), m_stars);
+    // Roon's browser grid (VGridWidget, cellsizeeq, cell height $Galbum_album_artist_wrap_height) gives every cell the same height: a title
+    // of one line leaves its second line empty under the cell's last line. A grid view sizes each row by its own cells, so its cells
+    // (keepTitleRoom) keep that room and every row has one pitch. A stack sized by its tallest page does it with the theme's own line
+    // heights: the page never shown holds the title's lines and the same lines the cell shows. A flow box of cells is homogeneous and
+    // evens its rows itself; a shelf has one row.
+    m_text = gtk_stack_new();
+    gtk_stack_set_vhomogeneous(GTK_STACK(m_text), TRUE);
+    gtk_stack_set_hhomogeneous(GTK_STACK(m_text), FALSE);
+    gtk_stack_set_interpolate_size(GTK_STACK(m_text), FALSE);
+    auto ghostLabel = [&](std::initializer_list<const char *> classes, int top) {
+        GtkWidget *g = GTK_WIDGET(g_object_new(GTK_TYPE_LABEL, "accessible-role", GTK_ACCESSIBLE_ROLE_PRESENTATION, "label", "M国", nullptr));
+        for (const char *c : classes)
+            gtk_widget_add_css_class(g, c);
+        gtk_label_set_max_width_chars(GTK_LABEL(g), 1);
+        gtk_label_set_ellipsize(GTK_LABEL(g), PANGO_ELLIPSIZE_END);
+        gtk_widget_set_margin_top(g, top);
+        return g;
+    };
+    GtkWidget *ghost = vbox(0);
+    m_ghostTitle = ghostLabel({"cell-title"}, sp::s);
+    gtk_label_set_text(GTK_LABEL(m_ghostTitle), "M国");   // a Latin and a CJK glyph: a line as tall as the tallest a title can have
+    m_ghostSub = ghostLabel({"dim-label"}, sp::text);
+    m_ghostDetail = ghostLabel({"dim-label", "caption"}, sp::text);
+    m_ghostStars = starRating(0, {}, 12);
+    gtk_widget_set_margin_top(m_ghostStars, sp::text);
+    gtk_widget_set_visible(m_ghostStars, FALSE);
+    for (GtkWidget *g : {m_ghostTitle, m_ghostSub, m_ghostDetail, m_ghostStars})
+        gtk_box_append(GTK_BOX(ghost), g);
+    gtk_stack_add_child(GTK_STACK(m_text), text);
+    gtk_stack_add_child(GTK_STACK(m_text), ghost);
+    gtk_stack_set_visible_child(GTK_STACK(m_text), text);
+    gtk_box_append(GTK_BOX(m_root), m_text);
 
     onActivate(m_root, [this] {
-        if (!m_row)
+        if (!m_row || m_linkFired)
             return;
         if (m_check) {
             const std::string id = jstr(m_row, m_opts.selectRole.empty() ? "oid" : m_opts.selectRole.c_str());
@@ -1052,6 +1127,30 @@ void AlbumCell::setWidth(int w)
     gtk_widget_set_size_request(m_root, w, -1);
 }
 
+void AlbumCell::setTitleLines(int n)
+{
+    gtk_label_set_wrap(GTK_LABEL(m_title), n > 1);
+    gtk_label_set_lines(GTK_LABEL(m_title), n);
+}
+
+void AlbumCell::setTitleTop(int px)
+{
+    gtk_widget_set_margin_top(m_title, px);
+    gtk_widget_set_margin_top(m_ghostTitle, px);
+}
+
+void AlbumCell::keepTitleRoom(bool on)
+{
+    gtk_label_set_text(GTK_LABEL(m_ghostTitle), on ? "M国\nM国" : "M国");
+}
+
+void Shelf::add(GtkWidget *item) const
+{
+    if (AlbumCell *ac = AlbumCell::from(item))
+        ac->setTitleLines(1);
+    gtk_box_append(GTK_BOX(row), item);
+}
+
 AlbumCell *AlbumCell::from(GtkWidget *w) { return static_cast<AlbumCell *>(g_object_get_data(G_OBJECT(w), "album-cell")); }
 
 static GtkWidget *badge(const char *icon, const char *text, const char *tooltip)
@@ -1077,7 +1176,10 @@ void AlbumCell::set(JsonObject *row)
     if (sub.empty())
         sub = jstr(row, "subtitle");
     const std::string detail = jstr(row, "format");
-    gtk_label_set_text(GTK_LABEL(m_title), row ? title.c_str() : "");
+    if (m_opts.titleOpen && row && !title.empty())
+        gtk_label_set_markup(GTK_LABEL(m_title), ("<a href=\"open\">" + esc(title) + "</a>").c_str());
+    else
+        gtk_label_set_text(GTK_LABEL(m_title), row ? title.c_str() : "");
     gtk_widget_set_tooltip_text(m_title, title.empty() ? nullptr : title.c_str());
     setLines(sub, detail);
     if (m_opts.round)
@@ -1101,6 +1203,7 @@ void AlbumCell::set(JsonObject *row)
     const int rating = int(jint(row, "rating", -1));
     const bool showStars = !m_opts.round && row && rating > 0 && s.pref("albumRating", false);
     gtk_widget_set_visible(m_stars, showStars);
+    gtk_widget_set_visible(m_ghostStars, showStars);
     if (showStars)
         starRatingSet(m_stars, rating);
 }
@@ -1108,9 +1211,12 @@ void AlbumCell::set(JsonObject *row)
 void AlbumCell::setLines(const std::string &sub, const std::string &detail)
 {
     gtk_label_set_text(GTK_LABEL(m_sub), sub.c_str());
+    gtk_widget_set_tooltip_text(m_sub, sub.empty() ? nullptr : sub.c_str());   // one line with an ellipsis: a mix's long artist list is whole in the tooltip
     gtk_widget_set_visible(m_sub, !sub.empty());
     gtk_label_set_text(GTK_LABEL(m_detail), detail.c_str());
     gtk_widget_set_visible(m_detail, !detail.empty());
+    gtk_widget_set_visible(m_ghostSub, !sub.empty());
+    gtk_widget_set_visible(m_ghostDetail, !detail.empty());
 }
 
 GtkWidget *albumCell(JsonObject *row, const CellOptions &opts)
@@ -1241,7 +1347,7 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
         GtkWidget *first = gtk_widget_get_first_child(row);
         AlbumCell *lead = first ? AlbumCell::from(first) : nullptr;
         // the cell's own size, or the size a card tagged "shelf-fit-width" asks for
-        const int base = lead ? (lead->round() ? 0 : lead->baseSize()) : first ? GPOINTER_TO_INT(g_object_get_data(G_OBJECT(first), "shelf-fit-width")) : 0;
+        const int base = lead ? lead->baseSize() : first ? GPOINTER_TO_INT(g_object_get_data(G_OBJECT(first), "shelf-fit-width")) : 0;
         const int avail = int(gtk_adjustment_get_page_size(adj));
         if (base <= 0 || avail < 100)
             return;

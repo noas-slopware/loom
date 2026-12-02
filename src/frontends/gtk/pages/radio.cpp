@@ -123,6 +123,7 @@ GtkWidget *listenRow(JsonObject *r, bool played)
     o.round = kind == "artist";
     o.menu = !jstr(r, "oid").empty();
     o.play = kind == "album" || kind == "track";
+    o.playSlot = true;   // an artist row's Remove sits in the same column as the others'
     o.trackKey = kind == "track" ? jstr(r, "trackKey") : std::string();
     std::string line2 = jstr(r, "subtitle");
     if (kind == "track")

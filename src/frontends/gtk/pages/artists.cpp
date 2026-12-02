@@ -16,7 +16,7 @@ Store &S() { return app().store; }
 static GtkWidget *countRow(GtkWidget *count)
 {
     GtkWidget *row = hbox(0);
-    setMargins(row, 0, sp::xl, sp::s, sp::xl);
+    gutterMargins(row, 0, sp::s);   // on the page gutter (a phone's 12 too)
     gtk_box_append(GTK_BOX(row), count);
     return row;
 }

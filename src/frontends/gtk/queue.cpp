@@ -242,7 +242,9 @@ void bindItem(QRow *r, const std::string &item)
     gtk_widget_set_name(r->lyrics, ("queue-lyrics-" + id).c_str());
     coverSetKey(r->cover, jstr(o, "image"));
     gtk_widget_set_visible(r->bars, current);
-    gtk_widget_set_visible(r->handle, !current);
+    // the current track has no handle, but keeps its room: its time, heart and More sit in the same columns as every other row's
+    gtk_widget_set_opacity(r->handle, current ? 0.0 : 1.0);
+    gtk_widget_set_can_target(r->handle, !current);
     gtk_widget_set_tooltip_text(r->handle, "Drag to reorder");
     gtk_widget_set_visible(r->more, o != nullptr);
     const bool thumbable = radio && !current && !skipped;
@@ -759,7 +761,7 @@ GtkWidget *queuePage()
         gtk_box_append(GTK_BOX(r->root), r->header);
         // skipped group
         r->group = hbox(sp::s);
-        setMargins(r->group, sp::s, sp::s, sp::s, sp::m);
+        setMargins(r->group, sp::s, sp::s, sp::s, sp::s);   // on the 6 px text edge of the rows and headings
         gtk_widget_add_css_class(r->group, "queue-group");
         r->groupLabel = label("", {"dim-label"});
         gtk_widget_set_hexpand(r->groupLabel, TRUE);
@@ -780,7 +782,7 @@ GtkWidget *queuePage()
         // row
         r->box = hbox(sp::m);
         gtk_widget_add_css_class(r->box, "queue-row");
-        setMargins(r->box, sp::s, sp::xs, sp::s, sp::s);
+        setMargins(r->box, sp::s, 0, sp::s, 0);   // its own 6 px of padding (style.cpp) put the cover on the column's text edge, the selection reaching past it
         GtkWidget *ov = gtk_overlay_new();
         r->cover = cover("", 40);
         gtk_overlay_set_child(GTK_OVERLAY(ov), r->cover);
@@ -894,7 +896,7 @@ GtkWidget *queuePage()
         gtk_drag_source_set_actions(src, GDK_ACTION_MOVE);
         g_signal_connect(src, "prepare", cb(+[](GtkDragSource *, double, double, gpointer ud) -> GdkContentProvider * {
             auto *r = static_cast<QRow *>(ud);
-            if (r->id.empty() || !gtk_widget_get_visible(r->handle))
+            if (r->id.empty() || !gtk_widget_get_can_target(r->handle))
                 return nullptr;
             // a selected row drags the whole selection (the current item can't be dragged)
             std::string ids = r->id;
@@ -1018,6 +1020,7 @@ GtkWidget *queuePage()
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->playedPill);
     q->hint = label("Scroll up to see previously queued items", {"dim-label", "caption"}, 0.5f);
     gtk_widget_set_name(q->hint, "queue-hint");
+    setMargins(q->hint, 0, sp::s, 0, sp::s);   // the queue's 6 px edge, as its header line and rows
     gtk_widget_set_visible(q->hint, FALSE);
     gtk_box_append(GTK_BOX(q->root), q->hint);   // above the list, under the header (moved there below)
     {

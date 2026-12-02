@@ -8,6 +8,7 @@
 #include "browse.h"
 #include "detail_more.h"
 #include "lists.h"
+#include "table.h"
 
 #include <adwaita.h>
 
@@ -254,16 +255,141 @@ const bool kShotHooks = [] {
 }();
 } // namespace
 
+namespace {
+GtkWidget *mixClipped(GtkWidget *l)
+{
+    gtk_label_set_wrap(GTK_LABEL(l), FALSE);
+    gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
+    gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
+    gtk_widget_set_hexpand(l, TRUE);
+    return l;
+}
+
+void mixLinkInto(GtkWidget *l, const std::string &kind, const std::string &name, const std::string &key)
+{
+    linkLabelSet(l, key.empty() ? esc(name) : "<a href=\"" + esc(href(kind, key)) + "\">" + esc(name) + "</a>");
+}
+
+std::string mixArtist(JsonObject *r) { return jstr(r, "artist").empty() ? jstr(r, "subtitle") : jstr(r, "artist"); }
+std::string mixAlbum(JsonObject *r) { return !jstr(r, "albumTitle").empty() ? jstr(r, "albumTitle") : !jstr(r, "album").empty() ? jstr(r, "album") : jstr(r, "detail"); }
+
+// Roon's mix track list (DT-128): Title (cover, title), Artist and Album (links), Length (or "N parts"), More.
+std::vector<TableColumn> mixColumns(const std::shared_ptr<bool> &narrow, std::function<void(GtkWidget *, JsonObject *)> menu)
+{
+    std::vector<TableColumn> cols;
+    cols.push_back({"title", "Title", 0, true, false, [narrow]() {
+        auto *c = new TableCell;
+        GtkWidget *row = hbox(sp::m);
+        setMargins(row, sp::s, sp::s, sp::s, sp::s);
+        GtkWidget *art = cover("", 40, CoverShape::Square, "audio-x-generic-symbolic");
+        gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(row), art);
+        GtkWidget *texts = vbox(sp::xs);
+        gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
+        gtk_widget_set_hexpand(texts, TRUE);
+        GtkWidget *title = mixClipped(label(""));
+        GtkWidget *sub = mixClipped(label("", {"dim-label", "caption"}));
+        gtk_box_append(GTK_BOX(texts), title);
+        gtk_box_append(GTK_BOX(texts), sub);
+        gtk_box_append(GTK_BOX(row), texts);
+        c->root = row;
+        auto update = [c, sub, narrow] {
+            const std::string a = mixArtist(c->row), b = mixAlbum(c->row);
+            const std::string s = a.empty() ? b : b.empty() ? a : a + " · " + b;
+            gtk_label_set_text(GTK_LABEL(sub), s.c_str());
+            gtk_widget_set_visible(sub, *narrow && !s.empty());   // the columns say it on a wide window
+        };
+        c->bind = [c, art, title, update](JsonObject *r, guint) {
+            coverSetKey(art, jstr(r, "image"));
+            gtk_label_set_text(GTK_LABEL(title), jstr(r, "title").c_str());
+            gtk_widget_set_tooltip_text(title, jstr(r, "title").c_str());
+            update();
+        };
+        c->refresh = update;
+        return c;
+    }});
+    cols.push_back({"artist", "Artist", 240, false, false, []() {
+        auto *c = new TableCell;
+        GtkWidget *l = mixClipped(linkLabel("", {"dim-label"}));
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) { mixLinkInto(l, "artist", mixArtist(r), jstr(r, "artistKey")); };
+        return c;
+    }});
+    cols.push_back({"album", "Album", 240, false, false, []() {
+        auto *c = new TableCell;
+        GtkWidget *l = mixClipped(linkLabel("", {"dim-label"}));
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) { mixLinkInto(l, "album", mixAlbum(r), jstr(r, "albumKey")); };
+        return c;
+    }});
+    cols.push_back({"length", "Length", 72, false, false, []() {
+        auto *c = new TableCell;
+        GtkWidget *l = label("", {"dim-label", "numeric"}, 1.0f);
+        gtk_widget_set_margin_end(l, sp::s);
+        c->root = l;
+        c->bind = [l](JsonObject *r, guint) {
+            std::string t = jstr(r, "trailing");   // "N parts" for a multi-part performance
+            if (t.empty() && jnum(r, "length") > 0)
+                t = fmtTime(jnum(r, "length"));
+            gtk_label_set_text(GTK_LABEL(l), t.c_str());
+        };
+        return c;
+    }});
+    cols.push_back({"more", "", 56, false, false, [menu]() {
+        auto *c = new TableCell;
+        GtkWidget *b = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
+        c->root = b;
+        onClick(b, [c, b, menu] {
+            if (c->row)
+                menu(b, c->row);
+        });
+        c->bind = [b](JsonObject *r, guint) { gtk_widget_set_visible(b, r && !jstr(r, "oid").empty()); };   // a row without an object has no menu
+        return c;
+    }});
+    return cols;
+}
+} // namespace
+
 AdwNavigationPage *pageMix(const NavArgs &args)
 {
     Page p = makePage(args, "Daily Mix");
     const std::string oid = args.get("oid");
     GtkWidget *holder = vbox(sp::l);
     gtk_box_append(GTK_BOX(p.body), holder);
+    // DT-128: the tracks under Roon's column labels "Title", "Artist", "Album", "Length", in columns that line up with them (a phone's
+    // rows are two lines, title over artist and album, without the labels).
+    auto narrow = std::make_shared<bool>(false);
+    auto menu = [](GtkWidget *anchor, JsonObject *r) {
+        if (r && !jstr(r, "oid").empty())   // as the list had it: a row without an object has no menu
+            trackMenuFor(anchor, r, "mix");
+    };
+    Table table = tableNew("list:mixItems", mixColumns(narrow, menu), [oid](JsonObject *r, guint) {
+        // a tap plays the mix from this row (PlayMix from_index), as Roon's `from_mix=` / `from_mixitem=`
+        if (jhas(r, "index"))
+            S().call("playHome", J{{"kind", "mix"}, {"oid", oid}, {"how", "now"}, {"from", jint(r, "index", 0)}});
+        else
+            S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}});
+    });
+    tableSetContext(table, menu);
+    GtkWidget *tracks = table.scroller;
+    gtk_widget_set_name(table.view, "mix-items");
+    gtk_widget_remove_css_class(table.view, "page-block");   // it sits in the page body, which has the gutter already
+    gtk_widget_set_size_request(tracks, -1, 480);
+    gtk_widget_set_visible(tracks, FALSE);
+    gtk_box_append(GTK_BOX(p.body), tracks);
+    p.onLayout(table.view, [table, narrow](bool n) {
+        *narrow = n;
+        tableSetVisible(table, "artist", !n);
+        tableSetVisible(table, "album", !n);
+        tableShowHeader(table, !n);
+        tableRefresh(table);
+    });
     p.onShowing([oid] { S().call("openMix", J{{"oid", oid}}); });
     onDestroy(holder, [] { S().call("mixClear"); });
-    S().watch(holder, "mix", [p, holder, oid] {
+    auto build = std::make_shared<std::function<void()>>();
+    *build = [p, holder, oid, tracks] {
         clearChildren(holder);
+        gtk_widget_set_visible(tracks, FALSE);
         JsonObject *m = S().propObj("mix");
         if (!m || (jstr(m, "oid") != oid && !jstr(m, "oid").empty()) || jbool(m, "loading")) {
             gtk_box_append(GTK_BOX(holder), spinnerPage());
@@ -274,14 +400,20 @@ AdwNavigationPage *pageMix(const NavArgs &args)
             return;
         }
         p.setTitle(jstr(m, "title"), "Daily Mix");
-        GtkWidget *hero = hbox(sp::xl);
-        GtkWidget *art = cover(jstr(m, "image"), 220, CoverShape::Square, "loom-playlist-symbolic", "large");
+        // a phone: the cover above the texts, smaller, so the hero is never wider than the window
+        const bool narrow = windowCollapsed();
+        GtkWidget *hero = narrow ? vbox(sp::m) : hbox(sp::xl);
+        GtkWidget *art = cover(jstr(m, "image"), narrow ? 160 : 220, CoverShape::Square, "loom-playlist-symbolic", "large");
+        gtk_widget_set_halign(art, GTK_ALIGN_START);
         gtk_box_append(GTK_BOX(hero), art);
         GtkWidget *info = vbox(sp::s);
         gtk_widget_set_valign(info, GTK_ALIGN_END);
+        gtk_widget_set_hexpand(info, TRUE);
         gtk_box_append(GTK_BOX(info), label("DAILY MIX", {"caption-heading", "accent"}));
         GtkWidget *t = label(jstr(m, "title"), {"hero-title"});
         gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+        gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
         gtk_box_append(GTK_BOX(info), t);
         std::string touch;
         JsonArray *ts = jarr(m, "touchstones");
@@ -289,8 +421,12 @@ AdwNavigationPage *pageMix(const NavArgs &args)
             const std::string n = jstr(jat(ts, i), "name").empty() ? jstrAt(ts, i) : jstr(jat(ts, i), "name");
             touch += (touch.empty() ? "" : ", ") + n;
         }
-        if (!touch.empty())
-            gtk_box_append(GTK_BOX(info), label(touch, {"dim-label"}));
+        if (!touch.empty()) {
+            GtkWidget *tl = label(touch, {"dim-label"});
+            gtk_label_set_wrap(GTK_LABEL(tl), TRUE);
+            gtk_label_set_max_width_chars(GTK_LABEL(tl), 1);
+            gtk_box_append(GTK_BOX(info), tl);
+        }
         const gint64 n = jint(m, "trackCount", 0);
         std::string counts = jstr(m, "counts").empty() ? (n == 1 ? std::string("1 track") : std::to_string(n) + " tracks") : jstr(m, "counts");
         if (jint(m, "lengthSeconds", 0) > 0)
@@ -313,31 +449,11 @@ AdwNavigationPage *pageMix(const NavArgs &args)
         gtk_box_append(GTK_BOX(holder), hero);
         if (!jstr(m, "itemsError").empty())
             gtk_box_append(GTK_BOX(holder), label(jstr(m, "itemsError"), {"error"}));
-        // the column labels, then the tracks
-        GtkWidget *cols = hbox(sp::m);
-        setMargins(cols, 0, sp::m, 0, 64);
-        for (const char *c : {"Title", "Artist", "Album"}) {
-            GtkWidget *l = label(c, {"dim-label", "caption-heading"});
-            gtk_widget_set_hexpand(l, TRUE);
-            gtk_box_append(GTK_BOX(cols), l);
-        }
-        gtk_box_append(GTK_BOX(cols), label("Length", {"dim-label", "caption-heading"}));
-        gtk_box_append(GTK_BOX(holder), cols);
-        RowListOptions ro;
-        // DT-128: a tap plays the mix from this row (PlayMix from_index), as Roon's `from_mix=` / `from_mixitem=`
-        ro.activate = [oid](JsonObject *r) {
-            if (jhas(r, "index"))
-                S().call("playHome", J{{"kind", "mix"}, {"oid", oid}, {"how", "now"}, {"from", jint(r, "index", 0)}});
-            else
-                S().call("trackAction", J{{"oid", jstr(r, "oid")}, {"action", "now"}});
-        };
-        ro.more = [](GtkWidget *anchor, JsonObject *r) { trackMenuFor(anchor, r, "mix"); };
-        GtkWidget *list = rowListView("list:mixItems", ro);
-        gtk_widget_set_name(list, "mix-items");
-        gtk_widget_set_size_request(list, -1, 480);
-        gtk_box_append(GTK_BOX(holder), list);
+        gtk_widget_set_visible(tracks, TRUE);
         S().ensureAll("list:mixItems");
-    });
+    };
+    S().watch(holder, "mix", [build] { (*build)(); });
+    onCollapsedChanged(holder, [build] { (*build)(); });
     return p.page;
 }
 

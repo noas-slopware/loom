@@ -1357,8 +1357,21 @@ void buildSidebar(GtkWidget *box)
                 S().call("setDspItemEnabled", J{{"oid", oid2}, {"on", bool(gtk_switch_get_active(GTK_SWITCH(o)))}});
             }), nullptr);
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), sw);
-            if (GtkWidget *menu = filterMenu(it))
+            if (GtkWidget *menu = filterMenu(it)) {
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), menu);
+            } else {
+                // the menu's room, empty: every filter's switch sits in one column (the fixed ones have no Move / Remove)
+                GtkWidget *slot = gtk_menu_button_new();
+                gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(slot), "view-more-symbolic");
+                addClasses(slot, {"flat", "circular"});
+                gtk_widget_set_valign(slot, GTK_ALIGN_CENTER);
+                gtk_widget_set_opacity(slot, 0);
+                gtk_widget_set_can_target(slot, FALSE);
+                gtk_widget_set_focusable(slot, FALSE);
+                gtk_widget_set_can_focus(slot, FALSE);
+                gtk_accessible_update_state(GTK_ACCESSIBLE(slot), GTK_ACCESSIBLE_STATE_HIDDEN, TRUE, -1);
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), slot);
+            }
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));
             gtk_list_box_append(GTK_LIST_BOX(list), row);
             if (oid == g->selected)

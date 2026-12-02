@@ -662,7 +662,8 @@ AdwNavigationPage *pageFolders(const NavArgs &args)
         gtk_box_append(GTK_BOX(p.body), w);
     gtk_widget_set_vexpand(empty, FALSE);
     gtk_widget_add_css_class(empty, "compact");
-    gtk_box_set_spacing(GTK_BOX(p.body), sp::m);
+    gtk_box_set_spacing(GTK_BOX(p.body), sp::m);   // a heading to its list
+    gtk_widget_set_margin_top(rootHead, sp::section - sp::m);   // one section to the next: 24, as on every page
 
     auto update = [p, hint, favList, rootList, rootHead, empty, loading] {
         fillFolderList(favList, "list:folderFavorites");

@@ -178,6 +178,7 @@ GtkWidget *cellGrid(const std::string &modelId, const CellOptions &opts, std::fu
     g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
         auto *d = static_cast<GridData *>(ud);
         auto *cell = new AlbumCell(d->opts);
+        cell->keepTitleRoom(true);   // every row of the grid view one pitch, as Roon's fixed cell height
         if (d->open)
             cell->onOpen = d->open;
         gtk_list_item_set_child(GTK_LIST_ITEM(obj), cell->widget());

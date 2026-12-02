@@ -112,6 +112,8 @@ struct CellOptions {
     Selection *select = nullptr;  // multi-select: the cell gets a check (shown in select mode) and a click toggles it there
     std::string selectRole;       // the row's field that names the item in the selection (oid)
     std::function<void(JsonObject *)> open;   // replaces the default click (open the item); empty: the default
+    std::function<void(JsonObject *)> titleOpen;   // the title is a link that does this (a station tile: a click plays, the name opens its page)
+    const char *placeholder = nullptr;   // the empty cover's icon (default: a disc)
 };
 // A grid cell with update(): GridView factories reuse one per slot.
 class AlbumCell {
@@ -124,6 +126,10 @@ public:
     void set(JsonObject *row);
     void setLines(const std::string &sub, const std::string &detail);
     void setWidth(int w);
+    void setTitleLines(int n);   // 2 in a grid, 1 on a shelf
+    void keepTitleRoom(bool on);   // a grid view's cell: room for a two-line title even under a short one (see the constructor)
+    GtkWidget *titleLabel() const { return m_title; }
+    void setTitleTop(int px);   // the gap above the title (a line put between the cover and the title takes the cover's gap)
     int baseSize() const { return m_opts.size; }
     bool round() const { return m_opts.round; }   // a shelf's cells share its width out so the last visible one ends on the gutter
     std::function<void(JsonObject *)> onOpen;   // default: open album / artist / playlist by kind
@@ -133,7 +139,9 @@ public:
 private:
     CellOptions m_opts;
     GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_stars, *m_play, *m_badges, *m_check = nullptr;
+    GtkWidget *m_text, *m_ghostTitle, *m_ghostSub, *m_ghostDetail, *m_ghostStars;   // the text and the lines it keeps room for (see the constructor)
     JsonObject *m_row = nullptr;
+    bool m_linkFired = false;   // the title's link took this click
 };
 // A one-off cell for shelves and flow boxes.
 GtkWidget *albumCell(JsonObject *row, const CellOptions &opts = {});
@@ -146,7 +154,7 @@ struct Shelf {
     GtkWidget *row = nullptr;      // GtkBox of items
     GtkWidget *header = nullptr;   // add extra widgets (toggle groups) after the title
     GtkWidget *more = nullptr;
-    void add(GtkWidget *item) const { gtk_box_append(GTK_BOX(row), item); }
+    void add(GtkWidget *item) const;   // a cell added here is a shelf's: its title keeps one line (a grid's wraps to two)
     void clear() const { clearChildren(row); }
 };
 Shelf shelf(const std::string &title, std::function<void()> onMore = {});

@@ -90,7 +90,8 @@ progressbar.mini-progress > trough > progress { min-height: 3px; border-radius: 
 button.play-button { min-width: 40px; min-height: 40px; background-color: alpha(currentColor, 0.10); }
 
 /* now playing */
-.now-playing { background-color: @window_bg_color; }
+/* the Now Playing sheet (its backdrop overlay); a track row that is now playing has the same class name and keeps its list's background */
+.now-playing:not(.track-row) { background-color: @window_bg_color; }
 .np-backdrop { filter: blur(80px) saturate(1.3); opacity: 0.32; }
 .np-backdrop.np-bg-text { opacity: 0.14; }
 .np-backdrop.np-bg-clean { opacity: 0; }
@@ -164,14 +165,25 @@ scale.comfort-limit trough { background-image: linear-gradient(to right, alpha(@
 // frame (3 px out) and theirs a purple one (against the box), so the sections of a page are found exactly.
 constexpr const char *kMeasureCss = R"css(
 label { background-color: #ff00ff; }
+.dim-label, .dimmed { opacity: 1; }   /* libadwaita dims by opacity, which would dim a block's frame with it (Orchis dims by colour) */
 image { background-color: #00ffff; }
 picture, .cover { background-color: #ffff00; }
 picture { opacity: 0; }
+.cover image { background-color: #ffff00; color: transparent; opacity: 1; }   /* a cover still showing its placeholder icon is a cover: one flat box (a theme dims the icon, which mixed it with the cover's colour) */
+avatar:not(#loom-skin) { background-color: #ffff00; background-image: none; }   /* a round photo is a cover too: its circle's box is read like a cover's (above avatar.colorN) */
+avatar:not(#loom-skin) label, avatar:not(#loom-skin) image { background-color: transparent; color: transparent; opacity: 0; }   /* its initials and photo fill the whole circle's box */
 button, menubutton { background-color: #00ff00; background-image: none; }
+.page-body button, .page-body menubutton, gridview button, flowbox button, listview button { background-color: #00c8a0; }   /* buttons of a page differ from the player bar's, so a page's tile that meets the bar is not taken for it */
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
+/* the player bar's progress line is its top edge, which the meter finds the bar by: one flat colour, trough and progress included */
+progressbar, progressbar > trough, progressbar > trough > progress { background-color: #ff8000; background-image: none; opacity: 1; box-shadow: none; border-color: #ff8000; }
 separator { background-color: #0000ff; }
+switch { background-clip: border-box; }   /* a theme that draws a widget inside a transparent border (Orchis' switch: 5 px) still shows its whole box */
+drawingarea, .np-wave { background-color: #ffc0ff; }   /* a drawn widget (the waveform) has its box measured, not the ink it happens to draw */
 columnview row { background-color: #d8ffd8; }
 headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none; }
+button.scroll-top { opacity: 0; }
+scrolledwindow > undershoot { background: none; box-shadow: none; }   /* a list's scroll fade at its edges: no block of the layout */   /* "Back to top" floats over the page once it scrolls: no block of the layout */
 .page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
 .page-body > * > * { outline: 1px solid #a000ff; outline-offset: 0; }
 )css";
@@ -187,8 +199,31 @@ button.kb-proxy { min-width: 0; min-height: 0; padding: 0; }
 gridview.cell-grid { padding: $gridinset_top $gridinset $gridinset $gridinset; }
 .narrow gridview.cell-grid { padding: $gridinset_top $gridinset_narrow $gridinset_narrow $gridinset_narrow; }
 gridview.cell-grid > child { padding: $cellhalf; }
+/* a sidebar section's title starts where its rows' icons do (a row: 6 margin + 14 padding + the icon's own 3; the title: 6 box margin + this) */
+sidebar .navigation-sidebar > .header > box > .heading { margin-left: 17px; }
+/* a cell's title that is a link (a station's name opens its page) reads as the title until hovered (a theme colours links: here, above it) */
+.album-cell .cell-title > link { color: inherit; text-decoration: none; }
+.album-cell .cell-title > link:hover { text-decoration: underline; }
+/* A page's toolbar row under its header bar keeps its own 6 px above and below (the page's grid then starts 18 under it, as under any
+   theme): libadwaita's stacked top bars ("collapse-spacing") add 3 px under the last bar for bars of its own that pad 3 there. */
+toolbarview > .top-bar .collapse-spacing { padding-bottom: 0; }
+/* the player bar's button (the bottom sheet's bar): no padding or border of a theme's buttons, so its row's margins are the gutter */
+bottom-sheet > sheet > stack > button { padding: 0; border: none; margin: 0; }
 .page-block { margin-left: $gutter; margin-right: $gutter; }
 .narrow .page-block { margin-left: $gutter_narrow; margin-right: $gutter_narrow; }
+/* a phone's two-line table rows: the list spans the window, each row's highlight 6 in from its edges and its content 6 further, on the
+   12 px gutter (a sidebar's own row padding left the content at 33) */
+.narrow listview.narrow-table.page-block { margin-left: 0; margin-right: 0; }
+listview.narrow-table > row { margin: 0 $s; padding: 0; }
+/* a table's rows start where the table does and follow each other with their separator only, as under libadwaita (Orchis pads a column
+   view's list 3 px and spaces its rows 3 px: the first row sat 3 px off the scale under a phone's filter, the rows 3 px further apart) */
+columnview.data-table > listview { padding: 0; border-spacing: 0; }
+/* the queue: a row is its box (6 px in from the column, its highlight reaching to the column), headings and the skipped group on the same
+   6 px edge as the queue's header line and the Roon Radio card (a theme's list row padding pushed rows 9 px further in) */
+listview.queue-list > row { padding: 0; margin: 0; }
+.queue-row { padding: 0 $s; }
+/* the lyrics sit on the Now Playing backdrop (a theme's own list background drew a white box behind them) */
+list.lyrics, list.lyrics > row:not(:hover) { background: none; }
 )css";
 
 void loadLayoutOverrides()
@@ -199,10 +234,13 @@ void loadLayoutOverrides()
     g_object_unref(css);
 }
 
-// LOOM_MEASURE_SKIN=2 (stock libadwaita): its cards and boxed lists are drawn with soft shadows that are no part of their box, so they
-// are taken away and the boxes filled instead.
-constexpr const char *kMeasureFlatCss = R"css(
+// A shadow or a ring a theme draws around a card or a list is no part of its box: the meter reads boxes, so they are taken away.
+constexpr const char *kMeasureNoShadowCss = R"css(
 * { box-shadow: none; }
+)css";
+
+// LOOM_MEASURE_SKIN=2 (stock libadwaita): its cards and boxed lists are filled, so their boxes show.
+constexpr const char *kMeasureFlatCss = R"css(
 .card, list.boxed-list, .boxed-list { background-color: #e0e0f0; }
 )css";
 
@@ -212,7 +250,7 @@ void loadMeasureSkin()
     if (!on || !*on)
         return;
     GtkCssProvider *css = gtk_css_provider_new();
-    const std::string sheet = std::string(kMeasureCss) + (on[0] == '2' ? kMeasureFlatCss : "");
+    const std::string sheet = std::string(kMeasureCss) + kMeasureNoShadowCss + (on[0] == '2' ? kMeasureFlatCss : "");
     gtk_css_provider_load_from_string(css, sheet.c_str());
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER);
     g_object_unref(css);

@@ -227,8 +227,10 @@ Page gridPage(const NavArgs &args, const std::string &title, const std::string &
 // shared helpers (lists.h)
 // ============================================================================================
 namespace {
-constexpr const char *kListsCss = R"css(
-.result-row { padding: 6px 8px; }
+constexpr const char *kListsCssRaw = R"css(
+.result-row { padding: $s; }
+/* a row's hover highlight reaches 6 px past its content on every side, so the flow takes that back in a negative margin and the content itself sits on the gutter */
+flowbox.result-flow { margin: -$s; }
 flowbox.result-flow > flowboxchild { border-radius: 10px; padding: 0; }
 flowbox.result-flow > flowboxchild:hover { background-color: alpha(currentColor, 0.06); }
 .result-badge { background-color: alpha(currentColor, 0.10); border-radius: 5px; padding: 0 6px; font-size: 0.72em; font-weight: 700; min-height: 16px; }
@@ -259,7 +261,7 @@ void listsStyle()
         return;
     done = true;
     GtkCssProvider *css = gtk_css_provider_new();
-    gtk_css_provider_load_from_string(css, kListsCss);
+    gtk_css_provider_load_from_string(css, sp::expand(kListsCssRaw).c_str());
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);
 }
@@ -396,6 +398,16 @@ ResultRow resultRow(const std::string &image, const std::string &titleText, cons
         r.playButton = iconButton("media-playback-start-symbolic", "Play now", {"flat", "circular"});
         gtk_widget_set_valign(r.playButton, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(r.root), r.playButton);
+    } else if (opts.playSlot) {
+        // the Play button's room, empty: a list of playable and other rows keeps its trailing buttons in one column
+        GtkWidget *slot = iconButton("media-playback-start-symbolic", "", {"flat", "circular"});
+        gtk_widget_set_opacity(slot, 0);
+        gtk_widget_set_can_target(slot, FALSE);
+        gtk_widget_set_focusable(slot, FALSE);
+        gtk_widget_set_can_focus(slot, FALSE);
+        gtk_accessible_update_state(GTK_ACCESSIBLE(slot), GTK_ACCESSIBLE_STATE_HIDDEN, TRUE, -1);
+        gtk_widget_set_valign(slot, GTK_ALIGN_CENTER);
+        gtk_box_append(GTK_BOX(r.root), slot);
     }
     if (opts.menu) {
         r.more = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
@@ -414,8 +426,8 @@ GtkWidget *resultFlow(int maxPerLine, int minChildWidth)
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 1);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), guint(maxPerLine));
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), TRUE);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::xs);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 0);                 // the rows' own 6 px above and below make the 12 between them
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);   // + 6 + 6 of padding: 24 between the contents of two columns
     g_object_set_data(G_OBJECT(fb), "min-width", GINT_TO_POINTER(minChildWidth));
     g_signal_connect(fb, "child-activated", cb(+[](GtkFlowBox *, GtkFlowBoxChild *child, gpointer) {
         if (auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(child), "loom-activate"))) {
@@ -443,8 +455,8 @@ GtkWidget *cellsFlow()
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 20);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::cell);   // the cell gap of every grid
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::cell);   // the cell gap of every grid
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), FALSE);
     return fb;
 }

@@ -190,7 +190,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
         gtk_widget_add_controller(img, GTK_EVENT_CONTROLLER(drop));
         return c;
     }});
-    cols.push_back({"play", "", 52, false, false, [s] {
+    cols.push_back({"play", "", 56, false, false, [s] {   // the play button and a theme's cell padding (52 left stock libadwaita a pixel short: "needs at least 40")
         auto *c = new TableCell;
         // the check box of selection mode leads the first visible column (hidden until it is on)
         GtkWidget *lead = hbox(0);
@@ -488,8 +488,16 @@ void renderHero(Pp *s)
     s->p.setTitle(title);
     clearChildren(s->hero);
     GtkWidget *top = hbox(narrow ? sp::m : sp::xl);
-    gtk_box_append(GTK_BOX(top), cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
-                                       narrow ? "small" : "large"));
+    GtkWidget *art = cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
+                           narrow ? "small" : "large");
+    gtk_box_append(GTK_BOX(top), art);
+    // the playlist image Roon shows (playlistExtras.cover: the custom image, else the mosaic) once it is known, so an image added, changed or
+    // removed with "Playlist image" shows here at once (the row's image comes from the playlist list)
+    S().watch(art, "playlistExtras", [art, oid = s->oid] {
+        JsonObject *ex = S().propObj("playlistExtras");
+        if (jstr(ex, "oid") == oid && !jstr(ex, "cover").empty())
+            coverSetKey(art, jstr(ex, "cover"));
+    });
     GtkWidget *info_ = vbox(sp::s);
     gtk_widget_set_valign(info_, GTK_ALIGN_END);
     gtk_widget_set_hexpand(info_, TRUE);
@@ -764,7 +772,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
                 hint.set("title", jstr(r, "title")).set("subtitle", artistOf(r)).set("image", jstr(r, "image")).set("albumKey", jstr(r, "albumKey"));
             return hint;
         };
-        sel.modeChanged = [s](bool on) { tableSetWidth(s->table, "play", on ? 86 : 52); };
+        sel.modeChanged = [s](bool on) { tableSetWidth(s->table, "play", on ? 90 : 56); };
         attachSelection(p, sel, "Select tracks");
     }
 

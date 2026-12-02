@@ -390,8 +390,9 @@ void update(const StateP &st)
         // All recordings: heading, controls, results
         GtkWidget *head = label("All recordings", {"title-2"}, 0.5f);
         gtk_widget_set_name(head, "work-recordings");
-        gtk_widget_set_margin_top(head, sp::m);
-        gtk_box_append(GTK_BOX(holder), head);
+        GtkWidget *recHead = vbox(sp::group);   // the heading and its controls: a heading to what it heads is 12
+        gtk_box_append(GTK_BOX(holder), recHead);
+        gtk_box_append(GTK_BOX(recHead), head);
         st->heading = head;
         GtkWidget *bar = adw_wrap_box_new();
         adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), sp::s);
@@ -443,7 +444,7 @@ void update(const StateP &st)
         });
         adw_wrap_box_append(ADW_WRAP_BOX(bar), ft);
         gtk_widget_set_halign(bar, GTK_ALIGN_FILL);
-        gtk_box_append(GTK_BOX(holder), bar);
+        gtk_box_append(GTK_BOX(recHead), bar);
         st->bar = bar;
         st->slots->add([st] { return sigOf(workNow(st), {"focus", "focusCounts", "view"}) + (focusOpen("work") ? "o" : "c"); }, [st]() -> GtkWidget * {
             JsonObject *w = workNow(st);

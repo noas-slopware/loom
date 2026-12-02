@@ -39,36 +39,69 @@ def is_col(a, c, tol=0):
 
 
 def components(mask):
-    """8-connected components of a boolean mask -> list of (x0, y0, x1, y1) inclusive boxes."""
-    ys, xs = np.nonzero(mask)
-    seen = set()
-    pts = set(zip(xs.tolist(), ys.tolist()))
-    out = []
-    for p in pts:
-        if p in seen:
-            continue
-        stack = [p]
-        seen.add(p)
-        x0 = x1 = p[0]
-        y0 = y1 = p[1]
-        while stack:
-            x, y = stack.pop()
-            x0, x1, y0, y1 = min(x0, x), max(x1, x), min(y0, y), max(y1, y)
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    q = (x + dx, y + dy)
-                    if q in pts and q not in seen:
-                        seen.add(q)
-                        stack.append(q)
-        out.append((x0, y0, x1, y1))
-    return out
+    """8-connected components of a boolean mask -> list of (x0, y0, x1, y1) inclusive boxes.
+    Runs of each row are joined with the runs of the row above that touch them (diagonals included), through a union-find."""
+    H, W = mask.shape
+    m = np.zeros((H, W + 2), dtype=np.int8)
+    m[:, 1:-1] = mask
+    d = np.diff(m, axis=1)
+    parent, box = [], []
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    prev = []
+    for y in range(H):
+        starts = np.nonzero(d[y] == 1)[0]
+        ends = np.nonzero(d[y] == -1)[0] - 1   # inclusive
+        cur = []
+        j = 0
+        for s, e in zip(starts.tolist(), ends.tolist()):
+            i = len(parent)
+            parent.append(i)
+            box.append([s, y, e, y])
+            while j < len(prev) and prev[j][2] < s - 1:
+                j += 1
+            k = j
+            while k < len(prev) and prev[k][1] <= e + 1:
+                a, b = find(prev[k][0]), find(i)
+                if a != b:
+                    parent[b] = a
+                k += 1
+            cur.append((i, s, e))
+        prev = cur
+    out = {}
+    for i in range(len(parent)):
+        r = find(i)
+        b = box[i]
+        if r in out:
+            o = out[r]
+            o[0], o[1], o[2], o[3] = min(o[0], b[0]), min(o[1], b[1]), max(o[2], b[2]), max(o[3], b[3])
+        else:
+            out[r] = list(b)
+    return [tuple(v) for v in out.values()]
 
 
 def frames(a, colour, off=0):
     """Boxes (x0, y0, x1, y1 exclusive right/bottom) of the 1 px frames drawn `off` px outside a widget's box."""
     boxes = []
-    for (x0, y0, x1, y1) in components(is_col(a, colour, 3)):
-        if x1 - x0 < 6 or y1 - y0 < 6:
+    m = is_col(a, colour, 40)   # a rounded frame's arcs are anti-aliased and leave gaps: grown by two pixels each way, the loop closes
+    g = np.zeros_like(m)
+    for dy in (-2, -1, 0, 1, 2):
+        for dx in (-2, -1, 0, 1, 2):
+            g |= np.roll(np.roll(m, dy, axis=0), dx, axis=1)
+    for (x0, y0, x1, y1) in components(g):
+        x0, y0, x1, y1 = x0 + 2, y0 + 2, x1 - 2, y1 - 2
+        if x1 - x0 < 10 or y1 - y0 < 10:
+            continue
+        if m[y0:y1 + 1, x0:x1 + 1].sum() > 3 * ((x1 - x0) + (y1 - y0)):   # a frame is a thin line round a box: a filled patch of that colour (a photo) is not one
+            continue
+        # and it closes round the box: most of each side is drawn (a link's purple underline and glyphs are no frame)
+        sides = (g[y0, x0:x1 + 1].mean(), g[y1, x0:x1 + 1].mean(), g[y0:y1 + 1, x0].mean(), g[y0:y1 + 1, x1].mean())
+        if min(sides) < 0.8:
             continue
         boxes.append((x0 + 1 + off, y0 + 1 + off, x1 - off, y1 - off))
     return sorted(boxes, key=lambda b: (b[1], b[0]))
@@ -93,7 +126,7 @@ def regions(a, top, dialog=False):
     if dialog:   # a dialog sheet floats on a dimmed page: its own background is the colour most of the middle has
         mid = a[H // 4:3 * H // 4, W // 4:3 * W // 4].reshape(-1, 3)
         vals, counts = np.unique(mid, axis=0, return_counts=True)
-        skin = {RED, PURPLE, MAGENTA, YELLOW, CYAN, GREEN, (255, 128, 0), (0, 0, 255)}
+        skin = {RED, PURPLE, MAGENTA, YELLOW, CYAN, GREEN, (255, 128, 0), (0, 0, 255), (0, 200, 160)}
         keep = [i for i in range(len(vals)) if tuple(int(v) for v in vals[i]) not in skin]
         bg = vals[keep][counts[keep].argmax()]
         m = (np.abs(a - bg).max(axis=2) <= 2)
@@ -106,7 +139,7 @@ def regions(a, top, dialog=False):
     L = find_left(a, top, H - 100, bg)
     def pure(y):
         row = a[y, L:]
-        return (is_col(row[None, :, :], GREEN, 24) | is_col(row[None, :, :], (255, 128, 0), 24))[0].mean() > 0.6
+        return (is_col(row[None, :, :], GREEN, 24) | is_col(row[None, :, :], (255, 128, 0), 24))[0].mean() > 0.97   # the bar's own edge rows are all painted: a page's row of tiles is not
     y = H - 1
     while y > H // 2 and pure(y):    # the bar's bottom edge
         y -= 1
@@ -140,10 +173,13 @@ def measure(path, top=48):
     H, W, _ = a.shape
     name = path.split('/')[-1]
     dialog = any(k in name for k in ('-dlg-', '-set-', '-nowplaying', '-queue', '-lyrics', '-credits', '-popover'))   # sheets and dialogs: no sidebar, libadwaita's own rows
-    if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it
-        col = is_col(a[:200, W - 3:W - 2], HEADER)[:, 0]
-        if col.any():
-            top = int(np.nonzero(col)[0].max()) + 1
+    if W < 700 and any(name.endswith(k) for k in ('-signalpath.png', '-volume.png', '-zones.png')):
+        dialog = True   # on a phone these open as a bottom sheet over the page and the player bar
+    if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it (its lowest painted row across the page's
+        # width: one column at the window's edge can end a few rows higher, under a theme that rounds or insets the bar there)
+        rows_h = is_col(a[:200, W // 2:W - 2], HEADER).any(axis=1)
+        if rows_h.any():
+            top = int(np.nonzero(rows_h)[0].max()) + 1
     bg, L, top, B, Rr, barTop = regions(a, top, dialog)
     avail = Rr - L
     G = None if dialog else (12 if avail <= 600 else 24)
@@ -155,9 +191,14 @@ def measure(path, top=48):
         flags.append((kind, text))
         lines.append(f"  FLAG {kind}: {text}")
 
+    if not dialog and barTop >= H:   # every page has the player bar under it: not finding it means the page's end is a guess
+        flag('meter', "no player bar found: the page's bottom edge is unknown")
+
     # The page's own column: the red frames' extent (a page may be clamped narrower than the window), else the gutters.
     LG, RG = (L + G, R) if G else (None, None)
     reds = [f for f in frames(a, RED, 3) if f[1] >= top and f[3] <= B + 1] if G else []
+    if G and not reds:   # a page whose body holds one box of sections (search): the column is that box's children's extent
+        reds = [f for f in frames(a, PURPLE, 0) if f[1] >= top and f[3] <= B + 1 and (f[2] - f[0]) * 2 >= (Rr - L)]
     if reds:
         LG, RG = min(f[0] for f in reds), max(f[2] for f in reds)
         if abs((LG - L) - (W - RG)) > 1:
@@ -173,7 +214,7 @@ def measure(path, top=48):
     for dy in (-2, -1, 0, 1, 2):
         for dx in (-2, -1, 0, 1, 2):
             near |= np.roll(np.roll(fr, dy, axis=0), dx, axis=1)
-    for colour in (PURPLE,):
+    for colour in (PURPLE, RED):   # a frame colour mixed into the background: the anti-aliased arcs of a rounded frame
         v = np.array(colour, float)[None, None, :] - rowbg
         w = a - rowbg
         t = (w * v).sum(axis=2) / np.maximum((v * v).sum(axis=2), 1)
@@ -200,21 +241,43 @@ def measure(path, top=48):
     for (s0, e0, x0, x1) in bands:
         if e0 - s0 < 4 or s0 <= top + 1 or e0 >= B - 1:
             continue
+        if abs((x0 + x1) / 2 - (L + Rr) / 2) <= 2 and x0 > (LG if LG else L) + 4:   # a centred line (a phone's album title, lyrics) has no edge to share
+            continue
         lefts.setdefault(x0, []).append(s0)
-        rights.setdefault(x1, []).append(s0)
+        # a right edge is compared only for a band as wide as half the column (a block, a row of cells): left-aligned text ends where its
+        # words do, and two lines of different text ending a few pixels apart is no misalignment
+        if (x1 - x0) * 2 >= (Rr - L) and "-lyrics" not in name:   # lyrics are lines of text, ragged on the right by design
+            rights.setdefault(x1, []).append(s0)
     for tag, d, want in (('left', lefts, None if dialog else LG), ('right', rights, None if dialog else RG)):
         xs = sorted(d)
         for k in range(len(xs) - 1):
+            if tag == 'right' and want is not None and (abs(xs[k] - want) > 8 or abs(xs[k + 1] - want) > 8):
+                continue   # on a page, right ends that matter are the ones at the column's edge (cards, shelves, banners); text ends where it ends
             if 3 <= xs[k + 1] - xs[k] <= 6:   # a 1 px difference is the anti-aliasing of a rounded corner
                 flag('edge', f"{tag} edges x={xs[k]} ({len(d[xs[k]])} bands, first y={d[xs[k]][0]}) and x={xs[k + 1]} ({len(d[xs[k + 1]])}, first y={d[xs[k + 1]][0]}) are {xs[k + 1] - xs[k]} px apart")
         if want is not None:
             for x in xs:
                 if abs(x - want) >= 3 and abs(x - want) <= 8 and not any(abs(x - o) <= 6 and o != x for o in xs):
                     flag('edge', f"{tag} edge x={x} in {len(d[x])} band(s), first y={d[x][0]}; gutter is x={want}")
+    # A grid of cells (a flow box or a grid view) gives every row the height of its tallest cell, so a row of one-line titles leaves the spare
+    # line under its meta line, and the ink gap above the next row of covers is the 18 px between cells plus that line. The rows' own pitch
+    # (cover top to cover top) is what must stay equal, and is checked below; such a gap is not a spacing flag.
+    ycov = is_col(a, CYAN) | is_col(a, YELLOW)
+    ycov[:, :L] = False
+    # a row of covers the window cuts off at the bottom is still a row: its tops count (its full height is below the page's end)
+    cover_tops = sorted(set(c[1] for c in components(ycov) if (c[2] - c[0]) >= 90 and c[1] < B - 4 and ((c[3] - c[1]) >= 90 and c[3] < B or c[3] >= B - 2)))
+    pitches = {cover_tops[i + 1] - cover_tops[i] for i in range(len(cover_tops) - 1)}
+    grid_rows = {t for t in cover_tops[1:]} if len(cover_tops) >= 2 and max(pitches) - min(pitches) <= 1 else set()
     gaps = {}
     ctx = {}
     for k in range(len(bands) - 1):
         g = bands[k + 1][0] - bands[k][1]
+        if any(abs(bands[k + 1][0] - t) <= 1 for t in grid_rows):
+            lines.append(f"  (row gap {g} px above the covers at y={bands[k + 1][0]}: a grid row, equal cover pitch {sorted(pitches)})")
+            continue
+        thin = any(b[1] - b[0] <= 3 and b[3] - b[2] >= 200 for b in (bands[k], bands[k + 1]))   # a card's own 1 px edge: its anti-aliasing puts it a pixel or two off the box
+        if thin and any(abs(g - sc) <= 2 for sc in SCALE):
+            continue
         gaps.setdefault(g, []).append(bands[k][1])
         ctx[(g, bands[k][1])] = f"above y={bands[k][0]}..{bands[k][1]} x={bands[k][2]}..{bands[k][3]}, below y={bands[k + 1][0]}..{bands[k + 1][1]} x={bands[k + 1][2]}..{bands[k + 1][3]}"
     lines.append("  gaps between ink bands: " + ", ".join(f"{g}x{len(v)}" for g, v in sorted(gaps.items())))
@@ -253,7 +316,7 @@ def measure(path, top=48):
                 lines.append(f"    {x0:5d} {y0:4d} {x1:5d} {y1:4d} | {x1 - x0:5d} {y1 - y0:4d}   {tag if f is g[0] else ''}")
                 if G and name == 'block' and x1 - x0 > 100 and x0 != LG:
                     flag('edge', f"{name} at y={y0} starts x={x0}, page column {LG}")
-                if G and name == 'block' and x1 - x0 > 100 and x1 != RG:
+                if G and name == 'block' and x1 - x0 > 100 and x1 != RG and not is_col(a[(y0 + y1) // 2:(y0 + y1) // 2 + 1, x0:x1], (255, 128, 0), 24).any():   # a text field of its own width (a filter) is no block of the column
                     flag('edge', f"{name} at y={y0} ends x={x1}, page column {RG}")
             if G and prev is None and name == 'block' and abs(gap - G) > 1 and gap < 100:
                 flag('gap', f"top margin {gap}, gutter {G}")
@@ -283,8 +346,13 @@ def measure(path, top=48):
     covers = sorted(comps, key=lambda c: (c[1] // 20, c[0]))
     rhythm = {}
     shelf_rows = {}
+    per_row = {}
+    for c in covers:
+        per_row[c[1]] = per_row.get(c[1], 0) + 1
     for (x0, y0, x1, y1) in covers:
         shelf_rows.setdefault(y0, []).append((x0, x1))
+        if per_row[y0] < 2:   # a lone cover (a page's hero) is no cell: the text under it is the hero's, not a cell's rhythm
+            continue
         rs = runs_down(a, x0 + 2, y1 + 1, min(B, y1 + 140), bg)
         seq = []
         for k, s, e in rs:
@@ -305,7 +373,7 @@ def measure(path, top=48):
         gs_all = [n for k in rhythm for c, n in k if c == '.']
         for k in rhythm:
             gs = [n for c, n in k if c == '.']
-            if sum(1 for c, n in k if c == 't') >= 3 and len(gs) >= 3 and gs[2] <= 8 and abs(gs[1] - gs[2]) > 1:   # a larger third gap is the row below, not a third line
+            if sum(1 for c, n in k if c == 't' and n >= 8) >= 3 and len(gs) >= 3 and gs[2] <= 8 and abs(gs[1] - gs[2]) > 1:   # a larger third gap is the row below, not a third line
                 flag('rhythm', f"title/subtitle/meta gaps {gs[1:3]} differ")
                 break
     for y0, xs in (shelf_rows.items() if G else []):
@@ -313,9 +381,9 @@ def measure(path, top=48):
         if len(xs) >= 2:
             gaps = [xs[i + 1][0] - xs[i][1] for i in range(len(xs) - 1)]
             lines.append(f"  cover row y={y0}: {len(xs)} covers, gaps {sorted(set(gaps))}, last ends x={xs[-1][1]} (column edge {RG})")
-            if max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE):
+            if max(gaps) <= 60 and (max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE)):   # covers of cards that sit far apart are not one row of cells
                 flag('gap', f"cover row y={y0} gaps {sorted(set(gaps))}")
-            if RG and G == 24 and RG - xs[-1][1] > 5 and RG - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 140 and len(xs) >= 3:
+            if RG and G == 24 and RG - xs[-1][1] > 5 and RG - xs[-1][1] < (xs[-1][1] - xs[-1][0]) + 18 and (xs[-1][1] - xs[-1][0]) > 140 and len(xs) >= 3:   # a row that stops a whole cell short is just a row with fewer cells:
                 flag('rag', f"cover row y={y0} stops at x={xs[-1][1]}, {RG - xs[-1][1]} px short of the column edge x={RG}")
 
     # ---- sidebar -----------------------------------------------------------------------------------------------------

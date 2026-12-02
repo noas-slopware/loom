@@ -171,9 +171,15 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         GtkWidget *ov = gtk_overlay_new();
         gtk_widget_add_css_class(ov, "banner");
         gtk_widget_set_overflow(ov, GTK_OVERFLOW_HIDDEN);
-        GtkWidget *pic = bannerPicture();
+        // The banner is 16:7 whatever shape the photo comes in: a transparent 16:7 picture sizes it, the photo covers it from an
+        // overlay (an overlay is no part of the size). As the size-giving child, a square photo made a square banner as tall as the
+        // window, its name and buttons under the fold.
+        gtk_overlay_set_child(GTK_OVERLAY(ov), bannerPicture());
+        GtkWidget *pic = gtk_picture_new();
+        gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_COVER);
+        gtk_picture_set_can_shrink(GTK_PICTURE(pic), TRUE);
         app().art.loadInto(GTK_PICTURE(pic), s.banner, 1600, "16by7");
-        gtk_overlay_set_child(GTK_OVERLAY(ov), pic);
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), pic);
         GtkWidget *scrim = vbox(0);
         gtk_widget_add_css_class(scrim, "banner-scrim");
         gtk_widget_set_can_target(scrim, FALSE);
@@ -387,6 +393,7 @@ GtkWidget *genreTile()
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     addKeyboardStop(ov, clamp);
     g_object_set_data(G_OBJECT(clamp), "ov", ov);
+    g_object_set_data(G_OBJECT(clamp), "frame", frame);
     g_object_set_data(G_OBJECT(clamp), "pic", pic);
     g_object_set_data(G_OBJECT(clamp), "scrim", scrim);
     g_object_set_data(G_OBJECT(clamp), "name", name);
@@ -445,13 +452,18 @@ void flowSize(FlowData *fd)
 {
     if (fd->width <= 0)
         return;
-    const int gap = 12;
+    const int gap = sp::m;
     const int cols = std::max(2, (fd->width + gap) / (220 + gap));
     const int tw = (fd->width - gap * (cols - 1)) / cols;
+    // A 16:7 box in whole pixels: a height rounded down narrows the tile by a pixel or two on each side (14 px between tiles
+    // instead of 12). Rounded up, the tile keeps the column's whole width.
+    const int th = (tw * 7 + 15) / 16;
     for (GtkWidget *t : fd->tiles) {
         adw_clamp_set_maximum_size(ADW_CLAMP(t), tw);
         adw_clamp_set_tightening_threshold(ADW_CLAMP(t), tw);
         gtk_widget_set_size_request(t, tw, -1);
+        if (auto *frame = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(t), "frame")))
+            gtk_widget_set_size_request(frame, -1, th);
     }
 }
 

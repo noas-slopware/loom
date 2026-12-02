@@ -129,7 +129,7 @@ struct Rail {
 GtkWidget *railArea(bool first, bool last)
 {
     GtkWidget *a = gtk_drawing_area_new();
-    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(a), 26);
+    gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(a), 18);   // as wide as the source stage's ring: the ring starts on the popover's text edge
     gtk_widget_set_vexpand(a, TRUE);
     gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(a), +[](GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer ud) {
         const auto *r = static_cast<Rail *>(ud);
@@ -206,12 +206,12 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
             if (!text.empty())
                 bubble = label(text, {"caption-heading", "sp-bubble"}, 0.5f);
         }
-        if (bubble) {
-            gtk_widget_set_size_request(bubble, 64, -1);
-            gtk_widget_set_valign(bubble, GTK_ALIGN_CENTER);
-            gtk_widget_set_name(bubble, "sp-bubble");
-            gtk_box_append(GTK_BOX(row), bubble);
-        }
+        if (!bubble)
+            bubble = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);   // the bubble's column, empty: every stage's title starts at the same x
+        gtk_widget_set_size_request(bubble, 64, -1);
+        gtk_widget_set_valign(bubble, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(bubble, "sp-bubble");
+        gtk_box_append(GTK_BOX(row), bubble);
     }
     GtkWidget *text = vbox(sp::xs);
     gtk_widget_set_hexpand(text, TRUE);

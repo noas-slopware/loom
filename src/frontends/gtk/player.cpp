@@ -190,7 +190,7 @@ void drawWave(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer ud)
             sum += s->points[k];
         const double amp = cnt ? sum / double(cnt) / 255.0 : 0.0;
         const double bh = std::max(2.0, amp * (h - 4));
-        const double x = i * step + (w - n * step + (step - barW)) / 2.0;
+        const double x = i * step + (w - n * step + 1) / 2.0;   // the first bar starts on the widget's left edge
         const bool played = (i + 0.5) / n <= frac;
         cairo_set_source_rgba(cr, color.red, color.green, color.blue, played ? 1.0 : 0.32);
         cairo_rectangle(cr, x, (h - bh) / 2.0, barW, bh);
@@ -242,7 +242,7 @@ GtkWidget *seekBar()
     s->elapsed = label("", {"caption", "numeric", "dim-label"});
     s->remain = label("", {"caption", "numeric", "dim-label"}, 1.0f);
     gtk_widget_set_hexpand(s->remain, TRUE);
-    setMargins(times, 0, sp::m, 0, sp::m);
+    setMargins(times, 0, 0, 0, 0);   // the times sit under the ends of the bar, on the same edges as everything else in the column
     GtkWidget *loopIcon = gtk_image_new_from_icon_name("media-playlist-repeat-symbolic");
     GtkWidget *shuffleIcon = gtk_image_new_from_icon_name("media-playlist-shuffle-symbolic");
     for (GtkWidget *i : {loopIcon, shuffleIcon}) {
@@ -923,31 +923,17 @@ Player::Player(App &a)
     m_bar = gtk_overlay_new();
     gtk_widget_add_css_class(m_bar, "mini-player");
     GtkWidget *row = hbox(sp::m);
-    // The bar's content sits on the page gutter, like every block above it. The sheet around it is libadwaita's (or a theme's, which pads
-    // it by its own amount), so the margins are read off the laid-out row instead of being guessed per theme.
-    setMargins(row, sp::s, sp::l, sp::s, sp::l);
-    auto fitBar = [](gpointer d) -> gboolean {
-        GtkWidget *r = GTK_WIDGET(d);
-        GtkWidget *win = GTK_WIDGET(gtk_widget_get_root(r));
-        graphene_point_t zero = GRAPHENE_POINT_INIT(0, 0), at;
-        const int w = gtk_widget_get_width(r), ww = win ? gtk_widget_get_width(win) : 0;
-        if (win && w > 0 && ww > 0 && gtk_widget_compute_point(r, win, &zero, &at)) {
-            const int g = windowCollapsed() ? sp::gutterNarrow : sp::gutter, x = int(std::lround(at.x));
-            const int ms = gtk_widget_get_margin_start(r), me = gtk_widget_get_margin_end(r);
-            const int ns = std::max(0, ms + (g - x)), ne = std::max(0, me + (x + w) - (ww - g));
-            if (ns != ms)
-                gtk_widget_set_margin_start(r, ns);
-            if (ne != me)
-                gtk_widget_set_margin_end(r, ne);
-        }
-        g_object_unref(r);
-        return G_SOURCE_REMOVE;
+    // The bar's content sits on the page gutter, like every block above it. The bottom sheet's button around it has no padding or border
+    // under any theme (style.cpp's layout sheet says so above a theme's own button rules), so the gutter is simply the row's margin. (It was
+    // read off the laid-out row in an idle after map, which a layout still settling could catch: 18 px instead of 24 on some starts.)
+    setMargins(row, sp::s, sp::gutter, sp::s, sp::gutter);
+    auto fitBar = [row] {
+        const int g = windowCollapsed() ? sp::gutterNarrow : sp::gutter;
+        gtk_widget_set_margin_start(row, g);
+        gtk_widget_set_margin_end(row, g);
     };
-    auto schedule = [row, fitBar] { g_idle_add(fitBar, g_object_ref(row)); };
-    on(row, "map", schedule);
-    on(row, "notify::scale-factor", schedule);
-    on(gtk_settings_get_default(), "notify::gtk-theme-name", schedule);
-    onCollapsedChanged(row, schedule);
+    fitBar();
+    onCollapsedChanged(row, fitBar);
     gtk_overlay_set_child(GTK_OVERLAY(m_bar), row);
     GtkWidget *art = cover("", 48, CoverShape::Square, "audio-x-generic-symbolic");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
@@ -1123,10 +1109,19 @@ Player::Player(App &a)
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     gtk_widget_set_vexpand(clamp, TRUE);
     // the gallery strip beside the cover (images and PDFs; rotates the art when that setting is on)
+    // A spacer as wide as the strip on the other side keeps the cover on the column's centre line, over the title and the controls.
     GtkWidget *artRow = hbox(sp::s);
     gtk_widget_set_hexpand(clamp, TRUE);
+    GtkWidget *strip = npGalleryStrip(npCover);
+    GtkWidget *balance = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkSizeGroup *sg = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    gtk_size_group_add_widget(sg, strip);
+    gtk_size_group_add_widget(sg, balance);
+    g_object_set_data_full(G_OBJECT(artRow), "balance-group", sg, g_object_unref);
+    g_object_bind_property(strip, "visible", balance, "visible", G_BINDING_SYNC_CREATE);
+    gtk_box_append(GTK_BOX(artRow), balance);
     gtk_box_append(GTK_BOX(artRow), clamp);
-    gtk_box_append(GTK_BOX(artRow), npGalleryStrip(npCover));
+    gtk_box_append(GTK_BOX(artRow), strip);
     gtk_widget_set_vexpand(artRow, TRUE);
     gtk_box_append(GTK_BOX(pcol), artRow);
     GtkWidget *info = vbox(sp::xs);
@@ -1334,6 +1329,13 @@ Player::Player(App &a)
     adw_inline_view_switcher_set_can_shrink(ADW_INLINE_VIEW_SWITCHER(switcher), TRUE);
     gtk_widget_add_css_class(switcher, "flat");
     gtk_widget_set_halign(switcher, GTK_ALIGN_CENTER);
+    // a phone has no room for eight words (they shrank to "…" each): its tabs are the pages' icons, their names in the tooltips
+    auto switcherMode = [switcher] {
+        adw_inline_view_switcher_set_display_mode(ADW_INLINE_VIEW_SWITCHER(switcher),
+                                                  windowCollapsed() ? ADW_INLINE_VIEW_SWITCHER_ICONS : ADW_INLINE_VIEW_SWITCHER_LABELS);
+    };
+    switcherMode();
+    onCollapsedChanged(switcher, switcherMode);
     gtk_box_append(GTK_BOX(dcol), switcher);
     gtk_box_append(GTK_BOX(dcol), m_details);
     // NP-49: the blurred cover behind each page as Roon dims it: 85% black on art pages (queue, disc), 98% on text pages (lyrics, credits,
