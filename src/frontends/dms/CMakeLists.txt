@@ -160,6 +160,7 @@ qt_add_qml_module(loom-dms
         qml/shell/NotificationsPopup.qml
         qml/shell/MessageHero.qml
         qml/shell/ConnectionBanner.qml
+        qml/shell/DaemonOutdatedBanner.qml
         qml/shell/CoreStateScreen.qml
         qml/shell/CoreChooser.qml
         qml/shell/ImportDialog.qml

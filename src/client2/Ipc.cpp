@@ -281,6 +281,7 @@ void IpcClient::onData(const std::string &chunk)
             m_ready = true;
             m_deadline.stop();
             m_daemonVersion = base::jstr(msg, "version");
+            m_daemonApiLevel = msg.contains("apiLevel") ? base::jint(msg.at("apiLevel")) : 1;
             if (onEvent)
                 onEvent(ev, msg);
             if (!g)

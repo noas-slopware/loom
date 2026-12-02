@@ -1416,10 +1416,22 @@ ApplicationWindow {
             onNeedHelpFinding: { globalManualCoreInput.text = Roon.manualCoreHost; globalManualCoreDialog.open(); }
             onChooseCore: shellA.chooseCore()
         }
+        // loomd older than this app (shell/DaemonOutdatedBanner.qml).
+        DaemonOutdatedBanner {
+            id: daemonOutdatedBanner
+            anchors.top: coreFallbackBanner.visible ? coreFallbackBanner.bottom : topBar.bottom
+            anchors.topMargin: visible && coreFallbackBanner.visible ? Ui.spacingS : 0
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.leftMargin: Ui.spacingXL
+            anchors.rightMargin: Ui.spacingXL
+        }
         Loader {
             id: pageLoader
             // Full-bleed pages (Now Playing) start under the top bar and leave it a topInset.
-            anchors.top: item && item.fullBleed ? parent.top : (coreFallbackBanner.visible ? coreFallbackBanner.bottom : topBar.bottom)
+            anchors.top: item && item.fullBleed ? parent.top
+                       : daemonOutdatedBanner.visible ? daemonOutdatedBanner.bottom
+                       : (coreFallbackBanner.visible ? coreFallbackBanner.bottom : topBar.bottom)
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.bottom: parent.bottom

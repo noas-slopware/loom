@@ -539,6 +539,10 @@ public:
     Q_PROPERTY(QVariantMap exportRun READ exportRun NOTIFY exportRunChanged)
     QVariantMap exportRun() const { return m_exportRun; }
     void setExportRun(const QVariantMap &m) { if (m != m_exportRun) { m_exportRun = m; emit exportRunChanged(); } }
+    // {outdated, daemonLevel, appLevel, text}: the connected loomd's API level is older than this app's (base/ApiLevel.h).
+    Q_PROPERTY(QVariantMap daemonOutdated READ daemonOutdated NOTIFY daemonOutdatedChanged)
+    QVariantMap daemonOutdated() const { return m_daemonOutdated; }
+    void setDaemonOutdated(const QVariantMap &m) { if (m != m_daemonOutdated) { m_daemonOutdated = m; emit daemonOutdatedChanged(); } }
     // "Albums in my library" order {sort: Popularity | ReleaseDate | Title, ascending}; loomd2 only.
     Q_PROPERTY(QVariantMap artistLibrarySort READ artistLibrarySort NOTIFY artistLibrarySortChanged)
     QVariantMap artistLibrarySort() const { return m_artistLibrarySort; }
@@ -1251,6 +1255,7 @@ signals:
     void exportsChanged();
     void playlistsErrorChanged();
     void artistLibrarySortChanged();
+    void daemonOutdatedChanged();
     void callResultChanged();
     void bookmarkOpenChanged();
     void queuePartsChanged();
@@ -1400,6 +1405,7 @@ private:
     QVariantMap m_exports;
     QString m_playlistsError;
     QVariantMap m_artistLibrarySort;
+    QVariantMap m_daemonOutdated;
     QVariantMap m_callResult;
     QVariantMap m_bookmarkOpen;
     QVariantMap m_queueParts;

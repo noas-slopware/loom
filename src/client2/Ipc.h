@@ -55,6 +55,8 @@ public:
     bool ready() const { return m_ready; }
     const std::string &path() const { return m_path; }
     const std::string &daemonVersion() const { return m_daemonVersion; }
+    // The hello reply's apiLevel (base/ApiLevel.h); 1 for a loomd that predates it, 0 before the hello.
+    int daemonApiLevel() const { return m_daemonApiLevel; }
     bool spawned() const { return m_spawned; }
 
     // Every server event, `hello` included (event name, whole message).
@@ -94,6 +96,7 @@ private:
     bool m_spawned = false;
     bool m_finishing = false;
     std::string m_daemonVersion;
+    int m_daemonApiLevel = 0;
     // Waiting for the socket: inotify fd + watch, retry timer, deadline.
     int m_inotify = -1;
     std::unique_ptr<base::IoWatch> m_inotifyWatch;

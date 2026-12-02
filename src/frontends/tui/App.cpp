@@ -1,3 +1,4 @@
+#include "base/ApiLevel.h"
 #include "App.h"
 
 #include "base/Strings.h"
@@ -355,6 +356,10 @@ int App::run()
     m_ipc.onEvent = [this](const std::string &ev, const Json &msg) { m_store.handle(ev, msg); };
     m_ipc.onConnection = [this](bool up) {
         m_status = up ? std::string() : "loomd went away; reconnecting…";
+        // A loomd older than this loom-tui (base/ApiLevel.h): the warning stays on the status line.
+        if (up && m_ipc.daemonApiLevel() < loom::kApiLevel)
+            m_status = std::string(loom::kOutdatedDaemonText) + " (loomd API level " + std::to_string(m_ipc.daemonApiLevel())
+                       + ", this app needs " + std::to_string(loom::kApiLevel) + ")";
         scheduleRender();
     };
     m_ipc.onFailure = [this](const std::string &why) {

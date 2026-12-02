@@ -1,3 +1,4 @@
+#include "base/ApiLevel.h"
 #include "RemoteSource.h"
 
 #include "IpcProtocol.h"
@@ -194,6 +195,16 @@ void RemoteSource::handleMessage(const QJsonObject &msg)
 {
     const QString ev = msg.value(QStringLiteral("event")).toString();
 
+    if (ev == QLatin1String("hello")) {
+        // A loomd without apiLevel predates it: level 1.
+        const int daemonLevel = msg.value(QStringLiteral("apiLevel")).toInt(1);
+        m_roon->setDaemonOutdated(daemonLevel < loom::kApiLevel
+                                      ? QVariantMap{{QStringLiteral("outdated"), true}, {QStringLiteral("daemonLevel"), daemonLevel},
+                                                    {QStringLiteral("appLevel"), loom::kApiLevel},
+                                                    {QStringLiteral("text"), QString::fromUtf8(loom::kOutdatedDaemonText)}}
+                                      : QVariantMap());
+        return;
+    }
     if (ev == QLatin1String("snapshot")) {
         const QVariantMap props = msg.value(QStringLiteral("props")).toObject().toVariantMap();
         for (auto it = props.cbegin(); it != props.cend(); ++it)

@@ -801,6 +801,23 @@ void buildShell(App &a)
     adw_banner_set_button_label(g_shell.banner, "Need help finding your Roon Server?");
     on(g_shell.banner, "button-clicked", [] { manualCoreDialog(); });
     gtk_box_append(GTK_BOX(content), GTK_WIDGET(g_shell.banner));
+    // A loomd older than this app (prop daemonOutdated, set from the hello reply).
+    {
+        AdwBanner *old = ADW_BANNER(adw_banner_new(""));
+        adw_banner_set_use_markup(old, FALSE);
+        gtk_box_append(GTK_BOX(content), GTK_WIDGET(old));
+        S().watch(GTK_WIDGET(old), "daemonOutdated", [old] {
+            JsonObject *d = S().propObj("daemonOutdated");
+            if (!d || !jbool(d, "outdated")) {
+                adw_banner_set_revealed(old, FALSE);
+                return;
+            }
+            const std::string t = std::string(jstr(d, "text")) + " (loomd API level " + std::to_string(jint(d, "daemonLevel", 1))
+                                  + ", this app needs " + std::to_string(jint(d, "appLevel", 0)) + ")";
+            adw_banner_set_title(old, t.c_str());
+            adw_banner_set_revealed(old, TRUE);
+        });
+    }
     a.nav = ADW_NAVIGATION_VIEW(adw_navigation_view_new());
     gtk_widget_set_vexpand(GTK_WIDGET(a.nav), TRUE);
     gtk_box_append(GTK_BOX(content), wrapShellContent(GTK_WIDGET(a.nav)));

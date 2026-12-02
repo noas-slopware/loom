@@ -5,6 +5,7 @@
 //
 // Every socket here lives in a private scratch directory; nothing talks to a Core, the session
 // bus or a running loomd.
+#include "base/ApiLevel.h"
 #include "Harness.h"
 
 
@@ -26,6 +27,7 @@
 #include "base/Strings.h"
 #include "base/System.h"
 
+#include <utility>
 #include <algorithm>
 #include <cstdlib>
 #include <filesystem>
@@ -1202,8 +1204,16 @@ TEST_CASE(goldenTranscript)
     REQUIRE(qt.steps > 0);
     const std::vector<std::string> script = readLines(std::string(LOOM_QTFREE_TEST_DATA) + "/ipc-golden-script.jsonl");
     REQUIRE(int(script.size()) == qt.steps);
-    const Transcript mine = playScript(script, qt.initialProps);
+    Transcript mine = playScript(script, qt.initialProps);
     REQUIRE(mine.steps == qt.steps);
+    // loomd2-only: the hello reply's apiLevel (base/ApiLevel.h). The frozen Qt server never sends it; the text is taken
+    // out of loomd2's hello lines so the rest still compares byte for byte.
+    for (auto &[key, lines] : mine.lines)
+        for (std::string &l : lines)
+            if (l.find("\"event\":\"hello\"") != std::string::npos)
+                for (const std::string cut : {std::format(",\"apiLevel\":{}", loom::kApiLevel), std::format("\"apiLevel\":{},", loom::kApiLevel)})
+                    if (const size_t at = l.find(cut); at != std::string::npos)
+                        l.erase(at, cut.size());
 
     const auto a = normalize(qt), b = normalize(mine);
     int lineCount = 0, mismatches = 0;
@@ -1256,7 +1266,7 @@ TEST_CASE(goldenTranscript)
     for (const auto &[k, v] : mine.lines)
         rawKeys.insert(k);
     for (const auto &k : rawKeys) {
-        const auto ia = qt.lines.find(k), ib = mine.lines.find(k);
+        const auto ia = qt.lines.find(k), ib = std::as_const(mine).lines.find(k);
         const auto ra = rawLines(ia == qt.lines.end() ? std::vector<std::string>() : ia->second, lastQtState, k.second, &repeatedStates);
         const auto rb = rawLines(ib == mine.lines.end() ? std::vector<std::string>() : ib->second, lastNewState, k.second, nullptr);
         rawChecked += int(ra.size());

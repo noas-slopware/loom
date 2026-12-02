@@ -17,9 +17,14 @@ Client sends:
 
 Daemon replies:
 ```json
-{"v": 1, "event": "hello", "version": "0.1.0", "protocol": 1}
+{"v": 1, "event": "hello", "version": "0.1.0", "protocol": 1, "apiLevel": 2}
 ```
 followed immediately by a `snapshot` (for `"full"`) or `state` (for `"mini"`).
+
+`apiLevel` (src/base/ApiLevel.h `kApiLevel`) rises whenever this document gains calls, props or fields a frontend relies
+on; `protocol` only changes when the wire format itself does. A frontend built for a higher level than the loomd it
+reaches (a loomd without `apiLevel` counts as 1) warns: "loomd is older than this app expects. Update loomd and restart
+it." with both levels. Level 2: everything in this document as of 2026-12-02.
 
 ## Server -> Client Events (`subscribe: "full"`)
 - `snapshot`: `{ "event": "snapshot", "props": {...}, "models": { "<id>": {...} }, "position": {"sec": 12.3, "playing": true}, "lyrics": {"lrc": "...", "plain": "...", "source": "Roon"} }`

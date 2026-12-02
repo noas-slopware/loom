@@ -1,3 +1,4 @@
+#include "base/ApiLevel.h"
 #include "App.h"
 
 #include "base/Strings.h"
@@ -55,6 +56,10 @@ int App::run(const std::string &subscribe, std::function<void()> ready)
     ipc.onEvent = [this, full, ready](const std::string &ev, const Json &msg) {
         if (rawEvent)
             rawEvent(ev, msg);
+        // A loomd older than this loom (base/ApiLevel.h): one line on stderr, the command still runs.
+        if (ev == "hello" && ipc.daemonApiLevel() < loom::kApiLevel)
+            std::fprintf(stderr, "loom: warning: %s (loomd API level %d, this loom needs %d)\n", loom::kOutdatedDaemonText,
+                         ipc.daemonApiLevel(), loom::kApiLevel);
         store.handle(ev, msg);
         if (m_started || m_finishing)
             return;

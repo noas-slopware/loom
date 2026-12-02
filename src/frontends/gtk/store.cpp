@@ -1,3 +1,4 @@
+#include "base/ApiLevel.h"
 #include "store.h"
 
 #include <cstdlib>
@@ -614,6 +615,26 @@ static double cpuMs()
 void Store::onMessage(const std::string &ev, JsonObject *msg)
 {
     ++m_batch;
+    if (ev == "hello") {
+        // A loomd older than this app (base/ApiLevel.h; a loomd without apiLevel is level 1): prop daemonOutdated
+        // {outdated, daemonLevel, appLevel, text} for the shell's banner, null when it's current.
+        const int daemonLevel = msg && json_object_has_member(msg, "apiLevel") ? int(json_object_get_int_member(msg, "apiLevel")) : 1;
+        JsonNode *node = nullptr;
+        if (daemonLevel < loom::kApiLevel) {
+            JsonObject *o = json_object_new();
+            json_object_set_boolean_member(o, "outdated", TRUE);
+            json_object_set_int_member(o, "daemonLevel", daemonLevel);
+            json_object_set_int_member(o, "appLevel", loom::kApiLevel);
+            json_object_set_string_member(o, "text", loom::kOutdatedDaemonText);
+            node = json_node_init_object(json_node_alloc(), o);
+            json_object_unref(o);
+        }
+        setPropNode("daemonOutdated", node);
+        if (node)
+            json_node_unref(node);
+        fire("daemonOutdated");
+        return;
+    }
     if (ev == "snapshot") {
         const double t0 = cpuMs();
         if (JsonObject *props = jobj(msg, "props")) {

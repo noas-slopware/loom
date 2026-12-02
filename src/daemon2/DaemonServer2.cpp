@@ -1,3 +1,4 @@
+#include "base/ApiLevel.h"
 #include "DaemonServer2.h"
 
 #include "Ipc.h"
@@ -218,7 +219,8 @@ void DaemonServer2::handleMessage(uint64_t id, const Json &req)
         send(c, ipc::encodeMessage(Json{{"v", ipc::kProtocolVersion},
                                         {"event", "hello"},
                                         {"version", m_version},
-                                        {"protocol", ipc::kProtocolVersion}}));
+                                        {"protocol", ipc::kProtocolVersion},
+                                        {"apiLevel", loom::kApiLevel}}));
         if (c.mode == SubMode::Full)
             sendSnapshot(c);
         else

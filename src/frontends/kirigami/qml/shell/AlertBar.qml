@@ -28,8 +28,14 @@ Kirigami.InlineMessage {
     // No schedule and no backup ever made (the Core's backups status; Roon's exact test is not in the outline: inferred).
     readonly property bool noBackups: !prefs.hideBackupWarning && !!bk.schedules && bk.schedules.length === 0
                                       && !(bk.immediate && bk.immediate.lastSuccessMs > 0)
+    // loomd older than this app (Roon.daemonOutdated from the hello reply, base/ApiLevel.h).
+    function outdatedOf(m) { return m && m.outdated === true ? m : null; }
+    readonly property var daemonOld: outdatedOf(Roon.daemonOutdated)
     readonly property var items: {
         const l = [];
+        if (daemonOld)
+            l.push({ id: "daemon_outdated", type: Kirigami.MessageType.Warning, title: "Update loomd",
+                     text: daemonOld.text + " (loomd API level " + daemonOld.daemonLevel + ", this app needs " + daemonOld.appLevel + ")" });
         if (netAlert)
             l.push({ id: "no_internet", type: Kirigami.MessageType.Error, title: netAlert.title || "No internet access",
                      text: netAlert.text || "For the best experience Roon needs access to the Internet. Please check your connection." });

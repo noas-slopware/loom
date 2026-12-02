@@ -106,3 +106,5 @@ target_compile_options(loom-gtk PRIVATE $<$<COMPILE_LANGUAGE:CXX>:-Wall -Wextra>
 
 install(TARGETS loom-gtk RUNTIME DESTINATION bin)
 install(FILES ${PROJECT_SOURCE_DIR}/codes.noa.LoomGtk.desktop DESTINATION share/applications)
+# base/ApiLevel.h (header-only, shared with loomd and every frontend)
+target_include_directories(loom-gtk PRIVATE ${PROJECT_SOURCE_DIR}/src)
