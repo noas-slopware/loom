@@ -5,21 +5,17 @@ import org.kde.kirigami as Kirigami
 import LoomKirigami
 
 // Roon's Drops info dialog (`dialog_drops_info`, DT-80), opened from "Shared by: ..." and from "Contribute Essentials". It has no
-// Core call: the Drops logo, what Drops is, "Share the part that hits." and the pills "Get Drops" and "No thanks". Roon's two
-// origins differ only in analytics. "Get Drops" opens https://go.roonlabs.com/Roon/gotdrops (test runs only log the URL).
+// Core call: the Drops logo, what Drops is, "Share the part that hits." and a Close button. Roon's two
+// origins differ only in analytics. Roon's "Get Drops" store link is not offered.
 SheetDialog {
     id: root
     property string mode: "shared"          // shared | contribute
-    readonly property url gotDrops: "https://go.roonlabs.com/Roon/gotdrops"
 
     title: ""
     showCloseButton: false
     standardButtons: Kirigami.Dialog.NoButton
     preferredWidth: Kirigami.Units.gridUnit * 24
     padding: Kirigami.Units.largeSpacing * 2
-
-    // Screenshot hook.
-    function shotGet() { getButton.clicked(); }
 
     ColumnLayout {
         implicitWidth: Kirigami.Units.gridUnit * 22
@@ -69,18 +65,9 @@ SheetDialog {
             Layout.alignment: Qt.AlignHCenter
             spacing: Kirigami.Units.largeSpacing
             Controls.Button {
-                text: "No thanks"
+                text: "Close"
                 flat: true
                 onClicked: root.close()
-            }
-            Controls.Button {
-                id: getButton
-                text: "Get Drops"
-                highlighted: true
-                onClicked: {
-                    Qt.openUrlExternally(root.gotDrops);
-                    root.close();
-                }
             }
         }
     }

@@ -201,19 +201,11 @@ SheetDialog {
                 text: "Import iTunes playlists"
                 description: "If an iTunes XML is found in this folder, Roon will import any iTunes playlists into your library."
             }
-            FormCard.FormLinkDelegate {
-                text: "Learn more"
-                url: "http://go.roonlabs.com/Roon/kbitunes"
-            }
             FormCard.FormDelegateSeparator {}
             FormCard.FormSwitchDelegate {
                 id: others
                 text: "Import other playlists"
                 description: "If any M3U files are found in this folder, Roon will import them into your library."
-            }
-            FormCard.FormLinkDelegate {
-                text: "Learn more"
-                url: "http://go.roonlabs.com/Roon/kbplaylist"
             }
             FormCard.FormDelegateSeparator { visible: root.isShare }
             FormCard.FormComboBoxDelegate {
@@ -230,11 +222,6 @@ SheetDialog {
                 visible: root.isShare
                 text: "Schedule"
                 description: "Only rescan during scheduled background work."
-            }
-            FormCard.FormLinkDelegate {
-                visible: root.isShare
-                text: "Learn more"
-                url: "http://go.roonlabs.com/Roon/Help_BackgroundWork"
             }
             FormCard.FormDelegateSeparator {}
             FormCard.AbstractFormDelegate {

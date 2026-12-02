@@ -43,7 +43,7 @@ SheetDialog {
         Item1 { text: "\u2022 This Loom is connected to your network." }
         Item1 { text: "\u2022 The other device is powered on and connected to your network." }
         Item1 { text: "\u2022 Roon Server is running on the other device." }
-        Item1 { text: "\u2022 Roon Server on the other device is configured to accept <a href=\"http://go.roonlabs.com/Roon/configureserver\">Remote connections</a>." }
+        Item1 { text: "\u2022 Roon Server on the other device is configured to accept Remote connections." }
         Controls.Label {
             Layout.fillWidth: true
             Layout.topMargin: Kirigami.Units.smallSpacing

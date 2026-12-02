@@ -38,7 +38,6 @@ SheetDialog {
         Roon.muse("storageAddShare", { path: pathField.text.trim(), username: userField.text.trim(), password: passField.text, workgroup: groupField.text.trim() });
     }
     customFooterActions: [
-        Kirigami.Action { text: "Help"; icon.name: "help-contextual"; onTriggered: Qt.openUrlExternally("http://go.roonlabs.com/Roon/kbaddingpaths") },
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Add"; icon.name: "list-add"; enabled: pathField.text.trim() !== "" && !root.pending; onTriggered: root.submit() }
     ]

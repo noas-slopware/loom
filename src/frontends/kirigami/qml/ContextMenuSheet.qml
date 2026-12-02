@@ -276,7 +276,7 @@ Item {
         lyrics: "view-media-lyrics", credits: "user-identity", goAlbum: "media-album-cover", goArtist: "view-media-artist",
         goComposer: "view-media-artist", goPerformer: "view-media-artist", goWork: "view-media-track", fileInfo: "documentinfo",
         export: "document-export", goFolder: "folder-open", viewTracks: "view-media-track", viewAlbums: "media-album-cover",
-        edit: "document-edit", improveImage: "view-preview", hideEssentials: "view-hidden", showEssentials: "view-visible",
+        edit: "document-edit", hideEssentials: "view-hidden", showEssentials: "view-visible",
         deleteTag: "edit-delete", reportJunk: "dialog-warning", move: "folder-symbolic", copy: "edit-copy", saveLocal: "document-save",
         saveMix: "document-save", deletePlaylist: "edit-delete", removeQueue: "list-remove", dismiss: "list-remove",
         ban: "dialog-cancel", unban: "dialog-ok-apply", contributeEssentials: "internet-services"

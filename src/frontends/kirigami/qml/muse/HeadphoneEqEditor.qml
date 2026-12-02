@@ -129,19 +129,15 @@ ColumnLayout {
                     wrapMode: Text.Wrap
                     textFormat: Text.StyledText
                     linkColor: Kirigami.Theme.linkColor
-                    text: "OPRA is an open, community-maintained directory of product information and EQ compensation curves that optimize a wide range of headphone models. For more information or to contribute <a href=\"https://go.roonlabs.com/Roon/OPRA\">see here</a>."
+                    text: "OPRA is an open, community-maintained directory of product information and EQ compensation curves that optimize a wide range of headphone models."
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
                 }
                 Controls.Label {
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap
-                    textFormat: Text.StyledText
-                    linkColor: Kirigami.Theme.linkColor
                     color: Kirigami.Theme.disabledTextColor
-                    text: "Distributed by <a href=\"https://go.roonlabs.com/Roon/OPRA_attribution\">OPRA from Roon</a>"
-                    onLinkActivated: link => Qt.openUrlExternally(link)
-                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                    text: "Distributed by OPRA from Roon"
                 }
             }
         }

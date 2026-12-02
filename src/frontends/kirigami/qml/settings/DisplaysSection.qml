@@ -110,8 +110,7 @@ ColumnLayout {
     FormCard.FormHeader { visible: Roon.webDisplayUrl !== ""; title: "Web display" }
     FormCard.FormCard {
         visible: Roon.webDisplayUrl !== ""
-        FormCard.FormSectionText { text: "Launch a Roon web display in a supported browser. See this article for more information." }
-        FormCard.FormLinkDelegate { text: "See this article"; url: "https://go.roonlabs.com/Roon/kbzonedisplay" }
+        FormCard.FormSectionText { text: "Launch a Roon web display in a supported browser." }
         FormCard.FormDelegateSeparator {}
         FormCard.FormTextDelegate { text: "Web display URL"; description: Roon.webDisplayUrl; descriptionItem.wrapMode: Text.WrapAnywhere }
         FormCard.FormButtonDelegate { text: "Copy link"; icon.name: "edit-copy"; onClicked: clip.copyText(Roon.webDisplayUrl, "URL") }

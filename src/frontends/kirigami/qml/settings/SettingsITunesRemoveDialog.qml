@@ -27,7 +27,7 @@ SheetDialog {
             wrapMode: Text.Wrap
             textFormat: Text.StyledText
             linkColor: Kirigami.Theme.linkColor
-            text: "Roon has a new and improved way to import your iTunes library and playlists. <a href=\"http://go.roonlabs.com/Roon/kbitunes\">Learn more here.</a>"
+            text: "Roon has a new and improved way to import your iTunes library and playlists."
             onLinkActivated: link => Qt.openUrlExternally(link)
         }
         Controls.Label {
@@ -36,15 +36,6 @@ SheetDialog {
             wrapMode: Text.Wrap
             textFormat: Text.StyledText
             text: "You can continue to use Roon's previous iTunes integration for now, but this functionality is no longer available to new users and may eventually be phased out. Finally, because our older iTunes functionality has been replaced, <b>removing this iTunes library from Roon cannot be undone.</b>"
-        }
-        Controls.Label {
-            Layout.fillWidth: true
-            Layout.preferredWidth: Kirigami.Units.gridUnit * 26
-            wrapMode: Text.Wrap
-            textFormat: Text.StyledText
-            linkColor: Kirigami.Theme.linkColor
-            text: "To Learn more about switching to Roon's new iTunes integration, <a href=\"http://go.roonlabs.com/Roon/kbitunesmigrating\">click here.</a>"
-            onLinkActivated: link => Qt.openUrlExternally(link)
         }
         Controls.CheckBox { id: understand; text: "I understand that I will not be able to undo this" }
     }

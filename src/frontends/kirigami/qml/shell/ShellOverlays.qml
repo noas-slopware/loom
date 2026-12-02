@@ -317,8 +317,6 @@ Item {
     }
 
     // ------------------------------------------------------------ support dialog (dialog_settings_help)
-    function openSupport() { supportLoader.active = true; supportLoader.item.open(); }
-    Loader { id: supportLoader; active: false; sourceComponent: SupportDialog { parent: Controls.Overlay.overlay } }
 
     // ------------------------------------------------------------ alert bar (component_alertbar), above the footer
     AlertBar {

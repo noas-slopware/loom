@@ -85,7 +85,6 @@ SheetDialog {
                 wrapMode: Text.Wrap
                 text: "Roon hasn't been able to update metadata in over 7 days."
             }
-            Kirigami.LinkButton { text: "Learn more"; onClicked: Qt.openUrlExternally("https://go.roonlabs.com/Roon/Help_BackgroundWork") }
             Controls.Label {
                 Layout.fillWidth: true
                 visible: !!dlg.stale && !!dlg.stale.detail

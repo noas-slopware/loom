@@ -188,7 +188,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 level: 1
                 wrapMode: Text.WordWrap
-                text: "You need to add music to start experiencing Roon!"
+                text: "You need to add music to start experiencing Loom!"
             }
             Controls.Label {
                 Layout.fillWidth: true

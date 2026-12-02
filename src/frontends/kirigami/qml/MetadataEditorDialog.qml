@@ -294,22 +294,6 @@ SheetDialog {
                             onAddPerformer: root.addPerformer(cell.modelData)
                             onPickImage: root.pickImage(cell.modelData)
                         }
-                        // Roon's Art Director box under "Prefer Roon" of an artist's photo.
-                        Kirigami.AbstractCard {
-                            Layout.fillWidth: true
-                            visible: root.isPerformer && cell.modelData === "mainImage" && sess.pref("mainImage") !== "edit"
-                            contentItem: ColumnLayout {
-                                spacing: Kirigami.Units.smallSpacing
-                                Controls.Label { text: "Valence"; font.weight: Font.DemiBold }
-                                Controls.Label { Layout.fillWidth: true; text: "Improved artist images with Art Director"; wrapMode: Text.Wrap }
-                                Controls.Button {
-                                    flat: true
-                                    text: "Learn more"
-                                    icon.name: "help-about"
-                                    onClicked: Qt.openUrlExternally("http://go.roonlabs.com/Roon/ArtDirector")
-                                }
-                            }
-                        }
                     }
                 }
                 // Box sets: the "Disc metadata" row.

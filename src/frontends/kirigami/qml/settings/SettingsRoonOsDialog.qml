@@ -57,10 +57,6 @@ SheetDialog {
                     }
                 }
             }
-            FormCard.FormLinkDelegate {
-                text: "More about Roon OS"
-                url: "https://go.roonlabs.com/Roon/RoonOSInfo"
-            }
             Repeater {
                 model: root.items
                 delegate: ColumnLayout {

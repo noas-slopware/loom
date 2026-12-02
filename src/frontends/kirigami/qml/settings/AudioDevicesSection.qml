@@ -372,12 +372,6 @@ ColumnLayout {
             Controls.Label { Layout.fillWidth: true; text: (uncertified.device.name || "") + (uncertified.device.ip ? " · " + uncertified.device.ip : ""); font.weight: Font.DemiBold }
             Controls.Label { Layout.fillWidth: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 20; wrapMode: Text.Wrap; text: "Unfortunately, the manufacturer has not yet completed certification for this device." }
             Controls.Label { Layout.fillWidth: true; Layout.preferredWidth: Kirigami.Units.gridUnit * 20; wrapMode: Text.Wrap; text: "Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon." }
-            Controls.Button {
-                flat: true
-                icon.name: "internet-services"
-                text: "Learn more about Roon Ready certification"
-                onClicked: Qt.openUrlExternally("http://go.roonlabs.com/Roon/uncertifiedroonreadylearnmore")
-            }
         }
     }
     // dialog_add_hqplayer
@@ -404,7 +398,7 @@ ColumnLayout {
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 20
                 wrapMode: Text.Wrap
                 textFormat: Text.StyledText
-                text: "Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave \"localhost\". <a href=\"http://go.roonlabs.com/Roon/kbhqplayer\">Knowledge Base</a>"
+                text: "Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave \"localhost\"."
                 onLinkActivated: link => Qt.openUrlExternally(link)
             }
             Controls.Label { text: "Host name or IP address"; color: Kirigami.Theme.disabledTextColor }

@@ -657,7 +657,6 @@ Kirigami.ApplicationWindow {
         case "wizard-audio": hookTimer.run(() => shell.openWizard("audio")); return true;
         case "addedtoast": hookTimer.run(() => Roon.itemAction("album", "14129", "addLibrary", { title: "HAPPY ICECREAM BOX" })); return true;
         case "notifications": hookTimer.run(() => shell.openNotifications(null)); return true;
-        case "support": hookTimer.run(() => shell.openSupport()); return true;
         case "busy": hookTimer.run(() => shell.busy("Loading...")); return true;
         case "undotoast": hookTimer.run(() => shell.showPlayFeedback({ seq: 7, zone: Roon.currentZoneId, text: "Playing 12 tracks", undo: true })); return true;
         case "volfeedback": hookTimer.run(() => shell.showVolumeFeedback("up")); return true;
@@ -796,10 +795,7 @@ Kirigami.ApplicationWindow {
                 if (root.seenToasts[k])
                     continue;
                 root.seenToasts[k] = true;
-                // HQPlayer authorization and signature errors carry Roon's "Learn More" (HQP_Auth).
-                if (x.text && /^(auth|sig)_error_hqplayer$/.test(x.textKey || ""))
-                    root.showPassiveNotification(x.text, "long", "Learn More", () => Qt.openUrlExternally("https://go.roonlabs.com/Roon/HQP_Auth"));
-                else if (x.text && x.sticky)
+                if (x.text && x.sticky)
                     root.showPassiveNotification(x.text, 86400000, "OK", () => {});
                 else if (x.text)
                     root.showPassiveNotification(x.text);
@@ -1183,7 +1179,6 @@ Kirigami.ApplicationWindow {
         // Roon's "Manage profiles" link: Settings, its Profiles page (Loom's "Roon Core" category holds the profiles).
         Controls.MenuItem { text: "Manage profiles"; icon.name: "system-users"; onTriggered: root.go("settings", { section: "core" }) }
     }
-    SettingsHelpDialog { id: settingsHelp }   // Roon's dialog_settings_help
     // The app menu (sidebar header, Roon's host menu init.broo:338-348): bookmarks, Settings, Keyboard shortcuts, "About"
     // (Settings, About), "Help" (Roon's help pages), About Loom.
     SheetMenu {
@@ -1195,16 +1190,12 @@ Kirigami.ApplicationWindow {
         Controls.MenuItem { text: "Keyboard shortcuts"; icon.name: "input-keyboard"; onTriggered: shortcutsDialog.open() }
         Controls.MenuSeparator {}
         Controls.MenuItem { text: "About"; icon.name: "help-about"; onTriggered: { if (root.compact) drawer.close(); root.go("settings", { section: "about" }); } }
-        Controls.MenuItem { text: "Help"; icon.name: "help-contents"; onTriggered: Qt.openUrlExternally("http://go.roonlabs.com/Roon/help") }
         Controls.MenuItem { text: "About Loom"; icon.source: "qrc:/loom/icons/codes.noa.Loom.svg"; onTriggered: { if (root.compact) drawer.close(); root.showPage("about"); } }
     }
-    // Roon's sidebar "More" menu (sidebar_context_menu, home.broo:4644-4670): "Community", "Support" (the support
-    // dialog), "Roon Store", then "Enter full screen" / "Exit full screen". Each closes the sidebar on a phone.
+    // Roon's sidebar "More" menu (sidebar_context_menu, home.broo:4644-4670): "Enter full screen" / "Exit full screen"
+    // (Community, Support and Roon Store are Roon identity: not offered). Closes the sidebar on a phone.
     SheetMenu {
         id: moreMenu
-        Controls.MenuItem { text: "Community"; icon.name: "system-users"; onTriggered: { if (root.compact) drawer.close(); Qt.openUrlExternally("https://go.roonlabs.com/Roon/community"); } }
-        Controls.MenuItem { text: "Support"; icon.name: "help-contents"; onTriggered: { if (root.compact) drawer.close(); shell.openSupport(); } }
-        Controls.MenuItem { text: "Roon Store"; icon.name: "applications-shopping"; onTriggered: { if (root.compact) drawer.close(); Qt.openUrlExternally("https://go.roonlabs.com/Roon/sidebar-roonstore"); } }
         Controls.MenuItem {
             text: root.visibility === Window.FullScreen ? "Exit full screen" : "Enter full screen"
             icon.name: root.visibility === Window.FullScreen ? "view-restore" : "view-fullscreen"

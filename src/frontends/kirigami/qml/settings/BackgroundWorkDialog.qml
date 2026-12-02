@@ -79,7 +79,6 @@ SheetDialog {
             Layout.preferredWidth: Kirigami.Units.gridUnit * 26
             maximumWidth: Kirigami.Units.gridUnit * 80
             FormCard.FormSectionText { text: "Configure when your server can run background metadata updates and maintenance processes." }
-            FormCard.FormLinkDelegate { text: "Learn more"; url: "https://go.roonlabs.com/Roon/Help_BackgroundWork" }
             FormCard.FormDelegateSeparator {}
             FormCard.FormSwitchDelegate {
                 text: "Disable schedule (run continuously)"
