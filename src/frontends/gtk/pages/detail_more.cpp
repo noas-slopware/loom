@@ -645,6 +645,11 @@ const bool kDupHooks = [] {
     pageShotHooks()["dupsome"] = [show] { return show(3, 12, "Playlist", false); };
     pageShotHooks()["dupone"] = [show] { return show(1, 1, "Playlist", false); };
     pageShotHooks()["dupnew"] = [show] { return show(2, 5, "Selection", true); };
+    // the Add to playlist picker for one track: steps "text:picker-new-name=<name>;click:picker-new-create" run the New playlist check
+    pageShotHooks()["pickernew"] = [] {
+        openPlaylistPicker("track", "7001", J(), true, nullptr);
+        return (GtkWidget *)nullptr;
+    };
     return true;
 }();
 } // namespace

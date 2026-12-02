@@ -1138,6 +1138,8 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
         GtkWidget *row = adw_entry_row_new();
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "New playlist");
         GtkWidget *create = gtk_button_new_with_label("Create");
+        gtk_widget_set_name(row, "picker-new-name");
+        gtk_widget_set_name(create, "picker-new-create");
         addClasses(create, {"suggested-action"});
         gtk_widget_set_valign(create, GTK_ALIGN_CENTER);
         gtk_widget_set_sensitive(create, FALSE);
