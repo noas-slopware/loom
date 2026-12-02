@@ -21,6 +21,8 @@ add_executable(loom-tui
     Muse.cpp
     Streaming.cpp
     Search.cpp
+    Shell.cpp
+    Focus.cpp
     Pages.cpp
     Editors.cpp
 )

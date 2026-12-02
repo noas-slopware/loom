@@ -160,6 +160,22 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Focus.cpp
+    Json focusView(const std::string &page) const;
+    void focusApply(const std::string &page, Json focus);
+    void openFocus();
+    void openFocusMore(const std::string &cid);
+    // Shell.cpp
+    std::string statusLine() const;
+    void alertsChanged();
+    void openShellMenu();
+    void openNewPlaylistMenu();
+    void openProfileMenu();
+    void openCores();
+    void openBookmarks();
+    void addBookmarkHere();
+    void openManageBookmarks();
+    void bookmarkOpened();
     // Search.cpp
     const std::vector<std::pair<std::string, std::pair<std::string, std::string>>> &searchSections() const;
     void openSearchAll(const std::string &field);
@@ -364,6 +380,7 @@ private:
     std::string m_radioAdded, m_queueScope = "all", m_searchFilter;
     bool m_libOnly = false;
     int m_suggestSel = -1;
+    std::set<std::string> m_toastsSeen;
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;

@@ -267,6 +267,18 @@ int App::run()
             m_album.clamp(int(jget(m_store.prop("album"), "tracks").size()), 1);
         if (name == "playFeedback")
             playFeedbackChanged();
+        if (name == "alerts")
+            alertsChanged();
+        if (name == "browserJump") {
+            const Json &bj = m_store.prop("browserJump");
+            if (jstr(bj, "status") == "cannotJump" || jstr(bj, "status") == "invalid") {
+                showMessage(jstr(bj, "message").empty() ? "You can't quick jump using this sort method." : jstr(bj, "message"), 4000);
+            } else if (jint(bj, "index") >= 0 && m_view == View::Library) {
+                (m_libTab == 0 ? m_albums : m_libTab == 1 ? m_artists : m_libTab == 2 ? m_tracks : m_libTab == 3 ? m_composers : m_works).sel = jint(bj, "index");
+            }
+        }
+        if (name == "bookmarkOpen")
+            bookmarkOpened();
         if (name == "trackMenu" && m_menuWait) {
             m_menuWait = false;
             showItemMenu();
@@ -822,6 +834,12 @@ bool App::handleGlobal(const InputEvent &e)
         return false;
     case ':':
         openSettings();
+        return true;
+    case KeyF5:
+        openBookmarks();
+        return true;
+    case KeyF10:
+        openShellMenu();
         return true;
     case KeyF8:
         openBrowseMenu();

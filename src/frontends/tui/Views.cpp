@@ -221,8 +221,8 @@ void App::drawPlayer()
         m_screen.field(0, yRule, " " + m_confirmText + "  [y/N]", Style{}.withFg(m_theme.red).with(AttrBold), W);
     } else if (!m_message.empty()) {
         m_screen.field(0, yRule, " " + m_message, accent.with(AttrBold), W);
-    } else if (!m_status.empty() && m_ipc.ready()) {
-        m_screen.field(0, yRule, " " + m_status, dim, W);
+    } else if (!statusLine().empty() && m_ipc.ready()) {
+        m_screen.field(0, yRule, " " + statusLine(), dim, W);
     } else {
         m_screen.hline(0, yRule, W, Style{}.withFg(m_theme.rule));
     }
@@ -1285,6 +1285,14 @@ bool App::handleView(const InputEvent &e)
         }
         if (k == 'V') {
             openPlayViewMenu(libPage(m_libTab));
+            return true;
+        }
+        if (k == 'F') {
+            openFocus();
+            return true;
+        }
+        if (k == 'J') {   // Roon's type-to-jump: the first row that starts with the text (or the date, number, length the sort is by)
+            openPrompt("Jump to", "", [this](const std::string &t) { m_ipc.call("browserJump", Json{{"page", libPage(m_libTab)}, {"text", base::trimmed(t)}}); });
             return true;
         }
         const char *models[] = {"albums", "artists", "library:tracks", "library:composers", "library:works"};
