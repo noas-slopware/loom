@@ -570,6 +570,7 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
     sync();
     GtkWidget *apply = gtk_button_new_with_label("Apply");
     addClasses(apply, {"suggested-action", "pill"});
+    gtk_widget_set_name(apply, "focus-number-apply");
     GtkWidget *cancel = gtk_button_new_with_label("Cancel");
     addClasses(cancel, {"pill"});
     AdwDialog *d = newDialog(dialogTitle, 420, 0, box, bottomBar({cancel, apply}));
@@ -612,9 +613,54 @@ void listDialog(JsonObject *column)
     GtkWidget *box = vbox(12);
     setMargins(box, 12, 18, 6, 18);
     GtkWidget *entry = nullptr;
+    // LB-29 "Focus on tags": whose tags (My Tags, each other profile) and Shared Tags; the picks ride along on every focusMore
+    const bool isTags = cid.size() >= 4 && lower(cid).compare(cid.size() - 4, 4, "tags") == 0;
+    struct TagAsk {
+        std::string profile, filter;
+        bool shared = false;
+    };
+    auto ask = std::make_shared<TagAsk>();
+    auto send = [cid, ask, isTags] {
+        J a{{"column", cid}, {"filter", ask->filter}};
+        if (isTags && (!ask->profile.empty() || ask->shared))
+            a.set("tagProfile", ask->profile).set("sharedTags", ask->shared);
+        S().call("focusMore", a);
+    };
     if (remote) {
-        entry = delayedEntry("Search " + lower(jstr(column, "title")), 300, [cid](const std::string &t) { S().call("focusMore", J{{"column", cid}, {"filter", t}}); });
+        entry = delayedEntry("Search " + lower(jstr(column, "title")), 300, [ask, send](const std::string &t) {
+            ask->filter = t;
+            send();
+        });
         gtk_box_append(GTK_BOX(box), entry);
+    }
+    if (isTags && remote) {
+        GtkWidget *whose = hbox(12);
+        std::vector<std::pair<std::string, std::string>> owners{{"", "My Tags"}};
+        JsonArray *profs = S().propArr("profiles");
+        for (guint i = 0; i < jlen(profs); ++i)
+            if (jstr(jat(profs, i), "id") != S().propStr("profileId"))
+                owners.emplace_back(jstr(jat(profs, i), "id"), jstr(jat(profs, i), "name"));
+        GtkStringList *names = gtk_string_list_new(nullptr);
+        for (const auto &o : owners)
+            gtk_string_list_append(names, o.second.c_str());
+        GtkWidget *dd = gtk_drop_down_new(G_LIST_MODEL(names), nullptr);
+        gtk_widget_set_name(dd, "focus-tags-whose");
+        gtk_widget_set_hexpand(dd, TRUE);
+        gtk_accessible_update_property(GTK_ACCESSIBLE(dd), GTK_ACCESSIBLE_PROPERTY_LABEL, "Whose tags", -1);
+        on(dd, "notify::selected", [dd, owners, ask, send] {
+            const guint i = gtk_drop_down_get_selected(GTK_DROP_DOWN(dd));
+            ask->profile = i < owners.size() ? owners[i].first : std::string();
+            send();
+        });
+        gtk_box_append(GTK_BOX(whose), dd);
+        GtkWidget *shared = gtk_check_button_new_with_label("Shared Tags");
+        gtk_widget_set_name(shared, "focus-tags-shared");
+        on(shared, "toggled", [shared, ask, send] {
+            ask->shared = gtk_check_button_get_active(GTK_CHECK_BUTTON(shared));
+            send();
+        });
+        gtk_box_append(GTK_BOX(whose), shared);
+        gtk_box_append(GTK_BOX(box), whose);
     }
     st->list = boxedList();
     GtkWidget *sw = gtk_scrolled_window_new();
@@ -916,6 +962,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
         const bool on_ = range ? std::any_of(ap.begin(), ap.end(), [&](const J &x) { return jstr(x.obj(), "column") == vid; }) : isApplied(cid, vid);
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "focus-value"});
+        gtk_widget_set_name(b, ("focus-value-" + vid).c_str());
         if (on_)
             gtk_widget_add_css_class(b, "applied");
         GtkWidget *bl = hbox(8);

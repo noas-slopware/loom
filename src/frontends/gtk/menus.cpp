@@ -539,9 +539,8 @@ void entryChosen(Menu *m, const J &entry)
         return;
     }
     if (id == "move") { movePlaylist(oid); return; }
-    if (id == "copy") {
-        prompt("Copy playlist", "", title + " (copy)", "Copy",
-               [oid](const std::string &name) { S().call("itemAction", J{{"kind", "playlist"}, {"oid", oid}, {"action", "copy"}, {"args", J{{"name", name}}}}); });
+    if (id == "copy") {   // LB-102: dialog_playlist_folder_browser as "Copy playlist" ("Copy here", "New folder", "Cancel")
+        playlistFolderBrowser(oid, true);
         return;
     }
     if (id == "deletePlaylist") { confirmDeletePlaylist(oid); return; }
