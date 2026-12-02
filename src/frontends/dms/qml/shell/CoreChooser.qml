@@ -10,6 +10,7 @@ import Loom
 Popup {
     id: root
     signal needHelpFinding
+    signal configureRoonOs
     modal: true
     dim: true
     focus: true
@@ -122,6 +123,13 @@ Popup {
                 variant: "text"
                 text: "Need help finding your Roon Server?"
                 onClicked: { root.close(); root.needHelpFinding(); }
+            }
+            // "Configure Roon OS devices" (login.broo:1377): the Roon OS devices on the network.
+            DButton {
+                variant: "text"
+                iconName: "search"
+                text: "Configure Roon OS devices"
+                onClicked: root.configureRoonOs()
             }
             Rectangle {
                 width: parent.width

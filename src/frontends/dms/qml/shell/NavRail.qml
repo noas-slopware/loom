@@ -17,6 +17,13 @@ Item {
     signal navigateTo(string page)
     signal search
     signal toggle
+    // Roon's sidebar bottom bar (home.broo:4842-4930): forward, background work, notifications, bookmarks, settings, profile, More.
+    property bool canForward: false
+    signal forward
+    signal openSettings
+    signal openAlerts
+    signal openNotifications
+    signal showMenu(string which, var anchorItem)
 
     // Expand/collapse: everything inside is laid out for the target width at once
     // (layoutWidth), and only the rail's visible width moves, clipped, so items never squeeze
@@ -139,7 +146,7 @@ Item {
         id: flick
         anchors.top: top.bottom
         anchors.topMargin: Ui.spacingS
-        anchors.bottom: parent.bottom
+        anchors.bottom: bottomBar.visible ? bottomBar.top : parent.bottom
         width: root.layoutWidth
         contentHeight: col.height + Ui.spacingL
         clip: true
@@ -272,6 +279,36 @@ Item {
             // Roon's bottom row while full screen (sidebar_exit_fullscreen).
             Divider { visible: root.fullScreen }
             RailItem { visible: root.fullScreen; expanded: root.expanded; icon: "fullscreen_exit"; text: "Exit full screen"; onClicked: root.exitFullScreen() }
+        }
+    }
+    // The bottom bar: shown while the rail is expanded (the collapsed rail has no room for seven buttons).
+    readonly property bool working: (Roon.alerts.items || []).some(a => a.severity === "progress" && !a.complete) || !!Roon.exportRun.running
+    Rectangle {
+        id: bottomBar
+        visible: root.expanded
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        width: root.layoutWidth
+        height: 52
+        color: "transparent"
+        Rectangle { anchors.top: parent.top; width: parent.width - Ui.spacingXL; x: Ui.spacingM; height: 1; color: Theme.outlineVariant }
+        Row {
+            anchors.centerIn: parent
+            spacing: 0
+            DIconButton { icon: "arrow_forward"; tooltip: "Forward"; buttonSize: 36; iconSize: Ui.iconSizeMedium; enabled: root.canForward; onClicked: root.forward() }
+            DIconButton {
+                visible: (Roon.alerts.total || 0) > 0 || root.working
+                icon: (Roon.alerts.count || 0) > 0 ? "warning" : "sync"
+                iconColor: (Roon.alerts.count || 0) > 0 ? Theme.error : Theme.onSurfaceVariant
+                tooltip: (Roon.alerts.count || 0) > 0 ? "Alerts" : "Background work"
+                buttonSize: 36; iconSize: Ui.iconSizeMedium
+                onClicked: root.openAlerts()
+            }
+            DIconButton { visible: !!Roon.coreMessages.hasMessages; icon: "notifications"; tooltip: "Notifications"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.openNotifications() }
+            DIconButton { id: bbBookmarks; icon: "bookmark"; tooltip: "Bookmarks"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("bookmarks", bbBookmarks) }
+            DIconButton { icon: "settings"; tooltip: "Settings"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.openSettings() }
+            DIconButton { id: bbProfile; icon: "account_circle"; tooltip: "Profile"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("profile", bbProfile) }
+            DIconButton { id: bbMore; icon: "more_horiz"; tooltip: "More"; buttonSize: 36; iconSize: Ui.iconSizeMedium; onClicked: root.showMenu("more", bbMore) }
         }
     }
     property bool fullScreen: false

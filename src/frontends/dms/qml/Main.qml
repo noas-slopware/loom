@@ -107,6 +107,7 @@ ApplicationWindow {
         case "homemore": return homeMorePage;
         case "discover": return discoverPage;
         case "genres": return genresPage;
+        case "nugstracks": return nugsTracksPage;
         case "genre": return genrePage;
         case "genrealbums": return genreAlbumsPage;
         case "genreartists": return genreArtistsPage;
@@ -1305,6 +1306,12 @@ ApplicationWindow {
         onSearch: { win.drawerOpen = false; win.openSearchPopup(); }
         onOpenPlaylist: oid => { win.drawerOpen = false; win.openPlaylist(oid); }
         onToggle: win.toggleRail()
+        canForward: win.historyIndex < win.history.length - 1
+        onForward: win.forward()
+        onOpenSettings: { win.drawerOpen = false; win.navigate("settings"); }
+        onOpenAlerts: alertsDlg.open()
+        onOpenNotifications: topBar.openNotifications()
+        onShowMenu: (which, item) => topBar.showMenuAt(which, item)
         onNewPlaylist: playlistActions.newPlaylist()
         onNewSmartPlaylist: playlistActions.newSmartPlaylist()
         fullScreen: win.visibility === Window.FullScreen
@@ -1605,6 +1612,10 @@ ApplicationWindow {
             onOpenCategory: row => shellA.openCategory(row)
             onOpenAll: (list, title, args) => win.navigate("radioall", { list: list, title: title, args: args })
         }
+    }
+    Component {
+        id: nugsTracksPage
+        NugsTracksPage { tracks: win.current.args.tracks || []; onTrackMenu: (oid, item) => win.openTrackMenu(oid, item, { context: "search" }) }
     }
     Component {
         id: genresPage

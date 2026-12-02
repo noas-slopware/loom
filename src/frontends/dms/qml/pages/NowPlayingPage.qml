@@ -196,6 +196,9 @@ Item {
         anchors.fill: parent
         imageKey: root.np.image || ""
         photoKey: root.hero && root.artistBackground ? (root.artist.banner || root.artist.image || "") : ""
+        textPage: ["Lyrics", "Composition", "Review", "Bio", "Credits"].indexOf(root.current) >= 0
+        channel: root.channelMode
+        clean: root.current === "Clean"
     }
 
     StyledText {
@@ -296,11 +299,35 @@ Item {
             DIconButton { icon: "close"; tooltip: "Stop"; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.stop() }
         }
         // A live radio channel: the station (and its place), a card that opens the station page.
-        Column {
+        // The card (fullscreen_now_playing.radio_station_details) opens the station page; the heart (radio_favorite) adds the
+        // station to My Live Radio or takes it out.
+        Item {
             visible: root.channelMode
             width: parent.width
-            StyledText { width: parent.width; text: root.channel.name || ""; font.pixelSize: Ui.fontSizeXXLarge; wrapMode: Text.WordWrap }
-            StyledText { visible: text !== ""; text: root.channel.location || ""; color: Theme.onSurfaceVariant }
+            height: stationCard.height
+            Column {
+                id: stationCard
+                width: parent.width - stationHeart.width - Ui.spacingS
+                StyledText { width: parent.width; text: root.channel.name || ""; font.pixelSize: Ui.fontSizeXXLarge; wrapMode: Text.WordWrap }
+                StyledText { visible: text !== ""; text: root.channel.location || ""; color: Theme.onSurfaceVariant }
+            }
+            MouseArea {
+                anchors.fill: stationCard
+                cursorShape: Qt.PointingHandCursor
+                enabled: !!(root.channel.key || root.channel.oid)
+                onClicked: Window.window.navigate("radiostation", { key: String(root.channel.key || root.channel.oid) })
+            }
+            DIconButton {
+                id: stationHeart
+                anchors.right: parent.right
+                anchors.top: parent.top
+                visible: !!(root.channel.oid || root.channel.key)
+                icon: "favorite"
+                iconFilled: !!root.channel.inLibrary
+                iconColor: root.channel.inLibrary ? Theme.error : Theme.onSurfaceVariant
+                tooltip: root.channel.inLibrary ? "Remove from library" : "Add to library"
+                onClicked: Roon.muse("stationLibrary", { oid: root.channel.oid || root.channel.key, add: !root.channel.inLibrary })
+            }
         }
         // Roon's red marks above the title.
         StyledText {

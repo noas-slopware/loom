@@ -514,6 +514,8 @@ Item {
     }
 
     TrayIcon { win: root.win }
+    BigImageDialog { id: bigImage }
+    Connections { target: Ui; function onBigImage(key) { bigImage.show(key); } }
 
     // ---- Onboarding wizards (SH-80, SH-81) and Add Music (HM-53) -----------------------------------
     OnboardingWizard { id: wizard; onAddFolder: root.win.navigate("settings", { tab: "storage", addFolder: true }) }
@@ -537,7 +539,8 @@ Item {
 
     // ---- Core chooser (SH-71) and "Select a different Roon Server" ----------------------------------
     signal needHelpFinding
-    CoreChooser { id: chooser; onNeedHelpFinding: root.needHelpFinding() }
+    RoonOsDialog { id: roonOs }
+    CoreChooser { id: chooser; onNeedHelpFinding: root.needHelpFinding(); onConfigureRoonOs: roonOs.begin() }
     function chooseCore() { chooser.open(); }
     // At start without a chosen Core and several to pick from: Roon's chooser comes first.
     Timer {

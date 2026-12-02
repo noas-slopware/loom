@@ -28,6 +28,13 @@ Flickable {
     readonly property string recentTab: homeStore.recentsTab
     property bool singles: false
     property int pick: 0
+    // Select Home cells (HM-41): Ctrl+click / long-press, one kind at a time, the shared bar (surface home).
+    MixedSelection { id: homeSel }
+    readonly property alias sel: homeSel.state
+    readonly property bool selecting: homeSel.active
+    function closeSelection() { homeSel.close(); }
+    Keys.onEscapePressed: if (selecting) closeSelection()
+    SelectionBar { parent: root.parent; sel: homeSel.state; visible: homeSel.active }
 
     function openStatsMore(kind) { statsMore.openFor(kind); }
     Component.onCompleted: Roon.loadHome()
@@ -87,7 +94,11 @@ Flickable {
             subtitle: card.row.kind === "track" ? "on " + (card.row.detail || card.row.album || "") : (card.row.artist || card.row.subtitle || "")
             detail: card.row.kind === "track" ? "by " + (card.row.subtitle || card.row.artist || "") : (card.row.format || card.row.when || "")
             circle: card.round
-            onClicked: card.activated()
+            selectable: homeSel.pickable(card.row)
+            selecting: homeSel.active
+            ticked: homeSel.ticked(card.row)
+            onSelectRequested: homeSel.pick(card.row)
+            onClicked: homeSel.active && homeSel.pickable(card.row) ? homeSel.pick(card.row) : card.activated()
             menuKind: !card.row.oid ? "" : card.menuAs !== "" ? card.menuAs : ["album", "track", "artist", "work", "playlist", "tag", "station"].indexOf(card.row.kind) >= 0 ? card.row.kind : card.row.kind === "show" ? "album" : ""
             menuOid: card.row.oid || ""
             menuHint: Object.assign({ title: card.row.title || "", subtitle: card.row.artist || card.row.subtitle || "", image: card.row.image || "", albumKey: card.row.key || "", key: card.row.key || "", round: card.round }, card.extraHint)

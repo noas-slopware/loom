@@ -105,6 +105,27 @@ Flickable {
             }
         return { context: "albumTrack", title: t.title || "", credited: credited };
     }
+    // Roon's menu_track_credits: sections Composers, Conductors, Performers, Ensembles, each a list of names; a tap goes to the artist.
+    function creditItems(t) {
+        const seen = {}, out = [];
+        const groups = [["Composers", "composedBy"], ["Conductors", "conductedBy"], ["Performers", "performedBy"], ["Ensembles", "ensembles"]];
+        for (const g of groups) {
+            const ppl = [];
+            for (const p of ((t || {})[g[1]] || []))
+                if (p && (p.key || p.oid) && !seen[g[1] + (p.key || p.oid)]) { seen[g[1] + (p.key || p.oid)] = true; ppl.push(p); }
+            if (ppl.length) {
+                out.push({ header: true, text: g[0] });
+                for (const p of ppl) out.push({ text: p.name, icon: "person", action: String(p.key || "") + "\u0001" + String(p.oid || "") });
+            }
+        }
+        return out;
+    }
+    DMenu {
+        id: creditsMenu
+        property var track: null
+        items: root.creditItems(track)
+        onTriggered: a => { const i = a.indexOf("\u0001"); Window.window.openArtist(a.slice(0, i), a.slice(i + 1)); }
+    }
     readonly property real margin: Ui.spacingXL
 
     contentHeight: col.height + Ui.spacingXXL
@@ -1097,6 +1118,14 @@ Flickable {
                                 MouseArea { id: playsHover; width: 44; height: parent.height; hoverEnabled: true; acceptedButtons: Qt.NoButton }
                                 Loader { active: playsHover.containsMouse && !!tr.modelData.lastPlayed; sourceComponent: Item { DTooltip { target: playsHover; text: "Last played " + tr.modelData.lastPlayed } } }
                             }
+                        }
+                        // Narrow rows: the credits button (Roon's menu_track_credits).
+                        DIconButton {
+                            id: creditsBtn
+                            visible: Ui.compact && root.creditItems(tr.modelData).length > 0
+                            anchors.right: more.left; anchors.verticalCenter: parent.verticalCenter
+                            icon: "badge"; tooltip: "Credits"
+                            onClicked: { creditsMenu.track = tr.modelData; creditsMenu.parent = creditsBtn; creditsMenu.x = creditsBtn.width - creditsMenu.width; creditsMenu.y = creditsBtn.height; creditsMenu.open(); }
                         }
                         DIconButton { id: more; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "more_horiz"; tooltip: "More"; onClicked: root.trackMenu(tr.modelData.oid, more, root.trackHint(tr.modelData)) }
                     }

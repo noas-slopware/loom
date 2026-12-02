@@ -20,6 +20,8 @@ QtObject {
     signal mergeFinished(bool ok)
     // Roon's busy window (win_spinner): a call that waits for the Core's answer asks for it with one of
     // the label__spinner_* texts, the shell (ShellA) shows it until busyDone (widgets/CallResultWatcher).
+    // An editor's artwork preview asks for Roon's bigger_image_dialog (shell/BigImageDialog, hosted by ShellA).
+    signal bigImage(string key)
     signal busy(string text)
     signal busyDone
     // An item menu's "Edit..." (Roon: the track and album editors).

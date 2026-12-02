@@ -16,6 +16,13 @@ Flickable {
     readonly property var d: Roon.discover || ({})
     readonly property var shelves: d.shelves || ({})
     readonly property real margin: Ui.spacingXL
+    // Discover boxes are selectable (HM-51): the same multi-select as Home's cells (surface home).
+    MixedSelection { id: boxSel }
+    readonly property alias sel: boxSel.state
+    readonly property bool selecting: boxSel.active
+    function closeSelection() { boxSel.close(); }
+    Keys.onEscapePressed: if (selecting) closeSelection()
+    SelectionBar { parent: root.parent; sel: boxSel.state; visible: boxSel.active }
     contentHeight: col.height + Ui.spacingXXL
     clip: true
     boundsBehavior: Flickable.StopAtBounds
@@ -112,7 +119,12 @@ Flickable {
                     // loomd's `caption` is Roon's line for the box ("Added N days ago", "Genre", ...).
                     detail: modelData.caption || (modelData.genreTitle ? "Genre" : "") || root.caption(shelf.key, modelData)
                     playable: shelf.kind === "album" || (shelf.kind === "track" && !!modelData.oid) || shelf.kind === "work"
+                    selectable: boxSel.pickable(modelData, shelf.kind)
+                    selecting: boxSel.active
+                    ticked: boxSel.ticked(modelData, shelf.kind)
+                    onSelectRequested: boxSel.pick(modelData, shelf.kind)
                     onClicked: {
+                        if (boxSel.active && boxSel.pickable(modelData, shelf.kind)) { boxSel.pick(modelData, shelf.kind); return; }
                         // Genre boxes (styles, style decades) open the genre; decades the decade's albums.
                         if (modelData.genre && (shelf.key === "styles" || shelf.key === "styleDecades")) root.openGenre(modelData.genre);
                         else if (shelf.key === "decades" && modelData.decade) root.openViewAll("Discover", modelData.decade + "s", root.shelves.decades.filter(r => r.decade === modelData.decade));

@@ -35,6 +35,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/PageHeader.qml
         qml/widgets/ConnectedButtonGroup.qml
         qml/widgets/SelectionState.qml
+        qml/widgets/MixedSelection.qml
         qml/widgets/ListRow.qml
         qml/widgets/Carousel.qml
         qml/widgets/LyricsView.qml
@@ -151,6 +152,8 @@ qt_add_qml_module(loom-dms
         qml/shell/EditorDialog.qml
         qml/shell/ShellA.qml
         qml/shell/TrayIcon.qml
+        qml/shell/RoonOsDialog.qml
+        qml/shell/BigImageDialog.qml
         qml/shell/FolderTree.qml
         qml/shell/OnboardingWizard.qml
         qml/shell/AddMusicDialog.qml
@@ -235,6 +238,7 @@ qt_add_qml_module(loom-dms
         qml/pages/RadioStationPage.qml
         qml/pages/NugsPage.qml
         qml/pages/GenresGridPage.qml
+        qml/pages/NugsTracksPage.qml
         qml/pages/LibraryEmpty.qml
 )
 

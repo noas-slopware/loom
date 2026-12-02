@@ -16,6 +16,11 @@ Item {
     id: root
     property string imageKey
     property string photoKey
+    // Roon's overlay per page (albumblurbg / channelblurbg ...): art pages get a lighter wash than text pages, a channel the
+    // heavier one, and Clean sits on black.
+    property bool textPage: false
+    property bool channel: false
+    property bool clean: false
     property real radius: Theme.radius("xl")
 
     readonly property real extent: Math.max(width, height) * 1.1
@@ -106,7 +111,9 @@ Item {
     Rectangle {
         anchors.fill: parent
         radius: root.radius
-        color: Theme.withAlpha(Theme.surface, root.photoKey !== "" ? (Theme.isLight ? 0.4 : 0.55) : (Theme.isLight ? 0.55 : 0.6))
+        color: root.clean ? Theme.withAlpha("#000000", 0.9)
+             : Theme.withAlpha(Theme.surface, (root.photoKey !== "" ? (Theme.isLight ? 0.4 : 0.55) : (Theme.isLight ? 0.55 : 0.6))
+                                              + (root.textPage ? 0.18 : 0) + (root.channel ? 0.1 : 0))
     }
     Rectangle {
         anchors.fill: parent

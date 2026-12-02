@@ -81,6 +81,12 @@ DDialog {
             imageKey: { const v = root.unit("mainImage").value; return v && v.key ? v.key : ""; }
             placeholderIcon: root.isPerformer ? "person" : root.isWork ? "music_note" : "album"
             requestSize: 112
+            // The preview opens Roon's bigger image dialog.
+            MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: { const v = root.unit("mainImage").value; if (v && v.key) Ui.bigImage(v.key); }
+            }
         }
         Column {
             width: parent.width - 56 - Ui.spacingM
