@@ -109,13 +109,17 @@ GtkWidget *sortDropdown(const std::string &id, bool frequency, std::function<voi
 // A station tile: the picture with a play button, the name and the place; a click opens the station's page.
 GtkWidget *stationTile(JsonObject *r)
 {
-    // The same cell every other grid has (a cover that fills its column, play on hover, title and subtitle, the right-click menu): a click
-    // opens the station's page, the play button starts it.
+    // The same cell every other grid has (a cover that fills its column, play on hover, title and subtitle, the right-click menu). Roon's
+    // station tile: a click plays the station's default stream (as the play button does), the name opens the station's page.
     CellOptions o{false, 168, true, "station"};
-    o.open = [](JsonObject *row) { app().go("radiostation", {{"key", jstr(row, "key")}}); };
+    o.open = [](JsonObject *row) { S().call("activateRow", J(row)); };
+    o.titleOpen = [](JsonObject *row) { app().go("radiostation", {{"key", jstr(row, "key")}}); };
+    o.placeholder = "loom-radio-symbolic";
     auto *cell = new AlbumCell(o);
     cell->onPlay = [](JsonObject *row) { S().call("activateRow", J(row)); };
-    cell->set(r);
+    J row(r);   // its menu is the station's, whatever kind the row says
+    row.set("kind", "station");
+    cell->set(row.obj());
     return cell->widget();
 }
 

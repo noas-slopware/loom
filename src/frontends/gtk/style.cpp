@@ -192,6 +192,9 @@ gridview.cell-grid { padding: $gridinset_top $gridinset $gridinset $gridinset; }
 gridview.cell-grid > child { padding: $cellhalf; }
 /* a sidebar section's title starts where its rows' icons do (a row: 6 margin + 14 padding + the icon's own 3; the title: 6 box margin + this) */
 sidebar .navigation-sidebar > .header > box > .heading { margin-left: 17px; }
+/* a cell's title that is a link (a station's name opens its page) reads as the title until hovered (a theme colours links: here, above it) */
+.album-cell .cell-title > link { color: inherit; text-decoration: none; }
+.album-cell .cell-title > link:hover { text-decoration: underline; }
 .page-block { margin-left: $gutter; margin-right: $gutter; }
 .narrow .page-block { margin-left: $gutter_narrow; margin-right: $gutter_narrow; }
 )css";

@@ -1123,10 +1123,19 @@ Player::Player(App &a)
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     gtk_widget_set_vexpand(clamp, TRUE);
     // the gallery strip beside the cover (images and PDFs; rotates the art when that setting is on)
+    // A spacer as wide as the strip on the other side keeps the cover on the column's centre line, over the title and the controls.
     GtkWidget *artRow = hbox(sp::s);
     gtk_widget_set_hexpand(clamp, TRUE);
+    GtkWidget *strip = npGalleryStrip(npCover);
+    GtkWidget *balance = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
+    GtkSizeGroup *sg = gtk_size_group_new(GTK_SIZE_GROUP_HORIZONTAL);
+    gtk_size_group_add_widget(sg, strip);
+    gtk_size_group_add_widget(sg, balance);
+    g_object_set_data_full(G_OBJECT(artRow), "balance-group", sg, g_object_unref);
+    g_object_bind_property(strip, "visible", balance, "visible", G_BINDING_SYNC_CREATE);
+    gtk_box_append(GTK_BOX(artRow), balance);
     gtk_box_append(GTK_BOX(artRow), clamp);
-    gtk_box_append(GTK_BOX(artRow), npGalleryStrip(npCover));
+    gtk_box_append(GTK_BOX(artRow), strip);
     gtk_widget_set_vexpand(artRow, TRUE);
     gtk_box_append(GTK_BOX(pcol), artRow);
     GtkWidget *info = vbox(sp::xs);

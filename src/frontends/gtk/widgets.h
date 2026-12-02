@@ -112,6 +112,8 @@ struct CellOptions {
     Selection *select = nullptr;  // multi-select: the cell gets a check (shown in select mode) and a click toggles it there
     std::string selectRole;       // the row's field that names the item in the selection (oid)
     std::function<void(JsonObject *)> open;   // replaces the default click (open the item); empty: the default
+    std::function<void(JsonObject *)> titleOpen;   // the title is a link that does this (a station tile: a click plays, the name opens its page)
+    const char *placeholder = nullptr;   // the empty cover's icon (default: a disc)
 };
 // A grid cell with update(): GridView factories reuse one per slot.
 class AlbumCell {
@@ -125,6 +127,7 @@ public:
     void setLines(const std::string &sub, const std::string &detail);
     void setWidth(int w);
     void setTitleLines(int n);   // 2 in a grid, 1 on a shelf
+    GtkWidget *titleLabel() const { return m_title; }
     int baseSize() const { return m_opts.size; }
     bool round() const { return m_opts.round; }   // a shelf's cells share its width out so the last visible one ends on the gutter
     std::function<void(JsonObject *)> onOpen;   // default: open album / artist / playlist by kind
@@ -134,6 +137,7 @@ public:
 private:
     CellOptions m_opts;
     GtkWidget *m_root, *m_cover, *m_title, *m_sub, *m_detail, *m_stars, *m_play, *m_badges, *m_check = nullptr;
+    GtkWidget *m_text, *m_ghostTitle, *m_ghostSub, *m_ghostDetail, *m_ghostStars;   // the text and the lines it keeps room for (see the constructor)
     JsonObject *m_row = nullptr;
 };
 // A one-off cell for shelves and flow boxes.

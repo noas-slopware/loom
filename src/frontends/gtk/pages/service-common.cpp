@@ -27,7 +27,6 @@ constexpr const char *kCss = R"css(
 .svc-track:hover { background-color: alpha(currentColor, 0.06); }
 .svc-explicit { background-color: alpha(currentColor, 0.14); border-radius: 3px; padding: 0 4px; font-size: 0.7rem; font-weight: 700; min-height: 14px; }
 .svc-date { margin-top: 6px; }
-.svc-after-date { margin-top: 0; }
 )css";
 
 struct Held {
@@ -75,16 +74,11 @@ GtkWidget *coverCell(bool artist)
     GtkWidget *date = nullptr;
     if (!artist) {
         date = label("", {"dim-label", "caption", "svc-date"});
-        gtk_box_insert_child_after(GTK_BOX(root), date, gtk_widget_get_first_child(root));
-        if (GtkWidget *title = gtk_widget_get_next_sibling(date))
-            gtk_widget_add_css_class(title, "svc-after-date");
+        gtk_box_insert_child_after(GTK_BOX(root), date, gtk_widget_get_first_child(root));   // under the cover, above the title
     }
     // A two-line title is measured at the cell's width, or the shelf cuts the last line off.
-    GtkWidget *titleLabel = date ? gtk_widget_get_next_sibling(date) : gtk_widget_get_next_sibling(gtk_widget_get_first_child(root));
-    if (titleLabel) {
-        gtk_widget_set_size_request(titleLabel, o.size, -1);
-        gtk_label_set_max_width_chars(GTK_LABEL(titleLabel), 16);
-    }
+    gtk_widget_set_size_request(ac->titleLabel(), o.size, -1);
+    gtk_label_set_max_width_chars(GTK_LABEL(ac->titleLabel()), 16);
     attachSet(root, [ac, date, artist](JsonObject *r) {
         ac->set(r);
         if (artist && !jstr(r, "showsText").empty())   // nugs artists: "1 Show" / "N Shows"
@@ -171,10 +165,18 @@ GtkWidget *playlistCard(int width, bool tidal)
 GtkWidget *mixCard()
 {
     CellOptions o{false, 168, true, "playlist"};
+    o.placeholder = "loom-playlist-symbolic";
     auto *ac = new AlbumCell(o);
     ac->onPlay = [](JsonObject *row) { playPlaylist(row); };
     GtkWidget *root = ac->widget();
-    attachSet(root, [ac](JsonObject *r) { ac->set(r); });
+    // Roon's mixes grid uses its album cell (cell height $Galbum_album_artist_wrap_height): a title that wraps and one line under it, which
+    // for a mix is its subtitle ("Featuring ..."), never the service name. The card opens and plays as a playlist, whatever kind the row says.
+    attachSet(root, [ac](JsonObject *r) {
+        J row(r);
+        row.set("kind", "playlist");
+        ac->set(row.obj());
+        ac->setLines(jstr(r, "subtitle"), "");
+    });
     return root;
 }
 
