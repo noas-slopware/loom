@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <map>
 #include <memory>
 
 namespace loom::gtk {
@@ -416,6 +417,25 @@ GtkWidget *skippedPrefs()
         gtk_box_append(GTK_BOX(box), b);
     };
     entry("Refresh list", [] { st().call("skippedFilesLoad"); });
+    // the page menu's "Export to Excel": the rows as the page shows them (after its filter and sort)
+    entry("Export to Excel", [g] {
+        std::vector<Jv> idx;
+        std::function<void(GtkWidget *)> walk = [&](GtkWidget *w) {
+            if (!gtk_widget_get_visible(w))
+                return;
+            if (const char *t = static_cast<const char *>(g_object_get_data(G_OBJECT(w), "skipped-index"))) {
+                idx.emplace_back(Jv(gint64(std::atoll(t))));
+                return;
+            }
+            for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
+                walk(c);
+        };
+        walk(g);
+        J a;
+        a.set("indexes", Jv::array(idx));
+        st().call("skippedFilesExport", a);
+        app().toast("Saving");
+    });
     gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     for (const char *col : {"Reason", "Size", "Created", "Modified", "Path"}) {
         const std::string c = col;
@@ -438,8 +458,11 @@ GtkWidget *skippedPrefs()
             return;
         }
         std::vector<JsonObject *> v;
-        for (guint i = 0; i < jlen(list); ++i)
+        std::map<JsonObject *, guint> origin;   // the row's index in `skipped`, for skippedFilesExport
+        for (guint i = 0; i < jlen(list); ++i) {
             v.push_back(jat(list, i));
+            origin[v.back()] = i;
+        }
         std::stable_sort(v.begin(), v.end(), [stt](JsonObject *a, JsonObject *b) {
             bool lt;
             if (stt->sort == "Size")
@@ -463,6 +486,7 @@ GtkWidget *skippedPrefs()
             GtkWidget *row = actionRow(path, jstr(f, "reason") + " · " + sizeText(jnum(f, "size")) + " · " + whenText(jnum(f, "modifiedMs")));
             adw_action_row_set_title_lines(ADW_ACTION_ROW(row), 2);
             setFilterText(row, path + " " + jstr(f, "reason"));
+            g_object_set_data_full(G_OBJECT(row), "skipped-index", g_strdup(std::to_string(origin[f]).c_str()), g_free);
             // popup_skipped_path_location: "Storage location" and "Path to file", the path split into its parts
             GtkWidget *info = gtk_menu_button_new();
             gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(info), "folder-symbolic");
@@ -559,7 +583,29 @@ std::string scheduleLine()
     JsonObject *a = analysis();
     if (jbool(a, "scheduleDisabled"))
         return "Schedule disabled";
+    const std::string s = jstr(a, "scheduleStartText"), e = jstr(a, "scheduleEndText");
+    if (!s.empty() && !e.empty())
+        return "Current schedule: " + s + "-" + e + ".";
     return "Current schedule: " + hourText(jint(a, "scheduleStart", 0)) + "-" + hourText(jint(a, "scheduleEnd", 0)) + ".";
+}
+
+// ST-139 / ST-142: the audio analysis progress ("<completed>/<total>" while working), "Paused until <hour>" outside the window,
+// and Roon's stale-schedule warning.
+std::string analysisState()
+{
+    JsonObject *a = analysis();
+    std::string out;
+    if (jbool(a, "working")) {
+        out = "Analyzing: " + std::to_string(jint(a, "completedItems", 0)) + "/" + std::to_string(jint(a, "totalItems", 0));
+        if (jstr(a, "speed") == "Scheduled" && !jbool(a, "withinWindow", true) && !jstr(a, "pausedUntilText").empty())
+            out += "\n" + jstr(a, "pausedUntilText");
+    }
+    return out;
+}
+
+std::string staleLine()
+{
+    return jbool(analysis(), "stale") ? "Background work hasn't run in 7+ days! Consider adjusting your schedule." : "";
 }
 
 // dialog_background_work_schedule
@@ -887,10 +933,18 @@ GtkWidget *libraryPrefs()
         adw_combo_row_set_selected(ADW_COMBO_ROW(speed), sel);
         *quiet = false;
         g_object_unref(sl);
+        const std::string state = analysisState();
         setSubtitle(mode, "Music files in your library are analyzed to generate the data that drives volume leveling, crossfade, and waveform displays.\n" +
-                              std::string(jstr(a, "speed") == "Scheduled" ? "Scheduled" : "Unscheduled"));
+                              std::string(jstr(a, "speed") == "Scheduled" ? "Scheduled" : "Unscheduled") + (state.empty() ? "" : "\n" + state));
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(speed), ("Music files in your library are analyzed to generate the data that drives volume leveling, crossfade, and waveform displays." +
+                                                            (state.empty() ? "" : "\n" + state)).c_str());
         gtk_widget_set_visible(onDemand, jbool(a, "onDemandSupported"));
-        setSubtitle(bg, "Schedule library metadata updates and system maintenance\n" + scheduleLine());
+        const std::string stale = staleLine();
+        setSubtitle(bg, "Schedule library metadata updates and system maintenance\n" + scheduleLine() + (stale.empty() ? "" : "\n" + stale));
+        if (stale.empty())
+            gtk_widget_remove_css_class(bg, "warning");
+        else
+            gtk_widget_add_css_class(bg, "warning");
     });
     return page;
 }

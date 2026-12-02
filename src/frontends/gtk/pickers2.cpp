@@ -9,6 +9,7 @@
 
 #include <adwaita.h>
 
+#include <algorithm>
 #include <map>
 #include <memory>
 
@@ -33,7 +34,8 @@ void tagPickerForm()
     struct Ctx {
         std::map<std::string, bool> wanted;   // tag oid -> on, for the rows the user changed
         AdwDialog *dlg;
-        GtkWidget *list, *filter;
+        GtkWidget *list, *filter, *profile = nullptr, *shared = nullptr;
+        std::vector<std::string> profiles;   // profile names behind the drop-down (index 0 = every profile)
     };
     auto c = std::make_shared<Ctx>();
     c->dlg = adw_dialog_new();
@@ -76,6 +78,16 @@ void tagPickerForm()
     });
     GtkWidget *nl = boxedList();
     gtk_list_box_append(GTK_LIST_BOX(nl), newRow);
+    // ED-128: whose tags (the profile drop-down) and Roon's "Shared Tags" switch; the rows carry profile, profileName, shared, mine
+    c->profile = adw_combo_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(c->profile), "Tags of");
+    gtk_widget_set_name(c->profile, "tags-profile");
+    gtk_list_box_append(GTK_LIST_BOX(nl), c->profile);
+    c->shared = adw_switch_row_new();
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(c->shared), "Shared Tags");
+    adw_switch_row_set_active(ADW_SWITCH_ROW(c->shared), TRUE);
+    gtk_widget_set_name(c->shared, "tags-shared");
+    gtk_list_box_append(GTK_LIST_BOX(nl), c->shared);
     gtk_box_append(GTK_BOX(box), nl);
     c->list = boxedList();
     gtk_widget_set_name(c->list, "tags-list");
@@ -85,15 +97,52 @@ void tagPickerForm()
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
     adw_dialog_set_child(c->dlg, tv);
-    auto render = [c] {
+    auto quiet = std::make_shared<bool>(false);
+    auto render = [c, quiet] {
         clearChildren(c->list);
         const std::string q = lower(gtk_editable_get_text(GTK_EDITABLE(c->filter)));
         JsonArray *tags = S().propArr("tags");
+        // the profiles that own tags here: the drop-down's entries ("Everyone" first), kept while the choice stays valid
+        std::vector<std::string> names{"Everyone"};
+        bool anyShared = false, anyOwned = false;
+        for (guint i = 0; i < jlen(tags); ++i) {
+            JsonObject *tg = jat(tags, i);
+            if (jbool(tg, "shared")) {
+                anyShared = true;
+            } else if (!jstr(tg, "profileName").empty()) {
+                anyOwned = true;
+                if (std::find(names.begin(), names.end(), jstr(tg, "profileName")) == names.end())
+                    names.push_back(jstr(tg, "profileName"));
+            }
+        }
+        if (names != c->profiles) {
+            const std::string was = c->profiles.empty() ? std::string() : c->profiles[std::min<size_t>(adw_combo_row_get_selected(ADW_COMBO_ROW(c->profile)), c->profiles.size() - 1)];
+            c->profiles = names;
+            GtkStringList *sl = gtk_string_list_new(nullptr);
+            guint sel = 0;
+            for (guint k = 0; k < names.size(); ++k) {
+                gtk_string_list_append(sl, names[k].c_str());
+                if (names[k] == was)
+                    sel = k;
+            }
+            *quiet = true;
+            adw_combo_row_set_model(ADW_COMBO_ROW(c->profile), G_LIST_MODEL(sl));
+            adw_combo_row_set_selected(ADW_COMBO_ROW(c->profile), sel);
+            *quiet = false;
+            g_object_unref(sl);
+        }
+        gtk_widget_set_visible(c->profile, anyOwned && names.size() > 2);
+        gtk_widget_set_visible(c->shared, anyShared);
+        const guint psel = adw_combo_row_get_selected(ADW_COMBO_ROW(c->profile));
+        const std::string onlyProfile = psel > 0 && psel < c->profiles.size() ? c->profiles[psel] : std::string();
+        const bool sharedOn = adw_switch_row_get_active(ADW_SWITCH_ROW(c->shared));
         int shown = 0;
         for (guint i = 0; i < jlen(tags); ++i) {
             JsonObject *tg = jat(tags, i);
             const std::string oid = jstr(tg, "oid"), name = jstr(tg, "name");
             if (!q.empty() && lower(name).find(q) == std::string::npos)
+                continue;
+            if (jbool(tg, "shared") ? !sharedOn : (!onlyProfile.empty() && jstr(tg, "profileName") != onlyProfile))
                 continue;
             ++shown;
             const auto it = c->wanted.find(oid);
@@ -102,6 +151,10 @@ void tagPickerForm()
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), name.c_str());
+            if (jbool(tg, "shared"))
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Shared");
+            else if (!jstr(tg, "profileName").empty() && !jbool(tg, "mine", true))
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(tg, "profileName").c_str());
             GtkWidget *ck = gtk_check_button_new();
             gtk_check_button_set_active(GTK_CHECK_BUTTON(ck), on2);
             gtk_check_button_set_inconsistent(GTK_CHECK_BUTTON(ck), partial);
@@ -124,13 +177,15 @@ void tagPickerForm()
         }
     };
     on(c->filter, "search-changed", render);
+    on(c->profile, "notify::selected", [render, quiet] { if (!*quiet) render(); });
+    on(c->shared, "notify::active", render);
     S().watch(c->list, "tags", render);
     app().present(c->dlg);
 }
 
 // popup_remove_tag on a track's tag link: "Remove tag". The link names the tag; loadTagsFor sets the track as the target
 // and gives the tag's object, then tagItem {on: false}.
-void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string &tagName, const std::string &kind, const std::string &oid)
+void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string &tagName, const std::string &kind, const std::string &oid, const std::string &tagOid)
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_set_parent(pop, anchor);
@@ -140,9 +195,13 @@ void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string 
     GtkWidget *b = gtk_button_new_with_label("Remove tag");
     addClasses(b, {"flat", "menu-entry"});
     gtk_widget_set_name(b, "remove-tag");
-    onClick(b, [pop, tagName, kind, oid] {
+    onClick(b, [pop, tagName, kind, oid, tagOid] {
         gtk_popover_popdown(GTK_POPOVER(pop));
         S().call("loadTagsFor", J{{"kind", kind}, {"oid", oid}});
+        if (!tagOid.empty()) {   // ED-130: the track row's tags[] carry the tag's oid; loomd's tagItem waits for the tags answer
+            S().call("tagItem", J{{"tag", tagOid}, {"on", false}});
+            return;
+        }
         // the answer names the tag's object: remove it once, then let go
         GtkWidget *owner = gtk_label_new(nullptr);
         g_object_ref_sink(owner);
@@ -170,15 +229,18 @@ void openRemoveTagMenu(GtkWidget *anchor, double x, double y, const std::string 
 
 void tagLinksRemoveMenu(GtkWidget *label, JsonArray *tags, const std::string &trackOid)
 {
-    auto keep = std::make_shared<std::vector<std::pair<std::string, std::string>>>();
+    struct Tag {
+        std::string key, name, oid;
+    };
+    auto keep = std::make_shared<std::vector<Tag>>();
     for (guint i = 0; i < jlen(tags); ++i)
-        keep->push_back({jstr(jat(tags, i), "key"), jstr(jat(tags, i), "name")});
+        keep->push_back({jstr(jat(tags, i), "key"), jstr(jat(tags, i), "name"), jstr(jat(tags, i), "oid")});
     onContextMenu(label, [label, keep, trackOid](double x, double y) {
         const char *uri = gtk_label_get_current_uri(GTK_LABEL(label));
         const std::string u = uri ? uri : "", key = u.empty() ? std::string() : u.substr(u.rfind('/') + 1);
-        for (const auto &[k, name] : *keep)
-            if (k == key || (key.empty() && keep->size() == 1)) {
-                openRemoveTagMenu(label, x, y, name, "track", trackOid);
+        for (const Tag &t : *keep)
+            if (t.key == key || (key.empty() && keep->size() == 1)) {
+                openRemoveTagMenu(label, x, y, t.name, "track", trackOid, t.oid);
                 return;
             }
     });

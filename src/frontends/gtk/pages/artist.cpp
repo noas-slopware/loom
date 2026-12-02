@@ -143,7 +143,8 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
     h.avatarName = name;
     h.avatarImage = !jstr(ar, "image").empty() ? jstr(ar, "image") : jstr(ar, "avatar");
     const std::string img = h.avatarImage;
-    h.buttons = [st, name, img](bool onImage) {
+    const std::string performerId = jstr(ar, "roonPerformerId");
+    h.buttons = [st, name, img, performerId](bool onImage) {
         GtkWidget *buttons = adw_wrap_box_new();
         adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
         adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
@@ -161,6 +162,19 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
         onClick(more, [more, hint] { openItemMenu(more, "artist", "", hint); });
         for (GtkWidget *w : {heart, later, more})
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), w);
+        // DT-50: "Improve this photo" ("Add a photo" without one) and the photo credit, both Roon's artdirector page
+        if (!performerId.empty()) {
+            const std::string url = "https://go.roonlabs.com/Roon/artdirector-artist/" + performerId;
+            GtkWidget *improve = gtk_button_new_with_label(img.empty() ? "Add a photo" : "Improve this photo");
+            addClasses(improve, onImage ? std::initializer_list<const char *>{"pill", "osd"} : std::initializer_list<const char *>{"pill"});
+            gtk_widget_set_name(improve, "artist-improve-photo");
+            onClick(improve, [url] { app().openUri(url); });
+            adw_wrap_box_append(ADW_WRAP_BOX(buttons), improve);
+            GtkWidget *credit = iconButton("help-about-symbolic", "Photo credit", onImage ? std::initializer_list<const char *>{"circular", "osd"} : std::initializer_list<const char *>{"circular", "flat"});
+            gtk_widget_set_name(credit, "artist-photo-credit");
+            onClick(credit, [url] { app().openUri(url); });
+            adw_wrap_box_append(ADW_WRAP_BOX(buttons), credit);
+        }
         st->heart = heart;
         st->later = later;
         g_object_add_weak_pointer(G_OBJECT(heart), reinterpret_cast<gpointer *>(&st->heart));
@@ -199,12 +213,20 @@ GtkWidget *buildFacts(JsonObject *ar)
         adw_wrap_box_append(ADW_WRAP_BOX(wrap), w);
         any = true;
     };
+    // DT-54: Roon's " (aged N)" (artist.agedText, floor of the years between the dates) goes after the death, else after the birth
+    const std::string aged = jstr(ar, "agedText");
     std::string born = jstr(ar, "born");
     if (!jstr(ar, "from").empty())
         born += (born.empty() ? "" : " · ") + jstr(ar, "from");
     if (!born.empty())
-        add(factText(jbool(ar, "isGroup") ? "Formed" : "Born", born));
+        add(factText(jbool(ar, "isGroup") ? "Formed" : "Born", born + (jstr(ar, "died").empty() ? aged : "")));
     std::string died = jstr(ar, "died");
+    if (!aged.empty() && !died.empty()) {
+        const size_t k = died.find(" (aged");
+        if (k != std::string::npos)
+            died.erase(k);   // the calendar-count one the Core text already carries
+        died += aged;
+    }
     if (!jstr(ar, "diedPlace").empty())
         died += (died.empty() ? "" : " · ") + jstr(ar, "diedPlace");
     if (!died.empty())
@@ -597,9 +619,23 @@ void update(const StateP &st)
             }
             return chips;
         });
+        // DT-55: the performer's and the composer's tags
+        st->overview->add([st] { return sigOf(artistNow(st), {"tags", "composerTags", "oid"}); }, [st]() -> GtkWidget * {
+            JsonObject *ar = artistNow(st);
+            GtkWidget *a = tagChips(jarr(ar, "tags"), "artist", jstr(ar, "oid"), "artist");
+            GtkWidget *c = tagChips(jarr(ar, "composerTags"), "composer", jstr(ar, "oid"), "composer");
+            if (!a && !c)
+                return nullptr;
+            GtkWidget *box = vbox(6);
+            if (a)
+                gtk_box_append(GTK_BOX(box), a);
+            if (c)
+                gtk_box_append(GTK_BOX(box), c);
+            return box;
+        });
         st->overview->add([st] { return jsonText(S().prop("artistExtras")) + (stateBool("artist", "essentials", true) ? "e" : "-"); },
                           [st]() -> GtkWidget * { return artistEssentials(st->key); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "aka", "from", "isGroup", "memberOf", "links"}); },
+        st->overview->add([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "agedText", "aka", "from", "isGroup", "memberOf", "links"}); },
                           [st]() -> GtkWidget * { return buildFacts(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"relatives", "isGroup", "died"}); }, [st]() -> GtkWidget * { return artistRelatives(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}) + (st->narrow ? "n" : "w"); },

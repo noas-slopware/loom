@@ -21,7 +21,7 @@ void setupFolderSelection(const Page &p, Selection &sel)
         std::vector<std::string> ids;
         Model *m = S().model("library:folderItems");
         for (int i = 0; i < m->count(); ++i)
-            if (JsonObject *r = m->row(i); r && jstr(r, "kind") == "track")
+            if (JsonObject *r = m->row(i); r && (jstr(r, "kind") == "track" || jstr(r, "kind") == "folder") && !jstr(r, "oid").empty())
                 ids.push_back(jstr(r, "oid"));
         return ids;
     };
@@ -36,14 +36,14 @@ GtkWidget *folderRowCheck(Selection &sel, TableCell *tc)
     gtk_widget_set_name(check, "row-check");
     gtk_widget_set_visible(check, sel.on());
     g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
-    // only files (tracks) are in the selection here: a folder row has no object id for selectionBar
-    sel.attach(check, [tc] { return tc->row && jstr(tc->row, "kind") == "track" ? jstr(tc->row, "oid") : std::string(); });
+    // ED-054: file rows and folder rows (loomd expands a folder to the tracks under it) go into the selection by oid
+    sel.attach(check, [tc] { return tc->row ? jstr(tc->row, "oid") : std::string(); });
     return check;
 }
 
 void folderRowCheckSync(GtkWidget *check, JsonObject *row)
 {
-    const bool track = row && jstr(row, "kind") == "track";
+    const bool track = row && !jstr(row, "oid").empty();
     gtk_widget_set_opacity(check, track ? 1.0 : 0.0);
     gtk_widget_set_can_target(check, track);
     gtk_widget_set_focusable(check, track);

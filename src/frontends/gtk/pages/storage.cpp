@@ -80,6 +80,32 @@ std::string stateText(JsonObject *l)
 // ============================================================================================
 // network share
 // ============================================================================================
+// ST-56 / ST-62: Roon keeps the dialog open and shows the error banner while the call fails, and closes it when it succeeds.
+// loomd answers with prop callResult {call, seq, ok, status, text}; `waiting` holds the seq to beat (-1 = nothing sent yet).
+std::shared_ptr<gint64> resultBanner(AdwToolbarView *tv, AdwDialog *d, const char *call)
+{
+    GtkWidget *banner = adw_banner_new("");
+    gtk_widget_set_name(banner, "call-result-banner");
+    adw_banner_set_button_label(ADW_BANNER(banner), "Dismiss");
+    on(banner, "button-clicked", [banner] { adw_banner_set_revealed(ADW_BANNER(banner), FALSE); });
+    adw_toolbar_view_add_top_bar(tv, banner);
+    auto waiting = std::make_shared<gint64>(-1);
+    const std::string c = call;
+    st().watch(banner, "callResult", [banner, d, waiting, c] {
+        JsonObject *r = st().propObj("callResult");
+        if (*waiting < 0 || !r || jstr(r, "call") != c || jint(r, "seq", 0) <= *waiting)
+            return;
+        *waiting = -1;
+        if (jbool(r, "ok")) {
+            adw_dialog_close(d);
+        } else {
+            adw_banner_set_title(ADW_BANNER(banner), jstr(r, "text").c_str());
+            adw_banner_set_revealed(ADW_BANNER(banner), TRUE);
+        }
+    }, false);
+    return waiting;
+}
+
 void shareDialog()
 {
     AdwDialog *d = adw_dialog_new();
@@ -114,15 +140,16 @@ void shareDialog()
     GtkWidget *wg = entry("Workgroup (only if required)", "share-workgroup", false);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
     adw_dialog_set_child(d, tv);
+    auto waiting = resultBanner(ADW_TOOLBAR_VIEW(tv), d, "storageAddShare");
     auto refresh = [ok, path] { gtk_widget_set_sensitive(ok, gtk_editable_get_text(GTK_EDITABLE(path))[0] != 0); };
     refresh();
     on(path, "changed", refresh);
-    onClick(ok, [d, path, user, pass, wg] {
+    onClick(ok, [d, path, user, pass, wg, waiting] {
+        *waiting = jint(st().propObj("callResult"), "seq", 0);
         st().call("storageAddShare", J{{"path", std::string(gtk_editable_get_text(GTK_EDITABLE(path)))},
                                        {"username", std::string(gtk_editable_get_text(GTK_EDITABLE(user)))},
                                        {"password", std::string(gtk_editable_get_text(GTK_EDITABLE(pass)))},
                                        {"workgroup", std::string(gtk_editable_get_text(GTK_EDITABLE(wg)))}});
-        adw_dialog_close(d);
     });
     presentOver(d);
 }
@@ -312,10 +339,24 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
         on(row, "activated", [drive, eoid] { st().call("storageEntries", J{{"drive", drive}, {"entry", eoid}}); });
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), row);
     }
+    // ST-59: the folder's files after its folders, with Roon's size text; a file row is not a folder, a tap only selects it
+    JsonArray *files = jarr(b, "files");
+    for (guint i = 0; i < jlen(files); ++i) {
+        JsonObject *e = jat(files, i);
+        GtkWidget *row = adw_action_row_new();
+        adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+        adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(e, "name").c_str());
+        adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("text-x-generic-symbolic"));
+        if (!jstr(e, "sizeText").empty())
+            adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(jstr(e, "sizeText"), {"dim-label", "numeric"}));
+        gtk_widget_set_name(row, ("picker-file-" + jstr(e, "name")).c_str());
+        gtk_widget_add_css_class(row, "dim-label");
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(fg), row);
+    }
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(fg), "Folder listing");
     if (!jstr(b, "error").empty())
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(fg), "Error loading folder");
-    else if (!jlen(entries))
+    else if (!jlen(entries) && !jlen(files))
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(fg), "Empty folder");
     gtk_box_append(GTK_BOX(box), fg);
     gtk_box_append(GTK_BOX(p->content), box);
@@ -557,7 +598,8 @@ void openForm(JsonObject *loc)
 
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
     adw_dialog_set_child(d, tv);
-    onClick(f->save, [d, f] {
+    auto waiting = resultBanner(ADW_TOOLBAR_VIEW(tv), d, f->edit ? "storageEdit" : "storageAdd");
+    onClick(f->save, [d, f, waiting] {
         // Save also takes a pattern still in the field
         if (f->patternAdd && *gtk_editable_get_text(GTK_EDITABLE(f->patternAdd)))
             g_signal_emit_by_name(f->patternAdd, "apply");
@@ -566,14 +608,15 @@ void openForm(JsonObject *loc)
             args.set("oid", f->oid);
             if (!f->entry.empty())
                 args.set("entry", f->entry);
+            *waiting = jint(st().propObj("callResult"), "seq", 0);
             st().call("storageEdit", args);
         } else {
             if (f->entry.empty())
                 return;
             args.set("entry", f->entry);
+            *waiting = jint(st().propObj("callResult"), "seq", 0);
             st().call("storageAdd", args);
         }
-        adw_dialog_close(d);
     });
     on(d, "closed", [] { st().call("storageCloseBrowse"); });   // after storageAdd / storageEdit
     presentOver(d);

@@ -103,6 +103,34 @@ Cell *textCell(std::string role, bool dim = true, bool numeric = false, float xa
     return c;
 }
 
+// LB-58: the Path column is a link to the track's folder in the Library folder browser (rows carry `location`, the storage id,
+// and `relativePath`); a row without them shows the text.
+Cell *pathCell()
+{
+    auto *c = new Cell;
+    c->root = cellLabel(0.0f, true);
+    GtkWidget *l = c->root;
+    auto target = std::make_shared<std::pair<std::string, std::string>>();
+    c->bind = [l, target](JsonObject *row, guint) {
+        gtk_label_set_text(GTK_LABEL(l), jstr(row, "path").c_str());
+        const std::string rel = jstr(row, "relativePath");
+        const size_t cut = rel.find_last_of("/\\");
+        *target = {jstr(row, "location"), cut == std::string::npos ? std::string() : rel.substr(0, cut)};
+        if (!target->first.empty())
+            gtk_widget_add_css_class(l, "link");
+        else
+            gtk_widget_remove_css_class(l, "link");
+        gtk_widget_set_cursor_from_name(l, target->first.empty() ? nullptr : "pointer");
+    };
+    GtkGesture *click = gtk_gesture_click_new();
+    on(click, "released", [target] {
+        if (!target->first.empty())
+            app().openFolder(target->first, target->second);
+    });
+    gtk_widget_add_controller(l, GTK_EVENT_CONTROLLER(click));
+    return c;
+}
+
 // The track's own artists (the row's `artist` text, else its artists array), "A, B": Roon's off-by-default Artist column.
 // People as links, " / " between them (track_browser_track_artists / _composers); the joined text when there is no list.
 Cell *peopleCell(const char *listRole, const char *textRole)
@@ -1000,7 +1028,7 @@ AdwNavigationPage *pageTracks(const NavArgs &args)
         {"dr", "Dynamic range", "dynamic_range", 130, false, false, [] { return textCell("dynamicRange"); }},
         {"plays", "Plays", "plays", 80, false, false, [] { return textCell("plays", true, true); }},
         {"lastplayed", "Last played", "last_played", 130, false, false, [] { return textCell("lastPlayed", true, true); }},
-        {"path", "Path", "path", 280, false, false, [] { return textCell("path"); }},
+        {"path", "Path", "path", 280, false, false, [] { return pathCell(); }},
         {"source", "Source", "", 90, false, true, [] { return sourceCell(); }},
         {"heart", "", "", 44, false, true, [] { return heartCell(); }},
     };

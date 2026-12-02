@@ -3,6 +3,7 @@
 // profile / RAATflector dialogs.
 #include "settings.h"
 #include "../sandbox.h"
+#include "../weblinks.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -827,11 +828,30 @@ AdwNavigationPage *authorizationsPage()
             const bool isSelf = jstr(a, "extensionId") == self;
             std::string title = jstr(a, "name").empty() ? jstr(a, "extensionId") : jstr(a, "name");
             std::string sub;
-            for (const std::string &part : {jstr(a, "publisher"), jstr(a, "version").empty() ? std::string() : "Version " + jstr(a, "version"), jstr(a, "lastIp"),
-                                            std::string(jbool(a, "connected") ? "Connected" : "Offline")})
+            // ST-193: publisher, version, "Services authorized: ...", "Last seen: <when> at <ip>" (loomd words both), email and website links
+            const std::string seen = jstr(a, "lastSeenText");
+            for (const std::string &part : {jstr(a, "publisher"), jstr(a, "version").empty() ? std::string() : "Version " + jstr(a, "version"),
+                                            seen.empty() ? jstr(a, "lastIp") : std::string(), std::string(jbool(a, "connected") ? "Connected" : "Offline")})
                 if (!part.empty())
                     sub += (sub.empty() ? "" : " \u00b7 ") + part;
+            for (const std::string &line : {jstr(a, "servicesText"), seen})
+                if (!line.empty())
+                    sub += (sub.empty() ? "" : "\n") + line;
             GtkWidget *row = actionRow(title, sub);
+            adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
+            const std::string email = jstr(a, "email"), website = jstr(a, "website");
+            if (!email.empty()) {
+                GtkWidget *mb = rowButton("Email", [email] { copyText(email); }, {"flat"});
+                gtk_widget_set_tooltip_text(mb, email.c_str());
+                gtk_widget_set_name(mb, "authorization-email");
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);
+            }
+            if (!website.empty()) {
+                GtkWidget *wb = rowButton("Website", [website] { app().openUri(website); }, {"flat"});
+                gtk_widget_set_tooltip_text(wb, website.c_str());
+                gtk_widget_set_name(wb, "authorization-website");
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), wb);
+            }
             GtkWidget *btn = isSelf ? rowButton("Required", [] {}) : rowButton("Revoke", [oid, title] {
                 confirm("Revoke \"" + title + "\"?", "It has to be authorized again before it can connect.", "Revoke", true,
                         [oid] { st().call("revokeAuthorization", J{{"oid", oid}}); });

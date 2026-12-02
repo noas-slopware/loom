@@ -693,8 +693,11 @@ void render(Ed *e)
     if (jbool(p, "saved")) {
         if (!e->closing) {
             e->closing = true;
-            // Roon opens the new album here; loomd's `album` is the object id, not the AlbumId the album page opens by.
+            // Roon opens the new album here: `albumKey` is the AlbumId the album page opens by (ED-151).
+            const std::string albumKey = jstr(p, "albumKey");
             adw_dialog_close(e->dlg);
+            if (!albumKey.empty())
+                app().openAlbum(albumKey);
         }
         return;
     }

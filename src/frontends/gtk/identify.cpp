@@ -11,6 +11,7 @@
 // Disc calls: discIdentifyStart {mediaNumber} (on open), discIdentifySearch {album, artist}, discIdentifyUseFileTags {on},
 // discIdentifyBack, editSave {kind: "album", oid, fields: {}, discs: [{mediaNumber, link, memberAlbumId}]} (the pick), identifyClear.
 #include "app.h"
+#include "menus.h"
 #include "store.h"
 #include "widgets.h"
 
@@ -325,6 +326,16 @@ void buildReorder(Wiz *w, JsonObject *p)
             GtkWidget *len = label(fmtTime(jnum(file, "length")), bad ? std::initializer_list<const char *>{"caption", "error", "numeric"}
                                                                       : std::initializer_list<const char *>{"caption", "dim-label", "numeric"});
             gtk_box_append(GTK_BOX(fl), len);
+            // ED-119: the file's tags (identify.rows[].file.fileTags) in Roon's dialog_file_tags
+            if (JsonArray *ftags = jarr(file, "fileTags")) {
+                GtkWidget *info = iconButton("dialog-information-symbolic", "File tags", {"flat", "circular"});
+                named(info, "identify-row-file-tags-" + std::to_string(i));
+                json_array_ref(ftags);
+                g_object_set_data_full(G_OBJECT(info), "file-tags", ftags, +[](gpointer p) { json_array_unref(static_cast<JsonArray *>(p)); });
+                const std::string fpath = jstr(file, "path").empty() ? jstr(file, "filename") : jstr(file, "path");
+                onClick(info, [info, fpath] { fileTagsDialog(fpath, static_cast<JsonArray *>(g_object_get_data(G_OBJECT(info), "file-tags"))); });
+                gtk_box_append(GTK_BOX(fl), info);
+            }
         } else {
             GtkWidget *none = label("No matching file.", {"caption", "dim-label"});
             gtk_widget_set_hexpand(none, TRUE);

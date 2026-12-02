@@ -966,7 +966,19 @@ GtkWidget *featured(JsonArray *rows)
             ids += (k ? "," : "") + jstrAt(tracks, k);
         gtk_widget_set_sensitive(play, !ids.empty());
         onClick(play, [ids] { S().call("playHome", J{{"kind", "tracks"}, {"oid", ids}, {"how", "now"}}); });
-        gtk_box_append(GTK_BOX(col), play);
+        // HM-36 / HM-37: "View all" opens the card's tracks as track rows (home.featured[].trackRows)
+        GtkWidget *playRow = hbox(8);
+        gtk_box_append(GTK_BOX(playRow), play);
+        if (jlen(jarr(f, "trackRows")) > 0) {
+            GtkWidget *all = gtk_button_new_with_label("View all tracks");
+            addClasses(all, {"pill"});
+            gtk_widget_set_margin_top(all, 6);
+            gtk_widget_set_name(all, "featured-view-all");
+            const std::string field = "featured." + std::to_string(i) + ".trackRows";
+            onClick(all, [field, title] { app().go("viewall", {{"prop", "home"}, {"field", field}, {"kind", "tracks"}, {"title", title}, {"subtitle", "Tracks"}}); });
+            gtk_box_append(GTK_BOX(playRow), all);
+        }
+        gtk_box_append(GTK_BOX(col), playRow);
         gtk_box_append(GTK_BOX(card), col);
         GtkWidget *people = hbox(16);
         setMargins(people, 24);

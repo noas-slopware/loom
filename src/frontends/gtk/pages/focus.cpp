@@ -748,6 +748,16 @@ void openMore(JsonObject *column, const std::string &page)
         listDialog(column);
 }
 
+namespace {
+std::string g_editOid, g_editName;   // the smart playlist whose Focus the browser is editing
+}
+
+void smartPlaylistEditStart(const std::string &oid, const std::string &name)
+{
+    g_editOid = oid;
+    g_editName = name;
+}
+
 void smartPlaylist(const std::string &page)
 {
     PageScope sc(page);
@@ -948,7 +958,35 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
                 adw_wrap_box_append(ADW_WRAP_BOX(bar->left), c);
                 bar->chips.push_back(c);
             }
-            if (!f.empty() && (page == "albums" || page == "tracks")) {
+            if (!g_editOid.empty() && (page == "albums" || page == "tracks")) {
+                // LB-109: saving writes the open browser's criteria into the playlist (updateSmartPlaylist), then the playlist opens again
+                GtkWidget *lbl = label("Editing the Focus of " + (g_editName.empty() ? std::string("this playlist") : g_editName), {"heading"});
+                adw_wrap_box_append(ADW_WRAP_BOX(bar->left), lbl);
+                bar->chips.push_back(lbl);
+                GtkWidget *save = gtk_button_new_with_label("Save");
+                addClasses(save, {"suggested-action", "pill-small"});
+                gtk_widget_set_name(save, "smart-edit-save");
+                gtk_widget_set_valign(save, GTK_ALIGN_CENTER);
+                onClick(save, [page] {
+                    const std::string oid = g_editOid;
+                    g_editOid.clear();
+                    S().call("updateSmartPlaylist", J{{"oid", oid}, {"page", page}});
+                    app().openPlaylist(oid);
+                });
+                adw_wrap_box_append(ADW_WRAP_BOX(bar->left), save);
+                bar->chips.push_back(save);
+                GtkWidget *cancel = gtk_button_new_with_label("Cancel");
+                addClasses(cancel, {"flat", "pill-small"});
+                gtk_widget_set_name(cancel, "smart-edit-cancel");
+                gtk_widget_set_valign(cancel, GTK_ALIGN_CENTER);
+                onClick(cancel, [] {
+                    const std::string oid = g_editOid;
+                    g_editOid.clear();
+                    app().openPlaylist(oid);
+                });
+                adw_wrap_box_append(ADW_WRAP_BOX(bar->left), cancel);
+                bar->chips.push_back(cancel);
+            } else if (!f.empty() && (page == "albums" || page == "tracks")) {
                 GtkWidget *smart = gtk_button_new_with_label("Create Smart Playlist");
                 gtk_widget_add_css_class(smart, "flat");
                 gtk_widget_set_valign(smart, GTK_ALIGN_CENTER);

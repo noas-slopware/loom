@@ -24,7 +24,12 @@ struct ColDef {
     bool defaultOn;
 };
 // Roon's table: Track is always there; the rest can be switched off.
-const ColDef kCols[] = {{"number", "#", false}, {"length", "Length", true}, {"artist", "Artist", true}, {"album", "Album", true}, {"year", "Year", false}};
+// (Roon's playlist_spreadsheet_menu order: Track name, Length, Album artist, Artist, Composer, Album, Release date, Date added,
+// Dynamic range, Format, Plays, Last played, Path; the number column is Loom's.)
+const ColDef kCols[] = {{"number", "#", false},          {"length", "Length", true},       {"albumArtist", "Album artist", false}, {"artist", "Artist", true},
+                        {"composer", "Composer", false}, {"album", "Album", true},         {"year", "Release date", false},        {"dateAdded", "Date added", false},
+                        {"dynamicRange", "Dynamic range", false}, {"format", "Format", false}, {"plays", "Plays", false},          {"lastPlayed", "Last played", false},
+                        {"path", "Path", false}};
 
 std::set<std::string> loadColumns()
 {
@@ -113,7 +118,7 @@ struct Pp {
     Page p;
     std::string oid;
     Table table;
-    GtkWidget *hero = nullptr, *stack = nullptr;
+    GtkWidget *hero = nullptr, *stack = nullptr, *errorPage = nullptr;
     std::shared_ptr<bool> narrow = std::make_shared<bool>(false);
     bool reorderable = false;
     bool filtering = false;   // a text filter is on: rows can't be dragged to a place in a part of the list
@@ -267,6 +272,21 @@ std::vector<TableColumn> playlistColumns(Pp *s)
         c->bind = [l](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, "trailing").c_str()); };
         return c;
     }});
+    // the spreadsheet columns the playlist rows carry (albumArtist, composer, dateAdded, dynamicRange, format, plays, lastPlayed, path)
+    auto textCol = [&cols](const char *id, const char *title, int width, const char *key) {
+        cols.push_back({id, title, width, width == 0, false, [key] {
+            auto *c = new TableCell;
+            GtkWidget *l = clipped(label("", {"dim-label"}));
+            c->root = l;
+            c->bind = [l, key](JsonObject *r, guint) {
+                const std::string v = jstr(r, key);
+                gtk_label_set_text(GTK_LABEL(l), v.c_str());
+                gtk_widget_set_tooltip_text(l, v.c_str());
+            };
+            return c;
+        }});
+    };
+    textCol("albumArtist", "Album artist", 0, "albumArtist");
     cols.push_back({"artist", "Artist", 0, true, false, [] {
         auto *c = new TableCell;
         GtkWidget *l = clipped(linkLabel("", {"dim-label"}));
@@ -289,13 +309,20 @@ std::vector<TableColumn> playlistColumns(Pp *s)
         };
         return c;
     }});
-    cols.push_back({"year", "Year", 72, false, false, [] {
+    textCol("composer", "Composer", 0, "composer");
+    cols.push_back({"year", "Release date", 100, false, false, [] {
         auto *c = new TableCell;
         GtkWidget *l = label("", {"dim-label", "numeric"});
         c->root = l;
         c->bind = [l](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, "date").c_str()); };
         return c;
     }});
+    textCol("dateAdded", "Date added", 110, "dateAdded");
+    textCol("dynamicRange", "Dynamic range", 110, "dynamicRange");
+    textCol("format", "Format", 110, "format");
+    textCol("plays", "Plays", 70, "plays");
+    textCol("lastPlayed", "Last played", 120, "lastPlayed");
+    textCol("path", "Path", 0, "path");
     cols.push_back({"more", "", 56, false, false, [] {
         auto *c = new TableCell;
         GtkWidget *b = iconButton("view-more-horizontal-symbolic", "More", {"flat", "circular"});
@@ -485,7 +512,14 @@ void updateState(Pp *s)
     JsonObject *info = S().propObj("playlistInfo");
     Model *m = S().model("list:playlist");
     const bool mine = info && jstr(info, "oid") == s->oid;
-    const char *st = !mine ? "loading" : m->count() > 0 ? "content" : jint(info, "tracks", 0) == 0 ? "empty" : "loading";
+    // DT-107: Roon's load failed / deleted states (playlistInfo.status Error | Deleted with statusText)
+    const std::string status = mine ? jstr(info, "status") : std::string();
+    const bool failed = status == "Error" || status == "Deleted";
+    if (failed && s->errorPage) {
+        adw_status_page_set_title(ADW_STATUS_PAGE(s->errorPage), jstr(info, "statusText").empty() ? status.c_str() : jstr(info, "statusText").c_str());
+        adw_status_page_set_icon_name(ADW_STATUS_PAGE(s->errorPage), status == "Deleted" ? "user-trash-symbolic" : "dialog-warning-symbolic");
+    }
+    const char *st = failed ? "error" : !mine ? "loading" : m->count() > 0 ? "content" : jint(info, "tracks", 0) == 0 ? "empty" : "loading";
     stateSet(s->stack, st);
 }
 
@@ -532,9 +566,16 @@ GtkWidget *columnChooser(Pp *s)
         applyColumns(s);
         int i = 0;
         for (GtkWidget *w = gtk_widget_get_first_child(boxp); w; w = gtk_widget_get_next_sibling(w), ++i)
-            if (GTK_IS_CHECK_BUTTON(w) && i >= 2)
+            if (GTK_IS_CHECK_BUTTON(w) && i >= 2 && i - 2 < int(std::size(kCols)))
                 gtk_check_button_set_active(GTK_CHECK_BUTTON(w), s->columns.count(kCols[i - 2].id) > 0);
     });
+    // "Only show duplicates": openPlaylist {oid, onlyDuplicates} (Roon's PlaylistItemQueryCriteria RequireDuplicates)
+    GtkWidget *dup = gtk_check_button_new_with_label("Only show duplicates");
+    gtk_widget_set_name(dup, "playlist-only-duplicates");
+    gtk_check_button_set_active(GTK_CHECK_BUTTON(dup), jbool(S().propObj("playlistInfo"), "onlyDuplicates"));
+    on(dup, "toggled", [s, dup] { S().call("openPlaylist", J{{"oid", s->oid}, {"onlyDuplicates", bool(gtk_check_button_get_active(GTK_CHECK_BUTTON(dup)))}}); });
+    gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
+    gtk_box_append(GTK_BOX(box), dup);
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
     if (!app().shot.out.empty())
@@ -573,6 +614,9 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     });
     GtkWidget *empty = statusPage("loom-playlist-symbolic", "This playlist is empty.");
     s->stack = stateStack(s->table.scroller, empty);
+    s->errorPage = statusPage("dialog-warning-symbolic", "");
+    gtk_widget_set_name(s->errorPage, "playlist-status");
+    gtk_stack_add_named(GTK_STACK(s->stack), s->errorPage, "error");
 
     GtkWidget *root = vbox(0);
     GtkWidget *clamp = adw_clamp_new();

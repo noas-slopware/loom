@@ -467,7 +467,7 @@ GtkWidget *optionsPage(MEditor *e)
         // kept from the old selection bar: the Core's own grouping of several albums that are versions of one (docs "Album versions")
         GtkWidget *row = adw_action_row_new();
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "Group alternate versions");
-        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking Other versions of this album.");
+        adw_action_row_set_subtitle(ADW_ACTION_ROW(row), "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking \"Other versions of this album\".");
         adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
         adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("view-paged-symbolic"));
         gtk_widget_set_name(row, "medit-group");

@@ -23,6 +23,7 @@ Store &S() { return app().store; }
 struct View {
     std::string tab = "tracks";
     std::string filter, creditKey, creditName, creditsFilter;
+    std::string highlight;   // a shared track link: the track key to mark (SH-05)
     bool favorites = false, creditsOpen = false, focusOpen = false, picks = false, live = false;
     J focus;   // the album Focus: {focus: [{column, id, text, exclude}], modes: {column: all | any}}
     int disc = 0;   // 0 = all discs
@@ -203,6 +204,11 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     }
     gtk_widget_set_visible(chips, !meta.empty() || anyChip || jlen(genres) > 0);
     gtk_box_append(GTK_BOX(info), chips);
+    // DT-17: the album's tags, each opening its page (right-click: Remove tag)
+    if (GtkWidget *tc = tagChips(jarr(a, "tags"), "album", jstr(a, "oid"), "album")) {
+        gtk_widget_set_halign(tc, narrow ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
+        gtk_box_append(GTK_BOX(info), tc);
+    }
     if (GtkWidget *ex = albumHeaderExtras(a)) {
         if (narrow)
             gtk_widget_set_halign(ex, GTK_ALIGN_CENTER);
@@ -501,7 +507,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         o.select = view->sel.get();
         const int index = int(i);
         o.activate = [index] { S().call("playAlbumTrack", J{{"index", index}, {"how", "from"}}); };
-        o.menuHint = J{{"albumKey", albumKey}, {"hidden", jbool(t, "hidden")}};
+        o.menuHint = J{{"albumKey", albumKey}, {"hidden", jbool(t, "hidden")}, {"trackIndex", index}};
         {
             // Roon's `artistlist`: the credits of this row, for "Go to <name>"
             std::vector<Jv> credited;
@@ -520,6 +526,14 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         GtkWidget *row = trackRow(t, o);
         if (jbool(t, "hidden"))
             gtk_widget_add_css_class(row, "track-hidden");
+        if (!view->highlight.empty() && (jstr(t, "trackKey") == view->highlight || jstr(t, "key") == view->highlight)) {
+            gtk_widget_add_css_class(row, "share-highlight");   // SH-05
+            gtk_widget_set_name(row, "track-highlighted");
+            g_idle_add_once(+[](gpointer w) {
+                gtk_widget_grab_focus(GTK_WIDGET(w));   // scrolls the row into view
+                g_object_unref(w);
+            }, g_object_ref(row));
+        }
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
     // a Focus that hides tracks: the counts and "View complete album"
@@ -897,6 +911,7 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
     gtk_box_append(GTK_BOX(p.body), loading);
     gtk_box_append(GTK_BOX(p.body), holder);
     auto *tab = new View;
+    tab->highlight = args.get("highlight");
     g_object_set_data_full(G_OBJECT(holder), "tab", tab, +[](gpointer d) { delete static_cast<View *>(d); });
     // Roon's selection bar for the track list (select tracks, then play, edit, the ⋯ menu or delete one).
     tab->sel = std::make_unique<Selection>();

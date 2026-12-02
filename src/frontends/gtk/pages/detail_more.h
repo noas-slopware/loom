@@ -14,6 +14,9 @@ namespace loom::gtk {
 GtkWidget *detailStatusPage(JsonObject *obj);
 // A long press or right-click on a title copies it ("Copied to clipboard").
 void copyOnHold(GtkWidget *titleLabel, const std::string &text);
+// Tag chips ([{key, oid, name}], as album.tags / artist.tags / work.tags): a click opens the tag's page, a right-click or long
+// press offers "Remove tag" (loadTagsFor {kind, oid} then tagItem {on: false}). nullptr without tags.
+GtkWidget *tagChips(JsonArray *tags, const std::string &kind, const std::string &targetOid, const std::string &prefix);
 // "Mentioned in this review / biography / description" for a text list (the first entry with mentions).
 GtkWidget *mentionsOf(JsonArray *texts, const std::string &heading);
 // A shelf whose "View all" opens the view-all page over prop.field.

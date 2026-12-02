@@ -74,6 +74,15 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
                 gtk_label_set_wrap(GTK_LABEL(d), TRUE);
                 gtk_box_append(GTK_BOX(inner), d);
             }
+            if (kind == "bgworkStale") {   // dialog_background_work_stale's "Next Scheduled: starting at ..." line
+                const std::string st = jstr(jobj(S().propObj("alerts"), "nextScheduled"), "staleText");
+                if (!st.empty()) {
+                    GtkWidget *n = label(st, {"dim-label"}, 0.0f);
+                    gtk_label_set_wrap(GTK_LABEL(n), TRUE);
+                    gtk_widget_set_name(n, "alert-stale-next");
+                    gtk_box_append(GTK_BOX(inner), n);
+                }
+            }
             GtkWidget *btns = hbox(8);
             gtk_widget_set_halign(btns, GTK_ALIGN_END);
             if (kind == "bgworkStale") {
@@ -170,13 +179,11 @@ void fillExports(GtkWidget *box)
     };
     const bool has = er && !jstr(er, "dest").empty();
     if (has && !running)
-        link("Clean up", "exports-cleanup", [] { S().call("exportRunClear"); });
+        link("Clean up", "exports-cleanup", [] { S().call("exportCleanUp"); });
     if (running)
-        link("Pause all", "exports-pause", [] { S().call("exportCancel"); });
-    if (has && !running && st == "Paused") {
-        const std::string dest = jstr(er, "dest");
-        link("Resume all", "exports-resume", [dest] { S().call("exportRun", J{{"dest", dest}}); });
-    }
+        link("Pause all", "exports-pause", [] { S().call("exportPauseAll"); });
+    if (has && !running && (st == "Paused" || st == "Failed"))
+        link("Resume all", "exports-resume", [] { S().call("exportResumeAll"); });
     gtk_box_append(GTK_BOX(box), head);
     if (!has) {
         gtk_box_append(GTK_BOX(box), label("No current exports.", {"dim-label"}));
@@ -230,6 +237,16 @@ void openAlerts()
     gtk_widget_set_name(exports, "exports-block");
     gtk_box_append(GTK_BOX(box), exports);
     S().watch(exports, "exportRun", [exports] { fillExports(exports); });
+    // dialog_bgwork's "Next scheduled: Starting at 2 AM (in 5 hours)." from alerts.nextScheduled
+    GtkWidget *next = label("", {"dim-label"}, 0.0f);
+    gtk_label_set_wrap(GTK_LABEL(next), TRUE);
+    gtk_widget_set_name(next, "alerts-next-scheduled");
+    gtk_box_insert_child_after(GTK_BOX(box), next, list);
+    S().watch(next, "alerts", [next] {
+        const std::string t = jstr(jobj(S().propObj("alerts"), "nextScheduled"), "text");
+        gtk_label_set_text(GTK_LABEL(next), t.c_str());
+        gtk_widget_set_visible(next, !t.empty());
+    });
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
     adw_dialog_set_child(d, tv);
