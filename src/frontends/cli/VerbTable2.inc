@@ -34,7 +34,7 @@
     {"edit", "make-primary", "oid:s", "versionsMakePrimary", nullptr, nullptr, nullptr, "DT-30", nullptr, "Make an album the primary version of its group."},
     {"edit", "ungroup-version", "oid:s", "versionsRemove", nullptr, nullptr, nullptr, "DT-30", nullptr, "Take an album out of its version group."},
     {"edit", "show", "kind:k(album|track) oid:s", nullptr, "editInfo", "title,version,releaseDate,originalReleaseDate,hidden,pick", "editLoad", "ED-063 ED-074", nullptr, "Show the editable fields of an album or track.", "editClear"},
-    {"edit", "set", "kind:k(album|track) oid:s fields:j", R"J([["editLoad",{"kind":"$kind","oid":"$oid"}],["editSave",{"kind":"$kind","oid":"$oid","fields":"$fields"}],["editClear",{}]])J", nullptr, nullptr, nullptr, "ED-063 ED-075 ED-078 ED-080 ED-083 ED-084", nullptr, "Save fields, e.g. '{\"title\":{\"pref\":\"edit\",\"value\":\"New\"}}'."},
+    {"edit", "set", "kind:k(album|track) oid:s fields:j", R"J([["editLoad",{"kind":"$kind","oid":"$oid"}],["@wait",{"prop":"editInfo","when":{"loading":false,"oid":"$oid"},"msg":true}],["editSave",{"kind":"$kind","oid":"$oid","fields":"$fields"}],["@wait",{"prop":"editInfo","when":{"loading":false},"msg":true}],["editClear",{}],["@say",{"text":"Saved."}]])J", nullptr, nullptr, nullptr, "ED-063 ED-075 ED-078 ED-080 ED-083 ED-084", nullptr, "Save fields, e.g. '{\"title\":{\"pref\":\"edit\",\"value\":\"New\"}}'."},
 
     // ---- playlists and tags ------------------------------------------------------------------------------
     {"playlist", "list", "", nullptr, "playlistRows", "oid,title,subtitle,smart,owner", nullptr, "LB-103", nullptr, "List the playlists."},

@@ -50,9 +50,9 @@ const Verb kVerbs[] = {
     {"zone", "standby", "output:o", "standby", nullptr, nullptr, nullptr, "NP-92", nullptr, "Toggle standby of an output."},
     {"zone", "sleep", "zone:Z minutes:i", R"J([["zoneSetting",{"zone":"$zone","key":"sleep","value":"$minutes"}]])J", nullptr, nullptr, nullptr, "NP-101", nullptr, "Set the sleep timer in minutes (0 cancels it)."},
     {"zone", "sleep-status", "", nullptr, "zoneSettings", "sleepOn:Sleep timer,sleepMinutes:Minutes,sleepPendingAtTrackEnd:Playback will stop at the end of this track", nullptr, "NP-102", nullptr, "Show the sleep timer of the selected zone."},
-    {"zone", "auto-standby", "endpoint:e seconds:q", R"J([["zoneSetupBegin",{"endpoint":"$endpoint","kind":"autoStandby"}],["zoneSetupAutoStandby",{"seconds":"$seconds"}],["zoneSetupSave",{}]])J", nullptr, nullptr, nullptr, "ZN-42 ZN-46 ZN-47", nullptr, "Auto standby delay of an output in seconds, or never."},
-    {"zone", "volume-limits", "endpoint:e hardMin:q hardMax:q soft:q", R"J([["zoneSetupBegin",{"endpoint":"$endpoint","kind":"volumeLimits"}],["zoneSetupVolumeLimits",{"hardMin":"$hardMin","hardMax":"$hardMax","soft":"$soft"}],["zoneSetupSave",{}]])J", nullptr, nullptr, nullptr, "ZN-43 ZN-48 ZN-49 ZN-50", nullptr, "Safety limits (min, max) and the comfort limit of an output; never keeps the device's own."},
-    {"zone", "volume-limits-reset", "endpoint:e", R"J([["zoneSetupBegin",{"endpoint":"$endpoint","kind":"volumeLimits"}],["zoneSetupVolumeLimitsReset",{}],["zoneSetupSave",{}]])J", nullptr, nullptr, nullptr, "ZN-52", nullptr, "Reset the volume limits of an output to the device's own."},
+    {"zone", "auto-standby", "endpoint:e seconds:q", R"J([["zoneSetupBegin",{"endpoint":"$endpoint","kind":"autoStandby"}],["@wait",{"prop":"zoneSetup","when":{"setup.loaded":true,"setup.kind":"autoStandby","setup.endpoint":"$endpoint"}}],["zoneSetupAutoStandby",{"seconds":"$seconds"}],["zoneSetupSave",{}]])J", nullptr, nullptr, nullptr, "ZN-42 ZN-46 ZN-47", nullptr, "Auto standby delay of an output in seconds, or never."},
+    {"zone", "volume-limits", "endpoint:e hardMin:q hardMax:q soft:q", R"J([["zoneSetupBegin",{"endpoint":"$endpoint","kind":"volumeLimits"}],["@wait",{"prop":"zoneSetup","when":{"setup.loaded":true,"setup.kind":"volumeLimits","setup.endpoint":"$endpoint"}}],["zoneSetupVolumeLimits",{"hardMin":"$hardMin","hardMax":"$hardMax","soft":"$soft"}],["zoneSetupSave",{}]])J", nullptr, nullptr, nullptr, "ZN-43 ZN-48 ZN-49 ZN-50", nullptr, "Safety limits (min, max) and the comfort limit of an output; never keeps the device's own."},
+    {"zone", "volume-limits-reset", "endpoint:e", R"J([["zoneSetupBegin",{"endpoint":"$endpoint","kind":"volumeLimits"}],["@wait",{"prop":"zoneSetup","when":{"setup.loaded":true,"setup.kind":"volumeLimits","setup.endpoint":"$endpoint"}}],["zoneSetupVolumeLimitsReset",{}],["zoneSetupSave",{}]])J", nullptr, nullptr, nullptr, "ZN-52", nullptr, "Reset the volume limits of an output to the device's own."},
     {"zone", "setup", "", nullptr, "zoneSetup.endpoints", "name,product:Product,isStandby:Standby,autoSleepEnabled:Auto standby,volumeHardLimitMin:Min,volumeHardLimitMax:Max,volumeSoftLimit:Comfort,minVolume:Device min,maxVolume:Device max", nullptr, "ZN-51 ZN-54", nullptr, "Show the zone's outputs with their limits and products."},
 
     // ---- volume, queue, radio ---------------------------------------------------------------------
@@ -94,4 +94,5 @@ const Verb kVerbs[] = {
 #include "VerbTable2.inc"
 #include "VerbTable3.inc"
 #include "VerbTable4.inc"
+#include "VerbTable5.inc"
 };

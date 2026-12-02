@@ -24,6 +24,7 @@ struct Options {
     std::string command;
     std::vector<std::string> args;            // positionals after the command
     std::map<std::string, std::string> values;
+    std::map<std::string, std::vector<std::string>> multi;   // every value of an option given more than once
     std::set<std::string> flags;
     bool json = false;
     int color = -1;                           // -1 auto, 0 never, 1 always
@@ -39,6 +40,12 @@ struct Options {
         return it == values.end() ? def : it->second;
     }
     std::string arg(size_t i) const { return i < args.size() ? args[i] : std::string(); }
+    const std::vector<std::string> &all(const std::string &k) const
+    {
+        static const std::vector<std::string> none;
+        auto it = multi.find(k);
+        return it == multi.end() ? none : it->second;
+    }
 };
 
 class App {

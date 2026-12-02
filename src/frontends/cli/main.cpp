@@ -17,9 +17,10 @@ using namespace loom::cli;
 namespace {
 
 const std::set<std::string> kValueOpts = {"socket", "zone", "timeout", "color", "kind", "filter", "limit", "mode",
-                                          "album", "artist", "search", "wait-prop", "send", "page", "select"};
+                                          "album", "artist", "search", "wait-prop", "send", "page", "select",
+                                          "focus", "match", "sort", "text", "favorites", "set", "add", "remove", "pref", "image", "dir"};
 const std::set<std::string> kFlagOpts = {"json", "no-spawn", "help", "version", "follow", "all", "names",
-                                         "now", "next", "queue", "shuffle", "radio", "yes"};
+                                         "now", "next", "queue", "shuffle", "radio", "yes", "advanced"};
 
 bool looksNumeric(const std::string &s)
 {
@@ -79,6 +80,7 @@ int main(int argc, char **argv)
                 value = argv[++i];
             }
             o.values[name] = value;
+            o.multi[name].push_back(value);
         } else {
             return usage("unknown option --" + name);
         }
