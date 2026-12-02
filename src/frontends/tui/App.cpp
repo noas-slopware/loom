@@ -308,6 +308,19 @@ int App::run()
                 rows.push_back(pItem("OK", "", [this] { popPanel(); }));
             }, {}, [this] { m_resultOpen = false; });
         }
+        if (name == "albumizer" && jbool(m_store.prop("albumizer"), "saved")) {
+            const std::string key = jstr(m_store.prop("albumizer"), "albumKey");
+            closePanels();   // the panel's close sends albumizerClear
+            if (!key.empty())
+                openAlbum(key);
+        }
+        if (name == "identify" && jbool(m_store.prop("identify"), "saved") && m_identifyDepth && m_panels.size() >= m_identifyDepth) {
+            const size_t keep = m_identifyDepth - 1;
+            while (m_panels.size() > keep)
+                popPanel();
+        }
+        if (name == "playlistDuplicates")
+            playlistDuplicatesAnswered();
         if (name == "searchView")
             m_search.sel = std::min(m_search.sel, std::max(0, int(searchRows().size()) - 1));
         if (name == "artist" && !m_pendingArtistPlay.empty() && jstr(m_store.prop("artist"), "key") == m_artistKey

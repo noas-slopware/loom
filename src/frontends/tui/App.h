@@ -15,6 +15,7 @@
 #include "base/Loop.h"
 
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -122,6 +123,13 @@ private:
     void runMenuEntry(const Json &tm, const Json &entry);
     void openTagPicker(const std::string &kind, const std::string &oid);
     void openPlaylistPicker(const std::string &kind, const std::string &oid);
+    void playlistDuplicatesAnswered();
+    void openDropsInfo();
+    struct DupWait {
+        std::string playlist, newName;
+        bool isNew = false, pending = false;
+        std::function<void()> addAll, addNew;
+    } m_dup;
     void openTextSheet();
     void openDeleteFlow();
     void openExportPanel();
@@ -184,6 +192,17 @@ private:
     void openPlaylistEditor(const std::string &oid);
     void openTagEditor(const std::string &oid);
     void openHistoryEditor(const std::vector<std::string> &plays);
+    // Albumizer.cpp, Identify.cpp, EditorsMore.cpp
+    void openAlbumizer(const Json &start);
+    void openAlbumizerFind();
+    void openAlbumizerAddTracks(const std::set<std::string> &tracks);
+    void openIdentify(const std::string &albumOid);
+    void openDiscIdentify(const std::string &albumOid, int media, int count);
+    void openDiscList(const std::string &oid);
+    void openDiscEditor(const std::string &oid, const Json &disc, int count);
+    void openParentGenrePicker(const std::string &self, std::function<void(const std::string &, const std::string &)> fn);
+    void openGenreEditor(const std::string &oid, const std::string &name);
+    void openManyEditor(const std::string &kind, const std::vector<std::string> &oids);
     // Focus.cpp
     Json focusView(const std::string &page) const;
     void focusApply(const std::string &page, Json focus);
@@ -193,6 +212,7 @@ private:
     std::string statusLine() const;
     void alertsChanged();
     void openShellMenu();
+    void openExports();
     void openNewPlaylistMenu();
     void openProfileMenu();
     void openCores();
@@ -307,6 +327,15 @@ private:
     bool selKey(const InputEvent &e);
     void drawSelectionBar(const Rect &r);
     void openMerge(const std::string &kind, std::vector<std::string> oids);
+    // The selection bar inside a panel page (folder browser, a composer's compositions, Listen Later): `v` marks rows.
+    struct PSel {
+        std::string surface, kind, context;
+        std::set<std::string> marked;
+        std::map<int, std::string> oids;   // row index of the panel -> oid, filled by the page's build
+    };
+    void panelSelRow(std::vector<PRow> &rows, const std::shared_ptr<PSel> &ps, PRow row, const std::string &oid);
+    void panelSelBar(std::vector<PRow> &rows, const std::shared_ptr<PSel> &ps);
+    bool panelSelKey(const InputEvent &e, Panel &p, const std::shared_ptr<PSel> &ps);
     bool handleBrowse(const InputEvent &e);
     bool handleMenu(const InputEvent &e);
     bool handleText(const InputEvent &e, std::string &text, std::function<void()> submit, std::function<void()> cancel);
@@ -410,6 +439,7 @@ private:
     bool m_folderWait = false;
     std::string m_exportKind, m_exportOid;
     int m_menuToken = 0;
+    size_t m_identifyDepth = 0;   // panels deep when the identify wizard opened (0: closed)
     std::string m_menuReq;
     Json m_menuHint = Json::object();
     bool m_sheetOpen = false, m_deleteOpen = false, m_resultOpen = false;

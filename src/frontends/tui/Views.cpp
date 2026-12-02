@@ -971,6 +971,8 @@ void App::drawAlbum(const Rect &r)
         if (!jstr(t, "disc").empty() && jstr(t, "disc") != "0")
             num = jstr(t, "disc") + "-" + num;
         m_screen.field(2, list.y + i, num, base.withFg(m_theme.dim), 5, true);
+        if (isMarked(jstr(t, "oid")))
+            m_screen.text(0, list.y + i, "✓", base.withFg(m_theme.accent).with(AttrBold));
         const std::string len = formatTime(jdouble(t, "length"));
         const int lenX = r.w - 8;
         int used = m_screen.text(9, list.y + i, str(t, "title"), sel ? base.with(AttrBold) : base, lenX - 12);

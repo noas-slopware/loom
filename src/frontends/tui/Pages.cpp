@@ -646,8 +646,13 @@ void App::openFolders(const std::string &location, const std::string &path)
             m_ipc.call("openFolder", Json{{"location", at->first}, {"path", at->second}, {"filter", *filter}});
     };
     open();
-    pushPanel("Folders", [this, at, filter, open](std::vector<PRow> &rows) {
+    auto ps = std::make_shared<PSel>();
+    ps->surface = "folder";
+    ps->kind = "track";
+    ps->context = "folder";
+    pushPanel("Folders", [this, at, filter, open, ps](std::vector<PRow> &rows) {
         const std::string model = at->first.empty() ? "list:folders" : "library:folderItems";
+        panelSelBar(rows, ps);
         const Json &fi = m_store.prop("folderInfo");
         if (!at->first.empty()) {
             rows.push_back(pHead(s(fi, "title").empty() ? sanitize(at->second.empty() ? at->first : at->second) : s(fi, "title")));
@@ -688,22 +693,26 @@ void App::openFolders(const std::string &location, const std::string &path)
             const std::string kind = jstr(row, "kind");
             const std::string title = s(row, "title").empty() ? s(row, "name") : s(row, "title");
             if (kind == "folder" || at->first.empty()) {
-                rows.push_back(pItem(title + "/", s(row, "subtitle"), [at, row, open] {
+                panelSelRow(rows, ps, pItem(title + "/", s(row, "subtitle"), [at, row, open] {
                     at->first = jstr(row, "location").empty() ? at->first : jstr(row, "location");
                     at->second = jstr(row, "path");
                     open();
-                }));
+                }), at->first.empty() ? std::string() : jstr(row, "oid"));
             } else if (kind == "skipped") {
                 rows.push_back(pItem(title, s(row, "reasonText"), nullptr));
                 rows.back().err = true;
             } else if (kind == "image" || kind == "document") {
                 rows.push_back(pItem(title, kind + " (opens in a viewer)", nullptr));
             } else {
-                rows.push_back(pItem(title, s(row, "subtitle").empty() ? s(row, "artist") : s(row, "subtitle"), [this, row] { playItem(row, "track", "now"); },
-                                     [this, row] { openRowMenu(row, "track", "folder", Json{{"hidegotofolder", true}}); }));
+                panelSelRow(rows, ps, pItem(title, s(row, "subtitle").empty() ? s(row, "artist") : s(row, "subtitle"), [this, row] { playItem(row, "track", "now"); },
+                                            [this, row] { openRowMenu(row, "track", "folder", Json{{"hidegotofolder", true}}); }), jstr(row, "oid"));
             }
         }
-    }, "Enter: open or play   M: menu   Esc: back", [this] { m_folderWait = false; });
+    }, "Enter: open or play   M: menu   v: select   Esc: back", [this, ps] {
+        m_folderWait = false;
+        if (!ps->marked.empty())
+            m_ipc.call("selectionBarClear");
+    }, [this, ps](const InputEvent &e, Panel &p) { return panelSelKey(e, p, ps); });
 }
 
 void App::openImprover()
