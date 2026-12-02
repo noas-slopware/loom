@@ -410,7 +410,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-78 | Card menu (`menu_essentials_card`) | n/a (Essentials clips are audio cards: no audio stack in a terminal) | n/a (pixels, images, themes or audio: a terminal command draws and plays nothing) |
 | DT-79 | Muted and retry overlays | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-80 | Drops info dialog (`dialog_drops_info`) | excluded (Roon identity: marketing / legal) | n/a (loomd: n/a) |
-| DT-81 | Drops create dialog (`dialog_drops_create`) and strings | excluded | excluded |
+| DT-81 | Drops create dialog (`dialog_drops_create`) and strings | excluded (Roon identity: Drops contribution) | excluded (Roon identity: Drops contribution) |
 | DT-82 | Drops license report (`dialog_drops_license_report`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-83 | Drops web view PoC (`dialog_drops_webview`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-84 | Drops modal PoC (`dialog_drops_modal`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -1068,7 +1068,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-016 | Entry `goWork` "Go to composition" (#11) | done Menus.cpp:228 openWork(jstr(open, "key")) (mock: openWork {key}) | n/a (navigation to another page: a command has no pages, each command names what it shows) |
 | ED-017 | Entry `fileInfo` "View file info..." / TIDAL / Qobuz / KKBOX (#12) | done Menus.cpp:202 fileInfo (mock: itemAction {action fileInfo} then the File info panel (trackSheet)) | done src/frontends/cli/VerbTable4.inc:6 `loom track file-info` (mock log: {"method":"itemAction","args":{"action":"fileInfo","args":{},"kind":"track","oid":"t1","oids":["t1"]}} ; {"method":"clearTrackSheet","args":{}}) |
 | ED-018 | Entry `share` "Share..." (#13) | n/a (a rendered share card picture; with link sharing on the entry is ED-007) | done src/frontends/cli/VerbTable3.inc:51 `loom share link` (mock log: {"method":"shareLink","args":{"kind":"album","oid":"782895"}}) |
-| ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | done Menus.cpp:281 } else if (id == "contribute (the entry is in the artist menu; it shows a short Drops explanation (no store link), no call) | done src/frontends/cli/ExtItem.cpp:493 `loom item menu artist 26049` (mock log: {"method":"itemMenu","args":{"hint":{},"kind":"artist","oid":"26049"}}) |
+| ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | excluded (Roon identity: Drops contribution) | excluded (Roon identity: Drops contribution) |
 | ED-020 | Entry `export` "Export..." (#15) | done Menus.cpp:212 m_ipc.call("itemExport" (mock: itemExport {kind album, oid}; Export panel) | done src/frontends/cli/VerbTable3.inc:53 `loom export item` (mock log: {"method":"itemExport","args":{"kind":"album","oid":"782895"}}) |
 | ED-021 | Entry `goFolder` "Go to folder..." (#16) | done Menus.cpp:283 id == "goFolder" (goToFolder, then the folder panel; mock: openFolder) | done src/frontends/cli/ExtItem.cpp:495 `loom item goto-folder album 14129` (mock log: {"method":"goToFolder","args":{"kind":"album","oid":"14129"}}) |
 | ED-022 | Entry `viewTracks` "View tracks in library" (#17) | done Menus.cpp:235 id == "viewTracks" | done src/frontends/cli/ExtView.cpp:986 `loom view set tracks --focus 'performers=ちょこ'` (mock log: {"method":"watchFocus","args":{"on":true,"page":"tracks"}} ; {"method":"browserView","args":{"page":"tracks","view":{"focus":[{"column":"performers","exclude":false,"id":"26049","text":"ちょこ"}]}}}) |

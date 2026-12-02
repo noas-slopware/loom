@@ -145,10 +145,9 @@ Item {
                     }
                 }
             }
-            StyledText {
+            LoadingState {
                 visible: !root.view.ready
-                text: "Loading…"
-                color: Theme.onSurfaceVariant
+                width: parent.width
             }
             EmptyState {
                 visible: !!root.view.ready && root.rows.count === 0

@@ -191,7 +191,7 @@ Item {
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
                 color: Theme.onSurfaceVariant
-                text: "Roon will display artist and album names in the languages you can read. Order the list below to reflect which languages you're most comfortable with."
+                text: "Loom will display artist and album names in the languages you can read. Order the list below to reflect which languages you're most comfortable with."
             }
             ListView {
                 id: langList

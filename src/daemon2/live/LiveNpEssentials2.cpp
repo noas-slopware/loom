@@ -58,39 +58,6 @@ bool NpEssentialsImpl::handle(LiveSource2 &s, const std::string &command, const 
         toggleListenLater(s, jint(args, "index"));
         return true;
     }
-    if (command == "dropsCreateLoad" || command == "dropsCreateInstalled") {
-        // Roon's dialog_drops_create (the artist page's "For you" nudge): the Core-hosted web page app://dropscreate and the
-        // launch state it is handed (brooexposure_BROKERLibrary.method_drops_create_context; BrooEngine's
-        // DropsCreateConnection). The page's own markInstalled / markNotInstalled land in dropsCreateInstalled {installed},
-        // kept per profile as Roon keeps "drops_installed_<profile>" (SettingsInstallStore).
-        if (!s.m_session || s.m_session->state() != Session::State::Ready)
-            return true;
-        const std::string iniKey = "drops/installed_" + loom::base::toHex(s.m_session->profileId());
-        if (command == "dropsCreateInstalled")
-            loom::base::IniSettings(s.m_state.settingsFile()).setValue(iniKey, loom::base::jbool(args, "installed"));
-        const Json extras = s.m_roon.artistExtras();
-        const Json forYou = jget(jget(extras, "essentials"), "forYou");
-        const std::string base = s.m_roon.artBase();
-        auto imageUrl = [&base](std::string url) {
-            // BrokerImageUrls.ImageUrlFromBrokerUrl(url, 96): broker:// on the Core's base URL, the size placeholder filled.
-            if (url.starts_with("broker://"))
-                url = base.empty() ? std::string() : base + url.substr(9);   // BrokerImageUrlAlias.Splice
-            return loom::base::replaceAll(url, "__ROON_IMAGE_SIZE__", "96");
-        };
-        Json tracks = Json::array();
-        for (const Json &t : asArray(jget(forYou, "tracks")))
-            tracks.push_back(Json{{"roonTrackId", jstr(t, "roonTrackId")}, {"title", jstr(t, "title")}, {"albumTitle", jstr(t, "album")},
-                                  {"imageUrl", imageUrl(jstr(t, "image"))}, {"mediaTrackId", jstr(t, "mediaTrackId")}});
-        const Json stored = loom::base::IniSettings(s.m_state.settingsFile()).value(iniKey);
-        const bool installed = stored.is_boolean() ? stored.get<bool>() : stored.is_string() && stored.get<std::string>() == "true";
-        Json st{{"headline", jstr(forYou, "headline")}, {"artistName", jstr(s.m_roon.artist(), "name")}, {"tracks", tracks},
-                {"installed", installed}, {"isDark", loom::base::jbool(args, "dark")},
-                {"isCompact", loom::base::jbool(args, "compact")}, {"hasTracks", !tracks.empty()}};
-        s.m_roon.props().set("dropsCreate", Json{{"url", base.empty() ? std::string() : base + "/webui/dropscreate/v1/"},
-                                                 {"integration", "dropscreate"}, {"contract", "1.0.0"}, {"hash", "ed9c0e2dbf009fe6"},
-                                                 {"key", jstr(extras, "key")}, {"state", st}});
-        return true;
-    }
     if (command == "essentialsDeckClear") {
         NpEssentialsState &st = state(s);
         ++st.deckSeq;
@@ -469,14 +436,12 @@ void NpEssentialsImpl::publishDeck(LiveSource2 &s)
                   {"listenLaterReady", target != "none"},
                   {"listenLaterTarget", target},
                   {"inListenLater", inLL}};
-        // menu_essentials_card (essentials_hero.broo:114-120): "Go to album" while album_known (data.open_album), then
-        // "Contribute Essentials" (drops_show_info('contribute'): Roon's Drops info dialog).
+        // menu_essentials_card (essentials_hero.broo:114-120): "Go to album" while album_known (data.open_album). Roon's
+        // "Contribute Essentials" entry (Drops contribution, a Roon-account service) is Roon identity and left out.
         Json menu = Json::array();
         if (albumKnown)
             menu.push_back(Json{{"id", "goAlbum"}, {"label", "Go to album"},
                                 {"open", Json{{"page", "album"}, {"key", albumKey}}}});
-        menu.push_back(Json{{"id", "contributeEssentials"}, {"label", "Contribute Essentials"},
-                            {"open", Json{{"dialog", "dropsInfo"}, {"mode", "contribute"}}}});
         card["menu"] = menu;
         cards.push_back(card);
     }

@@ -4,7 +4,7 @@ import Loom
 
 // Roon's Essentials deck (essentials_hero, a bottom sheet on a phone): one card at a time with the cover,
 // the track title (to its album), "<album> · <year>", "Shared by: <name>" (Drops info), the listen-later
-// toggle, the playing bars and the card menu (Go to album, Contribute Essentials); previous / next and
+// toggle, the playing bars and the card menu (Go to album); previous / next and
 // close in the header; the clip's volume and mute. The clips play on this device (EssentialsAudio).
 // Data: essentialsDeckLoad {focus} -> essentialsDeck; essentialsListenLater {index}.
 Popup {
@@ -139,8 +139,8 @@ Popup {
                 DMenu {
                     id: cardMenu
                     y: cardMore.height
-                    items: (root.card.albumKnown ? [{ text: "Go to album", icon: "album", action: "album" }] : []).concat([{ text: "Contribute Essentials", icon: "add_circle", action: "contribute" }])
-                    onTriggered: a => { if (a === "album") { root.close(); root.openAlbum(root.card.albumKey); } else dropsInfo.open(); }
+                    items: root.card.albumKnown ? [{ text: "Go to album", icon: "album", action: "album" }] : []
+                    onTriggered: a => { if (a === "album") { root.close(); root.openAlbum(root.card.albumKey); } }
                 }
             }
         }

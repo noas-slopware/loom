@@ -51,6 +51,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/FilterField.qml
         qml/widgets/NowPlayingBars.qml
         qml/widgets/EmptyState.qml
+        qml/widgets/LoadingState.qml
         qml/widgets/TidalMark.qml
         qml/widgets/ExplicitBadge.qml
         qml/widgets/MixCard.qml
@@ -58,6 +59,7 @@ qt_add_qml_module(loom-dms
         qml/widgets/TrackCell.qml
         qml/widgets/GenreTile.qml
         qml/widgets/SignalDot.qml
+        qml/widgets/SignalChip.qml
         qml/widgets/StarRating.qml
         qml/widgets/SelectionBar.qml
         qml/widgets/ContextTap.qml

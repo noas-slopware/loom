@@ -704,16 +704,7 @@ Flickable {
                 text: "Essentials are hidden. Use the menu to show them."
                 color: Theme.onSurfaceVariant
             }
-            // Roon's "For you" call to action (strip_foryou_cta): what she hasn't shared yet.
-            Row {
-                readonly property var fy: root.essentials.forYou || ({})
-                visible: !root.essentialsHidden && (fy.count || 0) > 0
-                spacing: Ui.spacingM
-                StyledText { text: parent.fy.headline || ""; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
-                LinkText { text: "Share your favorite parts \u2192"; color: Theme.primary; anchors.verticalCenter: parent.verticalCenter; onActivated: { Roon.muse("dropsCreateLoad", { dark: !Theme.isLight, compact: Ui.compact }); essentialsDrops.open(); } }
-            }
             EssentialsDeck { id: essentialsDeck; onOpenAlbum: key => root.openAlbum(key) }
-            DropsInfoDialog { id: essentialsDrops }
         }
 
         // Upcoming concerts (Songkick events through the Core): each row opens the event page.

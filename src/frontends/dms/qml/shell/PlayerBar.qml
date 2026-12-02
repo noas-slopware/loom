@@ -28,6 +28,7 @@ Rectangle {
     readonly property bool trackMode: mode === "Track" || mode === ""
     readonly property var output: zone.outputs && zone.outputs.length ? zone.outputs[0] : null
     readonly property bool playing: zone.state === "playing"
+    readonly property bool signalShown: !!np.title && ((Roon.signalPath || ({})).tone || "off") !== "off"
     readonly property bool noZones: (Roon.zones || []).length === 0 && Roon.internalLink === "connected"
     signal openAudioSettings
 
@@ -51,7 +52,7 @@ Rectangle {
     // Screenshot hook: open MUSE on the first filter of this kind.
     function selectDspKind(k) { const it = (Roon.zoneDsp.items || []).find(i => i.kind === k); if (it) dspDialog.pick(it.oid); }
     function dspShot(kind, openAll, y) { dspDialog.peqOpenAll = openAll; selectDspKind(kind); Qt.callLater(() => dspDialog.scrollEditor(y)); }
-    function openSignalPath() { signalPopup.openFrom(signalButton); }
+    function openSignalPath() { signalPopup.openFrom(root.compact ? signalCompact : signalWide); }
     // Ctrl+Up / Ctrl+Down: Roon's + / - (volumeStep, the comfort limit first) on every endpoint, then the OSD.
     function nudgeVolume(dir) {
         for (const o of (zone.outputs || []))
@@ -128,6 +129,14 @@ Rectangle {
                 text: root.np.title ? root.np.artist || "" : Roon.publicLink === "pairing" ? "Settings › Extensions › Loom › Enable" : ""
                 color: Theme.onSurfaceVariant
             }
+            // Roon's signal path light with its quality label, beside what plays (grey and dead
+            // with nothing playing; otherwise a click opens the stage chain).
+            SignalChip {
+                id: signalWide
+                visible: !root.compact && root.signalShown
+                sp: Roon.signalPath || ({})
+                onClicked: signalPopup.openFrom(signalWide)
+            }
         }
     }
 
@@ -143,36 +152,6 @@ Rectangle {
             id: transport
             anchors.horizontalCenter: parent.horizontalCenter
             spacing: Ui.spacingS
-            // Roon's signal path dot, where Roon draws it: left of Previous. Grey and dead when
-            // nothing plays; otherwise a click opens the stage chain.
-            Item {
-                id: signalButton
-                readonly property var sp: Roon.signalPath || ({})
-                readonly property bool live: !!sp.clickable
-                width: 40
-                height: 40
-                anchors.verticalCenter: parent.verticalCenter
-                Accessible.role: Accessible.Button
-                Accessible.name: "Signal path" + (sp.label ? ": " + sp.label : "")
-                Rectangle {
-                    anchors.fill: parent
-                    radius: width / 2
-                    color: "transparent"
-                    StateLayer { hovered: signalMouse.containsMouse && signalButton.live; pressed: signalMouse.pressed && signalButton.live }
-                }
-                SignalDot { anchors.centerIn: parent; tone: signalButton.sp.tone || "off"; size: 24 }
-                MouseArea {
-                    id: signalMouse
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: signalButton.live ? Qt.PointingHandCursor : Qt.ArrowCursor
-                    onClicked: if (signalButton.live) signalPopup.openFrom(signalButton)
-                }
-                Loader {
-                    active: !!signalButton.sp.tooltip && signalMouse.containsMouse && !signalMouse.pressed
-                    sourceComponent: Item { DTooltip { target: signalButton; text: signalButton.sp.tooltip } }
-                }
-            }
             // Each button follows the zone's flags (canPrevious, canPlay, canPause, canNext, canSkip).
             DIconButton { icon: "skip_previous"; iconFilled: true; variant: "tonal"; tooltip: "Previous	Ctrl+J"; enabled: root.zone.canPrevious !== false; anchors.verticalCenter: parent.verticalCenter; onClicked: Roon.previous() }
             // M3E: the key action is bigger and wider, and squares off while playing. A long press on
@@ -304,6 +283,14 @@ Rectangle {
         y: root.compact ? Ui.spacingM + (48 - height) / 2 : (parent.height - height) / 2
         spacing: root.compact ? 0 : Ui.spacingS
 
+        SignalChip {
+            id: signalCompact
+            visible: root.compact && root.signalShown
+            dotOnly: true
+            sp: Roon.signalPath || ({})
+            anchors.verticalCenter: parent.verticalCenter
+            onClicked: signalPopup.openFrom(signalCompact)
+        }
         DButton {
             id: zoneButton
             variant: "tonal"

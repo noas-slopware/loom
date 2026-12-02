@@ -150,7 +150,7 @@ Item {
         id: genreHelp
         heading: "Genre mapping"
         StyledText { width: parent.width; text: "Genre mappings let you customize Roon's handling of the genre tags embedded in your files. This ensures everything is organized properly."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        StyledText { width: parent.width; textFormat: Text.StyledText; text: "These mappings only affect how your genres are displayed in Roon, and <b>Your files are not modified.</b>"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { width: parent.width; textFormat: Text.StyledText; text: "These mappings only affect how your genres are displayed in Loom, and <b>Your files are not modified.</b>"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         StyledText { width: parent.width; text: "Note that to see mapped Genres in Roon, you will need to choose \"Show Genres From File tags\" in Import settings."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         buttons: [ DButton { variant: "text"; text: "Close"; onClicked: genreHelp.close() } ]
     }

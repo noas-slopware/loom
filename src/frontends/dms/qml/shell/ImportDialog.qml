@@ -44,7 +44,7 @@ DDialog {
         if (!l.current) Roon.muse("importLocationSet", { oid: String(l.oid) });
     }
 
-    heading: none ? "Import error" : "Do you want to copy these files to your Roon library?"
+    heading: none ? "Import error" : "Do you want to copy these files to your Loom library?"
     dialogWidth: 520
 
     StyledText {

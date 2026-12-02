@@ -160,34 +160,34 @@ Item {
         spacing: Ui.spacingXS
         Rectangle {
             visible: (root.tidal && Roon.prefs.albumTidal !== false && !root.circle) || root.rowTidal
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
-            TidalMark { anchors.centerIn: parent; size: 15 }
+            width: 24; height: 24; radius: 12
+            color: Theme.secondaryContainer
+            TidalMark { anchors.centerIn: parent; size: 14 }
         }
         Rectangle {
             visible: (root.inLibrary && Roon.prefs.albumInLibrary !== false && !root.circle) || root.rowInLibrary
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
-            DIcon { anchors.centerIn: parent; name: "library_music"; size: Ui.iconSizeSmall; color: Theme.primary }
+            width: 24; height: 24; radius: 12
+            color: Theme.secondaryContainer
+            DIcon { anchors.centerIn: parent; name: "library_music"; size: Ui.iconSizeSmall; color: Theme.onSecondaryContainer }
         }
         Rectangle {
             visible: root.badgeFavorite
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            width: 24; height: 24; radius: 12
+            color: Theme.secondaryContainer
             Accessible.name: "Favorite"
             DIcon { anchors.centerIn: parent; name: "favorite"; filled: true; size: Ui.iconSizeSmall; color: Theme.error }
         }
         Rectangle {
             visible: root.badgeListenLater
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            width: 24; height: 24; radius: 12
+            color: Theme.secondaryContainer
             Accessible.name: "Listen Later"
-            DIcon { anchors.centerIn: parent; name: "schedule"; size: Ui.iconSizeSmall; color: Theme.primary }
+            DIcon { anchors.centerIn: parent; name: "schedule"; size: Ui.iconSizeSmall; color: Theme.onSecondaryContainer }
         }
         Rectangle {
             visible: root.badgeBanned
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
+            width: 24; height: 24; radius: 12
+            color: Theme.secondaryContainer
             Accessible.name: "Banned"
             DIcon { anchors.centerIn: parent; name: "block"; size: Ui.iconSizeSmall; color: Theme.error }
         }
@@ -199,16 +199,16 @@ Item {
             ].filter(b => b.on)
             delegate: Rectangle {
                 required property var modelData
-                height: 28; width: pillText.implicitWidth + Ui.spacingM * 2; radius: 14
-                color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
-                StyledText { id: pillText; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium }
+                height: 24; width: pillText.implicitWidth + Ui.spacingM * 2; radius: 12
+                color: Theme.secondaryContainer
+                StyledText { id: pillText; anchors.centerIn: parent; text: parent.modelData.label; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSecondaryContainer }
             }
         }
         Rectangle {
             visible: root.compilation && !!Roon.prefs.albumCompilation && !root.circle
-            width: 28; height: 28; radius: 14
-            color: Theme.withAlpha(Theme.surfaceContainerHighest, 0.92)
-            DIcon { anchors.centerIn: parent; name: "groups"; size: Ui.iconSizeSmall; color: Theme.onSurface }
+            width: 24; height: 24; radius: 12
+            color: Theme.secondaryContainer
+            DIcon { anchors.centerIn: parent; name: "groups"; size: Ui.iconSizeSmall; color: Theme.onSecondaryContainer }
         }
     }
 
