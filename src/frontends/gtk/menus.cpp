@@ -4,6 +4,7 @@
 #include "app.h"
 #include "pages/browse.h"
 #include "pages/lists.h"
+#include "pages/detail_more.h"
 #include "queue.h"
 #include "selection.h"
 #include "widgets.h"
@@ -539,9 +540,8 @@ void entryChosen(Menu *m, const J &entry)
         return;
     }
     if (id == "move") { movePlaylist(oid); return; }
-    if (id == "copy") {
-        prompt("Copy playlist", "", title + " (copy)", "Copy",
-               [oid](const std::string &name) { S().call("itemAction", J{{"kind", "playlist"}, {"oid", oid}, {"action", "copy"}, {"args", J{{"name", name}}}}); });
+    if (id == "copy") {   // LB-102: dialog_playlist_folder_browser as "Copy playlist" ("Copy here", "New folder", "Cancel")
+        playlistFolderBrowser(oid, true);
         return;
     }
     if (id == "deletePlaylist") { confirmDeletePlaylist(oid); return; }
@@ -1012,7 +1012,7 @@ bool openRowMenuAt(GtkWidget *anchor, double x, double y, const std::string &kin
 }
 
 // Roon's row menu of a queue row (menu_queue_row): clicking the row. Its ⋯ and right-click are the item menu.
-void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts)
+void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &id, bool current, bool viewParts, const std::string &albumKey)
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_widget_add_css_class(pop, "item-menu");
@@ -1032,12 +1032,19 @@ void openQueueRowMenu(GtkWidget *anchor, double x, double y, const std::string &
             S().call("itemAction", J{{"kind", "queue"}, {"oid", id}, {"action", a}, {"args", J()}});
         }));
     };
+    // Roon's phone menu (phone_menu_queue_row_consuming) has capitalised words and a "Go To Album" entry (NP-66, NP-103)
+    const bool phone = windowCollapsed();
     if (!current)
-        add("queue-row-playnow", "Play this now", "media-playback-start-symbolic", "playNow");
-    add("queue-row-playfrom", "Play from here", "media-playlist-consecutive-symbolic", "playFromHere");
+        add("queue-row-playnow", phone ? "Play This Now" : "Play this now", "media-playback-start-symbolic", "playNow");
+    add("queue-row-playfrom", phone ? "Play From Here" : "Play from here", "media-playlist-consecutive-symbolic", "playFromHere");
+    if (phone && !albumKey.empty())
+        gtk_box_append(GTK_BOX(box), menuButton("queue-row-album", "Go To Album", "media-optical-cd-audio-symbolic", "", [pop, albumKey] {
+            gtk_popover_popdown(GTK_POPOVER(pop));
+            app().openAlbum(albumKey);
+        }));
     add("queue-row-remove", "Remove", "list-remove-symbolic", "remove");
     if (viewParts) {
-        GtkWidget *b = menuButton("queue-row-parts", "View parts...", "view-list-symbolic", "", [pop, id] {
+        GtkWidget *b = menuButton("queue-row-parts", phone ? "View Parts" : "View parts...", "view-list-symbolic", "", [pop, id] {
             gtk_popover_popdown(GTK_POPOVER(pop));
             openQueueParts(id);
         });
@@ -1135,7 +1142,28 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
     auto pick = [d, kind, oid, args, target, many](const std::string &poid) {
         J a(args.obj());
         a.set("playlist", poid);
-        S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a));
+        const J act = pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a);
+        // DT-121: Playlists::CheckDuplicate first (loomd's checkPlaylistDuplicates); Roon's warning when something is there already, the
+        // add as asked or with excludeDuplicates ("Add only new tracks" / "Skip duplicates")
+        std::vector<std::string> oids;
+        if (many) {
+            JsonArray *os = jarr(target->obj(), "oids");
+            for (guint i = 0; i < jlen(os); ++i)
+                oids.push_back(jstrAt(os, i));
+        } else if (!oid.empty()) {
+            oids.push_back(oid);
+        }
+        auto add = [act](bool excludeDuplicates) {
+            J x(act);
+            if (excludeDuplicates)
+                x.set("excludeDuplicates", true);
+            S().call("itemAction", x);
+        };
+        const std::string ckind = kind == "artist" ? "performers" : kind == "composer" ? "composers" : kind == "playlist" ? "playlists" : kind == "performance" ? "performances" : "media";
+        if (oids.empty() || kind == "tag" || kind == "genre")
+            add(false);
+        else
+            checkPlaylistDuplicateAdd(poid, ckind, oids, false, "", [add] { add(false); }, [add] { add(true); }, [] {});
         adw_dialog_close(d);
     };
     auto playlistRow = [pick](JsonObject *p) {

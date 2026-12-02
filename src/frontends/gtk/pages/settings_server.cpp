@@ -738,5 +738,8 @@ AdwNavigationPage *serverSubpage(const std::string &name)
     return librarySubpage(name);
 }
 
+// The login chooser's "Configure Roon OS devices" (login.broo:1377) opens the same dialog as Settings > Setup > Find Roon OS.
+void openFindRoonOs() { findRoonOs(); }
+
 } // namespace sui
 } // namespace loom::gtk

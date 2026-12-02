@@ -13,6 +13,7 @@
 #include "muse.h"
 #include "shell.h"
 #include "signalpath.h"
+#include "wizards.h"
 
 #include <adwaita.h>
 
@@ -146,16 +147,23 @@ void saveShot(App &a, const std::string &path, GtkWidget *popHint)
         saveWidgetPng(pop, GTK_NATIVE(pop), path.substr(0, path.size() - 4) + "-popover.png");
 }
 
-GtkWidget *findNamed(GtkWidget *w, const std::string &name)
+// The first widget with that name; one that is on screen wins over one on a page hidden behind it in the navigation stack.
+GtkWidget *findNamedIn(GtkWidget *w, const std::string &name, bool mappedOnly)
 {
     if (!w)
         return nullptr;
-    if (name == gtk_widget_get_name(w))
+    if (name == gtk_widget_get_name(w) && (!mappedOnly || gtk_widget_get_mapped(w)))
         return w;
     for (GtkWidget *c = gtk_widget_get_first_child(w); c; c = gtk_widget_get_next_sibling(c))
-        if (GtkWidget *f = findNamed(c, name))
+        if (GtkWidget *f = findNamedIn(c, name, mappedOnly))
             return f;
     return nullptr;
+}
+
+GtkWidget *findNamed(GtkWidget *w, const std::string &name)
+{
+    GtkWidget *f = findNamedIn(w, name, true);
+    return f ? f : findNamedIn(w, name, false);
 }
 
 GtkWidget *findType(GtkWidget *w, GType type)
@@ -315,7 +323,7 @@ gboolean runStep(gpointer u)
         if (std::getenv("LOOM_MENU_NOPT")) openItemMenu(GTK_WIDGET(a->player->bottomBar()), f[0], f[1], hint); else
         openItemMenuAt(GTK_WIDGET(a->win), 480, std::getenv("LOOM_MENU_Y") ? std::atoi(std::getenv("LOOM_MENU_Y")) : 140, f[0], f[1], hint);
     } else if (op == "queuerow") {
-        openQueueRowMenu(GTK_WIDGET(a->win), 480, 140, "52686002", arg == "now", true);
+        openQueueRowMenu(GTK_WIDGET(a->win), 200, 140, "52686002", arg == "now", true, "44335");
     } else if (op == "respond") {
         // respond:<id>  answers the open AdwAlertDialog as a click on that response would
         if (AdwDialog *d = adw_application_window_get_visible_dialog(a->win); d && ADW_IS_ALERT_DIALOG(d)) {
@@ -766,6 +774,12 @@ void shotNavigate(App &a)
     if (p == "delete") {   // the delete flow over a mock/real preview: --key <kind>:<oid>
         const size_t c = k.find(':');
         a.store.call("previewDelete", J{{"kind", c == std::string::npos ? "album" : k.substr(0, c)}, {"oid", c == std::string::npos ? "1" : k.substr(c + 1)}});
+        return;
+    }
+    if (p == "wizard") { openSetupWizard(k); return; }
+    if (p == "picker") {   // the "Add to playlist" picker: --key <kind>:<oid>
+        const size_t c = k.find(':');
+        openPlaylistPicker(c == std::string::npos ? "track" : k.substr(0, c), c == std::string::npos ? "1" : k.substr(c + 1), J(), true);
         return;
     }
     if (p == "zones") { a.player->popupZones(); return; }

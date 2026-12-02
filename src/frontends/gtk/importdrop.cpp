@@ -207,6 +207,21 @@ void watchImportDuplicates()
             });
             adw_action_row_add_prefix(ADW_ACTION_ROW(row), check);
             adw_action_row_set_activatable_widget(ADW_ACTION_ROW(row), check);
+            // SH-85: the info icon (and a double click) opens dialog_extended_track_info for the existing track
+            if (!jstr(ex, "oid").empty()) {
+                const std::string existingOid = jstr(ex, "oid");
+                GtkWidget *info = iconButton("dialog-information-symbolic", "Track info", {"flat", "circular"});
+                gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
+                gtk_widget_set_name(info, ("dups-info-" + std::to_string(i)).c_str());
+                onClick(info, [existingOid] { S().call("itemAction", J{{"kind", "track"}, {"oid", existingOid}, {"action", "fileInfo"}}); });
+                adw_action_row_add_suffix(ADW_ACTION_ROW(row), info);
+                GtkGesture *dbl = gtk_gesture_click_new();
+                g_signal_connect_data(dbl, "pressed", cb(+[](GtkGestureClick *, int n, double, double, gpointer ud) {
+                    if (n == 2)
+                        S().call("itemAction", J{{"kind", "track"}, {"oid", *static_cast<std::string *>(ud)}, {"action", "fileInfo"}});
+                }), new std::string(existingOid), +[](gpointer p, GClosure *) { delete static_cast<std::string *>(p); }, GConnectFlags(0));
+                gtk_widget_add_controller(row, GTK_EVENT_CONTROLLER(dbl));
+            }
             const std::string src = jstr(ex, "contentSource").empty() ? jstr(ex, "source") : jstr(ex, "contentSource");
             if (!src.empty())
                 adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(src, {"dim-label", "caption"}));

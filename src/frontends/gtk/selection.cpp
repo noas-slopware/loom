@@ -548,4 +548,55 @@ GtkWidget *attachSelection(const Page &p, Selection &sel, const char *tip)
     return toggle;
 }
 
+GtkWidget *selectableWrap(Selection &sel, GtkWidget *w, const std::string &label)
+{
+    GtkWidget *ov = gtk_overlay_new();
+    gtk_overlay_set_child(GTK_OVERLAY(ov), w);
+    GtkWidget *check = gtk_check_button_new();
+    addClasses(check, {"selection-mode"});
+    gtk_widget_set_name(check, "row-check");
+    gtk_widget_set_halign(check, GTK_ALIGN_START);
+    gtk_widget_set_valign(check, GTK_ALIGN_START);
+    setMargins(check, 8);
+    gtk_widget_set_can_target(check, FALSE);
+    gtk_widget_set_focusable(check, FALSE);
+    gtk_widget_set_visible(check, sel.on());
+    g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
+    if (!label.empty())
+        gtk_accessible_update_property(GTK_ACCESSIBLE(check), GTK_ACCESSIBLE_PROPERTY_LABEL, ("Select " + label).c_str(), -1);
+    gtk_overlay_add_overlay(GTK_OVERLAY(ov), check);
+    g_object_set_data(G_OBJECT(check), "selection-of", &sel);
+    sel.attach(check, [ov] {
+        const char *id = static_cast<const char *>(g_object_get_data(G_OBJECT(ov), "sel-id"));
+        return std::string(id ? id : "");
+    });
+    GtkGesture *click = gtk_gesture_click_new();
+    gtk_gesture_single_set_button(GTK_GESTURE_SINGLE(click), GDK_BUTTON_PRIMARY);
+    gtk_event_controller_set_propagation_phase(GTK_EVENT_CONTROLLER(click), GTK_PHASE_CAPTURE);
+    Selection *self = &sel;
+    g_signal_connect_data(click, "pressed", cb(+[](GtkGestureClick *g, int, double, double, gpointer ud) {
+        auto *pair = static_cast<std::pair<Selection *, GtkWidget *> *>(ud);
+        const char *idp = static_cast<const char *>(g_object_get_data(G_OBJECT(pair->second), "sel-id"));
+        const std::string id = idp ? idp : "";
+        if (id.empty())
+            return;
+        if (pair->first->ctrlClick(id) || (pair->first->on() && (pair->first->toggle(id), true)))
+            gtk_gesture_set_state(GTK_GESTURE(g), GTK_EVENT_SEQUENCE_CLAIMED);
+    }), new std::pair<Selection *, GtkWidget *>(self, ov),
+        +[](gpointer p, GClosure *) { delete static_cast<std::pair<Selection *, GtkWidget *> *>(p); }, GConnectFlags(0));
+    gtk_widget_add_controller(ov, GTK_EVENT_CONTROLLER(click));
+    return ov;
+}
+
+void selectableSetId(GtkWidget *wrap, const std::string &id)
+{
+    g_object_set_data_full(G_OBJECT(wrap), "sel-id", g_strdup(id.c_str()), g_free);
+    // the check follows the id it has now
+    for (GtkWidget *c = gtk_widget_get_first_child(wrap); c; c = gtk_widget_get_next_sibling(c))
+        if (GTK_IS_CHECK_BUTTON(c)) {
+            if (auto *sel = static_cast<Selection *>(g_object_get_data(G_OBJECT(c), "selection-of")))
+                sel->syncCheck(c);
+        }
+}
+
 } // namespace loom::gtk

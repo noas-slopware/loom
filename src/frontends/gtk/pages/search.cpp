@@ -4,6 +4,7 @@
 // only filters client-side and is remembered. Tracks play on a click and have a ⋯ menu; opening
 // a result records it as a recent search.
 #include "lists.h"
+#include "../selection.h"
 
 #include "../menus.h"
 
@@ -16,6 +17,26 @@ namespace loom::gtk {
 namespace {
 
 Store &S() { return app().store; }
+
+// SV-91: results are selectable (Roon's unifiedalbum, unifiedtrack, performer, composer and work); one kind at a time, so picking another
+// kind starts over with it. The surface follows the kind (loomd's bar surfaces albums, tracks, artists, composers, works).
+Selection *g_sel = nullptr;
+std::map<std::string, std::string> g_kinds;   // oid -> kind of the results shown now
+
+bool selectableKind(const std::string &k) { return k == "album" || k == "track" || k == "artist" || k == "composer" || k == "work"; }
+const char *surfaceOf(const std::string &k) { return k == "album" ? "albums" : k == "track" ? "tracks" : k == "artist" ? "artists" : k == "composer" ? "composers" : "works"; }
+
+// A result's widget made pickable; `w` comes back unchanged when the row has nothing to pick.
+GtkWidget *pickable(GtkWidget *w, JsonObject *r)
+{
+    const std::string oid = jstr(r, "oid"), kind = jstr(r, "kind");
+    if (!g_sel || oid.empty() || !selectableKind(kind))
+        return w;
+    g_kinds[oid] = kind;
+    GtkWidget *wrap = selectableWrap(*g_sel, w, jstr(r, "title"));
+    selectableSetId(wrap, oid);
+    return wrap;
+}
 
 enum class Style { Circles, AlbumRows, TrackRows, Works, Covers, Chips };
 
@@ -216,7 +237,13 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
         const std::string id = s.id;
         for (JsonObject *r : rows) {
             const std::string kind = jstr(r, "kind");
-            auto *cell = new AlbumCell(CellOptions{round, round ? 150 : 168, !round, round ? "artist" : kind == "playlist" ? "playlist" : kind == "station" ? "station" : "album"});
+            CellOptions co{round, round ? 150 : 168, !round, round ? "artist" : kind == "playlist" ? "playlist" : kind == "station" ? "station" : "album"};
+            if (g_sel && selectableKind(kind) && !jstr(r, "oid").empty()) {
+                co.select = g_sel;
+                co.selectRole = "oid";
+                g_kinds[jstr(r, "oid")] = kind;
+            }
+            auto *cell = new AlbumCell(co);
             cell->set(r);
             if (kind == "station")
                 cell->setLines(jstr(r, "subtitle"), jstr(r, "detail"));
@@ -251,7 +278,7 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
             }
             gtk_box_append(GTK_BOX(row.lines), meta);
             J copy(r);
-            flowAdd(fb, row.root, [copy] { openItem(copy.obj(), true); });
+            flowAdd(fb, pickable(row.root, r), [copy] { openItem(copy.obj(), true); });
         }
         return fb;
     }
@@ -274,7 +301,7 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
                 GtkWidget *more = row.more;
                 onClick(more, [more, copy] { trackMenuFor(more, copy.obj(), "search"); });
             }
-            flowAdd(fb, row.root, [copy] { playTrack(copy.obj()); });
+            flowAdd(fb, pickable(row.root, r), [copy] { playTrack(copy.obj()); });
         }
         return fb;
     }
@@ -295,7 +322,7 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
                 gtk_box_append(GTK_BOX(row.lines), l);
             }
             J copy(r);
-            flowAdd(fb, row.root, jstr(r, "key").empty() ? std::function<void()>() : [copy] { openItem(copy.obj(), true); });
+            flowAdd(fb, pickable(row.root, r), jstr(r, "key").empty() ? std::function<void()>() : [copy] { openItem(copy.obj(), true); });
         }
         return fb;
     }
@@ -763,6 +790,37 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
     st->section = args.get("section");
     st->libraryOnly = stateBool("search", "library-only", false);
     Page &p = st->page;
+
+    {
+        auto *sel = new Selection;
+        sel->kind = "album";
+        sel->surface = "albums";
+        sel->context = "grid";
+        sel->allIds = [sel] {
+            std::vector<std::string> v;
+            for (const auto &[oid, k] : g_kinds)
+                if (k == sel->kind)
+                    v.push_back(oid);
+            return v;
+        };
+        sel->beforeSelect = [sel](const std::string &id) {
+            auto it = g_kinds.find(id);
+            if (it == g_kinds.end() || it->second == sel->kind)
+                return;
+            sel->ids.clear();
+            sel->kind = it->second;
+            sel->surface = surfaceOf(it->second);
+            sel->context = sel->kind == "track" ? "tracks" : "grid";
+        };
+        g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) {
+            if (g_sel == d)
+                g_sel = nullptr;
+            delete static_cast<Selection *>(d);
+        });
+        g_sel = sel;
+        g_kinds.clear();
+        attachSelection(p, *sel, "Select results");
+    }
 
     st->entry = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(st->entry), "Artists, albums, tracks, composers…");

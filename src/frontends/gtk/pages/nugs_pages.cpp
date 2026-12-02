@@ -2,6 +2,7 @@
 // of one performance year, the shows of a song, the shows at a venue, and the view-all of the search's Shows (Venues / Songs).
 // They are shelves of loomd (`shelf {service: "nugs", method, ...}`, docs/ipc-protocol.md "Streaming catalogs and Live Radio pages").
 #include "lists.h"
+#include "../menus.h"
 
 #include <adwaita.h>
 
@@ -209,6 +210,46 @@ AdwNavigationPage *pageNugsSearchAll(const NavArgs &args)
     });
     on(entry, "search-changed", render);
     S().watch(list, "searchView", render);
+    return p.page;
+}
+
+} // namespace loom::gtk
+
+namespace loom::gtk {
+
+// SV-44 component_nugs_view_tracks (nugs.broo:897): "nugs Tracks", a plain list with the title and the artist per row, "No tracks available"
+// when there is nothing. Roon has no Core call behind it: the caller hands the rows over as NavArgs "tracks"
+// ([{title, artist, oid?, image?}]). A row with an oid plays on a click and has the track menu.
+AdwNavigationPage *pageNugsTracks(const NavArgs &args)
+{
+    Page p = makePage(args, "nugs Tracks", {true, 900});
+    JsonNode *node = jsonParse(args.get("tracks").empty() ? "[]" : args.get("tracks"));
+    JsonArray *rows = node ? jarr(node) : nullptr;
+    if (!jlen(rows)) {
+        gtk_box_append(GTK_BOX(p.body), statusPage("audio-x-generic-symbolic", "No tracks available"));
+    } else {
+        GtkWidget *list = boxedList();
+        gtk_widget_set_name(list, "nugs-tracks");
+        for (guint i = 0; i < jlen(rows); ++i) {
+            JsonObject *r = jat(rows, i);
+            const std::string oid = jstr(r, "oid");
+            GtkWidget *row = adw_action_row_new();
+            adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(r, "title").c_str());
+            if (!jstr(r, "artist").empty())
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), jstr(r, "artist").c_str());
+            if (!oid.empty()) {
+                gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
+                const J hint{{"title", jstr(r, "title")}, {"subtitle", jstr(r, "artist")}, {"image", jstr(r, "image")}, {"context", "search"}};
+                setRowActivate(row, [oid] { app().store.call("trackAction", J{{"oid", oid}, {"action", "now"}}); });
+                onContextMenu(row, [row, oid, hint](double x, double y) { openItemMenuAt(row, x, y, "track", oid, hint); });
+            }
+            gtk_list_box_append(GTK_LIST_BOX(list), row);
+        }
+        gtk_box_append(GTK_BOX(p.body), list);
+    }
+    if (node)
+        json_node_unref(node);
     return p.page;
 }
 

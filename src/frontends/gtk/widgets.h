@@ -162,6 +162,7 @@ struct TrackRowOptions {
     std::vector<std::pair<std::string, std::pair<JsonArray *, std::string>>> links;   // [label, (items, kind)]
     std::string subtitle;          // plain line under the title (when no credit lines)
     std::string formatLine;
+    std::string placeLine;         // DT-23: where and when it was performed, and the bitrate of a lossy track
     bool showPlays = false;
     bool showRecordings = false;
     bool showHeart = true;

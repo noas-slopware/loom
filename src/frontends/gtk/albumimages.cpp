@@ -99,6 +99,31 @@ void render(const std::shared_ptr<Gallery> &g)
 
 } // namespace
 
+void openBigImage(const std::string &imageKey)
+{
+    if (imageKey.empty())
+        return;
+    GtkWidget *win = GTK_WIDGET(app().win);
+    const int side = std::max(200, std::min(gtk_widget_get_width(win), gtk_widget_get_height(win)) - 80);
+    AdwDialog *d = adw_dialog_new();
+    adw_dialog_set_content_width(d, side);
+    adw_dialog_set_content_height(d, side);
+    adw_dialog_set_presentation_mode(d, ADW_DIALOG_FLOATING);
+    adw_dialog_set_title(d, "Image");
+    GtkWidget *pic = gtk_picture_new();
+    gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_CONTAIN);
+    gtk_widget_set_name(pic, "big-image");
+    gtk_widget_set_tooltip_text(pic, "Click to close");
+    app().art.loadInto(GTK_PICTURE(pic), imageKey, 1200, "1by1");
+    GtkGesture *click = gtk_gesture_click_new();
+    g_signal_connect_data(click, "pressed", G_CALLBACK(+[](GtkGestureClick *, int, double, double, gpointer ud) { adw_dialog_close(ADW_DIALOG(ud)); }), d, nullptr, GConnectFlags(0));
+    gtk_widget_add_controller(pic, GTK_EVENT_CONTROLLER(click));
+    adw_dialog_set_child(d, pic);
+    // "transparent dialog": no card behind the picture
+    gtk_widget_add_css_class(GTK_WIDGET(d), "big-image-dialog");
+    adw_dialog_present(d, win);
+}
+
 void openAlbumImages(const std::string &albumOid)
 {
     if (albumOid.empty())

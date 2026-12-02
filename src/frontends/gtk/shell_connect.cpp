@@ -93,6 +93,12 @@ void fillConnect(GtkWidget *holder)
         onClick(help, [] { openNeedHelpFindingCore(); });
         gtk_box_append(GTK_BOX(box), help);
     }
+    // login.broo:1377: "Configure Roon OS devices"
+    GtkWidget *ros = gtk_button_new_with_label("Configure Roon OS devices");
+    addClasses(ros, {"flat", "accent"});
+    gtk_widget_set_name(ros, "connect-roonos");
+    onClick(ros, [] { sui::openFindRoonOs(); });
+    gtk_box_append(GTK_BOX(box), ros);
     // "Are you new to Roon?" and, on a phone, Roon ARC
     GtkWidget *tile = gtk_button_new();
     addClasses(tile, {"card"});

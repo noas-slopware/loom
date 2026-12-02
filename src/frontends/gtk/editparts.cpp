@@ -115,13 +115,15 @@ void createArtist(std::function<void(const J &)> fn)
 
 void pickArtist(const std::string &title, std::function<void(const J &)> fn)
 {
-    S().call("editPicker", J{{"kind", "artists"}, {"filter", ""}});
+    // DT-86 popup_artist_picker: the matches come from Library::GetPerformersByKeyNameMatchRequest (`artistPicker {filter}`)
+    S().call("artistPicker", J{{"filter", ""}});
     Shell s = shell(title.empty() ? "Choose artist" : title, nullptr);
     auto cb2 = std::make_shared<std::function<void(const J &)>>(std::move(fn));
     GtkWidget *search = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(search), "Filter");
     gtk_widget_set_name(search, "artist-picker-filter");
-    on(search, "search-changed", [search] { S().call("editPicker", J{{"kind", "artists"}, {"filter", std::string(gtk_editable_get_text(GTK_EDITABLE(search)))}}); });
+    gtk_search_entry_set_search_delay(GTK_SEARCH_ENTRY(search), 250);
+    on(search, "search-changed", [search] { S().call("artistPicker", J{{"filter", std::string(gtk_editable_get_text(GTK_EDITABLE(search)))}}); });
     gtk_box_append(GTK_BOX(s.body), search);
     GtkWidget *create = gtk_button_new_with_label("Create artist");
     addClasses(create, {"flat"});
@@ -137,20 +139,10 @@ void pickArtist(const std::string &title, std::function<void(const J &)> fn)
     gtk_box_append(GTK_BOX(s.body), list);
     auto render = [list, dlg, cb2] {
         clearChildren(list);
-        JsonObject *p = S().propObj("editPicker");
-        if (jstr(p, "kind") != "artists")
-            return;
-        const std::string model = jstr(p, "model").empty() ? "library:editPickerArtists" : jstr(p, "model");
-        Model *m = S().model(model);
-        if (m->count() == 0)
-            S().ensureRows(model, 0, 100);
-        int shown = 0;
-        for (int i = 0; i < std::min(m->count(), 200); ++i) {
-            JsonObject *r = m->row(i);
-            if (!r) {
-                S().ensureRows(model, i, 100);
-                break;
-            }
+        JsonObject *p = S().propObj("artistPicker");
+        JsonArray *rows = jarr(p, "rows");
+        for (guint i = 0; i < jlen(rows); ++i) {
+            JsonObject *r = jat(rows, i);
             GtkWidget *w = row(jstr(r, "name"), jstr(r, "subtitle"));
             adw_action_row_add_prefix(ADW_ACTION_ROW(w), avatar(jstr(r, "name"), jstr(r, "image"), 32));
             gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(w), TRUE);
@@ -161,14 +153,13 @@ void pickArtist(const std::string &title, std::function<void(const J &)> fn)
                 (*cb2)(perf);
             });
             gtk_list_box_append(GTK_LIST_BOX(list), w);
-            ++shown;
         }
-        if (!shown)
-            gtk_list_box_append(GTK_LIST_BOX(list), row(jbool(p, "loading") ? "Loading" : "No artists found."));
+        if (!jlen(rows))
+            gtk_list_box_append(GTK_LIST_BOX(list), row(jbool(p, "loading") ? "Loading" : jstr(p, "filter").empty() ? "Type a name to find an artist." : "No artists found."));
     };
-    S().watch(list, "editPicker", render);
-    S().watchModel(list, "library:editPickerArtists", [render](const ModelChange &) { render(); });
-    on(s.dlg, "closed", [] { S().call("editPickerClear"); });
+    S().watch(list, "artistPicker", render);
+    render();
+    on(s.dlg, "closed", [] { S().call("artistPickerClear"); });
     app().present(s.dlg);
 }
 

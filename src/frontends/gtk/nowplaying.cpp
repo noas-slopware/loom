@@ -695,7 +695,7 @@ GtkWidget *npReviewFacts()
                 fact(name, label(value));
         };
         if (jint(a, "lengthSeconds", 0) > 0)
-            text("Length", fmtLength(double(jint(a, "lengthSeconds", 0))));
+            text("Length", fmtAlbumLength(double(jint(a, "lengthSeconds", 0)), false));
         if (a && jstr(a, "source") == "local" && !jbool(a, "isShow")) {
             const int mine = int(jint(a, "profileRating", -1)), ed = int(jint(a, "rating", -1));
             const std::string oid = jstr(a, "oid");

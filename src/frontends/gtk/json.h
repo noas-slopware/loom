@@ -81,6 +81,8 @@ private:
 std::string esc(const std::string &s);                // Pango markup escape
 std::string fmtTime(double seconds);                  // m:ss / h:mm:ss
 std::string fmtLength(double seconds);                // "1 hr 4 min" / "44 min"
+// Roon's album_details_format_length: "N seconds", "N minutes", "1hr 4min"; short (small screens): "N sec", "N min", "N hrs".
+std::string fmtAlbumLength(double seconds, bool shortForm);
 std::string fmtThousands(gint64 v);
 std::string lower(const std::string &s);
 bool hasPrefix(const std::string &s, const char *p);

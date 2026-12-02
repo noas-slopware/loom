@@ -1226,6 +1226,13 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         GtkWidget *f = label(opts.formatLine, {"dim-label", "caption-heading"});
         gtk_box_append(GTK_BOX(text), f);
     }
+    if (!opts.placeLine.empty()) {
+        GtkWidget *pl = label(opts.placeLine, {"dim-label", "caption"});
+        gtk_widget_set_name(pl, "track-place");
+        gtk_label_set_wrap(GTK_LABEL(pl), TRUE);
+        gtk_label_set_xalign(GTK_LABEL(pl), 0.0f);
+        gtk_box_append(GTK_BOX(text), pl);
+    }
     bool anyCredit = false;
     for (const auto &[lbl, people] : opts.credits) {
         if (GtkWidget *cl = creditLine(people, lbl)) {

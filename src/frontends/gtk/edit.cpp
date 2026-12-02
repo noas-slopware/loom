@@ -354,13 +354,20 @@ GtkWidget *imageRow(Editor *e, FieldState *f, JsonObject *u)
     gtk_widget_set_name(row, ("edit-" + f->key).c_str());
     GtkWidget *pic = cover("", 64, e->kind == "album" ? CoverShape::Square : CoverShape::Round, "image-x-generic-symbolic");
     adw_action_row_add_prefix(ADW_ACTION_ROW(row), pic);
+    // DT-40: the preview opens the big image dialog (edit.broo:1927 edit_albums.main_image)
+    auto shownKey = std::make_shared<std::string>();
+    gtk_widget_set_name(pic, "edit-image-preview");
+    gtk_widget_set_cursor_from_name(pic, "pointer");
+    gtk_widget_set_tooltip_text(pic, "View bigger");
+    onActivate(pic, [shownKey] { openBigImage(*shownKey); });
     auto u2 = std::make_shared<J>(u);
-    f->refreshWidget = [f, u2, row, pic] {
+    f->refreshWidget = [f, u2, row, pic, shownKey] {
         JsonNode *v = layerValue(u2->obj(), f->pref);
         if (!f->upload.empty()) {
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(f->upload).c_str());
             return;
         }
+        *shownKey = jstr(jobj(v), "key");
         coverSetKey(pic, jstr(jobj(v), "key"));
         adw_action_row_set_subtitle(ADW_ACTION_ROW(row), valueText(v).empty() ? "No image" : valueText(v).c_str());
     };
@@ -648,6 +655,18 @@ void discEditor(Editor *e, JsonObject *disc, int count)
     const std::string artPref = jstr(jobj(disc, "artwork"), "preference");
     adw_combo_row_set_selected(ADW_COMBO_ROW(art), artPref == "meta" ? 1 : artPref == "file" ? 2 : artPref == "edit" ? 3 : 0);
     gtk_widget_set_name(art, "disc-artwork");
+    {
+        // DT-40: the disc artwork preview (edit.broo:1927 edit_disc.artwork) opens the big image dialog
+        const std::string discKey = jstr(jobj(disc, "image"), "key").empty() ? jstr(disc, "image") : jstr(jobj(disc, "image"), "key");
+        if (!discKey.empty()) {
+            GtkWidget *prev = cover(discKey, 40, CoverShape::Round, "media-optical-symbolic");
+            gtk_widget_set_name(prev, "disc-artwork-preview");
+            gtk_widget_set_cursor_from_name(prev, "pointer");
+            gtk_widget_set_tooltip_text(prev, "View bigger");
+            onActivate(prev, [discKey] { openBigImage(discKey); });
+            adw_action_row_add_prefix(ADW_ACTION_ROW(art), prev);
+        }
+    }
     auto upload = std::make_shared<std::string>();
     GtkWidget *addImg = gtk_button_new_with_label("Add image");
     addClasses(addImg, {"flat"});
