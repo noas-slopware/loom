@@ -3,6 +3,7 @@
 // as soon as the answer is there.
 #include "App.h"
 #include "Help.h"
+#include "Verbs.h"
 
 #include "base/Strings.h"
 
@@ -1566,6 +1567,202 @@ int cmdRaw(App &a)
     });
 }
 
+// --- setting ---------------------------------------------------------------------------------------
+
+const char *const kSettingKeys[] = {
+    "lyricsFromDms", "lyricsRoonFallback", "playlistsInRail", "railStartsExpanded", "nowPlayingLyrics", "nowPlayingFormat",
+    "showTrackNumbers", "showPlaylistLinks", "showTagLinks", "listenLaterOnHome", "composersClassicalOnly", "autoApproveExtensions",
+    "composerCredits", "homeStatsPeriod", "manualCoreHost", "nowPlayingPages", "nameLanguages", "editorialList", "subgenreOrder",
+    "folderView", "playlistsSort", "railPlaylistsSort", "playActions", "radioPopups", "prefs"};
+
+std::string compactValue(const Json &v)
+{
+    if (v.is_string())
+        return sanitize(v.get<std::string>());
+    if (v.is_boolean())
+        return v.get<bool>() ? "true" : "false";
+    return base::dumpJson(v, -1);
+}
+
+bool knownSetting(App &a, const std::string &key, std::string *top)
+{
+    if (key.starts_with("prefs.")) {
+        *top = "prefs";
+        return a.store.prop("prefs").is_object() && a.store.prop("prefs").contains(key.substr(6));
+    }
+    *top = key;
+    for (const char *k : kSettingKeys)
+        if (key == k)
+            return true;
+    return false;
+}
+
+int cmdSetting(App &a)
+{
+    const std::string first = a.o.arg(0);
+    if (a.o.args.size() > 2)
+        return Usage;
+    return a.run("full", [&a, first] {
+        if (first.empty() || first == "list") {
+            Json all = Json::object();
+            for (const char *k : kSettingKeys) {
+                if (std::string(k) == "prefs") {
+                    for (auto it = a.store.prop("prefs").begin(); it != a.store.prop("prefs").end(); ++it)
+                        all["prefs." + it.key()] = it.value();
+                } else if (!a.store.prop(k).is_null()) {
+                    all[k] = a.store.prop(k);
+                }
+            }
+            if (a.o.json) {
+                a.printJson(all);
+            } else {
+                for (auto it = all.begin(); it != all.end(); ++it)
+                    a.out(fitCols(it.key(), 30) + " " + fitCols(compactValue(it.value()), 60));
+            }
+            a.done(Ok);
+            return;
+        }
+        std::string top;
+        if (!knownSetting(a, first, &top)) {
+            a.fail(Usage, "unknown setting '" + first + "' (loom setting lists them)");
+            return;
+        }
+        const Json current = first.starts_with("prefs.") ? a.store.prop("prefs")[first.substr(6)] : a.store.prop(first);
+        if (a.o.args.size() == 1) {
+            if (a.o.json)
+                a.printJson(current);
+            else
+                a.out(compactValue(current));
+            a.done(Ok);
+            return;
+        }
+        bool ok = false;
+        Json value = base::parseJson(a.o.args[1], &ok);
+        if (!ok)
+            value = a.o.args[1];
+        if (current.is_boolean() && !value.is_boolean()) {
+            a.fail(Usage, first + " takes true or false");
+            return;
+        }
+        if (current.is_string() && !value.is_string())
+            value = a.o.args[1];
+        auto finished = std::make_shared<bool>(false);
+        auto report = [&a, first, finished](const std::string &note) {
+            if (*finished)
+                return;
+            *finished = true;
+            const Json now = first.starts_with("prefs.") ? a.store.prop("prefs")[first.substr(6)] : a.store.prop(first);
+            if (a.o.json)
+                a.printJson(Json{{"key", first}, {"value", now}});
+            else
+                a.out(first + " = " + compactValue(now) + note);
+            a.done(Ok);
+        };
+        a.store.propChanged.connect([top, report](const std::string &n) {
+            if (n == top)
+                report("");
+        });
+        a.awaitMessage(1500, [report](const std::string &) { report("  (sent; loomd has not confirmed yet)"); });
+        a.ipc.call("setSetting", Json{{"key", first}, {"value", value}});
+    });
+}
+
+// --- delete ----------------------------------------------------------------------------------------
+// Roon's delete flow: preview (what would go), confirmation, result. Nothing is deleted without --yes,
+// which stands for the "I understand" box and the Yes button.
+
+int cmdDelete(App &a)
+{
+    const std::string kind = a.o.arg(0);
+    if (a.o.args.size() != 2 || (kind != "album" && kind != "track"))
+        return Usage;
+    const std::string oid = a.o.arg(1);
+    std::vector<int> select;
+    const bool haveSelect = a.o.values.count("select");
+    if (haveSelect) {
+        std::string s = a.o.value("select");
+        size_t i = 0;
+        while (i <= s.size()) {
+            size_t e = s.find(',', i);
+            if (e == std::string::npos)
+                e = s.size();
+            const auto n = base::parseInt32(s.substr(i, e - i));
+            if (!n || *n < 0) {
+                std::fprintf(stderr, "loom: --select takes item numbers like 0,2,3 (the index column of --json)\n");
+                return Usage;
+            }
+            select.push_back(*n);
+            i = e + 1;
+        }
+    }
+    return a.run("full", [&a, kind, oid, select, haveSelect] {
+        auto stage = std::make_shared<int>(0);   // 0 preview asked, 1 confirm sent
+        auto finish = [&a](int code, const std::string &msg) {
+            a.ipc.call("clearDeletePreview");
+            a.fail(code, msg);
+        };
+        a.store.propChanged.connect([&a, stage, finish, select, haveSelect](const std::string &n) {
+            if (n == "deletePreview" && *stage == 0) {
+                const Json &p = a.store.prop("deletePreview");
+                if (!jbool(p, "open"))
+                    return;
+                *stage = 1;
+                a.disarmTimeout();
+                if (haveSelect)
+                    a.ipc.call("setDeleteSelection", Json{{"indexes", select}});
+                const Json &counts = jget(p, "counts");
+                const bool streamingOnly = jint(counts, "local") == 0;
+                if (a.o.json) {
+                    a.printJson(p);
+                } else {
+                    a.out(a.bold(sanitize(jstr(p, "title"))));
+                    const Json &sum = jget(p, "summary");
+                    if (sum.is_array())
+                        for (const auto &l : sum)
+                            a.out("  " + sanitize(l.is_string() ? l.get<std::string>() : jstr(l, "text")));
+                    else if (sum.is_string())
+                        a.out("  " + sanitize(sum.get<std::string>()));
+                    for (const auto &it : jget(p, "items"))
+                        if (!jbool(it, "selectable"))
+                            a.out(a.dim("  not deleted: " + sanitize(jstr(it, "title")) + " (" + sanitize(jstr(it, "reason")) + ")"));
+                }
+                if (!a.o.flag("yes")) {
+                    finish(Failed, std::string(streamingOnly ? "Remove from library? " : "Are you sure you want to delete these tracks? ")
+                                       + "This action cannot be undone. Run it again with --yes to go ahead; nothing was deleted.");
+                    return;
+                }
+                if (jint(p, "count") == 0 && !haveSelect) {
+                    finish(Failed, "No items selected. View items to view unselected items.");
+                    return;
+                }
+                a.store.propChanged.connect([&a, finish](const std::string &m) {
+                    if (m != "deleteResult")
+                        return;
+                    const Json &r = a.store.prop("deleteResult");
+                    if (!r.is_object() || r.empty())
+                        return;
+                    if (a.o.json)
+                        a.printJson(r);
+                    const Json &failed = jget(r, "failed");
+                    if (!a.o.json) {
+                        a.out("Deleted: " + std::to_string(jint(r, "ok")));
+                        if (failed.is_array() && !failed.empty()) {
+                            a.out("Some tracks were not deleted");
+                            for (const auto &f : failed)
+                                a.out("  " + sanitize(jstr(f, "title")) + "  " + sanitize(jstr(f, "reason")));
+                        }
+                    }
+                    finish(failed.is_array() && !failed.empty() ? Failed : Ok, "");
+                });
+                a.armTimeout(a.o.timeoutMs, "the delete result");
+                a.ipc.call("confirmDelete");
+            }
+        });
+        a.armTimeout(a.o.timeoutMs, "the delete preview");
+        a.ipc.call("previewDelete", Json{{"kind", kind}, {"oid", oid}});
+    });
+}
+
 } // namespace
 
 int runCommand(App &a)
@@ -1576,11 +1773,18 @@ int runCommand(App &a)
         {"volume", cmdVolume}, {"zone", cmdZone}, {"queue", cmdQueue}, {"radio", cmdRadio},
         {"search", cmdSearch}, {"library", cmdLibrary}, {"favorite", cmdFavorite}, {"lyrics", cmdLyrics},
         {"muse", cmdMuse}, {"signal-path", cmdSignalPath}, {"history", cmdHistory}, {"listen-later", cmdListenLater},
-        {"open", cmdOpen}, {"watch", cmdWatch}, {"core", cmdCore}, {"raw", cmdRaw},
+        {"open", cmdOpen}, {"watch", cmdWatch}, {"core", cmdCore}, {"raw", cmdRaw}, {"setting", cmdSetting}, {"delete", cmdDelete},
     };
+    bool handled = false;
+    const int vr = runVerb(a, &handled);
+    if (handled)
+        return vr;
     auto it = table.find(a.o.command);
-    if (it == table.end())
+    if (it == table.end()) {   // a noun that is only verbs: say which verbs there are
+        if (const CommandHelp *c = findCommand(a.o.command))
+            std::fprintf(stderr, "loom: %s\nUsage: loom %s\n", a.o.args.empty() ? "needs a verb" : ("no verb '" + a.o.args[0] + "'").c_str(), c->usage);
         return Usage;
+    }
     const int r = it->second(a);
     if (r == Usage && !a.ipc.ready()) {
         if (const CommandHelp *c = findCommand(a.o.command))

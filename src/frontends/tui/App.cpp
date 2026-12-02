@@ -17,6 +17,7 @@ using base::jdouble;
 using base::jget;
 using base::jint;
 using base::jstr;
+using client2::sanitize;
 
 Theme Theme::make(bool light)
 {
@@ -73,7 +74,14 @@ App::App(Options o)
     , m_tick(m_loop)
     , m_lyricTimer(m_loop)
     , m_msgTimer(m_loop)
+    , m_suggestTimer(m_loop)
 {
+    m_suggestTimer.setSingleShot(true);
+    m_suggestTimer.setCallback([this] {
+        const std::string t = base::trimmed(m_searchText);
+        if (m_searchEditing && !t.empty())
+            m_ipc.call("searchSuggest", Json{{"terms", t}});
+    });
     m_escTimer.setSingleShot(true);
     m_escTimer.setCallback([this] {
         std::vector<InputEvent> evs;
@@ -257,6 +265,66 @@ int App::run()
         }
         if (name == "album" && m_view == View::Album)
             m_album.clamp(int(jget(m_store.prop("album"), "tracks").size()), 1);
+        if (name == "playFeedback")
+            playFeedbackChanged();
+        if (name == "alerts")
+            alertsChanged();
+        if (name == "folderInfo" && m_folderWait && !m_store.prop("folderInfo").empty()) {
+            m_folderWait = false;
+            openFolders(jstr(m_store.prop("folderInfo"), "location"), jstr(m_store.prop("folderInfo"), "path"));
+        }
+        if (name == "browserJump") {
+            const Json &bj = m_store.prop("browserJump");
+            if (jstr(bj, "status") == "cannotJump" || jstr(bj, "status") == "invalid") {
+                showMessage(jstr(bj, "message").empty() ? "You can't quick jump using this sort method." : jstr(bj, "message"), 4000);
+            } else if (jint(bj, "index") >= 0 && m_view == View::Library) {
+                (m_libTab == 0 ? m_albums : m_libTab == 1 ? m_artists : m_libTab == 2 ? m_tracks : m_libTab == 3 ? m_composers : m_works).sel = jint(bj, "index");
+            }
+        }
+        if (name == "bookmarkOpen")
+            bookmarkOpened();
+        if (name == "trackMenu" && m_menuWait) {
+            const std::string req = jstr(m_store.prop("trackMenu"), "req");
+            if (req.empty() || req == m_menuReq) {   // only the answer to our own request
+                m_menuWait = false;
+                showItemMenu();
+            }
+        }
+        if (name == "trackSheet" && !jstr(m_store.prop("trackSheet"), "kind").empty() && !m_sheetOpen) {
+            m_sheetOpen = true;
+            openTextSheet();
+        }
+        if (name == "deletePreview" && jbool(m_store.prop("deletePreview"), "open") && !m_deleteOpen) {
+            m_deleteOpen = true;
+            openDeleteFlow();
+        }
+        if (name == "deleteResult" && jget(m_store.prop("deleteResult"), "failed").is_array() && !jget(m_store.prop("deleteResult"), "failed").empty() && !m_resultOpen) {
+            m_resultOpen = true;
+            pushPanel("Some tracks were not deleted", [this](std::vector<PRow> &rows) {
+                const Json &d = m_store.prop("deleteResult");
+                addWrapped(rows, jstr(d, "text"), true);
+                for (const auto &f : jget(d, "failed"))
+                    rows.push_back(pItem(sanitize(jstr(f, "title")), sanitize(jstr(f, "reason")), nullptr));
+                rows.push_back(pItem("OK", "", [this] { popPanel(); }));
+            }, {}, [this] { m_resultOpen = false; });
+        }
+        if (name == "albumizer" && jbool(m_store.prop("albumizer"), "saved")) {
+            const std::string key = jstr(m_store.prop("albumizer"), "albumKey");
+            closePanels();   // the panel's close sends albumizerClear
+            if (!key.empty())
+                openAlbum(key);
+        }
+        if (name == "identify" && jbool(m_store.prop("identify"), "saved") && m_identifyDepth && m_panels.size() >= m_identifyDepth) {
+            const size_t keep = m_identifyDepth - 1;
+            while (m_panels.size() > keep)
+                popPanel();
+        }
+        if (name == "importStatus" && !m_importDupsOpen && jget(m_store.prop("importStatus"), "duplicates").is_array() && !jget(m_store.prop("importStatus"), "duplicates").empty()) {
+            m_importDupsOpen = true;
+            openImportDuplicates();
+        }
+        if (name == "playlistDuplicates")
+            playlistDuplicatesAnswered();
         if (name == "searchView")
             m_search.sel = std::min(m_search.sel, std::max(0, int(searchRows().size()) - 1));
         if (name == "artist" && !m_pendingArtistPlay.empty() && jstr(m_store.prop("artist"), "key") == m_artistKey
@@ -358,8 +426,8 @@ void App::handle(const InputEvent &e)
                 return;
             }
         // A click outside an overlay closes it.
-        if (e.button == 0 && (m_help || m_zonePicker)) {
-            m_help = m_zonePicker = false;
+        if (e.button == 0 && m_help) {
+            m_help = false;
             scheduleRender();
         }
         return;
@@ -383,37 +451,107 @@ void App::handle(const InputEvent &e)
         m_loop.quit(0);
         return;
     }
-    if (m_help) {
-        m_help = false;
-        scheduleRender();
-        return;
-    }
-    if (m_zonePicker) {
-        const Json &zones = m_store.prop("zones");
-        const int n = zones.is_array() ? int(zones.size()) : 0;
-        if (e.key == KeyEscape || e.key == 'q' || e.key == 'z')
-            m_zonePicker = false;
-        else if (e.key == KeyDown || e.key == 'j')
-            m_zones.move(1, n);
-        else if (e.key == KeyUp || e.key == 'k')
-            m_zones.move(-1, n);
-        else if ((e.key == KeyEnter || e.key == 'l') && m_zones.sel < n) {
-            m_ipc.setProp("currentZoneId", jstr(zones[size_t(m_zones.sel)], "id"));
-            m_zonePicker = false;
-        } else if (e.key == ' ' && m_zones.sel < n) {
-            m_ipc.call("playpause", Json{{"zone", jstr(zones[size_t(m_zones.sel)], "id")}});
+    if (m_help) {   // the key list scrolls; any other key closes it
+        const int k = e.key;
+        if (k == KeyDown || k == 'j')
+            ++m_helpTop;
+        else if (k == KeyUp || k == 'k')
+            m_helpTop = std::max(0, m_helpTop - 1);
+        else if (k == KeyPageDown || k == ' ')
+            m_helpTop += 10;
+        else if (k == KeyPageUp)
+            m_helpTop = std::max(0, m_helpTop - 10);
+        else if (k == 'g' || k == KeyHome)
+            m_helpTop = 0;
+        else {
+            m_help = false;
+            m_helpTop = 0;
         }
         scheduleRender();
         return;
     }
+    if (!m_menu.empty()) {
+        handleMenu(e);
+        scheduleRender();
+        return;
+    }
+    if (m_prompt.active) {
+        handleText(e, m_prompt.text, [this] {
+            auto fn = std::move(m_prompt.submit);
+            const std::string t = m_prompt.text;
+            m_prompt = {};
+            if (fn)
+                fn(t);
+        }, [this] { m_prompt = {}; });
+        scheduleRender();
+        return;
+    }
+    if (!m_panels.empty()) {
+        handlePanel(e) || handleGlobal(e);
+        scheduleRender();
+        return;
+    }
+    if (m_browseFilterEditing) {
+        handleText(e, m_browseFilter, [this] {
+            m_browseFilterEditing = false;
+            const std::string page = browsePage();
+            if (!page.empty()) {
+                Json v = jget(m_store.prop("browserViews"), page);
+                if (!v.is_object())
+                    v = Json::object();
+                v["filter"] = base::trimmed(m_browseFilter);
+                m_ipc.call("browserView", Json{{"page", page}, {"view", v}});
+            }
+            m_browse = {};
+        }, [this] { m_browseFilterEditing = false; });
+        scheduleRender();
+        return;
+    }
     if (m_searchEditing) {
+        const std::vector<Json> sug = searchSuggestions();
+        if ((e.key == KeyDown || (e.key == 'n' && (e.mods & ModCtrl))) && !sug.empty()) {
+            m_suggestSel = std::min(int(sug.size()) - 1, m_suggestSel + 1);
+            scheduleRender();
+            return;
+        }
+        if ((e.key == KeyUp || (e.key == 'p' && (e.mods & ModCtrl))) && !sug.empty()) {
+            m_suggestSel = std::max(-1, m_suggestSel - 1);
+            scheduleRender();
+            return;
+        }
+        if (e.key == KeyEnter && m_suggestSel >= 0 && m_suggestSel < int(sug.size())) {
+            const Json x = sug[size_t(m_suggestSel)];
+            const std::string kind = jstr(x, "suggestKind");
+            m_searchEditing = false;
+            if (kind.empty() || kind == "text" || kind == "recent" || jstr(x, "key").empty()) {
+                m_searchText = jstr(x, "title");
+                m_ipc.call("search", Json{{"terms", base::trimmed(m_searchText)}});
+                m_ipc.call("addRecentSearch", Json{{"terms", base::trimmed(m_searchText)}});
+                m_search = {};
+            } else {
+                Json row = x;
+                row["kind"] = kind == "track" ? "track" : kind;
+                searchOpenRow(row);
+            }
+            m_ipc.call("searchSuggestClear");
+            scheduleRender();
+            return;
+        }
+        const std::string before = m_searchText;
         handleText(e, m_searchText, [this] {
             m_searchEditing = false;
             if (!base::trimmed(m_searchText).empty()) {
                 m_ipc.call("search", Json{{"terms", base::trimmed(m_searchText)}});
+                m_ipc.call("addRecentSearch", Json{{"terms", base::trimmed(m_searchText)}});
                 m_search = {};
             }
-        }, [this] { m_searchEditing = false; });
+            m_ipc.call("searchSuggestClear");
+        }, [this] {
+            m_searchEditing = false;
+            m_ipc.call("searchSuggestClear");
+        });
+        if (m_searchEditing && m_searchText != before)
+            searchTyped();
         scheduleRender();
         return;
     }
@@ -428,7 +566,7 @@ void App::handle(const InputEvent &e)
         scheduleRender();
         return;
     }
-    if (handleGlobal(e) || handleView(e))
+    if (selKey(e) || handleGlobal(e) || handleView(e))
         scheduleRender();
 }
 
@@ -468,14 +606,25 @@ void App::confirm(const std::string &text, std::function<void()> yes)
 
 void App::go(View v)
 {
+    closePanels();
+    if (v != m_view && (v == View::Queue || m_view == View::Queue)) {
+        m_ipc.call("radioRecommendation", Json{{"on", v == View::Queue}});   // Roon builds its swim browser only while the page shows
+        m_radioAdded.clear();
+    }
+    if (v != m_view)
+        clearMarks();
     if (v == m_view)
         return;
     m_backStack.clear();
     m_view = v;
+    if (v == View::Muse)
+        openMuse();
     if (v == View::Search && m_searchText.empty())
         m_searchEditing = true;
     if (v == View::Library)
         m_filterText = currentFilter();
+    if (v == View::Browse)
+        browseLoad();
 }
 
 void App::back()
@@ -531,6 +680,14 @@ void App::playItem(const Json &row, const std::string &kind, const std::string &
             return;
         }
         m_ipc.call("playHome", Json{{"kind", "playlist"}, {"oid", jstr(row, "oid")}, {"how", how}});
+    } else if (kind == "mix") {
+        m_ipc.call("playHome", Json{{"kind", "mix"}, {"oid", jstr(row, "oid")}, {"how", how}});
+    } else if (kind == "work") {
+        m_ipc.call("playWork", Json{{"how", how}, {"oid", jstr(row, "oid")}});
+    } else if (kind == "genre") {
+        m_ipc.call("playGenre", Json{{"name", client2::firstStr(row, {"key", "title"})}, {"how", how}});
+    } else if (kind == "tag") {
+        m_ipc.call("playTag", Json{{"id", jstr(row, "key")}, {"how", how}});
     } else if (kind == "track") {
         m_ipc.call("trackAction", Json{{"oid", jstr(row, "oid")}, {"action", how == "shuffle" ? std::string("now") : how}});
     } else {
@@ -543,6 +700,11 @@ void App::playItem(const Json &row, const std::string &kind, const std::string &
 
 void App::transport(const std::string &method)
 {
+    // A stream that can only skip (no Next): Roon's Skip button.
+    if (method == "next" && jget(zone(), "canSkip").is_boolean() && jbool(zone(), "canSkip") && jget(zone(), "canNext").is_boolean() && !jbool(zone(), "canNext")) {
+        m_ipc.call("skip", Json{{"zone", jstr(zone(), "id")}});
+        return;
+    }
     m_ipc.call(method);
 }
 
@@ -558,6 +720,7 @@ void App::changeVolume(double delta)
         if (mx > mn)
             v = std::clamp(v, mn, mx);
         m_ipc.call("volume", Json{{"output", jstr(out, "id")}, {"value", v}, {"zone", jstr(z, "id")}});
+        showMessage("Volume " + base::formatDouble(v), 1500);   // Roon's volume feedback panel
     }
 }
 
@@ -591,11 +754,17 @@ void App::seekBy(double delta)
     seekTo(m_store.position() + delta);
 }
 
+const char *App::libPage(int tab)
+{
+    static const char *pages[] = {"albums", "artists", "tracks", "composers", "works"};
+    return pages[std::clamp(tab, 0, 4)];
+}
+
 std::string App::currentFilter() const
 {
     if (m_libTab == 0)
         return jstr(m_store.prop("albumsView"), "filter");
-    return jstr(jget(m_store.prop("browserViews"), m_libTab == 1 ? "artists" : "tracks"), "filter");
+    return jstr(jget(m_store.prop("browserViews"), libPage(m_libTab)), "filter");
 }
 
 void App::applyFilter()
@@ -610,13 +779,13 @@ void App::applyFilter()
         m_ipc.setProp("albumsView", v);
         m_albums = {};
     } else {
-        const std::string page = m_libTab == 1 ? "artists" : "tracks";
+        const std::string page = libPage(m_libTab);
         Json v = jget(m_store.prop("browserViews"), page);
         if (!v.is_object())
             v = Json::object();
         v["filter"] = filter;
         m_ipc.call("browserView", Json{{"page", page}, {"view", v}});
-        (m_libTab == 1 ? m_artists : m_tracks) = {};
+        (m_libTab == 1 ? m_artists : m_libTab == 2 ? m_tracks : m_libTab == 3 ? m_composers : m_works) = {};
     }
 }
 
@@ -632,7 +801,7 @@ bool App::handleGlobal(const InputEvent &e)
         return false;
     case '?':
     case KeyF1:
-        m_help = true;
+        openHelp();
         return true;
     case '1': go(View::NowPlaying); return true;
     case '2': go(View::Queue); return true;
@@ -640,16 +809,17 @@ bool App::handleGlobal(const InputEvent &e)
     case '4': go(View::Search); return true;
     case '5': go(View::Lyrics); return true;
     case '6': go(View::Muse); return true;
+    case '7': go(View::Browse); return true;
     case KeyTab:
     case KeyBackTab: {
-        static const View order[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse};
+        static const View order[] = {View::NowPlaying, View::Queue, View::Library, View::Search, View::Lyrics, View::Muse, View::Browse};
         int i = 0;
-        for (int j = 0; j < 6; ++j)
+        for (int j = 0; j < 7; ++j)
             if (order[j] == m_view)
                 i = j;
         if (m_view == View::Album || m_view == View::Artist)
             i = 2;
-        go(order[(i + (k == KeyTab ? 1 : 5)) % 6]);
+        go(order[(i + (k == KeyTab ? 1 : 6)) % 7]);
         return true;
     }
     case ' ':
@@ -677,14 +847,58 @@ bool App::handleGlobal(const InputEvent &e)
         toggleMute();
         return true;
     case 'z':
-        m_zonePicker = true;
-        m_zones = {};
-        {
-            const Json &zones = m_store.prop("zones");
-            for (size_t i = 0; zones.is_array() && i < zones.size(); ++i)
-                if (jstr(zones[i], "id") == m_store.propStr("currentZoneId"))
-                    m_zones.sel = int(i);
+        openZoneList();
+        return true;
+    case 'x':
+        if (!m_comingTrack.empty() && m_comingDismissed != jstr(zone(), "nowPlaying") + jstr(jget(zone(), "nowPlaying"), "title")) {
+            m_comingDismissed = jstr(zone(), "nowPlaying") + jstr(jget(zone(), "nowPlaying"), "title");
+            return true;
         }
+        return false;
+    case 's':
+        m_ipc.call("stop", Json{{"zone", jstr(zone(), "id")}});
+        return true;
+    case 'L':
+        cycleLoop();
+        return true;
+    case 'X':
+        toggleShuffle();
+        return true;
+    case 'u':
+        if (jbool(zone(), "canUndo")) {
+            m_ipc.call("undo", Json{{"zone", jstr(zone(), "id")}});
+            return true;
+        }
+        return false;
+    case ':':
+        openSettings();
+        return true;
+    case KeyF5:
+        openBookmarks();
+        return true;
+    case KeyF10:
+        openShellMenu();
+        return true;
+    case KeyF8:
+        openBrowseMenu();
+        return true;
+    case KeyF9:
+        openLiveRadio();
+        return true;
+    case KeyF2:
+        openVolumePanel();
+        return true;
+    case KeyF3:
+        openSignalPath();
+        return true;
+    case KeyF4:
+        openSleepTimer();
+        return true;
+    case KeyF6:
+        openAlerts();
+        return true;
+    case KeyF7:
+        openMessages();
         return true;
     case '[':
         seekBy(-10);
@@ -698,6 +912,13 @@ bool App::handleGlobal(const InputEvent &e)
             m_ipc.call("trackAction", Json{{"oid", jstr(info, "oid")}, {"action", jbool(info, "favorite") ? "unfavorite" : "favorite"}});
         return true;
     }
+    case KeyUp:
+    case KeyDown:
+        if (e.mods & ModCtrl) {   // Roon's Ctrl+Up / Ctrl+Down
+            changeVolume(k == KeyUp ? 2 : -2);
+            return true;
+        }
+        return false;
     case KeyEscape:
     case KeyBackspace:
         if (!m_backStack.empty()) {
