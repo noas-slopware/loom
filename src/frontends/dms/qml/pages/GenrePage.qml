@@ -278,7 +278,7 @@ Flickable {
 
         // The two library tiles (genre_library): the album Focus and the artist Focus for this genre, in the browsers.
         Row {
-            width: parent.width - root.margin
+            width: parent.width
             spacing: Ui.spacingM
             visible: !root.genre.loading
             Repeater {

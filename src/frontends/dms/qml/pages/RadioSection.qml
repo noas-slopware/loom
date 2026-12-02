@@ -23,8 +23,9 @@ Column {
     signal more
     signal openStation(var row)
     signal openCategory(var row)
-    readonly property real cardWidth: Ui.compact ? (width - Ui.spacingM) / 2 : 184
-    readonly property int perRow: Math.max(1, Math.floor((width + Ui.spacingM) / (cardWidth + Ui.spacingM)))
+    // Cards share the row: as many as fit at 184 px, then widened to fill it, so the last column ends on the page gutter.
+    readonly property int perRow: Ui.compact ? 2 : Math.max(1, Math.floor((width + Ui.spacingM) / (184 + Ui.spacingM)))
+    readonly property real cardWidth: Math.floor((width - (perRow - 1) * Ui.spacingM) / perRow)
     readonly property var shown: maxRows > 0 ? rows.slice(0, perRow * maxRows) : rows
     visible: rows.length > 0
     spacing: Ui.spacingM

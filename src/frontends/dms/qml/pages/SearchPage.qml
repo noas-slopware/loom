@@ -709,18 +709,17 @@ Item {
                                 placeholderIcon: rec.modelData.kind === "track" ? "music_note" : rec.modelData.kind === "station" ? "podcasts" : rec.modelData.kind === "tag" ? "sell" : "album"
                                 placeholderText: circle ? Ui.initials(rec.modelData.title || "") : ""
                             }
-                            Item {
+                            Column {
                                 anchors.left: recLead.right
                                 anchors.leftMargin: Ui.spacingL
                                 anchors.right: recRemove.left
                                 anchors.rightMargin: Ui.spacingS
                                 anchors.verticalCenter: parent.verticalCenter
-                                height: rec.modelData.kind === "query" ? 20 : 40
-                                Line { width: parent.width; base: 15; text: rec.modelData.title || "" }
-                                Line {
-                                    visible: rec.modelData.kind !== "query"
+                                StyledText { width: parent.width; text: rec.modelData.title || "" }
+                                StyledText {
+                                    visible: text !== ""
                                     width: parent.width
-                                    base: 35
+                                    font.pixelSize: Ui.fontSizeSmall
                                     color: Theme.onSurfaceVariant
                                     text: [rec.modelData.label, rec.modelData.subtitle].filter(s => !!s).join(" · ")
                                 }

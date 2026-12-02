@@ -314,7 +314,7 @@ QtObject {
     readonly property bool mockRun: Qt.application.arguments.indexOf("--mock") >= 0 || Qt.application.arguments.some(x => String(x).indexOf("loomd-mock") >= 0)
     function imageSource(url) {
         const u = String(url || "");
-        return mockRun && /^https?:/i.test(u) ? "" : u;
+        return mockRun && /^https?:/i.test(u) && !/^https?:\/\/(127\.0\.0\.1|localhost)[:\/]/i.test(u) ? "" : u;
     }
     function openExternal(url) {
         if (!url)

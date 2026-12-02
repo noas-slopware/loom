@@ -36,18 +36,20 @@ Item {
         return list.slice().sort((a, b) => yearOf(a) - yearOf(b)).map((a, i, all) => Object.assign({}, a, { yearLabel: i === 0 || yearOf(all[i - 1]) !== yearOf(a) ? String(yearOf(a) || "") : "" }));
     }
 
-    GridView {
+    // The albums in rows of `columns` cells (a row that holds the first album of a year is taller by the year label, so
+    // the other rows keep the plain cell rhythm instead of every row reserving room for a label).
+    ListView {
         id: grid
         anchors.fill: parent
         anchors.leftMargin: root.margin - gap / 2
         anchors.rightMargin: root.margin - gap / 2
         readonly property real gap: Ui.spacingXL
         readonly property int columns: Math.max(2, Math.floor(width / (Ui.coverCell + gap)))
-        readonly property real yearRow: root.byYear ? 48 : 0
-        cellWidth: width / columns
-        cellHeight: cellWidth - gap + 72 + yearRow
+        readonly property real yearRow: 48
+        readonly property real cellWidth: width / columns
+        readonly property real cellHeight: cellWidth - gap + 72
         clip: true
-        model: root.shown
+        model: Math.ceil(root.shown.length / columns)
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         SmoothWheel {}
@@ -71,41 +73,54 @@ Item {
             }
         }
         delegate: Item {
-            id: cell
-            required property var modelData
-            width: grid.cellWidth
-            height: grid.cellHeight
-            StyledText {
-                visible: root.byYear
-                x: grid.gap / 2
-                height: grid.yearRow
-                verticalAlignment: Text.AlignBottom
-                text: cell.modelData.yearLabel || ""
-                font.family: Theme.displayFontFamily
-                font.pixelSize: Ui.fontSizeXXLarge
-                renderType: Text.QtRendering
-            }
-            AlbumCell {
-                y: grid.yearRow + (root.byYear ? Ui.spacingS : 0)
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width - grid.gap
-                imageKey: cell.modelData.image || ""
-                rating: cell.modelData.rating !== undefined ? cell.modelData.rating : -1
-                row: cell.modelData
-                isPick: !!cell.modelData.isPick
-                title: cell.modelData.title || ""
-                subtitle: cell.modelData.artist || ""
-                detail: cell.modelData.format || ""
-                onClicked: root.selecting ? root.pickAlbum(cell.modelData) : root.openAlbum(cell.modelData.key)
-                selecting: root.selecting
-                ticked: root.selecting && albumSel.ticked(String(cell.modelData.oid || ""))
-                selectable: !!cell.modelData.oid
-                onSelectRequested: { if (!albumSel.active) albumSel.begin(); root.pickAlbum(cell.modelData); }
-                menuKind: "album"
-                menuOid: cell.modelData.oid || ""
-                menuHint: ({ title: cell.modelData.title || "", subtitle: cell.modelData.artist || "", image: cell.modelData.image || "", albumKey: cell.modelData.key || "" })
-                playable: !!cell.modelData.key
-                onPlayClicked: Roon.playAlbum(cell.modelData.key, "now")
+            id: line
+            required property int index
+            readonly property int first: index * grid.columns
+            readonly property bool hasYear: root.byYear && root.shown.slice(first, first + grid.columns).some(a => (a.yearLabel || "") !== "")
+            width: grid.width
+            height: grid.cellHeight + (hasYear ? grid.yearRow + Ui.spacingS : 0)
+            Repeater {
+                model: Math.max(0, Math.min(grid.columns, root.shown.length - line.first))
+                delegate: Item {
+                    id: cell
+                    required property int index
+                    readonly property var album: root.shown[line.first + index]
+                    x: index * grid.cellWidth
+                    width: grid.cellWidth
+                    height: line.height
+                    StyledText {
+                        visible: root.byYear && (cell.album.yearLabel || "") !== ""
+                        x: grid.gap / 2
+                        height: grid.yearRow
+                        verticalAlignment: Text.AlignBottom
+                        text: cell.album.yearLabel || ""
+                        font.family: Theme.displayFontFamily
+                        font.pixelSize: Ui.fontSizeXXLarge
+                        renderType: Text.QtRendering
+                    }
+                    AlbumCell {
+                        y: line.hasYear ? grid.yearRow + Ui.spacingS : 0
+                        anchors.horizontalCenter: parent.horizontalCenter
+                        width: parent.width - grid.gap
+                        imageKey: cell.album.image || ""
+                        rating: cell.album.rating !== undefined ? cell.album.rating : -1
+                        row: cell.album
+                        isPick: !!cell.album.isPick
+                        title: cell.album.title || ""
+                        subtitle: cell.album.artist || ""
+                        detail: cell.album.format || ""
+                        onClicked: root.selecting ? root.pickAlbum(cell.album) : root.openAlbum(cell.album.key)
+                        selecting: root.selecting
+                        ticked: root.selecting && albumSel.ticked(String(cell.album.oid || ""))
+                        selectable: !!cell.album.oid
+                        onSelectRequested: { if (!albumSel.active) albumSel.begin(); root.pickAlbum(cell.album); }
+                        menuKind: "album"
+                        menuOid: cell.album.oid || ""
+                        menuHint: ({ title: cell.album.title || "", subtitle: cell.album.artist || "", image: cell.album.image || "", albumKey: cell.album.key || "" })
+                        playable: !!cell.album.key
+                        onPlayClicked: Roon.playAlbum(cell.album.key, "now")
+                    }
+                }
             }
         }
     }
