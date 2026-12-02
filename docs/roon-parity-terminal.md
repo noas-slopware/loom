@@ -65,7 +65,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-53 | Sidebar bottom bar: background work, bookmarks, notifications, settings, profile, "..." menu | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-54 | Sidebar "More" menu (`sidebar_context_menu`, home.broo:4644-4670) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-55 | "New playlist" menu (`sidebar_new_playlist_menu`, home.broo:5294-5312) | done Shell.cpp:194 New folder (New playlist, New folder; Smart playlists come from the Focus) | done src/frontends/cli/VerbTable2.inc:42 `loom playlist create` (mock log: {"method":"createPlaylist","args":{"name":"Road trip"}}) |
-| SH-56 | Support dialog (`dialog_settings_help`, settings.broo:4420-4460) | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| SH-56 | Support dialog (`dialog_settings_help`, settings.broo:4420-4460) | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
 | SH-57 | Sidebar dev rows | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-58 | Sidebar auto-hide and Escape | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-59 | Playback and device alerts (`win_alert`, alerts.broo:4-8, 270-366) | done App.cpp:884 KeyF6 (F6: the alerts list) | done src/frontends/cli/VerbTable.inc:84 `loom alerts list` (mock: reads prop `alerts.items`, first output line: kind         severity  title                       text                         ) |
@@ -101,13 +101,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-90 | Album documents picker (`popup_document_picker`, albumdetails.broo:1481-1510, opened at 4194) | n/a (opens a PDF or file in an external viewer: nothing may leave the terminal) | done src/frontends/cli/VerbTable3.inc:4 `loom album documents 782895` (mock log: {"method":"openAlbum","args":{"key":"782895"}}) |
 | SH-91 | Matter menu shells (`profile_menu`, `matter_dropdown_menu`, `sidebar_context_menu`, `sidebar_new_playlist_menu`, matter.broo:4137, 4370) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-92 | Connection and startup help links | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
-| SH-93 | Sidebar and support links | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
+| SH-92 | Connection and startup help links | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
+| SH-93 | Sidebar and support links | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
 | SH-94 | Alerts and messages | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-95 | Storage and library help | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
-| SH-96 | Audio, DSP and zone help | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
-| SH-97 | Settings: mobile, about, legal, changelog | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
-| SH-98 | Metadata and art help | n/a (loomd: n/a) | excluded (Roon identity: marketing / legal) |
+| SH-95 | Storage and library help | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
+| SH-96 | Audio, DSP and zone help | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
+| SH-97 | Settings: mobile, about, legal, changelog | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
+| SH-98 | Metadata and art help | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
 | SH-99 | Account, trial and billing links | excluded | excluded |
 | SH-100 | Roon account login, sign-up, nucleus activation, terms, license, membership | excluded | excluded |
 | SH-101 | Streaming and scrobbling service sign-in | excluded | excluded |
@@ -379,7 +379,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-47 | Lyrics window (`win_lyrics`) | done Menus.cpp:385 if (kind == "lyrics") { (lyrics sheet (trackAction lyrics), with the LyricFind credit) | done src/frontends/cli/ExtItem.cpp:498 `loom item lyrics 8208` (mock log: {"method":"trackAction","args":{"action":"lyrics","oid":"8208"}} ; {"method":"clearTrackSheet","args":{}}) |
 | DT-48 | Load, loading, error and deleted states | done Views.cpp:1049 Loading artist... (statusText of the artist) | done src/frontends/cli/VerbTable3.inc:5 `loom artist show` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
 | DT-49 | Photo header, name, native name | done Pages.cpp:285 nativeName (info panel head: name and native name) | done src/frontends/cli/VerbTable3.inc:5 `loom artist show` (mock log: {"method":"openArtist","args":{"key":"186462"}}) |
-| DT-50 | "Improve this photo" / "Add a photo" / photo credit | n/a (loomd: n/a) | n/a (loomd: n/a) |
+| DT-50 | "Improve this photo" / "Add a photo" / photo credit | excluded (Roon identity: Art Director, a Roon service) | excluded (Roon identity: Art Director, a Roon service) |
 | DT-51 | Header buttons: play, heart, listen later, More | done Views.cpp:1550 k == 'o') {   // the artist' (P S R play, o menu, info panel toggles for heart and Listen Later) | done src/frontends/cli/Commands.cpp:836 `loom play album 782895 --next` (mock log: {"method":"playAlbum","args":{"how":"next","key":"782895"}}) |
 | DT-52 | Tabs | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-53 | Biography | done Pages.cpp:299 rows.push_back(pHead("Biogra (bio text per source; not driven: the snapshot has no bio) | done src/frontends/cli/ExtPage.cpp:381 `loom artist bio 606` (mock log: {"method":"openArtist","args":{"key":"606"}}) |
@@ -537,7 +537,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SV-69 | Streams list | done Streaming.cpp:467 radioStreamPlay (Streams: play, Default stream / Make default (radioStreamDefault)) | done src/frontends/cli/VerbTable3.inc:47 `loom radio station` (mock log: {"method":"radioStationOpen","args":{"key":"abc"}}) |
 | SV-70 | Load error state | done Streaming.cpp:433 s(e, "title") (Roon's load error title and text) | done src/frontends/cli/ExtRadio.cpp:180 `loom radio load-error` (mock output: Nothing failed to load.) |
 | SV-71 | Add dialog: URL | done Streaming.cpp:479 liveRadioStationAdd | done src/frontends/cli/VerbTable3.inc:48 `loom radio add-station` (mock log: {"method":"liveRadioStationAdd","args":{"url":"http://example.org/stream"}}) |
-| SV-72 | Add dialog: knowledge-base link | n/a (a link to a knowledge-base page: nothing may open outside the terminal) | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
+| SV-72 | Add dialog: knowledge-base link | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
 | SV-73 | Add dialog: errors | done Streaming.cpp:368 liveRadioAddErrorClear (Roon's add-error texts from loomd) | done src/frontends/cli/VerbTable3.inc:48 `loom radio add-station http://x/bad` (mock log: {"method":"liveRadioStationAdd","args":{"url":"http://x/bad"}} ; {"method":"liveRadioAddErrorClear","args":{}}; exit 1, stderr: loom: Roon could not find a radio station at this URL) |
 | SV-74 | Editor: fields | done Streaming.cpp:490 void App::openStationEditorP (name, description, website, location, frequency, band, URLs) | done src/frontends/cli/ExtRadio.cpp:178 `loom radio edit-station s1` (mock log: {"method":"liveRadioStationEdit","args":{"key":"s1"}} ; {"method":"liveRadioStationClose","args":{}}) |
 | SV-75 | Editor: image | done Streaming.cpp:526 Image… (path prompt; Remove image) | done src/frontends/cli/ExtRadio.cpp:178 `loom radio edit-station s1 --image /tmp/claude-1000/x.jpg` (mock log: {"method":"liveRadioStationEdit","args":{"key":"s1"}} ; {"method":"liveRadioStationSave","args":{"image":"/tmp/claude-1000/x.jpg","key":"s1"}}) |
@@ -981,7 +981,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-94 | HQPlayer | done Settings.cpp:462 Add HQPlayer (coreAddHqPlayer) | done src/frontends/cli/VerbTable2.inc:8 `loom core hqplayer` (mock log: {"method":"coreAddHqPlayer","args":{"host":"192.168.0.50"}}) |
 | ST-95 | Subnet for Linn streaming | done Settings.cpp:467 Subnet for Linn streaming | done src/frontends/cli/VerbTable2.inc:7 `loom core songcast-subnet` (mock log: {"method":"coreSetSongcastSubnet","args":{"subnet":"192.168.0.0/24"}}) |
 | ST-96 | Enable local RAATServer | done Settings.cpp:476 Enable local RAATServer | n/a (Android only: the local RAAT server of the Android client; loomd has no such setting) |
-| ST-100 | Intro, "Learn more" and store buttons | n/a (store buttons that open a browser) | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
+| ST-100 | Intro, "Learn more" and store buttons | excluded (Roon identity: marketing / legal) | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-101 | Status block | done Settings.cpp:496 rows.push_back(pField("Statu | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-102 | Tailscale remote access | done Settings.cpp:501 Tailscale remote access | done src/frontends/cli/VerbTable2.inc:12 `loom core arc` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-103 | Perform Connectivity Test | done Settings.cpp:502 Perform Connectivity Test | done src/frontends/cli/VerbTable2.inc:13 `loom core arc-test` (mock log: {"method":"arcTestConnectivity","args":{}}) |
@@ -1036,13 +1036,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-202 | Update mode popup (`popup_device_update`) | done Settings.cpp:480 Update mode (Setup > Updates) | done src/frontends/cli/VerbTable2.inc:6 `loom core update-mode` (mock log: {"method":"coreSetUpdateMode","args":{"mode":"AskAlways"}}) |
 | ST-203 | Device info popup (`popup_version_device_info`) | done Settings.cpp:773 Hardware Serial number (About) | done src/frontends/cli/VerbTable2.inc:2 `loom core settings` (mock log: {"method":"coreLoad","args":{}}) |
 | ST-204 | Roon Bridge cards | done Settings.cpp:792 Roon Bridges | done src/frontends/cli/VerbTable4.inc:29 `loom core bridges` (mock log: {"method":"roonBridgesRefresh","args":{}}) |
-| ST-205 | Link tiles to Roon's sites | n/a (link tiles open a browser: nothing may leave the terminal) | excluded (Roon identity: marketing / legal) |
-| ST-206 | Privacy policy and Terms and conditions | n/a (links open a browser: nothing may leave the terminal) | excluded (Roon identity: marketing / legal) |
-| ST-207 | Copyright info (`dialog_copyright_info`) | n/a (static text about Roon Labs, not from loomd) | excluded (Roon identity: marketing / legal) |
+| ST-205 | Link tiles to Roon's sites | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
+| ST-206 | Privacy policy and Terms and conditions | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
+| ST-207 | Copyright info (`dialog_copyright_info`) | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
 | ST-208 | The Team (`dialog_team`) | n/a (static text about Roon Labs, not from loomd) | excluded (Roon identity: marketing / legal) |
 | ST-209 | Software serial and developer unlock | n/a (developer unlock is a staff feature) | n/a (the client's own software serial and a hidden developer unlock; client-only, nothing to command) |
 | ST-210 | Keyboard shortcuts list | done Views.cpp:1172 drawHelp (key ?) | n/a (needs an interactive surface: selection, scrolling, keys, hover or drag; a one-shot command has none) |
-| ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | n/a (a help window of Roon's settings texts, which each row shows itself) | n/a (a dialog, menu or picker: loom takes the choice as command arguments, the action itself is covered by its own rows) |
+| ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | excluded (Roon identity: marketing / legal) | excluded (Roon identity: marketing / legal) |
 | ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | done Pages.cpp:628 deletePlaylistFolder | done src/frontends/cli/ExtItem.cpp:503 `loom playlist folder-delete f1 --yes` (mock log: {"method":"deletePlaylistFolder","args":{"folderId":"f1"}}) |
 | ST-222 | Live Radio "Add station" chooser (`dialog_add_or_browse`, radiobrowser.broo:1503; listed in this slice, belongs to Live Radio) | done Streaming.cpp:362 Add station… | done src/frontends/cli/ExtRadio.cpp:179 `loom radio new-station http://x/ok --dry-run` (mock log: {"method":"liveRadioStationAdd","args":{"url":"http://x/ok"}} ; {"method":"liveRadioStationClose","args":{}}) |
 
@@ -1074,7 +1074,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-022 | Entry `viewTracks` "View tracks in library" (#17) | done Menus.cpp:235 id == "viewTracks" | done src/frontends/cli/ExtView.cpp:986 `loom view set tracks --focus 'performers=ちょこ'` (mock log: {"method":"watchFocus","args":{"on":true,"page":"tracks"}} ; {"method":"browserView","args":{"page":"tracks","view":{"focus":[{"column":"performers","exclude":false,"id":"26049","text":"ちょこ"}]}}}) |
 | ED-023 | Entry `viewAlbums` "View albums in library" (#18) | done Menus.cpp:229 id == "viewAlbums" | done src/frontends/cli/ExtView.cpp:986 `loom view set tracks --focus 'performers=ちょこ'` (mock log: {"method":"watchFocus","args":{"on":true,"page":"tracks"}} ; {"method":"browserView","args":{"page":"tracks","view":{"focus":[{"column":"performers","exclude":false,"id":"26049","text":"ちょこ"}]}}}) |
 | ED-024 | Entry `edit` "Edit..." (#19) | done Editors.cpp:42 void App::openEditor (mock: editLoad {kind album, oid}) | done src/frontends/cli/ExtEdit.cpp:669 `loom edit fields album 782895` (mock log: {"method":"editLoad","args":{"kind":"album","oid":"782895"}} ; {"method":"editClear","args":{}}) |
-| ED-025 | Entry `improveImage` "Improve this artist image..." (#20) | done Menus.cpp:242 "Roon's Art Director page: " (shows the URL, nothing opens) | done src/frontends/cli/ExtItem.cpp:493 `loom item menu artist 26049` (mock log: {"method":"itemMenu","args":{"hint":{},"kind":"artist","oid":"26049"}}) |
+| ED-025 | Entry `improveImage` "Improve this artist image..." (#20) | excluded (Roon identity: Art Director, a Roon service) | excluded (Roon identity: Art Director, a Roon service) |
 | ED-026 | Entry `hideEssentials` "Hide Essentials for this artist" (#21) | done Menus.cpp:286 } else if (call.is_object()) (the entry's own call, as loomd gives it; driven for ban: itemAction {action ban, kind track}) | done src/frontends/cli/VerbTable4.inc:13 `loom artist hide-essentials 606` (mock log: {"method":"openArtist","args":{"key":"606"}} ; {"method":"essentialsHide","args":{"hidden":true}}) |
 | ED-027 | Entry `showEssentials` "Show Essentials for this artist" (#22) | done Menus.cpp:286 } else if (call.is_object()) (same generic call path as ED-026) | done src/frontends/cli/VerbTable4.inc:14 `loom artist show-essentials 606` (mock log: {"method":"openArtist","args":{"key":"606"}} ; {"method":"essentialsHide","args":{"hidden":false}}) |
 | ED-028 | Entry `deleteTag` "Delete tag" (#23) | done Menus.cpp:253 id == "deleteTag" (confirm, then deleteTag {oid} and loadList tags) | done src/frontends/cli/VerbTable2.inc:50 `loom tag delete` (mock log: {"method":"deleteTag","args":{"oid":"t1"}}) |
