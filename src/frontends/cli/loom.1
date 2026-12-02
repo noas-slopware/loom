@@ -41,6 +41,12 @@ Help; \fBloom\fR \fICOMMAND\fR \fB\-\-help\fR for one command.
 .TP
 .B \-\-version
 Print the version.
+.TP
+.B \-\-yes
+Go ahead with a verb that asks for confirmation (delete, remove, restore, ...).
+.TP
+.BI \-\-select " N,N"
+\fBloom delete\fR: only these items (the index column of \fB\-\-json\fR).
 .SH COMMANDS
 .TP
 .BR status " [\-\-zone NAME]"
@@ -115,6 +121,801 @@ The Roon Core Loom is connected to, or ask it to check for updates.
 .BR raw " \fIMETHOD\fR [\fIARGS_JSON\fR] [\-\-wait\-prop \fINAME\fR]"
 Send any IPC call (see docs/ipc-protocol.md); \fB\-\-wait\-prop\fR prints a prop after it changes.
 \fBraw \-\-send\fR \fIJSON\fR sends a whole command object.
+.SH VERBS
+Most of what Roon's own client can change is a verb: \fBloom\fR \fINOUN\fR \fIVERB\fR [\fIARGS\fR]. Each verb sends loomd the call the other Loom
+frontends send for the same control, then prints loomd's message (if any) and exits (status 1 when the message says it failed).
+Readers print the matching prop as a table, or as JSON with \fB\-\-json\fR. Verbs that need Roon's confirmation (delete, remove, restore, ...)
+do nothing but print Roon's question until \fB\-\-yes\fR is given.
+.PP
+\fBloom setting\fR [list|\fIKEY\fR [\fIVALUE\fR]] lists, shows or changes a Loom setting (\fBprefs.\fR\fINAME\fR for Roon's General preferences).
+.PP
+\fBloom delete\fR album|track \fIOID\fR [\fB\-\-select\fR \fIN,N\fR] [\fB\-\-yes\fR] is Roon's delete flow: the summary, the items that cannot be deleted, then (with \fB\-\-yes\fR) the deletion and the rows that failed.
+.SS zone
+.TP
+.B zone pause\-all
+Pause every zone that is playing.
+.TP
+.B zone outputs
+List the outputs of the selected zone with their device lines.
+.TP
+.B zone group OUTPUTS...
+Group these outputs into the zone (the zone ends up with exactly these).
+.TP
+.B zone ungroup
+Ungroup the zone.
+.TP
+.B zone transfer TO
+Transfer what plays in the zone to another zone.
+.TP
+.B zone rename NAME...
+Rename the zone (an empty name goes back to the default).
+.TP
+.B zone rename\-output OUTPUT NAME...
+Rename an output (an empty name shows as Unnamed).
+.TP
+.B zone icon KEY
+Set the zone icon (default, bed2, dog, ...).
+.TP
+.B zone crossfade VALUE
+Crossfade time in seconds (0 to 10).
+.TP
+.B zone leveling off|auto|track|album
+Volume leveling mode.
+.TP
+.B zone leveling\-target LUFS
+Target volume level, \-14 to \-25 LUFS.
+.TP
+.B zone leveling\-default DB
+Volume adjustment when loudness is unknown, 0 to \-24 dB.
+.TP
+.B zone settings
+Show the settings of the selected zone.
+.TP
+.B zone standby OUTPUT
+Toggle standby of an output.
+.TP
+.B zone sleep MINUTES
+Set the sleep timer in minutes (0 cancels it).
+.TP
+.B zone sleep\-status
+Show the sleep timer of the selected zone.
+.TP
+.B zone auto\-standby ENDPOINT SECONDS|never
+Auto standby delay of an output in seconds, or never.
+.TP
+.B zone volume\-limits ENDPOINT HARDMIN|never HARDMAX|never SOFT|never
+Safety limits (min, max) and the comfort limit of an output; never keeps the device's own.
+.TP
+.B zone volume\-limits\-reset ENDPOINT
+Reset the volume limits of an output to the device's own.
+.TP
+.B zone setup
+Show the zone's outputs with their limits and products.
+.SS volume
+.TP
+.B volume mute\-all
+Mute every output of the zone.
+.TP
+.B volume unmute\-all
+UnMute every output of the zone.
+.TP
+.B volume outputs
+List the outputs of the zone with their volume.
+.SS queue
+.TP
+.B queue loop off|all|one
+Loop mode: off, all or one.
+.TP
+.B queue shuffle on|off
+Shuffle on or off.
+.TP
+.B queue undo
+Undo the last play (the toast's Undo).
+.TP
+.B queue skip
+Skip, for streams that only skip.
+.SS radio
+.TP
+.B radio library\-only on|off
+Limit Roon Radio to the library.
+.TP
+.B radio explicit\-filter on|off
+Filter explicit content in Roon Radio.
+.TP
+.B radio thumb ID on|off
+Thumbs up (on) or down (off) for a radio recommendation.
+.TP
+.B radio feedback ID KEY
+Send a thumbs\-down reason for a recommendation.
+.TP
+.B radio categories
+List the Live Radio categories.
+.TP
+.B radio station KEY
+Show a Live Radio station.
+.TP
+.B radio add\-station URL
+Add a Live Radio station by URL.
+.TP
+.B radio library\-station OID on|off
+Add a station to your library, or take it out.
+.SS bookmark
+List, add, rename, move, delete and open bookmarks (shared with the Roon Core).
+.TP
+.B bookmark list
+List the bookmarks.
+.TP
+.B bookmark add NAME [PAGE] [DATA]
+Add a bookmark (PAGE is a type like loom:albums).
+.TP
+.B bookmark rename ID NAME...
+Rename a bookmark.
+.TP
+.B bookmark delete IDS...
+Delete bookmarks.
+.TP
+.B bookmark move IDS...
+Put the bookmarks in this order.
+.TP
+.B bookmark open ID
+Open a bookmark in the running Loom window.
+.SS profile
+List the Roon profiles, switch, create, edit and delete one.
+.TP
+.B profile list
+List the profiles.
+.TP
+.B profile use ID
+Switch to a profile.
+.TP
+.B profile new NAME [BIRTHDATE]
+Create a profile (BIRTHDATE as YYYYMMDD).
+.TP
+.B profile edit OID [JSON]
+Edit a profile: JSON with name, birthDate, imagePath, removeImage.
+.TP
+.B profile delete OID
+Delete a profile. Needs \fB\-\-yes\fR.
+.SS messages
+Show the Core's messages (the notifications bell).
+.TP
+.B messages list
+Show the Core's messages.
+.SS alerts
+Show the running background work and alerts.
+.TP
+.B alerts list
+Show the running background work and alerts.
+.SS history
+.TP
+.B history delete PLAYS...
+Delete plays (the playOid of `history \-\-json` rows). Needs \fB\-\-yes\fR.
+.TP
+.B history move PROFILE PLAYS...
+Move plays to another profile (its oid).
+.SS listen-later
+.TP
+.B listen\-later mark\-unplayed
+Mark all as unplayed.
+.TP
+.B listen\-later clear\-played
+Clear all played.
+.TP
+.B listen\-later remove ITEMOID [KIND] [OID] [TITLE...]
+Take an item out of Listen Later (its listenLaterOid).
+.TP
+.B listen\-later threshold duration|percent VALUE
+When an item counts as played: after duration seconds or percent (0 to 1).
+.TP
+.B listen\-later prefs
+Show when Listen Later items are marked as played.
+.SS core
+.TP
+.B core settings
+Show the Roon Server's name, model and address.
+.TP
+.B core name NAME...
+Set the server name.
+.TP
+.B core squeezebox on|off
+Enable or disable Squeezebox support.
+.TP
+.B core remotes on|off
+Accept connections from remotes, on or off. Needs \fB\-\-yes\fR.
+.TP
+.B core update\-mode compatible|always|ask
+Update mode: automatic for compatible updates, always automatic, or ask.
+.TP
+.B core songcast\-subnet SUBNET
+Subnet for Linn streaming.
+.TP
+.B core hqplayer HOST
+Add an HQPlayer by IP address.
+.TP
+.B core streaming\-pref none|tidal|qobuz|kkbox
+Streaming service preference.
+.TP
+.B core prefer\-edited on|off
+Prefer edited versions (Clean).
+.TP
+.B core mqa avoid|prefer|neutral
+MQA preference.
+.TP
+.B core arc
+Show Roon ARC's status.
+.TP
+.B core arc\-test
+Perform the connectivity test.
+.TP
+.B core arc\-port PORT|never
+Listening port (1024 to 65535), 0 for off, auto for automatic.
+.TP
+.B core updates
+Show the update status.
+.TP
+.B core update\-install
+Install the available update.
+.TP
+.B core update\-relaunch
+Relaunch to finish the update.
+.TP
+.B core services
+Show the streaming and scrobbling services (status only, no sign\-in).
+.TP
+.B core service\-quality ID VALUE
+Streaming quality of a service (TIDAL: HiResLossless, Lossless, High, Low, ...).
+.TP
+.B core service\-sync ID
+Sync the library of a service now.
+.TP
+.B core list
+List the Roon Cores loomd can see.
+.TP
+.B core choose ID
+Connect to this Core (its id from `core list`).
+.TP
+.B core library
+Show the library state: loading, update, corrupt database, storage.
+.TP
+.B core roon\-os\-scan
+Scan for Roon OS devices.
+.TP
+.B core bridges
+List the Roon Bridges.
+.SS edit
+Change library items: hide, rescan, re\-identify, rating, pick, metadata fields.
+.TP
+.B edit hide album|track OIDS...
+Hide albums or tracks.
+.TP
+.B edit unhide album|track OIDS...
+Unhide albums or tracks.
+.TP
+.B edit rescan album|track OIDS...
+Rescan albums or tracks (file tags and cover art).
+.TP
+.B edit reidentify album|track OIDS...
+Re\-identify albums or tracks.
+.TP
+.B edit reanalyze album|track OIDS...
+Re\-analyze albums or tracks.
+.TP
+.B edit rating OID STARS
+Rate an album in half stars, 1 to 10 (0 clears).
+.TP
+.B edit pick OID ON
+Pick an album: true, false, or null for what Roon's metadata says.
+.TP
+.B edit group\-versions OIDS...
+Group albums as alternate versions.
+.TP
+.B edit make\-primary OID
+Make an album the primary version of its group.
+.TP
+.B edit ungroup\-version OID
+Take an album out of its version group.
+.TP
+.B edit show album|track OID
+Show the editable fields of an album or track.
+.TP
+.B edit set album|track OID FIELDS
+Save fields, e.g. '{"title":{"pref":"edit","value":"New"}}'.
+.TP
+.B edit dismiss LIST OIDS...
+Dismiss albums from a recommendation list (NewReleasesForYou, ...).
+.SS playlist
+List, create, rename and delete playlists and playlist folders.
+.TP
+.B playlist list
+List the playlists.
+.TP
+.B playlist folders
+List the playlist folders.
+.TP
+.B playlist create NAME...
+Create a playlist.
+.TP
+.B playlist rename OID NAME...
+Rename a playlist.
+.TP
+.B playlist delete OID
+Delete a playlist. Needs \fB\-\-yes\fR.
+.TP
+.B playlist folder\-create NAME...
+Create a playlist folder.
+.TP
+.B playlist sort name|tracks|length|modified [on|off]
+Sort the playlists page.
+.TP
+.B playlist show OID
+Show a playlist page.
+.TP
+.B playlist tracks OID
+List the tracks of a playlist.
+.TP
+.B playlist save\-local OID
+Save a local copy of a streaming playlist.
+.SS tag
+List, create, rename and delete tags.
+.TP
+.B tag list
+List the tags.
+.TP
+.B tag create NAME...
+Create a tag.
+.TP
+.B tag rename OID NAME...
+Rename a tag.
+.TP
+.B tag delete OID
+Delete a tag. Needs \fB\-\-yes\fR.
+.TP
+.B tag show ID
+Show a tag page.
+.SS storage
+Show and change the Core's music folders, browse its disks, add a network share.
+.TP
+.B storage list
+List the music folders of the Core.
+.TP
+.B storage rescan OID
+Force a rescan of a folder.
+.TP
+.B storage enable OID
+Enable a folder.
+.TP
+.B storage disable OID
+Disable a folder.
+.TP
+.B storage remove OID
+Remove a folder. Needs \fB\-\-yes\fR.
+.TP
+.B storage drives
+List the disks of the Core (the first step of choosing a folder).
+.TP
+.B storage ls DRIVE ENTRY
+List the folders inside a folder of the Core (ids from `storage drives`).
+.TP
+.B storage add ENTRY [JSON]
+Add a folder by its entry id; JSON options: ignorePatterns, ignoreItunes, ignorePlaylists, rescanDelay, schedule.
+.TP
+.B storage edit OID [JSON]
+Change the options of a folder (same JSON, plus entry to move it).
+.TP
+.B storage share PATH USER PASSWORD [WORKGROUP]
+Add a network share (PASSWORD \- reads it from stdin).
+.TP
+.B storage import\-locations
+List the places imports can go to.
+.TP
+.B storage import\-location OID
+Choose where imports go.
+.SS extension
+List the Roon extensions, enable, pair, disable and revoke them.
+.TP
+.B extension list
+List the discovered Roon extensions.
+.TP
+.B extension enable OID
+Enable an extension.
+.TP
+.B extension pair OID
+Pair an extension.
+.TP
+.B extension disable OID
+Disable an extension.
+.TP
+.B extension authorizations
+List the authorized extensions.
+.TP
+.B extension revoke OID
+Remove an extension's authorization. Needs \fB\-\-yes\fR.
+.SS backup
+Show backup schedules and status, back up now, find, restore and delete backups.
+.TP
+.B backup list
+List the scheduled backups.
+.TP
+.B backup status
+Show the backup status.
+.TP
+.B backup force OID
+Back up now with a schedule's settings. Needs \fB\-\-yes\fR.
+.TP
+.B backup manual ENTRY
+Back up now to a folder of the Core (entry id from `storage ls`). Needs \fB\-\-yes\fR.
+.TP
+.B backup find LOCATION
+List the backups in a backup folder.
+.TP
+.B backup restore LOCATION MACHINEID BACKUPNAME...
+Restore a backup. Needs \fB\-\-yes\fR.
+.TP
+.B backup delete LOCATION MACHINEID BACKUPNAME...
+Delete a backup. Needs \fB\-\-yes\fR.
+.TP
+.B backup schedule\-add JSON
+Add a schedule: JSON with secondsAfterMidnightLocal, secondsBetween, kept, location.
+.TP
+.B backup schedule\-edit JSON
+Edit a schedule: the same JSON plus oid.
+.TP
+.B backup schedule\-remove OID
+Remove a schedule. Needs \fB\-\-yes\fR.
+.SS audio
+List the audio devices and enable, disable, retry or remove one.
+.TP
+.B audio list
+List the audio devices.
+.TP
+.B audio enable OID [PASSWORD]
+Enable a device (PASSWORD is the AirPlay code; \- reads stdin).
+.TP
+.B audio disable OID [DEVICETYPE]
+Disable a device.
+.TP
+.B audio retry OID
+Retry a failed device.
+.TP
+.B audio remove OID
+Remove a device (HQPlayer). Needs \fB\-\-yes\fR.
+.TP
+.B audio force\-exit OID
+Force exit a RAAT device.
+.TP
+.B audio scan SERVER
+Scan for devices on an audio server (its oid).
+.SS display
+List the displays (cast devices) and rename, enable or set lyrics on one.
+.TP
+.B display list
+List the displays.
+.TP
+.B display rename OID NAME...
+Rename a display.
+.TP
+.B display enable OID
+Enable a display.
+.TP
+.B display disable OID
+Disable a display.
+.TP
+.B display lyrics OID on|off
+Show lyrics on a display.
+.TP
+.B display web
+Show the address of Roon's web display.
+.SS album
+Show an album page: its facts, tracks and documents.
+.TP
+.B album show KEY
+Show an album page's facts (KEY is an album key from `loom library albums`).
+.TP
+.B album tracks KEY
+List the tracks of an album with their marks.
+.TP
+.B album documents KEY
+List the documents (PDFs) and images that come with an album.
+.TP
+.B album action KEY addLibrary|listenLater|removeListenLater|ban|unban
+Add the album to the library, Listen Later on or off, ban or unban it.
+.TP
+.B album versions KEY
+List the versions of an album.
+.TP
+.B album complete KEY
+Where the complete album is on a streaming service.
+.SS artist
+Show an artist page: facts, top tracks, discography, related artists.
+.TP
+.B artist show KEY
+Show an artist page's facts.
+.TP
+.B artist top\-tracks KEY
+List an artist's top tracks.
+.TP
+.B artist discography KEY
+List the sections of an artist's discography.
+.TP
+.B artist similar KEY
+List related artists.
+.TP
+.B artist members KEY
+List the members of a group.
+.TP
+.B artist recommended KEY
+List recommended albums of an artist.
+.TP
+.B artist latest KEY
+List the latest releases of an artist.
+.TP
+.B artist appears\-on KEY
+List the albums an artist appears on.
+.TP
+.B artist prime KEY
+List an artist's albums from their prime.
+.TP
+.B artist top\-performers KEY
+List a composer's top performers.
+.TP
+.B artist works KEY
+List a composer's compositions.
+.TP
+.B artist hide\-essentials KEY
+Hide Essentials for this artist.
+.TP
+.B artist show\-essentials KEY
+Show Essentials for this artist.
+.SS genre
+List the genres and show a genre page.
+.TP
+.B genre show NAME...
+Show a genre page.
+.TP
+.B genre list
+List the genres.
+.SS work
+Show a composition page.
+.TP
+.B work show KEY
+Show a composition page.
+.TP
+.B work parts KEY
+List the parts of a composition.
+.TP
+.B work conductors KEY
+List the top conductors of a composition.
+.SS mix
+Show a Daily Mix.
+.TP
+.B mix show OID
+Show a Daily Mix (the oid of `loom home mixes`).
+.TP
+.B mix save OID NAME...
+Save a Daily Mix as a playlist.
+.SS play
+.TP
+.B play genre NAME [now|next|queue|shuffle|radio]
+Play a genre.
+.TP
+.B play tag ID [now|next|queue|shuffle|radio]
+Play a tag.
+.TP
+.B play work OID [now|next|queue|shuffle|radio]
+Play a composition.
+.TP
+.B play mix OID
+Play a Daily Mix.
+.TP
+.B play recording INDEX [now|next|queue|shuffle|radio]
+Play a recording of the open composition.
+.TP
+.B play folder [now|next|queue|shuffle|radio]
+Play the open folder.
+.TP
+.B play undo
+Undo the last play.
+.TP
+.B play view PAGE now|next|queue|shuffle|radio
+Play everything in a browser's view (albums, tracks, ...).
+.SS now
+Show who made the playing track.
+.TP
+.B now info
+Show who made the playing track.
+.SS home
+Show Home's cards: recents, picks, mixes, stats, recommendations.
+.TP
+.B home greeting
+Show Home's greeting.
+.TP
+.B home counts
+Show the library counts (albums, artists, composers, tracks).
+.TP
+.B home recent
+Show recently played.
+.TP
+.B home added
+Show recently added.
+.TP
+.B home picks
+Show the Daily Picks.
+.TP
+.B home new\-releases
+Show new releases for you.
+.TP
+.B home mixes
+Show your Daily Mixes.
+.TP
+.B home roon\-playlists
+Show Playlists by Roon.
+.TP
+.B home stations
+Show recent and local radio stations.
+.TP
+.B home recent\-artists
+Show your recent artists.
+.TP
+.B home genres
+Show genres for you.
+.TP
+.B home recommended\-artists
+Show recommended artists.
+.TP
+.B home top\-genres
+Show the genres you listened to.
+.TP
+.B home top\-albums
+Show your top releases.
+.TP
+.B home period week|month|year|alltime
+What you've been listening to: the period.
+.TP
+.B home featured
+Show the featured performer and collaboration.
+.TP
+.B home top\-artists
+Show the artists you listened to most.
+.TP
+.B home listening\-details FIRST LAST
+Show what you listened to between two days of the calendar (indexes in home.listening.weeks, oldest first).
+.SS discover
+Show and reload Discover's shelves.
+.TP
+.B discover shelves
+List Discover's shelves with their item counts.
+.TP
+.B discover reload
+Reload Discover.
+.SS autocomplete
+What Search suggests while you type.
+.TP
+.B autocomplete query TERMS...
+Suggestions for what you type in Search.
+.SS share
+Make a share link or open one.
+.TP
+.B share link album|artist|track OID
+Make a share link for an album, artist or track.
+.TP
+.B share open LINK
+Open a Roon share link.
+.SS export
+Export items or the queue and show the running export.
+.TP
+.B export item KIND OID
+Start an export of an item (see `export status`).
+.TP
+.B export queue SCOPE
+Export the queue (scope as the queue dialog's choices).
+.TP
+.B export status
+Show the running export.
+.SS muse
+.TP
+.B muse filters
+List the filters of the zone with their position.
+.TP
+.B muse controls
+List every control of every filter with the oid and prop `muse set` takes.
+.TP
+.B muse add\-types
+List the filter types `muse add\-filter` takes.
+.TP
+.B muse save
+Save the changes into the active preset.
+.TP
+.B muse save\-as NAME...
+Save the settings as a new preset.
+.TP
+.B muse revert
+Revert to the saved preset.
+.TP
+.B muse apply
+Apply the pending changes.
+.TP
+.B muse auto\-apply on|off
+Automatically apply settings.
+.TP
+.B muse reset
+Reset to default. Needs \fB\-\-yes\fR.
+.TP
+.B muse rename\-preset OID NAME...
+Rename a preset.
+.TP
+.B muse delete\-preset OID
+Delete a preset. Needs \fB\-\-yes\fR.
+.TP
+.B muse load\-preset OID
+Load a preset by its oid.
+.TP
+.B muse add\-filter TYPE
+Add a filter (type from `muse add\-types`).
+.TP
+.B muse move\-filter OID up|down
+Move a filter up or down.
+.TP
+.B muse remove\-filter OID
+Remove a filter.
+.TP
+.B muse enable\-filter OID on|off
+Turn a filter on or off.
+.TP
+.B muse select\-endpoint OID
+Edit the MUSE settings of another endpoint of a grouped zone.
+.TP
+.B muse rename\-endpoint OID NAME...
+Rename an endpoint.
+.TP
+.B muse convolution\-load OID PATH
+Load a convolution filter from a file on this computer.
+.TP
+.B muse convolution\-clear OID
+Clear the convolution filter.
+.TP
+.B muse headphone\-browse OID [VENDOR]
+Browse the headphone database (vendors, then products).
+.TP
+.B muse headphone\-set OID PRESET
+Select a headphone preset.
+.TP
+.B muse headphone\-clear OID
+Clear the selected headphone preset.
+.TP
+.B muse headphone\-export OID NAME...
+Export the preset to a Parametric EQ.
+.TP
+.B muse headphone\-repo OID URL
+Use a custom headphone repo (an empty URL clears it).
+.SS track
+Show the credits and file info of a track.
+.TP
+.B track credits OID
+Show the credits of a track.
+.TP
+.B track file\-info OID
+Show the file info of a track (format, path, tags).
+.TP
+.B track action OID ACTION
+Run a track menu action (listenLater, removeListenLater, ban, unban, ...).
+.SS folder
+List the library's folder browser.
+.TP
+.B folder ls LOCATION [PATH] [FILTER]
+List a folder of the library's folder browser.
+.SS shelf
+List a streaming shelf (TIDAL, Qobuz, KKBOX, nugs).
+.TP
+.B shelf show SERVICE METHOD [KEY]
+List a streaming shelf (SERVICE tidal, qobuz, kkbox or nugs; METHOD as the Core names it, e.g. GetNewAlbums).
+.SS signal-path
+.TP
+.B signal\-path stages
+List every stage of the signal path with Roon's explanation.
+.SS library
+.TP
+.B library maintenance
+Show the library's file counts (available, total, deleted, ...).
 .SH EXIT STATUS
 .TP
 .B 0

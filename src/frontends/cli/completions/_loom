@@ -37,6 +37,34 @@ _loom() {
         'watch:print changes'
         'core:Roon Core'
         'raw:send any IPC call'
+        'setting:Loom settings'
+        'delete:Delete albums or tracks'
+        'bookmark:List, add, rename, move, delete and open bookmarks (shared with the Roon Core).'
+        'profile:List the Roon profiles, switch, create, edit and delete one.'
+        'messages:Show the Cores messages (the notifications bell).'
+        'alerts:Show the running background work and alerts.'
+        'edit:Change library items  hide, rescan, re-identify, rating, pick, metadata fields.'
+        'playlist:List, create, rename and delete playlists and playlist folders.'
+        'tag:List, create, rename and delete tags.'
+        'storage:Show and change the Cores music folders, browse its disks, add a network share.'
+        'extension:List the Roon extensions, enable, pair, disable and revoke them.'
+        'backup:Show backup schedules and status, back up now, find, restore and delete backups.'
+        'audio:List the audio devices and enable, disable, retry or remove one.'
+        'display:List the displays (cast devices) and rename, enable or set lyrics on one.'
+        'album:Show an album page  its facts, tracks and documents.'
+        'artist:Show an artist page  facts, top tracks, discography, related artists.'
+        'genre:List the genres and show a genre page.'
+        'work:Show a composition page.'
+        'mix:Show a Daily Mix.'
+        'now:Show who made the playing track.'
+        'home:Show Homes cards  recents, picks, mixes, stats, recommendations.'
+        'discover:Show and reload Discovers shelves.'
+        'autocomplete:What Search suggests while you type.'
+        'share:Make a share link or open one.'
+        'export:Export items or the queue and show the running export.'
+        'track:Show the credits and file info of a track.'
+        'folder:List the librarys folder browser.'
+        'shelf:List a streaming shelf (TIDAL, Qobuz, KKBOX, nugs).'
         'help:help'
     )
     _arguments -C \
@@ -55,7 +83,7 @@ _loom() {
         '--now[play now]' '--next[add next]' '--queue[add to queue]' '--shuffle[shuffle]' '--radio[start radio]' \
         '--all[clear the whole queue]' '--follow[follow the song]' '--names[names only]' \
         '--album[album key]:key:' '--artist[artist key]:key:' '--search[search text]:text:' \
-        '--wait-prop[print this prop after it changes]:prop:' '--send[whole command object]:json:' \
+        '--yes[go ahead with a verb that asks for confirmation]' '--select[delete: only these items]:items:' '--wait-prop[print this prop after it changes]:prop:' '--send[whole command object]:json:' \
         '1: :->cmd' \
         '*:: :->args' && ret=0
     case $state in
@@ -63,19 +91,50 @@ _loom() {
         args)
             case $line[1] in
                 help) _describe -t commands 'command' commands ;;
-                play) (( CURRENT == 2 )) && _values 'kind' album artist playlist track ;;
-                volume) _values 'volume' mute unmute +5 -5 ;;
+                play) (( CURRENT == 2 )) && _values 'kind' album artist playlist track genre tag work mix recording folder undo view ;;
+                volume) _values 'volume' mute unmute +5 -5 mute-all unmute-all outputs ;;
                 zone)
-                    if (( CURRENT == 2 )); then _values 'action' list use
+                    if (( CURRENT == 2 )); then _values 'action' list use pause-all outputs group ungroup transfer rename rename-output icon crossfade leveling leveling-target leveling-default settings standby sleep sleep-status auto-standby volume-limits volume-limits-reset setup
                     elif [[ $line[2] == use ]]; then _loom_zones; fi ;;
-                queue) (( CURRENT == 2 )) && _values 'action' list clear play remove move ;;
-                radio) _values 'action' on off end ;;
-                library) (( CURRENT == 2 )) && _values 'what' albums artists tracks ;;
+                queue) (( CURRENT == 2 )) && _values 'action' list clear play remove move loop shuffle undo skip ;;
+                radio) _values 'action' on off end library-only explicit-filter thumb feedback categories station add-station library-station ;;
+                library) (( CURRENT == 2 )) && _values 'what' albums artists tracks maintenance ;;
                 favorite) _values 'action' on off toggle show ;;
-                muse) (( CURRENT == 2 )) && _values 'action' show bypass restore on off preset set ;;
-                listen-later) _values 'action' list add ;;
+                muse) (( CURRENT == 2 )) && _values 'action' show bypass restore on off preset set filters controls add-types save save-as revert apply auto-apply reset rename-preset delete-preset load-preset add-filter move-filter remove-filter enable-filter select-endpoint rename-endpoint convolution-load convolution-clear headphone-browse headphone-set headphone-clear headphone-export headphone-repo ;;
+                listen-later) _values 'action' list add mark-unplayed clear-played remove threshold prefs ;;
                 open) _values 'page' nowplaying queue home albums artists tracks playlists genres search settings ;;
-                core) _values 'action' status update-check ;;
+                core) _values 'action' status update-check settings name squeezebox remotes update-mode songcast-subnet hqplayer streaming-pref prefer-edited mqa arc arc-test arc-port updates update-install update-relaunch services service-quality service-sync list choose library roon-os-scan bridges ;;
+                # generated verbs
+                bookmark) (( CURRENT == 2 )) && _values 'verb' list add rename delete move open ;;
+                profile) (( CURRENT == 2 )) && _values 'verb' list use new edit delete ;;
+                messages) (( CURRENT == 2 )) && _values 'verb' list ;;
+                alerts) (( CURRENT == 2 )) && _values 'verb' list ;;
+                edit) (( CURRENT == 2 )) && _values 'verb' hide unhide rescan reidentify reanalyze rating pick group-versions make-primary ungroup-version show set dismiss ;;
+                playlist) (( CURRENT == 2 )) && _values 'verb' list folders create rename delete folder-create sort show tracks save-local ;;
+                tag) (( CURRENT == 2 )) && _values 'verb' list create rename delete show ;;
+                storage) (( CURRENT == 2 )) && _values 'verb' list rescan enable disable remove drives ls add edit share import-locations import-location ;;
+                extension) (( CURRENT == 2 )) && _values 'verb' list enable pair disable authorizations revoke ;;
+                backup) (( CURRENT == 2 )) && _values 'verb' list status force manual find restore delete schedule-add schedule-edit schedule-remove ;;
+                audio) (( CURRENT == 2 )) && _values 'verb' list enable disable retry remove force-exit scan ;;
+                display) (( CURRENT == 2 )) && _values 'verb' list rename enable disable lyrics web ;;
+                album) (( CURRENT == 2 )) && _values 'verb' show tracks documents action versions complete ;;
+                artist) (( CURRENT == 2 )) && _values 'verb' show top-tracks discography similar members recommended latest appears-on prime top-performers works hide-essentials show-essentials ;;
+                genre) (( CURRENT == 2 )) && _values 'verb' show list ;;
+                work) (( CURRENT == 2 )) && _values 'verb' show parts conductors ;;
+                mix) (( CURRENT == 2 )) && _values 'verb' show save ;;
+                now) (( CURRENT == 2 )) && _values 'verb' info ;;
+                home) (( CURRENT == 2 )) && _values 'verb' greeting counts recent added picks new-releases mixes roon-playlists stations recent-artists genres recommended-artists top-genres top-albums period featured top-artists listening-details ;;
+                discover) (( CURRENT == 2 )) && _values 'verb' shelves reload ;;
+                autocomplete) (( CURRENT == 2 )) && _values 'verb' query ;;
+                share) (( CURRENT == 2 )) && _values 'verb' link open ;;
+                export) (( CURRENT == 2 )) && _values 'verb' item queue status ;;
+                track) (( CURRENT == 2 )) && _values 'verb' credits file-info action ;;
+                folder) (( CURRENT == 2 )) && _values 'verb' ls ;;
+                shelf) (( CURRENT == 2 )) && _values 'verb' show ;;
+                signal-path) (( CURRENT == 2 )) && _values 'verb' stages ;;
+                setting) (( CURRENT == 2 )) && _values 'what' list ;;
+                delete) _values 'kind' album track ;;
+                # end generated verbs
             esac
             ret=0 ;;
     esac

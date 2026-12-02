@@ -1,10 +1,11 @@
 #include "Help.h"
+#include "Verbs.h"
 
 namespace loom::cli {
 
 const std::vector<CommandHelp> &commands()
 {
-    static const std::vector<CommandHelp> list = {
+    static std::vector<CommandHelp> list = {
         {"status", "status [--zone NAME]", "Show the zone, what plays, the volume and the signal path quality.", ""},
         {"play", "play [--zone NAME]\n       loom play album|artist|playlist|track KEY|TITLE [--now|--next|--queue|--shuffle|--radio]",
          "Resume playback, or play an album, artist, playlist or track.",
@@ -54,6 +55,16 @@ const std::vector<CommandHelp> &commands()
          "starts one. PAGE is a page name (nowplaying, queue, albums, artists, ...)."},
         {"watch", "watch", "Print what changes (track, play state, zone, volume, signal path, messages) until interrupted.",
          "With --json every event loomd sends is printed as one JSON line."},
+        {"setting", "setting [list|KEY [VALUE]]", "List, show or change a Loom setting (the ones Settings has).",
+         "Without arguments lists every setting with its value. KEY shows one; KEY VALUE changes it\n"
+         "(VALUE is JSON: true, 3, \"text\", or a plain word). Roon's General preferences are\n"
+         "prefs.NAME (prefs.showHidden, prefs.albumFormat, ...). loomd checks the type and sends the\n"
+         "new value back to every client."},
+        {"delete", "delete album|track OID [--select N,N] [--yes]", "Delete albums or tracks from disk and streaming favorites (Roon's delete flow).",
+         "Shows what would be deleted: the summary lines and the items that can't be. Without --yes\n"
+         "that is all that happens (exit status 1). --yes stands for Roon's \"This action cannot be\n"
+         "undone\" box and the Yes button. --select takes the index column of `--json` to delete only\n"
+         "those items. Streaming-only items are removed from the library or your favorites instead."},
         {"core", "core [status|update-check]", "Show the Roon Core, or ask it to check for updates.", ""},
         {"raw", "raw METHOD [ARGS_JSON] [--wait-prop NAME]\n       loom raw --send COMMAND_JSON",
          "Send any IPC call (docs/ipc-protocol.md).",
@@ -61,6 +72,11 @@ const std::vector<CommandHelp> &commands()
          "--send sends a whole command object ({\"cmd\": ...}) as it is."},
         {"help", "help [COMMAND]", "Show help.", ""},
     };
+    static bool merged = false;
+    if (!merged) {
+        merged = true;
+        applyVerbHelp(list);
+    }
     return list;
 }
 

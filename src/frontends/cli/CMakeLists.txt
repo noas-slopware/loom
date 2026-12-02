@@ -5,6 +5,7 @@ add_executable(loom-cli
     App.h App.cpp
     Help.h Help.cpp
     Commands.cpp
+    Verbs.h Verbs.cpp VerbTable.inc VerbTable2.inc VerbTable3.inc VerbTable4.inc
 )
 set_target_properties(loom-cli PROPERTIES OUTPUT_NAME loom AUTOMOC OFF AUTOUIC OFF AUTORCC OFF)
 target_compile_definitions(loom-cli PRIVATE LOOM_VERSION="${PROJECT_VERSION}")
