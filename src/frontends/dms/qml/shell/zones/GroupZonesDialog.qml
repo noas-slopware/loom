@@ -178,7 +178,7 @@ DDialog {
         StyledText {
             width: parent.width
             textFormat: Text.StyledText
-            text: "Zones that use <a href=\"http://go.roonlabs.com/Roon/kbraat\">RAAT</a> (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as <a href=\"http://go.roonlabs.com/Roon/kbprivatezones\">Private zones</a>."
+            text: "Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as Private zones."
             linkColor: Theme.primary
             color: Theme.onSurfaceVariant
             wrapMode: Text.WordWrap

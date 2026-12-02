@@ -45,7 +45,6 @@ Item {
     // Roon's share button on album and artist pages (topbar.share): {kind, oid, title} or null.
     property var shareTarget: null
     signal share
-    signal openSupport
     signal openSettingsTab(string tab)
     // Background work (topbar.broo:431-466): a spinner while anything runs, the red alert when something
     // needs attention, the blue "Completed" when finished work waits to be seen.
@@ -151,7 +150,7 @@ Item {
                 StyledText { id: badgeText; anchors.centerIn: parent; text: alertButton.attention; font.pixelSize: Ui.fontSizeSmall - 1; font.weight: Ui.fontWeightBold; color: Theme.onError }
             }
         }
-        // Roon's ⋯: Community, Support, Roon Store, Enter / Exit full screen (plus the shortcuts list).
+        // Roon's ⋯: About, Keyboard shortcuts, Enter / Exit full screen.
         DIconButton {
             id: moreButton
             icon: "more_horiz"
@@ -162,22 +161,13 @@ Item {
                 x: moreButton.width - width
                 y: moreButton.height + Ui.spacingS
                 items: [
-                    { text: "Community", icon: "forum", action: "community" },
-                    { text: "Support", icon: "support", action: "support" },
-                    { text: "Roon Store", icon: "storefront", action: "store" },
-                    { separator: true },
                     // Roon's app menu entries (init.broo:338-348).
                     { text: "About", icon: "info", action: "about" },
-                    { text: "Help", icon: "help", action: "help" },
                     { text: "Keyboard shortcuts", icon: "keyboard", action: "shortcuts" },
                     { text: root.fullScreen ? "Exit full screen" : "Enter full screen", icon: root.fullScreen ? "fullscreen_exit" : "fullscreen", action: "fullscreen" }
                 ]
                 onTriggered: action => {
-                    if (action === "community") Ui.openExternal("https://go.roonlabs.com/Roon/community");
-                    else if (action === "support") root.openSupport();
-                    else if (action === "store") Ui.openExternal("https://go.roonlabs.com/Roon/sidebar-roonstore");
-                    else if (action === "about") root.openSettingsTab("about");
-                    else if (action === "help") Ui.openExternal("http://go.roonlabs.com/Roon/help");
+                    if (action === "about") root.openSettingsTab("about");
                     else if (action === "shortcuts") root.showShortcuts();
                     else if (action === "fullscreen") root.toggleFullScreen();
                 }

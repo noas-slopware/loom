@@ -431,12 +431,6 @@ void openAddStationUrl()
     adw_entry_row_add_suffix(ADW_ENTRY_ROW(url), paste);
     gtk_list_box_append(GTK_LIST_BOX(list), url);
     gtk_box_append(GTK_BOX(box), list);
-    GtkWidget *kb = markupLabel("For more information, visit our <a href=\"http://go.roonlabs.com/Roon/kbinternetradio\">Knowledge Base</a>.", {"dim-label"});
-    g_signal_connect(kb, "activate-link", cb(+[](GtkLabel *, const char *uri, gpointer) -> gboolean {
-        app().openUri(uri);
-        return TRUE;
-    }), nullptr);
-    gtk_box_append(GTK_BOX(box), kb);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), box);
     adw_dialog_set_child(d, tv);
     onClick(paste, [url] {

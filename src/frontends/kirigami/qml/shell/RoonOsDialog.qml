@@ -48,10 +48,5 @@ SheetDialog {
                 }
             }
         }
-        Kirigami.LinkButton {
-            Layout.margins: Kirigami.Units.largeSpacing
-            text: "More about Roon OS"
-            onClicked: Qt.openUrlExternally("https://go.roonlabs.com/Roon/RoonOSInfo")
-        }
     }
 }

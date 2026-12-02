@@ -559,13 +559,7 @@ void openDropsInfo()
         gtk_box_append(GTK_BOX(box), l);
     }
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), box);
-    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "no", "No thanks");
-    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "get", "Get Drops");
-    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "get", ADW_RESPONSE_SUGGESTED);
-    g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *r, gpointer) {
-        if (g_strcmp0(r, "get") == 0)
-            app().openUri("https://go.roonlabs.com/Roon/gotdrops");
-    }), nullptr);
+    adw_alert_dialog_add_response(ADW_ALERT_DIALOG(d), "no", "Close");
     app().present(d);
 }
 

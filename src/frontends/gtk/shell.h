@@ -42,7 +42,6 @@ GtkWidget *forwardButton();
 GtkWidget *shareButton(const NavArgs &args);   // nullptr on pages without Roon's share button
 void titleScrollsToTop(GtkWidget *title, GtkWidget *pageRoot);
 GtkWidget *sidebarBottomBar(GtkWidget *bookmarksButton, GtkWidget *profile, GtkWidget *more);
-void openSupportDialog();
 void volumeShortcut(const std::string &how);   // "up" | "down" | "uphard" | "mute"
 bool shellWasConnected();
 

@@ -238,8 +238,6 @@ void App::runMenuEntry(const Json &tm, const Json &e)
         go(View::Library);
         m_filterText = jstr(tm, "title");
         applyFilter();
-    } else if (id == "improveImage") {
-        showMessage("Roon's Art Director page: " + jstr(open, "url"), 9000);
     } else if (id == "edit") {
         const Json &ea = jget(call, "args");
         if (jget(ea, "oids").is_array() && jget(ea, "oids").size() > 1) {

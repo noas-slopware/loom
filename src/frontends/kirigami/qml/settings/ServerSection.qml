@@ -121,10 +121,6 @@ ColumnLayout {
     FormCard.FormCard {
         visible: root.loaded && !!(root.setup.hqplayer && root.setup.hqplayer.supported)
         FormCard.FormSectionText { text: "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS" }
-        FormCard.FormLinkDelegate {
-            text: "To purchase HQPlayer or Learn more, here"
-            url: "https://go.roonlabs.com/Roon/signalpath-signalyst"
-        }
         FormCard.FormDelegateSeparator {}
         FormCard.FormButtonDelegate {
             text: "Add HQPlayer"

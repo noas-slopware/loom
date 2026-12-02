@@ -412,7 +412,7 @@ GtkWidget *radioCard(JsonObject *radio, JsonArray *fallback)
 GtkWidget *homeEmptyState()
 {
     GtkWidget *box = vbox(18);
-    GtkWidget *t = label("You need to add music to start experiencing Roon!", {"title-2"});
+    GtkWidget *t = label("You need to add music to start experiencing Loom!", {"title-2"});
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_box_append(GTK_BOX(box), t);
     GtkWidget *s = label("Connect your favorite services, discover live shows, or add your own files — it only takes a minute to start listening.", {"dim-label"});

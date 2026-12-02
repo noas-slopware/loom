@@ -224,7 +224,7 @@ void openVolumeLimits(const std::string &endpoint)
         };
         GtkWidget *page = adw_preferences_page_new();
         GtkWidget *intro = adw_preferences_group_new();
-        GtkWidget *introText = linkLabel("Set volume limits for safe and comfortable listening. <a href=\"https://go.roonlabs.com/Roon/Volume_Limits\">Learn more.</a>", {"dim-label"});
+        GtkWidget *introText = linkLabel("Set volume limits for safe and comfortable listening.", {"dim-label"});
         gtk_label_set_wrap(GTK_LABEL(introText), TRUE);
         gtk_widget_set_name(introText, "zonesetup-limits-intro");
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(intro), introText);

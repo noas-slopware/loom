@@ -539,8 +539,6 @@ void streamingGroup(GtkWidget *page)
     GtkWidget *edited = switchRow(g, "Prefer edited versions (\"Clean\")", "This does not block access to explicit content.",
                                   [] { return jbool(st().propObj("corePrefs"), "preferEdited"); },
                                   [](bool on) { st().call("corePref", J{{"key", "preferEdited"}, {"value", on}}); }, {"corePrefs"});
-    // ST-33: the "More info" link (SH-95)
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), linkRow("More info", "https://go.roonlabs.com/Roon/streaming-content-preferences"));
     GtkWidget *mqa = group(page, "MQA", "How would you like Roon to treat MQA encoded content?");
     static const struct {
         const char *value, *text;
@@ -640,7 +638,7 @@ void sui::clientGroup(GtkWidget *page)
             return;
         }
         // Roon asks before the pointer goes away
-        AdwDialog *d = adw_alert_dialog_new("Do you want to hide the mouse cursor?", "This will hide the mouse cursor when using Roon. This is only recommended for touch screen devices.");
+        AdwDialog *d = adw_alert_dialog_new("Do you want to hide the mouse cursor?", "This will hide the mouse cursor when using Loom. This is only recommended for touch screen devices.");
         adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "ok", "OK", nullptr);
         adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
         g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer row) {

@@ -200,7 +200,6 @@ Popup {
         case "viewTracks": return "music_note";
         case "viewAlbums": return "album";
         case "edit": return "edit";
-        case "improveImage": return "image";
         case "hideEssentials": return "visibility_off";
         case "showEssentials": return "visibility";
         case "deleteTag": case "deletePlaylist": return "delete";
@@ -354,13 +353,6 @@ Popup {
         }
         if (id === "viewTracks") { root.viewArtistTracks(title); return; }
         if (id === "viewAlbums") { root.viewArtistAlbums(en.open && en.open.performer ? String(en.open.performer) : (root.t.artistOid || ""), title); return; }
-        if (id === "improveImage") {
-            const url = en.open && en.open.url ? en.open.url : (root.t.improveImageUrl || "");
-            // Screenshot / mock / dry runs must not start a browser (Ui.openWebLink only logs in test runs).
-            if (Roon.mock || Qt.application.arguments.indexOf("--dry-run") >= 0) console.log("loom: would open " + url);
-            else Ui.openExternal(url);
-            return;
-        }
         // Dialogs of the frontend's own.
         if (id === "addTag") { root.editTags(root.callKind, oid); return; }
         if (id === "removeFromTag") {
@@ -421,8 +413,7 @@ Popup {
         StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Make your own Drops, save finds to collections, and follow people whose taste you love." }
         StyledText { width: parent.width; text: "Share the part that hits."; font.weight: Ui.fontWeightMedium }
         buttons: [
-            DButton { variant: "text"; text: "No thanks"; onClicked: dropsInfo.close() },
-            DButton { variant: "filled"; text: "Get Drops"; onClicked: { dropsInfo.close(); Ui.openWebLink("https://go.roonlabs.com/Roon/gotdrops"); } }
+            DButton { variant: "text"; text: "Close"; onClicked: dropsInfo.close() }
         ]
     }
     function heartTrigger() {

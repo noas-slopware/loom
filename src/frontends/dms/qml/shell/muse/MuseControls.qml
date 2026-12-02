@@ -120,7 +120,6 @@ Column {
                                     spacing: 2
                                     StyledText { width: parent.width; text: opt.modelData.label !== undefined ? String(opt.modelData.label) : String(opt.modelData.value); font.pixelSize: Ui.fontSizeLarge; color: optRow.selected ? Theme.onSecondaryContainer : Theme.onSurface }
                                     StyledText { visible: !!opt.modelData.description; width: parent.width; text: opt.modelData.description || ""; color: optRow.selected ? Theme.onSecondaryContainer : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                                    LinkText { visible: !!opt.modelData.moreInfoUrl; text: "More info"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink(opt.modelData.moreInfoUrl) }
                                 }
                             }
                         }

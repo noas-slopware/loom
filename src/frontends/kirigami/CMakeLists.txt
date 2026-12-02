@@ -256,7 +256,6 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/shell/SearchPopup.qml
     qml/shell/NotificationsPopup.qml
     qml/shell/MessageHero.qml
-    qml/shell/SupportDialog.qml
     qml/shell/AlertBar.qml
     qml/shell/ConnectionScreen.qml
     qml/shell/RoonOsDialog.qml
@@ -380,10 +379,7 @@ qt_target_qml_sources(loom-kirigami QML_FILES
     qml/settings/UpdateModeDialog.qml
     qml/settings/DeviceInfoDialog.qml
     qml/settings/RoonBridgeCards.qml
-    qml/settings/CopyrightDialog.qml
-    qml/settings/TeamDialog.qml
     qml/settings/AboutSection.qml
-    qml/settings/SettingsHelpDialog.qml
 )
 # Slice C-X: share link, share cards, export dialogs.
 qt_target_qml_sources(loom-kirigami QML_FILES

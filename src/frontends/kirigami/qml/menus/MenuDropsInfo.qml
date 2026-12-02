@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 import LoomKirigami
 
 // Roon's Drops info dialog (dialog_drops_info), opened by the item menu's "Contribute Essentials" (loomd's entry opens
-// {dialog: "dropsInfo"}): Roon's texts, "Get Drops" (go.roonlabs.com/Roon/gotdrops) and "No thanks".
+// {dialog: "dropsInfo"}): Roon's texts and Close (Roon's "Get Drops" store link is not offered).
 SheetDialog {
     id: root
     title: "Drops"
@@ -13,12 +13,7 @@ SheetDialog {
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
     customFooterActions: [
-        Kirigami.Action { text: "No thanks"; icon.name: "dialog-cancel"; onTriggered: root.close() },
-        Kirigami.Action {
-            text: "Get Drops"
-            icon.name: "internet-services"
-            onTriggered: { Qt.openUrlExternally("https://go.roonlabs.com/Roon/gotdrops"); root.close(); }
-        }
+        Kirigami.Action { text: "Close"; icon.name: "window-close"; onTriggered: root.close() }
     ]
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing

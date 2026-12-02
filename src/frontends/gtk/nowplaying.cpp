@@ -79,7 +79,6 @@ void openLoudnessInfo(GtkWidget *anchor)
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(t), 40);
     gtk_box_append(GTK_BOX(box), t);
-    gtk_box_append(GTK_BOX(box), linkLabel("<a href=\"http://go.roonlabs.com/Roon/kbdynamicrange\">More info</a>"));
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_widget_set_parent(pop, anchor);
     gtk_widget_set_name(pop, "loudness-info");

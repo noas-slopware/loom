@@ -19,7 +19,6 @@ Kirigami.ScrollablePage {
     property string sortKey: ""
     property bool descending: false
     readonly property bool wide: width > Kirigami.Units.gridUnit * 44
-    readonly property string helpUrl: "https://go.roonlabs.com/Roon/help-skipped-files"
     readonly property var columns: [
         { key: "reason", title: "Reason", width: 12 }, { key: "size", title: "Size", width: 6 },
         { key: "createdMs", title: "Created", width: 9 }, { key: "modifiedMs", title: "Modified", width: 9 }, { key: "path", title: "Path", width: 0 }
@@ -76,12 +75,6 @@ Kirigami.ScrollablePage {
 
     actions: [
         Kirigami.Action {
-            icon.name: "help-contents"
-            text: "Help"
-            displayHint: Kirigami.DisplayHint.IconOnly
-            onTriggered: Qt.openUrlExternally(page.helpUrl)
-        },
-        Kirigami.Action {
             icon.name: "application-menu"
             text: "More"
             displayHint: Kirigami.DisplayHint.IconOnly
@@ -99,7 +92,7 @@ Kirigami.ScrollablePage {
             Layout.margins: Kirigami.Units.largeSpacing
             wrapMode: Text.Wrap
             textFormat: Text.StyledText
-            text: "When you add a folder, Roon tries to import any supported audio or image file that it finds there. Files that Roon was unable to import are listed below, along with the reason for the failure. Note that this list does not include Unsupported file formats, or files that Roon wasn’t able to read due to the name of the file or the folder it’s stored in. More information can be found <a href=\"" + page.helpUrl + "\">here</a>."
+            text: "When you add a folder, Roon tries to import any supported audio or image file that it finds there. Files that Roon was unable to import are listed below, along with the reason for the failure. Note that this list does not include Unsupported file formats, or files that Roon wasn’t able to read due to the name of the file or the folder it’s stored in."
             linkColor: Kirigami.Theme.linkColor
             onLinkActivated: link => Qt.openUrlExternally(link)
         }

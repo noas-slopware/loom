@@ -46,11 +46,9 @@ ColumnLayout {
                     disabled: !card.up.supported
                     installVisible: !!card.up.installVisible
                     relaunchVisible: !!card.up.relaunchVisible
-                    hasChangeLog: !!card.up.changeLogUrl
                     onInstallClicked: root.act(card.modelData, "downloadAndInstall")
                     onRelaunchClicked: root.act(card.modelData, "relaunch")
                     onCheckClicked: root.act(card.modelData, "check")
-                    onChangeLogClicked: Qt.openUrlExternally(card.up.changeLogUrl)
                     onGearClicked: { root.current = card.modelData; modeDialog.mode = card.up.updateMode || ""; modeDialog.open(); }
                     onInfoClicked: { info.entries = root.bridgeRows(card.modelData); info.open(); }
                 }

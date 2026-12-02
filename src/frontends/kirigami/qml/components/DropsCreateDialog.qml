@@ -15,7 +15,6 @@ SheetDialog {
     readonly property var tracks: state.tracks || []
     readonly property bool installed: !!state.installed
     signal infoRequested
-    readonly property url gotDrops: "https://go.roonlabs.com/Roon/gotdrops"
 
     title: "Create your drop"
     standardButtons: Kirigami.Dialog.NoButton
@@ -84,11 +83,6 @@ SheetDialog {
         RowLayout {
             Layout.fillWidth: true
             spacing: Kirigami.Units.largeSpacing
-            Controls.Button {
-                text: "Install Drops"
-                highlighted: !root.installed
-                onClicked: Qt.openUrlExternally(root.gotDrops)
-            }
             Controls.Button {
                 flat: true
                 text: root.installed ? "What is Drops?" : "I've already installed Drops"

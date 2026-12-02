@@ -552,8 +552,8 @@ void openGroupWhy(const std::vector<std::string> &zoneIds)
     GtkWidget *box = vbox(12);
     GtkWidget *t1 = label("It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)", {});
     gtk_label_set_wrap(GTK_LABEL(t1), TRUE);
-    GtkWidget *t2 = linkLabel("Zones that use <a href=\"http://go.roonlabs.com/Roon/kbraat\">RAAT</a> (like Roon Bridge or Roon Ready devices) can be linked with each other, "
-                              "unless they're configured as <a href=\"http://go.roonlabs.com/Roon/kbprivatezones\">Private zones</a>.");
+    GtkWidget *t2 = label("Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, "
+                              "unless they're configured as Private zones.", {});
     gtk_label_set_wrap(GTK_LABEL(t2), TRUE);
     gtk_box_append(GTK_BOX(box), t1);
     gtk_box_append(GTK_BOX(box), t2);

@@ -32,14 +32,14 @@ Rectangle {
             Layout.fillWidth: true
             spacing: 2
             Controls.Label {
-                text: "ROON NEEDS AN UPDATE"
+                text: "LOOM NEEDS AN UPDATE"
                 font.weight: Font.Bold
                 font.letterSpacing: 1
             }
             Controls.Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
-                text: "The versions of Roon running are incompatible. This may result in instability or missing features."
+                text: "The versions of Roon Server and Loom running are incompatible. This may result in instability or missing features."
             }
         }
         Controls.Button {

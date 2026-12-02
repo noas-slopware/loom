@@ -116,7 +116,7 @@ DDialog {
             StyledText {
                 width: parent.width - resetLink.width - Ui.spacingS
                 textFormat: Text.StyledText
-                text: "Set volume limits for safe and comfortable listening. <a href=\"https://go.roonlabs.com/Roon/Volume_Limits\">Learn more.</a>"
+                text: "Set volume limits for safe and comfortable listening."
                 linkColor: Theme.primary
                 color: Theme.onSurfaceVariant
                 wrapMode: Text.WordWrap

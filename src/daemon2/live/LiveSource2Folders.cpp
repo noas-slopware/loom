@@ -1028,7 +1028,6 @@ void LiveSource2::addRoonMenu(Json &m, const std::string &kind, uint64_t oid, co
     m["exportSupported"] = f.exportSupported;
     m["libraryCopy"] = f.libraryCopy;
     m["roonPerformerId"] = f.roonPerformerId;
-    m["improveImageUrl"] = f.roonPerformerId.empty() ? std::string() : "https://go.roonlabs.com/Roon/artdirector-artist/" + f.roonPerformerId;
     if (kind == "playlist") {
         m["readOnly"] = f.readOnly;
         m["playlistType"] = f.playlistType;

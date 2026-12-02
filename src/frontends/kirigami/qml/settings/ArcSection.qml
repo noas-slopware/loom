@@ -5,7 +5,7 @@ import org.kde.kirigami as Kirigami
 import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
-// Settings > Roon ARC, as Roon's pane: the intro with "Learn more" and the store buttons, the status block (dot, title,
+// Settings > Roon ARC, as Roon's pane: the intro, the status block (dot, title,
 // sub-line, the details when the status is not Ready), "Perform Connectivity Test", Tailscale, the diagnostics text with
 // "Copy", and the expandable Listening port with "Reset" and "Show Advanced". serverSettings.arc has everything; the calls
 // are arcTestConnectivity and arcSetPort {port}.
@@ -55,24 +55,7 @@ ColumnLayout {
             text: "Roon ARC isn't available"
             description: "This server doesn't offer Roon ARC."
         }
-        FormCard.FormSectionText { visible: !!root.arc.supported; text: "Download Roon ARC to connect Roon from outside your home." }
-        FormCard.FormLinkDelegate {
-            visible: !!root.arc.supported
-            text: "Learn more"
-            url: "https://go.roonlabs.com/Roon/mobile_port_forwarding"
-        }
-        FormCard.FormLinkDelegate {
-            visible: !!root.arc.supported
-            text: "App Store"
-            icon.name: "smartphone"
-            url: "https://go.roonlabs.com/Roon/ARC_appstore"
-        }
-        FormCard.FormLinkDelegate {
-            visible: !!root.arc.supported
-            text: "Google Play"
-            icon.name: "smartphone"
-            url: "https://go.roonlabs.com/Roon/ARC_playstore"
-        }
+        FormCard.FormSectionText { visible: !!root.arc.supported; text: "Roon ARC reaches your Roon Server from outside your home." }
     }
 
     FormCard.FormCard {
@@ -132,11 +115,6 @@ ColumnLayout {
             text: "Please ensure UPnP is enabled on all routers so Roon can automatically configure your network for ARC"
             textItem.wrapMode: Text.Wrap
         }
-        FormCard.FormLinkDelegate {
-            visible: !root.ready && root.detailsOpen && !root.testing
-            text: "Start troubleshooting"
-            url: "https://go.roonlabs.com/Roon/mobile_port_troubleshooting"
-        }
         FormCard.FormDelegateSeparator {}
         FormCard.FormButtonDelegate {
             text: "Perform Connectivity Test"
@@ -185,11 +163,6 @@ ColumnLayout {
             text: "Listening port"
             description: "Set the local port your Roon Server will listen on. This port is used for a secure connection between Roon ARC and your Roon Server."
             onClicked: root.portOpen = !root.portOpen
-        }
-        FormCard.FormLinkDelegate {
-            visible: root.portOpen
-            text: "More info"
-            url: "https://go.roonlabs.com/Roon/mobile_port_troubleshooting"
         }
         FormCard.FormTextDelegate {
             visible: root.portOpen

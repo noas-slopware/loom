@@ -751,9 +751,7 @@ void customRepoDialog(const std::string &sub, const std::string &current)
 {
     AdwDialog *d = adw_alert_dialog_new("Use custom repo", nullptr);
     GtkWidget *box = vbox(8);
-    gtk_box_append(GTK_BOX(box), webLabel(linkMarkup("If you'd like to import EQ curves from a different repository, enter the URL below. For more information visit our ",
-                                                     "Help Center", "https://go.roonlabs.com/Roon/HelpCustomRepo", "."),
-                                          {}, 0.0f));
+    gtk_box_append(GTK_BOX(box), label("If you'd like to import EQ curves from a different repository, enter the URL below.", {}, 0.0f));
     gtk_box_append(GTK_BOX(box), label("REPO URL", {"heading"}));
     GtkWidget *entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "https://");
@@ -975,7 +973,7 @@ void headphoneEditor(GtkWidget *box, JsonObject *item)
         gtk_box_append(GTK_BOX(box), cg);
     }
     GtkWidget *foot = hbox(6);
-    gtk_box_append(GTK_BOX(foot), webLabel(linkMarkup("", "Distributed by OPRA from Roon", "https://go.roonlabs.com/Roon/OPRA_attribution"), {"caption"}));
+    gtk_box_append(GTK_BOX(foot), label("Distributed by OPRA from Roon", {"caption"}));
     GtkWidget *repo = iconButton("view-more-symbolic", "Use custom repo", {"flat", "circular"});
     gtk_widget_set_valign(repo, GTK_ALIGN_CENTER);
     gtk_widget_set_name(repo, "muse-hp-repo");
@@ -1015,7 +1013,6 @@ GtkWidget *introPane()
         gtk_label_set_justify(GTK_LABEL(l), GTK_JUSTIFY_CENTER);
         gtk_box_append(GTK_BOX(box), l);
     }
-    gtk_box_append(GTK_BOX(box), webLabel(linkMarkup("Learn more about MUSE on our ", "knowledge base", "http://go.roonlabs.com/Roon/dsp", "."), {"dim-label"}, 0.5f));
     return box;
 }
 
@@ -1038,8 +1035,6 @@ GtkWidget *audezeList(JsonObject *c)
         if (!jstr(o, "description").empty())
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), esc(jstr(o, "description")).c_str());
         adw_action_row_set_subtitle_lines(ADW_ACTION_ROW(row), 0);
-        if (!jstr(o, "moreInfoUrl").empty())
-            adw_action_row_add_suffix(ADW_ACTION_ROW(row), webButton("More info", jstr(o, "moreInfoUrl")));
         GtkWidget *mark = gtk_image_new_from_icon_name("object-select-symbolic");
         gtk_widget_add_css_class(mark, "accent");
         gtk_widget_set_opacity(mark, jstr(o, "value") == cur ? 1.0 : 0.0);

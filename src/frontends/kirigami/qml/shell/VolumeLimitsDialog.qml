@@ -63,7 +63,7 @@ SheetDialog {
             wrapMode: Text.Wrap
             Layout.preferredWidth: Kirigami.Units.gridUnit * 20
             textFormat: Text.StyledText
-            text: "Set volume limits for safe and comfortable listening. <a href=\"https://go.roonlabs.com/Roon/Volume_Limits\">Learn more.</a>"
+            text: "Set volume limits for safe and comfortable listening."
             onLinkActivated: link => Qt.openUrlExternally(link)
             HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }

@@ -168,28 +168,6 @@ Flickable {
                 placeholderIcon: "person"
                 placeholderText: Ui.initials(root.artist.name)
             }
-            // artist_detail.improve_photo / add_photo: Roon's artdirector page for this performer (artist.roonPerformerId).
-            Row {
-                visible: hero.showPortrait && !!root.artist.roonPerformerId
-                x: portrait.x
-                y: portrait.y + portrait.height + Ui.spacingXS
-                spacing: Ui.spacingXS
-                LinkText {
-                    anchors.verticalCenter: parent.verticalCenter
-                    text: (root.artist.image || root.artist.avatar) ? "Improve this photo" : "Add a photo"
-                    font.pixelSize: Ui.fontSizeSmall
-                    color: Theme.primary
-                    onActivated: Ui.openWeb("https://go.roonlabs.com/Roon/artdirector-artist/" + root.artist.roonPerformerId)
-                }
-                // artist_detail.photo_credit: the same page names who made the photo.
-                DIconButton {
-                    anchors.verticalCenter: parent.verticalCenter
-                    icon: "info"
-                    buttonSize: 28
-                    tooltip: "Photo credit"
-                    onClicked: Ui.openWeb("https://go.roonlabs.com/Roon/artdirector-artist/" + root.artist.roonPerformerId)
-                }
-            }
             Column {
                 id: heroText
                 readonly property color fg: hero.banner && !hero.stacked ? "#ffffff" : Theme.onSurface

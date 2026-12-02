@@ -86,11 +86,6 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
             GtkWidget *btns = hbox(8);
             gtk_widget_set_halign(btns, GTK_ALIGN_END);
             if (kind == "bgworkStale") {
-                GtkWidget *learn = gtk_button_new_with_label("Learn more");
-                addClasses(learn, {"flat"});
-                gtk_widget_set_name(learn, "alert-learn-more");
-                onClick(learn, [] { app().openUri("https://go.roonlabs.com/Roon/Help_BackgroundWork"); });
-                gtk_box_append(GTK_BOX(btns), learn);
                 GtkWidget *snooze = gtk_button_new_with_label("Remind Me Later");
                 gtk_widget_set_name(snooze, "alert-snooze");
                 onClick(snooze, [] { S().call("alertsSnooze"); });
@@ -369,10 +364,6 @@ void installAlerts()
             AdwToast *toast = adw_toast_new(text.c_str());
             if (jbool(t, "sticky"))
                 adw_toast_set_timeout(toast, 0);   // Roon's sync toasts stay until clicked
-            if (lower(jstr(t, "textKey")).find("hqp") != std::string::npos || lower(jstr(t, "type")).find("hqp") != std::string::npos) {
-                adw_toast_set_button_label(toast, "Learn More");
-                g_signal_connect(toast, "button-clicked", cb(+[](AdwToast *, gpointer) { app().openUri("https://go.roonlabs.com/Roon/HQP_Auth"); }), nullptr);
-            }
             if (app().toasts)
                 adw_toast_overlay_add_toast(app().toasts, toast);
         }

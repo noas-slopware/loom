@@ -126,20 +126,6 @@ Controls.Popup {
         Layout.preferredWidth: Kirigami.Units.gridUnit
         Timer { interval: 500; running: scr.visible; repeat: true; onTriggered: parent.n = (parent.n + 1) % 4 }
     }
-    // The phone-only "Hitting the road?" block (Roon ARC).
-    component ArcBlock: ColumnLayout {
-        visible: !!scr.window && scr.window.compact
-        Layout.fillWidth: true
-        spacing: Kirigami.Units.smallSpacing
-        Kirigami.Heading { Layout.fillWidth: true; level: 3; text: "Hitting the road?"; horizontalAlignment: Text.AlignHCenter }
-        Para { text: "Download Roon ARC to access your library from anywhere." }
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            Controls.Button { text: "App Store"; icon.name: "internet-services"; onClicked: scr.link("https://go.roonlabs.com/Roon/ARC_appstore") }
-            Controls.Button { text: "Google Play"; icon.name: "internet-services"; onClicked: scr.link("https://go.roonlabs.com/Roon/ARC_playstore") }
-        }
-    }
-
     Component {
         id: chooseC
         Page {
@@ -186,15 +172,6 @@ Controls.Popup {
                 Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Need help finding your Roon Server?"; onClicked: needHelp.open() }
             }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Find my Roon OS device (Nucleus, ROCK, etc.)"; onClicked: roonOs.openScan() }
-            Kirigami.AbstractCard {
-                Layout.fillWidth: true
-                showClickFeedback: true
-                onClicked: scr.link("https://go.roonlabs.com/Roon/onboarding_new_user")
-                contentItem: ColumnLayout {
-                    Kirigami.Heading { Layout.fillWidth: true; level: 3; text: "Are you new to Roon?" }
-                    Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "Set up your Roon Server to get started" }
-                }
-            }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Configure Roon OS devices"; onClicked: roonOs.openScan() }
         }
     }
@@ -221,23 +198,9 @@ Controls.Popup {
                 Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "• This " + scr.device + " is connected to your network." }
                 Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "• The other device is powered on and connected to your network." }
                 Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "• Roon Server is running on the other device." }
-                Controls.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    textFormat: Text.StyledText
-                    text: "• Roon on the other device is configured to accept <a href=\"http://go.roonlabs.com/Roon/configureserver\">Remote connections</a>"
-                    onLinkActivated: link => scr.link(link)
-                }
-                Controls.Label {
-                    Layout.fillWidth: true
-                    wrapMode: Text.Wrap
-                    textFormat: Text.StyledText
-                    text: "For more help, check our <a href=\"http://go.roonlabs.com/Roon/supportforums\">Support Page</a>"
-                    onLinkActivated: link => scr.link(link)
-                }
+                Controls.Label { Layout.fillWidth: true; wrapMode: Text.Wrap; text: "• Roon on the other device is configured to accept Remote connections" }
             }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Select a different Roon Server"; onClicked: scr.chooseAsked = true }
-            ArcBlock {}
         }
     }
 
@@ -257,15 +220,9 @@ Controls.Popup {
             }
             Para {
                 visible: text !== ""
-                text: mp.s === "incompatibleVersions" ? "Roon is trying to connect but your Roon Server and Roon Remote are running different versions."
-                    : mp.s === "upgrade" ? (scr.mm.coreNotCompatible ? "This device does not support Roon 2.0" : "Install a new version of Roon to continue.")
-                    : mp.s === "legacy" ? "" : "Roon is trying to connect, but it looks like one or more devices on your network need a software update."
-            }
-            Kirigami.LinkButton {
-                visible: mp.s === "incompatibleVersions"
-                Layout.alignment: Qt.AlignHCenter
-                text: "More info"
-                onClicked: scr.link("https://go.roonlabs.com/Roon/incompatible_versions")
+                text: mp.s === "incompatibleVersions" ? "Loom is trying to connect but your Roon Server and Loom are running different versions."
+                    : mp.s === "upgrade" ? (scr.mm.coreNotCompatible ? "This device does not support Roon 2.0" : "Install a new version of Loom to continue.")
+                    : mp.s === "legacy" ? "" : "Loom is trying to connect, but it looks like one or more devices on your network need a software update."
             }
             // The two devices: the Core and this one.
             Repeater {
@@ -309,13 +266,9 @@ Controls.Popup {
                 wrapMode: Text.Wrap
                 horizontalAlignment: Text.AlignHCenter
                 textFormat: Text.StyledText
-                text: "In order to connect, first click \"Update now\" above. For more information about resolving mismatched versions visit our <a href=\""
-                      + (scr.mm.roon2AndLegacy ? "https://go.roonlabs.com/Roon/roon2_legacy_versions" : scr.mm.coreNotCompatible ? "https://go.roonlabs.com/Roon/roon2_incompatible" : "https://go.roonlabs.com/Roon/incompatible_versions")
-                      + "\">Help Center</a>."
-                onLinkActivated: link => scr.link(link)
+                text: "In order to connect, first click \"Update now\" above."
             }
             Kirigami.LinkButton { Layout.alignment: Qt.AlignHCenter; text: "Select a different Roon Server"; onClicked: scr.chooseAsked = true }
-            ArcBlock {}
         }
     }
 
@@ -355,7 +308,7 @@ Controls.Popup {
                         Layout.maximumWidth: Kirigami.Units.gridUnit * 24
                         visible: scr.helpOpen && !scr.lostLate
                         wrapMode: Text.Wrap
-                        text: "Roon will resume automatically as soon as your Roon Server is available."
+                        text: "Loom will resume automatically as soon as your Roon Server is available."
                     }
                     Controls.Label {
                         Layout.fillWidth: true
@@ -396,12 +349,6 @@ Controls.Popup {
                 delegate: Para { required property var modelData; text: modelData }
             }
             Controls.BusyIndicator { visible: lp.busy; running: visible; Layout.alignment: Qt.AlignHCenter }
-            Kirigami.LinkButton {
-                visible: !!scr.lib.helpUrl
-                Layout.alignment: Qt.AlignHCenter
-                text: scr.lib.helpUrl && scr.lib.helpUrl.indexOf("supportissue") >= 0 ? "Community site" : "Help Center"
-                onClicked: scr.link(scr.lib.helpUrl)
-            }
             Controls.Button {
                 visible: lp.st === "corrupt"
                 Layout.alignment: Qt.AlignHCenter

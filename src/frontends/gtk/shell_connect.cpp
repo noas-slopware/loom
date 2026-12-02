@@ -49,7 +49,6 @@ void fillConnect(GtkWidget *holder)
         gtk_widget_set_name(other, "connect-select-other");
         onClick(other, [] { openSettings("core"); });
         gtk_box_append(GTK_BOX(box), other);
-        gtk_box_append(GTK_BOX(box), link("Need help?", "http://go.roonlabs.com/Roon/localroonserverhelp", "connect-need-help"));
     } else if (!jlen(cores)) {
         adw_status_page_set_title(sp, "Looking for your Roon Server");
         adw_status_page_set_description(sp, "Roon Server is required to proceed. Make sure your Roon Server is powered on and connected to your network.");
@@ -114,30 +113,6 @@ void fillConnect(GtkWidget *holder)
     gtk_widget_set_name(ros, "connect-roonos");
     onClick(ros, [] { sui::openFindRoonOs(); });
     gtk_box_append(GTK_BOX(box), ros);
-    // "Are you new to Roon?" and, on a phone, Roon ARC
-    GtkWidget *tile = gtk_button_new();
-    addClasses(tile, {"card"});
-    GtkWidget *tb = vbox(2);
-    setMargins(tb, 12);
-    gtk_box_append(GTK_BOX(tb), label("Are you new to Roon?", {"heading"}));
-    gtk_box_append(GTK_BOX(tb), label("Set up your Roon Server to get started", {"dim-label"}));
-    gtk_button_set_child(GTK_BUTTON(tile), tb);
-    gtk_widget_set_name(tile, "connect-new-to-roon");
-    onClick(tile, [] { app().openUri("https://go.roonlabs.com/Roon/onboarding_new_user"); });
-    gtk_box_append(GTK_BOX(box), tile);
-    if (phone) {
-        GtkWidget *arc = vbox(6);
-        gtk_box_append(GTK_BOX(arc), label("Hitting the road?", {"heading"}, 0.5f));
-        GtkWidget *t = label("Download Roon ARC to access your library from anywhere.", {"dim-label"}, 0.5f);
-        gtk_label_set_wrap(GTK_LABEL(t), TRUE);
-        gtk_box_append(GTK_BOX(arc), t);
-        GtkWidget *row = hbox(8);
-        gtk_widget_set_halign(row, GTK_ALIGN_CENTER);
-        gtk_box_append(GTK_BOX(row), link("App Store", "https://go.roonlabs.com/Roon/ARC_appstore", "connect-arc-appstore"));
-        gtk_box_append(GTK_BOX(row), link("Google Play", "https://go.roonlabs.com/Roon/ARC_playstore", "connect-arc-playstore"));
-        gtk_box_append(GTK_BOX(arc), row);
-        gtk_box_append(GTK_BOX(box), arc);
-    }
     adw_status_page_set_child(sp, box);
     gtk_box_append(GTK_BOX(holder), GTK_WIDGET(sp));
 }

@@ -367,12 +367,6 @@ FormCard.FormCardPage {
                         languageChanged.open();
                     }
                 }
-                FormCard.FormDelegateSeparator {}
-                FormCard.FormButtonDelegate {
-                    text: "Help translate Roon"
-                    icon.name: "preferences-desktop-locale"
-                    onClicked: Qt.openUrlExternally("http://go.roonlabs.com/Roon/help-translate")
-                }
             }
             SettingsRestartDialog {
                 id: languageChanged
@@ -680,9 +674,6 @@ FormCard.FormCardPage {
                     checked: !!Roon.corePrefs.preferEdited
                     onToggled: Roon.setCorePref("preferEdited", checked)
                 }
-                // settings_general.edited_versions_more_info
-                FormCard.FormLinkDelegate { text: "More info"; url: "https://go.roonlabs.com/Roon/streaming-content-preferences" }
-                FormCard.FormDelegateSeparator {}
                 FormCard.FormSectionText { text: "How would you like Roon to treat MQA encoded content?" }
                 Repeater {
                     model: [{ value: "Prefer", text: "Prefer MQA over anything else" },

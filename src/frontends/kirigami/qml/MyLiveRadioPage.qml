@@ -134,14 +134,6 @@ Kirigami.ScrollablePage {
                 }
             }
             Controls.BusyIndicator { Layout.alignment: Qt.AlignHCenter; visible: addStationDialog.busy; running: visible }
-            Controls.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                textFormat: Text.StyledText
-                text: "For more information, visit our <a href=\"http://go.roonlabs.com/Roon/kbinternetradio\">Knowledge Base</a>."
-                linkColor: Kirigami.Theme.linkColor
-                onLinkActivated: link => Qt.openUrlExternally(link)
-            }
         }
     }
     function addStation() {

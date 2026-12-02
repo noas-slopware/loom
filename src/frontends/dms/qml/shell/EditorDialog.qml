@@ -181,21 +181,6 @@ DDialog {
             }
         }
         LinkText { visible: root.isAlbum; text: "Edit tracks"; color: Theme.primary; onActivated: tracksHelp.open() }
-        // The artist photo's Roon layer: Roon's Art Director box.
-        Rectangle {
-            visible: root.isPerformer && !!root.info.mainImage
-            width: parent.width
-            height: adCol.implicitHeight + Ui.spacingM * 2
-            radius: Theme.radius("m")
-            color: Theme.secondaryContainer
-            Column {
-                id: adCol
-                x: Ui.spacingL; y: Ui.spacingM; width: parent.width - Ui.spacingL * 2
-                StyledText { text: "Valence"; font.weight: Ui.fontWeightMedium; color: Theme.onSecondaryContainer }
-                StyledText { width: parent.width; text: "Improved artist images with Art Director"; color: Theme.onSecondaryContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                LinkText { text: "Learn more"; color: Theme.primary; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/ArtDirector") }
-            }
-        }
     }
 
     // --- Metadata preference ----------------------------------------------------------------------

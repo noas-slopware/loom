@@ -307,11 +307,6 @@ void openDropsCreate()
         if (!installed)
             gtk_box_append(GTK_BOX(box), label("Scan the code to install Drops on your phone and start creating"));
         GtkWidget *row = hbox(8);
-        GtkWidget *get = gtk_button_new_with_label("Install Drops");
-        addClasses(get, {installed ? "flat" : "suggested-action", "pill"});
-        gtk_widget_set_name(get, "drops-install");
-        onClick(get, [] { app().openUri("https://go.roonlabs.com/Roon/gotdrops"); });
-        gtk_box_append(GTK_BOX(row), get);
         GtkWidget *other = gtk_button_new_with_label(installed ? "What is Drops?" : "I've already installed Drops");
         addClasses(other, {"flat"});
         gtk_widget_set_name(other, "drops-installed");

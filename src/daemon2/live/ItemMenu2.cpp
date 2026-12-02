@@ -195,10 +195,7 @@ Json buildItemMenu(const MenuFacts &f)
         edit = f.stationEditable;
     if (edit)
         add("edit", "Edit...");
-    // 20. Improve this artist image...
-    if (artistPage && k == "artist" && !f.roonPerformerId.empty())
-        add("improveImage", "Improve this artist image...",
-            {{"open", Json{{"url", "https://go.roonlabs.com/Roon/artdirector-artist/" + f.roonPerformerId}}}});
+    // 20. (Roon's "Improve this artist image..." is Roon identity: not offered.)
     // 21. 22. Essentials
     if (artistPage && k == "artist" && f.essentialsAvailable) {
         if (f.essentialsPopulated && !f.essentialsHidden)

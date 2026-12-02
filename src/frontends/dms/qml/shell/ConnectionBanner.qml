@@ -8,7 +8,7 @@ import Loom
 // - a Core that was there and went away: "Waiting for your Roon Server" / "Your Roon Server doesn't seem
 //   to be running." (win_localserver_disconnected) with "Select a different Roon Server" and "Need help?";
 //   after Roon's resume timeout it reads "Uh oh, something’s not right" (win_resuming_connection_info) and
-//   the help button explains "Roon will resume automatically as soon as your Roon Server is available."
+//   the help button explains "Loom will resume automatically as soon as your Roon Server is available."
 Rectangle {
     id: root
     property bool show: false
@@ -73,32 +73,12 @@ Rectangle {
                 text: "Select a different Roon Server"
                 onClicked: root.chooseCore()
             }
-            DButton {
-                visible: root.wasConnected && !root.timedOut
-                variant: "text"; buttonHeight: Ui.buttonHeightXS
-                text: "Need help?"
-                onClicked: Ui.openExternal("http://go.roonlabs.com/Roon/localroonserverhelp")
-            }
-            // "Hitting the road?" (win_localserver_disconnected, win_disconnected_broker): Roon ARC's store badges.
-            StyledText { visible: root.wasConnected; anchors.verticalCenter: parent.verticalCenter; text: "Hitting the road?"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-            DButton {
-                visible: root.wasConnected
-                variant: "text"; buttonHeight: Ui.buttonHeightXS
-                text: "App Store"
-                onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/ARC_appstore")
-            }
-            DButton {
-                visible: root.wasConnected
-                variant: "text"; buttonHeight: Ui.buttonHeightXS
-                text: "Google Play"
-                onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/ARC_playstore")
-            }
             DIconButton {
                 id: infoBtn
                 visible: root.wasConnected
                 buttonSize: Ui.buttonHeightXS
                 icon: "info"
-                tooltip: "Roon will resume automatically as soon as your Roon Server is available."
+                tooltip: "Loom will resume automatically as soon as your Roon Server is available."
                 onClicked: infoPop.open()
                 Popup {
                     id: infoPop
@@ -108,7 +88,7 @@ Rectangle {
                     padding: Ui.spacingM
                     background: Rectangle { color: Theme.inverseSurface; radius: Theme.radius("s") }
                     contentItem: StyledText {
-                        text: "Roon will resume automatically as soon as your Roon Server is available."
+                        text: "Loom will resume automatically as soon as your Roon Server is available."
                         color: Theme.inverseOnSurface
                         wrapMode: Text.WordWrap
                         elide: Text.ElideNone

@@ -125,7 +125,6 @@ void shareDialog()
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
     GtkWidget *page = adw_preferences_page_new();
     GtkWidget *g = group(page, nullptr, "Please enter the location of network share.\nYou can specify a directory in the share location as well, but it will be ignored.");
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), linkRow("Help", "https://go.roonlabs.com/Roon/kbaddingpaths"));
     auto entry = [&](const char *title, const char *name, bool password) {
         GtkWidget *row = password ? adw_password_entry_row_new() : adw_entry_row_new();
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
@@ -532,9 +531,7 @@ void openForm(JsonObject *loc)
     };
     sw("Import iTunes playlists", "If an iTunes XML is found in this folder, Roon will import any iTunes playlists into your library.", "form-itunes", f->iTunes,
        [f](bool v) { f->iTunes = v; });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), linkRow("Learn more", "https://go.roonlabs.com/Roon/kbitunes"));
     sw("Import other playlists", "If any M3U files are found in this folder, Roon will import them into your library.", "form-playlists", f->playlists, [f](bool v) { f->playlists = v; });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), linkRow("Learn more", "https://go.roonlabs.com/Roon/kbplaylist"));
     gtk_widget_set_visible(g2, !f->edit || f->canOptions);
     GtkWidget *combo = adw_combo_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(combo), "Automatic rescan interval");
@@ -566,7 +563,6 @@ void openForm(JsonObject *loc)
     gtk_widget_set_name(schedRow, "form-schedule");
     on(schedRow, "notify::active", [schedRow, f] { f->schedule = adw_switch_row_get_active(ADW_SWITCH_ROW(schedRow)); });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), schedRow);
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g3), linkRow("Learn more", "https://go.roonlabs.com/Roon/Help_BackgroundWork"));
     gtk_widget_set_visible(g3, jstr(loc, "type") == "CIFSShare");
 
     f->patternGroup = group(page, "Ignored paths", "Folders matching any of these patterns will be skipped when Roon scans.");
@@ -696,12 +692,10 @@ void confirmItunesRemove(const std::string &oid)
 {
     AdwDialog *d = adw_alert_dialog_new("Remove iTunes library", nullptr);
     GtkWidget *box = vbox(10);
-    gtk_box_append(GTK_BOX(box), webLabel(linkMarkup("Roon has a new and improved way to import your iTunes library and playlists. ", "Learn more here.",
-                                                     "https://go.roonlabs.com/Roon/kbitunes")));
+    gtk_box_append(GTK_BOX(box), webLabel("Roon has a new and improved way to import your iTunes library and playlists."));
     gtk_box_append(GTK_BOX(box), webLabel("You can continue to use Roon's previous iTunes integration for now, but this functionality is no longer available to new "
                                           "users and may eventually be phased out. Finally, because our older iTunes functionality has been replaced, "
                                           "<span weight=\"medium\">removing this iTunes library from Roon cannot be undone.</span>"));
-    gtk_box_append(GTK_BOX(box), webLabel(linkMarkup("To Learn more about switching to Roon's new iTunes integration, ", "click here", "https://go.roonlabs.com/Roon/kbitunesmigrating", ".")));
     GtkWidget *ck = gtk_check_button_new_with_label("I understand that I will not be able to undo this");
     gtk_widget_set_name(ck, "itunes-understand");
     gtk_box_append(GTK_BOX(box), ck);

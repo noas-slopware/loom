@@ -296,34 +296,6 @@ Kirigami.ScrollablePage {
             color: parent.fgDim
             elide: Text.ElideRight
         }
-        // artist_detail.improve_photo / add_photo / photo_credit: all three open Roon's art director page for the artist
-        // (`roonPerformerId`); "Add a photo" shows on a phone when there is no photo.
-        RowLayout {
-            id: photoLinks
-            readonly property string url: page.ar.roonPerformerId ? "https://go.roonlabs.com/Roon/artdirector-artist/" + page.ar.roonPerformerId : ""
-            visible: url !== ""
-            spacing: Kirigami.Units.smallSpacing
-            Controls.Label {
-                text: page.narrow && !page.ar.image ? "Add a photo" : "Improve this photo"
-                color: photoHover.hovered ? Kirigami.Theme.linkColor : parent.parent.fgDim
-                font: Ui.smallFont
-                HoverHandler { id: photoHover; cursorShape: Qt.PointingHandCursor }
-                TapHandler { onTapped: Qt.openUrlExternally(photoLinks.url) }
-                Accessible.role: Accessible.Link
-            }
-            Controls.ToolButton {
-                icon.name: "help-about"
-                icon.color: parent.parent.fgDim
-                text: "Photo credit"
-                display: Controls.AbstractButton.IconOnly
-                Layout.preferredHeight: Kirigami.Units.iconSizes.smallMedium
-                Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
-                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
-                Controls.ToolTip.text: text
-                Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
-                onClicked: Qt.openUrlExternally(photoLinks.url)
-            }
-        }
     }
 
     ColumnLayout {

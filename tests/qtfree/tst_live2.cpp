@@ -728,7 +728,7 @@ void diff(const Json &a, const Json &b, const std::string &path, std::vector<std
 //   year                     Discover performer rows: PerformerLite.BirthDate's year
 //   albumPick, albumRating   props.prefs ("Show album pick badge" / "Show album rating")
 //   prefs/albumPick, prefs/albumRating   their seeds in Loom.conf (the "files" step)
-//   libraryObject, localFiles, contentService, identified, exportSupported, libraryCopy, roonPerformerId, improveImageUrl,
+//   libraryObject, localFiles, contentService, identified, exportSupported, libraryCopy, roonPerformerId,
 //   readOnly, playlistType, menu   trackMenu: Roon's item-menu inputs and the menu itself (docs "Item menus")
 //   partCount, viewParts     queue rows (and a queue row's trackMenu): Roon's "View parts..." condition (docs "Item menus")
 //   oid                      list:tags rows, tag page tag / genre rows, the genre prop and its subgenres: the Tag / genre
@@ -750,7 +750,7 @@ const std::set<std::string> &loomd2Additions()
 {
     static const std::set<std::string> names{"rating", "isPick", "text", "year", "albumPick", "albumRating", "prefs/albumPick",
                                              "prefs/albumRating", "libraryObject", "localFiles", "contentService", "identified",
-                                             "exportSupported", "libraryCopy", "roonPerformerId", "improveImageUrl", "readOnly",
+                                             "exportSupported", "libraryCopy", "roonPerformerId", "readOnly",
                                              "playlistType", "menu", "partCount", "viewParts", "oid",
                                              "performanceOid",
                                              // Settings > Audio (LiveDeviceSetup2.cpp): device rows and RAAT server groups

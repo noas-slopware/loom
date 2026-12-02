@@ -1060,16 +1060,6 @@ void buildEdit(Editor *e, JsonObject *info)
             row = creditsRow(e, f);
         if (row)
             adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
-        if (kind == "image" && (e->kind == "artist" || e->kind == "composer")) {
-            // "Prefer Roon" comes with Roon's Art Director box
-            GtkWidget *ad = adw_action_row_new();
-            adw_preferences_row_set_title(ADW_PREFERENCES_ROW(ad), "Valence");
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(ad), "Improved artist images with Art Director");
-            adw_action_row_add_prefix(ADW_ACTION_ROW(ad), gtk_image_new_from_icon_name("image-x-generic-symbolic"));
-            adw_action_row_add_suffix(ADW_ACTION_ROW(ad), webButton("Learn more", "http://go.roonlabs.com/Roon/ArtDirector"));
-            gtk_widget_set_name(ad, "edit-artdirector");
-            adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), ad);
-        }
         if (k == "importDate") {
             // Set from file creation date / Set from file modification date
             for (const auto &[text, what] : {std::pair<const char *, const char *>{"Set from file creation date", "creation"}, {"Set from file modification date", "modification"}}) {

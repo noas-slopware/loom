@@ -118,10 +118,6 @@ void buildDialog()
     }), nullptr);
     GtkWidget *stv = adw_toolbar_view_new();
     GtkWidget *shdr = adw_header_bar_new();
-    GtkWidget *help = iconButton("help-about-symbolic", "How can we help?", {"flat"});
-    gtk_widget_set_name(help, "settings-help");
-    onClick(help, [] { settingsHelpDialog(); });
-    adw_header_bar_pack_start(ADW_HEADER_BAR(shdr), help);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(stv), shdr);
     GtkWidget *ssw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(ssw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -180,43 +176,6 @@ namespace {
 AdwNavigationView *g_nav = nullptr;
 }
 
-// dialog_settings_help: "How can we help?" with Roon's support search and its two links.
-void settingsHelpDialog()
-{
-    AdwDialog *d = adw_dialog_new();
-    adw_dialog_set_title(d, "How can we help?");
-    adw_dialog_set_content_width(d, 420);
-    GtkWidget *tv = adw_toolbar_view_new();
-    adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *page = adw_preferences_page_new();
-    GtkWidget *g = group(page, nullptr);
-    GtkWidget *search = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(search), "Search");
-    adw_entry_row_set_show_apply_button(ADW_ENTRY_ROW(search), TRUE);
-    gtk_widget_set_name(search, "settings-help-search");
-    on(search, "apply", [search] {
-        gchar *q = g_uri_escape_string(gtk_editable_get_text(GTK_EDITABLE(search)), nullptr, FALSE);
-        app().openUri(std::string("https://go.roonlabs.com/Roon/searchsupport/") + q);
-        g_free(q);
-    });
-    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), search);
-    GtkWidget *g2 = group(page, nullptr);
-    struct L {
-        const char *title, *text, *url;
-    };
-    for (const L &l : {L{"Roon help center", "Find help and learn more about Roon", "https://go.roonlabs.com/Roon/HelpCenter"},
-                       L{"Roon community", "Get help from our support team and community of experts", "https://go.roonlabs.com/Roon/CommunitySupport"}}) {
-        GtkWidget *r = actionRow(l.title, l.text);
-        adw_action_row_add_suffix(ADW_ACTION_ROW(r), gtk_image_new_from_icon_name("adw-external-link-symbolic"));
-        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r), TRUE);
-        const std::string url = l.url;
-        on(r, "activated", [url] { app().openUri(url); });
-        adw_preferences_group_add(ADW_PREFERENCES_GROUP(g2), r);
-    }
-    adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), page);
-    adw_dialog_set_child(d, tv);
-    presentOver(d);
-}
 void setNav(AdwNavigationView *nav) { g_nav = nav; }
 void pushSubpage(AdwNavigationPage *page)
 {

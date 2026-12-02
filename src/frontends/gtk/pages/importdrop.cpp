@@ -221,7 +221,6 @@ static void registerShotHooks()
         return nullptr;
     };
     h["exports"] = []() -> GtkWidget * { exportsList(); return nullptr; };
-    h["settings-help"] = []() -> GtkWidget * { openSettings("general"); sui::settingsHelpDialog(); return nullptr; };
     h["profile-new"] = []() -> GtkWidget * { sui::profileDialog(nullptr); return nullptr; };
     h["profile-edit"] = []() -> GtkWidget * { sui::profileDialog(jat(app().store.propArr("profiles"), 0)); return nullptr; };
     h["image"] = []() -> GtkWidget * { editImageDialog([](const std::string &) {}); return nullptr; };

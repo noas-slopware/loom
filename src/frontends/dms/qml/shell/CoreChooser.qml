@@ -131,21 +131,6 @@ Popup {
                 text: "Configure Roon OS devices"
                 onClicked: root.configureRoonOs()
             }
-            Rectangle {
-                width: parent.width
-                height: newCol.height + Ui.spacingL * 2
-                radius: Theme.radius("l")
-                color: Theme.primaryContainer
-                Column {
-                    id: newCol
-                    x: Ui.spacingL; y: Ui.spacingL
-                    width: parent.width - Ui.spacingL * 2
-                    StyledText { width: parent.width; text: "Are you new to Roon?"; font.weight: Ui.fontWeightMedium; color: Theme.onPrimaryContainer }
-                    StyledText { width: parent.width; text: "Set up your Roon Server to get started"; color: Theme.onPrimaryContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                }
-                StateLayer { radius: parent.radius; hovered: newArea.containsMouse; pressed: newArea.pressed }
-                MouseArea { id: newArea; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/onboarding_new_user") }
-            }
         }
     }
 }

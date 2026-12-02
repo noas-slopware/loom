@@ -154,7 +154,6 @@ DDialog {
         checked: root.itunes
         onToggled: on => root.itunes = on
     }
-    LinkText { visible: root.canOptions; x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/kbitunes") }
     DCheck {
         visible: root.canOptions
         width: parent.width
@@ -163,7 +162,6 @@ DDialog {
         checked: root.playlists
         onToggled: on => root.playlists = on
     }
-    LinkText { visible: root.canOptions; x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/kbplaylist") }
     Column {
         visible: root.canOptions
         width: parent.width
@@ -223,7 +221,6 @@ DDialog {
             checked: root.interval === "schedule"
             onToggled: on => root.interval = on ? "schedule" : root.lastInterval
         }
-        LinkText { x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/Help_BackgroundWork") }
     }
     StyledText { visible: root.backupRunning(); width: parent.width; text: "Backup in progress. Please save after backup is complete."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     Row {
@@ -446,7 +443,6 @@ DDialog {
             DTextField { id: netPass; width: parent.width; label: "Password"; password: true }
             DTextField { id: netGroup; width: parent.width; label: "Workgroup"; placeholder: "only if required" }
             buttons: [
-                DButton { variant: "text"; text: "Help"; onClicked: Ui.openWebLink("http://go.roonlabs.com/Roon/kbaddingpaths") },
                 DButton { variant: "text"; text: "Cancel"; onClicked: share.close() },
                 DButton {
                     variant: "filled"

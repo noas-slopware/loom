@@ -209,7 +209,7 @@ SheetDialog {
                 Layout.preferredWidth: Kirigami.Units.gridUnit * 20
                 wrapMode: Text.Wrap
                 textFormat: Text.StyledText
-                text: "Zones that use <a href=\"http://go.roonlabs.com/Roon/kbraat\">RAAT</a> (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as <a href=\"http://go.roonlabs.com/Roon/kbprivatezones\">Private zones</a>."
+                text: "Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, unless they're configured as Private zones."
                 onLinkActivated: link => Qt.openUrlExternally(link)
                 HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
             }

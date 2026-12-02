@@ -267,7 +267,7 @@ Item {
         function span() { return ((endH - startH) + 24) % 24; }
         readonly property var hours: Array.from({ length: 12 }, (_, i) => ({ value: i + 1, label: String(i + 1) }))
         StyledText { width: parent.width; textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l); wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
-            text: 'Configure when your server can run background metadata updates and maintenance processes. <a href="http://go.roonlabs.com/Roon/Help_BackgroundWork">Learn more</a>' }
+            text: 'Configure when your server can run background metadata updates and maintenance processes.' }
         StyledText { text: "Start time"; font.weight: Ui.fontWeightMedium; opacity: work.disabled ? 0.38 : 1 }
         HourPick { enabled: !work.disabled; opacity: enabled ? 1 : 0.38; h24: work.startH; onPicked: h => { work.startH = h; work.error = ""; } }
         StyledText { text: "To"; color: Theme.onSurfaceVariant; opacity: work.disabled ? 0.38 : 1 }

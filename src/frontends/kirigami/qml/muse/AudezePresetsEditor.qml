@@ -6,7 +6,7 @@ import org.kde.kirigamiaddons.formcard as FormCard
 import LoomKirigami
 
 // Roon's Audeze presets: the models grouped under Roon's series headers ("Flagship Series", ...), each
-// with its description and "More info" (go.roonlabs.com/Roon/dsppreset-<key>); tapping one selects it
+// with its description; tapping one selects it
 // (dspSet on the preset control). The rest (Roon's "Customize" expander: Mix, Filter) is the generic
 // renderer. The model pictures are Roon's own client assets and are not drawn here.
 ColumnLayout {
@@ -68,12 +68,6 @@ ColumnLayout {
                                         font: Ui.smallFont
                                         color: Kirigami.Theme.disabledTextColor
                                     }
-                                }
-                                Controls.Button {
-                                    visible: !!m.modelData.moreInfoUrl
-                                    text: "More info"
-                                    flat: true
-                                    onClicked: Qt.openUrlExternally(m.modelData.moreInfoUrl)
                                 }
                             }
                         }

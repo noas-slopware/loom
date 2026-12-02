@@ -511,15 +511,13 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
 {
     Json c = Json::array();
     if (kind == "headroom") {
-        // settings_dsp.broo:2249-2251, verbatim; "see here" is a link (descriptionLinks).
+        // settings_dsp.broo:2249-2251, verbatim, without its closing "see here" link.
         item["description"] =
             "Digital signal processing can result in audio samples that exceed the allowed range.\n\n"
             "When this happens, Roon clips outgoing samples to the allowed range before sending them to your playback device, "
             "which introduces distortion.\n\n"
             "If you find that your MUSE settings are causing clipping, try creating some headroom by applying a small negative "
-            "gain to the signal. Another way to combat clipping is to turn on volume leveling.\n\n"
-            "For more information, see here.";
-        item["descriptionLinks"] = descriptionLink("see here", "http://go.roonlabs.com/Roon/dsp-headroom-adjustment");
+            "gain to the signal. Another way to combat clipping is to turn on volume leveling.";
         if (b(o, "SupportsGainDb"))
             c.push_back(ctlNumber(o->oid, "GainDb", "Headroom adjustment (dB)", d(o, "GainDb"), Json(d(o, "MinGainDb")),
                                   Json(d(o, "MaxGainDb")), d(o, "GainDbStep", 0.1), "dB", "If you're not sure, start with -3dB."));
@@ -677,9 +675,7 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
             "- A .zip file containing one or more impulse response files\n"
             "- A .zip file containing one or more convolver-style .cfg files and their associated impulse response files\n\n"
             "In cases where a .zip file with multiple filters is provided, Roon will choose the best match filter by "
-            "considering the sample rate and channel configuration of the source material.\n\n"
-            "For more detailed documentation on Roon's convolution feature, see here.";
-        item["descriptionLinks"] = descriptionLink("see here", "http://go.roonlabs.com/Roon/dsp-convolution");
+            "considering the sample rate and channel configuration of the source material.";
         item["filterName"] = s(o, "FilterName");
         item["filterLabel"] = s(o, "FilterName").empty() ? std::string("(none)") : s(o, "FilterName");
         Json ext = Json::array();
@@ -702,8 +698,7 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
         item["licensed"] = b(o, "IsLicensed");
         // settings_dsp.broo:2878-2883: the intro and the app link, then the measurement picker when there are filters.
         item["description"] = "Roon Radiance is the awesome new Room Correction from Roon!\n\n"
-                              "The first step is to measure your room. To get started, grab the Radiance App.";
-        item["descriptionLinks"] = descriptionLink("Radiance App", "http://go.roonlabs.com/Roon/radianceapp");
+                              "The first step is to measure your room with the Radiance App.";
         if (!filters.empty())
             c.push_back(ctlChoice(o->oid, "Filter", "Choose Your Measurement", Json(o->ref("Filter") ? oidStr(o->ref("Filter")) : std::string()),
                                   filters, "Choose which measurement to use"));
@@ -734,7 +729,6 @@ void describeItem(const ObjectGraph &g, const std::string &kind, const RoonObjec
                 opt["presetKey"] = key;
                 opt["series"] = m ? std::string(m->series) : std::string();
                 opt["description"] = m ? std::string(m->description) : std::string();
-                opt["moreInfoUrl"] = "http://go.roonlabs.com/Roon/dsppreset-" + key;
                 opts.push_back(opt);
             }
             c.push_back(ctlChoice(o->oid, "Preset", "Headphones", Json(o->ref("Preset") ? oidStr(o->ref("Preset")) : std::string()), opts));
