@@ -103,6 +103,9 @@ Kirigami.ScrollablePage {
         Controls.Label {
             Layout.fillWidth: true
             Layout.bottomMargin: Kirigami.Units.smallSpacing
+            // On the section headers' and rows' text edge (their item padding), not 10 px left of it.
+            Layout.leftMargin: favHeader.leftPadding
+            Layout.rightMargin: favHeader.rightPadding
             visible: page.roots.count > 0
             wrapMode: Text.Wrap
             color: Kirigami.Theme.disabledTextColor
@@ -115,6 +118,7 @@ Kirigami.ScrollablePage {
         }
 
         Kirigami.ListSectionHeader {
+            id: favHeader
             Layout.fillWidth: true
             text: "Favorites"
         }
