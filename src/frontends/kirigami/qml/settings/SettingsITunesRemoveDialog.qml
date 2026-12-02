@@ -14,7 +14,7 @@ SheetDialog {
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
     onAboutToShow: understand.checked = false
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Ok"; icon.name: "dialog-ok"; enabled: understand.checked; onTriggered: { root.close(); root.confirmed(); } }
     ]

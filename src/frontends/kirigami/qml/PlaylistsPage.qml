@@ -149,7 +149,7 @@ Kirigami.ScrollablePage {
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: deleteFolder.close() },
             Kirigami.Action {
                 text: "Delete"

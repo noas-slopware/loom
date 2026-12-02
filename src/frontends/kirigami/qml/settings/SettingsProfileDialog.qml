@@ -96,7 +96,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             visible: root.editing && root.profileCount > 1
             text: "Delete profile"
@@ -207,7 +207,7 @@ SheetDialog {
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: deleteDialog.close() },
             Kirigami.Action {
                 text: "Permanently Delete"

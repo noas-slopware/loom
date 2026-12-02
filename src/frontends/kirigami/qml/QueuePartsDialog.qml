@@ -28,7 +28,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 30
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
+    footerActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
     onClosed: { asked = ""; Roon.muse("queuePartsClear"); }
     ColumnLayout {
         spacing: 0

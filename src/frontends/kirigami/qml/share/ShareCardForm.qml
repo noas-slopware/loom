@@ -192,7 +192,7 @@ SheetDialog {
     showCloseButton: false
     closePolicy: Controls.Popup.NoAutoClose
     onClosed: Roon.muse("shareCardClose")
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Next"; icon.name: "go-next"; visible: root.page === 0; enabled: !!root.sc.ready; onTriggered: root.next() },
         Kirigami.Action { text: "Done"; icon.name: "dialog-ok-apply"; visible: root.page === 1; onTriggered: root.leave() },
         Kirigami.Action { text: "Back"; icon.name: "go-previous"; visible: root.page === 1; onTriggered: root.page = 0 },
@@ -556,7 +556,7 @@ SheetDialog {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Yes"; icon.name: "dialog-ok"; onTriggered: { leaveConfirm.close(); root.close(); } },
             Kirigami.Action { text: "No"; icon.name: "dialog-cancel"; onTriggered: leaveConfirm.close() }
         ]

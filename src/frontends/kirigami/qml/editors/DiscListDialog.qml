@@ -59,7 +59,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 38
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Done"; icon.name: "dialog-ok-apply"; onTriggered: root.close() }
     ]
 

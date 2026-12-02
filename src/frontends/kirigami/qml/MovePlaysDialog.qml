@@ -18,7 +18,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 22
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: dlg.close() } ]
+    footerActions: [ Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: dlg.close() } ]
 
     function openFor(a, count) {
         args = a;

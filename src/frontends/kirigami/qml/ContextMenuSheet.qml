@@ -615,7 +615,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: createTagDialog.close() },
             Kirigami.Action {
                 text: "Create"
@@ -723,7 +723,7 @@ Item {
         padding: Kirigami.Units.largeSpacing
         preferredWidth: Kirigami.Units.gridUnit * 22
         onOpened: { renameTagField.forceActiveFocus(); renameTagField.selectAll(); }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: renameTagDialog.close() },
             Kirigami.Action {
                 text: "Save"
@@ -830,7 +830,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: copyDialog.close() },
             Kirigami.Action {
                 text: "Copy"

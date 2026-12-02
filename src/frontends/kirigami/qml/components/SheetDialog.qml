@@ -1,5 +1,7 @@
 import QtQuick
 import QtQuick.Controls as Controls
+import QtQuick.Layouts
+import QtQuick.Templates as T
 import org.kde.kirigami as Kirigami
 
 // Kirigami.Dialog that becomes a bottom sheet on phone widths (the window under 600 px, the same
@@ -32,4 +34,81 @@ Kirigami.Dialog {
     onImplicitHeightChanged: fit()
     onAboutToShow: fit()
     onSheetChanged: fit()
+
+    // The footer's actions (Kirigami.Dialog's customFooterActions stays empty: its footer object outlives a replacement
+    // and would keep rebuilding buttons for them).
+    property list<T.Action> footerActions
+    // Kirigami.Dialog's footer, with one change: the custom action buttons are made once per action and hidden or shown
+    // with it, each inside a plain Item. Kirigami's own footer rebuilds every footer button whenever an action turns
+    // visible or hidden (its model is the visible actions) or the action list changes, and the Breeze style's button
+    // background then reads the parent of a button already taken out of the button box: "ButtonBackground.qml:19:
+    // TypeError: Cannot call method 'hasOwnProperty' of null" on phones (the editors' Revert, Bookmarks, the onboarding
+    // wizard, MUSE preset rename, playlist and backup edit, ...). Inside its Item a button never loses its parent.
+    footer: T.Control {
+        id: footerBar
+        readonly property bool hasActions: {
+            for (const a of root.footerActions)
+                if (!(a instanceof Kirigami.Action) || a.visible)
+                    return true;
+            return false;
+        }
+        // Nothing in the footer: a rounded bottom buffer only, as Kirigami does.
+        readonly property bool bufferMode: !root.footerLeadingComponent && !root.footerTrailingComponent && !footerBar.hasActions && !standardBox.visible
+        implicitHeight: bufferMode ? Math.round(Kirigami.Units.smallSpacing / 2) : implicitContentHeight + topPadding + bottomPadding
+        implicitWidth: footerRow.implicitWidth + leftPadding + rightPadding
+        padding: !bufferMode ? Kirigami.Units.largeSpacing : 0
+
+        contentItem: RowLayout {
+            id: footerRow
+            spacing: standardBox.spacing
+            enabled: root.opened   // as Kirigami: no clicks during the open / close transitions
+            Loader { sourceComponent: root.footerLeadingComponent }
+            Item { Layout.fillWidth: true }
+            Repeater {
+                model: root.footerActions
+                delegate: Item {
+                    id: slot
+                    required property T.Action modelData
+                    visible: !(modelData instanceof Kirigami.Action) || modelData.visible
+                    implicitWidth: button.implicitWidth
+                    implicitHeight: button.implicitHeight
+                    // a Button, not a ToolButton: a disabled ToolButton looks the same as an enabled one (Kirigami's note)
+                    Controls.Button {
+                        id: button
+                        anchors.fill: parent
+                        flat: root.flatFooterButtons
+                        action: slot.modelData
+                    }
+                }
+            }
+            Controls.DialogButtonBox {
+                id: standardBox
+                standardButtons: root.standardButtons
+                visible: count > 0
+                padding: 0
+                position: Controls.DialogButtonBox.Footer
+                background: null
+                onAccepted: root.accept()
+                onRejected: root.reject()
+                onApplied: root.applied()
+                onDiscarded: root.discarded()
+                onHelpRequested: root.helpRequested()
+                onReset: root.reset()
+            }
+            Loader { sourceComponent: root.footerTrailingComponent }
+        }
+
+        background: Item {
+            Kirigami.Separator {
+                width: parent.width
+                anchors.top: parent.top
+                visible: {
+                    const c = root.contentItem;
+                    if (c instanceof T.Pane || c instanceof Flickable)
+                        return c.height < ((c as T.Pane)?.contentHeight ?? (c as Flickable)?.contentHeight);
+                    return false;
+                }
+            }
+        }
+    }
 }

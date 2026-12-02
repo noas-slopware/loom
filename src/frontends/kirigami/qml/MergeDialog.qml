@@ -26,7 +26,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; enabled: !root.info.saving; onTriggered: root.close() } ]
+    footerActions: [ Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; enabled: !root.info.saving; onTriggered: root.close() } ]
     onClosed: { asked = false; Roon.muse("mergeClear", {}); }
     // A finished merge (true) closes the dialog; a refused one (false) leaves the choice open.
     Connections {

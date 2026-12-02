@@ -13,7 +13,7 @@ SheetDialog {
     title: heading
     preferredWidth: Kirigami.Units.gridUnit * 36
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
+    footerActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
     padding: 0
 
     function openFor(title, trackRows) { heading = title || ""; rows = trackRows || []; open(); }

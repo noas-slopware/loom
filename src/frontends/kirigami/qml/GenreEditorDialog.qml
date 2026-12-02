@@ -69,7 +69,7 @@ SheetDialog {
             Router.window.showPassiveNotification(shownDescription !== "" ? "Copied to clipboard" : "Failed to copy to clipboard");
     }
 
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: dialog.close() },
         Kirigami.Action {
             text: "Save"

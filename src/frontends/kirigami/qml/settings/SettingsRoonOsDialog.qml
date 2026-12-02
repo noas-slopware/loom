@@ -18,7 +18,7 @@ SheetDialog {
     padding: 0
     formContent: true
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() }
     ]
 

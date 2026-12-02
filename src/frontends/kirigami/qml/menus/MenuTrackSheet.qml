@@ -28,7 +28,7 @@ SheetDialog {
     preferredHeight: Kirigami.Units.gridUnit * 30
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             visible: !!root.s.url
             text: "View on " + (root.s.service || "the service")

@@ -278,7 +278,7 @@ SheetDialog {
     standardButtons: Kirigami.Dialog.NoButton
     showCloseButton: !dirty
     closePolicy: dirty ? Controls.Popup.NoAutoClose : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.cancel() },
         Kirigami.Action {
             text: "Save"

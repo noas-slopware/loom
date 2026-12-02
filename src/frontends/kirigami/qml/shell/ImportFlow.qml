@@ -74,7 +74,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 28
         standardButtons: Kirigami.Dialog.NoButton
         readonly property var sel: flow.locs.find(l => String(l.oid) === flow.picked) || null
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: ask.close() },
             Kirigami.Action {
                 text: "Yes, copy!"
@@ -192,7 +192,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 34
         standardButtons: Kirigami.Dialog.NoButton
         onRejected: Roon.muse("importDuplicatesDismiss")
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: { Roon.muse("importDuplicatesDismiss"); dupDialog.close(); } },
             Kirigami.Action {
                 text: dupDialog.n === 1 ? "Import 1 duplicate" : "Import " + dupDialog.n + " duplicates"

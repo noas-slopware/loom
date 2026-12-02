@@ -45,7 +45,7 @@ SheetDialog {
     padding: 0
     formContent: true
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; onTriggered: root.save() }
     ]

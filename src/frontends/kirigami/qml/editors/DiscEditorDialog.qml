@@ -80,7 +80,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 30
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Revert edits..."; icon.name: "edit-undo"; onTriggered: { root.revertPick = ({}); root.askRevert = true; } },
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; enabled: root.changed && ds.valid; onTriggered: root.save() }
@@ -152,7 +152,7 @@ SheetDialog {
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         onClosed: root.askRevert = false
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.askRevert = false },
             Kirigami.Action {
                 text: "Revert"

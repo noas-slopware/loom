@@ -38,7 +38,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; enabled: root.busyText === ""; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; enabled: root.busyText === "" && root.chosen !== ""; onTriggered: root.send("genreMappingSet", { genre: root.chosen }) }
     ]

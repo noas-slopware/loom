@@ -87,7 +87,7 @@ SheetDialog {
     title: column.dialogTitle || "Import date"
     preferredWidth: Kirigami.Units.gridUnit * 34
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [doneAction]
+    footerActions: [doneAction]
     readonly property Kirigami.Action doneAction: Kirigami.Action {
         text: "Done"
         icon.name: "dialog-ok"

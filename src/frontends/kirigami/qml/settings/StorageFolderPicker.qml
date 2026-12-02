@@ -32,7 +32,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 38
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action {
             text: root.sheet ? "Select" : "Select this folder"
@@ -268,7 +268,7 @@ SheetDialog {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: newFolder.close() },
             Kirigami.Action {
                 text: "Create"

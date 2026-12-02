@@ -56,7 +56,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 24
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             visible: root.orig.length > 1
             text: "Ungroup"

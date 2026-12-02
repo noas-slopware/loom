@@ -68,7 +68,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Add credit"; icon.name: "list-add"; onTriggered: root.addRequested() },
         Kirigami.Action { text: "Done"; icon.name: "dialog-ok-apply"; onTriggered: { root.close(); root.done(root.rows.filter(r => !r.removed).map(r => r.el)); } }
     ]

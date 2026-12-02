@@ -95,7 +95,7 @@ SheetDialog {
     preferredHeight: Kirigami.Units.gridUnit * 26
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: { root.staged = ({}); root.close(); } },
         Kirigami.Action { text: "Save"; icon.name: "dialog-ok"; enabled: Object.keys(root.staged).length > 0; onTriggered: root.save() }
     ]

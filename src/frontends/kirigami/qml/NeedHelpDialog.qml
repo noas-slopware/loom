@@ -22,7 +22,7 @@ SheetDialog {
         Roon.connectManualCore(h);
         close();
     }
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Clear"; icon.name: "edit-clear"; visible: Roon.manualCoreHost !== ""; onTriggered: { Roon.connectManualCore(""); root.close(); } },
         Kirigami.Action { text: "Scan"; icon.name: "edit-find"; onTriggered: root.submit() }
     ]

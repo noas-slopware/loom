@@ -196,7 +196,7 @@ SheetDialog {
     standardButtons: Kirigami.Dialog.NoButton
     showCloseButton: !sess.dirty
     closePolicy: sess.dirty ? Controls.Popup.NoAutoClose : (Controls.Popup.CloseOnEscape | Controls.Popup.CloseOnPressOutside)
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             text: "Revert edits..."
             icon.name: "edit-undo"

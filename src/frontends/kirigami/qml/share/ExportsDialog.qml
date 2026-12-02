@@ -61,7 +61,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 30
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Clean up"; icon.name: "edit-clear-all"; enabled: dlg.canClean; onTriggered: dlg.cleanUpList() },
         Kirigami.Action { text: "Pause all"; icon.name: "media-playback-pause"; enabled: dlg.canPause; onTriggered: dlg.pauseAll() },
         Kirigami.Action { text: "Resume all"; icon.name: "media-playback-start"; enabled: dlg.canResume; onTriggered: dlg.resumeAll() }

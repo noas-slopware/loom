@@ -147,7 +147,7 @@ SheetDialog {
         }
     }
 
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action {
             text: root.editing ? "Save" : "Add"

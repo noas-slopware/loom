@@ -19,7 +19,7 @@ SheetDialog {
     title: "Be the DJ"
     preferredWidth: Kirigami.Units.gridUnit * 36
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
+    footerActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
     onAboutToShow: Router.radioWant("dj", true)
     onClosed: Router.radioWant("dj", false)
 
