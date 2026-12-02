@@ -71,11 +71,13 @@ Item {
             }
             Item {
                 width: parent.width
-                height: 40
+                height: Ui.compact ? 40 + Ui.spacingS + Ui.buttonHeightXS : 40
                 DButton {
                     id: scopeButton
                     Component.onCompleted: root.scopeAnchor = scopeButton
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenter: Ui.compact ? undefined : parent.verticalCenter
+                    anchors.top: Ui.compact ? parent.top : undefined
+                    anchors.topMargin: Ui.compact ? Ui.spacingXS : 0
                     variant: "tonal"
                     text: root.scopeTitle
                     iconName: "arrow_drop_down"
@@ -84,8 +86,13 @@ Item {
                     onClicked: root.openScopeMenu()
                 }
                 Row {
-                    anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter
+                    id: toolsRow
+                    // On a phone the tools drop under the sort / scope button.
+                    anchors.right: Ui.compact ? undefined : parent.right
+                    anchors.left: Ui.compact ? parent.left : undefined
+                    anchors.verticalCenter: Ui.compact ? undefined : parent.verticalCenter
+                    anchors.top: Ui.compact ? parent.top : undefined
+                    anchors.topMargin: Ui.compact ? 40 + Ui.spacingS : 0
                     spacing: Ui.spacingXS
                     Rectangle {
                         visible: root.filtering

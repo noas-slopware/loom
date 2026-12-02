@@ -164,7 +164,7 @@ Item {
                 subtitle: root.rows && root.rows.count > 0 ? (root.narrowed && root.totalCount > 0 ? root.rows.count.toLocaleString(Qt.locale(), "f", 0) + " of " + Ui.countOf(root.totalCount, root.noun) : Ui.countOf(root.rows.count, root.noun))
                         : root.rows && root.rows.loading ? "" : "Nothing here yet."
             }
-            LoadingState { visible: !!root.rows && root.rows.loading && root.rows.count === 0; width: parent.width }
+            LoadingState { visible: !!root.rows && !!root.rows.loading && root.rows.count === 0; width: parent.width }
             Loader { active: root.titleExtra !== null; sourceComponent: root.titleExtra }
             LibraryEmpty { width: list.width; noun: root.noun; empty: (root.browserPage === "tracks" || root.browserPage === "works") && !!root.rows && root.rows.count === 0 && !root.rows.loading; narrowed: root.narrowed }
             BrowserBar {
