@@ -1304,7 +1304,7 @@ void buildSidebar(GtkWidget *box)
         S().call(gtk_switch_get_active(GTK_SWITCH(o)) ? "dspBypass" : "dspRestore");
     }), nullptr);
     gtk_box_append(GTK_BOX(hdr), bypass);
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(fg), hdr);
+    groupSuffix(fg, hdr);
 
     GtkWidget *list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_SINGLE);

@@ -431,7 +431,7 @@ GtkWidget *homeEmptyState()
     const Tile tiles[] = {
         {"YOUR FILES", "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way.", "Add folder",
          [] { openSettings("storage"); }},
-        {"Add some music", "Roon helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.",
+        {"Add some music", "Loom helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.",
          "Search", [] { app().search(); }},
         {"Play some music", "As you listen to music, Roon learns what you love and makes recommendations just for you. Your recommendations will appear here, so get started by searching for your favorites now!",
          "Search", [] { app().search(); }},

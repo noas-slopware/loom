@@ -288,7 +288,7 @@ void editGenreMapping(const std::string &fileGenre, bool edited)
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(fe), "Filter Roon genres");
     gtk_widget_set_name(fe, "genremap-filter");
     on(fe, "search-changed", [fe] { st().call("editPicker", J{{"kind", "genres"}, {"filter", std::string(gtk_editable_get_text(GTK_EDITABLE(fe)))}}); });
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(tree), fe);
+    groupSuffix(tree, fe);
     dynamicRows(tree, {"editPicker"}, [c](std::vector<GtkWidget *> &rows) {
         JsonObject *p = st().propObj("editPicker");
         if (jstr(p, "kind") != "genres")
@@ -329,7 +329,7 @@ GtkWidget *genreMappingsPrefs()
     GtkWidget *help = iconButton("help-about-symbolic", "Genre mapping", {"flat", "circular"});
     gtk_widget_set_name(help, "genremap-help");
     onClick(help, [] { genreMappingHelp(); });
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), help);
+    groupSuffix(g, help);
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), "Genres in Roon");
     GtkWidget *fe = filterEntry("Filter genres", g);
     gtk_widget_set_name(fe, "genremap-filter-list");
@@ -448,7 +448,7 @@ GtkWidget *skippedPrefs()
     }
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), mb);
+    groupSuffix(g, mb);
     auto build = [g, stt](std::vector<GtkWidget *> &rows) {
         JsonObject *m = maint();
         JsonArray *list = jarr(m, "skipped");

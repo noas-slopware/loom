@@ -54,6 +54,7 @@ button.small-heart { min-width: 28px; min-height: 28px; padding: 0; }
 button.heart.heart-on { color: var(--accent-color); }
 button.pill-small { padding: 2px 10px; min-height: 24px; border-radius: 9999px; }
 .disc-header { margin-top: 12px; }
+button.meta-link { padding-left: 0; padding-right: 10px; }
 
 /* editorial */
 .editorial .editorial-body { font-size: 1.02em; line-height: 1.35; }
@@ -148,7 +149,7 @@ scale.muted trough highlight { background-color: alpha(currentColor, 0.35); }
 scale.comfort-limit trough { background-image: linear-gradient(to right, alpha(@accent_color, 0.15), alpha(@error_color, 0.25)); }
 .image-viewer { background-color: black; color: white; }
 .sp-bubble { font-size: 0.75em; letter-spacing: 0.04em; opacity: 0.75; }
-.chip-tag { background-color: alpha(@accent_bg_color, 0.15); border-radius: 999px; padding: 2px 10px; }
+.chip-tag { background-color: alpha(@accent_bg_color, 0.15); border-radius: 999px; padding: 2px 12px; min-height: 26px; }
 .share-highlight { background-color: alpha(@accent_bg_color, 0.18); box-shadow: inset 3px 0 @accent_bg_color; }
 .chip-label { background-color: alpha(currentColor, 0.08); border-radius: 999px; padding: 2px 10px; }
 )css";

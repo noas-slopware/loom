@@ -181,6 +181,12 @@ GtkWidget *spacer()
     return s;
 }
 
+void groupSuffix(GtkWidget *group, GtkWidget *suffix)
+{
+    gtk_widget_set_margin_start(suffix, 16);
+    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(group), suffix);
+}
+
 void clearChildren(GtkWidget *c)
 {
     if (!c)
@@ -1972,9 +1978,11 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
         for (const auto &[k, val] : facts) {
             if (val.empty())
                 continue;
-            GtkWidget *kl = label(k, {"dim-label", "caption-heading"});
+            // the name and its value share a size and a top edge, so each row reads on one line
+            GtkWidget *kl = label(k, {"dim-label"});
             gtk_widget_set_valign(kl, GTK_ALIGN_START);
-            GtkWidget *vl = label(val, {"caption"});
+            GtkWidget *vl = label(val, {});
+            gtk_widget_set_valign(vl, GTK_ALIGN_START);
             gtk_label_set_ellipsize(GTK_LABEL(vl), PANGO_ELLIPSIZE_END);
             gtk_label_set_max_width_chars(GTK_LABEL(vl), 28);
             gtk_widget_set_tooltip_text(vl, val.c_str());

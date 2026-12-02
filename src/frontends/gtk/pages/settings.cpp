@@ -155,7 +155,7 @@ void coreGroup(GtkWidget *page)
 
     GtkWidget *cores = group(page, "Cores");
     GtkWidget *find = rowButton("Find Cores", [] { st().call("rescan"); }, {"flat"});
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(cores), find);
+    groupSuffix(cores, find);
     dynamicRows(cores, {"cores", "coreId"}, [cores](std::vector<GtkWidget *> &rows) {
         JsonArray *arr = st().propArr("cores");
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(cores), jlen(arr) ? nullptr : "No Roon Core found on this network yet.");

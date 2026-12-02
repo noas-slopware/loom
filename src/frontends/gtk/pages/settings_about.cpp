@@ -18,7 +18,7 @@ void bridgeCards(GtkWidget *page)
     GtkWidget *refresh = iconButton("view-refresh-symbolic", "Refresh", {"flat", "circular"});
     gtk_widget_set_name(refresh, "about-bridges-refresh");
     onClick(refresh, [] { st().call("roonBridgesRefresh"); });
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), refresh);
+    groupSuffix(g, refresh);
     dynamicRows(g, {"roonBridges"}, [](std::vector<GtkWidget *> &rows) {
         JsonObject *rb = st().propObj("roonBridges");
         JsonArray *items = jarr(rb, "items");
