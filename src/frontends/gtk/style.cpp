@@ -168,8 +168,11 @@ image { background-color: #00ffff; }
 picture, .cover { background-color: #ffff00; }
 picture { opacity: 0; }
 button, menubutton { background-color: #00ff00; background-image: none; }
+.page-body button, .page-body menubutton, gridview button, flowbox button, listview button { background-color: #00c8a0; }   /* buttons of a page differ from the player bar's, so a page's tile that meets the bar is not taken for it */
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
 separator { background-color: #0000ff; }
+switch { background-clip: border-box; }   /* a theme that draws a widget inside a transparent border (Orchis' switch: 5 px) still shows its whole box */
+drawingarea, .np-wave { background-color: #ffc0ff; }   /* a drawn widget (the waveform) has its box measured, not the ink it happens to draw */
 columnview row { background-color: #d8ffd8; }
 headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none; }
 .page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
@@ -187,6 +190,8 @@ button.kb-proxy { min-width: 0; min-height: 0; padding: 0; }
 gridview.cell-grid { padding: $gridinset_top $gridinset $gridinset $gridinset; }
 .narrow gridview.cell-grid { padding: $gridinset_top $gridinset_narrow $gridinset_narrow $gridinset_narrow; }
 gridview.cell-grid > child { padding: $cellhalf; }
+/* a sidebar section's title starts where its rows' icons do (a row: 6 margin + 14 padding + the icon's own 3; the title: 6 box margin + this) */
+sidebar .navigation-sidebar > .header > box > .heading { margin-left: 17px; }
 .page-block { margin-left: $gutter; margin-right: $gutter; }
 .narrow .page-block { margin-left: $gutter_narrow; margin-right: $gutter_narrow; }
 )css";
@@ -199,10 +204,13 @@ void loadLayoutOverrides()
     g_object_unref(css);
 }
 
-// LOOM_MEASURE_SKIN=2 (stock libadwaita): its cards and boxed lists are drawn with soft shadows that are no part of their box, so they
-// are taken away and the boxes filled instead.
-constexpr const char *kMeasureFlatCss = R"css(
+// A shadow or a ring a theme draws around a card or a list is no part of its box: the meter reads boxes, so they are taken away.
+constexpr const char *kMeasureNoShadowCss = R"css(
 * { box-shadow: none; }
+)css";
+
+// LOOM_MEASURE_SKIN=2 (stock libadwaita): its cards and boxed lists are filled, so their boxes show.
+constexpr const char *kMeasureFlatCss = R"css(
 .card, list.boxed-list, .boxed-list { background-color: #e0e0f0; }
 )css";
 
@@ -212,7 +220,7 @@ void loadMeasureSkin()
     if (!on || !*on)
         return;
     GtkCssProvider *css = gtk_css_provider_new();
-    const std::string sheet = std::string(kMeasureCss) + (on[0] == '2' ? kMeasureFlatCss : "");
+    const std::string sheet = std::string(kMeasureCss) + kMeasureNoShadowCss + (on[0] == '2' ? kMeasureFlatCss : "");
     gtk_css_provider_load_from_string(css, sheet.c_str());
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER);
     g_object_unref(css);

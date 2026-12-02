@@ -424,8 +424,8 @@ void updateGenre(const GenreP &st)
             gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
             gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
             gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), st->narrow ? 1 : 3);
-            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
-            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
+            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::cell);
+            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::cell);
             for (guint i = 0; i < jlen(rows); ++i) {
                 JsonObject *r = jat(rows, i);
                 GtkWidget *b = gtk_button_new();
@@ -568,8 +568,8 @@ AdwNavigationPage *pageGenreWorks(const NavArgs &args)
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::cell);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::cell);
     gtk_widget_set_name(fb, "genre-works");
     gtk_box_append(GTK_BOX(p.body), fb);
     const int form = std::atoi(args.get("form").c_str());
