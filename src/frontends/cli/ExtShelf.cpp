@@ -149,8 +149,13 @@ void shelfTab(ExtCtx &c)
             return;
         }
         const Shelf s = t->shelves[(*idx)++];
-        const std::string key = std::string(t->service) + "/" + s.method;
-        a.ipc.call("shelf", Json{{"service", t->service}, {"method", s.method}, {"key", key}, {"count", limit}});
+        // Qobuz's album and playlist shelves take the Genres filter (--select GENRE_IDS, the ids of `shelf genres qobuz`); it is part of the key.
+        const std::string path = std::string(t->service) == "qobuz" ? a.o.value("select") : std::string();
+        const std::string key = std::string(t->service) + "/" + s.method + (path.empty() ? "" : "/" + path);
+        Json call = Json{{"service", t->service}, {"method", s.method}, {"key", key}, {"count", limit}};
+        if (!path.empty())
+            call["path"] = path;
+        a.ipc.call("shelf", call);
         waitModel(a, "shelf:" + key, 6000, [&a, s, key, limit, any, step](bool) {
             if (!a.o.json)
                 printShelfRows(a, s.title, key, limit, any.get());
@@ -189,6 +194,96 @@ void shelfGenres(ExtCtx &c)
     });
 }
 
+// loom shelf genre-page SERVICE NAME [--select moods]: the page of a genre (New playlists, New albums, New tracks) or a mood (New playlists)
+void shelfGenrePage(ExtCtx &c)
+{
+    App &a = c.a;
+    const std::string service = lower(c.pos[0]), name = c.pos[1];
+    const bool mood = lower(a.o.value("select")) == "moods";
+    const std::string listMethod = mood ? "GetMoods" : "GetGenres", listKey = service + "/" + listMethod;
+    a.ipc.call("shelf", Json{{"service", service}, {"method", listMethod}, {"key", listKey}});
+    waitModel(a, "shelf:" + listKey, 8000, [&a, service, name, mood, listKey](bool ok) {
+        const client2::Model *m = a.store.findModel("shelf:" + listKey);
+        std::string path;
+        for (int i = 0; ok && m && i < m->count(); ++i)
+            if (lower(jstr(m->row(i), "name")) == lower(name) || lower(jstr(m->row(i), "title")) == lower(name))
+                path = jstr(m->row(i), "path");
+        if (path.empty()) {
+            a.fail(Failed, std::string("no ") + (mood ? "mood" : "genre") + " '" + name + "' (loom shelf genres " + service + (mood ? " moods" : "") + ")");
+            return;
+        }
+        struct S {
+            const char *title, *method;
+        };
+        const std::vector<S> shelves = mood ? std::vector<S>{{"New playlists", "GetMoodPlaylists"}}
+                                            : std::vector<S>{{"New playlists", "GetGenrePlaylists"}, {"New albums", "GetGenreAlbums"}, {"New tracks", "GetGenreTracks"}};
+        a.out(a.bold(sanitize(name)));
+        auto idx = std::make_shared<size_t>(0);
+        auto any = std::make_shared<bool>(false);
+        auto step = std::make_shared<std::function<void()>>();
+        const int limit = a.o.values.count("limit") ? base::parseInt32(a.o.value("limit")).value_or(5) : 5;
+        *step = [&a, service, path, shelves, idx, any, step, limit] {
+            if (*idx >= shelves.size()) {
+                a.done(Ok);
+                return;
+            }
+            const S s = shelves[(*idx)++];
+            const std::string key = service + "/" + s.method + "/" + path;
+            a.ipc.call("shelf", Json{{"service", service}, {"method", s.method}, {"key", key}, {"path", path}, {"count", limit}});
+            waitModel(a, "shelf:" + key, 6000, [&a, s, key, limit, any, step](bool) {
+                printShelfRows(a, s.title, key, limit, any.get());
+                (*step)();
+            });
+        };
+        (*step)();
+    });
+}
+
+// loom shelf nugs year YEAR | song TITLE | venue ID: the nugs pages that take an argument of their own
+void shelfNugs(ExtCtx &c)
+{
+    App &a = c.a;
+    const std::string which = lower(c.pos[0]), value = c.pos[1];
+    Json call = Json{{"service", "nugs"}};
+    std::string title;
+    if (which == "year") {
+        call["method"] = "GetArtistsByYear";
+        call["year"] = base::parseInt32(value).value_or(0);
+        title = "Artists of " + value;
+    } else if (which == "song") {
+        call["method"] = "GetSongReleases";
+        call["song"] = value;
+        title = "Song  " + value;
+    } else if (which == "venue") {
+        call["method"] = "GetReleasesByVenues";
+        call["venues"] = Json::array({base::parseInt32(value).value_or(0)});
+        title = "Location  " + value;
+    } else {
+        a.fail(Usage, "WHICH is year, song or venue");
+        return;
+    }
+    const std::string key = "nugs/" + jstr(call, "method") + "/" + which + "=" + value;
+    call["key"] = key;
+    a.ipc.call("shelf", call);
+    waitModel(a, "shelf:" + key, 8000, [&a, key, title](bool) {
+        const client2::Model *m = a.store.findModel("shelf:" + key);
+        if (a.o.json) {
+            Json rows = Json::array();
+            for (int i = 0; m && i < m->count(); ++i)
+                rows.push_back(m->row(i));
+            a.printJson(rows);
+            a.done(Ok);
+            return;
+        }
+        a.out(a.bold(sanitize(title)) + (m ? a.dim("  " + std::to_string(m->total) + (m->total == 1 ? " show" : " shows")) : std::string()));
+        if (!m || m->total == 0)
+            a.out(a.dim("No releases found"));
+        for (int i = 0; m && i < m->count(); ++i)
+            a.out("  " + fitCols(jstr(m->row(i), "oid"), 10) + sanitize(jstr(m->row(i), "title")) + a.dim("  " + sanitize(jstr(m->row(i), "subtitle"))));
+        a.done(Ok);
+    });
+}
+
 } // namespace
 
 void extShelf(std::vector<ExtVerb> &out)
@@ -196,6 +291,8 @@ void extShelf(std::vector<ExtVerb> &out)
     static const ExtVerb table[] = {
         {"shelf", "pages", "[SERVICE]", "The tabs of the streaming pages and the shelves of each tab with the method names `shelf show` takes.", "SV-01 SV-22 SV-32 SV-38 SV-09", 0, shelfPages},
         {"shelf", "tab", "SERVICE TAB [--limit N]", "Print a tab as Roon draws it: every shelf with its title and first rows; empty shelves are left out, \"No results\" when all are, \"Error loading content\" for a shelf that failed.", "SV-01 SV-02 SV-11 SV-10 SV-22 SV-29 SV-32 SV-38", 2, shelfTab},
+        {"shelf", "genre-page", "SERVICE NAME [--select moods] [--limit N]", "The page of a TIDAL genre (New playlists, New albums, New tracks) or mood (New playlists).", "SV-19 SV-20 SV-21", 2, shelfGenrePage},
+        {"shelf", "nugs", "year YEAR | song TITLE | venue ID", "The nugs pages with an argument: artists of a performance year, the shows of a song, the shows at a venue.", "SV-43 SV-45 SV-46", 2, shelfNugs},
         {"shelf", "genres", "SERVICE [genres|moods]", "The genre or mood buttons of Explore (TIDAL, KKBOX).", "SV-03 SV-04", 1, shelfGenres},
     };
     for (const ExtVerb &v : table)
