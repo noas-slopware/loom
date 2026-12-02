@@ -1310,6 +1310,9 @@ Kirigami.ApplicationWindow {
                 Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
                 // Only while scrolling or hovered, like a touch scrollbar: no permanent chrome.
                 Controls.ScrollBar.vertical.opacity: Controls.ScrollBar.vertical.active || Controls.ScrollBar.vertical.hovered ? 1 : 0
+                // ...and drawn over the rows: the desktop style reserved its width while hidden, so every sidebar row and
+                // section rule ended 18 px short of the right edge (12 px left margin, 31 px right).
+                rightPadding: 0
 
                 ColumnLayout {
                     width: navScroll.availableWidth
