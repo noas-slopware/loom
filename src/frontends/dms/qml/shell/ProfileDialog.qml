@@ -79,7 +79,7 @@ DDialog {
                 anchors.fill: parent
                 visible: status === Image.Ready
                 fillMode: Image.PreserveAspectCrop
-                source: root.imagePath !== "" ? "file://" + root.imagePath : !root.removeImage && root.profile && root.profile.image ? Roon.artUrl(root.profile.image, 144) : ""
+                source: root.imagePath !== "" ? "file://" + root.imagePath : !root.removeImage && root.profile && root.profile.image ? Ui.imageSource(Roon.artUrl(root.profile.image, 144)) : ""
             }
             StyledText { anchors.centerIn: parent; visible: !root.profile || !root.profile.image || root.removeImage; text: Ui.initials(nameField.text); font.pixelSize: Ui.fontSizeXLarge; color: Theme.onSecondaryContainer }
         }

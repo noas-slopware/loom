@@ -309,6 +309,11 @@ QtObject {
         const a = Qt.application.arguments;
         return a.indexOf("--screenshot") >= 0 || a.indexOf("--mock") >= 0 || a.indexOf("--dry-run") >= 0 || a.some(x => String(x).indexOf("loomd-mock") >= 0);
     }
+    // An image address that may be fetched: test runs (sandboxed) never load a remote image from a real Core.
+    function imageSource(url) {
+        const u = String(url || "");
+        return sandboxed && /^https?:/i.test(u) ? "" : u;
+    }
     function openExternal(url) {
         if (!url)
             return;

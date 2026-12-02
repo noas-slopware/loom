@@ -66,7 +66,7 @@ Item {
             width: 40; height: 40; radius: who.round ? 20 : Theme.radius("xs"); clip: true
             color: Theme.secondaryContainer
             anchors.verticalCenter: parent.verticalCenter
-            Image { anchors.fill: parent; source: who.o && who.o.image ? Roon.artUrl(who.o.image, 80) : ""; fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
+            Image { anchors.fill: parent; source: who.o && who.o.image ? Ui.imageSource(Roon.artUrl(who.o.image, 80)) : ""; fillMode: Image.PreserveAspectCrop; visible: status === Image.Ready }
         }
         StyledText { width: who.nameWidth; anchors.verticalCenter: parent.verticalCenter; text: who.o ? who.o.name || "" : "" }
     }

@@ -26,7 +26,7 @@ Column {
     function openVendor(oid, name) { search.text = ""; vendorName = name; browse({ vendor: oid }); }
     function home() { search.text = ""; vendorName = ""; browse(); }
     function setPreset(oid) { Roon.muse("dspHeadphoneSetPreset", { oid: item.subOid, preset: oid }); }
-    function art(key, size) { return key ? Roon.artUrl(key, size) : ""; }
+    function art(key, size) { return key ? Ui.imageSource(Roon.artUrl(key, size)) : ""; }
 
     // --- the selected preset -----------------------------------------------------------------
     Rectangle {

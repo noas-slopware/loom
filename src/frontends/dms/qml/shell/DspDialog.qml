@@ -64,7 +64,9 @@ Popup {
         for (const l of links || [])
             if (l && l.text && l.url)
                 html = html.replace(esc(l.text), '<a href="' + l.url + '">' + esc(l.text) + '</a>');
-        return html.split(/\n\s*\n/).join("<br><br>").replace(/\n/g, "<br>");
+        // A paragraph that only points at a link ("For more information, see here.") with no link left to follow is dropped.
+        const paras = html.split(/\n\s*\n/).filter(p => (links || []).length > 0 || !/see here\.?\s*$/i.test(p) || p.length > 140);
+        return paras.join("<br><br>").replace(/\n/g, "<br>");
     }
     function pick(oid) { intro = false; selOid = oid; showEditor = true; }
     function endpointName() {
