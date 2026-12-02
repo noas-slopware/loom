@@ -98,7 +98,7 @@ AdwNavigationPage *pageTags(const NavArgs &args)
     gtk_search_bar_set_child(GTK_SEARCH_BAR(bar), clamp);
     gtk_search_bar_connect_entry(GTK_SEARCH_BAR(bar), GTK_EDITABLE(entry));
     adw_toolbar_view_add_top_bar(p.toolbar, bar);
-    GtkWidget *filterToggle = headerButton("loom-filter-symbolic", "Filter", "Filter", true);
+    GtkWidget *filterToggle = headerButton("loom-filter-symbolic", "Filter", "Filter (/)", true);
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), filterToggle);
     g_object_bind_property(filterToggle, "active", bar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     on(bar, "notify::search-mode-enabled", [bar, entry] {
@@ -559,7 +559,7 @@ AdwNavigationPage *pageTag(const NavArgs &args)
     gtk_search_bar_set_child(GTK_SEARCH_BAR(bar), clamp);
     gtk_search_bar_connect_entry(GTK_SEARCH_BAR(bar), GTK_EDITABLE(entry));
     adw_toolbar_view_add_top_bar(p.toolbar, bar);
-    st->filterToggle = headerButton("loom-filter-symbolic", "Filter", "Filter", true);
+    st->filterToggle = headerButton("loom-filter-symbolic", "Filter", "Filter (/)", true);
     gtk_widget_set_visible(st->filterToggle, FALSE);
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), st->filterToggle);
     g_object_bind_property(st->filterToggle, "active", bar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));

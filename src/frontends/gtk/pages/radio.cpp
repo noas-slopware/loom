@@ -99,7 +99,7 @@ FilterBar filterBar(const Page &p, const std::string &placeholder, std::function
     gtk_search_bar_set_child(GTK_SEARCH_BAR(f.bar), clamp);
     gtk_search_bar_connect_entry(GTK_SEARCH_BAR(f.bar), GTK_EDITABLE(f.entry));
     adw_toolbar_view_add_top_bar(p.toolbar, f.bar);
-    f.toggle = headerButton("loom-filter-symbolic", "Filter", "Filter", true);
+    f.toggle = headerButton("loom-filter-symbolic", "Filter", "Filter (/)", true);
     adw_header_bar_pack_end(ADW_HEADER_BAR(p.header), f.toggle);
     g_object_bind_property(f.toggle, "active", f.bar, "search-mode-enabled", GBindingFlags(G_BINDING_BIDIRECTIONAL | G_BINDING_SYNC_CREATE));
     return f;

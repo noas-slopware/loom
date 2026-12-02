@@ -23,7 +23,10 @@ bool canExclude(JsonObject *item);
 
 // The panel: category columns in a scroller with ‹ › at its sides. Rebuilds itself from the
 // focusColumns and albumsView props.
-GtkWidget *panel(const std::string &page = {});
+GtkWidget *panel(const std::string &page = {}, bool wrapped = false);
+// Roon's mini-focus dialog (dialog_albumbrowser_minifocus, ..._artistbrowser_..., _composerbrowser_..., _workfocus, _trackfocus): every
+// column in a wrapping panel with "Done"; Albums and Tracks add "Sort by" and "Create Smart Playlist". Phones open it from the Focus button.
+void openMiniFocus(const std::string &page = {});
 // A value picked (or taken off again); range values open their dialog instead.
 void toggleValue(JsonObject *column, JsonObject *value, const std::string &page = {});
 // The "applied" chip: ± toggles leaving the albums out, ✕ removes it.

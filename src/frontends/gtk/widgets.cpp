@@ -310,7 +310,7 @@ GtkWidget *headerButton(const char *icon, const char *labelText, const char *too
     GtkWidget *content = adw_button_content_new();
     adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(content), icon);
     gtk_button_set_child(GTK_BUTTON(b), content);
-    gtk_widget_set_tooltip_text(b, tooltip);
+    setKeyTip(b, tooltip);
     const std::string text = labelText;
     auto sync = [content, text] { adw_button_content_set_label(ADW_BUTTON_CONTENT(content), windowCollapsed() ? "" : text.c_str()); };
     sync();
@@ -322,7 +322,7 @@ GtkWidget *iconButton(const char *icon, const char *tooltip, std::initializer_li
 {
     GtkWidget *b = gtk_button_new_from_icon_name(icon);
     if (tooltip)
-        gtk_widget_set_tooltip_text(b, tooltip);
+        setKeyTip(b, tooltip);
     addClasses(b, classes);
     gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
     return b;

@@ -462,10 +462,14 @@ void installShortcuts(App &a)
     shortcut(sc, "<Control>a", [] {
         if (Selection *sel = Selection::active())
             sel->selectAll();
+        else
+            runSelectKeys(true);
     });
     shortcut(sc, "<Control>d", [] {
         if (Selection *sel = Selection::active())
             sel->selectNone();
+        else
+            runSelectKeys(false);
     });
     shortcut(sc, "<Control>i", [] {
         // Roon's editor for what the page shows: the open album, playlist or genre (tracks have Edit track… in their ⋯ menu).
@@ -476,6 +480,10 @@ void installShortcuts(App &a)
             editPlaylist(cur.get("oid"));
         else if (cur.page == "genre")
             openGenreEditor(cur.get("name"));
+        else if (cur.page == "artist")   // dialog_edit_performers: the open artist or composer
+            openMetadataEditor(jbool(S().propObj("artist"), "classicalComposerOnly") ? "composer" : "artist", jstr(S().propObj("artist"), "oid"));
+        else if (cur.page == "work")     // dialog_edit_works
+            openMetadataEditor("work", jstr(S().propObj("work"), "oid"));
     });
     shortcut(sc, "Escape", [] {
         if (Selection *sel = Selection::active()) {   // selecting: Escape stops it first

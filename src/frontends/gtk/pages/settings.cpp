@@ -520,6 +520,8 @@ void streamingGroup(GtkWidget *page)
     GtkWidget *edited = switchRow(g, "Prefer edited versions (\"Clean\")", "This does not block access to explicit content.",
                                   [] { return jbool(st().propObj("corePrefs"), "preferEdited"); },
                                   [](bool on) { st().call("corePref", J{{"key", "preferEdited"}, {"value", on}}); }, {"corePrefs"});
+    // ST-33: the "More info" link (SH-95)
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), linkRow("More info", "https://go.roonlabs.com/Roon/streaming-content-preferences"));
     GtkWidget *mqa = group(page, "MQA", "How would you like Roon to treat MQA encoded content?");
     static const struct {
         const char *value, *text;
