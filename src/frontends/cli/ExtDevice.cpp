@@ -14,6 +14,7 @@ namespace loom::cli {
 
 using base::jbool;
 using base::jget;
+using base::jint;
 using base::jstr;
 using client2::fitCols;
 using client2::sanitize;
@@ -523,6 +524,43 @@ void zoneCandidates(ExtCtx &c)
     a.done(Ok);
 }
 
+// ---- loom audio groups [--all]: Settings > Audio as sections, with the hidden devices behind "Show N more" -------------------------------
+
+void audioGroups(ExtCtx &c)
+{
+    App &a = c.a;
+    const bool all = a.o.flag("all");
+    if (a.o.json) {
+        a.printJson(a.store.prop("audioDevices"));
+        a.done(Ok);
+        return;
+    }
+    for (const auto &g : a.store.prop("audioDevices")) {
+        std::string head = sanitize(jstr(g, "host"));
+        if (jbool(g, "isCore"))
+            head = "Connected to Roon Server";
+        else if (jbool(g, "isThisMachine"))
+            head += "  (This PC)";
+        a.out(a.bold(head) + (jbool(g, "refreshing") ? "  Refreshing..." : "") + (jbool(g, "isCore") ? a.dim("  These devices are connected to your Roon Server directly.") : ""));
+        if (jbool(g, "softwareOlder"))
+            a.out("Warning: The software running on this " + std::string(jbool(g, "isThisMachine") ? "PC" : "device") + " is older than the software managing your Audio devices.");
+        int hidden = 0;
+        for (const auto &d : jget(g, "devices")) {
+            const bool shown = !d.contains("shown") || jbool(d, "shown");
+            if (!shown && !all) {
+                ++hidden;
+                continue;
+            }
+            a.out("  " + fitCols(jstr(d, "oid"), 10) + fitCols(sanitize(jstr(d, "name")), 36) + fitCols(sanitize(jstr(d, "statusText")), 14) + a.dim(sanitize(jstr(d, "outputText"))));
+        }
+        if (hidden)
+            a.out(a.dim("  Show " + std::to_string(hidden) + " more (--all)"));
+        else if (all && jint(g, "hiddenCount") > 0)
+            a.out(a.dim("  Hide " + std::to_string(jint(g, "hiddenCount"))));
+    }
+    a.done(Ok);
+}
+
 } // namespace
 
 void extDevice(std::vector<ExtVerb> &out)
@@ -537,6 +575,7 @@ void extDevice(std::vector<ExtVerb> &out)
         {"zone", "device-identify-bridged", "OUTPUT [PRODUCT_ID|none]", "Set the product of the bridge device behind the output and save.", "ZN-55", 1, deviceIdentifyBridged},
         {"zone", "candidates", "[ZONE]", "List the outputs that can join the zone, and the ones that can't with Roon's \"Why?\" text.", "ZN-23 ZN-24 ZN-25", 0, zoneCandidates},
         {"audio", "enable-as", "DEVICE_OID [PRODUCT_ID|none]", "Identify a device as a product, then enable it (none enables it as it is).", "ZN-98", 1, audioEnableAs},
+        {"audio", "groups", "[--all]", "Settings > Audio by section: \"Connected to Roon Server\", \"This PC\", the older software warning, and the devices behind \"Show N more\" (--all).", "ZN-95 ZN-112 ZN-119", 0, audioGroups},
         {"audio", "info", "DEVICE_OID|NAME", "Show the device info popup of an audio device.", "ZN-111", 1, audioInfo},
     };
     for (const ExtVerb &v : table)

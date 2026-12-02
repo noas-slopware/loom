@@ -153,14 +153,39 @@ void itemLyrics(ExtCtx &c)
     });
 }
 
+// ---- loom item goto-folder KIND OID: Go to folder... (the library folder of an album or track) -----------------------------------------
+
+void itemGotoFolder(ExtCtx &c)
+{
+    App &a = c.a;
+    auto got = std::make_shared<bool>(false);
+    a.store.event.connect([&a, got](const std::string &ev, const Json &msg) {
+        if (ev != "folderResolved" || *got)
+            return;
+        *got = true;
+        if (a.o.json)
+            a.printJson(msg);
+        else
+            a.out("Location " + sanitize(jstr(msg, "location")) + "  folder " + sanitize(jstr(msg, "path")) + a.dim("  loom folder ls " + jstr(msg, "location") + " " + jstr(msg, "path")));
+        a.done(Ok);
+    });
+    a.ipc.call("goToFolder", Json{{"kind", c.pos[0]}, {"oid", c.pos[1]}});
+    a.awaitMessage(8000, [&a, got](const std::string &m) {
+        if (*got)
+            return;
+        *got = true;
+        finishWith(a, false, m.empty() ? "Roon didn't answer in time." : m);
+    });
+}
+
 // ---- searches -------------------------------------------------------------------------------------------------------------------------
 
 struct Section {
     const char *key, *title, *kind;
 };
-const Section kSections[] = {{"artists", "Artists", "artist"}, {"albums", "Albums", "album"}, {"tracks", "Tracks", "track"}, {"playlists", "Playlists", "playlist"},
-                             {"composers", "Composers", "composer"}, {"works", "Compositions", "work"}, {"genres", "Genres", "genre"}, {"tags", "Tags", "tag"},
-                             {"stations", "Live Radio", "station"}, {"labels", "Labels", "label"}, {"nugsVenues", "Venues", "venue"}, {"nugsSongs", "Songs", "song"}};
+const Section kSections[] = {{"stations", "Live Radio", "station"}, {"artists", "Artists", "artist"}, {"albums", "Albums", "album"}, {"tracks", "Tracks", "track"}, {"playlists", "Playlists", "playlist"},
+                             {"genres", "Genres", "genre"}, {"tags", "Tags", "tag"}, {"composers", "Composers", "composer"}, {"works", "Compositions", "work"},
+                             {"labels", "Labels", "label"}, {"nugsVenues", "Venues", "venue"}, {"nugsSongs", "Songs", "song"}};
 
 void searchFind(ExtCtx &c)
 {
@@ -191,7 +216,14 @@ void searchFind(ExtCtx &c)
                 std::fprintf(stderr, "loom: Can't connect to Roon Search.\n");
             bool any = false;
             const int limit = a.o.values.count("limit") ? base::parseInt32(a.o.value("limit")).value_or(10) : 10;
-            for (const Section &s : kSections) {
+            // A classical search (searchView.isClassical) puts Composers and Compositions before Live Radio; otherwise they follow Tags.
+            std::vector<Section> order(std::begin(kSections), std::end(kSections));
+            if (jbool(v, "isClassical")) {
+                std::stable_partition(order.begin(), order.end(), [](const Section &s) { return std::string(s.kind) == "composer" || std::string(s.kind) == "work"; });
+                if (!a.o.json && only.empty())
+                    a.out(a.dim("Classical results first."));
+            }
+            for (const Section &s : order) {
                 if (!only.empty() && only != s.kind)
                     continue;
                 const Json &rows = jget(v, s.key);
@@ -460,6 +492,7 @@ void extItem(std::vector<ExtVerb> &out)
     static const ExtVerb table[] = {
         {"item", "menu", "KIND OID [--select CONTEXT]", "Show what Roon's item menu holds for an album, track, artist, composer, work, playlist, tag, genre, station or mix: the quick tiles and the entries with their calls.", "ED-003 ED-004 ED-006 ED-010 ED-019 ED-029", 2, itemMenu},
         {"item", "playlist", "KIND OID PLAYLIST_OID|new:NAME [--set excludeDuplicates=true] [--set folder=ID]", "Add an item to a playlist (the menu's Add to playlist tile), or to a new one.", "ED-004 ED-131 ED-132", 3, itemPlaylist},
+        {"item", "goto-folder", "KIND OID", "Go to folder...: the library folder of an album or a track (feed it to `loom folder ls`).", "ED-021", 2, itemGotoFolder},
         {"item", "tag", "KIND OID TAG on|off", "Add an item to a tag or take it out (TAG is its name or oid).", "ED-006 ED-128", 4, itemTag},
         {"item", "untag", "TAG KIND OID", "Remove an item from the tag it is shown under (Remove from tag).", "ED-008", 3, itemTag},
         {"item", "lyrics", "TRACK_OID", "View lyrics of any track.", "ED-010 DT-47 NP-55", 1, itemLyrics},

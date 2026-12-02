@@ -34,11 +34,11 @@ namespace {
 
 std::string lower(const std::string &s) { return base::toLowerAscii(s); }
 
-const char *kPages[] = {"albums", "artists", "composers", "works", "tracks", "history", "genres"};
+const char *kPages[] = {"albums", "artists", "composers", "works", "tracks", "history", "genres", "tags"};
 
 bool knownPage(const std::string &p) { return std::find(std::begin(kPages), std::end(kPages), p) != std::end(kPages); }
 
-bool hasFocus(const std::string &p) { return p != "history" && p != "genres"; }
+bool hasFocus(const std::string &p) { return p != "history" && p != "genres" && p != "tags"; }
 
 std::string modelOf(const std::string &page)
 {
@@ -46,15 +46,15 @@ std::string modelOf(const std::string &page)
         return "albums";
     if (page == "artists")
         return "artists";
-    if (page == "genres")
-        return "list:genres";
+    if (page == "genres" || page == "tags")
+        return "list:" + page;
     return "library:" + (page == "composers" ? std::string("composers") : page == "works" ? std::string("works") : page);
 }
 
 
 Json currentView(App &a, const std::string &page)
 {
-    Json v = page == "albums" ? a.store.prop("albumsView") : jget(a.store.prop("browserViews"), page);
+    Json v = page == "albums" ? a.store.prop("albumsView") : page == "tags" ? a.store.prop("tagsView") : jget(a.store.prop("browserViews"), page);
     return v.is_object() ? v : Json::object();
 }
 
@@ -62,6 +62,8 @@ void sendView(App &a, const std::string &page, const Json &view)
 {
     if (page == "albums")
         a.ipc.call("albumsView", view);
+    else if (page == "tags")
+        a.ipc.send(Json{{"cmd", "setProp"}, {"name", "tagsView"}, {"value", view}});   // tagsView takes only what it is given
     else
         a.ipc.call("browserView", Json{{"page", page}, {"view", view}});
 }
@@ -370,7 +372,7 @@ bool pageArg(App &a, const std::string &p)
 {
     if (knownPage(p))
         return true;
-    a.fail(Usage, "PAGE is albums, artists, composers, works (compositions), tracks, history or genres");
+    a.fail(Usage, "PAGE is albums, artists, composers, works (compositions), tracks, history, genres or tags");
     return false;
 }
 

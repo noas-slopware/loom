@@ -17,6 +17,7 @@
     {"artist", "hidden-essentials", "", nullptr, "artistExtras.essentialsHiddenCount", "", "essentialsHiddenCount", "ST-20", nullptr, "How many artists have Essentials hidden."},
 
     // ---- Core connection, alerts -------------------------------------------------------------------------------------------
+    {"alerts", "toasts", "", nullptr, "alerts.toasts", "text,textKey,sender,type,sticky", nullptr, "SH-63", nullptr, "The toasts of the last minutes (streaming playlist sync problems, service limits, playback errors)."},
     {"alerts", "snooze", "", "alertsSnooze", nullptr, nullptr, nullptr, "SH-67", nullptr, "Remind me later: snooze the stale background work alert."},
     {"core", "mismatch", "", nullptr, "coreVersionMismatch", "active,coreName,reason,serverBranchLabel:Core is running,localBranchLabel:This client,screen,updateNowVisible:Update now,retryNowVisible:Retry now", nullptr, "SH-74 SH-75", nullptr, "Why the Core refuses this client (incompatible versions, legacy, time for an upgrade), and whether Update now / Retry now are offered."},
     {"core", "version-check", "", "coreVersionCheck", nullptr, nullptr, nullptr, "SH-75", nullptr, "Retry now: check the Core's update state again."},
