@@ -306,9 +306,17 @@ void App::drawPlayer()
                                   openVolumePanel();
                           }});
     }
-    // Title — artist · album.
+    // Title - artist · album (a Live Radio channel or an audio input has its own lines).
     const int tw = std::max(0, rx - x - 2);
-    if (jstr(np, "title").empty()) {
+    if (jstr(z, "mode") == "Channel" && jstr(np, "title").empty()) {
+        const Json &ch = jget(z, "channel");
+        std::string line = str(ch, "trackTitle").empty() ? str(ch, "title") : str(ch, "trackTitle");
+        line += (str(ch, "mainPerformer").empty() ? "" : " - " + str(ch, "mainPerformer")) + (str(ch, "name").empty() ? "" : "  · " + str(ch, "name"));
+        m_screen.text(x, yInfo, line.empty() ? "Live Radio" : line, Style{}.with(AttrBold), tw);
+    } else if (jstr(z, "mode").rfind("AudioInput", 0) == 0 && jstr(np, "title").empty()) {
+        const Json &ai = jget(z, "audioInput");
+        m_screen.text(x, yInfo, str(ai, "displayName") + (str(ai, "twoLine1").empty() ? "" : "  · " + str(ai, "twoLine1")), Style{}.with(AttrBold), tw);
+    } else if (jstr(np, "title").empty()) {
         m_screen.text(x, yInfo, "Nothing playing", dim, tw);
     } else {
         int used = m_screen.text(x, yInfo, str(np, "title"), Style{}.with(AttrBold), tw);
@@ -332,8 +340,24 @@ void App::drawPlayer()
     const int bx = displayWidth(t0) + 1, bw = W - bx - displayWidth(t1) - 2;
     if (bw > 4) {
         const int fill = len > 0 ? int(std::lround(std::clamp(pos / len, 0.0, 1.0) * bw)) : 0;
-        for (int i = 0; i < bw; ++i)
-            m_screen.setCell(bx + i, yBar, i < fill ? "━" : "─", Style{}.withFg(i < fill ? m_theme.accent : m_theme.rule));
+        const Json &wf = m_store.prop("waveform");
+        const Json &pts = jget(wf, "points");
+        double top = 0;
+        if (jbool(wf, "available") && pts.is_array() && pts.size() >= 8)
+            for (const auto &p : pts)
+                top = std::max(top, p.is_number() ? p.get<double>() : 0.0);
+        static const char *blocks[] = {"▁", "▂", "▃", "▄", "▅", "▆", "▇", "█"};
+        for (int i = 0; i < bw; ++i) {
+            std::string g = i < fill ? "━" : "─";
+            if (top > 0) {   // the waveform: one block per column, taller where the track is louder
+                const size_t a = size_t(i) * pts.size() / size_t(bw), b = std::max(a + 1, size_t(i + 1) * pts.size() / size_t(bw));
+                double v = 0;
+                for (size_t j = a; j < b && j < pts.size(); ++j)
+                    v = std::max(v, pts[j].is_number() ? pts[j].get<double>() : 0.0);
+                g = blocks[std::clamp(int(v / top * 7.0 + 0.5), 0, 7)];
+            }
+            m_screen.setCell(bx + i, yBar, g, Style{}.withFg(i < fill ? m_theme.accent : m_theme.rule));
+        }
         m_hits.push_back({{bx, yBar, bw, 1}, [this, bx, bw, len](const InputEvent &e) {
                               if (e.button == 0 && len > 0)
                                   seekTo(len * double(e.x - bx) / double(std::max(1, bw - 1)));

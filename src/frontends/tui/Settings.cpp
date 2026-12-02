@@ -265,7 +265,7 @@ void App::openSettingsStorage()
             for (const auto &l : jget(it, "locations")) {
                 const std::string oid = jstr(l, "oid");
                 rows.push_back(pItem(s(l, "name"), jbool(l, "isOnline") ? "Remove" : s(l, "offlineReason"), [this, oid] {
-                    confirm("Remove this iTunes library from Roon? Your iTunes files stay where they are. (y/n)", [this, oid] { m_ipc.call("storageRemove", Json{{"oid", oid}}); });
+                    confirm("Roon has a new and improved way to import your iTunes library and playlists. You can continue to use Roon's previous iTunes integration for now, but this functionality is no longer available to new users and may eventually be phased out. Finally, because our older iTunes functionality has been replaced, removing this iTunes library from Roon cannot be undone. Remove it anyway? (y/n)", [this, oid] { m_ipc.call("storageRemove", Json{{"oid", oid}}); });
                 }));
             }
         }
@@ -643,9 +643,10 @@ void App::openSettingsBackups()
     pushPanel("Settings: Backups", [this](std::vector<PRow> &rows) {
         const Json &b = m_store.prop("backups");
         const Json &im = jget(b, "immediate");
-        if (jget(b, "schedules").empty())
+        if (jget(b, "schedules").empty()) {
             rows.push_back(pText("You do not have any scheduled backups configured."));
             rows.back().err = true;
+        }
         if (!s(im, "state").empty())
             rows.push_back(pText("Backup status: " + s(im, "state") + (jget(im, "percent").is_null() ? "" : " " + std::to_string(jint(im, "percent")) + "%"), true));
         if (!s(im, "lastFailedError").empty()) {

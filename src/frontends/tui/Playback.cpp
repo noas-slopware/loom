@@ -146,7 +146,14 @@ void App::openVolumePanel()
             if (jbool(o, "supportsStandby"))
                 add(pToggle(outs.size() > 1 ? "Standby: " + s(o, "name") : "Standby", jbool(o, "isStandby"), [this, oid] { m_ipc.call("standby", Json{{"output", oid}}); }), oid);
             if (jbool(o, "supportsVolumeLimits") && jbool(o, "available") && jint(o, "softLimit") >= jint(o, "max") && !jbool(m_store.prop("zoneSetup"), "limitsNagHidden"))
+            {
                 rows.push_back(pText("Volume limits ensure your music doesn't get too loud.", true));
+                rows.push_back(pItem("Set limits now", "", [this, oid] {
+                    for (const auto &ep : jget(m_store.prop("zoneSetup"), "endpoints"))
+                        openZoneSetup("volumeLimits", jstr(ep, "oid"));
+                    (void)oid;
+                }));
+            }
         }
         if (outs.size() > 1) {
             bool all = true;

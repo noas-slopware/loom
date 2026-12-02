@@ -687,6 +687,11 @@ void App::playItem(const Json &row, const std::string &kind, const std::string &
 
 void App::transport(const std::string &method)
 {
+    // A stream that can only skip (no Next): Roon's Skip button.
+    if (method == "next" && jget(zone(), "canSkip").is_boolean() && jbool(zone(), "canSkip") && jget(zone(), "canNext").is_boolean() && !jbool(zone(), "canNext")) {
+        m_ipc.call("skip", Json{{"zone", jstr(zone(), "id")}});
+        return;
+    }
     m_ipc.call(method);
 }
 
@@ -702,6 +707,7 @@ void App::changeVolume(double delta)
         if (mx > mn)
             v = std::clamp(v, mn, mx);
         m_ipc.call("volume", Json{{"output", jstr(out, "id")}, {"value", v}, {"zone", jstr(z, "id")}});
+        showMessage("Volume " + base::formatDouble(v), 1500);   // Roon's volume feedback panel
     }
 }
 

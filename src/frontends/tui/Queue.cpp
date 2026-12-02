@@ -439,6 +439,16 @@ bool App::handleQueue(const InputEvent &e)
         } else if (k == 'v' && has && !q.skipped) {
             if (!m_qMarked.erase(id))
                 m_qMarked.insert(id);
+        } else if (k == 'y' && has && !q.skipped) {   // Roon's performers list of a queue row
+            std::vector<MenuItem> items;
+            for (const auto &a : jget(m->row(q.idx), "artists")) {
+                const std::string key = jstr(a, "key");
+                items.push_back({s(a, "name"), 0, [this, key] { openArtist(key); }});
+            }
+            if (items.empty())
+                showMessage("No artists on this row.");
+            else
+                openMenu("Performers", std::move(items));
         } else if (k == 'M' && has && !q.skipped) {
             openRowMenu(m->row(q.idx), "queue", "queue", Json{{"queueItem", id}});
         } else if (k == 'l' && has && jbool(m->row(q.idx), "hasLyrics")) {

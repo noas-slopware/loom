@@ -259,8 +259,9 @@ int App::browseCount()
         m_browseFlat.clear();
         const Json &h = m_store.prop("home");
         m_browseFlat.push_back(Json{{"_header", jstr(h, "greeting").empty() ? std::string("Home") : jstr(h, "greeting")}});
-        addSection(m_browseFlat, "Recent activity: played", jget(h, "recentPlayed"));
-        addSection(m_browseFlat, "Recent activity: added", jget(h, "recentAdded"));
+        // Every kind of RecentItem (album, show, track, artist, work, playlist, tag, station, genre), newest first.
+        addSection(m_browseFlat, "Recent activity: played", jget(jget(h, "recents"), "played").is_array() && !jget(jget(h, "recents"), "played").empty() ? jget(jget(h, "recents"), "played") : jget(h, "recentPlayed"));
+        addSection(m_browseFlat, "Recent activity: added", jget(jget(h, "recents"), "added").is_array() && !jget(jget(h, "recents"), "added").empty() ? jget(jget(h, "recents"), "added") : jget(h, "recentAdded"));
         addSection(m_browseFlat, "Your Daily Mixes", jget(h, "mixes"), "mix");
         addSection(m_browseFlat, "New releases for you", jget(h, "newAlbums"), "album");
         addSection(m_browseFlat, "New singles for you", jget(h, "newSingles"), "album");

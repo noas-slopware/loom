@@ -65,7 +65,7 @@ void App::openNowPlayingPages()
             if (jbool(file, "isShow") && !s(file, "showDate").empty())
                 rows.push_back(pText(s(file, "showDate") + (s(file, "showLocation").empty() ? "" : " · " + s(file, "showLocation")), true));
             if (!jbool(file, "albumInLibrary") && !jstr(info, "albumKey").empty() && jget(file, "albumInLibrary").is_boolean())
-                rows.push_back(pItem("Add album to library", "", [this, ak = jstr(info, "albumKey")] { m_ipc.call("albumAction", Json{{"action", "addLibrary"}, {"key", ak}}); }));
+                rows.push_back(pItem("Add album to library", "", [this, ao = jstr(jget(file, "album"), "oid")] { m_ipc.call("itemAction", Json{{"kind", "album"}, {"oid", ao}, {"action", "addLibrary"}, {"args", Json::object()}}); }));
             const Json &f = jget(file, "file");
             if (f.is_object()) {
                 std::string q = s(f, "formatText").empty() ? s(info, "format") : s(f, "formatText");
