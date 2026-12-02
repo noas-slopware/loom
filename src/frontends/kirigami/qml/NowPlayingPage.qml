@@ -130,6 +130,8 @@ Kirigami.Page {
         Review: "Review", Bio: "Artist bio", Credits: "Credits", Clean: "Artist photo"
     })
     readonly property var stored: Roon.nowPlayingPages || []
+    readonly property var nowplayingEntry: stored.find(p => p.type === "Nowplaying") || ({})
+    readonly property bool artistBackground: nowplayingEntry.bg === "Artist"
     readonly property var creditGroups: Ui.creditGroups(info)
     readonly property var bioPeople: { const b = Roon.nowPlayingBio; return b && b.performers ? b.performers : []; }
     readonly property string discImageKey: file.discImage ? String(file.discImage) : ""
@@ -251,7 +253,9 @@ Kirigami.Page {
     readonly property bool textPage: ["Lyrics", "Composition", "Review", "Bio", "Credits"].indexOf(current) >= 0
     readonly property string bgKey: isChannel ? (channel.image || channel.trackImage || "")
                                     : isInput ? (audioInput.image || "")
-                                    : current === "Disc" && file.discImage ? file.discImage : (np.image || "")
+                                    : current === "Disc" && file.discImage ? file.discImage
+                                    : current === "Nowplaying" && artistBackground && (artist.banner || artist.image) ? (artist.banner || artist.image)
+                                    : (np.image || "")
     Item {
         id: backdrop
         anchors.fill: parent

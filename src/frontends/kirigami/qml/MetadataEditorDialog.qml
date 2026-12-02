@@ -126,6 +126,7 @@ SheetDialog {
             else if (d === "imagefile") { sess.setUnit("mainImage", "edit"); root.pickKey = "mainImage"; image.takeFile("file:///tmp/cover-test.jpg", "x"); root.save(); }
             else if (d === "imagebad") { root.pickKey = "mainImage"; image.openFor(); image.takeFile("file:///tmp/notes.txt", "x"); }
             else if (d === "imagepaste") { root.pickKey = "mainImage"; image.openFor(); image.pasteUrl(); }
+            else if (d.indexOf("imageurl=") === 0) { sess.setUnit("mainImage", "edit"); root.pickKey = "mainImage"; image.openFor(); image.pasteUrl("http://" + d.substring(9).replace("!", ":")); shotSaveTimer.start(); }
             else if (d === "discs") discs.openFor(sess);
             else if (d === "disc") { discs.openFor(sess); discs.shotEditor(); }
             else if (d === "identify") { discs.openFor(sess); discs.shotIdentify(); }
@@ -138,6 +139,7 @@ SheetDialog {
             else if (d === "all") root.runAll();
         }
     }
+    Timer { id: shotSaveTimer; interval: 800; onTriggered: root.save() }
     // Some edits in a few fields (the Save button, the changed marks).
     function shotEdits() {
         if (isAlbum) {

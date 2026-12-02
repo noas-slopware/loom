@@ -37,18 +37,29 @@ SheetDialog {
         close();
         chosen({ path: path });
     }
+    // Base64 of the raw bytes, done here: Qt.btoa takes a string and writes it as UTF-8, so every byte above 127 came out as two,
+    // and String.fromCharCode.apply on a typed array's subarray gave zeros in QML's engine.
     function bytesToBase64(buf) {
         const a = new Uint8Array(buf);
-        let s = "";
-        for (let i = 0; i < a.length; i += 8192)
-            s += String.fromCharCode.apply(null, a.subarray(i, i + 8192));
-        return Qt.btoa(s);
+        const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        const out = [];
+        for (let i = 0; i < a.length; i += 3) {
+            const n = (a[i] << 16) | ((i + 1 < a.length ? a[i + 1] : 0) << 8) | (i + 2 < a.length ? a[i + 2] : 0);
+            out.push(abc[(n >> 18) & 63] + abc[(n >> 12) & 63] + (i + 1 < a.length ? abc[(n >> 6) & 63] : "=") + (i + 2 < a.length ? abc[n & 63] : "="));
+        }
+        return out.join("");
     }
     // "Paste URL from clipboard": a file path or file:// URL is used as a file; http(s) is fetched here.
-    function pasteUrl() {
-        clip.text = "";
-        clip.paste();
-        const t = clip.text.trim();
+    // `shotText` stands in for the clipboard in the screenshot / call-check hooks.
+    function pasteUrl(shotText) {
+        let t = "";
+        if (shotText) {
+            t = String(shotText).trim();
+        } else {
+            clip.text = "";
+            clip.paste();
+            t = clip.text.trim();
+        }
         if (t === "") {
             error = "Failed to load image from clipboard";
             warn = false;

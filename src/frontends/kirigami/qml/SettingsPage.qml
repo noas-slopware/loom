@@ -60,7 +60,9 @@ FormCard.FormCardPage {
         storage: "storage", storageedit: "storage", storagepicker: "storage", storageshare: "storage", storageremove: "storage",
         itunesremove: "storage", addmusic: "storage", folders: "storage", importdrop: "storage", importpicker: "storage", importdups: "storage", importerror: "storage" })
     function openDialog(which) {
-        const s = page.dialogSection[which] || (String(which).startsWith("dev-") ? "audio" : "");
+        // The backup dialogs ("backupaddsave", "backuprestoreyes", ...) live in Backups, the update card's in About.
+        const s = page.dialogSection[which] || (String(which).startsWith("dev-") ? "audio" : String(which).startsWith("backup") ? "backups"
+                  : which === "deviceinfo" || which === "updatemode" ? "about" : "");
         if (!s)
             return;
         page.section = s;
@@ -220,15 +222,27 @@ FormCard.FormCardPage {
             function openDialog(which) {
                 if (which === "core") coreDialog.open();
             }
-            // Roon's server card heading: "This <device>" for a server on this machine, else the server's name
-            // with its address.
-            FormCard.FormHeader {
-                readonly property var core: (Roon.cores || []).find(c => c.id === Roon.coreId)
-                readonly property string host: core ? String(core.host || "") : ""
-                title: host === "127.0.0.1" || host === "localhost" || host === "::1" ? "This computer"
-                     : Roon.coreName ? Roon.coreName + (host !== "" ? " · " + host : "") : "Roon Core"
-            }
+            id: coreCol
+            // Roon's server card (ST-10): the Core's name with its address below and a picture by its hardware. Roon's
+            // "This <device>" heading is only for a Core inside the app itself, which Loom never has.
+            readonly property var srv: (Roon.serverSettings && Roon.serverSettings.server) || ({})
+            readonly property string srvName: srv.name || Roon.coreName || ""
+            readonly property string srvModel: String(srv.hardwareModel || "")
+            // Nucleus / Nucleus+, NADAC player, Roon Optimized Core Kit, else a plain computer.
+            readonly property string srvIcon: /nucleus/i.test(srvModel) ? "network-server"
+                                            : /nad/i.test(srvModel) ? "audio-speakers"
+                                            : /rock|optimized core/i.test(srvModel) ? "drive-harddisk"
+                                            : "computer"
+            FormCard.FormHeader { title: "Roon Server" }
             FormCard.FormCard {
+                FormCard.FormTextDelegate {
+                    id: coreServerName
+                    visible: text !== ""
+                    text: coreCol.srvName
+                    description: coreCol.srv.ipAddress || ""
+                    leading: Kirigami.Icon { source: coreCol.srvIcon; implicitWidth: Kirigami.Units.iconSizes.large; implicitHeight: Kirigami.Units.iconSizes.large }
+                }
+                FormCard.FormDelegateSeparator { visible: coreServerName.visible }
                 FormCard.FormTextDelegate {
                     // While there is no Core: Roon's own words (ui.broox, the connect screens).
                     text: Roon.coreName || (Roon.internalLink === "connecting" ? "Connecting"

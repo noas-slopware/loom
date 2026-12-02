@@ -114,6 +114,21 @@ ColumnLayout {
                 }
             }
 
+            // Roon's "View product manual" links (popups.broo:4072): the endpoint's product and its Roon Bridge's.
+            Repeater {
+                model: ep.folded ? [] : [ep.modelData.productManualUrl, ep.modelData.bridgeManualUrl].filter(u => !!u)
+                delegate: Controls.Label {
+                    required property var modelData
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.smallSpacing
+                    text: "<a href=\"" + modelData + "\">View product manual</a>"
+                    textFormat: Text.StyledText
+                    linkColor: Kirigami.Theme.linkColor
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
+                }
+            }
+
             Repeater {
                 model: ep.folded ? [] : (ep.modelData.stages || [])
                 delegate: ColumnLayout {

@@ -96,6 +96,21 @@ SheetDialog {
                         onClicked: root.move(row.index, 1)
                     }
                 }
+                // Loom's own extra (Roon has no such choice): the Now playing page's backdrop is the cover or the artist's photo.
+                RowLayout {
+                    visible: row.modelData.type === "Nowplaying" && row.modelData.checked
+                    Layout.fillWidth: true
+                    Layout.leftMargin: Kirigami.Units.gridUnit * 3
+                    Layout.rightMargin: Kirigami.Units.largeSpacing
+                    Layout.bottomMargin: Kirigami.Units.smallSpacing
+                    Controls.Label { text: "Background:" }
+                    Controls.ComboBox {
+                        Layout.fillWidth: true
+                        model: ["Album art", "Artist photo"]
+                        currentIndex: row.modelData.bg === "Artist" ? 1 : 0
+                        onActivated: index => root.set(row.index, "bg", index === 1 ? "Artist" : "Album")
+                    }
+                }
             }
         }
         Kirigami.Separator { Layout.fillWidth: true; Layout.topMargin: Kirigami.Units.smallSpacing }
