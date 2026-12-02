@@ -181,8 +181,9 @@ Table tableNew(const std::string &modelId, std::vector<TableColumn> columns, std
     t.view = view;
     GtkWidget *clamp = adw_clamp_scrollable_new();
     adw_clamp_scrollable_set_maximum_size(ADW_CLAMP_SCROLLABLE(clamp), 1200);
-    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), 900);
+    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), 1200);
     adw_clamp_scrollable_set_child(ADW_CLAMP_SCROLLABLE(clamp), view);
+    gtk_widget_add_css_class(view, "page-block");
     t.scroller = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(t.scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(t.scroller, TRUE);

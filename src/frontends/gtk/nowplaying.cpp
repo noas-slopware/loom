@@ -1,4 +1,5 @@
 #include "nowplaying.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "menus.h"
@@ -71,8 +72,8 @@ GtkWidget *npStatusLine()
 void openLoudnessInfo(GtkWidget *anchor)
 {
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(8);
-    setMargins(box, 10);
+    GtkWidget *box = vbox(sp::s);
+    setMargins(box, sp::m);
     gtk_box_append(GTK_BOX(box), label("Dynamic range", {"title-4"}));
     GtkWidget *t = label("Dynamic range measures the difference in volume between the softest and the loudest portions of a track or album. It is most useful "
                          "when comparing different releases of the same material.");
@@ -93,11 +94,11 @@ void openDocumentPicker(GtkWidget *anchor, JsonArray *documents)
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 420);
-    GtkWidget *box = vbox(4);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     for (guint i = 0; i < jlen(documents); ++i) {
         JsonObject *d = jat(documents, i);
-        GtkWidget *row = hbox(10);
+        GtkWidget *row = hbox(sp::m);
         GtkWidget *t = vbox(0);
         gtk_widget_set_hexpand(t, TRUE);
         const std::string name = jstr(d, "fileName").empty() ? jstr(d, "title") : jstr(d, "fileName");
@@ -143,8 +144,8 @@ void npPerformersMenu(GtkWidget *anchor)
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 420);
-    GtkWidget *box = vbox(4);
-    setMargins(box, 8);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     std::set<std::string> seen;
     for (const char *f : {"mainPerformers", "performedBy", "composedBy", "arrangedBy", "lyricsBy"}) {
         JsonArray *people = jarr(info, f);
@@ -172,7 +173,7 @@ void npPerformersMenu(GtkWidget *anchor)
 // ============================================================================================
 GtkWidget *npInfoExtras()
 {
-    GtkWidget *box = vbox(4);
+    GtkWidget *box = vbox(sp::xs);
     gtk_widget_set_name(box, "np-extras");
     auto *thumbUntil = new gint64(0);
     g_object_set_data_full(G_OBJECT(box), "thumb", thumbUntil, +[](gpointer p) { delete static_cast<gint64 *>(p); });
@@ -209,7 +210,7 @@ GtkWidget *npInfoExtras()
         JsonObject *row = npCurrentQueueRow();
         // NP-32: "Picked by Roon Radio" with the thumbs
         if (row && jbool(row, "fromRadio") && jbool(S().propObj("radioInfo"), "supportsFeedback")) {
-            GtkWidget *h = hbox(6);
+            GtkWidget *h = hbox(sp::s);
             gtk_widget_set_halign(h, GTK_ALIGN_CENTER);
             if (g_get_monotonic_time() < *thumbUntil) {
                 gtk_box_append(GTK_BOX(h), gtk_image_new_from_icon_name("loom-thumbs-up-symbolic"));
@@ -320,7 +321,7 @@ GtkWidget *npInfoExtras()
 // ============================================================================================
 GtkWidget *npModeHeader()
 {
-    GtkWidget *box = vbox(4);
+    GtkWidget *box = vbox(sp::xs);
     gtk_widget_set_name(box, "np-mode-header");
     auto update = [box] {
         clearChildren(box);
@@ -358,7 +359,7 @@ GtkWidget *npModeHeader()
                 gtk_box_append(GTK_BOX(box), label(jstr(ch, "subtitle"), {"dim-label"}, 0.5f));
         } else if (hasPrefix(mode, "AudioInput")) {
             JsonObject *in = jobj(z, "audioInput");
-            GtkWidget *h = hbox(8);
+            GtkWidget *h = hbox(sp::s);
             gtk_widget_set_halign(h, GTK_ALIGN_CENTER);
             gtk_box_append(GTK_BOX(h), gtk_image_new_from_icon_name("audio-input-microphone-symbolic"));
             gtk_box_append(GTK_BOX(h), label(jstr(in, "displayName"), {"heading"}));
@@ -382,8 +383,8 @@ GtkWidget *npModeHeader()
 // ============================================================================================
 GtkWidget *npDiscPage()
 {
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l);
     GtkWidget *frame = gtk_aspect_frame_new(0.5f, 0.5f, 1.0f, FALSE);
     GtkWidget *pic = cover("", -1, CoverShape::Round, "media-optical-symbolic", "large");
     gtk_aspect_frame_set_child(GTK_ASPECT_FRAME(frame), pic);
@@ -413,7 +414,7 @@ GtkWidget *npArtistPhotoPage()
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), av);
     GtkWidget *name = label("", {"title-1", "np-photo-name"}, 0.0f);
     gtk_widget_set_valign(name, GTK_ALIGN_END);
-    setMargins(name, 18);
+    setMargins(name, sp::l);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), name);
     // the performers' photos take turns (Roon's restart_artistimage_timer)
     auto *idx = new guint(0);
@@ -474,8 +475,8 @@ GtkWidget *npCreditsPage()
 {
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(14);
-    setMargins(box, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
     S().watchMany(box, {"nowPlayingFile", "nowPlayingInfo"}, [box] {
         clearChildren(box);
@@ -558,7 +559,7 @@ GtkWidget *npCreditsPage()
 // ============================================================================================
 GtkWidget *npGalleryStrip(GtkWidget *coverWidget)
 {
-    GtkWidget *col = vbox(4);
+    GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_name(col, "np-gallery");
     gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
     struct G {
@@ -677,14 +678,14 @@ GtkWidget *npGalleryStrip(GtkWidget *coverWidget)
 GtkWidget *npReviewFacts()
 {
     GtkWidget *box = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), 24);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), 10);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), sp::xl);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), sp::m);
     gtk_widget_set_name(box, "np-review-facts");
     S().watch(box, "nowPlayingFile", [box] {
         clearChildren(box);
         JsonObject *a = jobj(file(), "album");
         auto fact = [&](const char *name, GtkWidget *value) {
-            GtkWidget *v = vbox(2);
+            GtkWidget *v = vbox(sp::xs);
             gtk_box_append(GTK_BOX(v), label(name, {"dim-label", "caption-heading"}));
             gtk_box_append(GTK_BOX(v), value);
             adw_wrap_box_append(ADW_WRAP_BOX(box), v);
@@ -698,7 +699,7 @@ GtkWidget *npReviewFacts()
         if (a && jstr(a, "source") == "local" && !jbool(a, "isShow")) {
             const int mine = int(jint(a, "profileRating", -1)), ed = int(jint(a, "rating", -1));
             const std::string oid = jstr(a, "oid");
-            GtkWidget *h = hbox(6);
+            GtkWidget *h = hbox(sp::s);
             gtk_box_append(GTK_BOX(h), starRating(mine > 0 ? mine : std::max(0, ed), [oid](int n) {
                 S().call("albumRating", n > 0 ? J{{"oid", oid}, {"stars", n}} : J{{"oid", oid}, {"stars", 0}, {"clear", true}});
             }, 16));
@@ -729,11 +730,11 @@ GtkWidget *npMentions(const std::string &heading, JsonArray *mentions)
 {
     if (!jlen(mentions))
         return nullptr;
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     gtk_box_append(GTK_BOX(box), label(heading, {"heading"}));
     GtkWidget *wrap = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), sp::s);
     for (guint i = 0; i < jlen(mentions); ++i) {
         JsonObject *m = jat(mentions, i);
         GtkWidget *b = gtk_button_new();
@@ -766,8 +767,8 @@ GtkWidget *npBioHeader()
     gtk_widget_set_name(mb, "np-bio-selector");
     gtk_menu_button_set_label(GTK_MENU_BUTTON(mb), "Artist bio");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 4);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::xs);
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
     S().watch(mb, "nowPlayingBio", [mb, box, pop] {
@@ -794,13 +795,13 @@ GtkWidget *npBioHeader()
 
 GtkWidget *npBioFacts()
 {
-    GtkWidget *box = vbox(10);
+    GtkWidget *box = vbox(sp::m);
     gtk_widget_set_name(box, "np-bio-facts");
     S().watch(box, "nowPlayingArtist", [box] {
         clearChildren(box);
         JsonObject *ar = S().propObj("nowPlayingArtist");
         auto fact = [&](const std::string &name, GtkWidget *value) {
-            GtkWidget *v = vbox(2);
+            GtkWidget *v = vbox(sp::xs);
             gtk_box_append(GTK_BOX(v), label(name, {"dim-label", "caption-heading"}));
             gtk_box_append(GTK_BOX(v), value);
             gtk_box_append(GTK_BOX(box), v);

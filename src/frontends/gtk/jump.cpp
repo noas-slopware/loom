@@ -7,6 +7,7 @@
 // (browserAlphaNavJump). The bubble shows the section label (browserSections) of the rows on screen while the list scrolls.
 // docs/ipc-protocol.md "Library browsers (parity batch 4)".
 #include "shell.h"
+#include "spacing.h"
 
 #include "widgets.h"
 
@@ -252,7 +253,7 @@ void installJump(GtkWidget *overlay)
     gtk_widget_set_halign(g_jump.panel, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(g_jump.panel, GTK_ALIGN_CENTER);
     gtk_widget_set_name(g_jump.panel, "jump-panel");
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     addClasses(box, {"osd", "jump-panel"});
     gtk_widget_set_size_request(box, 260, -1);
     g_jump.text = label("", {"jump-text"}, 0.5f);
@@ -276,7 +277,7 @@ void installJump(GtkWidget *overlay)
     addClasses(g_jump.bubble, {"osd", "scroll-bubble"});
     gtk_widget_set_halign(g_jump.bubble, GTK_ALIGN_END);
     gtk_widget_set_valign(g_jump.bubble, GTK_ALIGN_START);
-    gtk_widget_set_margin_end(g_jump.bubble, 22);
+    gtk_widget_set_margin_end(g_jump.bubble, sp::xl);
     gtk_widget_set_can_target(g_jump.bubble, FALSE);
     gtk_widget_set_name(g_jump.bubble, "scroll-bubble");
     g_jump.bubbleText = label("", {"title-3"});

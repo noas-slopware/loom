@@ -7,6 +7,7 @@
 //            you can add audio devices at any time.", "Go back".
 // Roon runs them when a Core is set up; Loom offers them once per Core that has no enabled music location (offerSetupWizard).
 #include "wizards.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "pages/lists.h"
@@ -141,12 +142,12 @@ void openSetupWizard(const std::string &step)
     gtk_stack_add_named(GTK_STACK(w->stack), ap, "audio");
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), w->stack);
 
-    GtkWidget *bottom = vbox(8);
-    setMargins(bottom, 12);
+    GtkWidget *bottom = vbox(sp::s);
+    setMargins(bottom, sp::m);
     w->footer = label("", {"dim-label", "caption"}, 0.0f);
     gtk_label_set_wrap(GTK_LABEL(w->footer), TRUE);
     gtk_box_append(GTK_BOX(bottom), w->footer);
-    GtkWidget *row = hbox(8);
+    GtkWidget *row = hbox(sp::s);
     gtk_widget_set_halign(row, GTK_ALIGN_END);
     w->back = gtk_button_new_with_label("Go back");
     gtk_widget_set_name(w->back, "wizard-back");

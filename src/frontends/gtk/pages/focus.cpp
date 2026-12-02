@@ -1,4 +1,5 @@
 #include "focus.h"
+#include "../spacing.h"
 
 #include "lists.h"
 
@@ -130,8 +131,8 @@ AdwDialog *newDialog(const std::string &title, int width, int height, GtkWidget 
 
 GtkWidget *bottomBar(std::initializer_list<GtkWidget *> buttons)
 {
-    GtkWidget *box = hbox(8);
-    setMargins(box, 12);
+    GtkWidget *box = hbox(sp::s);
+    setMargins(box, sp::m);
     gtk_widget_set_halign(box, GTK_ALIGN_END);
     for (GtkWidget *b : buttons)
         gtk_box_append(GTK_BOX(box), b);
@@ -179,8 +180,8 @@ void yearDialog(JsonObject *column)
             ys->hi = std::clamp(int(jint(x.obj(), "max", ys->maxY)), ys->lo, ys->maxY);
         }
     const std::string page = g_page;
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18, 18, 6, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l, sp::l, sp::s, sp::l);
     GtkWidget *summary = label("", {"title-4", "accent"}, 0.5f);
     gtk_widget_set_name(summary, "focus-year-summary");
     gtk_box_append(GTK_BOX(box), summary);
@@ -221,7 +222,7 @@ void yearDialog(JsonObject *column)
     gtk_range_set_value(GTK_RANGE(maxScale), ys->hi);
     // Roon's arrows step a handle by one year
     auto handleRow = [&](const char *title, GtkWidget *scale) {
-        GtkWidget *row = hbox(6);
+        GtkWidget *row = hbox(sp::s);
         GtkWidget *t = label(title, {"dim-label", "caption"});
         gtk_widget_set_size_request(t, 64, -1);
         gtk_box_append(GTK_BOX(row), t);
@@ -339,7 +340,7 @@ GtkWidget *heatMap(JsonObject *column, GtkWidget *fromEntry, GtkWidget *toEntry)
         return nullptr;
     std::sort(hs->years.begin(), hs->years.end());
     const int cell = 6, gap = 2, labelW = 40, headH = 14;
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *area = gtk_drawing_area_new();
     gtk_widget_set_name(area, "focus-added-heatmap");
     gtk_drawing_area_set_content_width(GTK_DRAWING_AREA(area), labelW + 53 * (cell + gap));
@@ -410,8 +411,8 @@ GtkWidget *heatMap(JsonObject *column, GtkWidget *fromEntry, GtkWidget *toEntry)
     gtk_box_append(GTK_BOX(box), sw);
     // one button per year: the whole year
     GtkWidget *yb = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(yb), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(yb), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(yb), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(yb), sp::s);
     for (int y : hs->years) {
         GtkWidget *b = gtk_button_new_with_label(std::to_string(y).c_str());
         addClasses(b, {"pill"});
@@ -428,8 +429,8 @@ GtkWidget *heatMap(JsonObject *column, GtkWidget *fromEntry, GtkWidget *toEntry)
 void dateRangeDialog(JsonObject *column)
 {
     const std::string minDate = jstr(column, "minDate"), maxDate = jstr(column, "maxDate");
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18, 18, 6, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l, sp::l, sp::s, sp::l);
     const std::string page = g_page;
     GtkWidget *note = label(std::string(thingOf() == std::string("albums") ? "Albums" : "Tracks") + " imported between two dates (YYYY-MM-DD).", {"dim-label"});   // Roon: "Import date"
     gtk_label_set_wrap(GTK_LABEL(note), TRUE);
@@ -455,8 +456,8 @@ void dateRangeDialog(JsonObject *column)
     gtk_editable_set_text(GTK_EDITABLE(to), curTo.c_str());
 
     GtkWidget *presets = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(presets), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(presets), 8);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(presets), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(presets), sp::s);
     struct Preset {
         const char *label;
         int days;   // -1: this year, 0: all time
@@ -528,8 +529,8 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
             curMin = std::clamp(int(jint(x.obj(), "min", lo)), lo, hi);
             curMax = std::clamp(int(jint(x.obj(), "max", hi)), curMin, hi);
         }
-    GtkWidget *box = vbox(12);
-    setMargins(box, 18, 18, 6, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::l, sp::l, sp::s, sp::l);
     GtkWidget *summary = label("", {"title-4", "accent"});
     gtk_box_append(GTK_BOX(box), summary);
     // Roon's popup: a min input, "-", a max input and a clear link on each; the values clamp to the stat range (LB-28)
@@ -541,7 +542,7 @@ void intRangeDialog(JsonObject *column, JsonObject *value)
     gtk_accessible_update_property(GTK_ACCESSIBLE(maxScale), GTK_ACCESSIBLE_PROPERTY_LABEL, "Maximum", -1);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(minScale), curMin);
     gtk_spin_button_set_value(GTK_SPIN_BUTTON(maxScale), curMax);
-    GtkWidget *inputs = hbox(8);
+    GtkWidget *inputs = hbox(sp::s);
     gtk_widget_set_halign(inputs, GTK_ALIGN_CENTER);
     GtkWidget *clearMin = iconButton("edit-clear-symbolic", "Clear the minimum", {"flat", "circular"});
     GtkWidget *clearMax = iconButton("edit-clear-symbolic", "Clear the maximum", {"flat", "circular"});
@@ -610,8 +611,8 @@ void listDialog(JsonObject *column)
     const std::string page = g_page;
     const bool remote = jstr(column, "more") == "remote";
 
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 6, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::s, sp::l);
     GtkWidget *entry = nullptr;
     // LB-29 "Focus on tags": whose tags (My Tags, each other profile) and Shared Tags; the picks ride along on every focusMore
     const bool isTags = cid.size() >= 4 && lower(cid).compare(cid.size() - 4, 4, "tags") == 0;
@@ -634,7 +635,7 @@ void listDialog(JsonObject *column)
         gtk_box_append(GTK_BOX(box), entry);
     }
     if (isTags && remote) {
-        GtkWidget *whose = hbox(12);
+        GtkWidget *whose = hbox(sp::m);
         std::vector<std::pair<std::string, std::string>> owners{{"", "My Tags"}};
         JsonArray *profs = S().propArr("profiles");
         for (guint i = 0; i < jlen(profs); ++i)
@@ -669,7 +670,7 @@ void listDialog(JsonObject *column)
     GtkWidget *inner = vbox(0);
     gtk_box_append(GTK_BOX(inner), st->list);
     st->status = label("", {"dim-label"}, 0.5f);
-    gtk_widget_set_margin_top(st->status, 24);
+    gtk_widget_set_margin_top(st->status, sp::xl);
     gtk_box_append(GTK_BOX(inner), st->status);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), inner);
     gtk_box_append(GTK_BOX(box), sw);
@@ -899,7 +900,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
     gtk_widget_add_css_class(mb, "focus-head");
     gtk_widget_set_halign(mb, GTK_ALIGN_START);
     gtk_widget_set_visible(mb, !(panel->wrapped && cid == "inspector2"));   // LB-122: the small-screen Inspector is one group, its second column goes under the first's heading
-    GtkWidget *in = hbox(4);
+    GtkWidget *in = hbox(sp::toolbar);
     if (isPinned)
         gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name("view-pin-symbolic"));
     gchar *up = g_utf8_strup(jstr(c, "title").c_str(), -1);
@@ -966,7 +967,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
         gtk_widget_set_name(b, ("focus-value-" + vid).c_str());
         if (on_)
             gtk_widget_add_css_class(b, "applied");
-        GtkWidget *bl = hbox(8);
+        GtkWidget *bl = hbox(sp::s);
         GtkWidget *name = label(jstr(v, "text"), {"focus-name"});
         gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(name), 1);
@@ -1084,8 +1085,8 @@ GtkWidget *chip(size_t index, const std::string &page)
     });
     gtk_box_append(GTK_BOX(pair), sign);
     GtkWidget *t = label(jstr(o, "text"));
-    gtk_widget_set_margin_start(t, 2);
-    gtk_widget_set_margin_end(t, 2);
+    gtk_widget_set_margin_start(t, sp::xs);
+    gtk_widget_set_margin_end(t, sp::xs);
     gtk_box_append(GTK_BOX(pair), t);
     GtkWidget *x = iconButton("window-close-symbolic", "Remove", {"flat", "circular"});
     gtk_widget_set_valign(x, GTK_ALIGN_CENTER);
@@ -1114,16 +1115,16 @@ GtkWidget *panel(const std::string &page, bool wrapped)
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(pn->scroller), TRUE);
     if (wrapped) {   // the dialog's wrap panel: the columns flow into rows, the scroller goes up and down
         pn->row = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(pn->row), 18);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(pn->row), 12);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(pn->row), sp::l);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(pn->row), sp::m);
         adw_wrap_box_set_natural_line_length(ADW_WRAP_BOX(pn->row), 200);
-        setMargins(pn->row, 12, 18, 12, 18);
+        setMargins(pn->row, sp::m, sp::l, sp::m, sp::l);
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(pn->scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(pn->scroller), FALSE);
         gtk_widget_set_vexpand(pn->scroller, TRUE);
     } else {
-        pn->row = hbox(18);
-        setMargins(pn->row, 12, 44, 12, 44);
+        pn->row = hbox(sp::l);
+        setMargins(pn->row, sp::m, 44, sp::m, 44);
     }
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(pn->scroller), pn->row);
     gtk_overlay_set_child(GTK_OVERLAY(card), pn->scroller);
@@ -1134,7 +1135,7 @@ GtkWidget *panel(const std::string &page, bool wrapped)
         GtkWidget *b = iconButton(side ? "go-next-symbolic" : "go-previous-symbolic", side ? "Scroll right" : "Scroll left", {"circular", "osd"});
         gtk_widget_set_halign(b, side ? GTK_ALIGN_END : GTK_ALIGN_START);
         gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
-        setMargins(b, 0, 6, 0, 6);
+        setMargins(b, 0, sp::s, 0, sp::s);
         gtk_overlay_add_overlay(GTK_OVERLAY(card), b);
         (side ? pn->right : pn->left) = b;
         GtkWidget *sc = pn->scroller;
@@ -1170,7 +1171,7 @@ GtkWidget *panel(const std::string &page, bool wrapped)
         const std::string fp = S().propStr("focusPage");
         JsonArray *cols = (fp.empty() ? std::string("albums") : fp) == pn->page ? S().propArr("focusColumns") : nullptr;
         if (!jlen(cols)) {
-            GtkWidget *l = hbox(12);
+            GtkWidget *l = hbox(sp::m);
             gtk_widget_set_halign(l, GTK_ALIGN_CENTER);
             gtk_box_append(GTK_BOX(l), adw_spinner_new());
             if (pn->wrapped)
@@ -1271,17 +1272,17 @@ void smartPlaylistCard(const std::string &pageArg, const std::string &error)
     adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "create", ADW_RESPONSE_SUGGESTED);
     adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "create");
     adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
-    GtkWidget *content = vbox(12);
+    GtkWidget *content = vbox(sp::m);
     adw_alert_dialog_set_prefer_wide_layout(ADW_ALERT_DIALOG(d), TRUE);
-    GtkWidget *card = vbox(8);
+    GtkWidget *card = vbox(sp::s);
     addClasses(card, {"card"});
-    setMargins(card, 12);
+    setMargins(card, sp::m);
     gtk_widget_set_hexpand(card, TRUE);
     GtkWidget *kindLabel = label(tracks ? "TRACK FOCUS" : "ALBUM FOCUS", {"caption-heading", "dim-label"});
     gtk_box_append(GTK_BOX(card), kindLabel);
     GtkWidget *chips = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
     for (const J &f : applied(page)) {
         GtkWidget *c = label((jbool(f.obj(), "exclude") ? "Not " : "") + jstr(f.obj(), "text"), {"heading"});
         adw_wrap_box_append(ADW_WRAP_BOX(chips), c);
@@ -1352,8 +1353,8 @@ void openMiniFocus(const std::string &pageArg)
     const bool sortable = page == "albums" || page == "tracks";
     GtkWidget *box = vbox(0);
     if (sortable) {
-        GtkWidget *top = hbox(8);
-        setMargins(top, 6, 18, 0, 18);
+        GtkWidget *top = hbox(sp::s);
+        setMargins(top, sp::s, sp::l, 0, sp::l);
         gtk_box_append(GTK_BOX(top), label("Sort by", {"heading"}));
         gtk_box_append(GTK_BOX(top), sortButton(page));
         gtk_box_append(GTK_BOX(box), top);
@@ -1373,8 +1374,8 @@ void openMiniFocus(const std::string &pageArg)
         buttons.push_back(sp);
     }
     buttons.push_back(done);
-    GtkWidget *bar = hbox(8);
-    setMargins(bar, 12);
+    GtkWidget *bar = hbox(sp::s);
+    setMargins(bar, sp::m);
     gtk_widget_set_halign(bar, GTK_ALIGN_END);
     for (GtkWidget *b : buttons)
         gtk_box_append(GTK_BOX(bar), b);
@@ -1409,7 +1410,7 @@ namespace {
 GtkWidget *labelledToggle(const char *icon, const std::string &text, const std::string &tooltip)
 {
     GtkWidget *b = gtk_toggle_button_new();
-    GtkWidget *in = hbox(6);
+    GtkWidget *in = hbox(sp::s);
     GtkWidget *ic = gtk_image_new_from_icon_name(icon);
     gtk_box_append(GTK_BOX(in), ic);
     gtk_box_append(GTK_BOX(in), label(text));
@@ -1441,16 +1442,16 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
 
     GtkWidget *box = vbox(0);
     g_object_set_data_full(G_OBJECT(box), "bar", bar, +[](gpointer d) { delete static_cast<Bar *>(d); });
-    GtkWidget *tools = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 12);
-    setMargins(tools, 6, 24, 8, 24);
+    GtkWidget *tools = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, sp::m);
+    gutterMargins(tools, sp::s, sp::s);
     gtk_box_append(GTK_BOX(box), tools);
     GtkWidget *left = adw_wrap_box_new();
     bar->left = left;
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(left), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(left), 8);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(left), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(left), sp::s);
     gtk_widget_set_hexpand(left, TRUE);
     gtk_box_append(GTK_BOX(tools), left);
-    GtkWidget *right = hbox(8);
+    GtkWidget *right = hbox(sp::s);
     gtk_widget_set_valign(right, GTK_ALIGN_START);
     gtk_box_append(GTK_BOX(tools), right);
 
@@ -1510,7 +1511,7 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
     if (spec.focus) {
         revealer = gtk_revealer_new();
         GtkWidget *panelW = panel(page);
-        setMargins(panelW, 0, 24, 8, 24);
+        setMargins(panelW, 0, sp::xl, sp::s, sp::xl);
         gtk_revealer_set_child(GTK_REVEALER(revealer), panelW);
         gtk_box_append(GTK_BOX(box), revealer);
         // Focus open: the Core recomputes the columns' counts only while somebody watches, one page at a time.

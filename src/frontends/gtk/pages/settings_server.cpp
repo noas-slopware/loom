@@ -3,6 +3,7 @@
 // (docs/ipc-protocol.md "Core settings", "Settings that need the Core"). Backups and Library live in their own files.
 // Nothing here logs in or out: the daemon has no such call.
 #include "settings.h"
+#include "../spacing.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -41,7 +42,7 @@ GtkWidget *linkRow(const std::string &text, const std::string &url)
     GtkWidget *row = gtk_list_box_row_new();
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
     GtkWidget *b = webButton(text, url);
-    setMargins(b, 6, 12, 6, 12);
+    setMargins(b, sp::s, sp::m, sp::s, sp::m);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), b);
     return row;
 }
@@ -512,8 +513,8 @@ GtkWidget *updateModeButton()
     gtk_widget_set_tooltip_text(mb, "Update settings");
     gtk_widget_set_name(mb, "updates-mode");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     struct M {
         const char *mode, *text;
     };
@@ -529,7 +530,7 @@ GtkWidget *updateModeButton()
         else
             first = ck;
         gtk_widget_set_name(ck, (std::string("updates-mode-") + m.mode).c_str());
-        setMargins(ck, 4, 8, 4, 8);
+        setMargins(ck, sp::xs, sp::s, sp::xs, sp::s);
         gtk_box_append(GTK_BOX(box), ck);
         checks.push_back(ck);
     }
@@ -566,8 +567,8 @@ GtkWidget *deviceInfoButton(std::function<std::vector<std::pair<std::string, std
     gtk_widget_set_tooltip_text(mb, "Device info");
     gtk_widget_set_name(mb, "device-info");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(4);
-    setMargins(box, 12);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::m);
     gtk_popover_set_child(GTK_POPOVER(pop), box);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
     st().watchMany(box, props, [box, rows] {
@@ -645,7 +646,7 @@ void serverVersionGroup(GtkWidget *page)
     gtk_label_set_wrap(GTK_LABEL(logText), TRUE);
     gtk_label_set_xalign(GTK_LABEL(logText), 0);
     gtk_label_set_selectable(GTK_LABEL(logText), TRUE);
-    setMargins(logText, 12);
+    setMargins(logText, sp::m);
     gtk_widget_set_visible(log, FALSE);
     adw_expander_row_add_row(ADW_EXPANDER_ROW(log), logText);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), log);

@@ -2,6 +2,7 @@
 // GtkColumnView whose header sorts (the Core owns the order: chooseSort), a column chooser with
 // Restore defaults, and on a phone two-line rows. History groups its plays under day headings.
 #include "home_more.h"
+#include "../spacing.h"
 #include "lists.h"
 
 #include "focus.h"
@@ -79,10 +80,10 @@ GtkWidget *cellLabel(float xalign, bool dim)
     GtkWidget *l = label("", dim ? std::initializer_list<const char *>{"dim-label"} : std::initializer_list<const char *>{}, xalign);
     gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
-    gtk_widget_set_margin_start(l, 8);
-    gtk_widget_set_margin_end(l, 8);
-    gtk_widget_set_margin_top(l, 10);
-    gtk_widget_set_margin_bottom(l, 10);
+    gtk_widget_set_margin_start(l, sp::s);
+    gtk_widget_set_margin_end(l, sp::s);
+    gtk_widget_set_margin_top(l, sp::m);
+    gtk_widget_set_margin_bottom(l, sp::m);
     gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
     return l;
 }
@@ -139,8 +140,8 @@ Cell *peopleCell(const char *listRole, const char *textRole)
     GtkWidget *l = linkLabel("", {"dim-label"}, 0.0f);
     gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
-    gtk_widget_set_margin_start(l, 8);
-    gtk_widget_set_margin_end(l, 8);
+    gtk_widget_set_margin_start(l, sp::s);
+    gtk_widget_set_margin_end(l, sp::s);
     gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
     c->root = l;
     const std::string lr = listRole, tr = textRole;
@@ -166,10 +167,10 @@ Cell *linkCell(std::string keyRole, std::string textRole, std::string kind)
     gtk_label_set_wrap(GTK_LABEL(l), FALSE);
     gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(l), 1);
-    gtk_widget_set_margin_start(l, 8);
-    gtk_widget_set_margin_end(l, 8);
-    gtk_widget_set_margin_top(l, 10);
-    gtk_widget_set_margin_bottom(l, 10);
+    gtk_widget_set_margin_start(l, sp::s);
+    gtk_widget_set_margin_end(l, sp::s);
+    gtk_widget_set_margin_top(l, sp::m);
+    gtk_widget_set_margin_bottom(l, sp::m);
     gtk_widget_set_valign(l, GTK_ALIGN_CENTER);
     c->root = l;
     c->bind = [l, keyRole, textRole, kind](JsonObject *row, guint) {
@@ -281,11 +282,11 @@ Cell *sourceCell()
 Cell *titleCell(const char *placeholder, bool firstOnly = false)
 {
     auto *c = new Cell;
-    GtkWidget *box = hbox(10);
-    gtk_widget_set_margin_start(box, 8);
-    gtk_widget_set_margin_end(box, 8);
-    gtk_widget_set_margin_top(box, 5);
-    gtk_widget_set_margin_bottom(box, 5);
+    GtkWidget *box = hbox(sp::m);
+    gtk_widget_set_margin_start(box, sp::s);
+    gtk_widget_set_margin_end(box, sp::s);
+    gtk_widget_set_margin_top(box, sp::s);
+    gtk_widget_set_margin_bottom(box, sp::s);
     GtkWidget *ov = gtk_overlay_new();
     GtkWidget *art = cover("", 40, CoverShape::Square, placeholder);
     gtk_overlay_set_child(GTK_OVERLAY(ov), art);
@@ -313,7 +314,7 @@ Cell *titleCell(const char *placeholder, bool firstOnly = false)
     auto *first = new bool(true);
     g_object_set_data_full(G_OBJECT(box), "track-key", key, +[](gpointer p) { delete static_cast<std::string *>(p); });
     g_object_set_data_full(G_OBJECT(box), "first", first, +[](gpointer p) { delete static_cast<bool *>(p); });
-    GtkWidget *icons = hbox(4);
+    GtkWidget *icons = hbox(sp::toolbar);
     gtk_widget_set_valign(icons, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(box), icons);
     c->bind = [art, scrim, t, key, first, firstOnly, icons](JsonObject *row, guint pos) {
@@ -469,7 +470,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
                 GtkWidget *wrap = hbox(0);
                 GtkWidget *check = gtk_check_button_new();
                 gtk_widget_set_valign(check, GTK_ALIGN_CENTER);
-                gtk_widget_set_margin_start(check, 10);
+                gtk_widget_set_margin_start(check, sp::m);
                 gtk_widget_set_name(check, "row-check");
                 gtk_widget_set_visible(check, cc->t->spec.sel->on());
                 g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
@@ -559,7 +560,7 @@ GtkWidget *makeTable(const TableSpec &spec, GtkWidget **chooser)
         GtkListItemFactory *hf = gtk_signal_list_item_factory_new();
         g_signal_connect(hf, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
             GtkWidget *l = label("", {"heading"});
-            setMargins(l, 6, 8, 6, 12);
+            setMargins(l, sp::s, sp::s, sp::s, sp::m);
             gtk_list_header_set_child(GTK_LIST_HEADER(obj), l);
         }), nullptr);
         g_signal_connect(hf, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
@@ -734,8 +735,8 @@ GtkWidget *narrowList(const TableSpec &spec)
     g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
         auto *ctx = static_cast<NarrowCtx *>(ud);
         auto *n = new NCell;
-        GtkWidget *box = hbox(12);
-        setMargins(box, 6, 8, 6, 12);
+        GtkWidget *box = hbox(sp::m);
+        setMargins(box, sp::s, sp::s, sp::s, sp::m);
         if (ctx->spec->sel) {
             n->check = gtk_check_button_new();
             gtk_widget_set_valign(n->check, GTK_ALIGN_CENTER);
@@ -757,7 +758,7 @@ GtkWidget *narrowList(const TableSpec &spec)
         gtk_overlay_add_overlay(GTK_OVERLAY(ov), n->scrim);
         gtk_widget_set_valign(ov, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(box), ov);
-        GtkWidget *col = vbox(1);
+        GtkWidget *col = vbox(sp::xs);
         gtk_widget_set_hexpand(col, TRUE);
         gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
         n->title = label("");
@@ -821,7 +822,7 @@ GtkWidget *narrowList(const TableSpec &spec)
         GtkListItemFactory *hf = gtk_signal_list_item_factory_new();
         g_signal_connect(hf, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
             GtkWidget *l = label("", {"heading"});
-            setMargins(l, 18, 6, 6, 12);
+            setMargins(l, sp::l, sp::s, sp::s, sp::m);
             gtk_list_header_set_child(GTK_LIST_HEADER(obj), l);
         }), nullptr);
         g_signal_connect(hf, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
@@ -881,8 +882,9 @@ GtkWidget *scrollerFor(GtkWidget *child, int maxSize)
 {
     GtkWidget *clamp = adw_clamp_scrollable_new();
     adw_clamp_scrollable_set_maximum_size(ADW_CLAMP_SCROLLABLE(clamp), maxSize);
-    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), 900);
+    adw_clamp_scrollable_set_tightening_threshold(ADW_CLAMP_SCROLLABLE(clamp), maxSize);   // no tightening: the block fills the page column up to its maximum
     adw_clamp_scrollable_set_child(ADW_CLAMP_SCROLLABLE(clamp), child);
+    gtk_widget_add_css_class(child, "page-block");   // the page gutter on both sides
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_widget_set_vexpand(sw, TRUE);
@@ -930,8 +932,8 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
     GtkWidget *sortBtn = nullptr;
     if (!keep->page.empty()) {
         // On a phone the header is full: the sort menu gets a row of its own under it.
-        GtkWidget *row = hbox(6);
-        setMargins(row, 4, 12, 4, 12);
+        GtkWidget *row = hbox(sp::s);
+        setMargins(row, 0, sp::m, 0, sp::m);
         gtk_box_append(GTK_BOX(row), label("Sort by", {"dim-label"}));
         gtk_box_append(GTK_BOX(row), sortButton(keep->page));
         adw_toolbar_view_add_top_bar(p.toolbar, row);

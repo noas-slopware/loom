@@ -4,6 +4,7 @@
 // and status lines, "Uncertified", Enable (with Roon's product picker, AirPlay code or password) and the settings menu
 // (Device setup, Retry, Remove, Force Exit, Device info, Disable).
 #include "pages.h"
+#include "../spacing.h"
 #include "settings.h"
 
 #include "../zones.h"
@@ -84,7 +85,7 @@ void enableAirPlay(JsonObject *d)
 void uncertifiedDialog(JsonObject *d, std::function<void()> enable)
 {
     AdwDialog *dlg = adw_alert_dialog_new("There's a problem with this device.", nullptr);
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     gtk_box_append(GTK_BOX(box), label(jstr(d, "name") + (jstr(d, "ip").empty() ? "" : " (" + jstr(d, "ip") + ")"), {"heading"}, 0.5f));
     for (const char *t : {"Unfortunately, the manufacturer has not yet completed certification for this device.",
                           "Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon."}) {
@@ -123,7 +124,7 @@ void enableDevice(JsonObject *d)
 void addHqPlayer()
 {
     AdwDialog *d = adw_alert_dialog_new("Add HQPlayer output", nullptr);
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *t = label("Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave "
                          "\"localhost\".");
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
@@ -172,7 +173,7 @@ void addHqPlayer()
                         continue;
                     known->insert("done");
                     AdwDialog *ok = adw_alert_dialog_new("HQPlayer added!", nullptr);
-                    GtkWidget *b = vbox(8);
+                    GtkWidget *b = vbox(sp::s);
                     gtk_box_append(GTK_BOX(b), label(jstr(dv, "name"), {"heading"}, 0.5f));
                     GtkWidget *l = label("To configure your HQPlayer zone, visit Audio Settings.", {}, 0.5f);
                     gtk_label_set_wrap(GTK_LABEL(l), TRUE);
@@ -197,8 +198,8 @@ GtkWidget *deviceMenu(JsonObject *d)
     const std::string oid = jstr(d, "oid");
     gtk_widget_set_name(mb, ("audio-device-menu-" + oid).c_str());
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 4);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::xs);
     auto item = [&](const char *text, const char *name, std::function<void()> fn) {
         GtkWidget *b = gtk_button_new_with_label(text);
         addClasses(b, {"flat"});
@@ -269,7 +270,7 @@ GtkWidget *deviceRow(JsonObject *d)
         GtkWidget *t = label("This device has not been certified by Roon Labs and may not function properly.");
         gtk_label_set_wrap(GTK_LABEL(t), TRUE);
         gtk_label_set_max_width_chars(GTK_LABEL(t), 32);
-        setMargins(t, 8);
+        setMargins(t, sp::s);
         gtk_popover_set_child(GTK_POPOVER(pop), t);
         gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), mb);

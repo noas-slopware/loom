@@ -2,6 +2,7 @@
 // row menu, the Add / Edit dialog with the options, the folder picker that browses the Core's own
 // filesystem and the network share dialog.
 #include "settings.h"
+#include "../spacing.h"
 #include "../weblinks.h"
 
 #include <adwaita.h>
@@ -202,8 +203,8 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
         const std::string def = jstr(d0, "default");
         st().call("storageEntries", J{{"drive", jstr(d0, "oid")}, {"entry", (def.empty() || def == "0") ? jstr(d0, "root") : def}});
     }
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m);
     // drive picker, with network shares
     GtkWidget *dg = adw_preferences_group_new();
     std::vector<std::string> titles, oids, roots;
@@ -291,9 +292,9 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
         gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
         gtk_widget_set_hexpand(scroll, TRUE);
         gtk_widget_set_valign(scroll, GTK_ALIGN_CENTER);
-        gtk_widget_set_margin_start(scroll, 12);
-        gtk_widget_set_margin_end(scroll, 12);
-        gtk_widget_set_margin_bottom(scroll, 6);
+        gtk_widget_set_margin_start(scroll, sp::m);
+        gtk_widget_set_margin_end(scroll, sp::m);
+        gtk_widget_set_margin_bottom(scroll, sp::s);
         g_object_set_data(G_OBJECT(here), "crumbs", scroll);
     }
     GtkWidget *up = iconButton("go-up-symbolic", "Up", {"flat", "circular"});
@@ -573,7 +574,7 @@ void openForm(JsonObject *loc)
     gtk_widget_set_name(add, "form-pattern-add");
     // Roon's hint under the field: how Enter adds, or how many it will add
     GtkWidget *hint = label("Press Enter to add. Separate several with a semi-colon ( ; )", {"caption", "dim-label"});
-    gtk_widget_set_margin_top(hint, 6);
+    gtk_widget_set_margin_top(hint, sp::s);
     on(add, "changed", [add, hint] {
         const std::string t = gtk_editable_get_text(GTK_EDITABLE(add));
         int n = 0;
@@ -663,8 +664,8 @@ GtkWidget *rowMenu(JsonObject *l)
     gtk_widget_set_tooltip_text(mb, "More");
     gtk_widget_set_name(mb, "storage-menu");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     int shown = 0;
     for (Item &it : items) {
         if (!it.show)
@@ -691,7 +692,7 @@ GtkWidget *rowMenu(JsonObject *l)
 void confirmItunesRemove(const std::string &oid)
 {
     AdwDialog *d = adw_alert_dialog_new("Remove iTunes library", nullptr);
-    GtkWidget *box = vbox(10);
+    GtkWidget *box = vbox(sp::m);
     gtk_box_append(GTK_BOX(box), webLabel("Roon has a new and improved way to import your iTunes library and playlists."));
     gtk_box_append(GTK_BOX(box), webLabel("You can continue to use Roon's previous iTunes integration for now, but this functionality is no longer available to new "
                                           "users and may eventually be phased out. Finally, because our older iTunes functionality has been replaced, "

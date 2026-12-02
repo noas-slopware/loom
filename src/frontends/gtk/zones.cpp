@@ -1,6 +1,7 @@
 // Roon's zone picker rows, Zone grouping ("Currently in zone", "Add to zone", "Why?", Zone info), Transfer zone, the
 // sleep timer and Zone settings (name, crossfade, leveling, the zone's audio devices). popups.broo.
 #include "zones.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "player.h"
@@ -80,7 +81,7 @@ GtkWidget *endpointNameEntry(JsonObject *o)
 GtkWidget *endpointLines(JsonObject *o, bool editable, bool renameWhenEmpty = false)
 {
     GtkWidget *box = vbox(0);
-    GtkWidget *line = hbox(4);
+    GtkWidget *line = hbox(sp::xs);
     if (editable || (renameWhenEmpty && jstr(o, "endpointName").empty()))
         gtk_box_append(GTK_BOX(line), endpointNameEntry(o));
     else {
@@ -187,7 +188,7 @@ void groupAdd(GtkWidget *g, GtkWidget *row)
 GtkWidget *boxRow(GtkWidget *child, bool activatable)
 {
     GtkWidget *row = gtk_list_box_row_new();
-    setMargins(child, 8, 12, 8, 12);
+    setMargins(child, sp::s, sp::m, sp::s, sp::m);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), child);
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), activatable);
     return row;
@@ -228,7 +229,7 @@ void fillZonePicker(GtkWidget *box, GtkWidget *pop)
         gtk_label_set_wrap(GTK_LABEL(msg), TRUE);
         gtk_label_set_max_width_chars(GTK_LABEL(msg), 32);
         gtk_widget_set_name(msg, "zones-none");
-        setMargins(msg, 12);
+        setMargins(msg, sp::m);
         g_signal_connect(msg, "activate-link", cb(+[](GtkLabel *, const char *, gpointer p) -> gboolean {
             gtk_popover_popdown(GTK_POPOVER(p));
             openSettings("audio");
@@ -245,13 +246,13 @@ void fillZonePicker(GtkWidget *box, GtkWidget *pop)
             zo = live;
         const std::string id = jstr(zo, "id");
         const bool isCur = id == cur;
-        GtkWidget *h = hbox(12);
+        GtkWidget *h = hbox(sp::m);
         GtkWidget *icon = gtk_image_new_from_icon_name(zoneIconName(jstr(zo, "iconKey")));
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 24);
         gtk_widget_set_valign(icon, GTK_ALIGN_START);
-        gtk_widget_set_margin_top(icon, 2);
+        gtk_widget_set_margin_top(icon, sp::xs);
         gtk_box_append(GTK_BOX(h), icon);
-        GtkWidget *texts = vbox(2);
+        GtkWidget *texts = vbox(sp::xs);
         gtk_widget_set_hexpand(texts, TRUE);
         GtkWidget *name = label(jstr(zo, "name"), isCur ? std::initializer_list<const char *>{"heading"} : std::initializer_list<const char *>{"body"});
         gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
@@ -305,11 +306,11 @@ void fillZonePicker(GtkWidget *box, GtkWidget *pop)
     }
 
     GtkWidget *btns = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(btns), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(btns), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(btns), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(btns), sp::s);
     adw_wrap_box_set_justify_last_line(ADW_WRAP_BOX(btns), ADW_JUSTIFY_NONE);
     gtk_widget_set_halign(btns, GTK_ALIGN_END);
-    gtk_widget_set_margin_top(btns, 6);
+    gtk_widget_set_margin_top(btns, sp::s);
     bool anyPlaying = false;
     for (guint i = 0; i < jlen(zones); ++i)
         anyPlaying = anyPlaying || jstr(jat(zones, i), "state") == "playing";
@@ -382,7 +383,7 @@ void openGroupZones()
     onClick(cancel, [dlg] { adw_dialog_close(dlg); });
 
     GtkWidget *status = adw_preferences_group_new();
-    GtkWidget *spin = hbox(8);
+    GtkWidget *spin = hbox(sp::s);
     gtk_box_append(GTK_BOX(spin), adw_spinner_new());
     GtkWidget *spinText = label("Linking...", {"dim-label"});
     gtk_box_append(GTK_BOX(spin), spinText);
@@ -405,7 +406,7 @@ void openGroupZones()
         JsonArray *outs = jarr(z, "outputs");
         gtk_widget_set_visible(ungroup, jlen(outs) > 1);
         auto tickRow = [&](GtkWidget *g, GtkWidget *content, const std::vector<std::string> &ids, const std::string &name) {
-            GtkWidget *h = hbox(12);
+            GtkWidget *h = hbox(sp::m);
             GtkWidget *check = gtk_check_button_new();
             const bool on = !ids.empty() && std::all_of(ids.begin(), ids.end(), [&](const std::string &o) { return st->ticked.count(o) > 0; });
             gtk_check_button_set_active(GTK_CHECK_BUTTON(check), on);
@@ -453,8 +454,8 @@ void openGroupZones()
             JsonObject *cz = zoneById(zid);
             if (!cz)
                 continue;
-            GtkWidget *content = hbox(8);
-            GtkWidget *texts = vbox(2);
+            GtkWidget *content = hbox(sp::s);
+            GtkWidget *texts = vbox(sp::xs);
             gtk_widget_set_hexpand(texts, TRUE);
             auto [t, sub] = zoneNowPlaying(cz);
             GtkWidget *tl = label(t, {t == "Nothing playing" ? "dim-label" : "body"});
@@ -549,7 +550,7 @@ void openGroupWhy(const std::vector<std::string> &zoneIds)
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);
     }
     GtkWidget *g2 = prefGroup(page, nullptr);
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     GtkWidget *t1 = label("It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)", {});
     gtk_label_set_wrap(GTK_LABEL(t1), TRUE);
     GtkWidget *t2 = label("Zones that use RAAT (like Roon Bridge or Roon Ready devices) can be linked with each other, "
@@ -623,21 +624,21 @@ void openTransfer()
     AdwDialog *dlg = pageDialog("Transfer zone", 420, &page);
     GtkWidget *gSrc = prefGroup(page, nullptr);
     {
-        GtkWidget *h = hbox(12);
+        GtkWidget *h = hbox(sp::m);
         GtkWidget *icon = gtk_image_new_from_icon_name(zoneIconName(jstr(src, "iconKey")));
         gtk_image_set_pixel_size(GTK_IMAGE(icon), 32);
         gtk_widget_set_valign(icon, GTK_ALIGN_START);
         gtk_box_append(GTK_BOX(h), icon);
-        GtkWidget *texts = vbox(2);
+        GtkWidget *texts = vbox(sp::xs);
         gtk_box_append(GTK_BOX(texts), label(jstr(src, "name"), {"heading"}));
         JsonArray *outs = jarr(src, "outputs");
         for (guint i = 0; i < jlen(outs); ++i)
             gtk_box_append(GTK_BOX(texts), endpointLines(jat(outs, i), false));
         gtk_box_append(GTK_BOX(h), texts);
-        setMargins(h, 4);
+        setMargins(h, sp::xs);
         adw_preferences_group_add(ADW_PREFERENCES_GROUP(gSrc), h);
     }
-    GtkWidget *status = hbox(8);
+    GtkWidget *status = hbox(sp::s);
     gtk_box_append(GTK_BOX(status), adw_spinner_new());
     gtk_box_append(GTK_BOX(status), label("Transferring...", {"dim-label"}));
     gtk_widget_set_halign(status, GTK_ALIGN_CENTER);
@@ -698,7 +699,7 @@ void openSleepTimer()
     GtkWidget *g = prefGroup(page, nullptr);
     static const int kStops[] = {15, 30, 45, 60, 120};
     static const char *kLabels[] = {"15 min", "30 min", "45 min", "1 hr", "2 hrs"};
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     GtkWidget *zoneName = label(jstr(S().currentZone(), "name"), {"heading"}, 0.5f);
     gtk_box_append(GTK_BOX(box), zoneName);
     JsonArray *outs = jarr(S().currentZone(), "outputs");
@@ -737,7 +738,7 @@ void openSleepTimer()
     gtk_widget_set_name(cancel, "sleep-cancel");
     gtk_box_append(GTK_BOX(box), set);
     gtk_box_append(GTK_BOX(box), cancel);
-    setMargins(box, 6);
+    setMargins(box, sp::s);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), box);
     // the slider starts at the stop of the last duration
     {
@@ -919,7 +920,7 @@ void openZoneSettings()
             gtk_widget_grab_focus(btn);
             GtkWidget *tip = gtk_popover_new();
             GtkWidget *t = label("Set volume limits here", {"heading"});
-            setMargins(t, 6);
+            setMargins(t, sp::s);
             gtk_popover_set_child(GTK_POPOVER(tip), t);
             gtk_popover_set_autohide(GTK_POPOVER(tip), TRUE);
             gtk_widget_add_css_class(tip, "limits-tip");

@@ -3,6 +3,7 @@
 // per Core (`cores`, `chooseCore`), "Looking for your Roon Server" while none is found, "Waiting for your Roon Server" when the chosen
 // one does not answer, the busy spinner window, the back / forward arrows at the window's edges and tooltips with key caps.
 #include "shell.h"
+#include "spacing.h"
 
 #include "pages/settings.h"
 #include "widgets.h"
@@ -34,7 +35,7 @@ void fillConnect(GtkWidget *holder)
     const std::string coreId = S().propStr("coreId"), link_ = S().propStr("internalLink");
     const bool phone = windowCollapsed();
     AdwStatusPage *sp = ADW_STATUS_PAGE(adw_status_page_new());
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     gtk_widget_set_halign(box, GTK_ALIGN_CENTER);
     gtk_widget_set_size_request(box, phone ? 320 : 420, -1);
     if (!coreId.empty() && !jlen(cores)) {
@@ -165,8 +166,8 @@ void busySpinner(const std::string &text, const char *untilProp)
     AdwDialog *d = adw_dialog_new();
     adw_dialog_set_can_close(d, TRUE);
     adw_dialog_set_content_width(d, 220);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 24);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::xl);
     GtkWidget *spin = adw_spinner_new();
     gtk_widget_set_size_request(spin, 40, 40);
     gtk_box_append(GTK_BOX(box), spin);
@@ -192,7 +193,7 @@ void installEdgeArrows(GtkWidget *overlay)
     gtk_widget_set_name(right, "edge-forward");
     for (GtkWidget *b : {left, right}) {
         gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
-        setMargins(b, 10);
+        setMargins(b, sp::m);
         gtk_widget_set_visible(b, FALSE);
         gtk_overlay_add_overlay(GTK_OVERLAY(overlay), b);
     }

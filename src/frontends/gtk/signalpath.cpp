@@ -1,4 +1,5 @@
 #include "signalpath.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "widgets.h"
@@ -172,14 +173,14 @@ std::string speedText(double v)
 GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool last)
 {
     const std::string key = epId + "/" + jstr(st, "uid");
-    GtkWidget *wrap = hbox(2);
+    GtkWidget *wrap = hbox(sp::xs);
     gtk_box_append(GTK_BOX(wrap), railArea(first, last));
     GtkWidget *col = vbox(0);
     gtk_widget_set_hexpand(col, TRUE);
     GtkWidget *btn = gtk_button_new();
     addClasses(btn, {"flat", "stage-row"});
     gtk_widget_set_name(btn, "sp-stage");
-    GtkWidget *row = hbox(10);
+    GtkWidget *row = hbox(sp::m);
     // Roon's leading bubble per stage (st.bubble): the streaming kind of an output, MQA, the last stage's output, or
     // for the source the format in caps
     {
@@ -212,7 +213,7 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
             gtk_box_append(GTK_BOX(row), bubble);
         }
     }
-    GtkWidget *text = vbox(1);
+    GtkWidget *text = vbox(sp::xs);
     gtk_widget_set_hexpand(text, TRUE);
     gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
     GtkWidget *title = label(jstr(st, "title"));
@@ -243,7 +244,7 @@ GtkWidget *stageRow(const std::string &epId, JsonObject *st, bool first, bool la
     gtk_label_set_wrap_mode(GTK_LABEL(more), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(more), 1);
     gtk_label_set_selectable(GTK_LABEL(more), FALSE);
-    setMargins(more, 0, 12, 10, 10);
+    setMargins(more, 0, sp::m, sp::m, sp::m);
     gtk_widget_add_css_class(more, "stage-learn");
     gtk_revealer_set_child(GTK_REVEALER(rev), more);
     gtk_revealer_set_reveal_child(GTK_REVEALER(rev), g_openStages.count(key) > 0);
@@ -295,9 +296,9 @@ void fillCard(GtkWidget *root)
         const std::string id = jstr(ep, "id");
         const bool fold = shown > 1;
         const bool open = !fold || g_collapsed.count(id) == 0;
-        GtkWidget *block = vbox(2);
-        gtk_widget_set_margin_top(block, 8);
-        GtkWidget *head = hbox(8);
+        GtkWidget *block = vbox(sp::xs);
+        gtk_widget_set_margin_top(block, sp::s);
+        GtkWidget *head = hbox(sp::s);
         GtkWidget *name = label(jstr(ep, "name").empty() ? "Unnamed" : jstr(ep, "name"), fold ? std::initializer_list<const char *>{"heading"} : std::initializer_list<const char *>{"dim-label", "caption-heading"});
         gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(name), 1);
@@ -314,7 +315,7 @@ void fillCard(GtkWidget *root)
             addClasses(toggle, {"flat", "ep-head"});
             gtk_widget_set_name(toggle, "sp-endpoint");
             gtk_widget_set_hexpand(toggle, TRUE);
-            GtkWidget *tb = hbox(8);
+            GtkWidget *tb = hbox(sp::s);
             GtkWidget *arrow = gtk_image_new_from_icon_name(open ? "pan-down-symbolic" : "pan-end-symbolic");
             gtk_box_append(GTK_BOX(tb), arrow);
             gtk_box_append(GTK_BOX(tb), name);
@@ -372,7 +373,7 @@ GtkWidget *lastSignalPopover() { return g_lastPop; }
 
 GtkWidget *signalPathCard(bool inScroller)
 {
-    GtkWidget *root = vbox(2);
+    GtkWidget *root = vbox(sp::xs);
     gtk_widget_set_name(root, "sp-card");
     S().watch(root, "signalPath", [root] { fillCard(root); });
     if (!inScroller)
@@ -403,7 +404,7 @@ void openSignalPath(GtkWidget *anchor)
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
         GtkWidget *card = signalPathCard(false);
-        setMargins(card, 0, 16, 16, 16);
+        setMargins(card, 0, sp::l, sp::l, sp::l);
         gtk_widget_set_valign(card, GTK_ALIGN_START);   // the stages keep their own height in a tall sheet
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), card);
         adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
@@ -417,7 +418,7 @@ void openSignalPath(GtkWidget *anchor)
     gtk_widget_set_parent(pop, anchor);
     gtk_popover_set_position(GTK_POPOVER(pop), GTK_POS_TOP);
     GtkWidget *card = signalPathCard(true);
-    setMargins(card, 12);
+    setMargins(card, sp::m);
     gtk_widget_set_size_request(card, 340, -1);
     gtk_popover_set_child(GTK_POPOVER(pop), card);
     on(pop, "closed", [pop] {
@@ -446,7 +447,7 @@ GtkWidget *signalDot(bool withLabel)
     GtkWidget *name = nullptr;
     if (withLabel) {
         // the light with its words ("Lossless", "High quality", "Clipping") as one integrated control
-        GtkWidget *row = hbox(8);
+        GtkWidget *row = hbox(sp::s);
         name = gtk_label_new(nullptr);
         gtk_widget_add_css_class(name, "signal-pill-label");
         gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);

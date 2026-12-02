@@ -1,4 +1,5 @@
 #include "browse.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../selection.h"
@@ -132,7 +133,7 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
     const bool photo = !s.banner.empty();
     const bool center = narrow && !photo;
     auto textBlock = [&](bool onImage) {
-        GtkWidget *t = vbox(4);
+        GtkWidget *t = vbox(sp::xs);
         gtk_widget_set_hexpand(t, TRUE);
         const float xa = center ? 0.5f : 0.0f;
         if (!s.eyebrowMarkup.empty()) {
@@ -165,7 +166,7 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         return t;
     };
 
-    GtkWidget *root = vbox(12);
+    GtkWidget *root = vbox(sp::m);
     if (photo) {
         GtkWidget *ov = gtk_overlay_new();
         gtk_widget_add_css_class(ov, "banner");
@@ -180,10 +181,10 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         GtkWidget *text = textBlock(true);
         gtk_widget_add_css_class(text, "banner-text");
         gtk_widget_set_valign(text, GTK_ALIGN_END);
-        setMargins(text, 12, narrow ? 12 : 24, narrow ? 12 : 20, narrow ? 12 : 24);
+        setMargins(text, sp::m, narrow ? sp::m : sp::xl, narrow ? sp::m : sp::l, narrow ? sp::m : sp::xl);
         if (!narrow && s.buttons) {
             GtkWidget *b = s.buttons(true);
-            gtk_widget_set_margin_top(b, 8);
+            gtk_widget_set_margin_top(b, sp::s);
             gtk_box_append(GTK_BOX(text), b);
         }
         gtk_overlay_add_overlay(GTK_OVERLAY(ov), text);
@@ -195,7 +196,7 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         return root;
     }
 
-    GtkWidget *card = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 12 : 24);
+    GtkWidget *card = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? sp::m : sp::xl);
     addClasses(card, {"card", "hero-card"});
     if (!s.avatarName.empty()) {
         GtkWidget *av = avatar(s.avatarName, s.avatarImage, narrow ? 120 : 160);
@@ -203,7 +204,7 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         gtk_widget_set_valign(av, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(card), av);
     }
-    GtkWidget *info = vbox(10);
+    GtkWidget *info = vbox(sp::m);
     gtk_widget_set_hexpand(info, TRUE);
     gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(info), textBlock(false));
@@ -239,7 +240,7 @@ GtkWidget *workCard(JsonObject *w, bool detailed, int width)
     browseStyle();
     GtkWidget *b = gtk_button_new();
     addClasses(b, {"card", "work-card"});
-    GtkWidget *col = vbox(2);
+    GtkWidget *col = vbox(sp::xs);
     gtk_box_append(GTK_BOX(col), clipLabel(jstr(w, "title"), {"work-title"}, 2));
     if (detailed && !jstr(w, "form").empty())
         gtk_box_append(GTK_BOX(col), clipLabel(jstr(w, "form"), {"dim-label"}, 1));
@@ -247,7 +248,7 @@ GtkWidget *workCard(JsonObject *w, bool detailed, int width)
         gtk_box_append(GTK_BOX(col), clipLabel(jstr(w, "composed"), {"dim-label", "caption"}, 1));
     if (detailed && !jstr(w, "description").empty()) {
         GtkWidget *d = clipLabel(jstr(w, "description"), {"dim-label"}, 2);
-        gtk_widget_set_margin_top(d, 4);
+        gtk_widget_set_margin_top(d, sp::xs);
         gtk_box_append(GTK_BOX(col), d);
     }
     gtk_button_set_child(GTK_BUTTON(b), col);
@@ -267,8 +268,8 @@ GtkWidget *releaseCard(JsonObject *a)
     GtkWidget *b = gtk_button_new();
     addClasses(b, {"card", "release-card"});
     gtk_widget_set_size_request(b, 340, 140);
-    GtkWidget *row = hbox(12);
-    GtkWidget *col = vbox(3);
+    GtkWidget *row = hbox(sp::m);
+    GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_hexpand(col, TRUE);
     gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(col), clipLabel(jstr(a, "artist"), {"release-artist"}, 1));
@@ -333,8 +334,8 @@ GtkWidget *albumsShelf(const std::string &title, JsonArray *rows, std::function<
 GtkWidget *albumFlow(const std::vector<JsonObject *> &rows, int size)
 {
     GtkWidget *wrap = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 18);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 18);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), sp::l);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), sp::l);
     gtk_widget_set_valign(wrap, GTK_ALIGN_START);
     CellOptions co;
     co.playable = true;
@@ -368,7 +369,7 @@ GtkWidget *genreTile()
     GtkWidget *text = vbox(0);
     gtk_widget_set_valign(text, GTK_ALIGN_END);
     gtk_widget_set_can_target(text, FALSE);
-    setMargins(text, 8, 12, 10, 12);
+    setMargins(text, sp::s, sp::m, sp::m, sp::m);
     GtkWidget *name = label("", {"heading"});
     gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(name), 1);
@@ -480,8 +481,8 @@ GtkWidget *flowRoot(std::function<void(const std::string &)> open)
     gtk_drawing_area_set_content_height(GTK_DRAWING_AREA(probe), 0);
     gtk_box_append(GTK_BOX(root), probe);
     fd->wrap = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(fd->wrap), 12);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(fd->wrap), 12);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(fd->wrap), sp::m);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(fd->wrap), sp::m);
     gtk_box_append(GTK_BOX(root), fd->wrap);
     g_object_set_data_full(G_OBJECT(root), "flow-data", fd, +[](gpointer p) { delete static_cast<FlowData *>(p); });
     g_signal_connect_data(probe, "resize", cb(+[](GtkDrawingArea *, int w, int, gpointer ud) {
@@ -533,7 +534,7 @@ void flowFill(GtkWidget *root, const std::vector<std::array<std::string, 3>> &ro
             addClasses(check, {"selection-mode"});
             gtk_widget_set_halign(check, GTK_ALIGN_START);
             gtk_widget_set_valign(check, GTK_ALIGN_START);
-            setMargins(check, 6);
+            setMargins(check, sp::s);
             gtk_widget_set_name(check, "row-check");
             gtk_widget_set_visible(check, sel->on());
             g_object_set_data(G_OBJECT(check), "sel-follows-mode", GINT_TO_POINTER(1));
@@ -616,7 +617,7 @@ GtkWidget *genreModelGrid(const std::string &modelId)
             }
         flowFill(root, rows, oids);
     };
-    setMargins(root, 6, 24, 24, 24);
+    gutterMargins(root, sp::s, sp::xl);
     S().watchModel(root, modelId, fill);
     fill({});
     return root;
@@ -636,14 +637,14 @@ void OptionsButton::set(const std::string &text, const std::vector<OptionSection
     for (const OptionSection &sec : sections) {
         if (!sec.title.empty()) {
             GtkWidget *head = label(sec.title, {"heading", "dim-label"});
-            setMargins(head, 6, 12, 4, 12);
+            setMargins(head, sp::s, sp::m, sp::xs, sp::m);
             gtk_box_append(GTK_BOX(list), head);
         }
         for (const OptionItem &it : sec.items) {
             GtkWidget *b = gtk_button_new();
             addClasses(b, {"flat", "sort-row"});
             gtk_widget_set_name(b, ("option-" + it.value).c_str());   // the steps hook finds the entry by this
-            GtkWidget *row = hbox(12);
+            GtkWidget *row = hbox(sp::m);
             GtkWidget *t = label(it.text);
             gtk_widget_set_hexpand(t, TRUE);
             gtk_box_append(GTK_BOX(row), t);
@@ -671,7 +672,7 @@ void OptionsButton::set(const std::string &text, const std::vector<OptionSection
         for (const OptionToggle &tg : toggles) {
             GtkWidget *cb = gtk_check_button_new_with_label(tg.text.c_str());
             gtk_check_button_set_active(GTK_CHECK_BUTTON(cb), tg.checked);
-            setMargins(cb, 6, 12, 6, 12);
+            setMargins(cb, sp::s, sp::m, sp::s, sp::m);
             const std::string value = tg.value;
             on(cb, "toggled", [self, pop, value] {
                 gtk_popover_popdown(GTK_POPOVER(pop));
@@ -694,7 +695,7 @@ OptionsButton *optionsButton(const std::string &tooltip)
     adaptivePopover(pop, tooltip);
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
-    setMargins(list, 6);
+    setMargins(list, sp::s);
     gtk_popover_set_child(GTK_POPOVER(pop), list);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
     g_object_set_data(G_OBJECT(mb), "pop", pop);

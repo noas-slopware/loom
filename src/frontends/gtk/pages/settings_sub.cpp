@@ -2,6 +2,7 @@
 // Editorial sources), Customize album display with its live preview, Authorizations, and the
 // profile / RAATflector dialogs.
 #include "settings.h"
+#include "../spacing.h"
 #include "../sandbox.h"
 #include "../weblinks.h"
 
@@ -363,7 +364,7 @@ void profileDialog(JsonObject *profile)
 
     // Birthdate: three small inputs
     GtkWidget *bg = group(f.page, "Birthdate", "Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone.");
-    GtkWidget *line = hbox(8);
+    GtkWidget *line = hbox(sp::s);
     setMargins(line, 0, 0, 0, 0);
     auto part = [&](const char *ph, int width, const std::string &init) {
         GtkWidget *e = gtk_entry_new();
@@ -386,7 +387,7 @@ void profileDialog(JsonObject *profile)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(bg), line);
     GtkWidget *err = label("", {"error"});
     gtk_widget_set_visible(err, FALSE);
-    gtk_widget_set_margin_top(err, 6);
+    gtk_widget_set_margin_top(err, sp::s);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(bg), err);
 
     // edit: the picture, the services of this profile, Delete
@@ -775,7 +776,7 @@ AdwNavigationPage *albumDisplayPage()
     J fake{{"title", "Album name"}, {"artist", "Artist name"}, {"explicit", true}, {"tidal", true}, {"inLibrary", true}, {"compilation", true}};
     GtkWidget *cell = albumCell(fake.obj(), opts);
     gtk_widget_set_can_target(cell, FALSE);
-    setMargins(cell, 14);
+    setMargins(cell, sp::m);
     gtk_box_append(GTK_BOX(frame), cell);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(pg), frame);
     st().watch(frame, "prefs", [cell] {

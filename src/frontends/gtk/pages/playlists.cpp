@@ -3,6 +3,7 @@
 // your own) and the playlists with their ⋯ menus. Sorting, filtering and the open folder are this
 // page's own: the Core sends every playlist and every folder.
 #include "pages.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "lists.h"
@@ -105,7 +106,7 @@ GtkWidget *sortMenu(Pl *s)
     adaptivePopover(s->sortPop, "Sort by");
     gtk_widget_add_css_class(s->sortPop, "menu");
     s->sortList = vbox(0);
-    setMargins(s->sortList, 6);
+    setMargins(s->sortList, sp::s);
     gtk_popover_set_child(GTK_POPOVER(s->sortPop), s->sortList);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), s->sortPop);
     return mb;
@@ -116,12 +117,12 @@ void rebuildSort(Pl *s, const std::string &key, bool asc)
     gtk_menu_button_set_label(GTK_MENU_BUTTON(s->sortBtn), ("By " + lower(sortName(key))).c_str());
     clearChildren(s->sortList);
     GtkWidget *head = label("Sort by", {"heading"});
-    setMargins(head, 6, 12, 6, 12);
+    setMargins(head, sp::s, sp::m, sp::s, sp::m);
     gtk_box_append(GTK_BOX(s->sortList), head);
     for (const char *k : kSortKeys) {
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "sort-row"});
-        GtkWidget *row = hbox(12);
+        GtkWidget *row = hbox(sp::m);
         GtkWidget *t = label(sortName(k));
         gtk_widget_set_hexpand(t, TRUE);
         gtk_box_append(GTK_BOX(row), t);
@@ -423,11 +424,11 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
         };
         attachSelection(p, sel, "Select playlists");
     }
-    gtk_box_set_spacing(GTK_BOX(p.body), 12);
-    s->crumbs = hbox(4);
+    gtk_box_set_spacing(GTK_BOX(p.body), sp::m);
+    s->crumbs = hbox(sp::xs);
     gtk_box_append(GTK_BOX(p.body), s->crumbs);
 
-    GtkWidget *bar = hbox(8);
+    GtkWidget *bar = hbox(sp::s);
     s->sortBtn = sortMenu(s);
     gtk_box_append(GTK_BOX(bar), s->sortBtn);
     gtk_box_append(GTK_BOX(bar), spacer());
@@ -449,7 +450,7 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     s->filterRev = gtk_revealer_new();
     gtk_revealer_set_child(GTK_REVEALER(s->filterRev), s->filterEntry);
     gtk_revealer_set_transition_type(GTK_REVEALER(s->filterRev), GTK_REVEALER_TRANSITION_TYPE_SLIDE_DOWN);
-    gtk_widget_set_margin_top(s->filterEntry, 8);
+    gtk_widget_set_margin_top(s->filterEntry, sp::s);
     gtk_box_append(GTK_BOX(tools), s->filterRev);
     on(s->filterToggle, "toggled", [s] {
         const bool on = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(s->filterToggle));

@@ -1,6 +1,7 @@
 // Listen Later, Live Radio and My Live Radio (DMS LibraryListPage / LiveRadioPage, Roon's
 // Listen Later and radio pages): rows play or open on a click, ⋯ opens Roon's menu.
 #include "lists.h"
+#include "../spacing.h"
 #include "browse.h"
 
 #include "../menus.h"
@@ -181,13 +182,13 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
     listsStyle();
     Page p = makePage(args, "Listen Later", {true, 900});
     // Roon's header: a mosaic of up to four covers and the serif title, the count under it ("N of M items" while filtering)
-    GtkWidget *head = hbox(18);
+    GtkWidget *head = hbox(sp::l);
     gtk_widget_set_name(head, "listenlater-header");
     GtkWidget *mosaic = gtk_grid_new();
     gtk_widget_set_overflow(mosaic, GTK_OVERFLOW_HIDDEN);
     gtk_widget_add_css_class(mosaic, "cover");
     gtk_widget_add_css_class(mosaic, "large");
-    GtkWidget *titles = vbox(4);
+    GtkWidget *titles = vbox(sp::xs);
     gtk_widget_set_valign(titles, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(titles), label("Listen Later", {"title-1"}));
     GtkWidget *countLabel = label("", {"dim-label"});
@@ -203,7 +204,7 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
     addClasses(jump, {"flat", "accent"});
     gtk_widget_set_halign(jump, GTK_ALIGN_START);
     gtk_widget_set_name(jump, "listenlater-jump");
-    GtkWidget *playedBox = vbox(12);
+    GtkWidget *playedBox = vbox(sp::m);
     gtk_widget_set_name(playedBox, "listenlater-played");
     gtk_box_append(GTK_BOX(p.body), waiting);
     gtk_box_append(GTK_BOX(p.body), empty);
@@ -216,8 +217,8 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
     gtk_widget_set_tooltip_text(menuBtn, "Played items");
     gtk_widget_set_name(menuBtn, "listenlater-menu");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *pbox = vbox(2);
-    setMargins(pbox, 4);
+    GtkWidget *pbox = vbox(sp::xs);
+    setMargins(pbox, sp::xs);
     GtkWidget *unplay = gtk_button_new_with_label("Mark all as unplayed");
     GtkWidget *clear = gtk_button_new_with_label("Clear all played");
     for (GtkWidget *b : {unplay, clear}) {
@@ -342,7 +343,7 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
             add(waiting, r, false);
         if (!done.empty()) {
             const std::string head = std::to_string(done.size()) + (done.size() == 1 ? " played item" : " played items");
-            GtkWidget *hrow = hbox(8);
+            GtkWidget *hrow = hbox(sp::s);
             GtkWidget *hl = label(head, {"title-3"});
             gtk_widget_set_hexpand(hl, TRUE);
             gtk_box_append(GTK_BOX(hrow), hl);
@@ -366,7 +367,7 @@ AdwNavigationPage *pageListenLater(const NavArgs &args)
     });
     // On a phone the header bar already holds select, the played-items menu, search, alerts and the profile: Filter moves to a row under it
     // (the header is wider than the screen with any theme whose buttons are a little roomier than libadwaita's).
-    GtkWidget *phoneRow = hbox(6);
+    GtkWidget *phoneRow = hbox(sp::s);
     gtk_widget_set_halign(phoneRow, GTK_ALIGN_END);
     gtk_box_insert_child_after(GTK_BOX(p.body), phoneRow, head);
     GtkWidget *header = p.header, *filterToggle = fb.toggle;

@@ -3,6 +3,7 @@
 // Filter, and Roon's folder table: the Core sorts it (header clicks go to the folderView setting),
 // the gear picks columns, subfolders open and tracks play. Narrow windows get two-line rows.
 #include "pages.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../selection.h"
@@ -178,7 +179,7 @@ void openImageViewer(const std::vector<std::string> &urls, size_t start)
     gtk_widget_set_name(next, "image-viewer-next");
     for (GtkWidget *b : {prev, next}) {
         gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
-        setMargins(b, 18);
+        setMargins(b, sp::l);
         gtk_overlay_add_overlay(GTK_OVERLAY(ov), b);
     }
     gtk_widget_set_halign(prev, GTK_ALIGN_START);
@@ -257,8 +258,8 @@ std::vector<TableColumn> folderColumns(Selection *sel = nullptr)
         if (role == "name") {
             c.make = [sel] {
                 auto *tc = new TableCell;
-                GtkWidget *row = hbox(12);
-                setMargins(row, 6, 6, 6, 6);
+                GtkWidget *row = hbox(sp::m);
+                setMargins(row, sp::s, sp::s, sp::s, sp::s);
                 GtkWidget *check = sel ? folderRowCheck(*sel, tc) : nullptr;   // selection mode
                 if (check)
                     gtk_box_append(GTK_BOX(row), check);
@@ -329,7 +330,7 @@ std::vector<TableColumn> folderColumns(Selection *sel = nullptr)
             c.make = [role, right] {
                 auto *tc = new TableCell;
                 GtkWidget *l = clipped(linkLabel("", {"dim-label", "numeric"}, right ? 1.0f : 0.0f));
-                gtk_widget_set_margin_end(l, 12);
+                gtk_widget_set_margin_end(l, sp::m);
                 tc->root = l;
                 tc->bind = [l, role](JsonObject *r, guint) {
                     const std::string links = linkCellMarkup(r, role);
@@ -369,8 +370,8 @@ GtkWidget *folderListView(const std::string &modelId)
     };
     g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
         auto *w = new RowW{makeLead(44), nullptr, nullptr, nullptr, nullptr};
-        GtkWidget *row = hbox(12);
-        setMargins(row, 6, 6, 6, 6);
+        GtkWidget *row = hbox(sp::m);
+        setMargins(row, sp::s, sp::s, sp::s, sp::s);
         gtk_box_append(GTK_BOX(row), w->lead.stack);
         GtkWidget *texts = vbox(0);
         gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
@@ -518,10 +519,10 @@ void renderHeader(Fp *s)
     const std::string err = jstr(fi, "error");
     const std::string title = jstr(fi, "title");
     s->p.setTitle(title, err.empty() ? jstr(fi, "subtitle") : "");
-    GtkWidget *row = hbox(s->narrow ? 14 : 24);
+    GtkWidget *row = hbox(s->narrow ? sp::m : sp::xl);
     gtk_box_append(GTK_BOX(row), cover(S().pref("folderArt", false) ? jstr(fi, "image") : "", s->narrow ? 96 : 128, CoverShape::Square, "folder-symbolic",
                                        s->narrow ? "small" : "large"));
-    GtkWidget *info = vbox(6);
+    GtkWidget *info = vbox(sp::s);
     gtk_widget_set_valign(info, GTK_ALIGN_END);
     gtk_widget_set_hexpand(info, TRUE);
     GtkWidget *t = label(title, {s->narrow ? "title-2" : "hero-title"});
@@ -534,8 +535,8 @@ void renderHeader(Fp *s)
     const std::string sub = !err.empty() ? err : jbool(fi, "loading") ? "Loading…" : !jstr(fi, "countText").empty() ? jstr(fi, "countText") : jstr(fi, "subtitle");
     gtk_box_append(GTK_BOX(info), label(sub, {"dim-label"}));
     if (err.empty() && !jbool(fi, "loading")) {
-        GtkWidget *btns = hbox(8);
-        gtk_widget_set_margin_top(btns, 6);
+        GtkWidget *btns = hbox(sp::s);
+        gtk_widget_set_margin_top(btns, sp::s);
         gtk_box_append(GTK_BOX(btns), playSplit("folder", [](const std::string &how) { S().call("playFolder", J{{"how", how}}); }));
         // The heart is the folder's IsFavorite as the Core reports it, never a local toggle.
         const bool fav = jbool(fi, "favorite");
@@ -577,10 +578,10 @@ GtkWidget *columnsMenu(Fp *s)
     gtk_widget_set_tooltip_text(mb, "Columns");
     gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 8);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     GtkWidget *head = label("Columns", {"heading"});
-    setMargins(head, 4, 8, 6, 8);
+    setMargins(head, sp::xs, sp::s, sp::s, sp::s);
     gtk_box_append(GTK_BOX(box), head);
     auto *checks = new std::vector<std::pair<std::string, GtkWidget *>>;
     g_object_set_data_full(G_OBJECT(box), "checks", checks, +[](gpointer p) { delete static_cast<std::vector<std::pair<std::string, GtkWidget *>> *>(p); });
@@ -610,7 +611,7 @@ GtkWidget *columnsMenu(Fp *s)
     }
     GtkWidget *restore = gtk_button_new_with_label("Restore Defaults");
     gtk_widget_add_css_class(restore, "flat");
-    gtk_widget_set_margin_top(restore, 6);
+    gtk_widget_set_margin_top(restore, sp::s);
     onClick(restore, [] {
         JsonArray *def = jarr(S().propObj("folderView"), "defaultColumns");
         std::vector<std::string> cols;
@@ -661,7 +662,7 @@ AdwNavigationPage *pageFolders(const NavArgs &args)
         gtk_box_append(GTK_BOX(p.body), w);
     gtk_widget_set_vexpand(empty, FALSE);
     gtk_widget_add_css_class(empty, "compact");
-    gtk_box_set_spacing(GTK_BOX(p.body), 12);
+    gtk_box_set_spacing(GTK_BOX(p.body), sp::m);
 
     auto update = [p, hint, favList, rootList, rootHead, empty, loading] {
         fillFolderList(favList, "list:folderFavorites");
@@ -705,8 +706,8 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
     g_object_set_data_full(G_OBJECT(p.page), "fp-state", s, +[](gpointer d) { delete static_cast<Fp *>(d); });
 
     s->crumbs = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(s->crumbs), 2);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(s->crumbs), 2);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(s->crumbs), sp::xs);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(s->crumbs), sp::xs);
     s->hero = vbox(0);
     s->count = label("", {"dim-label"});
     gtk_widget_set_hexpand(s->count, TRUE);
@@ -721,20 +722,20 @@ AdwNavigationPage *pageFolder(const NavArgs &args)
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(s->filterEntry), "Filter");
     s->filterRev = gtk_revealer_new();
     gtk_revealer_set_child(GTK_REVEALER(s->filterRev), s->filterEntry);
-    GtkWidget *bar = hbox(8);
+    GtkWidget *bar = hbox(sp::s);
     gtk_box_append(GTK_BOX(bar), s->count);
     gtk_box_append(GTK_BOX(bar), s->filterToggle);
     gtk_box_append(GTK_BOX(bar), s->gear);
 
-    GtkWidget *head = vbox(12);
-    setMargins(head, 12, 24, 6, 24);
+    GtkWidget *head = vbox(sp::m);
+    gutterMargins(head, sp::m, sp::s);
     gtk_box_append(GTK_BOX(head), s->crumbs);
     gtk_box_append(GTK_BOX(head), s->hero);
     gtk_box_append(GTK_BOX(head), bar);
     gtk_box_append(GTK_BOX(head), s->filterRev);
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
-    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
+    adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 1200);
     adw_clamp_set_child(ADW_CLAMP(clamp), head);
 
     s->table = tableNew("library:folderItems", folderColumns(&s->sel), [](JsonObject *r, guint) { openRow(r); },

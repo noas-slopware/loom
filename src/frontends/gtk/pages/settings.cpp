@@ -3,6 +3,7 @@
 // the built-in output, audio outputs). Every row shows the current value of its prop and writes
 // it back through setSetting or the Core's own call.
 #include "settings.h"
+#include "../spacing.h"
 #include "lists.h"
 #include "../player.h"
 #include "../zones.h"
@@ -348,8 +349,8 @@ void browsingGroup(GtkWidget *page)
     gtk_widget_set_tooltip_text(help, "Show hidden tracks and albums");
     gtk_widget_set_name(help, "setting-hidden-help");
     GtkWidget *hp = gtk_popover_new();
-    GtkWidget *hb = vbox(6);
-    setMargins(hb, 12);
+    GtkWidget *hb = vbox(sp::s);
+    setMargins(hb, sp::m);
     gtk_box_append(GTK_BOX(hb), label("Show hidden tracks and albums", {"heading"}));
     GtkWidget *ht = label("Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Roon does not display "
                           "these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown.");
@@ -430,8 +431,8 @@ void thresholdRow(GtkWidget *g, const char *title, const char *key, const std::v
     GtkWidget *row = adw_preferences_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), title);
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), FALSE);
-    GtkWidget *box = vbox(6);
-    setMargins(box, 10, 12, 6, 12);
+    GtkWidget *box = vbox(sp::s);
+    setMargins(box, sp::m, sp::m, sp::s, sp::m);
     gtk_box_append(GTK_BOX(box), label(title));
     GtkWidget *scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, double(stops.size() - 1), 1);
     gtk_scale_set_draw_value(GTK_SCALE(scale), FALSE);

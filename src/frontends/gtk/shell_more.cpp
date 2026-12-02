@@ -5,6 +5,7 @@
 // Props: coreMessages, libraryStatus, coreVersionMismatch, internalLink, alerts, updates, backups, modelStatus, exportRun,
 // playFeedback, zones (docs/ipc-protocol.md "Shell services", "Version mismatch", "Alerts", "Zones and outputs").
 #include "shell.h"
+#include "spacing.h"
 
 #include "menus.h"
 #include "muse.h"
@@ -61,13 +62,13 @@ void fillNotifications(GtkWidget *list, GtkWidget *pop)
             continue;
         ++shown;
         const std::string oid = jstr(m, "oid");
-        GtkWidget *card = vbox(4);
+        GtkWidget *card = vbox(sp::xs);
         gtk_widget_add_css_class(card, "card");
-        setMargins(card, 0, 0, 8, 0);
-        GtkWidget *inner = vbox(4);
-        setMargins(inner, 10, 12, 12, 12);
+        setMargins(card, 0, 0, sp::s, 0);
+        GtkWidget *inner = vbox(sp::xs);
+        setMargins(inner, sp::m, sp::m, sp::m, sp::m);
         gtk_box_append(GTK_BOX(card), inner);
-        GtkWidget *top = hbox(6);
+        GtkWidget *top = hbox(sp::s);
         if (jstr(m, "status") == "Delivered") {
             GtkWidget *dot = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
             gtk_widget_add_css_class(dot, "notif-dot");
@@ -127,8 +128,8 @@ void watchHero()
         adw_header_bar_set_show_title(ADW_HEADER_BAR(hb), FALSE);
         adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
         adw_toolbar_view_set_top_bar_style(ADW_TOOLBAR_VIEW(tv), ADW_TOOLBAR_FLAT);
-        GtkWidget *box = vbox(12);
-        setMargins(box, 6, 24, 24, 24);
+        GtkWidget *box = vbox(sp::m);
+        setMargins(box, sp::s, sp::xl, sp::xl, sp::xl);
         GtkWidget *t = label(jstr(h, "title"), {"title-2"}, 0.5f);
         gtk_label_set_wrap(GTK_LABEL(t), TRUE);
         gtk_label_set_justify(GTK_LABEL(t), GTK_JUSTIFY_CENTER);
@@ -184,7 +185,7 @@ void fillLibraryScreen(GtkWidget *holder)
     for (guint i = 0; i < jlen(lines); ++i)
         desc += (desc.empty() ? "" : "\n\n") + jstrAt(lines, i);
     adw_status_page_set_description(sp, desc.c_str());
-    GtkWidget *extra = vbox(6);
+    GtkWidget *extra = vbox(sp::s);
     gtk_widget_set_halign(extra, GTK_ALIGN_CENTER);
     if (busy) {
         GtkWidget *spin = adw_spinner_new();
@@ -226,7 +227,7 @@ void fillVersionScreen(GtkWidget *holder)
     adw_status_page_set_icon_name(sp, "software-update-available-symbolic");
     adw_status_page_set_title(sp, title.c_str());
     adw_status_page_set_description(sp, text.c_str());
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     gtk_widget_set_halign(box, GTK_ALIGN_CENTER);
     // one card per side: the Core and this device
     JsonObject *su = jobj(vm, "serverUpdates");
@@ -285,12 +286,12 @@ GtkWidget *resumingBar()
     gtk_revealer_set_transition_type(GTK_REVEALER(rev), GTK_REVEALER_TRANSITION_TYPE_CROSSFADE);
     gtk_widget_set_halign(rev, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(rev, GTK_ALIGN_START);
-    setMargins(rev, 12, 12, 0, 12);
-    GtkWidget *bar = hbox(10);
+    setMargins(rev, sp::m, sp::m, 0, sp::m);
+    GtkWidget *bar = hbox(sp::m);
     addClasses(bar, {"osd", "resuming-bar"});
     GtkWidget *spin = adw_spinner_new();
     gtk_box_append(GTK_BOX(bar), spin);
-    GtkWidget *col = vbox(2);
+    GtkWidget *col = vbox(sp::xs);
     GtkWidget *title = label("Waiting for your Roon Server", {"heading"});
     GtkWidget *sub = label("", {"caption"});
     gtk_label_set_wrap(GTK_LABEL(sub), TRUE);
@@ -307,7 +308,7 @@ GtkWidget *resumingBar()
     GtkWidget *pl = label("Loom will resume automatically as soon as your Roon Server is available.");
     gtk_label_set_wrap(GTK_LABEL(pl), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(pl), 32);
-    setMargins(pl, 8);
+    setMargins(pl, sp::s);
     gtk_popover_set_child(GTK_POPOVER(pop), pl);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(help), pop);
     gtk_box_append(GTK_BOX(bar), help);
@@ -459,7 +460,7 @@ GtkWidget *alertBar()
             if (any)
                 break;   // one strip at a time, as Roon's alertbar_check shows them
             any = true;
-            GtkWidget *bar = hbox(12);
+            GtkWidget *bar = hbox(sp::m);
             addClasses(bar, {"alert-bar", it.severity.c_str()});
             gtk_widget_set_name(bar, ("alertbar-" + it.id).c_str());
             GtkWidget *ic = gtk_image_new_from_icon_name(it.severity == "error" ? "dialog-error-symbolic" : it.severity == "backup" ? "drive-harddisk-symbolic"
@@ -561,9 +562,9 @@ GtkWidget *volumePanel()
     gtk_revealer_set_transition_type(GTK_REVEALER(rev), GTK_REVEALER_TRANSITION_TYPE_CROSSFADE);
     gtk_widget_set_halign(rev, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(rev, GTK_ALIGN_END);
-    setMargins(rev, 0, 0, 36, 0);
+    setMargins(rev, 0, 0, sp::xl, 0);
     gtk_widget_set_can_target(rev, FALSE);
-    GtkWidget *box = hbox(12);
+    GtkWidget *box = hbox(sp::m);
     addClasses(box, {"osd", "volume-feedback"});
     GtkWidget *ic = gtk_image_new_from_icon_name("audio-volume-high-symbolic");
     gtk_image_set_pixel_size(GTK_IMAGE(ic), 28);
@@ -738,8 +739,8 @@ GtkWidget *notificationsButton()
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), ov);
     GtkWidget *pop = gtk_popover_new();
     adaptivePopover(pop, "Notifications");
-    GtkWidget *outer = vbox(8);
-    setMargins(outer, 8);
+    GtkWidget *outer = vbox(sp::s);
+    setMargins(outer, sp::s);
     gtk_widget_set_size_request(outer, 320, -1);
     gtk_box_append(GTK_BOX(outer), label("Notifications", {"heading"}));
     GtkWidget *sw = gtk_scrolled_window_new();
@@ -934,7 +935,7 @@ GtkWidget *sidebarBottomBar(GtkWidget *bookmarksButton, GtkWidget *profile, GtkW
 {
     GtkWidget *bar = gtk_center_box_new();
     gtk_widget_add_css_class(bar, "toolbar");
-    GtkWidget *start = hbox(2);
+    GtkWidget *start = hbox(sp::toolbar);
     gtk_box_append(GTK_BOX(start), forwardButton());
     gtk_box_append(GTK_BOX(start), alertsButton());
     gtk_box_append(GTK_BOX(start), notificationsButton());
@@ -945,7 +946,7 @@ GtkWidget *sidebarBottomBar(GtkWidget *bookmarksButton, GtkWidget *profile, GtkW
     onClick(gear, [] { app().go("settings"); });
     gtk_box_append(GTK_BOX(start), gear);
     gtk_center_box_set_start_widget(GTK_CENTER_BOX(bar), start);
-    GtkWidget *end = hbox(2);
+    GtkWidget *end = hbox(sp::toolbar);
     if (profile)
         gtk_box_append(GTK_BOX(end), profile);
     if (more)

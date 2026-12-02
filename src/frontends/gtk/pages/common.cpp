@@ -1,4 +1,5 @@
 #include "pages.h"
+#include "../spacing.h"
 
 #include "../shell.h"
 #include "home_more.h"
@@ -76,7 +77,7 @@ void attachScrollTop(GtkWidget *overlay, GtkScrolledWindow *sw)
     gtk_widget_set_tooltip_text(btn, "Back to top");
     gtk_widget_set_halign(btn, GTK_ALIGN_END);
     gtk_widget_set_valign(btn, GTK_ALIGN_END);
-    setMargins(btn, 18);
+    setMargins(btn, sp::l);
     gtk_widget_set_visible(btn, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(overlay), btn);
     g_object_set_data(G_OBJECT(overlay), "top-button", btn);
@@ -122,12 +123,12 @@ Page makePage(const NavArgs &args, const std::string &title, const PageOptions &
         p.scroll = gtk_scrolled_window_new();
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(p.scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
         gtk_widget_set_vexpand(p.scroll, TRUE);
-        p.body = vbox(24);
+        p.body = vbox(sp::xl);
         gtk_widget_add_css_class(p.body, "page-body");
         if (opts.clamp > 0) {
             GtkWidget *clamp = adw_clamp_new();
             adw_clamp_set_maximum_size(ADW_CLAMP(clamp), opts.clamp);
-            adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), std::min(800, opts.clamp));
+            adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), opts.clamp);   // no tightening: the column is the clamp or the window, so every block of a page shares its edges
             adw_clamp_set_child(ADW_CLAMP(clamp), p.body);
             gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(p.scroll), clamp);
         } else {

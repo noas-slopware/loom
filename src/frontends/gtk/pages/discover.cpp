@@ -2,6 +2,7 @@
 // (docs/ipc-protocol.md "Discover"): who was born today, what came out in the past week, a blast from your past,
 // styles and decades, hot tracks. The page asks for the data when it opens and lets go of it when it closes.
 #include "browse.h"
+#include "../spacing.h"
 #include "home_more.h"
 #include "../selection.h"
 #include "pages.h"
@@ -72,7 +73,7 @@ GtkWidget *tilesShelf(const std::string &title, JsonArray *rows, bool decades)
 {
     if (!jlen(rows))
         return nullptr;
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     if (!title.empty())
         gtk_box_append(GTK_BOX(box), sectionHeader(title));
     // a genre box's tile (Discover's styles / style and decade boxes) opens that box's view-all page (HM-57)
@@ -114,8 +115,8 @@ GtkWidget *labelsShelf(const std::string &title, JsonArray *rows)
         GtkWidget *b = gtk_button_new();
         gtk_widget_add_css_class(b, "card");
         gtk_widget_set_name(b, ("discover-label-" + std::to_string(i)).c_str());
-        GtkWidget *in = vbox(6);
-        setMargins(in, 10);
+        GtkWidget *in = vbox(sp::s);
+        setMargins(in, sp::m);
         gtk_box_append(GTK_BOX(in), cover(jstr(r, "image"), 120));
         GtkWidget *l = label(name, {"heading"}, 0.5f);
         gtk_label_set_ellipsize(GTK_LABEL(l), PANGO_ELLIPSIZE_END);
@@ -137,7 +138,7 @@ GtkWidget *hotTracks(const std::string &tag, JsonArray *rows)
 {
     if (!jlen(rows))
         return nullptr;
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     GtkWidget *list = boxedList();
     for (guint i = 0; i < jlen(rows); ++i) {
         JsonObject *r = jat(rows, i);
@@ -181,7 +182,7 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
     Page p = makePage(args, "Discover", {true, 1200});
     g_discoverSel = mixedSelection(p, "explore", "Select");
     onDestroy(p.widget(), [] { g_discoverSel = nullptr; });
-    GtkWidget *holder = vbox(32);
+    GtkWidget *holder = vbox(sp::xl);
     gtk_box_append(GTK_BOX(p.body), holder);
     p.onShowing([] { S().call("discoverLoad", J()); });
     onDestroy(p.widget(), [] { S().call("discoverClear"); });
@@ -263,7 +264,7 @@ AdwNavigationPage *pageExploreGenre(const NavArgs &args)
     GtkWidget *title = label(genre + (decade.empty() ? "" : " · " + decade), {"title-1"});
     gtk_widget_set_name(title, "explore-title");
     gtk_label_set_wrap(GTK_LABEL(title), TRUE);
-    GtkWidget *head = vbox(2);
+    GtkWidget *head = vbox(sp::xs);
     gtk_box_append(GTK_BOX(head), kicker);
     gtk_box_append(GTK_BOX(head), title);
     gtk_box_append(GTK_BOX(p.body), head);
@@ -274,7 +275,7 @@ AdwNavigationPage *pageExploreGenre(const NavArgs &args)
     gtk_widget_set_halign(entry, GTK_ALIGN_START);
     gtk_widget_set_size_request(entry, 260, -1);
     gtk_box_append(GTK_BOX(p.body), entry);
-    GtkWidget *groups = vbox(18);
+    GtkWidget *groups = vbox(sp::l);
     gtk_widget_set_name(groups, "explore-groups");
     gtk_box_append(GTK_BOX(p.body), groups);
 
@@ -324,7 +325,7 @@ AdwNavigationPage *pageExploreGenre(const NavArgs &args)
             return;
         }
         for (const auto &[year, rows] : byYear) {
-            GtkWidget *g = vbox(6);
+            GtkWidget *g = vbox(sp::s);
             if (!year.empty()) {
                 GtkWidget *yl = label(year, {"title-1"});
                 gtk_widget_set_name(yl, "explore-year");
@@ -335,8 +336,8 @@ AdwNavigationPage *pageExploreGenre(const NavArgs &args)
             gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
             gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
             gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
-            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
             for (JsonObject *r : rows) {
                 CellOptions o{false, 168, true, "album"};
                 o.select = sel;
