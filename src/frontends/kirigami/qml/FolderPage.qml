@@ -53,9 +53,9 @@ Kirigami.ScrollablePage {
         { id: "Name", ord: 1, label: "Name", menu: "Name", role: "name", flex: 4, min: 12 },
         { id: "TrackLength", ord: 2, label: "Length", menu: "Length", role: "length", width: 4, right: true },
         { id: "AlbumPerformedBy", ord: 3, label: "Album Artist", menu: "Album artist", role: "albumArtist", flex: 2, min: 5 },
-        { id: "TrackMainPerformer", ord: 4, label: "Artist", menu: "Artist", role: "artist", flex: 2, min: 5 },
-        { id: "TrackComposer", ord: 5, label: "Composer", menu: "Composer", role: "composer", flex: 2, min: 5 },
-        { id: "AlbumTitle", ord: 6, label: "Album", menu: "Album", role: "album", flex: 2, min: 5 },
+        { id: "TrackMainPerformer", ord: 4, label: "Artist", menu: "Artist", role: "artist", flex: 2, min: 5, linksRole: "artists" },
+        { id: "TrackComposer", ord: 5, label: "Composer", menu: "Composer", role: "composer", flex: 2, min: 5, linksRole: "composers" },
+        { id: "AlbumTitle", ord: 6, label: "Album", menu: "Album", role: "album", flex: 2, min: 5, linkKey: "albumKey" },
         { id: "Format", ord: 7, label: "Format", menu: "Format", role: "format", width: 8.5 },
         { id: "Date", ord: 8, label: "Release Date", menu: "Release date", role: "date", width: 6.5 },
         { id: "DateAdded", ord: 9, label: "Date Added", menu: "Date added", role: "added", width: 6 },
@@ -155,6 +155,34 @@ Kirigami.ScrollablePage {
         openTracksFolder();
     }
     Connections { target: page.items; function onCountChanged() { page.runTracks(); } function onDataChanged() { page.runTracks(); } }
+    // LB-117: a track row's artist, composer and album as links (track_browser_track_artists, the composers, the album).
+    // Parts: [{ key, name, kind }]; empty when the row has none (the plain text shows then).
+    function columnLinks(r, c) {
+        if (!r || r.kind !== "track")
+            return [];
+        if (c.linksRole)
+            return (r[c.linksRole] || []).map(p => ({ key: String(p.key || ""), name: p.name || "", kind: "artist" }));
+        if (c.linkKey && r[c.linkKey] && r[c.role])
+            return [{ key: String(r[c.linkKey]), name: r[c.role], kind: "album" }];
+        return [];
+    }
+    // The phone line: artists, then the album.
+    function trackLineLinks(r) {
+        const out = [];
+        const artists = r.artists || [];
+        artists.forEach((p, i) => {
+            if (i > 0) out.push({ name: " / " });
+            out.push({ key: String(p.key || ""), name: p.name || "", kind: "artist" });
+        });
+        if (artists.length === 0 && (r.artist || r.albumArtist))
+            out.push({ name: r.artist || r.albumArtist });
+        if (r.album) {
+            if (out.length > 0) out.push({ name: " · " });
+            out.push(r.albumKey ? { key: String(r.albumKey), name: r.album, kind: "album" } : { name: r.album });
+        }
+        return out;
+    }
+
     // Screenshot hook: open the subfolders at these indices, one after the other ("folders@openPlaying" = 429 > its album).
     property var pendingChain: []
     function runChain() {
@@ -680,11 +708,19 @@ Kirigami.ScrollablePage {
                             text: row.model.name || ""
                             elide: Text.ElideRight
                         }
+                        LinkLine {
+                            Layout.fillWidth: true
+                            visible: row.isTrack && links.length > 0
+                            links: row.isTrack ? page.trackLineLinks(row.rd) : []
+                            secondary: true
+                            font: Ui.smallFont
+                            wrapMode: Text.NoWrap
+                            elide: Text.ElideRight
+                        }
                         Controls.Label {
                             Layout.fillWidth: true
-                            visible: text !== ""
-                            text: row.isTrack ? [row.model.artist || row.model.albumArtist || "", row.model.album || ""].filter(s => s !== "").join(" · ")
-                                              : row.model.subtitle || ""
+                            visible: !row.isTrack && text !== ""
+                            text: row.model.subtitle || ""
                             elide: Text.ElideRight
                             color: Kirigami.Theme.disabledTextColor
                             font: Ui.smallFont
@@ -737,8 +773,19 @@ Kirigami.ScrollablePage {
                                 }
                             }
                         }
+                        readonly property var linkParts: page.columnLinks(row.rd, cell.modelData)
+                        LinkLine {
+                            visible: cell.linkParts.length > 0
+                            anchors.fill: parent
+                            verticalAlignment: Text.AlignVCenter
+                            links: cell.linkParts
+                            separator: " / "
+                            secondary: true
+                            wrapMode: Text.NoWrap
+                            elide: Text.ElideRight
+                        }
                         Controls.Label {
-                            visible: cell.modelData.id !== "Name"
+                            visible: cell.modelData.id !== "Name" && cell.linkParts.length === 0
                             anchors.fill: parent
                             verticalAlignment: Text.AlignVCenter
                             horizontalAlignment: cell.modelData.right ? Text.AlignRight : Text.AlignLeft

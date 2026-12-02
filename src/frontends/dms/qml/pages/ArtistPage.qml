@@ -1008,15 +1008,16 @@ Flickable {
             const order = ["Singles & EPs", "Appearances", "Compilations"];
             return tabs.sort((a, b) => (order.indexOf(a.text) + 1 || 99) - (order.indexOf(b.text) + 1 || 99));
         }
-        // Roon's "Sort by" (Popularity, Release date, Title) with its direction, and Show more / Show less.
-        property string libSort: "date"
-        property bool libFlip: false
+        // Roon's "Sort by" (Popularity, Release date, Title) with its direction, and Show more / Show less. The Core
+        // sorts (artistLibrarySort reloads libraryGroups in that order): the rows below are shown as given.
+        // Defaults as loomd's: Popularity descending, the others ascending.
+        property string libSort: "Popularity"
+        property bool libAsc: false
         property bool libOpen: false
-        function sortAlbums(list) {
-            const s = list.slice();
-            const key = a => libSort === "title" ? String(a.title || "").toLowerCase() : libSort === "date" ? String(a.releaseDate || a.date || a.year || "") : -(a.popularity || 0);
-            s.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (libFlip ? -1 : 1); });
-            return s;
+        function setLibSort(sort, asc) {
+            libSort = sort;
+            libAsc = asc;
+            Roon.muse("artistLibrarySort", { sort: sort, ascending: asc });
         }
         Column {
             visible: overview.libMain.length > 0
@@ -1028,10 +1029,10 @@ Flickable {
                 ChoiceField {
                     fieldWidth: 160
                     value: overview.libSort
-                    options: [{ value: "popularity", label: "Popularity" }, { value: "date", label: "Release date" }, { value: "title", label: "Title" }]
-                    onChoose: v => overview.libSort = v
+                    options: [{ value: "Popularity", label: "Popularity" }, { value: "ReleaseDate", label: "Release date" }, { value: "Title", label: "Title" }]
+                    onChoose: v => overview.setLibSort(v, v !== "Popularity")
                 }
-                DIconButton { icon: overview.libFlip ? "arrow_upward" : "arrow_downward"; tooltip: "Direction"; onClicked: overview.libFlip = !overview.libFlip }
+                DIconButton { icon: overview.libAsc ? "arrow_upward" : "arrow_downward"; tooltip: "Direction"; onClicked: overview.setLibSort(overview.libSort, !overview.libAsc) }
                 DButton {
                     visible: overview.libMain.length > 12
                     variant: "text"; buttonHeight: Ui.buttonHeightXS
@@ -1043,7 +1044,7 @@ Flickable {
                 width: parent.width
                 spacing: root.gap
                 Repeater {
-                    model: overview.sortAlbums(overview.libMain).slice(0, overview.libOpen ? 100000 : 12)
+                    model: overview.libMain.slice(0, overview.libOpen ? 100000 : 12)
                     delegate: AlbumCell {
                         required property var modelData
                         width: root.cell

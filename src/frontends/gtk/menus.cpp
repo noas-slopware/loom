@@ -1101,6 +1101,25 @@ static J pickerAction(const std::string &kind, const std::string &oid, const J *
     return a;
 }
 
+// checkPlaylistDuplicates' kind for the menu's kind, and the objects it checks.
+static std::string dupKindOf(const std::string &kind)
+{
+    return kind == "artist" ? "performers" : kind == "composer" ? "composers" : kind == "playlist" ? "playlists" : kind == "performance" ? "performances" : "media";
+}
+
+static std::vector<std::string> pickerOids(bool many, J &target, const std::string &oid)
+{
+    std::vector<std::string> oids;
+    if (many) {
+        JsonArray *os = jarr(target.obj(), "oids");
+        for (guint i = 0; i < jlen(os); ++i)
+            oids.push_back(jstrAt(os, i));
+    } else if (!oid.empty()) {
+        oids.push_back(oid);
+    }
+    return oids;
+}
+
 void openPlaylistPicker(const std::string &kind, const std::string &oid, const J &args, bool canCreate, const J *targetIn)
 {
     auto target = std::make_shared<J>(targetIn ? *targetIn : J());
@@ -1119,6 +1138,8 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
         GtkWidget *row = adw_entry_row_new();
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), "New playlist");
         GtkWidget *create = gtk_button_new_with_label("Create");
+        gtk_widget_set_name(row, "picker-new-name");
+        gtk_widget_set_name(create, "picker-new-create");
         addClasses(create, {"suggested-action"});
         gtk_widget_set_valign(create, GTK_ALIGN_CENTER);
         gtk_widget_set_sensitive(create, FALSE);
@@ -1130,7 +1151,18 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
                 return;
             J a(args.obj());
             a.set("name", name);
-            S().call("itemAction", pickerAction(kind, oid, many ? target.get() : nullptr, "newPlaylist", a));
+            J skip(args.obj());
+            skip.set("name", name).set("excludeDuplicates", true);
+            const J act = pickerAction(kind, oid, many ? target.get() : nullptr, "newPlaylist", a);
+            const J actSkip = pickerAction(kind, oid, many ? target.get() : nullptr, "newPlaylist", skip);
+            // DT-121: Roon checks the selection against itself first (checkPlaylistDuplicates {newPlaylist}); "Skip duplicates"
+            // puts each track in once (itemAction newPlaylist {excludeDuplicates}).
+            const std::vector<std::string> oids = pickerOids(many, *target, oid);
+            if (oids.empty() || kind == "tag" || kind == "genre")
+                S().call("itemAction", act);
+            else
+                checkPlaylistDuplicateAdd("", dupKindOf(kind), oids, true, name, [act] { S().call("itemAction", act); },
+                                          [actSkip] { S().call("itemAction", actSkip); }, [] {});
             adw_dialog_close(d);
         };
         onClick(create, doCreate);
@@ -1145,22 +1177,13 @@ void openPlaylistPicker(const std::string &kind, const std::string &oid, const J
         a.set("playlist", poid);
         const J act = pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", a);
         // DT-121: Playlists::CheckDuplicate first (loomd's checkPlaylistDuplicates); Roon's warning when something is there already, the
-        // add as asked or with excludeDuplicates ("Add only new tracks" / "Skip duplicates")
-        std::vector<std::string> oids;
-        if (many) {
-            JsonArray *os = jarr(target->obj(), "oids");
-            for (guint i = 0; i < jlen(os); ++i)
-                oids.push_back(jstrAt(os, i));
-        } else if (!oid.empty()) {
-            oids.push_back(oid);
-        }
-        auto add = [act](bool excludeDuplicates) {
-            J x(act);
-            if (excludeDuplicates)
-                x.set("excludeDuplicates", true);
-            S().call("itemAction", x);
-        };
-        const std::string ckind = kind == "artist" ? "performers" : kind == "composer" ? "composers" : kind == "playlist" ? "playlists" : kind == "performance" ? "performances" : "media";
+        // add as asked or with excludeDuplicates ("Add only new tracks" / "Skip duplicates"), which loomd reads from the action's args
+        J skipArgs(args.obj());
+        skipArgs.set("playlist", poid).set("excludeDuplicates", true);
+        const J actSkip = pickerAction(kind, oid, many ? target.get() : nullptr, "playlist", skipArgs);
+        const std::vector<std::string> oids = pickerOids(many, *target, oid);
+        auto add = [act, actSkip](bool excludeDuplicates) { S().call("itemAction", excludeDuplicates ? actSkip : act); };
+        const std::string ckind = dupKindOf(kind);
         if (oids.empty() || kind == "tag" || kind == "genre")
             add(false);
         else

@@ -640,6 +640,7 @@ void OptionsButton::set(const std::string &text, const std::vector<OptionSection
         for (const OptionItem &it : sec.items) {
             GtkWidget *b = gtk_button_new();
             addClasses(b, {"flat", "sort-row"});
+            gtk_widget_set_name(b, ("option-" + it.value).c_str());   // the steps hook finds the entry by this
             GtkWidget *row = hbox(12);
             GtkWidget *t = label(it.text);
             gtk_widget_set_hexpand(t, TRUE);

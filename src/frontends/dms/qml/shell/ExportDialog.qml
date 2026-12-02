@@ -141,12 +141,46 @@ DDialog {
         heading: "Exports"
         dialogWidth: 560
         readonly property var r: root.run
+        // Roon's client queue (prop exports): failed groups first, then active, then completed. Without it (an older loomd)
+        // the one running group `r` is the only row.
+        readonly property var ex: Roon.exports
+        readonly property bool queue: ex.active !== undefined
+        readonly property var failedRows: queue ? ex.failed || [] : []
+        readonly property var activeRows: queue ? ex.active || [] : []
+        readonly property var doneRows: queue ? ex.completed || [] : []
+        readonly property var rows: failedRows.concat(activeRows, doneRows)
+        readonly property bool canClean: queue ? doneRows.length > 0 : !!r.status && !r.running
+        readonly property bool canPause: queue ? !!ex.isActive : !!r.running
+        readonly property bool canResume: queue ? failedRows.length > 0 || (activeRows.length > 0 && !ex.isActive) : !!r.status && !r.running && r.status !== "Success"
+        function startedText(ms) { return ms > 0 ? Qt.formatDateTime(new Date(ms), "MMM d, hh:mm") : ""; }
         readonly property string stateText: r.status === "InProgress" ? "Exporting" : r.status === "Queued" ? "Queued" : r.status === "Paused" ? "Paused"
             : r.status === "NotAvailable" ? "Failed, destination not available" : r.status === "OutOfSpace" ? "Failed, out of space" : r.status === "Unauthorized" ? "Failed, not authorized"
             : r.status === "Failed" ? "Failed" : r.status === "Success" ? "Export completed" : (r.title || "")
-        StyledText { visible: !exports.r.status && !exports.r.running; text: "No current exports."; color: Theme.onSurfaceVariant }
+        StyledText { visible: exports.queue ? exports.rows.length === 0 : !exports.r.status && !exports.r.running; text: "No current exports."; color: Theme.onSurfaceVariant }
+        Repeater {
+            model: exports.queue ? exports.rows : []
+            delegate: ListRow {
+                id: xr
+                required property var modelData
+                required property int index
+                width: exports.availableWidth
+                height: xrCol.implicitHeight + Ui.spacingM * 2
+                interactive: false
+                first: index === 0
+                last: index === exports.rows.length - 1
+                Column {
+                    id: xrCol
+                    anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                    StyledText { width: parent.width; text: xr.modelData.location || ""; elide: Text.ElideMiddle; font.weight: Ui.fontWeightMedium }
+                    StyledText { visible: !!xr.modelData.statusText; width: parent.width; text: xr.modelData.statusText || ""; color: String(xr.modelData.statusText).indexOf("Failed") === 0 ? Theme.error : Theme.onSurfaceVariant }
+                    StyledText { visible: !!xr.modelData.progressText; width: parent.width; text: xr.modelData.progressText || ""; color: Theme.onSurfaceVariant }
+                    StyledText { visible: !!xr.modelData.failedText; width: parent.width; text: xr.modelData.failedText || ""; color: Theme.error }
+                    StyledText { visible: !!xr.modelData.started; width: parent.width; text: exports.startedText(xr.modelData.started); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                }
+            }
+        }
         ListRow {
-            visible: !!exports.r.status || !!exports.r.running
+            visible: !exports.queue && (!!exports.r.status || !!exports.r.running)
             width: parent.width
             height: exCol.implicitHeight + Ui.spacingM * 2
             interactive: false
@@ -163,9 +197,9 @@ DDialog {
             }
         }
         buttons: [
-            DButton { variant: "text"; text: "Clean up"; visible: !!exports.r.status && !exports.r.running; onClicked: Roon.muse("exportCleanUp") },
-            DButton { variant: "text"; text: "Pause all"; visible: !!exports.r.running; onClicked: Roon.muse("exportPauseAll") },
-            DButton { variant: "text"; text: "Resume all"; visible: !!exports.r.status && !exports.r.running && exports.r.status !== "Success"; onClicked: Roon.muse("exportResumeAll") },
+            DButton { variant: "text"; text: "Clean up"; visible: exports.canClean; onClicked: Roon.muse("exportCleanUp") },
+            DButton { variant: "text"; text: "Pause all"; visible: exports.canPause; onClicked: Roon.muse("exportPauseAll") },
+            DButton { variant: "text"; text: "Resume all"; visible: exports.canResume; onClicked: Roon.muse("exportResumeAll") },
             DButton { visible: !!exports.r.running; variant: "text"; text: "Cancel"; onClicked: Roon.muse("exportCancel") },
             DButton { variant: "filled"; text: "Done"; onClicked: exports.close() }
         ]

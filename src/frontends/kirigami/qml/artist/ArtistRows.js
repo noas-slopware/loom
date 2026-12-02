@@ -37,16 +37,6 @@ function dateOf(r) {
     return isNaN(y) ? 0 : Date.UTC(y, 0, 1);
 }
 
-// "Popularity" keeps loomd's order (most popular first), "Release date" and "Title" are sorted here.
-function sortAlbums(rows, sort, ascending) {
-    var list = (rows || []).slice();
-    if (sort === "Release date")
-        list.sort(function (a, b) { return dateOf(a) - dateOf(b); });
-    else if (sort === "Title")
-        list.sort(function (a, b) { return String(a.title || "").localeCompare(String(b.title || "")); });
-    return ascending === (sort === "Popularity") ? list.reverse() : list;
-}
-
 // Roon's default direction per sort: Popularity descending, the others ascending.
 function defaultAscending(sort) { return sort !== "Popularity"; }
 

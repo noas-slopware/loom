@@ -57,6 +57,8 @@ Flickable {
         return out;
     }
     readonly property bool folderGone: Roon.playlistFolderId !== "" && !root.currentFolder() && (Roon.playlistFolders || []).length > 0
+    // The Core has no Playlists root folder (PlaylistBrowser.ErrorLoading): Roon's browser says only this.
+    readonly property bool loadFailed: Roon.playlistsError === "MissingLibrary"
     function visibleFolders() {
         if (Roon.playlistsFilter !== "") return [];
         const fid = Roon.playlistFolderId;
@@ -282,7 +284,15 @@ Flickable {
             DButton { variant: "tonal"; text: "My Playlists"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.playlistFolderId = "" }
         }
         StyledText {
-            visible: lists.count === 0 && folderRepeater.count === 0 && !root.folderGone
+            visible: root.loadFailed
+            width: parent.width
+            wrapMode: Text.Wrap
+            elide: Text.ElideNone
+            color: Theme.onSurfaceVariant
+            text: "An error has occurred."
+        }
+        StyledText {
+            visible: lists.count === 0 && folderRepeater.count === 0 && !root.folderGone && !root.loadFailed
             width: parent.width
             wrapMode: Text.Wrap
             elide: Text.ElideNone

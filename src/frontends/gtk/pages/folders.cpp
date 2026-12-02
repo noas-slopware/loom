@@ -124,6 +124,32 @@ GtkWidget *clipped(GtkWidget *l)
     return l;
 }
 
+// LB-117: a track row's artist, composer and album as links (artist and composer keys, `albumKey`).
+// The markup of one cell by its role; empty when the row has no link for it (the plain text shows then).
+std::string linkCellMarkup(JsonObject *r, const std::string &role)
+{
+    if (jstr(r, "kind") != "track")
+        return {};
+    if (role == "artist")
+        return peopleMarkup(jarr(r, "artists"));
+    if (role == "composer")
+        return peopleMarkup(jarr(r, "composers"));
+    if (role == "album" && !jstr(r, "albumKey").empty() && !jstr(r, "album").empty())
+        return "<a href=\"" + esc(href("album", jstr(r, "albumKey"))) + "\">" + esc(jstr(r, "album")) + "</a>";
+    return {};
+}
+
+// The narrow row's second line: the artists, then the album, as links.
+std::string trackLineMarkup(JsonObject *r)
+{
+    std::string out = peopleMarkup(jarr(r, "artists"));
+    if (out.empty())
+        out = esc(jstr(r, "artist").empty() ? jstr(r, "albumArtist") : jstr(r, "artist"));
+    const std::string album = linkCellMarkup(r, "album");
+    const std::string plain = album.empty() ? esc(jstr(r, "album")) : album;
+    return out.empty() ? plain : plain.empty() ? out : out + " · " + plain;
+}
+
 bool playable(JsonObject *r) { return jstr(r, "kind") == "folder" || jstr(r, "kind") == "track"; }
 
 // Roon's dialog_image_viewer: the image fitted to the window over a dark backdrop, a close button, previous and next.
@@ -302,10 +328,13 @@ std::vector<TableColumn> folderColumns(Selection *sel = nullptr)
         } else {
             c.make = [role, right] {
                 auto *tc = new TableCell;
-                GtkWidget *l = clipped(label("", {"dim-label", "numeric"}, right ? 1.0f : 0.0f));
+                GtkWidget *l = clipped(linkLabel("", {"dim-label", "numeric"}, right ? 1.0f : 0.0f));
                 gtk_widget_set_margin_end(l, 12);
                 tc->root = l;
-                tc->bind = [l, role](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, role.c_str()).c_str()); };
+                tc->bind = [l, role](JsonObject *r, guint) {
+                    const std::string links = linkCellMarkup(r, role);
+                    linkLabelSet(l, links.empty() ? esc(jstr(r, role.c_str())) : links);
+                };
                 return tc;
             };
         }
@@ -347,7 +376,7 @@ GtkWidget *folderListView(const std::string &modelId)
         gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
         gtk_widget_set_hexpand(texts, TRUE);
         w->name = clipped(label(""));
-        w->sub = clipped(label("", {"dim-label", "caption"}));
+        w->sub = clipped(linkLabel("", {"dim-label", "caption"}));
         gtk_box_append(GTK_BOX(texts), w->name);
         gtk_box_append(GTK_BOX(texts), w->sub);
         gtk_box_append(GTK_BOX(row), texts);
@@ -389,13 +418,11 @@ GtkWidget *folderListView(const std::string &modelId)
             gtk_widget_remove_css_class(w->name, "dim-label");
         else
             gtk_widget_add_css_class(w->name, "dim-label");
-        std::string sub = jstr(r, "subtitle");
-        if (kind == "track") {
-            const std::string a = jstr(r, "artist"), b = jstr(r, "album");
-            sub = a.empty() ? b : b.empty() ? a : a + " · " + b;
-        }
+        std::string sub = esc(jstr(r, "subtitle"));
+        if (kind == "track")
+            sub = trackLineMarkup(r);
         if (kind == "skipped" && !jstr(r, "reasonText").empty())
-            sub = jstr(r, "reasonText");
+            sub = esc(jstr(r, "reasonText"));
         if (kind == "skipped") {
             gtk_widget_add_css_class(w->sub, "error");
             gtk_widget_remove_css_class(w->sub, "dim-label");
@@ -405,7 +432,7 @@ GtkWidget *folderListView(const std::string &modelId)
         }
         if (kind == "file" && !jstr(r, "auxFileId").empty() && jstr(r, "auxFileId") != "0")
             sub = jstr(r, "auxType") == "image" ? "Image" : "Open file";   // a tap opens it (the viewer or the document)
-        gtk_label_set_text(GTK_LABEL(w->sub), sub.c_str());
+        linkLabelSet(w->sub, sub);
         gtk_widget_set_visible(w->sub, !sub.empty());
         gtk_label_set_text(GTK_LABEL(w->trail), jstr(r, kind == "track" ? "length" : "size").c_str());
         gtk_widget_set_visible(w->more, kind == "track");

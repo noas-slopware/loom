@@ -379,7 +379,7 @@ ApplicationWindow {
         case "np-customize": navigate("nowplaying", {}); npShot.start(); break;
         case "np-queue": navigate("nowplaying", {}); npQueueShot.start(); break;
         // ⋯ menu renders (only open menus and dialogs; nothing in them is pressed).
-        case "menutrack": case "menufileinfo": case "menutags": case "menupicker": case "menualbum":
+        case "menutrack": case "menufileinfo": case "menutags": case "menupicker": case "menupicker-new": case "menualbum":
             navigate("albums", {}); albumShot.start(); menuShot.what = name; menuShot.start(); break;
         case "menuartist": navigate("artists", {}); artistShot.start(); menuShot.what = name; menuShot.start(); break;
         case "menuplaylist": case "menurename": case "menudelete": navigate("playlists", {}); menuShot.what = name; menuShot.start(); break;
@@ -1155,6 +1155,8 @@ ApplicationWindow {
             case "menufileinfo": if (tr) Roon.itemAction("track", tr.oid, "fileInfo", {}); break;
             case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); trackMenu.trigger({ entry: { id: "addTag" } }); } break;
             case "menupicker": if (tr) playlistPicker.openFor("track", tr.oid, {}, true); break;
+            // Call check: "New playlist" named in the picker (the duplicate check, then Create).
+            case "menupicker-new": if (tr) { playlistPicker.openFor("track", tr.oid, {}, true); playlistPicker.shotCreate(win.hookArg("--terms") || "Road trip"); } break;
             case "menualbum": win.openItemMenu("album", "", shotAnchor, { title: Roon.album.title, subtitle: Roon.album.artist, image: Roon.album.image, artists: Roon.album.artists || [] }); break;
             case "menuartist": win.openItemMenu("artist", "", shotAnchor, { title: Roon.artist.name, image: Roon.artist.image, round: true }); break;
             case "menuplaylist": { const p = Roon.playlists.get(0); win.openItemMenu("playlist", p.oid, shotAnchor, { title: p.title, subtitle: p.subtitle }); break; }

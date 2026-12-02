@@ -112,18 +112,21 @@ void restoreItems(const std::string &location, const std::string &where)
     dynamicRows(g, {"backups"}, [location](std::vector<GtkWidget *> &rows) {
         JsonObject *b = backups();
         JsonArray *items = jarr(b, "items");
-        if (jstr(b, "itemsFor") != location) {
+        // backups.itemsState (loading | error | ready) and Roon's line in itemsText; itemsFor tells whose listing it is.
+        if (jstr(b, "itemsFor") != location || jstr(b, "itemsState") == "loading") {
             GtkWidget *r = actionRow("Loading");
             adw_action_row_add_prefix(ADW_ACTION_ROW(r), adw_spinner_new());
             rows.push_back(r);
             return;
         }
-        if (!jstr(b, "itemsError").empty()) {
-            rows.push_back(actionRow("There was an error retrieving the backup listing (" + jstr(b, "itemsError") + "). Please check the backup folder and try again."));
+        if (jstr(b, "itemsState") == "error") {
+            GtkWidget *r = actionRow(jstr(b, "itemsText").empty() ? "There was an error retrieving the backup listing. Please check the backup folder and try again." : jstr(b, "itemsText"));
+            gtk_widget_add_css_class(r, "error");
+            rows.push_back(r);
             return;
         }
         if (!jlen(items)) {
-            rows.push_back(actionRow("No backups found. Please check the backup folder and try again."));
+            rows.push_back(actionRow(jstr(b, "itemsText").empty() ? "No backups found. Please check the backup folder and try again." : jstr(b, "itemsText")));
             return;
         }
         for (guint i = 0; i < jlen(items); ++i) {

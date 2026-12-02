@@ -111,10 +111,14 @@ Kirigami.ScrollablePage {
                     return String(q.oid);
         return "";
     }
-    // "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip).
-    Settings { id: libPrefs; category: "artist"; property string libSort: "Popularity"; property string libAsc: "" }
+    // "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip). The Core sorts:
+    // `artistLibrarySort` reloads libraryGroups in that order, and the rows are shown as given. This keeps the
+    // menu's checked item (the Qt core has no `artistLibrarySort` prop to read it from).
+    Settings { id: libPrefs; category: "artistLibrarySort"; property string libSort: "Popularity"; property string libAsc: "" }
     readonly property bool libAscending: libPrefs.libAsc === "" ? Rows.defaultAscending(libPrefs.libSort) : libPrefs.libAsc === "1"
-    readonly property var libMainSorted: Rows.sortAlbums(libMain, libPrefs.libSort, libAscending)
+    function sendLibSort() {
+        Roon.muse("artistLibrarySort", { sort: libPrefs.libSort.replace(" d", "D"), ascending: libAscending });
+    }
     // Every person of the related-artists sections once (the one-box strip).
     readonly property var relatedPeople: {
         const seen = {}, out = [];
@@ -529,12 +533,13 @@ Kirigami.ScrollablePage {
                                 libPrefs.libSort = value;
                                 libPrefs.libAsc = "";
                             }
+                            page.sendLibSort();
                         }
                     }
                 }
                 AlbumFlowGrid {
                     Layout.fillWidth: true
-                    rows: page.libMainSorted
+                    rows: page.libMain
                     limitRows: 2
                 }
             }

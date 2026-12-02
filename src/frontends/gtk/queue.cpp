@@ -635,15 +635,19 @@ void radioRebuild(QueueView *q)
     gtk_box_append(GTK_BOX(head), mb);
     gtk_box_append(GTK_BOX(q->radioBox), head);
 
+    // Roon ends the radio by switching "auto" (auto_swim) off, so its Yes / No switch stays while the radio runs (NP-77);
+    // the End button below is Loom's own.
+    const bool paused = jbool(ri, "paused");
+    const bool channel = jbool(ri, "channel") || !jstr(ri, "channel").empty();   // a live radio channel has no auto switch to turn
     if (!running) {
-        const bool paused = jbool(ri, "paused");
         GtkWidget *txt = label(paused ? "Paused when loop is on" : "Automatically pick music based on your queue", {"dim-label", "caption"});
         gtk_label_set_wrap(GTK_LABEL(txt), TRUE);
         gtk_label_set_max_width_chars(GTK_LABEL(txt), 1);
         gtk_box_append(GTK_BOX(q->radioBox), txt);
-        gtk_box_append(GTK_BOX(q->radioBox), yesNoSwitch(jbool(ri, "auto"), !paused, [](bool on) { S().call("radio", J{{"on", on}}); }, "radio-auto"));
-        return;
     }
+    gtk_box_append(GTK_BOX(q->radioBox), yesNoSwitch(jbool(ri, "auto"), !paused && !channel, [](bool on) { S().call("radio", J{{"on", on}}); }, "radio-auto"));
+    if (!running)
+        return;
     GtkWidget *seed = label(jstr(ri, "seed"), {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(seed), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(seed), 1);

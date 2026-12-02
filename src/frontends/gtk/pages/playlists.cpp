@@ -357,10 +357,13 @@ void render(Pl *s)
     gtk_widget_set_visible(s->folderList, !shownFolders.empty());
     gtk_widget_set_visible(s->plList, !shown.empty());
 
-    const bool nothing = shown.empty() && shownFolders.empty();
+    // LB-104: the Core has no Playlists root folder (PlaylistBrowser.ErrorLoading): Roon's browser says only this.
+    const bool failed = S().propStr("playlistsError") == "MissingLibrary";
+    const bool nothing = (shown.empty() && shownFolders.empty()) || failed;
     gtk_widget_set_visible(s->empty, nothing || s->gone);
     if (nothing || s->gone) {
-        const std::string t = s->gone ? "This folder has been deleted. Please select another."
+        const std::string t = failed ? "An error has occurred."
+                            : s->gone ? "This folder has been deleted. Please select another."
                             : !s->filter.empty() ? "No playlists or folders match \"" + s->filter + "\""
                             : cur ? "No playlists here yet!. Create a new playlist, or browse to another folder!"
                                   : "Your playlists will go here. Create one to get started!";
@@ -488,7 +491,7 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     }
     gtk_box_append(GTK_BOX(p.body), s->empty);
 
-    S().watchMany(p.page, {"playlistRows", "playlistFolders", "playlistsSort"}, [s] { render(s); });
+    S().watchMany(p.page, {"playlistRows", "playlistFolders", "playlistsSort", "playlistsError"}, [s] { render(s); });
 
     if (!app().shot.out.empty()) {
         pageShotHooks()["sort"] = [s] {

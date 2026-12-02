@@ -328,70 +328,19 @@ GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<voi
     return box;
 }
 
-// DT-56: "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip), remembered between runs.
+// DT-56: "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip). The Core sorts:
+// loomd keeps the choice, reloads `libraryGroups` in that order and sets prop `artistLibrarySort {sort, ascending}`;
+// the rows are shown as given. Popularity descending and the others ascending until the prop says otherwise.
 std::string libSortNow()
 {
-    gchar *v = g_key_file_get_string(app().state, "artist", "libSort", nullptr);
-    const std::string s = v ? v : "";
-    g_free(v);
-    return s == "Release date" || s == "Title" ? s : "Popularity";
+    const std::string s = jstr(S().propObj("artistLibrarySort"), "sort");
+    return s == "ReleaseDate" ? "Release date" : s == "Title" ? s : "Popularity";
 }
 
 bool libAscNow()
 {
-    const std::string sort = libSortNow();
-    GError *err = nullptr;
-    const bool v = g_key_file_get_boolean(app().state, "artist", "libAsc", &err);
-    if (err) {
-        g_error_free(err);
-        return sort != "Popularity";   // Roon's default direction: Popularity descending, the others ascending
-    }
-    return v;
-}
-
-// The album's release date as a sortable number: "28 October 2020", "October 2020", "2020-10-28" or "2020".
-gint64 libDateOf(JsonObject *a)
-{
-    std::string d;
-    for (const char *k : {"originalReleaseDate", "releaseDate", "date", "year"})
-        if (d.empty())
-            d = jstr(a, k);
-    if (d.empty())
-        return 0;
-    static const char *months[] = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"};
-    int year = 0, month = 1, day = 1;
-    std::string word;
-    std::vector<int> nums;
-    for (size_t i = 0; i <= d.size(); ++i) {
-        const char c = i < d.size() ? d[i] : ' ';
-        if (g_ascii_isalpha(c)) {
-            word += char(g_ascii_tolower(c));
-        } else if (g_ascii_isdigit(c)) {
-            size_t j = i;
-            int v = 0;
-            while (j < d.size() && g_ascii_isdigit(d[j]))
-                v = v * 10 + (d[j++] - '0');
-            nums.push_back(v);
-            i = j - 1;
-        } else if (!word.empty()) {
-            for (int m = 0; m < 12; ++m)
-                if (word.rfind(months[m], 0) == 0)
-                    month = m + 1;
-            word.clear();
-        }
-    }
-    for (int v : nums) {
-        if (v > 31)
-            year = v;
-    }
-    if (nums.size() >= 3 && nums[0] > 31) {   // 2020-10-28
-        year = nums[0];
-        month = nums[1];
-        day = nums[2];
-    } else if (!nums.empty() && nums[0] <= 31) {
-        day = nums[0];
-    }
-    return year ? gint64(year) * 10000 + month * 100 + day : 0;
+    JsonObject *o = S().propObj("artistLibrarySort");
+    return o && json_object_has_member(o, "ascending") ? jbool(o, "ascending") : libSortNow() != "Popularity";
 }
 
 GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
@@ -434,12 +383,6 @@ GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
         std::vector<JsonObject *> rows;
         for (guint i = 0; i < jlen(main); ++i)
             rows.push_back(jat(main, i));
-        if (sort == "Release date")
-            std::stable_sort(rows.begin(), rows.end(), [](JsonObject *x, JsonObject *y) { return libDateOf(x) < libDateOf(y); });
-        else if (sort == "Title")
-            std::stable_sort(rows.begin(), rows.end(), [](JsonObject *x, JsonObject *y) { return g_utf8_collate(jstr(x, "title").c_str(), jstr(y, "title").c_str()) < 0; });
-        if (asc == (sort == "Popularity"))
-            std::reverse(rows.begin(), rows.end());
         Shelf s = shelf("Albums in my library");
         CellOptions co;
         co.playable = true;
@@ -452,14 +395,9 @@ GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
             items.push_back({t, t, sort == t, sort == t ? (asc ? 1 : 0) : -1});
         ob->set("Sort by " + lower(sort), {{"sort", "SORT BY", items}});
         ob->onChosen = [st](const std::string &, const std::string &value) {
-            if (value == libSortNow()) {
-                g_key_file_set_boolean(app().state, "artist", "libAsc", !libAscNow());
-            } else {
-                g_key_file_set_string(app().state, "artist", "libSort", value.c_str());
-                g_key_file_remove_key(app().state, "artist", "libAsc", nullptr);
-            }
-            app().saveState();
-            st->overview->refresh();
+            const bool same = value == libSortNow();
+            const std::string sort = value == "Release date" ? "ReleaseDate" : value;
+            S().call("artistLibrarySort", J{{"sort", sort}, {"ascending", same ? !libAscNow() : value != "Popularity"}});
         };
         shelfHeaderInsert(s, ob->widget);
         gtk_box_append(GTK_BOX(box), s.root);

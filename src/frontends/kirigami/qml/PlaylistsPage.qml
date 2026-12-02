@@ -32,6 +32,10 @@ Kirigami.ScrollablePage {
                 return folders[i];
         return null;
     }
+    // The open folder was deleted (Roon's "This folder has been deleted. Please select another.").
+    readonly property bool gone: folderId !== "" && !currentFolder() && folders.length > 0
+    // The Core has no Playlists root folder (PlaylistBrowser.ErrorLoading): Roon's browser says only "An error has occurred.".
+    readonly property bool loadFailed: Roon.playlistsError === "MissingLibrary"
     function currentFolder() { return folderId ? folderById(folderId) : null; }
     // My Playlists › parent › ... › this folder, as [{id, name}] (the root is implied).
     function crumbs() {
@@ -456,13 +460,13 @@ Kirigami.ScrollablePage {
             }
 
             // Roon's texts (LB-104); "No playlists here yet!." keeps its stray full stop, as Roon prints it.
-            readonly property bool gone: page.folderId !== "" && !page.currentFolder() && page.folders.length > 0
             EmptyState {
                 Layout.fillWidth: true
                 Layout.topMargin: Kirigami.Units.gridUnit * 2
-                visible: Roon.playlists.count === 0 && page.folderCount === 0
-                iconName: page.filtering ? "edit-find" : "view-media-playlist"
-                text: page.gone ? "This folder has been deleted. Please select another."
+                visible: (Roon.playlists.count === 0 && page.folderCount === 0) || page.loadFailed
+                iconName: page.loadFailed ? "dialog-error" : page.filtering ? "edit-find" : "view-media-playlist"
+                text: page.loadFailed ? "An error has occurred."
+                    : page.gone ? "This folder has been deleted. Please select another."
                     : page.filtering ? "No playlists or folders match \"" + Roon.playlistsFilter + "\""
                     : page.folderId !== "" ? "No playlists here yet!. Create a new playlist, or browse to another folder!"
                     : "Your playlists will go here. Create one to get started!"

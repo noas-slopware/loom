@@ -1439,6 +1439,14 @@ Flickable {
                 textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l)
                 text: 'Download Roon ARC to connect Roon from outside your home. <a href="http://go.roonlabs.com/Roon/mobile_port_forwarding">Learn more</a>'
             }
+            // Roon's pane (settings.broo:717-718) hides the App Store button only on Android and the Google Play button only
+            // on iOS, so a Linux client shows both (ST-100).
+            Row {
+                visible: !!root.arc.supported
+                spacing: Ui.spacingS
+                DButton { variant: "tonal"; iconName: "smartphone"; text: "App Store"; buttonHeight: Ui.buttonHeightXS; onClicked: Ui.openWebLink("https://go.roonlabs.com/Roon/ARC_appstore") }
+                DButton { variant: "tonal"; iconName: "smartphone"; text: "Google Play"; buttonHeight: Ui.buttonHeightXS; onClicked: Ui.openWebLink("https://go.roonlabs.com/Roon/ARC_playstore") }
+            }
             // Roon's status block: Testing... / Ready / Not ready, its sub-line and the detail sentence for the state.
             SettingRow {
                 id: arcStatus
