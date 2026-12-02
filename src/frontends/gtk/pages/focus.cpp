@@ -226,6 +226,7 @@ void yearDialog(JsonObject *column)
         gtk_box_append(GTK_BOX(row), t);
         GtkWidget *dec = iconButton("go-previous-symbolic", "One year earlier", {"flat", "circular"});
         GtkWidget *inc = iconButton("go-next-symbolic", "One year later", {"flat", "circular"});
+        gtk_widget_set_name(inc, (std::string(gtk_widget_get_name(scale)) + "-inc").c_str());
         onClick(dec, [scale] { gtk_range_set_value(GTK_RANGE(scale), gtk_range_get_value(GTK_RANGE(scale)) - 1); });
         onClick(inc, [scale] { gtk_range_set_value(GTK_RANGE(scale), gtk_range_get_value(GTK_RANGE(scale)) + 1); });
         gtk_box_append(GTK_BOX(row), dec);
@@ -768,6 +769,7 @@ void togglePin(const std::string &id)
 struct Panel {
     std::string page = "albums";
     GtkWidget *row = nullptr, *scroller = nullptr, *left = nullptr, *right = nullptr;
+    bool wrapped = false;
     double restore = -1;
     GtkWidget *card = nullptr;
     std::function<void()> render;
@@ -986,25 +988,37 @@ GtkWidget *chip(size_t index, const std::string &page)
     return pair;
 }
 
-GtkWidget *panel(const std::string &page)
+GtkWidget *panel(const std::string &page, bool wrapped)
 {
     listsStyle();
     auto *pn = new Panel;
     pn->page = page;
+    pn->wrapped = wrapped;
     GtkWidget *card = gtk_overlay_new();
     pn->card = card;
     gtk_widget_add_css_class(card, "focus-panel");
     pn->scroller = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(pn->scroller), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(pn->scroller), TRUE);
-    pn->row = hbox(18);
-    setMargins(pn->row, 12, 44, 12, 44);
+    if (wrapped) {   // the dialog's wrap panel: the columns flow into rows, the scroller goes up and down
+        pn->row = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(pn->row), 18);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(pn->row), 12);
+        adw_wrap_box_set_natural_line_length(ADW_WRAP_BOX(pn->row), 200);
+        setMargins(pn->row, 12, 18, 12, 18);
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(pn->scroller), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(pn->scroller), FALSE);
+        gtk_widget_set_vexpand(pn->scroller, TRUE);
+    } else {
+        pn->row = hbox(18);
+        setMargins(pn->row, 12, 44, 12, 44);
+    }
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(pn->scroller), pn->row);
     gtk_overlay_set_child(GTK_OVERLAY(card), pn->scroller);
     g_object_set_data_full(G_OBJECT(card), "panel", pn, +[](gpointer p) { delete static_cast<Panel *>(p); });
 
     GtkAdjustment *hadj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(pn->scroller));
-    for (int side = 0; side < 2; ++side) {
+    for (int side = 0; side < (wrapped ? 0 : 2); ++side) {
         GtkWidget *b = iconButton(side ? "go-next-symbolic" : "go-previous-symbolic", side ? "Scroll right" : "Scroll left", {"circular", "osd"});
         gtk_widget_set_halign(b, side ? GTK_ALIGN_END : GTK_ALIGN_START);
         gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
@@ -1018,6 +1032,8 @@ GtkWidget *panel(const std::string &page)
         });
     }
     auto arrows = [pn, hadj] {
+        if (pn->wrapped)
+            return;
         gtk_widget_set_sensitive(pn->left, gtk_adjustment_get_value(hadj) > 1);
         gtk_widget_set_sensitive(pn->right, gtk_adjustment_get_value(hadj) < gtk_adjustment_get_upper(hadj) - gtk_adjustment_get_page_size(hadj) - 1);
         const bool fits = gtk_adjustment_get_upper(hadj) <= gtk_adjustment_get_page_size(hadj) + 1;
@@ -1045,7 +1061,10 @@ GtkWidget *panel(const std::string &page)
             GtkWidget *l = hbox(12);
             gtk_widget_set_halign(l, GTK_ALIGN_CENTER);
             gtk_box_append(GTK_BOX(l), adw_spinner_new());
-            gtk_box_append(GTK_BOX(pn->row), l);
+            if (pn->wrapped)
+                adw_wrap_box_append(ADW_WRAP_BOX(pn->row), l);
+            else
+                gtk_box_append(GTK_BOX(pn->row), l);
             pn->restore = -1;
             return;
         }
@@ -1059,8 +1078,24 @@ GtkWidget *panel(const std::string &page)
         for (guint i = 0; i < jlen(cols); ++i)
             if (std::find(pins.begin(), pins.end(), jstr(jat(cols, i), "id")) == pins.end())
                 ordered.push_back(jat(cols, i));
-        for (JsonObject *c : ordered)
-            gtk_box_append(GTK_BOX(pn->row), columnWidget(c, pn));
+        if (pn->wrapped && pn->page == "albums") {   // Roon's order in the mini-focus dialog
+            static const char *roonOrder[] = {"format", "samplerate", "bitdepth", "channels", "mostplayed", "played", "rating", "added", "decade", "genres", "types", "other",
+                                              "performers", "composers", "production", "labels", "storage", "inspector", "tags"};
+            auto rank = [](JsonObject *c) {
+                for (size_t i = 0; i < std::size(roonOrder); ++i)
+                    if (jstr(c, "id") == roonOrder[i])
+                        return int(i);
+                return 99;
+            };
+            std::stable_sort(ordered.begin(), ordered.end(), [&](JsonObject *a, JsonObject *b) { return rank(a) < rank(b); });
+        }
+        for (JsonObject *c : ordered) {
+            GtkWidget *cw = columnWidget(c, pn);
+            if (pn->wrapped)
+                adw_wrap_box_append(ADW_WRAP_BOX(pn->row), cw);
+            else
+                gtk_box_append(GTK_BOX(pn->row), cw);
+        }
         arrows();
     };
     pn->render = render;
@@ -1092,16 +1127,152 @@ void smartPlaylistEditStart(const std::string &oid, const std::string &name)
     g_editName = name;
 }
 
+void smartPlaylistCard(const std::string &page, const std::string &error);
+
+// "Sorted by <what>": the shared summary text of the focus (menu text of the sort, in Roon's words).
+std::string sortedByText(const std::string &page)
+{
+    JsonObject *cur = jobj(S().propObj("sorts"), page.c_str());
+    const std::string key = jstr(cur, "key");
+    JsonArray *all = jarr(S().propObj("sortOptionsAll"), page.c_str());
+    std::string text = key;
+    for (guint i = 0; i < jlen(all); ++i)
+        if (jstr(jat(all, i), "key") == key)
+            text = jstr(jat(all, i), "text");
+    static const std::pair<const char *, const char *> words[] = {{"Plays", "play count"}, {"Date", "release date"}, {"Date added", "date added"},
+                                                                    {"Most played", "most played"}, {"Album title", "album title"}, {"Track", "track name"}};
+    for (const auto &[from, to] : words)
+        if (text == from)
+            return std::string("Sorted by ") + to;
+    return "Sorted by " + lower(text);
+}
+
+// LB-108 (popup_create_playlist_smart): a summary card (ALBUM FOCUS / TRACK FOCUS, the focus as chips with "Not " before the excluded
+// ones, the sort, "Edit Focus"), the Name input and Create / Cancel; "Enter a valid name" when it is empty.
+void smartPlaylistCard(const std::string &pageArg, const std::string &error)
+{
+    const std::string page = pageArg.empty() ? g_page : pageArg;
+    PageScope sc(page);
+    const bool tracks = page == "tracks";
+    AdwDialog *d = adw_alert_dialog_new("Create Smart Playlist", nullptr);
+    adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "cancel", "Cancel", "create", "Create", nullptr);
+    adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "create", ADW_RESPONSE_SUGGESTED);
+    adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "create");
+    adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "cancel");
+    GtkWidget *content = vbox(12);
+    adw_alert_dialog_set_prefer_wide_layout(ADW_ALERT_DIALOG(d), TRUE);
+    GtkWidget *card = vbox(8);
+    addClasses(card, {"card"});
+    setMargins(card, 12);
+    gtk_widget_set_hexpand(card, TRUE);
+    GtkWidget *kindLabel = label(tracks ? "TRACK FOCUS" : "ALBUM FOCUS", {"caption-heading", "dim-label"});
+    gtk_box_append(GTK_BOX(card), kindLabel);
+    GtkWidget *chips = adw_wrap_box_new();
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+    for (const J &f : applied(page)) {
+        GtkWidget *c = label((jbool(f.obj(), "exclude") ? "Not " : "") + jstr(f.obj(), "text"), {"heading"});
+        adw_wrap_box_append(ADW_WRAP_BOX(chips), c);
+    }
+    if (!applied(page).empty())
+        gtk_box_append(GTK_BOX(card), chips);
+    GtkWidget *sortedLabel = label(sortedByText(page), {"dim-label"});
+    gtk_label_set_wrap(GTK_LABEL(sortedLabel), TRUE);
+    gtk_box_append(GTK_BOX(card), sortedLabel);
+    GtkWidget *edit = gtk_button_new_with_label("Edit Focus");
+    addClasses(edit, {"flat", "accent"});
+    gtk_widget_set_halign(edit, GTK_ALIGN_START);
+    gtk_widget_set_name(edit, "smart-edit-focus");
+    onClick(edit, [d, page] {
+        adw_dialog_close(d);
+        // back to the browser with the focus open
+        if (app().current().page != (page == "albums" ? "albums" : page))
+            app().go(page == "albums" ? "albums" : page, {{"focus", "1"}});
+        else
+            openMiniFocus(page);
+    });
+    gtk_box_append(GTK_BOX(card), edit);
+    gtk_box_append(GTK_BOX(content), card);
+    GtkWidget *name = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(name), "Name");
+    gtk_widget_set_name(name, "smart-name");
+    gtk_accessible_update_property(GTK_ACCESSIBLE(name), GTK_ACCESSIBLE_PROPERTY_LABEL, "Name", -1);
+    gtk_entry_set_activates_default(GTK_ENTRY(name), TRUE);
+    gtk_box_append(GTK_BOX(content), name);
+    GtkWidget *err = label(error, {"error", "caption"});
+    gtk_widget_set_visible(err, !error.empty());
+    gtk_box_append(GTK_BOX(content), err);
+    adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), content);
+    g_signal_connect_data(d, "response", cb(+[](AdwAlertDialog *dlg, const char *resp, gpointer ud) {
+        auto *st = static_cast<std::tuple<GtkWidget *, GtkWidget *, bool> *>(ud);
+        if (g_strcmp0(resp, "create") != 0)
+            return;
+        std::string n = gtk_editable_get_text(GTK_EDITABLE(std::get<0>(*st)));
+        n.erase(0, n.find_first_not_of(" \t"));
+        n.erase(n.find_last_not_of(" \t") + 1 > n.size() ? n.size() : n.find_last_not_of(" \t") + 1);
+        if (n.empty()) {   // Roon's popup stays and says "Enter a valid name": the card opens again with the line
+            (void)dlg;
+            const std::string pg = std::get<2>(*st) ? "tracks" : "albums";
+            g_idle_add_once(+[](gpointer p) {
+                auto *pgp = static_cast<std::string *>(p);
+                smartPlaylistCard(*pgp, "Enter a valid name");
+                delete pgp;
+            }, new std::string(pg));
+            return;
+        }
+        if (std::get<2>(*st))
+            S().call("createSmartPlaylist", J{{"name", n}, {"page", "tracks"}});
+        else
+            S().call("createSmartPlaylist", J{{"name", n}});
+    }), new std::tuple<GtkWidget *, GtkWidget *, bool>(name, err, tracks), +[](gpointer p, GClosure *) { delete static_cast<std::tuple<GtkWidget *, GtkWidget *, bool> *>(p); }, GConnectFlags(0));
+    app().present(d);
+}
+
 void smartPlaylist(const std::string &page)
 {
+    smartPlaylistCard(page, {});
+}
+
+void openMiniFocus(const std::string &pageArg)
+{
+    const std::string page = pageArg.empty() ? g_page : pageArg;
     PageScope sc(page);
-    std::string desc;
-    for (const J &f : applied(page))
-        desc += (desc.empty() ? "" : ", ") + std::string(jbool(f.obj(), "exclude") ? "not " : "") + jstr(f.obj(), "text");
-    const bool tracks = page == "tracks";
-    promptDialog("Create Smart Playlist", std::string(tracks ? "Tracks" : "Albums") + " matching " + desc + ".", "Playlist name", {}, "Create", [tracks](const std::string &name) {
-        S().call("createSmartPlaylist", tracks ? J{{"name", name}, {"page", "tracks"}} : J{{"name", name}});
-    });
+    const bool sortable = page == "albums" || page == "tracks";
+    GtkWidget *box = vbox(0);
+    if (sortable) {
+        GtkWidget *top = hbox(8);
+        setMargins(top, 6, 18, 0, 18);
+        gtk_box_append(GTK_BOX(top), label("Sort by", {"heading"}));
+        gtk_box_append(GTK_BOX(top), sortButton(page));
+        gtk_box_append(GTK_BOX(box), top);
+    }
+    GtkWidget *pn = panel(page, true);
+    gtk_widget_set_vexpand(pn, TRUE);
+    gtk_box_append(GTK_BOX(box), pn);
+    GtkWidget *done = gtk_button_new_with_label("Done");
+    addClasses(done, {"suggested-action", "pill"});
+    gtk_widget_set_name(done, "minifocus-done");
+    std::vector<GtkWidget *> buttons;
+    if (sortable) {
+        GtkWidget *sp = gtk_button_new_with_label("Create Smart Playlist");
+        addClasses(sp, {"pill"});
+        gtk_widget_set_name(sp, "minifocus-smart");
+        onClick(sp, [page] { smartPlaylist(page); });
+        buttons.push_back(sp);
+    }
+    buttons.push_back(done);
+    GtkWidget *bar = hbox(8);
+    setMargins(bar, 12);
+    gtk_widget_set_halign(bar, GTK_ALIGN_END);
+    for (GtkWidget *b : buttons)
+        gtk_box_append(GTK_BOX(bar), b);
+    AdwDialog *d = newDialog("Focus", 560, 640, box, bar);
+    onClick(done, [d] { adw_dialog_close(d); });
+    S().call("watchFocus", J{{"page", page}, {"on", true}});
+    g_signal_connect_data(d, "closed", cb(+[](AdwDialog *, gpointer ud) {
+        S().call("watchFocus", J{{"page", *static_cast<std::string *>(ud)}, {"on", false}});
+    }), new std::string(page), +[](gpointer p, GClosure *) { delete static_cast<std::string *>(p); }, GConnectFlags(0));
+    app().present(d);
 }
 
 // "Try turning off favorites" and friends: what Roon says when the view matches nothing.
@@ -1233,6 +1404,11 @@ GtkWidget *browserBar(const Page &p, const BarSpec &spec)
         // Focus open: the Core recomputes the columns' counts only while somebody watches, one page at a time.
         on(focusBtn, "toggled", [focusBtn, revealer, page] {
             const bool open = gtk_toggle_button_get_active(GTK_TOGGLE_BUTTON(focusBtn));
+            if (open && windowCollapsed()) {   // small screens: Roon's mini-focus dialog instead of the inline panel
+                gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(focusBtn), FALSE);
+                openMiniFocus(page);
+                return;
+            }
             gtk_revealer_set_reveal_child(GTK_REVEALER(revealer), open);
             gtk_image_set_from_icon_name(GTK_IMAGE(g_object_get_data(G_OBJECT(focusBtn), "icon")), open ? "pan-down-symbolic" : "pan-end-symbolic");
             S().call("watchFocus", J{{"page", page}, {"on", open}});
