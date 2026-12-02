@@ -138,6 +138,7 @@ private:
     void openGenreByName(const std::string &name);
     void openTagByKey(const std::string &key, const std::string &title);
     // Playback.cpp, Zones.cpp
+    std::string comingUp();
     void cycleLoop();
     void toggleShuffle();
     void playFeedbackChanged();
@@ -161,6 +162,10 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // NowPlaying.cpp
+    void openNowPlayingPages();
+    void openNowPlayingCustomize();
+    void openAlbumCreditsOfPlaying();
     // Home.cpp
     void homeExtras(std::vector<Json> &out);
     void homeAction(const std::string &action, const Json &row);
@@ -399,6 +404,7 @@ private:
     bool m_libOnly = false;
     int m_suggestSel = -1;
     std::set<std::string> m_toastsSeen, m_homeShelves;
+    std::string m_comingTrack, m_comingDismissed;
     int m_menuToken = 0;
     std::string m_menuReq;
     Json m_menuHint = Json::object();

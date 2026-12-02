@@ -24,6 +24,7 @@ add_executable(loom-tui
     Shell.cpp
     Focus.cpp
     Home.cpp
+    NowPlaying.cpp
     Pages.cpp
     Editors.cpp
 )

@@ -224,6 +224,8 @@ void App::drawPlayer()
         m_screen.field(0, yRule, " " + m_confirmText + "  [y/N]", Style{}.withFg(m_theme.red).with(AttrBold), W);
     } else if (!m_message.empty()) {
         m_screen.field(0, yRule, " " + m_message, accent.with(AttrBold), W);
+    } else if (const std::string cu = m_ipc.ready() ? comingUp() : std::string(); !cu.empty()) {
+        m_screen.field(0, yRule, " " + cu, accent.with(AttrBold), W);
     } else if (!statusLine().empty() && m_ipc.ready()) {
         m_screen.field(0, yRule, " " + statusLine(), dim, W);
     } else {
@@ -1237,6 +1239,10 @@ bool App::handleView(const InputEvent &e)
         }
         if (m_view == View::Lyrics && nav(m_lyrics, int(m_lines.size())))
             return true;
+        if (m_view == View::NowPlaying && k == 'i') {
+            openNowPlayingPages();
+            return true;
+        }
         if (m_view == View::NowPlaying && k == KeyEnter) {
             const std::string key = jstr(m_store.prop("nowPlayingInfo"), "albumKey");
             openAlbum(key);

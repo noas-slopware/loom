@@ -590,41 +590,41 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-18 | Hotkeys named by the footer and volume tooltips | n/a (tooltips: the help overlay lists every key) | missing |
 | NP-19 | Phone mini player: panel, play/pause/stop | n/a (phone layout) | missing |
 | NP-20 | Phone mini player: progress strip, zone, volume | n/a (phone layout) | missing |
-| NP-21 | Play menu entries and texts | missing | missing |
-| NP-22 | Default and valid actions per category | missing | missing |
-| NP-23 | Settings "Play actions" overrides and the empty menu | missing | missing |
-| NP-24 | Play errors | missing | missing |
-| NP-25 | Page list, filtering and page switching | missing | missing |
-| NP-26 | Page icon bar and Customize button | missing | missing |
+| NP-21 | Play menu entries and texts | done Menus.cpp:104 for (const auto &p : jget(me (the item menu lists loomd's play entries ("Play now", "Add next", "Queue", "Start radio" ...)) | missing |
+| NP-22 | Default and valid actions per category | done Menus.cpp:104 for (const auto &p : jget(me (loomd already picked the default and valid actions per category) | missing |
+| NP-23 | Settings "Play actions" overrides and the empty menu | done Select.cpp:175 No Play actions available -  (Settings > Play actions is ST-120) | missing |
+| NP-24 | Play errors | done App.cpp:319 showMessage(jstr(msg, "text" (loomd's error messages show on the line above the player) | missing |
+| NP-25 | Page list, filtering and page switching | done NowPlaying.cpp:27 void App::openNowPlayingPage (i on Now Playing; Left / Right switch the checked pages; mock: nowPlayingDetails {on}) | missing |
+| NP-26 | Page icon bar and Customize button | done NowPlaying.cpp:43 Customize… (the page list is the tab line; Customize…) | missing |
 | NP-27 | Now playing page: cover art | done Views.cpp:352 drawCover({2, r.y + 1, cols, (cover from Images.cpp) | missing |
-| NP-28 | Title, performers, "More..." | missing | missing |
-| NP-29 | Album line, show date and location | missing | missing |
+| NP-28 | Title, performers, "More..." | done NowPlaying.cpp:60 rows.push_back(pItem("More.. (title, performers as links, More... opens the credits) | missing |
+| NP-29 | Album line, show date and location | done NowPlaying.cpp:65 s(file, "showDate") (album link, show date and location) | missing |
 | NP-30 | Favorite heart | done App.cpp:736 (key f; trackAction) | missing |
 | NP-31 | "Add album to library" link | missing | missing |
 | NP-32 | Radio: picked by Roon Radio, thumbs | missing | missing |
-| NP-33 | Work parts: "Part X of Y", chips, "N more..." | missing | missing |
+| NP-33 | Work parts: "Part X of Y", chips, "N more..." | partial NowPlaying.cpp:85 "Part " ("Part X of Y" from the queue row; missing: chips and "N more...") | missing |
 | NP-34 | Format and quality line | done Views.cpp:381 if (!jstr(info, "format").em (quality label and the format line under the title) | missing |
-| NP-35 | Dynamic range and the loudness menu | missing | missing |
-| NP-36 | Internet radio channel on Now Playing | missing | missing |
-| NP-37 | Audio input on Now Playing (Roon Connect, line input) | missing | missing |
+| NP-35 | Dynamic range and the loudness menu | partial NowPlaying.cpp:77 Dynamic range (the dynamic range line; missing: the loudness menu) | missing |
+| NP-36 | Internet radio channel on Now Playing | done NowPlaying.cpp:90 rows.push_back(pHead("Live R (station, now playing, location on a Live Radio zone (zone.channel)) | missing |
+| NP-37 | Audio input on Now Playing (Roon Connect, line input) | done NowPlaying.cpp:98 rows.push_back(pHead("Audio  (source, lines, Stop (zone.audioInput)) | missing |
 | NP-38 | Disc page | missing | missing |
-| NP-39 | "Artist photo" page (type `Clean`) | missing | missing |
+| NP-39 | "Artist photo" page (type `Clean`) | done NowPlaying.cpp:112 rows.push_back(pHead("Artist (the performers as links (the photo is a picture)) | missing |
 | NP-40 | Gallery strip and PDFs | n/a (gallery strip and PDFs open images and external viewers) | missing |
 | NP-41 | Lyrics page | done Views.cpp:822 (synced lyrics) | missing |
-| NP-42 | Credits page | missing | missing |
+| NP-42 | Credits page | done NowPlaying.cpp:185 page == "Credits" (credits by section, release information) | missing |
 | NP-43 | Composition page | missing | missing |
-| NP-44 | Review page | missing | missing |
-| NP-45 | Review page: album metadata block | missing | missing |
-| NP-46 | "About this album/composition" and "Mentioned in this ..." | missing | missing |
-| NP-47 | Bio page | missing | missing |
-| NP-48 | Bio performer selector menu | missing | missing |
+| NP-44 | Review page | done NowPlaying.cpp:130 page == "Review" (Roon's text per source) | missing |
+| NP-45 | Review page: album metadata block | done NowPlaying.cpp:137 fact("Released" (Released, Added, Rating) | missing |
+| NP-46 | "About this album/composition" and "Mentioned in this ..." | done NowPlaying.cpp:144 Mentioned in this review | missing |
+| NP-47 | Bio page | done NowPlaying.cpp:154 page == "Bio" (biography; nowPlayingArtist) | missing |
+| NP-48 | Bio performer selector menu | done NowPlaying.cpp:162 nowPlayingBioIndex (a performer menu when there are several) | missing |
 | NP-49 | Background and blur options per page | n/a (blurred / photo backgrounds) | missing |
 | NP-50 | Rotating album art ("Album art: Cycle through gallery") | n/a (cover rotation) | missing |
-| NP-51 | Customize dialog (`dialog_customize_nowplaying`) | missing | missing |
+| NP-51 | Customize dialog (`dialog_customize_nowplaying`) | done NowPlaying.cpp:224 void App::openNowPlayingCust (show / hide and move the pages: setSetting nowPlayingPages (the whole list)) | missing |
 | NP-52 | Track ⋮ menu on Now Playing | done Views.cpp:1589 Json{{"context", "nowPlaying (M on Now Playing opens the track menu) | missing |
-| NP-53 | Close button | missing | missing |
+| NP-53 | Close button | done NowPlaying.cpp:204 Esc: close (Esc closes the page) | missing |
 | NP-54 | Phone Now Playing page | n/a (phone layout) | missing |
-| NP-55 | Lyrics window | missing | missing |
+| NP-55 | Lyrics window | done NowPlaying.cpp:103 page == "Lyrics" (lyrics lines with the LyricFind credit) | missing |
 | NP-56 | "View lyrics" button on queue rows | done Queue.cpp:445 k == 'l' && has && jbool(m-> (l on a row with lyrics: trackAction lyrics) | missing |
 | NP-57 | Queue header: title and remaining time | done Views.cpp:415 (queue header with remaining time) | missing |
 | NP-58 | Clear link | done Views.cpp:426 (Roon's clear link; key c; mock: clearQueueAuto) | missing |
@@ -651,8 +651,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-79 | Radio recommendation card and thumbs | done Queue.cpp:108 Next pick: (a adds, A picks another; radioRecommendation {on} follows the page) | missing |
 | NP-80 | Thumbs-down feedback popup | done Queue.cpp:243 void App::openRadioFeedback (radioThumbDown then radioFeedback {id, key}) | missing |
 | NP-81 | "Added to queue" popup | done Queue.cpp:111 ADDED TO QUEUE: (after radioAddToQueue) | missing |
-| NP-82 | "Coming up in N seconds" radio bar | missing | missing |
-| NP-83 | Disable Roon Radio notifications prompt | missing | missing |
+| NP-82 | "Coming up in N seconds" radio bar | done Playback.cpp:56 std::string App::comingUp ("Coming up in N seconds" above the player, x dismisses) | missing |
+| NP-83 | Disable Roon Radio notifications prompt | done Playback.cpp:71 Disable Roon Radio notificat (after a few bars; y disables, n keeps; radioPopups {count, hideRadioPopup, hideDisablePopup}) | missing |
 | NP-84 | "Be the DJ" (`dialog_mortal_combat`) | done Queue.cpp:313 void App::openBeTheDj (B; items, VS, Reload suggestions (radioPickAnother {ids})) | missing |
 | NP-85 | Endpoint list and rename | done Playback.cpp:100 Rename endpoint (volume panel (F2 or click on vol): endpoint rows, outputRename) | missing |
 | NP-86 | Level slider | done Playback.cpp:112 pField("Level" (Left / Right step with volumeStep {output, dir, limit}; Enter types an exact level: volume {output, value}; mock: volumeStep {dir up}) | missing |
@@ -1065,15 +1065,15 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-013 | Entry `goArtist` "Go to <name>" (#8) | done Menus.cpp:206 id == "goArtist" (mock: openArtist {key 606}) | missing |
 | ED-014 | Entry `goComposer` "Go to composer" (#9) | done Menus.cpp:206 id == "goArtist" // id == "g (same entry path as goArtist) | missing |
 | ED-015 | Entry `goPerformer` "Go to performer" (#10) | done Menus.cpp:206 id == "goArtist" // id == "g (same entry path as goArtist) | missing |
-| ED-016 | Entry `goWork` "Go to composition" (#11) | missing | missing |
+| ED-016 | Entry `goWork` "Go to composition" (#11) | done Menus.cpp:224 openWork(jstr(open, "key")) (mock: openWork {key}) | missing |
 | ED-017 | Entry `fileInfo` "View file info..." / TIDAL / Qobuz / KKBOX (#12) | done Menus.cpp:194 fileInfo (mock: itemAction {action fileInfo} then the File info panel (trackSheet)) | missing |
 | ED-018 | Entry `share` "Share..." (#13) | n/a (a rendered share card picture; with link sharing on the entry is ED-007) | missing |
 | ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | missing | missing |
 | ED-020 | Entry `export` "Export..." (#15) | done Menus.cpp:169 m_ipc.call("itemExport" (mock: itemExport {kind album, oid}; Export panel) | missing |
 | ED-021 | Entry `goFolder` "Go to folder..." (#16) | missing | missing |
-| ED-022 | Entry `viewTracks` "View tracks in library" (#17) | missing | missing |
-| ED-023 | Entry `viewAlbums` "View albums in library" (#18) | missing | missing |
-| ED-024 | Entry `edit` "Edit..." (#19) | missing | missing |
+| ED-022 | Entry `viewTracks` "View tracks in library" (#17) | done Menus.cpp:231 id == "viewTracks" | missing |
+| ED-023 | Entry `viewAlbums` "View albums in library" (#18) | done Menus.cpp:225 id == "viewAlbums" | missing |
+| ED-024 | Entry `edit` "Edit..." (#19) | done Editors.cpp:42 void App::openEditor (mock: editLoad {kind album, oid}) | missing |
 | ED-025 | Entry `improveImage` "Improve this artist image..." (#20) | done Menus.cpp:232 "Roon's Art Director page: " (shows the URL, nothing opens) | missing |
 | ED-026 | Entry `hideEssentials` "Hide Essentials for this artist" (#21) | done Menus.cpp:265 } else if (call.is_object()) (the entry's own call, as loomd gives it; driven for ban: itemAction {action ban, kind track}) | missing |
 | ED-027 | Entry `showEssentials` "Show Essentials for this artist" (#22) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026) | missing |
@@ -1087,7 +1087,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-035 | Entry `removeQueue` "Remove from queue" (#30) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (itemAction remove, kind queue)) | missing |
 | ED-036 | Entry `dismiss` "Dismiss from this list" (#31) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (dismissRecommendations)) | missing |
 | ED-037 | Entries `ban` / `unban` "Ban this track" / "Unban this ..." (#32) | done Menus.cpp:265 } else if (call.is_object()) (mock: itemAction {action ban, kind track, oid}) | missing |
-| ED-038 | Queue header ⋮ entries (queue picker, tag, export) | missing | missing |
+| ED-038 | Queue header ⋮ entries (queue picker, tag, export) | done Menus.cpp:166 id == "queuePlaylist" (o: Add to a playlist, Add to tag, Export, each after the queue picker; mock: loadTagsFor {kind queueAll, scope upcoming}) | missing |
 | ED-039 | Queue ⋮ radio switches and debug id (phone layout) | n/a (phone layout) | missing |
 | ED-040 | Bar shell: count, clear, Escape | done Select.cpp:197 void App::drawSelectionBar (count, play keys, Esc clears; mock: selectionBar {surface artists, kind artist, oids}) | missing |
 | ED-041 | Count drop-down "Select all" / "Select none" | done Select.cpp:133 k == 'a' && (e.mods & ModCtr (^A selects the whole query (page + all + except), Esc selects none) | missing |
@@ -1166,12 +1166,12 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-114 | Parent genre picker (`dialog_edit_parent_genre`, edit.broo:2735) | missing | missing |
 | ED-115 | Edit image dialog (`dialog_edit_image`, edit.broo:2496) | n/a (crop / zoom image editor is pixel-only) | missing |
 | ED-116 | History editor (`dialog_edit_history`, matter.broo:4440 "History editor") | done Editors.cpp:405 void App::openHistoryEditor (e on marked History rows; historyMove {plays, profile}, historyDelete {plays}) | missing |
-| ED-117 | Merge artists / composers (`dialog_merge_performers`, edit.broo:4821) | missing | missing |
-| ED-118 | Merge compositions (`dialog_merge_works`, edit.broo:4733) | missing | missing |
+| ED-117 | Merge artists / composers (`dialog_merge_performers`, edit.broo:4821) | done Select.cpp:241 void App::openMerge (g; mock: mergeLoad {kind artist, oids}) | missing |
+| ED-118 | Merge compositions (`dialog_merge_works`, edit.broo:4733) | done Select.cpp:241 void App::openMerge (compositions the same way (kind work)) | missing |
 | ED-119 | File tags dialog (`dialog_file_tags`, ui.broo:1950) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ED-120 | Text editor dialog (`dialog_texteditor`, ui.broo:1566) | done Editors.cpp:119 openPrompt( (one-line text prompt, used for every text field) | missing |
-| ED-121 | Edit credits popup (`popup_edit_credits`, edit.broo:5443) | missing | missing |
-| ED-122 | Role picker (`popup_role_picker`, edit.broo:5341) | missing | missing |
+| ED-121 | Edit credits popup (`popup_edit_credits`, edit.broo:5443) | done Editors.cpp:230 Role (Composer, Vocals, Prod (add a credit: name, then role) | missing |
+| ED-122 | Role picker (`popup_role_picker`, edit.broo:5341) | done Editors.cpp:230 Role (Composer, Vocals, Prod (the role is typed) | missing |
 | ED-123 | Create artist popup (`popup_create_artist`, edit.broo:5389) | done Editors.cpp:227 Json{{"name", x}} (Create artist: an artist typed by name) | missing |
 | ED-124 | Remove objects picker (`popup_remove_objects_picker`, edit.broo:5571) | done Editors.cpp:209 "Remove" (Remove on every linked artist, credit and value) | missing |
 | ED-125 | Disc list (`dialog_edit_discs`, edit.broo:3901) | missing | missing |
@@ -1192,7 +1192,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-140 | Exports list (`dialog_exports`) | missing | missing |
 | ED-141 | Share-to popup (`popup_share_link`) | n/a (share-to targets hand the link to other apps: desktop integration) | missing |
 | ED-142 | Share link dialog (`dialog_share_link`, socialshare.broo:7) | done Menus.cpp:391 void App::openShareLink (link panel with a copy action) | missing |
-| ED-143 | Share error (`dialog_share_error`, socialshare.broo:163) | missing | missing |
+| ED-143 | Share error (`dialog_share_error`, socialshare.broo:163) | done Menus.cpp:420 Roon couldn't make a link fo | missing |
 | ED-144 | Share album card (`dialog_share_album`, socialshare.broo:483) | n/a (a rendered share card picture) | missing |
 | ED-145 | Share track card (`dialog_share_track`) | n/a (a rendered share card picture) | missing |
 | ED-146 | Share artist card (`dialog_share_artist`) | n/a (a rendered share card picture) | missing |

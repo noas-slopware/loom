@@ -171,6 +171,10 @@ bool App::selKey(const InputEvent &e)
         bool allowed = false;
         for (const auto &p : jget(bar, "play"))
             allowed = allowed || jstr(p, "how") == how;
+        if (jget(bar, "play").is_array() && jget(bar, "play").empty()) {
+            showMessage("No Play actions available - Please visit Settings to customize Play actions", 5000);
+            return true;
+        }
         if (!allowed && jget(bar, "play").is_array() && !jget(bar, "play").empty()) {
             showMessage("Roon has no \"" + how + "\" action for this selection.");
             return true;

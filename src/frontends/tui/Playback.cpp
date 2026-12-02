@@ -51,6 +51,30 @@ void App::playFeedbackChanged()
     showMessage(s(pf, "text") + (jbool(pf, "undo") && jbool(zone(), "canUndo") ? "   u: Undo" : ""), 6000);
 }
 
+// Roon Radio's "Coming up in N seconds" bar (drawn in the line above the player), and the prompt that asks to turn the bars off
+// after a few of them. Returns the text, empty when no bar shows.
+std::string App::comingUp()
+{
+    const Json &ri = m_store.prop("radioInfo"), &qi = m_store.prop("queueInfo"), &rp = m_store.prop("radioPopups");
+    if (!jbool(ri, "auto") || jbool(qi, "liveRadio") || jbool(rp, "hideRadioPopup") || jstr(zone(), "loop") != "disabled" || jstr(zone(), "mode") == "Channel" || !m_store.playing())
+        return {};
+    const double rem = jdouble(qi, "lengthSecondsRemaining") - m_store.position();
+    if (rem <= 0 || rem > 15 || jint(qi, "trackCountRemaining") > 1 || m_comingDismissed == jstr(zone(), "nowPlaying") + jstr(jget(zone(), "nowPlaying"), "title"))
+        return {};
+    const std::string track = jstr(jget(zone(), "nowPlaying"), "title");
+    if (m_comingTrack != track) {   // a new bar: the count of bars Roon keeps goes up
+        m_comingTrack = track;
+        const int n = jint(rp, "count") + 1;
+        m_ipc.call("setSetting", Json{{"key", "radioPopups"}, {"value", Json{{"count", n}}}});
+        if (n >= 3 && !jbool(rp, "hideDisablePopup") && m_confirmText.empty()) {
+            m_ipc.call("setSetting", Json{{"key", "radioPopups"}, {"value", Json{{"hideDisablePopup", true}}}});   // asked once: n is "Keep notifications enabled"
+            confirm("Disable Roon Radio notifications? You can turn them back on in Settings > Setup. (y: Disable Roon Radio notifications, n: Keep notifications enabled)", [this] { m_ipc.call("setSetting", Json{{"key", "radioPopups"}, {"value", Json{{"hideRadioPopup", true}}}}); });
+        }
+    }
+    const int secs = int(rem + 0.5);
+    return "Coming up in " + std::to_string(secs) + (secs == 1 ? " second" : " seconds") + " (Roon Radio)   x: dismiss";
+}
+
 // --- volume --------------------------------------------------------------------------------------------------------
 
 void App::volumeStep(const std::string &output, const std::string &dir)

@@ -826,6 +826,12 @@ bool App::handleGlobal(const InputEvent &e)
     case 'z':
         openZoneList();
         return true;
+    case 'x':
+        if (!m_comingTrack.empty() && m_comingDismissed != jstr(zone(), "nowPlaying") + jstr(jget(zone(), "nowPlaying"), "title")) {
+            m_comingDismissed = jstr(zone(), "nowPlaying") + jstr(jget(zone(), "nowPlaying"), "title");
+            return true;
+        }
+        return false;
     case 's':
         m_ipc.call("stop", Json{{"zone", jstr(zone(), "id")}});
         return true;

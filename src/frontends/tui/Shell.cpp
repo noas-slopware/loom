@@ -141,7 +141,7 @@ void App::openHelp()
         {"/  F  J", "Filter by text, the Focus panel, jump to a name or date"},
         {"o  *  V", "Sort menu, favorites only, play everything in view"},
         {"", "Album and artist pages"},
-        {"i  c  o  A", "Info, Credits, the page's menu, go to the artist"},
+        {"i  c  o  A", "Info, Credits, the page's menu, go to the artist (Now Playing: its pages, Left / Right)"},
         {"", "Browse"},
         {"h l  Left Right", "Home, History, Listen Later, Genres, Tags, Playlists"},
         {"i  o  V", "Info of a tag, playlist or genre (and a mix on Home), its menu, play it"},
