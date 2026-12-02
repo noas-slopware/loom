@@ -4,6 +4,7 @@
 #include "base/Strings.h"
 
 #include <algorithm>
+#include <tuple>
 #include <cmath>
 
 namespace loom::tui {
@@ -104,6 +105,25 @@ void App::openSettingsGeneral()
         rows.push_back(pHead("Artist page"));
         rows.push_back(prefToggle("Show Drops creation suggestions", "dropsCreationSuggestions"));
         rows.push_back(pHead("Sorting"));
+        // ST-29 / LB-37: the list re-queries when these change (loomd does it).
+        for (const auto &[title, key, dflt, opts] : std::vector<std::tuple<std::string, std::string, std::string, std::vector<std::pair<std::string, std::string>>>>{
+                 {"Album dates for sorting", "albumDates", "original", {{"Original release date", "original"}, {"Release date", "release"}}},
+                 {"Name for artist sorting", "artistSort", "first", {{"First name", "first"}, {"Last name", "last"}}},
+                 {"Name for composer sorting", "composerSort", "last", {{"First name", "first"}, {"Last name", "last"}}},
+                 {"Name for compilation sorting", "compilationSort", "title", {{"Use album title", "title"}, {"Use \"Various Artists\"", "various"}}}}) {
+            const Json &pr = m_store.prop("prefs");
+            const std::string cur = jstr(pr, key.c_str()).empty() ? dflt : jstr(pr, key.c_str());
+            std::string label;
+            for (const auto &o : opts)
+                if (o.second == cur)
+                    label = o.first;
+            rows.push_back(pField(title, label, [this, title, key, opts] {
+                std::vector<std::pair<std::string, Json>> o;
+                for (const auto &x : opts)
+                    o.push_back({x.first, Json(x.second)});
+                openChoice(title, o, [this, key](const Json &v) { m_ipc.call("setSetting", Json{{"key", "prefs." + key}, {"value", v}}); });
+            }));
+        }
         const Json &sg = m_store.prop("subgenreOrder");
         rows.push_back(pField("Subgenres sort", std::string(jstr(sg, "order") == "name" ? "Name" : "Albums") + (jbool(sg, "ascending") ? " ▲" : " ▼"), [this, sg] {
             openChoice("Subgenres sort", {{"Albums, most first", Json{{"order", "albums"}, {"ascending", false}}}, {"Name, A to Z", Json{{"order", "name"}, {"ascending", true}}}},

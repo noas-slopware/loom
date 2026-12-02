@@ -693,7 +693,35 @@ void App::drawTracks(const Rect &r)
         }
         if (isMarked(jstr(row, "oid")))
             m_screen.text(0, r.y + i, "✓", base.withFg(m_theme.accent).with(AttrBold));
-        m_screen.field(2, r.y + i, str(row, "title"), sel ? base.with(AttrBold) : base, titleW);
+        // LB-58: Roon's row tags: Unavailable / Corrupt / Live in red, lyrics, Listen Later, the heart (favorite or ban).
+        std::string tags;
+        if (jget(row, "available").is_boolean() && !jbool(row, "available"))
+            tags += " Unavailable";
+        if (jbool(row, "corrupt"))
+            tags += " Corrupt";
+        if (jbool(row, "isLive"))
+            tags += " Live";
+        std::string icons;
+        if (jbool(row, "hasLrc"))
+            icons += " LRC";
+        else if (jbool(row, "hasLyrics"))
+            icons += " ♪";
+        if (jbool(row, "listenLater"))
+            icons += " ⏲";
+        if (jbool(row, "favorite"))
+            icons += " ♥";
+        if (jbool(row, "banned"))
+            icons += " ⊘";
+        const std::string tt = str(row, "title");
+        m_screen.field(2, r.y + i, tt, sel ? base.with(AttrBold) : base, titleW);
+        const int used = std::min(displayWidth(tt), titleW);
+        if (used < titleW - 2 && !(tags + icons).empty()) {
+            int x = 2 + std::min(displayWidth(tt), titleW);
+            if (!tags.empty())
+                x += m_screen.text(x, r.y + i, tags, base.withFg(m_theme.red), 2 + titleW - x);
+            if (!icons.empty() && 2 + titleW - x > 1)
+                m_screen.text(x, r.y + i, icons, base.withFg(m_theme.accent), 2 + titleW - x);
+        }
         m_screen.field(2 + titleW + 1, r.y + i, str(row, "subtitle"), base.withFg(m_theme.dim), artistW);
         m_screen.field(2 + titleW + artistW + 2, r.y + i, str(row, "albumTitle"), base.withFg(m_theme.dim), albumW);
         m_screen.field(r.w - lenW - 1, r.y + i, formatTime(jdouble(row, "length")), base.withFg(m_theme.dim), lenW, true);
@@ -1192,7 +1220,7 @@ void App::drawHelp()
         {"Esc  Backspace", "Back from an album or artist page"},
         {"/", "Filter the library / edit the search"},
         {"a i t C w", "Library: Albums, Artists, Tracks, Composers, Compositions"},
-        {"o  *  V", "Library: sort menu, favorites only, play everything in view"},
+        {"o  *  V  W", "Library: sort menu, favorites only, play everything in view, a track's location"},
         {"7  h l", "Browse: Home, History, Listen Later, Genres, Tags, Playlists"},
         {"d  J  K  c  r", "Queue: remove, move down / up, clear, Roon Radio"},
         {"b  e", "MUSE: bypass / restore, on / off"},
@@ -1311,6 +1339,24 @@ bool App::handleView(const InputEvent &e)
         }
         if (k == 'o') {
             openSortMenu(libPage(m_libTab));
+            return true;
+        }
+        if (k == 'W' && m_libTab == 2) {   // LB-58: the location link of a track row
+            const client2::Model *mm = m_store.findModel("library:tracks");
+            if (mm && mm->hasRow(m_tracks.sel)) {
+                const Json &row = mm->row(m_tracks.sel);
+                const std::string path = !jstr(row, "path").empty() ? jstr(row, "path") : !jstr(row, "relativePath").empty() ? jstr(row, "relativePath") : jstr(row, "location");
+                pushPanel("Location", [this, row, path](std::vector<PRow> &rows) {
+                    rows.push_back(pField("Storage location", sanitize(jstr(row, "storage").empty() ? (jstr(row, "service").empty() ? std::string("Local") : "Streaming from " + jstr(row, "service")) : jstr(row, "storage")), nullptr));
+                    rows.push_back(pHead("Path to file"));
+                    addWrapped(rows, path.empty() ? "No file path for this track." : path);
+                    if (!path.empty())
+                        rows.push_back(pItem("Copy the path", "", [this, path] {
+                            copyText(path);
+                            showMessage("Path copied.", 2500);
+                        }));
+                }, "Esc: back");
+            }
             return true;
         }
         if (k == '*') {

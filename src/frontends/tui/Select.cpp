@@ -41,6 +41,8 @@ App::SelCtx App::selCtx()
     } else if (m_view == View::Browse && m_drillModel.empty()) {
         if (m_browseTab == 1)
             set("library:history", "track", "history", "history", &m_browse);
+        else if (m_browseTab == 2)   // Listen Later: one kind at a time, no Select all
+            set("list:listenlater", jstr(m_browse.sel >= 0 && m_browse.sel < int(m_browseFlat.size()) ? m_browseFlat[size_t(m_browse.sel)] : Json::object(), "kind").c_str(), "listenLater", "", &m_browse);
         else if (m_browseTab == 4)
             set("list:tags", "tag", "tags", "tags", &m_browse);
         else if (m_browseTab == 5)
@@ -51,6 +53,8 @@ App::SelCtx App::selCtx()
 
 std::string App::selOid(const SelCtx &c, int idx) const
 {
+    if (c.model == "list:listenlater")
+        return idx >= 0 && idx < int(m_browseFlat.size()) ? jstr(m_browseFlat[size_t(idx)], "oid") : std::string();
     if (c.model == "prop:album") {
         const Json &t = jget(m_store.prop("album"), "tracks");
         return t.is_array() && idx >= 0 && idx < int(t.size()) ? jstr(t[size_t(idx)], "oid") : std::string();
@@ -126,6 +130,8 @@ bool App::selKey(const InputEvent &e)
         const std::string oid = selOid(c, c.st->sel);
         if (oid.empty())
             return true;
+        if (c.surface == "listenLater" && c.kind.empty())
+            return true;
         if (m_markModel != c.model) {
             clearMarks();
             m_markModel = c.model;
@@ -133,12 +139,16 @@ bool App::selKey(const InputEvent &e)
             m_markSurface = c.surface;
             m_markPage = c.page;
         }
+        if (c.surface == "listenLater" && !m_marked.empty() && m_markKind != c.kind) {   // Roon's selection holds one type
+            showMessage("A selection holds one kind of item at a time.", 3000);
+            return true;
+        }
         if (!m_marked.erase(oid))
             m_marked.insert(oid);
         selChanged();
         return true;
     }
-    if (k == 'a' && (e.mods & ModCtrl) && c.ok && c.surface != "album" && c.surface != "playlist") {   // browsers only
+    if (k == 'a' && (e.mods & ModCtrl) && c.ok && c.surface != "album" && c.surface != "playlist" && c.surface != "listenLater") {   // browsers only
         if (m_markModel != c.model)
             clearMarks();
         m_markModel = c.model;
@@ -158,7 +168,7 @@ bool App::selKey(const InputEvent &e)
     }
     const Json &bar = m_store.prop("selectionBar");
     auto kindArg = [&] { return m_markKind == "composer" ? std::string("artist") : m_markKind == "playlistItem" ? std::string("track") : m_markKind; };
-    const std::string menuContext = m_markKind == "track" ? (m_markSurface == "album" ? "albumTrack" : "tracks") : m_markKind == "playlistItem" ? "playlistItem" : "grid";
+    const std::string menuContext = m_markSurface == "listenLater" ? "listenLater" : m_markKind == "track" ? (m_markSurface == "album" ? "albumTrack" : "tracks") : m_markKind == "playlistItem" ? "playlistItem" : "grid";
     auto withTarget = [&](Json a) {
         for (auto &[kk, v] : selTarget().items())
             a[kk] = v;
@@ -254,7 +264,7 @@ void App::drawSelectionBar(const Rect &r)
         line += "  x remove";
     if (jget(bar, "delete").is_object())
         line += "  D delete";
-    line += m_markSurface == "album" || m_markSurface == "playlist" ? "  Esc" : "  ^A all  Esc";
+    line += m_markSurface == "album" || m_markSurface == "playlist" || m_markSurface == "listenLater" ? "  Esc" : "  ^A all  Esc";
     const Rect b{0, r.y + r.h - 1, r.w, 1};
     m_screen.fill(b, Style{}.withBg(m_theme.accent));
     m_screen.text(0, b.y, line, Style{}.withBg(m_theme.accent).withFg(0xFFFFFF).with(AttrBold), r.w);
@@ -306,7 +316,7 @@ void App::panelSelBar(std::vector<PRow> &rows, const std::shared_ptr<PSel> &ps)
 {
     ps->oids.clear();
     if (ps->marked.empty()) {   // one line either way, so the rows below keep their place
-        rows.push_back(pText("v selects rows", true));
+        rows.push_back(pText(ps->selectAll ? "v selects rows, ^A all" : "v selects rows", true));
         return;
     }
     const Json &bar = m_store.prop("selectionBar");
@@ -316,7 +326,7 @@ void App::panelSelBar(std::vector<PRow> &rows, const std::shared_ptr<PSel> &ps)
         line += "  play PNQ";
     if (jget(bar, "merge").is_object())
         line += "  g " + sanitize(jstr(jget(bar, "merge"), "label"));
-    line += "  Esc clear";
+    line += ps->selectAll ? "  ^D none  Esc clear" : "  Esc clear";
     rows.push_back(pText(line));
 }
 
@@ -333,6 +343,14 @@ bool App::panelSelKey(const InputEvent &e, Panel &p, const std::shared_ptr<PSel>
             os.push_back(o);
         m_ipc.call("selectionBar", Json{{"surface", ps->surface}, {"kind", ps->kind}, {"oids", os}, {"hint", Json{{"smallscreen", false}}}});
     };
+    if (ps->selectAll && (e.mods & ModCtrl) && (k == 'a' || k == 'd')) {   // SV-18: ^A selects every cell, ^D none
+        ps->marked.clear();
+        if (k == 'a')
+            for (const auto &[idx, oid] : ps->oids)
+                ps->marked.insert(oid);
+        send();
+        return true;
+    }
     if (k == 'v') {
         auto it = ps->oids.find(p.st.sel);
         if (it == ps->oids.end())

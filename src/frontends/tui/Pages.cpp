@@ -683,7 +683,32 @@ void App::openDrillInfo()
             for (const auto &wf : jget(g, "worksByForm"))
                 addStrip(rows, jstr(wf, "title").empty() ? std::string("Notable compositions") : jstr(wf, "title"), jget(wf, "works"), "work", "grid");
             addStrip(rows, "Notable compositions", jget(g, "compositions"), "work", "grid");
-            addStrip(rows, "New releases, recommended", jget(g, "recommended"), "album", "grid");
+            // LB-80: the genre in your library: the Albums and Artists browsers with this genre as their Focus.
+            rows.push_back(pItem("Albums in your library", "", [this, name = jstr(g, "name")] {
+                m_ipc.setProp("albumsView", Json{{"focus", Json::array({Json{{"column", "genres"}, {"id", name}, {"text", name}, {"exclude", false}}})}, {"favorites", false}, {"filter", ""}});
+                closePanels();
+                m_drillModel.clear();
+                m_libTab = 0;
+                go(View::Library);
+            }));
+            rows.push_back(pItem("Artists in your library", "", [this, name = jstr(g, "name")] {
+                m_ipc.call("browserView", Json{{"page", "artists"}, {"view", Json{{"focus", Json::array({Json{{"column", "genres"}, {"id", name}, {"text", name}, {"exclude", false}}})}, {"favorites", false}, {"filter", ""}}}});
+                closePanels();
+                m_drillModel.clear();
+                m_libTab = 1;
+                go(View::Library);
+            }));
+            // LB-81: New releases and recommendations, LB-83: stations.
+            addStrip(rows, "New releases for fans of " + s(g, "name"), jget(g, "newReleases"), "album", "grid");
+            addStrip(rows, "Recommended albums", jget(g, "recommended"), "album", "grid");
+            addStrip(rows, "Recommended artists", jget(g, "recommendedArtists"), "artist", "grid");
+            if (jget(g, "stations").is_array() && !jget(g, "stations").empty()) {
+                rows.push_back(pHead("Popular stations"));
+                for (const auto &st : jget(g, "stations")) {
+                    const std::string key = jstr(st, "key");
+                    rows.push_back(pItem(s(st, "title").empty() ? s(st, "name") : s(st, "title"), s(st, "subtitle"), [this, key] { closePanels(); openRadioStation(key); }));
+                }
+            }
             const Json &sg = m_store.prop("subgenreOrder");
             addStrip(rows, std::string("Subgenres (sorted by ") + (jstr(sg, "order") == "name" ? "name" : "albums") + ")", jget(g, "subgenres"), "genre", "grid");
         }
@@ -789,6 +814,26 @@ void App::openFolders(const std::string &location, const std::string &path)
                     open();
                 });
             };
+            {   // LB-115: Sort by (the folder view's column; picking the same one flips the direction)
+                static const std::vector<std::pair<std::string, int>> cols = {{"Track number", 0}, {"Name", 1}, {"Length", 2}, {"Album artist", 3}, {"Artist", 4}, {"Composer", 5}, {"Album", 6}, {"Format", 7},
+                                                                              {"Release date", 8}, {"Date added", 9}, {"Date modified", 10}, {"Size", 11}, {"Plays", 12}, {"Last played", 13}};
+                const Json &fv = m_store.prop("folderView");
+                const int cur = fv.is_object() && fv.contains("sort") ? jint(fv, "sort") : 1, dir = jint(fv, "direction");
+                std::string name;
+                for (const auto &c : cols)
+                    if (c.second == cur)
+                        name = c.first;
+                rows.push_back(pField("Sort by", name + (dir == 2 ? "  ▼" : dir == 1 ? "  ▲" : ""), [this, cur, dir] {
+                    std::vector<MenuItem> items;
+                    for (const auto &c : cols) {
+                        const int ord = c.second;
+                        items.push_back({c.first + (ord == cur ? "  (again flips)" : ""), 0, [this, ord, cur, dir] {
+                            m_ipc.setProp("folderView", Json{{"sort", ord}, {"direction", ord == cur ? (dir == 2 ? 1 : 2) : 0}});
+                        }});
+                    }
+                    openMenu("Sort by", std::move(items));
+                }));
+            }
             rows.push_back(pItem("Up", "", [at, open] {
                 const size_t cut = at->second.find_last_of("/\\");
                 if (at->second.empty() || cut == std::string::npos) {

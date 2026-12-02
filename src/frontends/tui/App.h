@@ -215,6 +215,7 @@ private:
     void openArtistShows();
     void openArtistConcerts();
     void openLabelBrowser(const std::string &name);
+    void openNugsYear(const std::string &year);
     void openAlbumDiscs();
     void openDiscVersions(int disc, const std::string &memberKey);
     void openTrackCreditsMenu();
@@ -359,6 +360,7 @@ private:
     // The selection bar inside a panel page (folder browser, a composer's compositions, Listen Later): `v` marks rows.
     struct PSel {
         std::string surface, kind, context;
+        bool selectAll = false;   // Ctrl+A / Ctrl+D on the page (Roon's view-all pages)
         std::set<std::string> marked;
         std::map<int, std::string> oids;   // row index of the panel -> oid, filled by the page's build
     };

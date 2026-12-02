@@ -223,6 +223,8 @@ void App::drawRows(const Rect &r, ListState &st, int count, const std::function<
         std::string trail = str(row, "when");
         if (trail.empty())
             trail = str(row, "trailing");
+        if (m_browseTab == 1 && m_drillModel.empty() && !str(row, "playedText").empty())   // HM-71: "x% / m:ss" played of the length
+            trail += (trail.empty() ? "" : "  ") + str(row, "playedText");
         if (trail.empty() && m_drillKind == "tag" && !str(row, "kind").empty())   // DT-103: a tag holds items of every kind
             trail = str(row, "kind") == "work" ? "composition" : str(row, "kind");
         if (!str(row, "section").empty() && jstr(row, "kind") == "track" && jstr(row, "playedAt") != "")
@@ -305,7 +307,7 @@ int App::browseCount()
         for (auto &r : wait)
             m_browseFlat.push_back(r);
         if (!done.empty()) {
-            m_browseFlat.push_back(Json{{"_header", "Played"}});
+            m_browseFlat.push_back(Json{{"_header", std::to_string(done.size()) + (done.size() == 1 ? " played item" : " played items")}});
             for (auto &r : done)
                 m_browseFlat.push_back(r);
         }
@@ -448,11 +450,11 @@ void App::drawBrowse(const Rect &r)
                 if (!rw.contains("_header") && !jbool(rw, "played"))
                     ++waiting;
             line = waiting == 0 && total == 0 ? "No items" : std::to_string(waiting) + (waiting == 1 ? " item" : " items");
-            line += "   u mark all as unplayed  x clear all played";
+            line += "   p played  b back to my list  u mark all as unplayed  x clear all played";
             break;
         }
         case 3: line = std::to_string(total) + (total == 1 ? " genre" : " genres"); break;
-        case 4: line = std::to_string(total) + (total == 1 ? " tag" : " tags"); break;
+        case 4: line = std::to_string(total) + (total == 1 ? " tag" : " tags") + "   / filter  O owner and sort  c new tag  v select"; break;
         default: line = std::to_string(total) + (total == 1 ? " playlist" : " playlists"); break;
         }
         const Json &sort = jget(m_store.prop("sorts"), t.page);
@@ -548,6 +550,26 @@ bool App::handleBrowse(const InputEvent &e)
         m_browseFilter = jstr(jget(m_store.prop("browserViews"), kTabs[m_browseTab].page), "filter");
         return true;
     }
+    if (!drill && m_browseTab == 4 && (k == '/' || k == 'O')) {   // LB-89 filter, LB-90 owner and shared tags, sort
+        const Json tv = m_store.prop("tagsView").is_object() ? m_store.prop("tagsView") : Json::object();
+        if (k == '/') {
+            openPrompt("Filter tags", jstr(tv, "filter"), [this](const std::string &t) { m_ipc.setProp("tagsView", Json{{"filter", base::trimmed(t)}}); });
+            return true;
+        }
+        std::vector<MenuItem> items;
+        items.push_back({"Tags of", 0, nullptr, true, true});
+        items.push_back({"  My Tags", 0, [this] { m_ipc.setProp("tagsView", Json{{"profile", ""}}); }});
+        for (const auto &p : m_store.prop("profiles"))
+            if (jstr(p, "id") != m_store.propStr("profileId"))
+                items.push_back({"  " + sanitize(jstr(p, "name")), 0, [this, id = jstr(p, "id")] { m_ipc.setProp("tagsView", Json{{"profile", id}}); }});
+        const bool shared = !tv.contains("shared") || jbool(tv, "shared");
+        items.push_back({std::string(shared ? "[x] " : "[ ] ") + "Shared Tags", 's', [this, shared] { m_ipc.setProp("tagsView", Json{{"shared", !shared}}); }});
+        items.push_back({"Sort by", 0, nullptr, true, true});
+        for (const auto &[label, key] : std::vector<std::pair<const char *, const char *>>{{"Name", "name"}, {"Date created", "created"}, {"Date modified", "modified"}})
+            items.push_back({std::string("  ") + label, 0, [this, key = std::string(key)] { m_ipc.setProp("tagsView", Json{{"sort", key}}); }});
+        openMenu("Tags", std::move(items));
+        return true;
+    }
     if (k == 'o' && !drill && *kTabs[m_browseTab].page && m_browseTab != 1) {
         openSortMenu(kTabs[m_browseTab].page);
         return true;
@@ -583,6 +605,19 @@ bool App::handleBrowse(const InputEvent &e)
     }
     if (k == 'o' && drill) {
         openItemMenu(m_drillKind, "", Json{{"context", m_drillKind == "tag" ? "tagItem" : "grid"}, {"title", m_drillTitle}});
+        return true;
+    }
+    if (!drill && m_browseTab == 2 && (k == 'p' || k == 'b')) {   // HM-64: "Jump to played items" / "Back to my list"
+        int header = -1;
+        for (int i = 0; i < int(m_browseFlat.size()); ++i)
+            if (m_browseFlat[size_t(i)].contains("_header"))
+                header = i;
+        if (k == 'p' && header >= 0 && m_browse.sel < header)
+            m_browse.sel = std::min(count - 1, header + 1);
+        else if (k == 'b' && header >= 0 && m_browse.sel > header)
+            m_browse.sel = 0;
+        else
+            showMessage(header < 0 ? "No played items." : k == 'p' ? "You are already in the played items." : "You are already at the top of your list.", 2500);
         return true;
     }
     if (k == 'u' && !drill && m_browseTab == 2) {
