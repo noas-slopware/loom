@@ -15,6 +15,7 @@
 #include <QSettings>
 #include <QStandardPaths>
 #include <QtQmlIntegration/qqmlintegration.h>
+#include "CacheLocation.h"
 
 namespace loom {
 
@@ -58,7 +59,7 @@ public:
         emit changed();
     }
     // The artwork cache (covers and portraits fetched from the Core), what it holds and emptying it.
-    static QString cacheDir() { return QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/art-v2"); }
+    static QString cacheDir() { return loom::cacheLocation() + QStringLiteral("/art-v2"); }
     Q_INVOKABLE qint64 imageCacheBytes() const
     {
         qint64 n = 0;

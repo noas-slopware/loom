@@ -7,6 +7,7 @@
 #include <string>
 #include <system_error>
 #include <unistd.h>
+#include "base/TestIsolation.h"
 #include "app.h"
 #include "pages/browse.h"
 #include "pages/focus.h"
@@ -915,41 +916,10 @@ void shotNavigate(App &a)
 
 } // namespace
 
-// Test runs (--screenshot, --mock, --dry-run, a loomd-mock socket) never read or write the user's settings: before anything
-// reads them they get a fresh XDG_CONFIG_HOME under /tmp (LOOM_TEST_CONFIG_HOME instead, when a test keeps state across
-// runs), removed again at exit. QSettings, KConfig and GLib all resolve the config folder from it.
-namespace {
-std::string g_testConfigDir;
-void isolateTestConfig(int argc, char **argv)
-{
-    bool test = false;
-    for (int i = 1; i < argc; ++i) {
-        const std::string a = argv[i];
-        if (a.rfind("--screenshot", 0) == 0 || a.rfind("--mock", 0) == 0 || a.rfind("--dry-run", 0) == 0 || a.find("loomd-mock") != std::string::npos)
-            test = true;
-    }
-    if (!test)
-        return;
-    if (const char *keep = std::getenv("LOOM_TEST_CONFIG_HOME"); keep && *keep) {
-        ::setenv("XDG_CONFIG_HOME", keep, 1);
-        return;
-    }
-    char tmpl[] = "/tmp/loom-test-config-XXXXXX";
-    if (const char *dir = ::mkdtemp(tmpl)) {
-        g_testConfigDir = dir;
-        ::setenv("XDG_CONFIG_HOME", dir, 1);
-        std::atexit([] {
-            std::error_code ec;
-            if (g_testConfigDir.rfind("/tmp/loom-test-config-", 0) == 0)
-                std::filesystem::remove_all(g_testConfigDir, ec);
-        });
-    }
-}
-} // namespace
 
 int main(int argc, char **argv)
 {
-    isolateTestConfig(argc, argv);
+    loom::isolateTestRun(argc, argv);   // base/TestIsolation.h: test runs never touch the user's config, cache or data
     auto *a = new App();
     std::vector<char *> gtkArgv{argv[0]};
     for (int i = 1; i < argc; ++i)

@@ -1,3 +1,4 @@
+#include "CacheLocation.h"
 #include "DmsTools.h"
 
 #include <QCoreApplication>
@@ -74,7 +75,7 @@ bool DmsTools::clearImageCache()
         qWarning("loom: would clear the image cache (sandboxed)");
         return true;
     }
-    QDir d(QStandardPaths::writableLocation(QStandardPaths::CacheLocation) + QStringLiteral("/art-v2"));
+    QDir d(loom::cacheLocation() + QStringLiteral("/art-v2"));
     return !d.exists() || d.removeRecursively();
 }
 
