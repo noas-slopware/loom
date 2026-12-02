@@ -96,7 +96,7 @@ DDialog {
         }
     }
     LoadingState { compact: true; visible: !root.ready && !root.info.failed; width: parent.width }
-    StyledText { visible: !!root.info.failed && String(root.info.oid || "") === root.oid; text: "There was an Unexpected error: " + (root.info.status || ""); color: Theme.error }
+    EmptyState { compact: true; visible: !!root.info.failed && String(root.info.oid || "") === root.oid; width: parent.width; icon: "error"; text: "There was an Unexpected error: " + (root.info.status || "") }
     Flow {
         width: parent.width
         visible: root.ready && root.tabs.length > 0

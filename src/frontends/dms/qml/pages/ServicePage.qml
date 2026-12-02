@@ -114,7 +114,7 @@ Flickable {
         "collection": [
             { title: "My Qobuz playlists", method: "GetMyPlaylists", kind: "playlists", layout: "grid", emptyText: "You don't have any favorited playlists" },
             { title: "Qobuz favorite artists", method: "GetFavoriteArtists", kind: "artists", layout: "grid", emptyText: "You don't have any favorited artists" },
-            { title: "Qobuz favorite albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorite albums", loadingText: "Loom is loading your Qobuz favorites, please wait" },
+            { title: "Qobuz favorite albums", method: "GetFavoriteAlbums", kind: "albums", layout: "grid", emptyText: "You don't have any favorite albums", loadingText: "Your Roon Server is loading your Qobuz favorites, please wait" },
             { title: "Qobuz favorite tracks", method: "GetFavoriteTracks", kind: "tracks", emptyText: "You don't have any Favorite tracks", loadingText: "Loom is loading your Qobuz favorites, please wait" }
         ]
     })

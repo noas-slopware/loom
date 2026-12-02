@@ -359,10 +359,10 @@ Flickable {
         width: parent ? parent.width : 0
         // Compact windows: a control that would crowd the text drops under it, left-aligned.
         readonly property bool stacked: Ui.compact && trail.width > (width - Ui.spacingL * 2) * 0.4
-        // One rhythm for every row of a group: 72 (the M3 two-line item) whether it has a supporting line or not,
-        // taller only when the text wraps or a control needs the room.
+        // M3 list items: one line 56, two lines 72, taller only when the text wraps or a control (a text field)
+        // needs the room, so a field's row is as tall as its neighbours with a supporting line.
         height: stacked ? texts.implicitHeight + trail.height + Ui.spacingM * 2 + Ui.spacingS
-                        : Math.max(72, texts.implicitHeight + Ui.spacingM * 2, trail.height + Ui.spacingM * 2)
+                        : Math.max(d.visible ? 72 : 56, texts.implicitHeight + Ui.spacingM * 2, trail.height + Ui.spacingM * 2)
         Column {
             id: texts
             x: 0
@@ -832,7 +832,7 @@ Flickable {
         DDialog {
             id: hiddenHelp
             heading: "Show hidden tracks and albums"
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Roon does not display these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown." }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Tracks and albums may be hidden manually or because they have been automatically flagged as duplicates. By default, Loom does not display these items. Setting this option to \"Yes\" will cause hidden tracks and albums to be shown." }
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: hiddenHelp.close() } ]
         }
         ToggleRow {
@@ -941,7 +941,7 @@ Flickable {
             visible: !Roon.corePrefs.loaded || !!Roon.corePrefs.supported
             Section { text: "Streaming content" }
             Note {
-                text: "Choose what content your Roon Server prioritizes for radio, artist discographies, search results, and other recommendation features in Roon. "
+                text: "Choose what content your Roon Server prioritizes for radio, artist discographies, search results, and other recommendation features in Loom. "
                     + "When available, Roon will always feature the highest quality content from your library."
                     + (Roon.corePrefs.loaded ? "" : " These settings live on the Core; they show once Loom is connected.")
             }
@@ -1299,11 +1299,12 @@ Flickable {
             id: changeLogDlg
             dialogWidth: 560
             readonly property string log: serverCard.up.changeLog || ""
+            LoadingState { compact: true; visible: changeLogDlg.log === ""; width: parent.width }
             StyledText {
+                visible: changeLogDlg.log !== ""
                 width: parent.width
-                text: changeLogDlg.log || "Loading…"
+                text: changeLogDlg.log
                 wrapMode: Text.Wrap; elide: Text.ElideNone
-                color: changeLogDlg.log ? Theme.onSurface : Theme.onSurfaceVariant
             }
             buttons: [ DButton { variant: "text"; text: "Close"; onClicked: changeLogDlg.close() } ]
         }

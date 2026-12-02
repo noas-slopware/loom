@@ -1091,7 +1091,7 @@ ApplicationWindow {
             case "alerts-open": alertsDlg.open(); alertsDlg.shotExpand(); break;
             case "share": shareDlg.openFor("album", "14671", "Order the songs"); break;
             case "export": exportDlg.openFor("upcoming"); break;
-            case "queue-tags": trackMenu.queueTags("upcoming"); break;
+            case "queue-tags": if (typeof trackMenu.queueTags === "function") trackMenu.queueTags("upcoming"); break;   // the menu has no such entry point: the hook only opens the queue
             case "stats-more-artists": case "stats-more-albums": case "stats-more-genres": if (page && page.openStatsMore) page.openStatsMore(what.substring(11)); break;
             case "displays-menu": player.openDisplays(); displaysShot.what = "menu"; displaysShot.start(); break;
             case "displays-rename": player.openDisplays(); displaysShot.what = "rename"; displaysShot.start(); break;
@@ -1141,7 +1141,7 @@ ApplicationWindow {
     Timer {
         id: menuShot
         property string what
-        interval: Qt.application.arguments.indexOf("--mock") >= 0 || Qt.application.arguments.indexOf("--dry-run") >= 0 ? 1500 : 8000
+        interval: Ui.mockRun || Qt.application.arguments.indexOf("--dry-run") >= 0 ? 1500 : 8000
         onTriggered: {
             const tr = (Roon.album.tracks || [])[0];
             if (what.startsWith("prep:")) {   // live data comes slowly: open the page's data first, the menu next round

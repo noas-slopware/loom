@@ -213,7 +213,7 @@ DDialog {
         color: Theme.onSurfaceVariant
     }
     LoadingState { compact: true; visible: !root.ready && !root.failed; width: parent.width }
-    StyledText { visible: root.failed; width: parent.width; text: "Your Roon Server didn't send the editor."; color: Theme.error }
+    EmptyState { compact: true; visible: root.failed; width: parent.width; icon: "error"; text: "Your Roon Server didn't send the editor." }
     ConnectedButtonGroup {
         visible: root.ready
         options: [{ text: root.isAlbum ? "Album options" : "Track options", value: "options" }, { text: "Metadata preference", value: "preferences" }].concat(root.many ? [] : [{ text: root.isAlbum ? "Edit albums" : "Edit tracks", value: "metadata" }])

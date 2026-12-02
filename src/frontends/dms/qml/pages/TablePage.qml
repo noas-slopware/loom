@@ -127,8 +127,16 @@ Item {
         const gaps = Ui.spacingL * (root.activeColumns.length - 1);
         let fixed = 0, flex = 0;
         for (const c of root.activeColumns) { if (root.colW(c)) fixed += root.colW(c); else flex += c.flex || 1; }
-        const room = Math.max(0, total - fixed - gaps - root.moreWidth - Ui.spacingL * 2);
-        return root.activeColumns.map(c => root.colW(c) ? root.colW(c) : room * (c.flex || 1) / flex);
+        let room = Math.max(0, total - fixed - gaps - root.moreWidth - Ui.spacingL * 2);
+        // A column with a cover (the title) keeps at least 260; the others share what is left.
+        let keep = 0, rest = flex;
+        for (const c of root.activeColumns) if (!root.colW(c) && c.art && room * (c.flex || 1) / flex < 260) { keep += 260; rest -= (c.flex || 1); }
+        const share = Math.max(0, room - keep);
+        return root.activeColumns.map(c => {
+            if (root.colW(c)) return root.colW(c);
+            if (c.art && room * (c.flex || 1) / flex < 260) return 260;
+            return share * (c.flex || 1) / Math.max(1, rest);
+        });
     }
 
     ListView {

@@ -76,7 +76,7 @@ DDialog {
         }
         StyledText { id: sErr; visible: text !== ""; color: Theme.error }
         StyledText { visible: root.mode === "search" && root.idf.searchStatus === "NetworkError"; text: "Please check your network connection and try again."; color: Theme.error }
-        StyledText { visible: root.mode === "search" && root.idf.searchStatus === "Success" && (root.idf.list || []).length === 0; text: "No results found."; color: Theme.onSurfaceVariant }
+        EmptyState { compact: true; visible: root.mode === "search" && root.idf.searchStatus === "Success" && (root.idf.list || []).length === 0; width: parent.width; icon: "search_off"; text: "No results found." }
         Row {
             visible: root.mode === "search" && (root.idf.list || []).length > 0
             width: parent.width

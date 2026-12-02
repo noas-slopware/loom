@@ -26,7 +26,7 @@ DDialog {
             const ok = !!info.merged;
             close();
             Ui.mergeFinished(ok);
-            snack(ok ? "Merged." : "Loom couldn't merge them.");
+            snack(ok ? "Merged." : "Your Roon Server couldn't merge them.");
         }
     }
     signal toast(string text)

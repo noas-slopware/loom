@@ -887,12 +887,13 @@ Item {
                 width: parent.width
                 topPadding: Ui.spacingXL
                 spacing: Ui.spacingM
-                StyledText {
+                readonly property bool busy: root.view.state === "searching" || root.view.terms !== input.text
+                LoadingState { visible: parent.busy; width: parent.width; text: "Searching for “" + input.text.trim() + "”…" }
+                EmptyState {
+                    visible: !parent.busy
                     width: parent.width
-                    wrapMode: Text.Wrap
-                    font.pixelSize: Ui.fontSizeXLarge
-                    text: root.view.state === "searching" || root.view.terms !== input.text ? "Searching for “" + input.text.trim() + "”…"
-                        : root.view.state === "error" ? "There was a problem with your search"
+                    icon: root.view.state === "error" ? "error" : "search_off"
+                    text: root.view.state === "error" ? "There was a problem with your search"
                         : root.libraryOnly && root.anyUnfiltered ? "No search results match “" + input.text.trim() + "” in your library"
                         : "No results found for “" + input.text.trim() + "”"
                 }
@@ -948,13 +949,8 @@ Item {
                     wrapMode: Text.WordWrap
                     elide: Text.ElideNone
                 }
-                StyledText {
-                    visible: root.sugRows.length === 0
-                    width: parent.width
-                    padding: Ui.spacingM
-                    text: root.sug.loading || root.sug.terms !== input.text.trim() ? "Searching…" : "No results found"
-                    color: Theme.onSurfaceVariant
-                }
+                LoadingState { compact: true; visible: root.sugRows.length === 0 && (!!root.sug.loading || root.sug.terms !== input.text.trim()); width: parent.width; text: "Searching…" }
+                EmptyState { compact: true; visible: root.sugRows.length === 0 && !root.sug.loading && root.sug.terms === input.text.trim(); width: parent.width; icon: "search_off"; text: "No results found" }
                 ListView {
                     id: sugList
                     width: parent.width

@@ -148,7 +148,7 @@ DDialog {
             LinkText { visible: !!ident.idf.showingResults; text: "Back to suggestions"; color: Theme.primary; onActivated: Roon.muse("discIdentifyBack") }
         }
         StyledText { visible: !!ident.idf.error; text: ident.idf.error === "search" ? "The search failed." : "Couldn't look up suggestions"; color: Theme.error }
-        StyledText { visible: ident.mine && ident.rows.length === 0 && !!ident.idf.showingResults; text: "No albums found. Try fewer words."; color: Theme.onSurfaceVariant }
+        EmptyState { compact: true; visible: ident.mine && ident.rows.length === 0 && !!ident.idf.showingResults; width: parent.width; icon: "search_off"; text: "No albums found. Try fewer words." }
         Repeater {
             model: ident.rows
             delegate: ListRow {

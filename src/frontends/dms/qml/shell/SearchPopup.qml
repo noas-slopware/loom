@@ -91,12 +91,8 @@ Popup {
             width: parent.width; padding: Ui.spacingM
             text: root.sug.notice || ""; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone
         }
-        StyledText {
-            visible: root.typed !== "" && root.rows.length === 0
-            width: parent.width; padding: Ui.spacingM
-            text: root.sug.loading || root.sug.terms !== root.typed ? "Searching…" : "No results found"
-            color: Theme.onSurfaceVariant
-        }
+        LoadingState { compact: true; visible: root.typed !== "" && root.rows.length === 0 && (!!root.sug.loading || root.sug.terms !== root.typed); width: parent.width; text: "Searching…" }
+        EmptyState { compact: true; visible: root.typed !== "" && root.rows.length === 0 && !root.sug.loading && root.sug.terms === root.typed; width: parent.width; icon: "search_off"; text: "No results found" }
         StyledText {
             visible: root.typed === "" && root.rows.length > 0
             width: parent.width; leftPadding: Ui.spacingM; topPadding: Ui.spacingXS

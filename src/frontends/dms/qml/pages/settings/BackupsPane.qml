@@ -266,7 +266,7 @@ Column {
         readonly property bool loading: (root.b.itemsFor !== root.findLocation && root.findLocation !== "") || root.b.itemsState === "loading"
         readonly property bool failed: root.b.itemsState === "error"
         LoadingState { compact: true; visible: listDlg.loading; width: parent.width }
-        StyledText { visible: !listDlg.loading && listDlg.failed; width: parent.width; text: root.b.itemsText || "There was an error retrieving the backup listing. Please check the backup folder and try again."; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        EmptyState { compact: true; visible: !listDlg.loading && listDlg.failed; width: parent.width; icon: "error"; text: root.b.itemsText || "There was an error retrieving the backup listing. Please check the backup folder and try again." }
         EmptyState { compact: true; visible: !listDlg.loading && !listDlg.failed && (root.b.items || []).length === 0; width: parent.width; icon: "backup"; text: root.b.itemsText || "No backups found. Please check the backup folder and try again." }
         Repeater {
             model: listDlg.loading ? [] : root.b.items || []

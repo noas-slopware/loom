@@ -25,7 +25,7 @@ Rectangle {
         }
         StyledText {
             width: parent.width
-            text: "No system is perfect. No room is perfect. No content is perfect. Loom offers a suite of algorithms that can be used to help all of them reach their full potential."
+            text: "No system is perfect. No room is perfect. No content is perfect. Roon offers a suite of algorithms that can be used to help all of them reach their full potential."
             color: Theme.onSurfaceVariant
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
