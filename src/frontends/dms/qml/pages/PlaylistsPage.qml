@@ -135,7 +135,7 @@ Flickable {
         }
         Item {
             width: parent.width
-            height: Ui.compact ? 40 + Ui.spacingS + Ui.buttonHeightXS : 40
+            height: Ui.compact ? Ui.buttonHeightXS * 2 + Ui.spacingS : Ui.buttonHeightXS
             DButton {
                 id: sortButton
                 variant: "tonal"
@@ -145,7 +145,7 @@ Flickable {
                 buttonHeight: Ui.buttonHeightXS
                 anchors.verticalCenter: Ui.compact ? undefined : parent.verticalCenter
                 anchors.top: Ui.compact ? parent.top : undefined
-                anchors.topMargin: Ui.compact ? Ui.spacingXS : 0
+                anchors.topMargin: 0
                 onClicked: {
                     const p = sortButton.mapToItem(root, 0, sortButton.height + Ui.spacingXS);
                     sortMenu.x = p.x;
@@ -159,7 +159,7 @@ Flickable {
                 anchors.left: Ui.compact ? parent.left : undefined
                 anchors.verticalCenter: Ui.compact ? undefined : parent.verticalCenter
                 anchors.top: Ui.compact ? parent.top : undefined
-                anchors.topMargin: Ui.compact ? 40 + Ui.spacingS : 0
+                anchors.topMargin: Ui.compact ? Ui.buttonHeightXS + Ui.spacingS : 0
                 spacing: Ui.spacingXS
                 Rectangle {
                     visible: root.filtering

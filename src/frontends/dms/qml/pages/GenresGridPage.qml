@@ -69,10 +69,10 @@ Item {
                     }
                 }
             }
-            LoadingState { visible: root.rows.loading && root.rows.count === 0; width: parent.width }
+            LoadingState { visible: root.rows.loading && root.rows.count === 0; width: parent.width - grid.gap }
             EmptyState {
                 visible: !root.rows.loading && root.rows.count === 0
-                width: parent.width
+                width: parent.width - grid.gap
                 icon: "category"
                 text: root.filterText !== "" ? "No genres match \"" + root.filterText + "\"" : "We didn't find any genres in your library"
             }

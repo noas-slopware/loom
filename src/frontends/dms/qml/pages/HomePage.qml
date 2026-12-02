@@ -116,7 +116,7 @@ Flickable {
         // --- Greeting + library tiles ----------------------------------------------------
         Column {
             width: parent.width
-            spacing: Ui.spacingL
+            spacing: Ui.spacingM   // the greeting's line box is tall: 12 here reads as the 24 under every other page title
             topPadding: Ui.spacingM
             StyledText {
                 text: root.h.greeting || "Home"
