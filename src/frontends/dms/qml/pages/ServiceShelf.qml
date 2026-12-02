@@ -53,10 +53,10 @@ Column {
         title: root.title
         showMore: root.more && !!root.model && root.model.total > 0
         onMoreClicked: root.openMore(root.moreSpec())
-        itemWidth: root.kind === "playlists" ? Math.floor((width - 2 * Ui.spacingL) * 100 / 3) / 100
+        itemWidth: root.kind === "playlists" ? Math.floor((width - (Ui.compact ? 1 : 2) * Ui.spacingL) * 100 / (Ui.compact ? 2 : 3)) / 100
                  : root.kind === "genres" || root.kind === "moods" ? 168 : Ui.coverCell
         itemHeight: root.bare ? 40
-                  : root.kind === "playlists" ? Math.round(itemWidth * 0.74)
+                  : root.kind === "playlists" ? Math.max(148, Math.round(itemWidth * 0.74))
                   : root.kind === "genres" || root.kind === "moods" ? 64
                   : root.kind === "mixes" ? Ui.coverCell + 64 : root.kind === "artists" ? Ui.coverCell + 44 : Ui.coverCell + 92
         model: visible ? root.model : null

@@ -32,13 +32,15 @@ Column {
 
     Item {
         visible: root.title !== "" || root.sortOptions.length > 0 || (root.showMore && root.maxRows > 0 && root.rows.length > root.shown.length)
+        // On a phone the sort controls sit under the title instead of squeezing it to an ellipsis.
+        readonly property bool stacked: Ui.compact && root.title !== "" && root.sortOptions.length > 0
         width: parent.width
-        height: 40
-        StyledText { id: head; anchors.verticalCenter: parent.verticalCenter; text: root.title; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; width: Math.min(implicitWidth, parent.width - tools.width - Ui.spacingS) }
+        height: stacked ? 40 + Ui.spacingXS + Ui.buttonHeightXS : 40
+        StyledText { id: head; y: (40 - height) / 2; text: root.title; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; width: parent.stacked ? parent.width : Math.min(implicitWidth, parent.width - tools.width - Ui.spacingS) }
         Row {
             id: tools
             anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
+            y: parent.stacked ? 40 + Ui.spacingXS : (parent.height - height) / 2
             spacing: Ui.spacingXS
             StyledText { visible: root.sortOptions.length > 0 && !Ui.compact; anchors.verticalCenter: parent.verticalCenter; text: "SORT BY"; font.pixelSize: Ui.fontSizeSmall; font.weight: Ui.fontWeightMedium; color: Theme.onSurfaceVariant }
             DButton {

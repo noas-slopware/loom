@@ -124,9 +124,9 @@ Item {
         header: header
         footer: Item { width: 1; height: Ui.spacingXXL }
         readonly property int columns: root.kind === "playlists"
-            ? 3 : Math.max(2, Math.floor((width + Ui.spacingL) / (Ui.coverCell + Ui.spacingL)))
+            ? (Ui.compact ? 2 : 3) : Math.max(2, Math.floor((width + Ui.spacingL) / (Ui.coverCell + Ui.spacingL)))
         cellWidth: width / columns
-        cellHeight: root.kind === "playlists" ? Math.round((cellWidth - Ui.spacingL) * 0.74) + Ui.spacingL
+        cellHeight: root.kind === "playlists" ? Math.max(148, Math.round((cellWidth - Ui.spacingL) * 0.74)) + Ui.spacingL
                   : root.kind === "mixes" ? cellWidth - Ui.spacingL + 72
                   : root.kind === "artists" ? cellWidth - Ui.spacingL + 48 : cellWidth - Ui.spacingL + 104
         onAtYEndChanged: if (atYEnd) root.loadMore()
