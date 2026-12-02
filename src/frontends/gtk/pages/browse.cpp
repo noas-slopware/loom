@@ -171,9 +171,15 @@ GtkWidget *heroBanner(const HeroSpec &s, bool narrow)
         GtkWidget *ov = gtk_overlay_new();
         gtk_widget_add_css_class(ov, "banner");
         gtk_widget_set_overflow(ov, GTK_OVERFLOW_HIDDEN);
-        GtkWidget *pic = bannerPicture();
+        // The banner is 16:7 whatever shape the photo comes in: a transparent 16:7 picture sizes it, the photo covers it from an
+        // overlay (an overlay is no part of the size). As the size-giving child, a square photo made a square banner as tall as the
+        // window, its name and buttons under the fold.
+        gtk_overlay_set_child(GTK_OVERLAY(ov), bannerPicture());
+        GtkWidget *pic = gtk_picture_new();
+        gtk_picture_set_content_fit(GTK_PICTURE(pic), GTK_CONTENT_FIT_COVER);
+        gtk_picture_set_can_shrink(GTK_PICTURE(pic), TRUE);
         app().art.loadInto(GTK_PICTURE(pic), s.banner, 1600, "16by7");
-        gtk_overlay_set_child(GTK_OVERLAY(ov), pic);
+        gtk_overlay_add_overlay(GTK_OVERLAY(ov), pic);
         GtkWidget *scrim = vbox(0);
         gtk_widget_add_css_class(scrim, "banner-scrim");
         gtk_widget_set_can_target(scrim, FALSE);
