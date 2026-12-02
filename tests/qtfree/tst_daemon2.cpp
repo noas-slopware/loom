@@ -246,12 +246,9 @@ TEST_CASE(itemMenuRoonOrder)
     ar.essentialsAvailable = ar.essentialsPopulated = true;
     m = buildItemMenu(ar);
     CHECK_EQ(labels(m), std::string("Add to tag | Share... | Contribute Essentials | Export... | View tracks in library | "
-                                    "View albums in library | Edit... | Improve this artist image... | Hide Essentials for this artist | "
+                                    "View albums in library | Edit... | Hide Essentials for this artist | "
                                     "Ban this artist"));
     CHECK_EQ(tiles(m), std::string("Add to library-, Add to playlist+, Add to Listen Later+"));
-    for (const Json &e : jget(m, "entries"))
-        if (jstr(e, "id") == "improveImage")
-            CHECK_EQ(jstr(jget(e, "open"), "url"), std::string("https://go.roonlabs.com/Roon/artdirector-artist/123"));
 
     // Own playlist (:276), TIDAL playlist (:281).
     MenuFacts p = base;

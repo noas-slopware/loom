@@ -382,17 +382,12 @@ void LiveSource2::publishLibraryStatus()
                                       {"spaceSufficient", vget(offer, "IsSpaceSufficient").toBool()}};
     // One screen at a time, with Roon's words. Which one wins when several flags are up is inferred (the windows are
     // separate globals); the hard failures go first.
-    static const std::string kDbHelp = "http://go.roonlabs.com/Roon/database_issue";
-    static const std::string kSupport = "http://go.roonlabs.com/Roon/supportissue";
-    static const std::string kHelpLine = "If you need help, Roon staff are standing by, so head over to our community site and let us know.";
     std::string state = "ready", title;
     Json lines = Json::array();
-    std::string url;
     if (flag("IsDatabaseCorrupt")) {
         state = "corrupt";
         title = "There was an issue loading your library";
-        lines.push_back("To avoid data loss, restore a backup now or head over to our Help Center for more information.");
-        url = kDbHelp;
+        lines.push_back("To avoid data loss, restore a backup now.");
     } else if (flag("IsDatabaseStorageUnavailable")) {
         state = "storageUnavailable";
         title = "Roon Server is out of storage space";
@@ -401,20 +396,15 @@ void LiveSource2::publishLibraryStatus()
     } else if (flag("IsLibraryLoadFailed")) {
         state = "failed";
         title = "There was an issue loading your library";
-        lines.push_back("Roon staff is ready to help, so head over to our Help Center for more information.");
-        url = kDbHelp;
+        
     } else if (flag("IsLibraryLoadIncompatible") && reason == 2) {
         state = "cannotOpen";
         title = "This version of Roon cannot open your database.";
         lines.push_back("Your database was not changed.");
-        lines.push_back(kHelpLine);
-        url = kSupport;
     } else if (flag("IsLibraryLoadIncompatible")) {
         state = "incompatible";
         title = "This version of Roon is not compatible with your database.";
         lines.push_back("This usually indicates that Roon was downgraded after installing a version that changed the database format.");
-        lines.push_back(kHelpLine);
-        url = kSupport;
     } else if (flag("IsLibraryUpgradingDatabase")) {
         state = "upgrading";
         title = "The new version of Roon you installed requires a database update.";
@@ -429,7 +419,6 @@ void LiveSource2::publishLibraryStatus()
     out["state"] = state;
     out["title"] = title;
     out["lines"] = lines;
-    out["helpUrl"] = url;
     out["switchCoreLabel"] = state == "ready" || state == "loading" ? std::string() : std::string("Select a different Roon Server");
     m_roon.props().set("libraryStatus", out);
 }

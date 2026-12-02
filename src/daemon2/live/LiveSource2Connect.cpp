@@ -797,8 +797,7 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
                     head["agedText"] = age >= 0 ? std::format(" (aged {})", age) : std::string();
                 }
                 // artist_detail.tag_genre_row: the performer's tags (PerformerLite.PerformerTags; ComposerTags for the composer
-                // page), and roon_performer_id for "Improve this photo" / the photo credit
-                // (go.roonlabs.com/Roon/artdirector-artist/<id>).
+                // page), and roon_performer_id.
                 head["tags"] = tagChips(g, p->ref("PerformerTags"));
                 head["composerTags"] = tagChips(g, p->ref("ComposerTags"));
                 head["roonPerformerId"] = p->field("RoonPerformerId").isValid() && p->field("RoonPerformerId").toLongLong() != 0

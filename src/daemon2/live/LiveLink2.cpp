@@ -266,10 +266,6 @@ Json bridgeRow(const Json &data, const Json &updates, bool connected)
                  // settings About: "Click here to install" (Available), "Click here to relaunch" (Pending).
                  {"installVisible", status == "available"},
                  {"relaunchVisible", status == "pending"}};
-        const Json cur = jget(u, "currentVersion"), avail = jget(u, "availableVersion");
-        // "Version <v> - Read Change Log": go.roonlabs.com/Roon/bridgechangelog?branch=&cv=&nv=
-        u["changeLogUrl"] = std::format("http://go.roonlabs.com/Roon/bridgechangelog?branch={}&cv={}&nv={}", jstr(jget(cur, "branch")),
-                                        jstr(jget(cur, "machineValue")), jstr(jget(avail, "machineValue")));
     }
     row["updates"] = u;
     return row;
