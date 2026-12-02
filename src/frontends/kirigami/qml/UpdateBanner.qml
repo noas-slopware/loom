@@ -30,7 +30,7 @@ Rectangle {
         }
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 2
+            spacing: Ui.textGap
             Controls.Label {
                 text: "LOOM NEEDS AN UPDATE"
                 font.weight: Font.Bold

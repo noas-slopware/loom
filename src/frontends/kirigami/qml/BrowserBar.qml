@@ -285,7 +285,7 @@ ColumnLayout {
         id: randomTip
         parent: sortButton
         x: sortButton.width - width
-        y: -height - Kirigami.Units.smallSpacing
+        y: sortButton.height + Kirigami.Units.smallSpacing   // under the sort button: above it the tip covered the page's own Select and tool buttons
         padding: Kirigami.Units.largeSpacing
         margins: Kirigami.Units.largeSpacing   // stays inside the window (on a phone the sort button is at the left edge)
         closePolicy: Controls.Popup.CloseOnPressOutside | Controls.Popup.CloseOnEscape
@@ -294,7 +294,7 @@ ColumnLayout {
             color: Kirigami.Theme.highlightColor
         }
         contentItem: ColumnLayout {
-            spacing: 2
+            spacing: Ui.textGap
             Controls.Label { text: "New random sort"; font.weight: Font.Bold; color: Kirigami.Theme.highlightedTextColor }
             Controls.Label { text: "Your collection, reshuffled every time!"; color: Kirigami.Theme.highlightedTextColor }
         }

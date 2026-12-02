@@ -117,7 +117,7 @@ Kirigami.ScrollablePage {
     }
 
     ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing
+        spacing: Ui.sectionGap
         UpdateBanner {}
         Controls.BusyIndicator {
             Layout.alignment: Qt.AlignHCenter

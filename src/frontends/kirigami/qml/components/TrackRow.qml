@@ -281,7 +281,7 @@ Controls.ItemDelegate {
         RowLayout {
             visible: root.showPlays && !root.narrow && root.track.plays !== undefined
             Layout.minimumWidth: Kirigami.Units.gridUnit * 2.5
-            spacing: 2
+            spacing: Ui.textGap
             Kirigami.Icon {
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                 Layout.preferredHeight: Kirigami.Units.iconSizes.small

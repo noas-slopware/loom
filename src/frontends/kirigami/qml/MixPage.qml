@@ -103,8 +103,8 @@ Kirigami.ScrollablePage {
                     anchors.fill: parent
                     visible: page.images.length >= 2
                     columns: 2
-                    rowSpacing: 2
-                    columnSpacing: 2
+                    rowSpacing: Kirigami.Units.smallSpacing / 2
+                    columnSpacing: Kirigami.Units.smallSpacing / 2
                     Repeater {
                         model: page.images.length >= 2 ? page.images : []
                         delegate: CoverImage {

@@ -167,7 +167,7 @@ SheetDialog {
                     Controls.Label { visible: !!root.pl && root.pl.loading; text: "Loading…"; color: "white"; font: Ui.smallFont }
                     Row {
                         visible: !root.pl || !root.pl.loading
-                        spacing: 2
+                        spacing: Ui.textGap
                         height: Kirigami.Units.iconSizes.small
                         Repeater {
                             model: 4
@@ -236,7 +236,7 @@ SheetDialog {
         // ------------------------------------------------------------ what it is
         ColumnLayout {
             Layout.fillWidth: true
-            spacing: 2
+            spacing: Ui.textGap
             LinkText {
                 Layout.fillWidth: true
                 text: root.card.trackTitle || ""

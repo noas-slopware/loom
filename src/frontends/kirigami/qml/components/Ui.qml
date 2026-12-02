@@ -8,6 +8,20 @@ import LoomKirigami
 QtObject {
     id: ui
 
+    // The one spacing scale (Kirigami.Units multiples). Pages use these names, never a bare number:
+    //   gutter      the page edge, and the edge of every list, grid and shelf on it
+    //   cardGap     between neighbouring cards, tiles and covers
+    //   sectionGap  between two sections of a page (the visible gap, shelves are as tall as their cells)
+    //   blockGap    between the blocks of a detail page (album, artist, work, genre, tag, search)
+    //   toolbarGap  between controls in a toolbar or a button row
+    //   textGap     between a cell's title, subtitle and meta lines
+    readonly property real gutter: Kirigami.Units.largeSpacing
+    readonly property real cardGap: Kirigami.Units.largeSpacing
+    readonly property real sectionGap: Kirigami.Units.gridUnit * 1.5
+    readonly property real blockGap: Kirigami.Units.largeSpacing * 1.5   // between the blocks of a detail page (header, review, tracks)
+    readonly property real toolbarGap: Kirigami.Units.smallSpacing
+    readonly property real textGap: Kirigami.Units.smallSpacing / 2
+
     // Captions. Kirigami.Theme.smallFont comes from the platform theme's "smallest readable"
     // font, which off Plasma can be bigger than the body font (no theme: DejaVu 12 vs 9) or the
     // same (qt6ct): then captions are the body font at 85 %, so a subtitle is never bigger than its title.

@@ -27,7 +27,7 @@ Kirigami.AbstractCard {
         ColumnLayout {
             Layout.fillWidth: true
             Layout.alignment: Qt.AlignVCenter
-            spacing: 2
+            spacing: Ui.textGap
             Controls.Label {
                 Layout.fillWidth: true
                 text: card.release.artist || ""

@@ -77,6 +77,21 @@ ColumnLayout {
     visible: keepWhenEmpty || root.count > 0
     spacing: Kirigami.Units.smallSpacing
 
+    // The tallest implicit height among the cells built so far (0 until there is one).
+    property real cellsHeight: 0
+    function refit() {
+        let h = 0;
+        const kids = list.contentItem ? list.contentItem.children : [];
+        for (let i = 0; i < kids.length; i++) {
+            const c = kids[i];
+            if (c && c.visible && c.implicitHeight > h)
+                h = c.implicitHeight;
+        }
+        if (h > 0 && Math.abs(h - cellsHeight) >= 0.5)
+            cellsHeight = h;
+    }
+    Timer { id: refitTimer; interval: 0; onTriggered: root.refit() }
+
     RowLayout {
         Layout.fillWidth: true
         visible: root.title !== "" || root.showMore
@@ -117,13 +132,17 @@ ColumnLayout {
     ListView {
         id: list
         Layout.fillWidth: true
-        Layout.preferredHeight: root.itemHeight
+        // As tall as its tallest cell: itemHeight is only the guess for the rows before any cell exists, so a shelf
+        // never leaves a blank band under its captions (the visible gap between two sections is then the section gap).
+        Layout.preferredHeight: root.cellsHeight > 0 ? root.cellsHeight : root.itemHeight
         orientation: ListView.Horizontal
         model: root.near ? root.model : null
         spacing: Kirigami.Units.largeSpacing
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         cacheBuffer: width
+        onCountChanged: refitTimer.restart()
+        onContentWidthChanged: refitTimer.restart()
         function page(dir) {
             anim.stop();
             anim.from = contentX;

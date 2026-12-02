@@ -576,7 +576,7 @@ Kirigami.ScrollablePage {
                         hoverEnabled: true
                         contentItem: RowLayout {
                             layoutDirection: hcell.modelData.right ? Qt.RightToLeft : Qt.LeftToRight
-                            spacing: 2
+                            spacing: Ui.textGap
                             Item { visible: hcell.modelData.id === "Name"; Layout.preferredWidth: Kirigami.Units.iconSizes.large + Kirigami.Units.largeSpacing - hcell.leftPadding }
                             Controls.Label {
                                 Layout.fillWidth: !!hcell.modelData.right

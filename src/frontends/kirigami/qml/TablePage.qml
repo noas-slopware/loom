@@ -437,7 +437,7 @@ Kirigami.ScrollablePage {
                 Layout.fillWidth: true
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 2
                 Row {
-                    x: pg.rowPad - Kirigami.Units.smallSpacing
+                    x: pg.rowPad - Kirigami.Units.smallSpacing * 2   // the sort button pads its text by one smallSpacing: header text and cell text start on the same x
                     anchors.verticalCenter: parent.verticalCenter
                     spacing: Kirigami.Units.largeSpacing
                     Repeater {
