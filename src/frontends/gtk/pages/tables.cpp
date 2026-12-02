@@ -933,7 +933,7 @@ AdwNavigationPage *tablePage(const NavArgs &args, TableSpec spec)
     if (!keep->page.empty()) {
         // On a phone the header is full: the sort menu gets a row of its own under it.
         GtkWidget *row = hbox(sp::s);
-        setMargins(row, sp::xs, sp::m, sp::xs, sp::m);
+        setMargins(row, 0, sp::m, 0, sp::m);
         gtk_box_append(GTK_BOX(row), label("Sort by", {"dim-label"}));
         gtk_box_append(GTK_BOX(row), sortButton(keep->page));
         adw_toolbar_view_add_top_bar(p.toolbar, row);

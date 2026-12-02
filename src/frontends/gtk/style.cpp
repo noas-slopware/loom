@@ -182,6 +182,8 @@ constexpr const char *kLayoutCss = R"css(
 flowboxchild { padding: 0; }
 /* a focus proxy has no box of its own: a theme's button padding on top of min-height 0 gave its icon a negative height (GtkImage "height -12" under Orchis) */
 button.kb-proxy { min-width: 0; min-height: 0; padding: 0; }
+/* a shelf's arrows are laid out in a header that is still being sized on the first pass: with a theme's own padding on a circular button that pass allocates the icon a negative height (GtkImage "height -12" under Orchis), with none it cannot */
+.shelf button.circular { padding: 0; min-width: 34px; min-height: 34px; }
 gridview.cell-grid { padding: $gridinset_top $gridinset $gridinset $gridinset; }
 .narrow gridview.cell-grid { padding: $gridinset_top $gridinset_narrow $gridinset_narrow $gridinset_narrow; }
 gridview.cell-grid > child { padding: $cellhalf; }

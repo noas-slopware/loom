@@ -99,14 +99,14 @@ def regions(a, top, dialog=False):
         m = (np.abs(a - bg).max(axis=2) <= 2)
         cols = np.nonzero(m.sum(axis=0) > 0.35 * m.sum(axis=0).max())[0]
         rws = np.nonzero(m.sum(axis=1) > 0.35 * m.sum(axis=1).max())[0]
-        return bg, int(cols.min()), int(rws.min()) + 47, int(rws.max()) + 1, int(cols.max()) + 1
+        return bg, int(cols.min()), int(rws.min()) + 47, int(rws.max()) + 1, int(cols.max()) + 1, H
     probe = a[top + 4:H - 100, W - 14]
     vals, counts = np.unique(probe.reshape(-1, 3), axis=0, return_counts=True)
     bg = vals[counts.argmax()]
     L = find_left(a, top, H - 100, bg)
     def pure(y):
         row = a[y, L:]
-        return (is_col(row[None, :, :], GREEN) | is_col(row[None, :, :], (255, 128, 0)))[0].mean() > 0.6
+        return (is_col(row[None, :, :], GREEN, 24) | is_col(row[None, :, :], (255, 128, 0), 24))[0].mean() > 0.6
     y = H - 1
     while y > H // 2 and pure(y):    # the bar's bottom edge
         y -= 1
@@ -114,8 +114,9 @@ def regions(a, top, dialog=False):
         y -= 1
     while y > H // 2 and pure(y):    # its top edge: the page ends where that starts
         y -= 1
-    bottom = y + 1 - 14 if y > H // 2 else H   # the sheet draws a soft edge and a shadow above the bar
-    return bg, L, top, bottom, W
+    bar = y + 1 if y > H // 2 else H
+    bottom = bar - 30   # the sheet draws a soft edge and a shadow above the bar, and a page is cut off there anyway
+    return bg, L, top, bottom, W, bar
 
 
 def runs_down(a, x, y0, y1, bg):
@@ -143,7 +144,7 @@ def measure(path, top=48):
         col = is_col(a[:200, W - 3:W - 2], HEADER)[:, 0]
         if col.any():
             top = int(np.nonzero(col)[0].max()) + 1
-    bg, L, top, B, Rr = regions(a, top, dialog)
+    bg, L, top, B, Rr, barTop = regions(a, top, dialog)
     avail = Rr - L
     G = None if dialog else (12 if avail <= 600 else 24)
     R = None if dialog else W - G
@@ -336,8 +337,8 @@ def measure(path, top=48):
                 flag('side', f"sidebar header starts x={sorted(set(h[0] for h in hd))}, row icons x={icon_x}")
 
     # ---- player bar: the painted boxes along its middle line and the gaps between them -------------------------------
-    if B < H - 30 and not dialog:
-        yy = B + (H - B) // 2 + 4
+    if barTop < H - 30 and not dialog:
+        yy = barTop + (H - barTop) // 2 + 2
         ink_row = (np.abs(a[yy] - bg).max(axis=1) >= 26)
         xs, cur = [], None
         for x in range(W):
@@ -365,7 +366,7 @@ def measure(path, top=48):
                 flag('gap', f"player bar gap {gp} between x={m0[1]} and x={m1[0]}")
         if merged and merged[0][0] != G and merged[0][0] > 4:
             flag('edge', f"player bar starts x={merged[0][0]}, gutter {G}")
-        if merged and merged[-1][1] != W - G and merged[-1][1] < W - 4:
+        if merged and abs(merged[-1][1] - (W - G)) > 3 and merged[-1][1] < W - 4:   # a round button's box is a few pixels inside its row
             flag('edge', f"player bar ends x={merged[-1][1]}, gutter {W - G}")
     lines.append(f"  flags: {len(flags)}")
     return lines, flags
