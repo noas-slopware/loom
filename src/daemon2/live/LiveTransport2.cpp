@@ -701,6 +701,30 @@ bool LiveSource2::handleTransportCommand(const std::string &command, const Json 
             for (uint64_t e : wanted)
                 if (std::find(orig.begin(), orig.end(), e) == orig.end())
                     link.push_back(e);
+            // win_group_endpoint_unavailable: only endpoints of the same transport as the zone's first one, and only the
+            // ones the Core lists in its LinkCandidates (private zones, other technologies are not), can join. loomd
+            // refuses the whole save before touching the Core, whatever a frontend sends.
+            const RoonObject *keepEp = g.object(keep);
+            std::set<uint64_t> candidates;
+            if (keepEp)
+                for (const RoonObject *c : g.resolveItems(g.object(keepEp->ref("LinkCandidates"))))
+                    candidates.insert(c->oid);
+            std::vector<std::string> refused;
+            for (uint64_t e : link) {
+                const RoonObject *o = g.object(e);
+                const bool sameTransport = o && keepEp && o->field("Type").toLongLong() == keepEp->field("Type").toLongLong();
+                if (!o || !sameTransport || !candidates.contains(e))
+                    refused.push_back(o && !o->str("Name").empty() ? o->str("Name") : std::string("Unnamed"));
+            }
+            if (!refused.empty()) {
+                std::string names;
+                for (const std::string &n : refused)
+                    names += (names.empty() ? "" : ", ") + n;
+                setZoneOp("link", "failed", "IncompatibleZones");
+                m_roon.notify("The following can't be grouped with the currently selected zone: " + names
+                              + ". It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)");
+                return true;
+            }
         }
         setZoneOp("link", "busy");
         const uint64_t zoneOid = zone->oid;

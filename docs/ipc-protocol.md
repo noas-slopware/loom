@@ -240,7 +240,7 @@ Calls (all `call`, `zone` = a zone id, default the selected zone; `output` = an 
   value, stopping at the soft limit (`limit: "softlimit"`) or the hard maximum and at the hard minimum; a press unmutes.
   Repeat while held. The slider's drag stops at `softLimit` until released.
 - `standby {output}` (`Endpoint::ToggleStandby()`), `convenienceSwitch {output}` (`Endpoint::ConvenienceSwitch`).
-- `group {zone?, outputs: [output ids]}`: Roon's grouping dialog's Save: the zone keeps its first output and ends up with
+- `group {zone?, outputs: [output ids]}`: Roon's grouping dialog's Save: the zone keeps its first output and ends up with loomd refuses the whole save, before any Core call, when an output to add has another transport (`Endpoint.Type`) than the zone's first output or is not in its `LinkCandidates` (private zones, other technologies): `zoneOp` `{op: link, state: failed, error: "IncompatibleZones"}` and the message "The following can't be grouped with the currently selected zone: <names>. It is only possible to group zones with other zones of the same type (e.g., AirPlay with AirPlay)".
   exactly `outputs` (`Transport::UnlinkEndpoints` of the unticked, then `LinkEndpoints(zone, ticked candidates)`);
   `ungroup {zone?}` (`UnlinkEndpoints` of all of them). The selected zone then follows the first output's new zone.
 - `transfer {zone?, to}` (`Transport::Transfer(from, to)`); on success the selected zone becomes `to`.
