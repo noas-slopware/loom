@@ -262,6 +262,7 @@ ApplicationWindow {
         case "workmenu": navigate("compositions", {}); workShot.start(); pageShot.act = "menu"; pageShot.start(); break;
         case "trackmenu":
             if (Roon.mock) { navigate("albums", {}); tmShot.artists = 2; tmShot.start(); }
+            else if (Ui.mockRun) { navigate("albums", {}); albumShot.start(); menuShot.what = "menutrackbar"; menuShot.start(); }
             else { navigate("albums", {}); albumShot.start(); pageShot.act = "trackmenu"; pageShot.start(); }
             break;
         case "artistworksmenu": navigate("composers", {}); artistShot.start(); worksTabShot.start(); pageShot.act = "menu"; pageShot.interval = 9000; pageShot.start(); break;
@@ -386,7 +387,7 @@ ApplicationWindow {
         case "menuplaylisttrack": navigate("playlists", {}); menuShot.what = "prep:" + name; menuShot.start(); break;
         case "menutracks": navigate("tracks", {}); menuShot.what = name; menuShot.start(); break;
         case "menutidaltrack": tidalShot.start(); break;
-        case "menusearchtrack": case "menutidalinfo": navigate("search", { terms: "" }); menuShot.what = "prep:" + name; menuShot.start(); break;
+        case "menusearchtrack": case "menutidalinfo": navigate("search", { terms: "Bohemian Rhapsody" }); menuShot.what = "prep:" + name; menuShot.start(); break;
         case "menuqueue": case "menuqueueradio": case "menuqueueall": case "queuedrag": case "queuedrop":
             sideTab = "queue"; queueOpen = true; menuShot.what = name; menuShot.start(); break;
         // Tags: --tag <TagId> picks the tag page (default: the first tag listed).
@@ -1153,6 +1154,7 @@ ApplicationWindow {
             }
             switch (what) {
             case "menutrack": if (tr) win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); break;
+            case "menutrackbar": if (tr) win.openTrackMenu(tr.oid, topBar); break;
             case "menufileinfo": if (tr) Roon.itemAction("track", tr.oid, "fileInfo", {}); break;
             case "menutags": if (tr) { win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" }); trackMenu.trigger({ entry: { id: "addTag" } }); } break;
             case "menupicker": if (tr) playlistPicker.openFor("track", tr.oid, {}, true); break;
@@ -1179,7 +1181,7 @@ ApplicationWindow {
             case "menuqueueall": win.openItemMenu("queueAll", "", shotAnchor, {}); break;
             case "menusearchtrack": case "menutidalinfo":   // the first streaming track in the results: Roon's TIDAL variant
                 for (const r of (Roon.searchView.tracks || [])) {
-                    if (r.oid && r.service) {
+                    if (r.oid && (r.service || (r.sources || []).length > 0)) {
                         if (what === "menutidalinfo") Roon.itemAction("track", r.oid, "fileInfo", {});   // a read
                         else win.openTrackMenu(r.oid, shotAnchor, { title: r.title, subtitle: r.artist, image: r.image });
                         break;
