@@ -10,6 +10,8 @@
 #include "settings.h"
 
 #include <cctype>
+#include <functional>
+#include <map>
 
 namespace loom::gtk {
 
@@ -73,8 +75,14 @@ GtkWidget *tilesShelf(const std::string &title, JsonArray *rows, bool decades)
     GtkWidget *box = vbox(12);
     if (!title.empty())
         gtk_box_append(GTK_BOX(box), sectionHeader(title));
-    TileGrid grid = tileGrid([decades](const std::string &name) {
+    // a genre box's tile (Discover's styles / style and decade boxes) opens that box's view-all page (HM-57)
+    TileGrid grid = tileGrid([decades, rows](const std::string &name) {
         if (!decades) {
+            for (guint i = 0; i < jlen(rows); ++i)
+                if (jstr(jat(rows, i), "genre") == name) {
+                    app().go("exploregenre", {{"genre", name}, {"decade", jstr(jat(rows, i), "decade")}});
+                    return;
+                }
             app().openGenre(name);
             return;
         }
@@ -235,6 +243,113 @@ AdwNavigationPage *pageDiscover(const NavArgs &args)
             gtk_box_append(GTK_BOX(holder), statusPage("system-search-symbolic", "There isn't enough music in your library.", "", "Add Music", [] { openAddMusicDialog(); }));
     };
     S().watch(holder, "discover", render);
+    return p.page;
+}
+
+} // namespace loom::gtk
+
+namespace loom::gtk {
+
+// HM-57 component_view_all_explore_genre: a small all-caps header, the genre as the title, the box's albums by release year in a wrap
+// grid with the year as a big label over each year's albums, Filter (/), Ctrl+A / Ctrl+D (the shared selection bar). The albums are
+// the Discover rows of that genre (loomd's genre boxes carry one featured album each: `styles` and `styleDecades`).
+// Args: genre, decade (optional: only that decade's box), header (optional, default "Genre").
+AdwNavigationPage *pageExploreGenre(const NavArgs &args)
+{
+    const std::string genre = args.get("genre"), decade = args.get("decade");
+    Page p = makePage(args, genre, {true, 1400});
+    GtkWidget *kicker = label(args.get("header").empty() ? std::string("GENRE") : args.get("header"), {"caption-heading", "dim-label"});
+    gtk_widget_set_name(kicker, "explore-header");
+    GtkWidget *title = label(genre + (decade.empty() ? "" : " · " + decade), {"title-1"});
+    gtk_widget_set_name(title, "explore-title");
+    gtk_label_set_wrap(GTK_LABEL(title), TRUE);
+    GtkWidget *head = vbox(2);
+    gtk_box_append(GTK_BOX(head), kicker);
+    gtk_box_append(GTK_BOX(head), title);
+    gtk_box_append(GTK_BOX(p.body), head);
+    GtkWidget *entry = gtk_search_entry_new();
+    gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(entry), "Filter");
+    gtk_widget_set_tooltip_text(entry, "Filter  /");
+    gtk_widget_set_name(entry, "explore-filter");
+    gtk_widget_set_halign(entry, GTK_ALIGN_START);
+    gtk_widget_set_size_request(entry, 260, -1);
+    gtk_box_append(GTK_BOX(p.body), entry);
+    GtkWidget *groups = vbox(18);
+    gtk_widget_set_name(groups, "explore-groups");
+    gtk_box_append(GTK_BOX(p.body), groups);
+
+    auto *sel = new Selection;
+    g_object_set_data_full(G_OBJECT(p.page), "selection", sel, +[](gpointer d) { delete static_cast<Selection *>(d); });
+    sel->surface = "explore";
+    sel->kind = "album";
+    sel->context = "grid";
+    auto rowsNow = [genre, decade] {
+        std::vector<JsonObject *> out;
+        JsonObject *sh = jobj(S().propObj("discover"), "shelves");
+        for (const char *shelf : {"styles", "styleDecades"}) {
+            JsonArray *rows = jarr(sh, shelf);
+            for (guint i = 0; i < jlen(rows); ++i) {
+                JsonObject *r = jat(rows, i);
+                if (jstr(r, "genre") == genre && (decade.empty() || jstr(r, "decade") == decade || jstr(r, "decade").empty()))
+                    out.push_back(r);
+            }
+        }
+        return out;
+    };
+    sel->allIds = [rowsNow] {
+        std::vector<std::string> v;
+        for (JsonObject *r : rowsNow())
+            if (!jstr(r, "oid").empty())
+                v.push_back(jstr(r, "oid"));
+        return v;
+    };
+    attachSelection(p, *sel, "Select albums");
+    p.onShowing([] { S().call("discoverLoad", J()); });
+
+    auto render = [p, groups, entry, sel, rowsNow] {
+        clearChildren(groups);
+        const std::string filter = lower(gtk_editable_get_text(GTK_EDITABLE(entry)));
+        // by release (the year is the four digits of the row's date, else of its title line), newest first
+        std::map<std::string, std::vector<JsonObject *>, std::greater<std::string>> byYear;
+        for (JsonObject *r : rowsNow()) {
+            if (!filter.empty() && lower(jstr(r, "title") + " " + jstr(r, "artist")).find(filter) == std::string::npos)
+                continue;
+            std::string y = yearOf(jstr(r, "date"));
+            if (y.empty())
+                y = yearOf(jstr(r, "subtitle"));
+            byYear[y].push_back(r);
+        }
+        if (byYear.empty()) {
+            gtk_box_append(GTK_BOX(groups), label(filter.empty() ? "Nothing here yet." : "No albums match \"" + std::string(gtk_editable_get_text(GTK_EDITABLE(entry))) + "\"", {"dim-label"}));
+            return;
+        }
+        for (const auto &[year, rows] : byYear) {
+            GtkWidget *g = vbox(6);
+            if (!year.empty()) {
+                GtkWidget *yl = label(year, {"title-1"});
+                gtk_widget_set_name(yl, "explore-year");
+                gtk_widget_set_halign(yl, GTK_ALIGN_START);
+                gtk_box_append(GTK_BOX(g), yl);
+            }
+            GtkWidget *fb = gtk_flow_box_new();
+            gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
+            gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
+            gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
+            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
+            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+            for (JsonObject *r : rows) {
+                CellOptions o{false, 168, true, "album"};
+                o.select = sel;
+                o.selectRole = "oid";
+                flowAppend(fb, albumCell(r, o));
+            }
+            gtk_box_append(GTK_BOX(g), fb);
+            gtk_box_append(GTK_BOX(groups), g);
+        }
+    };
+    on(entry, "search-changed", render);
+    S().watch(groups, "discover", render);
+    render();
     return p.page;
 }
 

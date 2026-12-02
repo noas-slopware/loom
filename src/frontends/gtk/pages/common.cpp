@@ -239,6 +239,8 @@ const PageDef *findPage(const std::string &id)
         {"nugssong", pageNugsSong, false},
         {"nugsvenue", pageNugsVenue, false},
         {"nugssearch", pageNugsSearchAll, false},
+        {"nugstracks", pageNugsTracks, false},
+        {"exploregenre", pageExploreGenre, false},
         {"tags", pageTags, true},
         {"tag", pageTag, false},
         {"genres", pageGenres, true},

@@ -115,6 +115,8 @@ AdwNavigationPage *pageNugsYear(const NavArgs &);
 AdwNavigationPage *pageNugsSong(const NavArgs &);
 AdwNavigationPage *pageNugsVenue(const NavArgs &);
 AdwNavigationPage *pageNugsSearchAll(const NavArgs &);
+AdwNavigationPage *pageNugsTracks(const NavArgs &);
+AdwNavigationPage *pageExploreGenre(const NavArgs &);   // discover.cpp (HM-57): args genre, decade, header   // args: tracks (JSON [{title, artist, oid?}])
 AdwNavigationPage *pageTags(const NavArgs &);
 AdwNavigationPage *pageTag(const NavArgs &);
 AdwNavigationPage *pageGenres(const NavArgs &);
