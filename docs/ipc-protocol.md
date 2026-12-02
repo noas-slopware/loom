@@ -1464,6 +1464,11 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
 - `exportPauseAll` (= exportCancel; Export.PauseAll: every active group Paused, the running one after its current track),
   `exportResumeAll` (Export.RetryAll: failed groups back to the active list, Paused ones Pending; the destination's
   .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: the completed list empties).
+- `artistLibrarySort {sort: "Popularity" | "ReleaseDate" | "Title", ascending?}` (DT-56): the artist page's "Albums in my
+  library" Sort by and direction. Roon sorts on the Core (AlbumBrowserSpec Ordering / OrderingIsAscending,
+  artistdetails.broo:4390-4434); loomd keeps the choice in its settings, reloads `artist.libraryGroups` in that order
+  and sets prop `artistLibrarySort {sort, ascending}`. Default: Popularity descending; the others ascending. Frontends
+  show `libraryGroups` in the order given (no client-side sort).
 - Prop `playlistsError`: "MissingLibrary" when the Core's Playlists service has no root folder (PlaylistBrowser.ErrorLoading;
   Roon's playlist browser then says "An error has occurred.", componentlibrary.broo:35104), else "". FolderDeleted is
   the frontend's own check (the open folder id is no longer in `playlistFolders`). Folder track rows (`list:folderItems`)

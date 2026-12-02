@@ -138,6 +138,24 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         }
         return;
     }
+    // artistLibrarySort {sort: Popularity | ReleaseDate | Title, ascending?}: "Albums in my library"'s Sort by and direction
+    // (Roon: Popularity descending, the others ascending by default); the open artist's list reloads in that order.
+    if (command == "artistLibrarySort") {
+        const std::string sort = jstr(args, "sort");
+        if (sort != "Popularity" && sort != "ReleaseDate" && sort != "Title")
+            return;
+        loom::base::IniSettings st(m_state.settingsFile());
+        st.setValue("artist/librarySort", sort);
+        st.setValue("artist/librarySortFlip", std::string(!jhas(args, "ascending") ? "" : jbool(args, "ascending") ? "Ascending" : "Descending"));
+        Json prefs = Json{{"sort", sort}, {"ascending", jhas(args, "ascending") ? jbool(args, "ascending") : sort != "Popularity"}};
+        m_roon.props().set("artistLibrarySort", prefs);
+        if (m_session && m_session->state() == Session::State::Ready && m_artistOid) {
+            const std::string artistKey = jstr(m_roon.artist(), "key");
+            if (!artistKey.empty())
+                performerAlbums(m_artistOid, artistKey, "libraryGroups", true, true);
+        }
+        return;
+    }
     if (command == "chooseCore") {
         m_choosingCore = false;
         const std::string id = jstr(args, "id");

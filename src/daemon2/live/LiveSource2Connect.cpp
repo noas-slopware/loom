@@ -398,14 +398,28 @@ void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const s
 {
     const auto alive = m_life.guard();
     const uint64_t library = m_session->serviceOid("Library");
+    // "Albums in my library" (libraryGroups) is sorted on the Core: Roon's settings.artist_library_albums_sort
+    // (Popularity | ReleaseDate | Title) and _flip (Descending | Ascending) become the spec's Ordering /
+    // OrderingIsAscending and the list reloads (artistdetails.broo:4390-4434, reload_library_discography). Kept in
+    // loomd's settings like Roon's client setting; `artistLibrarySort` changes it.
+    std::string ordering = "Popularity";
+    bool ascending = false;
+    if (field == "libraryGroups") {
+        const loom::base::IniSettings st(m_state.settingsFile());
+        const std::string saved = st.stringValue("artist/librarySort");
+        if (saved == "ReleaseDate" || saved == "Title")
+            ordering = saved;
+        const std::string flip = st.stringValue("artist/librarySortFlip");
+        ascending = flip.empty() ? ordering != "Popularity" : flip == "Ascending";
+    }
     Fields filter;
     if (requireInLibrary)
         filter.push_back({"RequireInLibrary", Value(true)});
     const Bytes spec = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.AlbumBrowserSpec",
         {{"UiLanguage", Value(std::string("en"))}, {"DiscographyVersion", Value(2)},
          {"LanguagePreferences", Value(stringListMember(g_nameLanguages))},
-         {"Grouping", Value(std::string("Auto"))}, {"Ordering", Value(std::string("Popularity"))},
-         {"OrderingIsAscending", Value(false)}, {"IncludeHidden", Value(false)},
+         {"Grouping", Value(std::string("Auto"))}, {"Ordering", Value(ordering)},
+         {"OrderingIsAscending", Value(ascending)}, {"IncludeHidden", Value(false)},
          {"DisableEquivalenceBasedDuplicateHandling", Value(disableEquivalence)},
          {"Filter", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.AlbumBrowserFilter", filter))}});
     m_session->call(library, "Library", "BrowsePerformerAlbums",

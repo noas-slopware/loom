@@ -843,18 +843,27 @@ LiveSource2::LiveSource2(DaemonState &state, Controller &roon)
     // the rest of the reply window only matters when nothing answered.
     m_conns.push_back(m_sood.coreFound.scoped([this](const roon2::CoreInfo &c) {
         m_coreProbes[c.uniqueId].lastSeenMs = loom::base::currentMSecsSinceEpoch();
-        if (!(m_haveCore && c.uniqueId == m_core.uniqueId))
-            probeCore(c);
-        publishCores();
-        if (m_session || m_choosingCore)
+        // The card state of every Core loomd isn't connected to (or about to connect to): its own Core's state is the
+        // session's, and a second connection to it would only race the real one.
+        auto probeOther = [this, &c] {
+            if (!(m_haveCore && c.uniqueId == m_core.uniqueId))
+                probeCore(c);
+            publishCores();
+        };
+        if (m_session || m_choosingCore) {
+            probeOther();
             return;
+        }
         const std::string wanted = loom::base::IniSettings(m_state.settingsFile()).stringValue("core/uniqueId");
-        if (!wanted.empty() && c.uniqueId != wanted)
+        if (!wanted.empty() && c.uniqueId != wanted) {
+            probeOther();
             return;
+        }
         m_core = c;
         m_haveCore = true;
         loom::base::IniSettings(m_state.settingsFile()).setValue("core/uniqueId", c.uniqueId);
         connectTo(c);
+        publishCores();
     }));
     m_conns.push_back(m_sood.finished.scoped([this] {
         if (m_session)
