@@ -333,7 +333,7 @@ GtkWidget *serverGroup(JsonObject *h)
         gtk_widget_set_sensitive(scan, !busy);
         gtk_widget_set_name(scan, ("audio-scan-" + server).c_str());
         onClick(scan, [server] { S().call("audioDeviceRefresh", J{{"server", server}}); });
-        adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), scan);
+        groupSuffix(g, scan);
     }
     // the common devices; the rest behind "Show all" / "Show <n> more" / "Hide <n>" (Roon's split; here: enabled or the
     // system output are common unless loomd sends Roon's own `shown` flag (is_shown_device), which then decides)
@@ -463,7 +463,7 @@ void buildAudioDevicesPage(GtkWidget *page)
                     addClasses(addBtn, {"flat"});
                     gtk_widget_set_name(addBtn, "audio-add-hqplayer");
                     onClick(addBtn, addHqPlayer);
-                    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), addBtn);
+                    groupSuffix(g, addBtn);
                 }
                 add(g);
             }

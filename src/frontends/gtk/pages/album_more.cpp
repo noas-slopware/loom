@@ -20,7 +20,7 @@ Store &S() { return app().store; }
 GtkWidget *linkButton(const std::string &text, const char *name, std::function<void()> fn, std::initializer_list<const char *> extra = {})
 {
     GtkWidget *b = gtk_button_new_with_label(text.c_str());
-    addClasses(b, {"flat"});
+    addClasses(b, {"flat", "meta-link"});
     addClasses(b, extra);
     gtk_widget_set_name(b, name);
     gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
@@ -324,6 +324,7 @@ GtkWidget *albumHeaderExtras(JsonObject *a)
         GtkWidget *b = gtk_button_new_with_label(jlen(docs) == 1 ? "1 PDF" : (std::to_string(jlen(docs)) + " PDFs").c_str());
         addClasses(b, {"flat"});
         gtk_widget_set_name(b, "album-pdfs");
+        gtk_widget_add_css_class(b, "meta-link");
         J held(a);
         onClick(b, [b, held] { openDocumentPicker(b, jarr(held.obj(), "documents")); });
         adw_wrap_box_append(ADW_WRAP_BOX(box), b);

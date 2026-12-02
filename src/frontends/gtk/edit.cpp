@@ -749,7 +749,7 @@ void discList(Editor *e)
     GtkWidget *filter = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Filter");
     gtk_widget_set_name(filter, "discs-filter");
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), filter);
+    groupSuffix(g, filter);
     auto render = [e, g, filter] {
         JsonObject *info = S().propObj("editInfo");
         JsonObject *h = jobj(info, "header");

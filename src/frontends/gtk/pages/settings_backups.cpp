@@ -397,7 +397,7 @@ GtkWidget *backupsPrefs()
     GtkWidget *sched = group(page, "Scheduled backups");
     GtkWidget *add = rowButton("Add", [] { editSchedule(nullptr); }, {"flat"});
     gtk_widget_set_name(add, "backups-add");
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(sched), add);
+    groupSuffix(sched, add);
     dynamicRows(sched, {"backups"}, [sched](std::vector<GtkWidget *> &rows) {
         JsonArray *list = jarr(backups(), "schedules");
         if (!jlen(list)) {

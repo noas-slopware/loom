@@ -784,7 +784,7 @@ GtkWidget *storagePage()
     GtkWidget *g = group(page, "Folders", kIntro);
     GtkWidget *add = rowButton("Add folder", [] { openForm(nullptr); }, {"suggested-action"});
     gtk_widget_set_name(add, "storage-add");
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), add);
+    groupSuffix(g, add);
     dynamicRows(g, {"storage"}, [](std::vector<GtkWidget *> &rows) {
         JsonArray *locs = jarr(st().propObj("storage"), "locations");
         for (guint i = 0; i < jlen(locs); ++i) {

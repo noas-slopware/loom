@@ -14,6 +14,7 @@ public:
     GtkWidget *bottomBar() const { return m_bar; }
     GtkWidget *sheet() const { return m_sheet; }
     GtkWidget *wideOnly() const { return m_wideOnly; }   // hidden on narrow windows
+    GtkWidget *narrowDot() const { return m_narrowDot; }   // shown on narrow windows only
     // Now Playing's tab: "queue", "lyrics", "credits", "composition", "review", "bio", or
     // "nowplaying" (narrow: the player itself).
     void select(const std::string &page);
@@ -30,6 +31,7 @@ private:
     GtkWidget *m_bar = nullptr;
     GtkWidget *m_sheet = nullptr;
     GtkWidget *m_wideOnly = nullptr;
+    GtkWidget *m_narrowDot = nullptr;
     GtkWidget *m_zoneBtn = nullptr, *m_volBtn = nullptr;
     GtkWidget *m_details = nullptr;   // AdwViewStack
     GtkWidget *m_modes = nullptr;     // narrow: player | details

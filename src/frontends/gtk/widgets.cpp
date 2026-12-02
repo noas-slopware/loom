@@ -181,6 +181,12 @@ GtkWidget *spacer()
     return s;
 }
 
+void groupSuffix(GtkWidget *group, GtkWidget *suffix)
+{
+    gtk_widget_set_margin_start(suffix, 16);
+    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(group), suffix);
+}
+
 void clearChildren(GtkWidget *c)
 {
     if (!c)
@@ -228,6 +234,8 @@ struct SheetState {
 
 void adaptivePopover(GtkWidget *pop, const std::string &title)
 {
+    if (!app().shot.out.empty())
+        gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // a headless screenshot has no seat to grab (GDK criticals otherwise)
     auto *st = new SheetState{nullptr, nullptr, title};
     g_object_set_data_full(G_OBJECT(pop), "sheet-state", st, +[](gpointer p) { delete static_cast<SheetState *>(p); });
     // After the owner's own "show" handler (which fills the content).
@@ -865,7 +873,6 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_widget_set_halign(m_badges, GTK_ALIGN_START);
     gtk_widget_set_valign(m_badges, GTK_ALIGN_END);
     setMargins(m_badges, 8);
-    gtk_widget_set_can_target(m_badges, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_badges);
     gtk_box_append(GTK_BOX(m_root), ov);
 
@@ -1093,6 +1100,8 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
     GtkWidget *sw = hscroller(s.row);
     gtk_box_append(GTK_BOX(s.root), sw);
     GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(sw));
+    if (windowCollapsed())   // phones swipe the row; the arrows would push the header wider than the screen
+        g_object_set_data(G_OBJECT(arrows), "force-hidden", GINT_TO_POINTER(1));
     auto update = [adj, arrows, prev, next] {
         const double v = gtk_adjustment_get_value(adj), up = gtk_adjustment_get_upper(adj), page = gtk_adjustment_get_page_size(adj);
         gtk_widget_set_visible(arrows, up > page + 1 && !g_object_get_data(G_OBJECT(arrows), "force-hidden"));
@@ -1973,9 +1982,11 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
         for (const auto &[k, val] : facts) {
             if (val.empty())
                 continue;
-            GtkWidget *kl = label(k, {"dim-label", "caption-heading"});
+            // the name and its value share a size and a top edge, so each row reads on one line
+            GtkWidget *kl = label(k, {"dim-label"});
             gtk_widget_set_valign(kl, GTK_ALIGN_START);
-            GtkWidget *vl = label(val, {"caption"});
+            GtkWidget *vl = label(val, {});
+            gtk_widget_set_valign(vl, GTK_ALIGN_START);
             gtk_label_set_ellipsize(GTK_LABEL(vl), PANGO_ELLIPSIZE_END);
             gtk_label_set_max_width_chars(GTK_LABEL(vl), 28);
             gtk_widget_set_tooltip_text(vl, val.c_str());

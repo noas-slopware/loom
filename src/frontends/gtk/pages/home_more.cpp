@@ -182,6 +182,8 @@ GtkWidget *homeDiscoverTile()
     gtk_box_append(GTK_BOX(col), label("Discover", {"title-3"}));
     GtkWidget *t = label("Roon’s classic way to explore your library and re-discover music you’ve collected.", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
+    gtk_label_set_wrap_mode(GTK_LABEL(t), PANGO_WRAP_WORD_CHAR);
+    gtk_label_set_max_width_chars(GTK_LABEL(t), 1);   // wraps to the tile's width instead of asking for the whole sentence
     gtk_box_append(GTK_BOX(col), t);
     gtk_box_append(GTK_BOX(row), col);
     GtkWidget *arrow = gtk_image_new_from_icon_name("go-next-symbolic");
@@ -431,7 +433,7 @@ GtkWidget *homeEmptyState()
     const Tile tiles[] = {
         {"YOUR FILES", "Roon will monitor folders for new music. Your files are left in the folder and won't be copied or modified in any way.", "Add folder",
          [] { openSettings("storage"); }},
-        {"Add some music", "Roon helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.",
+        {"Add some music", "Loom helps you explore your music library like nothing else. To start building your library, add albums from TIDAL or Qobuz to your library, or add your local music to start exploring.",
          "Search", [] { app().search(); }},
         {"Play some music", "As you listen to music, Roon learns what you love and makes recommendations just for you. Your recommendations will appear here, so get started by searching for your favorites now!",
          "Search", [] { app().search(); }},

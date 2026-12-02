@@ -67,7 +67,7 @@ void exportsList()
         onClick(b, [c] { S().call(c); });
         gtk_box_append(GTK_BOX(tools), b);
     }
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(g), tools);
+    groupSuffix(g, tools);
     GtkWidget *row = adw_action_row_new();
     gtk_widget_set_name(row, "exports-row");
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), row);

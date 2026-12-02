@@ -62,7 +62,6 @@ GtkWidget *artistRecordings(JsonObject *artist);          // the Recordings view
 GtkWidget *artistShows(JsonObject *artist);               // the Shows tab (nugs)
 std::string &artistDiscoMode();                           // "albums" | "recordings" (Roon's View menu)
 std::function<void()> &artistDiscoRefresh();              // set by the artist page: redraws the Discography tab
-void openDropsInfo();                                     // dialog_drops_info
 void openEssentialsDeck(int index);
 // The deck's view of the one Essentials clip player (artist_extras.cpp): the clips play on this device, not through the zone.
 struct DeckClipState {

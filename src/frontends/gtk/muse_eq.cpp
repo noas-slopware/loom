@@ -734,7 +734,7 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
             selectBand(st, st->sel);
         });
     });
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(st->bandGroup), add);
+    groupSuffix(st->bandGroup, add);
     gtk_box_append(GTK_BOX(box), st->bandGroup);
     rebuildBands(st);
     return box;
@@ -842,7 +842,7 @@ void remixEditor(GtkWidget *box, JsonObject *filter, bool showAll)
     gtk_button_set_child(GTK_BUTTON(add), addc);
     addClasses(add, {"flat"});
     gtk_widget_set_name(add, "muse-mix-add");
-    adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(grp), add);
+    groupSuffix(grp, add);
     onClick(add, [sub, chans, names] {
         AdwDialog *d = adw_alert_dialog_new("Add mixing rule", nullptr);
         GtkWidget *rows = group();

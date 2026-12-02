@@ -15,7 +15,7 @@ Store &S() { return app().store; }
 static GtkWidget *countRow(GtkWidget *count)
 {
     GtkWidget *row = hbox(0);
-    setMargins(row, 0, 18, 6, 18);
+    setMargins(row, 0, 24, 6, 24);
     gtk_box_append(GTK_BOX(row), count);
     return row;
 }

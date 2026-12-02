@@ -48,6 +48,8 @@ GtkWidget *vboxFocus(int spacing);
 // A focusable box around `child` (for a widget that is not a box itself).
 GtkWidget *focusWrap(GtkWidget *child);
 GtkWidget *spacer();
+// The header suffix of an AdwPreferencesGroup (a button or menu beside the title / description), kept 16 px away from the text.
+void groupSuffix(GtkWidget *group, GtkWidget *suffix);
 void clearChildren(GtkWidget *container);   // GtkBox, GtkFlowBox, GtkListBox, AdwWrapBox
 // Roon's tooltip_with_keys: "Name (Ctrl+K)" / "Name (Space)" becomes the text plus key caps.
 void setKeyTip(GtkWidget *w, const std::string &text);
