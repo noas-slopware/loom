@@ -312,8 +312,8 @@ ApplicationWindow {
         case "sheet-credits": navigate("albums", {}); shCr.start(); break;
         case "sheet-lyrics": navigate("albums", {}); Roon.setTrackSheet({ kind: "lyrics", title: "可愛くてごめん", text: Array(6).fill("私が私の事を愛して\n何が悪いの? 嫉妬でしょうか?\n痛いだとか変わってるとか\n届きませんね そのリプライ\n").join("\n"), footer: "HoneyWorks" }); break;
         case "snack": navigate("albums", {}); snackbar.show("Added to Listen Later."); break;
-        case "snack-long": navigate("albums", {}); snackbar.show("Could not reach the Core: the connection was refused after three attempts. Check that Roon is running and try again later."); break;
-        case "snack-dlg": player.openZoneDialog("settings"); snackbar.show("Roon refused the zone setting (InvalidRequest)."); break;
+        case "snack-long": navigate("albums", {}); snackbar.show("Could not reach the Core: the connection was refused after three attempts. Check that your Roon Server is running and try again later."); break;
+        case "snack-dlg": player.openZoneDialog("settings"); snackbar.show("Your Roon Server refused the zone setting (InvalidRequest)."); break;
         case "zs-name": Roon.setZoneSettings({ name: "Gustard R26 with a very long zone name that keeps going and going", crossfade: 4, leveling: 2 }); player.openZoneDialog("settings"); break;
         case "sleep-on": Roon.setZoneSettings({ name: "Gustard R26", sleepOn: true, sleepMinutes: 30, sleepUntil: new Date(Date.now() + 1800000) }); player.openZoneDialog("sleep"); break;
         case "noconn": navigate("home", {}); break;

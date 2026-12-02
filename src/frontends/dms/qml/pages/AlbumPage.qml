@@ -543,7 +543,7 @@ Flickable {
                 StyledText { text: "Group alternate versions"; font.weight: Ui.fontWeightMedium }
                 StyledText {
                     width: parent.width
-                    text: "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking Other versions of this album."
+                    text: "Groups multiple versions of the same album so they appear as a single cover in Loom. You can still access every version of the album by clicking Other versions of this album."
                     color: Theme.onSurfaceVariant
                     font.pixelSize: Ui.fontSizeSmall
                     wrapMode: Text.WordWrap
@@ -796,7 +796,7 @@ Flickable {
                 DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "group"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
                 StyledText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: root.album.credited === undefined ? "Loading the credits…" : "Roon has no credits for this album."
+                    text: root.album.credited === undefined ? "Loading the credits…" : "Loom has no credits for this album."
                     color: Theme.onSurfaceVariant
                 }
             }

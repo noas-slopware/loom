@@ -36,7 +36,7 @@ DDialog {
     ConfirmDialog {
         id: confirm
         heading: "Revert edits"
-        message: "Are you sure you want to revert this metadata back to its original state? Be careful -- this can permanently undo the edits you've made in Roon."
+        message: "Are you sure you want to revert this metadata back to its original state? Be careful -- this can permanently undo the edits you've made in Loom."
         confirmText: "Yes"; cancelText: "No"
         onConfirmed: { root.close(); root.reverted(root.picked); }
     }

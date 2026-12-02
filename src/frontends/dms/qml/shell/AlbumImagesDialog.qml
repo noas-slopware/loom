@@ -45,7 +45,7 @@ DDialog {
         width: parent.width
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
-        text: "Roon has no images for this album."
+        text: "Loom has no images for this album."
         color: Theme.onSurfaceVariant
     }
     // The chosen image, as big as the dialog allows.

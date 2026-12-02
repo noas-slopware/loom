@@ -23,7 +23,7 @@ DDialog {
     function title(d) { const e = root.edits[d.mediaNumber]; return e && e.title !== undefined ? e.title : (d.displayTitle || "Disc " + d.mediaNumber); }
     StyledText { width: parent.width; text: ((root.info.header || {}).title || "") + " · " + ((root.info.header || {}).performedBy || ""); font.weight: Ui.fontWeightMedium }
     StyledText { width: parent.width; text: root.info.discStatus || ""; color: Theme.onSurfaceVariant; bottomPadding: Ui.spacingS }
-    StyledText { visible: root.noDetails; width: parent.width; text: "Roon has no per-disc details for this set yet. Open a disc to add a title, year or artwork, or to identify it."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; bottomPadding: Ui.spacingS }
+    StyledText { visible: root.noDetails; width: parent.width; text: "Loom has no per-disc details for this set yet. Open a disc to add a title, year or artwork, or to identify it."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; bottomPadding: Ui.spacingS }
     DTextField { width: parent.width; placeholder: "Filter"; onEdited: root.filter = text.trim() }
     Row {
         width: parent.width
@@ -53,7 +53,7 @@ DDialog {
                 StyledText { width: dr.w * 0.1; text: dr.modelData.trackCount; anchors.verticalCenter: parent.verticalCenter }
                 StyledText { width: dr.w * 0.1; text: dr.modelData.identified ? root.year(dr.modelData) : root.len(dr.modelData.lengthSeconds); anchors.verticalCenter: parent.verticalCenter }
                 StyledText { width: dr.w * 0.3; anchors.verticalCenter: parent.verticalCenter; color: dr.modelData.identified ? Theme.onSurface : Theme.onSurfaceVariant
-                    text: dr.modelData.memberAlbumTitle ? dr.modelData.memberAlbumTitle : dr.modelData.identified ? "An album in Roon" : "Not identified" }
+                    text: dr.modelData.memberAlbumTitle ? dr.modelData.memberAlbumTitle : dr.modelData.identified ? "An album in your library" : "Not identified" }
             }
             DIconButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; icon: "edit"; tooltip: "Edit"; buttonSize: 32; onClicked: disc.begin(dr.modelData) }
         }
@@ -70,7 +70,7 @@ DDialog {
         dialogWidth: 520
         function begin(x) { d = x; e = Object.assign({ mediaNumber: x.mediaNumber }, root.edits[x.mediaNumber] || {}); open(); }
         function put(k, v) { const n = Object.assign({}, e); if (v === undefined) delete n[k]; else n[k] = v; e = n; }
-        StyledText { visible: !!disc.d.identified; width: parent.width; text: "Identified as " + (disc.d.memberAlbumTitle || "An album in Roon"); font.weight: Ui.fontWeightMedium }
+        StyledText { visible: !!disc.d.identified; width: parent.width; text: "Identified as " + (disc.d.memberAlbumTitle || "An album in your library"); font.weight: Ui.fontWeightMedium }
         Column {
             visible: !disc.d.identified
             width: parent.width

@@ -42,7 +42,7 @@ DDialog {
     }
     StyledText { visible: root.err === "NotAvailableNoServices"; width: parent.width; text: "You don't have access to this content with your current library/streaming services"; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
     StyledText { visible: root.err === "" && root.mine && !!root.link.loading; width: parent.width; text: "Getting the link…"; color: Theme.onSurfaceVariant }
-    StyledText { visible: root.err === "" && root.mine && !!root.link.failed; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Roon couldn't make a link for this."; color: Theme.error }
+    StyledText { visible: root.err === "" && root.mine && !!root.link.failed; width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Loom couldn't make a link for this."; color: Theme.error }
     ClipboardHelper { id: clip }
     buttons: [
         DButton { variant: "text"; text: root.err !== "" ? "OK" : "Done"; onClicked: root.close() },

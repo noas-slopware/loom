@@ -99,7 +99,7 @@ DDialog {
     }
     StyledText {
         width: parent.width
-        text: "Your age and birthday are used to improve and personalize music recommendations. Roon never shares your age with anyone."
+        text: "Your age and birthday are used to improve and personalize music recommendations. Loom never shares your age with anyone."
         color: Theme.onSurfaceVariant
         font.pixelSize: Ui.fontSizeSmall
         wrapMode: Text.WordWrap

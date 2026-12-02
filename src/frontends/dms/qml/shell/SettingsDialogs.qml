@@ -296,7 +296,7 @@ Item {
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
                 color: Theme.onSurfaceVariant
-                text: "Roon can display long form text like album descriptions and artist biographies from multiple sources."
+                text: "Loom can display long form text like album descriptions and artist biographies from multiple sources."
             }
             ListView {
                 id: edList

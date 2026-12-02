@@ -54,7 +54,7 @@ DDialog {
 
     Note { text: "Import settings enable you to exercise control over how Roon interprets your music files. After making changes to Import settings, Roon will re-evaluate the data from your files and then apply the updates your library. Depending on the size of your library and the performance of your Roon Server, this process may take some time."; font.pixelSize: Ui.fontSizeMedium }
     Section { text: "Genre settings" }
-    Note { text: "These settings determine which genres will be displayed within Roon." }
+    Note { text: "These settings determine which genres will be displayed within Loom." }
     Switch { key: "UseMetadataGenres"; text: "Use genres from Roon's metadata database" }
     Switch { key: "UseLocalGenres"; text: "Use genres extracted from file tags" }
     Section { text: "Metadata preferences for albums" }

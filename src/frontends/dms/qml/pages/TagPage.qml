@@ -249,7 +249,7 @@ Item {
                          || (root.info.state === "ready" && (root.info.smart || root.info.count === 0 || root.sections.length === 0)))
                 icon: root.info.smart ? "auto_awesome" : "sell"
                 text: root.info.state === "notfound" ? "This tag was not found in your library."
-                    : root.info.state === "error" ? "Roon couldn't open this tag (" + (root.info.status || "") + ")."
+                    : root.info.state === "error" ? "Loom couldn't open this tag (" + (root.info.status || "") + ")."
                     : root.info.smart ? "Roon fills this smart tag from its rules."
                     : root.filter !== "" ? "Nothing in this tag matches “" + root.filter + "”."
                     : "This tag is empty."

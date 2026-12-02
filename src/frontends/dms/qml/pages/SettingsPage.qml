@@ -1531,7 +1531,7 @@ Flickable {
             SettingRow {
                 visible: (root.counts.deleted || 0) > 0
                 title: root.counts.deleted === 1 ? "Clean up 1 deleted file" : "Clean up " + root.counts.deleted + " deleted files"
-                detail: "These files have been deleted via Roon, from the filesystem, or removed from a streaming service."
+                detail: "These files have been deleted via Loom, from the filesystem, or removed from a streaming service."
             }
             SettingRow {
                 visible: (root.counts.unconfigured || 0) > 0
@@ -1643,7 +1643,7 @@ Flickable {
                 last: true
                 interactive: true
                 title: "Genre mappings"
-                detail: (root.maint.import && root.maint.import.UseLocalGenres === false) ? "In order to use this feature, \"Use genres from file tags\" must be enabled in import settings." : "Map genres embedded in your music files to genres within Roon."
+                detail: (root.maint.import && root.maint.import.UseLocalGenres === false) ? "In order to use this feature, \"Use genres from file tags\" must be enabled in import settings." : "Map genres embedded in your music files to genres within Loom."
                 onClicked: libDlgs.openGenres()
                 trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: "Edit"; onClicked: libDlgs.openGenres() }
             }
@@ -1653,7 +1653,7 @@ Flickable {
                 last: true
                 interactive: true
                 title: "Import settings"
-                detail: "Settings relating to how your music files are imported into Roon."
+                detail: "Settings relating to how your music files are imported into Loom."
                 onClicked: importDlg.open()
                 trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "tune"; text: "Edit"; onClicked: importDlg.open() }
             }

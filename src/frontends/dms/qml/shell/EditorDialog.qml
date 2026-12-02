@@ -273,7 +273,7 @@ DDialog {
             visible: root.isAlbum || root.isTrack
             readonly property bool hidden: !!root.unit("hidden").value
             title: "Visibility in Loom"
-            text: hidden ? (root.isAlbum ? "Unhides albums you’ve previously hidden in Roon. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Roon. To see all hidden tracks, visit Settings.")
+            text: hidden ? (root.isAlbum ? "Unhides albums you’ve previously hidden in Loom. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Loom. To see all hidden tracks, visit Settings.")
                          : (root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Loom, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Loom by default, although this can be changed from Settings.")
             button: (hidden ? "Unhide " : "Hide ") + root.word
             icon: hidden ? "visibility" : "visibility_off"

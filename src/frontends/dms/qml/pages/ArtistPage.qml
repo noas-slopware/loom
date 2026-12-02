@@ -296,7 +296,7 @@ Flickable {
                 DIcon { anchors.horizontalCenter: parent.horizontalCenter; name: "album"; size: Ui.iconSizeLarge; color: Theme.onSurfaceVariant }
                 StyledText {
                     anchors.horizontalCenter: parent.horizontalCenter
-                    text: root.artist.discography === undefined ? "Loading the discography…" : "Roon has no discography for this artist."
+                    text: root.artist.discography === undefined ? "Loading the discography…" : "Loom has no discography for this artist."
                     color: Theme.onSurfaceVariant
                 }
             }

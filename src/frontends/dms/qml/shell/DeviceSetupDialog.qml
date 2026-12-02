@@ -76,7 +76,7 @@ DDialog {
     StyledText {
         width: parent.width
         visible: !!setup.error
-        text: "Roon couldn't open the device settings."
+        text: "Loom couldn't open the device settings."
         color: Theme.error
         wrapMode: Text.WordWrap
         elide: Text.ElideNone
