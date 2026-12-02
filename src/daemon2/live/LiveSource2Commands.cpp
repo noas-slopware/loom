@@ -573,6 +573,11 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         // Playlist::GetItems(ResultCallback<Query<PlaylistItem>>) on the playlist (deep-roon more.ts).
         const uint64_t p = oidArg(args, "oid");
         const RoonObject *pl = m_session->graph().object(p);
+        // "Only show duplicates" stays on through the page's own reloads (rename, remove, updateSmartPlaylist).
+        const bool onlyDuplicates = jhas(args, "onlyDuplicates") ? jbool(args, "onlyDuplicates")
+                                    : jstr(m_roon.playlistInfo(), "oid") == std::to_string(p) && jbool(m_roon.playlistInfo(), "onlyDuplicates");
+        if (!p)
+            return;
         if (!pl) {
             // component_playlist_details: the playlist is gone (desktopplaylistdetails.broo, componentlibrary.broo:35091).
             m_roon.setPlaylistInfo(Json{{"oid", std::to_string(p)}, {"status", "Deleted"},
@@ -596,7 +601,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             {"subtitle", playlistSubtitle(trCount, lenSec)},
             {"editable", editable},
             {"smart", plType == 15},
-            {"onlyDuplicates", jbool(args, "onlyDuplicates")},
+            {"onlyDuplicates", onlyDuplicates},
             {"status", "InProgress"},
             {"statusText", ""},
         };
@@ -668,7 +673,7 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                 return out;
             });
         };
-        if (jbool(args, "onlyDuplicates")) {
+        if (onlyDuplicates) {
             // "Only show duplicates" (playlist_spreadsheet_menu): PlaylistItemFocus.ToQueryCriteria's RequireDuplicates on
             // Playlist::GetItems(Sooid, PlaylistItemQueryCriteria, ResultCallback<Query<PlaylistItem>>).
             const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.PlaylistItemQueryCriteria",

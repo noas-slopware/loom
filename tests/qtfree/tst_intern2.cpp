@@ -2590,4 +2590,6 @@ TEST_CASE(detailBrowseCalls)
     CHECK_EQ(folderCountText(0, 12), std::string("12 files"));
 }
 
+#include "tst_intern2_K.inc"
+
 HARNESS_MAIN()

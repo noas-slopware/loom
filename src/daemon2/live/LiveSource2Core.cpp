@@ -321,7 +321,9 @@ const std::vector<std::string> kListRoles = {
     // Tracks table "Artist" column: the track's own performers (Track.PerformedBy)
     "artist",
     // My Tracks table, extra columns (Roon's gear menu): composer, date added, dynamic range, plays, last played, path
-    "composer", "dateAdded", "dynamicRange", "plays", "lastPlayed", "path"};
+    "composer", "dateAdded", "dynamicRange", "plays", "lastPlayed", "path",
+    // agent K: the location link (LB-58) and the last-played time
+    "location", "relativePath", "lastPlayedMs"};
 
 // The year of a NullDate blob (flexInt(y << 16 | m << 8 | d)); 0 when there is none.
 int yearOfBlob(const Value &v)

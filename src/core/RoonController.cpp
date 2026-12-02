@@ -1534,7 +1534,10 @@ QString RoonController::shelfKey(const QString &service, const QString &method, 
     const QString path = args.value(QStringLiteral("path")).toString();
     if (!path.isEmpty())
         key += QLatin1Char('/') + path;
-    // nugs shelves differ by their argument (GetArtistsByYear year, GetSongReleases song, GetShowsByVenue venues).
+    // nugs shelves differ by their argument (GetArtistsByYear year, GetSongReleases song, GetShowsByVenue venues); a
+    // caller-given `path` already names the shelf, so keys that have one stay as they were.
+    if (!path.isEmpty())
+        return key;
     if (args.contains(QStringLiteral("year")))
         key += QStringLiteral("/year=") + args.value(QStringLiteral("year")).toString();
     if (args.contains(QStringLiteral("song")))

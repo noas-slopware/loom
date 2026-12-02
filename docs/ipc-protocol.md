@@ -1372,7 +1372,7 @@ brackets).
 
 **Fixes.** The `decade` focus filter honours `min` / `max` (menu_focus_year's range; a decade row alone still means its ten
 years). `album.source` reads nugs as MediaSource 0x1000. Shelf keys append `/year=`, `/song=`, `/venues=` when those arguments
-are given (src/core and loomd), so nugs shelves no longer share a model. `list:liveradio`, `list:radiocategories`,
+are given and the caller gave no `path` (src/core and loomd), so nugs shelves no longer share a model; keys with a `path` are unchanged. `list:liveradio`, `list:radiocategories`,
 `list:radiocategorystations` / `radiocategorylocal` / `radiocategorychildren` take `languages: [..]`
 (RadioBrowseCriteria.RequireLanguages, popup_radio_language_region_picker). Qobuz's favourite-artists shelf failure reads
 "Failed to load artists" (desktopqobuz.broo:694).
@@ -1388,7 +1388,8 @@ are given (src/core and loomd), so nugs shelves no longer share a model. `list:l
   openWork takes it). `mentions` stays Roon's "Mentioned in ..." list (performers and albums only,
   method_translate_performer_album_links_to_ids).
 - `artist`: `age` (-1 = none) and `agedText` " (aged N)" (artistdetails.broo:2864: Individuals with a birth date,
-  floor((birth.days_ago - death.days_ago) / 365.25)), `tags` / `composerTags` ([{key: TagId hex, oid, name}], PerformerTags /
+  floor((birth.days_ago - death.days_ago) / 365.25); use it next to `born` / `died` instead of the "(aged N)" that `died` already
+  carries by a calendar count, which stays for backward compatibility), `tags` / `composerTags` ([{key: TagId hex, oid, name}], PerformerTags /
   ComposerTags), `roonPerformerId` (for `https://go.roonlabs.com/Roon/artdirector-artist/<id>`: "Improve this photo", the
   photo credit), `topEnsembles` (GetOneBoxComposerTopEnsembles).
 - `work`: `oid` (the WorkLite), `compositionDates` (composition_dates: "1910", "1910 - 1917"). `work.rows` (recordings) add

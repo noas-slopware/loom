@@ -604,7 +604,9 @@ std::string Controller::shelfKey(const std::string &service, const std::string &
     const std::string path = jstr(args, "path");
     if (!path.empty())
         key += "/" + path;
-    // nugs shelves differ by their argument (as RoonController::shelfKey).
+    // nugs shelves differ by their argument (as RoonController::shelfKey); a caller-given `path` already names the shelf.
+    if (!path.empty())
+        return key;
     if (jhas(args, "year"))
         key += "/year=" + jstr(args, "year");
     if (jhas(args, "song"))

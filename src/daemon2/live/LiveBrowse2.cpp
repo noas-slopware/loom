@@ -41,12 +41,16 @@ namespace {
 Json criteriaView(const ObjectGraph &g, const ValueMap &m, bool track)
 {
     auto get = [&m](const std::string &k) { const auto it = m.find(k); return it == m.end() ? Value() : it->second; };
-    auto items = [&](const std::string &k) {
+    // An IList member of the value struct: an inline list blob (decodeInlineList, as the editors read theirs), else a list Value.
+    auto items = [&](const std::string &k, PropType t) {
         const Value v = get(k);
         if (v.isRef())
             if (const RoonObject *o = g.object(v.refOid()))
                 return o->items;
-        return v.toList();
+        if (ValueList l = v.toList(); !l.empty())
+            return l;
+        const loom::base::Bytes b = v.toByteArray();
+        return b.empty() ? ValueList() : g.decodeInlineList(b, t);
     };
     Json focus = Json::array();
     auto add = [&focus](const std::string &col, const std::string &id, const std::string &text, bool ex) {
@@ -56,11 +60,11 @@ Json criteriaView(const ObjectGraph &g, const ValueMap &m, bool track)
         const std::string p = ex ? "Exclude" : "Require";
         for (const auto &[member, col] : {std::pair<const char *, const char *>{"Genres", "genres"}, {"Labels", "labels"},
                                           {"ChannelLayout", "channels"}})
-            for (const Value &v : items(p + member))
+            for (const Value &v : items(p + member, PropType::String))
                 add(col, v.toString(), v.toString(), ex);
         for (const auto &[member, col] : {std::pair<const char *, const char *>{"Performers", "performers"}, {"Composers", "composers"},
                                           {"Production", "production"}, {"Locations", "storage"}, {"Tags", "tags"}})
-            for (const Value &v : items(p + member)) {
+            for (const Value &v : items(p + member, PropType::Object)) {
                 const uint64_t oid = v.isRef() ? v.refOid() : v.toULongLong();
                 const RoonObject *o = g.object(oid);
                 add(col, std::to_string(oid), o ? (o->str("Name").empty() ? o->str("Title") : performerName(*o)) : std::string(), ex);
@@ -68,12 +72,12 @@ Json criteriaView(const ObjectGraph &g, const ValueMap &m, bool track)
         for (const auto &[member, col] : {std::pair<const char *, const char *>{"Types", "types"}, {"FileFormats", "format"},
                                           {"SampleRates", "samplerate"}, {"BitsPerSample", "bitdepth"}})
             if (!track || std::string(col) != "types")
-                for (const Value &v : items(p + member))
+                for (const Value &v : items(p + member, PropType::Int))
                     add(col, std::to_string(v.toInt()), std::to_string(v.toInt()), ex);
         if (get(p + "IsPick").toBool())
             add("rating", "picks", "Picks", ex);
         int minRating = 11;
-        for (const Value &v : items(p + "Ratings"))
+        for (const Value &v : items(p + "Ratings", PropType::Int))
             minRating = std::min(minRating, v.toInt());
         if (minRating <= 10)
             add("rating", std::to_string(minRating), std::to_string(minRating), ex);
@@ -97,7 +101,7 @@ Json criteriaView(const ObjectGraph &g, const ValueMap &m, bool track)
             if (get(p + member).toBool())
                 add("inspector", id, id, ex);
         static const char *sizes[] = {"small", "medium", "large"};
-        for (const Value &v : items(p + "MainImageSizes"))
+        for (const Value &v : items(p + "MainImageSizes", PropType::Int))
             if (v.toInt() >= 0 && v.toInt() < 3)
                 add("inspector", sizes[v.toInt()], sizes[v.toInt()], ex);
     }

@@ -54,7 +54,7 @@ namespace live {
 const std::vector<std::string> kFolderRoles = {"key", "oid", "kind", "title", "subtitle", "detail", "image", "trailing",
                                                "albumKey", "trackKey", "location", "path", "number", "name", "length",
                                                "albumArtist", "artist", "composer", "album", "format", "date", "added",
-                                               "modified", "size", "plays", "lastPlayed"};
+                                               "modified", "size", "plays", "lastPlayed", "listenLater", "service"};
 
 // Sizes the way Roon prints them on a folder page: decimal units, one decimal ("110.6 MB").
 std::string fileSizeText(int64_t bytes)
