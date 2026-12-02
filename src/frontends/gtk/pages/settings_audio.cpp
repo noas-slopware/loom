@@ -313,13 +313,13 @@ GtkWidget *serverGroup(JsonObject *h)
 {
     GtkWidget *g = adw_preferences_group_new();
     const bool here = jbool(h, "isThisMachine"), core = jbool(h, "isCore");
-    const std::string title = here ? "This PC" : core ? "Connected to Roon Server" : jstr(h, "host");
+    const std::string title = here ? (windowCollapsed() ? "This Phone" : "This PC") : core ? "Connected to Roon Server" : jstr(h, "host");
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g), esc(title).c_str());
     std::string desc = core ? "These devices are connected to your Roon Server directly." : jstr(h, "ip");
     if (!core && !jstr(h, "version").empty())
         desc += (desc.empty() ? "" : " · ") + std::string("RAAT ") + jstr(h, "version");
     if (jbool(h, "softwareOlder"))
-        desc += std::string(desc.empty() ? "" : "\n") + "Warning: The software running on this PC is older than the software managing your Audio devices.";
+        desc += std::string(desc.empty() ? "" : "\n") + std::string("Warning: The software running on this ") + (windowCollapsed() ? "Phone" : "PC") + " is older than the software managing your Audio devices.";
     if (!desc.empty())
         adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(g), esc(desc).c_str());
     const std::string server = jstr(h, "oid");

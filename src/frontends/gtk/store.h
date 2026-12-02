@@ -87,6 +87,7 @@ public:
 
     // --- commands ---
     void call(const std::string &method, const J &args = J());
+    std::function<void(const std::string &method, JsonObject *args)> onCall;   // sees every command sent (the "Added to ..." toasts)
     void setProp(const std::string &name, const Jv &value);
     void setSetting(const std::string &key, const Jv &value);
     void fetchRows(const std::string &id, int start, int count);

@@ -266,7 +266,7 @@ void fillVersionScreen(GtkWidget *holder)
                                    : jbool(su, "updateAvailable") ? "Update available" : st == "upToDate" ? "Up to date" : "";
     gtk_list_box_append(GTK_LIST_BOX(list), card(jstr(vm, "coreName").empty() ? "Roon Server" : jstr(vm, "coreName"),
                                                  jstr(jobj(su, "currentVersion"), "displayValue"), jstr(vm, "serverBranchLabel"), statusText));
-    gtk_list_box_append(GTK_LIST_BOX(list), card("This PC", "Loom " LOOM_VERSION, jstr(vm, "localBranchLabel"), ""));
+    gtk_list_box_append(GTK_LIST_BOX(list), card(windowCollapsed() ? "This Phone" : "This PC", "Loom " LOOM_VERSION, jstr(vm, "localBranchLabel"), ""));
     gtk_box_append(GTK_BOX(box), list);
     if (jbool(vm, "updateNowVisible")) {
         GtkWidget *upd = gtk_button_new_with_label(st == "pending" ? "Relaunch" : "Update now");

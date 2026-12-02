@@ -30,6 +30,7 @@ void prompt(const std::string &heading, const std::string &body, const std::stri
 {
     AdwDialog *d = adw_alert_dialog_new(heading.c_str(), body.empty() ? nullptr : body.c_str());
     GtkWidget *entry = gtk_entry_new();
+    gtk_widget_set_name(entry, "prompt-entry");
     gtk_editable_set_text(GTK_EDITABLE(entry), initial.c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);

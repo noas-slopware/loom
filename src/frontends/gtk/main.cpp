@@ -522,6 +522,8 @@ gboolean runStep(gpointer u)
     } else if (op == "key") {
         if (!runShortcut(arg))
             g_printerr("step %s: no shortcut %s\n", st.c_str(), arg.c_str());
+    } else if (op == "gaction") {   // gaction:<name> runs an app action (new-playlist, add-bookmark, ...)
+        g_action_group_activate_action(G_ACTION_GROUP(a->gapp), arg.c_str(), nullptr);
     } else if (op == "popdown") {
         if (GtkWidget *p = openPopover(GTK_WIDGET(a->win)))
             gtk_popover_popdown(GTK_POPOVER(p));
@@ -911,6 +913,8 @@ int main(int argc, char **argv)
 {
     auto *a = new App();
     std::vector<char *> gtkArgv{argv[0]};
+    for (int i = 1; i < argc; ++i)
+        a->launchArgs.push_back(argv[i]);
     for (int i = 1; i < argc; ++i) {
         auto arg = [&](const char *name) { return std::strcmp(argv[i], name) == 0 && i + 1 < argc; };
         if (arg("--socket")) {

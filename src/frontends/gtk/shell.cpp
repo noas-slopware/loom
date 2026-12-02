@@ -874,6 +874,7 @@ void buildShell(App &a)
     installShortcuts(a);
     installGlobalDialogs();
     installAlerts();
+    installAddedToasts();
     installBookmarks();
     applyClientPrefs();
     installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import

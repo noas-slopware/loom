@@ -83,11 +83,30 @@ void coreGroup(GtkWidget *page)
     gtk_widget_set_name(disconnect, "core-disconnect");
     adw_action_row_add_suffix(ADW_ACTION_ROW(core), disconnect);
     adw_action_row_add_suffix(ADW_ACTION_ROW(core), rowButton("Reconnect", [] { st().call("reconnect"); }));
-    st().watchMany(core, {"coreName", "coreVersion", "internalLink"}, [core] {
-        const std::string name = st().propStr("coreName");
+    // The picture follows serverSettings.server.hardwareModel as Roon's does (Nucleus, NAD, Roon Optimized Core Kit, else
+    // the generic one), drawn with the theme's own icons; Roon's "This <device>" heading is for an in-app Core only.
+    GtkWidget *machine = gtk_image_new_from_icon_name("network-server-symbolic");
+    gtk_image_set_pixel_size(GTK_IMAGE(machine), 32);
+    gtk_widget_set_name(machine, "core-machine");
+    adw_action_row_add_prefix(ADW_ACTION_ROW(core), machine);
+    st().watchMany(core, {"coreName", "coreVersion", "internalLink", "serverSettings"}, [core, machine] {
+        JsonObject *srv = jobj(st().propObj("serverSettings"), "server");
+        std::string name = st().propStr("coreName");
+        if (name.empty()) name = jstr(srv, "name");
         adw_preferences_row_set_title(ADW_PREFERENCES_ROW(core), name.empty() ? "No Core yet" : name.c_str());
         const std::string ver = st().propStr("coreVersion");
-        setSubtitle(core, !ver.empty() ? ver : st().propStr("internalLink") == "searching" ? "Looking for your Roon Server" : "");
+        std::string sub = jstr(srv, "ipAddress");
+        if (!ver.empty()) sub += (sub.empty() ? "" : "\n") + ver;
+        if (sub.empty() && st().propStr("internalLink") == "searching") sub = "Looking for your Roon Server";
+        setSubtitle(core, sub);
+        std::string model = jstr(srv, "hardwareModel");
+        for (char &c : model) c = (char)std::tolower((unsigned char)c);
+        const char *icon = "network-server-symbolic";
+        if (model.find("nucleus") != std::string::npos) icon = "drive-harddisk-symbolic";
+        else if (model.find("nad") != std::string::npos) icon = "audio-speakers-symbolic";
+        else if (model.find("optimized") != std::string::npos || model.find("kit") != std::string::npos) icon = "computer-symbolic";
+        gtk_image_set_from_icon_name(GTK_IMAGE(machine), icon);
+        gtk_widget_set_tooltip_text(machine, jstr(srv, "hardwareModel").c_str());
     });
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), core);
 
@@ -649,12 +668,26 @@ void sui::clientGroup(GtkWidget *page)
     prefSwitch(g, "Enable Roon Radio notifications", "radioNotifications", true,
                "30 seconds before the next track starts, Roon Radio will let you know what's coming up.");
 
-    GtkWidget *cache = actionRow("Clear image cache", "Erases Roon's cache on this device.");
+    GtkWidget *cache = actionRow("Clear image cache", "Erases Loom's cache on this device. This requires a restart to take effect.");
     gtk_widget_set_name(cache, "setting-clear-image-cache");
-    adw_action_row_add_suffix(ADW_ACTION_ROW(cache), rowButton("Clear", [] {
-        app().art.clearCache();
-        app().toast("Cleared the image cache.");
-    }));
+    GtkWidget *clearBtn = rowButton("Clear", [] {
+        // Roon's "Clear local cache" prompt. Loom empties its pictures at once either way; Restart now also relaunches.
+        AdwDialog *d = adw_alert_dialog_new("Clear local cache", "Loom must restart in order to clear the local cache.");
+        adw_alert_dialog_add_responses(ADW_ALERT_DIALOG(d), "later", "Restart later", "now", "Restart now", nullptr);
+        adw_alert_dialog_set_response_appearance(ADW_ALERT_DIALOG(d), "now", ADW_RESPONSE_SUGGESTED);
+        adw_alert_dialog_set_default_response(ADW_ALERT_DIALOG(d), "now");
+        adw_alert_dialog_set_close_response(ADW_ALERT_DIALOG(d), "later");
+        g_signal_connect(d, "response", cb(+[](AdwAlertDialog *, const char *resp, gpointer) {
+            app().art.clearCache();
+            if (g_strcmp0(resp, "now") == 0)
+                app().restart();
+            else
+                app().toast("Cleared the image cache.");
+        }), nullptr);
+        presentOver(d);
+    });
+    gtk_widget_set_name(clearBtn, "clear-image-cache-btn");
+    adw_action_row_add_suffix(ADW_ACTION_ROW(cache), clearBtn);
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), cache);
 }
 

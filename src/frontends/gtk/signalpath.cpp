@@ -330,6 +330,18 @@ void fillCard(GtkWidget *root)
         gtk_revealer_set_child(GTK_REVEALER(rev), stages);
         gtk_revealer_set_reveal_child(GTK_REVEALER(rev), open);
         gtk_box_append(GTK_BOX(block), rev);
+        // NP-99: popups.broo:4072 "View product manual" (the endpoint's own manual, and the bridge's when it has one)
+        for (const char *key : {"productManualUrl", "bridgeManualUrl"}) {
+            const std::string url = jstr(ep, key);
+            if (url.empty())
+                continue;
+            GtkWidget *man = gtk_button_new_with_label("View product manual");
+            addClasses(man, {"flat", "accent"});
+            gtk_widget_set_halign(man, GTK_ALIGN_START);
+            gtk_widget_set_name(man, (std::string("sp-manual-") + key).c_str());
+            onClick(man, [url] { app().openUri(url); });
+            gtk_box_append(GTK_BOX(block), man);
+        }
         gtk_box_append(GTK_BOX(root), block);
     }
 }

@@ -480,6 +480,8 @@ void Store::call(const std::string &method, const J &args)
     if (traceCalls())
         std::fprintf(stderr, "loom-gtk call %s %s\n", method.c_str(), args.text().c_str());
     m_ipc.sendCall(method, args.obj());
+    if (onCall)
+        onCall(method, args.obj());
 }
 
 void Store::setProp(const std::string &name, const Jv &value)

@@ -76,6 +76,8 @@ public:
     // Opens a link: loom://album/<key>, loom://artist/<key>, ..., http(s) in the browser.
     bool activateLink(const std::string &uri);
     void openUri(const std::string &uri);
+    std::vector<std::string> launchArgs;   // argv[1..] as started, for "Restart now"
+    void restart();                         // Roon's "Restart now": start this program again with the same arguments, then quit
 
     // --- shell services ---
     void toast(const std::string &text);
