@@ -199,6 +199,7 @@ void LiveSource2::onReady()
     publishAudioDevices();
     publishExtensions();
     museFollowZone();
+    publishArtistLibrarySort();
     publishStorage();
     publishUpdates();
     m_coreSettingsTimer.start();
@@ -394,6 +395,17 @@ std::vector<uint64_t> LiveSource2::albumTrackOids() const
 // fills artist[field] with [{type, title, albums}] once every group's items carry an Album.
 // Spec = the official client's FilterablePerformerAlbumsBrowser.BuildSpec (DiscographyVersion 2,
 // UiLanguage, LanguagePreferences, Ordering Popularity, OrderingIsAscending false, IncludeHidden false).
+// prop artistLibrarySort {sort, ascending}: the saved "Albums in my library" order (Popularity descending by default).
+void LiveSource2::publishArtistLibrarySort()
+{
+    const loom::base::IniSettings st(m_state.settingsFile());
+    std::string sort = st.stringValue("artist/librarySort");
+    if (sort != "ReleaseDate" && sort != "Title")
+        sort = "Popularity";
+    const std::string flip = st.stringValue("artist/librarySortFlip");
+    m_roon.props().set("artistLibrarySort", Json{{"sort", sort}, {"ascending", flip.empty() ? sort != "Popularity" : flip == "Ascending"}});
+}
+
 void LiveSource2::performerAlbums(uint64_t lite, const std::string &key, const std::string &field, bool requireInLibrary, bool disableEquivalence)
 {
     const auto alive = m_life.guard();

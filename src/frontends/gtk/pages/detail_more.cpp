@@ -539,20 +539,7 @@ void checkPlaylistDuplicateAdd(const std::string &playlist, const std::string &k
         S().call("checkPlaylistDuplicates", J{{"newPlaylist", true}, {"name", newPlaylistName}, {"kind", kind}, {"oids", Jv::array(ids)}});
     else
         S().call("checkPlaylistDuplicates", J{{"playlist", playlist}, {"kind", kind}, {"oids", Jv::array(ids)}});
-    // The Core never answers a check it has no ids for: the add goes ahead as asked then.
-    static guint timer = 0;
-    if (timer)
-        g_source_remove(timer);
-    timer = g_timeout_add(3000, +[](gpointer) -> gboolean {
-        timer = 0;
-        DupWait &w = dupWait();
-        if (w.pending) {
-            w.pending = false;
-            if (w.addAll)
-                w.addAll();
-        }
-        return G_SOURCE_REMOVE;
-    }, nullptr);
+    // loomd answers every check (status NotChecked when the Core has nothing to check), each answer with a new `seq`.
 }
 
 void showPlaylistDuplicateWarning(JsonObject *pd, bool isNewPlaylist, const std::string &newPlaylistName, std::function<void()> addAll,

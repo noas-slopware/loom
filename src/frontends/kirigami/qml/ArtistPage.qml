@@ -112,13 +112,12 @@ Kirigami.ScrollablePage {
         return "";
     }
     // "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip). The Core sorts:
-    // `artistLibrarySort` reloads libraryGroups in that order, and the rows are shown as given. This keeps the
-    // menu's checked item (the Qt core has no `artistLibrarySort` prop to read it from).
-    Settings { id: libPrefs; category: "artistLibrarySort"; property string libSort: "Popularity"; property string libAsc: "" }
-    readonly property bool libAscending: libPrefs.libAsc === "" ? Rows.defaultAscending(libPrefs.libSort) : libPrefs.libAsc === "1"
-    function sendLibSort() {
-        Roon.muse("artistLibrarySort", { sort: libPrefs.libSort.replace(" d", "D"), ascending: libAscending });
-    }
+    // `artistLibrarySort` reloads libraryGroups in that order, and the rows are shown as given. The checked item is the
+    // order loomd keeps (prop artistLibrarySort), the same in every client.
+    function libSortOf(m) { return m && m.sort ? m.sort : "Popularity"; }
+    function libAscOf(m) { return m && m.ascending !== undefined ? !!m.ascending : false; }
+    readonly property string libSortText: libSortOf(Roon.artistLibrarySort) === "ReleaseDate" ? "Release date" : libSortOf(Roon.artistLibrarySort)
+    readonly property bool libAscending: libAscOf(Roon.artistLibrarySort)
     // Every person of the related-artists sections once (the one-box strip).
     readonly property var relatedPeople: {
         const seen = {}, out = [];
@@ -521,19 +520,18 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     SectionHeading { text: "Albums in my library" }
                     OptionsMenuButton {
-                        text: "Sort by " + libPrefs.libSort.toLowerCase()
+                        text: "Sort by " + page.libSortText.toLowerCase()
                         showDirection: true
                         ascending: page.libAscending
                         sections: [{ id: "sort", title: "SORT BY", options: ["Popularity", "Release date", "Title"].map(t => ({
-                            text: t, value: t, selected: t === libPrefs.libSort, ascending: t === libPrefs.libSort ? page.libAscending : undefined })) }]
+                            text: t, value: t, selected: t === page.libSortText, ascending: t === page.libSortText ? page.libAscending : undefined })) }]
                         onChosen: (section, value) => {
-                            if (value === libPrefs.libSort) {
-                                libPrefs.libAsc = page.libAscending ? "0" : "1";
-                            } else {
-                                libPrefs.libSort = value;
-                                libPrefs.libAsc = "";
-                            }
-                            page.sendLibSort();
+                            // The same item flips the direction; another one starts with Roon's default for it.
+                            const sort = value === "Release date" ? "ReleaseDate" : value;
+                            if (value === page.libSortText)
+                                Roon.muse("artistLibrarySort", { sort: sort, ascending: !page.libAscending });
+                            else
+                                Roon.muse("artistLibrarySort", { sort: sort });
                         }
                     }
                 }

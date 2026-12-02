@@ -33,15 +33,12 @@ SheetDialog {
         newName = name ? String(name) : "";
         proceed = andThen;
         waiting = true;
-        waitTimer.restart();
         Roon.muse("checkPlaylistDuplicates", newName !== "" ? { newPlaylist: true, name: newName, kind: kind || "media", oids: oids || [] }
                                                             : { playlist: playlistOid, kind: kind || "media", oids: oids || [] });
     }
-    // The Core never answers a check it has no ids for: the add goes ahead as asked then.
-    Timer { id: waitTimer; interval: 3000; onTriggered: if (root.waiting && !root.visible) root.finish(true) }
+    // loomd answers every check (status NotChecked when the Core has nothing to check), each answer with a new `seq`.
     function finish(go, exclude) {
         const f = proceed;
-        waitTimer.stop();
         waiting = false;
         proceed = null;
         Roon.muse("clearPlaylistDuplicates", {});

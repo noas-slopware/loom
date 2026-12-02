@@ -59,9 +59,9 @@ ED-049's composer page; those were read and stay `missing`).
 | Column | done | partial | missing | excluded | n/a |
 |---|---|---|---|---|---|
 | loomd | 911 | 0 | 0 | 17 | 225 |
-| DMS | 1070 | 3 | 0 | 24 | 56 |
-| Kirigami | 1077 | 3 | 0 | 25 | 48 |
-| GTK | 1076 | 3 | 0 | 24 | 50 |
+| DMS | 1073 | 0 | 0 | 24 | 56 |
+| Kirigami | 1080 | 0 | 0 | 25 | 48 |
+| GTK | 1079 | 0 | 0 | 24 | 50 |
 
 Per section (done / partial / missing; excluded and n/a left out):
 
@@ -69,14 +69,14 @@ Per section (done / partial / missing; excluded and n/a left out):
 |---|---|---|---|---|---|
 | Shell: window, navigation, top bar, sidebar, alerts, connection, onboarding, keyboard | 103 | 41 / 0 / 0 | 87 / 0 / 0 | 87 / 0 / 0 | 86 / 0 / 0 |
 | Home, Discover, Listen Later, History | 79 | 56 / 0 / 0 | 72 / 0 / 0 | 74 / 0 / 0 | 72 / 0 / 0 |
-| Library browsers and Focus | 124 | 99 / 0 / 0 | 113 / 2 / 0 | 115 / 0 / 0 | 117 / 0 / 0 |
-| Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 104 / 0 / 0 | 124 / 0 / 0 | 125 / 1 / 0 | 123 / 2 / 0 |
-| Streaming services, Live Radio, Search | 99 | 69 / 0 / 0 | 92 / 1 / 0 | 93 / 0 / 0 | 93 / 0 / 0 |
-| Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 97 / 0 / 0 | 99 / 0 / 0 | 103 / 0 / 0 | 102 / 1 / 0 |
+| Library browsers and Focus | 124 | 99 / 0 / 0 | 115 / 0 / 0 | 115 / 0 / 0 | 117 / 0 / 0 |
+| Detail pages: album, artist, composition, tag, playlist, mix, label | 131 | 104 / 0 / 0 | 124 / 0 / 0 | 126 / 0 / 0 | 125 / 0 / 0 |
+| Streaming services, Live Radio, Search | 99 | 69 / 0 / 0 | 93 / 0 / 0 | 93 / 0 / 0 | 93 / 0 / 0 |
+| Now playing, footer, queue, Roon Radio, volume, signal path, sleep timer | 103 | 97 / 0 / 0 | 99 / 0 / 0 | 103 / 0 / 0 | 103 / 0 / 0 |
 | Zones, grouping, transfer, zone settings, audio devices, displays | 133 | 111 / 0 / 0 | 129 / 0 / 0 | 129 / 0 / 0 | 129 / 0 / 0 |
 | MUSE (DSP engine) | 84 | 77 / 0 / 0 | 81 / 0 / 0 | 80 / 0 / 0 | 81 / 0 / 0 |
-| Settings | 140 | 106 / 0 / 0 | 121 / 0 / 0 | 120 / 1 / 0 | 121 / 0 / 0 |
-| Item menus, selection bar, editors, pickers, export, share, delete | 157 | 151 / 0 / 0 | 152 / 0 / 0 | 151 / 1 / 0 | 152 / 0 / 0 |
+| Settings | 140 | 106 / 0 / 0 | 121 / 0 / 0 | 121 / 0 / 0 | 121 / 0 / 0 |
+| Item menus, selection bar, editors, pickers, export, share, delete | 157 | 151 / 0 / 0 | 152 / 0 / 0 | 152 / 0 / 0 | 152 / 0 / 0 |
 
 ## Sections
 
@@ -690,7 +690,7 @@ Backend (loomd): nothing open in this section.
 Frontend IDs (generated from the table above):
 
 - DMS missing (0): none
-- DMS partial (2): LB-104, LB-117
+- DMS partial (0): none
 - Kirigami missing (0): none
 - Kirigami partial (0): none
 - GTK missing (0): none
@@ -860,7 +860,7 @@ Three layouts share one component: the desktop one (rows as a spreadsheet with c
 | DT-118 | Reorder by drag | Drag the handle; when released the item moves (`move_item` with the new index; `InsertionPoint.Beginning` at index 0, else after the previous item). | `Playlists::MoveItem(Playlist playlist, PlaylistItem item, InsertionPoint insertionpoint, PlaylistItem relative_to_item, ResultCallback cb_done)` | done `call:movePlaylistItem` | done dms/qml/pages/PlaylistPage.qml:28 `onMoved: (fromRow, toRow)` | done kirigami/qml/PlaylistPage.qml:876 `Roon.movePlaylistItem` | done gtk/pages/playlist.cpp:159 `S().call("movePlaylistItem"` |
 | DT-119 | Playlist filter | Filter fields on track / album / artist / composer / path (`$isfiltered` reads `track_title_filter`, `album_performed_by_filter`, `track_main_performer_filter`, `track_composer_filter`, `album_title_filter`, `path_filter`); count text "N of M Tracks". | none | n/a | done dms/qml/pages/PlaylistPage.qml:91 `" of " + (root.rows ? root.rows.count : 0) + " Tracks"` | done kirigami/qml/PlaylistPage.qml:652 `placeholderText: "Filter"` | done gtk/pages/playlist.cpp:586 `delayedEntry("Filter tracks"` |
 | DT-120 | Edit playlist dialog (`dialog_playlist_edit_playlist_tag`) | Dialog with "Rename playlist" (or "Rename tag"), "Playlist image" ("Add image", "Change image", "Remove image", errors for an invalid image), "Owner" drop-down ("Shared (visible to all profiles)" or a profile), folder row with "Move", buttons "Save a local copy" (read-only service playlists: `clone_playlist_to_local`), "Save", "Cancel", left "Delete playlist" (or "Delete tag"); error banner "There was an error saving the playlist" / "Cannot save the playlist because you are not signed into TIDAL"; for read-only playlists the note "To edit this playlist, you can make a copy of it first." preceded by "You can't make changes to iTunes playlists." / "You can't make changes to TIDAL playlists." / "You can't make changes to Qobuz playlists." / "You can't make changes to this playlist because it comes from an external source."; banner errors "Couldn't save changes. Please try again." and for a bad cover "That image couldn't be used. Please choose a PNG or JPEG file.". | `Playlists::RenamePlaylist(...)`, `SetPlaylistOwner(...)`, `ClonePlaylistToLocal(...)`, `DeletePlaylist(...)` (`brooexposure_Playlists`) | done `call:playlistCover` `call:clonePlaylistToLocal` `prop:playlistExtras` (readOnlyNote) `src/daemon2/live/LiveDetail2.cpp:847` | done dms/qml/shell/PlaylistActions.qml:248 `text: "Save a local copy"` (image, read-only note) | done kirigami/qml/PlaylistEditDialogs.qml:145 `text: "Save a local copy"` (image add, change, remove, owner, read-only note, cover errors) | done gtk/menus.cpp:1449 `Save a local copy` (the edit dialog, shot at 412x915 light and 1440x900 dark: "Rename playlist", "Playlist image" with Add / Change / Remove image, Owner ("Shared (visible to all profiles)" or a profile), Folder with "Move" (the folder browser), the read-only note from `playlistExtras.readOnlyNote` with "Save a local copy" (`clonePlaylistToLocal`), the cover error, Save, Cancel, Delete playlist; the service sign-in error is account: excluded; no button was pressed in the mock) |
-| DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | Shown when adding tracks that are already in the playlist: title "Duplicate track found" / "Duplicate tracks found"; body "Your selection includes tracks that would create duplicates in your \"" + name + "\" playlist.", "This track is already in your \"" + name + "\" playlist.", "These tracks are already in your \"" + name + "\" playlist.", "Some of these tracks are already in your \"" + name + "\" playlist."; small line "including 1 duplicate" / "including N duplicates"; buttons per case (labels not readable in the outline; allow adding anyway or skip duplicates, inferred). Also the "show playlist duplicates" toggle in the add menu. | `Playlists::CheckDuplicate(PlaylistDuplicateCheckParameters parameters, ResultCallback<PlaylistDuplicateCheckResult> cb_result)` | done `call:checkPlaylistDuplicates` `prop:playlistDuplicates` `src/daemon2/live/LiveDetail2.cpp:951` (the New playlist check: `checkPlaylistDuplicates {newPlaylist: true, name}` with no playlist checks the selection against itself (live: one track twice -> Selection duplicates, "Add anyway" / "Skip duplicates"), newPlaylist `excludeDuplicates` keeps each track once) | done dms/qml/shell/PlaylistPicker.qml:66 `checkNew` (Create on "New playlist" first sends `checkPlaylistDuplicates {newPlaylist: true, name, kind, oids}` with no playlist; the answer opens the warning, "Skip duplicates" creates with `excludeDuplicates`; without an answer the create goes ahead after 2.5 s; the add-to-playlist check is unchanged). Mock log: `{"args": {"kind": "media", "name": "Road trip", "newPlaylist": true, "oids": ["61422508"]}, "cmd": "call", "method": "checkPlaylistDuplicates"}` then `{"args": {"action": "newPlaylist", "args": {"excludeDuplicates": true, "name": "Road trip"}, "kind": "track", "oid": "61422508"}, "cmd": "call", "method": "itemAction"}`. | done kirigami/qml/PlaylistDuplicateDialog.qml:31 `check(playlist, kind, oids, andThen, name)` and kirigami/qml/menus/MenuPlaylistPicker.qml:74 `checkNewPlaylistDuplicates` (Create on "New playlist" asks the Core to check the selection against itself first, with Roon's sentence "Your selection includes tracks that would create duplicates in your \"<name>\" playlist." and "Add anyway" / "Skip duplicates"; a check with no answer goes ahead after 3 s; "Only show duplicates" in the playlist column menu is the other duplicates toggle, playlist_detail.spreadsheet_menu_only_show_duplicates). Mock log: `{"args": {"kind": "media", "name": "New mix", "newPlaylist": true, "oids": ["7000"]}, "cmd": "call", "method": "checkPlaylistDuplicates"}` then ("Skip duplicates") `{"args": {"action": "newPlaylist", "args": {"excludeDuplicates": true, "folder": "f1", "name": "New mix"}, "kind": "track", "oid": "7000"}, "cmd": "call", "method": "itemAction"}`. | done gtk/menus.cpp:`openPlaylistPicker` (Create sends `checkPlaylistDuplicates {newPlaylist: true, name}` through `checkPlaylistDuplicateAdd`, Roon's warning and "Skip duplicates"; the add check is unchanged; a check with no answer goes ahead after 3 s; `excludeDuplicates` now goes inside the action's `args`, where loomd reads it, it was beside them before). Mock log: `{"cmd": "call", "method": "checkPlaylistDuplicates", "args": {"newPlaylist": true, "name": "Road trip", "kind": "media", "oids": ["7001"]}}` then ("Skip duplicates") `{"cmd": "call", "method": "itemAction", "args": {"kind": "track", "oid": "7001", "action": "newPlaylist", "args": {"name": "Road trip", "excludeDuplicates": true}}}`. |
+| DT-121 | Duplicate warning (`dialog_playlist_duplicate_warning`) | Shown when adding tracks that are already in the playlist: title "Duplicate track found" / "Duplicate tracks found"; body "Your selection includes tracks that would create duplicates in your \"" + name + "\" playlist.", "This track is already in your \"" + name + "\" playlist.", "These tracks are already in your \"" + name + "\" playlist.", "Some of these tracks are already in your \"" + name + "\" playlist."; small line "including 1 duplicate" / "including N duplicates"; buttons per case (labels not readable in the outline; allow adding anyway or skip duplicates, inferred). Also the "show playlist duplicates" toggle in the add menu. | `Playlists::CheckDuplicate(PlaylistDuplicateCheckParameters parameters, ResultCallback<PlaylistDuplicateCheckResult> cb_result)` | done `call:checkPlaylistDuplicates` `prop:playlistDuplicates` `src/daemon2/live/LiveDetail2.cpp:951` (the New playlist check: `checkPlaylistDuplicates {newPlaylist: true, name}` with no playlist checks the selection against itself (live: one track twice -> Selection duplicates, "Add anyway" / "Skip duplicates"), newPlaylist `excludeDuplicates` keeps each track once) | done dms/qml/shell/PlaylistPicker.qml:66 `checkNew` (Create on "New playlist" first sends `checkPlaylistDuplicates {newPlaylist: true, name, kind, oids}` with no playlist; the answer opens the warning, "Skip duplicates" creates with `excludeDuplicates`; loomd answers every check (NotChecked when the Core has nothing to check), so the add waits for the answer; the add-to-playlist check is unchanged). Mock log: `{"args": {"kind": "media", "name": "Road trip", "newPlaylist": true, "oids": ["61422508"]}, "cmd": "call", "method": "checkPlaylistDuplicates"}` then `{"args": {"action": "newPlaylist", "args": {"excludeDuplicates": true, "name": "Road trip"}, "kind": "track", "oid": "61422508"}, "cmd": "call", "method": "itemAction"}`. | done kirigami/qml/PlaylistDuplicateDialog.qml:31 `check(playlist, kind, oids, andThen, name)` and kirigami/qml/menus/MenuPlaylistPicker.qml:74 `checkNewPlaylistDuplicates` (Create on "New playlist" asks the Core to check the selection against itself first, with Roon's sentence "Your selection includes tracks that would create duplicates in your \"<name>\" playlist." and "Add anyway" / "Skip duplicates"; loomd answers every check (NotChecked when the Core has nothing to check), so the add waits for the answer; "Only show duplicates" in the playlist column menu is the other duplicates toggle, playlist_detail.spreadsheet_menu_only_show_duplicates). Mock log: `{"args": {"kind": "media", "name": "New mix", "newPlaylist": true, "oids": ["7000"]}, "cmd": "call", "method": "checkPlaylistDuplicates"}` then ("Skip duplicates") `{"args": {"action": "newPlaylist", "args": {"excludeDuplicates": true, "folder": "f1", "name": "New mix"}, "kind": "track", "oid": "7000"}, "cmd": "call", "method": "itemAction"}`. | done gtk/menus.cpp:`openPlaylistPicker` (Create sends `checkPlaylistDuplicates {newPlaylist: true, name}` through `checkPlaylistDuplicateAdd`, Roon's warning and "Skip duplicates"; the add check is unchanged; loomd answers every check (NotChecked when the Core has nothing to check), so the add waits for the answer; `excludeDuplicates` now goes inside the action's `args`, where loomd reads it, it was beside them before). Mock log: `{"cmd": "call", "method": "checkPlaylistDuplicates", "args": {"newPlaylist": true, "name": "Road trip", "kind": "media", "oids": ["7001"]}}` then ("Skip duplicates") `{"cmd": "call", "method": "itemAction", "args": {"kind": "track", "oid": "7001", "action": "newPlaylist", "args": {"name": "Road trip", "excludeDuplicates": true}}}`. |
 | DT-122 | Editorial playlist layout (`component_editorialplaylist_details`) | Roon's curated playlists: cover with the Roon wordmark, title, expandable description (`editorial_playlist_detail.description_toggle`), link "more info" (`editorial_playlist_detail.more_info`, `.external_link`), genre chips (`editorial_playlist_detail.genre`, to genre by name), play buttons, "More" (`editorial_playlist_detail.playlist_menu`), tabs "Tracks" / "Info", track rows with column labels "Title", "Artist", "Album" (play `editorial_playlist_detail.track_play_now`, artist / album links, service marks, `track_menu`, selection). | `Playlists::GetPlaylist(PlaylistBase playlist, ResultCallback<Playlist> cb_result)` | done `prop:playlistExtras` (editorial, description, externalLink, genres) `src/daemon2/live/LiveDetail2.cpp:752` | done dms/qml/pages/PlaylistHead.qml:102 `text: "more info"` (description and genres) | done kirigami/qml/PlaylistPage.qml:683 `tabs: [{ id: "tracks", label: "Tracks" }` (Roon wordmark, description, more info, genre chips, Tracks and Info tabs) | done gtk/pages/detail_more.cpp:320 `"more info"` |
 | DT-123 | Phone layout (`component_phone_playlist_details`) | Compact header (cover, name, count, folder, More) and a `ListWidget` of rows with a drag handle, `phone_playlist_details_shuffle` menu per row; "Add" menu for the playlist. | none | n/a | n/a | done kirigami/qml/PlaylistPage.qml:719 `visible: page.reorderable` (compact header and two-line rows with the drag handle) | done gtk/pages/playlist.cpp:368 `keeps the drag handle` (phone layout: compact header (cover, name, count, folder, More), two-line rows, the drag handle stays on the phone, the row's More menu; not shot at 412x915 this pass) |
 
@@ -904,9 +904,9 @@ Frontend IDs (generated from the table above):
 - DMS missing (0): none
 - DMS partial (0): none
 - Kirigami missing (0): none
-- Kirigami partial (1): DT-121
+- Kirigami partial (0): none
 - GTK missing (0): none
-- GTK partial (2): DT-56, DT-98
+- GTK partial (0): none
 
 ## Streaming services, Live Radio, Search
 
@@ -1127,7 +1127,7 @@ Backend (loomd): nothing open in this section.
 Frontend IDs (generated from the table above):
 
 - DMS missing (0): none
-- DMS partial (1): SV-92
+- DMS partial (0): none
 - Kirigami missing (0): none
 - Kirigami partial (0): none
 - GTK missing (0): none
@@ -1344,7 +1344,7 @@ Frontend IDs (generated from the table above):
 - Kirigami missing (0): none
 - Kirigami partial (0): none
 - GTK missing (0): none
-- GTK partial (1): NP-77
+- GTK partial (0): none
 
 ## Zones, grouping, transfer, zone settings, audio devices, displays
 
@@ -2041,7 +2041,7 @@ Frontend IDs (generated from the table above):
 - DMS missing (0): none
 - DMS partial (0): none
 - Kirigami missing (0): none
-- Kirigami partial (1): ST-177
+- Kirigami partial (0): none
 - GTK missing (0): none
 - GTK partial (0): none
 
@@ -2291,7 +2291,7 @@ Frontend IDs (generated from the table above):
 - DMS missing (0): none
 - DMS partial (0): none
 - Kirigami missing (0): none
-- Kirigami partial (1): ED-140
+- Kirigami partial (0): none
 - GTK missing (0): none
 - GTK partial (0): none
 

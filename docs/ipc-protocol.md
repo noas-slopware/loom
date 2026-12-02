@@ -1441,7 +1441,7 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
   `fields.importDate` ({mixed, value: local "YYYY-MM-DDTHH:MM:SS"}, saved as EditRequiredVal<System.DateTime>).
 - `playlistDuplicates`: Roon's case logic (addmenu.broo:3816-3819) and `buttons: [{label, action: add | addNew | cancel}]`:
   new playlist or duplicates in the selection: "Add anyway", "Skip duplicates"; one or all already in the playlist: "Don't
-  add", "Add anyway"; some: "Add all tracks", "Add only new tracks". `checkPlaylistDuplicates` takes `newPlaylist`; with `newPlaylist: true` and no `playlist` (Roon's "New playlist": G_check_playlist_duplicates with a null target, playlistbrowser.broo:93-116) it takes the new playlist's `name` and the Core checks the selection against itself (source 2 = Selection). `itemAction {action: "newPlaylist", name, excludeDuplicates: true}` ("Skip duplicates") puts each track in once, at its first place.
+  add", "Add anyway"; some: "Add all tracks", "Add only new tracks". `checkPlaylistDuplicates` takes `newPlaylist`; with `newPlaylist: true` and no `playlist` (Roon's "New playlist": G_check_playlist_duplicates with a null target, playlistbrowser.broo:93-116) it takes the new playlist's `name` and the Core checks the selection against itself (source 2 = Selection). Every check is answered (`status` "NotChecked" when there is nothing the Core can check: no playlist, no Playlists service or no ids for the items), and every answer carries a new `seq`. `itemAction {action: "newPlaylist", name, excludeDuplicates: true}` ("Skip duplicates") puts each track in once, at its first place.
 
 **Calls.**
 - `itemAction {action: "playlist", excludeDuplicates: true}` (and the selection bar's): the add with exclude_duplicates,

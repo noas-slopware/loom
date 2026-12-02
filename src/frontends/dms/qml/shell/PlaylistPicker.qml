@@ -58,7 +58,6 @@ Popup {
         const k = kinds[root.kind];
         if (!k) { add(playlistOid); return; }
         Roon.muse("checkPlaylistDuplicates", { playlist: playlistOid, kind: k, oids: root.oids.length ? root.oids : [root.oid] });
-        dupTimer.restart();
     }
     // New playlist runs the same check first (G_check_playlist_duplicates with no target playlist: the Core checks the
     // selection against itself); `newName` waits for the answer, then Create goes on, or the warning asks.
@@ -69,30 +68,24 @@ Popup {
         if (!k) { createNew(name, false); return; }
         pendingNew = name;
         Roon.muse("checkPlaylistDuplicates", { newPlaylist: true, name: name, kind: k, oids: root.oids.length ? root.oids : [root.oid] });
-        dupTimer.restart();
     }
     function createNew(name, skip) {
         const extra = skip ? { excludeDuplicates: true } : ({});
         if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "newPlaylist", args: Object.assign({ name: name }, extra) }); return; }
         Roon.itemAction(root.kind, root.oid, "newPlaylist", Object.assign({ name: name }, root.args, extra));
     }
-    Timer { id: dupTimer; interval: 2500; onTriggered: {
-        if (root.pendingNew !== "") { const n = root.pendingNew; root.pendingNew = ""; root.createNew(n, false); }
-        else if (root.pendingPlaylist !== "") { const p = root.pendingPlaylist; root.pendingPlaylist = ""; root.add(p); }
-    } }
+    // loomd answers every check (status NotChecked when the Core has nothing to check), each answer with a new `seq`.
     Connections {
         target: Roon
         function onPlaylistDuplicatesChanged() {
             const d = Roon.playlistDuplicates;
             if (root.pendingNew !== "") {
                 if (String(d.playlist || "") !== "" || String(d.name || "") !== root.pendingNew || !d.status) return;
-                dupTimer.stop();
                 if ((d.duplicates || 0) > 0) dupDialog.open();
                 else { const n = root.pendingNew; root.pendingNew = ""; root.createNew(n, false); }
                 return;
             }
             if (root.pendingPlaylist === "" || String(d.playlist || "") !== root.pendingPlaylist || !d.status) return;
-            dupTimer.stop();
             if ((d.duplicates || 0) > 0) dupDialog.open();
             else { const p = root.pendingPlaylist; root.pendingPlaylist = ""; root.add(p); }
         }

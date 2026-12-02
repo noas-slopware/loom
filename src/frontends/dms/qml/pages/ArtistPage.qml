@@ -1011,12 +1011,13 @@ Flickable {
         // Roon's "Sort by" (Popularity, Release date, Title) with its direction, and Show more / Show less. The Core
         // sorts (artistLibrarySort reloads libraryGroups in that order): the rows below are shown as given.
         // Defaults as loomd's: Popularity descending, the others ascending.
-        property string libSort: "Popularity"
-        property bool libAsc: false
+        // The order loomd keeps (prop artistLibrarySort), so every client shows the same choice.
+        function libSortOf(m) { return m && m.sort ? m.sort : "Popularity"; }
+        function libAscOf(m) { return m && m.ascending !== undefined ? !!m.ascending : false; }
+        readonly property string libSort: libSortOf(Roon.artistLibrarySort)
+        readonly property bool libAsc: libAscOf(Roon.artistLibrarySort)
         property bool libOpen: false
         function setLibSort(sort, asc) {
-            libSort = sort;
-            libAsc = asc;
             Roon.muse("artistLibrarySort", { sort: sort, ascending: asc });
         }
         Column {

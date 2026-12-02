@@ -144,11 +144,12 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const std::string sort = jstr(args, "sort");
         if (sort != "Popularity" && sort != "ReleaseDate" && sort != "Title")
             return;
-        loom::base::IniSettings st(m_state.settingsFile());
-        st.setValue("artist/librarySort", sort);
-        st.setValue("artist/librarySortFlip", std::string(!jhas(args, "ascending") ? "" : jbool(args, "ascending") ? "Ascending" : "Descending"));
-        Json prefs = Json{{"sort", sort}, {"ascending", jhas(args, "ascending") ? jbool(args, "ascending") : sort != "Popularity"}};
-        m_roon.props().set("artistLibrarySort", prefs);
+        {
+            loom::base::IniSettings st(m_state.settingsFile());
+            st.setValue("artist/librarySort", sort);
+            st.setValue("artist/librarySortFlip", std::string(!jhas(args, "ascending") ? "" : jbool(args, "ascending") ? "Ascending" : "Descending"));
+        }
+        publishArtistLibrarySort();
         if (m_session && m_session->state() == Session::State::Ready && m_artistOid) {
             const std::string artistKey = jstr(m_roon.artist(), "key");
             if (!artistKey.empty())

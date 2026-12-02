@@ -118,6 +118,7 @@ private:
               const std::string &what);
     std::vector<uint64_t> albumTrackOids() const;
     void publishCores();
+    void publishArtistLibrarySort();
     // win_choosebroker's per-Core state (SH-71): Roon's DistributedBroker connects to every Core it discovers
     // (RemoteBrokerV2.Heartbeat -> InitConnection.Connect) and the card shows that connection's status. loomd opens a
     // short Session to each Core other than its own when discovery finds it (again at most once a minute while
