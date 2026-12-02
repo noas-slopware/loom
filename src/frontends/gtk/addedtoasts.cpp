@@ -106,9 +106,10 @@ void onCommand(const std::string &method, JsonObject *a)
         show("Created playlist", jstr(a, "name"));
     } else if (method == "createTag") {
         show("Created tag", jstr(a, "name"));
-    } else if (method == "tagItem") {
-        const std::string n = tagName(jstr(a, "tag"));
-        show(jbool(a, "on") ? "Added to tag" : "Removed tag", n);
+    } else if (method == "tagItem") {   // Loom only sends it to take an item out of a tag ({on: false})
+        show("Removed tag", tagName(jstr(a, "tag")));
+    } else if (method == "tagTarget") {   // the tag picker: {tag, on}
+        show(jbool(a, "on") ? "Added to tag" : "Removed tag", tagName(jstr(a, "tag")));
     } else if (method == "copyPlaylistToFolder") {
         show("Copied playlist", playlistName(jstr(a, "oid")));
     } else if (method == "movePlaylist") {

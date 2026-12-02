@@ -257,18 +257,22 @@ void App::restart()
     // A screenshot, mock or dry run never launches anything, it only quits (the same guard as openUri).
     const bool testRun = !shot.out.empty() || !shot.page.empty() || store.ipc().dryRun() || store.ipc().socketName().find("mock") != std::string::npos
                          || std::getenv("LOOM_NO_EXTERNAL") || sandboxed();
-    if (testRun) {
+    if (testRun)
         g_printerr("loom-gtk: BLOCKED restart (test run)\n");
-    } else {
-        gchar *self = g_file_read_link("/proc/self/exe", nullptr);
-        std::vector<gchar *> argv{self ? self : const_cast<gchar *>("loom-gtk")};
-        for (auto &a : launchArgs)
-            argv.push_back(const_cast<gchar *>(a.c_str()));
-        argv.push_back(nullptr);
-        g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
-        g_free(self);
-    }
+    else
+        relaunch = true;   // main() starts the new instance once this one has let go of its application id
     g_application_quit(G_APPLICATION(gapp));
+}
+
+void App::spawnSelf()
+{
+    gchar *self = g_file_read_link("/proc/self/exe", nullptr);
+    std::vector<gchar *> argv{self ? self : const_cast<gchar *>("loom-gtk")};
+    for (auto &a : launchArgs)
+        argv.push_back(const_cast<gchar *>(a.c_str()));
+    argv.push_back(nullptr);
+    g_spawn_async(nullptr, argv.data(), nullptr, G_SPAWN_SEARCH_PATH, nullptr, nullptr, nullptr, nullptr);
+    g_free(self);
 }
 
 bool App::activateLink(const std::string &uri)

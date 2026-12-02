@@ -424,7 +424,9 @@ void improveDialog(const std::string &oid)
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), count);
         gtk_widget_set_name(row, (std::string("improver-row-") + c.field).c_str());
         // choosing a row starts the improver overlay (DT-114) for this playlist
-        on(row, "activated", [oid] { openImproverOverlay(oid); });
+        const std::string overlayLabel = std::string(c.field) == "unavailable" ? "Missing track found" : std::string(c.field) == "quality" ? "Upgrade quality"
+                                       : std::string(c.field) == "duplicates" ? "Duplicate track will be removed" : "Matched to library";
+        on(row, "activated", [oid, overlayLabel] { openImproverOverlay(oid, overlayLabel); });
         gtk_list_box_append(GTK_LIST_BOX(list), row);
         rows->push_back({row, icon, count, &c});
     }
@@ -512,10 +514,19 @@ void renderHero(Pp *s)
         } else if (row && !jstr(row, "owner").empty()) {
             GtkWidget *ic = gtk_image_new_from_icon_name("avatar-default-symbolic");
             gtk_widget_add_css_class(ic, "dim-label");
-            gtk_widget_set_tooltip_text(ic, jstr(row, "owner").c_str());
+            std::string who = jstr(row, "owner");   // the profile's name, not its oid
+            JsonArray *profiles = S().propArr("profiles");
+            for (guint i = 0; i < jlen(profiles); ++i)
+                if (jstr(jat(profiles, i), "oid") == who)
+                    who = jstr(jat(profiles, i), "name");
+            gtk_widget_set_tooltip_text(ic, who.c_str());
             gtk_box_append(GTK_BOX(meta), ic);
         }
-        GtkWidget *count = label(headline(info, s->shown), {"dim-label"});
+        // "Only show duplicates" narrows the rows too: N of M
+        gint64 shownNow = s->shown;
+        if (shownNow < 0 && jbool(info, "onlyDuplicates"))
+            shownNow = gint64(jlen(S().propArr("playlistRows")));
+        GtkWidget *count = label(headline(info, shownNow), {"dim-label"});
         gtk_widget_set_name(count, "playlist-headline");
         gtk_box_append(GTK_BOX(meta), count);
         gtk_box_append(GTK_BOX(info_), meta);

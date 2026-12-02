@@ -182,7 +182,7 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
     else
         gtk_widget_set_size_request(tcol, 230, -1);
     if (!jstr(r, "released").empty())
-        gtk_box_append(GTK_BOX(tcol), label("Released " + jstr(r, "released"), {"dim-label", "caption"}));
+        gtk_box_append(GTK_BOX(tcol), label(jstr(r, "released"), {"dim-label", "caption"}));
     gtk_box_append(GTK_BOX(tcol), wrapped(label(jstr(r, "title"), {"heading"})));
     if (!jbool(r, "complete"))
         gtk_box_append(GTK_BOX(tcol), label("Partial recording", {"dim-label", "caption"}));
@@ -224,7 +224,10 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
         adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), 6);
         bool any = false;
         for (const auto &[title, member] : std::vector<std::pair<const char *, const char *>>{{"CONDUCTED BY", "conductedBy"}, {"FEATURING", "featuring"}, {"COMPOSED BY", "composedBy"}}) {
-            const std::string v = jstr(r, member);
+            std::string v = jstr(r, member);
+            if (JsonArray *ppl = jarr(r, member); v.empty() && jlen(ppl))   // the artist's recording rows carry people lists
+                for (guint i = 0; i < jlen(ppl); ++i)
+                    v += (v.empty() ? "" : ", ") + jstr(jat(ppl, i), "name");
             if (v.empty())
                 continue;
             if (std::string(member) == "composedBy") {

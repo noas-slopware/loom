@@ -80,7 +80,10 @@ public:
     bool activateLink(const std::string &uri);
     void openUri(const std::string &uri);
     std::vector<std::string> launchArgs;   // argv[1..] as started, for "Restart now"
-    void restart();                         // Roon's "Restart now": start this program again with the same arguments, then quit
+    void restart();                         // Roon's "Restart now": quit, and start this program again with the same arguments once this one is gone
+    bool relaunch = false;                  // set by restart(); main() starts the new instance after g_application_run returns (the app is single-instance:
+                                            // a child started earlier would only activate this dying one)
+    void spawnSelf();
 
     // --- shell services ---
     void toast(const std::string &text);

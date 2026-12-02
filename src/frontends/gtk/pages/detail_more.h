@@ -86,6 +86,6 @@ void checkPlaylistDuplicateAdd(const std::string &playlist, const std::string &k
                                std::function<void()> cancel = {});
 void showPlaylistDuplicateWarning(JsonObject *playlistDuplicates, bool isNewPlaylist, const std::string &newPlaylistName,
                                   std::function<void()> addAll, std::function<void()> addNonDuplicates, std::function<void()> cancel = {});
-void openImproverOverlay(const std::string &oid);         // the improver overlay
+void openImproverOverlay(const std::string &oid, const std::string &onlyLabel = {});   // onlyLabel: one improver's items (its row in the Improve popup)         // the improver overlay
 
 } // namespace loom::gtk

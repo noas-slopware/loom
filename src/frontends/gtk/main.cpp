@@ -792,6 +792,7 @@ void shotNavigate(App &a)
     if (p == "dsp" || p == "muse") { openMuse(k); return; }
     if (p == "shortcuts") { showShortcuts(); return; }
     if (p == "about") { showAbout(); return; }
+    if (p == "editplaylist") { editPlaylist(k); return; }   // the playlist edit dialog: --key <playlist oid>
     if (p == "bookmarks") { manageBookmarksDialog(); return; }
     if (p == "tidal") { a.go("service:tidal", {{"section", k}}); return; }
     if (p == "trackmenu" || p == "albummenu") {
@@ -1025,5 +1026,7 @@ int main(int argc, char **argv)
     }), a);
     const int rc = g_application_run(G_APPLICATION(a->gapp), gtkArgc, gtkArgv.data());
     a->store.ipc().stop();
+    if (a->relaunch)   // "Restart now": the application id is free again, so the new instance becomes the primary one
+        a->spawnSelf();
     return rc;
 }
