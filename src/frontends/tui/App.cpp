@@ -17,6 +17,7 @@ using base::jdouble;
 using base::jget;
 using base::jint;
 using base::jstr;
+using client2::sanitize;
 
 Theme Theme::make(bool light)
 {
@@ -257,6 +258,22 @@ int App::run()
         }
         if (name == "album" && m_view == View::Album)
             m_album.clamp(int(jget(m_store.prop("album"), "tracks").size()), 1);
+        if (name == "trackMenu" && m_menuWait) {
+            m_menuWait = false;
+            showItemMenu();
+        }
+        if (name == "trackSheet" && !jstr(m_store.prop("trackSheet"), "kind").empty())
+            openTextSheet();
+        if (name == "deletePreview" && jbool(m_store.prop("deletePreview"), "open"))
+            openDeleteFlow();
+        if (name == "deleteResult" && jget(m_store.prop("deleteResult"), "failed").is_array() && !jget(m_store.prop("deleteResult"), "failed").empty())
+            pushPanel("Some tracks were not deleted", [this](std::vector<PRow> &rows) {
+                const Json &d = m_store.prop("deleteResult");
+                addWrapped(rows, jstr(d, "text"), true);
+                for (const auto &f : jget(d, "failed"))
+                    rows.push_back(pItem(sanitize(jstr(f, "title")), sanitize(jstr(f, "reason")), nullptr));
+                rows.push_back(pItem("OK", "", [this] { popPanel(); }));
+            });
         if (name == "searchView")
             m_search.sel = std::min(m_search.sel, std::max(0, int(searchRows().size()) - 1));
         if (name == "artist" && !m_pendingArtistPlay.empty() && jstr(m_store.prop("artist"), "key") == m_artistKey
@@ -411,6 +428,22 @@ void App::handle(const InputEvent &e)
         scheduleRender();
         return;
     }
+    if (m_prompt.active) {
+        handleText(e, m_prompt.text, [this] {
+            auto fn = std::move(m_prompt.submit);
+            const std::string t = m_prompt.text;
+            m_prompt = {};
+            if (fn)
+                fn(t);
+        }, [this] { m_prompt = {}; });
+        scheduleRender();
+        return;
+    }
+    if (!m_panels.empty()) {
+        handlePanel(e) || handleGlobal(e);
+        scheduleRender();
+        return;
+    }
     if (m_browseFilterEditing) {
         handleText(e, m_browseFilter, [this] {
             m_browseFilterEditing = false;
@@ -449,7 +482,7 @@ void App::handle(const InputEvent &e)
         scheduleRender();
         return;
     }
-    if (handleGlobal(e) || handleView(e))
+    if (selKey(e) || handleGlobal(e) || handleView(e))
         scheduleRender();
 }
 
@@ -489,6 +522,9 @@ void App::confirm(const std::string &text, std::function<void()> yes)
 
 void App::go(View v)
 {
+    closePanels();
+    if (v != m_view)
+        clearMarks();
     if (v == m_view)
         return;
     m_backStack.clear();

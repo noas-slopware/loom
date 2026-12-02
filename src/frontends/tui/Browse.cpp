@@ -61,6 +61,8 @@ void App::openMenu(const std::string &title, std::vector<MenuItem> items)
     m_menuTitle = title;
     m_menu = std::move(items);
     m_menuSel = 0;
+    while (m_menuSel < int(m_menu.size()) - 1 && (m_menu[size_t(m_menuSel)].heading || !m_menu[size_t(m_menuSel)].enabled))
+        ++m_menuSel;
 }
 
 void App::drawMenu()
@@ -72,18 +74,30 @@ void App::drawMenu()
     w = std::min(W - 2, w);
     const int h = std::min(H - 2, int(m_menu.size()) + 2);
     const Rect box{(W - w) / 2, std::max(1, (H - h) / 2), w, h};
+    // Scroll so the selection stays visible in a tall menu.
+    const int first = std::clamp(m_menuSel - (h - 2) + 1, 0, std::max(0, int(m_menu.size()) - (h - 2)));
     m_images->addOccluder(box);
     m_screen.fill(box, Style{});
     m_screen.box(box, Style{}.withFg(m_theme.rule));
     m_screen.text(box.x + 2, box.y, " " + m_menuTitle + " ", Style{}.with(AttrBold), w - 4);
-    for (int i = 0; i < h - 2; ++i) {
-        const bool sel = i == m_menuSel;
-        const Rect row{box.x + 1, box.y + 1 + i, w - 2, 1};
+    for (int j = 0; j < h - 2; ++j) {
+        const int i = first + j;
+        if (i >= int(m_menu.size()))
+            break;
+        const MenuItem &mi = m_menu[size_t(i)];
+        const bool sel = i == m_menuSel && !mi.heading;
+        const Rect row{box.x + 1, box.y + 1 + j, w - 2, 1};
         if (sel)
             m_screen.fill(row, Style{}.withBg(m_theme.selBg));
         const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
-        m_screen.text(row.x + 1, row.y, m_menu[size_t(i)].key ? std::string(1, char(m_menu[size_t(i)].key)) : std::string(" "), base.withFg(m_theme.accent), 1);
-        m_screen.text(row.x + 3, row.y, m_menu[size_t(i)].label, sel ? base.with(AttrBold) : base, w - 6);
+        if (mi.heading) {
+            m_screen.text(row.x + 1, row.y, mi.label, Style{}.withFg(m_theme.dim).with(AttrBold), w - 4);
+            continue;
+        }
+        m_screen.text(row.x + 1, row.y, mi.key ? std::string(1, char(mi.key)) : std::string(" "), base.withFg(m_theme.accent), 1);
+        m_screen.text(row.x + 3, row.y, mi.label, !mi.enabled ? base.withFg(m_theme.dim) : sel ? base.with(AttrBold) : base, w - 6);
+        if (!mi.enabled)
+            continue;
         m_hits.push_back({row, [this, i](const InputEvent &e) {
                               if (e.button != 0)
                                   return;
@@ -103,6 +117,14 @@ void App::drawMenu()
 bool App::handleMenu(const InputEvent &e)
 {
     const int n = int(m_menu.size());
+    auto usable = [this](int i) { return i >= 0 && i < int(m_menu.size()) && m_menu[size_t(i)].enabled && !m_menu[size_t(i)].heading; };
+    auto step = [&](int dir) {
+        int i = m_menuSel + dir;
+        while (i >= 0 && i < n && !usable(i))
+            i += dir;
+        if (i >= 0 && i < n)
+            m_menuSel = i;
+    };
     auto run = [this](int i) {
         auto fn = m_menu[size_t(i)].fn;
         m_menu.clear();
@@ -112,14 +134,15 @@ bool App::handleMenu(const InputEvent &e)
     if (e.key == KeyEscape || e.key == 'q') {
         m_menu.clear();
     } else if (e.key == KeyDown || e.key == 'j') {
-        m_menuSel = std::min(n - 1, m_menuSel + 1);
+        step(1);
     } else if (e.key == KeyUp || e.key == 'k') {
-        m_menuSel = std::max(0, m_menuSel - 1);
+        step(-1);
     } else if (e.key == KeyEnter) {
-        run(m_menuSel);
+        if (usable(m_menuSel))
+            run(m_menuSel);
     } else {
         for (int i = 0; i < n; ++i)
-            if (m_menu[size_t(i)].key && m_menu[size_t(i)].key == e.key) {
+            if (usable(i) && m_menu[size_t(i)].key && m_menu[size_t(i)].key == e.key) {
                 run(i);
                 break;
             }
@@ -206,6 +229,8 @@ void App::drawRows(const Rect &r, ListState &st, int count, const std::function<
         const int avail = r.w - 4 - (tw ? tw + 2 : 0);
         const int titleW = std::min(avail, std::max(avail / 2, displayWidth(title)));
         int x = 2;
+        if (isMarked(jstr(row, "oid")))
+            m_screen.text(0, y, "✓", base.withFg(m_theme.accent).with(AttrBold));
         if (played)
             x += m_screen.text(x, y, "✓ ", base.withFg(m_theme.dim));
         const Style ts = played ? base.withFg(m_theme.dim) : sel ? base.with(AttrBold) : base;

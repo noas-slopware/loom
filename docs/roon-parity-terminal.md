@@ -1050,68 +1050,68 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| ED-001 | Header and heart | missing | missing |
-| ED-002 | Menu for several items (selection) | missing | missing |
-| ED-003 | Quick tile: Add to library / Remove from library | missing | missing |
-| ED-004 | Quick tile: Add to playlist | missing | missing |
-| ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | missing | missing |
-| ED-006 | Entry `addTag` "Add to tag" (#1 and #33) | missing | missing |
-| ED-007 | Entry `shareLink` "Share..." (#2) | missing | missing |
-| ED-008 | Entry `removeFromTag` "Remove from tag" (#3) | missing | missing |
-| ED-009 | Entry `removeFromPlaylist` "Remove from playlist" (#4) | missing | missing |
-| ED-010 | Entry `lyrics` "View lyrics..." (#5) | missing | missing |
-| ED-011 | Entry `credits` "View credits..." (#6) | missing | missing |
-| ED-012 | Entry `goAlbum` "Go to album" / "Go to show" (#7) | missing | missing |
-| ED-013 | Entry `goArtist` "Go to <name>" (#8) | missing | missing |
-| ED-014 | Entry `goComposer` "Go to composer" (#9) | missing | missing |
-| ED-015 | Entry `goPerformer` "Go to performer" (#10) | missing | missing |
+| ED-001 | Header and heart | done Menus.cpp:95 heart == "favorite" ? "Favor (M key / right click; mock: itemMenu {kind album, oid}, itemAction favorite) | missing |
+| ED-002 | Menu for several items (selection) | done Select.cpp:164 openItemMenuFor(kindArg() (v marks, M opens; mock: itemMenu {kind artist, oids [26013, 28188]}) | missing |
+| ED-003 | Quick tile: Add to library / Remove from library | done Menus.cpp:131 "addLibrary" (tile; mock: previewDelete {kind track, oid} from "Remove from library") | missing |
+| ED-004 | Quick tile: Add to playlist | done Menus.cpp:134 openPlaylistPicker(ck, oid); (picker; mock: itemAction {action playlist, args {playlist 29730}}) | missing |
+| ED-005 | Quick tile: Add to / Remove from Listen Later (or Add to tag) | done Menus.cpp:137 "removeListenLater" (tile; mock: itemAction {action listenLater, kind album, oid}) | missing |
+| ED-006 | Entry `addTag` "Add to tag" (#1 and #33) | done Menus.cpp:141 openTagPicker(kind == "queue (mock: loadTagsFor {kind album, oid}, tagTarget {tag t1, on false}) | missing |
+| ED-007 | Entry `shareLink` "Share..." (#2) | done Menus.cpp:193 openShareLink(k.empty() (mock: shareLink; the link is copied with OSC 52) | missing |
+| ED-008 | Entry `removeFromTag` "Remove from tag" (#3) | done Menus.cpp:181 id == "removeFromTag" (mock: loadTagsFor, tagItem {on false}) | missing |
+| ED-009 | Entry `removeFromPlaylist` "Remove from playlist" (#4) | done Menus.cpp:184 id == "removeFromPlaylist" (mock: itemAction {action removeFromPlaylist}) | missing |
+| ED-010 | Entry `lyrics` "View lyrics..." (#5) | done Menus.cpp:194 id == "lyrics" // id == "cre (mock: trackAction {action lyrics} then the Lyrics panel) | missing |
+| ED-011 | Entry `credits` "View credits..." (#6) | done Menus.cpp:194 id == "lyrics" // id == "cre (mock: trackAction {action credits}; credit rows open the artist) | missing |
+| ED-012 | Entry `goAlbum` "Go to album" / "Go to show" (#7) | done Menus.cpp:204 id == "goAlbum" (album page opens) | missing |
+| ED-013 | Entry `goArtist` "Go to <name>" (#8) | done Menus.cpp:206 id == "goArtist" (mock: openArtist {key 606}) | missing |
+| ED-014 | Entry `goComposer` "Go to composer" (#9) | done Menus.cpp:206 id == "goArtist" // id == "g (same entry path as goArtist) | missing |
+| ED-015 | Entry `goPerformer` "Go to performer" (#10) | done Menus.cpp:206 id == "goArtist" // id == "g (same entry path as goArtist) | missing |
 | ED-016 | Entry `goWork` "Go to composition" (#11) | missing | missing |
-| ED-017 | Entry `fileInfo` "View file info..." / TIDAL / Qobuz / KKBOX (#12) | missing | missing |
-| ED-018 | Entry `share` "Share..." (#13) | missing | missing |
+| ED-017 | Entry `fileInfo` "View file info..." / TIDAL / Qobuz / KKBOX (#12) | done Menus.cpp:194 fileInfo (mock: itemAction {action fileInfo} then the File info panel (trackSheet)) | missing |
+| ED-018 | Entry `share` "Share..." (#13) | n/a (a rendered share card picture; with link sharing on the entry is ED-007) | missing |
 | ED-019 | Entry `contributeEssentials` "Contribute Essentials" (#14) | missing | missing |
-| ED-020 | Entry `export` "Export..." (#15) | missing | missing |
+| ED-020 | Entry `export` "Export..." (#15) | done Menus.cpp:169 m_ipc.call("itemExport" (mock: itemExport {kind album, oid}; Export panel) | missing |
 | ED-021 | Entry `goFolder` "Go to folder..." (#16) | missing | missing |
 | ED-022 | Entry `viewTracks` "View tracks in library" (#17) | missing | missing |
 | ED-023 | Entry `viewAlbums` "View albums in library" (#18) | missing | missing |
 | ED-024 | Entry `edit` "Edit..." (#19) | missing | missing |
-| ED-025 | Entry `improveImage` "Improve this artist image..." (#20) | missing | missing |
-| ED-026 | Entry `hideEssentials` "Hide Essentials for this artist" (#21) | missing | missing |
-| ED-027 | Entry `showEssentials` "Show Essentials for this artist" (#22) | missing | missing |
-| ED-028 | Entry `deleteTag` "Delete tag" (#23) | missing | missing |
-| ED-029 | Entry `reportJunk` "Report Junk Content" (#24) | missing | missing |
-| ED-030 | Entry `move` "Move..." (#25) | missing | missing |
-| ED-031 | Entry `copy` "Copy..." (#26) | missing | missing |
-| ED-032 | Entry `saveLocal` "Save a local copy" (#27) | missing | missing |
-| ED-033 | Entry `saveMix` "Save daily mix" (#28) | missing | missing |
-| ED-034 | Entry `deletePlaylist` "Delete playlist" (#29) | missing | missing |
-| ED-035 | Entry `removeQueue` "Remove from queue" (#30) | missing | missing |
-| ED-036 | Entry `dismiss` "Dismiss from this list" (#31) | missing | missing |
-| ED-037 | Entries `ban` / `unban` "Ban this track" / "Unban this ..." (#32) | missing | missing |
+| ED-025 | Entry `improveImage` "Improve this artist image..." (#20) | done Menus.cpp:232 "Roon's Art Director page: " (shows the URL, nothing opens) | missing |
+| ED-026 | Entry `hideEssentials` "Hide Essentials for this artist" (#21) | done Menus.cpp:265 } else if (call.is_object()) (the entry's own call, as loomd gives it; driven for ban: itemAction {action ban, kind track}) | missing |
+| ED-027 | Entry `showEssentials` "Show Essentials for this artist" (#22) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026) | missing |
+| ED-028 | Entry `deleteTag` "Delete tag" (#23) | done Menus.cpp:235 id == "deleteTag" (confirm, then deleteTag {oid} and loadList tags) | missing |
+| ED-029 | Entry `reportJunk` "Report Junk Content" (#24) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (reportJunk)) | missing |
+| ED-030 | Entry `move` "Move..." (#25) | done Menus.cpp:242 id == "move" // id == "copy" (folder menu; mock: movePlaylist {oid 29730, folderId f1}) | missing |
+| ED-031 | Entry `copy` "Copy..." (#26) | done Menus.cpp:242 id == "move" // id == "copy" (folder menu; copy sends itemAction {action newPlaylist, folder}) | missing |
+| ED-032 | Entry `saveLocal` "Save a local copy" (#27) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (clonePlaylistToLocal)) | missing |
+| ED-033 | Entry `saveMix` "Save daily mix" (#28) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (saveDailyMix)) | missing |
+| ED-034 | Entry `deletePlaylist` "Delete playlist" (#29) | done Menus.cpp:240 id == "deletePlaylist" (confirm; mock: deletePlaylist {oid 29730}) | missing |
+| ED-035 | Entry `removeQueue` "Remove from queue" (#30) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (itemAction remove, kind queue)) | missing |
+| ED-036 | Entry `dismiss` "Dismiss from this list" (#31) | done Menus.cpp:265 } else if (call.is_object()) (same generic call path as ED-026 (dismissRecommendations)) | missing |
+| ED-037 | Entries `ban` / `unban` "Ban this track" / "Unban this ..." (#32) | done Menus.cpp:265 } else if (call.is_object()) (mock: itemAction {action ban, kind track, oid}) | missing |
 | ED-038 | Queue header ⋮ entries (queue picker, tag, export) | missing | missing |
 | ED-039 | Queue ⋮ radio switches and debug id (phone layout) | n/a (phone layout) | missing |
-| ED-040 | Bar shell: count, clear, Escape | missing | missing |
-| ED-041 | Count drop-down "Select all" / "Select none" | missing | missing |
-| ED-042 | Play split button and its menu | missing | missing |
-| ED-043 | Bar ⋯ button | missing | missing |
-| ED-044 | Surface: My Albums | missing | missing |
-| ED-045 | Surface: My Tracks | missing | missing |
+| ED-040 | Bar shell: count, clear, Escape | done Select.cpp:197 void App::drawSelectionBar (count, play keys, Esc clears; mock: selectionBar {surface artists, kind artist, oids}) | missing |
+| ED-041 | Count drop-down "Select all" / "Select none" | done Select.cpp:133 k == 'a' && (e.mods & ModCtr (^A selects the whole query (page + all + except), Esc selects none) | missing |
+| ED-042 | Play split button and its menu | done Select.cpp:168 static const std::map<int, s (P N Q S R from loomd's `play` list; mock: playSelection) | missing |
+| ED-043 | Bar ⋯ button | done Select.cpp:158 if (k == 'M') { (M = the bar's three dots; mock: itemMenu {kind artist, oids}) | missing |
+| ED-044 | Surface: My Albums | done Select.cpp:31 case 0: set("albums" (surface albums (v, ^A)) | missing |
+| ED-045 | Surface: My Tracks | done Select.cpp:33 case 2: set("library:tracks" (surface tracks) | missing |
 | ED-046 | Surface: album track list | missing | missing |
-| ED-047 | Surfaces: Artists / Composers / Compositions / Playlists / Tags browsers | missing | missing |
-| ED-048 | Merge button text and visibility | missing | missing |
+| ED-047 | Surfaces: Artists / Composers / Compositions / Playlists / Tags browsers | done Select.cpp:32 case 1: set("artists" (Artists, Composers and Compositions (library tabs), Playlists and Tags (Browse)) | missing |
+| ED-048 | Merge button text and visibility | done Select.cpp:191 openMerge(m_markKind (g shows when loomd's bar has `merge`; mock: mergeLoad {kind artist, oids}) | missing |
 | ED-049 | Merge on a composer page's compositions | missing | missing |
 | ED-050 | Surface: playlist page Remove button | missing | missing |
-| ED-051 | Surface: Playlists browser Delete button | missing | missing |
-| ED-052 | Surface: Tags browser Delete button | missing | missing |
+| ED-051 | Surface: Playlists browser Delete button | done Select.cpp:182 D' && jget(bar, "delete") (D, as ED-052; not driven) | missing |
+| ED-052 | Surface: Tags browser Delete button | done Select.cpp:182 D' && jget(bar, "delete") (D runs the bar's delete call after the confirm; not driven: the mock bar has no delete) | missing |
 | ED-053 | Surface: History (Edit button, kind of items) | missing | missing |
 | ED-054 | Library folder browser: selection bar | missing | missing |
 | ED-055 | Queue and bookmarks bars | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ED-056 | Delete summary (`win_delete`) | missing | missing |
-| ED-057 | "View items" (`win_delete_view_items`) | missing | missing |
-| ED-058 | Confirmation (`dialog_confirm_delete`) | missing | missing |
-| ED-059 | Result (`win_delete_results`) | missing | missing |
-| ED-060 | Delete entry points | missing | missing |
-| ED-061 | Confirm: delete playlists (`confirm_and_delete_playlists`) | missing | missing |
-| ED-062 | Confirm: delete tags (`confirm_and_delete_tags`) | missing | missing |
+| ED-056 | Delete summary (`win_delete`) | done Menus.cpp:451 void App::openDeleteFlow (summary lines, "deleted" in red; mock: previewDelete) | missing |
+| ED-057 | "View items" (`win_delete_view_items`) | done Menus.cpp:462 pItem("View items" (tick rows, Select all / Deselect all; sends setDeleteSelection {indexes}) | missing |
+| ED-058 | Confirmation (`dialog_confirm_delete`) | done Menus.cpp:503 Are you sure you want to del (mock: confirmDelete after the tick) | missing |
+| ED-059 | Result (`win_delete_results`) | done App.cpp:270 Some tracks were not deleted (mock: deleteResult rows) | missing |
+| ED-060 | Delete entry points | done Menus.cpp:129 m_ipc.call("previewDelete" (the "Remove from library" tile and the bar) | missing |
+| ED-061 | Confirm: delete playlists (`confirm_and_delete_playlists`) | done Menus.cpp:240 id == "deletePlaylist" (y/n confirm, deletePlaylist) | missing |
+| ED-062 | Confirm: delete tags (`confirm_and_delete_tags`) | done Menus.cpp:235 id == "deleteTag" (y/n confirm, deleteTag) | missing |
 | ED-063 | Album editor shell: tabs, Save, Cancel, leave guard | missing | missing |
 | ED-064 | Options: identify album | missing | missing |
 | ED-065 | Options: "Missing or extra tracks" | missing | missing |
@@ -1177,21 +1177,21 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-125 | Disc list (`dialog_edit_discs`, edit.broo:3901) | missing | missing |
 | ED-126 | Disc editor (`dialog_edit_disc`, edit.broo:4023) | missing | missing |
 | ED-127 | Identify disc (`dialog_identify_disc`, edit.broo:4190) | missing | missing |
-| ED-128 | Tag picker (`popup_tag_picker`, addmenu.broo:3223) | missing | missing |
-| ED-129 | Create tag popup (`popup_create_tag`, addmenu.broo:3348) | missing | missing |
-| ED-130 | Remove tag popup (`popup_remove_tag`, workdetails.broo:1294) | missing | missing |
-| ED-131 | Playlist picker v1 (`dialog_playlist_picker_v1`, addmenu.broo:3399) | missing | missing |
-| ED-132 | Playlist picker v2 (`dialog_playlist_picker_v2`, addmenu.broo:3573) | missing | missing |
-| ED-133 | Create playlist popup (`popup_create_playlist`, addmenu.broo:3741) | missing | missing |
+| ED-128 | Tag picker (`popup_tag_picker`, addmenu.broo:3223) | done Menus.cpp:280 void App::openTagPicker (Add to tag panel; mock: loadTagsFor, tagTarget) | missing |
+| ED-129 | Create tag popup (`popup_create_tag`, addmenu.broo:3348) | done Menus.cpp:290 openPrompt("New tag" (mock: createTag {name, forAlbum}) | missing |
+| ED-130 | Remove tag popup (`popup_remove_tag`, workdetails.broo:1294) | done Menus.cpp:181 id == "removeFromTag" (Remove from tag entry) | missing |
+| ED-131 | Playlist picker v1 (`dialog_playlist_picker_v1`, addmenu.broo:3399) | partial Menus.cpp:314 void App::openPlaylistPicker (one picker over playlistRows; missing: duplicate warning, Recent / All tabs, folders) | missing |
+| ED-132 | Playlist picker v2 (`dialog_playlist_picker_v2`, addmenu.broo:3573) | partial Menus.cpp:314 void App::openPlaylistPicker (one picker over playlistRows; missing: Recent / All tabs, folders, filter, duplicate warning) | missing |
+| ED-133 | Create playlist popup (`popup_create_playlist`, addmenu.broo:3741) | done Menus.cpp:332 openPrompt("New playlist" (newPlaylist {name}) | missing |
 | ED-134 | Duplicate tracks dialog (addmenu.broo:3816, `dialog_playlist_duplicate_warning`, slice D) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ED-135 | Filter type picker (`popup_filter_type_picker`, settings_dsp.broo:1777) | missing | missing |
-| ED-136 | Export card "Folder" | missing | missing |
-| ED-137 | Export card "Soundiiz" | missing | missing |
-| ED-138 | Export card "Excel" | missing | missing |
+| ED-136 | Export card "Folder" | done Menus.cpp:426 pItem("Export to a folder…" (prompt for the folder, then exportRun {dest}; not driven) | missing |
+| ED-137 | Export card "Soundiiz" | done Menus.cpp:437 Generate a Soundiiz file (spreadsheetExport {format soundiiz}; not driven) | missing |
+| ED-138 | Export card "Excel" | done Menus.cpp:441 Generate an Excel file (spreadsheetExport {format excel}; not driven) | missing |
 | ED-139 | Export to folder (`dialog_export_to_folder`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ED-140 | Exports list (`dialog_exports`) | missing | missing |
 | ED-141 | Share-to popup (`popup_share_link`) | n/a (share-to targets hand the link to other apps: desktop integration) | missing |
-| ED-142 | Share link dialog (`dialog_share_link`, socialshare.broo:7) | missing | missing |
+| ED-142 | Share link dialog (`dialog_share_link`, socialshare.broo:7) | done Menus.cpp:391 void App::openShareLink (link panel with a copy action) | missing |
 | ED-143 | Share error (`dialog_share_error`, socialshare.broo:163) | missing | missing |
 | ED-144 | Share album card (`dialog_share_album`, socialshare.broo:483) | n/a (a rendered share card picture) | missing |
 | ED-145 | Share track card (`dialog_share_track`) | n/a (a rendered share card picture) | missing |

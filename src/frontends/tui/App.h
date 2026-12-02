@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -39,6 +40,20 @@ struct Theme {
 };
 
 enum class View { NowPlaying, Queue, Library, Search, Lyrics, Muse, Browse, Album, Artist };
+
+// One row of a panel (Panels.cpp): the TUI's generic page for settings, dialogs, pickers and editors.
+struct PRow {
+    enum Kind { Text, Head, Item, Toggle, Field } kind = Text;
+    std::string text, right;
+    bool on = false, dim = false, err = false, enabled = true;
+    std::function<void()> act;   // Enter / click
+    std::function<void()> alt;   // M / right click: the row's own menu
+};
+PRow pHead(std::string t);
+PRow pText(std::string t, bool dim = false);
+PRow pItem(std::string t, std::string right, std::function<void()> act, std::function<void()> alt = nullptr);
+PRow pToggle(std::string t, bool on, std::function<void()> act);
+PRow pField(std::string label, std::string value, std::function<void()> act);
 
 struct ListState {
     int sel = 0;
@@ -78,6 +93,40 @@ private:
     void drawMuse(const Rect &r);
     void drawBrowse(const Rect &r);
     void drawMenu();
+    // --- panels, prompts, item menus (Panels.cpp, Menus.cpp) ---
+    struct Panel {
+        std::string title, hint;
+        std::function<void(std::vector<PRow> &)> build;   // rebuilt every frame from the live props
+        ListState st;
+        std::vector<PRow> rows;
+        std::function<void()> onClose;
+        std::function<bool(const InputEvent &, Panel &)> onKey;
+    };
+    void pushPanel(const std::string &title, std::function<void(std::vector<PRow> &)> build, const std::string &hint = {},
+                   std::function<void()> onClose = nullptr, std::function<bool(const InputEvent &, Panel &)> onKey = nullptr);
+    void popPanel();
+    void closePanels();
+    void drawPanel(const Rect &r);
+    bool handlePanel(const InputEvent &e);
+    std::vector<std::string> wrap(const std::string &text, int width) const;
+    void addWrapped(std::vector<PRow> &rows, const std::string &text, bool dim = false, int indent = 0) const;
+    void openPrompt(const std::string &title, const std::string &initial, std::function<void(const std::string &)> submit);
+    void drawPrompt();
+    void openItemMenu(const std::string &kind, const std::string &oid, Json hint = Json::object());
+    void openItemMenuFor(const std::string &kind, std::vector<std::string> oids, Json hint = Json::object());
+    void showItemMenu();
+    // The item menu of a list row (Roon's right click / the three dots): `context` is the hint Roon's page passes.
+    void openRowMenu(const Json &row, std::string kind, const std::string &context, Json hint = Json::object());
+    void runMenuEntry(const Json &tm, const Json &entry);
+    void openTagPicker(const std::string &kind, const std::string &oid);
+    void openPlaylistPicker(const std::string &kind, const std::string &oid);
+    void openTextSheet();
+    void openDeleteFlow();
+    void openExportPanel();
+    void openShareLink(const std::string &kind, const std::string &oid);
+    void openEditor(const std::string &kind, const std::string &oid);
+    void openWork(const std::string &key);
+    void copyText(const std::string &text);
     // A generic list of rows with `title`/`subtitle`/`trailing` (history, genres, tags, composers ...).
     void drawRows(const Rect &r, ListState &st, int count, const std::function<const Json &(int)> &rowAt, const std::function<void(const Json &)> &activate);
     void drawAlbum(const Rect &r);
@@ -87,13 +136,30 @@ private:
     void drawHelp();
     void drawCover(const Rect &r, const std::string &key, int size);
     // A selectable row: highlight + click target (click selects, a second click activates).
-    void listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate);
+    void listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate, std::function<void()> menu = nullptr);
     void scrollTarget(const Rect &r, ListState &st, int count);
     int coverCols(int rows) const;
 
     // --- actions ---
     bool handleGlobal(const InputEvent &e);
     bool handleView(const InputEvent &e);
+    bool menuKey();
+    // Selection bar (Select.cpp)
+    struct SelCtx {
+        std::string model, kind, surface, page;
+        ListState *st = nullptr;
+        bool ok = false;
+    };
+    SelCtx selCtx();
+    std::string selOid(const SelCtx &c, int idx) const;
+    int selCount() const;
+    bool isMarked(const std::string &oid) const;
+    Json selTarget() const;
+    void selChanged();
+    void clearMarks();
+    bool selKey(const InputEvent &e);
+    void drawSelectionBar(const Rect &r);
+    void openMerge(const std::string &kind, std::vector<std::string> oids);
     bool handleBrowse(const InputEvent &e);
     bool handleMenu(const InputEvent &e);
     bool handleText(const InputEvent &e, std::string &text, std::function<void()> submit, std::function<void()> cancel);
@@ -116,6 +182,8 @@ private:
         std::string label;
         int key = 0;
         std::function<void()> fn;
+        bool enabled = true;   // false: drawn dim and skipped
+        bool heading = false;  // a title line, not selectable
     };
     void openMenu(const std::string &title, std::vector<MenuItem> items);
     // Sort menu of a page (Roon's sort dropdown: sortOptionsAll[page], chooseSort).
@@ -175,6 +243,17 @@ private:
     std::string m_searchText, m_filterText;
     std::string m_albumKey, m_artistKey;
     std::string m_message;
+    std::vector<std::unique_ptr<Panel>> m_panels;
+    struct Prompt {
+        bool active = false;
+        std::string title, text;
+        std::function<void(const std::string &)> submit;
+    } m_prompt;
+    bool m_menuWait = false;         // an itemMenu call is out: show trackMenu when it arrives
+    std::string m_menuOid;
+    std::set<std::string> m_marked;  // marked oids of the list on screen (with m_markAll: the ones NOT selected)
+    bool m_markAll = false;
+    std::string m_markModel, m_markKind, m_markSurface, m_markPage;
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;

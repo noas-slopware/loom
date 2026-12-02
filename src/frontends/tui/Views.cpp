@@ -87,6 +87,8 @@ void App::render()
     if (!m_ipc.ready() || !m_store.hasSnapshot()) {
         const std::string s = m_status.empty() ? "Connecting to loomd…" : m_status;
         m_screen.text(std::max(0, (W - displayWidth(s)) / 2), H / 2 - 1, s, dim);
+    } else if (!m_panels.empty()) {
+        drawPanel(content);
     } else {
         switch (m_view) {
         case View::NowPlaying: drawNowPlaying(content); break;
@@ -100,11 +102,15 @@ void App::render()
         case View::Artist: drawArtist({content.x, content.y + 1, content.w, content.h - 1}); break;
         }
     }
+    if (m_panels.empty())
+        drawSelectionBar(content);
     drawPlayer();
     if (m_zonePicker)
         drawZonePicker();
     if (!m_menu.empty())
         drawMenu();
+    if (m_prompt.active)
+        drawPrompt();
     if (m_help)
         drawHelp();
     std::string out = m_screen.flush();
@@ -126,11 +132,19 @@ void App::drawCover(const Rect &r, const std::string &key, int size)
     m_screen.text(r.x + r.w / 2, r.y + r.h / 2, "♪", st, 1);
 }
 
-void App::listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate)
+void App::listRow(const Rect &row, bool selected, ListState &st, int index, std::function<void()> activate, std::function<void()> menu)
 {
     if (selected)
         m_screen.fill(row, Style{}.withBg(m_theme.selBg));
-    m_hits.push_back({row, [this, &st, index, activate](const InputEvent &e) {
+    m_hits.push_back({row, [this, &st, index, activate, menu](const InputEvent &e) {
+                          if (e.button == 2) {   // right click: Roon's item menu
+                              st.sel = index;
+                              if (menu)
+                                  menu();
+                              else
+                                  menuKey();
+                              return;
+                          }
                           if (e.button == 64 || e.button == 65) {
                               st.sel += e.button == 64 ? -3 : 3;
                               if (st.sel < 0)
@@ -624,12 +638,19 @@ void App::drawAlbums(const Rect &r)
             }
             drawCover({tx, ty, cc, coverRows}, jstr(row, "image"), 300);
             const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
+            if (isMarked(jstr(row, "oid")))
+                m_screen.text(tx, ty, " ✓ ", Style{}.withBg(m_theme.accent).withFg(0xFFFFFF).with(AttrBold));
             m_screen.field(tx, ty + coverRows, str(row, "title"), sel ? base.with(AttrBold) : base, cc);
             m_screen.field(tx, ty + coverRows + 1, str(row, "artist"), base.withFg(m_theme.dim), cc);
             const std::string key = jstr(row, "key");
             m_hits.push_back({{tx - 1, ty, cc + 2, tileH - 1}, [this, idx, key](const InputEvent &e) {
                                   if (e.button == 64 || e.button == 65) {
                                       m_albums.move(e.button == 64 ? -m_gridCols : m_gridCols, 1 << 30);
+                                      return;
+                                  }
+                                  if (e.button == 2) {
+                                      m_albums.sel = idx;
+                                      menuKey();
                                       return;
                                   }
                                   if (e.button != 0)
@@ -670,6 +691,8 @@ void App::drawArtists(const Rect &r)
             m_screen.text(2, r.y + i, "…", base.withFg(m_theme.dim));
             continue;
         }
+        if (isMarked(jstr(row, "oid")))
+            m_screen.text(0, r.y + i, "✓", base.withFg(m_theme.accent).with(AttrBold));
         const int w = m_screen.text(2, r.y + i, str(row, client2::firstStr(row, {"name"}).empty() ? "title" : "name"), sel ? base.with(AttrBold) : base, r.w - 4);
         if (!jstr(row, "subtitle").empty())
             m_screen.text(2 + w + 2, r.y + i, str(row, "subtitle"), base.withFg(m_theme.dim), r.w - w - 6);
@@ -709,6 +732,8 @@ void App::drawTracks(const Rect &r)
             m_screen.text(2, r.y + i, "…", base.withFg(m_theme.dim));
             continue;
         }
+        if (isMarked(jstr(row, "oid")))
+            m_screen.text(0, r.y + i, "✓", base.withFg(m_theme.accent).with(AttrBold));
         m_screen.field(2, r.y + i, str(row, "title"), sel ? base.with(AttrBold) : base, titleW);
         m_screen.field(2 + titleW + 1, r.y + i, str(row, "subtitle"), base.withFg(m_theme.dim), artistW);
         m_screen.field(2 + titleW + artistW + 2, r.y + i, str(row, "albumTitle"), base.withFg(m_theme.dim), albumW);
@@ -1251,6 +1276,8 @@ bool App::handleView(const InputEvent &e)
             st.sel += dir;
         }
     };
+    if (k == 'M' && menuKey())
+        return true;
     if (k == 'n' && !ctrl) {
         transport("next");
         return true;
@@ -1491,6 +1518,10 @@ bool App::handleView(const InputEvent &e)
             playItem(a, "album", how);
             return true;
         }
+        if (k == 'o') {   // the album's header menu
+            openItemMenu("album", "", Json{{"context", "albumPage"}, {"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}});
+            return true;
+        }
         if (k == 'A') {
             const Json &artists = jget(a, "artists");
             if (artists.is_array() && !artists.empty())
@@ -1509,6 +1540,10 @@ bool App::handleView(const InputEvent &e)
         const Json &ar = m_store.prop("artist");
         if (jstr(ar, "key") != m_artistKey)
             return false;
+        if (k == 'o') {   // the artist's header menu
+            openItemMenu("artist", "", Json{{"context", "artistPage"}, {"title", jstr(ar, "name")}, {"image", jstr(ar, "image")}});
+            return true;
+        }
         if (const std::string how = playMode(); !how.empty()) {
             m_ipc.call("playArtist", Json{{"how", how}});
             showMessage("Playing " + str(ar, "name"), 3000);
@@ -1526,6 +1561,84 @@ bool App::handleView(const InputEvent &e)
     }
     }
     return false;
+}
+
+} // namespace loom::tui
+
+namespace loom::tui {
+
+// M on the row under the cursor: the item menu of whatever is selected in the view on screen.
+bool App::menuKey()
+{
+    auto model = [this](const char *id, int sel, const std::string &kind, const std::string &ctx) {
+        const client2::Model *m = m_store.findModel(id);
+        if (!m || !m->hasRow(sel))
+            return false;
+        openRowMenu(m->row(sel), kind, ctx);
+        return true;
+    };
+    switch (m_view) {
+    case View::Library:
+        switch (m_libTab) {
+        case 0: return model("albums", m_albums.sel, "album", "grid");
+        case 1: return model("artists", m_artists.sel, "artist", "grid");
+        case 2: return model("library:tracks", m_tracks.sel, "track", "tracks");
+        case 3: return model("library:composers", m_composers.sel, "composer", "grid");
+        default: return model("library:works", m_works.sel, "work", "grid");
+        }
+    case View::Queue:
+        return model("queue", m_queue.sel, "queue", "queue");
+    case View::Search: {
+        const std::vector<Json> rows = searchRows();
+        if (m_search.sel < int(rows.size()) && !rows[size_t(m_search.sel)].contains("_header")) {
+            openRowMenu(rows[size_t(m_search.sel)], "", "search");
+            return true;
+        }
+        return false;
+    }
+    case View::Album: {
+        const Json &a = m_store.prop("album");
+        const Json &tracks = jget(a, "tracks");
+        if (jstr(a, "key") != m_albumKey)
+            return false;
+        if (m_album.sel >= 0 && m_album.sel < int(tracks.size())) {
+            openRowMenu(tracks[size_t(m_album.sel)], "track", "albumTrack", Json{{"albumKey", m_albumKey}, {"trackIndex", m_album.sel}});
+            return true;
+        }
+        return false;
+    }
+    case View::Artist: {
+        const std::vector<Json> rows = artistRows();
+        if (m_artist.sel < int(rows.size()) && !rows[size_t(m_artist.sel)].contains("_header")) {
+            openRowMenu(rows[size_t(m_artist.sel)], "", "artistPage");
+            return true;
+        }
+        return false;
+    }
+    case View::Browse: {
+        const Json &row = browseRow(m_browse.sel);
+        if (row.contains("_header") || row.is_null())
+            return false;
+        std::string kind = m_drillModel.empty() ? (m_browseTab == 1 ? "track" : m_browseTab == 3 ? "genre" : m_browseTab == 4 ? "tag" : m_browseTab == 5 ? "playlist" : "") : "";
+        if (!jstr(row, "kind").empty() && m_drillModel.empty() && m_browseTab != 3 && m_browseTab != 4 && m_browseTab != 5)
+            kind = "";   // the row names its own kind (Home shelves, Listen Later)
+        if (!m_drillModel.empty() && jstr(row, "kind").empty())
+            kind = m_drillKind == "playlist" ? "track" : "album";
+        if (kind == "show")
+            kind = "album";
+        openRowMenu(row, kind, m_browseTab == 1 ? "history" : m_browseTab == 2 ? "listenLater" : !m_drillModel.empty() ? "tagItem" : "home");
+        return true;
+    }
+    case View::NowPlaying: {
+        const Json &info = m_store.prop("nowPlayingInfo");
+        if (jstr(info, "oid").empty())
+            return false;
+        openItemMenu("track", jstr(info, "oid"), Json{{"context", "nowPlaying"}, {"title", jstr(info, "title")}});
+        return true;
+    }
+    default:
+        return false;
+    }
 }
 
 } // namespace loom::tui

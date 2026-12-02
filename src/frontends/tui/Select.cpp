@@ -1,0 +1,255 @@
+// Roon's selection bar: `v` marks rows, the bar at the bottom of the page shows loomd's `selectionBar`
+// (count, play actions, Merge / Edit / Remove / Delete) and M opens the item menu for the selection.
+#include "App.h"
+
+#include "base/Strings.h"
+
+#include <algorithm>
+
+namespace loom::tui {
+
+using base::jbool;
+using base::jget;
+using base::jint;
+using base::jstr;
+using client2::displayWidth;
+using client2::sanitize;
+
+App::SelCtx App::selCtx()
+{
+    SelCtx c;
+    auto set = [&](const char *model, const char *kind, const char *surface, const char *page, ListState *st) {
+        c.model = model;
+        c.kind = kind;
+        c.surface = surface;
+        c.page = page;
+        c.st = st;
+        c.ok = true;
+    };
+    if (m_view == View::Library) {
+        switch (m_libTab) {
+        case 0: set("albums", "album", "albums", "albums", &m_albums); break;
+        case 1: set("artists", "artist", "artists", "artists", &m_artists); break;
+        case 2: set("library:tracks", "track", "tracks", "tracks", &m_tracks); break;
+        case 3: set("library:composers", "composer", "composers", "composers", &m_composers); break;
+        default: set("library:works", "work", "works", "works", &m_works); break;
+        }
+    } else if (m_view == View::Browse && m_drillModel.empty()) {
+        if (m_browseTab == 1)
+            set("library:history", "track", "history", "history", &m_browse);
+        else if (m_browseTab == 4)
+            set("list:tags", "tag", "tags", "tags", &m_browse);
+        else if (m_browseTab == 5)
+            set("playlists", "playlist", "playlists", "playlists", &m_browse);
+    }
+    return c;
+}
+
+std::string App::selOid(const SelCtx &c, int idx) const
+{
+    const client2::Model *m = m_store.findModel(c.model);
+    return m && m->hasRow(idx) ? jstr(m->row(idx), "oid") : std::string();
+}
+
+int App::selCount() const
+{
+    if (m_markAll) {
+        const client2::Model *m = m_store.findModel(m_markModel);
+        return std::max(0, (m ? m->total : 0) - int(m_marked.size()));
+    }
+    return int(m_marked.size());
+}
+
+bool App::isMarked(const std::string &oid) const
+{
+    if (oid.empty() || m_markModel.empty())
+        return false;
+    return m_markAll ? !m_marked.count(oid) : m_marked.count(oid) > 0;
+}
+
+Json App::selTarget() const
+{
+    Json t = Json::object();
+    if (m_markAll) {
+        t["page"] = m_markPage;
+        t["all"] = true;
+        Json ex = Json::array();
+        for (const auto &o : m_marked)
+            ex.push_back(o);
+        t["except"] = ex;
+    } else {
+        Json os = Json::array();
+        for (const auto &o : m_marked)
+            os.push_back(o);
+        t["oids"] = os;
+    }
+    return t;
+}
+
+void App::selChanged()
+{
+    if (selCount() == 0 && !m_markAll) {
+        clearMarks();
+        return;
+    }
+    Json a = Json{{"surface", m_markSurface}, {"kind", m_markKind}, {"hint", Json{{"smallscreen", false}}}};
+    for (auto &[k, v] : selTarget().items())
+        a[k] = v;
+    m_ipc.call("selectionBar", a);
+    scheduleRender();
+}
+
+void App::clearMarks()
+{
+    if (m_markModel.empty())
+        return;
+    m_marked.clear();
+    m_markAll = false;
+    m_markModel.clear();
+    m_ipc.call("selectionBarClear");
+    scheduleRender();
+}
+
+bool App::selKey(const InputEvent &e)
+{
+    const int k = e.key;
+    const SelCtx c = selCtx();
+    if (k == 'v' && c.ok && c.st) {
+        const std::string oid = selOid(c, c.st->sel);
+        if (oid.empty())
+            return true;
+        if (m_markModel != c.model) {
+            clearMarks();
+            m_markModel = c.model;
+            m_markKind = c.kind;
+            m_markSurface = c.surface;
+            m_markPage = c.page;
+        }
+        if (!m_marked.erase(oid))
+            m_marked.insert(oid);
+        selChanged();
+        return true;
+    }
+    if (k == 'a' && (e.mods & ModCtrl) && c.ok) {
+        if (m_markModel != c.model)
+            clearMarks();
+        m_markModel = c.model;
+        m_markKind = c.kind;
+        m_markSurface = c.surface;
+        m_markPage = c.page;
+        m_marked.clear();
+        m_markAll = true;
+        selChanged();
+        return true;
+    }
+    if (m_markModel.empty())
+        return false;
+    if (k == KeyEscape) {
+        clearMarks();
+        return true;
+    }
+    const Json &bar = m_store.prop("selectionBar");
+    auto kindArg = [&] { return m_markKind == "composer" ? std::string("artist") : m_markKind; };
+    auto withTarget = [&](Json a) {
+        for (auto &[kk, v] : selTarget().items())
+            a[kk] = v;
+        return a;
+    };
+    if (k == 'M') {
+        if (m_markAll) {
+            Json a = withTarget(Json{{"kind", kindArg()}, {"hint", Json{{"context", "grid"}}}});
+            m_menuWait = true;
+            m_ipc.call("itemMenu", a);
+        } else {
+            openItemMenuFor(kindArg(), std::vector<std::string>(m_marked.begin(), m_marked.end()), Json{{"context", m_markKind == "track" ? "tracks" : "grid"}});
+        }
+        return true;
+    }
+    static const std::map<int, std::string> modes = {{'P', "now"}, {'N', "next"}, {'Q', "queue"}, {'S', "shuffle"}, {'R', "radio"}};
+    if (modes.count(k)) {
+        const std::string how = modes.at(k);
+        bool allowed = false;
+        for (const auto &p : jget(bar, "play"))
+            allowed = allowed || jstr(p, "how") == how;
+        if (!allowed && jget(bar, "play").is_array() && !jget(bar, "play").empty()) {
+            showMessage("Roon has no \"" + how + "\" action for this selection.");
+            return true;
+        }
+        m_ipc.call("playSelection", withTarget(Json{{"kind", kindArg()}, {"how", how}}));
+        showMessage("Playing the selection", 2500);
+        return true;
+    }
+    if (k == 'D' && jget(bar, "delete").is_object() && jbool(jget(bar, "delete"), "enabled")) {
+        const Json b = jget(bar, "delete");
+        confirm(sanitize(jstr(b, "confirmTitle") + ": " + jstr(b, "confirmText")) + " (y/n)", [this, b] {
+            m_ipc.call(jstr(jget(b, "call"), "method"), jget(jget(b, "call"), "args"));
+            clearMarks();
+        });
+        return true;
+    }
+    if (k == 'g' && jget(bar, "merge").is_object() && !m_markAll) {
+        openMerge(m_markKind == "composer" ? "composer" : m_markKind, std::vector<std::string>(m_marked.begin(), m_marked.end()));
+        return true;
+    }
+    return false;
+}
+
+void App::drawSelectionBar(const Rect &r)
+{
+    if (m_markModel.empty())
+        return;
+    if (selCtx().model != m_markModel) {   // another tab or view: the selection is over
+        clearMarks();
+        return;
+    }
+    const Json &bar = m_store.prop("selectionBar");
+    std::string line = " " + (jstr(bar, "countText").empty() || jint(bar, "count") != selCount() ? std::to_string(selCount()) + " selected" : sanitize(jstr(bar, "countText")));
+    line += "   M menu";
+    if (jget(bar, "play").is_array() && !jget(bar, "play").empty()) {
+        line += "   play:";
+        for (const auto &p : jget(bar, "play")) {
+            const std::string how = jstr(p, "how");
+            line += std::string(" ") + (how == "now" ? "P" : how == "next" ? "N" : how == "queue" ? "Q" : how == "shuffle" ? "S" : how == "radio" ? "R" : "?") + " " + sanitize(jstr(p, "label"));
+        }
+    }
+    if (jget(bar, "merge").is_object())
+        line += "   g " + sanitize(jstr(jget(bar, "merge"), "label"));
+    if (jget(bar, "delete").is_object())
+        line += "   D " + sanitize(jstr(jget(bar, "delete"), "label"));
+    line += "   ^A all  Esc clear";
+    const Rect b{0, r.y + r.h - 1, r.w, 1};
+    m_screen.fill(b, Style{}.withBg(m_theme.accent));
+    m_screen.text(0, b.y, line, Style{}.withBg(m_theme.accent).withFg(0xFFFFFF).with(AttrBold), r.w);
+}
+
+void App::openMerge(const std::string &kind, std::vector<std::string> oids)
+{
+    Json os = Json::array();
+    for (const auto &o : oids)
+        os.push_back(o);
+    m_ipc.call("mergeLoad", Json{{"kind", kind}, {"oids", os}});
+    pushPanel("Merge", [this](std::vector<PRow> &rows) {
+        const Json &mi = m_store.prop("mergeInfo");
+        if (jbool(mi, "loading") || !mi.is_object()) {
+            rows.push_back(pText("Loading…", true));
+            return;
+        }
+        rows.push_back(pHead(sanitize(jstr(mi, "title")) + ": " + sanitize(jstr(mi, "prompt"))));
+        addWrapped(rows, jstr(mi, "text"), true);
+        for (const auto &it : jget(mi, "items")) {
+            const std::string oid = jstr(it, "oid");
+            std::string sub = jint(it, "albums") ? std::to_string(jint(it, "albums")) + " albums" : std::string();
+            if (jint(it, "compositions"))
+                sub += (sub.empty() ? "" : ", ") + std::to_string(jint(it, "compositions")) + " compositions";
+            if (jint(it, "recordings"))
+                sub = std::to_string(jint(it, "recordings")) + " recordings";
+            rows.push_back(pItem(sanitize(jstr(it, "name").empty() ? jstr(it, "title") : jstr(it, "name")), sub, [this, oid] {
+                m_ipc.call("mergeCommit", Json{{"primary", oid}});
+                popPanel();
+                clearMarks();
+            }));
+        }
+    }, "Enter: merge into this one   Esc: cancel", [this] { m_ipc.call("mergeClear"); });
+}
+
+} // namespace loom::tui
