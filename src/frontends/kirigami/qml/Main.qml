@@ -683,6 +683,9 @@ Kirigami.ApplicationWindow {
             hookTimer.run(() => { const t = (Roon.album.tracks || [])[0]; if (t) root.openContextMenu("track", t.oid, { context: "album", title: t.title }); });
             return true;
         case "sidebar-end": hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, f.contentHeight - f.height); }); return true;
+        case "sidebar-playlists": hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, plHeader.mapToItem(f.contentItem, 0, 0).y - Kirigami.Units.gridUnit * 6)); }); return true;
+        case "drawer-end": hookTimer.run(() => { drawer.open(); hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, f.contentHeight - f.height); }); }); return true;
+        case "drawer-playlists": hookTimer.run(() => { drawer.open(); hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, plHeader.mapToItem(f.contentItem, 0, 0).y - Kirigami.Units.gridUnit * 6)); }); }); return true;
         case "railcollapsed": railManual = true; railManualExpanded = false; return true;
         }
         return false;
@@ -1341,6 +1344,7 @@ Kirigami.ApplicationWindow {
                         activeAlso: ["playlist"]
                     }
                     Kirigami.ListSectionHeader {
+                        id: plHeader
                         leftPadding: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
                         visible: !drawer.collapsed && Roon.playlistsInRail
                         Layout.fillWidth: true
@@ -1348,6 +1352,7 @@ Kirigami.ApplicationWindow {
                         onClicked: root.showPage("playlists")
                         Controls.ToolButton {
                             id: plAdd
+                            implicitHeight: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
                             icon.name: "list-add"
                             text: "New"
                             display: Controls.AbstractButton.IconOnly
@@ -1362,6 +1367,7 @@ Kirigami.ApplicationWindow {
                         }
                         Controls.ToolButton {
                             id: plSort
+                            implicitHeight: Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
                             readonly property var sort: Roon.railPlaylistsSort || ({})
                             icon.name: sort.ascending ? "view-sort-ascending" : "view-sort-descending"
                             text: "Sort"
