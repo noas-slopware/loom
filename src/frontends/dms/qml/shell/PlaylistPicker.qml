@@ -60,11 +60,37 @@ Popup {
         Roon.muse("checkPlaylistDuplicates", { playlist: playlistOid, kind: k, oids: root.oids.length ? root.oids : [root.oid] });
         dupTimer.restart();
     }
-    Timer { id: dupTimer; interval: 2500; onTriggered: if (root.pendingPlaylist !== "") { const p = root.pendingPlaylist; root.pendingPlaylist = ""; root.add(p); } }
+    // New playlist runs the same check first (G_check_playlist_duplicates with no target playlist: the Core checks the
+    // selection against itself); `newName` waits for the answer, then Create goes on, or the warning asks.
+    property string pendingNew: ""
+    function checkNew(name) {
+        const kinds = { track: "media", album: "media", artist: "performers", composer: "composers", work: "performances", playlist: "playlists" };
+        const k = kinds[root.kind];
+        if (!k) { createNew(name, false); return; }
+        pendingNew = name;
+        Roon.muse("checkPlaylistDuplicates", { newPlaylist: true, name: name, kind: k, oids: root.oids.length ? root.oids : [root.oid] });
+        dupTimer.restart();
+    }
+    function createNew(name, skip) {
+        const extra = skip ? { excludeDuplicates: true } : ({});
+        if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "newPlaylist", args: Object.assign({ name: name }, extra) }); return; }
+        Roon.itemAction(root.kind, root.oid, "newPlaylist", Object.assign({ name: name }, root.args, extra));
+    }
+    Timer { id: dupTimer; interval: 2500; onTriggered: {
+        if (root.pendingNew !== "") { const n = root.pendingNew; root.pendingNew = ""; root.createNew(n, false); }
+        else if (root.pendingPlaylist !== "") { const p = root.pendingPlaylist; root.pendingPlaylist = ""; root.add(p); }
+    } }
     Connections {
         target: Roon
         function onPlaylistDuplicatesChanged() {
             const d = Roon.playlistDuplicates;
+            if (root.pendingNew !== "") {
+                if (String(d.playlist || "") !== "" || String(d.name || "") !== root.pendingNew || !d.status) return;
+                dupTimer.stop();
+                if ((d.duplicates || 0) > 0) dupDialog.open();
+                else { const n = root.pendingNew; root.pendingNew = ""; root.createNew(n, false); }
+                return;
+            }
             if (root.pendingPlaylist === "" || String(d.playlist || "") !== root.pendingPlaylist || !d.status) return;
             dupTimer.stop();
             if ((d.duplicates || 0) > 0) dupDialog.open();
@@ -82,7 +108,7 @@ Popup {
         dialogWidth: 420
         StyledText { width: parent.width; text: dupDialog.d.text || ""; wrapMode: Text.WordWrap }
         StyledText { width: parent.width; visible: !!dupDialog.d.detail; text: dupDialog.d.detail || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-        onClosed: { Roon.muse("clearPlaylistDuplicates"); root.pendingPlaylist = ""; }
+        onClosed: { Roon.muse("clearPlaylistDuplicates"); root.pendingPlaylist = ""; root.pendingNew = ""; }
         // Roon's buttons for the case (addmenu.broo:3816-3819), as loomd sends them: [{label, action: add | addNew | cancel}].
         // `addNew` ("Skip duplicates" / "Add only new tracks") adds with exclude_duplicates.
         buttons: [
@@ -94,8 +120,10 @@ Popup {
                     text: modelData.label
                     onClicked: {
                         const p = root.pendingPlaylist;
+                        const n = root.pendingNew;
                         dupDialog.close();
-                        if (modelData.action === "add") root.add(p);
+                        if (n !== "") { if (modelData.action === "add") root.createNew(n, false); else if (modelData.action === "addNew") root.createNew(n, true); }
+                        else if (modelData.action === "add") root.add(p);
                         else if (modelData.action === "addNew") root.add(p, true);
                     }
                 }
@@ -112,8 +140,7 @@ Popup {
         if (name === "")
             return;
         close();
-        if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "newPlaylist", args: { name: name } }); return; }
-        Roon.itemAction(root.kind, root.oid, "newPlaylist", Object.assign({ name: name }, root.args));
+        root.checkNew(name);
     }
 
     modal: true

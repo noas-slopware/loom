@@ -12,22 +12,32 @@ import LoomKirigami
 // "Add only new tracks"); "Skip duplicates" and "Add only new tracks" call proceed(true) (itemAction excludeDuplicates),
 // the others proceed(false). Without duplicates the add goes ahead at once.
 //   check(playlistOid, kind, oids, proceed)   kind: media | performers | composers | performances | playlists
+//   check("", kind, oids, proceed, name)      "New playlist": the Core checks the selection against itself
+//                                             (checkPlaylistDuplicates {newPlaylist: true, name}), the words are the same
 SheetDialog {
     id: root
     property string playlistOid: ""
     property var proceed: null
     property bool waiting: false
     readonly property var dup: Roon.playlistDuplicates || ({})
-    readonly property bool mine: dup.playlist === playlistOid && playlistOid !== ""
+    property string newName: ""        // set for a New playlist check (no playlist oid yet)
+    readonly property bool mine: newName !== "" ? (dup.playlist || "") === "" && dup.name === newName
+                                                : dup.playlist === playlistOid && playlistOid !== ""
 
-    function check(playlist, kind, oids, andThen) {
+    function check(playlist, kind, oids, andThen, name) {
         playlistOid = String(playlist);
+        newName = name ? String(name) : "";
         proceed = andThen;
         waiting = true;
-        Roon.muse("checkPlaylistDuplicates", { playlist: playlistOid, kind: kind || "media", oids: oids || [] });
+        waitTimer.restart();
+        Roon.muse("checkPlaylistDuplicates", newName !== "" ? { newPlaylist: true, name: newName, kind: kind || "media", oids: oids || [] }
+                                                            : { playlist: playlistOid, kind: kind || "media", oids: oids || [] });
     }
+    // The Core never answers a check it has no ids for: the add goes ahead as asked then.
+    Timer { id: waitTimer; interval: 3000; onTriggered: if (root.waiting && !root.visible) root.finish(true) }
     function finish(go, exclude) {
         const f = proceed;
+        waitTimer.stop();
         waiting = false;
         proceed = null;
         Roon.muse("clearPlaylistDuplicates", {});
@@ -36,7 +46,7 @@ SheetDialog {
             f(!!exclude);
     }
     onDupChanged: {
-        if (!waiting || dup.playlist !== playlistOid || playlistOid === "")
+        if (!waiting || !mine)
             return;
         if ((dup.duplicates || 0) > 0 && dup.title)
             open();

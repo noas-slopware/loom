@@ -64,7 +64,16 @@ SheetDialog {
             return;
         close();
         // "New playlist" on the All tab makes it in the open folder (itemAction newPlaylist {folder}).
-        root.send("newPlaylist", extra(root.tab === "all" && root.folder !== "" ? { name: name, folder: root.folder } : { name: name }));
+        const base = root.tab === "all" && root.folder !== "" ? { name: name, folder: root.folder } : { name: name };
+        const oids = root.selArgs ? (root.selArgs.oids || []) : (root.oid !== "" ? [root.oid] : []);
+        // Roon checks the selection against itself first (Skip duplicates: each track goes in once).
+        if (root.dupKind === "" || root.scope !== "" || oids.length === 0 || !Router.window) {
+            root.send("newPlaylist", extra(base));
+            return;
+        }
+        Router.window.checkNewPlaylistDuplicates(name, root.dupKind, oids, exclude => {
+            root.send("newPlaylist", extra(exclude ? Object.assign({ excludeDuplicates: true }, base) : base));
+        });
     }
 
 

@@ -328,6 +328,8 @@ Kirigami.ApplicationWindow {
     LabelFocus { id: labelFocus }
     // Checks a playlist for duplicates before an add and asks first when there are any (PlaylistDuplicateDialog).
     function checkPlaylistDuplicates(playlist, kind, oids, proceed) { duplicateDialog.check(playlist, kind, oids, proceed); }
+    // New playlist (DT-121): the same check with no target playlist; proceed(exclude) gets true for "Skip duplicates".
+    function checkNewPlaylistDuplicates(name, kind, oids, proceed) { duplicateDialog.check("", kind, oids, proceed, name); }
     PlaylistDuplicateDialog { id: duplicateDialog }
     function openPlaylist(oid) {
         if (!oid) return null;
