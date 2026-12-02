@@ -59,6 +59,10 @@ public:
     // selection (the query's API_BASE refs, in the query's order) and selects nothing again, so the Core's selection never
     // outlives the request. cb gets the objects ({} when the query isn't running or the Core refused).
     void selectAll(std::function<void(std::vector<uint64_t>)> cb);
+    // The folder browser's selection with folders in it (VirtualFolderItemBrowser.method_get_selected_tracks_recursive):
+    // VirtualQuery::Select on the rows' VirtualQueryElements, VirtualFolderItemQuery::GetSelectedTracksRecursive, then
+    // SelectNone. cb gets the TrackBase refs ({} when a row's element is not loaded or the Core refused).
+    void selectRecursiveTracks(const std::vector<uint64_t> &dataOids, std::function<void(std::vector<uint64_t>)> cb);
 
     // The running query (0 before the Core answered) and its type, for the calls Roon makes on it besides the pages
     // (AlphaNavNextChars, AlphaIndexOf, ...: LiveBrowse2.cpp).
