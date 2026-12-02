@@ -774,6 +774,9 @@ bool App::handleGlobal(const InputEvent &e)
             return true;
         }
         return false;
+    case ':':
+        openSettings();
+        return true;
     case KeyF2:
         openVolumePanel();
         return true;

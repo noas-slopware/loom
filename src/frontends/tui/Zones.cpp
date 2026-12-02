@@ -414,13 +414,13 @@ void App::openZoneSetup(const std::string &kind, const std::string &endpoint)
                 } else if (type == "choice") {
                     std::string cur;
                     for (const auto &o : jget(f, "options"))
-                        if (o["value"] == jget(f, "value"))
+                        if (jget(o, "value") == jget(f, "value"))
                             cur = s(o, "label");
                     const Json opts = jget(f, "options");
                     PRow r = pField(label, cur, [this, key, opts, label] {
                         std::vector<MenuItem> items;
                         for (const auto &o : opts) {
-                            const Json v = o["value"];
+                            const Json v = jget(o, "value");
                             items.push_back({s(o, "label"), 0, [this, key, v] { m_ipc.call("zoneSetupSet", Json{{"field", key}, {"value", v}}); }});
                         }
                         openMenu(label, std::move(items));
@@ -625,13 +625,13 @@ void App::openZoneSetupOpen()
             else if (type == "choice") {
                 std::string cur;
                 for (const auto &o : jget(f, "options"))
-                    if (o["value"] == jget(f, "value"))
+                    if (jget(o, "value") == jget(f, "value"))
                         cur = s(o, "label");
                 const Json opts = jget(f, "options");
                 rows.push_back(pField(label, cur, [this, key, opts, label] {
                     std::vector<MenuItem> items;
                     for (const auto &o : opts) {
-                        const Json v = o["value"];
+                        const Json v = jget(o, "value");
                         items.push_back({s(o, "label"), 0, [this, key, v] { m_ipc.call("zoneSetupSet", Json{{"field", key}, {"value", v}}); }});
                     }
                     openMenu(label, std::move(items));

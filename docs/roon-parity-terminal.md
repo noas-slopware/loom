@@ -575,16 +575,16 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-03 | "No audio devices found" panel | missing | missing |
 | NP-04 | Previous | done Views.cpp:229 (mouse and key p) | missing |
 | NP-05 | Play / Pause | done Views.cpp:230 (mouse and Space; mock: playpause) | missing |
-| NP-06 | Stop button | missing | missing |
+| NP-06 | Stop button | done App.cpp:762 case 's': (s sends stop {zone}) | missing |
 | NP-07 | Next | done Views.cpp:231 (mouse and key n; mock: next) | missing |
 | NP-08 | Skip and Back placeholders | missing | missing |
 | NP-09 | Transport enable/disable from zone flags | done Views.cpp:229 (canPrevious / canNext grey the buttons) | missing |
-| NP-10 | Signal-path dot in the footer | partial Views.cpp:235 (missing: the popup with Learn more on a click) (dot in Roon's colours; stages listed on Now Playing) | missing |
+| NP-10 | Signal-path dot in the footer | done Views.cpp:254 openSignalPath(); (the dot opens the signal path panel) | missing |
 | NP-11 | Seek bar with waveform | partial Views.cpp:293 (missing: the waveform) (click to seek) | missing |
 | NP-12 | Seek gesture (begin/end transport seek) | n/a (drag gesture: keys [ and ] seek) | missing |
 | NP-13 | Time display | done Views.cpp:293 (elapsed and total) | missing |
 | NP-14 | Loop and shuffle status icons beside the time | done Views.cpp:248 (shuffle, loop and radio marks) | missing |
-| NP-15 | Footer Queue button | missing | missing |
+| NP-15 | Footer Queue button | done Views.cpp:44 case View::Queue: return "Qu (tab 2 is the queue) | missing |
 | NP-16 | Footer zone button | done Views.cpp:184 (zone name, click opens the zone picker) | missing |
 | NP-17 | Footer volume button | done Views.cpp:256 (volume text; wheel changes, click mutes; mock: volume, mute) | missing |
 | NP-18 | Hotkeys named by the footer and volume tooltips | n/a (tooltips: the help overlay lists every key) | missing |
@@ -596,14 +596,14 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-24 | Play errors | missing | missing |
 | NP-25 | Page list, filtering and page switching | missing | missing |
 | NP-26 | Page icon bar and Customize button | missing | missing |
-| NP-27 | Now playing page: cover art | missing | missing |
+| NP-27 | Now playing page: cover art | done Views.cpp:352 drawCover({2, r.y + 1, cols, (cover from Images.cpp) | missing |
 | NP-28 | Title, performers, "More..." | missing | missing |
 | NP-29 | Album line, show date and location | missing | missing |
 | NP-30 | Favorite heart | done App.cpp:736 (key f; trackAction) | missing |
 | NP-31 | "Add album to library" link | missing | missing |
 | NP-32 | Radio: picked by Roon Radio, thumbs | missing | missing |
 | NP-33 | Work parts: "Part X of Y", chips, "N more..." | missing | missing |
-| NP-34 | Format and quality line | missing | missing |
+| NP-34 | Format and quality line | done Views.cpp:381 if (!jstr(info, "format").em (quality label and the format line under the title) | missing |
 | NP-35 | Dynamic range and the loudness menu | missing | missing |
 | NP-36 | Internet radio channel on Now Playing | missing | missing |
 | NP-37 | Audio input on Now Playing (Roon Connect, line input) | missing | missing |
@@ -621,57 +621,57 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-49 | Background and blur options per page | n/a (blurred / photo backgrounds) | missing |
 | NP-50 | Rotating album art ("Album art: Cycle through gallery") | n/a (cover rotation) | missing |
 | NP-51 | Customize dialog (`dialog_customize_nowplaying`) | missing | missing |
-| NP-52 | Track ⋮ menu on Now Playing | missing | missing |
+| NP-52 | Track ⋮ menu on Now Playing | done Views.cpp:1589 Json{{"context", "nowPlaying (M on Now Playing opens the track menu) | missing |
 | NP-53 | Close button | missing | missing |
 | NP-54 | Phone Now Playing page | n/a (phone layout) | missing |
 | NP-55 | Lyrics window | missing | missing |
-| NP-56 | "View lyrics" button on queue rows | missing | missing |
+| NP-56 | "View lyrics" button on queue rows | done Queue.cpp:445 k == 'l' && has && jbool(m-> (l on a row with lyrics: trackAction lyrics) | missing |
 | NP-57 | Queue header: title and remaining time | done Views.cpp:415 (queue header with remaining time) | missing |
 | NP-58 | Clear link | done Views.cpp:426 (Roon's clear link; key c; mock: clearQueueAuto) | missing |
-| NP-59 | Loop toggle | missing | missing |
-| NP-60 | Shuffle toggle | missing | missing |
-| NP-61 | Queue ⋮ menu (`queue_add_menu`) | missing | missing |
-| NP-62 | Queue picker (`dialog_queue_picker`) | missing | missing |
-| NP-63 | Queue rows: layout and texts | missing | missing |
+| NP-59 | Loop toggle | done Playback.cpp:32 void App::cycleLoop (L cycles loop: loop {mode}) | missing |
+| NP-60 | Shuffle toggle | done Playback.cpp:40 void App::toggleShuffle (X toggles shuffle: shuffle {on}) | missing |
+| NP-61 | Queue ⋮ menu (`queue_add_menu`) | done Queue.cpp:80 openItemMenu("queueAll", "", (o; mock: itemMenu {kind queueAll}) | missing |
+| NP-62 | Queue picker (`dialog_queue_picker`) | done Menus.cpp:280 void App::openQueueScope (Entire queue / Upcoming / Previous; mock: loadTagsFor {kind queueAll, scope upcoming}) | missing |
+| NP-63 | Queue rows: layout and texts | done Queue.cpp:53 void App::drawQueue (rows: number, marks, title, heart, thumbs, Unavailable / Corrupt, parts, artist, length; detail line for the selected row) | missing |
 | NP-64 | Queue groups: played, now playing, upcoming | missing | missing |
-| NP-65 | Skipped items group | missing | missing |
-| NP-66 | Queue row menu (`menu_queue_row`) | missing | missing |
-| NP-67 | Select, selection bar and selection menu | missing | missing |
-| NP-68 | Move menu (`queue_move_menu`) | missing | missing |
-| NP-69 | Remove selected | missing | missing |
+| NP-65 | Skipped items group | done Queue.cpp:24 std::vector<App::QRow> App:: (consecutive skipped rows fold into "N skipped items", Enter expands) | missing |
+| NP-66 | Queue row menu (`menu_queue_row`) | done Queue.cpp:215 void App::openQueueRowMenu (w or right click: Play this now, Play from here, Remove, View parts...; mock: itemAction {kind queue, action playNow / remove}) | missing |
+| NP-67 | Select, selection bar and selection menu | done Queue.cpp:440 k == 'v' && has && !q.skippe (v marks, V opens Roon's select menu (all, none, played, skipped, from here, added by me / others)) | missing |
+| NP-68 | Move menu (`queue_move_menu`) | done Queue.cpp:447 k == 'N' // k == 'E' (N / E: queueMoveTo {ids, to next / end}; mock: queueMoveTo {to next}) | missing |
+| NP-69 | Remove selected | done Queue.cpp:457 removeQueueItem (d removes the marked rows; mock: removeQueueItem x2) | missing |
 | NP-70 | Drag to reorder | n/a (drag and drop; keys J and K move queue rows) | missing |
-| NP-71 | Queue parts window (`win_queue_parts`) | missing | missing |
+| NP-71 | Queue parts window (`win_queue_parts`) | done Queue.cpp:271 void App::openQueueParts (queueParts {id}; parts with Play this now / Play from here) | missing |
 | NP-72 | Performers list (`queue_performers_menu`) | missing | missing |
-| NP-73 | Undo play (`win_undo_play`) | missing | missing |
-| NP-74 | Radio panel, idle: the Yes/No switch | missing | missing |
-| NP-75 | Radio panel, running: seed and status | missing | missing |
-| NP-76 | Limit Roon Radio to library | missing | missing |
+| NP-73 | Undo play (`win_undo_play`) | done Playback.cpp:46 void App::playFeedbackChange (the toast shows Roon's text and "u: Undo" while canUndo; u sends undo {zone}) | missing |
+| NP-74 | Radio panel, idle: the Yes/No switch | done Queue.cpp:90 Automatically pick music bas (Yes / No; mock: radio {on, zone}) | missing |
+| NP-75 | Radio panel, running: seed and status | done Queue.cpp:85 radio = "Roon Radio · " (seed, End; mock: endRadio path) | missing |
+| NP-76 | Limit Roon Radio to library | done Queue.cpp:402 k == 'b' && jbool(m_store.pr (b; setRadioLibraryOnly {on}) | missing |
 | NP-77 | End radio | done Views.cpp:442 (key r while running) | missing |
-| NP-78 | Radio ⋮ menu (`radio_add_menu`) | missing | missing |
-| NP-79 | Radio recommendation card and thumbs | missing | missing |
-| NP-80 | Thumbs-down feedback popup | missing | missing |
-| NP-81 | "Added to queue" popup | missing | missing |
+| NP-78 | Radio ⋮ menu (`radio_add_menu`) | done Queue.cpp:258 void App::openRadioMenu (; opens explicit filter, library only, Copy Roon Radio Debug ID; mock: setRadioExplicitFilter {on true}) | missing |
+| NP-79 | Radio recommendation card and thumbs | done Queue.cpp:108 Next pick: (a adds, A picks another; radioRecommendation {on} follows the page) | missing |
+| NP-80 | Thumbs-down feedback popup | done Queue.cpp:243 void App::openRadioFeedback (radioThumbDown then radioFeedback {id, key}) | missing |
+| NP-81 | "Added to queue" popup | done Queue.cpp:111 ADDED TO QUEUE: (after radioAddToQueue) | missing |
 | NP-82 | "Coming up in N seconds" radio bar | missing | missing |
 | NP-83 | Disable Roon Radio notifications prompt | missing | missing |
-| NP-84 | "Be the DJ" (`dialog_mortal_combat`) | missing | missing |
-| NP-85 | Endpoint list and rename | missing | missing |
-| NP-86 | Level slider | missing | missing |
-| NP-87 | + and - buttons | missing | missing |
-| NP-88 | Incremental volume (no level) | missing | missing |
-| NP-89 | Mute per endpoint | missing | missing |
-| NP-90 | Mute all / UnMute all | missing | missing |
-| NP-91 | Fixed and unavailable controls | missing | missing |
-| NP-92 | Standby and zone buttons row | missing | missing |
+| NP-84 | "Be the DJ" (`dialog_mortal_combat`) | done Queue.cpp:313 void App::openBeTheDj (B; items, VS, Reload suggestions (radioPickAnother {ids})) | missing |
+| NP-85 | Endpoint list and rename | done Playback.cpp:100 Rename endpoint (volume panel (F2 or click on vol): endpoint rows, outputRename) | missing |
+| NP-86 | Level slider | done Playback.cpp:112 pField("Level" (Left / Right step with volumeStep {output, dir, limit}; Enter types an exact level: volume {output, value}; mock: volumeStep {dir up}) | missing |
+| NP-87 | + and - buttons | done Playback.cpp:56 void App::volumeStep (- and + in the panel; soft limit rule) | missing |
+| NP-88 | Incremental volume (no level) | done Playback.cpp:109 Volume down (incremental control: volumeStep) | missing |
+| NP-89 | Mute per endpoint | done Playback.cpp:118 pToggle("Mute" (per endpoint) | missing |
+| NP-90 | Mute all / UnMute all | done Playback.cpp:131 UnMute all (muteAll {on}) | missing |
+| NP-91 | Fixed and unavailable controls | done Playback.cpp:120 Volume control is fixed (Fixed, unavailable and TemporarilyUnavailable texts) | missing |
+| NP-92 | Standby and zone buttons row | done Playback.cpp:134 pItem("Sleep timer" (standby toggles and Sleep timer, Display zone, MUSE, Transfer zone, Device setup, Zone settings) | missing |
 | NP-93 | Volume limits nag (`popup_zone_volume_limits_nag`) | missing | missing |
 | NP-94 | Volume limits tip (`popup_zone_volume_limits_tip`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | NP-95 | Volume OSD (`volume_feedback_panel`) | missing | missing |
-| NP-96 | Signal path window: endpoints and quality | missing | missing |
-| NP-97 | Stage chain and bubbles | partial Views.cpp:389 (missing: click a stage for Learn more) (the stage chain with dots) | missing |
-| NP-98 | Stage titles and explanations (Roon core stages) | missing | missing |
-| NP-99 | Device and vendor DSP stages | missing | missing |
-| NP-100 | Stage explanation popup (`win_signal_path_description`) | missing | missing |
-| NP-101 | Sleep timer dialog: duration and Set / Cancel | missing | missing |
-| NP-102 | Sleep timer status line and badge | missing | missing |
+| NP-96 | Signal path window: endpoints and quality | done Playback.cpp:161 void App::openSignalPath (F3 or click the dot; mock: panel) | missing |
+| NP-97 | Stage chain and bubbles | done Playback.cpp:177 std::string("● ") (stage chain with the dot, title and subtitle) | missing |
+| NP-98 | Stage titles and explanations (Roon core stages) | done Playback.cpp:177 s(st, "subtitle") (titles and subtitles are Roon's, from loomd) | missing |
+| NP-99 | Device and vendor DSP stages | done Playback.cpp:177 s(st, "subtitle") (vendor stages come the same way) | missing |
+| NP-100 | Stage explanation popup (`win_signal_path_description`) | done Playback.cpp:180 addWrapped(rows, learn, true (Enter on a stage toggles its learn-more text) | missing |
+| NP-101 | Sleep timer dialog: duration and Set / Cancel | done Playback.cpp:188 void App::openSleepTimer (F4; mock: zoneSetting {key sleep, value 45}) | missing |
+| NP-102 | Sleep timer status line and badge | done Playback.cpp:195 Playback will stop at the en (status line) | missing |
 | NP-103 | Phone queue page | n/a (phone layout) | missing |
 
 ## Zones, grouping, transfer, zone settings, audio devices, displays
@@ -679,119 +679,119 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
 | ZN-01 | Open the zone picker | done App.cpp:718 (key z or click on the zone name) | missing |
-| ZN-02 | Zone rows: icon, zone name, one line per endpoint | missing | missing |
-| ZN-03 | Device detail line under each endpoint | missing | missing |
-| ZN-04 | Private audio output badge | missing | missing |
-| ZN-05 | Zone not available marker | missing | missing |
-| ZN-06 | Rename an endpoint inline | missing | missing |
+| ZN-02 | Zone rows: icon, zone name, one line per endpoint | done Zones.cpp:29 void App::openZoneList (z or click the zone name: zone rows with one line per endpoint) | missing |
+| ZN-03 | Device detail line under each endpoint | done Zones.cpp:61 line += " · " + s(o, "device (device and address under each endpoint) | missing |
+| ZN-04 | Private audio output badge | done Zones.cpp:72 Private audio output | missing |
+| ZN-05 | Zone not available marker | done Zones.cpp:67 Zone is not available | missing |
+| ZN-06 | Rename an endpoint inline | done Playback.cpp:100 openPrompt("Rename endpoint" (outputRename {output, name}) | missing |
 | ZN-07 | Select a zone | done App.cpp:401 (Enter in the picker) | missing |
 | ZN-08 | Per-zone play / pause button | done App.cpp:404 (Space in the picker) | missing |
-| ZN-09 | Now playing text on a zone row | missing | missing |
-| ZN-10 | Pause all | missing | missing |
-| ZN-11 | Group button | missing | missing |
-| ZN-12 | No zones message | missing | missing |
+| ZN-09 | Now playing text on a zone row | done Zones.cpp:51 what += " — " + s(np, "artis (now playing on each zone row) | missing |
+| ZN-10 | Pause all | done Zones.cpp:77 pauseAllZones | missing |
+| ZN-11 | Group button | done Zones.cpp:80 pItem("Group..." | missing |
+| ZN-12 | No zones message | done Zones.cpp:36 No zones yet | missing |
 | ZN-13 | Footer empty state | missing | missing |
-| ZN-14 | Minimal zone list (`popup_zones`) | missing | missing |
-| ZN-15 | "Transfer zone" menu item | missing | missing |
-| ZN-16 | "Zone settings" menu item | missing | missing |
-| ZN-17 | "Device setup" menu item | missing | missing |
-| ZN-18 | "MUSE" menu item | missing | missing |
+| ZN-14 | Minimal zone list (`popup_zones`) | done Zones.cpp:29 void App::openZoneList (the zone list is the minimal popup too) | missing |
+| ZN-15 | "Transfer zone" menu item | done Zones.cpp:103 Transfer zone (M on a zone row) | missing |
+| ZN-16 | "Zone settings" menu item | done Zones.cpp:104 Zone settings | missing |
+| ZN-17 | "Device setup" menu item | done Zones.cpp:105 Device setup | missing |
+| ZN-18 | "MUSE" menu item | done Zones.cpp:106 items.push_back({"MUSE" | missing |
 | ZN-19 | Choose the endpoint to set up | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ZN-20 | Dialog frame | missing | missing |
-| ZN-21 | Ungroup link | missing | missing |
-| ZN-22 | "Currently in zone" list | missing | missing |
-| ZN-23 | "Add to zone" list | missing | missing |
-| ZN-24 | Zones that cannot join, with "Why?" | missing | missing |
-| ZN-25 | "Why?" popup (`win_group_endpoint_unavailable`, popups.broo:1400) | missing | missing |
-| ZN-26 | Zone info popup (`win_endpoint_description`, popups.broo:1202) | missing | missing |
-| ZN-27 | Save the grouping | missing | missing |
-| ZN-28 | Cancel grouping | missing | missing |
-| ZN-29 | Transfer dialog layout | missing | missing |
-| ZN-30 | Transfer action and errors | missing | missing |
-| ZN-31 | Open Zone settings | missing | missing |
-| ZN-32 | Zone name | missing | missing |
+| ZN-20 | Dialog frame | done Zones.cpp:139 void App::openGroup | missing |
+| ZN-21 | Ungroup link | done Zones.cpp:209 pItem("Ungroup" (ungroup {zone}) | missing |
+| ZN-22 | "Currently in zone" list | done Zones.cpp:165 Currently in zone (first endpoint locked) | missing |
+| ZN-23 | "Add to zone" list | done Zones.cpp:182 Add to zone (from linkCandidates) | missing |
+| ZN-24 | Zones that cannot join, with "Why?" | done Zones.cpp:203 can't be grouped here | missing |
+| ZN-25 | "Why?" popup (`win_group_endpoint_unavailable`, popups.broo:1400) | done Zones.cpp:205 It is only possible to group | missing |
+| ZN-26 | Zone info popup (`win_endpoint_description`, popups.broo:1202) | done Zones.cpp:113 void App::openZoneInfo | missing |
+| ZN-27 | Save the grouping | done Zones.cpp:217 m_ipc.call("group" (mock: group {zone, outputs [two ids]}) | missing |
+| ZN-28 | Cancel grouping | done Zones.cpp:220 pItem("Cancel" | missing |
+| ZN-29 | Transfer dialog layout | done Zones.cpp:226 void App::openTransfer | missing |
+| ZN-30 | Transfer action and errors | done Zones.cpp:245 m_ipc.call("transfer" (zoneOp texts and errors shown) | missing |
+| ZN-31 | Open Zone settings | done Zones.cpp:256 void App::openZoneSettings | missing |
+| ZN-32 | Zone name | done Zones.cpp:270 "Grouped zone name" (zoneSetting {key name}) | missing |
 | ZN-33 | Zone icon row | n/a (zone icons are pictures) | missing |
 | ZN-34 | Zone icon picker (`popup_zone_icon_picker`, popups.broo:2688) | n/a (zone icons are pictures) | missing |
-| ZN-35 | "Zone options" header | missing | missing |
-| ZN-36 | Crossfade time | missing | missing |
-| ZN-37 | Volume leveling | missing | missing |
-| ZN-38 | Target volume level | missing | missing |
-| ZN-39 | Volume adjustment when loudness is unknown | missing | missing |
-| ZN-40 | Audio devices of the zone | missing | missing |
-| ZN-41 | DEVICE INFO link | missing | missing |
-| ZN-42 | Auto Standby button | missing | missing |
-| ZN-43 | Volume Limits button | missing | missing |
-| ZN-44 | Device Setup button | missing | missing |
+| ZN-35 | "Zone options" header | done Zones.cpp:273 Zone options | missing |
+| ZN-36 | Crossfade time | done Zones.cpp:276 Crossfade time | missing |
+| ZN-37 | Volume leveling | done Zones.cpp:283 Volume leveling | missing |
+| ZN-38 | Target volume level | done Zones.cpp:289 Target volume level | missing |
+| ZN-39 | Volume adjustment when loudness is unknown | done Zones.cpp:298 Volume adjustment when loudn | missing |
+| ZN-40 | Audio devices of the zone | done Zones.cpp:305 Audio devices in group | missing |
+| ZN-41 | DEVICE INFO link | done Zones.cpp:308 DEVICE INFO | missing |
+| ZN-42 | Auto Standby button | done Zones.cpp:310 Auto Standby | missing |
+| ZN-43 | Volume Limits button | done Zones.cpp:312 Volume Limits | missing |
+| ZN-44 | Device Setup button | done Zones.cpp:313 Device Setup | missing |
 | ZN-45 | Volume limits tip | missing | missing |
-| ZN-46 | Auto standby popup | missing | missing |
-| ZN-47 | Standby delay choices | missing | missing |
-| ZN-48 | Volume limits popup frame | missing | missing |
-| ZN-49 | Comfort limit | missing | missing |
-| ZN-50 | Safety limits | missing | missing |
-| ZN-51 | Device limits (read-only) | missing | missing |
-| ZN-52 | Reset, Save, Cancel | missing | missing |
-| ZN-53 | Dialog frame | missing | missing |
-| ZN-54 | Product header and "Identify this device" | missing | missing |
-| ZN-55 | Bridged product | missing | missing |
-| ZN-56 | Private zone | missing | missing |
-| ZN-57 | Exclusive mode | missing | missing |
-| ZN-58 | DSD playback strategy | missing | missing |
-| ZN-59 | MQA capabilities | missing | missing |
-| ZN-60 | Volume control | missing | missing |
-| ZN-61 | Resync Delay | missing | missing |
-| ZN-62 | External source controls | missing | missing |
-| ZN-63 | Show advanced | missing | missing |
-| ZN-64 | AirPlay compatibility mode | missing | missing |
-| ZN-65 | Squeezebox: Now playing display | missing | missing |
-| ZN-66 | Squeezebox: Now playing display (Second Screen) | missing | missing |
-| ZN-67 | Squeezebox: Standby display | missing | missing |
-| ZN-68 | Squeezebox: Display brightness | missing | missing |
-| ZN-69 | Squeezebox: Time zone | missing | missing |
-| ZN-70 | Squeezebox: 24 hour clock | missing | missing |
-| ZN-71 | Squeezebox: FLAC compression | missing | missing |
-| ZN-72 | Max sample rate (PCM) | missing | missing |
-| ZN-73 | Max bits per sample (PCM) | missing | missing |
-| ZN-74 | Max sample rate (DSD) | missing | missing |
-| ZN-75 | RAAT: Zone grouping delay | missing | missing |
-| ZN-76 | RAAT: Clock master priority | missing | missing |
-| ZN-77 | Enable MQA core decoder | missing | missing |
-| ZN-78 | RAAT: Disable MQA USB HID protocol | missing | missing |
-| ZN-79 | RAAT: Enable event mode | missing | missing |
-| ZN-80 | RAAT: Enable integer mode | missing | missing |
-| ZN-81 | RAAT: Force max volume | missing | missing |
-| ZN-82 | RAAT: Use maximum buffer size | missing | missing |
-| ZN-83 | RAAT: Use power-of-2 buffer sizes | missing | missing |
-| ZN-84 | RAAT: misreporting workaround | missing | missing |
-| ZN-85 | RAAT: Buffer size | missing | missing |
-| ZN-86 | Devialet: Buffer size | missing | missing |
-| ZN-87 | Channel layout | missing | missing |
-| ZN-88 | Send stereo/mono content as the layout | missing | missing |
-| ZN-89 | Swap rear and surround channels | missing | missing |
-| ZN-90 | Multichannel mixing | missing | missing |
-| ZN-91 | Add external source control menu | missing | missing |
+| ZN-46 | Auto standby popup | done Zones.cpp:352 Roon will automatically set  (zoneSetupBegin {kind autoStandby}) | missing |
+| ZN-47 | Standby delay choices | done Zones.cpp:356 zoneSetupAutoStandby | missing |
+| ZN-48 | Volume limits popup frame | done Zones.cpp:366 Set volume limits for safe a | missing |
+| ZN-49 | Comfort limit | done Zones.cpp:377 Comfort limit | missing |
+| ZN-50 | Safety limits | done Zones.cpp:380 Safety limits | missing |
+| ZN-51 | Device limits (read-only) | done Zones.cpp:386 Device limits | missing |
+| ZN-52 | Reset, Save, Cancel | done Zones.cpp:392 zoneSetupVolumeLimitsReset (Reset, Save, Cancel) | missing |
+| ZN-53 | Dialog frame | done Zones.cpp:338 const std::string title = ki | missing |
+| ZN-54 | Product header and "Identify this device" | done Zones.cpp:402 Identify this device | missing |
+| ZN-55 | Bridged product | done Zones.cpp:399 Bridge device | missing |
+| ZN-56 | Private zone | done Zones.cpp:411 zoneSetupSet (Private zone and every other field the loomd setup lists (switch, choice, number, sources)) | missing |
+| ZN-57 | Exclusive mode | done Zones.cpp:410 type == "switch" (Exclusive mode) | missing |
+| ZN-58 | DSD playback strategy | done Zones.cpp:414 type == "choice" (DSD playback strategy) | missing |
+| ZN-59 | MQA capabilities | done Zones.cpp:414 type == "choice" (MQA capabilities) | missing |
+| ZN-60 | Volume control | done Zones.cpp:414 type == "choice" (Volume control) | missing |
+| ZN-61 | Resync Delay | done Zones.cpp:414 type == "choice" (Resync Delay) | missing |
+| ZN-62 | External source controls | done Zones.cpp:437 type == "sources" (External source controls) | missing |
+| ZN-63 | Show advanced | done Zones.cpp:471 Show advanced | missing |
+| ZN-64 | AirPlay compatibility mode | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-65 | Squeezebox: Now playing display | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-66 | Squeezebox: Now playing display (Second Screen) | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-67 | Squeezebox: Standby display | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-68 | Squeezebox: Display brightness | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-69 | Squeezebox: Time zone | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-70 | Squeezebox: 24 hour clock | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-71 | Squeezebox: FLAC compression | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-72 | Max sample rate (PCM) | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-73 | Max bits per sample (PCM) | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-74 | Max sample rate (DSD) | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-75 | RAAT: Zone grouping delay | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-76 | RAAT: Clock master priority | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-77 | Enable MQA core decoder | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-78 | RAAT: Disable MQA USB HID protocol | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-79 | RAAT: Enable event mode | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-80 | RAAT: Enable integer mode | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-81 | RAAT: Force max volume | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-82 | RAAT: Use maximum buffer size | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-83 | RAAT: Use power-of-2 buffer sizes | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-84 | RAAT: misreporting workaround | done Zones.cpp:410 type == "switch" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-85 | RAAT: Buffer size | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-86 | Devialet: Buffer size | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-87 | Channel layout | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-88 | Send stereo/mono content as the layout | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-89 | Swap rear and surround channels | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-90 | Multichannel mixing | done Zones.cpp:414 type == "choice" (a field of the Device Setup list from loomd, drawn generically (switch, choice or number)) | missing |
+| ZN-91 | Add external source control menu | done Zones.cpp:465 Add external source control | missing |
 | ZN-92 | Find your device (`dialog_device_picker`) | missing | missing |
-| ZN-93 | Endpoint setting help texts | missing | missing |
-| ZN-94 | "This PC" group | missing | missing |
-| ZN-95 | "Connected to Roon Server" group | missing | missing |
-| ZN-133 | Scan for devices | missing | missing |
-| ZN-96 | Device tile | missing | missing |
-| ZN-97 | Enable button | missing | missing |
+| ZN-93 | Endpoint setting help texts | done Zones.cpp:469 addWrapped(rows, jstr(f, "he (help text under each field) | missing |
+| ZN-94 | "This PC" group | done Zones.cpp:522 This PC | missing |
+| ZN-95 | "Connected to Roon Server" group | done Zones.cpp:522 Connected to Roon Server | missing |
+| ZN-133 | Scan for devices | done Zones.cpp:527 Scan for devices (audioDeviceRefresh) | missing |
+| ZN-96 | Device tile | done Zones.cpp:513 void App::openAudioDevices | missing |
+| ZN-97 | Enable button | done Zones.cpp:571 m_ipc.call("enableAudioDevic (Enter on a disabled device) | missing |
 | ZN-98 | Identify the product while enabling (naming flow) | missing | missing |
-| ZN-99 | Status line | missing | missing |
+| ZN-99 | Status line | done Zones.cpp:537 s(d, "statusText") | missing |
 | ZN-100 | Rename the zone of a device | missing | missing |
-| ZN-101 | HDMI display badge | missing | missing |
-| ZN-102 | Output name and system output text | missing | missing |
-| ZN-103 | Connection caption | missing | missing |
-| ZN-104 | Uncertified Roon Ready device | missing | missing |
+| ZN-101 | HDMI display badge | done Zones.cpp:544 s(d, "hdmiText") | missing |
+| ZN-102 | Output name and system output text | done Zones.cpp:545 s(d, "outputText") | missing |
+| ZN-103 | Connection caption | done Zones.cpp:547 s(d, "connectionText") | missing |
+| ZN-104 | Uncertified Roon Ready device | done Zones.cpp:542 (Uncertified) | missing |
 | ZN-105 | Uncertified Roon Ready dialog (`dialog_uncertified_roonready`, settings_audio.broo:1270) | missing | missing |
-| ZN-106 | Device settings menu | missing | missing |
-| ZN-107 | Menu: Retry | missing | missing |
-| ZN-108 | Menu: Remove (HQPlayer) | missing | missing |
-| ZN-109 | Menu: Force Exit | missing | missing |
-| ZN-110 | Menu: Disable | missing | missing |
-| ZN-111 | Device info popup (`menu_audiodevice_info`, settings.broo:5856) | missing | missing |
+| ZN-106 | Device settings menu | done Zones.cpp:577 void App::openDeviceMenu | missing |
+| ZN-107 | Menu: Retry | done Zones.cpp:587 retryAudioDevice | missing |
+| ZN-108 | Menu: Remove (HQPlayer) | done Zones.cpp:589 removeAudioDevice | missing |
+| ZN-109 | Menu: Force Exit | done Zones.cpp:591 forceExitAudioDevice | missing |
+| ZN-110 | Menu: Disable | done Zones.cpp:593 disableAudioDevice | missing |
+| ZN-111 | Device info popup (`menu_audiodevice_info`, settings.broo:5856) | done Zones.cpp:596 pushPanel("Device info" | missing |
 | ZN-112 | Show or hide uncommon devices | missing | missing |
-| ZN-113 | Device sections by kind | missing | missing |
+| ZN-113 | Device sections by kind | done Zones.cpp:533 sec == "roonReady" | missing |
 | ZN-114 | Squeezebox section | missing | missing |
 | ZN-115 | HQPlayer section | missing | missing |
 | ZN-116 | Add HQPlayer dialog (`dialog_add_hqplayer`, settings_audio.broo:1341) | missing | missing |
@@ -800,17 +800,17 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ZN-119 | Older software warning | missing | missing |
 | ZN-120 | Find Roon OS devices (`dialog_configure_roonos`, settings.broo:4131) | missing | missing |
 | ZN-121 | Endpoint settings menu (`menu_endpoint_settings`, popups.broo:4138) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ZN-122 | Open the Displays dialog | missing | missing |
-| ZN-123 | Display now / Stop display | missing | missing |
-| ZN-124 | Start on playback | missing | missing |
-| ZN-125 | No displays | missing | missing |
-| ZN-126 | Settings > Displays list | missing | missing |
-| ZN-127 | Display menu: Rename display | missing | missing |
-| ZN-128 | Display menu: Disable display / Enable display | missing | missing |
-| ZN-129 | Display menu: Enable lyrics | missing | missing |
-| ZN-130 | Rename display dialog (`new_dialog_rename_display_zone`) | missing | missing |
-| ZN-131 | Web display block | missing | missing |
-| ZN-132 | Mute all / UnMute all | missing | missing |
+| ZN-122 | Open the Displays dialog | done Zones.cpp:655 void App::openDisplays | missing |
+| ZN-123 | Display now / Stop display | done Zones.cpp:667 Display on (Stop display) (setDisplayMode now / stop) | missing |
+| ZN-124 | Start on playback | done Zones.cpp:670 Start on playback | missing |
+| ZN-125 | No displays | done Zones.cpp:660 No available displays | missing |
+| ZN-126 | Settings > Displays list | done Zones.cpp:655 void App::openDisplays (Settings > Displays opens the same list) | missing |
+| ZN-127 | Display menu: Rename display | done Zones.cpp:671 Rename display | missing |
+| ZN-128 | Display menu: Disable display / Enable display | done Zones.cpp:675 Disable display | missing |
+| ZN-129 | Display menu: Enable lyrics | done Zones.cpp:677 Enable lyrics | missing |
+| ZN-130 | Rename display dialog (`new_dialog_rename_display_zone`) | done Zones.cpp:672 openPrompt("Display name" | missing |
+| ZN-131 | Web display block | done Zones.cpp:680 Web display: (address, copied with OSC 52) | missing |
+| ZN-132 | Mute all / UnMute all | done Playback.cpp:131 rows.push_back(pItem(all ? " | missing |
 
 ## MUSE (DSP engine)
 
@@ -905,68 +905,68 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| ST-01 | Tab menu and tab order | missing | missing |
+| ST-01 | Tab menu and tab order | done Settings.cpp:48 void App::openSettings (Settings tab list, : opens it) | missing |
 | ST-02 | Open Settings with Ctrl+, | missing | missing |
 | ST-03 | Quill API tab (`settings_quill_api_*`) | missing | missing |
 | ST-04 | Bits, Dev and Drops tabs (`settings_bits`, `settings_dev`, `settings_drops`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-05 | Account tab (`settings_account_pane`) | excluded | excluded |
-| ST-10 | Server card and Disconnect | missing | missing |
+| ST-10 | Server card and Disconnect | done Settings.cpp:85 pItem("Disconnect" (disconnectCore) | missing |
 | ST-11 | "Signed in as", My Roon account link, log out | excluded | excluded |
 | ST-12 | Language dropdown and "Help translate Roon" | n/a (Roon UI language: the TUI ships Roon's English texts only) | missing |
 | ST-13 | Always show the sidebar | n/a (no sidebar in a terminal) | missing |
 | ST-14 | Show playlists in the sidebar | n/a (no sidebar in a terminal) | missing |
-| ST-15 | Customize album display (entry) | missing | missing |
+| ST-15 | Customize album display (entry) | done Settings.cpp:158 void App::openAlbumDisplay | missing |
 | ST-16 | Allow for more covers and photos | n/a (cover and photo sizes: pixel only) | missing |
-| ST-17 | Show hidden tracks and albums, with help popup | missing | missing |
-| ST-18 | Folder browser shows cover art when available | missing | missing |
-| ST-19 | Show composer credits | missing | missing |
-| ST-20 | Show Essentials for all artists | missing | missing |
-| ST-21 | Languages for artist and album names | missing | missing |
-| ST-22 | Editorial sources | missing | missing |
+| ST-17 | Show hidden tracks and albums, with help popup | done Settings.cpp:87 Show hidden tracks and album | missing |
+| ST-18 | Folder browser shows cover art when available | done Settings.cpp:89 Folder browser shows cover a | missing |
+| ST-19 | Show composer credits | done Settings.cpp:91 Show composer credits | missing |
+| ST-20 | Show Essentials for all artists | done Settings.cpp:95 Show Essentials for all arti (essentialsShowAll) | missing |
+| ST-21 | Languages for artist and album names | done Settings.cpp:171 void App::openNameLanguages | missing |
+| ST-22 | Editorial sources | done Settings.cpp:196 void App::openEditorialSourc | missing |
 | ST-23 | `dialog_metadata_localization_preferences` | missing | missing |
 | ST-24 | `dialog_metadata_content_preferences` | missing | missing |
-| ST-25 | Album page preferences: track numbers, playlist links, track tag links | missing | missing |
-| ST-26 | Show library counts for recordings | missing | missing |
-| ST-27 | Artist page preferences: Essentials | missing | missing |
-| ST-28 | Show Drops creation suggestions | missing | missing |
-| ST-29 | Browser sort preferences | missing | missing |
-| ST-30 | Listen Later preferences: Show Listen Later on Home | missing | missing |
-| ST-31 | Customize when items are marked as played (`dialog_listen_later_preferences`) | missing | missing |
-| ST-32 | Streaming content preferences: service preference | missing | missing |
-| ST-33 | Prefer edited versions ("Clean") | missing | missing |
-| ST-34 | MQA preference | missing | missing |
+| ST-25 | Album page preferences: track numbers, playlist links, track tag links | done Settings.cpp:99 Show track numbers | missing |
+| ST-26 | Show library counts for recordings | done Settings.cpp:102 Show library counts for reco | missing |
+| ST-27 | Artist page preferences: Essentials | done Settings.cpp:95 Show Essentials for all arti | missing |
+| ST-28 | Show Drops creation suggestions | done Settings.cpp:105 Show Drops creation suggesti | missing |
+| ST-29 | Browser sort preferences | done Settings.cpp:108 Subgenres sort | missing |
+| ST-30 | Listen Later preferences: Show Listen Later on Home | done Settings.cpp:123 Show Listen Later on Home | missing |
+| ST-31 | Customize when items are marked as played (`dialog_listen_later_preferences`) | done Settings.cpp:125 Customize when items are mar (listenLaterThreshold {key, value}) | missing |
+| ST-32 | Streaming content preferences: service preference | done Settings.cpp:141 Streaming service preference (corePreferredStreamingService) | missing |
+| ST-33 | Prefer edited versions ("Clean") | done Settings.cpp:148 Prefer edited versions (corePref {key preferEdited}) | missing |
+| ST-34 | MQA preference | done Settings.cpp:150 MQA preference (corePref {key mqa}) | missing |
 | ST-40 | Dialog with live preview | n/a (pixel preview of album cells) | missing |
-| ST-41 | Listen later, favorite and banned badges | missing | missing |
-| ST-42 | Pick badge and rating | missing | missing |
-| ST-43 | In library, TIDAL, explicit and compilation badges | missing | missing |
-| ST-44 | Qobuz, KKBOX, nugs and MQA badges | missing | missing |
-| ST-45 | Live and bootleg badges | missing | missing |
-| ST-46 | Album format and dynamic range | missing | missing |
-| ST-47 | Album version | missing | missing |
-| ST-50 | Folders list | missing | missing |
-| ST-51 | Row status lines | missing | missing |
+| ST-41 | Listen later, favorite and banned badges | done Settings.cpp:162 {"albumFavorite", "Favorite" (Customize album display: the badges are prefs.album* switches) | missing |
+| ST-42 | Pick badge and rating | done Settings.cpp:162 {"albumPick", "Pick badge"} | missing |
+| ST-43 | In library, TIDAL, explicit and compilation badges | done Settings.cpp:163 {"albumInLibrary", "In libra | missing |
+| ST-44 | Qobuz, KKBOX, nugs and MQA badges | done Settings.cpp:163 {"albumQobuz", "Qobuz"} | missing |
+| ST-45 | Live and bootleg badges | done Settings.cpp:164 {"albumLive", "Live"} | missing |
+| ST-46 | Album format and dynamic range | done Settings.cpp:164 {"albumFormat", "Format"} | missing |
+| ST-47 | Album version | done Settings.cpp:165 {"albumVersion", "Version"} | missing |
+| ST-50 | Folders list | done Settings.cpp:239 void App::openSettingsStorag | missing |
+| ST-51 | Row status lines | done Settings.cpp:255 Watching for new files in re | missing |
 | ST-52 | iTunes Libraries (legacy) section | missing | missing |
-| ST-53 | Location menu (`menu_location`) | missing | missing |
-| ST-54 | Remove folder confirmation | missing | missing |
-| ST-55 | Add folder | missing | missing |
-| ST-56 | `dialog_edit_location` (Add / Edit storage location) | missing | missing |
-| ST-57 | Ignored paths | missing | missing |
-| ST-58 | Automatic rescan interval and Schedule | missing | missing |
-| ST-59 | Folder chooser (`dialog_filebrowser`) | missing | missing |
-| ST-60 | New folder (`dialog_new_folder`) | missing | missing |
+| ST-53 | Location menu (`menu_location`) | done Settings.cpp:284 void App::openStorageMenu (Force rescan, Disable / Enable, Edit, Remove) | missing |
+| ST-54 | Remove folder confirmation | done Settings.cpp:296 Remove the folder (y/n confirm; storageRemove) | missing |
+| ST-55 | Add folder | done Settings.cpp:245 pItem("Add folder" | missing |
+| ST-56 | `dialog_edit_location` (Add / Edit storage location) | done Settings.cpp:337 void App::openStorageOptions | missing |
+| ST-57 | Ignored paths | done Settings.cpp:351 Ignored paths | missing |
+| ST-58 | Automatic rescan interval and Schedule | done Settings.cpp:347 Automatic rescan interval | missing |
+| ST-59 | Folder chooser (`dialog_filebrowser`) | done Settings.cpp:304 void App::openStorageBrowse (storageDrives, storageEntries, up, New folder) | missing |
+| ST-60 | New folder (`dialog_new_folder`) | done Settings.cpp:321 storageNewFolder | missing |
 | ST-61 | `win_confirm_legacy_itunes_remove` | missing | missing |
-| ST-62 | Add network share (`dialog_add_share`) | missing | missing |
+| ST-62 | Add network share (`dialog_add_share`) | done Settings.cpp:386 void App::openAddShare (storageAddShare) | missing |
 | ST-63 | `dialog_settings_folders` (Folders dialog from the importer) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-64 | Add music dialog (`dialog_add_music`) and drag-and-drop import | missing | missing |
 | ST-65 | Import location picker (`win_importlocation_picker`, `win_importlocation_adder`) | missing | missing |
 | ST-66 | `popup_filesystementry` | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ST-70 | Service status lists | missing | missing |
+| ST-70 | Service status lists | done Settings.cpp:406 void App::openSettingsServic | missing |
 | ST-71 | Sign in / sign out / edit account of a service | excluded | excluded |
-| ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | missing | missing |
-| ST-73 | Scrobble tracks from Live Radio | missing | missing |
-| ST-80 | Accept connections from remotes | missing | missing |
-| ST-81 | Find Roon OS (`dialog_configure_roonos`) | missing | missing |
-| ST-82 | Server name | missing | missing |
+| ST-72 | Streaming quality and "Sync library now" (inside the account dialog) | done Settings.cpp:427 serviceSetStreamQuality (Streaming quality and Sync library now) | missing |
+| ST-73 | Scrobble tracks from Live Radio | done Settings.cpp:437 Scrobble tracks from Live Ra | missing |
+| ST-80 | Accept connections from remotes | done Settings.cpp:453 Accept connections from remo | missing |
+| ST-81 | Find Roon OS (`dialog_configure_roonos`) | done Settings.cpp:454 Find Roon OS (roonOsScan) | missing |
+| ST-82 | Server name | done Settings.cpp:448 "Server name" (coreSetMachineName) | missing |
 | ST-83 | Keep screen awake | n/a (desktop: keeps a window's screen awake) | missing |
 | ST-84 | Theme | n/a (theme and colour schemes: loom-tui follows the terminal (--theme)) | missing |
 | ST-85 | Text size | n/a (font and text size) | missing |
@@ -975,67 +975,67 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-88 | Enable on-screen keyboard | n/a (on-screen keyboard: touch) | missing |
 | ST-89 | Show hover tooltips | n/a (hover-only effects) | missing |
 | ST-90 | Lock Screen controls (`dialog_ios_lockscreen_warning`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ST-91 | Roon Radio notifications | missing | missing |
+| ST-91 | Roon Radio notifications | done Settings.cpp:457 Roon Radio notifications | missing |
 | ST-92 | Clear image cache | n/a (image cache) | missing |
-| ST-93 | Enable Squeezebox support | missing | missing |
-| ST-94 | HQPlayer | missing | missing |
-| ST-95 | Subnet for Linn streaming | missing | missing |
-| ST-96 | Enable local RAATServer | missing | missing |
+| ST-93 | Enable Squeezebox support | done Settings.cpp:460 Enable Squeezebox support | missing |
+| ST-94 | HQPlayer | done Settings.cpp:462 Add HQPlayer (coreAddHqPlayer) | missing |
+| ST-95 | Subnet for Linn streaming | done Settings.cpp:467 Subnet for Linn streaming | missing |
+| ST-96 | Enable local RAATServer | done Settings.cpp:476 Enable local RAATServer | missing |
 | ST-100 | Intro, "Learn more" and store buttons | missing | missing |
-| ST-101 | Status block | missing | missing |
-| ST-102 | Tailscale remote access | missing | missing |
-| ST-103 | Perform Connectivity Test | missing | missing |
+| ST-101 | Status block | done Settings.cpp:496 rows.push_back(pField("Statu | missing |
+| ST-102 | Tailscale remote access | done Settings.cpp:501 Tailscale remote access | missing |
+| ST-103 | Perform Connectivity Test | done Settings.cpp:502 Perform Connectivity Test | missing |
 | ST-104 | Diagnostics for support | missing | missing |
-| ST-105 | Listening port, Reset, advanced | missing | missing |
+| ST-105 | Listening port, Reset, advanced | done Settings.cpp:503 Listening port | missing |
 | ST-106 | `dialog_roon_mobile_confirm_deauthorize` | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| ST-110 | Profile list and select | missing | missing |
-| ST-111 | New profile (`win_create_profile`) | missing | missing |
-| ST-112 | Edit profile (`win_edit_profile`) | missing | missing |
-| ST-113 | Delete profile (`dialog_delete_profile`) | missing | missing |
-| ST-120 | Play actions pane | missing | missing |
-| ST-121 | Customize popup: toggle, reorder, one-click | missing | missing |
-| ST-122 | Reset to default | missing | missing |
+| ST-110 | Profile list and select | done Settings.cpp:516 void App::openSettingsProfil | missing |
+| ST-111 | New profile (`win_create_profile`) | done Settings.cpp:541 createProfile | missing |
+| ST-112 | Edit profile (`win_edit_profile`) | done Settings.cpp:527 editProfile | missing |
+| ST-113 | Delete profile (`dialog_delete_profile`) | done Settings.cpp:533 deleteProfile | missing |
+| ST-120 | Play actions pane | done Settings.cpp:549 void App::openSettingsPlayAc | missing |
+| ST-121 | Customize popup: toggle, reorder, one-click | done Settings.cpp:103 Customize (toggle each valid action; the order is the order they were added) | missing |
+| ST-122 | Reset to default | done Settings.cpp:580 Reset to default | missing |
 | ST-123 | Where the saved list is used | missing | missing |
-| ST-130 | Library pane rows | missing | missing |
+| ST-130 | Library pane rows | done Settings.cpp:590 void App::openSettingsLibrar | missing |
 | ST-131 | Import settings page (`component_import_settings`) | missing | missing |
-| ST-132 | Un-merge artists (`component_unmerge_artist_settings`) | missing | missing |
-| ST-133 | Un-merge compositions (`component_unmerge_composition_settings`) | missing | missing |
+| ST-132 | Un-merge artists (`component_unmerge_artist_settings`) | done Settings.cpp:623 Un-merge artists | missing |
+| ST-133 | Un-merge compositions (`component_unmerge_composition_settings`) | done Settings.cpp:630 Un-merge compositions | missing |
 | ST-134 | Genre mappings page (`component_edit_genre_mappings`) and help (`win_genre_mapping_help`) | missing | missing |
 | ST-135 | Edit genre mapping (`dialog_edit_genre_mapping`) | missing | missing |
 | ST-136 | Skipped files page (`component_skipped_files`) | missing | missing |
 | ST-137 | Skipped path location popup (`popup_skipped_path_location`) | missing | missing |
-| ST-138 | Library maintenance (`dialog_library_maintenance`) | missing | missing |
-| ST-139 | Background audio analysis speed | missing | missing |
+| ST-138 | Library maintenance (`dialog_library_maintenance`) | done Settings.cpp:601 libraryCleanUp | missing |
+| ST-139 | Background audio analysis speed | done Settings.cpp:606 Background audio analysis sp | missing |
 | ST-140 | Background Audio Analysis mode dialog (`dialog_audio_analysis_mode`) | missing | missing |
-| ST-141 | On-demand audio analysis speed | missing | missing |
-| ST-142 | Background Work row and schedule dialog (`dialog_background_work_schedule`) | missing | missing |
-| ST-150 | Audio tab | missing | missing |
-| ST-160 | Display cards | missing | missing |
+| ST-141 | On-demand audio analysis speed | done Settings.cpp:610 On-demand audio analysis spe | missing |
+| ST-142 | Background Work row and schedule dialog (`dialog_background_work_schedule`) | done Settings.cpp:614 Background work schedule | missing |
+| ST-150 | Audio tab | done Settings.cpp:62 else if (tab == "audio") ope | missing |
+| ST-160 | Display cards | done Settings.cpp:63 else if (tab == "displays")  | missing |
 | ST-161 | Display menu | missing | missing |
-| ST-162 | Web display | missing | missing |
-| ST-170 | Backups pane and warning | missing | missing |
-| ST-171 | Scheduled backups dialog (`dialog_automatic_backups`) | missing | missing |
+| ST-162 | Web display | done Zones.cpp:680 Web display: | missing |
+| ST-170 | Backups pane and warning | done Settings.cpp:641 void App::openSettingsBackup | missing |
+| ST-171 | Scheduled backups dialog (`dialog_automatic_backups`) | done Settings.cpp:671 backupScheduleAdd | missing |
 | ST-172 | Schedule menu (`menu_backup_options`) | missing | missing |
-| ST-173 | Backup status (`backup_status_immediate`, "Backup status") | missing | missing |
-| ST-174 | Backup now (manual) (`dialog_manual_backups`) | missing | missing |
+| ST-173 | Backup status (`backup_status_immediate`, "Backup status") | done Settings.cpp:649 Backup status: | missing |
+| ST-174 | Backup now (manual) (`dialog_manual_backups`) | done Settings.cpp:674 Backup now (manual) | missing |
 | ST-175 | Add or edit a schedule (`dialog_edit_backup`) | missing | missing |
-| ST-176 | Remove schedule (`dialog_remove_backup_destination`) | missing | missing |
-| ST-177 | Find backups: list, restore, delete (`dialog_backups_restore_items`, `win_backup_restore`) | missing | missing |
+| ST-176 | Remove schedule (`dialog_remove_backup_destination`) | done Settings.cpp:664 Are you sure you want to rem | missing |
+| ST-177 | Find backups: list, restore, delete (`dialog_backups_restore_items`, `win_backup_restore`) | done Settings.cpp:696 void App::openBackupList | missing |
 | ST-178 | Delete backup progress (`dialog_delete_backup`) | missing | missing |
 | ST-179 | Restore progress window (`win_backup_restore`) | missing | missing |
 | ST-180 | Backup in progress window (`win_backup_in_progress`) | missing | missing |
 | ST-181 | Dropbox authentication code (`dialog_dropbox_auth_code`) | excluded | excluded |
 | ST-182 | Backup migration reminder (`dialog_backup_migration_reminder`, login.broo:888) | missing | missing |
-| ST-190 | Extension list and actions | missing | missing |
-| ST-191 | Discovered extensions header and empty state | missing | missing |
-| ST-192 | Auto-approve Loom and DMS (Loom only) | missing | missing |
+| ST-190 | Extension list and actions | done Settings.cpp:726 void App::openSettingsExtens (Enable / Pair / Disable) | missing |
+| ST-191 | Discovered extensions header and empty state | done Settings.cpp:735 Discovered extensions | missing |
+| ST-192 | Auto-approve Loom and DMS (Loom only) | done Settings.cpp:730 Auto-approve Loom and DMS | missing |
 | ST-193 | Authorizations dialog (`dialog_extension_authorizations`) | missing | missing |
 | ST-194 | Extension settings dialog (`dialog_extension_settings`) | missing | missing |
-| ST-200 | Version and change-log line | missing | missing |
-| ST-201 | Update status, check, install, relaunch | missing | missing |
+| ST-200 | Version and change-log line | done Settings.cpp:765 rows.push_back(pField("Roon  | missing |
+| ST-201 | Update status, check, install, relaunch | done Settings.cpp:776 Check for updates | missing |
 | ST-202 | Update mode popup (`popup_device_update`) | missing | missing |
 | ST-203 | Device info popup (`popup_version_device_info`) | missing | missing |
-| ST-204 | Roon Bridge cards | missing | missing |
+| ST-204 | Roon Bridge cards | done Settings.cpp:787 Roon Bridges | missing |
 | ST-205 | Link tiles to Roon's sites | n/a (link tiles open a browser: nothing may leave the terminal) | missing |
 | ST-206 | Privacy policy and Terms and conditions | n/a (links open a browser: nothing may leave the terminal) | missing |
 | ST-207 | Copyright info (`dialog_copyright_info`) | missing | missing |

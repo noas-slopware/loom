@@ -159,17 +159,18 @@ void App::runMenuEntry(const Json &tm, const Json &e)
             m_ipc.call(jstr(call, "method"), jget(call, "args"));
     };
     if (jget(e, "picker").is_string() || id == "queuePlaylist" || id == "queueTag" || id == "queueExport") {
-        // Queue ⋮: Roon's queue picker first (whole queue, upcoming, ...): the whole queue here.
-        const Json args = Json{{"scope", "all"}};
-        if (id == "queuePlaylist") {
-            openPlaylistPicker("queueAll", "");
-        } else if (id == "queueTag") {
-            openTagPicker("queueAll", "");
-        } else {
-            m_ipc.call("itemExport", Json{{"kind", "queue"}, {"oid", ""}});
-            openExportPanel();
-        }
-        (void)args;
+        // Queue ⋮: Roon's queue picker first (which part of the queue), then the playlist / tag / export step.
+        openQueueScope(id == "queuePlaylist" ? "Add to a playlist" : id == "queueTag" ? "Add to tag" : "Export", [this, id](const std::string &scope) {
+            m_queueScope = scope;
+            if (id == "queuePlaylist") {
+                openPlaylistPicker("queueAll", "");
+            } else if (id == "queueTag") {
+                openTagPicker("queueAll", "");
+            } else {
+                m_ipc.call("queueExport", Json{{"scope", scope}});
+                openExportPanel();
+            }
+        });
         return;
     }
     if (!jstr(e, "copy").empty()) {
@@ -275,6 +276,12 @@ void App::runMenuEntry(const Json &tm, const Json &e)
     }
 }
 
+// Roon's queue picker (dialog_queue_picker): which part of the queue the next step is about.
+void App::openQueueScope(const std::string &title, std::function<void(const std::string &)> next)
+{
+    openMenu(title + ": which tracks?", {{"Entire queue", 0, [next] { next("all"); }}, {"Upcoming tracks", 0, [next] { next("upcoming"); }}, {"Previous tracks", 0, [next] { next("previous"); }}});
+}
+
 // --- tag picker ---------------------------------------------------------------------------------------------
 
 void App::openTagPicker(const std::string &kind, const std::string &oid)
@@ -283,7 +290,7 @@ void App::openTagPicker(const std::string &kind, const std::string &oid)
     if (!oid.empty())
         a["oid"] = oid;
     else if (kind == "queueAll")
-        a["scope"] = "all";
+        a["scope"] = m_queueScope;
     m_ipc.call("loadTagsFor", a);
     pushPanel("Add to tag", [this](std::vector<PRow> &rows) {
         rows.push_back(pItem("New tag…", "", [this] {
@@ -318,7 +325,7 @@ void App::openPlaylistPicker(const std::string &kind, const std::string &oid)
         if (!oid.empty())
             a["oid"] = oid;
         else if (kind == "queueAll")
-            a["scope"] = "all";
+            a["scope"] = m_queueScope;
         else if (!m_marked.empty()) {
             std::vector<std::string> v(m_marked.begin(), m_marked.end());
             a["oids"] = oidArray(v);

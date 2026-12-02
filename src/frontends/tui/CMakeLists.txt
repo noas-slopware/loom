@@ -17,6 +17,7 @@ add_executable(loom-tui
     Queue.cpp
     Playback.cpp
     Zones.cpp
+    Settings.cpp
     Pages.cpp
     Editors.cpp
 )

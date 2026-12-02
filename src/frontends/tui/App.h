@@ -115,6 +115,7 @@ private:
     void openItemMenu(const std::string &kind, const std::string &oid, Json hint = Json::object());
     void openItemMenuFor(const std::string &kind, std::vector<std::string> oids, Json hint = Json::object());
     void showItemMenu();
+    void openQueueScope(const std::string &title, std::function<void(const std::string &)> next);
     // The item menu of a list row (Roon's right click / the three dots): `context` is the hint Roon's page passes.
     void openRowMenu(const Json &row, std::string kind, const std::string &context, Json hint = Json::object());
     void runMenuEntry(const Json &tm, const Json &entry);
@@ -159,6 +160,30 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Settings.cpp
+    PRow prefToggle(const std::string &label, const std::string &key, const std::string &help = {});
+    PRow settingToggle(const std::string &label, const std::string &key);
+    void openChoice(const std::string &title, const std::vector<std::pair<std::string, Json>> &opts, const std::function<void(const Json &)> &chosen);
+    void openSettings(const std::string &tab = {});
+    void openSettingsGeneral();
+    void openAlbumDisplay();
+    void openNameLanguages();
+    void openEditorialSources();
+    void openSettingsStorage();
+    void openStorageMenu(const Json &loc);
+    void openStorageBrowse(const Json &start);
+    void openStorageOptions(const Json &loc, const std::string &entry);
+    void openAddShare();
+    void openSettingsServices();
+    void openSettingsSetup();
+    void openSettingsArc();
+    void openSettingsProfiles();
+    void openSettingsPlayActions();
+    void openSettingsLibrary();
+    void openSettingsBackups();
+    void openBackupList(const std::string &location);
+    void openSettingsExtensions();
+    void openSettingsAbout();
     void addStrip(std::vector<PRow> &rows, const std::string &title, const Json &items, const std::string &kindDefault, const std::string &context);
     void addChips(std::vector<PRow> &rows, const std::string &label, const Json &items, const std::function<void(const Json &)> &open);
     void copyText(const std::string &text);
@@ -305,7 +330,7 @@ private:
     bool m_markAll = false;
     std::string m_markModel, m_markKind, m_markSurface, m_markPage;
     std::set<std::string> m_qMarked, m_queueOpen;   // marked queue rows, expanded skipped groups (first row ids)
-    std::string m_radioAdded;
+    std::string m_radioAdded, m_queueScope = "all";
     std::string m_confirmText;
     std::function<void()> m_confirmYes;
     std::vector<client2::LyricLine> m_lines;
