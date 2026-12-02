@@ -954,6 +954,10 @@ Kirigami.ApplicationWindow {
             list.push(item.actions[i]);
         }
         item.actions = list.concat([shareAction, alertsAction, notificationsAction, searchAction, bookmarkAction, profileAction]);
+        // One page gutter (Kirigami.Units.largeSpacing) on every page: Kirigami's own padding is a gridUnit, so pages with
+        // loose content sat further in than the lists and grids, whose rows and covers start at largeSpacing.
+        if (item.padding !== undefined && !(item.flickable && item.flickable.hasOwnProperty("model")))
+            item.padding = Kirigami.Units.largeSpacing;
         // Roon's top bar title scrolls the page to the top when clicked (topbar.title_scroll).
         if (item.titleDelegate !== undefined)
             item.titleDelegate = titleScrollComp;
@@ -1336,6 +1340,7 @@ Kirigami.ApplicationWindow {
                         activeAlso: ["playlist"]
                     }
                     Kirigami.ListSectionHeader {
+                        leftPadding: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
                         visible: !drawer.collapsed && Roon.playlistsInRail
                         Layout.fillWidth: true
                         text: "Playlists"
@@ -1497,6 +1502,8 @@ Kirigami.ApplicationWindow {
 
 
     component Section: Kirigami.ListSectionHeader {
+        // The label starts where the rows' icons do (the row's own padding plus the highlight's inset).
+        leftPadding: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
         visible: !drawer.collapsed
         Layout.fillWidth: true
     }

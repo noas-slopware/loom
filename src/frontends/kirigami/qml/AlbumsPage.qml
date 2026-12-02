@@ -74,10 +74,14 @@ Kirigami.ScrollablePage {
         id: grid
         readonly property real gap: Kirigami.Units.largeSpacing
         readonly property real target: Roon.prefs.allowMoreCovers ? Kirigami.Units.gridUnit * 8.5 : Kirigami.Units.gridUnit * 11
-        readonly property real barW: sectionBar.implicitWidth
-        readonly property int columns: Math.max(2, Math.floor((width - barW) / target))
+        // The page gutter is largeSpacing: the cells keep gap / 2 each, the grid's margins make up the rest.
+        readonly property real inset: Math.max(0, Kirigami.Units.largeSpacing - gap / 2)
+        leftMargin: inset
+        rightMargin: inset
+        readonly property real barW: Kirigami.Settings.isMobile ? 0 : sectionBar.implicitWidth
+        readonly property int columns: Math.max(2, Math.floor((width - barW - inset * 2) / target))
         clip: true
-        cellWidth: Math.floor((width - barW) / columns)
+        cellWidth: Math.floor((width - barW - inset * 2) / columns)
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 4.3
         model: Roon.albums
         boundsBehavior: Flickable.StopAtBounds
@@ -103,12 +107,12 @@ Kirigami.ScrollablePage {
         }
 
         header: Item {
-            width: grid.width - grid.barW
+            width: grid.width - grid.barW - grid.inset * 2
             height: headCol.implicitHeight + Kirigami.Units.largeSpacing
             ColumnLayout {
                 id: headCol
-                x: Kirigami.Units.smallSpacing
-                width: parent.width - Kirigami.Units.smallSpacing * 2
+                x: Kirigami.Units.largeSpacing - grid.inset
+                width: parent.width - (Kirigami.Units.largeSpacing - grid.inset) * 2
                 spacing: Kirigami.Units.smallSpacing
 
                 RowLayout {

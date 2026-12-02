@@ -149,7 +149,7 @@ Kirigami.ScrollablePage {
     }
     // The page's own scroll bar is off: the list carries the section scroll bar (SectionScrollBar), which takes barW of its right edge.
     verticalScrollBarPolicy: Controls.ScrollBar.AlwaysOff
-    readonly property real barW: tableBar.implicitWidth
+    readonly property real barW: Kirigami.Settings.isMobile ? 0 : tableBar.implicitWidth
     readonly property var colW: widths(list.width - barW)
 
     readonly property bool narrowedNow: !!bview.favorites || (bview.focus || []).length > 0 || (bview.filter || "").trim() !== ""

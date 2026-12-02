@@ -69,10 +69,14 @@ Kirigami.ScrollablePage {
     GridView {
         id: grid
         readonly property real gap: Kirigami.Units.largeSpacing
-        readonly property real barW: sectionBar.implicitWidth
-        readonly property int columns: Math.max(2, Math.floor((width - barW) / (Kirigami.Units.gridUnit * 9.5)))
+        // The page gutter is largeSpacing: the cells keep gap / 2 each, the grid's margins make up the rest.
+        readonly property real inset: Math.max(0, Kirigami.Units.largeSpacing - gap / 2)
+        leftMargin: inset
+        rightMargin: inset
+        readonly property real barW: Kirigami.Settings.isMobile ? 0 : sectionBar.implicitWidth
+        readonly property int columns: Math.max(2, Math.floor((width - barW - inset * 2) / (Kirigami.Units.gridUnit * 9.5)))
         clip: true
-        cellWidth: Math.floor((width - barW) / columns)
+        cellWidth: Math.floor((width - barW - inset * 2) / columns)
         cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 2.2
         model: pg.listModel
         boundsBehavior: Flickable.StopAtBounds
@@ -85,12 +89,12 @@ Kirigami.ScrollablePage {
         JumpPanel { id: jump; page: pg.sortPageKey; view: grid }
 
         header: Item {
-            width: grid.width - grid.barW
+            width: grid.width - grid.barW - grid.inset * 2
             height: headCol.implicitHeight + Kirigami.Units.largeSpacing
             ColumnLayout {
                 id: headCol
-                x: Kirigami.Units.smallSpacing
-                width: parent.width - Kirigami.Units.smallSpacing * 2
+                x: Kirigami.Units.largeSpacing - grid.inset
+                width: parent.width - (Kirigami.Units.largeSpacing - grid.inset) * 2
                 spacing: Kirigami.Units.smallSpacing
                 // Roon: "4 of 879 composers · Show all composers" on one line.
                 RowLayout {
