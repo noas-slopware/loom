@@ -24,7 +24,8 @@ const QStringList kAlbumRoles = {QStringLiteral("key"), QStringLiteral("title"),
                                  QStringLiteral("badge")};
 const QStringList kPlaylistRoles = {QStringLiteral("key"), QStringLiteral("oid"), QStringLiteral("title"), QStringLiteral("subtitle"),
                                     QStringLiteral("smart"), QStringLiteral("image"), QStringLiteral("tracks"), QStringLiteral("length"),
-                                    QStringLiteral("deletable"), QStringLiteral("editable"), QStringLiteral("folderId"), QStringLiteral("owner")};
+                                    QStringLiteral("deletable"), QStringLiteral("editable"), QStringLiteral("folderId"), QStringLiteral("owner"),
+                                    QStringLiteral("images"), QStringLiteral("collage"), QStringLiteral("shared"), QStringLiteral("service")};
 } // namespace
 
 RoonController::RoonController(QObject *parent)
@@ -36,7 +37,7 @@ RoonController::RoonController(QObject *parent)
                // loomd2 (docs "Roon Radio and the queue")
                QStringLiteral("secondsPlayed"), QStringLiteral("playedPercent"), QStringLiteral("lastPlayed"), QStringLiteral("playedBy"),
                QStringLiteral("available"), QStringLiteral("corrupt"), QStringLiteral("favorite"), QStringLiteral("hasLyrics"),
-               QStringLiteral("artists"), QStringLiteral("currentPart")})
+               QStringLiteral("artists"), QStringLiteral("currentPart"), QStringLiteral("banned")})
     , m_albums(kAlbumRoles)
     , m_artists({QStringLiteral("key"), QStringLiteral("name"), QStringLiteral("image"), QStringLiteral("subtitle")})
     , m_recent(kAlbumRoles)

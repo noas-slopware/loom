@@ -94,14 +94,14 @@ namespace {
 
 const std::vector<std::string> kAlbumRoles = {"key", "title", "artist", "format", "image", "subtitle", "badge"};
 const std::vector<std::string> kPlaylistRoles = {"key", "oid", "title", "subtitle", "smart", "image", "tracks", "length",
-                                                 "deletable", "editable", "folderId", "owner"};
+                                                 "deletable", "editable", "folderId", "owner", "images", "collage", "shared", "service"};
 
 const std::vector<std::string> &fixedRoles(const std::string &id)
 {
     static const std::map<std::string, std::vector<std::string>> roles = {
         {"queue", {"id", "title", "artist", "album", "image", "length", "played", "current", "fromRadio", "trackOid", "addedBy", "kind",
                    "thumbsUp", "viewParts", "partCount", "secondsPlayed", "playedPercent", "lastPlayed", "playedBy", "available", "corrupt",
-                   "favorite", "hasLyrics", "artists", "currentPart"}},
+                   "favorite", "hasLyrics", "artists", "currentPart", "banned"}},
         {"albums", kAlbumRoles},
         {"artists", {"key", "name", "image", "subtitle"}},
         {"recent", kAlbumRoles},
