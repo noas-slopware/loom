@@ -215,6 +215,9 @@ bottom-sheet > sheet > stack > button { padding: 0; border: none; margin: 0; }
    12 px gutter (a sidebar's own row padding left the content at 33) */
 .narrow listview.narrow-table.page-block { margin-left: 0; margin-right: 0; }
 listview.narrow-table > row { margin: 0 $s; padding: 0; }
+/* a table's rows start where the table does and follow each other with their separator only, as under libadwaita (Orchis pads a column
+   view's list 3 px and spaces its rows 3 px: the first row sat 3 px off the scale under a phone's filter, the rows 3 px further apart) */
+columnview.data-table > listview { padding: 0; border-spacing: 0; }
 /* the queue: a row is its box (6 px in from the column, its highlight reaching to the column), headings and the skipped group on the same
    6 px edge as the queue's header line and the Roon Radio card (a theme's list row padding pushed rows 9 px further in) */
 listview.queue-list > row { padding: 0; margin: 0; }

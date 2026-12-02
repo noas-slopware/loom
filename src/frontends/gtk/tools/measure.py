@@ -219,7 +219,8 @@ def measure(path, top=48):
         w = a - rowbg
         t = (w * v).sum(axis=2) / np.maximum((v * v).sum(axis=2), 1)
         resid = np.abs(w - t[:, :, None] * v).max(axis=2)
-        near |= (t > 0.08) & (t < 1.2) & (resid < 14)
+        near |= (t > 0.04) & (t < 1.2) & (resid < 14)   # down to a faint arc pixel (a dark page mixes the frame in at 5 %)
+    near |= is_col(a, PURPLE, 40)   # an inner frame itself (on a dark page its anti-aliased mix is no projection the test above finds)
     ink &= ~near
     ink[:, :L] = False
     ink[:, min(Rr, W - 12):] = False   # the overlay scrollbar
