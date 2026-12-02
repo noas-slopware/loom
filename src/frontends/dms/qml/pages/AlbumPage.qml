@@ -586,7 +586,9 @@ Flickable {
                             id: vrow
                             required property var modelData
                             required property int index
-                            width: parent.width; height: Math.max(72, vmeta.implicitHeight + Ui.spacingM * 2)
+                            width: parent.width; height: Math.max(72, (Ui.compact ? vtext.implicitHeight : Math.max(vtext.implicitHeight, vmeta.implicitHeight)) + Ui.spacingM * 2)
+                            readonly property string statusText: modelData.current ? "Currently viewing" : (modelData.tracks ? modelData.tracks + " tracks" : "")
+                            readonly property string storageText: (modelData.storageLocations || []).length > 0 ? "Storage location: " + modelData.storageLocations.join(", ") : ""
                             first: index === 0; last: index === vgroup.rows.length - 1
                             selected: !!modelData.current
                             onClicked: if (!modelData.current) root.openAlbum(modelData.key)
@@ -602,29 +604,47 @@ Flickable {
                                 Accessible.name: "Select " + vrow.modelData.title
                             }
                             CoverArt { id: vcov; x: vcheck.width; width: 52; height: 52; anchors.verticalCenter: parent.verticalCenter; imageKey: vrow.modelData.image || ""; requestSize: 120; radius: Theme.radius("s") }
+                            // Phone: one column, the title line with the facts stacked under it (the side column
+                            // would leave the title a few pixels in a 320 px row).
                             Column {
+                                id: vtext
                                 anchors.left: vcov.right; anchors.leftMargin: Ui.spacingM
-                                anchors.right: vmeta.left; anchors.rightMargin: Ui.spacingM
+                                anchors.right: Ui.compact ? vmore.left : vmeta.left; anchors.rightMargin: Ui.compact ? Ui.spacingXS : Ui.spacingM
                                 anchors.verticalCenter: parent.verticalCenter
                                 Row {
                                     width: parent.width
                                     spacing: Ui.spacingXS
                                     // Round 3: `primary` marks the version of the group that is not a duplicate of another (inferred by loomd).
                                     DIcon { visible: !!vrow.modelData.primary; anchors.verticalCenter: parent.verticalCenter; name: "star"; size: Ui.iconSizeSmall; filled: true; color: Theme.primary }
-                                    StyledText { width: parent.width - (vrow.modelData.primary ? Ui.iconSizeSmall + Ui.spacingXS : 0); text: vrow.modelData.title; font.weight: Ui.fontWeightMedium }
+                                    StyledText { width: parent.width - (vrow.modelData.primary ? Ui.iconSizeSmall + Ui.spacingXS : 0); text: vrow.modelData.title; font.weight: Ui.fontWeightMedium; elide: Text.ElideRight }
                                 }
                                 StyledText { width: parent.width; text: [vrow.modelData.artist || "", vrow.modelData.primary ? "Primary version" : "", vrow.modelData.grouped ? "Grouped" : ""].filter(x => x !== "").join(" · "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { visible: Ui.compact && text !== ""; width: parent.width; text: vrow.statusText; color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText {
+                                    visible: Ui.compact && text !== ""
+                                    width: parent.width
+                                    wrapMode: Text.Wrap; maximumLineCount: 2
+                                    text: [vrow.modelData.formatText || vrow.modelData.format || "", vrow.modelData.dynamicRange ? "Dynamic range " + vrow.modelData.dynamicRange : "", vrow.storageText].filter(x => x !== "").join(" · ")
+                                    color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
+                                }
+                                DButton {
+                                    visible: Ui.compact && !!vrow.modelData.canAddToLibrary
+                                    x: -Ui.spacingM
+                                    variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "library_add"; text: "Add to library"
+                                    onClicked: Roon.itemAction("album", vrow.modelData.oid, "addLibrary")
+                                }
                             }
                             Column {
                                 id: vmeta
+                                visible: !Ui.compact
                                 anchors.right: vmore.left
                                 anchors.rightMargin: Ui.spacingS
                                 anchors.verticalCenter: parent.verticalCenter
                                 readonly property real cap: Math.max(120, vrow.width * 0.4)   // a long storage location elides instead of running under the cover
-                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; text: vrow.modelData.current ? "Currently viewing" : (vrow.modelData.tracks ? vrow.modelData.tracks + " tracks" : ""); color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; text: vrow.statusText; color: vrow.modelData.current ? Theme.primary : Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                                 StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; text: vrow.modelData.formatText || vrow.modelData.format || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                                 StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; visible: !!vrow.modelData.dynamicRange; text: "Dynamic range " + (vrow.modelData.dynamicRange || ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
-                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; visible: (vrow.modelData.storageLocations || []).length > 0; text: "Storage location: " + (vrow.modelData.storageLocations || []).join(", "); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                                StyledText { anchors.right: parent.right; width: Math.min(implicitWidth, vmeta.cap); elide: Text.ElideRight; visible: vrow.storageText !== ""; text: vrow.storageText; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                                 DButton {
                                     anchors.right: parent.right
                                     visible: !!vrow.modelData.canAddToLibrary
