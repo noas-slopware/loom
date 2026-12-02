@@ -170,6 +170,13 @@ void finishWithMessage(App &a, int ms)
     });
 }
 
+void finishSent(App &a, const std::string &okText, int ms)
+{
+    a.awaitMessage(ms, [&a, okText](const std::string &m) {
+        finishWith(a, m.empty() || !failureWords(m), m.empty() ? okText : m);
+    });
+}
+
 void finishWith(App &a, bool ok, const std::string &text)
 {
     if (a.o.json) {

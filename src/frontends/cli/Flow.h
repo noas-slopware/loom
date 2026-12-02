@@ -39,6 +39,9 @@ const Json *findOutputRow(App &a, const std::string &name, std::string *err);
 // The name of a zone by id ("" when unknown).
 std::string zoneNameById(App &a, const std::string &id);
 
+// Like finishWithMessage, but a call that loomd answers only when it fails ends with `okText` when no message came.
+void finishSent(App &a, const std::string &okText, int ms = 1200);
+
 // Prints `text` (when not empty) and exits 0, or prints it to stderr and exits 1.
 void finishWith(App &a, bool ok, const std::string &text);
 
