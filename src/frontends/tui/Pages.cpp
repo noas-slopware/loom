@@ -198,8 +198,14 @@ void App::openAlbumCredits()
             }
             const Json row = c;
             rows.push_back(pItem(s(c, "name"), s(c, "role") + (jint(c, "trackCount") ? "  (" + std::to_string(jint(c, "trackCount")) + (jint(c, "trackCount") == 1 ? " track)" : " tracks)") : std::string()), [this, row] {
-                closePanels();
-                openArtist(jstr(row, "key"));
+                if (jstr(row, "role") == "Label")
+                    openLabelBrowser(jstr(row, "name"));   // Roon: a Label credit goes to the album browser
+                else if (jget(row, "tracks").is_array() && !jget(row, "tracks").empty())
+                    openCreditListing(row);
+                else {
+                    closePanels();
+                    openArtist(jstr(row, "key"));
+                }
             }, [this, row] { openRowMenu(row, "artist", "credits"); }));
         }
         if (rows.empty())
@@ -365,7 +371,10 @@ void App::openWork(const std::string &key)
     pushPanel("Composition", [this](std::vector<PRow> &rows) {
         const Json &w = m_store.prop("work");
         if (jstr(w, "title").empty()) {
-            rows.push_back(pText(jstr(w, "error").empty() ? "Loading composition..." : s(w, "error"), true));
+            const std::string status = jstr(w, "status");
+            const std::string text = !s(w, "statusText").empty() ? s(w, "statusText") : !s(w, "error").empty() ? s(w, "error") : "Loading composition...";
+            rows.push_back(pText(text, status.empty() || status == "InProgress"));
+            rows.back().err = !status.empty() && status != "InProgress" && status != "Loaded";
             return;
         }
         rows.push_back(pHead(s(w, "title")));
@@ -406,26 +415,78 @@ void App::openWork(const std::string &key)
         const Json &more = jget(w, "moreForm");
         if (more.is_object())
             addStrip(rows, "More " + s(more, "title"), jget(more, "works"), "work", "grid");
-        // Recordings (or albums, in the albums view).
-        const bool albums = jstr(jget(w, "view"), "mode") == "albums";
+        // The browser: View (recordings / albums), Sort by, Only complete recordings, Library, Favorites, Filter, Focus.
+        const Json &view = jget(w, "view");
+        const bool albums = jstr(view, "view") == "albums";
         rows.push_back(pHead(albums ? "All albums" : "All recordings"));
+        rows.push_back(pField("View", albums ? "Albums" : "Recordings", [this, view] {
+            auto set = [this, view](const char *v) {
+                Json nv = view.is_object() ? view : Json::object();
+                nv["view"] = v;
+                nv.erase("ordering");
+                nv.erase("ascending");
+                m_ipc.call("workView", nv);
+            };
+            openMenu("View", {{"Albums", 0, [set] { set("albums"); }}, {"Recordings", 0, [set] { set("recordings"); }}});
+        }));
+        DetailBar bar;
+        bar.sortKey = "ordering";
+        bar.sorts = albums ? std::vector<DetailSort>{{"Date", "ReleaseDate", false}, {"Popularity", "Popularity", false}, {"Title", "Title", true}}
+                           : std::vector<DetailSort>{{"Recording date", "Date", false}, {"Release date", "ReleaseDate", false}, {"Popularity", "Popularity", false}, {"Album", "AlbumTitle", true}};
+        if (!albums)
+            bar.completeLabel = "Only complete recordings";
+        bar.viewNow = [this] { return jget(m_store.prop("work"), "view"); };
+        bar.colsNow = [this] { return jget(m_store.prop("work"), "focus"); };
+        bar.countsNow = [this]() -> const Json & { return jget(m_store.prop("work"), "focusCounts"); };
+        bar.send = [this](const Json &v) { m_ipc.call("workView", v); };
+        bar.focusCols = bar.colsNow();
+        detailBar(rows, view, bar);
         const Json &list = jget(w, albums ? "albums" : "rows");
         if (!list.is_array() || list.empty()) {
             rows.push_back(pText(jbool(w, "loading") ? "Loading…" : albums ? "Albums unavailable" : "Recordings unavailable", true));
         } else if (albums) {
-            addStrip(rows, "", list, "album", "grid");
+            for (const auto &a : list) {
+                const std::string key = jstr(a, "key");
+                const Json row = a;
+                rows.push_back(pItem(s(a, "title"), s(a, "year"), [this, key] {
+                    closePanels();
+                    openAlbum(key);
+                }, [this, row] { openRowMenu(row, "album", "grid"); }));
+            }
+            if (jbool(w, "more"))
+                rows.push_back(pItem("Load more albums", "", [this] { m_ipc.call("workMore"); }));
         } else {
             int idx = 0;
             for (const auto &r : list) {
                 const Json row = r;
                 const int index = int(base::jint64Or(r, "index", idx));
                 ++idx;
-                rows.push_back(pItem(s(r, "title").empty() ? s(r, "performers") : s(r, "title"), s(r, "performers") + (s(r, "date").empty() ? "" : " · " + s(r, "date")), [this, index] {
+                rows.push_back(pItem(s(r, "title").empty() ? s(r, "performers") : s(r, "title"), s(r, "dateText").empty() ? s(r, "date") : s(r, "dateText"), [this, index] {
                     m_ipc.call("playRecording", Json{{"index", index}, {"how", "now"}});
                 }, [this, row] {
                     openItemMenu("performance", jstr(row, "performanceOid").empty() ? jstr(row, "oid") : jstr(row, "performanceOid"),
                                  Json{{"context", "workRecording"}, {"title", jstr(row, "title")}, {"albumKey", jstr(row, "albumKey")}, {"recordingIndex", jint(row, "index")}});
                 }));
+                auto names = [](const Json &l) {
+                    std::string out;
+                    if (l.is_array())
+                        for (const auto &p : l)
+                            out += (out.empty() ? "" : ", ") + sanitize(p.is_string() ? p.get<std::string>() : jstr(p, "name"));
+                    return out;
+                };
+                std::string d;
+                auto part = [&](const std::string &label, const std::string &v) {
+                    if (!v.empty())
+                        d += (d.empty() ? "" : " · ") + label + " " + v;
+                };
+                part("Performed by", !names(jget(r, "performedByPeople")).empty() ? names(jget(r, "performedByPeople")) : s(r, "performedBy").empty() ? s(r, "performers") : s(r, "performedBy"));
+                part("Composed by", names(jget(r, "composedBy")));
+                part("Conducted by", names(jget(r, "conductedBy")));
+                part("Featuring", names(jget(r, "featuring")));
+                part(s(r, "performedLabel"), s(r, "performedText"));
+                part("Appears on", s(r, "appearsOn"));
+                if (!d.empty())
+                    addWrapped(rows, d, true, 2);
             }
             if (jbool(w, "more"))
                 rows.push_back(pItem("Load more recordings", "", [this] { m_ipc.call("workMore"); }));
@@ -495,8 +556,11 @@ void App::openMix(const std::string &oid)
 void App::openDrillInfo()
 {
     const std::string kind = m_drillKind;
-    if (kind == "playlist")
+    if (kind == "playlist") {
         m_ipc.call("playlistExtras", Json{{"oid", m_drillKey}});
+        if (jbool(m_store.prop("playlistInfo"), "smart"))
+            m_ipc.call("smartPlaylistFocus", Json{{"oid", m_drillKey}});
+    }
     pushPanel(m_drillTitle, [this, kind](std::vector<PRow> &rows) {
         if (kind == "tag") {
             const Json &ti = m_store.prop("tagInfo");
@@ -538,8 +602,66 @@ void App::openDrillInfo()
                 addWrapped(rows, jstr(px, "description"));
             if (!s(px, "curatedBy").empty())
                 rows.push_back(pField("Curated by", s(px, "curatedBy"), nullptr));
-            if (jbool(pi, "smart"))
-                rows.push_back(pItem("Edit Focus", "", [this] { m_ipc.call("loadSmartPlaylistFocus", Json{{"oid", m_drillKey}}); showMessage("Smart playlist focus: edit it in a GUI frontend.", 4000); }));
+            if (jbool(pi, "smart") || s(px, "type") == "Smart") {
+                // DT-112: the focus as chips ("Not " for excluded ones), the sort in Roon's words, and "Edit Focus".
+                const Json &sf = m_store.prop("smartPlaylistFocus");
+                if (jstr(sf, "oid") != m_drillKey) {
+                    rows.push_back(pText("Loading the Focus…", true));
+                } else {
+                    rows.push_back(pHead(jstr(sf, "kind") == "album" ? "ALBUM FOCUS" : "TRACK FOCUS"));
+                    const Json &view = jget(sf, "view");
+                    std::string chips;
+                    auto chip = [&](const std::string &t) { chips += (chips.empty() ? "" : "  |  ") + t; };
+                    if (jbool(view, "favorites"))
+                        chip("Favorites");
+                    for (const auto &f : jget(view, "focus"))
+                        chip((jbool(f, "exclude") ? "Not " : "") + (s(f, "text").empty() ? s(f, "id") : s(f, "text")));
+                    if (chips.empty() && jget(sf, "criteria").is_object())
+                        for (const auto &[k, v] : jget(sf, "criteria").items()) {
+                            (void)v;
+                            chip(sanitize(k));
+                        }
+                    if (!chips.empty())
+                        addWrapped(rows, chips);
+                    const std::string page = jstr(sf, "page") == "tracks" || jstr(sf, "kind") != "album" ? "tracks" : "albums";
+                    const Json &cur = jget(m_store.prop("sorts"), page);
+                    std::string text = jstr(cur, "key");
+                    for (const auto &o : jget(m_store.prop("sortOptionsAll"), page))
+                        if (jstr(o, "key") == jstr(cur, "key"))
+                            text = jstr(o, "text");
+                    rows.push_back(pText("Sorted by " + base::toLowerAscii(sanitize(text)), true));
+                    rows.push_back(pItem("Edit Focus", "", [this, page, name = jstr(sf, "name")] {
+                        // loomd loads the criteria into the Albums / Tracks browser; F there has "Save Focus to the playlist".
+                        m_ipc.call("smartPlaylistEdit", Json{{"oid", m_drillKey}});
+                        m_smartEdit = SmartEdit{m_drillKey, name.empty() ? m_drillTitle : name, page};
+                        closePanels();
+                        m_drillModel.clear();
+                        m_drillKind.clear();
+                        m_libTab = page == "tracks" ? 2 : 0;
+                        go(View::Library);
+                        showMessage("Editing the Focus of " + m_smartEdit.name + ": F, then Save Focus to the playlist.", 8000);
+                    }));
+                }
+            }
+            if (jbool(px, "editorial")) {
+                rows.push_back(pHead("Roon"));
+                if (!s(px, "externalLink").empty())
+                    rows.push_back(pItem("more info", s(px, "externalLink"), [this, url = jstr(px, "externalLink")] {
+                        copyText(url);
+                        showMessage("Link copied: " + url, 6000);
+                    }));
+                for (const auto &g : jget(px, "genres")) {
+                    const std::string name = g.is_string() ? g.get<std::string>() : jstr(g, "name");
+                    rows.push_back(pItem("Genre: " + sanitize(name), "", [this, name] {
+                        closePanels();
+                        openGenreByName(name);
+                    }));
+                }
+            }
+            if (jstr(pi, "status") == "Error" || jstr(pi, "status") == "Deleted") {
+                rows.push_back(pText(s(pi, "statusText").empty() ? (jstr(pi, "status") == "Deleted" ? "This playlist has been deleted." : "The playlist could not be loaded.") : s(pi, "statusText")));
+                rows.back().err = true;
+            }
             if (jbool(px, "supportsImprover"))
                 rows.push_back(pItem("Improve this playlist", "", [this] { m_ipc.call("loadPlaylistImprover", Json{{"oid", m_drillKey}}); openImprover(); }));
             if (jbool(pi, "editable") && !jbool(px, "readOnly"))

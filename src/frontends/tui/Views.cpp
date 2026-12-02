@@ -937,7 +937,7 @@ void App::drawAlbum(const Rect &r)
         meta += "  ♥";
     m_screen.text(tx, y++, meta, dim, tw);
     ++y;
-    m_screen.text(tx, y++, "Enter play  P S R N Q  i info  c credits  o menu", dim, tw);
+    m_screen.text(tx, y++, "Enter play  P S R N Q  i info  c credits  C track credits  D discs  o menu", dim, tw);
     const Json &tracks = jget(a, "tracks");
     const int count = tracks.is_array() ? int(tracks.size()) : 0;
     const int listY = cover ? r.y + coverRows + 1 : y + 1;
@@ -1066,7 +1066,7 @@ void App::drawArtist(const Rect &r)
             meta += (meta.empty() ? "" : " · ") + str(ar, k);
     if (!meta.empty())
         m_screen.text(tx, r.y + 1, meta, dim, r.w - tx - 2);
-    m_screen.text(tx, r.y + 3, "P S R play  i info  o menu  Enter open", dim, r.w - tx - 2);
+    m_screen.text(tx, r.y + 3, "P S R play  i info  t pages  o menu  Enter open", dim, r.w - tx - 2);
     const std::vector<Json> rows = artistRows();
     const int listY = cover ? r.y + coverRows + 1 : r.y + 5;
     const Rect list{0, listY, r.w, r.y + r.h - listY};
@@ -1515,6 +1515,14 @@ bool App::handleView(const InputEvent &e)
             openAlbumCredits();
             return true;
         }
+        if (k == 'D') {   // the disc headers
+            openAlbumDiscs();
+            return true;
+        }
+        if (k == 'C') {   // the credits of this track
+            openTrackCreditsMenu();
+            return true;
+        }
         if (k == 'o') {   // the album's header menu
             openItemMenu("album", "", Json{{"context", "albumPage"}, {"title", jstr(a, "title")}, {"subtitle", jstr(a, "artist")}, {"image", jstr(a, "image")}, {"hidden", jbool(a, "hidden")}});
             return true;
@@ -1547,6 +1555,10 @@ bool App::handleView(const InputEvent &e)
             return false;
         if (k == 'i') {
             openArtistInfo();
+            return true;
+        }
+        if (k == 't') {   // Discography, Recordings, Compositions, Shows, Concerts, View all
+            openArtistTabs();
             return true;
         }
         if (k == 'o') {   // the artist's header menu

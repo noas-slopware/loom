@@ -283,4 +283,70 @@ void App::openManyEditor(const std::string &kind, const std::vector<std::string>
     }, "Enter: change   Esc: back", [this] { m_ipc.call("editClear"); });
 }
 
+// DT-86: Roon's artist picker: Filter, the matching performers (`artistPicker {filter}`), "Create artist".
+void App::openArtistPicker(const std::string &title, std::function<void(const Json &)> chosen)
+{
+    auto filter = std::make_shared<std::string>();
+    m_ipc.call("artistPicker", Json{{"filter", ""}});
+    pushPanel(title, [this, filter, chosen](std::vector<PRow> &rows) {
+        const Json &p = m_store.prop("artistPicker");
+        rows.push_back(pField("Filter", *filter, [this, filter] {
+            openPrompt("Filter", *filter, [this, filter](const std::string &t) {
+                *filter = base::trimmed(t);
+                m_ipc.call("artistPicker", Json{{"filter", *filter}});
+            });
+        }));
+        rows.push_back(pItem("Create artist…", "", [this, chosen] {
+            openPrompt("Name of the new artist", "", [this, chosen](const std::string &n) {
+                const std::string name = base::trimmed(n);
+                if (name.empty()) {
+                    showMessage("Invalid artist name");
+                    return;
+                }
+                popPanel();
+                chosen(Json{{"name", name}});
+            });
+        }));
+        const Json &list = jget(p, "rows");
+        if (!list.is_array() || list.empty()) {
+            rows.push_back(pText(jbool(p, "loading") ? "Loading…" : filter->empty() ? "Type a name to find an artist." : "No artists found.", true));
+            return;
+        }
+        for (const auto &r : list) {
+            const Json perf{{"oid", jstr(r, "oid")}, {"id", jstr(r, "key")}, {"name", jstr(r, "name")}};
+            rows.push_back(pItem(sanitize(jstr(r, "name")), sanitize(jstr(r, "subtitle")), [this, chosen, perf] {
+                popPanel();
+                chosen(perf);
+            }));
+        }
+    }, "Enter: choose   Esc: back", [this] { m_ipc.call("artistPickerClear"); });
+}
+
+// Roon's role picker: "Choose role", a filter, or a role of your own.
+void App::openRolePicker(std::function<void(const std::string &)> chosen)
+{
+    auto filter = std::make_shared<std::string>();
+    m_ipc.call("editPicker", Json{{"kind", "roles"}, {"filter", ""}});
+    pushPanel("Choose role", [this, filter, chosen](std::vector<PRow> &rows) {
+        const Json &p = m_store.prop("editPicker");
+        rows.push_back(pField("Filter", *filter, [this, filter] {
+            openPrompt("Filter", *filter, [this, filter](const std::string &t) {
+                *filter = base::trimmed(t);
+                m_ipc.call("editPicker", Json{{"kind", "roles"}, {"filter", *filter}});
+            });
+        }));
+        if (jstr(p, "kind") != "roles") {
+            rows.push_back(pText("Loading…", true));
+            return;
+        }
+        for (const auto &r : jget(p, "items")) {
+            const std::string name = jstr(r, "name");
+            rows.push_back(pItem(sanitize(name), "", [this, chosen, name] {
+                popPanel();
+                chosen(name);
+            }));
+        }
+    }, "Enter: choose   Esc: back", [this] { m_ipc.call("editPickerClear"); });
+}
+
 } // namespace loom::tui

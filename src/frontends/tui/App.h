@@ -192,6 +192,33 @@ private:
     void openPlaylistEditor(const std::string &oid);
     void openTagEditor(const std::string &oid);
     void openHistoryEditor(const std::vector<std::string> &plays);
+    // Detail.cpp: browser toolbars and Focus of the detail pages, the artist's tabs
+    struct DetailSort {
+        std::string text, value;
+        bool asc = false;
+    };
+    struct DetailBar {
+        std::string sortKey = "ordering", completeLabel;
+        std::vector<DetailSort> sorts;
+        bool completeDefault = true, libraryFavorites = true;
+        Json focusCols = Json::array();
+        std::function<Json()> viewNow, colsNow;
+        std::function<const Json &()> countsNow;
+        std::function<void(const Json &)> send;
+    };
+    void detailBar(std::vector<PRow> &rows, const Json &view, const DetailBar &bar);
+    void openDetailFocus(const DetailBar &bar);
+    void openArtistTabs();
+    void openArtistDiscography(bool recordings);
+    void openAllAlbums(const Json &group);
+    void openArtistWorks();
+    void openArtistShows();
+    void openArtistConcerts();
+    void openLabelBrowser(const std::string &name);
+    void openAlbumDiscs();
+    void openDiscVersions(int disc, const std::string &memberKey);
+    void openTrackCreditsMenu();
+    void openCreditListing(const Json &credit);
     // Albumizer.cpp, Identify.cpp, EditorsMore.cpp
     void openAlbumizer(const Json &start);
     void openAlbumizerFind();
@@ -202,6 +229,8 @@ private:
     void openDiscEditor(const std::string &oid, const Json &disc, int count);
     void openParentGenrePicker(const std::string &self, std::function<void(const std::string &, const std::string &)> fn);
     void openGenreEditor(const std::string &oid, const std::string &name);
+    void openArtistPicker(const std::string &title, std::function<void(const Json &)> chosen);
+    void openRolePicker(std::function<void(const std::string &)> chosen);
     void openManyEditor(const std::string &kind, const std::vector<std::string> &oids);
     // Focus.cpp
     Json focusView(const std::string &page) const;
@@ -439,6 +468,9 @@ private:
     bool m_folderWait = false;
     std::string m_exportKind, m_exportOid;
     int m_menuToken = 0;
+    struct SmartEdit {
+        std::string oid, name, page;
+    } m_smartEdit;   // a smart playlist whose Focus is being edited in the browser
     size_t m_identifyDepth = 0;   // panels deep when the identify wizard opened (0: closed)
     std::string m_menuReq;
     Json m_menuHint = Json::object();

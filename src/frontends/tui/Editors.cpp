@@ -221,24 +221,31 @@ void App::addEditorField(std::vector<PRow> &rows, const std::string &key, const 
             }));
         }
         rows.push_back(pItem("    Add " + (kind == "strings" ? std::string("a value") : kind == "credits" ? std::string("a credit") : std::string("an artist")) + "…", "", [this, key, kind, pending, values] {
-            openPrompt(kind == "strings" ? "Value" : "Artist name", "", [this, key, kind, pending, values](const std::string &t) {
-                const std::string x = base::trimmed(t);
-                if (x.empty())
-                    return;
-                Json next = values;
-                if (kind == "strings") {
+            if (kind == "strings") {
+                openPrompt("Value", "", [key, pending, values](const std::string &t) {
+                    const std::string x = base::trimmed(t);
+                    if (x.empty())
+                        return;
+                    Json next = values;
                     next.push_back(x);
                     (*pending)[key] = Json{{"values", next}};
-                } else if (kind == "performers") {
-                    next.push_back(Json{{"name", x}});
+                });
+                return;
+            }
+            // Roon's artist picker (Filter, matches, Create artist), then for a credit the role picker.
+            openArtistPicker("Choose artist", [this, key, kind, pending, values](const Json &perf) {
+                const Json performer = sanitize(jstr(perf, "id")).empty() ? Json{{"name", jstr(perf, "name")}} : Json{{"id", jstr(perf, "id")}, {"name", jstr(perf, "name")}};
+                if (kind == "performers") {
+                    Json next = values;
+                    next.push_back(performer);
                     (*pending)[key] = Json{{"values", next}};
-                } else {
-                    openPrompt("Role (Composer, Vocals, Producer ...)", "Composer", [pending, key, next, x](const std::string &role) {
-                        Json n2 = next;
-                        n2.push_back(Json{{"performer", Json{{"name", x}}}, {"role", base::trimmed(role)}});
-                        (*pending)[key] = Json{{"values", n2}};
-                    });
+                    return;
                 }
+                openRolePicker([key, pending, values, performer](const std::string &role) {
+                    Json next = values;
+                    next.push_back(Json{{"performer", performer}, {"role", role}});
+                    (*pending)[key] = Json{{"values", next}};
+                });
             });
         }));
     } else if (kind == "image") {

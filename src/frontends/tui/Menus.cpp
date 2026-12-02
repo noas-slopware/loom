@@ -467,7 +467,7 @@ void App::playlistDuplicatesAnswered()
     const std::string name = m_dup.isNew ? m_dup.newName : jstr(pd, "name");
     const int dups = jint(pd, "duplicates"), total = jint(pd, "total");
     const bool all = dups == total, singular = dups == 1 && all;
-    const bool fromSelection = jstr(pd, "source") == "Selection" || jstr(pd, "source") == "Both";
+    const bool fromSelection = jstr(pd, "source") == "Selection" || jstr(pd, "source") == "Both" || jint(pd, "source") >= 2;
     std::string title = jstr(pd, "title"), text = jstr(pd, "text");
     if (title.empty())
         title = singular ? "Duplicate track found" : "Duplicate tracks found";

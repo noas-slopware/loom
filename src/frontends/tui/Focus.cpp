@@ -42,6 +42,14 @@ void App::openFocus()
     pushPanel("Focus: " + std::string(m_libTab == 0 ? "Albums" : m_libTab == 1 ? "Artists" : m_libTab == 2 ? "Tracks" : m_libTab == 3 ? "Composers" : "Compositions"), [this, page](std::vector<PRow> &rows) {
         const Json &cols = m_store.prop("focusColumns");
         const Json applied = jget(focusView(page), "focus");
+        if (!m_smartEdit.oid.empty() && m_smartEdit.page == page) {   // LB-109: the Focus of an existing smart playlist
+            rows.push_back(pItem("Save Focus to \"" + sanitize(m_smartEdit.name) + "\"", "", [this, page] {
+                m_ipc.call("updateSmartPlaylist", Json{{"oid", m_smartEdit.oid}, {"page", page}});
+                showMessage("Saved the Focus of " + m_smartEdit.name + ".", 4000);
+                m_smartEdit = {};
+            }));
+            rows.push_back(pItem("Stop editing the Focus", "", [this] { m_smartEdit = {}; }));
+        }
         rows.push_back(pItem("Clear Focus", applied.is_array() && !applied.empty() ? std::to_string(applied.size()) + " applied" : "", [this, page] { focusApply(page, Json::array()); }));
         rows.push_back(pItem("Create Smart Playlist…", "", [this, page] {
             openPrompt("Smart playlist name", "", [this, page](const std::string &n) {
