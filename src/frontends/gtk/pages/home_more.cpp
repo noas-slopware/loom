@@ -2,6 +2,7 @@
 // for a span of the calendar, Genres for you, Recommended artists, the Qobuz / TIDAL playlist rows, the Radio card's Recent /
 // Local tabs, the Daily Picks view-all page, Home's empty state, and Roon's relative times ("Just now", "N minutes ago", ...).
 #include "home_more.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../selection.h"
@@ -51,7 +52,7 @@ GtkWidget *detailsList(JsonArray *rows, double max, const std::string &kind)
             adw_action_row_add_prefix(ADW_ACTION_ROW(row), avatar(title, jstr(r, "image"), 40));
         else if (kind == "albums")
             adw_action_row_add_prefix(ADW_ACTION_ROW(row), cover(jstr(r, "image"), 40));
-        GtkWidget *end = vbox(4);
+        GtkWidget *end = vbox(sp::xs);
         gtk_widget_set_valign(end, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(end), label(hm(jnum(r, "minutes")), {"dim-label", "caption", "numeric"}, 1.0f));
         GtkWidget *lb = gtk_level_bar_new_for_interval(0, std::max(1.0, max));
@@ -121,8 +122,8 @@ void openAddMusicDialog()
     GtkWidget *tile = gtk_button_new();
     addClasses(tile, {"card"});
     gtk_widget_set_name(tile, "add-music-folder");
-    GtkWidget *tb = vbox(4);
-    setMargins(tb, 14);
+    GtkWidget *tb = vbox(sp::xs);
+    setMargins(tb, sp::m);
     gtk_box_append(GTK_BOX(tb), label("Add a folder", {"heading"}));
     GtkWidget *t = label("Choose this option to have Roon import your music, without moving or modifying your files.", {"dim-label"});
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
@@ -175,9 +176,9 @@ GtkWidget *homeDiscoverTile()
     GtkWidget *b = gtk_button_new();
     addClasses(b, {"card", "discover-tile"});
     gtk_widget_set_name(b, "home-discover");
-    GtkWidget *row = hbox(16);
-    setMargins(row, 14, 18, 14, 18);
-    GtkWidget *col = vbox(2);
+    GtkWidget *row = hbox(sp::l);
+    setMargins(row, sp::m, sp::l, sp::m, sp::l);
+    GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_hexpand(col, TRUE);
     gtk_box_append(GTK_BOX(col), label("Discover", {"title-3"}));
     GtkWidget *t = label("Roon’s classic way to explore your library and re-discover music you’ve collected.", {"dim-label"});
@@ -212,15 +213,15 @@ void openListeningDetails(int first, int last, const std::string &tab)
     adw_view_switcher_set_stack(ADW_VIEW_SWITCHER(sw), ADW_VIEW_STACK(stack));
     adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(sw), ADW_VIEW_SWITCHER_POLICY_WIDE);
     gtk_widget_set_halign(sw, GTK_ALIGN_CENTER);
-    setMargins(sw, 6, 12, 6, 12);
+    setMargins(sw, sp::s, sp::m, sp::s, sp::m);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), sw);
     GtkWidget *holders[3];
     const char *names[3] = {"Genres", "Performers", "Albums"};
     for (int i = 0; i < 3; ++i) {
         GtkWidget *scroll = gtk_scrolled_window_new();
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-        holders[i] = vbox(12);
-        setMargins(holders[i], 12, 18, 18, 18);
+        holders[i] = vbox(sp::m);
+        setMargins(holders[i], sp::m, sp::l, sp::l, sp::l);
         gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), holders[i]);
         adw_view_stack_add_titled(ADW_VIEW_STACK(stack), scroll, names[i], names[i]);
     }
@@ -256,13 +257,13 @@ GtkWidget *genresForYou(JsonArray *rows)
 {
     if (!jlen(rows))
         return nullptr;
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     gtk_box_append(GTK_BOX(box), sectionHeader("Genres for you"));
     GtkWidget *fb = gtk_flow_box_new();
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 8);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_widget_set_name(fb, "home-genres-for-you");
     for (guint i = 0; i < jlen(rows); ++i) {
         JsonObject *r = jat(rows, i);
@@ -280,7 +281,7 @@ GtkWidget *genresForYou(JsonArray *rows)
         gtk_overlay_add_overlay(GTK_OVERLAY(ov), scrim);
         GtkWidget *t = label(name, {"title-3"});
         gtk_widget_set_valign(t, GTK_ALIGN_END);
-        setMargins(t, 12);
+        setMargins(t, sp::m);
         gtk_widget_set_can_target(t, FALSE);
         gtk_overlay_add_overlay(GTK_OVERLAY(ov), t);
         GtkWidget *stop = focusWrap(ov);
@@ -344,7 +345,7 @@ GtkWidget *radioCard(JsonObject *radio, JsonArray *fallback)
         local = fallback;
     if (!jlen(recent) && !jlen(local))
         return nullptr;
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     auto tab = std::make_shared<std::string>(!jstr(radio, "tab").empty() ? jstr(radio, "tab") : jlen(recent) ? "Recent" : "Local");
     GtkWidget *heading = label("", {"title-4"});
     GtkWidget *tg = adw_toggle_group_new();
@@ -357,7 +358,7 @@ GtkWidget *radioCard(JsonObject *radio, JsonArray *fallback)
     gtk_widget_set_name(tg, "home-radio-tabs");
     gtk_widget_set_valign(tg, GTK_ALIGN_CENTER);
     adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(tg), tab->c_str());
-    GtkWidget *head = hbox(12);
+    GtkWidget *head = hbox(sp::m);
     gtk_widget_set_hexpand(heading, TRUE);
     gtk_box_append(GTK_BOX(head), heading);
     gtk_box_append(GTK_BOX(head), tg);
@@ -366,8 +367,8 @@ GtkWidget *radioCard(JsonObject *radio, JsonArray *fallback)
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 4);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_box_append(GTK_BOX(box), fb);
     J held(radio ? radio : json_object_new());
     JsonArray *fbArr = fallback ? json_array_ref(fallback) : nullptr;
@@ -383,10 +384,10 @@ GtkWidget *radioCard(JsonObject *radio, JsonArray *fallback)
             JsonObject *r = jat(rows, i);
             GtkWidget *b = gtk_button_new();
             gtk_widget_add_css_class(b, "card");
-            GtkWidget *row = hbox(12);
-            setMargins(row, 8);
+            GtkWidget *row = hbox(sp::m);
+            setMargins(row, sp::s);
             gtk_box_append(GTK_BOX(row), cover(jstr(r, "image"), 56, CoverShape::Square, "loom-radio-symbolic"));
-            GtkWidget *col = vbox(2);
+            GtkWidget *col = vbox(sp::xs);
             gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
             gtk_widget_set_hexpand(col, TRUE);
             for (auto [t, cls] : {std::pair{jstr(r, "title"), "heading"}, std::pair{jstr(r, "subtitle"), "dim-label"}}) {
@@ -413,7 +414,7 @@ GtkWidget *radioCard(JsonObject *radio, JsonArray *fallback)
 // Home with no music (home.broo 198-201): Roon's lines and the two tiles.
 GtkWidget *homeEmptyState()
 {
-    GtkWidget *box = vbox(18);
+    GtkWidget *box = vbox(sp::l);
     GtkWidget *t = label("You need to add music to start experiencing Loom!", {"title-2"});
     gtk_label_set_wrap(GTK_LABEL(t), TRUE);
     gtk_box_append(GTK_BOX(box), t);
@@ -424,8 +425,8 @@ GtkWidget *homeEmptyState()
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 3);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     struct Tile {
         const char *title, *text, *button;
         std::function<void()> fn;
@@ -439,10 +440,10 @@ GtkWidget *homeEmptyState()
          "Search", [] { app().search(); }},
     };
     for (const Tile &tl : tiles) {
-        GtkWidget *c = vbox(8);
+        GtkWidget *c = vbox(sp::s);
         gtk_widget_add_css_class(c, "card");
-        GtkWidget *in = vbox(8);
-        setMargins(in, 18);
+        GtkWidget *in = vbox(sp::s);
+        setMargins(in, sp::l);
         gtk_box_append(GTK_BOX(in), label(tl.title, {"heading"}));
         GtkWidget *x = label(tl.text, {"dim-label"});
         gtk_label_set_wrap(GTK_LABEL(x), TRUE);
@@ -477,8 +478,8 @@ AdwNavigationPage *pageDailyPicksAll(const NavArgs &args)
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_widget_set_name(fb, "dailypicks-grid");
     gtk_box_append(GTK_BOX(p.body), fb);
     auto *sel = new Selection;

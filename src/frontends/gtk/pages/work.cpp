@@ -3,6 +3,7 @@
 // (Library / heart filters, VIEW Albums | Recordings, SORT BY, Only complete recordings, Filter)
 // loaded in windows as the page scrolls.
 #include "browse.h"
+#include "../spacing.h"
 #include "detail_more.h"
 
 #include "../menus.h"
@@ -77,7 +78,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *w)
         return statusPage("loom-composition-symbolic", jstr(w, "error"));
     if (GtkWidget *sp = detailStatusPage(w))   // Roon's not found / network / deleted texts
         return sp;
-    GtkWidget *hero = vbox(6);
+    GtkWidget *hero = vbox(sp::s);
     if (!jstr(w, "year").empty())
         gtk_box_append(GTK_BOX(hero), label(jstr(w, "year"), {"dim-label", "heading"}));
     GtkWidget *t = label(jstr(w, "title"), {st->narrow ? "title-1" : "hero-title"});
@@ -107,9 +108,9 @@ GtkWidget *buildHero(const StateP &st, JsonObject *w)
     }
     if (!jstr(w, "title").empty()) {
         GtkWidget *buttons = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
-        gtk_widget_set_margin_top(buttons, 10);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
+        gtk_widget_set_margin_top(buttons, sp::m);
         adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("work", [](const std::string &how) { S().call("playWork", J{{"how", how}}); }));
         GtkWidget *heart = heartButton(jbool(w, "favorite"), [](bool on) {
             S().call("itemAction", J{{"kind", "work"}, {"oid", ""}, {"action", on ? "favorite" : "unfavorite"}, {"args", J()}});
@@ -129,7 +130,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *w)
 
 GtkWidget *field(const std::string &name, GtkWidget *content)
 {
-    GtkWidget *c = vbox(2);
+    GtkWidget *c = vbox(sp::xs);
     gtk_widget_set_hexpand(c, TRUE);
     gtk_box_append(GTK_BOX(c), label(name, {"dim-label", "field-name"}));
     gtk_box_append(GTK_BOX(c), content);
@@ -168,14 +169,14 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
     const int index = int(jint(r, "index", 0));
     setRowActivate(row, [index] { S().call("playRecording", J{{"index", index}, {"how", "now"}}); });
 
-    GtkWidget *outer = vbox(10);
+    GtkWidget *outer = vbox(sp::m);
     gtk_widget_add_css_class(outer, "rec-row");
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), outer);
-    GtkWidget *top = hbox(12);
+    GtkWidget *top = hbox(sp::m);
     GtkWidget *art = cover(jstr(r, "image"), narrow ? 48 : 56);
     gtk_widget_set_valign(art, GTK_ALIGN_START);
     gtk_box_append(GTK_BOX(top), art);
-    GtkWidget *tcol = vbox(2);
+    GtkWidget *tcol = vbox(sp::xs);
     gtk_widget_set_valign(tcol, GTK_ALIGN_CENTER);
     if (narrow)
         gtk_widget_set_hexpand(tcol, TRUE);
@@ -220,8 +221,8 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
     // "Conducted by", "Featuring", and "Composed by" only when the composers differ from the work's
     auto extraCredits = [&]() -> GtkWidget * {
         GtkWidget *box = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), 24);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), 6);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), sp::xl);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), sp::s);
         bool any = false;
         for (const auto &[title, member] : std::vector<std::pair<const char *, const char *>>{{"CONDUCTED BY", "conductedBy"}, {"FEATURING", "featuring"}, {"COMPOSED BY", "composedBy"}}) {
             std::string v = jstr(r, member);
@@ -250,14 +251,14 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
     };
     const std::string performedTitle = jstr(r, "performedLabel").empty() ? std::string("PERFORMED") : [&] { gchar *u = g_utf8_strup(jstr(r, "performedLabel").c_str(), -1); std::string out = u; g_free(u); return out; }();
     const std::string performedText = jstr(r, "performedText").empty() ? jstr(r, "performed") : jstr(r, "performedText");
-    GtkWidget *end = hbox(4);
+    GtkWidget *end = hbox(sp::xs);
     gtk_widget_set_valign(end, narrow ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
     const std::string len = jnum(r, "length") > 0 ? fmtTime(jnum(r, "length")) : std::string();
     if (!len.empty())
         gtk_box_append(GTK_BOX(end), label(len, {"dim-label", "numeric"}));
     gtk_box_append(GTK_BOX(end), recordingMenu(r, row));
     if (!narrow) {
-        GtkWidget *cols = hbox(18);
+        GtkWidget *cols = hbox(sp::l);
         gtk_box_set_homogeneous(GTK_BOX(cols), TRUE);
         gtk_widget_set_hexpand(cols, TRUE);
         gtk_widget_set_valign(cols, GTK_ALIGN_CENTER);
@@ -303,7 +304,7 @@ GtkWidget *buildResults(const StateP &st, JsonObject *w)
                               "Make sure your storage device is connected or check your internet connection and streaming services settings.");
         return statusPage(albums ? "media-optical-cd-audio-symbolic" : "loom-composition-symbolic", albums ? "No albums match." : "No recordings match.");
     }
-    GtkWidget *col = vbox(12);
+    GtkWidget *col = vbox(sp::m);
     if (albums) {
         std::vector<JsonObject *> list;
         for (guint i = 0; i < jlen(rows); ++i)
@@ -318,7 +319,7 @@ GtkWidget *buildResults(const StateP &st, JsonObject *w)
     if (jbool(w, "loading")) {
         GtkWidget *sp = adw_spinner_new();
         gtk_widget_set_size_request(sp, 24, 24);
-        setMargins(sp, 12);
+        setMargins(sp, sp::m);
         gtk_box_append(GTK_BOX(col), sp);
     }
     return col;
@@ -389,12 +390,12 @@ void update(const StateP &st)
         // All recordings: heading, controls, results
         GtkWidget *head = label("All recordings", {"title-2"}, 0.5f);
         gtk_widget_set_name(head, "work-recordings");
-        gtk_widget_set_margin_top(head, 12);
+        gtk_widget_set_margin_top(head, sp::m);
         gtk_box_append(GTK_BOX(holder), head);
         st->heading = head;
         GtkWidget *bar = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), 8);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), sp::s);
         adw_wrap_box_set_justify(ADW_WRAP_BOX(bar), ADW_JUSTIFY_NONE);
         st->libBtn = toggleButton("folder-music-symbolic", "Library", "Only recordings in my library", [st](bool on) {
             if (JsonObject *w = workNow(st))
@@ -476,7 +477,7 @@ AdwNavigationPage *pageWork(const NavArgs &args)
     st->p = p;
     st->key = args.get("key");
     GtkWidget *loading = spinnerPage();
-    GtkWidget *holder = vbox(24);
+    GtkWidget *holder = vbox(sp::xl);
     gtk_widget_set_visible(holder, FALSE);
     gtk_box_append(GTK_BOX(p.body), loading);
     gtk_box_append(GTK_BOX(p.body), holder);

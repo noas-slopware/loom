@@ -1,4 +1,5 @@
 #include "widgets.h"
+#include "spacing.h"
 #include "selection.h"
 
 #include "menus.h"
@@ -28,6 +29,63 @@ static gboolean loom_focus_box_focus(GtkWidget *w, GtkDirectionType dir)
 }
 static void loom_focus_box_class_init(LoomFocusBoxClass *k) { GTK_WIDGET_CLASS(k)->focus = loom_focus_box_focus; }
 static void loom_focus_box_init(LoomFocusBox *) {}
+
+// A widget that is as tall as it is wide (GtkAspectFrame only fits its child into the space it is given; it does not ask for the
+// height a width needs), so a cover fills its column and stays square.
+struct LoomSquare {
+    GtkWidget parent;
+    GtkWidget *child;
+};
+struct LoomSquareClass {
+    GtkWidgetClass parent_class;
+};
+G_DEFINE_TYPE(LoomSquare, loom_square, GTK_TYPE_WIDGET)
+static void loom_square_measure(GtkWidget *w, GtkOrientation o, int forSize, int *min, int *nat, int *minBase, int *natBase)
+{
+    auto *self = reinterpret_cast<LoomSquare *>(w);
+    *minBase = *natBase = -1;
+    *min = *nat = 0;
+    if (!self->child)
+        return;
+    if (o == GTK_ORIENTATION_HORIZONTAL) {
+        gtk_widget_measure(self->child, o, -1, min, nat, nullptr, nullptr);
+        return;
+    }
+    // A parent that measures its height before it knows the width (a shelf's row) passes -1: the width it has now is the best answer.
+    const int w_ = forSize > 0 ? forSize : gtk_widget_get_width(w);
+    *min = *nat = std::max(0, w_);
+}
+static void loom_square_allocate(GtkWidget *w, int width, int height, int baseline)
+{
+    auto *self = reinterpret_cast<LoomSquare *>(w);
+    if (self->child)
+        gtk_widget_allocate(self->child, width, height, baseline, nullptr);
+    if (height != width)
+        gtk_widget_queue_resize(w);   // the height asked for was computed from an older width: ask again
+}
+static void loom_square_dispose(GObject *o)
+{
+    auto *self = reinterpret_cast<LoomSquare *>(o);
+    if (self->child) {
+        gtk_widget_unparent(self->child);
+        self->child = nullptr;
+    }
+    G_OBJECT_CLASS(loom_square_parent_class)->dispose(o);
+}
+static void loom_square_class_init(LoomSquareClass *k)
+{
+    GTK_WIDGET_CLASS(k)->measure = loom_square_measure;
+    GTK_WIDGET_CLASS(k)->size_allocate = loom_square_allocate;
+    G_OBJECT_CLASS(k)->dispose = loom_square_dispose;
+}
+static void loom_square_init(LoomSquare *) {}
+static GtkWidget *loomSquareNew(GtkWidget *child)
+{
+    auto *sq = reinterpret_cast<LoomSquare *>(g_object_new(loom_square_get_type(), nullptr));
+    sq->child = child;
+    gtk_widget_set_parent(child, GTK_WIDGET(sq));
+    return GTK_WIDGET(sq);
+}
 
 namespace loom::gtk {
 
@@ -183,7 +241,7 @@ GtkWidget *spacer()
 
 void groupSuffix(GtkWidget *group, GtkWidget *suffix)
 {
-    gtk_widget_set_margin_start(suffix, 16);
+    gtk_widget_set_margin_start(suffix, sp::l);
     adw_preferences_group_set_header_suffix(ADW_PREFERENCES_GROUP(group), suffix);
 }
 
@@ -823,13 +881,13 @@ static void defaultPlay(JsonObject *row, const std::string &kind)
 AlbumCell::AlbumCell(const CellOptions &opts)
     : m_opts(opts)
 {
-    m_root = GTK_WIDGET(g_object_new(loom_focus_box_get_type(), "orientation", GTK_ORIENTATION_VERTICAL, "spacing", 2, nullptr));
+    m_root = GTK_WIDGET(g_object_new(loom_focus_box_get_type(), "orientation", GTK_ORIENTATION_VERTICAL, "spacing", 0, nullptr));
     gtk_widget_add_css_class(m_root, "album-cell");
     gtk_widget_set_name(m_root, "album-cell");
     if (opts.round)
         gtk_widget_add_css_class(m_root, "round");
     gtk_widget_set_size_request(m_root, opts.size, -1);
-    gtk_widget_set_halign(m_root, GTK_ALIGN_CENTER);
+    gtk_widget_set_halign(m_root, opts.round ? GTK_ALIGN_CENTER : GTK_ALIGN_FILL);   // a cover cell takes its column's width (a shelf sets it): the covers of a row end on the gutter
     gtk_widget_set_valign(m_root, GTK_ALIGN_START);
     g_object_set_data(G_OBJECT(m_root), "album-cell", this);
     g_object_weak_ref(G_OBJECT(m_root), +[](gpointer p, GObject *) { delete static_cast<AlbumCell *>(p); }, this);
@@ -840,14 +898,18 @@ AlbumCell::AlbumCell(const CellOptions &opts)
         gtk_overlay_set_child(GTK_OVERLAY(ov), m_cover);
     } else {
         m_cover = cover("", opts.size);
-        gtk_overlay_set_child(GTK_OVERLAY(ov), m_cover);
+        gtk_widget_set_size_request(m_cover, -1, -1);
+        gtk_widget_set_halign(m_cover, GTK_ALIGN_FILL);
+        gtk_widget_set_valign(m_cover, GTK_ALIGN_FILL);
+        GtkWidget *square = loomSquareNew(m_cover);   // as wide as its cell and as tall as it is wide
+        gtk_overlay_set_child(GTK_OVERLAY(ov), square);
     }
     m_play = gtk_button_new_from_icon_name("media-playback-start-symbolic");
     addClasses(m_play, {"circular", "suggested-action", "cell-play"});
     gtk_widget_set_tooltip_text(m_play, "Play now");
     gtk_widget_set_halign(m_play, GTK_ALIGN_END);
     gtk_widget_set_valign(m_play, GTK_ALIGN_END);
-    setMargins(m_play, 8);
+    setMargins(m_play, sp::s);
     // The play overlay is for the pointer (it shows on hover): the cell is the keyboard's stop (Enter opens, Menu or Shift+F10 shows the
     // same item menu a right click does, which has Play now), so Tab does not run through a hidden button per cell first.
     gtk_widget_set_focusable(m_play, FALSE);
@@ -860,7 +922,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
         addClasses(m_check, {"selection-mode"});
         gtk_widget_set_halign(m_check, GTK_ALIGN_START);
         gtk_widget_set_valign(m_check, GTK_ALIGN_START);
-        setMargins(m_check, 8);
+        setMargins(m_check, sp::s);
         gtk_widget_set_can_target(m_check, FALSE);
         gtk_widget_set_focusable(m_check, FALSE);
         gtk_widget_set_visible(m_check, opts.select->on());
@@ -869,30 +931,30 @@ AlbumCell::AlbumCell(const CellOptions &opts)
         const std::string role = opts.selectRole.empty() ? "oid" : opts.selectRole;
         opts.select->attach(m_check, [this, role] { return m_row ? jstr(m_row, role.c_str()) : std::string(); });
     }
-    m_badges = hbox(4);
+    m_badges = hbox(sp::xs);
     gtk_widget_set_halign(m_badges, GTK_ALIGN_START);
     gtk_widget_set_valign(m_badges, GTK_ALIGN_END);
-    setMargins(m_badges, 8);
+    setMargins(m_badges, sp::s);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), m_badges);
     gtk_box_append(GTK_BOX(m_root), ov);
 
     const float xa = opts.round ? 0.5f : 0.0f;
     m_title = label("", {"cell-title"}, xa);
-    // Two lines at most; the CSS reserves both, so the sub lines of a whole row of cells sit on the same baseline.
-    gtk_label_set_wrap(GTK_LABEL(m_title), TRUE);
-    gtk_label_set_wrap_mode(GTK_LABEL(m_title), PANGO_WRAP_WORD_CHAR);
-    gtk_label_set_lines(GTK_LABEL(m_title), 2);
+    // One line (the tooltip has the whole title): title, subtitle and meta then stack with the same rhythm in every cell, and the
+    // sub lines of a row of cells sit on the same baseline without a reserved empty line under short titles.
     gtk_label_set_ellipsize(GTK_LABEL(m_title), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(m_title), 1);
     gtk_label_set_width_chars(GTK_LABEL(m_title), 2);   // a title of one or two letters would measure narrower than the ellipsis it reserves ("min width 13 / natural 11")
     gtk_label_set_justify(GTK_LABEL(m_title), opts.round ? GTK_JUSTIFY_CENTER : GTK_JUSTIFY_LEFT);
-    gtk_widget_set_margin_top(m_title, 6);
+    gtk_widget_set_margin_top(m_title, sp::s);   // cover -> title
     m_sub = label("", {"dim-label"}, xa);
+    gtk_widget_set_margin_top(m_sub, sp::text);
     gtk_label_set_ellipsize(GTK_LABEL(m_sub), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(m_sub), 1);
     m_detail = label("", {"dim-label", "caption"}, xa);
     gtk_label_set_ellipsize(GTK_LABEL(m_detail), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(m_detail), 1);
+    gtk_widget_set_margin_top(m_detail, sp::text);
     gtk_box_append(GTK_BOX(m_root), m_title);
     gtk_box_append(GTK_BOX(m_root), m_sub);
     gtk_box_append(GTK_BOX(m_root), m_detail);
@@ -900,7 +962,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     m_stars = starRating(0, {}, 12);
     gtk_widget_set_can_target(m_stars, FALSE);
     gtk_widget_set_halign(m_stars, opts.round ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
-    gtk_widget_set_margin_top(m_stars, 2);
+    gtk_widget_set_margin_top(m_stars, sp::text);
     gtk_widget_set_visible(m_stars, FALSE);
     gtk_box_append(GTK_BOX(m_root), m_stars);
 
@@ -960,6 +1022,11 @@ AlbumCell::~AlbumCell()
 {
     if (m_row)
         json_object_unref(m_row);
+}
+
+void AlbumCell::setWidth(int w)
+{
+    gtk_widget_set_size_request(m_root, w, -1);
 }
 
 AlbumCell *AlbumCell::from(GtkWidget *w) { return static_cast<AlbumCell *>(g_object_get_data(G_OBJECT(w), "album-cell")); }
@@ -1062,7 +1129,7 @@ GtkWidget *hscroller(GtkWidget *child)
 // ============================================================================================
 GtkWidget *sectionHeader(const std::string &title, GtkWidget *end)
 {
-    GtkWidget *h = hbox(12);
+    GtkWidget *h = hbox(sp::m);
     GtkWidget *t = label(title, {"title-4"});
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
     gtk_box_append(GTK_BOX(h), t);
@@ -1075,15 +1142,15 @@ GtkWidget *sectionHeader(const std::string &title, GtkWidget *end)
 Shelf shelf(const std::string &title, std::function<void()> onMore)
 {
     Shelf s;
-    s.root = vbox(12);
+    s.root = vbox(sp::m);
     gtk_widget_add_css_class(s.root, "shelf");
-    s.header = hbox(12);
+    s.header = hbox(sp::m);
     GtkWidget *t = label(title, {"title-4"});
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
     gtk_widget_set_visible(t, !title.empty());   // a shelf Roon gives no heading keeps its arrows only
     gtk_box_append(GTK_BOX(s.header), t);
     gtk_box_append(GTK_BOX(s.header), spacer());
-    GtkWidget *arrows = hbox(4);
+    GtkWidget *arrows = hbox(sp::xs);
     GtkWidget *prev = iconButton("go-previous-symbolic", "Previous", {"circular", "flat"});
     GtkWidget *next = iconButton("go-next-symbolic", "Next", {"circular", "flat"});
     gtk_box_append(GTK_BOX(arrows), prev);
@@ -1097,7 +1164,7 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
         gtk_box_append(GTK_BOX(s.header), s.more);
     }
     gtk_box_append(GTK_BOX(s.root), s.header);
-    s.row = hbox(18);
+    s.row = hbox(sp::l);
     GtkWidget *sw = hscroller(s.row);
     gtk_box_append(GTK_BOX(s.root), sw);
     GtkAdjustment *adj = gtk_scrolled_window_get_hadjustment(GTK_SCROLLED_WINDOW(sw));
@@ -1112,6 +1179,25 @@ Shelf shelf(const std::string &title, std::function<void()> onMore)
     on(adj, "changed", update);
     on(adj, "value-changed", update);
     update();
+    // The covers of a shelf share the shelf's width out, so the last one in view ends on the page gutter like every other block
+    // (a phone swipes the row, so its cells keep their size).
+    auto fit = [adj, row = s.row] {
+        if (windowCollapsed())
+            return;
+        GtkWidget *first = gtk_widget_get_first_child(row);
+        AlbumCell *lead = first ? AlbumCell::from(first) : nullptr;
+        const int avail = int(gtk_adjustment_get_page_size(adj));
+        if (!lead || lead->round() || avail < 100)
+            return;
+        const int gap = sp::cell, base = lead->baseSize();
+        const int n = std::max(1, (avail + gap) / (base + gap));
+        const int spare = avail - (n - 1) * gap, w = spare / n, extra = spare % n;
+        int i = 0;
+        for (GtkWidget *c = first; c; c = gtk_widget_get_next_sibling(c), ++i)
+            if (AlbumCell *ac = AlbumCell::from(c))
+                ac->setWidth(w + (i < extra ? 1 : 0));
+    };
+    on(adj, "changed", fit);
     onClick(prev, [adj, sw] { scrollTo(adj, sw, gtk_adjustment_get_value(adj) - gtk_adjustment_get_page_size(adj) * 0.9); });
     onClick(next, [adj, sw] { scrollTo(adj, sw, gtk_adjustment_get_value(adj) + gtk_adjustment_get_page_size(adj) * 0.9); });
     return s;
@@ -1185,14 +1271,14 @@ GtkWidget *trackCreditsButton(JsonObject *t)
     gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
     gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 420);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(2);
-    setMargins(box, 8);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     for (const Group &g : groups) {
         JsonArray *a = jarr(t, g.field);
         if (!jlen(a))
             continue;
         GtkWidget *h = label(g.title, {"heading", "dim-label"});
-        gtk_widget_set_margin_top(h, 6);
+        gtk_widget_set_margin_top(h, sp::s);
         gtk_box_append(GTK_BOX(box), h);
         for (guint i = 0; i < jlen(a); ++i) {
             const std::string key = jstr(jat(a, i), "key"), oid = jstr(jat(a, i), "oid");
@@ -1225,8 +1311,8 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     gtk_widget_set_name(row, "track-row");
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(row), TRUE);
     gtk_widget_set_focusable(row, FALSE);   // the row holds buttons of its own (play, heart, more): Tab goes through them, not back to the row each time
-    GtkWidget *box = hbox(12);
-    setMargins(box, 8, 6, 8, 10);
+    GtkWidget *box = hbox(sp::m);
+    setMargins(box, sp::s, sp::s, sp::s, sp::m);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(row), box);
     const std::string selId = jstr(t, "oid");
     if (opts.activate || (opts.select && !selId.empty())) {
@@ -1284,7 +1370,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         gtk_box_append(GTK_BOX(box), num);
     }
 
-    GtkWidget *text = vbox(2);
+    GtkWidget *text = vbox(sp::xs);
     gtk_widget_set_hexpand(text, TRUE);
     gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
     GtkWidget *title = label(jstr(t, "title") + (opts.marks && jbool(t, "isLive") ? " Live" : ""), {"track-title"});
@@ -1293,7 +1379,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     gtk_label_set_max_width_chars(GTK_LABEL(title), 1);
     gtk_widget_set_hexpand(title, TRUE);
     if (opts.marks && (jbool(t, "isPick") || jbool(t, "hasLyrics") || jbool(t, "hasLrc"))) {
-        GtkWidget *tl = hbox(6);
+        GtkWidget *tl = hbox(sp::s);
         if (jbool(t, "isPick")) {
             GtkWidget *star = gtk_image_new_from_icon_name("starred-symbolic");
             gtk_widget_set_tooltip_text(star, "Track pick");
@@ -1350,14 +1436,14 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     }
     gtk_box_append(GTK_BOX(box), text);
 
-    GtkWidget *end = hbox(6);
+    GtkWidget *end = hbox(sp::s);
     gtk_widget_set_valign(end, GTK_ALIGN_CENTER);
     if (opts.showRecordings) {
         const bool libOnly = a.store.pref("libraryCounts", false);
         const int count = int(jint(t, libOnly ? "libraryRecordings" : "recordings", 0));
         if (count > 1) {
             GtkWidget *rb = gtk_button_new();
-            GtkWidget *rbox = hbox(3);
+            GtkWidget *rbox = hbox(sp::xs);
             gtk_box_append(GTK_BOX(rbox), gtk_image_new_from_icon_name(libOnly ? "folder-music-symbolic" : "media-optical-cd-audio-symbolic"));
             gtk_box_append(GTK_BOX(rbox), label(std::to_string(count), {"numeric"}));
             gtk_button_set_child(GTK_BUTTON(rb), rbox);
@@ -1399,7 +1485,7 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         gtk_box_append(GTK_BOX(end), l);
     }
     if (opts.showPlays) {
-        GtkWidget *plays = hbox(2);
+        GtkWidget *plays = hbox(sp::xs);
         gtk_widget_set_size_request(plays, 44, -1);
         gtk_widget_add_css_class(plays, "dim-label");
         GtkWidget *pi = gtk_image_new_from_icon_name("media-playback-start-symbolic");
@@ -1613,7 +1699,7 @@ std::vector<std::pair<std::string, std::string>> sortOptionsFor(const std::strin
 
 GtkWidget *sortButton(const std::string &page)
 {
-    GtkWidget *box = hbox(6);
+    GtkWidget *box = hbox(sp::s);
     gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
     GtkWidget *mb = gtk_menu_button_new();
     gtk_menu_button_set_always_show_arrow(GTK_MENU_BUTTON(mb), TRUE);
@@ -1622,7 +1708,7 @@ GtkWidget *sortButton(const std::string &page)
     adaptivePopover(pop, "Sort by");
     gtk_widget_add_css_class(pop, "menu");
     GtkWidget *list = vbox(0);
-    setMargins(list, 6);
+    setMargins(list, sp::s);
     gtk_popover_set_child(GTK_POPOVER(pop), list);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
     GtkWidget *dice = iconButton("loom-dice-symbolic", "Randomize again", {"flat", "circular"});
@@ -1655,13 +1741,13 @@ GtkWidget *sortButton(const std::string &page)
         gtk_widget_set_visible(dice, sel && !sel->dir);
         clearChildren(list);
         GtkWidget *head = label("Sort by", {"heading"});
-        setMargins(head, 6, 12, 6, 12);
+        setMargins(head, sp::s, sp::m, sp::s, sp::m);
         gtk_box_append(GTK_BOX(list), head);
         for (const auto &o : opts) {
             GtkWidget *b = gtk_button_new();
             gtk_widget_add_css_class(b, "flat");
             gtk_widget_add_css_class(b, "sort-row");
-            GtkWidget *row = hbox(12);
+            GtkWidget *row = hbox(sp::m);
             GtkWidget *t = label(o.text);
             gtk_widget_set_hexpand(t, TRUE);
             gtk_box_append(GTK_BOX(row), t);
@@ -1934,11 +2020,11 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
     g_object_set_data_full(G_OBJECT(card), "ed", e, +[](gpointer p) { delete static_cast<EdState *>(p); });
 
     GtkWidget *row = gtk_box_new(narrow ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, narrow ? 18 : 24);
-    setMargins(row, 18);
+    setMargins(row, sp::l);
     gtk_box_append(GTK_BOX(card), row);
 
     if (!e->srcs.empty()) {
-        GtkWidget *col = vbox(8);
+        GtkWidget *col = vbox(sp::s);
         gtk_widget_set_hexpand(col, TRUE);
         e->body = linkLabel("", {"editorial-body"});
         gtk_label_set_max_width_chars(GTK_LABEL(e->body), 1);
@@ -1955,7 +2041,7 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
             e->cur = adw_toggle_group_get_active(ADW_TOGGLE_GROUP(e->chips));
             edShow(e);
         });
-        GtkWidget *foot = hbox(8);
+        GtkWidget *foot = hbox(sp::s);
         e->source = label("", {"dim-label", "caption"});
         gtk_label_set_ellipsize(GTK_LABEL(e->source), PANGO_ELLIPSIZE_END);
         gtk_widget_set_hexpand(e->source, TRUE);
@@ -1974,8 +2060,8 @@ GtkWidget *editorialCard(JsonArray *texts, const std::vector<std::pair<std::stri
     }
     if (anyFact) {
         GtkWidget *grid = gtk_grid_new();
-        gtk_grid_set_column_spacing(GTK_GRID(grid), 12);
-        gtk_grid_set_row_spacing(GTK_GRID(grid), 6);
+        gtk_grid_set_column_spacing(GTK_GRID(grid), sp::m);
+        gtk_grid_set_row_spacing(GTK_GRID(grid), sp::s);
         if (!e->srcs.empty() && !narrow)
             gtk_widget_set_size_request(grid, 220, -1);
         gtk_widget_set_valign(grid, GTK_ALIGN_START);

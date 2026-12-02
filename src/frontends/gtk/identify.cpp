@@ -11,6 +11,7 @@
 // Disc calls: discIdentifyStart {mediaNumber} (on open), discIdentifySearch {album, artist}, discIdentifyUseFileTags {on},
 // discIdentifyBack, editSave {kind: "album", oid, fields: {}, discs: [{mediaNumber, link, memberAlbumId}]} (the pick), identifyClear.
 #include "app.h"
+#include "spacing.h"
 #include "menus.h"
 #include "store.h"
 #include "widgets.h"
@@ -55,8 +56,8 @@ GtkWidget *scrollPage(GtkWidget *&column)
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 560);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 360);
-    column = vbox(12);
-    setMargins(column, 12, 16, 16, 16);
+    column = vbox(sp::m);
+    setMargins(column, sp::m, sp::l, sp::l, sp::l);
     adw_clamp_set_child(ADW_CLAMP(clamp), column);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
     return sw;
@@ -64,7 +65,7 @@ GtkWidget *scrollPage(GtkWidget *&column)
 
 GtkWidget *loadingPage(GtkWidget *&titleLabel)
 {
-    GtkWidget *box = vbox(18);
+    GtkWidget *box = vbox(sp::l);
     gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
     gtk_widget_set_halign(box, GTK_ALIGN_CENTER);
     titleLabel = label("", {"title-2"}, 0.5f);
@@ -268,14 +269,14 @@ void buildReorder(Wiz *w, JsonObject *p)
         JsonObject *edit = jobj(r, "editable");
         GtkWidget *lr = gtk_list_box_row_new();
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(lr), FALSE);
-        GtkWidget *col = vbox(6);
-        setMargins(col, 10, 12, 10, 12);
+        GtkWidget *col = vbox(sp::s);
+        setMargins(col, sp::m, sp::m, sp::m, sp::m);
         gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(lr), col);
 
         // the metadata side
         if (track) {
             const std::string num = jstr(track, "mediaNumber") + " - " + jstr(track, "trackNumber");
-            GtkWidget *line = hbox(8);
+            GtkWidget *line = hbox(sp::s);
             gtk_box_append(GTK_BOX(line), label(num, {"dim-label", "numeric"}));
             GtkWidget *t = wrapText(jstr(track, "title"));
             gtk_widget_set_hexpand(t, TRUE);
@@ -283,7 +284,7 @@ void buildReorder(Wiz *w, JsonObject *p)
             gtk_box_append(GTK_BOX(col), line);
         } else {
             // a row without a metadata track: Disc, Track, Title typed in
-            GtkWidget *line = hbox(6);
+            GtkWidget *line = hbox(sp::s);
             const std::string idx = std::to_string(i);
             GtkWidget *disc = smallEntry("identify-row-disc-" + idx, "Disc", nodeText(edit, "mediaNumber"), 4, false);
             GtkWidget *trk = smallEntry("identify-row-track-" + idx, "Track", nodeText(edit, "trackNumber"), 4, false);
@@ -316,7 +317,7 @@ void buildReorder(Wiz *w, JsonObject *p)
         }
 
         // the file side: name, length (red when it is 5 s or more apart), up / down
-        GtkWidget *fl = hbox(6);
+        GtkWidget *fl = hbox(sp::s);
         if (file) {
             GtkWidget *name = wrapText(jstr(file, "filename"), {"caption"});
             gtk_widget_set_hexpand(name, TRUE);
@@ -658,7 +659,7 @@ void openIdentify(const std::string &albumOid)
         gtk_widget_set_visible(w->reError, FALSE);
         named(w->reError, "identify-save-error");
         gtk_box_append(GTK_BOX(col), w->reError);
-        w->reHost = vbox(12);
+        w->reHost = vbox(sp::m);
         gtk_box_append(GTK_BOX(col), w->reHost);
         gtk_stack_add_named(GTK_STACK(w->stack), page, "reorder");
     }
@@ -873,7 +874,7 @@ void openDiscIdentify(const std::string &albumOid, int mediaNumber, int discCoun
             S().call("discIdentifyUseFileTags", J{{"on", bool(adw_switch_row_get_active(ADW_SWITCH_ROW(d->tagsRow)))}});
     });
 
-    GtkWidget *actions = hbox(8);
+    GtkWidget *actions = hbox(sp::s);
     GtkWidget *search = gtk_button_new_with_label("Search");
     named(search, "identify-disc-search");
     addClasses(search, {"pill", "suggested-action"});

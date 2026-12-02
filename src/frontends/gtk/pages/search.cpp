@@ -4,6 +4,7 @@
 // only filters client-side and is remembered. Tracks play on a click and have a ⋯ menu; opening
 // a result records it as a recent search.
 #include "lists.h"
+#include "../spacing.h"
 #include "../selection.h"
 
 #include "../menus.h"
@@ -268,7 +269,7 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
             o.art = 64;
             o.placeholder = placeholderFor("album");
             ResultRow row = resultRow(jstr(r, "image"), jstr(r, "title"), jstr(r, "subtitle"), o);
-            GtkWidget *meta = hbox(8);
+            GtkWidget *meta = hbox(sp::s);
             gtk_box_append(GTK_BOX(meta), sourceBadges(jarr(r, "sources")));
             const std::string fmt = jstr(r, "format");
             if (!fmt.empty()) {
@@ -328,13 +329,13 @@ GtkWidget *sectionBody(const Sec &s, const std::vector<JsonObject *> &rows, bool
     }
     case Style::Chips: {
         GtkWidget *wrap = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 8);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), sp::s);
         for (JsonObject *r : rows) {
             const std::string kind = jstr(r, "kind");
             GtkWidget *b = gtk_button_new();
             addClasses(b, {"pill"});
-            GtkWidget *in = hbox(6);
+            GtkWidget *in = hbox(sp::s);
             gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name(kind == "tag" ? "loom-tag-symbolic" : "view-grid-symbolic"));
             gtk_box_append(GTK_BOX(in), label(jstr(r, "title")));
             gtk_button_set_child(GTK_BUTTON(b), in);
@@ -366,13 +367,13 @@ GtkWidget *topResult(JsonObject *top)
 {
     const std::string kind = jstr(top, "kind");
     const bool round = kind == "artist" || kind == "composer";
-    GtkWidget *card = hboxFocus(18);
+    GtkWidget *card = hboxFocus(sp::l);
     addClasses(card, {"card", "top-result", "activatable"});
     gtk_widget_set_halign(card, GTK_ALIGN_START);
     GtkWidget *art = round ? avatar(jstr(top, "title"), jstr(top, "image"), 112) : cover(jstr(top, "image"), 112, CoverShape::Square, placeholderFor(kind));
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(card), art);
-    GtkWidget *col = vbox(4);
+    GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(col), label("Top result", {"dim-label", "heading"}));
     GtkWidget *t = label(jstr(top, "title"), {"title-2"});
@@ -451,7 +452,7 @@ void renderSuggest(const std::shared_ptr<State> &st)
                              {"dim-label", "caption"});
         gtk_label_set_wrap(GTK_LABEL(n), TRUE);
         gtk_label_set_xalign(GTK_LABEL(n), 0.0f);
-        setMargins(n, 6, 12, 6, 12);
+        setMargins(n, sp::s, sp::m, sp::s, sp::m);
         gtk_box_append(GTK_BOX(st->suggestBox), n);
     }
     JsonArray *rows = jarr(sg, "rows");
@@ -466,8 +467,8 @@ void renderSuggest(const std::shared_ptr<State> &st)
         GtkWidget *row = gtk_list_box_row_new();
         gtk_widget_set_focus_on_click(row, FALSE);
         gtk_widget_set_name(row, ("suggest-" + std::to_string(i)).c_str());
-        GtkWidget *box = hbox(10);
-        setMargins(box, 6, 12, 6, 12);
+        GtkWidget *box = hbox(sp::m);
+        setMargins(box, sp::s, sp::m, sp::s, sp::m);
         if (kind == "text") {
             GtkWidget *ic = gtk_image_new_from_icon_name("system-search-symbolic");
             gtk_widget_add_css_class(ic, "dim-label");
@@ -662,7 +663,7 @@ void renderResults(const std::shared_ptr<State> &st)
             continue;
         const size_t n = only ? all.size() : std::min(all.size(), previewCount(s, *st));
         std::vector<JsonObject *> shown(all.begin(), all.begin() + long(n));
-        GtkWidget *sec = vbox(12);
+        GtkWidget *sec = vbox(sp::m);
         if (!only) {
             GtkWidget *more = nullptr;
             if (all.size() > n) {
@@ -684,7 +685,7 @@ void renderResults(const std::shared_ptr<State> &st)
     JsonArray *venues = jarr(sv, "nugsVenues"), *songs = jarr(sv, "nugsSongs");
     if (!only && (jlen(venues) || jlen(songs))) {
         any = true;
-        GtkWidget *sec = vbox(12);
+        GtkWidget *sec = vbox(sp::m);
         gtk_widget_set_name(sec, "search-shows");
         GtkWidget *more = gtk_button_new_with_label("More");
         addClasses(more, {"flat"});
@@ -700,7 +701,7 @@ void renderResults(const std::shared_ptr<State> &st)
             adw_toggle_group_add(ADW_TOGGLE_GROUP(tg), tt);
         }
         adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(tg), tab->c_str());
-        GtkWidget *head = hbox(12);
+        GtkWidget *head = hbox(sp::m);
         GtkWidget *ht = label("Shows", {"title-3"});
         gtk_box_append(GTK_BOX(head), ht);
         gtk_box_append(GTK_BOX(head), tg);
@@ -708,8 +709,8 @@ void renderResults(const std::shared_ptr<State> &st)
         gtk_box_append(GTK_BOX(head), more);
         gtk_box_append(GTK_BOX(sec), head);
         GtkWidget *wrap = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), 8);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wrap), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(wrap), sp::s);
         gtk_box_append(GTK_BOX(sec), wrap);
         J held{{"v", Jv(json_node_copy(json_object_get_member(sv, "nugsVenues") ? json_object_get_member(sv, "nugsVenues") : json_node_new(JSON_NODE_ARRAY)))},
                {"s", Jv(json_node_copy(json_object_get_member(sv, "nugsSongs") ? json_object_get_member(sv, "nugsSongs") : json_node_new(JSON_NODE_ARRAY)))}};
@@ -744,8 +745,8 @@ void renderResults(const std::shared_ptr<State> &st)
     // Searching / nothing found / failed (Roon's own wording).
     const bool searching = state == "searching" || !current || state.empty();
     if (searching) {
-        GtkWidget *box = vbox(12);
-        gtk_widget_set_margin_top(box, 24);
+        GtkWidget *box = vbox(sp::m);
+        gtk_widget_set_margin_top(box, sp::xl);
         gtk_box_append(GTK_BOX(box), spinnerPage());
         gtk_box_append(GTK_BOX(box), label("Searching for “" + t + "”…", {"title-4", "dim-label"}, 0.5f));
         gtk_box_append(GTK_BOX(st->results), box);
@@ -933,8 +934,8 @@ AdwNavigationPage *pageSearch(const NavArgs &args)
         if (st->signature() != before)
             render(st);
     }), new std::weak_ptr<State>(st), +[](gpointer d, GClosure *) { delete static_cast<std::weak_ptr<State> *>(d); }, GConnectFlags(0));
-    st->recents = vbox(8);
-    st->results = vbox(24);
+    st->recents = vbox(sp::s);
+    st->results = vbox(sp::xl);
     gtk_box_append(GTK_BOX(p.body), st->recents);
     gtk_box_append(GTK_BOX(p.body), st->results);
     // The window state keeps the page alive for as long as it exists.

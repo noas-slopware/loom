@@ -1,6 +1,7 @@
 // The queue's ⋮ menu: Add to tag (previously queued / upcoming / everything, tri-state tag rows) and Export (the list
 // the Core gives for those tracks). docs/ipc-protocol.md "Queue tags and export".
 #include "menus.h"
+#include "spacing.h"
 
 #include "widgets.h"
 
@@ -104,8 +105,8 @@ void openQueueTagDialog(const std::string &scopeWanted)
     auto scope = std::make_shared<std::string>(pickScope(scopes, scopeWanted));
     S().call("loadTagsFor", J{{"kind", "queueAll"}, {"scope", *scope}});
 
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *sg = scopeGroup(scopes, *scope, [scope](const std::string &id) {
         if (*scope != id) {
             *scope = id;
@@ -113,7 +114,7 @@ void openQueueTagDialog(const std::string &scopeWanted)
         }
     });
     gtk_box_append(GTK_BOX(box), sg);
-    GtkWidget *entryRow = hbox(6);
+    GtkWidget *entryRow = hbox(sp::s);
     GtkWidget *entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "New tag");
     gtk_widget_set_hexpand(entry, TRUE);
@@ -195,7 +196,7 @@ AdwDialog *exportDialog(GtkWidget *box)
     ui->list = boxedListBox();
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(ui->sw), ui->list);
     gtk_box_append(GTK_BOX(box), ui->sw);
-    GtkWidget *buttons = hbox(8);
+    GtkWidget *buttons = hbox(sp::s);
     gtk_widget_set_halign(buttons, GTK_ALIGN_END);
     ui->copy = gtk_button_new_with_label("Copy list");
     gtk_widget_set_name(ui->copy, "queue-export-copy");
@@ -260,8 +261,8 @@ void openQueueExportDialog(const std::string &scopeWanted)
     const auto scopes = scopesNow();
     auto scope = std::make_shared<std::string>(pickScope(scopes, scopeWanted));
     S().call("queueExport", J{{"scope", *scope}});
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *sg = scopeGroup(scopes, *scope, [scope](const std::string &id) {
         if (*scope != id) {
             *scope = id;
@@ -276,16 +277,16 @@ void openQueueExportDialog(const std::string &scopeWanted)
 void openItemExportDialog(const std::string &kind, const std::string &oid)
 {
     S().call("itemExport", J{{"kind", kind}, {"oid", oid}});
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     app().present(exportDialog(box));
 }
 
 void openItemExportDialogArgs(const J &args)
 {
     S().call("itemExport", args);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     app().present(exportDialog(box));
 }
 
@@ -294,8 +295,8 @@ void openItemExportDialogArgs(const J &args)
 void openShareDialog(const std::string &kind, const std::string &oid)
 {
     S().call("shareLink", J{{"kind", kind}, {"oid", oid}});
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *status = label("Getting the link…", {"dim-label"}, 0.0f);
     gtk_box_append(GTK_BOX(box), status);
     GtkWidget *entry = gtk_entry_new();

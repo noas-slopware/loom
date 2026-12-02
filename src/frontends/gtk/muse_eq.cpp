@@ -2,6 +2,7 @@
 // pre-gain, EQ presets) and the Procedural EQ operations list. Every edit sends the whole spec
 // with dspSetSpec; the editor keeps its own working copy so two quick edits do not lose each other.
 #include "app.h"
+#include "spacing.h"
 #include "muse.h"
 #include "pages/settings.h"
 #include "widgets.h"
@@ -46,7 +47,7 @@ void typePicker(const std::string &title, const std::string &current, std::funct
     GtkWidget *list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list, "boxed-list");
-    setMargins(list, 12);
+    setMargins(list, sp::m);
     for (const BandType &t : kTypes) {
         GtkWidget *row = adw_action_row_new();
         adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
@@ -541,15 +542,15 @@ GtkWidget *presetMenu(const EqPtr &st)
     gtk_menu_button_set_child(GTK_MENU_BUTTON(mb), content);
     addClasses(mb, {"flat"});
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     gtk_widget_set_size_request(box, 280, -1);
     JsonArray *presets = jarr(jobj(S().propObj("zoneDsp"), "config"), "eqPresets");
     if (jlen(presets))
         gtk_box_append(GTK_BOX(box), label("Save/load EQ", {"heading", "dim-label"}));
     for (guint i = 0; i < jlen(presets); ++i) {
         const std::string poid = jstr(jat(presets, i), "oid"), name = jstr(jat(presets, i), "name");
-        GtkWidget *row = hbox(2);
+        GtkWidget *row = hbox(sp::xs);
         GtkWidget *load = gtk_button_new();
         addClasses(load, {"flat", "menu-entry"});
         gtk_widget_set_hexpand(load, TRUE);
@@ -617,7 +618,7 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
     }
     if (!jarr(st->obj(), "bands"))
         json_object_set_array_member(st->obj(), "bands", json_array_new());
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     g_object_set_data_full(G_OBJECT(box), "eq", new EqPtr(st), +[](gpointer p) { delete static_cast<EqPtr *>(p); });
 
     // graph
@@ -675,7 +676,7 @@ GtkWidget *eqEditor(const std::string &subOid, JsonNode *spec, bool withPresets,
     gtk_frame_set_child(GTK_FRAME(frame), st->graph);
     gtk_box_append(GTK_BOX(box), frame);
 
-    GtkWidget *tools = hbox(6);
+    GtkWidget *tools = hbox(sp::s);
     if (withPresets)
         gtk_box_append(GTK_BOX(tools), presetMenu(st));
     gtk_box_append(GTK_BOX(tools), spacer());
@@ -928,8 +929,8 @@ GtkWidget *operationRow(JsonObject *f, const std::string &peqSub, bool showAll, 
         });
     }
 
-    GtkWidget *inner = vbox(12);
-    setMargins(inner, 12);
+    GtkWidget *inner = vbox(sp::m);
+    setMargins(inner, sp::m);
     if (GtkWidget *cg = channelsGroup(f, showAll))
         gtk_box_append(GTK_BOX(inner), cg);
     if (kind == "parametricEq") {
@@ -974,7 +975,7 @@ GtkWidget *operationRow(JsonObject *f, const std::string &peqSub, bool showAll, 
 
 GtkWidget *peqEditor(JsonObject *item)
 {
-    GtkWidget *box = vbox(18);
+    GtkWidget *box = vbox(sp::l);
     const std::string sub = jstr(item, "subOid");
     bool showAll = false;
     JsonArray *controls = jarr(item, "controls");
@@ -1012,8 +1013,8 @@ GtkWidget *peqEditor(JsonObject *item)
     addClasses(mb, {"flat"});
     gtk_widget_set_halign(mb, GTK_ALIGN_START);
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *pbox = vbox(2);
-    setMargins(pbox, 6);
+    GtkWidget *pbox = vbox(sp::xs);
+    setMargins(pbox, sp::s);
     gtk_widget_set_size_request(pbox, 240, -1);
     JsonArray *types = jarr(item, "addFilterTypes");
     for (guint i = 0; i < jlen(types); ++i) {

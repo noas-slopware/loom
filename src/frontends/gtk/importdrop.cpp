@@ -3,6 +3,7 @@
 // to your Roon library?". A drop of http(s) links or of image files only is not an import. Duplicates come back in
 // importStatus.duplicates and get Roon's "Duplicate files were found while importing." dialog. docs/ipc-protocol.md "Import".
 #include "shell.h"
+#include "spacing.h"
 
 #include "pages/settings.h"
 #include "widgets.h"
@@ -37,7 +38,7 @@ bool imageOnly(const std::vector<std::string> &paths)
 // The location rows (importlocation_picker): name, "N GB free", the offline reason; the chosen one is remembered on the Core.
 GtkWidget *locationPicker(const std::shared_ptr<std::string> &chosen)
 {
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list, "boxed-list");
@@ -107,7 +108,7 @@ void openImportDialog(const std::vector<std::string> &paths)
     for (const std::string &p : paths)
         dirs += g_file_test(p.c_str(), G_FILE_TEST_IS_DIR) ? 1 : 0;
     AdwDialog *d = adw_alert_dialog_new("Do you want to copy these files to your Roon library?", nullptr);
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     GtkWidget *leave = markupLabel("If you would prefer to leave them where they are, you can <a href=\"loom-addfolder:\">Add A Folder</a>.", {}, 0.5f);
     gtk_label_set_wrap(GTK_LABEL(leave), TRUE);
     gtk_label_set_justify(GTK_LABEL(leave), GTK_JUSTIFY_CENTER);
@@ -168,8 +169,8 @@ void watchImportDuplicates()
         adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
         GtkWidget *sw = gtk_scrolled_window_new();
         gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-        GtkWidget *box = vbox(12);
-        setMargins(box, 12, 18, 18, 18);
+        GtkWidget *box = vbox(sp::m);
+        setMargins(box, sp::m, sp::l, sp::l, sp::l);
         GtkWidget *h = label(jstr(is, "duplicatesText").empty() ? "Duplicate files were found while importing." : jstr(is, "duplicatesText"), {"heading"});
         gtk_label_set_wrap(GTK_LABEL(h), TRUE);
         gtk_box_append(GTK_BOX(box), h);

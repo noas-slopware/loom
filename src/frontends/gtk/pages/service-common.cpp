@@ -1,4 +1,5 @@
 #include "service-common.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 
@@ -120,9 +121,9 @@ GtkWidget *playlistCard(int width, bool tidal)
     gtk_widget_set_can_target(scrim, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), scrim);
 
-    GtkWidget *content = vbox(8);
-    setMargins(content, 16);
-    GtkWidget *tag = hbox(6);
+    GtkWidget *content = vbox(sp::s);
+    setMargins(content, sp::l);
+    GtkWidget *tag = hbox(sp::s);
     if (tidal) {   // the TIDAL mark is TIDAL's: other services' cards just say PLAYLIST
         GtkWidget *mark = tidalMark(14);
         gtk_widget_add_css_class(mark, "svc-ink");
@@ -169,7 +170,7 @@ GtkWidget *playlistCard(int width, bool tidal)
 GtkWidget *mixCard()
 {
     auto held = std::make_shared<Held>();
-    GtkWidget *root = vboxFocus(4);
+    GtkWidget *root = vboxFocus(sp::xs);
     gtk_widget_add_css_class(root, "svc-mix");
     gtk_widget_set_size_request(root, 168, -1);
     gtk_widget_set_halign(root, GTK_ALIGN_CENTER);
@@ -181,11 +182,11 @@ GtkWidget *mixCard()
     addClasses(play, {"circular", "suggested-action", "svc-mix-play"});
     gtk_widget_set_halign(play, GTK_ALIGN_END);
     gtk_widget_set_valign(play, GTK_ALIGN_END);
-    setMargins(play, 8);
+    setMargins(play, sp::s);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
     gtk_box_append(GTK_BOX(root), ov);
     GtkWidget *title = label("", {"cell-title"});
-    gtk_widget_set_margin_top(title, 6);
+    gtk_widget_set_margin_top(title, sp::s);
     ellipsized(title);
     GtkWidget *sub = label("", {"dim-label", "caption"});
     gtk_label_set_wrap(GTK_LABEL(sub), TRUE);
@@ -333,7 +334,7 @@ void markTitle(const Page &p, const std::string &service)
 {
     if (service != "tidal")
         return;
-    GtkWidget *box = hbox(8);
+    GtkWidget *box = hbox(sp::s);
     g_object_ref(p.title);
     adw_header_bar_set_title_widget(ADW_HEADER_BAR(p.header), box);
     gtk_box_append(GTK_BOX(box), tidalMark(18));
@@ -354,7 +355,7 @@ GtkWidget *sourceMarks(JsonObject *row)
     const bool tidal = jbool(row, "tidal"), lib = jbool(row, "inLibrary");
     if (!tidal && !lib)
         return nullptr;
-    GtkWidget *b = hbox(6);
+    GtkWidget *b = hbox(sp::s);
     gtk_widget_add_css_class(b, "dim-label");
     if (tidal) {
         GtkWidget *m = tidalMark(14);
@@ -435,14 +436,14 @@ void trackMenu(GtkWidget *anchor, JsonObject *row)
 GtkWidget *trackCellMake()
 {
     auto held = std::make_shared<Held>();
-    GtkWidget *root = hboxFocus(12);
+    GtkWidget *root = hboxFocus(sp::m);
     gtk_widget_add_css_class(root, "svc-track");
     gtk_widget_set_size_request(root, 250, -1);
     GtkWidget *art = cover("", 52, CoverShape::Square, "audio-x-generic-symbolic");
     gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(root), art);
 
-    GtkWidget *texts = vbox(1);
+    GtkWidget *texts = vbox(sp::xs);
     gtk_widget_set_hexpand(texts, TRUE);
     gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
     GtkWidget *title = label("", {"heading"});
@@ -454,11 +455,11 @@ GtkWidget *trackCellMake()
     gtk_box_append(GTK_BOX(texts), artist);
     gtk_box_append(GTK_BOX(root), texts);
 
-    GtkWidget *side = vbox(4);
+    GtkWidget *side = vbox(sp::xs);
     gtk_widget_set_valign(side, GTK_ALIGN_CENTER);
     GtkWidget *length = label("", {"dim-label", "numeric", "caption"}, 1.0f);
     gtk_box_append(GTK_BOX(side), length);
-    GtkWidget *marks = hbox(6);
+    GtkWidget *marks = hbox(sp::s);
     gtk_widget_set_halign(marks, GTK_ALIGN_END);
     gtk_box_append(GTK_BOX(side), marks);
     gtk_box_append(GTK_BOX(root), side);
@@ -581,11 +582,11 @@ void fill(ShelfCtx *c)
     while (kind == "years" && int(c->built.size()) < want && m->row(int(c->built.size()))) {
         // nugs Browse: a decade's heading and a tile per year (opens the year's artists)
         JsonObject *r = m->row(int(c->built.size()));
-        GtkWidget *dec = vbox(8);
+        GtkWidget *dec = vbox(sp::s);
         gtk_box_append(GTK_BOX(dec), label(jstr(r, "title"), {"heading"}));
         GtkWidget *years = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(years), 8);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(years), 8);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(years), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(years), sp::s);
         JsonArray *ys = jarr(r, "years");
         for (guint i = 0; i < jlen(ys); ++i) {
             const std::string y = jstrAt(ys, i);
@@ -650,8 +651,8 @@ GtkWidget *flow(int minPerLine, int maxPerLine, bool homogeneous)
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), minPerLine);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), maxPerLine);
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), FALSE);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 18);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 18);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::l);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::l);
     gtk_widget_set_valign(fb, GTK_ALIGN_START);
     return fb;
 }
@@ -675,17 +676,17 @@ GtkWidget *shelfFor(const Spec &specIn, const Section &sec)
     auto openThisMore = [moreSpec] { openMore(moreSpec); };
 
     if (c->tracks) {
-        c->root = vbox(12);
+        c->root = vbox(sp::m);
         c->more = gtk_button_new_with_label("More");
         gtk_widget_add_css_class(c->more, "flat");
         gtk_widget_set_valign(c->more, GTK_ALIGN_CENTER);
         onClick(c->more, openThisMore);
         gtk_box_append(GTK_BOX(c->root), sectionHeader(sec.title, c->more));
         c->items = flow(1, 3, true);
-        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(c->items), 4);
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(c->items), sp::xs);
         gtk_box_append(GTK_BOX(c->root), c->items);
     } else if (sec.grid) {
-        c->root = vbox(12);
+        c->root = vbox(sp::m);
         gtk_box_append(GTK_BOX(c->root), sectionHeader(sec.title));
         c->items = flow(2, 14, false);
         gtk_box_append(GTK_BOX(c->root), c->items);
@@ -715,15 +716,15 @@ GtkWidget *shelfFor(const Spec &specIn, const Section &sec)
         }
     }
     c->empty = label("", {"dim-label", "heading", "shelf-empty"}, 0.5f);   // a shelf with nothing in it: a quiet tonal card, not a bare line
-    gtk_widget_set_margin_top(c->empty, 12);
-    gtk_widget_set_margin_bottom(c->empty, 12);
+    gtk_widget_set_margin_top(c->empty, sp::m);
+    gtk_widget_set_margin_bottom(c->empty, sp::m);
     gtk_widget_set_visible(c->empty, FALSE);
     gtk_box_append(GTK_BOX(c->root), c->empty);
     c->spin = adw_spinner_new();
     gtk_widget_set_size_request(c->spin, 32, 32);
     gtk_widget_set_halign(c->spin, GTK_ALIGN_CENTER);
-    gtk_widget_set_margin_top(c->spin, 18);
-    gtk_widget_set_margin_bottom(c->spin, 18);
+    gtk_widget_set_margin_top(c->spin, sp::l);
+    gtk_widget_set_margin_bottom(c->spin, sp::l);
     gtk_box_append(GTK_BOX(c->root), c->spin);
     g_object_set_data_full(G_OBJECT(c->root), "shelf-ctx", c, +[](gpointer p) { delete static_cast<ShelfCtx *>(p); });
 

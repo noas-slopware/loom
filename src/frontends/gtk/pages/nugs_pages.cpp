@@ -2,6 +2,7 @@
 // of one performance year, the shows of a song, the shows at a venue, and the view-all of the search's Shows (Venues / Songs).
 // They are shelves of loomd (`shelf {service: "nugs", method, ...}`, docs/ipc-protocol.md "Streaming catalogs and Live Radio pages").
 #include "lists.h"
+#include "../spacing.h"
 #include "../menus.h"
 
 #include <adwaita.h>
@@ -22,8 +23,8 @@ GtkWidget *gridFlow()
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     return fb;
 }
 
@@ -31,14 +32,14 @@ GtkWidget *gridFlow()
 AdwNavigationPage *showsPage(const NavArgs &args, const std::string &kind, const std::string &name, J call, const std::string &key, const char *emptyText)
 {
     Page p = makePage(args, name, {true, 1400});
-    GtkWidget *head = vbox(2);
+    GtkWidget *head = vbox(sp::xs);
     gtk_box_append(GTK_BOX(head), label(kind, {"caption-heading", "dim-label"}));
     gtk_box_append(GTK_BOX(head), label(name, {"title-1"}));
     GtkWidget *count = label("", {"dim-label"});
     gtk_widget_set_name(count, "nugs-shows-count");
     gtk_box_append(GTK_BOX(head), count);
     gtk_box_append(GTK_BOX(p.body), head);
-    GtkWidget *bar = hbox(12);
+    GtkWidget *bar = hbox(sp::m);
     GtkWidget *live = label("Live shows", {"title-3"});
     gtk_widget_set_hexpand(live, TRUE);
     gtk_box_append(GTK_BOX(bar), live);
@@ -46,7 +47,7 @@ AdwNavigationPage *showsPage(const NavArgs &args, const std::string &kind, const
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(entry), "Filter");
     gtk_widget_set_name(entry, "nugs-filter");
     gtk_box_append(GTK_BOX(bar), entry);
-    gtk_widget_set_margin_top(bar, 18);
+    gtk_widget_set_margin_top(bar, sp::l);
     gtk_box_append(GTK_BOX(p.body), bar);
     GtkWidget *grid = gridFlow();
     gtk_widget_set_name(grid, "nugs-shows-grid");
@@ -153,7 +154,7 @@ AdwNavigationPage *pageNugsSearchAll(const NavArgs &args)
     GtkWidget *title = label("", {"title-2"});
     gtk_label_set_wrap(GTK_LABEL(title), TRUE);
     gtk_box_append(GTK_BOX(p.body), title);
-    GtkWidget *bar = hbox(12);
+    GtkWidget *bar = hbox(sp::m);
     GtkWidget *tg = adw_toggle_group_new();
     gtk_widget_set_name(tg, "nugs-search-tabs");
     AdwToggle *tv = adw_toggle_new(), *ts = adw_toggle_new();

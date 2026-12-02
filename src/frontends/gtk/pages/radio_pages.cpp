@@ -4,6 +4,7 @@
 // flow ("Live Radio browser" / "Manually add station", then "Enter station URL"). docs/ipc-protocol.md "Live Radio" and
 // "Streaming catalogs and Live Radio pages".
 #include "lists.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../shell.h"
@@ -75,7 +76,7 @@ std::vector<JsonObject *> sorted(std::vector<JsonObject *> rows, const Sort &s)
 GtkWidget *sortDropdown(const std::string &id, bool frequency, std::function<void()> changed)
 {
     auto sort = std::make_shared<Sort>(loadSort(id));
-    GtkWidget *box = hbox(4);
+    GtkWidget *box = hbox(sp::xs);
     GtkWidget *sortLabel = label("Sort by", {"dim-label", "caption"});
     gtk_box_append(GTK_BOX(box), sortLabel);
     auto place = [sortLabel] { gtk_widget_set_visible(sortLabel, !windowCollapsed()); };   // a phone keeps the room for the title
@@ -108,7 +109,7 @@ GtkWidget *sortDropdown(const std::string &id, bool frequency, std::function<voi
 // A station tile: the picture with a play button, the name and the place; a click opens the station's page.
 GtkWidget *stationTile(JsonObject *r)
 {
-    GtkWidget *col = vbox(6);
+    GtkWidget *col = vbox(sp::s);
     gtk_widget_set_size_request(col, 150, -1);
     GtkWidget *ov = gtk_overlay_new();
     GtkWidget *art = cover(jstr(r, "image"), 150, CoverShape::Square, "loom-radio-symbolic");
@@ -116,7 +117,7 @@ GtkWidget *stationTile(JsonObject *r)
     GtkWidget *play = iconButton("media-playback-start-symbolic", "Play", {"circular", "osd"});
     gtk_widget_set_halign(play, GTK_ALIGN_END);
     gtk_widget_set_valign(play, GTK_ALIGN_END);
-    setMargins(play, 8);
+    setMargins(play, sp::s);
     J held(r);
     onClick(play, [held] { S().call("activateRow", held); });
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
@@ -165,7 +166,7 @@ GtkWidget *categoryCard(JsonObject *c)
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), scrim);
     GtkWidget *t = label(jstr(c, "title"), {"title-4"});
     gtk_widget_set_valign(t, GTK_ALIGN_END);
-    setMargins(t, 10);
+    setMargins(t, sp::m);
     gtk_widget_set_can_target(t, FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), t);
     GtkWidget *stop = focusWrap(ov);
@@ -180,8 +181,8 @@ GtkWidget *tilesFlow()
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 14);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 14);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     return fb;
 }
 
@@ -193,8 +194,8 @@ struct Section {
 Section section(const std::string &title, GtkWidget *extra, std::function<void()> more)
 {
     Section s;
-    s.root = vbox(10);
-    GtkWidget *head = hbox(10);
+    s.root = vbox(sp::m);
+    GtkWidget *head = hbox(sp::m);
     GtkWidget *t = label(title, {"title-3"});
     gtk_widget_set_hexpand(t, TRUE);
     gtk_box_append(GTK_BOX(head), t);
@@ -256,8 +257,8 @@ GtkWidget *radiusPicker(const std::shared_ptr<Browser> &b, std::function<void()>
     gtk_menu_button_set_label(GTK_MENU_BUTTON(mb), (std::to_string(b->radius) + unit).c_str());
     GtkWidget *pop = gtk_popover_new();
     adaptivePopover(pop, "Local stations radius");
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     gtk_box_append(GTK_BOX(box), label("Local stations radius", {"heading"}));
     for (int r : kRadii) {
         GtkWidget *it = gtk_button_new_with_label((std::to_string(r) + unit).c_str());
@@ -332,9 +333,9 @@ GtkWidget *languagePicker(const std::shared_ptr<Browser> &b, std::function<void(
     label_();
     auto fill = std::make_shared<std::function<void()>>();
     *fill = [pop, b, changed, label_, fill] {
-        GtkWidget *box = vbox(2);
-        setMargins(box, 6);
-        GtkWidget *head = hbox(6);
+        GtkWidget *box = vbox(sp::xs);
+        setMargins(box, sp::s);
+        GtkWidget *head = hbox(sp::s);
         GtkWidget *h = label("Languages", {"heading"});
         gtk_widget_set_hexpand(h, TRUE);
         gtk_box_append(GTK_BOX(head), h);
@@ -412,8 +413,8 @@ void openAddStationUrl()
     adw_header_bar_pack_start(ADW_HEADER_BAR(hb), cancel);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hb), add);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *banner = adw_banner_new("");
     adw_banner_set_button_label(ADW_BANNER(banner), "Close");
     on(banner, "button-clicked", [] { S().call("liveRadioAddErrorClear"); });
@@ -480,12 +481,12 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
     auto b = std::make_shared<Browser>();
     if (const int saved = g_key_file_get_integer(app().state, "radio", "radius", nullptr); saved > 0)
         b->radius = saved;
-    GtkWidget *top = hbox(10);
+    GtkWidget *top = hbox(sp::m);
     GtkWidget *addLink = gtk_button_new_with_label("Add station");
     addClasses(addLink, {"flat"});
     gtk_widget_set_name(addLink, "radio-add-station");
     onClick(addLink, [] { addOrBrowse(); });
-    GtkWidget *errorBox = vbox(6);
+    GtkWidget *errorBox = vbox(sp::s);
     gtk_widget_set_name(errorBox, "radio-error");
     auto renderAll = std::make_shared<std::function<void()>>();
     gtk_box_append(GTK_BOX(top), languagePicker(b, [b, renderAll] {
@@ -498,7 +499,7 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
     gtk_box_append(GTK_BOX(p.body), top);
     gtk_box_append(GTK_BOX(p.body), errorBox);
     Section recent = section("Recently played", nullptr, [] { app().go("radioall", {{"section", "recent"}, {"title", "Recently played"}}); });
-    GtkWidget *localExtra = hbox(6);
+    GtkWidget *localExtra = hbox(sp::s);
     gtk_box_append(GTK_BOX(localExtra), radiusPicker(b, [b] { loadLocal(*b); }));
     gtk_box_append(GTK_BOX(localExtra), sortDropdown("local", true, [renderAll] { (*renderAll)(); }));
     Section local = section("Local stations", localExtra, [] { app().go("radioall", {{"section", "local"}, {"title", "Local stations"}}); });
@@ -506,7 +507,7 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
                               [] { app().go("radioall", {{"section", "popular"}, {"title", "Popular stations"}}); });
     Section cats = section("Categories", nullptr, {});
     for (Section *s : {&recent, &local, &popular, &cats}) {
-        gtk_widget_set_margin_top(s->root, 18);
+        gtk_widget_set_margin_top(s->root, sp::l);
         gtk_box_append(GTK_BOX(p.body), s->root);
     }
     gtk_widget_set_name(recent.root, "radio-recent");
@@ -632,7 +633,7 @@ AdwNavigationPage *pageRadioCategory(const NavArgs &args)
     Section stations = section("Stations", sortDropdown("popular", false, [renderAll] { (*renderAll)(); }),
                                [key, stationsTitle] { app().go("radioall", {{"section", "categorystations"}, {"title", *stationsTitle}, {"category", key}}); });
     for (Section *s : {&local, &cats, &stations}) {
-        gtk_widget_set_margin_top(s->root, 18);
+        gtk_widget_set_margin_top(s->root, sp::l);
         gtk_box_append(GTK_BOX(p.body), s->root);
     }
     *renderAll = [p, local, cats, stations, desc, status, stationsTitle] {
@@ -696,7 +697,7 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
     listsStyle();
     const std::string key = args.get("key");
     Page p = makePage(args, "Station", {true, 1000});
-    GtkWidget *holder = vbox(18);
+    GtkWidget *holder = vbox(sp::l);
     gtk_box_append(GTK_BOX(p.body), holder);
     auto render = [p, holder] {
         clearChildren(holder);
@@ -712,9 +713,9 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
         }
         p.setTitle(jstr(s, "name"));
         // header: the picture, the name (long press copies it), band and place, the badges, Add to library and ⋯
-        GtkWidget *head = hbox(24);
+        GtkWidget *head = hbox(sp::xl);
         gtk_box_append(GTK_BOX(head), cover(jstr(s, "image"), 180, CoverShape::Square, "loom-radio-symbolic", "large"));
-        GtkWidget *col = vbox(6);
+        GtkWidget *col = vbox(sp::s);
         gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
         GtkWidget *name = label(jstr(s, "name"), {"title-1"});
         gtk_label_set_wrap(GTK_LABEL(name), TRUE);
@@ -730,13 +731,13 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
         for (const char *f : {"frequencyBand", "location"})
             if (!jstr(s, f).empty())
                 gtk_box_append(GTK_BOX(col), label(jstr(s, f), {"dim-label"}));
-        GtkWidget *badges = hbox(6);
+        GtkWidget *badges = hbox(sp::s);
         if (jbool(s, "explicit") || jbool(s, "isExplicit"))
             gtk_box_append(GTK_BOX(badges), label("Explicit", {"cell-badge"}));
         if (jbool(s, "adFree"))
             gtk_box_append(GTK_BOX(badges), label("Ad-free", {"cell-badge"}));
         gtk_box_append(GTK_BOX(col), badges);
-        GtkWidget *actions = hbox(8);
+        GtkWidget *actions = hbox(sp::s);
         const std::string oid = jstr(s, "oid");
         if (!jbool(s, "inLibrary")) {
             GtkWidget *add = gtk_button_new_with_label("Add to library");
@@ -757,7 +758,7 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
         JsonArray *cats = jarr(s, "categories");
         if (jlen(cats)) {
             GtkWidget *wb = adw_wrap_box_new();
-            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wb), 6);
+            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wb), sp::s);
             for (guint i = 0; i < jlen(cats); ++i) {
                 JsonObject *c = jat(cats, i);
                 GtkWidget *cbtn = gtk_button_new_with_label(jstr(c, "title").c_str());
@@ -769,7 +770,7 @@ AdwNavigationPage *pageRadioStation(const NavArgs &args)
             gtk_box_append(GTK_BOX(holder), wb);
         }
         auto fact = [holder](const char *title, GtkWidget *value) {
-            GtkWidget *box = vbox(2);
+            GtkWidget *box = vbox(sp::xs);
             gtk_box_append(GTK_BOX(box), label(title, {"heading"}));
             gtk_box_append(GTK_BOX(box), value);
             gtk_box_append(GTK_BOX(holder), box);

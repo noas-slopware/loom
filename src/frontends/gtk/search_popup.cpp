@@ -3,6 +3,7 @@
 // through the rows, Enter opens the highlighted one or runs the search, "See all results" opens the Search page, Esc or a click
 // elsewhere closes it. Ctrl+F and the header's search button open it.
 #include "shell.h"
+#include "spacing.h"
 
 #include "widgets.h"
 
@@ -115,8 +116,8 @@ void searchPopupFor(GtkWidget *menuButton)
     p->pop = gtk_popover_new();
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(menuButton), p->pop);
     gtk_widget_set_name(p->pop, "search-popup");
-    GtkWidget *box = vbox(8);
-    setMargins(box, 8);
+    GtkWidget *box = vbox(sp::s);
+    setMargins(box, sp::s);
     gtk_widget_set_size_request(box, std::min(420, std::max(280, gtk_widget_get_width(GTK_WIDGET(app().win)) - 40)), -1);
     p->entry = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(p->entry), "Search");

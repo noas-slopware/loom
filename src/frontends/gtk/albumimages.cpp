@@ -1,6 +1,7 @@
 // Roon's album image gallery (album page cover -> album_gallery): the album's images with their info, and "Set as album cover"
 // after Roon's confirm. docs/ipc-protocol.md "New calls for item menus": albumImages, albumSetMainImage, albumImagesClear.
 #include "menus.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "widgets.h"
@@ -140,8 +141,8 @@ void openAlbumImages(const std::string &albumOid)
     g->stack = adw_view_stack_new();
     adw_view_stack_add_named(ADW_VIEW_STACK(g->stack), spinnerPage(), "loading");
     adw_view_stack_add_named(ADW_VIEW_STACK(g->stack), statusPage("image-x-generic-symbolic", "No images", "This album has no other images."), "empty");
-    GtkWidget *body = vbox(12);
-    setMargins(body, 6, 18, 18, 18);
+    GtkWidget *body = vbox(sp::m);
+    setMargins(body, sp::s, sp::l, sp::l, sp::l);
     g->main = gtk_picture_new();
     gtk_widget_set_name(g->main, "gallery-image");
     gtk_picture_set_can_shrink(GTK_PICTURE(g->main), TRUE);
@@ -150,8 +151,8 @@ void openAlbumImages(const std::string &albumOid)
     gtk_widget_add_css_class(g->main, "cover");
     gtk_widget_set_overflow(g->main, GTK_OVERFLOW_HIDDEN);
     gtk_box_append(GTK_BOX(body), g->main);
-    GtkWidget *meta = hbox(12);
-    GtkWidget *texts = vbox(2);
+    GtkWidget *meta = hbox(sp::m);
+    GtkWidget *texts = vbox(sp::xs);
     gtk_widget_set_hexpand(texts, TRUE);
     g->info = label("", {"heading"});
     gtk_label_set_wrap(GTK_LABEL(g->info), TRUE);
@@ -168,7 +169,7 @@ void openAlbumImages(const std::string &albumOid)
     gtk_box_append(GTK_BOX(body), meta);
     GtkWidget *sc = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sc), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
-    g->strip = hbox(8);
+    g->strip = hbox(sp::s);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sc), g->strip);
     gtk_box_append(GTK_BOX(body), sc);
     adw_view_stack_add_named(ADW_VIEW_STACK(g->stack), body, "images");

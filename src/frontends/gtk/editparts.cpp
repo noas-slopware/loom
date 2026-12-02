@@ -1,4 +1,5 @@
 #include "editparts.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "sandbox.h"
@@ -42,8 +43,8 @@ Shell shell(const std::string &title, const char *okLabel, int width = 420, int 
         adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), s.done);
     }
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
-    s.body = vbox(12);
-    setMargins(s.body, 12, 12, 18, 12);
+    s.body = vbox(sp::m);
+    setMargins(s.body, sp::m, sp::m, sp::l, sp::m);
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), s.body);
@@ -74,7 +75,7 @@ GtkWidget *row(const std::string &title, const std::string &subtitle = {})
 void createArtist(std::function<void(const J &)> fn)
 {
     AdwDialog *d = adw_alert_dialog_new("Create artist", nullptr);
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "Name");
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
@@ -261,11 +262,11 @@ void editCreditsDialog(const std::string &kindLabel, std::shared_ptr<CreditsStat
     }());
     adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(sort), "name");
     gtk_widget_set_name(sort, "credits-sort");
-    GtkWidget *sortLine = hbox(8);
+    GtkWidget *sortLine = hbox(sp::s);
     gtk_box_append(GTK_BOX(sortLine), label("Sort by", {"dim-label"}));
     gtk_box_append(GTK_BOX(sortLine), sort);
     gtk_box_append(GTK_BOX(s.body), sortLine);
-    GtkWidget *content = vbox(12);
+    GtkWidget *content = vbox(sp::m);
     gtk_box_append(GTK_BOX(s.body), content);
     auto render = std::make_shared<std::function<void()>>();
     *render = [content, state, byRole, changed, kindLabel, render] {

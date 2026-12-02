@@ -2,6 +2,7 @@
 // _collaboration_albums / _tracks, _performing_music_of, _related_artists, _in_their_prime, component_all_albums,
 // component_artist_toptracks: GMS_go_viewall*, main.broo:1818-2047) and the Daily Mix page (component_mix_details).
 #include "pages.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "browse.h"
@@ -70,7 +71,7 @@ AdwNavigationPage *pageViewAll(const NavArgs &args)
     gtk_widget_set_halign(filter, GTK_ALIGN_START);
     gtk_widget_set_size_request(filter, 280, -1);
     gtk_box_append(GTK_BOX(p.body), filter);
-    GtkWidget *holder = vbox(18);
+    GtkWidget *holder = vbox(sp::l);
     gtk_box_append(GTK_BOX(p.body), holder);
     // "/" focuses the filter
     GtkEventController *keys = gtk_event_controller_key_new();
@@ -178,7 +179,7 @@ void saveMixDialog(const std::string &oid)
 {
     JsonObject *mix = S().propObj("mix");
     AdwDialog *d = adw_alert_dialog_new("Rename playlist", nullptr);
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *name = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(name), "Name");
     gtk_editable_set_text(GTK_EDITABLE(name), jstr(mix, "saveName").c_str());
@@ -193,7 +194,7 @@ void saveMixDialog(const std::string &oid)
         gtk_string_list_append(sl, jstr(jat(fs, i), "name").c_str());
         folders->push_back(jstr(jat(fs, i), "id").empty() ? jstr(jat(fs, i), "oid") : jstr(jat(fs, i), "id"));
     }
-    GtkWidget *row = hbox(8);
+    GtkWidget *row = hbox(sp::s);
     gtk_box_append(GTK_BOX(row), label("Select Folder", {"dim-label"}));
     GtkWidget *dd = gtk_drop_down_new(G_LIST_MODEL(sl), nullptr);
     gtk_widget_set_name(dd, "savemix-folder");
@@ -257,7 +258,7 @@ AdwNavigationPage *pageMix(const NavArgs &args)
 {
     Page p = makePage(args, "Daily Mix");
     const std::string oid = args.get("oid");
-    GtkWidget *holder = vbox(18);
+    GtkWidget *holder = vbox(sp::l);
     gtk_box_append(GTK_BOX(p.body), holder);
     p.onShowing([oid] { S().call("openMix", J{{"oid", oid}}); });
     onDestroy(holder, [] { S().call("mixClear"); });
@@ -273,10 +274,10 @@ AdwNavigationPage *pageMix(const NavArgs &args)
             return;
         }
         p.setTitle(jstr(m, "title"), "Daily Mix");
-        GtkWidget *hero = hbox(24);
+        GtkWidget *hero = hbox(sp::xl);
         GtkWidget *art = cover(jstr(m, "image"), 220, CoverShape::Square, "loom-playlist-symbolic", "large");
         gtk_box_append(GTK_BOX(hero), art);
-        GtkWidget *info = vbox(8);
+        GtkWidget *info = vbox(sp::s);
         gtk_widget_set_valign(info, GTK_ALIGN_END);
         gtk_box_append(GTK_BOX(info), label("DAILY MIX", {"caption-heading", "accent"}));
         GtkWidget *t = label(jstr(m, "title"), {"hero-title"});
@@ -295,7 +296,7 @@ AdwNavigationPage *pageMix(const NavArgs &args)
         if (jint(m, "lengthSeconds", 0) > 0)
             counts += " / " + fmtLength(double(jint(m, "lengthSeconds", 0)));
         gtk_box_append(GTK_BOX(info), label(counts, {"dim-label"}));
-        GtkWidget *btns = hbox(8);
+        GtkWidget *btns = hbox(sp::s);
         gtk_box_append(GTK_BOX(btns), playSplit("mix", [oid](const std::string &how) { S().call("playHome", J{{"kind", "mix"}, {"oid", oid}, {"how", how}}); }));
         GtkWidget *save = gtk_button_new_with_label("Save");
         addClasses(save, {"pill"});
@@ -313,8 +314,8 @@ AdwNavigationPage *pageMix(const NavArgs &args)
         if (!jstr(m, "itemsError").empty())
             gtk_box_append(GTK_BOX(holder), label(jstr(m, "itemsError"), {"error"}));
         // the column labels, then the tracks
-        GtkWidget *cols = hbox(12);
-        setMargins(cols, 0, 12, 0, 64);
+        GtkWidget *cols = hbox(sp::m);
+        setMargins(cols, 0, sp::m, 0, 64);
         for (const char *c : {"Title", "Artist", "Album"}) {
             GtkWidget *l = label(c, {"dim-label", "caption-heading"});
             gtk_widget_set_hexpand(l, TRUE);

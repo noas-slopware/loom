@@ -2,6 +2,7 @@
 // backup that failed, stale background work, an offline storage location) and the toasts the Core's alert bar raises.
 // Prop `alerts`: docs/ipc-protocol.md "Alerts".
 #include "shell.h"
+#include "spacing.h"
 
 #include "pages/settings.h"
 #include "widgets.h"
@@ -67,8 +68,8 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
             adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(a, "title").c_str());
             adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(row), jstr(a, "text").c_str());
             adw_expander_row_add_prefix(ADW_EXPANDER_ROW(row), gtk_image_new_from_icon_name(iconFor(sev, complete)));
-            GtkWidget *inner = vbox(8);
-            setMargins(inner, 8, 12, 12, 12);
+            GtkWidget *inner = vbox(sp::s);
+            setMargins(inner, sp::s, sp::m, sp::m, sp::m);
             if (!detail.empty()) {
                 GtkWidget *d = label(detail, {"dim-label"}, 0.0f);
                 gtk_label_set_wrap(GTK_LABEL(d), TRUE);
@@ -83,7 +84,7 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
                     gtk_box_append(GTK_BOX(inner), n);
                 }
             }
-            GtkWidget *btns = hbox(8);
+            GtkWidget *btns = hbox(sp::s);
             gtk_widget_set_halign(btns, GTK_ALIGN_END);
             if (kind == "bgworkStale") {
                 GtkWidget *snooze = gtk_button_new_with_label("Remind Me Later");
@@ -140,7 +141,7 @@ void fillAlerts(GtkWidget *list, GtkWidget *empty)
             GtkWidget *pl = label(detail);
             gtk_label_set_wrap(GTK_LABEL(pl), TRUE);
             gtk_label_set_max_width_chars(GTK_LABEL(pl), 40);
-            setMargins(pl, 8);
+            setMargins(pl, sp::s);
             gtk_popover_set_child(GTK_POPOVER(pop), pl);
             gtk_menu_button_set_popover(GTK_MENU_BUTTON(info), pop);
             if (ADW_IS_EXPANDER_ROW(row))
@@ -159,7 +160,7 @@ void fillExports(GtkWidget *box)
 {
     clearChildren(box);
     JsonObject *er = S().propObj("exportRun");
-    GtkWidget *head = hbox(6);
+    GtkWidget *head = hbox(sp::s);
     GtkWidget *title = label("File exporter:", {"heading"});
     gtk_widget_set_hexpand(title, TRUE);
     gtk_box_append(GTK_BOX(head), title);
@@ -254,8 +255,8 @@ void openAlerts()
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list, "boxed-list");
@@ -264,7 +265,7 @@ void openAlerts()
     gtk_box_append(GTK_BOX(box), list);
     GtkWidget *empty = statusPage("object-select-symbolic", "Nothing needs your attention", "Roon has no alerts right now.");
     gtk_box_append(GTK_BOX(box), empty);
-    GtkWidget *exports = vbox(6);
+    GtkWidget *exports = vbox(sp::s);
     gtk_widget_set_name(exports, "exports-block");
     gtk_box_append(GTK_BOX(box), exports);
     S().watchMany(exports, {"exportRun", "exports"}, [exports] { fillExports(exports); });
@@ -292,7 +293,7 @@ GtkWidget *alertsButton(bool headerCopy)
     GtkWidget *b = gtk_button_new();
     gtk_widget_add_css_class(b, "alerts-button");
     gtk_widget_set_name(b, "alerts-button");
-    GtkWidget *in = hbox(4);
+    GtkWidget *in = hbox(sp::xs);
     GtkWidget *icon = gtk_image_new_from_icon_name("dialog-warning-symbolic");
     GtkWidget *count = label("", {"caption-heading"});
     GtkWidget *spin = adw_spinner_new();

@@ -1,5 +1,7 @@
 #include "style.h"
 
+#include "spacing.h"
+
 #include <gtk/gtk.h>
 
 #include <cstdlib>
@@ -25,15 +27,16 @@ button.kb-proxy { min-width: 0; min-height: 0; padding: 0; border-radius: 12px; 
 /* cells */
 .album-cell { padding: 0; }
 .album-cell checkbutton.selection-mode check { box-shadow: 0 0 0 1px alpha(black, 0.30), 0 1px 4px alpha(black, 0.35); }
-.album-cell .cell-title { font-weight: 600; min-height: 2.5em; }
-.album-cell.round { margin: 8px 6px 2px 6px; }
+.album-cell .cell-title { font-weight: 600; }
+.album-cell.round { margin: 0; }
 .album-cell .cell-play { opacity: 0; transition: opacity 150ms ease-out; }
 .album-cell:hover .cell-play, .album-cell .cell-play:focus-visible { opacity: 1; }
 .cell-badge { background-color: alpha(black, 0.58); color: white; border-radius: 9999px; padding: 0 8px; font-size: 0.72em;
               font-weight: 700; min-height: 22px; letter-spacing: 0.02em; }
 image.cell-badge { padding: 0; min-width: 22px; -gtk-icon-size: 12px; }
-gridview.cell-grid { background: none; padding: 12px 16px 24px 16px; }
-gridview.cell-grid > child { padding: 10px 8px; border-radius: 12px; }
+gridview.cell-grid { background: none; padding: $gridinset; }
+.narrow gridview.cell-grid { padding: $gridinset_narrow; }
+gridview.cell-grid > child { padding: $cellhalf; border-radius: 12px; }
 gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { background: none; }
 
 /* links read as text until hovered */
@@ -55,7 +58,7 @@ gridview.cell-grid > child:hover, gridview.cell-grid > child:focus-within { back
 button.small-heart { min-width: 28px; min-height: 28px; padding: 0; }
 button.heart.heart-on { color: @accent_color; }
 button.pill-small { padding: 2px 10px; min-height: 24px; border-radius: 9999px; }
-.disc-header { margin-top: 12px; }
+.disc-header { margin-top: $m; }
 button.meta-link { padding-left: 0; padding-right: 10px; }
 
 /* editorial */
@@ -63,23 +66,23 @@ button.meta-link { padding-left: 0; padding-right: 10px; }
 
 /* shelves */
 
-.shelf-scroller > viewport > box { padding-bottom: 6px; }
-.shelf-empty { padding: 18px 12px; border-radius: 12px; background-color: alpha(currentColor, 0.05); }
+.shelf-scroller > viewport > box { padding: 0; }
+.shelf-empty { padding: $l $m; border-radius: 12px; background-color: alpha(currentColor, 0.05); }
 
 /* pages */
-.page-body { margin: 18px 24px 36px 24px; }
-.narrow .page-body { margin-left: 16px; margin-right: 16px; }
+.page-body { margin: $gutter; }
+.narrow .page-body { margin: $gutter_narrow; }
 .hero-title { font-size: 2em; font-weight: 800; }
-.chip-genre { padding: 2px 12px; min-height: 26px; border-radius: 9999px; }
-.stat-tile { padding: 14px 18px; }
+.chip-genre { padding: $xs $m; min-height: 26px; border-radius: 9999px; }
+.stat-tile { padding: $card $l; }
 .stat-tile .stat-value { font-size: 1.6em; font-weight: 700; }
-.daily-picks { padding: 24px; background-color: alpha(@accent_bg_color, 0.10); border-radius: 16px; }
+.daily-picks { padding: $xl; background-color: alpha(@accent_bg_color, 0.10); border-radius: 16px; }
 .mix-card { border-radius: 12px; }
 .mix-scrim { background: linear-gradient(to bottom, alpha(black, 0) 30%, alpha(black, 0.72)); border-radius: 12px; }
 .mix-card label { color: white; }
-.release-card { padding: 14px; }
-.scroll-top { margin: 18px; }
-.genre-info { border-radius: 12px; padding: 12px 18px; }
+.release-card { padding: $card; }
+.scroll-top { margin: $l; }
+.genre-info { border-radius: 12px; padding: $m $l; }
 
 /* mini player */
 .mini-player { background-color: @window_bg_color; }
@@ -104,31 +107,30 @@ scale.np-seek { padding-left: 0; padding-right: 0; }
 .queue-group { opacity: 0.8; }
 button.queue-clear { color: @accent_color; padding: 2px 8px; min-height: 24px; font-weight: normal; }
 button.thumb:checked { color: @accent_color; }
-.radio-panel { padding: 10px 12px; }
+.radio-panel { padding: $m; }
 .queue-row.current .queue-title { color: @accent_color; font-weight: 700; }
 .queue-row:drop(active) { box-shadow: inset 0 2px @accent_bg_color; }
 .lyrics, .lyrics > row:not(:hover) { background: none; }
-.lyrics > row { border-radius: 10px; padding: 6px 12px; }
+.lyrics > row { border-radius: 10px; padding: $s $m; }
 .lyric-line { font-size: 1.45em; font-weight: 700; transition: opacity 300ms ease-out; }
 .lyric-row.d0 .lyric-line { opacity: 1; }
 .lyric-row.d1 .lyric-line { opacity: 0.55; }
 .lyric-row.d2 .lyric-line { opacity: 0.38; }
 .lyric-row.d3 .lyric-line { opacity: 0.26; }
 .lyrics-plain { font-size: 1.15em; }
-.quality-chip { border-radius: 9999px; padding: 2px 12px; background-color: alpha(currentColor, 0.1); font-weight: 600; }
+.quality-chip { border-radius: 9999px; padding: $xs $m; background-color: alpha(currentColor, 0.1); font-weight: 600; }
 .quality-chip.lossless, .signal-dot.lossless { color: @accent_color; }
 .signal-dot.enhanced { color: var(--purple-3, #9141ac); }
 
 /* signal path */
 button.signal-dot-button { min-width: 36px; min-height: 36px; padding: 0; }
-button.signal-pill { min-width: 0; padding: 0 14px; border-radius: 0; }
+button.signal-pill { min-width: 0; padding: 0 $m; border-radius: 0; }
 button.signal-pill.bare { padding: 0 12px; }
 button.signal-pill.signal-pill-solo { border-radius: 9999px; min-height: 24px; padding: 0 10px 0 8px; background: none; box-shadow: none; }
 button.signal-pill.signal-pill-solo:hover { background-color: alpha(currentColor, 0.08); }
 button.signal-pill .signal-pill-label { font-weight: 500; }
 .mini-tools > button { min-height: 36px; }
 .mini-transport button.circular { min-width: 40px; min-height: 40px; padding: 0; }
-.mini-transport { margin-left: 12px; }
 button.signal-dot-button.static:hover, button.signal-dot-button.static:active { background: none; }
 button.stage-row { padding: 6px 8px; min-height: 34px; border-radius: 8px; }
 .stage-title { font-weight: 500; }
@@ -169,9 +171,24 @@ picture { opacity: 0; }
 button, menubutton { background-color: #00ff00; background-image: none; }
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
 separator { background-color: #0000ff; }
+headerbar { background-color: #c8c8ff; background-image: none; box-shadow: none; }
 .page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
 .page-body > * > * { outline: 1px solid #a000ff; outline-offset: 0; }
 )css";
+
+// What Loom lays out itself and a theme must not move. A theme's gtk.css (Orchis installs as the user's own) is read at the user priority,
+// above the application's, so the few rules of it that change a box Loom sizes are answered here at the same priority, after it.
+constexpr const char *kLayoutCss = R"css(
+flowboxchild { padding: 0; }
+)css";
+
+void loadLayoutOverrides()
+{
+    GtkCssProvider *css = gtk_css_provider_new();
+    gtk_css_provider_load_from_string(css, sp::expand(kLayoutCss).c_str());
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER);
+    g_object_unref(css);
+}
 
 void loadMeasureSkin()
 {
@@ -193,10 +210,11 @@ void loadStyle()
         g_warning("loom-gtk CSS: %s: %s", where, error->message);
         g_free(where);
     }), nullptr);
-    gtk_css_provider_load_from_string(css, kCss);
+    gtk_css_provider_load_from_string(css, sp::expand(kCss).c_str());
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);
     loadCompatStyle();
+    loadLayoutOverrides();
     loadMeasureSkin();
     gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(gdk_display_get_default()), "/codes/noa/LoomGtk/icons");
 }

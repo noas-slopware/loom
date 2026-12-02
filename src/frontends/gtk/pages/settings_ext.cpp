@@ -2,6 +2,7 @@
 // labels, dropdowns, integers, strings, zone pickers, each with its error). Values are kept here until Save; an item
 // marked needs_feedback asks the extension again (a dry run) whenever it changes.
 #include "settings.h"
+#include "../spacing.h"
 
 #include <adwaita.h>
 
@@ -73,8 +74,8 @@ void addItem(const std::shared_ptr<ExtCtx> &c, GtkWidget *box, JsonObject *it, i
         if (!jstr(it, "subtitle").empty())
             adw_expander_row_set_subtitle(ADW_EXPANDER_ROW(er), esc(jstr(it, "subtitle")).c_str());
         adw_expander_row_set_expanded(ADW_EXPANDER_ROW(er), !jbool(it, "collapsable") || !jbool(it, "collapsed"));
-        GtkWidget *inner = vbox(12);
-        setMargins(inner, 12);
+        GtkWidget *inner = vbox(sp::m);
+        setMargins(inner, sp::m);
         addItems(c, inner, jarr(it, "items"), 0);
         GtkWidget *holder = gtk_list_box_row_new();
         gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(holder), FALSE);
@@ -252,8 +253,8 @@ void extensionSettingsDialog(const std::string &oid)
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
     c->banner = adw_banner_new("");
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), c->banner);
-    c->body = vbox(12);
-    setMargins(c->body, 12, 18, 18, 18);
+    c->body = vbox(sp::m);
+    setMargins(c->body, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), c->body);

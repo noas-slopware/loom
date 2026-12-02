@@ -3,6 +3,7 @@
 // differs between the items says "Mixed"; saving sends only the fields the user set (editSave {kind, oids, fields, prefs, importDate}).
 // 1000 or more items ("many"): only the metadata preferences and the Options tab, which Roon opens first. Docs: "The multi editor".
 #include "menus.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "editparts.h"
@@ -269,7 +270,7 @@ void rebuildList(MEditor *e, size_t index)
     for (const std::string &v : l.adds)
         shown.push_back(v);
     for (const std::string &v : shown) {
-        GtkWidget *chip = hbox(2);
+        GtkWidget *chip = hbox(sp::xs);
         addClasses(chip, {"genre-edit-chip"});
         const bool added = std::find(l.adds.begin(), l.adds.end(), v) != l.adds.end();
         if (added)
@@ -308,9 +309,9 @@ void addList(MEditor *e, GtkWidget *page, JsonObject *fields, const char *key, c
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(gg), title);
     adw_preferences_group_set_description(ADW_PREFERENCES_GROUP(gg), "Adds and removes apply to every selected item; the rest stays as it is.");
     GtkWidget *box = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), 6);
-    gtk_widget_set_margin_bottom(box, 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), sp::s);
+    gtk_widget_set_margin_bottom(box, sp::s);
     e->lists[index].box = box;
     GtkWidget *add = adw_entry_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(add), searchTitle);
@@ -338,9 +339,9 @@ void addList(MEditor *e, GtkWidget *page, JsonObject *fields, const char *key, c
     };
     onClick(plus, doAdd);
     on(add, "entry-activated", doAdd);
-    GtkWidget *holder = vbox(6);
+    GtkWidget *holder = vbox(sp::s);
     gtk_box_append(GTK_BOX(holder), box);
-    setMargins(holder, 8, 12, 8, 12);
+    setMargins(holder, sp::s, sp::m, sp::s, sp::m);
     GtkWidget *plain = gtk_list_box_row_new();
     gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(plain), FALSE);
     gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(plain), holder);
@@ -770,7 +771,7 @@ void openMultiEditor(const std::string &kindIn, const J &target)
     adw_view_switcher_set_policy(ADW_VIEW_SWITCHER(e->tabs), ADW_VIEW_SWITCHER_POLICY_WIDE);
     gtk_widget_set_name(e->tabs, "medit-tabs");
     gtk_widget_set_halign(e->tabs, GTK_ALIGN_CENTER);
-    setMargins(e->tabs, 6, 12, 6, 12);
+    setMargins(e->tabs, sp::s, sp::m, sp::s, sp::m);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), e->tabs);
     e->stack = adw_view_stack_new();
     e->body = vbox(0);

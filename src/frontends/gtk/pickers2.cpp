@@ -1,6 +1,7 @@
 // Roon's tag picker (popup_tag_picker, "Manage tags"), the remove-tag popup on a tag link (popup_remove_tag) and the
 // genre editor with its parent picker (dialog_genre_edit, dialog_edit_parent_genre).
 #include "menus.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "editparts.h"
@@ -59,8 +60,8 @@ void tagPickerForm()
     adw_header_bar_pack_start(ADW_HEADER_BAR(hdr), cancel);
     adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), save);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m);
     c->filter = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(c->filter), "Filter");
     gtk_widget_set_name(c->filter, "tags-filter");
@@ -261,8 +262,8 @@ void parentGenrePicker(const std::string &self, std::function<void(const std::st
     adw_dialog_set_content_height(d, 560);
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m);
     GtkWidget *filter = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Genre");
     gtk_accessible_update_property(GTK_ACCESSIBLE(filter), GTK_ACCESSIBLE_PROPERTY_LABEL, "Filter Roon genres", -1);

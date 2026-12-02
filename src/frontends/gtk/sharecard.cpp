@@ -10,6 +10,7 @@
 // What a card shows comes from the album, artist and profiles props the page already has. The Imgur upload is left out: it is a
 // third-party service.
 #include "app.h"
+#include "spacing.h"
 #include "sandbox.h"
 #include "store.h"
 #include "widgets.h"
@@ -137,8 +138,8 @@ void openPicker(Section *s)
     adw_dialog_set_content_height(d, 560);
     GtkWidget *view = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(view), adw_header_bar_new());
-    GtkWidget *col = vbox(12);
-    setMargins(col, 6, 12, 12, 12);
+    GtkWidget *col = vbox(sp::m);
+    setMargins(col, sp::s, sp::m, sp::m, sp::m);
     GtkWidget *filter = gtk_search_entry_new();
     gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Filter");
     named(filter, "share-picker-filter");
@@ -392,7 +393,7 @@ void openLyrics(Card *c)
     addClasses(l->list, {"boxed-list"});
     named(l->list, "share-lyrics-list");
     GtkWidget *col = vbox(0);
-    setMargins(col, 6, 12, 12, 12);
+    setMargins(col, sp::s, sp::m, sp::m, sp::m);
     gtk_box_append(GTK_BOX(col), l->list);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), col);
     gtk_stack_add_named(GTK_STACK(l->stack), sw, "list");
@@ -813,8 +814,8 @@ GtkWidget *buildPreview(Card *c)
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 560);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 360);
-    GtkWidget *col = vbox(18);
-    setMargins(col, 12, 16, 16, 16);
+    GtkWidget *col = vbox(sp::l);
+    setMargins(col, sp::m, sp::l, sp::l, sp::l);
     adw_clamp_set_child(ADW_CLAMP(clamp), col);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
 

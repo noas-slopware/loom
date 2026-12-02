@@ -5,6 +5,7 @@
 // Also here: the navigation stack is saved per Core and comes back at the next start (GMS_save_blobs / GMS_restore_blobs).
 // Without Core bookmarks (an old Core) the local list of app.cpp stays in use.
 #include "shell.h"
+#include "spacing.h"
 
 #include "muse.h"
 #include "pages/pages.h"
@@ -180,8 +181,8 @@ void openBookmark(const std::string &id)
     AdwDialog *d = adw_dialog_new();
     adw_dialog_set_can_close(d, TRUE);
     adw_dialog_set_content_width(d, 240);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 24);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::xl);
     GtkWidget *spin = adw_spinner_new();
     gtk_widget_set_size_request(spin, 40, 40);
     gtk_box_append(GTK_BOX(box), spin);
@@ -239,7 +240,7 @@ void addBookmarkNamed(const std::string &name)
 void renameBookmarkDialog(const std::string &id, const std::string &current)
 {
     AdwDialog *d = adw_alert_dialog_new("Rename", nullptr);
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     GtkWidget *entry = gtk_entry_new();
     gtk_editable_set_text(GTK_EDITABLE(entry), current.c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
@@ -297,8 +298,8 @@ void manageBookmarks()
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *list = gtk_list_box_new();
     gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
     gtk_widget_add_css_class(list, "boxed-list");

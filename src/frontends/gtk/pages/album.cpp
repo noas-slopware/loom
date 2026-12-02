@@ -1,6 +1,7 @@
 // Album page (DMS AlbumPage.qml parity): hero with play split, heart, Listen Later, tags and ⋯;
 // review + facts; Tracks / Credits / Versions; shelves of more albums.
 #include "pages.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../selection.h"
@@ -151,7 +152,7 @@ GtkWidget *hero(JsonObject *a, bool narrow)
         onActivate(art, [albumOid] { openAlbumImages(albumOid); });
     }
 
-    GtkWidget *info = vbox(8);
+    GtkWidget *info = vbox(sp::s);
     gtk_widget_set_valign(info, GTK_ALIGN_END);
     gtk_widget_set_hexpand(info, TRUE);
     GtkWidget *title = label(jstr(a, "title"), {"hero-title"});
@@ -176,8 +177,8 @@ GtkWidget *hero(JsonObject *a, bool narrow)
 
     // The type is a plain label; genres are chips that open their page.
     GtkWidget *chips = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
     std::string meta = jstr(a, "typeName");
     bool anyChip = false;
     if (!meta.empty()) {
@@ -218,8 +219,8 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     // Roon's rating (this profile's, in half stars) and the album Pick.
     const std::string oid = jstr(a, "oid");
     GtkWidget *rateRow = adw_wrap_box_new();   // wraps on a phone: the stars, their clear button and Pick
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(rateRow), 10);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(rateRow), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(rateRow), sp::m);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(rateRow), sp::s);
     if (narrow)
         adw_wrap_box_set_justify(ADW_WRAP_BOX(rateRow), ADW_JUSTIFY_NONE);
     gtk_widget_set_halign(rateRow, narrow ? GTK_ALIGN_CENTER : GTK_ALIGN_START);
@@ -252,9 +253,9 @@ GtkWidget *hero(JsonObject *a, bool narrow)
     gtk_box_append(GTK_BOX(info), rateRow);
 
     GtkWidget *buttons = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
-    gtk_widget_set_margin_top(buttons, 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
+    gtk_widget_set_margin_top(buttons, sp::s);
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("album", [key](const std::string &how) { S().call("playAlbum", J{{"key", key}, {"how", how}}); }));
     // Roon's heart cycles favorite, then banned (non-local albums), then none
     const bool banned = jbool(a, "banned"), local = jstr(a, "source").empty() || jstr(a, "source") == "local";
@@ -336,8 +337,8 @@ GtkWidget *delayedEntryLocal(const std::string &placeholder, const std::string &
 
 GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void()> rerender)
 {
-    GtkWidget *outer = vbox(6);
-    GtkWidget *box = vbox(6);
+    GtkWidget *outer = vbox(sp::s);
+    GtkWidget *box = vbox(sp::s);
     JsonArray *tracks = jarr(a, "tracks");
     const bool multi = jbool(a, "multiDisc");
     const int discs = int(jint(a, "discs", 1));
@@ -348,7 +349,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
     int lastDisc = -1;
     // The toolbar over the list: the text Filter, All discs, the heart (Roon's track list toolbar)
     {
-        GtkWidget *bar = hbox(8);
+        GtkWidget *bar = hbox(sp::s);
         gtk_widget_set_name(bar, "tracks-toolbar");
         GtkWidget *filter = delayedEntryLocal("Filter tracks", view->filter, [view, rerender](const std::string &t) {
             view->filter = t;
@@ -459,7 +460,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
         if (!list || (multi && disc != lastDisc)) {
             if (multi) {
                 JsonObject *dm = jobj(jobj(a, "discHeaders"), std::to_string(disc).c_str());
-                GtkWidget *head = hbox(12);
+                GtkWidget *head = hbox(sp::m);
                 gtk_widget_add_css_class(head, "disc-header");
                 gtk_widget_set_name(head, ("disc-header-" + std::to_string(disc)).c_str());
                 GtkWidget *texts = vbox(0);
@@ -568,7 +569,7 @@ GtkWidget *tracksTab(JsonObject *a, bool narrow, View *view, std::function<void(
             line = (shown == 1 ? std::string("1 track with ") : std::to_string(shown) + " tracks with ") + with;
         if (!without.empty())
             line += (line.empty() ? "" : "; ") + (shown == 1 ? std::string("1 track without ") : std::to_string(shown) + " tracks without ") + without;
-        GtkWidget *row = hbox(8);
+        GtkWidget *row = hbox(sp::s);
         GtkWidget *l = label(line, {"dim-label"});
         gtk_widget_set_hexpand(l, TRUE);
         gtk_box_append(GTK_BOX(row), l);
@@ -602,9 +603,9 @@ void openCreditListing(JsonObject *a, const std::string &key, const std::string 
     adw_dialog_set_content_height(d, 560);
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *box = vbox(8);
-    setMargins(box, 12);
-    GtkWidget *head = vbox(2);
+    GtkWidget *box = vbox(sp::s);
+    setMargins(box, sp::m);
+    GtkWidget *head = vbox(sp::xs);
     gtk_box_append(GTK_BOX(head), label(name, {"title-3"}));
     gtk_box_append(GTK_BOX(head), label("Credited on " + jstr(a, "title"), {"dim-label"}));
     gtk_box_append(GTK_BOX(box), head);
@@ -651,7 +652,7 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
     JsonArray *creditedList = jarr(a, "credited");
     if (!jlen(creditedList))
         return statusPage("system-users-symbolic", jhas(a, "credited") ? "Roon has no credits for this album." : "Loading the credits…");
-    GtkWidget *outer = vbox(12);
+    GtkWidget *outer = vbox(sp::m);
     if (GtkWidget *rel = albumReleaseInformation(a))
         gtk_box_append(GTK_BOX(outer), rel);
     // "Credits & roles": filter the tiles by name or role
@@ -668,19 +669,19 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 8);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 18);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::l);
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), TRUE);
     auto *tiles = new std::vector<std::pair<GtkWidget *, std::string>>;
     g_object_set_data_full(G_OBJECT(fb), "tiles", tiles, +[](gpointer p) { delete static_cast<std::vector<std::pair<GtkWidget *, std::string>> *>(p); });
     for (guint i = 0; i < jlen(credited); ++i) {
         JsonObject *p = jat(credited, i);
-        GtkWidget *tile = vboxFocus(4);
+        GtkWidget *tile = vboxFocus(sp::xs);
         gtk_widget_set_size_request(tile, 150, -1);
         gtk_widget_set_name(tile, ("credit-tile-" + jstr(p, "key")).c_str());
         GtkWidget *av = avatar(jstr(p, "name"), jstr(p, "image"), 120);
         gtk_widget_set_halign(av, GTK_ALIGN_CENTER);
-        gtk_widget_set_margin_bottom(av, 6);
+        gtk_widget_set_margin_bottom(av, sp::s);
         gtk_box_append(GTK_BOX(tile), av);
         GtkWidget *name = label(jstr(p, "name"), {"heading"}, 0.5f);
         gtk_label_set_ellipsize(GTK_LABEL(name), PANGO_ELLIPSIZE_END);
@@ -743,12 +744,12 @@ GtkWidget *creditsTab(JsonObject *a, View *view, std::function<void(const std::s
 // ones; a row's menu makes it primary or takes it out of the group; ticking two or more rows groups them.
 GtkWidget *versionsTab(JsonObject *a)
 {
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     JsonArray *versions = jarr(a, "versions");
     auto selected = std::make_shared<std::set<std::string>>();
     GtkWidget *bar = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), sp::s);
     gtk_widget_set_name(bar, "versions-bar");
     GtkWidget *info = label("", {"dim-label"});
     gtk_widget_set_valign(info, GTK_ALIGN_CENTER);
@@ -836,8 +837,8 @@ GtkWidget *versionsTab(JsonObject *a)
                 gtk_widget_set_tooltip_text(mb, "More");
                 gtk_widget_set_name(mb, ("version-menu-" + key).c_str());
                 GtkWidget *pop = gtk_popover_new();
-                GtkWidget *mbox = vbox(2);
-                setMargins(mbox, 4);
+                GtkWidget *mbox = vbox(sp::xs);
+                setMargins(mbox, sp::xs);
                 auto item = [&](const char *text, const char *tip, const char *name, std::function<void()> fn) {
                     GtkWidget *b = gtk_button_new_with_label(text);
                     addClasses(b, {"flat"});
@@ -897,7 +898,7 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     GtkWidget *infoTab = nullptr;
     if (GtkWidget *ed = editorialCard(jarr(a, "reviews"), facts, p.narrow())) {
         if (p.narrow()) {
-            infoTab = vbox(12);
+            infoTab = vbox(sp::m);
             gtk_box_append(GTK_BOX(infoTab), ed);
         } else
             gtk_box_append(GTK_BOX(holder), ed);
@@ -939,7 +940,7 @@ void render(const Page &p, GtkWidget *holder, JsonObject *a, View *view)
     GtkWidget *sw = adw_inline_view_switcher_new();
     adw_inline_view_switcher_set_stack(ADW_INLINE_VIEW_SWITCHER(sw), ADW_VIEW_STACK(stack));
     gtk_widget_set_halign(sw, GTK_ALIGN_START);
-    gtk_widget_set_margin_top(sw, 6);
+    gtk_widget_set_margin_top(sw, sp::s);
     gtk_box_append(GTK_BOX(holder), sw);
     gtk_box_append(GTK_BOX(holder), stack);
     if (adw_view_stack_get_child_by_name(ADW_VIEW_STACK(stack), tab->c_str()))
@@ -979,7 +980,7 @@ AdwNavigationPage *pageAlbum(const NavArgs &args)
 {
     Page p = makePage(args, "Album");
     const std::string key = args.get("key");
-    GtkWidget *holder = vbox(24);
+    GtkWidget *holder = vbox(sp::xl);
     GtkWidget *loading = spinnerPage();
     gtk_box_append(GTK_BOX(p.body), loading);
     gtk_box_append(GTK_BOX(p.body), holder);

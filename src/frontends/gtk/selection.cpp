@@ -1,4 +1,5 @@
 #include "selection.h"
+#include "spacing.h"
 #include "pages/settings.h"
 
 #include "app.h"
@@ -372,7 +373,7 @@ void Selection::redraw(bool force)
                             selectNone();
                     }));
                 }
-                setMargins(box, 4);
+                setMargins(box, sp::xs);
                 gtk_popover_set_child(GTK_POPOVER(pop), box);
                 if (!app().shot.out.empty())
                     gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);
@@ -382,7 +383,7 @@ void Selection::redraw(bool force)
             } else {
                 m_count = label(text, {"heading"});
                 gtk_widget_set_name(m_count, "sel-count");
-                gtk_widget_set_margin_start(m_count, 6);
+                gtk_widget_set_margin_start(m_count, sp::s);
                 gtk_box_append(GTK_BOX(m_start), m_count);
             }
             // end, left to right: the surface's own buttons (Edit, Merge, Remove, Delete), the ⋯, Play
@@ -428,7 +429,7 @@ void Selection::redraw(bool force)
                     const std::string how = jstr(e, "how");
                     gtk_box_append(GTK_BOX(box), menuRow("sel-play-" + how, jstr(e, "label"), pop, [this, how] { selectionPlay(*this, how); }));
                 }
-                setMargins(box, 4);
+                setMargins(box, sp::xs);
                 gtk_popover_set_child(GTK_POPOVER(pop), box);
                 if (!app().shot.out.empty())
                     gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);
@@ -473,7 +474,7 @@ void Selection::redraw(bool force)
         gtk_box_append(GTK_BOX(m_start), close);
         m_count = label(text, {"heading"});
         gtk_widget_set_name(m_count, "sel-count");
-        gtk_widget_set_margin_start(m_count, 6);
+        gtk_widget_set_margin_start(m_count, sp::s);
         gtk_box_append(GTK_BOX(m_start), m_count);
         return;
     }
@@ -489,8 +490,8 @@ GtkWidget *Selection::bar()
     m_bar = gtk_action_bar_new();
     gtk_widget_add_css_class(m_bar, "selection-bar");
     gtk_widget_set_name(m_bar, "selection-bar");
-    m_start = hbox(4);
-    m_end = hbox(6);
+    m_start = hbox(sp::xs);
+    m_end = hbox(sp::s);
     gtk_action_bar_pack_start(GTK_ACTION_BAR(m_bar), m_start);
     gtk_action_bar_pack_end(GTK_ACTION_BAR(m_bar), m_end);
     S().watch(m_bar, "selectionBar", [this] { redraw(false); }, false);
@@ -557,7 +558,7 @@ GtkWidget *selectableWrap(Selection &sel, GtkWidget *w, const std::string &label
     gtk_widget_set_name(check, "row-check");
     gtk_widget_set_halign(check, GTK_ALIGN_START);
     gtk_widget_set_valign(check, GTK_ALIGN_START);
-    setMargins(check, 8);
+    setMargins(check, sp::s);
     gtk_widget_set_can_target(check, FALSE);
     gtk_widget_set_focusable(check, FALSE);
     gtk_widget_set_visible(check, sel.on());

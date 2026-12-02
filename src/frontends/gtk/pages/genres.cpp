@@ -1,6 +1,7 @@
 // Genres (a tile mosaic with Roon's sort), a genre's page (DMS GenrePage.qml parity), its MORE
 // grids and the genre editor.
 #include "browse.h"
+#include "../spacing.h"
 #include "../selection.h"
 #include "focus.h"
 
@@ -121,8 +122,8 @@ void openGenreEditor(const std::string &name, const std::string &oid)
     e->stack = gtk_stack_new();
     gtk_stack_add_named(GTK_STACK(e->stack), spinnerPage(), "loading");
     gtk_stack_add_named(GTK_STACK(e->stack), statusPage("dialog-warning-symbolic", "Roon didn't send this genre's details."), "failed");
-    GtkWidget *form = vbox(18);
-    setMargins(form, 18, 18, 18, 18);
+    GtkWidget *form = vbox(sp::l);
+    setMargins(form, sp::l, sp::l, sp::l, sp::l);
 
     GtkWidget *g1 = adw_preferences_group_new();
     adw_preferences_group_set_title(ADW_PREFERENCES_GROUP(g1), "Parent genre");
@@ -146,7 +147,7 @@ void openGenreEditor(const std::string &name, const std::string &oid)
     gtk_box_append(GTK_BOX(form), g2);
     e->descText = gtk_text_view_new();
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(e->descText), GTK_WRAP_WORD_CHAR);
-    setMargins(e->descText, 10);
+    setMargins(e->descText, sp::m);
     gtk_accessible_update_property(GTK_ACCESSIBLE(e->descText), GTK_ACCESSIBLE_PROPERTY_LABEL, "Custom description", -1);
     GtkWidget *frame = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(frame), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
@@ -223,11 +224,11 @@ Page tilePage(const NavArgs &args, const std::string &title, const std::string &
 // Description clamped to a few lines with Read more.
 GtkWidget *description(const std::string &text, bool open, std::function<void()> toggle)
 {
-    GtkWidget *card = vbox(6);
+    GtkWidget *card = vbox(sp::s);
     gtk_widget_add_css_class(card, "card");
     setMargins(card, 0);
-    GtkWidget *inner = vbox(6);
-    setMargins(inner, 16);
+    GtkWidget *inner = vbox(sp::s);
+    setMargins(inner, sp::l);
     GtkWidget *l = label(text, {"editorial-body"});
     gtk_label_set_wrap(GTK_LABEL(l), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(l), PANGO_WRAP_WORD_CHAR);
@@ -292,8 +293,8 @@ GtkWidget *buildGenreHero(const GenreP &st, JsonObject *g)
         const std::string name = st->name, goid = jstr(g, "oid");
         h.buttons = [name, goid](bool onImage) {
             GtkWidget *buttons = adw_wrap_box_new();
-            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
-            adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
+            adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+            adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
             adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("genre", [name](const std::string &how) { S().call("playGenre", J{{"name", name}, {"how", how}}); }));
             GtkWidget *more = genreMenu(name, goid);
             if (onImage)
@@ -336,15 +337,15 @@ void updateGenre(const GenreP &st)
         // LB-80 genre_library: two tiles. The first builds an album Focus with this genre and opens My Albums, the second the same for Artists.
         const std::string name = st->name;
         {
-            GtkWidget *tiles = hbox(12);
+            GtkWidget *tiles = hbox(sp::m);
             gtk_widget_set_name(tiles, "genre-library-tiles");
             auto tile = [&](const char *title, const char *icon, const char *id, std::function<void()> fn) {
                 GtkWidget *b = gtk_button_new();
                 addClasses(b, {"card"});
                 gtk_widget_set_hexpand(b, TRUE);
                 gtk_widget_set_name(b, id);
-                GtkWidget *in = hbox(12);
-                setMargins(in, 14);
+                GtkWidget *in = hbox(sp::m);
+                setMargins(in, sp::m);
                 gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name(icon));
                 GtkWidget *l = label(title, {"heading"}, 0.0f);
                 gtk_widget_set_hexpand(l, TRUE);
@@ -397,7 +398,7 @@ void updateGenre(const GenreP &st)
             JsonArray *forms = jarr(genreNow(st), "worksByForm");
             if (!jlen(forms))
                 return nullptr;
-            GtkWidget *box = vbox(24);
+            GtkWidget *box = vbox(sp::xl);
             for (guint i = 0; i < jlen(forms); ++i) {
                 JsonObject *f = jat(forms, i);
                 JsonArray *works = jarr(f, "works");
@@ -417,23 +418,23 @@ void updateGenre(const GenreP &st)
             JsonArray *rows = jarr(genreNow(st), "stations");
             if (jlen(rows) == 0)
                 return nullptr;
-            GtkWidget *box = vbox(12);
+            GtkWidget *box = vbox(sp::m);
             gtk_box_append(GTK_BOX(box), label("Popular stations", {"title-4"}));
             GtkWidget *fb = gtk_flow_box_new();
             gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
             gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
             gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), st->narrow ? 1 : 3);
-            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
             for (guint i = 0; i < jlen(rows); ++i) {
                 JsonObject *r = jat(rows, i);
                 GtkWidget *b = gtk_button_new();
                 gtk_widget_add_css_class(b, "card");
                 gtk_widget_set_size_request(b, 240, -1);
-                GtkWidget *row = hbox(12);
-                setMargins(row, 8);
+                GtkWidget *row = hbox(sp::m);
+                setMargins(row, sp::s);
                 gtk_box_append(GTK_BOX(row), cover(jstr(r, "image"), 56, CoverShape::Square, "loom-radio-symbolic"));
-                GtkWidget *col = vbox(2);
+                GtkWidget *col = vbox(sp::xs);
                 gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
                 gtk_widget_set_hexpand(col, TRUE);
                 for (auto [t, cls] : {std::pair{jstr(r, "title"), "heading"}, std::pair{jstr(r, "subtitle"), "dim-label"}}) {
@@ -475,7 +476,7 @@ void updateGenre(const GenreP &st)
                 const gint64 n = keyed[i].first;
                 rows.push_back({keyed[i].second, jstr(jat(subs, i), "image"), std::to_string(n) + (n == 1 ? " album" : " albums")});
             }
-            GtkWidget *box = vbox(12);
+            GtkWidget *box = vbox(sp::m);
             OptionsButton *ob = optionsButton("Sort subgenres");
             OptionSection sec{"order", "", {{"Number of albums", "albums", !byName, asc ? 1 : 0}, {"Genre name", "name", byName, asc ? 1 : 0}}};
             ob->set(byName ? "By genre name" : "By number of albums", {sec});
@@ -529,7 +530,7 @@ AdwNavigationPage *pageGenre(const NavArgs &args)
     st->p = p;
     st->name = name;
     GtkWidget *loading = spinnerPage();
-    GtkWidget *holder = vbox(24);
+    GtkWidget *holder = vbox(sp::xl);
     gtk_widget_set_visible(holder, FALSE);
     gtk_box_append(GTK_BOX(p.body), loading);
     gtk_box_append(GTK_BOX(p.body), holder);
@@ -567,8 +568,8 @@ AdwNavigationPage *pageGenreWorks(const NavArgs &args)
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_widget_set_name(fb, "genre-works");
     gtk_box_append(GTK_BOX(p.body), fb);
     const int form = std::atoi(args.get("form").c_str());

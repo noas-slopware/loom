@@ -1,6 +1,7 @@
 // Roon's artist page beyond the basics (artistdetails.broo): relatives, the view-all menu, the release tabs, the
 // one-box strips with their view-all pages, the Discography bar and Recordings view, the Shows tab, the Essentials deck.
 #include "detail_more.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../nowplaying.h"
@@ -123,7 +124,7 @@ GtkWidget *dropDown(const std::vector<std::string> &items, guint selected, const
 GtkWidget *artistRelatives(JsonObject *ar)
 {
     JsonArray *rel = jarr(ar, "relatives");
-    GtkWidget *box = vbox(12);
+    GtkWidget *box = vbox(sp::m);
     for (guint i = 0; i < jlen(rel); ++i) {
         JsonObject *r = jat(rel, i);
         JsonArray *people = jarr(r, "people");
@@ -134,7 +135,7 @@ GtkWidget *artistRelatives(JsonObject *ar)
             gtk_box_append(GTK_BOX(box), peopleShelf(jstr(r, "heading"), people));
             continue;
         }
-        GtkWidget *f = vbox(2);
+        GtkWidget *f = vbox(sp::xs);
         gtk_box_append(GTK_BOX(f), label(jstr(r, "heading"), {"dim-label", "caption-heading"}));
         if (GtkWidget *cl = creditLine(people, "")) {
             gtk_label_set_wrap(GTK_LABEL(cl), TRUE);
@@ -154,8 +155,8 @@ GtkWidget *artistViewAllMenu(JsonObject *ar)
     gtk_widget_set_name(mb, "artist-viewall");
     gtk_widget_set_halign(mb, GTK_ALIGN_START);
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 4);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::xs);
     const std::string key = jstr(ar, "key"), name = jstr(ar, "name");
     // the performer object id the artist's item menu carries ("View albums in library": open.performer), read at the click
     auto resolve = [key]() -> std::string {
@@ -216,8 +217,8 @@ GtkWidget *artistReleaseTabs(JsonObject *ar, std::function<void()> toDiscography
             tabs.emplace_back(f, t);
     if (tabs.empty())
         return nullptr;
-    GtkWidget *box = vbox(10);
-    GtkWidget *head = hbox(8);
+    GtkWidget *box = vbox(sp::m);
+    GtkWidget *head = hbox(sp::s);
     GtkWidget *stack = gtk_stack_new();
     gtk_stack_set_vhomogeneous(GTK_STACK(stack), FALSE);
     for (const auto &[f, t] : tabs) {
@@ -242,7 +243,7 @@ GtkWidget *artistReleaseTabs(JsonObject *ar, std::function<void()> toDiscography
 
 GtkWidget *artistMoreStrips(JsonObject *ar)
 {
-    GtkWidget *box = vbox(24);
+    GtkWidget *box = vbox(sp::xl);
     const std::string name = jstr(ar, "name");
     // featured collaboration (albums and tracks) and "Performing the music of"
     if (JsonObject *fc = jobj(ar, "featuredCollaboration")) {
@@ -302,7 +303,7 @@ GtkWidget *withFocus(GtkWidget *bar, JsonObject *ar, bool recordings)
     }));
     if (!focusOpen("disco"))
         return bar;
-    GtkWidget *box = vbox(10);
+    GtkWidget *box = vbox(sp::m);
     gtk_box_append(GTK_BOX(box), bar);
     gtk_box_append(GTK_BOX(box), detailFocusPanel(jarr(ar, recordings ? "recordingsFocus" : "discographyFocus"), v, [recordings, viewField](const Jv &focus, const Jv &modes) {
         JsonObject *cur = jobj(S().propObj("artist"), viewField);
@@ -317,8 +318,8 @@ GtkWidget *artistDiscographyBar(JsonObject *ar)
 {
     JsonObject *v = viewOf(ar, "discographyView");
     GtkWidget *bar = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), 8);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(bar), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(bar), sp::s);
     gtk_widget_set_name(bar, "disco-bar");
     // View: Albums / Recordings (classical performers)
     JsonArray *views = jarr(ar, "discographyViews");
@@ -404,7 +405,7 @@ GtkWidget *artistDiscographyBar(JsonObject *ar)
     gtk_widget_set_name(f, "disco-filter");
     adw_wrap_box_append(ADW_WRAP_BOX(bar), f);
     if (jstr(ar, "discographyStatus") != "Loaded" && !jstr(ar, "discographyStatusText").empty()) {
-        GtkWidget *err = vbox(2);
+        GtkWidget *err = vbox(sp::xs);
         gtk_box_append(GTK_BOX(err), label(jstr(ar, "discographyStatusText"), {"heading"}));
         gtk_box_append(GTK_BOX(err), label(jstr(ar, "discographyStatusDetail"), {"dim-label"}));
         adw_wrap_box_append(ADW_WRAP_BOX(bar), err);
@@ -427,10 +428,10 @@ GtkWidget *artistRecordings(JsonObject *ar)
     gtk_widget_set_name(list, "artist-recordings");
     for (guint i = 0; i < jlen(rows); ++i) {
         JsonObject *r = jat(rows, i);
-        GtkWidget *h = hbox(12);
-        setMargins(h, 8);
+        GtkWidget *h = hbox(sp::m);
+        setMargins(h, sp::s);
         gtk_box_append(GTK_BOX(h), cover(jstr(r, "image"), 56));
-        GtkWidget *t = vbox(2);
+        GtkWidget *t = vbox(sp::xs);
         gtk_widget_set_hexpand(t, TRUE);
         GtkWidget *tl = label(jstr(r, "title"), {"heading"});
         gtk_label_set_wrap(GTK_LABEL(tl), TRUE);
@@ -453,7 +454,7 @@ GtkWidget *artistRecordings(JsonObject *ar)
             gtk_box_append(GTK_BOX(t), linkLabel("Appears on <a href=\"" + esc(href("album", ak)) + "\">" + esc(jstr(r, "album")) + "</a>", {"caption"}));
         }
         gtk_box_append(GTK_BOX(h), t);
-        GtkWidget *meta = vbox(2);
+        GtkWidget *meta = vbox(sp::xs);
         gtk_box_append(GTK_BOX(meta), label(jstr(r, "dateText"), {"dim-label", "caption"}, 1.0f));
         gtk_box_append(GTK_BOX(meta), label(fmtTime(jnum(r, "length")), {"dim-label", "caption", "numeric"}, 1.0f));
         gtk_box_append(GTK_BOX(h), meta);
@@ -474,7 +475,7 @@ GtkWidget *artistRecordings(JsonObject *ar)
         setRowActivate(row, [ids] { S().call("playSelection", J{{"kind", "track"}, {"oids", Jv::strings(ids)}, {"how", "now"}}); });
         gtk_list_box_append(GTK_LIST_BOX(list), row);
     }
-    GtkWidget *box = vbox(8);
+    GtkWidget *box = vbox(sp::s);
     gtk_box_append(GTK_BOX(box), list);
     if (jbool(ar, "recordingsMore")) {
         GtkWidget *more = gtk_button_new_with_label("Show more");
@@ -490,7 +491,7 @@ GtkWidget *artistRecordings(JsonObject *ar)
 GtkWidget *artistShows(JsonObject *ar)
 {
     JsonObject *sh = jobj(ar, "shows");
-    GtkWidget *box = vbox(16);
+    GtkWidget *box = vbox(sp::l);
     if (JsonObject *nr = jobj(ar, "nugsRecent")) {
         std::vector<std::pair<std::string, std::string>> tabs{{"latest", "Latest"}, {"popular", "Popular"}};
         GtkWidget *stack = gtk_stack_new();
@@ -501,7 +502,7 @@ GtkWidget *artistShows(JsonObject *ar)
                 rows.push_back(jat(jarr(nr, f.c_str()), i));
             gtk_stack_add_titled(GTK_STACK(stack), hscroller(albumFlow(rows, 150)), f.c_str(), t.c_str());
         }
-        GtkWidget *head = hbox(8);
+        GtkWidget *head = hbox(sp::s);
         gtk_box_append(GTK_BOX(head), label(jstr(nr, "title").empty() ? "Shows" : jstr(nr, "title"), {"title-4"}));
         GtkWidget *sw = gtk_stack_switcher_new();
         gtk_stack_switcher_set_stack(GTK_STACK_SWITCHER(sw), GTK_STACK(stack));
@@ -616,11 +617,11 @@ void eqSetPlaying(GtkWidget *da, bool playing)
 // The overlay over a card's cover for the muted notice and the failed clip, black and translucent as Roon's.
 GtkWidget *deckOverlayBox()
 {
-    GtkWidget *b = vbox(8);
+    GtkWidget *b = vbox(sp::s);
     gtk_widget_add_css_class(b, "osd");
     gtk_widget_set_valign(b, GTK_ALIGN_FILL);
     gtk_widget_set_halign(b, GTK_ALIGN_FILL);
-    setMargins(b, 12);
+    setMargins(b, sp::m);
     gtk_widget_set_visible(b, FALSE);
     return b;
 }
@@ -684,7 +685,7 @@ void openEssentialsDeck(int index)
     GtkWidget *carousel = adw_carousel_new();
     gtk_widget_set_name(carousel, "deck");
     gtk_widget_set_vexpand(carousel, TRUE);
-    GtkWidget *body = vbox(6);
+    GtkWidget *body = vbox(sp::s);
     gtk_box_append(GTK_BOX(body), carousel);
     GtkWidget *dots = adw_carousel_indicator_dots_new();
     adw_carousel_indicator_dots_set_carousel(ADW_CAROUSEL_INDICATOR_DOTS(dots), ADW_CAROUSEL(carousel));
@@ -693,8 +694,8 @@ void openEssentialsDeck(int index)
     auto ui = std::make_shared<DeckUi>();
     ui->focus = index;
     {
-        GtkWidget *vol = hbox(8);
-        setMargins(vol, 0, 24, 0, 24);
+        GtkWidget *vol = hbox(sp::s);
+        setMargins(vol, 0, sp::xl, 0, sp::xl);
         ui->muteBtn = iconButton("audio-volume-high-symbolic", "Mute", {"flat", "circular"});
         gtk_widget_set_name(ui->muteBtn, "deck-mute");
         ui->scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 1, 0.05);
@@ -737,8 +738,8 @@ void openEssentialsDeck(int index)
             DeckCardW &cw = ui->cards[i];
             cw.url = jstr(c, "clipUrl");
             cw.failure = !jstr(c, "failure").empty();
-            GtkWidget *card = vbox(8);
-            setMargins(card, 12);
+            GtkWidget *card = vbox(sp::s);
+            setMargins(card, sp::m);
             gtk_widget_set_hexpand(card, TRUE);
             GtkWidget *art = cover(jstr(c, "image"), 300);
             gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
@@ -751,9 +752,9 @@ void openEssentialsDeck(int index)
             gtk_widget_add_css_class(chip, "pill");
             gtk_widget_set_halign(chip, GTK_ALIGN_END);
             gtk_widget_set_valign(chip, GTK_ALIGN_END);
-            setMargins(chip, 4, 8, 4, 8);
-            gtk_widget_set_margin_end(chip, 10);
-            gtk_widget_set_margin_bottom(chip, 10);
+            setMargins(chip, sp::xs, sp::s, sp::xs, sp::s);
+            gtk_widget_set_margin_end(chip, sp::m);
+            gtk_widget_set_margin_bottom(chip, sp::m);
             cw.eq = eqBars();
             gtk_widget_set_name(cw.eq, "deck-eq");
             cw.spin = adw_spinner_new();
@@ -807,7 +808,7 @@ void openEssentialsDeck(int index)
                 gtk_widget_set_name(sb, "deck-shared-by");
                 gtk_box_append(GTK_BOX(card), sb);
             }
-            GtkWidget *row = hbox(8);
+            GtkWidget *row = hbox(sp::s);
             gtk_widget_set_halign(row, GTK_ALIGN_CENTER);
             const int idx = int(jint(c, "index", i));
             if (jbool(deck, "listenLaterSupported") && jbool(c, "listenLaterReady")) {
@@ -824,8 +825,8 @@ void openEssentialsDeck(int index)
             addClasses(mb, {"flat", "circular"});
             gtk_widget_set_name(mb, "deck-card-menu");
             GtkWidget *pop = gtk_popover_new();
-            GtkWidget *pb = vbox(2);
-            setMargins(pb, 4);
+            GtkWidget *pb = vbox(sp::xs);
+            setMargins(pb, sp::xs);
             if (jbool(c, "albumKnown")) {
                 GtkWidget *go = gtk_button_new_with_label("Go to album");
                 addClasses(go, {"flat"});

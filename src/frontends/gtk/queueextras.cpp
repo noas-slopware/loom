@@ -1,4 +1,5 @@
 #include "queueextras.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "nowplaying.h"
@@ -28,7 +29,7 @@ GtkWidget *unparentOnClose(GtkWidget *pop, GtkWidget *anchor)
 // "ADDED TO QUEUE", the title, and an arrow to the queue (radio_alert.open_queue).
 void addedToQueue(const std::string &title)
 {
-    GtkWidget *row = hbox(10);
+    GtkWidget *row = hbox(sp::m);
     gtk_box_append(GTK_BOX(row), gtk_image_new_from_icon_name("view-list-symbolic"));
     GtkWidget *t = vbox(0);
     gtk_box_append(GTK_BOX(t), label("ADDED TO QUEUE", {"caption-heading"}));
@@ -46,7 +47,7 @@ void addedToQueue(const std::string &title)
 // One recommendation: cover (opens the album), title (the work's when there is one), artist line, thumbs.
 GtkWidget *recCard(JsonObject *it, GtkWidget *anchorForFeedback, bool vertical)
 {
-    GtkWidget *card = gtk_box_new(vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, 10);
+    GtkWidget *card = gtk_box_new(vertical ? GTK_ORIENTATION_VERTICAL : GTK_ORIENTATION_HORIZONTAL, sp::m);
     const std::string id = jstr(it, "id"), albumKey = jstr(it, "albumKey");
     const std::string title = jstr(it, "workTitle").empty() ? jstr(it, "title") : jstr(it, "workTitle");
     GtkWidget *art = cover(jstr(it, "image"), vertical ? 140 : 48);
@@ -69,7 +70,7 @@ GtkWidget *recCard(JsonObject *it, GtkWidget *anchorForFeedback, bool vertical)
     gtk_label_set_max_width_chars(GTK_LABEL(al), 1);
     gtk_box_append(GTK_BOX(t), al);
     gtk_box_append(GTK_BOX(card), t);
-    GtkWidget *btns = hbox(4);
+    GtkWidget *btns = hbox(sp::xs);
     gtk_widget_set_halign(btns, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(btns, GTK_ALIGN_CENTER);
     GtkWidget *up = iconButton("loom-thumbs-up-symbolic", "Add to queue", {"flat", "circular", "thumb"});
@@ -95,7 +96,7 @@ GtkWidget *recCard(JsonObject *it, GtkWidget *anchorForFeedback, bool vertical)
 
 GtkWidget *radioRecommendationCard()
 {
-    GtkWidget *box = vbox(6);
+    GtkWidget *box = vbox(sp::s);
     gtk_widget_set_name(box, "radio-recommendation");
     // Roon builds its swim browser only while something shows it
     on(box, "map", [] { S().call("radioRecommendation", J{{"on", true}}); });
@@ -117,9 +118,9 @@ void openRadioFeedbackPopup(GtkWidget *anchor, const std::string &id, const std:
 {
     GtkWidget *pop = gtk_popover_new();
     gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);
-    GtkWidget *box = vbox(6);
-    setMargins(box, 8);
-    GtkWidget *head = hbox(6);
+    GtkWidget *box = vbox(sp::s);
+    setMargins(box, sp::s);
+    GtkWidget *head = hbox(sp::s);
     GtkWidget *msg = markupLabel("Skipped <b>" + esc(title) + "</b>. Tell us why:");
     gtk_label_set_wrap(GTK_LABEL(msg), TRUE);
     gtk_label_set_max_width_chars(GTK_LABEL(msg), 32);
@@ -145,7 +146,7 @@ void openRadioFeedbackPopup(GtkWidget *anchor, const std::string &id, const std:
     item(box, "I don't want to hear this right now", "not_right_now");
     GtkWidget *fit = gtk_expander_new("This doesn't fit");
     gtk_widget_set_name(fit, "radio-feedback-fit");
-    GtkWidget *sub = vbox(2);
+    GtkWidget *sub = vbox(sp::xs);
     item(sub, "Not related", "bad_for_seed");
     item(sub, "Bad for radio", "bad_for_radio");
     item(sub, "Holiday music", "holiday");
@@ -172,8 +173,8 @@ void openBeTheDj()
     adw_dialog_set_content_width(d, 520);
     GtkWidget *tv = adw_toolbar_view_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), adw_header_bar_new());
-    GtkWidget *body = vbox(12);
-    setMargins(body, 12, 18, 18, 18);
+    GtkWidget *body = vbox(sp::m);
+    setMargins(body, sp::m, sp::l, sp::l, sp::l);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), body);
     adw_dialog_set_child(d, tv);
     S().call("radioRecommendation", J{{"on", true}});
@@ -188,7 +189,7 @@ void openBeTheDj()
         GtkWidget *seed = label("Music Similar to " + jstr(S().propObj("radioInfo"), "seed"), {"dim-label"}, 0.5f);
         gtk_label_set_wrap(GTK_LABEL(seed), TRUE);
         gtk_box_append(GTK_BOX(body), seed);
-        GtkWidget *vs = hbox(12);
+        GtkWidget *vs = hbox(sp::m);
         gtk_box_set_homogeneous(GTK_BOX(vs), FALSE);
         GtkWidget *a = recCard(jat(items, 0), nullptr, true), *b = recCard(jat(items, 1), nullptr, true);
         gtk_widget_set_hexpand(a, TRUE);
@@ -263,7 +264,7 @@ void barUpdate(Bar *b)
     }
     b->shownSig = sig;
     clearChildren(b->box);
-    GtkWidget *head = hbox(6);
+    GtkWidget *head = hbox(sp::s);
     GtkWidget *t = label(countText, {"caption-heading"});
     b->countdown = t;
     gtk_widget_set_hexpand(t, TRUE);
@@ -283,7 +284,7 @@ void barUpdate(Bar *b)
         gtk_label_set_wrap(GTK_LABEL(q), TRUE);
         gtk_label_set_max_width_chars(GTK_LABEL(q), 36);
         gtk_box_append(GTK_BOX(b->box), q);
-        GtkWidget *row = hbox(6);
+        GtkWidget *row = hbox(sp::s);
         GtkWidget *off = gtk_button_new_with_label("Disable Roon Radio notifications");
         GtkWidget *keep = gtk_button_new_with_label("Keep notifications enabled");
         addClasses(off, {"flat", "caption"});
@@ -324,8 +325,8 @@ void installRadioAlerts(GtkWidget *mini)
     gtk_popover_set_autohide(GTK_POPOVER(b->pop), FALSE);
     gtk_popover_set_position(GTK_POPOVER(b->pop), GTK_POS_TOP);
     gtk_widget_set_name(b->pop, "radio-coming-up");
-    b->box = vbox(6);
-    setMargins(b->box, 6);
+    b->box = vbox(sp::s);
+    setMargins(b->box, sp::s);
     gtk_widget_set_size_request(b->box, 340, -1);
     gtk_popover_set_child(GTK_POPOVER(b->pop), b->box);
     gtk_widget_set_parent(b->pop, mini);
@@ -376,8 +377,8 @@ AdwDialog *windowDialog(const std::string &title, GtkWidget **bodyOut, int heigh
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     GtkWidget *clamp = adw_clamp_new();
-    GtkWidget *body = vbox(12);
-    setMargins(body, 12, 18, 24, 18);
+    GtkWidget *body = vbox(sp::m);
+    setMargins(body, sp::m, sp::l, sp::xl, sp::l);
     adw_clamp_set_child(ADW_CLAMP(clamp), body);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), sw);
@@ -448,13 +449,13 @@ void creditsWindow(JsonObject *s)
         gtk_box_append(GTK_BOX(body), linkLabel(al));
     if (GtkWidget *by = creditLine(jarr(s, "mainPerformers"), "by"))
         gtk_box_append(GTK_BOX(body), by);
-    GtkWidget *sortRow = hbox(8);
+    GtkWidget *sortRow = hbox(sp::s);
     gtk_box_append(GTK_BOX(sortRow), label("Sort by", {"dim-label"}));
     GtkWidget *sort = gtk_drop_down_new_from_strings((const char *[]){"Name", "Role", nullptr});
     gtk_widget_set_name(sort, "credits-sort");
     gtk_box_append(GTK_BOX(sortRow), sort);
     gtk_box_append(GTK_BOX(body), sortRow);
-    GtkWidget *lists = vbox(12);
+    GtkWidget *lists = vbox(sp::m);
     gtk_box_append(GTK_BOX(body), lists);
     J held(s);
     auto build = [lists, sort, held] {

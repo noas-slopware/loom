@@ -12,7 +12,7 @@ This script reads those boxes and the ink between them, prints each block's edge
   rhythm cells whose title -> subtitle -> meta gaps differ
   side   sidebar section headers that do not start where the row icons do
 
-usage: measure.py shot.png [shot2.png ...] [--top 47] [--summary]
+usage: measure.py shot.png [shot2.png ...] [--top 48] [--summary]
 Exit status 0; the flags are in the output (one "FLAG" line each).
 """
 import sys
@@ -20,13 +20,18 @@ import numpy as np
 from PIL import Image
 
 SCALE = (6, 12, 18, 24)           # GNOME HIG
-TEXT_SCALE = (0, 3, 6, 12, 18, 24)  # inside a block: stacked text lines may use the half step
+TEXT_SCALE = (0, 1, 2, 3, 4, 5, 6, 7)  # stacked text lines: the half step, +-1 for anti-aliased edges
+
+
+def on_scale(g):
+    return g in TEXT_SCALE or any(abs(g - k) <= 1 for k in SCALE)
 RED = (255, 0, 0)
 PURPLE = (160, 0, 255)
 MAGENTA = (255, 0, 255)
 YELLOW = (255, 255, 0)
 CYAN = (0, 255, 255)
 GREEN = (0, 255, 0)
+HEADER = (200, 200, 255)
 
 
 def is_col(a, c, tol=0):
@@ -124,12 +129,16 @@ def runs_down(a, x, y0, y1, bg):
     return out
 
 
-def measure(path, top=47):
+def measure(path, top=48):
     im = Image.open(path).convert('RGB')
     a = np.array(im).astype(int)
     H, W, _ = a.shape
     name = path.split('/')[-1]
     dialog = '-dlg-' in name or '-set-' in name
+    if not dialog:   # the header bar is painted HEADER in the skin: the page starts under it
+        col = is_col(a[:200, W - 3:W - 2], HEADER)[:, 0]
+        if col.any():
+            top = int(np.nonzero(col)[0].max()) + 1
     bg, L, top, B, Rr = regions(a, top, dialog)
     avail = Rr - L
     G = None if dialog else (12 if avail <= 600 else 24)
@@ -141,8 +150,18 @@ def measure(path, top=47):
         flags.append((kind, text))
         lines.append(f"  FLAG {kind}: {text}")
 
+    # The page's own column: the red frames' extent (a page may be clamped narrower than the window), else the gutters.
+    LG, RG = (L + G, R) if G else (None, None)
+    reds = [f for f in frames(a, RED, 3) if f[1] >= top and f[3] <= B + 1] if G else []
+    if reds:
+        LG, RG = min(f[0] for f in reds), max(f[2] for f in reds)
+        if abs((LG - L) - (W - RG)) > 1:
+            flag('edge', f"page column x={LG}..{RG} is not centred in the content (left margin {LG - L}, right {W - RG})")
+        if LG - L < G or W - RG < G:
+            flag('edge', f"page column x={LG}..{RG} is closer than the gutter {G} to the window edge")
+
     # ---- ink bands: the rows of blocks, their edges and the gaps between them ----------------------------------------
-    ink = (np.abs(a - bg).max(axis=2) >= 26)
+    ink = (np.abs(a - bg).max(axis=2) >= 14)
     ink &= ~(is_col(a, RED) | is_col(a, PURPLE))
     ink[:, :L] = False
     ink[:, Rr:] = False
@@ -165,7 +184,7 @@ def measure(path, top=47):
             continue
         lefts.setdefault(x0, []).append(s0)
         rights.setdefault(x1, []).append(s0)
-    for tag, d, want in (('left', lefts, None if dialog else L + G), ('right', rights, None if dialog else R)):
+    for tag, d, want in (('left', lefts, None if dialog else LG), ('right', rights, None if dialog else RG)):
         xs = sorted(d)
         for k in range(len(xs) - 1):
             if 0 < xs[k + 1] - xs[k] <= 6:
@@ -180,14 +199,14 @@ def measure(path, top=47):
         gaps.setdefault(g, []).append(bands[k][1])
     lines.append("  gaps between ink bands: " + ", ".join(f"{g}x{len(v)}" for g, v in sorted(gaps.items())))
     for g, ys in sorted(gaps.items()):
-        if g in TEXT_SCALE or (dialog and g < 6):   # inside a dialog the rows' own padding is libadwaita's
+        if on_scale(g) or (dialog and g < 6):   # inside a dialog the rows' own padding is libadwaita's
             continue
         if 25 <= g <= 64:
             flag('huge', f"gap {g} px, {len(ys)}x, first below y={ys[0]}")
         elif g < 25:
             flag('gap', f"gap {g} px is off the 6/12/18/24 scale, {len(ys)}x, first below y={ys[0]}")
-    if bands and not dialog and bands[0][0] - top not in (G, G - 1, G + 1) and bands[0][0] > top + 1:
-        flag('gap', f"first band starts {bands[0][0] - top} px under the header, gutter {G}")
+    if bands and not dialog and bands[0][0] - top not in (G, 6) and bands[0][0] > top + 1:   # the page's gutter, or a toolbar row's 6
+        flag('gap', f"first band starts {bands[0][0] - top} px under the header, gutter {G} (a toolbar row: 6)")
 
     # ---- frames: the page's blocks ------------------------------------------------------------------------------------
     for name, colour, off in (('block', RED, 3), ('inner', PURPLE, 0)):
@@ -212,21 +231,21 @@ def measure(path, top=47):
             for f in g:
                 x0, y0, x1, y1 = f
                 lines.append(f"    {x0:5d} {y0:4d} {x1:5d} {y1:4d} | {x1 - x0:5d} {y1 - y0:4d}   {tag if f is g[0] else ''}")
-                if G and name == 'block' and x0 != L + G and abs(x0 - (L + G)) <= 8:
-                    flag('edge', f"{name} at y={y0} starts x={x0}, gutter {L + G}")
-                if G and name == 'block' and x1 > L + avail * 0.55 and x1 != R:
-                    flag('edge', f"{name} at y={y0} ends x={x1}, gutter {R}")
+                if G and name == 'block' and x0 != LG:
+                    flag('edge', f"{name} at y={y0} starts x={x0}, page column {LG}")
+                if G and name == 'block' and x1 != RG:
+                    flag('edge', f"{name} at y={y0} ends x={x1}, page column {RG}")
             if prev is not None and name == 'block':
-                if gap not in SCALE:
+                if not on_scale(gap):
                     flag('huge' if gap > 24 else 'gap', f"gap {gap} above block at y={gy0}")
-            if G and prev is None and name == 'block' and gap != G:
+            if G and prev is None and name == 'block' and abs(gap - G) > 1:
                 flag('gap', f"top margin {gap}, gutter {G}")
             prev = gy1
             if len(g) > 1 and name == 'block':
                 gaps = [g[i + 1][0] - g[i][2] for i in range(len(g) - 1)]
                 lines.append(f"      side-by-side gaps {gaps}")
                 for gp in gaps:
-                    if gp not in SCALE:
+                    if not on_scale(gp):
                         flag('gap', f"horizontal gap {gp} between blocks at y={gy0}")
         # inner blocks: gaps between vertically stacked children of one block
         if name == 'inner':
@@ -236,7 +255,7 @@ def measure(path, top=47):
                 kids.sort(key=lambda f: (f[1], f[0]))
                 for i in range(len(kids) - 1):
                     gp = kids[i + 1][1] - kids[i][3]
-                    if kids[i + 1][0] <= kids[i][2] and kids[i + 1][1] >= kids[i][3] and gp not in SCALE and gp != 0:
+                    if kids[i + 1][0] <= kids[i][2] and kids[i + 1][1] >= kids[i][3] and not on_scale(gp):
                         flag('gap', f"inner gap {gp} at y={kids[i][3]} inside block y={p[1]}")
 
     # ---- shelves and cells: cover columns, the text under each, the ragged right end ----------------------------------
@@ -275,11 +294,11 @@ def measure(path, top=47):
         xs.sort()
         if len(xs) >= 2:
             gaps = [xs[i + 1][0] - xs[i][1] for i in range(len(xs) - 1)]
-            lines.append(f"  cover row y={y0}: {len(xs)} covers, gaps {sorted(set(gaps))}, last ends x={xs[-1][1]} (gutter {R})")
+            lines.append(f"  cover row y={y0}: {len(xs)} covers, gaps {sorted(set(gaps))}, last ends x={xs[-1][1]} (column edge {RG})")
             if max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE):
                 flag('gap', f"cover row y={y0} gaps {sorted(set(gaps))}")
-            if xs[-1][1] != R and R - xs[-1][1] > 2 and R - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 100:
-                flag('rag', f"cover row y={y0} stops at x={xs[-1][1]}, {R - xs[-1][1]} px short of the gutter x={R}")
+            if RG and RG - xs[-1][1] > 2 and RG - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 100:
+                flag('rag', f"cover row y={y0} stops at x={xs[-1][1]}, {RG - xs[-1][1]} px short of the column edge x={RG}")
 
     # ---- sidebar -----------------------------------------------------------------------------------------------------
     if L > 0 and not dialog:
@@ -325,7 +344,7 @@ def measure(path, top=47):
         gaps = [merged[i + 1][0] - merged[i][1] for i in range(len(merged) - 1)]
         lines.append(f"  player bar y={yy}: boxes " + " ".join(f"{m[0]}-{m[1]}" for m in merged) + f"; gaps {gaps}")
         for gp, (m0, m1) in zip(gaps, zip(merged, merged[1:])):
-            if gp not in SCALE and m1[0] - m0[1] > 1 and m0[1] > 30 and m1[0] < W - 30:
+            if not on_scale(gp) and m1[0] - m0[1] > 1 and m0[1] > 30 and m1[0] < W - 30:
                 flag('gap', f"player bar gap {gp} between x={m0[1]} and x={m1[0]}")
         if merged and merged[0][0] != G and merged[0][0] > 4:
             flag('edge', f"player bar starts x={merged[0][0]}, gutter {G}")
@@ -336,7 +355,7 @@ def measure(path, top=47):
 
 
 def main(argv):
-    top = 47
+    top = 48
     paths = []
     summary = False
     i = 0

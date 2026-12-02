@@ -2,6 +2,7 @@
 // with its values as chips (count beside), a click picks a value, a right-click or long press excludes it ("Not ..."),
 // Match all / Match any for the columns that take several, "More" for the whole list with a Filter.
 #include "detail_more.h"
+#include "../spacing.h"
 
 #include <adwaita.h>
 
@@ -57,7 +58,7 @@ Jv modesJson(JsonObject *view, const std::string &column, const std::string &mod
 
 GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<void(const Jv &focus, const Jv &modes)> apply)
 {
-    GtkWidget *box = vbox(10);
+    GtkWidget *box = vbox(sp::m);
     gtk_widget_add_css_class(box, "focus-panel");
     gtk_widget_set_name(box, "detail-focus");
     auto picks = std::make_shared<std::vector<Pick>>(picksOf(view));
@@ -78,8 +79,8 @@ GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<
     // what is applied, with Clear
     if (!picks->empty()) {
         GtkWidget *row = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(row), 6);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(row), 6);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(row), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(row), sp::s);
         for (const Pick &p : *picks) {
             GtkWidget *b = gtk_button_new();
             GtkWidget *c = adw_button_content_new();
@@ -108,7 +109,7 @@ GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<
         if (!jlen(values) && !jlen(all))
             continue;
         const std::string cid = jstr(col, "id");
-        GtkWidget *head = hbox(8);
+        GtkWidget *head = hbox(sp::s);
         gtk_box_append(GTK_BOX(head), label(jstr(col, "title"), {"heading"}));
         if (jbool(col, "multi")) {
             // Match all / Match any (Roon's And / Or)
@@ -122,8 +123,8 @@ GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<
         }
         gtk_box_append(GTK_BOX(box), head);
         GtkWidget *chips = adw_wrap_box_new();
-        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), 6);
-        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), 6);
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(chips), sp::s);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(chips), sp::s);
         auto chip = [&](JsonObject *v) {
             const std::string id = jstr(v, "id"), text = jstr(v, "text").empty() ? jstr(v, "id") : jstr(v, "text");
             auto it = std::find_if(picks->begin(), picks->end(), [&](const Pick &p) { return p.column == cid && p.id == id; });
@@ -146,8 +147,8 @@ GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<
             addClasses(more, {"flat"});
             gtk_widget_set_name(more, ("focus-more-" + cid).c_str());
             GtkWidget *pop = gtk_popover_new();
-            GtkWidget *pb = vbox(6);
-            setMargins(pb, 6);
+            GtkWidget *pb = vbox(sp::s);
+            setMargins(pb, sp::s);
             GtkWidget *filter = gtk_search_entry_new();
             gtk_search_entry_set_placeholder_text(GTK_SEARCH_ENTRY(filter), "Filter");
             gtk_box_append(GTK_BOX(pb), filter);
@@ -155,7 +156,7 @@ GtkWidget *detailFocusPanel(JsonArray *columns, JsonObject *view, std::function<
             gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
             gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(sw), 280);
             gtk_scrolled_window_set_min_content_width(GTK_SCROLLED_WINDOW(sw), 260);
-            GtkWidget *list = vbox(2);
+            GtkWidget *list = vbox(sp::xs);
             gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), list);
             gtk_box_append(GTK_BOX(pb), sw);
             J heldCol(col);

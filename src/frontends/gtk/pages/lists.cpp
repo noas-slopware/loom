@@ -1,6 +1,7 @@
 // Row browsers: the generic lazy row list plus My Tracks, Compositions, History, Listen Later,
 // Live Radio, My Live Radio, Tags and a tag's page. Ported as they were (page agents refine them).
 #include "lists.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 
@@ -75,8 +76,8 @@ GtkWidget *rowListView(const std::string &modelId, const RowListOptions &opts)
     g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
         auto *ld = static_cast<ListData *>(ud);
         auto *r = new RowW;
-        r->box = hbox(12);
-        setMargins(r->box, 6, 6, 6, 6);
+        r->box = hbox(sp::m);
+        setMargins(r->box, sp::s, sp::s, sp::s, sp::s);
         if (ld->opts.covers) {
             r->cover = ld->opts.round ? avatar("", "", 40) : cover("", 40, CoverShape::Square, ld->opts.placeholderIcon);
             gtk_box_append(GTK_BOX(r->box), r->cover);
@@ -149,7 +150,7 @@ GtkWidget *rowListView(const std::string &modelId, const RowListOptions &opts)
         GtkListItemFactory *hf = gtk_signal_list_item_factory_new();
         g_signal_connect(hf, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer) {
             GtkWidget *l = label("", {"heading"});
-            setMargins(l, 18, 6, 6, 6);
+            setMargins(l, sp::l, sp::s, sp::s, sp::s);
             gtk_list_header_set_child(GTK_LIST_HEADER(obj), l);
         }), nullptr);
         g_signal_connect(hf, "bind", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
@@ -352,7 +353,7 @@ void menuItem(GMenu *menu, const std::string &labelText, const std::string &acti
 ResultRow resultRow(const std::string &image, const std::string &titleText, const std::string &line2, const ResultOpts &opts)
 {
     ResultRow r;
-    r.root = hbox(12);
+    r.root = hbox(sp::m);
     gtk_widget_add_css_class(r.root, "result-row");
     GtkWidget *art = opts.round ? avatar(titleText, image, opts.art) : cover(image, opts.art, CoverShape::Square, opts.placeholder);
     if (!opts.trackKey.empty()) {
@@ -374,7 +375,7 @@ ResultRow resultRow(const std::string &image, const std::string &titleText, cons
         gtk_widget_set_valign(art, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(r.root), art);
     }
-    r.lines = vbox(1);
+    r.lines = vbox(sp::xs);
     gtk_widget_set_hexpand(r.lines, TRUE);
     gtk_widget_set_valign(r.lines, GTK_ALIGN_CENTER);
     r.title = label(titleText);
@@ -388,7 +389,7 @@ ResultRow resultRow(const std::string &image, const std::string &titleText, cons
         gtk_box_append(GTK_BOX(r.lines), l2);
     }
     gtk_box_append(GTK_BOX(r.root), r.lines);
-    r.trail = hbox(6);
+    r.trail = hbox(sp::s);
     gtk_widget_set_valign(r.trail, GTK_ALIGN_CENTER);
     gtk_box_append(GTK_BOX(r.root), r.trail);
     if (opts.play) {
@@ -413,8 +414,8 @@ GtkWidget *resultFlow(int maxPerLine, int minChildWidth)
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 1);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), guint(maxPerLine));
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), TRUE);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 2);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::xs);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
     g_object_set_data(G_OBJECT(fb), "min-width", GINT_TO_POINTER(minChildWidth));
     g_signal_connect(fb, "child-activated", cb(+[](GtkFlowBox *, GtkFlowBoxChild *child, gpointer) {
         if (auto *fn = static_cast<std::function<void()> *>(g_object_get_data(G_OBJECT(child), "loom-activate"))) {
@@ -442,15 +443,15 @@ GtkWidget *cellsFlow()
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 20);
     gtk_flow_box_set_min_children_per_line(GTK_FLOW_BOX(fb), 2);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), 12);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
     gtk_flow_box_set_activate_on_single_click(GTK_FLOW_BOX(fb), FALSE);
     return fb;
 }
 
 GtkWidget *sourceBadges(JsonArray *sources)
 {
-    GtkWidget *box = hbox(4);
+    GtkWidget *box = hbox(sp::xs);
     for (guint i = 0; i < jlen(sources); ++i) {
         const std::string s = jstrAt(sources, i);
         if (s == "library") {   // Roon: library copies say "Local"
@@ -550,7 +551,7 @@ void stateSetBool(const char *group, const char *key, bool v)
 GtkWidget *blockHeading(const std::string &text)
 {
     GtkWidget *l = label(text, {"title-3"});
-    gtk_widget_set_margin_top(l, 6);
+    gtk_widget_set_margin_top(l, sp::s);
     return l;
 }
 

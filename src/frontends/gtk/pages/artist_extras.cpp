@@ -2,6 +2,7 @@
 // extras"). An Essentials card plays its clip (a plain https audio file) with GtkMediaFile here in the client, not
 // through a zone; one clip at a time.
 #include "browse.h"
+#include "../spacing.h"
 #include "detail_more.h"
 #include "lists.h"
 
@@ -154,7 +155,7 @@ void clipToggle(const std::string &url)
 GtkWidget *essentialCard(JsonObject *it, int index)
 {
     const std::string url = jstr(it, "clipUrl");
-    GtkWidget *card = vbox(4);
+    GtkWidget *card = vbox(sp::xs);
     gtk_widget_set_size_request(card, 150, -1);
     GtkWidget *ov = gtk_overlay_new();
     GtkWidget *art = cover(jstr(it, "image"), 150, CoverShape::Square, "audio-x-generic-symbolic");
@@ -193,7 +194,7 @@ GtkWidget *essentialCard(JsonObject *it, int index)
     gtk_box_append(GTK_BOX(card), sl);
     JsonObject *sharer = jobj(it, "sharer");
     if (sharer && !jstr(sharer, "name").empty()) {
-        GtkWidget *who = hbox(6);
+        GtkWidget *who = hbox(sp::s);
         gtk_box_append(GTK_BOX(who), avatar(jstr(sharer, "name"), jstr(sharer, "avatar"), 18));
         GtkWidget *nl = label(jstr(sharer, "name"), {"dim-label", "caption"});
         gtk_label_set_ellipsize(GTK_LABEL(nl), PANGO_ELLIPSIZE_END);
@@ -239,10 +240,10 @@ GtkWidget *essentialsBand(JsonObject *es, const std::string &artistKey)
     const bool loading = jbool(es, "loading") && !jlen(items);
     const bool failed = jbool(es, "failed") && !jlen(items);
     const bool narrow = windowCollapsed();
-    GtkWidget *band = hbox(12);
+    GtkWidget *band = hbox(sp::m);
     addClasses(band, {"card", "essentials-band"});
     gtk_widget_set_name(band, "essentials-band");
-    setMargins(band, 10, 12, 10, 12);
+    setMargins(band, sp::m, sp::m, sp::m, sp::m);
     const int size = 44, stride = 28;
     const int count = loading ? 4 : std::min<int>(int(jlen(items)), narrow ? 3 : 6);
     if (count > 0) {
@@ -311,7 +312,7 @@ GtkWidget *artistEssentials(const std::string &artistKey)
     const bool hidden = jbool(es, "hidden") || jbool(x, "essentialsHidden");
     if (!hidden && !jlen(items) && !jlen(jarr(fy, "tracks")) && !jbool(es, "loading") && !jbool(es, "failed"))
         return nullptr;
-    GtkWidget *root = vbox(18);
+    GtkWidget *root = vbox(sp::l);
     gtk_widget_set_name(root, "essentials");
     if (!hidden && (jlen(items) || jbool(es, "loading") || jbool(es, "failed")))
         gtk_box_append(GTK_BOX(root), essentialsBand(es, artistKey));
@@ -331,7 +332,7 @@ GtkWidget *artistEssentials(const std::string &artistKey)
             S().call("essentialsHide", J{{"hidden", !hidden}});
         });
         GtkWidget *pb = vbox(0);
-        setMargins(pb, 4);
+        setMargins(pb, sp::xs);
         gtk_box_append(GTK_BOX(pb), b);
         gtk_popover_set_child(GTK_POPOVER(pop), pb);
         gtk_menu_button_set_popover(GTK_MENU_BUTTON(menu), pop);
@@ -361,7 +362,7 @@ GtkWidget *artistEssentials(const std::string &artistKey)
         Shelf s = shelf("Essentials to explore");
         for (guint i = 0; i < jlen(jarr(fy, "tracks")); ++i) {
             JsonObject *t = jat(jarr(fy, "tracks"), i);
-            GtkWidget *card = vbox(4);
+            GtkWidget *card = vbox(sp::xs);
             gtk_widget_set_size_request(card, 150, -1);
             gtk_box_append(GTK_BOX(card), cover(jstr(t, "image"), 150, CoverShape::Square, "audio-x-generic-symbolic"));
             GtkWidget *tl = label(jstr(t, "title"), {"heading"});
@@ -392,7 +393,7 @@ GtkWidget *artistConcerts(const std::string &artistKey)
     JsonArray *featured = jarr(cs, "featured"), *all = jarr(cs, "all");
     if (!jlen(featured) && !jlen(all) && jbool(cs, "loading"))
         return nullptr;
-    GtkWidget *root = vbox(12);
+    GtkWidget *root = vbox(sp::m);
     gtk_widget_set_name(root, "concerts");
     gtk_box_append(GTK_BOX(root), sectionHeader("Upcoming Concerts"));
     JsonArray *shown = jlen(featured) ? featured : all;

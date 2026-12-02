@@ -2,6 +2,7 @@
 // ("View parts..."): queueParts {id} fills prop queueParts, queuePartsClear goes out when the dialog closes. A part opens Roon's row menu
 // without Remove: "Play this now" / "Play from here" (itemAction {kind: "queuePart", oid: part.id}). docs/ipc-protocol.md "Queue row".
 #include "menus.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "widgets.h"
@@ -37,15 +38,15 @@ void openPartMenu(GtkWidget *row, const std::string &partId, bool playing)
     gtk_widget_set_halign(pop, GTK_ALIGN_END);
     if (!app().shot.out.empty())
         gtk_popover_set_autohide(GTK_POPOVER(pop), FALSE);   // headless screenshots have no seat to grab
-    GtkWidget *box = vbox(2);
+    GtkWidget *box = vbox(sp::xs);
     gtk_widget_add_css_class(box, "item-menu-box");
     gtk_widget_set_size_request(box, 220, -1);
-    setMargins(box, 4);
+    setMargins(box, sp::xs);
     auto add = [&](const char *name, const char *text, const char *icon, const char *action) {
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "menu-entry"});
         gtk_widget_set_name(b, name);
-        GtkWidget *r = hbox(12);
+        GtkWidget *r = hbox(sp::m);
         gtk_box_append(GTK_BOX(r), gtk_image_new_from_icon_name(icon));
         GtkWidget *l = label(text);
         gtk_widget_set_hexpand(l, TRUE);
@@ -82,10 +83,10 @@ void build(const std::shared_ptr<Parts> &p, JsonObject *x)
 {
     GtkWidget *page = adw_preferences_page_new();
     // the work: image, title, composers, performers
-    GtkWidget *head = hbox(14);
-    setMargins(head, 6, 12, 6, 12);
+    GtkWidget *head = hbox(sp::m);
+    setMargins(head, sp::s, sp::m, sp::s, sp::m);
     gtk_box_append(GTK_BOX(head), cover(jstr(x, "image"), 72, CoverShape::Square, "audio-x-generic-symbolic"));
-    GtkWidget *col = vbox(3);
+    GtkWidget *col = vbox(sp::xs);
     gtk_widget_set_valign(col, GTK_ALIGN_CENTER);
     gtk_widget_set_hexpand(col, TRUE);
     GtkWidget *title = label(jstr(x, "title"), {"title-3"});

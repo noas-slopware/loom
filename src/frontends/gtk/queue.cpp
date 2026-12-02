@@ -1,4 +1,5 @@
 #include "queue.h"
+#include "spacing.h"
 #include "queueextras.h"
 
 #include "app.h"
@@ -370,8 +371,8 @@ void refreshSelectionUi(QueueView *q)
 
 GtkWidget *selectionBar(QueueView *q)
 {
-    GtkWidget *bar = hbox(4);
-    setMargins(bar, 0, 6, 0, 6);
+    GtkWidget *bar = hbox(sp::xs);
+    setMargins(bar, 0, sp::s, 0, sp::s);
     GtkWidget *close = iconButton("window-close-symbolic", "Clear selection", {"flat", "circular"});
     gtk_widget_set_name(close, "queue-sel-close");
     onClick(close, [q] {
@@ -390,8 +391,8 @@ GtkWidget *selectionBar(QueueView *q)
     gtk_menu_button_set_child(GTK_MENU_BUTTON(move), mc);
     addClasses(move, {"flat"});
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *pb = vbox(2);
-    setMargins(pb, 6);
+    GtkWidget *pb = vbox(sp::xs);
+    setMargins(pb, sp::s);
     for (const auto &[text, to, name] : {std::tuple<const char *, const char *, const char *>{"Move to next", "next", "queue-move-next"}, {"Move to end", "end", "queue-move-end"}}) {
         GtkWidget *b = gtk_button_new();
         addClasses(b, {"flat", "menu-entry"});
@@ -415,8 +416,8 @@ GtkWidget *selectionBar(QueueView *q)
     gtk_widget_set_tooltip_text(selMenu, "Select");
     gtk_widget_set_name(selMenu, "queue-sel-menu");
     GtkWidget *smPop = gtk_popover_new();
-    GtkWidget *smBox = vbox(2);
-    setMargins(smBox, 6);
+    GtkWidget *smBox = vbox(sp::xs);
+    setMargins(smBox, sp::s);
     gtk_popover_set_child(GTK_POPOVER(smPop), smBox);
     gtk_menu_button_set_popover(GTK_MENU_BUTTON(selMenu), smPop);
     on(smPop, "show", [q, smBox, smPop] {
@@ -481,7 +482,7 @@ GtkWidget *selectionBar(QueueView *q)
 // ============================================================================================
 GtkWidget *yesNoSwitch(bool on, bool sensitive, std::function<void(bool)> set, const char *name)
 {
-    GtkWidget *row = hbox(8);
+    GtkWidget *row = hbox(sp::s);
     GtkWidget *sw = gtk_switch_new();
     gtk_switch_set_active(GTK_SWITCH(sw), on);
     gtk_widget_set_sensitive(sw, sensitive);
@@ -521,8 +522,8 @@ GtkWidget *radioFeedbackButton(std::function<std::string()> rowId, bool follow)
     gtk_widget_set_tooltip_text(mb, "I don't like this track");
     gtk_widget_set_name(mb, "radio-thumbdown");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 6);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     auto item = [&](const char *text, const char *key) {
         GtkWidget *b = gtk_button_new_with_label(text);
         addClasses(b, {"flat"});
@@ -541,7 +542,7 @@ GtkWidget *radioFeedbackButton(std::function<std::string()> rowId, bool follow)
     item("I don't like this track", "dislike");
     item("I don't want to hear this right now", "not_right_now");
     GtkWidget *head = label("This doesn't fit", {"dim-label", "caption-heading"});
-    setMargins(head, 8, 10, 2, 10);
+    setMargins(head, sp::s, sp::m, sp::xs, sp::m);
     gtk_box_append(GTK_BOX(box), gtk_separator_new(GTK_ORIENTATION_HORIZONTAL));
     gtk_box_append(GTK_BOX(box), head);
     item("Not related", "bad_for_seed");
@@ -568,7 +569,7 @@ int appendRadioMenuItems(GtkWidget *box, std::function<void()> afterClick)
         gtk_check_button_set_active(GTK_CHECK_BUTTON(b), on);
         gtk_widget_set_name(b, name);
         addClasses(b, {"menu-entry"});
-        setMargins(b, 4, 10, 4, 10);
+        setMargins(b, sp::xs, sp::m, sp::xs, sp::m);
         const std::string m = method;
         g_signal_connect_data(b, "toggled", cb(+[](GtkCheckButton *c, gpointer ud) {
             auto *p = static_cast<std::pair<std::string, std::function<void()>> *>(ud);
@@ -615,7 +616,7 @@ void radioRebuild(QueueView *q)
     }
     gtk_widget_set_visible(q->radioBox, TRUE);
     const bool running = jbool(ri, "running");
-    GtkWidget *head = hbox(4);
+    GtkWidget *head = hbox(sp::xs);
     GtkWidget *t = label("Roon Radio", {"heading"});
     gtk_widget_set_hexpand(t, TRUE);
     gtk_box_append(GTK_BOX(head), t);
@@ -626,8 +627,8 @@ void radioRebuild(QueueView *q)
     gtk_widget_set_tooltip_text(mb, "More");
     gtk_widget_set_name(mb, "radio-more");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *pb = vbox(2);
-    setMargins(pb, 6);
+    GtkWidget *pb = vbox(sp::xs);
+    setMargins(pb, sp::s);
     if (!appendRadioMenuItems(pb, [pop] { gtk_popover_popdown(GTK_POPOVER(pop)); }))
         gtk_widget_set_visible(mb, FALSE);
     gtk_popover_set_child(GTK_POPOVER(pop), pb);
@@ -653,7 +654,7 @@ void radioRebuild(QueueView *q)
     gtk_label_set_max_width_chars(GTK_LABEL(seed), 1);
     gtk_widget_set_name(seed, "radio-seed");
     if (jstr(ri, "status") == "loading") {
-        GtkWidget *row = hbox(8);
+        GtkWidget *row = hbox(sp::s);
         GtkWidget *sp = adw_spinner_new();
         gtk_widget_set_size_request(sp, 16, 16);
         gtk_box_append(GTK_BOX(row), sp);
@@ -663,7 +664,7 @@ void radioRebuild(QueueView *q)
     } else {
         gtk_box_append(GTK_BOX(q->radioBox), seed);
     }
-    GtkWidget *row = hbox(8);
+    GtkWidget *row = hbox(sp::s);
     if (jbool(ri, "supportsLibraryOnly")) {
         GtkWidget *lo = label("Limit Roon Radio to library", {"caption"});
         gtk_widget_set_hexpand(lo, TRUE);
@@ -676,7 +677,7 @@ void radioRebuild(QueueView *q)
     }
     gtk_box_append(GTK_BOX(q->radioBox), row);
     gtk_box_append(GTK_BOX(q->radioBox), radioRecommendationCard());
-    GtkWidget *btns = hbox(6);
+    GtkWidget *btns = hbox(sp::s);
     GtkWidget *end = gtk_button_new_with_label("End");
     gtk_widget_set_name(end, "radio-end");
     onClick(end, [] { S().call("endRadio"); });
@@ -693,13 +694,13 @@ void radioRebuild(QueueView *q)
 GtkWidget *queuePage()
 {
     auto *q = new QueueView;
-    q->root = vbox(6);
+    q->root = vbox(sp::s);
     g_object_set_data_full(G_OBJECT(q->root), "q", q, +[](gpointer p) { delete static_cast<QueueView *>(p); });
 
     // header: remaining text, Clear upcoming / Clear all, loop, shuffle, ⋮
     q->bars = gtk_stack_new();
-    GtkWidget *bar = hbox(4);
-    setMargins(bar, 0, 6, 0, 6);
+    GtkWidget *bar = hbox(sp::xs);
+    setMargins(bar, 0, sp::s, 0, sp::s);
     q->count = label("", {"heading"});
     gtk_widget_set_hexpand(q->count, TRUE);
     gtk_label_set_ellipsize(GTK_LABEL(q->count), PANGO_ELLIPSIZE_END);
@@ -754,11 +755,11 @@ GtkWidget *queuePage()
         r->q = q;
         r->root = vbox(0);
         r->header = label("", {"heading", "dim-label"});
-        setMargins(r->header, 12, 8, 4, 8);
+        setMargins(r->header, sp::m, sp::s, sp::xs, sp::s);
         gtk_box_append(GTK_BOX(r->root), r->header);
         // skipped group
-        r->group = hbox(8);
-        setMargins(r->group, 6, 8, 6, 12);
+        r->group = hbox(sp::s);
+        setMargins(r->group, sp::s, sp::s, sp::s, sp::m);
         gtk_widget_add_css_class(r->group, "queue-group");
         r->groupLabel = label("", {"dim-label"});
         gtk_widget_set_hexpand(r->groupLabel, TRUE);
@@ -777,9 +778,9 @@ GtkWidget *queuePage()
             refreshSelectionUi(r->q);
         });
         // row
-        r->box = hbox(12);
+        r->box = hbox(sp::m);
         gtk_widget_add_css_class(r->box, "queue-row");
-        setMargins(r->box, 6, 4, 6, 8);
+        setMargins(r->box, sp::s, sp::xs, sp::s, sp::s);
         GtkWidget *ov = gtk_overlay_new();
         r->cover = cover("", 40);
         gtk_overlay_set_child(GTK_OVERLAY(ov), r->cover);
@@ -794,7 +795,7 @@ GtkWidget *queuePage()
         gtk_label_set_ellipsize(GTK_LABEL(r->title), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(r->title), 1);
         r->status = label("", {"error", "caption-heading"});
-        GtkWidget *tline = hbox(6);
+        GtkWidget *tline = hbox(sp::s);
         gtk_widget_set_hexpand(r->title, TRUE);
         gtk_box_append(GTK_BOX(tline), r->title);
         gtk_box_append(GTK_BOX(tline), r->status);
@@ -802,7 +803,7 @@ GtkWidget *queuePage()
         gtk_label_set_ellipsize(GTK_LABEL(r->sub), PANGO_ELLIPSIZE_END);
         gtk_label_set_max_width_chars(GTK_LABEL(r->sub), 1);
         gtk_label_set_wrap(GTK_LABEL(r->sub), FALSE);
-        GtkWidget *pline = hbox(4);
+        GtkWidget *pline = hbox(sp::xs);
         r->radioIcon = gtk_image_new_from_icon_name("loom-radio-symbolic");
         gtk_image_set_pixel_size(GTK_IMAGE(r->radioIcon), 12);
         gtk_widget_set_tooltip_text(r->radioIcon, "Roon Radio");
@@ -918,7 +919,7 @@ GtkWidget *queuePage()
             if (!r->q->sel.count(r->id) || r->q->sel.size() < 2)
                 return;
             GtkWidget *pill = label(std::to_string(r->q->sel.size()) + " selected", {"heading", "osd", "drag-pill"});
-            setMargins(pill, 6);
+            setMargins(pill, sp::s);
             gtk_drag_icon_set_child(GTK_DRAG_ICON(gtk_drag_icon_get_for_drag(drag)), pill);
         }), r);
         gtk_widget_add_controller(r->handle, GTK_EVENT_CONTROLLER(src));
@@ -999,7 +1000,7 @@ GtkWidget *queuePage()
     addClasses(q->jump, {"pill", "osd"});
     gtk_widget_set_halign(q->jump, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(q->jump, GTK_ALIGN_END);
-    gtk_widget_set_margin_bottom(q->jump, 12);
+    gtk_widget_set_margin_bottom(q->jump, sp::m);
     gtk_widget_set_visible(q->jump, FALSE);
     onClick(q->jump, [q] { queueJump(q); });
     gtk_overlay_add_overlay(GTK_OVERLAY(ov), q->jump);
@@ -1008,7 +1009,7 @@ GtkWidget *queuePage()
     gtk_widget_set_name(q->playedPill, "queue-jump-played");
     gtk_widget_set_halign(q->playedPill, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(q->playedPill, GTK_ALIGN_START);
-    gtk_widget_set_margin_top(q->playedPill, 12);
+    gtk_widget_set_margin_top(q->playedPill, sp::m);
     gtk_widget_set_visible(q->playedPill, FALSE);
     onClick(q->playedPill, [q] {
         q->userScrolled = true;
@@ -1067,11 +1068,11 @@ GtkWidget *queuePage()
     }
 
     // Roon Radio, at the bottom of the queue
-    q->radioBox = vbox(6);
+    q->radioBox = vbox(sp::s);
     gtk_widget_add_css_class(q->radioBox, "card");
     gtk_widget_add_css_class(q->radioBox, "radio-panel");
     gtk_widget_set_name(q->radioBox, "radio-panel");
-    setMargins(q->radioBox, 6, 6, 6, 6);
+    setMargins(q->radioBox, sp::s, sp::s, sp::s, sp::s);
     gtk_box_append(GTK_BOX(q->root), q->radioBox);
     S().watch(q->radioBox, "radioInfo", [q] { radioRebuild(q); });
 

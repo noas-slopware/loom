@@ -1,6 +1,7 @@
 // What the bar's buttons do (docs/ipc-protocol.md "Selection bar"): Play, the ⋯, Roon's confirms for Remove and Delete, the Merge
 // dialog (dialog_merge_performers / dialog_merge_works) and History's editor. The bar itself is selection.cpp.
 #include "selection.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "menus.h"
@@ -192,8 +193,8 @@ void selectionMerge(Selection &sel, JsonObject *button)
     GtkWidget *tv = adw_toolbar_view_new();
     GtkWidget *hb = adw_header_bar_new();
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
-    GtkWidget *body = vbox(12);
-    setMargins(body, 12, 18, 18, 18);
+    GtkWidget *body = vbox(sp::m);
+    setMargins(body, sp::m, sp::l, sp::l, sp::l);
     m->prompt = label("", {"heading"}, 0.0f);
     gtk_widget_set_name(m->prompt, "merge-prompt");
     m->text = label("", {"dim-label"}, 0.0f);

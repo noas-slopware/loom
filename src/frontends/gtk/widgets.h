@@ -120,6 +120,9 @@ public:
     GtkWidget *widget() const { return m_root; }
     void set(JsonObject *row);
     void setLines(const std::string &sub, const std::string &detail);
+    void setWidth(int w);
+    int baseSize() const { return m_opts.size; }
+    bool round() const { return m_opts.round; }   // a shelf's cells share its width out so the last visible one ends on the gutter
     std::function<void(JsonObject *)> onOpen;   // default: open album / artist / playlist by kind
     std::function<void(JsonObject *)> onPlay;   // default: playAlbum now
     static AlbumCell *from(GtkWidget *w);

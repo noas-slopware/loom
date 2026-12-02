@@ -5,6 +5,7 @@
 // `playlistFolders` prop ({id, name, parentId, count, custom}); calls createPlaylistFolder, renamePlaylistFolder,
 // deletePlaylistFolder, playlistFolderMove, movePlaylist and copyPlaylistToFolder (docs/ipc-protocol.md "Library browsers").
 #include "lists.h"
+#include "../spacing.h"
 
 #include "../menus.h"
 #include "../shell.h"
@@ -48,7 +49,7 @@ std::vector<std::string> pathOf(const std::string &id)
 GtkWidget *pathHeader(const std::vector<std::string> &names)
 {
     GtkWidget *wb = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wb), 4);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(wb), sp::xs);
     for (size_t i = 0; i < names.size(); ++i) {
         if (i)
             adw_wrap_box_append(ADW_WRAP_BOX(wb), gtk_image_new_from_icon_name("go-next-symbolic"));
@@ -109,8 +110,8 @@ void folderPicker(const std::string &heading, const std::string &action, std::fu
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hb);
     GtkWidget *sw = gtk_scrolled_window_new();
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
-    GtkWidget *box = vbox(12);
-    setMargins(box, 12, 18, 18, 18);
+    GtkWidget *box = vbox(sp::m);
+    setMargins(box, sp::m, sp::l, sp::l, sp::l);
     GtkWidget *newFolder = gtk_button_new_with_label("New folder");
     addClasses(newFolder, {"flat"});
     gtk_widget_set_halign(newFolder, GTK_ALIGN_START);
@@ -173,7 +174,7 @@ void folderNameDialog(const std::string &folderId, const std::string &parentId, 
 {
     const bool rename = !folderId.empty();
     AdwDialog *d = adw_alert_dialog_new(rename ? "Rename folder" : "New folder", nullptr);
-    GtkWidget *box = vbox(10);
+    GtkWidget *box = vbox(sp::m);
     std::vector<std::string> path = pathOf(rename ? folderId : parentId);
     if (!rename)
         path.push_back("New Folder");

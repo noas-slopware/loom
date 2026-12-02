@@ -1,6 +1,7 @@
 // The item menu's Export... (dialog_export with Roon's three cards, dialog_export_to_folder, dialog_exports) and
 // Share... (popup_share_link / dialog_share_link with Copy link and Email; the image card when link sharing is off).
 #include "menus.h"
+#include "spacing.h"
 
 #include "app.h"
 #include "sandbox.h"
@@ -58,7 +59,7 @@ void exportsList()
     GtkWidget *page;
     AdwDialog *d = plainDialog("Exports", 460, 420, &page);
     GtkWidget *g = addGroup(page, nullptr);
-    GtkWidget *tools = hbox(6);
+    GtkWidget *tools = hbox(sp::s);
     for (const auto &[text, call] : {std::pair<const char *, const char *>{"Clean up", "exportCleanUp"}, {"Pause all", "exportPauseAll"}, {"Resume all", "exportResumeAll"}}) {
         GtkWidget *b = gtk_button_new_with_label(text);
         addClasses(b, {"flat"});

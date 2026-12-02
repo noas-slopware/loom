@@ -2,6 +2,7 @@
 // Improve (editable playlists) and ⋯, then the track table: play / now playing, cover, Track,
 // Length, Artist, Album with a column chooser. Rows play from there; their ⋯ has Remove from playlist.
 #include "pages.h"
+#include "../spacing.h"
 #include "detail_more.h"
 
 #include "../menus.h"
@@ -232,7 +233,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
     cols.push_back({"number", "#", 52, false, false, [] {
         auto *c = new TableCell;
         GtkWidget *l = label("", {"dim-label", "numeric"}, 1.0f);
-        gtk_widget_set_margin_end(l, 12);
+        gtk_widget_set_margin_end(l, sp::m);
         c->root = l;
         c->bind = [l](JsonObject *, guint pos) { gtk_label_set_text(GTK_LABEL(l), std::to_string(pos + 1).c_str()); };
         return c;
@@ -240,8 +241,8 @@ std::vector<TableColumn> playlistColumns(Pp *s)
     cols.push_back({"art", "", 60, false, false, [] {
         auto *c = new TableCell;
         GtkWidget *art = cover("", 40, CoverShape::Square, "audio-x-generic-symbolic");
-        gtk_widget_set_margin_top(art, 6);
-        gtk_widget_set_margin_bottom(art, 6);
+        gtk_widget_set_margin_top(art, sp::s);
+        gtk_widget_set_margin_bottom(art, sp::s);
         c->root = art;
         c->bind = [art](JsonObject *r, guint) { coverSetKey(art, jstr(r, "image")); };
         return c;
@@ -249,7 +250,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
     auto narrow = s->narrow;
     cols.push_back({"title", "Track", 0, true, false, [narrow] {
         auto *c = new TableCell;
-        GtkWidget *box = vbox(1);
+        GtkWidget *box = vbox(sp::xs);
         gtk_widget_set_valign(box, GTK_ALIGN_CENTER);
         GtkWidget *title = clipped(label(""));
         GtkWidget *sub = clipped(label("", {"dim-label", "caption"}));
@@ -289,7 +290,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
     cols.push_back({"length", "Length", 80, false, false, [] {
         auto *c = new TableCell;
         GtkWidget *l = label("", {"dim-label", "numeric"}, 1.0f);
-        gtk_widget_set_margin_end(l, 12);
+        gtk_widget_set_margin_end(l, sp::m);
         c->root = l;
         c->bind = [l](JsonObject *r, guint) { gtk_label_set_text(GTK_LABEL(l), jstr(r, "trailing").c_str()); };
         return c;
@@ -402,8 +403,8 @@ void improveDialog(const std::string &oid)
     gtk_widget_add_css_class(done, "suggested-action");
     adw_header_bar_pack_end(ADW_HEADER_BAR(hdr), done);
     adw_toolbar_view_add_top_bar(ADW_TOOLBAR_VIEW(tv), hdr);
-    GtkWidget *body = vbox(18);
-    setMargins(body, 12, 24, 24, 24);
+    GtkWidget *body = vbox(sp::l);
+    setMargins(body, sp::m, sp::xl, sp::xl, sp::xl);
     GtkWidget *intro = label("", {}, 0.0f);
     gtk_label_set_wrap(GTK_LABEL(intro), TRUE);
     gtk_box_append(GTK_BOX(body), intro);
@@ -489,7 +490,7 @@ void renderHero(Pp *s)
     GtkWidget *top = hbox(narrow ? 14 : 24);
     gtk_box_append(GTK_BOX(top), cover(image, narrow ? 96 : 160, CoverShape::Square, jbool(info, "smart") ? "loom-playlist-smart-symbolic" : "loom-playlist-symbolic",
                                        narrow ? "small" : "large"));
-    GtkWidget *info_ = vbox(6);
+    GtkWidget *info_ = vbox(sp::s);
     gtk_widget_set_valign(info_, GTK_ALIGN_END);
     gtk_widget_set_hexpand(info_, TRUE);
     GtkWidget *t = label(title, {narrow ? "title-2" : "hero-title"});
@@ -503,7 +504,7 @@ void renderHero(Pp *s)
         // the service (TIDAL / Qobuz / iTunes) or the owner's mark in front, then "N Tracks | length"
         JsonObject *ex = S().propObj("playlistExtras");
         const gint64 type = jstr(ex, "oid") == s->oid ? jint(ex, "type", 0) : 0;
-        GtkWidget *meta = hbox(6);
+        GtkWidget *meta = hbox(sp::s);
         if (type == 10) {
             GtkWidget *ic = gtk_image_new_from_icon_name("loom-tidal-symbolic");
             gtk_widget_add_css_class(ic, "dim-label");
@@ -533,9 +534,9 @@ void renderHero(Pp *s)
     }
 
     GtkWidget *buttons = adw_wrap_box_new();
-    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
-    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), 8);
-    gtk_widget_set_margin_top(buttons, 6);
+    adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), sp::s);
+    adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(buttons), sp::s);
+    gtk_widget_set_margin_top(buttons, sp::s);
     adw_wrap_box_append(ADW_WRAP_BOX(buttons), playSplit("playlist", [](const std::string &how) {
         S().call("playPlaylist", J{{"how", how}, {"from", ""}, {"playlist", ""}});
     }));
@@ -595,10 +596,10 @@ GtkWidget *columnChooser(Pp *s)
     gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "emblem-system-symbolic");
     gtk_widget_set_tooltip_text(mb, "Columns");
     GtkWidget *pop = gtk_popover_new();
-    GtkWidget *box = vbox(2);
-    setMargins(box, 8);
+    GtkWidget *box = vbox(sp::xs);
+    setMargins(box, sp::s);
     GtkWidget *head = label("Columns", {"heading"});
-    setMargins(head, 4, 8, 6, 8);
+    setMargins(head, sp::xs, sp::s, sp::s, sp::s);
     gtk_box_append(GTK_BOX(box), head);
     GtkWidget *track = gtk_check_button_new_with_label("Track");
     gtk_check_button_set_active(GTK_CHECK_BUTTON(track), TRUE);
@@ -620,7 +621,7 @@ GtkWidget *columnChooser(Pp *s)
     }
     GtkWidget *restore = gtk_button_new_with_label("Restore Defaults");
     gtk_widget_add_css_class(restore, "flat");
-    gtk_widget_set_margin_top(restore, 6);
+    gtk_widget_set_margin_top(restore, sp::s);
     gtk_box_append(GTK_BOX(box), restore);
     GtkWidget *boxp = box;
     onClick(restore, [s, boxp] {
@@ -688,8 +689,8 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
-    s->hero = vbox(14);
-    setMargins(s->hero, 18, 24, 12, 24);
+    s->hero = vbox(sp::m);
+    setMargins(s->hero, sp::l, sp::xl, sp::m, sp::xl);
     adw_clamp_set_child(ADW_CLAMP(clamp), s->hero);
     gtk_box_append(GTK_BOX(root), clamp);
     // Filter tracks: every word must be in the title, artist or album (the Core has no filter here, the rows are all loaded)
@@ -726,7 +727,7 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
     GtkWidget *fclamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(fclamp), 1200);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(fclamp), 900);
-    setMargins(fentry, 0, 24, 8, 24);
+    setMargins(fentry, 0, sp::xl, sp::s, sp::xl);
     adw_clamp_set_child(ADW_CLAMP(fclamp), fentry);
     gtk_box_append(GTK_BOX(root), fclamp);
     gtk_box_append(GTK_BOX(root), s->stack);

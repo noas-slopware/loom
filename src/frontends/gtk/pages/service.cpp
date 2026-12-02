@@ -2,6 +2,7 @@
 // TIDAL collection, each a stack of shelves in Roon's order with Roon's titles. Other services in
 // the `services` prop get their entry in the sidebar and this page says what isn't built yet.
 #include "service-common.h"
+#include "../spacing.h"
 
 #include <memory>
 #include <set>
@@ -140,7 +141,7 @@ GtkWidget *tabScroller(GtkWidget **boxOut)
     GtkWidget *clamp = adw_clamp_new();
     adw_clamp_set_maximum_size(ADW_CLAMP(clamp), 1200);
     adw_clamp_set_tightening_threshold(ADW_CLAMP(clamp), 900);
-    GtkWidget *box = vbox(30);
+    GtkWidget *box = vbox(sp::xl);
     gtk_widget_add_css_class(box, "page-body");
     adw_clamp_set_child(ADW_CLAMP(clamp), box);
     gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), clamp);
@@ -195,9 +196,9 @@ void qobuzGenreFilter(const Page &p, GtkWidget *stack, const std::shared_ptr<std
     onCollapsedChanged(mb, retitle);
     auto refill = [pop, content, genres, reload, retitle] {
         Model *m = S().model("shelf:qobuz/GetGenres");
-        GtkWidget *box = vbox(2);
-        setMargins(box, 6);
-        GtkWidget *links = hbox(6);
+        GtkWidget *box = vbox(sp::xs);
+        setMargins(box, sp::s);
+        GtkWidget *links = hbox(sp::s);
         GtkWidget *all = gtk_button_new_with_label("Select all");
         GtkWidget *none = gtk_button_new_with_label("Select none");
         addClasses(all, {"flat"});
