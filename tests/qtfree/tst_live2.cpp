@@ -859,7 +859,9 @@ const std::set<std::string> &loomd2Additions()
                                              "productManualUrl", "bridgeManualUrl", "shown", "hiddenCount", "shownCount", "location",
                                              "nextScheduled", "mainPerformerCount", "mainPerformerCountIncludingHidden", "hiddenTrackCount",
                                              "hiddenAlbumCount", "hiddenWorkCount", "localizedNamesEnabled", "profile", "profileName", "mine",
-                                             "itemCount", "itemKind", "itemsText", "albumKey", "page", "view", "inLibrary", "statusText", "status"};
+                                             "itemCount", "itemKind", "itemsText", "albumKey", "page", "view", "inLibrary", "statusText", "status",
+                                             "trackRows", "moreFromArtistTimeline", "moreFromArtistTimelineTitle", "fileTags", "buttons",
+                                             "compositionDates", "oid", "importDate", "type"};
     return names;
 }
 

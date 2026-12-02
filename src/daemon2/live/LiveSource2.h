@@ -393,6 +393,9 @@ private:
     void commitMerge(uint64_t primary);
     void loadMultiEdit(const std::string &kind, const std::vector<uint64_t> &oids);
     void saveMultiEdit(const Json &args);
+    // MultiWorkEdit (create_multi_work_edit): several compositions at once (LiveSelection2.cpp).
+    void loadMultiWorkEdit(const std::vector<uint64_t> &oids);
+    void saveMultiWorkEdit(const Json &args);
     void showFileInfoMany(const std::vector<uint64_t> &tracks);
     std::vector<uint64_t> m_selectionHeld;   // what a browser's Select all resolved to (GetSelected), held until the next one
     int m_deleteSeq = 0;              // a later preview (or clearDeletePreview) wins over an earlier one still running

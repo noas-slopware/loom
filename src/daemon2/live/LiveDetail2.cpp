@@ -980,7 +980,7 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
             return true;
         const std::string name = p->str("Name");
         const Call c = calls::checkDuplicate(m_session->remoting(), pl, kind, items);
-        m_session->call(svc->oid, c.service, c.method, c.types, c.args, [this, life, seq, pl, name](const CallResult &r) {
+        m_session->call(svc->oid, c.service, c.method, c.types, c.args, [this, life, seq, pl, name, newPlaylist = jbool(args, "newPlaylist")](const CallResult &r) {
             if (!life || seq != detail().duplicateSeq)
                 return;
             const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
@@ -992,14 +992,22 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
             Json out = Json::object({{"playlist", std::to_string(pl)}, {"name", name}, {"status", r.success ? "ok" : r.status},
                                      {"total", total}, {"duplicates", dups}, {"source", source}});
             if (r.success && dups > 0) {
-                // Roon's words (dialog_playlist_duplicate_warning); which body goes with which case: inferred from the counts.
+                // dialog_playlist_duplicate_warning (addmenu.broo:3816-3819): all = duplicate_count == total_tracks, single =
+                // all and one duplicate, selection = duplicate_source Selection or Both, is_new_playlist from the opener.
+                const bool all = dups == total, single = all && dups == 1, selection = source == 2 || source == 3;
                 const std::string q = "\"" + name + "\"";
-                out["title"] = dups == 1 ? "Duplicate track found" : "Duplicate tracks found";
-                out["text"] = source == 2 ? "Your selection includes tracks that would create duplicates in your " + q + " playlist."
-                            : total == 1 ? "This track is already in your " + q + " playlist."
-                            : dups >= total ? "These tracks are already in your " + q + " playlist."
-                                            : "Some of these tracks are already in your " + q + " playlist.";
+                out["title"] = single ? "Duplicate track found" : "Duplicate tracks found";
+                out["text"] = newPlaylist || selection ? "Your selection includes tracks that would create duplicates in your " + q + " playlist."
+                            : single ? "This track is already in your " + q + " playlist."
+                            : all ? "These tracks are already in your " + q + " playlist."
+                                  : "Some of these tracks are already in your " + q + " playlist.";
                 out["detail"] = dups == 1 ? std::string("including 1 duplicate") : std::format("including {} duplicates", dups);
+                // The buttons per case: `add` = the add as asked, `addNew` = the same add with excludeDuplicates (itemAction
+                // playlist {excludeDuplicates: true}), `cancel` = nothing. The phone layout swaps the last pair's order.
+                auto button = [](const char *label, const char *action) { return Json{{"label", label}, {"action", action}}; };
+                out["buttons"] = newPlaylist || selection ? Json::array({button("Add anyway", "add"), button("Skip duplicates", "addNew")})
+                               : single || all ? Json::array({button("Don't add", "cancel"), button("Add anyway", "add")})
+                                               : Json::array({button("Add all tracks", "add"), button("Add only new tracks", "addNew")});
             }
             pset(m_roon, "playlistDuplicates", out);
         }, 15000);

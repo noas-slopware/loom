@@ -131,7 +131,11 @@ struct FileTrack {
     std::vector<int> toc;
     std::string tidalAlbumId, qobuzAlbumId;
     intern2::calls::TagDict clean;        // MusicTags.ToCleanTags().ToDictionary(), the keys the Core reads
+    // The file's tags as dialog_file_tags lists them (`file_tags`: name / value pairs, FileTagsMulti as the Core sent it).
+    std::vector<std::pair<std::string, std::string>> fileTags;
 };
+// [{key, value}] of a FileTrack's fileTags.
+loom::base::Json fileTagsJson(const FileTrack &f);
 // From the ExtendedTrackInfo object (and its TrackLite).
 FileTrack fileTrackOf(const intern2::ObjectGraph &g, const intern2::RoonObject &eti);
 // Correction._GetTocs: every file's own TOC, then one built per disc whose tracks are contiguous.

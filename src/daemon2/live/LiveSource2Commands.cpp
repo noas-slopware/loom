@@ -556,8 +556,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         const std::string how = jstr(args, "how").empty() ? std::string("now") : jstr(args, "how");
         const uint64_t oid = oidArg(args, "oid");
         if (kind == "mix") {
-            // PlayMix(Zone, Sooid, PlayParameters, Mix, int from_index) (deep-roon mixes.ts)
-            play("PlayMix", {"Mix", "int"}, Args().ref(oid).integer(0).data(), how, "the mix");
+            // PlayMix(Zone, Sooid, PlayParameters, Mix, int from_index) (deep-roon mixes.ts). `from`: a mixItems row's
+            // `index` (mix_detail "tap plays from here", from_mix= / from_mixitem=); 0 = the start.
+            play("PlayMix", {"Mix", "int"}, Args().ref(oid).integer(std::max(0, jint(args, "from"))).data(), how, "the mix");
         } else if (kind == "playlist") {
             play("PlayPlaylist", {"Playlist", "PlaylistItem"}, Args().ref(oid).ref(0).data(), how, "the playlist");
         } else if (kind == "tracks") {

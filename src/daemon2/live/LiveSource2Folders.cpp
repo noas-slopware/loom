@@ -8,6 +8,7 @@
 
 #include "roon2/intern/Calls.h"
 #include "roon2/intern/FolderCalls.h"
+#include "roon2/intern/PageCalls.h"
 #include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Wire.h"
@@ -1174,6 +1175,32 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
         const std::string plName = plo ? loom::base::trimmed(plo->str("Name")) : std::string("the playlist");
         const std::string ok = std::format("Added {} to {}.", title, plName);
         const std::string failed = "Roon didn't add it to the playlist (%1).";
+        // dialog_playlist_duplicate_warning's "Skip duplicates" / "Add only new tracks": the add with exclude_duplicates
+        // (InsertMediaUnified, when the Core has SupportsPlaylistInsertionParameters).
+        const RoonObject *svcObj = g.object(playlists);
+        if (jbool(args, "excludeDuplicates") && svcObj && svcObj->field("SupportsPlaylistInsertionParameters").toBool()) {
+            const RoonObject *t = g.object(target);
+            std::string kindArg = "media";
+            std::vector<uint64_t> items;
+            if (k == "album" && t)
+                items.push_back(t->field("AlbumId").toULongLong());
+            else if (k == "artist")
+                kindArg = "performers", items.push_back(target);
+            else if (k == "composer")
+                kindArg = "composers", items.push_back(target);
+            else if (k == "performance")
+                kindArg = "performances", items.push_back(target);
+            else if (k == "playlist")
+                kindArg = "playlists", items.push_back(target);
+            else
+                items = trackIdsOf(k, target, args);
+            if (items.empty()) {
+                m_roon.notify("Nothing to add.");
+                return;
+            }
+            sendCall(playlists, calls::playlistInsertUnified(m_session->remoting(), pl, profileObjectOid(), true, kindArg, items), ok, failed);
+            return;
+        }
         if (k == "album") {
             sendCall(playlists, calls::playlistAddAlbums(pl, {target}), ok, failed);
         } else if (k == "artist") {

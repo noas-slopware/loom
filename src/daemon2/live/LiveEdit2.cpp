@@ -6,6 +6,7 @@
 #include "LiveSource2.h"
 #include "LiveEditors2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -234,8 +235,17 @@ bool LiveSource2::handleEditCommand(const std::string &command, const Json &args
                 if (all.size() < 2) {
                     m_roon.notify("Warning: Grouping duplicate albums failed.");
                 } else {
+                    // Roon then opens the grouped album's versions (group_duplicates): prop callResult {call: "versionsGroup",
+                    // ok, albumKey, albumOid} names the primary album to open at its Versions.
+                    const std::string key = std::to_string(all.front().albumId), oid = std::to_string(all.front().oid);
                     sendLibraryCalls({calls::versionsMakePrimary(m_session->remoting(), all.front(), all)},
-                                     "Warning: Grouping duplicate albums failed.");
+                                     "Warning: Grouping duplicate albums failed.", [this, key, oid] {
+                        Json prop;
+                        publishCallResult(prop, "versionsGroup", true, std::string(), std::string());
+                        prop["albumKey"] = key;
+                        prop["albumOid"] = oid;
+                        m_roon.props().set("callResult", prop);
+                    });
                 }
                 for (uint64_t o : albums)
                     m_session->release(o);

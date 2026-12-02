@@ -930,10 +930,15 @@ bool LiveSource2::buildHome()
 
     // Genres for you: the featured cards (Performing the music of / Collaborators) with their tracks.
     Json featured = Json::array();
+    Json featuredRows;   // the last tracksOf's track rows: the card's "view all tracks" page (featured_*_view_all_tracks)
     auto tracksOf = [&](const ValueMap &card, Json *people) {
         std::vector<std::string> oids;
+        featuredRows = Json::array();
         for (const RoonObject *t : g.resolveItems(g.object(mv(card, "Tracks").refOid()))) {
             oids.push_back(std::to_string(t->oid));
+            Json row = trackRow(g, *t);
+            row.erase("_incomplete");
+            featuredRows.push_back(row);
             if (people && people->size() < 3) {
                 const RoonObject *al = g.object(t->ref("Album"));
                 const Json perf = [&] {
@@ -960,6 +965,7 @@ bool LiveSource2::buildHome()
             card["kind"] = "covered";
             card["label"] = "Performing the music of";
             card["tracks"] = tracks;
+            card["trackRows"] = featuredRows;
             card["people"] = people;
             featured.push_back(card);
         }
@@ -981,6 +987,7 @@ bool LiveSource2::buildHome()
             card["title"] = moreFromNames(names);
             card["people"] = who;
             card["tracks"] = tracksOf(c, nullptr);
+            card["trackRows"] = featuredRows;
             featured.push_back(card);
         }
     }

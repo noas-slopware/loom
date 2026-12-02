@@ -66,5 +66,11 @@ Call commitImprovements(const Oids &items);
 // Playlists::CheckDuplicate(PlaylistDuplicateCheckParameters, ResultCallback<PlaylistDuplicateCheckResult>): what is being added,
 // by kind: media (track ids), performers, composers, performances or playlists (the client's method_check_duplicate_*).
 Call checkDuplicate(Remoting &rem, uint64_t playlist, const std::string &kind, const Oids &items);
+// Playlists::InsertMediaUnified(Playlist, PlaylistInsertionParameters{ExcludeDuplicates, MediaIds | Performers | Composers |
+// Performances | Playlists, Profile}, ResultCallback<PlaylistInsertionResult>): brooexposure_BROKERPlaylist.method_add_*
+// with exclude_duplicates when the Core SupportsPlaylistInsertionParameters ("Skip duplicates" / "Add only new tracks").
+// `kind` as checkDuplicate's.
+Call playlistInsertUnified(Remoting &rem, uint64_t playlist, uint64_t profileObject, bool excludeDuplicates, const std::string &kind,
+                           const Oids &items);
 
 } // namespace loom::intern2::calls

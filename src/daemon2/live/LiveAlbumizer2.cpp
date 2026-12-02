@@ -164,6 +164,7 @@ Json publish(const AlbumizerModel &m)
                                   {"album", t.f.album.empty() ? std::string("Unknown Album") : t.f.album},
                                   {"artist", t.f.albumArtist.empty() ? std::string("Unknown Artist") : t.f.albumArtist},
                                   {"path", t.f.path}, {"duration", clock(int(t.f.bestLengthMs / 1000))},
+                                  {"fileTags", fileTagsJson(t.f)},   // the row's info icon: dialog_file_tags
                                   {"fileMediaNumber", t.f.mediaNumber ? Json(*t.f.mediaNumber) : t.f.mediaFromName ? Json(*t.f.mediaFromName) : Json(nullptr)},
                                   {"fileTrackNumber", t.f.trackNumber ? Json(*t.f.trackNumber) : t.f.trackFromName ? Json(*t.f.trackFromName) : Json(nullptr)},
                                   {"edited", bool(t.media || t.track)},

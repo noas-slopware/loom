@@ -1364,3 +1364,97 @@ again on every folder query restart. `subtitle` stays the folder's own "N tracks
 
 **View-all lists (DT-71 to DT-74).** Roon's view-all pages take their data from the page that opens them (`GMS_go_viewall*`,
 main.broo:1818-2047); `artist.newReleases` now carries the whole one-box list (it stopped at 30) so its view-all page has it all.
+
+## Gaps the frontend round reported, part 2 (loomd2, agent K)
+
+All additive; every existing field and call keeps its shape. Each item was read from Roon's client first (the reference in
+brackets).
+
+**Fixes.** The `decade` focus filter honours `min` / `max` (menu_focus_year's range; a decade row alone still means its ten
+years). `album.source` reads nugs as MediaSource 0x1000. Shelf keys append `/year=`, `/song=`, `/venues=` when those arguments
+are given (src/core and loomd), so nugs shelves no longer share a model. `list:liveradio`, `list:radiocategories`,
+`list:radiocategorystations` / `radiocategorylocal` / `radiocategorychildren` take `languages: [..]`
+(RadioBrowseCriteria.RequireLanguages, popup_radio_language_region_picker). Qobuz's favourite-artists shelf failure reads
+"Failed to load artists" (desktopqobuz.broo:694).
+
+**Rows and props.**
+- `nowPlayingInfo.banned`, queue rows `banned` (the heart's ban state).
+- `libraryStatus`: `supportsGlobalBans`, `supportsListenLater` (Library flags), `mainPerformerCount`,
+  `mainPerformerCountIncludingHidden` (artistbrowser_title "N of M artists": M by Show hidden), `hiddenTrackCount`,
+  `hiddenAlbumCount`, `hiddenWorkCount`, `localizedNamesEnabled` (library.localized_names_enabled: the genre editor's
+  "Localized genre names" switch shows only with it). Republished when the Library object changes.
+- Bio / review entries (`artist.bio`, `bioSources[]`, album reviews, composition texts) carry `links`: every `[[id|name]]` of
+  the text the client can open, `kind` artist / album / work (Utils.IsWorkId types 193, 116, 124, 174, 100; `key` is the id,
+  openWork takes it). `mentions` stays Roon's "Mentioned in ..." list (performers and albums only,
+  method_translate_performer_album_links_to_ids).
+- `artist`: `age` (-1 = none) and `agedText` " (aged N)" (artistdetails.broo:2864: Individuals with a birth date,
+  floor((birth.days_ago - death.days_ago) / 365.25)), `tags` / `composerTags` ([{key: TagId hex, oid, name}], PerformerTags /
+  ComposerTags), `roonPerformerId` (for `https://go.roonlabs.com/Roon/artdirector-artist/<id>`: "Improve this photo", the
+  photo credit), `topEnsembles` (GetOneBoxComposerTopEnsembles).
+- `work`: `oid` (the WorkLite), `compositionDates` (composition_dates: "1910", "1910 - 1917"). `work.rows` (recordings) add
+  the artist recording row's `composedBy`, `conductedBy`, `featuring`, `ensembles`, `mainPerformers`, `performedByPeople`,
+  `performedLabel`, `performedText`, `recordingDate`, `releaseDate`, `dateText`, `appearsOn`.
+- `album.tags` ([{key, oid, name}]), album track rows `lastPlayed` / `lastPlayedMs`, track rows' `tags[]` carry `oid` (the
+  TagLite, what tagItem takes). `album.moreFromArtistTimeline` (AlbumMoreFromArtist.Timeline.Albums) with
+  `moreFromArtistTimelineTitle` "Popular releases" (Timeline.IsFallback) or "Selected discography" (albumdetails.broo:5126).
+- `albumImages.images[]`: `fileSize` (-1 = unknown), `relativePath`, `format` (ImageFormat name), `bpp`, `imageType`,
+  `frontCover` (type "frontcover"), `tooLarge` (albumdetails.broo:1577: image properties, file_size > 16777216, and the front
+  cover or the album's only image: "This image is too large to use as a cover").
+- `list:playlist` rows add the spreadsheet columns: `albumArtist`, `album`, `format`, `composer`, `composers`, `dateAdded`,
+  `dateAddedMs`, `dynamicRange`, `dynamicRangeValue`, `plays`, `lastPlayed`, `lastPlayedMs`, `path`. `openPlaylist
+  {oid, onlyDuplicates?}`: "Only show duplicates" = Playlist::GetItems(Sooid, PlaylistItemQueryCriteria{RequireDuplicates}).
+  `playlistInfo` adds `onlyDuplicates`, `status` (InProgress, Loaded, Error, Deleted) and `statusText` ("There was an error
+  loading your playlist (<status>).", "This playlist has been deleted. Please select another.").
+- `playlists` rows: `images` (up to four image keys), `coverImage` (the custom cover, only with
+  Playlists.SupportsPlaylistCoverImages), `hasCustomCover`, `collage` (no custom cover and not exactly one image: the
+  four-quarter cell, componentlibrary.broo:35121-35174), `shared` (no owner: matter_global_icon), `playlistType`, `service`
+  ("TIDAL" / "Qobuz" / "KKBOX"). `playlistFolders` rows: `isRoonFolder`, `subPlaylists`, `subFolders`
+  (get_all_sub_playlists / get_all_sub_folders for dialog_delete_folder's count line). `folderType` is PlaylistFolderType:
+  Custom 0, Profile 1, Shared 2, Imported 3, ITunes 4, Tidal 5, Qobuz 6, KKBox 7.
+- `list:folderItems` track rows: `listenLater`, `service`. My Tracks rows (`library:tracks`): `location` (storage location id,
+  hex) and `relativePath` (TrackLite.ContentLocation).
+- `home.featured[]` cards carry `trackRows` (the tracks as track rows: the "view all tracks" page).
+- `zones[].channel.inLibrary` (Channel.IsInLibrary: radio_favorite's heart; `stationLibrary` toggles it).
+- `signalPath.endpoints[]`: `productManualUrl`, `bridgeManualUrl` ("View product manual", popups.broo:4072).
+- `audioDevices` RAAT server groups: devices carry `shown` (settings_audio.broo:764-767 is_shown_device: every device of a
+  Nucleus / Nucleus+, else enabled, system output, USB, or a (candidate) product that isn't a secondary driver); groups carry
+  `shownCount` / `hiddenCount` for "Show all" / "Show <n> more" / "Hide <n>".
+- `alerts.nextScheduled {startHour, hours, startText, text, staleText, schedulingDisabled}`: dialog_bgwork's "Next
+  scheduled: Starting at 2 AM (in 5 hours)." and the stale dialog's "Next Scheduled: starting at 2 AM (in 5 hours)"
+  (hours_until_next_scheduled, as of the publish).
+- `exportInfo`: `itemCount`, `itemKind`, `itemsText` (dialog_export_to_folder: "1 album will be exported", "N playlists will
+  be exported" for artists, sic).
+- Tag picker rows (`tags`): `profile` (owner profile id, "" = shared), `profileName`, `shared`, `mine`.
+- `identify.rows[].file.fileTags` and `albumizer` tracks `fileTags`: [{key, value}] (ExtendedTrackInfo.file_tags:
+  FileTagsMulti without RoonApp's BannedFileTags), for dialog_file_tags.
+- `albumizer.saved` adds `albumKey`; `bookmarkOpen` adds `key` for artists (PerformerId) and works (WorkId).
+- Multi editor: album `fields.type` ({mixed, value: "Main" ...}, saved as EditOptionalVal<AlbumType>), track
+  `fields.importDate` ({mixed, value: local "YYYY-MM-DDTHH:MM:SS"}, saved as EditRequiredVal<System.DateTime>).
+- `playlistDuplicates`: Roon's case logic (addmenu.broo:3816-3819) and `buttons: [{label, action: add | addNew | cancel}]`:
+  new playlist or duplicates in the selection: "Add anyway", "Skip duplicates"; one or all already in the playlist: "Don't
+  add", "Add anyway"; some: "Add all tracks", "Add only new tracks". `checkPlaylistDuplicates` takes `newPlaylist`.
+
+**Calls.**
+- `itemAction {action: "playlist", excludeDuplicates: true}` (and the selection bar's): the add with exclude_duplicates,
+  Playlists::InsertMediaUnified(Playlist, PlaylistInsertionParameters{ExcludeDuplicates, MediaIds | Performers | Composers |
+  Performances | Playlists, Profile}) when the Core has SupportsPlaylistInsertionParameters.
+- `itemAction {action: "newPlaylist", folder}`: create in that folder (CreatePlaylistFromParameters with PlaylistFolderId),
+  then add the items.
+- `callResult` for `createPlaylistFolder` / `renamePlaylistFolder` ("Enter a valid name", "This folder cannot be renamed",
+  "This folder does not support sub-folders", "Folder hierarchy is too deep.", "There was an Unexpected error: <status>"),
+  `createSmartPlaylist` ("Enter a valid name" / "There was an Unexpected error: <status>") and `versionsGroup` (ok with
+  `albumKey` / `albumOid` of the primary album, to open its versions as Roon does).
+- `exportPauseAll` (= exportCancel), `exportResumeAll` (Export.RetryAll: the last paused or failed group runs again; the
+  destination's .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: only a finished group goes).
+- `disconnectCore`: the Server card's "Disconnect": both links drop, the chosen Core is forgotten, discovery keeps `cores`
+  filled and nothing connects until `chooseCore` / `connectManualCore`.
+- `focusMore {column: "tags", tagProfile?, sharedTags?}`: the Tags picker's whose-tags drop-down; rows carry `profile`,
+  `profileName`, `shared` (QueryInfo::GetTags has no profile argument).
+- `smartPlaylistFocus` adds `page` (albums | tracks) and `view` (the criteria as the browser view: filter, favorites, focus,
+  modes); `smartPlaylistEdit {oid}` loads it into that page (albumsView / browserView tracks), Roon's "Edit Focus".
+- `playHome {kind: "mix", oid, from}`: PlayMix from_index (a mixItems row's `index`: play from here).
+- `editSave` on one album or track takes `prefs` as the multi editor does (artwork, grouping, the album's tracks, import date).
+- `editLoad {kind: "work", oids: [2..]}` / `editSave`: the multi composition editor (MultiWorkEdit, create_multi_work_edit):
+  `Library::GetWorkEditInfo(IEnumerable<WorkBase>)`; fields `type`, `period`, `form` ({mixed, value}),
+  `compositionStartDate` / `compositionEndDate` ("YYYY[-MM[-DD]]"), `composers {values, adds, removes}` (performer keys);
+  saved as one WorkEdit per work, 50 to a `Library::Edit`.
