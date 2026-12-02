@@ -51,7 +51,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 24
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Revert"; icon.name: "edit-undo"; enabled: root.chosen.length > 0; onTriggered: root.asking = true }
     ]

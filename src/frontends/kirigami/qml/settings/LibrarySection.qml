@@ -97,11 +97,19 @@ ColumnLayout {
         else if (which === "unmergeartists") open(unmergeArtistsComp, "unmergeartists");
         else if (which === "unmergecompositions") open(unmergeWorksComp, "unmergecompositions");
         else if (which === "genremappings") open(genreComp, "genremappings");
+        else if (which === "genremappingedit" || which === "genremappinghelp") { open(genreComp, "genremappings"); shotTimer.which = which; shotTimer.restart(); }
         else if (which === "skipped") open(skippedComp, "skippedfiles");
         else if (which === "analysismode") modeDialog.openNow();
         else if (which === "backgroundwork") workDialog.openNow();
         else if (which === "analysisconfirm") { pendingKind = "speed"; pendingChoice = { text: "Off", speed: "Off", parallel: 0 }; confirm.open(); }
         else if (which === "cleanup") cleanConfirm.open();
+    }
+
+    Timer {
+        id: shotTimer
+        property string which
+        interval: 900
+        onTriggered: { const it = Router.window ? Router.window.pageStack.currentItem : null; if (it) { if (which === "genremappinghelp" && it.shotHelp) it.shotHelp(); else if (it.shotEdit) it.shotEdit(); } }
     }
 
     // ---- the rows

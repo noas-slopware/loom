@@ -43,26 +43,22 @@ SheetDialog {
     title: "Background audio analysis"
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; onTriggered: root.save() }
     ]
 
     ColumnLayout {
         spacing: 0
-        Controls.Label {
-            Layout.fillWidth: true
-            Layout.maximumWidth: Kirigami.Units.gridUnit * 26
-            Layout.margins: Kirigami.Units.largeSpacing
-            wrapMode: Text.Wrap
-            color: Kirigami.Theme.disabledTextColor
-            text: "Music files in your library are analyzed to enable volume leveling, crossfade, and waveform displays."
-        }
         FormCard.FormCard {
             Layout.fillWidth: true
             Layout.preferredWidth: Kirigami.Units.gridUnit * 26
             maximumWidth: Kirigami.Units.gridUnit * 80
+            // The intro inside the card, as in the Background Work dialog: one left edge with the rows and the title.
+            FormCard.FormSectionText { text: "Music files in your library are analyzed to enable volume leveling, crossfade, and waveform displays." }
+            FormCard.FormDelegateSeparator {}
             FormCard.FormRadioDelegate {
                 id: scheduledRadio
                 text: "Scheduled"

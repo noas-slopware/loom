@@ -44,7 +44,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 30
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Edit manually instead"; icon.name: "document-edit"; onTriggered: { root.close(); root.manualRequested(); } },
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() }
     ]

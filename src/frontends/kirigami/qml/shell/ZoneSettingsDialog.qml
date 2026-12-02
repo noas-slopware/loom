@@ -28,7 +28,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             visible: root.mode === "sleep" && root.sleepRunning
             text: "Cancel sleep timer"

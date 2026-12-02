@@ -20,7 +20,7 @@ SheetDialog {
     title: person.name || ""
     preferredWidth: Kirigami.Units.gridUnit * 36
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             text: "Show only these tracks"
             icon.name: "view-filter"

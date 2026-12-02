@@ -57,8 +57,9 @@ SheetDialog {
     title: editing ? "Edit scheduled backup" : "Add scheduled backup"
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { visible: root.editing; text: "Delete"; icon.name: "edit-delete"; onTriggered: removeConfirm.open() },
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; enabled: root.valid && !root.running; onTriggered: root.save() }

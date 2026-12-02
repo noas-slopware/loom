@@ -82,6 +82,9 @@ ColumnLayout {
 
     Loader {
         id: moreLoader
+        // Holds a dialog, nothing to lay out: a visible 0 px item here added a largeSpacing above the toolbar (21 px under
+        // the tabs instead of blockGap).
+        visible: false
         active: false
         sourceComponent: FocusMoreDialog {
             applied: root.applied

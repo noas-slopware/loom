@@ -64,7 +64,7 @@ Item {
         standardButtons: Kirigami.Dialog.NoButton
         closePolicy: Controls.Popup.NoAutoClose
         showCloseButton: false
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Hide"; icon.name: "view-hidden"; onTriggered: { Roon.muse("backupDeleteClose"); root.deleteHidden = true; deleteDialog.close(); } },
             Kirigami.Action { visible: !!root.del.state; text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: Roon.muse("backupDeleteCancel") },
             Kirigami.Action { visible: !!root.del.stalled; text: "Retry"; icon.name: "view-refresh"; onTriggered: Roon.muse("backupDeleteRetry") }
@@ -93,7 +93,7 @@ Item {
         standardButtons: Kirigami.Dialog.NoButton
         closePolicy: Controls.Popup.NoAutoClose
         showCloseButton: false
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { visible: !!root.restore.resultText; text: "Go back"; icon.name: "go-previous"; onTriggered: { Roon.muse("backupRestoreClear"); restoreDialog.close(); } }
         ]
         ColumnLayout {

@@ -163,6 +163,9 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         currentIndex: -1
+        // Each new model (a JS array is a new model on every update) makes ListView's row 0 current again and gives it the
+        // page's focus (Qt::OtherFocusReason), which Breeze draws as the focus highlight, so it looks selected: take both back.
+        onModelChanged: { if (currentItem) currentItem.focus = false; currentIndex = -1; }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: page.rows
@@ -170,6 +173,9 @@ Kirigami.ScrollablePage {
             id: row
             required property var modelData
             width: ListView.view.width
+            // The cells start on the column titles' edge (largeSpacing); the desktop style's own padding put them 2 px right.
+            leftPadding: Kirigami.Units.largeSpacing
+            rightPadding: Kirigami.Units.largeSpacing
             onClicked: pathPopup.openFor(modelData)
             contentItem: RowLayout {
                 spacing: Kirigami.Units.largeSpacing
@@ -189,10 +195,13 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     visible: !page.wide
                     spacing: 0
-                    Controls.Label { Layout.fillWidth: true; text: row.modelData.path || ""; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideRight }
+                    Controls.Label { Layout.fillWidth: true; text: row.modelData.fullPath || row.modelData.path || ""; wrapMode: Text.WrapAnywhere; maximumLineCount: 3; elide: Text.ElideRight }
+                    // The same values as the wide table's cells (loomd's sizeText / createdText / modifiedText first).
                     Controls.Label {
+                        readonly property string created: row.modelData.createdText || page.dateText(row.modelData.createdMs)
+                        readonly property string modified: row.modelData.modifiedText || page.dateText(row.modelData.modifiedMs)
                         Layout.fillWidth: true
-                        text: [row.modelData.reason, page.sizeText(row.modelData.size), page.dateText(row.modelData.createdMs) ? "Created " + page.dateText(row.modelData.createdMs) : "", page.dateText(row.modelData.modifiedMs) ? "Modified " + page.dateText(row.modelData.modifiedMs) : ""].filter(x => !!x).join(" · ")
+                        text: [row.modelData.reason, row.modelData.sizeText || page.sizeText(row.modelData.size), created ? "Created " + created : "", modified ? "Modified " + modified : ""].filter(x => !!x).join(" · ")
                         wrapMode: Text.Wrap
                         font: Ui.smallFont
                         color: Kirigami.Theme.disabledTextColor

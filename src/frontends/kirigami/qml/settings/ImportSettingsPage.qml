@@ -109,6 +109,9 @@ FormCard.FormCardPage {
 
     FormCard.FormSectionText {
         Layout.topMargin: Kirigami.Units.largeSpacing
+        // Outside a card: on the section headers' edge (FormHeader sits a smallSpacing inside a width-restricted card), not
+        // on the card's border, so the intro and the section headers share one left edge.
+        Layout.maximumWidth: Kirigami.Units.gridUnit * 30 - 2 * Kirigami.Units.smallSpacing
         text: "Import settings enable you to exercise control over how Roon interprets your music files. After making changes to Import settings, Roon will re-evaluate the data from your files and then apply the updates your library. Depending on the size of your library and the performance of your Roon Server, this process may take some time."
     }
 

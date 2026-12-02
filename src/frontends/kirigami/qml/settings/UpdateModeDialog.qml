@@ -21,6 +21,7 @@ SheetDialog {
     title: "Software updates"
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.Close
 
     ColumnLayout {

@@ -683,6 +683,9 @@ Kirigami.ApplicationWindow {
             hookTimer.run(() => { const t = (Roon.album.tracks || [])[0]; if (t) root.openContextMenu("track", t.oid, { context: "album", title: t.title }); });
             return true;
         case "sidebar-end": hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, f.contentHeight - f.height); }); return true;
+        case "sidebar-playlists": hookTimer.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, plHeader.mapToItem(f.contentItem, 0, 0).y - Kirigami.Units.gridUnit * 6)); }); return true;
+        case "drawer-end": hookTimer.run(() => { drawer.open(); hookTimer2.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, f.contentHeight - f.height); }); }); return true;
+        case "drawer-playlists": hookTimer.run(() => { drawer.open(); hookTimer2.run(() => { const f = navScroll.contentItem; f.contentY = Math.max(0, Math.min(f.contentHeight - f.height, plHeader.mapToItem(f.contentItem, 0, 0).y - Kirigami.Units.gridUnit * 14)); }); }); return true;
         case "railcollapsed": railManual = true; railManualExpanded = false; return true;
         }
         return false;
@@ -704,6 +707,13 @@ Kirigami.ApplicationWindow {
         }
     }
     Timer { id: backTimer; interval: 1500; onTriggered: root.goBack() }
+    Timer {
+        id: hookTimer2
+        property var step: null
+        interval: 900
+        function run(f) { step = f; restart(); }
+        onTriggered: if (step) step()
+    }
     Timer {
         id: hookTimer
         property var step: null
@@ -1000,7 +1010,7 @@ Kirigami.ApplicationWindow {
     // Roon's Share button on album and artist pages (topbar.share): when the Core supports link sharing.
     Kirigami.Action {
         id: shareAction
-        icon.name: "emblem-shared-symbolic"
+        icon.name: "document-share"
         text: "Share"
         tooltip: "Share"
         displayHint: Kirigami.DisplayHint.IconOnly
@@ -1300,6 +1310,9 @@ Kirigami.ApplicationWindow {
                 Controls.ScrollBar.horizontal.policy: Controls.ScrollBar.AlwaysOff
                 // Only while scrolling or hovered, like a touch scrollbar: no permanent chrome.
                 Controls.ScrollBar.vertical.opacity: Controls.ScrollBar.vertical.active || Controls.ScrollBar.vertical.hovered ? 1 : 0
+                // ...and drawn over the rows: the desktop style reserved its width while hidden, so every sidebar row and
+                // section rule ended 18 px short of the right edge (12 px left margin, 31 px right).
+                rightPadding: 0
 
                 ColumnLayout {
                     width: navScroll.availableWidth
@@ -1341,6 +1354,7 @@ Kirigami.ApplicationWindow {
                         activeAlso: ["playlist"]
                     }
                     Kirigami.ListSectionHeader {
+                        id: plHeader
                         leftPadding: Kirigami.Units.largeSpacing + Kirigami.Units.smallSpacing
                         visible: !drawer.collapsed && Roon.playlistsInRail
                         Layout.fillWidth: true
@@ -1348,6 +1362,9 @@ Kirigami.ApplicationWindow {
                         onClicked: root.showPage("playlists")
                         Controls.ToolButton {
                             id: plAdd
+                            icon.width: Kirigami.Units.iconSizes.smallMedium
+                            icon.height: Kirigami.Units.iconSizes.smallMedium
+                            implicitHeight: root.compact ? Kirigami.Units.gridUnit * 2 : Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
                             icon.name: "list-add"
                             text: "New"
                             display: Controls.AbstractButton.IconOnly
@@ -1362,6 +1379,9 @@ Kirigami.ApplicationWindow {
                         }
                         Controls.ToolButton {
                             id: plSort
+                            icon.width: Kirigami.Units.iconSizes.smallMedium
+                            icon.height: Kirigami.Units.iconSizes.smallMedium
+                            implicitHeight: root.compact ? Kirigami.Units.gridUnit * 2 : Kirigami.Units.iconSizes.smallMedium + Kirigami.Units.smallSpacing
                             readonly property var sort: Roon.railPlaylistsSort || ({})
                             icon.name: sort.ascending ? "view-sort-ascending" : "view-sort-descending"
                             text: "Sort"

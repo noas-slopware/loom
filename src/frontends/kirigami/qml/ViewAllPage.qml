@@ -106,7 +106,9 @@ Kirigami.ScrollablePage {
         readonly property real yearRow: pg.byYear ? Kirigami.Units.gridUnit * 2.2 : 0
         clip: true
         cellWidth: Math.floor(width / columns)
-        cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 4.3 + yearRow
+        cellHeight: probe.implicitHeight + Ui.gridRowGap + yearRow
+        // Row height from a real cell plus Ui.gridRowGap, as the album grid.
+        AlbumCell { id: probe; visible: false; width: grid.cellWidth - grid.gap; title: "X"; subtitle: "X"; detail: "X" }
         model: pg.shown
         boundsBehavior: Flickable.StopAtBounds
 

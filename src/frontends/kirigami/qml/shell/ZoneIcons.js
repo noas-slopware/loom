@@ -19,7 +19,7 @@ var icons = [
     ["pool", "go-home", "Pool"], ["jacuzzi", "go-home", "Jacuzzi"], ["patio", "go-home", "Patio"], ["house", "go-home", "House"],
     ["rooftop", "go-home", "Rooftop"], ["doghouse", "animal", "Doghouse"], ["saw", "tools", "Saw"], ["car", "car", "Car"],
     ["earbuds", "audio-headphones", "Earbuds"], ["headphones", "audio-headphones", "Headphones"], ["boombox", "radio", "Boombox"],
-    ["tablet", "tablet", "Tablet"], ["phone", "smartphone", "Phone"], ["laptop", "computer-laptop", "Laptop"],
+    ["tablet", "tablet", "Tablet"], ["phone", "smartphone", "Phone"], ["laptop", "computer-laptop-symbolic", "Laptop"],
     ["woman", "user", "Woman"], ["man", "user", "Man"], ["boy", "user", "Boy"], ["girl", "user", "Girl"]
 ];
 

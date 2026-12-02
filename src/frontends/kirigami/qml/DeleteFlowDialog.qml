@@ -148,7 +148,7 @@ SheetDialog {
             }
         }
     }
-    customFooterActions: step === "items" ? [aClose] : step === "confirm" ? [aNo, aYes] : step === "result" ? [aOk] : [aCancel, aDelete]
+    footerActions: step === "items" ? [aClose] : step === "confirm" ? [aNo, aYes] : step === "result" ? [aOk] : [aCancel, aDelete]
 
     ColumnLayout {
         spacing: 0

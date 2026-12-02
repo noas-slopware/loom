@@ -10,7 +10,7 @@ SheetDialog {
     title: "Dynamic range"
     preferredWidth: Kirigami.Units.gridUnit * 24
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
+    footerActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: root.close() } ]
     ColumnLayout {
         spacing: Kirigami.Units.largeSpacing
         Controls.Label {

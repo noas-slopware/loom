@@ -37,7 +37,7 @@ SheetDialog {
         pending = true;
         Roon.muse("storageAddShare", { path: pathField.text.trim(), username: userField.text.trim(), password: passField.text, workgroup: groupField.text.trim() });
     }
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Add"; icon.name: "list-add"; enabled: pathField.text.trim() !== "" && !root.pending; onTriggered: root.submit() }
     ]

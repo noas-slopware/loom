@@ -36,8 +36,9 @@ SheetDialog {
 
     title: "Edit genre mapping"
     preferredWidth: Kirigami.Units.gridUnit * 26
+    padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; enabled: root.busyText === ""; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; enabled: root.busyText === "" && root.chosen !== ""; onTriggered: root.send("genreMappingSet", { genre: root.chosen }) }
     ]
@@ -51,7 +52,7 @@ SheetDialog {
     Timer { id: failSafe; interval: 10000; onTriggered: root.busyText = "" }
 
     ColumnLayout {
-        spacing: Kirigami.Units.smallSpacing
+        spacing: Kirigami.Units.largeSpacing
         Layout.preferredWidth: Kirigami.Units.gridUnit * 24
         Controls.Label {
             Layout.fillWidth: true
@@ -97,6 +98,9 @@ SheetDialog {
             ListView {
                 id: treeView
                 currentIndex: -1
+                // Each new model (a JS array is a new model on every update) makes ListView's row 0 current again and gives it the
+                // page's focus (Qt::OtherFocusReason), which Breeze draws as the focus highlight, so it looks selected: take both back.
+                onModelChanged: { if (currentItem) currentItem.focus = false; currentIndex = -1; }
                 model: root.tree
                 boundsBehavior: Flickable.StopAtBounds
                 delegate: Controls.ItemDelegate {

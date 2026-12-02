@@ -38,7 +38,10 @@ Kirigami.ScrollablePage {
         readonly property int columns: Math.max(2, Math.floor(width / (Kirigami.Units.gridUnit * 10.5)))
         readonly property real gap: Kirigami.Units.largeSpacing
         cellWidth: Math.floor(width / columns)
-        cellHeight: page.albums ? cellWidth + Kirigami.Units.gridUnit * 4 : cellWidth + Kirigami.Units.gridUnit * 2
+        cellHeight: (page.albums ? albumProbe.implicitHeight : artistProbe.implicitHeight) + Ui.gridRowGap
+        // Row heights from real cells plus Ui.gridRowGap, as the album and artist grids.
+        AlbumCell { id: albumProbe; visible: false; width: grid.cellWidth - grid.gap; title: "X"; subtitle: "X"; detail: "X" }
+        AlbumCell { id: artistProbe; visible: false; width: grid.cellWidth - grid.gap; circle: true; title: "X" }
         clip: true
         model: page.model
         boundsBehavior: Flickable.StopAtBounds

@@ -24,7 +24,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: staleOnly ? [changeAction, remindAction] : [closeAction]
+    footerActions: staleOnly ? [changeAction, remindAction] : [closeAction]
     readonly property Kirigami.Action closeAction: Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: dlg.close() }
     readonly property Kirigami.Action changeAction: Kirigami.Action {
         text: "Change Schedule"

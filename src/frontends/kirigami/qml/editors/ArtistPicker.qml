@@ -27,7 +27,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Create artist"; icon.name: "list-add"; onTriggered: { root.close(); root.createRequested(); } },
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() }
     ]

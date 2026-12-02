@@ -26,7 +26,7 @@ SheetDialog {
     title: step === "folders" ? (window && window.compact ? "Where do you keep your music?" : "Add your music") : "Set up your Audio devices"
     preferredWidth: Kirigami.Units.gridUnit * 30
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: step === "folders" ? [continueAction] : [backAction, doneAction]
+    footerActions: step === "folders" ? [continueAction] : [backAction, doneAction]
     readonly property Kirigami.Action continueAction: Kirigami.Action { text: "Continue"; icon.name: "go-next"; onTriggered: wiz.step = "audio" }
     readonly property Kirigami.Action backAction: Kirigami.Action { text: "Go back"; icon.name: "go-previous"; onTriggered: wiz.step = "folders" }
     readonly property Kirigami.Action doneAction: Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: wiz.close() }

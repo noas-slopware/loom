@@ -53,6 +53,9 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         currentIndex: -1
+        // Each new model (a JS array is a new model on every update) makes ListView's row 0 current again and gives it the
+        // page's focus (Qt::OtherFocusReason), which Breeze draws as the focus highlight, so it looks selected: take both back.
+        onModelChanged: { if (currentItem) currentItem.focus = false; currentIndex = -1; }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: page.rows
@@ -62,6 +65,12 @@ Kirigami.ScrollablePage {
             width: ListView.view.width
             hoverEnabled: false
             down: false
+            required property int index
+            // One column (a phone): a rule between two merges, so a row's Unmerge doesn't read as the start of the next one.
+            Kirigami.Separator {
+                anchors { left: parent.left; right: parent.right; bottom: parent.bottom; leftMargin: row.leftPadding; rightMargin: row.rightPadding }
+                visible: page.width <= Kirigami.Units.gridUnit * 38 && row.index < list.count - 1
+            }
             contentItem: GridLayout {
                 columns: page.width > Kirigami.Units.gridUnit * 38 ? 4 : 1
                 columnSpacing: Kirigami.Units.largeSpacing
@@ -79,9 +88,11 @@ Kirigami.ScrollablePage {
                     Controls.Label { Layout.fillWidth: true; text: page.nameOf(row.modelData.source); wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
                 }
                 Kirigami.Icon {
+                    // One column (a phone): the down arrow sits centred under the source's picture.
+                    Layout.leftMargin: page.width > Kirigami.Units.gridUnit * 38 ? 0 : (Kirigami.Units.gridUnit * 2.5 - Kirigami.Units.iconSizes.smallMedium) / 2
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Layout.preferredWidth
-                    source: list.width > Kirigami.Units.gridUnit * 38 ? "go-next" : "go-down"
+                    source: page.width > Kirigami.Units.gridUnit * 38 ? "go-next" : "go-down"
                     color: Kirigami.Theme.disabledTextColor
                 }
                 RowLayout {

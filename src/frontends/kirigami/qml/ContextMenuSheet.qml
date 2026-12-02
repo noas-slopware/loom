@@ -272,7 +272,7 @@ Item {
     // ---------------------------------------------------------------------------------- entries
     // Breeze icons for Roon's entry ids (the labels are Roon's; the icons are the toolkit's).
     readonly property var icons: ({
-        addTag: "tag", shareLink: "emblem-shared", share: "emblem-shared", removeFromTag: "tag-delete", removeFromPlaylist: "list-remove",
+        addTag: "tag", shareLink: "document-share", share: "document-share", removeFromTag: "tag-delete", removeFromPlaylist: "list-remove",
         lyrics: "view-media-lyrics", credits: "user-identity", goAlbum: "media-album-cover", goArtist: "view-media-artist",
         goComposer: "view-media-artist", goPerformer: "view-media-artist", goWork: "view-media-track", fileInfo: "documentinfo",
         export: "document-export", goFolder: "folder-open", viewTracks: "view-media-track", viewAlbums: "media-album-cover",
@@ -615,7 +615,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: createTagDialog.close() },
             Kirigami.Action {
                 text: "Create"
@@ -723,7 +723,7 @@ Item {
         padding: Kirigami.Units.largeSpacing
         preferredWidth: Kirigami.Units.gridUnit * 22
         onOpened: { renameTagField.forceActiveFocus(); renameTagField.selectAll(); }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: renameTagDialog.close() },
             Kirigami.Action {
                 text: "Save"
@@ -830,7 +830,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: copyDialog.close() },
             Kirigami.Action {
                 text: "Copy"

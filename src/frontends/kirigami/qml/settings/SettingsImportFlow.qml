@@ -71,7 +71,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 26
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: addMusicDialog.close() },
             Kirigami.Action { text: "Add a folder"; icon.name: "folder-new"; onTriggered: { addMusicDialog.close(); addLocation.openAdd(); } }
         ]
@@ -99,7 +99,7 @@ Item {
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         onAboutToShow: root.chosenOid = root.defaultLocation()
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: dropDialog.close() },
             Kirigami.Action {
                 text: "Yes, copy!"
@@ -144,7 +144,7 @@ Item {
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
         onAboutToShow: root.chosenOid = root.defaultLocation()
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: pickerDialog.close() },
             Kirigami.Action { text: "Add location"; icon.name: "folder-new"; onTriggered: { pickerDialog.close(); addLocation.openAdd(); } },
             Kirigami.Action {
@@ -183,7 +183,7 @@ Item {
         standardButtons: Kirigami.Dialog.NoButton
         onAboutToShow: { const p = ({}); for (const d of root.dups) p[d.path] = true; picked = p; }
         onClosed: if (root.dups.length > 0) Roon.muse("importDuplicatesDismiss")
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: dupsDialog.close() },
             Kirigami.Action {
                 text: dupsDialog.count === 1 ? "Import 1 duplicate" : "Import " + dupsDialog.count + " duplicates"

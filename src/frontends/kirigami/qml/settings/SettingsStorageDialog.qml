@@ -46,6 +46,7 @@ SheetDialog {
     title: editing ? "Edit storage location" : "Add storage location"
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.NoButton
 
     function openAdd() {
@@ -146,7 +147,7 @@ SheetDialog {
         }
     }
 
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action {
             text: root.editing ? "Save" : "Add"

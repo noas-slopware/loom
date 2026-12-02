@@ -192,7 +192,7 @@ SheetDialog {
     showCloseButton: false
     closePolicy: Controls.Popup.NoAutoClose
     onClosed: Roon.muse("shareCardClose")
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Next"; icon.name: "go-next"; visible: root.page === 0; enabled: !!root.sc.ready; onTriggered: root.next() },
         Kirigami.Action { text: "Done"; icon.name: "dialog-ok-apply"; visible: root.page === 1; onTriggered: root.leave() },
         Kirigami.Action { text: "Back"; icon.name: "go-previous"; visible: root.page === 1; onTriggered: root.page = 0 },
@@ -285,6 +285,12 @@ SheetDialog {
             Controls.ItemDelegate {
                 visible: root.cardKind === "album"
                 Layout.fillWidth: true
+                // Its label on the switches' and fields' edge (the item padding put it 9 px in); the hover fill still
+                // reaches a smallSpacing past the text.
+                leftPadding: 0
+                rightPadding: 0
+                leftInset: -Kirigami.Units.smallSpacing
+                rightInset: -Kirigami.Units.smallSpacing
                 onClicked: ratingDlg.openFromCard()
                 contentItem: RowLayout {
                     spacing: Kirigami.Units.largeSpacing
@@ -296,15 +302,17 @@ SheetDialog {
             }
 
             // Share artist / album title / track / date / location
-            Controls.Switch { visible: root.artistText !== ""; text: "Share artist"; checked: root.shareArtist; onToggled: root.shareArtist = checked }
+            Controls.Switch { leftPadding: 0; visible: root.artistText !== ""; text: "Share artist"; checked: root.shareArtist; onToggled: root.shareArtist = checked }
             Controls.Switch {
+                leftPadding: 0   // on the form's edge on phones too (Breeze mobile pads the indicator)
                 visible: root.cardKind !== "artist" && root.albumText !== ""
                 text: root.isShow ? "Share venue" : (root.cardKind === "track" ? "Share album" : "Share album title")
                 checked: root.shareAlbum
                 onToggled: root.shareAlbum = checked
             }
-            Controls.Switch { visible: root.cardKind === "track" && root.trackText !== ""; text: "Share track"; checked: root.shareTrack; onToggled: root.shareTrack = checked }
+            Controls.Switch { leftPadding: 0; visible: root.cardKind === "track" && root.trackText !== ""; text: "Share track"; checked: root.shareTrack; onToggled: root.shareTrack = checked }
             Controls.Switch {
+                leftPadding: 0   // on the form's edge on phones too (Breeze mobile pads the indicator)
                 visible: (root.cardKind === "track" || root.isShow) && root.dateText !== ""
                 text: "Share date"
                 checked: root.shareDate
@@ -314,7 +322,7 @@ SheetDialog {
                 visible: root.cardKind === "track" || root.isShow
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
-                Controls.Switch { text: "Share location"; checked: root.shareLocation; onToggled: root.shareLocation = checked }
+                Controls.Switch { leftPadding: 0; text: "Share location"; checked: root.shareLocation; onToggled: root.shareLocation = checked }
                 Controls.TextField {
                     visible: root.shareLocation
                     Layout.fillWidth: true
@@ -329,7 +337,7 @@ SheetDialog {
                 visible: root.cardKind !== "track" && root.genreList.length > 0
                 Layout.fillWidth: true
                 spacing: Kirigami.Units.smallSpacing
-                Controls.Switch { text: "Share genres"; checked: root.shareGenres; onToggled: root.shareGenres = checked }
+                Controls.Switch { leftPadding: 0; text: "Share genres"; checked: root.shareGenres; onToggled: root.shareGenres = checked }
                 Flow {
                     visible: root.shareGenres
                     Layout.fillWidth: true
@@ -349,12 +357,13 @@ SheetDialog {
             }
 
             // Share Album review
-            Controls.Switch { visible: root.cardKind === "album"; text: "Share Album review"; checked: root.shareReview; onToggled: root.shareReview = checked }
+            Controls.Switch { leftPadding: 0; visible: root.cardKind === "album"; text: "Share Album review"; checked: root.shareReview; onToggled: root.shareReview = checked }
 
             // Artist statistics
             Repeater {
                 model: root.cardKind === "artist" ? root.statChoices : []
                 delegate: Controls.Switch {
+                    leftPadding: 0   // on the form's edge on phones too (Breeze mobile pads the indicator)
                     required property var modelData
                     text: "Share " + modelData.header
                     checked: root.statsOn.indexOf(modelData.header) >= 0
@@ -547,7 +556,7 @@ SheetDialog {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Yes"; icon.name: "dialog-ok"; onTriggered: { leaveConfirm.close(); root.close(); } },
             Kirigami.Action { text: "No"; icon.name: "dialog-cancel"; onTriggered: leaveConfirm.close() }
         ]

@@ -20,7 +20,7 @@ SheetDialog {
     preferredHeight: Kirigami.Units.gridUnit * 34
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: dlg.close() } ]
+    footerActions: [ Kirigami.Action { text: "Close"; icon.name: "dialog-close"; onTriggered: dlg.close() } ]
     function openFor(k) {
         kind = k;
         Roon.loadHomeStatsMore(k);

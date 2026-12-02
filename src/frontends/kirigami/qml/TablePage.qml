@@ -540,6 +540,9 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         currentIndex: -1   // touch first: no row is "current" until the keyboard moves there
+        // Each new model (a JS array is a new model on every update) makes ListView's row 0 current again and gives it the
+        // page's focus (Qt::OtherFocusReason), which Breeze draws as the focus highlight, so it looks selected: take both back.
+        onModelChanged: { if (currentItem) currentItem.focus = false; currentIndex = -1; }
         clip: true
         model: pg.rows
         boundsBehavior: Flickable.StopAtBounds
@@ -566,10 +569,12 @@ Kirigami.ScrollablePage {
             sourceComponent: Item {
                 readonly property alias bar: toolsBar
                 width: parent ? parent.width : 0
-                height: toolsBar.implicitHeight + Kirigami.Units.largeSpacing
+                // largeSpacing above and below: the bar sat right on the column header's rule (1 px).
+                height: toolsBar.implicitHeight + Kirigami.Units.largeSpacing * 2
                 BrowserBar {
                     id: toolsBar
                     x: pg.rowPad
+                    y: Kirigami.Units.largeSpacing
                     width: parent.width - pg.rowPad * 2 - pg.barW
                     page: pg.sortPage
                     editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})

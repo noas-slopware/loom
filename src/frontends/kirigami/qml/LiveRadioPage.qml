@@ -89,7 +89,7 @@ Kirigami.ScrollablePage {
         preferredWidth: Kirigami.Units.gridUnit * 22
         standardButtons: Kirigami.Dialog.NoButton
         padding: Kirigami.Units.largeSpacing
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Reset"; icon.name: "edit-reset"; enabled: pg.langs.length > 0; onTriggered: { pg.langs = []; pg.loadPopular(); pg.loadLocal(); } }
         ]
         ColumnLayout {

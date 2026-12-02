@@ -49,6 +49,7 @@ SheetDialog {
     title: "Backup manager"
     preferredWidth: Kirigami.Units.gridUnit * 30
     padding: 0
+    formContent: true
     standardButtons: Kirigami.Dialog.Close
 
     ColumnLayout {

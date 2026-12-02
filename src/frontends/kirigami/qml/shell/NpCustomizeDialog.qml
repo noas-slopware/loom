@@ -17,7 +17,7 @@ SheetDialog {
     title: "Customize"
     preferredWidth: Kirigami.Units.gridUnit * 24
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [ Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() } ]
+    footerActions: [ Kirigami.Action { text: "Done"; icon.name: "dialog-ok"; onTriggered: root.close() } ]
 
     property var pages: []
     // Roon's list has every page; one the stored list lacks (a file from before Disc art) is added after Album art, off.

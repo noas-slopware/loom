@@ -72,7 +72,7 @@ Item {
             }
             if (fn) fn(v);
         }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { visible: nameDialog.extraText !== ""; text: nameDialog.extraText; icon.name: "edit-delete"; onTriggered: { nameDialog.close(); if (host._extraFn) host._extraFn(); } },
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: nameDialog.close() },
             Kirigami.Action { text: nameDialog.okText; icon.name: "dialog-ok"; onTriggered: nameDialog.submit() }

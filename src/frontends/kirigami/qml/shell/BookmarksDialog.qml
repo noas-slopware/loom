@@ -25,7 +25,7 @@ SheetDialog {
     title: mode === "add" ? "Add bookmark" : "Bookmarks"
     preferredWidth: Kirigami.Units.gridUnit * 26
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: mode === "add" ? [cancelAction, saveAction] : [deleteAction, doneAction]
+    footerActions: mode === "add" ? [cancelAction, saveAction] : [deleteAction, doneAction]
     readonly property Kirigami.Action cancelAction: Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() }
     readonly property Kirigami.Action saveAction: Kirigami.Action {
         text: "Save"
@@ -194,7 +194,7 @@ SheetDialog {
         preferredWidth: Kirigami.Units.gridUnit * 22
         standardButtons: Kirigami.Dialog.NoButton
         property string error: ""
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: renameDialog.close() },
             Kirigami.Action {
                 text: "Save"
@@ -219,7 +219,7 @@ SheetDialog {
                 Layout.margins: Kirigami.Units.largeSpacing
                 placeholderText: "Bookmark name"
                 onTextChanged: renameDialog.error = ""
-                onAccepted: renameDialog.customFooterActions[1].trigger()
+                onAccepted: renameDialog.footerActions[1].trigger()
             }
             Kirigami.InlineMessage {
                 visible: renameDialog.error !== ""

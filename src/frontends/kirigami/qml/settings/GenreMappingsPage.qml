@@ -23,7 +23,9 @@ Kirigami.ScrollablePage {
     function reload() { Roon.muse("libraryMappingsLoad", { what: "genres" }); }
     // Screenshot hooks.
     function shotHelp() { help.open(); }
-    function shotEdit() { if (all.length > 1) editDialog.openFor(all[1]); }
+    property bool editWanted: false
+    onAllChanged: if (editWanted && all.length > 1) { editWanted = false; editDialog.openFor(all[1]); }
+    function shotEdit() { if (all.length > 1) editDialog.openFor(all[1]); else editWanted = true; }
     Component.onCompleted: reload()
     Component.onDestruction: Roon.muse("libraryMappingsClear")
 
@@ -48,6 +50,9 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         currentIndex: -1
+        // Each new model (a JS array is a new model on every update) makes ListView's row 0 current again and gives it the
+        // page's focus (Qt::OtherFocusReason), which Breeze draws as the focus highlight, so it looks selected: take both back.
+        onModelChanged: { if (currentItem) currentItem.focus = false; currentIndex = -1; }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: page.rows
@@ -75,17 +80,34 @@ Kirigami.ScrollablePage {
             down: false
             readonly property color tone: modelData.edited ? Kirigami.Theme.neutralTextColor : Kirigami.Theme.textColor
             contentItem: GridLayout {
-                columns: page.wide ? 4 : 3
+                columns: page.wide ? 4 : 2
                 columnSpacing: Kirigami.Units.largeSpacing
                 rowSpacing: 0
-                Controls.Label { Layout.fillWidth: true; Layout.preferredWidth: 1; text: row.modelData.fileGenre || ""; elide: Text.ElideRight }
+                // Narrow: the file genre with the Roon genre under it, then Edit.
+                ColumnLayout {
+                    visible: !page.wide
+                    Layout.fillWidth: true
+                    spacing: Kirigami.Units.smallSpacing / 2
+                    Controls.Label { Layout.fillWidth: true; text: row.modelData.fileGenre || ""; elide: Text.ElideRight }
+                    Controls.Label {
+                        Layout.fillWidth: true
+                        text: "\u2192  " + (row.modelData.hidden || !row.modelData.genre ? "Hidden" : row.modelData.genre.name)
+                        font.pointSize: Ui.smallFont.pointSize
+                        font.italic: !!row.modelData.hidden
+                        color: row.tone
+                        elide: Text.ElideRight
+                    }
+                }
+                Controls.Label { visible: page.wide; Layout.fillWidth: true; Layout.preferredWidth: 1; text: row.modelData.fileGenre || ""; elide: Text.ElideRight }
                 Kirigami.Icon {
+                    visible: page.wide
                     Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium
                     Layout.preferredHeight: Layout.preferredWidth
                     source: "go-next"
                     color: Kirigami.Theme.disabledTextColor
                 }
                 Controls.Label {
+                    visible: page.wide
                     Layout.fillWidth: true
                     Layout.preferredWidth: 1
                     text: row.modelData.hidden || !row.modelData.genre ? "Hidden" : row.modelData.genre.name

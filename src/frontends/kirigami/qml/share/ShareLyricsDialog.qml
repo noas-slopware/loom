@@ -42,7 +42,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 28
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             text: "Continue"
             icon.name: "go-next"

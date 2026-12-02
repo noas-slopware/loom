@@ -41,7 +41,7 @@ SheetDialog {
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
     onOpened: { nameField.forceActiveFocus(); nameField.selectAll(); }
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: root.close() },
         Kirigami.Action { text: "Save"; icon.name: "document-save"; onTriggered: root.save() }
     ]

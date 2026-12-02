@@ -21,6 +21,10 @@ QtObject {
     readonly property real blockGap: Kirigami.Units.largeSpacing * 1.5   // between the blocks of a detail page (header, review, tracks)
     readonly property real toolbarGap: Kirigami.Units.smallSpacing
     readonly property real textGap: Kirigami.Units.smallSpacing / 2
+    // An ItemDelegate row outside a ListView (a Repeater, rules between rows): the same padding above and below. The desktop
+    // style's 10 / 4 split is made for ListViews (it pads the last item itself) and leaves a row off-centre between rules.
+    readonly property real rowPadding: Kirigami.Units.mediumSpacing
+    readonly property real gridRowGap: Kirigami.Units.gridUnit   // a cover grid: the last text line of a row to the next row's covers
 
     // Captions. Kirigami.Theme.smallFont comes from the platform theme's "smallest readable"
     // font, which off Plasma can be bigger than the body font (no theme: DejaVu 12 vs 9) or the

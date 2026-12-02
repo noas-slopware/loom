@@ -58,6 +58,8 @@ FormCard.FormCardPage {
     readonly property var dialogSection: ({ core: "core", profile: "profiles", profileedit: "profiles", extsettings: "extensions", playactions: "playactions", auth: "extensions", album: "general", hiddenhelp: "general", listenlater: "listenlater",
         languages: "general", editorial: "general", raatname: "audio", raatflector: "audio", zone: "audio",
         storage: "storage", storageedit: "storage", storagepicker: "storage", storageshare: "storage", storageremove: "storage",
+        roonos: "setup", genremappings: "library", genremappingedit: "library", genremappinghelp: "library", importsettings: "library", unmergeartists: "library", unmergecompositions: "library", skipped: "library",
+        analysismode: "library", backgroundwork: "library", analysisconfirm: "library", cleanup: "library", servicescrobble: "services", bridgeinfo: "about",
         itunesremove: "storage", addmusic: "storage", folders: "storage", importdrop: "storage", importpicker: "storage", importdups: "storage", importerror: "storage" })
     function openDialog(which) {
         // The backup dialogs ("backupaddsave", "backuprestoreyes", ...) live in Backups, the update card's in About.

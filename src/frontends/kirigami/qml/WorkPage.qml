@@ -485,6 +485,8 @@ Kirigami.ScrollablePage {
                     spacing: 0
                     Controls.ItemDelegate {
                         Layout.fillWidth: true
+                        topPadding: Ui.rowPadding
+                        bottomPadding: Ui.rowPadding
                         highlighted: entry.playing
                         onPressed: hold.consumed = false
                         onClicked: if (!hold.consumed) Roon.playRecording(entry.modelData.index, "now")

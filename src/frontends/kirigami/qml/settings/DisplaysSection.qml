@@ -129,7 +129,7 @@ ColumnLayout {
                 Roon.renameDisplay(oid, n);
             close();
         }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: renameDialog.close() },
             Kirigami.Action { text: "Save"; icon.name: "dialog-ok"; enabled: renameField.text.trim() !== ""; onTriggered: renameDialog.save() }
         ]

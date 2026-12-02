@@ -46,7 +46,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 22
     padding: 0
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action {
             text: "Reset to default"
             icon.name: "edit-undo"

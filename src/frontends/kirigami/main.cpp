@@ -37,6 +37,9 @@
 #include <QNetworkDiskCache>
 #include <QNetworkReply>
 #include <QQmlApplicationEngine>
+#ifdef LOOM_HAS_KI18NQML
+#include <KLocalizedQmlContext>
+#endif
 #include <QQmlNetworkAccessManagerFactory>
 #include <QQuickStyle>
 #include <QPointingDevice>
@@ -348,6 +351,9 @@ int main(int argc, char **argv)
 
     QQmlApplicationEngine engine;
     engine.setNetworkAccessManagerFactory(new ArtNamFactory);
+#ifdef LOOM_HAS_KI18NQML
+    KLocalization::setupLocalizedContext(&engine);   // KI18n's context made up front (see CMakeLists.txt)
+#endif
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); },
                      Qt::QueuedConnection);
     engine.loadFromModule("LoomKirigami", "Main");

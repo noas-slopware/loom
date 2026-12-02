@@ -82,7 +82,7 @@ Item {
             Roon.createPlaylist(n);
             close();
         }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: createDialog.close() },
             Kirigami.Action { text: "Create"; icon.name: "list-add"; enabled: createName.text.trim() !== ""; onTriggered: createDialog.create() }
         ]
@@ -140,7 +140,7 @@ Item {
                 Roon.movePlaylist(oid, newFolder);
             close();
         }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action {
                 text: "Save a local copy"
                 icon.name: "edit-copy"
@@ -282,7 +282,7 @@ Item {
             }
         }
         onClosed: waiting = false
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: folderDialog.close() },
             Kirigami.Action { text: "Save"; icon.name: "document-save"; onTriggered: folderDialog.save() }
         ]
@@ -399,7 +399,7 @@ Item {
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: mode === "pick" ? 0 : Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action {
                 text: smartDialog.mode === "tracks" ? "Back" : "Cancel"
                 icon.name: smartDialog.mode === "tracks" ? "go-previous" : "dialog-cancel"

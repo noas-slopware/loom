@@ -8,6 +8,7 @@ find_package(KF6Config REQUIRED)
 find_package(KF6ColorScheme REQUIRED)
 find_package(KF6IconThemes REQUIRED)
 find_package(KF6ConfigWidgets QUIET)
+find_package(KF6I18n QUIET)
 
 qt_add_executable(loom-kirigami main.cpp)
 
@@ -419,6 +420,13 @@ if(LOOM_KIRIGAMI_TEST_INPUT)
     target_link_libraries(loom-kirigami PRIVATE Qt6::GuiPrivate)
 endif()
 target_link_libraries(loom-kirigami PRIVATE loom_core loom_client Qt6::Gui Qt6::Widgets Qt6::Qml Qt6::Quick Qt6::QuickControls2 KF6::ConfigCore KF6::ColorScheme KF6::IconThemes)
+# KI18n's QML context, set up the way KDE apps do (KLocalization::setupLocalizedContext): Kirigami Addons' controls call
+# KI18n.i18n*(), and without it the KI18n singleton was made on first use, warning "QObject::installEventFilter(): Cannot
+# filter events for objects in a different thread" on every page with such a control.
+if(KF6I18n_FOUND AND TARGET KF6::I18nQml)
+    target_compile_definitions(loom-kirigami PRIVATE LOOM_HAS_KI18NQML=1)
+    target_link_libraries(loom-kirigami PRIVATE KF6::I18nQml)
+endif()
 if(KF6ConfigWidgets_FOUND)
     target_compile_definitions(loom-kirigami PRIVATE LOOM_HAS_KSTYLEMANAGER=1)
     target_link_libraries(loom-kirigami PRIVATE KF6::ConfigWidgets)

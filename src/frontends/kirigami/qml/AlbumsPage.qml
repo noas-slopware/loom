@@ -82,7 +82,10 @@ Kirigami.ScrollablePage {
         readonly property int columns: Math.max(2, Math.floor((width - barW - inset * 2) / target))
         clip: true
         cellWidth: Math.floor((width - barW - inset * 2) / columns)
-        cellHeight: cellWidth - gap + Kirigami.Units.gridUnit * 4.3
+        cellHeight: probe.implicitHeight + Ui.gridRowGap
+        // Row height from a real cell (cover, title, artist, format line) plus Ui.gridRowGap: a guessed gridUnit multiple left
+        // 20.4 px under the format line, off the scale (gridUnit now: its glyphs ink 2 px into it, 16 px of air).
+        AlbumCell { id: probe; visible: false; width: grid.cellWidth - grid.gap; title: "X"; subtitle: "X"; detail: "X" }
         model: Roon.albums
         boundsBehavior: Flickable.StopAtBounds
         focus: true

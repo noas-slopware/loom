@@ -344,7 +344,7 @@ ColumnLayout {
         standardButtons: Kirigami.Dialog.NoButton
         onAboutToShow: code.text = ""
         function ok() { Roon.muse("enableAudioDevice", { oid: device.oid, password: code.text }); close(); }
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: airplay.close() },
             Kirigami.Action { text: "Ok"; icon.name: "dialog-ok"; enabled: code.text !== ""; onTriggered: airplay.ok() }
         ]
@@ -382,7 +382,7 @@ ColumnLayout {
         preferredWidth: Kirigami.Units.gridUnit * 24
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
+        footerActions: [
             Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: hqAdd.close() },
             Kirigami.Action {
                 text: "Add"
@@ -415,7 +415,7 @@ ColumnLayout {
         preferredWidth: Kirigami.Units.gridUnit * 22
         padding: Kirigami.Units.largeSpacing
         standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [ Kirigami.Action { text: "Ok"; icon.name: "dialog-ok"; onTriggered: hqAdded.close() } ]
+        footerActions: [ Kirigami.Action { text: "Ok"; icon.name: "dialog-ok"; onTriggered: hqAdded.close() } ]
         ColumnLayout {
             spacing: Kirigami.Units.largeSpacing
             RowLayout {

@@ -44,7 +44,7 @@ SheetDialog {
     preferredWidth: Kirigami.Units.gridUnit * 26
     padding: Kirigami.Units.largeSpacing
     standardButtons: Kirigami.Dialog.NoButton
-    customFooterActions: [
+    footerActions: [
         Kirigami.Action { text: "Close"; icon.name: "dialog-close"; visible: !dlg.popupStyle; onTriggered: dlg.close() }
     ]
 
