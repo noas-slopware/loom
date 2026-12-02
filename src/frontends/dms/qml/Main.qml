@@ -1367,6 +1367,7 @@ ApplicationWindow {
             onShare: shareDlg.openFor(shareTarget.kind, shareTarget.oid, shareTarget.title)
             onOpenSettingsTab: tab => win.navigate("settings", { tab: tab })
             compact: win.compact
+            bottomBarShown: !win.compact && win.railExpanded
             onOpenDrawer: win.drawerOpen = true
             canBack: win.historyIndex > 0
             canForward: win.historyIndex < win.history.length - 1

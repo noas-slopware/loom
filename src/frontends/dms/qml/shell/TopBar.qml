@@ -19,6 +19,10 @@ Item {
     property bool closeMode: false
     // Compact windows: the navigation drawer's button leads the bar.
     property bool compact: false
+    // The sidebar's bottom bar (Forward, background work, notifications, bookmarks, settings, profile, more) is on
+    // screen. Roon draws those only there, and in the top bar only while the bar isn't showing (a collapsed
+    // sidebar, a phone), never both (topbar.broo:574-685 / home.broo:4842-4930).
+    property bool bottomBarShown: false
     signal openDrawer
     signal back
     signal close
@@ -81,7 +85,7 @@ Item {
             onClicked: root.closeMode ? root.close() : root.back()
         }
         DIconButton {
-            visible: !root.closeMode && !root.compact
+            visible: !root.closeMode && !root.compact && !root.bottomBarShown
             icon: "arrow_forward"
             variant: "tonal"
             enabled: root.canForward
@@ -108,7 +112,7 @@ Item {
         // Roon's notifications bell (topbar.notifications): Core messages, a dot while one is unread.
         Item {
             id: bell
-            visible: !!Roon.coreMessages.hasMessages
+            visible: !!Roon.coreMessages.hasMessages && !root.bottomBarShown
             width: visible ? 48 : 0
             height: 48
             anchors.verticalCenter: parent.verticalCenter
@@ -120,7 +124,7 @@ Item {
         // something needs attention (badge: how many), the blue Completed when finished work waits.
         Item {
             id: alertButton
-            visible: (Roon.alerts.total || 0) > 0 || root.working || root.completed
+            visible: ((Roon.alerts.total || 0) > 0 || root.working || root.completed) && !root.bottomBarShown
             width: visible ? 48 : 0
             height: 48
             anchors.verticalCenter: parent.verticalCenter
@@ -153,6 +157,7 @@ Item {
         // Roon's ⋯: About, Keyboard shortcuts, Enter / Exit full screen.
         DIconButton {
             id: moreButton
+            visible: !root.bottomBarShown
             icon: "more_horiz"
             tooltip: "More"
             onClicked: moreMenu.opened ? moreMenu.close() : moreMenu.open()
@@ -176,6 +181,7 @@ Item {
         // Roon's bookmarks: Add bookmark…, the saved ones (open that page), Manage bookmarks.
         DIconButton {
             id: bookmarkButton
+            visible: !root.bottomBarShown
             icon: "bookmark"
             tooltip: "Bookmarks\tCtrl+B"
             onClicked: bookmarkMenu.opened ? bookmarkMenu.close() : bookmarkMenu.open()
@@ -196,7 +202,8 @@ Item {
         }
         Item {
             id: avatar
-            width: 40
+            visible: !root.bottomBarShown
+            width: visible ? 40 : 0
             height: 40
             anchors.verticalCenter: parent.verticalCenter
             readonly property var me: (Roon.profiles || []).find(p => p.id === Roon.profileId) || null
