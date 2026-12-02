@@ -39,7 +39,7 @@ DDialog {
         interval = c.schedule ? "schedule" : (c.rescanDelay === undefined ? 4 : c.rescanDelay);
         lastInterval = c.rescanDelay === undefined ? 4 : c.rescanDelay;
         shareChosen = false;
-        problem = "";
+        problem = ""; saveWatch.disarm();
     }
     function addFolder() {
         mode = "add";
@@ -84,7 +84,16 @@ DDialog {
                 a.entry = entryOid;
             Roon.muse("storageEdit", a);
         }
-        close();
+        // Roon keeps the dialog open and shows its banner; the callResult prop closes it on ok.
+        saveWatch.call = mode === "add" ? "storageAdd" : "storageEdit";
+        saveWatch.arm();
+        problem = "";
+    }
+    // "Backup in progress. Please save after backup is complete." (settings_storage.broo:712)
+    function backupRunning() { const l = Roon.backups.schedules || []; for (let i = 0; i < l.length; ++i) { if (l[i].status && l[i].status.state) return true; } return false; }
+    CallResultWatcher {
+        id: saveWatch
+        onGot: (ok, text) => { if (ok) root.close(); else root.problem = text; }
     }
     // Manual backup: the same Core folder picker, no folder dialog around it. picked(entry, path) on Select.
     property bool pickOnly: false
@@ -216,7 +225,14 @@ DDialog {
         }
         LinkText { x: 40; text: "Learn more"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("http://go.roonlabs.com/Roon/Help_BackgroundWork") }
     }
-    StyledText { visible: root.problem !== ""; width: parent.width; text: root.problem; color: Theme.error }
+    StyledText { visible: root.backupRunning(); width: parent.width; text: "Backup in progress. Please save after backup is complete."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+    Row {
+        visible: root.problem !== ""
+        width: parent.width
+        spacing: Ui.spacingS
+        StyledText { width: parent.width - closeBanner.width - Ui.spacingS; text: root.problem; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        DIconButton { id: closeBanner; icon: "close"; tooltip: "Close"; onClicked: root.problem = "" }
+    }
     buttons: [
         DButton { variant: "text"; text: "Cancel"; onClicked: root.close() },
         DButton { variant: "filled"; text: root.mode === "add" ? "Add" : "Save"; onClicked: root.save() }
@@ -231,12 +247,13 @@ DDialog {
         property string path: ""
         property bool isRoot: true
         property var entries: []
+        property var files: []           // Roon lists the folder's files too (name and size, not choosable)
         property var trail: []           // folders entered on the way here (to go up)
         property bool restricted: false
         readonly property var driveOptions: drives.map(d => ({ value: d.oid, label: (String(d.title || "").trim() || "Drive") + (d.subtitle ? " (" + d.subtitle + ")" : "") + (d.error ? ": " + d.error : "") }))
         readonly property var driveInfo: drives.find(d => d.oid === drive) || null
         function begin() {
-            drives = []; drive = ""; entry = ""; path = ""; entries = []; trail = []; isRoot = true; restricted = false;
+            drives = []; drive = ""; entry = ""; path = ""; entries = []; files = []; trail = []; isRoot = true; restricted = false;
             open();
             Roon.muse("storageDrives");
         }
@@ -289,6 +306,7 @@ DDialog {
                 }
                 if (b.entries) {
                     picker.entries = b.entries;
+                    picker.files = b.files || [];
                     picker.entry = b.entry || picker.entry;
                     picker.path = b.path || "";
                     picker.isRoot = !!b.isRoot;
@@ -318,7 +336,7 @@ DDialog {
             StyledText { width: parent.width; text: picker.path !== "" ? picker.path : "/"; font.pixelSize: Ui.fontSizeLarge }
         }
         StyledText {
-            visible: picker.drive !== "" && picker.entries.length === 0
+            visible: picker.drive !== "" && picker.entries.length === 0 && picker.files.length === 0
             width: parent.width
             text: "Empty folder"
             color: Theme.onSurfaceVariant
@@ -340,6 +358,26 @@ DDialog {
                     DIcon { id: fi; anchors.verticalCenter: parent.verticalCenter; name: "folder"; filled: true; color: Theme.primary }
                     StyledText { anchors.left: fi.right; anchors.leftMargin: Ui.spacingM; anchors.right: warn.left; anchors.verticalCenter: parent.verticalCenter; text: er.modelData.name }
                     DIcon { id: warn; visible: !!er.modelData.restricted; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; name: "warning"; color: Theme.error }
+                }
+            }
+        }
+        Column {
+            visible: picker.files.length > 0
+            width: parent.width
+            spacing: 2
+            Repeater {
+                model: picker.files
+                delegate: ListRow {
+                    id: fr
+                    required property var modelData
+                    required property int index
+                    width: parent.width
+                    height: 40
+                    first: index === 0
+                    last: index === picker.files.length - 1
+                    DIcon { id: fli; anchors.verticalCenter: parent.verticalCenter; name: "description"; color: Theme.onSurfaceVariant }
+                    StyledText { anchors.left: fli.right; anchors.leftMargin: Ui.spacingM; anchors.right: fsz.left; anchors.rightMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: fr.modelData.name; color: Theme.onSurfaceVariant }
+                    StyledText { id: fsz; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: fr.modelData.sizeText || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                 }
             }
         }
@@ -386,10 +424,23 @@ DDialog {
         // --- Add network share ---------------------------------------------------------------
         DDialog {
             id: share
-            function begin() { netPath.text = ""; netUser.text = ""; netPass.text = ""; netGroup.text = ""; open(); netPath.focusAndSelect(); }
+            property string problem: ""
+            function begin() { problem = ""; shareWatch.disarm(); netPath.text = ""; netUser.text = ""; netPass.text = ""; netGroup.text = ""; open(); netPath.focusAndSelect(); }
             heading: "Add network share"
             StyledText { width: parent.width; text: "Please enter the location of network share."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             StyledText { width: parent.width; text: "You can specify a directory in the share location as well, but it will be ignored."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            Row {
+                visible: share.problem !== ""
+                width: parent.width
+                spacing: Ui.spacingS
+                StyledText { width: parent.width - shareClose.width - Ui.spacingS; text: share.problem; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                DIconButton { id: shareClose; icon: "close"; tooltip: "Close"; onClicked: share.problem = "" }
+            }
+            CallResultWatcher {
+                id: shareWatch
+                call: "storageAddShare"
+                onGot: (ok, text) => { if (ok) { Roon.muse("storageDrives"); share.close(); } else share.problem = text; }
+            }
             DTextField { id: netPath; width: parent.width; label: "Network share location"; placeholder: "ex: \\\\host\\share or smb://host/share" }
             DTextField { id: netUser; width: parent.width; label: "Username"; placeholder: "only if required" }
             DTextField { id: netPass; width: parent.width; label: "Password"; password: true }
@@ -402,9 +453,9 @@ DDialog {
                     text: "Add"
                     enabled: netPath.text.trim() !== ""
                     onClicked: {
+                        share.problem = "";
+                        shareWatch.arm();
                         Roon.muse("storageAddShare", { path: netPath.text.trim(), username: netUser.text, password: netPass.text, workgroup: netGroup.text });
-                        Roon.muse("storageDrives");
-                        share.close();
                     }
                 }
             ]

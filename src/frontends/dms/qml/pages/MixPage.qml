@@ -136,7 +136,7 @@ Flickable {
                 Row {
                     anchors.left: mcov.right
                     anchors.leftMargin: Ui.spacingM
-                    anchors.right: mrMore.left
+                    anchors.right: mrPlay.left
                     anchors.verticalCenter: parent.verticalCenter
                     readonly property real w: width - 60
                     StyledText { width: Ui.compact ? parent.w : parent.w * 0.4; text: (mr.r.title || "") + (mr.r.isLive ? " Live" : ""); font.weight: Ui.fontWeightMedium }
@@ -155,6 +155,15 @@ Flickable {
                         onActivated: Window.window.openAlbum(mr.r.albumKey)
                     }
                     StyledText { width: 60; horizontalAlignment: Text.AlignRight; text: mr.r.trailing || (mr.r.length ? Ui.formatTime(mr.r.length) : ""); color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                }
+                // Roon's "play from here": PlayMix from_index (a mixItems row's `index`).
+                DIconButton {
+                    id: mrPlay
+                    anchors.right: mrMore.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "play_arrow"
+                    tooltip: "Play from here"
+                    onClicked: Roon.muse("playHome", { kind: "mix", oid: root.oid, how: "now", from: mr.r.index !== undefined ? mr.r.index : mr.index })
                 }
                 DIconButton {
                     id: mrMore

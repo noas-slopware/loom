@@ -8,6 +8,12 @@ import Loom
 Flickable {
     id: root
     objectName: "artistPage"
+    // The death date with Roon's " (aged N)" (artist.agedText: floor of the days between birth and death over 365.25) in place
+    // of the calendar-count one `died` carries.
+    function diedText(a) {
+        const d = String(a.died || "");
+        return d === "" ? "" : d.replace(/\s*\(aged \d+\)\s*$/, "") + (a.agedText ? a.agedText : "");
+    }
     function openDeckHook() { essentialsDeck.openAt(0); }
     function openFocusPickerHook() { discoFocus.openFirst(); }
     SelectionState { id: worksSel; surface: "composer"; kind: "work"; context: "list" }
@@ -161,6 +167,28 @@ Flickable {
                 imageKey: hero.banner ? (root.artist.avatar || "") : (root.artist.image || "")
                 placeholderIcon: "person"
                 placeholderText: Ui.initials(root.artist.name)
+            }
+            // artist_detail.improve_photo / add_photo: Roon's artdirector page for this performer (artist.roonPerformerId).
+            Row {
+                visible: hero.showPortrait && !!root.artist.roonPerformerId
+                x: portrait.x
+                y: portrait.y + portrait.height + Ui.spacingXS
+                spacing: Ui.spacingXS
+                LinkText {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: (root.artist.image || root.artist.avatar) ? "Improve this photo" : "Add a photo"
+                    font.pixelSize: Ui.fontSizeSmall
+                    color: Theme.primary
+                    onActivated: Ui.openWeb("https://go.roonlabs.com/Roon/artdirector-artist/" + root.artist.roonPerformerId)
+                }
+                // artist_detail.photo_credit: the same page names who made the photo.
+                DIconButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "info"
+                    buttonSize: 28
+                    tooltip: "Photo credit"
+                    onClicked: Ui.openWeb("https://go.roonlabs.com/Roon/artdirector-artist/" + root.artist.roonPerformerId)
+                }
             }
             Column {
                 id: heroText
@@ -338,7 +366,7 @@ Flickable {
                     const a = root.artist, out = [];
                     const add = (l, v) => { if (v) out.push([l, String(v)]); };
                     add(a.isGroup ? "Formed" : "Born", [a.born, a.from].filter(x => !!x).join(", "));
-                    add(a.isGroup ? "Disbanded" : "Died", [a.died, a.diedPlace].filter(x => !!x).join(", "));
+                    add(a.isGroup ? "Disbanded" : "Died", [root.diedText(a), a.diedPlace].filter(x => !!x).join(", "));
                     add("Also known as", typeof a.aka === "string" ? a.aka : Array.prototype.map.call(a.aka || [], x => x.name || x).join(", "));
                     for (const r of Array.prototype.slice.call(a.relatives || [])) add(r.heading, Array.prototype.map.call(r.people || [], p => p.name).join(", "));
                     return out;
@@ -498,7 +526,7 @@ Flickable {
                                 title: modelData.title || ""
                                 subtitle: modelData.artist || ""
                                 detail: modelData.format || ""
-                                compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
+                                compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                                 onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                                 playable: true
                                 onPlayClicked: Roon.playAlbum(modelData.key, "now")
@@ -770,10 +798,15 @@ Flickable {
         Flow {
             width: parent.width
             spacing: Ui.spacingS
-            visible: (root.artist.genres || []).length > 0
+            visible: (root.artist.genres || []).length > 0 || (root.artist.tags || []).length > 0 || (root.artist.composerTags || []).length > 0
             Repeater {
                 model: root.artist.genres || []
                 delegate: DChip { required property string modelData; text: modelData; onClicked: root.openGenre(modelData) }
+            }
+            // The artist's tags and, on a composer, the composer tags (artist.tags, composerTags).
+            Repeater {
+                model: (root.artist.tags || []).concat(root.artist.composerTags || [])
+                delegate: DChip { required property var modelData; text: modelData.name || ""; onClicked: Window.window.openTag(modelData.key) }
             }
         }
         // Facts (Roon's Overview row): Born/Formed, Also known as, Member of, Around the web.
@@ -790,7 +823,7 @@ Flickable {
                 StyledText { text: parent.value; font.pixelSize: Ui.fontSizeMedium }
             }
             Fact { label: root.artist.isGroup ? "Formed" : "Born"; value: [root.artist.born || "", root.artist.from || ""].filter(x => x).join(" · ") }
-            Fact { label: root.artist.isGroup ? "Disbanded" : "Died"; value: [root.artist.died || "", root.artist.diedPlace || ""].filter(x => x).join(" · ") }
+            Fact { label: root.artist.isGroup ? "Disbanded" : "Died"; value: [root.diedText(root.artist), root.artist.diedPlace || ""].filter(x => x).join(" · ") }
             // Roon's relatives: Married to, Parent of, Child of, Sibling of, Studied with, Members of ...
             Repeater {
                 model: (root.artist.relatives || []).filter(r => r.heading !== "Member of")
@@ -1018,7 +1051,7 @@ Flickable {
                         title: modelData.title || ""
                         subtitle: modelData.artist || ""
                         detail: modelData.format || ""
-                        compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
+                        compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                         onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                         playable: true
                         onPlayClicked: Roon.playAlbum(modelData.key, "now")
@@ -1045,7 +1078,7 @@ Flickable {
             delegate: Item {
                 required property var modelData
                 width: 184; height: 184 + 72
-                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
+                AlbumCell { width: parent.width; imageKey: modelData.image || ""; title: modelData.title || ""; subtitle: modelData.artist || ""; detail: modelData.format || ""; compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick; onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key }); playable: true; onPlayClicked: Roon.playAlbum(modelData.key, "now") }
             }
         }
 

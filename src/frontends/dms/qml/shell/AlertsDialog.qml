@@ -28,6 +28,16 @@ DDialog {
         text: "Nothing needs your attention."
         color: Theme.onSurfaceVariant
     }
+    // dialog_bgwork's "Next scheduled: Starting at 2 AM (in 5 hours)." (alerts.nextScheduled).
+    readonly property var nextSched: a.nextScheduled || null
+    StyledText {
+        visible: !!root.nextSched && !!root.nextSched.text
+        width: parent.width
+        text: root.nextSched ? (root.nextSched.text || "") : ""
+        color: Theme.onSurfaceVariant
+        wrapMode: Text.WordWrap
+        elide: Text.ElideNone
+    }
     Repeater {
         model: root.items
         delegate: ListRow {
@@ -62,6 +72,13 @@ DDialog {
                 spacing: Ui.spacingXS
                 StyledText { width: parent.width; text: row.it.title + (row.it.severity === "progress" ? ":" : ""); font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
                 StyledText { width: parent.width; text: row.it.text; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant }
+                // dialog_background_work_stale: "Next Scheduled: starting at 2 AM (in 5 hours)".
+                StyledText {
+                    visible: row.it.kind === "bgworkStale" && !!root.nextSched && !!root.nextSched.staleText
+                    width: parent.width
+                    text: root.nextSched ? (root.nextSched.staleText || "") : ""
+                    wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant
+                }
                 Rectangle {
                     visible: !!row.it.progress && row.it.progress.total > 0
                     width: parent.width; height: 6; radius: 3
@@ -144,9 +161,9 @@ DDialog {
         StyledText { width: parent.width; text: "To get a detailed view of your completed, failed, or in-progress exports, check the exports list."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: Ui.fontSizeSmall }
         Row {
             spacing: Ui.spacingS
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Clean up"; enabled: !!root.ex.dest && !root.ex.running; onClicked: Roon.muse("exportRun", { dest: root.ex.dest, cleanUp: true }) }
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Pause all"; enabled: !!root.ex.running; onClicked: Roon.muse("exportCancel", {}) }
-            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Resume all"; enabled: !root.ex.running && root.ex.status === "Paused"; onClicked: Roon.muse("exportRun", { dest: root.ex.dest }) }
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Clean up"; enabled: !!root.ex.dest && !root.ex.running; onClicked: Roon.muse("exportCleanUp") }
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Pause all"; enabled: !!root.ex.running; onClicked: Roon.muse("exportPauseAll") }
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; text: "Resume all"; enabled: !root.ex.running && (root.ex.status === "Paused" || String(root.ex.status).indexOf("Fail") >= 0); onClicked: Roon.muse("exportResumeAll") }
         }
     }
     buttons: [ DButton { variant: "text"; text: "Done"; onClicked: root.close() } ]

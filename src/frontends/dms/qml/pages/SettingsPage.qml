@@ -180,11 +180,31 @@ Flickable {
         function sortBy(k) { if (sortKey === k) asc = !asc; else { sortKey = k; asc = true; } }
         readonly property var rows: {
             const f = filter.toLowerCase();
-            const l = (root.maint.skipped || []).filter(r => f === "" || (String(r.path) + " " + String(r.reason)).toLowerCase().indexOf(f) >= 0).slice();
-            const key = { reason: r => String(r.reason || ""), size: r => r.size || 0, created: r => r.createdMs || 0, modified: r => r.modifiedMs || 0, path: r => String(r.path || "") }[sortKey];
-            l.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * (asc ? 1 : -1); });
+            // Roon's sorts (SkippedFiles.cs): Path by fullPath; the rest by their value, then by path.
+            const all = (root.maint.skipped || []).map((r, i) => Object.assign({ idx: i }, r));
+            const l = all.filter(r => f === "" || (String(r.fullPath || r.path) + " " + String(r.reason)).toLowerCase().indexOf(f) >= 0);
+            const key = { reason: r => String(r.reason || ""), size: r => r.size || 0, created: r => r.createdMs || 0, modified: r => r.modifiedMs || 0, path: r => String(r.fullPath || r.path || "") }[sortKey];
+            const pk = r => String(r.fullPath || r.path || "");
+            l.sort((a, b) => {
+                const x = key(a), y = key(b);
+                let c = x < y ? -1 : x > y ? 1 : 0;
+                if (c === 0 && sortKey !== "path") { const p = pk(a), q = pk(b); c = p < q ? -1 : p > q ? 1 : 0; }
+                return c * (asc ? 1 : -1);
+            });
             return l;
         }
+        // The page menu's "Export to Excel" (skippedFilesExport {indexes}: the rows as shown, after filter and sort).
+        Connections {
+            target: Roon
+            function onSpreadsheetExportChanged() {
+                const s = Roon.spreadsheetExport;
+                if (s.kind !== "skippedFiles" || !skippedDlg.exporting || s.loading)
+                    return;
+                skippedDlg.exporting = false;
+                Roon.message(s.failed ? (s.status || "Export failed to complete.") : (s.path ? "Saved to " + s.path : "Saved."));
+            }
+        }
+        property bool exporting: false
         heading: "Skipped files"
         dialogWidth: 860
         bodySpacing: Ui.spacingS
@@ -206,7 +226,7 @@ Flickable {
             DIconButton {
                 id: skipMore; icon: "more_vert"; tooltip: "More"; anchors.verticalCenter: parent.verticalCenter
                 onClicked: skipMenu.open()
-                DMenu { id: skipMenu; y: parent.height + 2; x: parent.width - width; items: [{ text: "Refresh list", icon: "refresh", action: "refresh" }]; onTriggered: a => Roon.muse("skippedFilesLoad") }
+                DMenu { id: skipMenu; y: parent.height + 2; x: parent.width - width; items: [{ text: "Refresh list", icon: "refresh", action: "refresh" }, { text: "Export to Excel", icon: "table_view", action: "export" }]; onTriggered: a => { if (a === "export") { skippedDlg.exporting = true; Roon.muse("skippedFilesExport", { indexes: skippedDlg.rows.map(r => r.idx) }); } else Roon.muse("skippedFilesLoad"); } }
             }
         }
         Row {
@@ -232,12 +252,12 @@ Flickable {
                 required property var modelData
                 width: skipHead.width
                 StyledText { width: skipHead.width * 0.18 - 4; text: sk.modelData.reason || ""; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-                StyledText { width: skipHead.width * 0.1 - 4; text: skippedDlg.size(sk.modelData.size) }
+                StyledText { width: skipHead.width * 0.1 - 4; text: sk.modelData.sizeText || skippedDlg.size(sk.modelData.size) }
                 StyledText { width: skipHead.width * 0.12 - 4; text: skippedDlg.day(sk.modelData.createdMs) }
                 StyledText { width: skipHead.width * 0.12 - 4; text: skippedDlg.day(sk.modelData.modifiedMs) }
                 LinkText {
                     width: skipHead.width * 0.48 - 40
-                    text: sk.modelData.path || ""
+                    text: sk.modelData.fullPath || sk.modelData.path || ""
                     wrapMode: Text.WrapAnywhere; elide: Text.ElideNone
                     onActivated: { skipPath.row = sk.modelData; skipPath.open(); }
                 }
@@ -1647,7 +1667,11 @@ Flickable {
                 visible: !!root.analysis.supported
                 interactive: true
                 title: "Background Work"
+                // settings_library.broo:181-189: the schedule line, the progress while it works inside the window, "Paused until"
+                // outside it, and the stale warning after 7 days without a successful run.
                 detail: "Schedule library metadata updates and system maintenance\n" + libDlgs.scheduleText() + (root.analysis.scheduleDisabled ? "" : ".")
+                    + (root.analysis.working && root.analysis.speed === "Scheduled" ? (root.analysis.withinWindow ? "\n" + (root.analysis.completedItems || 0) + "/" + (root.analysis.totalItems || 0) : "\n" + (root.analysis.pausedUntilText || "")) : "")
+                    + (root.analysis.stale ? "\nBackground work hasn't run in 7+ days! Consider adjusting your schedule." : "")
                 onClicked: libDlgs.openSchedule()
                 trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "schedule"; text: "Edit"; onClicked: libDlgs.openSchedule() }
             }

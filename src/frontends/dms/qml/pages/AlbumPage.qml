@@ -256,6 +256,11 @@ Flickable {
                         model: root.album.genres || []
                         delegate: DChip { required property string modelData; text: modelData; onClicked: root.openGenre(modelData) }
                     }
+                    // The album's tags (album.tags [{key, oid, name}]): each opens its tag page.
+                    Repeater {
+                        model: root.album.tags || []
+                        delegate: DChip { required property var modelData; text: modelData.name || ""; onClicked: Window.window.openTag(modelData.key) }
+                    }
                 }
                 // Roon's "Rating" (this profile's, half stars) and the album Pick.
                 Flow {

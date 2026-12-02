@@ -299,7 +299,7 @@ Item {
                                 title: modelData.title || ""
                                 subtitle: modelData.subtitle || ""
                                 detail: modelData.detail || ""
-                                compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
+                                compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                                 onClicked: section.modelData.kind === "album" ? root.openAlbum(modelData.key) : root.openArtist(modelData.key)
                                 menuKind: section.modelData.kind === "album" ? "album" : section.modelData.kind === "composer" ? "composer" : "artist"
                                 menuOid: modelData.oid || ""

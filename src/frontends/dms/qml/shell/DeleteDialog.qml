@@ -150,6 +150,16 @@ DDialog {
         DButton { id: allBtn; variant: "text"; text: "Select all"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setSelection(root.selectable.map(i => i.index)) }
         DButton { id: noneBtn; variant: "text"; text: "Deselect all"; buttonHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; onClicked: root.setSelection([]) }
     }
+    // win_delete_view_items columns: Title, Artist, Source.
+    Row {
+        visible: root.step === "items"
+        width: parent.width
+        leftPadding: 40
+        spacing: Ui.spacingS
+        StyledText { width: (parent.width - 40 - 90 - Ui.spacingS * 2) * 0.55; text: "Title"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+        StyledText { width: (parent.width - 40 - 90 - Ui.spacingS * 2) * 0.45; text: "Artist"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+        StyledText { width: 90; text: "Source"; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+    }
     Column {
         visible: root.step === "items"
         width: parent.width
@@ -175,12 +185,38 @@ DDialog {
                     checked: !!ir.modelData.selected
                     onToggled: root.toggle(ir.modelData.index)
                 }
+                // The file icon of a track row opens its file info (itemAction fileInfo).
+                DIconButton {
+                    id: fileBtn
+                    visible: !!ir.modelData.trackOid
+                    anchors.right: srcText.left
+                    anchors.verticalCenter: parent.verticalCenter
+                    icon: "description"
+                    tooltip: "File info"
+                    onClicked: Roon.muse("itemAction", { kind: "track", oids: [ir.modelData.trackOid], action: "fileInfo" })
+                }
+                StyledText {
+                    id: srcText
+                    anchors.right: parent.right
+                    anchors.rightMargin: Ui.spacingS
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 70
+                    text: ir.modelData.source || ""
+                    color: Theme.onSurfaceVariant
+                    opacity: ir.modelData.selectable ? 1 : 0.5
+                }
                 Column {
                     anchors.left: ck.right
-                    anchors.right: parent.right
+                    anchors.right: fileBtn.left
                     anchors.verticalCenter: parent.verticalCenter
                     opacity: ir.modelData.selectable ? 1 : 0.5
-                    StyledText { width: parent.width; text: ir.modelData.title || "" }
+                    Row {
+                        width: parent.width
+                        spacing: Ui.spacingS
+                        StyledText { width: (parent.width - Ui.spacingS) * 0.55; text: ir.modelData.title || "" }
+                        StyledText { width: (parent.width - Ui.spacingS) * 0.45; text: ir.modelData.artist || ""; color: Theme.onSurfaceVariant }
+                    }
+                    StyledText { width: parent.width; visible: !!ir.modelData.kindLabel; text: ir.modelData.kindLabel || ""; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
                     StyledText {
                         width: parent.width
                         text: ir.modelData.selectable ? (ir.modelData.album || "") : [ir.modelData.reason, ir.modelData.album].filter(x => !!x).join(" · ")

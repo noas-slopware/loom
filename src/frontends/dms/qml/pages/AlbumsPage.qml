@@ -206,6 +206,17 @@ Item {
                         buttonHeight: Ui.buttonHeightXS
                         onClicked: smartDialog.open()
                     }
+                    DButton {
+                        visible: !!Window.window.editingSmart && Window.window.editingSmart.page === "albums"
+                        variant: "filled"
+                        text: "Update smart playlist"
+                        iconName: "save"
+                        buttonHeight: Ui.buttonHeightXS
+                        onClicked: {
+                            Roon.muse("updateSmartPlaylist", { oid: Window.window.editingSmart.oid, page: "albums" });
+                            Window.window.editingSmart = null;
+                        }
+                    }
                 }
                 Row {
                     id: tools
@@ -301,6 +312,7 @@ Item {
                 width: parent.width - grid.gap
                 imageKey: cell.image
                 rating: cell.rating
+                row: cell.model
                 isPick: cell.isPick
                 compilation: cell.compilation
                 title: cell.title

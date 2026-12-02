@@ -159,7 +159,8 @@ ApplicationWindow {
     // Deep-link entry point for CLI flags and dms-plugin-roon IPC.
     function openDeepLink(req) {
         if (!req) return;
-        if (req.album) { openAlbum(String(req.album)); return; }
+        // A track share link opens its album with the track highlighted (`highlightTrack`: the album page scrolls to it).
+        if (req.album) { if (req.highlightTrack) openAlbumAt(String(req.album), [String(req.highlightTrack)]); else openAlbum(String(req.album)); return; }
         if (req.artist) { openArtist(String(req.artist)); return; }
         if (req.work) { openWork(String(req.work)); return; }
         if (req.playlist) { openPlaylist(String(req.playlist)); return; }
@@ -437,6 +438,8 @@ ApplicationWindow {
     // Round 5 screenshot hooks (m5-<what>): a page, then one item menu / dialog of Roon's menu flow. mockVariant picks the mock loomd's facts
     // (scratchpad mock2/hooks/0r5-menus.py); a live loomd ignores it.
     property var menu5Spec: null
+    // The smart playlist whose focus the browser is editing (PlaylistHead "Edit Focus" -> smartPlaylistEdit): {oid, name, page}.
+    property var editingSmart: null
     function menu5Hook(what) {
         const S = {
             "album-local": { page: "albums", kind: "album", oid: "14671", hint: { mockVariant: "album-local", context: "grid", title: "Kessoku Band", subtitle: "Kessoku Band", albumKey: "44335" } },
@@ -1657,6 +1660,8 @@ ApplicationWindow {
         HistoryPage {
             onPlayTrack: oid => Roon.trackAction(oid, "now")
             onTrackMenu: (oid, item, hint) => win.openTrackMenu(oid, item, hint)
+            onOpenArtist: key => win.openArtist(key)
+            onOpenAlbum: key => win.openAlbum(key)
             onToast: text => snackbar.show(text)
         }
     }

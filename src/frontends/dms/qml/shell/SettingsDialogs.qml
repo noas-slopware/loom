@@ -110,9 +110,9 @@ Item {
                             { key: "albumInLibrary", label: "Show \"in library\" badge", on: Roon.prefs.albumInLibrary !== false },
                             { key: "albumPick", label: "Show album pick badge", on: !!Roon.prefs.albumPick },
                             { key: "albumRating", label: "Show album rating", on: !!Roon.prefs.albumRating },
-                            { key: "albumListenLater", label: "Show album listen later badge", on: Roon.prefs.albumListenLater !== false },
+                            { key: "albumListenLater", label: "Show album listen later badge", on: Roon.prefs.albumListenLater !== false, needs: "supportsListenLater" },
                             { key: "albumFavorite", label: "Show album favorite badge", on: Roon.prefs.albumFavorite !== false },
-                            { key: "albumBanned", label: "Show album banned badge", on: Roon.prefs.albumBanned !== false },
+                            { key: "albumBanned", label: "Show album banned badge", on: Roon.prefs.albumBanned !== false, needs: "supportsGlobalBans" },
                             { key: "albumQobuz", label: "Show Qobuz badge", on: Roon.prefs.albumQobuz !== false },
                             { key: "albumKkbox", label: "Show KKBOX badge", on: Roon.prefs.albumKkbox !== false, kkbox: true },
                             { key: "albumNugs", label: "Show nugs badge", on: Roon.prefs.albumNugs !== false },
@@ -121,7 +121,7 @@ Item {
                             { key: "albumBootleg", label: "Show bootleg badge", on: !!Roon.prefs.albumBootleg },
                             { key: "albumVersion", label: "Show album version", on: !!Roon.prefs.albumVersion }
                         // Roon lists the KKBOX badge only while KKBOX is signed in.
-                        ].filter(o => !o.kkbox || (Roon.serviceLogins || []).some(s => s.id === "kkbox" && s.signedIn))
+                        ].filter(o => (!o.kkbox || (Roon.serviceLogins || []).some(s => s.id === "kkbox" && s.signedIn)) && (!o.needs || (Roon.libraryStatus || {})[o.needs] !== false))
                         delegate: ListRow {
                             id: optRow
                             required property var modelData
@@ -557,7 +557,22 @@ Item {
                                 StyledText { width: parent.width; text: arow.modelData.publisher || arow.modelData.extensionId || ""; font.pixelSize: Ui.fontSizeLarge; color: Theme.primary }
                                 StyledText { width: parent.width; text: arow.modelData.name || "" }
                                 StyledText { width: parent.width; visible: !!arow.modelData.version; text: "Version " + (arow.modelData.version || ""); font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
-                                StyledText { width: parent.width; text: arow.modelData.connected ? "Connected" : (arow.modelData.lastIp ? "Last seen at " + arow.modelData.lastIp : ""); visible: text !== ""; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                                StyledText { width: parent.width; text: arow.modelData.connected ? "Connected" : (arow.modelData.lastSeenText || (arow.modelData.lastIp ? "Last seen at " + arow.modelData.lastIp : "")); visible: text !== ""; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                                StyledText { width: parent.width; visible: !!arow.modelData.servicesText; text: arow.modelData.servicesText || ""; wrapMode: Text.WordWrap; elide: Text.ElideNone; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                                Row {
+                                    spacing: Ui.spacingM
+                                    visible: !!arow.modelData.email || !!arow.modelData.website
+                                    LinkText {
+                                        visible: !!arow.modelData.email
+                                        text: arow.modelData.email || ""
+                                        color: Theme.primary
+                                        font.pixelSize: Ui.fontSizeSmall
+                                        // Roon's email link copies the address: "Copied to clipboard" / "Failed to copy to clipboard".
+                                        onActivated: { authClip.copy(arow.modelData.email); Roon.message("Copied to clipboard"); }
+                                    }
+                                    LinkText { visible: !!arow.modelData.website; text: "Website"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink(arow.modelData.website) }
+                                }
+                                ClipboardHelper { id: authClip }
                             }
                             DButton {
                                 id: revokeBtn

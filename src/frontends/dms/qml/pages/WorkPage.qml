@@ -82,7 +82,7 @@ Flickable {
                 spacing: Ui.spacingS
                 StyledText {
                     visible: text !== ""
-                    text: root.work.year || ""
+                    text: root.work.compositionDates || root.work.year || ""
                     color: Theme.onSurfaceVariant
                     font.pixelSize: Ui.fontSizeMedium
                     font.weight: Ui.fontWeightMedium
@@ -489,7 +489,7 @@ Flickable {
                     title: modelData.title || ""
                     subtitle: modelData.artist || ""
                     detail: [modelData.year || "", modelData.format || ""].filter(s => s).join(" · ")
-                    compilation: !!modelData.compilation; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
+                    compilation: !!modelData.compilation; row: modelData; rating: modelData.rating !== undefined ? modelData.rating : -1; isPick: !!modelData.isPick
                     onClicked: root.openAlbum(modelData.key); menuKind: "album"; menuOid: modelData.oid || ""; menuHint: ({ title: modelData.title || "", subtitle: modelData.artist || "", image: modelData.image || "", albumKey: modelData.key })
                     playable: true
                     onPlayClicked: Roon.playAlbum(modelData.key, "now")

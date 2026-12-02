@@ -72,6 +72,7 @@ Item {
                 width: parent.width - grid.gap
                 imageKey: cell.image
                 rating: cell.rating
+                row: cell.model
                 isPick: cell.isPick
                 title: cell.title
                 subtitle: cell.artist

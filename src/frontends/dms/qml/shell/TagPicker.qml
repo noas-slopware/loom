@@ -34,6 +34,15 @@ Popup {
         id: content
         spacing: Ui.spacingS
         StyledText { leftPadding: Ui.spacingS; topPadding: Ui.spacingXS; text: "Manage tags"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+        // popup_tag_picker's profile drop-down: your tags, "Shared Tags" and other profiles' tags (tag rows carry
+        // profile, profileName, shared, mine).
+        ChoiceField {
+            visible: root.groupOptions.length > 1
+            width: parent.width
+            options: root.groupOptions
+            value: root.group
+            onChoose: v => root.group = v
+        }
         DTextField { id: tagFilter; width: parent.width; placeholder: "Filter" }
         // New tag: type a name, Enter or Add creates it and tags the target.
         Rectangle {
@@ -74,7 +83,7 @@ Popup {
             height: Math.min(contentHeight, 360)
             clip: true
             spacing: 2
-            model: (Roon.tags || []).filter(t => tagFilter.text.trim() === "" || String(t.name).toLowerCase().indexOf(tagFilter.text.trim().toLowerCase()) >= 0)
+            model: (Roon.tags || []).filter(t => root.inGroup(t) && (tagFilter.text.trim() === "" || String(t.name).toLowerCase().indexOf(tagFilter.text.trim().toLowerCase()) >= 0))
             boundsBehavior: Flickable.StopAtBounds
             SmoothWheel {}
             delegate: ListRow {
@@ -132,5 +141,21 @@ Popup {
         }
     }
     property var pending: ({})
-    onClosed: pending = ({})
+    property string group: "mine"
+    function groupOf(t) { return t.mine === false ? (t.shared ? "shared" : "p:" + String(t.profile)) : "mine"; }
+    function inGroup(t) { return groupOf(t) === group; }
+    readonly property var groupOptions: {
+        const seen = {};
+        const out = [{ value: "mine", label: "My tags" }];
+        const l = Roon.tags || [];
+        for (let i = 0; i < l.length; ++i) {
+            const g = groupOf(l[i]);
+            if (g === "mine" || seen[g])
+                continue;
+            seen[g] = true;
+            out.push({ value: g, label: g === "shared" ? "Shared Tags" : String(l[i].profileName || "Profile") });
+        }
+        return out;
+    }
+    onClosed: { pending = ({}); group = "mine"; }
 }

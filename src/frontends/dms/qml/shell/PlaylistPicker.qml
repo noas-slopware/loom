@@ -83,16 +83,29 @@ Popup {
         StyledText { width: parent.width; text: dupDialog.d.text || ""; wrapMode: Text.WordWrap }
         StyledText { width: parent.width; visible: !!dupDialog.d.detail; text: dupDialog.d.detail || ""; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
         onClosed: { Roon.muse("clearPlaylistDuplicates"); root.pendingPlaylist = ""; }
+        // Roon's buttons for the case (addmenu.broo:3816-3819), as loomd sends them: [{label, action: add | addNew | cancel}].
+        // `addNew` ("Skip duplicates" / "Add only new tracks") adds with exclude_duplicates.
         buttons: [
-            // Roon's buttons (ui.broox dialog_playlist_duplicate_warning): "Don't add", and "Add anyway" when everything is a
-            // duplicate, else "Add all tracks". Its "Add only new tracks" / "Skip duplicates" need the duplicate items, which loomd doesn't send.
-            DButton { variant: "text"; text: "Don't add"; onClicked: dupDialog.close() },
-            DButton { variant: "filled"; text: (dupDialog.d.duplicates || 0) >= (dupDialog.d.total || 0) ? "Add anyway" : "Add all tracks"; onClicked: { const p = root.pendingPlaylist; dupDialog.close(); root.add(p); } }
+            Repeater {
+                model: dupDialog.d.buttons || []
+                delegate: DButton {
+                    required property var modelData
+                    variant: modelData.action === "add" || modelData.action === "addNew" ? "filled" : "text"
+                    text: modelData.label
+                    onClicked: {
+                        const p = root.pendingPlaylist;
+                        dupDialog.close();
+                        if (modelData.action === "add") root.add(p);
+                        else if (modelData.action === "addNew") root.add(p, true);
+                    }
+                }
+            }
         ]
     }
-    function add(playlistOid) {
-        if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "playlist", args: { playlist: playlistOid } }); return; }
-        Roon.itemAction(root.kind, root.oid, "playlist", Object.assign({ playlist: playlistOid }, root.args));
+    function add(playlistOid, excludeDuplicates) {
+        const skip = excludeDuplicates === true ? { excludeDuplicates: true } : ({});
+        if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "playlist", args: Object.assign({ playlist: playlistOid }, skip) }); return; }
+        Roon.itemAction(root.kind, root.oid, "playlist", Object.assign({ playlist: playlistOid }, root.args, skip));
     }
     function create() {
         const name = newName.text.trim();

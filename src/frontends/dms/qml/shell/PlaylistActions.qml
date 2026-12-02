@@ -276,13 +276,24 @@ Item {
     // --- New / Rename folder -------------------------------------------------------------
     Dialog_ {
         id: folderDialog
-        onOpened: { folderName.input.forceActiveFocus(); folderName.input.selectAll(); }
+        property string problem: ""
+        onOpened: { problem = ""; folderWatch.disarm(); folderName.input.forceActiveFocus(); folderName.input.selectAll(); }
         function save() {
             const n = folderName.text.trim();
             if (n === "") return;
+            problem = "";
+            // Roon keeps the dialog open and shows the Core's error ("Enter a valid name", "Folder hierarchy is too deep.", ...).
+            if (!Roon.mock) {
+                folderWatch.call = root.folderEditId !== "" ? "renamePlaylistFolder" : "createPlaylistFolder";
+                folderWatch.arm();
+            }
             if (root.folderEditId !== "") Roon.renamePlaylistFolder(root.folderEditId, n);
             else Roon.createPlaylistFolder(n, root.folderParentId);
-            close();
+            if (Roon.mock) close();
+        }
+        CallResultWatcher {
+            id: folderWatch
+            onGot: (ok, text) => { if (ok) folderDialog.close(); else folderDialog.problem = text; }
         }
         contentItem: Column {
             Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
@@ -295,6 +306,7 @@ Item {
                 StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
                 NameField { id: folderName; onAccepted: folderDialog.save() }
             }
+            StyledText { visible: folderDialog.problem !== ""; width: parent.width; text: folderDialog.problem; color: Theme.error; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             Row {
                 anchors.right: parent.right
                 spacing: Ui.spacingS

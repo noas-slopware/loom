@@ -163,6 +163,9 @@ DDialog {
             }
         }
         buttons: [
+            DButton { variant: "text"; text: "Clean up"; visible: !!exports.r.status && !exports.r.running; onClicked: Roon.muse("exportCleanUp") },
+            DButton { variant: "text"; text: "Pause all"; visible: !!exports.r.running; onClicked: Roon.muse("exportPauseAll") },
+            DButton { variant: "text"; text: "Resume all"; visible: !!exports.r.status && !exports.r.running && exports.r.status !== "Success"; onClicked: Roon.muse("exportResumeAll") },
             DButton { visible: !!exports.r.running; variant: "text"; text: "Cancel"; onClicked: Roon.muse("exportCancel") },
             DButton { variant: "filled"; text: "Done"; onClicked: exports.close() }
         ]
