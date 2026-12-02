@@ -277,8 +277,9 @@ Flickable {
         }
 
         // The two library tiles (genre_library): the album Focus and the artist Focus for this genre, in the browsers.
-        Row {
+        Grid {
             width: parent.width
+            columns: Ui.compact ? 1 : 2
             spacing: Ui.spacingM
             visible: !root.genre.loading
             Repeater {
@@ -287,7 +288,7 @@ Flickable {
                 delegate: ListRow {
                     id: tile
                     required property var modelData
-                    width: (parent.width - Ui.spacingM) / 2
+                    width: Ui.compact ? parent.width : (parent.width - Ui.spacingM) / 2
                     height: 72
                     first: true; last: true
                     restColor: Theme.secondaryContainer

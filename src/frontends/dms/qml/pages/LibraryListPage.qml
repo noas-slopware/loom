@@ -98,6 +98,18 @@ Item {
         boundsBehavior: Flickable.StopAtBounds
         ScrollBar.vertical: ScrollBar {}
         SmoothWheel {}
+        // The header grows while its parts load (the playlist's cover and buttons arrive after the page opens). A view that
+        // sat at the top would be left scrolled by the growth and hide the title: keep it at the top.
+        property real headerH: 0
+        Connections {
+            target: list.headerItem
+            function onHeightChanged() {
+                const h = list.headerItem.height, d = h - list.headerH;
+                if (list.headerH > 0 && d > 0 && Math.abs((list.contentY - list.originY) - d) < 2)
+                    list.positionViewAtBeginning();
+                list.headerH = h;
+            }
+        }
         header: Column {
             width: list.width
             bottomPadding: Ui.spacingL
