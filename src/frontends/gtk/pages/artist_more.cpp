@@ -517,6 +517,116 @@ const bool kShotHooks = [] {
 }();
 } // namespace
 
+namespace {
+// One open deck: the cards' clip indicators and overlays (essentials_eq, essentials_muted, essentials-card-retry), the volume.
+struct DeckCardW {
+    GtkWidget *eq = nullptr, *spin = nullptr, *mutedOv = nullptr, *failOv = nullptr, *failText = nullptr, *retry = nullptr;
+    std::string url;
+    bool failure = false;
+};
+struct DeckUi {
+    double volume = 0.8;
+    bool muted = false, noticeClosed = false, retrying = false;
+    int focus = 0;
+    std::string playedUrl;
+    std::vector<DeckCardW> cards;
+    GtkWidget *muteBtn = nullptr, *scale = nullptr;
+};
+
+// Roon's equalizer bars: moving while the clip plays, resting while it is paused (a drawing area ticking only while it plays).
+GtkWidget *eqBars()
+{
+    GtkWidget *da = gtk_drawing_area_new();
+    gtk_widget_set_size_request(da, 22, 16);
+    gtk_drawing_area_set_draw_func(GTK_DRAWING_AREA(da), +[](GtkDrawingArea *w, cairo_t *cr, int width, int height, gpointer) {
+        const bool playing = g_object_get_data(G_OBJECT(w), "playing") != nullptr;
+        const gint64 t = playing ? g_get_monotonic_time() / 1000 : 0;
+        GdkRGBA c;
+        gtk_widget_get_color(GTK_WIDGET(w), &c);
+        gdk_cairo_set_source_rgba(cr, &c);
+        const double bw = width / 5.0;
+        for (int i = 0; i < 3; ++i) {
+            const double f = playing ? 0.35 + 0.65 * std::fabs(std::sin(t / 220.0 + i * 1.7)) : 0.4;
+            const double h = height * f;
+            cairo_rectangle(cr, bw * (1 + 2 * i) - bw * 0.0, height - h, bw, h);
+        }
+        cairo_fill(cr);
+    }, nullptr, nullptr);
+    return da;
+}
+
+void eqSetPlaying(GtkWidget *da, bool playing)
+{
+    const bool was = g_object_get_data(G_OBJECT(da), "playing") != nullptr;
+    g_object_set_data(G_OBJECT(da), "playing", playing ? GINT_TO_POINTER(1) : nullptr);
+    if (playing && !g_object_get_data(G_OBJECT(da), "tick")) {
+        const guint id = gtk_widget_add_tick_callback(da, +[](GtkWidget *w, GdkFrameClock *, gpointer) -> gboolean {
+            if (!g_object_get_data(G_OBJECT(w), "playing")) {
+                g_object_set_data(G_OBJECT(w), "tick", nullptr);
+                return G_SOURCE_REMOVE;
+            }
+            gtk_widget_queue_draw(w);
+            return G_SOURCE_CONTINUE;
+        }, nullptr, nullptr);
+        g_object_set_data(G_OBJECT(da), "tick", GUINT_TO_POINTER(id));
+    }
+    if (was != playing)
+        gtk_widget_queue_draw(da);
+}
+
+// The overlay over a card's cover for the muted notice and the failed clip, black and translucent as Roon's.
+GtkWidget *deckOverlayBox()
+{
+    GtkWidget *b = vbox(8);
+    gtk_widget_add_css_class(b, "osd");
+    gtk_widget_set_valign(b, GTK_ALIGN_FILL);
+    gtk_widget_set_halign(b, GTK_ALIGN_FILL);
+    setMargins(b, 12);
+    gtk_widget_set_visible(b, FALSE);
+    return b;
+}
+
+void deckSync(const std::shared_ptr<DeckUi> &ui)
+{
+    const DeckClipState cs = deckClipState();
+    for (size_t i = 0; i < ui->cards.size(); ++i) {
+        DeckCardW &w = ui->cards[i];
+        const bool focused = int(i) == ui->focus;
+        const bool failed = focused && (cs.failed || w.failure);
+        const bool mutedNotice = focused && ui->muted && !ui->noticeClosed;
+        if (w.eq)
+            gtk_widget_set_visible(w.eq, focused && !failed && !cs.loading);
+        if (w.eq)
+            eqSetPlaying(w.eq, focused && cs.playing);
+        if (w.spin)
+            gtk_widget_set_visible(w.spin, focused && cs.loading && !failed);
+        if (w.mutedOv)
+            gtk_widget_set_visible(w.mutedOv, mutedNotice);
+        if (w.failOv)
+            gtk_widget_set_visible(w.failOv, failed && !mutedNotice);
+        if (w.failText)
+            gtk_label_set_text(GTK_LABEL(w.failText), ui->retrying ? "Trying again…" : "Couldn't play this drop");
+        if (w.retry)
+            gtk_widget_set_visible(w.retry, !w.failure && !ui->retrying);
+    }
+    if (cs.playing || cs.loading)
+        ui->retrying = false;
+}
+
+// Plays the focused card's clip once per URL (the cards' props arrive one lookup at a time, and a retry brings a new URL).
+void deckPlayFocused(const std::shared_ptr<DeckUi> &ui)
+{
+    if (ui->focus < 0 || size_t(ui->focus) >= ui->cards.size())
+        return;
+    const DeckCardW &w = ui->cards[size_t(ui->focus)];
+    if (w.url.empty() || w.failure || w.url == ui->playedUrl)
+        return;
+    ui->playedUrl = w.url;
+    deckClipSet(ui->volume, ui->muted);
+    deckClipPlay(w.url);
+}
+} // namespace
+
 void openEssentialsDeck(int index)
 {
     AdwDialog *d = adw_dialog_new();
@@ -540,26 +650,116 @@ void openEssentialsDeck(int index)
     GtkWidget *dots = adw_carousel_indicator_dots_new();
     adw_carousel_indicator_dots_set_carousel(ADW_CAROUSEL_INDICATOR_DOTS(dots), ADW_CAROUSEL(carousel));
     gtk_box_append(GTK_BOX(body), dots);
+    // essentials_volume / essentials_volume_mute: the clip's own volume and mute (the clips play here, not on a zone)
+    auto ui = std::make_shared<DeckUi>();
+    ui->focus = index;
+    {
+        GtkWidget *vol = hbox(8);
+        setMargins(vol, 0, 24, 0, 24);
+        ui->muteBtn = iconButton("audio-volume-high-symbolic", "Mute", {"flat", "circular"});
+        gtk_widget_set_name(ui->muteBtn, "deck-mute");
+        ui->scale = gtk_scale_new_with_range(GTK_ORIENTATION_HORIZONTAL, 0, 1, 0.05);
+        gtk_scale_set_draw_value(GTK_SCALE(ui->scale), FALSE);
+        gtk_range_set_value(GTK_RANGE(ui->scale), ui->volume);
+        gtk_widget_set_hexpand(ui->scale, TRUE);
+        gtk_widget_set_name(ui->scale, "deck-volume");
+        gtk_accessible_update_property(GTK_ACCESSIBLE(ui->scale), GTK_ACCESSIBLE_PROPERTY_LABEL, "Volume", -1);
+        onClick(ui->muteBtn, [ui] {
+            ui->muted = !ui->muted;
+            ui->noticeClosed = false;
+            gtk_button_set_icon_name(GTK_BUTTON(ui->muteBtn), ui->muted ? "audio-volume-muted-symbolic" : "audio-volume-high-symbolic");
+            gtk_widget_set_tooltip_text(ui->muteBtn, ui->muted ? "Unmute" : "Mute");
+            deckClipSet(ui->volume, ui->muted);
+            deckSync(ui);
+        });
+        on(ui->scale, "value-changed", [ui] {
+            ui->volume = gtk_range_get_value(GTK_RANGE(ui->scale));
+            deckClipSet(ui->volume, ui->muted);
+        });
+        gtk_box_append(GTK_BOX(vol), ui->muteBtn);
+        gtk_box_append(GTK_BOX(vol), ui->scale);
+        gtk_box_append(GTK_BOX(body), vol);
+    }
     gtk_box_append(GTK_BOX(body), label("Drops play on this device, not through your Roon zone.", {"dim-label", "caption"}, 0.5f));
     adw_toolbar_view_set_content(ADW_TOOLBAR_VIEW(tv), body);
     adw_dialog_set_child(d, tv);
     auto *focus = new int(index);
     g_object_set_data_full(G_OBJECT(d), "focus", focus, +[](gpointer p) { delete static_cast<int *>(p); });
     S().call("essentialsDeckLoad", J{{"focus", index}});
-    auto build = [carousel, focus] {
+    auto build = [carousel, focus, ui] {
         // keep the cards; rebuild their contents
         while (adw_carousel_get_n_pages(ADW_CAROUSEL(carousel)) > 0)
             adw_carousel_remove(ADW_CAROUSEL(carousel), adw_carousel_get_nth_page(ADW_CAROUSEL(carousel), 0));
         JsonObject *deck = S().propObj("essentialsDeck");
         JsonArray *cards = jarr(deck, "cards");
+        ui->cards.assign(jlen(cards), DeckCardW{});
         for (guint i = 0; i < jlen(cards); ++i) {
             JsonObject *c = jat(cards, i);
+            DeckCardW &cw = ui->cards[i];
+            cw.url = jstr(c, "clipUrl");
+            cw.failure = !jstr(c, "failure").empty();
             GtkWidget *card = vbox(8);
             setMargins(card, 12);
             gtk_widget_set_hexpand(card, TRUE);
             GtkWidget *art = cover(jstr(c, "image"), 300);
             gtk_widget_set_halign(art, GTK_ALIGN_CENTER);
-            gtk_box_append(GTK_BOX(card), art);
+            // the cover with its overlays: the equalizer chip, the muted notice and the failed-clip notice
+            GtkWidget *ov = gtk_overlay_new();
+            gtk_widget_set_halign(ov, GTK_ALIGN_CENTER);
+            gtk_overlay_set_child(GTK_OVERLAY(ov), art);
+            GtkWidget *chip = hbox(0);
+            gtk_widget_add_css_class(chip, "osd");
+            gtk_widget_add_css_class(chip, "pill");
+            gtk_widget_set_halign(chip, GTK_ALIGN_END);
+            gtk_widget_set_valign(chip, GTK_ALIGN_END);
+            setMargins(chip, 4, 8, 4, 8);
+            gtk_widget_set_margin_end(chip, 10);
+            gtk_widget_set_margin_bottom(chip, 10);
+            cw.eq = eqBars();
+            gtk_widget_set_name(cw.eq, "deck-eq");
+            cw.spin = adw_spinner_new();
+            gtk_widget_set_size_request(cw.spin, 16, 16);
+            gtk_widget_set_name(cw.spin, "deck-loading");
+            gtk_box_append(GTK_BOX(chip), cw.eq);
+            gtk_box_append(GTK_BOX(chip), cw.spin);
+            gtk_overlay_add_overlay(GTK_OVERLAY(ov), chip);
+            // DT-79: "Your device is muted" / "Unmute your device to play Essentials" / Close
+            cw.mutedOv = deckOverlayBox();
+            gtk_widget_set_name(cw.mutedOv, "deck-muted");
+            gtk_widget_set_valign(cw.mutedOv, GTK_ALIGN_CENTER);
+            gtk_widget_set_vexpand(cw.mutedOv, TRUE);
+            gtk_box_append(GTK_BOX(cw.mutedOv), label("Your device is muted", {"title-4"}, 0.5f));
+            gtk_box_append(GTK_BOX(cw.mutedOv), label("Unmute your device to play Essentials", {}, 0.5f));
+            GtkWidget *closeMuted = gtk_button_new_with_label("Close");
+            addClasses(closeMuted, {"pill"});
+            gtk_widget_set_halign(closeMuted, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(closeMuted, "deck-muted-close");
+            onClick(closeMuted, [ui] {
+                ui->noticeClosed = true;
+                deckSync(ui);
+            });
+            gtk_box_append(GTK_BOX(cw.mutedOv), closeMuted);
+            gtk_overlay_add_overlay(GTK_OVERLAY(ov), cw.mutedOv);
+            // "Try again" (a round button) and "Trying again…", or "Couldn't play this drop" when the card cannot play
+            cw.failOv = deckOverlayBox();
+            gtk_widget_set_name(cw.failOv, "deck-failed");
+            gtk_widget_set_valign(cw.failOv, GTK_ALIGN_CENTER);
+            gtk_widget_set_vexpand(cw.failOv, TRUE);
+            cw.failText = label("Couldn't play this drop", {"title-4"}, 0.5f);
+            gtk_box_append(GTK_BOX(cw.failOv), cw.failText);
+            cw.retry = iconButton("view-refresh-symbolic", "Try again", {"circular", "suggested-action"});
+            gtk_widget_set_halign(cw.retry, GTK_ALIGN_CENTER);
+            gtk_widget_set_name(cw.retry, "essentials-card-retry");
+            onClick(cw.retry, [ui, focus] {
+                ui->retrying = true;
+                ui->playedUrl.clear();   // the clip URLs expire: refetch the strip, then the card brings a new one
+                S().call("artistExtrasLoad", J{{"key", jstr(S().propObj("essentialsDeck"), "key")}});
+                S().call("essentialsDeckLoad", J{{"focus", *focus}});
+                deckSync(ui);
+            });
+            gtk_box_append(GTK_BOX(cw.failOv), cw.retry);
+            gtk_overlay_add_overlay(GTK_OVERLAY(ov), cw.failOv);
+            gtk_box_append(GTK_BOX(card), ov);
             const std::string ak = jstr(c, "albumKey");
             gtk_box_append(GTK_BOX(card), linkLabel(ak.empty() ? esc(jstr(c, "trackTitle")) : "<a href=\"" + esc(href("album", ak)) + "\">" + esc(jstr(c, "trackTitle")) + "</a>", {"title-4"}, 0.5f));
             gtk_box_append(GTK_BOX(card), label(jstr(c, "subtitle"), {"dim-label"}, 0.5f));
@@ -571,8 +771,6 @@ void openEssentialsDeck(int index)
                 onClick(sb, [] { openDropsInfo(); });
                 gtk_box_append(GTK_BOX(card), sb);
             }
-            if (!jstr(c, "failure").empty())
-                gtk_box_append(GTK_BOX(card), label("Couldn't play this drop", {"error"}, 0.5f));
             GtkWidget *row = hbox(8);
             gtk_widget_set_halign(row, GTK_ALIGN_CENTER);
             const int idx = int(jint(c, "index", i));
@@ -616,15 +814,25 @@ void openEssentialsDeck(int index)
         }
         if (*focus >= 0 && guint(*focus) < adw_carousel_get_n_pages(ADW_CAROUSEL(carousel)))
             adw_carousel_scroll_to(ADW_CAROUSEL(carousel), adw_carousel_get_nth_page(ADW_CAROUSEL(carousel), guint(*focus)), FALSE);
+        ui->focus = *focus;
+        deckPlayFocused(ui);
+        deckSync(ui);
     };
     S().watch(carousel, "essentialsDeck", build);
-    on(carousel, "page-changed", [carousel, focus] {
+    on(carousel, "page-changed", [carousel, focus, ui] {
         const int at = int(std::lround(adw_carousel_get_position(ADW_CAROUSEL(carousel))));
         if (at != *focus) {
             *focus = at;
+            ui->focus = at;
+            ui->retrying = false;
             S().call("essentialsDeckLoad", J{{"focus", at}});
+            deckClipStop();
+            ui->playedUrl.clear();
+            deckPlayFocused(ui);
+            deckSync(ui);
         }
     });
+    deckClipListen([ui] { deckSync(ui); });
     auto step = [carousel](int dir) {
         const int n = int(adw_carousel_get_n_pages(ADW_CAROUSEL(carousel)));
         const int at = std::clamp(int(std::lround(adw_carousel_get_position(ADW_CAROUSEL(carousel)))) + dir, 0, std::max(0, n - 1));
@@ -648,7 +856,11 @@ void openEssentialsDeck(int index)
         return TRUE;
     }), stepFn);
     gtk_widget_add_controller(GTK_WIDGET(d), keys);
-    on(d, "closed", [] { S().call("essentialsDeckClear"); });
+    on(d, "closed", [] {
+        deckClipListen(nullptr);
+        deckClipStop();
+        S().call("essentialsDeckClear");
+    });
     app().present(d);
 }
 

@@ -328,6 +328,72 @@ GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<voi
     return box;
 }
 
+// DT-56: "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip), remembered between runs.
+std::string libSortNow()
+{
+    gchar *v = g_key_file_get_string(app().state, "artist", "libSort", nullptr);
+    const std::string s = v ? v : "";
+    g_free(v);
+    return s == "Release date" || s == "Title" ? s : "Popularity";
+}
+
+bool libAscNow()
+{
+    const std::string sort = libSortNow();
+    GError *err = nullptr;
+    const bool v = g_key_file_get_boolean(app().state, "artist", "libAsc", &err);
+    if (err) {
+        g_error_free(err);
+        return sort != "Popularity";   // Roon's default direction: Popularity descending, the others ascending
+    }
+    return v;
+}
+
+// The album's release date as a sortable number: "28 October 2020", "October 2020", "2020-10-28" or "2020".
+gint64 libDateOf(JsonObject *a)
+{
+    std::string d;
+    for (const char *k : {"originalReleaseDate", "releaseDate", "date", "year"})
+        if (d.empty())
+            d = jstr(a, k);
+    if (d.empty())
+        return 0;
+    static const char *months[] = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"};
+    int year = 0, month = 1, day = 1;
+    std::string word;
+    std::vector<int> nums;
+    for (size_t i = 0; i <= d.size(); ++i) {
+        const char c = i < d.size() ? d[i] : ' ';
+        if (g_ascii_isalpha(c)) {
+            word += char(g_ascii_tolower(c));
+        } else if (g_ascii_isdigit(c)) {
+            size_t j = i;
+            int v = 0;
+            while (j < d.size() && g_ascii_isdigit(d[j]))
+                v = v * 10 + (d[j++] - '0');
+            nums.push_back(v);
+            i = j - 1;
+        } else if (!word.empty()) {
+            for (int m = 0; m < 12; ++m)
+                if (word.rfind(months[m], 0) == 0)
+                    month = m + 1;
+            word.clear();
+        }
+    }
+    for (int v : nums) {
+        if (v > 31)
+            year = v;
+    }
+    if (nums.size() >= 3 && nums[0] > 31) {   // 2020-10-28
+        year = nums[0];
+        month = nums[1];
+        day = nums[2];
+    } else if (!nums.empty() && nums[0] <= 31) {
+        day = nums[0];
+    }
+    return year ? gint64(year) * 10000 + month * 100 + day : 0;
+}
+
 GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
 {
     JsonArray *groups = jarr(ar, "libraryGroups");
@@ -361,8 +427,43 @@ GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
     std::stable_sort(tabs.begin(), tabs.end(), [&](const Tab &a, const Tab &b) { return rank(a.title) < rank(b.title); });
 
     GtkWidget *box = vbox(24);
-    if (jlen(main))
-        gtk_box_append(GTK_BOX(box), albumsShelf("Albums in my library", main));
+    if (jlen(main)) {
+        // Roon's header-less grid with its "Sort by" drop-down (Popularity / Release date / Title) and a direction toggle
+        const std::string sort = libSortNow();
+        const bool asc = libAscNow();
+        std::vector<JsonObject *> rows;
+        for (guint i = 0; i < jlen(main); ++i)
+            rows.push_back(jat(main, i));
+        if (sort == "Release date")
+            std::stable_sort(rows.begin(), rows.end(), [](JsonObject *x, JsonObject *y) { return libDateOf(x) < libDateOf(y); });
+        else if (sort == "Title")
+            std::stable_sort(rows.begin(), rows.end(), [](JsonObject *x, JsonObject *y) { return g_utf8_collate(jstr(x, "title").c_str(), jstr(y, "title").c_str()) < 0; });
+        if (asc == (sort == "Popularity"))
+            std::reverse(rows.begin(), rows.end());
+        Shelf s = shelf("Albums in my library");
+        CellOptions co;
+        co.playable = true;
+        for (JsonObject *r : rows)
+            s.add(albumCell(r, co));
+        OptionsButton *ob = optionsButton("Sort albums in my library");
+        gtk_widget_set_name(ob->widget, "artist-lib-sort");
+        std::vector<OptionItem> items;
+        for (const char *t : {"Popularity", "Release date", "Title"})
+            items.push_back({t, t, sort == t, sort == t ? (asc ? 1 : 0) : -1});
+        ob->set("Sort by " + lower(sort), {{"sort", "SORT BY", items}});
+        ob->onChosen = [st](const std::string &, const std::string &value) {
+            if (value == libSortNow()) {
+                g_key_file_set_boolean(app().state, "artist", "libAsc", !libAscNow());
+            } else {
+                g_key_file_set_string(app().state, "artist", "libSort", value.c_str());
+                g_key_file_remove_key(app().state, "artist", "libAsc", nullptr);
+            }
+            app().saveState();
+            st->overview->refresh();
+        };
+        shelfHeaderInsert(s, ob->widget);
+        gtk_box_append(GTK_BOX(box), s.root);
+    }
     if (!tabs.empty()) {
         Shelf s = shelf(jlen(main) ? "More from my library" : "From my library");
         GtkWidget *pages = gtk_stack_new();
@@ -645,7 +746,7 @@ void update(const StateP &st)
         st->overview->add([st] { return sigOf(artistNow(st), {"key", "oid", "name"}); }, [st]() -> GtkWidget * { return artistViewAllMenu(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"popularTracks", "libraryTracks", "name"}) + st->tracksWhich + (st->tracksOpen ? "o" : "c"); },
                           [st, redoOverview]() -> GtkWidget * { return buildTracks(st, artistNow(st), redoOverview); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"libraryGroups"}); }, [st]() -> GtkWidget * { return buildLibrary(st, artistNow(st)); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"libraryGroups"}) + libSortNow() + (libAscNow() ? "a" : "d"); }, [st]() -> GtkWidget * { return buildLibrary(st, artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"libraryWorks"}); }, [st]() -> GtkWidget * { return buildLibraryWorks(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"latest", "recommended", "appearsOn"}); }, [st]() -> GtkWidget * {
             return artistReleaseTabs(artistNow(st), [st] { adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(st->stack), "discography"); });
