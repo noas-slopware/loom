@@ -535,6 +535,8 @@ void App::go(View v)
         return;
     m_backStack.clear();
     m_view = v;
+    if (v == View::Muse)
+        openMuse();
     if (v == View::Search && m_searchText.empty())
         m_searchEditing = true;
     if (v == View::Library)

@@ -160,6 +160,17 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Muse.cpp
+    void openMuse();
+    void openMuseRowMenu(const Json &item);
+    void openManagePresets();
+    void addMuseControl(std::vector<PRow> &rows, const Json &c);
+    void sendSpec(const std::string &oid, Json spec);
+    void addSpecRows(std::vector<PRow> &rows, const std::string &oid, const Json &spec);
+    void openBandEditor(const std::string &oid, const Json &spec, int idx);
+    void openMuseEditor(const std::string &itemOid);
+    void openHeadphoneRows(std::vector<PRow> &rows, const Json &it);
+    void openPeqOperation(const std::string &peqSub, const Json &op);
     // Settings.cpp
     PRow prefToggle(const std::string &label, const std::string &key, const std::string &help = {});
     PRow settingToggle(const std::string &label, const std::string &key);

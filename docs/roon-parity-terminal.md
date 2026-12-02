@@ -816,90 +816,90 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
-| MU-01 | Open page, load the zone's DspConfig, no-zone state | missing | missing |
+| MU-01 | Open page, load the zone's DspConfig, no-zone state | done Muse.cpp:51 void App::openMuse (6 opens the page; "No zone selected." / "MUSE is not available for this zone."; mock: zoneDsp) | missing |
 | MU-02 | Phone variant `component_phone_dsp` | n/a (phone layout) | missing |
 | MU-03 | Header logo, intro card, "Learn more" | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| MU-04 | Endpoint picker for a grouped zone | missing | missing |
-| MU-05 | Rename an endpoint from the picker | missing | missing |
+| MU-04 | Endpoint picker for a grouped zone | done Muse.cpp:77 rows.push_back(pField("Endpo (dspSelectEndpoint {oid}; only with more than one endpoint) | missing |
+| MU-05 | Rename an endpoint from the picker | done Muse.cpp:86 Rename endpoint… (dspRenameEndpoint {oid, name}) | missing |
 | MU-06 | MUSE engine on/off | done Views.cpp:1438 (key e) | missing |
-| MU-07 | Preset line and preset menu | missing | missing |
-| MU-08 | Save (write changes into the active preset) | missing | missing |
-| MU-09 | Revert | missing | missing |
+| MU-07 | Preset line and preset menu | done Muse.cpp:93 rows.push_back(pField("Prese ("No preset set" or the name, "(modified)"; the menu loads presets (confirm text from loomd's docs)) | missing |
+| MU-08 | Save (write changes into the active preset) | done Muse.cpp:109 pItem("Save" (dspSaveActive when modified) | missing |
+| MU-09 | Revert | done Muse.cpp:111 pItem("Revert" (dspRevert) | missing |
 | MU-10 | Load a preset (list in the preset menu) | done Views.cpp:930 (Enter on a preset, with Roon's confirm text) | missing |
-| MU-11 | Per-preset edit (rename) dialog `dialog_edit_dsp_preset` | missing | missing |
-| MU-12 | Delete a preset | missing | missing |
-| MU-13 | Save preset as `dialog_save_dsp_preset` | missing | missing |
-| MU-14 | Manage presets `dialog_manage_dsp_presets` | missing | missing |
-| MU-15 | Apply changes | missing | missing |
+| MU-11 | Per-preset edit (rename) dialog `dialog_edit_dsp_preset` | done Muse.cpp:210 openPrompt("Preset name", na (Manage presets > Rename: dspRenamePreset {oid, name}) | missing |
+| MU-12 | Delete a preset | done Muse.cpp:213 dspDeletePreset | missing |
+| MU-13 | Save preset as `dialog_save_dsp_preset` | done Muse.cpp:101 Save preset as… (dspSavePreset {name}) | missing |
+| MU-14 | Manage presets `dialog_manage_dsp_presets` | done Muse.cpp:199 void App::openManagePresets | missing |
+| MU-15 | Apply changes | done Muse.cpp:115 pItem("Apply changes" (dspApply when isApplyPending) | missing |
 | MU-16 | Settings menu `menu_dsp_settings` | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| MU-17 | Automatically apply settings | missing | missing |
-| MU-18 | Reset to default | missing | missing |
+| MU-17 | Automatically apply settings | done Muse.cpp:118 Automatically apply settings (dspSetAutoApply {on}) | missing |
+| MU-18 | Reset to default | done Muse.cpp:120 Reset to default (y/n confirm with Roon's text, dspReset) | missing |
 | MU-19 | Bypass all filters / restore | done Views.cpp:1434 (key b bypasses, restores) | missing |
-| MU-20 | Filter list rows | missing | missing |
+| MU-20 | Filter list rows | done Muse.cpp:136 rows.push_back(pItem(std::st (before / items / after groups; Space toggles (setDspItemEnabled), Enter opens the editor) | missing |
 | MU-21 | Drag a filter row to reorder | n/a (drag and drop) | missing |
-| MU-22 | Row menu `menu_dsp_item`: Move up / Move down | missing | missing |
+| MU-22 | Row menu `menu_dsp_item`: Move up / Move down | done Muse.cpp:188 Move up (row menu (M): dspMoveItem {oid, dir}) | missing |
 | MU-23 | Enable/disable a whole filter | done Views.cpp:932 (Enter on a filter row) | missing |
-| MU-24 | "Remove filter" | missing | missing |
-| MU-25 | "Add filter" button and `dialog_dsp_add_item` | missing | missing |
-| MU-26 | Add-filter type keys and labels | missing | missing |
+| MU-24 | "Remove filter" | done Muse.cpp:192 Remove filter (dspRemoveItem {oid}) | missing |
+| MU-25 | "Add filter" button and `dialog_dsp_add_item` | done Muse.cpp:140 pItem("Add filter" (menu of config.addTypes; dspAddItem {type}) | missing |
+| MU-26 | Add-filter type keys and labels | done Muse.cpp:45 Unknown filter (labels from loomd; unknown keys read "Unknown filter") | missing |
 | MU-27 | Editor pane when a kind has no panel | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| MU-30 | Explanation text | missing | missing |
-| MU-31 | Headroom adjustment (dB) | missing | missing |
-| MU-32 | Show clipping indicator | missing | missing |
-| MU-33 | Mode dropdown | missing | missing |
-| MU-34 | DSD sample rate | missing | missing |
-| MU-35 | Per-input-rate output table | missing | missing |
-| MU-36 | Conversion filter | missing | missing |
-| MU-37 | Sigma-Delta modulator and SDM gain | missing | missing |
-| MU-38 | Parallelize modulator, native DSD processing | missing | missing |
-| MU-39 | DSD to PCM filter and gain | missing | missing |
-| MU-40 | Explanation and link | missing | missing |
-| MU-41 | Preset | missing | missing |
-| MU-42 | Cut frequency and feed level | missing | missing |
-| MU-43 | Description | missing | missing |
-| MU-44 | Per-speaker rows | missing | missing |
-| MU-45 | Invert phase for all channels | missing | missing |
-| MU-46 | Description and current filter | missing | missing |
-| MU-47 | Browse and upload a filter | missing | missing |
-| MU-48 | Clear the filter | missing | missing |
-| MU-49 | Parse errors dialog `dialog_convolution_parse_errors` | missing | missing |
-| MU-50 | Error key texts | missing | missing |
+| MU-30 | Explanation text | done Muse.cpp:413 addWrapped(rows, jstr(it, "d (Roon's explanation text, links as "text: url") | missing |
+| MU-31 | Headroom adjustment (dB) | done Muse.cpp:235 void App::addMuseControl (mock: dspSet {oid 52660271, prop ClippingIndicator}) | missing |
+| MU-32 | Show clipping indicator | done Muse.cpp:235 void App::addMuseControl (switch control) | missing |
+| MU-33 | Mode dropdown | done Muse.cpp:265 type == "choice" (choice control (menu)) | missing |
+| MU-34 | DSD sample rate | done Muse.cpp:265 type == "choice" (choice control) | missing |
+| MU-35 | Per-input-rate output table | done Muse.cpp:421 Output sample rate by input  (src rules: dspSet {oid rule, prop OutputSampleRate}) | missing |
+| MU-36 | Conversion filter | done Muse.cpp:265 type == "choice" (choice control) | missing |
+| MU-37 | Sigma-Delta modulator and SDM gain | done Muse.cpp:246 type == "switch" (Sigma-Delta modulator and its gain: generic controls) | missing |
+| MU-38 | Parallelize modulator, native DSD processing | done Muse.cpp:246 type == "switch" (generic switch controls) | missing |
+| MU-39 | DSD to PCM filter and gain | done Muse.cpp:265 type == "choice" (generic controls) | missing |
+| MU-40 | Explanation and link | done Muse.cpp:414 descriptionLinks (link shown as "text: url") | missing |
+| MU-41 | Preset | done Muse.cpp:265 type == "choice" (crossfeed preset) | missing |
+| MU-42 | Cut frequency and feed level | done Muse.cpp:243 const bool sensitive (number controls, insensitive until the preset is custom; range hint in the prompt) | missing |
+| MU-43 | Description | done Muse.cpp:413 addWrapped(rows, jstr(it, "d | missing |
+| MU-44 | Per-speaker rows | done Muse.cpp:437 kind == "speakerSetup" (distance, gain, invert, "<n> ms delay"; dspSet DistanceCm / GainDb / InvertPhase; not driven: the mock has no speaker setup) | missing |
+| MU-45 | Invert phase for all channels | done Muse.cpp:451 Invert phase (per speaker, and loomd's own control for all channels) | missing |
+| MU-46 | Description and current filter | done Muse.cpp:454 Currently selected filter (filterLabel or "(none)") | missing |
+| MU-47 | Browse and upload a filter | done Muse.cpp:458 Load convolution filter… (path prompt; dspConvolutionUpload {oid subOid, path}) | missing |
+| MU-48 | Clear the filter | done Muse.cpp:461 pItem("Clear" (dspConvolutionClear) | missing |
+| MU-49 | Parse errors dialog `dialog_convolution_parse_errors` | done Muse.cpp:462 dspUploadResult (error rows with file, line and Roon's sentence) | missing |
+| MU-50 | Error key texts | done Muse.cpp:464 s(e, "text") (Roon's sentence for the error key, from loomd) | missing |
 | MU-51 | Convolution on phone/tablet platforms | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| MU-52 | Header, response graph, draggable band dots | missing | missing |
+| MU-52 | Header, response graph, draggable band dots | partial Muse.cpp:303 void App::addSpecRows (band list with type, frequency and gain; missing: the response graph and the draggable dots are a pixel plot) | missing |
 | MU-53 | Zoom the graph | n/a (pixel plot: the frequency-response graph has no terminal form) | missing |
-| MU-54 | Pre-gain slider | missing | missing |
-| MU-55 | Band selector menu `menu_dsp_band_selector` and Add band | missing | missing |
-| MU-56 | Band options menu `menu_band_options` and remove confirm | missing | missing |
-| MU-57 | Band type picker `popup_filter_type_picker` | missing | missing |
-| MU-58 | Band parameters | missing | missing |
-| MU-59 | "Save/load EQ" menu `menu_parametric_equalizer` | missing | missing |
-| MU-60 | Expand/collapse the editor and Esc | missing | missing |
-| MU-61 | Operation list and empty state | missing | missing |
-| MU-62 | Add operation `new_menu_peq_add_filter` | missing | missing |
-| MU-63 | Operation menu `new_menu_peq_filter`: Enable / Disable / Remove | missing | missing |
+| MU-54 | Pre-gain slider | done Muse.cpp:305 rows.push_back(pField("Pre-g (clamped -12..12 dB; mock: dspSetSpec) | missing |
+| MU-55 | Band selector menu `menu_dsp_band_selector` and Add band | done Muse.cpp:324 pItem("Add band" (band list = the selector; dspSetSpec with the new band) | missing |
+| MU-56 | Band options menu `menu_band_options` and remove confirm | done Muse.cpp:383 Remove band (y/n confirm; dspSetSpec without the band) | missing |
+| MU-57 | Band type picker `popup_filter_type_picker` | done Muse.cpp:369 Filter type (seven types, Roon's names) | missing |
+| MU-58 | Band parameters | done Muse.cpp:371 Frequency (20 to 22000) (frequency, gain, Q, slope per type) | missing |
+| MU-59 | "Save/load EQ" menu `menu_parametric_equalizer` | done Muse.cpp:481 Save EQ as… (Load, Save, Reset, Manage EQ presets: dspEqLoadPreset / dspEqSavePreset / dspEqReset / dspEqRenamePreset / dspEqDeletePreset) | missing |
+| MU-60 | Expand/collapse the editor and Esc | done Muse.cpp:331 void App::openBandEditor (Esc closes the editor) | missing |
+| MU-61 | Operation list and empty state | done Muse.cpp:503 No operations yet. (operation list) | missing |
+| MU-62 | Add operation `new_menu_peq_add_filter` | done Muse.cpp:519 pItem("Add operation" (dspPeqAddFilter {oid, type}) | missing |
+| MU-63 | Operation menu `new_menu_peq_filter`: Enable / Disable / Remove | done Muse.cpp:514 dspPeqRemoveFilter (Enable / Disable (dspSet IsEnabled), Move up / down, Remove) | missing |
 | MU-64 | Drag an operation to reorder | n/a (drag and drop) | missing |
-| MU-65 | Parametric equalizer operation | missing | missing |
-| MU-66 | Generic IIR filter (sos) | missing | missing |
-| MU-67 | Mix (remix) rules | missing | missing |
-| MU-68 | Add mixing rule `dialog_dsp_peq_add_mixing_rule` | missing | missing |
-| MU-69 | Delay operation | missing | missing |
-| MU-70 | Volume operation | missing | missing |
-| MU-71 | Invert phase and Mute channels operations, "Apply to channels:" | missing | missing |
-| MU-72 | Show all channels | missing | missing |
-| MU-73 | Load the database when the editor opens | missing | missing |
-| MU-74 | Browse vendors, products, presets | missing | missing |
-| MU-75 | Search | missing | missing |
-| MU-76 | Select a preset, selected card, update | missing | missing |
-| MU-77 | Clear selected preset | missing | missing |
-| MU-78 | Export to Parametric EQ `dialog_ohd_export_to_parametric` | missing | missing |
-| MU-79 | Custom repo `dialog_ohd_custom_url` and Clear Custom Repo | missing | missing |
-| MU-80 | Load status and errors | missing | missing |
+| MU-65 | Parametric equalizer operation | done Muse.cpp:600 addSpecRows(rows, jstr(op, " (a parametric operation edits its bands like the filter) | missing |
+| MU-66 | Generic IIR filter (sos) | done Muse.cpp:602 for (const char *k : {"A1",  (dspSet A1 A2 B0 B1 B2; not driven) | missing |
+| MU-67 | Mix (remix) rules | done Muse.cpp:637 dspRemixRemoveRule (mixing rules, remove; not driven) | missing |
+| MU-68 | Add mixing rule `dialog_dsp_peq_add_mixing_rule` | done Muse.cpp:641 pItem("Add mixing rule" (input, output, gain 0; dspRemixAddRule; not driven) | missing |
+| MU-69 | Delay operation | done Muse.cpp:627 prop", "DelayMs" (delay per channel; not driven) | missing |
+| MU-70 | Volume operation | done Muse.cpp:616 prop", "GainDb" (not driven) | missing |
+| MU-71 | Invert phase and Mute channels operations, "Apply to channels:" | done Muse.cpp:670 Apply to channels: (channel toggles: dspSet IsEnabled) | missing |
+| MU-72 | Show all channels | done Muse.cpp:667 ShowAllChannels (hidden channels only with Show all channels (mock: dspSet ShowAllChannels)) | missing |
+| MU-73 | Load the database when the editor opens | done Muse.cpp:545 dspHeadphoneLoad (mock: dspHeadphoneLoad {oid}) | missing |
+| MU-74 | Browse vendors, products, presets | done Muse.cpp:538 dspHeadphoneBrowse (vendors, then products and presets; mock: vendor list) | missing |
+| MU-75 | Search | done Muse.cpp:538 Search headphones (dspHeadphoneBrowse {oid, query}) | missing |
+| MU-76 | Select a preset, selected card, update | done Muse.cpp:563 dspHeadphoneSetPreset (select a preset; "There's an updated version of this preset" Update) | missing |
+| MU-77 | Clear selected preset | done Muse.cpp:567 Clear selected preset | missing |
+| MU-78 | Export to Parametric EQ `dialog_ohd_export_to_parametric` | done Muse.cpp:569 dspHeadphoneExport (Export to Parametric EQ) | missing |
+| MU-79 | Custom repo `dialog_ohd_custom_url` and Clear Custom Repo | done Muse.cpp:572 dspHeadphoneSetCustomUrl (custom repo, empty clears) | missing |
+| MU-80 | Load status and errors | done Muse.cpp:552 loadErrorText (Roon's load error texts, loading line) | missing |
 | MU-81 | Attribution | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| MU-82 | Audeze presets list | missing | missing |
-| MU-83 | Audeze "Customize": mix and filter type | missing | missing |
-| MU-84 | Audeze room emulation (`audeze_spatializer`) | missing | missing |
-| MU-85 | Sonarworks (`sonarworks_sr`) | missing | missing |
-| MU-86 | Radiance (room correction) | missing | missing |
+| MU-82 | Audeze presets list | done Muse.cpp:277 items.push_back({series, 0,  (Audeze presets: options grouped under their series headers) | missing |
+| MU-83 | Audeze "Customize": mix and filter type | done Muse.cpp:235 void App::addMuseControl (Customize: mix (Dry to Wet, percent) and filter type are generic controls) | missing |
+| MU-84 | Audeze room emulation (`audeze_spatializer`) | done Muse.cpp:235 void App::addMuseControl (room emulation controls) | missing |
+| MU-85 | Sonarworks (`sonarworks_sr`) | done Muse.cpp:235 void App::addMuseControl (title and switch only, like Roon) | missing |
+| MU-86 | Radiance (room correction) | done Muse.cpp:532 Radiance needs a license (measurement and target curve controls) | missing |
 
 ## Settings
 
