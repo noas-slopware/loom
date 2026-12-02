@@ -269,8 +269,15 @@ Item {
                                 required property var modelData
                                 required property int index
                                 spacing: Ui.spacingXS
-                                StyledText { visible: lk.index > 0; text: "\u00b7"; color: Theme.onSurfaceVariant }
-                                LinkText { text: lk.modelData.text; linkEnabled: !!lk.modelData.key; color: Theme.onSurfaceVariant; onActivated: root.linkActivated(lk.modelData.kind, lk.modelData.key) }
+                                StyledText { id: lkDot; visible: lk.index > 0; text: "\u00b7"; color: Theme.onSurfaceVariant }
+                                // The line's last link that doesn't fit elides at the row's text edge (a long album title ran
+                                // under the row's buttons on a phone); links past it get no width.
+                                LinkText {
+                                    width: Math.max(0, Math.min(implicitWidth, linkLine.width - lk.x - (lkDot.visible ? lkDot.width + lk.spacing : 0)))
+                                    visible: width > 0
+                                    elide: Text.ElideRight
+                                    text: lk.modelData.text; linkEnabled: !!lk.modelData.key; color: Theme.onSurfaceVariant; onActivated: root.linkActivated(lk.modelData.kind, lk.modelData.key)
+                                }
                             }
                         }
                     }
