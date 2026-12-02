@@ -135,6 +135,8 @@ Popup {
         if (root.oids.length > 0) { Roon.muse("itemAction", { kind: root.kind, oids: root.oids, action: "playlist", args: Object.assign({ playlist: playlistOid }, skip) }); return; }
         Roon.itemAction(root.kind, root.oid, "playlist", Object.assign({ playlist: playlistOid }, root.args, skip));
     }
+    // Screenshot / call-check hook: Create with this name typed.
+    function shotCreate(name) { newName.text = name; create(); }
     function create() {
         const name = newName.text.trim();
         if (name === "")
