@@ -35,6 +35,109 @@ using loom::base::jstr;
 
 namespace {
 
+// A smart playlist's AlbumCriteria / TrackCriteria as the browser view that produces it (albumsView / browserViews.tracks:
+// {filter, favorites, focus: [{column, id, text, exclude, min?, max?}], modes}): the inverse of focusCriteria
+// (AlbumFocus.cpp), as Roon's AlbumFocus / TrackFocus(criteria) constructors rebuild the focus for "Edit Focus".
+Json criteriaView(const ObjectGraph &g, const ValueMap &m, bool track)
+{
+    auto get = [&m](const std::string &k) { const auto it = m.find(k); return it == m.end() ? Value() : it->second; };
+    // An IList member of the value struct: an inline list blob (decodeInlineList, as the editors read theirs), else a list Value.
+    auto items = [&](const std::string &k, PropType t) {
+        const Value v = get(k);
+        if (v.isRef())
+            if (const RoonObject *o = g.object(v.refOid()))
+                return o->items;
+        if (ValueList l = v.toList(); !l.empty())
+            return l;
+        const loom::base::Bytes b = v.toByteArray();
+        return b.empty() ? ValueList() : g.decodeInlineList(b, t);
+    };
+    Json focus = Json::array();
+    auto add = [&focus](const std::string &col, const std::string &id, const std::string &text, bool ex) {
+        focus.push_back(Json{{"column", col}, {"id", id}, {"text", text}, {"exclude", ex}});
+    };
+    for (const bool ex : {false, true}) {
+        const std::string p = ex ? "Exclude" : "Require";
+        for (const auto &[member, col] : {std::pair<const char *, const char *>{"Genres", "genres"}, {"Labels", "labels"},
+                                          {"ChannelLayout", "channels"}})
+            for (const Value &v : items(p + member, PropType::String))
+                add(col, v.toString(), v.toString(), ex);
+        for (const auto &[member, col] : {std::pair<const char *, const char *>{"Performers", "performers"}, {"Composers", "composers"},
+                                          {"Production", "production"}, {"Locations", "storage"}, {"Tags", "tags"}})
+            for (const Value &v : items(p + member, PropType::Object)) {
+                const uint64_t oid = v.isRef() ? v.refOid() : v.toULongLong();
+                const RoonObject *o = g.object(oid);
+                add(col, std::to_string(oid), o ? (o->str("Name").empty() ? o->str("Title") : performerName(*o)) : std::string(), ex);
+            }
+        for (const auto &[member, col] : {std::pair<const char *, const char *>{"Types", "types"}, {"FileFormats", "format"},
+                                          {"SampleRates", "samplerate"}, {"BitsPerSample", "bitdepth"}})
+            if (!track || std::string(col) != "types")
+                for (const Value &v : items(p + member, PropType::Int))
+                    add(col, std::to_string(v.toInt()), std::to_string(v.toInt()), ex);
+        if (get(p + "IsPick").toBool())
+            add("rating", "picks", "Picks", ex);
+        int minRating = 11;
+        for (const Value &v : items(p + "Ratings", PropType::Int))
+            minRating = std::min(minRating, v.toInt());
+        if (minRating <= 10)
+            add("rating", std::to_string(minRating), std::to_string(minRating), ex);
+        if (const Value v = get(p + "InTheMostPlayedN"); v.isValid() && !v.isNull())
+            add("mostplayed", std::to_string(v.toInt()), std::to_string(v.toInt()), ex);
+        if (const Value v = get(p + "PlayedInLastNDays"); v.isValid() && !v.isNull())
+            add("played", std::to_string(v.toInt()), std::to_string(v.toInt()), ex);
+        if (const Value v = get(p + "ImportedInLastNDays"); v.isValid() && !v.isNull())
+            add("added", std::to_string(v.toInt()), std::to_string(v.toInt()), ex);
+        static const std::vector<std::pair<const char *, const char *>> other = {
+            {"IsMQA", "mqa"}, {"IsLive", "live"}, {"IsCompilation", "compilation"}, {"IsBootleg", "bootleg"}, {"HasLyrics", "lyrics"}};
+        for (const auto &[member, id] : other)
+            if (get(p + member).toBool())
+                add("other", id, id, ex);
+        static const std::vector<std::pair<const char *, const char *>> inspector = {
+            {"IsExportSupported", "exportable"}, {"IsBanned", "banned"}, {"IsIdentified", "identified"}, {"HasCorruptTracks", "corrupt"},
+            {"IsCorrupt", "corrupt"}, {"MultipleFileFormats", "multiformat"}, {"ContiguousTracks", "contiguous"}, {"HasGenres", "hasgenres"},
+            {"HasMainImage", "hascover"}, {"HasDate", "hasdate"}, {"HasBackCover", "backcover"}, {"HasLinerNotes", "linernotes"},
+            {"HasPdf", "pdf"}, {"HasAdditionalImages", "images"}, {"IsAvailableTrack", "available"}, {"IsAvailable", "available"}};
+        for (const auto &[member, id] : inspector)
+            if (get(p + member).toBool())
+                add("inspector", id, id, ex);
+        static const char *sizes[] = {"small", "medium", "large"};
+        for (const Value &v : items(p + "MainImageSizes", PropType::Int))
+            if (v.toInt() >= 0 && v.toInt() < 3)
+                add("inspector", sizes[v.toInt()], sizes[v.toInt()], ex);
+    }
+    if (get("RequireDuplicates").toBool())
+        add("inspector", "duplicates", "duplicates", false);
+    if (get("RequireHidden").toBool())
+        add("inspector", "hidden", "hidden", false);
+    // NullDate members: flexInt(year << 16 | month << 8 | day).
+    auto year = [&get](const char *k) {
+        const loom::base::Bytes b = get(k).toByteArray();
+        if (b.empty())
+            return 0;
+        BinaryReader r(b);
+        return int(r.flexInt() >> 16);
+    };
+    if (const int lo = year("MinDate"), hi = year("MaxDate"); lo || hi) {
+        Json f{{"column", "decade"}, {"id", std::to_string(lo ? lo / 10 * 10 : hi / 10 * 10)}, {"exclude", get("InvertDateRange").toBool()}};
+        f["min"] = lo;
+        f["max"] = hi;
+        f["text"] = lo == hi ? std::to_string(lo) : std::format("{}–{}", lo, hi);
+        focus.push_back(f);
+    }
+    for (const auto &[lo, hi, col] : {std::tuple<const char *, const char *, const char *>{"MinTrackCount", "MaxTrackCount", "trackcount"},
+                                      {"MinMediaCount", "MaxMediaCount", "disccount"}, {"MinLossyBitRate", "MaxLossyBitRate", "bitrate"}})
+        if (get(lo).isValid() || get(hi).isValid())
+            focus.push_back(Json{{"column", col}, {"id", col}, {"text", col}, {"exclude", false},
+                                 {"min", get(lo).toInt()}, {"max", get(hi).toInt()}});
+    Json modes = Json::object();
+    for (const auto &[member, col] : {std::pair<const char *, const char *>{"GenresMode", "genres"}, {"PerformersMode", "performers"},
+                                      {"ComposersMode", "composers"}, {"ProductionMode", "production"}, {"LabelsMode", "labels"}})
+        if (get(member).isValid())
+            modes[col] = get(member).toInt() == 1 ? "any" : "all";
+    return Json{{"filter", get("TextFilter").toString()}, {"favorites", get("RequireIsFavorite").toBool()},
+                {"focus", focus}, {"modes", modes}};
+}
+
 // Roon's IJumpTo.JumpType per browser and sort (AlbumFocus / PerformerFocus / TrackFocus / WorkFocus / HistoryFocus): string,
 // date, numeric, timelength, number (WorkFocus' PerformanceCount: not "numeric", so it takes the string path) or none.
 std::string jumpType(const std::string &page, const std::string &sort)
@@ -127,7 +230,7 @@ bool LiveSource2::handleBrowseCommand(const std::string &command, const Json &ar
 {
     static const std::set<std::string> mine = {
         "browserSections", "browserAlphaNav", "browserAlphaNavJump", "browserJump", "genreTree", "playlistFolderMove",
-        "copyPlaylistToFolder", "updateSmartPlaylist", "smartPlaylistFocus", "folderHeart", "openGenre",
+        "copyPlaylistToFolder", "updateSmartPlaylist", "smartPlaylistFocus", "smartPlaylistEdit", "folderHeart", "openGenre",
     };
     if (!mine.contains(command))
         return false;
@@ -377,7 +480,7 @@ bool LiveSource2::handleBrowseCommand(const std::string &command, const Json &ar
     // The playlist page's smart summary (dialog_playlist_edit_playlist_tag, focus.broo:2374-2414): the playlist's own criteria.
     // smartPlaylistFocus {oid} -> prop smartPlaylistFocus {oid, kind album | track, criteria (the AlbumQueryCriteria /
     // TrackQueryCriteria members the Core holds)}.
-    if (command == "smartPlaylistFocus") {
+    if (command == "smartPlaylistFocus" || command == "smartPlaylistEdit") {
         const uint64_t pl = loom::base::parseUInt64(jstr(args, "oid")).value_or(0);
         const RoonObject *p = m_session->graph().object(pl);
         if (!p)
@@ -388,8 +491,18 @@ bool LiveSource2::handleBrowseCommand(const std::string &command, const Json &ar
         const ValueMap m = crit.isRef() ? ValueMap() : crit.toMap();
         for (const auto &[k, v] : m)
             members[k] = v.toJson();
+        // `view` / `page`: the criteria as the browser view that makes them (Roon's "Edit Focus" re-opens the browser with
+        // the playlist's focus, $Gsmartplaylist_edit); smartPlaylistEdit {oid} applies it to that page.
+        const Json view = criteriaView(m_session->graph(), m, tracks);
         pset(m_roon, "smartPlaylistFocus", Json::object({{"oid", std::to_string(pl)}, {"kind", tracks ? "track" : "album"},
-                                                         {"name", p->str("Name")}, {"criteria", members}}));
+                                                         {"name", p->str("Name")}, {"criteria", members},
+                                                         {"page", tracks ? "tracks" : "albums"}, {"view", view}}));
+        if (command == "smartPlaylistEdit") {
+            if (tracks)
+                handleCommand("browserView", Json::object({{"page", "tracks"}, {"view", view}}));
+            else
+                m_state.setAlbumsView(view);
+        }
         return true;
     }
     // Save an edited smart playlist (Roon's Edit Focus, then save): Playlists::UpdatePlaylist(pl, PlaylistParameters{AlbumCriteria |

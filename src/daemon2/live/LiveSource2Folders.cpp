@@ -8,6 +8,8 @@
 
 #include "roon2/intern/Calls.h"
 #include "roon2/intern/FolderCalls.h"
+#include "roon2/intern/PageCalls.h"
+#include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/Wire.h"
 
@@ -52,7 +54,7 @@ namespace live {
 const std::vector<std::string> kFolderRoles = {"key", "oid", "kind", "title", "subtitle", "detail", "image", "trailing",
                                                "albumKey", "trackKey", "location", "path", "number", "name", "length",
                                                "albumArtist", "artist", "composer", "album", "format", "date", "added",
-                                               "modified", "size", "plays", "lastPlayed"};
+                                               "modified", "size", "plays", "lastPlayed", "listenLater", "service"};
 
 // Sizes the way Roon prints them on a folder page: decimal units, one decimal ("110.6 MB").
 std::string fileSizeText(int64_t bytes)
@@ -191,6 +193,9 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
         // The row's heart (favourite / ban) and marks (folderbrowser.broo track rows, docs "Library browsers").
         row["favorite"] = profileFlag(o.field("IsFavorite"), profileId);
         row["banned"] = profileFlag(o.field("IsBanned"), profileId);
+        // The Listen Later mark and the source icon (TrackLite.IsListenLater, ContentSource), as the My Tracks rows have them.
+        row["listenLater"] = profileFlag(o.field("IsListenLater"), profileId);
+        row["service"] = serviceOf((o.fields.contains("ContentSource") ? o.field("ContentSource") : o.field("Source")).toInt());
         row["isLive"] = o.field("IsLive").toBool();
         row["available"] = o.fields.contains("IsAvailable") ? o.field("IsAvailable").toBool() : true;
         row["corrupt"] = o.field("IsCorrupt").toBool();
@@ -1170,6 +1175,32 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
         const std::string plName = plo ? loom::base::trimmed(plo->str("Name")) : std::string("the playlist");
         const std::string ok = std::format("Added {} to {}.", title, plName);
         const std::string failed = "Roon didn't add it to the playlist (%1).";
+        // dialog_playlist_duplicate_warning's "Skip duplicates" / "Add only new tracks": the add with exclude_duplicates
+        // (InsertMediaUnified, when the Core has SupportsPlaylistInsertionParameters).
+        const RoonObject *svcObj = g.object(playlists);
+        if (jbool(args, "excludeDuplicates") && svcObj && svcObj->field("SupportsPlaylistInsertionParameters").toBool()) {
+            const RoonObject *t = g.object(target);
+            std::string kindArg = "media";
+            std::vector<uint64_t> items;
+            if (k == "album" && t)
+                items.push_back(t->field("AlbumId").toULongLong());
+            else if (k == "artist")
+                kindArg = "performers", items.push_back(target);
+            else if (k == "composer")
+                kindArg = "composers", items.push_back(target);
+            else if (k == "performance")
+                kindArg = "performances", items.push_back(target);
+            else if (k == "playlist")
+                kindArg = "playlists", items.push_back(target);
+            else
+                items = trackIdsOf(k, target, args);
+            if (items.empty()) {
+                m_roon.notify("Nothing to add.");
+                return;
+            }
+            sendCall(playlists, calls::playlistInsertUnified(m_session->remoting(), pl, profileObjectOid(), true, kindArg, items), ok, failed);
+            return;
+        }
         if (k == "album") {
             sendCall(playlists, calls::playlistAddAlbums(pl, {target}), ok, failed);
         } else if (k == "artist") {
@@ -1192,6 +1223,25 @@ void LiveSource2::itemAction(const std::string &kind, uint64_t oid, const std::s
         const std::vector<uint64_t> ids = trackIdsOf(k, target, args);
         if (name.empty() || ids.empty())
             return;
+        // `folder` (a playlistFolders id): the picker's "New playlist" in the open folder: CreatePlaylistFromParameters
+        // {Profile, Name, PlaylistFolderId}, then add_media (Roon's Playlists.CreatePlaylist + the add).
+        if (const std::string folderHex = jstr(args, "folder"); !folderHex.empty()) {
+            const PlaylistCall c = createPlaylistCall(m_session->remoting(), profileObjectOid(), name, loom::base::fromHex(folderHex));
+            const auto life = m_life.guard();
+            m_session->call(playlists, "Playlists", c.method, c.paramTypes, c.args, [this, life, name, ids, playlists](const CallResult &r) {
+                if (!life)
+                    return;
+                const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+                if (!v.isRef() || !v.refOid()) {
+                    m_roon.notify(r.status == "Duplicate" ? std::string("Playlist already exists")
+                                                          : std::format("Roon didn't make the playlist ({}).", r.status));
+                    return;
+                }
+                sendCall(playlists, calls::playlistAddMedia(v.refOid(), ids), std::format("Made the playlist {}.", name),
+                         "Roon didn't add them to the playlist (%1).");
+            }, 15000);
+            return;
+        }
         sendCall(playlists, calls::playlistCreate(profileObjectOid(), name, ids), std::format("Made the playlist {}.", name),
                  "Roon didn't make the playlist (%1).");
         return;

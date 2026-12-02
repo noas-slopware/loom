@@ -507,6 +507,7 @@ TEST_CASE(rowModelDiffsLikeQt)
 
 #include "tst_daemon2_G.inc"
 #include "tst_daemon2_J.inc"
+#include "tst_daemon2_K.inc"
 
 TEST_CASE(modelStoreIds)
 {

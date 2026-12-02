@@ -7,6 +7,7 @@
 // commit improvements, add to library, favourite / ban, listen later).
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 #include "ItemMenu2.h"
 #include "PageProps2.h"
 
@@ -81,7 +82,7 @@ Json person(const RoonObject &p)
 // MediaSource bits (Local 1, Tidal 128, Qobuz 256, KKBox 2048) -> Roon's source key.
 std::string sourceKey(int src)
 {
-    return (src & 0x80) ? "tidal" : (src & 0x100) ? "qobuz" : (src & 0x800) ? "kkbox" : (src & 0x2000) ? "nugs" : (src & 1) ? "local" : "";
+    return (src & 0x80) ? "tidal" : (src & 0x100) ? "qobuz" : (src & 0x800) ? "kkbox" : (src & 0x1000) ? "nugs" : (src & 1) ? "local" : "";
 }
 
 } // namespace
@@ -91,6 +92,8 @@ std::string sourceKey(int src)
 void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<const RoonObject *> &tracks, Json &album) const
 {
     const ObjectGraph &g = m_session->graph();
+    // album_detail.genre_tag: the album's tags before its genres (AlbumLite.Tags).
+    album["tags"] = tagChips(g, al.ref("Tags"));
     album["version"] = al.str("Version");
     album["releaseDate"] = dateWords(al.field("ReleaseDate"));
     album["originalReleaseDate"] = dateWords(al.field("OriginalReleaseDate"));
@@ -258,6 +261,16 @@ void LiveSource2::trackDetailExtras(const RoonObject &t, Json &row) const
 
 Json live::textMentions(const std::string &text)
 {
+    return textLinksOf(text, false);
+}
+
+Json live::textLinks(const std::string &text)
+{
+    return textLinksOf(text, true);
+}
+
+Json live::textLinksOf(const std::string &text, bool works)
+{
     // [[<digits>|<name>]] (Roon's credit / text links); the low byte of the id is its Sooid type.
     Json out = Json::array();
     std::set<std::string> seen;
@@ -281,7 +294,10 @@ Json live::textMentions(const std::string &text)
         const unsigned type = unsigned(n & 0xFF);
         static const std::set<unsigned> performerTypes = {191, 167, 201, 206, 220, 49, 122, 172, 94, 99};
         static const std::set<unsigned> albumTypes = {195, 166, 200, 205, 219, 47, 121, 171, 62};
-        const char *kind = performerTypes.contains(type) ? "artist" : albumTypes.contains(type) ? "album" : nullptr;
+        // Utils.IsWorkId: RoonWork 193, BrokerWork 116, RoviWork 124, MusicBrainzWork 174, MungedWork 100.
+        static const std::set<unsigned> workTypes = {193, 116, 124, 174, 100};
+        const char *kind = performerTypes.contains(type) ? "artist" : albumTypes.contains(type) ? "album"
+                         : works && workTypes.contains(type) ? "work" : nullptr;
         if (!kind || !seen.insert(id).second)
             continue;
         out.push_back(Json::object({{"kind", kind}, {"key", id}, {"name", name}}));
@@ -964,7 +980,7 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
             return true;
         const std::string name = p->str("Name");
         const Call c = calls::checkDuplicate(m_session->remoting(), pl, kind, items);
-        m_session->call(svc->oid, c.service, c.method, c.types, c.args, [this, life, seq, pl, name](const CallResult &r) {
+        m_session->call(svc->oid, c.service, c.method, c.types, c.args, [this, life, seq, pl, name, newPlaylist = jbool(args, "newPlaylist")](const CallResult &r) {
             if (!life || seq != detail().duplicateSeq)
                 return;
             const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
@@ -976,14 +992,22 @@ bool LiveSource2::handleDetailCommand(const std::string &command, const Json &ar
             Json out = Json::object({{"playlist", std::to_string(pl)}, {"name", name}, {"status", r.success ? "ok" : r.status},
                                      {"total", total}, {"duplicates", dups}, {"source", source}});
             if (r.success && dups > 0) {
-                // Roon's words (dialog_playlist_duplicate_warning); which body goes with which case: inferred from the counts.
+                // dialog_playlist_duplicate_warning (addmenu.broo:3816-3819): all = duplicate_count == total_tracks, single =
+                // all and one duplicate, selection = duplicate_source Selection or Both, is_new_playlist from the opener.
+                const bool all = dups == total, single = all && dups == 1, selection = source == 2 || source == 3;
                 const std::string q = "\"" + name + "\"";
-                out["title"] = dups == 1 ? "Duplicate track found" : "Duplicate tracks found";
-                out["text"] = source == 2 ? "Your selection includes tracks that would create duplicates in your " + q + " playlist."
-                            : total == 1 ? "This track is already in your " + q + " playlist."
-                            : dups >= total ? "These tracks are already in your " + q + " playlist."
-                                            : "Some of these tracks are already in your " + q + " playlist.";
+                out["title"] = single ? "Duplicate track found" : "Duplicate tracks found";
+                out["text"] = newPlaylist || selection ? "Your selection includes tracks that would create duplicates in your " + q + " playlist."
+                            : single ? "This track is already in your " + q + " playlist."
+                            : all ? "These tracks are already in your " + q + " playlist."
+                                  : "Some of these tracks are already in your " + q + " playlist.";
                 out["detail"] = dups == 1 ? std::string("including 1 duplicate") : std::format("including {} duplicates", dups);
+                // The buttons per case: `add` = the add as asked, `addNew` = the same add with excludeDuplicates (itemAction
+                // playlist {excludeDuplicates: true}), `cancel` = nothing. The phone layout swaps the last pair's order.
+                auto button = [](const char *label, const char *action) { return Json{{"label", label}, {"action", action}}; };
+                out["buttons"] = newPlaylist || selection ? Json::array({button("Add anyway", "add"), button("Skip duplicates", "addNew")})
+                               : single || all ? Json::array({button("Don't add", "cancel"), button("Add anyway", "add")})
+                                               : Json::array({button("Add all tracks", "add"), button("Add only new tracks", "addNew")});
             }
             pset(m_roon, "playlistDuplicates", out);
         }, 15000);

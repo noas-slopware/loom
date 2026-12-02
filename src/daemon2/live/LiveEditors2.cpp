@@ -1105,6 +1105,12 @@ void EditorsImpl::save(LiveSource2 &s, const Json &args)
     if (bad)
         return;
     const bool importFlags = kind == "track" && (jstr(args, "importDate") == "creation" || jstr(args, "importDate") == "modification");
+    // `prefs` on one album or track: the same Preferences table as the multi editor (artwork, grouping, the album's tracks,
+    // import date: Many*Edit's units), as their own Library::Edit calls on this one id.
+    const std::vector<Call> prefCalls = (kind == "album" || kind == "track") && jget(args, "prefs").is_object()
+                                            ? manyPrefCalls(s, kind == "track", jget(args, "prefs"), {id}) : std::vector<Call>{};
+    if (!prefCalls.empty())
+        s.sendLibraryCalls(prefCalls, "Roon couldn't save the edits (%1).");
     if (members.empty() && discs.empty() && pending.uploads.empty() && !importFlags)
         return;
 

@@ -4,6 +4,7 @@
 // Port of src/daemon/LiveFocus.cpp.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -172,6 +173,11 @@ bool LiveSource2::handleFocusCommand(const std::string &command, const Json &arg
         return true;
     }
     if (command == "focusMore") {
+        // menu_focus_tags' whose-tags drop-down: `tagProfile` (a profile id: "My Tags" or another profile's) and
+        // `sharedTags` (include the tags with no profile). QueryInfo::GetTags(textfilter) has no profile argument, so the
+        // rows carry their owner and loomd keeps the chosen ones; neither given = every tag.
+        m_focusTagProfile = jstr(args, "tagProfile");
+        m_focusSharedTags = jhas(args, "sharedTags") ? std::optional<bool>(jbool(args, "sharedTags")) : std::nullopt;
         loadFocusMore(jstr(args, "column"), jstr(args, "filter"));
         return true;
     }
@@ -190,6 +196,13 @@ bool LiveSource2::handleFocusCommand(const std::string &command, const Json &arg
                                : smartPlaylistArgs(m_session->remoting(), profileObjectOid(), name, c), [this, alive, name](const CallResult &r) {
             if (!alive)
                 return;
+            // popup_create_playlist_smart's banner: "Enter a valid name" (InvalidName), else "There was an Unexpected
+            // error: <status>" (prop callResult, as dialog_new_folder_or_rename).
+            Json prop;
+            publishCallResult(prop, "createSmartPlaylist", r.success, r.success ? std::string() : r.status,
+                              r.success ? std::string() : r.status == "InvalidName" ? std::string("Enter a valid name")
+                                                                                    : "There was an Unexpected error: " + r.status);
+            m_roon.props().set("callResult", prop);
             m_roon.notify(r.success ? "Created the smart playlist \xE2\x80\x9C" + name + "\xE2\x80\x9D."
                                     : std::format("Roon didn't create the smart playlist ({}).", r.status));
             if (r.success)
@@ -333,7 +346,25 @@ void LiveSource2::loadFocusMore(const std::string &column, const std::string &fi
             if (seq != m_focusMoreSeq)
                 return true;
             bool complete = true;
-            const Json rows = focusMoreRows(session->graph(), column, items, &LiveSource2::displayName, &complete);
+            Json rows = focusMoreRows(session->graph(), column, items, &LiveSource2::displayName, &complete);
+            if (column == "tags" && rows.is_array()) {
+                // The TagLite's owner (TagLite.Profile; none = a shared tag), and the drop-down's choice.
+                Json kept = Json::array();
+                for (Json &row : rows) {
+                    const RoonObject *tg = session->graph().object(loom::base::parseUInt64(jstr(row, "id")).value_or(0));
+                    const RoonObject *owner = tg ? session->graph().object(tg->ref("Profile")) : nullptr;
+                    const std::string ownerId = owner ? loom::base::toHex(owner->field("ProfileId").toByteArray()) : std::string();
+                    row["profile"] = ownerId;
+                    row["profileName"] = owner ? owner->str("Name") : std::string();
+                    row["shared"] = tg && !tg->ref("Profile");
+                    const bool shared = jbool(row, "shared");
+                    const bool wantProfile = m_focusTagProfile.empty() || ownerId == m_focusTagProfile;
+                    const bool keep = shared ? m_focusSharedTags.value_or(true) : wantProfile;
+                    if (keep)
+                        kept.push_back(row);
+                }
+                rows = kept;
+            }
             m_roon.setFocusMore(Json{{"column", column}, {"rows", rows}, {"loading", !complete}});
             return complete;
         };

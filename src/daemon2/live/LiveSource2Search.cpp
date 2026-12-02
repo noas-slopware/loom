@@ -687,6 +687,15 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                    [albumsIn](const ObjectGraph &g, const Value &v, bool *c) {
                 Json out = Json::object();
                 out["moreFromArtist"] = albumsIn(g, v.get("InLibrary").refOid(), c);
+                // album_more_from_artist's second tab (albumdetails.broo:5126): AlbumMoreFromArtist.Timeline.Albums, titled
+                // "Popular releases" when Timeline.IsFallback, else "Selected discography".
+                const Value tl = v.get("Timeline");
+                const Value tlv = tl.isRef() ? Value() : tl;
+                const RoonObject *tlo = tl.isRef() ? g.object(tl.refOid()) : nullptr;
+                const Value albums = tlo ? tlo->field("Albums") : tlv.get("Albums");
+                const bool fallback = tlo ? tlo->field("IsFallback").toBool() : tlv.get("IsFallback").toBool();
+                out["moreFromArtistTimeline"] = albums.isRef() ? albumsIn(g, albums.refOid(), c) : Json::array();
+                out["moreFromArtistTimelineTitle"] = fallback ? "Popular releases" : "Selected discography";
                 return out;
             }, apply);
             loadAlbumMore(m_albumOid, apply);   // collaborators, similar performers (LiveDetail2.cpp)
@@ -758,6 +767,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                         if (!tg->str("Name").empty()) {
                             Json e = Json::object();
                             e["key"] = loom::base::toHex(tg->field("TagId").toByteArray());
+                            e["oid"] = std::to_string(tg->oid);   // the TagLite (tagItem / remove from tag)
                             e["name"] = tg->str("Name");
                             tags.push_back(e);
                         }
@@ -766,6 +776,12 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                     row["tags"] = tags;
                 }
                 row["plays"] = playCountFor(t->field("PlayInfo").toByteArray(), m_session->profileId());
+                {
+                    // album_detail.track_actions: "Last played " + when, from the same PlayInfo (as the My Tracks column).
+                    const Json cols = liveTrackColumns(g, *t, m_session->profileId(), true);
+                    row["lastPlayed"] = jget(cols, "lastPlayed");
+                    row["lastPlayedMs"] = jget(cols, "lastPlayedMs");
+                }
                 // Roon's ◉N: recordings of this track's composition, from Album::GetWorkCounts (loadWorkCounts);
                 // the page picks library-only or library + streaming by the libraryCounts pref.
                 if (const RoonObject *perf = g.object(t->ref("Performance")))

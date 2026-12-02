@@ -845,7 +845,23 @@ const std::set<std::string> &loomd2Additions()
                                              "website", "servicesText", "services", "lastConnectedMs", "email", "lastSeenText",
                                              "working", "withinWindow", "totalItems", "completedItems", "staleThresholdMinutes",
                                              "stale", "schedulingEnabled", "scheduleStartText", "scheduleEndText",
-                                             "pausedUntilText", "lastSuccessfulRunMs", "alertSnoozed"};
+                                             "pausedUntilText", "lastSuccessfulRunMs", "alertSnoozed",
+                                             // agent K (BACKEND-GAPS-FE, later items)
+                                             "lastPlayedMs", "age", "agedText", "links", "composerTags", "onlyDuplicates",
+                                             "compositionDates", "banned", "supportsGlobalBans", "supportsListenLater",
+                                             "albumArtist", "album", "format", "composer", "composers", "dateAdded",
+                                             "dateAddedMs", "dynamicRange", "dynamicRangeValue", "plays", "path", "listenLater",
+                                             "service", "images", "coverImage", "hasCustomCover", "collage", "shared",
+                                             "isRoonFolder", "subPlaylists", "subFolders", "fileSize", "relativePath", "bpp",
+                                             "imageType", "frontCover", "tooLarge", "performedByPeople", "composedBy",
+                                             "conductedBy", "featuring", "ensembles", "mainPerformers", "performedLabel",
+                                             "performedText", "recordingDate", "releaseDate", "dateText", "appearsOn",
+                                             "productManualUrl", "bridgeManualUrl", "shown", "hiddenCount", "shownCount", "location",
+                                             "nextScheduled", "mainPerformerCount", "mainPerformerCountIncludingHidden", "hiddenTrackCount",
+                                             "hiddenAlbumCount", "hiddenWorkCount", "localizedNamesEnabled", "profile", "profileName", "mine",
+                                             "itemCount", "itemKind", "itemsText", "albumKey", "page", "view", "inLibrary", "statusText", "status",
+                                             "trackRows", "moreFromArtistTimeline", "moreFromArtistTimelineTitle", "fileTags", "buttons",
+                                             "compositionDates", "oid", "importDate", "type"};
     return names;
 }
 
@@ -876,7 +892,7 @@ const std::vector<std::string> &loomd2CallAdditions()
                                                 "::GetExtendedTrackInfo(", "::GetAlbum(", "::GetOneBoxHeydayAlbums(",
                                                 "::GetOneBoxPerformerAlsoFrom(", "::GetOneBoxPerformerFeaturedCollaboration(",
                                                 "::GetOneBoxPerformerFeaturedCoveredPerformer(", "::GetOneBoxWorkTopConductors(",
-                                                "::GetOneBoxWorkTopEnsembles(", "::GetOneBoxAlbumMoreFromCollaborators(",
+                                                "::GetOneBoxWorkTopEnsembles(", "::GetOneBoxComposerTopEnsembles(", "::GetOneBoxAlbumMoreFromCollaborators(",
                                                 "::GetOneBoxAlbumSimilarPerformers(",
                                                 // parity round 2 (agent F): the album page's nugs boxes and more_from_genre
                                                 "Nugs::GetArtistRecentReleases(", "Nugs::GetPopularArtistReleases(",

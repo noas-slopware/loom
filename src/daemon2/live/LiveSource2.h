@@ -127,6 +127,8 @@ private:
     roon2::Sood m_sood;
     roon2::CoreInfo m_core;
     bool m_haveCore = false;
+    // After disconnectCore (Settings "Disconnect"): no automatic connect until chooseCore / connectManualCore.
+    bool m_choosingCore = false;
     // QPointer<Session> m_session: owned here; a replaced session is destroyed at the next turn of
     // the loop (deleteLater), and m_sessionConns (its signals into us) go with the replacement.
     std::unique_ptr<Session> m_session;
@@ -210,6 +212,8 @@ private:
     std::vector<uint64_t> m_focusHeld;
     std::vector<uint64_t> m_focusMoreHeld;
     int m_focusMoreSeq = 0;
+    std::string m_focusTagProfile;           // focusMore {tagProfile}: the Tags picker's profile ("" = any)
+    std::optional<bool> m_focusSharedTags;   // focusMore {sharedTags}: include shared tags (unset = yes)
     ScopedConnection m_focusConn;
     // Settings > General browsing/sort prefs, sent with every library query.
     intern2::BrowsePrefs m_browse;
@@ -389,6 +393,9 @@ private:
     void commitMerge(uint64_t primary);
     void loadMultiEdit(const std::string &kind, const std::vector<uint64_t> &oids);
     void saveMultiEdit(const Json &args);
+    // MultiWorkEdit (create_multi_work_edit): several compositions at once (LiveSelection2.cpp).
+    void loadMultiWorkEdit(const std::vector<uint64_t> &oids);
+    void saveMultiWorkEdit(const Json &args);
     void showFileInfoMany(const std::vector<uint64_t> &tracks);
     std::vector<uint64_t> m_selectionHeld;   // what a browser's Select all resolved to (GetSelected), held until the next one
     int m_deleteSeq = 0;              // a later preview (or clearDeletePreview) wins over an earlier one still running

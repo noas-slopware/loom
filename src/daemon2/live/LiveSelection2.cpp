@@ -15,8 +15,11 @@
 
 #include "roon2/intern/Args.h"
 #include "roon2/intern/Calls.h"
+#include "roon2/intern/EditCalls.h"
 #include "roon2/intern/GapCalls.h"
 #include "roon2/intern/MoreCalls.h"
+#include "roon2/intern/PageCalls.h"
+#include "roon2/intern/PlaylistCalls.h"
 #include "roon2/intern/ProfileData.h"
 #include "roon2/intern/SelectionCalls.h"
 #include "roon2/intern/Session.h"
@@ -619,10 +622,31 @@ void LiveSource2::selectionAction(const std::string &kind, const std::vector<uin
     }
     if (action == "playlist" || action == "newPlaylist") {
         const std::string name = loom::base::trimmed(jstr(args, "name"));
-        auto addTo = [this, k, oids, playlists, what](uint64_t pl, const std::string &plName) {
+        const bool skipDuplicates = jbool(args, "excludeDuplicates");
+        auto addTo = [this, k, oids, playlists, what, skipDuplicates](uint64_t pl, const std::string &plName) {
             const ObjectGraph &gr = m_session->graph();
             const std::string ok = std::format("Added {} to {}.", what, plName);
             const std::string failed = "Roon didn't add them to the playlist (%1).";
+            // "Skip duplicates" / "Add only new tracks" (dialog_playlist_duplicate_warning): method_add_* with
+            // exclude_duplicates = InsertMediaUnified when the Core has SupportsPlaylistInsertionParameters.
+            const RoonObject *svcObj = gr.object(playlists);
+            if (skipDuplicates && svcObj && svcObj->field("SupportsPlaylistInsertionParameters").toBool()) {
+                std::string kindArg = k == "artist" ? "performers" : k == "composer" ? "composers" : k == "performance" ? "performances"
+                                    : k == "playlist" ? "playlists" : "media";
+                std::vector<uint64_t> items;
+                for (uint64_t o : oids) {
+                    const RoonObject *x = gr.object(o);
+                    if (kindArg != "media")
+                        items.push_back(o);
+                    else if (x && k == "album" && x->field("AlbumId").isValid())
+                        items.push_back(x->field("AlbumId").toULongLong());
+                    else if (x && x->field("TrackId").isValid())
+                        items.push_back(x->field("TrackId").toULongLong());
+                }
+                if (!items.empty())
+                    sendCall(playlists, calls::playlistInsertUnified(m_session->remoting(), pl, profileObjectOid(), true, kindArg, items), ok, failed);
+                return;
+            }
             if (k == "album") {
                 sendCall(playlists, calls::playlistAddAlbums(pl, oids), ok, failed);
             } else if (k == "artist") {
@@ -647,6 +671,27 @@ void LiveSource2::selectionAction(const std::string &kind, const std::vector<uin
         }
         if (name.empty())
             return;
+        // dialog_playlist_picker_v2's "New playlist" in the open folder (`folder`: a playlistFolders id): Roon's
+        // Playlists.CreatePlaylist(profile, name, overwrite, folderid) = CreatePlaylistFromParameters(PlaylistParameters
+        // {Profile, Name, PlaylistFolderId}), then the items go in (add_media / add_albums / ...).
+        if (const std::string folderHex = jstr(args, "folder"); !folderHex.empty()) {
+            const PlaylistCall c = createPlaylistCall(m_session->remoting(), profileObjectOid(), name, loom::base::fromHex(folderHex));
+            const auto life = m_life.guard();
+            m_session->call(playlists, "Playlists", c.method, c.paramTypes, c.args, [this, life, name, addTo](const CallResult &r) {
+                if (!life)
+                    return;
+                if (!r.success) {
+                    m_roon.notify(r.status == "Duplicate" ? std::string("Playlist already exists")
+                                                          : std::format("Roon didn't make the playlist ({}).", r.status));
+                    return;
+                }
+                m_roon.notify(std::format("Made the playlist {}.", name));
+                const Value v = m_session->graph().decodeReturnValue(r.payload);
+                if (v.isRef() && v.refOid())
+                    addTo(v.refOid(), name);
+            }, 15000);
+            return;
+        }
         // New playlist: Playlists::Create with the tracks; other kinds go in after it exists.
         std::vector<uint64_t> ids;
         if (k == "track")
@@ -1081,6 +1126,10 @@ void LiveSource2::loadMultiEdit(const std::string &kind, const std::vector<uint6
 {
     const ObjectGraph &g = m_session->graph();
     const bool tracks = kind == "track";
+    if (kind == "work") {
+        loadMultiWorkEdit(oids);
+        return;
+    }
     if (!tracks && kind != "album")
         return;
     clearEditInfo();
@@ -1146,6 +1195,20 @@ void LiveSource2::loadMultiEdit(const std::string &kind, const std::vector<uint6
                 modification = modification || member(i, "FileModificationTime").isValid();
             }
             out["importDate"] = Json{{"fromCreation", creation}, {"fromModification", modification}};
+            // MultiTrackEdit's import date as a typed value (the six parts of DateTimeEditUnit): {mixed, value: local
+            // "YYYY-MM-DDTHH:MM:SS"}; saved through fields.importDate.
+            {
+                Json first;
+                bool mixed = false;
+                for (size_t i = 0; i < infos.size(); ++i) {
+                    const Json t = editors::dotnetLocalText(member(member(infos[i], "ImportDate").toMap(), "Value"));
+                    if (i == 0)
+                        first = t;
+                    else if (t != first)
+                        mixed = true;
+                }
+                fields["importDate"] = Json{{"mixed", mixed}, {"value", mixed ? Json() : first}};
+            }
         } else {
             for (const auto &[key, name] : std::vector<std::pair<const char *, const char *>>{
                      {"version", "Version"}, {"performedBy", "PerformedBy"}, {"country", "Country"}})
@@ -1158,6 +1221,16 @@ void LiveSource2::loadMultiEdit(const std::string &kind, const std::vector<uint6
                      {"compilation", "IsCompilation"}, {"live", "IsLive"}, {"bootleg", "IsBootleg"}, {"pick", "IsPick"},
                      {"explicit", "ContainsExplicitContent"}, {"hidden", "IsUserHidden"}})
                 fields[key] = multiUnit(infos, name, 0);
+            // MultiAlbumEdit's album type (the single editor's names: Main, Single, ..., edit.broo:3761).
+            {
+                Json t = multiUnit(infos, "Type", 1);
+                if (!jbool(t, "mixed") && t["value"].is_number()) {
+                    static const char *names[] = {"Main", "Single", "Compilation", "Other", "Unknown", "ExtendedPlay", "Soundtrack", "Show"};
+                    const int n = t["value"].get<int>();
+                    t["value"] = n >= 0 && n < 8 ? Json(names[n]) : Json(n);
+                }
+                fields["type"] = t;
+            }
             // Genres and labels: MultiStringsEditUnit starts empty (adds / dels only); the union is shown for reference.
             for (const auto &[key, name] : std::vector<std::pair<const char *, const char *>>{{"genres", "Genres"}, {"labels", "Labels"}}) {
                 std::vector<std::string> all;
@@ -1182,10 +1255,156 @@ void LiveSource2::loadMultiEdit(const std::string &kind, const std::vector<uint6
 // "modification"}: Multi*Edit.method_save (a field goes out when it changed and isn't mixed: optional units ClearEdits +
 // ClearBaseValue + EditValue, required units EditValue; genres / labels AddValues / RemoveValues) and Many*Edit.method_save
 // (PreferLocalValue per field), Library::Edit per 100 tracks / 10 albums.
+// editLoad {kind: "work", oids: [2..]}: MultiWorkEdit (create_multi_work_edit, dialog_edit_works "Composition editor"):
+// Library::GetWorkEditInfo(IEnumerable<WorkBase>) -> fields type, period, form ({mixed, value}), compositionStartDate /
+// compositionEndDate ({mixed, value: "YYYY[-MM[-DD]]"}) and composers {values: [{key, oid, name}], adds: [], removes: []}
+// (the union of every work's composers, MultiPerformersEditUnit).
+void LiveSource2::loadMultiWorkEdit(const std::vector<uint64_t> &oids)
+{
+    const ObjectGraph &g = m_session->graph();
+    clearEditInfo();
+    for (uint64_t o : oids) {
+        const RoonObject *x = g.object(o);
+        const uint64_t id = x ? x->field("WorkId").toULongLong() : 0;
+        if (!id)
+            continue;
+        m_multiEditOids.push_back(o);
+        m_multiEditIds.push_back(id);
+    }
+    if (m_multiEditOids.empty())
+        return;
+    m_editKind = "work";
+    m_multiEditMode = "multi";
+    const int n = int(m_multiEditOids.size());
+    Json base{{"kind", "work"}, {"oids", oidsJson(m_multiEditOids)}, {"count", n}, {"multi", true}, {"mode", "multi"},
+              {"title", "Composition editor"}, {"header", Json{{"title", selectionCountText("work", n, false)}}}, {"loading", true}};
+    m_roon.setEditInfo(base);
+    const int seq = m_editSeq;
+    const Call c{"Library", "GetWorkEditInfo", {"IEnumerable<WorkBase>", "ResultCallback<IList<WorkEditInfo>>"},
+                 Args().refCollection(m_multiEditOids).data()};
+    const auto life = m_life.guard();
+    m_session->call(m_session->serviceOid("Library"), c.service, c.method, c.types, c.args, [this, life, seq, base](const CallResult &r) {
+        if (!life || seq != m_editSeq)
+            return;
+        const ObjectGraph &gr = m_session->graph();
+        std::vector<ValueMap> infos;
+        if (r.success)
+            for (const Value &v : gr.decodeListReturn(r.payload))
+                infos.push_back(v.toMap());
+        Json out = base;
+        out["loading"] = false;
+        if (infos.empty()) {
+            out["failed"] = true;
+            m_roon.setEditInfo(out);
+            m_roon.notify(std::format("Roon didn't send the editor ({}).", r.status));
+            return;
+        }
+        Json fields = Json::object();
+        for (const auto &[key, name] : std::vector<std::pair<const char *, const char *>>{{"type", "Type"}, {"period", "Period"}, {"form", "Form"}})
+            fields[key] = multiUnit(infos, name, 2);
+        fields["compositionStartDate"] = multiUnit(infos, "CompositionStartDate", 3);
+        fields["compositionEndDate"] = multiUnit(infos, "CompositionEndDate", 3);
+        Json composers = Json::array();
+        std::set<uint64_t> seen;
+        for (const ValueMap &i : infos)
+            for (const Value &v : gr.decodeInlineList(member(member(i, "Composers").toMap(), "Values").toByteArray(), PropType::Object)) {
+                const RoonObject *p = v.isRef() ? gr.object(v.refOid()) : nullptr;
+                if (!p || !seen.insert(p->oid).second)
+                    continue;
+                composers.push_back(Json{{"key", std::to_string(p->field("PerformerId").toULongLong())}, {"oid", std::to_string(p->oid)},
+                                         {"name", performerName(*p)}});
+            }
+        fields["composers"] = Json{{"values", composers}, {"adds", Json::array()}, {"removes", Json::array()}};
+        out["fields"] = fields;
+        m_multiEditLoaded = fields;
+        m_roon.setEditInfo(out);
+    }, 30000);
+}
+
+// editSave {kind: "work", oids, fields}: MultiWorkEdit.method_save: one WorkEdit per work (50 to a Library::Edit) with the
+// changed, unmixed units: type / period / form / dates as EditOptionalRef (ClearEdits + ClearBaseValue + EditValue), composers
+// as EditList<long> AddValues / RemoveValues (PerformerIds; `adds` / `removes` take performer keys).
+void LiveSource2::saveMultiWorkEdit(const Json &args)
+{
+    Remoting &rem = m_session->remoting();
+    const Json fields = asObject(jget(args, "fields"));
+    std::vector<calls::EditMember> members;
+    auto changed = [&](const std::string &key, const Json &v) {
+        const Json was = jget(m_multiEditLoaded, key);
+        return !jbool(was, "mixed") ? jget(was, "value") != v : true;
+    };
+    for (const auto &[key, name] : std::vector<std::pair<const char *, const char *>>{{"type", "Type"}, {"period", "Period"}, {"form", "Form"}}) {
+        if (!jhas(fields, key) || !changed(key, jget(fields, key)))
+            continue;
+        const std::string v = loom::base::trimmed(jstr(fields, key));
+        members.push_back({name, calls::editOptionalRefUnit(rem, "string", calls::customEdit(v.empty() ? Value() : Value(v)))});
+    }
+    for (const auto &[key, name] : std::vector<std::pair<const char *, const char *>>{{"compositionStartDate", "CompositionStartDate"},
+                                                                                     {"compositionEndDate", "CompositionEndDate"}}) {
+        if (!jhas(fields, key) || !changed(key, jget(fields, key)))
+            continue;
+        bool ok = true;
+        const Bytes blob = editors::nullDateBlob(loom::base::trimmed(jstr(fields, key)), &ok);
+        if (!ok) {
+            m_roon.notify("Roon needs a date like 1999-12-31 (month and day are optional).");
+            return;
+        }
+        members.push_back({name, calls::editOptionalRefUnit(rem, "Sooloos.NullDate", calls::customEdit(blob.empty() ? Value() : Value(blob)))});
+    }
+    {
+        const Json comp = asObject(jget(fields, "composers"));
+        auto ids = [&](const char *k) {
+            std::vector<int64_t> out;
+            for (const Json &v : asArray(jget(comp, k)))
+                if (const uint64_t id = loom::base::parseUInt64(v.is_object() ? jstr(v, "key") : jstr(v)).value_or(0))
+                    out.push_back(int64_t(id));
+            return out;
+        };
+        const std::vector<int64_t> adds = ids("adds"), removes = ids("removes");
+        if (!adds.empty() || !removes.empty()) {
+            auto longs = [](const std::vector<int64_t> &xs) {   // IList<long> member, as the single editor's composers
+                std::vector<Bytes> els;
+                for (int64_t x : xs)
+                    els.push_back(calls::longElement(uint64_t(x)));
+                return calls::listMember(els);
+            };
+            Fields lf;
+            if (!adds.empty())
+                lf.push_back({"AddValues", Value(longs(adds))});
+            if (!removes.empty())
+                lf.push_back({"RemoveValues", Value(longs(removes))});
+            members.push_back({"Composers", buildStruct(rem, "Sooloos.Broker.Api.EditList<long>", lf)});
+        }
+    }
+    if (members.empty())
+        return;
+    std::vector<Call> cs;
+    for (size_t i = 0; i < m_multiEditIds.size(); i += 50) {
+        calls::LibraryEditParts parts;
+        for (size_t j = i; j < std::min(i + 50, m_multiEditIds.size()); ++j) {
+            Fields f{{"WorkId", Value(m_multiEditIds[j])}};
+            for (const auto &[name, bytes] : members)
+                f.push_back({name, Value(bytes)});
+            parts.works.push_back(buildStruct(rem, "Sooloos.Broker.Api.WorkEdit", f));
+        }
+        cs.push_back(calls::libraryEditParts(rem, parts));
+    }
+    const auto life = m_life.guard();
+    const std::vector<uint64_t> oids = m_multiEditOids;
+    sendLibraryCalls(cs, "Roon couldn't save the edits (%1).", [this, life, oids] {
+        if (life && m_multiEditOids == oids)
+            loadMultiWorkEdit(oids);   // what the editor shows now
+    });
+}
+
 void LiveSource2::saveMultiEdit(const Json &args)
 {
     if (m_multiEditOids.empty() || m_editKind.empty())
         return;
+    if (m_editKind == "work") {
+        saveMultiWorkEdit(args);
+        return;
+    }
     const bool tracks = m_editKind == "track";
     Remoting &rem = m_session->remoting();
     const Json fields = asObject(jget(args, "fields"));
@@ -1239,6 +1458,17 @@ void LiveSource2::saveMultiEdit(const Json &args)
         optionalString("performanceLocation", "PerformanceLocation");
         optionalDate("performanceStartDate", "PerformanceStartDate");
         optionalDate("performanceEndDate", "PerformanceEndDate");
+        // A typed import date (EditRequiredVal<System.DateTime>, local "YYYY-MM-DDTHH:MM[:SS]"), kept in Local kind.
+        if (jhas(fields, "importDate") && jget(fields, "importDate").is_string() && changed("importDate", jget(fields, "importDate"))) {
+            const int64_t localKind = int64_t(uint64_t(2) << 62);   // DateTimeKind.Local in ToBinary's top bits
+            const int64_t raw = editors::dotnetFromLocalText(loom::base::trimmed(jstr(fields, "importDate")), localKind);
+            if (!raw) {
+                m_roon.notify("Roon needs a date and time like 1999-12-31 23:59:59.");
+                return;
+            }
+            members.push_back({"ImportDate", buildStruct(rem, "Sooloos.Broker.Api.EditRequiredVal<System.DateTime>",
+                                                         {{"EditValue", Value(uint64_t(raw))}})});
+        }
     } else {
         optionalString("version", "Version");
         if (jhas(fields, "performedBy") && changed("performedBy", jget(fields, "performedBy"))) {
@@ -1256,6 +1486,17 @@ void LiveSource2::saveMultiEdit(const Json &args)
         optionalBool("pick", "IsPick");
         optionalBool("explicit", "ContainsExplicitContent");
         optionalBool("hidden", "IsUserHidden");
+        // Album type (EditOptionalVal<AlbumType>, as the single editor's): a name ("Main", "Single", ...) or the number.
+        if (jhas(fields, "type") && !jget(fields, "type").is_null() && changed("type", jget(fields, "type"))) {
+            static const std::vector<std::string> names{"Main", "Single", "Compilation", "Other", "Unknown", "ExtendedPlay", "Soundtrack", "Show"};
+            const Json &tv = jget(fields, "type");
+            int n = tv.is_number() ? jint(tv) : -1;
+            for (size_t i = 0; n < 0 && i < names.size(); ++i)
+                if (names[i] == jstr(tv))
+                    n = int(i);
+            if (n >= 0)
+                members.push_back({"Type", calls::editOptionalValUnit(rem, "Sooloos.Broker.Api.AlbumType", calls::customEdit(Value(n)))});
+        }
         for (const auto &[key, name] : std::vector<std::pair<const char *, const char *>>{{"genres", "Genres"}, {"labels", "Labels"}}) {
             const Json f = asObject(jget(fields, key));
             const std::vector<std::string> adds = loom::base::jstringList(jget(f, "adds"));

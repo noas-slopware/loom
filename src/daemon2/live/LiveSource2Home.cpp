@@ -29,6 +29,7 @@
 #include <format>
 #include <iterator>
 #include <optional>
+#include <set>
 #include <utility>
 
 namespace loom::daemon2 {
@@ -929,10 +930,15 @@ bool LiveSource2::buildHome()
 
     // Genres for you: the featured cards (Performing the music of / Collaborators) with their tracks.
     Json featured = Json::array();
+    Json featuredRows;   // the last tracksOf's track rows: the card's "view all tracks" page (featured_*_view_all_tracks)
     auto tracksOf = [&](const ValueMap &card, Json *people) {
         std::vector<std::string> oids;
+        featuredRows = Json::array();
         for (const RoonObject *t : g.resolveItems(g.object(mv(card, "Tracks").refOid()))) {
             oids.push_back(std::to_string(t->oid));
+            Json row = trackRow(g, *t);
+            row.erase("_incomplete");
+            featuredRows.push_back(row);
             if (people && people->size() < 3) {
                 const RoonObject *al = g.object(t->ref("Album"));
                 const Json perf = [&] {
@@ -959,6 +965,7 @@ bool LiveSource2::buildHome()
             card["kind"] = "covered";
             card["label"] = "Performing the music of";
             card["tracks"] = tracks;
+            card["trackRows"] = featuredRows;
             card["people"] = people;
             featured.push_back(card);
         }
@@ -980,6 +987,7 @@ bool LiveSource2::buildHome()
             card["title"] = moreFromNames(names);
             card["people"] = who;
             card["tracks"] = tracksOf(c, nullptr);
+            card["trackRows"] = featuredRows;
             featured.push_back(card);
         }
     }
@@ -1020,8 +1028,31 @@ void LiveSource2::publishPlaylists()
         folder["parentId"] = parentHex;
         folder["custom"] = ftype == 0;
         folder["tidal"] = ftype == 5;
+        // PlaylistFolder.is_roon_folder (Custom, Profile or Shared), and dialog_delete_folder's "This folder contains N
+        // playlists and M subfolders.": get_all_sub_playlists / get_all_sub_folders (brooexposure_BROKERPlaylistFolder,
+        // breadth-first over Children; the playlists of the folder itself count, the folder itself does not).
+        folder["isRoonFolder"] = ftype == 0 || ftype == 1 || ftype == 2;
+        {
+            int subPlaylists = 0, subFolders = 0;
+            std::vector<const RoonObject *> queue{f};
+            std::set<uint64_t> seen{f->oid};
+            for (size_t i = 0; i < queue.size(); ++i) {
+                if (i > 0)
+                    ++subFolders;
+                const RoonObject *pls = g.object(queue[i]->ref("Playlists"));
+                subPlaylists += pls ? int(pls->items.size()) : 0;
+                for (const RoonObject *c : g.resolveItems(g.object(queue[i]->ref("Children"))))
+                    if (seen.insert(c->oid).second)
+                        queue.push_back(c);
+            }
+            folder["subPlaylists"] = subPlaylists;
+            folder["subFolders"] = subFolders;
+        }
         folders.push_back(folder);
     }
+    // Playlists.SupportsPlaylistCoverImages: Roon only shows a playlist's own CoverImage when the Core supports them
+    // (brooexposure_BROKERPlaylist.property_get_cover_image).
+    const bool coverImages = svc && svc->field("SupportsPlaylistCoverImages").toBool();
     Json rows = Json::array();
     for (const RoonObject *p : g.resolveItems(svc ? g.object(svc->ref("AllPlaylists")) : nullptr)) {
         if (p->str("Name").empty())
@@ -1060,6 +1091,30 @@ void LiveSource2::publishPlaylists()
         row["editable"] = !p->field("IsReadOnly").toBool() && (type == 5 || type == 15);
         row["folderId"] = folderHex;
         row["owner"] = ownerOid ? std::to_string(ownerOid) : std::string();
+        // The playlist cell (componentlibrary.broo:35121-35174): the custom cover when there is one; else one image when
+        // `images` has exactly one, else the four-quarter collage of images[0..3] (generic_album for the missing ones).
+        {
+            Json images = Json::array();
+            size_t count = 0;
+            for (const RoonObject *im : g.resolveItems(g.object(p->ref("Images")))) {
+                ++count;
+                std::string key;
+                if (images.size() < 4 && imageKeyFromUrl(im->str("Url"), key))
+                    images.push_back(key);
+            }
+            std::string cover;
+            if (coverImages)
+                if (const RoonObject *ci = g.object(p->ref("CoverImage")))
+                    imageKeyFromUrl(ci->str("Url"), cover);
+            row["images"] = images;
+            row["coverImage"] = cover;
+            row["hasCustomCover"] = !cover.empty();
+            row["collage"] = cover.empty() && count != 1;
+        }
+        // The shared mark (matter_global_icon: no owning profile) and the streaming type icon (streaming_service_name).
+        row["shared"] = !ownerOid;
+        row["playlistType"] = type;
+        row["service"] = type == 10 ? std::string("TIDAL") : type == 12 ? std::string("Qobuz") : type == 14 ? std::string("KKBOX") : std::string();
         rows.push_back(row);
     }
     m_roon.setPlaylistFolders(folders);
@@ -1122,6 +1177,7 @@ void LiveSource2::followZone()
         info["albumTitle"] = album ? albumTitle(*album) : std::string();
         info["format"] = t->str("Format");
         info["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
+        info["banned"] = profileFlag(t->field("IsBanned"), m_session->profileId());   // the heart's ban state
         // Now Playing's other pages: the artist (Roon's MainPerformer credit, else the first
         // performer), the album review and the composition text. Loaded once per track/artist
         // while the page is open; followZone runs every second, so the answers are kept in
@@ -1332,9 +1388,11 @@ void LiveSource2::loadShelf(const Json &a)
             loom::base::logWarning("loomd: {}: {}", key, r.status);
             if (offset == 0)
                 model->setTotal(model->count());
-            // Roon: "Error loading content" in the shelf's place; TIDAL's favourite artists "Failed to load aritists" (sic).
+            // Roon: "Error loading content" in the shelf's place; TIDAL's favourite artists "Failed to load aritists" (sic),
+            // Qobuz's "Failed to load artists" (desktopqobuz.broo:694).
             setModelStatus("shelf:" + key, r.status, type == "Tidal" && method == "GetFavoriteArtists" ? "Failed to load aritists"
-                                                                                                     : "Error loading content");
+                                                     : type == "Qobuz" && method == "GetFavoriteArtists" ? "Failed to load artists"
+                                                                                                         : "Error loading content");
             return;
         }
         clearModelStatus("shelf:" + key);

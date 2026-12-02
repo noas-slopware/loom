@@ -176,4 +176,17 @@ Call checkDuplicate(Remoting &rem, uint64_t playlist, const std::string &kind, c
     return {"Playlists", "CheckDuplicate", {"PlaylistDuplicateCheckParameters", "ResultCallback<PlaylistDuplicateCheckResult>"}, params};
 }
 
+Call playlistInsertUnified(Remoting &rem, uint64_t playlist, uint64_t profileObject, bool excludeDuplicates, const std::string &kind,
+                           const Oids &items)
+{
+    const std::string member = kind == "media" ? "MediaIds" : kind == "performers" ? "Performers" : kind == "composers" ? "Composers"
+                             : kind == "performances" ? "Performances" : "Playlists";
+    Fields f{{"ExcludeDuplicates", Value(excludeDuplicates)}, {member, Value(listMember(items, kind == "media"))}};
+    if (profileObject)
+        f.push_back({"Profile", Value(profileObject)});
+    const Bytes params = buildStruct(rem, kApi + "PlaylistInsertionParameters", f);
+    return {"Playlists", "InsertMediaUnified", {"Playlist", "PlaylistInsertionParameters", "ResultCallback<PlaylistInsertionResult>"},
+            Args().ref(playlist).data() + params};
+}
+
 } // namespace loom::intern2::calls

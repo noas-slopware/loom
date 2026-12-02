@@ -155,6 +155,14 @@ void numbersFromPath(const std::string &path, std::optional<int> &media, std::op
 
 } // namespace
 
+Json fileTagsJson(const FileTrack &f)
+{
+    Json out = Json::array();
+    for (const auto &[k, v] : f.fileTags)
+        out.push_back(Json{{"key", k}, {"value", v}});
+    return out;
+}
+
 FileTrack fileTrackOf(const ObjectGraph &g, const RoonObject &eti)
 {
     FileTrack f;
@@ -173,9 +181,22 @@ FileTrack fileTrackOf(const ObjectGraph &g, const RoonObject &eti)
         f.directory = f.path.substr(0, slash);
     // FileTagsMulti: IList<Tuple<string, string>>, keys upper-cased (MusicTags._MakeDictionary).
     Tags tags;
+    // brooexposure_BROKERExtendedTrackInfo.file_tags: FileTagsMulti.CleanFileTagsForDisplay() (RoonApp Extensions.cs: the
+    // BannedFileTags, as given or upper-cased, left out), for dialog_file_tags.
+    static const std::set<std::string> banned{"TIDALTRACKCOPYRIGHT", "TIDALIMPORTDATE", "QOBUZIMPORTDATE", "KKBOXIMPORTDATE", "SAMPLERATE",
+                                              "BITSPERSAMPLE", "CHANNELS", "FORMAT", "FILE_SIGNATURE", "AUDIO_SIGNATURE", "COVER_SIGNATURE",
+                                              "FRAMECOUNT", "COVER_SIZE", "IMAGEFILEKEYS", "LENGTHMS", "BITRATE", "LENGTH", "COVER",
+                                              "ORIGINALPATH", "FORMATDETECTVERSION", "CHANNELLAYOUT"};
     for (auto [k, v] : ObjectGraph::decodeStringPairs(eti.field("FileTagsMulti").toByteArray())) {
         if (k.empty())
             continue;
+        {
+            std::string upper = k;
+            for (char &c : upper)
+                c = char(std::toupper(uint8_t(c)));
+            if (!banned.contains(k) && !banned.contains(upper))
+                f.fileTags.push_back({k, v});
+        }
         for (char &c : k)
             c = char(std::toupper(uint8_t(c)));
         tags.push_back({std::move(k), std::move(v)});
@@ -426,7 +447,7 @@ static void buildRows(Json &st, const std::vector<FileTrack> &files)
                     {"filename", slash == std::string::npos || slash + 1 == f.path.size() ? f.path : f.path.substr(slash + 1)},
                     {"title", f.title}, {"mediaNumber", f.mediaNumber ? Json(*f.mediaNumber) : f.mediaFromName ? Json(*f.mediaFromName) : Json(nullptr)},
                     {"trackNumber", f.trackNumber ? Json(*f.trackNumber) : f.trackFromName ? Json(*f.trackFromName) : Json(nullptr)},
-                    {"length", int(f.bestLengthMs / 1000)}};
+                    {"length", int(f.bestLengthMs / 1000)}, {"fileTags", fileTagsJson(f)}};
     };
     int bad = 0;
     for (size_t t = 0; t < tracks.size(); ++t) {

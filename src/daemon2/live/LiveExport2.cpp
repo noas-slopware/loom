@@ -246,6 +246,9 @@ struct LiveSource2::ExportState {
     std::shared_ptr<std::atomic<bool>> cancel;
     Json status = Json::object();
     std::shared_ptr<char> alive = std::make_shared<char>(0);
+    // The last group's request, for "Resume all" (Export.RetryAll: paused and failed groups run again; tracks the
+    // destination's .roonjournal already has with the same hash are skipped, as ExportGroup.Spin skips Success items).
+    Json lastArgs, lastInfo;
 };
 
 LiveSource2::ExportState &LiveSource2::exportState()
@@ -257,10 +260,12 @@ LiveSource2::ExportState &LiveSource2::exportState()
 
 bool LiveSource2::handleExportCommand(const std::string &command, const Json &args)
 {
-    if (command != "exportRun" && command != "exportCancel" && command != "exportRunClear")
+    if (command != "exportRun" && command != "exportCancel" && command != "exportRunClear" && command != "exportPauseAll"
+        && command != "exportResumeAll" && command != "exportCleanUp")
         return false;
     ExportState &E = exportState();
-    if (command == "exportCancel") {   // ExportGroup.Pause
+    // dialog_exports: "Pause all" (Export.PauseAll = ExportGroup.Pause on every active group).
+    if (command == "exportCancel" || command == "exportPauseAll") {   // ExportGroup.Pause
         if (E.cancel)
             *E.cancel = true;
         return true;
@@ -272,15 +277,29 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
         }
         return true;
     }
+    // "Clean up" (Export.RemoveAllCompleted): only a completed group leaves the list; paused and failed ones stay.
+    if (command == "exportCleanUp") {
+        if (!E.running && jstr(jget(E.status, "status")) == "Success") {
+            E.status = Json::object();
+            m_roon.props().set("exportRun", E.status);
+        }
+        return true;
+    }
+    const bool resume = command == "exportResumeAll";
+    if (resume && (E.running || E.lastInfo.is_null() || jstr(jget(E.status, "status")) == "Success" || E.status.empty()))
+        return true;   // Export.RetryAll: nothing paused or failed
     if (E.running || !m_session || m_session->state() != Session::State::Ready)
         return true;
-    const std::string dest = jstr(jget(args, "dest"));
+    const Json &runArgs = resume ? E.lastArgs : args;
+    const std::string dest = jstr(jget(runArgs, "dest"));
     if (dest.empty() || !fs::path(dest).is_absolute()) {
         m_roon.notify("Select destination folder for export");
         return true;
     }
-    const bool cleanUp = loom::base::jbool(jget(args, "cleanUp"));
-    const Json info = m_roon.props().get("exportInfo");
+    const bool cleanUp = loom::base::jbool(jget(runArgs, "cleanUp"));
+    const Json info = resume ? E.lastInfo : m_roon.props().get("exportInfo");
+    E.lastArgs = runArgs;
+    E.lastInfo = info;
     std::vector<uint64_t> tracks;
     for (const Json &t : jget(info, "tracks"))
         if (const auto oid = loom::base::parseUInt64(jstr(jget(t, "oid"))))

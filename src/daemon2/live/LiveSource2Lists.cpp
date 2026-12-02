@@ -257,7 +257,16 @@ void LiveSource2::openWork(const std::string &key)
                 complete = (composers.is_array() ? composers.size() : size_t(0)) >= cl->items.size();
             }
             const int length = w->field("LengthSeconds").toInt();
+            // brooexposure_BROKERWorkLite.property_get_composition_dates: "<start year>", "<start> - <end>" (either may be
+            // missing: "1910 - " / " - 1917"), "" when neither is set.
+            const Value cs = w->field("CompositionStartDate"), ce = w->field("CompositionEndDate");
+            const std::string ys = cs.isValid() && !cs.toByteArray().empty() ? std::to_string(ymdOf(cs).y) : std::string();
+            const std::string ye = ce.isValid() && !ce.toByteArray().empty() ? std::to_string(ymdOf(ce).y) : std::string();
+            const bool hasS = cs.isValid() && !cs.toByteArray().empty(), hasE = ce.isValid() && !ce.toByteArray().empty();
+            const std::string dates = !hasS && !hasE ? std::string() : hasS && hasE && ys == ye ? ys : ys + " - " + ye;
             mergeWork(seq, Json{{"title", jget(card, "title")},
+                                {"oid", std::to_string(lite)},
+                                {"compositionDates", dates},
                                 {"year", jget(card, "years")},
                                 {"composers", jget(card, "composers")},
                                 {"period", jget(card, "period")},
@@ -489,6 +498,15 @@ void LiveSource2::moreWork()
                 Json row = recordingRow(g, *items[i], workTitle, &complete);
                 if (!complete)
                     break;
+                // work_detail.open_performance.performance draws the same lines as the artist's recording row: "Conducted
+                // by", "Featuring", "Performed at" / "Performed", "Composed by" (artistRecordingRow, LiveDiscography2.cpp).
+                const Json more = artistRecordingRow(g, *items[i], jstr(jget(workNow, "view"), "ordering"), &complete);
+                if (!complete)
+                    break;
+                for (const char *k : {"performedByPeople", "composedBy", "conductedBy", "featuring", "ensembles", "mainPerformers",
+                                      "performedLabel", "performedText", "recordingDate", "releaseDate", "dateText", "appearsOn"})
+                    if (more.contains(k))
+                        row[k] = more[k];
                 row["index"] = i;
                 rows.push_back(row);
             }
@@ -667,6 +685,7 @@ void LiveSource2::loadComposerSections(const std::string &key, uint64_t lite)
     }, merge);
     const std::vector<std::pair<std::string, std::string>> people{{"GetOneBoxSimilarComposers", "similarComposers"},
                                                                   {"GetOneBoxComposerTopConductors", "topConductors"},
+                                                                  {"GetOneBoxComposerTopEnsembles", "topEnsembles"},
                                                                   {"GetOneBoxComposerTopPerformers", "topPerformers"}};
     for (const auto &entry : people) {
         const std::string method = entry.first;
@@ -842,6 +861,7 @@ void LiveSource2::fillQueue()
         row["available"] = !t->field("IsAvailable").isValid() || t->field("IsAvailable").toBool();
         row["corrupt"] = t->field("IsCorrupt").toBool();
         row["favorite"] = profileFlag(t->field("IsFavorite"), m_session->profileId());
+        row["banned"] = profileFlag(t->field("IsBanned"), m_session->profileId());   // the heart's ban state (TrackBase.IsBanned)
         row["hasLyrics"] = t->field("HasLyrics").toBool() || t->field("HasLRC").toBool();
         // [[performerId|Name]] links of the artist line, in order.
         Json links = Json::array();
@@ -936,7 +956,15 @@ void LiveSource2::loadTags(std::function<void()> then)
                     continue;
                 }
                 const bool explicitTag = t->typeName.ends_with("ExplicitTag") || t->typeName.ends_with("ExplicitTagLite");
+                // popup_tag_picker's profile drop-down ("My Tags" / a profile's name) and "Shared Tags" switch: TagLite.Profile,
+                // the owner (none = shared).
+                const RoonObject *owner = g.object(t->ref("Profile"));
+                const std::string ownerId = owner ? loom::base::toHex(owner->field("ProfileId").toByteArray()) : std::string();
                 rows.push_back(Json{{"oid", std::to_string(t->oid)},
+                                    {"profile", ownerId},
+                                    {"profileName", owner ? owner->str("Name") : std::string()},
+                                    {"shared", !t->ref("Profile")},
+                                    {"mine", owner && owner->field("ProfileId").toByteArray() == m_session->profileId()},
                                     {"name", t->str("Name")},
                                     {"count", t->field("ItemCount").toInt()},
                                     {"created", t->field("CreatedTime").toLongLong() & ((int64_t(1) << 62) - 1)},
@@ -1353,6 +1381,9 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
             }
             cm.emplace_back("Category", Value(cat));
         }
+        // {languages?}: the page's language pick (popup_radio_language_region_picker) filters every list of the page.
+        if (const auto langs = loom::base::jstringList(jget(args, "languages")); !langs.empty())
+            cm.emplace_back("RequireLanguages", Value(stringListMember(langs)));
         const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", cm);
         m_session->call(radio, "Radio", "BrowseCategories",
                         {"Sooid", "RadioBrowseCriteria", "ResultCallback<DataList<RadioCategory>>"},
@@ -1405,6 +1436,8 @@ void LiveSource2::loadList(const std::string &name, const Json &args)
             }
             m.emplace_back("Category", Value(cat));
         }
+        if (const auto langs = loom::base::jstringList(jget(args, "languages")); !langs.empty())
+            m.emplace_back("RequireLanguages", Value(stringListMember(langs)));
         const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.RadioBrowseCriteria", m);
         m_session->call(radio, "Radio", "BrowseChannels",
                         {"Sooid", "RadioBrowseCriteria", "int?", "ResultCallback<DataList<Channel>>"},

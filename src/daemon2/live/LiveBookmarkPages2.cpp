@@ -130,6 +130,10 @@ bool LiveSource2::handleBookmarkPageCommand(const std::string &command, const Js
                                     target["oid"] = std::to_string(o->oid);
                                     if (page == "album")
                                         target["key"] = jstr(jget(liveAlbumRow(g, *o), "key"));
+                                    else if (page == "artist")   // what openArtist takes (PerformerId)
+                                        target["key"] = std::to_string(o->field("PerformerId").toULongLong());
+                                    else   // the work page opens by WorkId (openWork)
+                                        target["key"] = std::to_string(o->field("WorkId").toULongLong());
                                     target["title"] = o->str(page == "artist" ? "Name" : "Title");
                                 }
                                 m_roon.props().set("bookmarkOpen", target);

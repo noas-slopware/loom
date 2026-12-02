@@ -164,6 +164,7 @@ Json publish(const AlbumizerModel &m)
                                   {"album", t.f.album.empty() ? std::string("Unknown Album") : t.f.album},
                                   {"artist", t.f.albumArtist.empty() ? std::string("Unknown Artist") : t.f.albumArtist},
                                   {"path", t.f.path}, {"duration", clock(int(t.f.bestLengthMs / 1000))},
+                                  {"fileTags", fileTagsJson(t.f)},   // the row's info icon: dialog_file_tags
                                   {"fileMediaNumber", t.f.mediaNumber ? Json(*t.f.mediaNumber) : t.f.mediaFromName ? Json(*t.f.mediaFromName) : Json(nullptr)},
                                   {"fileTrackNumber", t.f.trackNumber ? Json(*t.f.trackNumber) : t.f.trackFromName ? Json(*t.f.trackFromName) : Json(nullptr)},
                                   {"edited", bool(t.media || t.track)},
@@ -687,8 +688,12 @@ bool EditorsImpl::handleAlbumizer(LiveSource2 &s, const std::string &command, co
             // The first track's album now is the new one (GMS_go_album_details(newalbum)).
             const RoonObject *t = self->m_session->graph().object(firstTrack);
             Json out{{"saved", true}};
-            if (t && t->ref("Album"))
+            if (t && t->ref("Album")) {
                 out["album"] = std::to_string(t->ref("Album"));
+                // The album page opens by AlbumId (openAlbum key): the new album's, when its object has it already.
+                if (const RoonObject *al = self->m_session->graph().object(t->ref("Album")); al && al->field("AlbumId").isValid())
+                    out["albumKey"] = std::to_string(al->field("AlbumId").toULongLong());
+            }
             self->m_roon.setAlbumizer(out);
         }, 30000);
         return true;

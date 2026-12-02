@@ -63,4 +63,22 @@ std::string formatBackgroundWorkHour(int hour);
 // format_last_seen (settings.broo): "Just now", "N second(s) ago" ... "N day(s) ago", "Jan 5" up to 180 days, "" after.
 std::string formatLastSeen(int64_t whenMs, int64_t nowMs);
 
+// ---- agent K (the frontend round's later gaps) ----
+
+// dialog_new_folder_or_rename's banner (desktopplaylistbrowser.broo:515-526): "Enter a valid name", "This folder cannot be
+// renamed", "This folder does not support sub-folders", "Folder hierarchy is too deep.", else "There was an Unexpected error: <status>".
+std::string playlistFolderErrorText(const std::string &status);
+// dialog_export_to_folder's line (sync.broo:343-360) by objecttype: "1 artist will be exported" / "N playlists will be
+// exported" (sic: Roon's plural for artists), album(s), track(s), composition(s), playlist(s), composer(s), else item(s).
+// `kind` is loomd's (artist, album, track, work, playlist, composer, ...).
+std::string exportItemsText(const std::string &kind, int count);
+
+// A DataList<TagLite> as chips: [{key (TagId hex, what the tag page opens by), oid (the TagLite: tagItem), name}].
+loom::base::Json tagChips(const loom::intern2::ObjectGraph &g, uint64_t list);
+// NullDate.days_ago (brooexposure_NullDate): whole days from the date (missing month / day = 1) to today; -1 for no date.
+int64_t nullDateDaysAgo(const loom::intern2::Value &nullDate);
+// The artist page's age (artistdetails.broo:2864): only for an Individual with a birth date,
+// floor((birth.days_ago - (death ? death.days_ago : 0)) / 365.25); -1 otherwise.
+int performerAge(const loom::intern2::RoonObject &p);
+
 } // namespace loom::daemon2::live
