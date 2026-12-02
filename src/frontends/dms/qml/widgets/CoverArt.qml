@@ -40,7 +40,13 @@ Item {
     Image {
         id: img
         anchors.fill: parent
-        source: Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect))
+        // The picture loads only while the art has an area to draw it in. The effect below keeps its source in the scene
+        // graph even when the art is hidden with no size (the top bar avatar while the rail shows the profile button):
+        // a zero-size Image still makes the picture's texture in Qt's shared atlas but cannot draw it, so Qt uploads it
+        // there and drops its pixels, and the next item showing the same picture with mipmaps (the profile menu's
+        // avatar) has to copy it out of the atlas without pixels and cannot build its mipmaps ("QSGPlainTexture: Mipmap
+        // settings changed without having image data available").
+        source: root.width > 0 && root.height > 0 ? Ui.imageSource(Roon.artUrl(root.imageKey, root.requestSize, root.aspect)) : ""
         sourceSize: Qt.size(root.requestSize, root.requestSize)
         fillMode: Image.PreserveAspectCrop
         smooth: true
