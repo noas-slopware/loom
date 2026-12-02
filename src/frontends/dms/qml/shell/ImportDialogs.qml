@@ -1,7 +1,7 @@
 import QtQuick
 import Loom
 
-// Roon's importer surfaces: dropping files on the window (win_dragdrop: "Do you want to copy these files to your Roon library?",
+// Roon's importer surfaces: dropping files on the window (win_dragdrop: "Do you want to copy these files to your Loom library?",
 // "Copy these files to:", "Yes, copy!" -> importFiles {paths, location}), the duplicates dialog (win_import_dups), the import
 // location picker (win_importlocation_picker, "Add location"), "Add a folder" (dialog_add_music) and the Folders dialog
 // (dialog_settings_folders) that "Import error" leads to. Fill the window with it: the drop area covers it, the dialogs float.
@@ -40,7 +40,7 @@ Item {
     DDialog {
         id: confirm
         heading: "Import"
-        StyledText { width: parent.width; text: "Do you want to copy these files to your Roon library?"; font.pixelSize: Ui.fontSizeLarge; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { width: parent.width; text: "Do you want to copy these files to your Loom library?"; font.pixelSize: Ui.fontSizeLarge; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         StyledText { width: parent.width; text: root.paths.length === 1 ? root.paths[0] : root.paths.length + " items"; color: Theme.onSurfaceVariant; elide: Text.ElideMiddle }
         StyledText { text: "Copy these files to:"; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
         Repeater {
@@ -144,7 +144,7 @@ Item {
     DDialog {
         id: addMusic
         heading: "Add a folder"
-        StyledText { width: parent.width; text: "Choose this option to have Roon import your music, without moving or modifying your files."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { width: parent.width; text: "Choose this option to have Loom import your music, without moving or modifying your files."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         buttons: [ DButton { variant: "text"; text: "Cancel"; onClicked: addMusic.close() }, DButton { variant: "filled"; iconName: "create_new_folder"; text: "Add a folder"; onClicked: { addMusic.close(); root.addFolder(); } } ]
     }
     // dialog_settings_folders

@@ -69,12 +69,12 @@ Item {
                     }
                 }
             }
-            BusyIndicator { visible: root.rows.loading && root.rows.count === 0; running: visible; width: 64; height: 64 }
-            StyledText {
+            LoadingState { visible: root.rows.loading && root.rows.count === 0; width: parent.width }
+            EmptyState {
                 visible: !root.rows.loading && root.rows.count === 0
+                width: parent.width
+                icon: "category"
                 text: root.filterText !== "" ? "No genres match \"" + root.filterText + "\"" : "We didn't find any genres in your library"
-                color: Theme.onSurfaceVariant
-                font.pixelSize: Ui.fontSizeLarge
             }
         }
         delegate: Item {

@@ -268,13 +268,13 @@ DDialog {
             button: "Group track"; icon: "playlist_add_check"
             onAct: root.leaveThen(() => { root.close(); albumizer.begin({ tracks: [root.oid] }); })
         }
-        // Roon's "Visibility in Roon": Hide / Unhide act at once and close the editor.
+        // Roon's "Visibility in Loom": Hide / Unhide act at once and close the editor.
         Option {
             visible: root.isAlbum || root.isTrack
             readonly property bool hidden: !!root.unit("hidden").value
-            title: "Visibility in Roon"
+            title: "Visibility in Loom"
             text: hidden ? (root.isAlbum ? "Unhides albums you’ve previously hidden in Roon. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Roon. To see all hidden tracks, visit Settings.")
-                         : (root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings.")
+                         : (root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Loom, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Loom by default, although this can be changed from Settings.")
             button: (hidden ? "Unhide " : "Hide ") + root.word
             icon: hidden ? "visibility" : "visibility_off"
             onAct: { Roon.muse("libHide", { kind: root.kind, oids: [root.oid], hide: !hidden }); root.close(); }
@@ -311,7 +311,7 @@ DDialog {
             }
             DButton { id: deleteBtn; variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "delete_forever"; text: root.isAlbum ? "Delete album" : "Delete track"
                       onClicked: { const k = root.kind, o = root.oid; root.close(); Roon.requestRemoveFromLibrary(k, o); } }
-            StyledText { width: parent.width; text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            StyledText { width: parent.width; text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Loom library."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
         DButton { variant: "text"; iconName: "undo"; text: "Revert edits..."; buttonHeight: Ui.buttonHeightXS; onClicked: revert.begin(root.info.revert || []) }
     }
@@ -350,7 +350,7 @@ DDialog {
     DDialog {
         id: tracksHelp
         heading: "Edit tracks"
-        StyledText { width: parent.width; text: "To Edit tracks in Roon, select them with a right-click (or a long tap on touch) then choose Edit"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+        StyledText { width: parent.width; text: "To Edit tracks in Loom, select them with a right-click (or a long tap on touch) then choose Edit"; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         buttons: [ DButton { variant: "text"; text: "Close"; onClicked: tracksHelp.close() } ]
     }
     DiscsDialog { id: discs; edits: root.discEdits; onEdited: (m, e) => { const d = Object.assign({}, root.discEdits); d[m] = e; root.discEdits = d; } }

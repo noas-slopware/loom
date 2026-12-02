@@ -227,7 +227,7 @@ Flickable {
                 width: parent.width - Ui.spacingXL * 2 - discoverArrow.width - Ui.spacingL
                 spacing: Ui.spacingXS
                 StyledText { text: "Discover"; font.family: Theme.displayFontFamily; font.pixelSize: Ui.fontSizeDisplay; renderType: Text.QtRendering; color: Theme.onPrimaryContainer }
-                StyledText { width: parent.width; text: "Roon’s classic way to explore your library and re-discover music you’ve collected."; color: Theme.onPrimaryContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                StyledText { width: parent.width; text: "Loom’s classic way to explore your library and re-discover music you’ve collected."; color: Theme.onPrimaryContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             }
             Rectangle {
                 id: discoverArrow

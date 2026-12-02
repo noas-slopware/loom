@@ -194,7 +194,6 @@ Popup {
         case "goArtist": case "goComposer": case "goPerformer": return "person";
         case "goWork": return "library_music";
         case "fileInfo": return "info";
-        case "contributeEssentials": return "star";
         case "export": return "file_download";
         case "goFolder": return "folder_open";
         case "viewTracks": return "music_note";
@@ -399,22 +398,10 @@ Popup {
             else Roon.itemAction(root.callKind, oid, how, {});
             return;
         }
-        // "Contribute Essentials": Roon's Drops info dialog (drops_info_dialog).
-        if (id === "contributeEssentials" || (en.open && en.open.dialog === "dropsInfo")) { dropsInfo.open(); return; }
         // Everything else is a call loomd named: send it exactly as given (lyrics, credits, file info, folder, bans, queue remove,
         // "Save a local copy", "Dismiss from this list"...).
         if (en.call)
             Roon.muse(en.call.method, en.call.args || {});
-    }
-    DDialog {
-        id: dropsInfo
-        heading: "Drops"
-        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a caption from the person who shared it, so you can hear exactly what they heard in it." }
-        StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Make your own Drops, save finds to collections, and follow people whose taste you love." }
-        StyledText { width: parent.width; text: "Share the part that hits."; font.weight: Ui.fontWeightMedium }
-        buttons: [
-            DButton { variant: "text"; text: "Close"; onClicked: dropsInfo.close() }
-        ]
     }
     function heartTrigger() {
         const h = root.head.heart;

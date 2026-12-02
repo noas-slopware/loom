@@ -451,13 +451,13 @@ DDialog {
             StyledText { width: parent.width; text: "Groups multiple versions of the same album so they appear as a single cover in Roon. You can still access every version of the album by clicking “Other versions of this album”."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "library_books"; text: "Group alternate versions"; onClicked: { Roon.muse("versionsGroup", { oids: root.editOids }); root.close(); } }
         }
-        // Roon's "Visibility in Roon": Hide and Unhide, each with its text; they act at once and close the editor.
+        // Roon's "Visibility in Loom": Hide and Unhide, each with its text; they act at once and close the editor.
         Column {
             width: parent.width
             spacing: 2
-            StyledText { text: "Visibility in Roon"; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
+            StyledText { text: "Visibility in Loom"; font.weight: Ui.fontWeightMedium; topPadding: Ui.spacingS }
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility_off"; text: "Hide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: true }); root.close(); } }
-            StyledText { width: parent.width; text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Roon, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Roon by default, although this can be changed from Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            StyledText { width: parent.width; text: root.isAlbum ? "Sets these albums as hidden. By default, hidden albums are not shown in Loom, although this can be changed from Settings." : "Sets these tracks as hidden. Hidden tracks are not shown in Loom by default, although this can be changed from Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             DButton { variant: "tonal"; buttonHeight: Ui.buttonHeightXS; iconName: "visibility"; text: "Unhide " + root.noun; onClicked: { Roon.muse("libHide", { kind: root.kind, oids: root.editOids, hide: false }); root.close(); } }
             StyledText { width: parent.width; text: root.isAlbum ? "Unhides albums you’ve previously hidden in Roon. To see all hidden albums, visit Settings." : "Unhides tracks you’ve previously hidden in Roon. To see all hidden tracks, visit Settings."; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         }
@@ -494,7 +494,7 @@ DDialog {
         }
         StyledText {
             width: parent.width
-            text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Roon library."
+            text: "Permanently deletes files from your hard drive. Tracks from streaming services will be removed from your favorites on the streaming service, and will no longer appear in your Loom library."
             color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall
             wrapMode: Text.WordWrap; elide: Text.ElideNone
         }

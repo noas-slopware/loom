@@ -2,7 +2,7 @@ import QtQuick
 import Loom
 
 // Roon's "Add Music" dialog (dialog_add_music, offered by an empty Discover and an empty library): "Add a folder" with
-// "Choose this option to have Roon import your music, without moving or modifying your files." (Settings > Storage's add
+// "Choose this option to have Loom import your music, without moving or modifying your files." (Settings > Storage's add
 // dialog). Roon's TIDAL sign-up block is a service prompt and is left out; dropping files on the window imports by copy.
 DDialog {
     id: root
@@ -24,7 +24,7 @@ DDialog {
             anchors.verticalCenter: parent.verticalCenter
             spacing: Ui.spacingXS
             StyledText { width: parent.width; text: "Add a folder"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Choose this option to have Roon import your music, without moving or modifying your files." }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "Choose this option to have Loom import your music, without moving or modifying your files." }
         }
     }
     StyledText {
