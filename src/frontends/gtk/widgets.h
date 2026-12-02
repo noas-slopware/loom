@@ -124,6 +124,7 @@ public:
     void set(JsonObject *row);
     void setLines(const std::string &sub, const std::string &detail);
     void setWidth(int w);
+    void setTitleLines(int n);   // 2 in a grid, 1 on a shelf
     int baseSize() const { return m_opts.size; }
     bool round() const { return m_opts.round; }   // a shelf's cells share its width out so the last visible one ends on the gutter
     std::function<void(JsonObject *)> onOpen;   // default: open album / artist / playlist by kind
@@ -146,7 +147,7 @@ struct Shelf {
     GtkWidget *row = nullptr;      // GtkBox of items
     GtkWidget *header = nullptr;   // add extra widgets (toggle groups) after the title
     GtkWidget *more = nullptr;
-    void add(GtkWidget *item) const { gtk_box_append(GTK_BOX(row), item); }
+    void add(GtkWidget *item) const;   // a cell added here is a shelf's: its title keeps one line (a grid's wraps to two)
     void clear() const { clearChildren(row); }
 };
 Shelf shelf(const std::string &title, std::function<void()> onMore = {});

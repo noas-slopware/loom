@@ -109,44 +109,14 @@ GtkWidget *sortDropdown(const std::string &id, bool frequency, std::function<voi
 // A station tile: the picture with a play button, the name and the place; a click opens the station's page.
 GtkWidget *stationTile(JsonObject *r)
 {
-    GtkWidget *col = vbox(sp::s);
-    gtk_widget_set_size_request(col, 150, -1);
-    GtkWidget *ov = gtk_overlay_new();
-    GtkWidget *art = cover(jstr(r, "image"), 150, CoverShape::Square, "loom-radio-symbolic");
-    gtk_overlay_set_child(GTK_OVERLAY(ov), art);
-    GtkWidget *play = iconButton("media-playback-start-symbolic", "Play", {"circular", "osd"});
-    gtk_widget_set_halign(play, GTK_ALIGN_END);
-    gtk_widget_set_valign(play, GTK_ALIGN_END);
-    setMargins(play, sp::s);
-    J held(r);
-    onClick(play, [held] { S().call("activateRow", held); });
-    gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
-    gtk_box_append(GTK_BOX(col), ov);
-    GtkWidget *t = markupLabel("<a href=\"station\">" + esc(jstr(r, "title")) + "</a>", {"heading"});
-    {
-        const std::string skey = jstr(r, "key");
-        g_signal_connect_data(t, "activate-link", cb(+[](GtkLabel *, const char *, gpointer k) -> gboolean {
-            app().go("radiostation", {{"key", static_cast<const char *>(k)}});
-            return TRUE;
-        }), g_strdup(skey.c_str()), +[](gpointer d, GClosure *) { g_free(d); }, GConnectFlags(0));
-    }
-    gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
-    gtk_box_append(GTK_BOX(col), t);
-    GtkWidget *sub = label(jstr(r, "subtitle"), {"dim-label", "caption"});
-    gtk_label_set_ellipsize(GTK_LABEL(sub), PANGO_ELLIPSIZE_END);
-    gtk_label_set_max_width_chars(GTK_LABEL(sub), 1);
-    gtk_box_append(GTK_BOX(col), sub);
-    GtkWidget *stop = focusWrap(col);
-    const std::string key = jstr(r, "key");
-    onActivate(stop, [held] { S().call("activateRow", held); });
-    (void)key;
-    onContextMenu(col, [col, held](double x, double y) {
-        openItemMenuAt(col, x, y, "station", jstr(held.obj(), "oid"),
-                       J{{"title", jstr(held.obj(), "title")}, {"subtitle", jstr(held.obj(), "subtitle")}, {"image", jstr(held.obj(), "image")},
-                         {"stationKey", jstr(held.obj(), "key")}});
-    });
-    return stop;
+    // The same cell every other grid has (a cover that fills its column, play on hover, title and subtitle, the right-click menu): a click
+    // opens the station's page, the play button starts it.
+    CellOptions o{false, 168, true, "station"};
+    o.open = [](JsonObject *row) { app().go("radiostation", {{"key", jstr(row, "key")}}); };
+    auto *cell = new AlbumCell(o);
+    cell->onPlay = [](JsonObject *row) { S().call("activateRow", J(row)); };
+    cell->set(r);
+    return cell->widget();
 }
 
 // A category card (radio_category_mask): the picture with the name over it; opens the category's page.
@@ -181,8 +151,8 @@ GtkWidget *tilesFlow()
     gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
     gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
     gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 12);
-    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
-    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
+    gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::cell);
+    gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::cell);
     return fb;
 }
 
@@ -507,7 +477,6 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
                               [] { app().go("radioall", {{"section", "popular"}, {"title", "Popular stations"}}); });
     Section cats = section("Categories", nullptr, {});
     for (Section *s : {&recent, &local, &popular, &cats}) {
-        gtk_widget_set_margin_top(s->root, sp::l);
         gtk_box_append(GTK_BOX(p.body), s->root);
     }
     gtk_widget_set_name(recent.root, "radio-recent");
@@ -560,6 +529,7 @@ AdwNavigationPage *pageLiveRadioBrowser(const NavArgs &args)
         for (GtkWidget *w : {recent.root, local.root, popular.root, cats.root})
             if (network)
                 gtk_widget_set_visible(w, FALSE);
+        gtk_widget_set_visible(errorBox, gtk_widget_get_first_child(errorBox) != nullptr);   // an empty box would still take a 24 px gap of the page
     };
     for (const char *id : {"list:liveradio", "list:localradio", "list:recentradio", "list:radiocategories"})
         S().watchModel(p.body, id, [renderAll](const ModelChange &) { (*renderAll)(); });
@@ -633,7 +603,6 @@ AdwNavigationPage *pageRadioCategory(const NavArgs &args)
     Section stations = section("Stations", sortDropdown("popular", false, [renderAll] { (*renderAll)(); }),
                                [key, stationsTitle] { app().go("radioall", {{"section", "categorystations"}, {"title", *stationsTitle}, {"category", key}}); });
     for (Section *s : {&local, &cats, &stations}) {
-        gtk_widget_set_margin_top(s->root, sp::l);
         gtk_box_append(GTK_BOX(p.body), s->root);
     }
     *renderAll = [p, local, cats, stations, desc, status, stationsTitle] {

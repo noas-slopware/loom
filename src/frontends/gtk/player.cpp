@@ -190,7 +190,7 @@ void drawWave(GtkDrawingArea *area, cairo_t *cr, int w, int h, gpointer ud)
             sum += s->points[k];
         const double amp = cnt ? sum / double(cnt) / 255.0 : 0.0;
         const double bh = std::max(2.0, amp * (h - 4));
-        const double x = i * step + (w - n * step + (step - barW)) / 2.0;
+        const double x = i * step + (w - n * step + 1) / 2.0;   // the first bar starts on the widget's left edge
         const bool played = (i + 0.5) / n <= frac;
         cairo_set_source_rgba(cr, color.red, color.green, color.blue, played ? 1.0 : 0.32);
         cairo_rectangle(cr, x, (h - bh) / 2.0, barW, bh);
@@ -242,7 +242,7 @@ GtkWidget *seekBar()
     s->elapsed = label("", {"caption", "numeric", "dim-label"});
     s->remain = label("", {"caption", "numeric", "dim-label"}, 1.0f);
     gtk_widget_set_hexpand(s->remain, TRUE);
-    setMargins(times, 0, sp::m, 0, sp::m);
+    setMargins(times, 0, 0, 0, 0);   // the times sit under the ends of the bar, on the same edges as everything else in the column
     GtkWidget *loopIcon = gtk_image_new_from_icon_name("media-playlist-repeat-symbolic");
     GtkWidget *shuffleIcon = gtk_image_new_from_icon_name("media-playlist-shuffle-symbolic");
     for (GtkWidget *i : {loopIcon, shuffleIcon}) {

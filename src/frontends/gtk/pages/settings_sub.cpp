@@ -300,7 +300,9 @@ Form formDialog(const char *title, const char *okLabel, int height)
     AdwDialog *d = adw_dialog_new();
     adw_dialog_set_title(d, title);
     adw_dialog_set_content_width(d, 440);
-    adw_dialog_set_content_height(d, height);
+    (void)height;   // the form is as tall as its content (up to the window): a fixed height left an empty strip under a short one
+    adw_dialog_set_content_height(d, -1);
+    adw_dialog_set_follows_content_size(d, FALSE);
     GtkWidget *tv = adw_toolbar_view_new();
     GtkWidget *hdr = adw_header_bar_new();
     adw_header_bar_set_show_start_title_buttons(ADW_HEADER_BAR(hdr), FALSE);

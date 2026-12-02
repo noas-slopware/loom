@@ -22,12 +22,12 @@ constexpr const char *kCss = R"css(
 .svc-card .svc-title { font-weight: 800; }
 .svc-card button.circular { box-shadow: 0 1px 4px alpha(black, 0.35); }
 .svc-genre { border-radius: 12px; min-height: 64px; min-width: 168px; padding: 8px 14px; font-weight: 700; font-size: 1.1em; }
-.svc-track { border-radius: 10px; padding: 6px 4px 6px 6px; }
+.svc-track { border-radius: 10px; padding: 6px; }
+.svc-track-flow { margin: -6px; }   /* the rows' hover highlight reaches 6 px past their content: the flow takes it back, so the content sits on the gutter */
 .svc-track:hover { background-color: alpha(currentColor, 0.06); }
 .svc-explicit { background-color: alpha(currentColor, 0.14); border-radius: 3px; padding: 0 4px; font-size: 0.7rem; font-weight: 700; min-height: 14px; }
 .svc-date { margin-top: 6px; }
 .svc-after-date { margin-top: 0; }
-.svc-mix .svc-mix-play { box-shadow: 0 1px 6px alpha(black, 0.4); }
 )css";
 
 struct Held {
@@ -167,53 +167,14 @@ GtkWidget *playlistCard(int width, bool tidal)
 }
 
 // --- mix card --------------------------------------------------------------------------------
+// The same cell every other grid has (a cover that fills its column, play on hover, title and subtitle, the playlist's menu).
 GtkWidget *mixCard()
 {
-    auto held = std::make_shared<Held>();
-    GtkWidget *root = vboxFocus(sp::xs);
-    gtk_widget_add_css_class(root, "svc-mix");
-    gtk_widget_set_size_request(root, 168, -1);
-    gtk_widget_set_halign(root, GTK_ALIGN_CENTER);
-    gtk_widget_set_valign(root, GTK_ALIGN_START);
-    GtkWidget *ov = gtk_overlay_new();
-    GtkWidget *art = cover("", 168, CoverShape::Square, "loom-playlist-symbolic");
-    gtk_overlay_set_child(GTK_OVERLAY(ov), art);
-    GtkWidget *play = gtk_button_new_from_icon_name("media-playback-start-symbolic");
-    addClasses(play, {"circular", "suggested-action", "svc-mix-play"});
-    gtk_widget_set_halign(play, GTK_ALIGN_END);
-    gtk_widget_set_valign(play, GTK_ALIGN_END);
-    setMargins(play, sp::s);
-    gtk_overlay_add_overlay(GTK_OVERLAY(ov), play);
-    gtk_box_append(GTK_BOX(root), ov);
-    GtkWidget *title = label("", {"cell-title"});
-    gtk_widget_set_margin_top(title, sp::s);
-    ellipsized(title);
-    GtkWidget *sub = label("", {"dim-label", "caption"});
-    gtk_label_set_wrap(GTK_LABEL(sub), TRUE);
-    gtk_label_set_wrap_mode(GTK_LABEL(sub), PANGO_WRAP_WORD_CHAR);
-    gtk_label_set_lines(GTK_LABEL(sub), 2);
-    gtk_label_set_ellipsize(GTK_LABEL(sub), PANGO_ELLIPSIZE_END);
-    gtk_widget_set_size_request(sub, 168, 36);
-    gtk_box_append(GTK_BOX(root), title);
-    gtk_box_append(GTK_BOX(root), sub);
-    onClick(play, [held] { playPlaylist(held->row); });
-    onActivate(root, [held] {
-        if (held->row)
-            app().openPlaylist(jstr(held->row, "oid"));
-    });
-    onContextMenu(root, [root, held](double x, double y) {
-        if (held->row)
-            openRowMenuAt(root, x, y, "playlist", held->row);
-    });
-    attachSet(root, [held, art, title, sub, play](JsonObject *r) {
-        held->set(r);
-        coverSetKey(art, jstr(r, "image"));
-        gtk_label_set_text(GTK_LABEL(title), jstr(r, "title").c_str());
-        gtk_widget_set_tooltip_text(title, jstr(r, "title").c_str());
-        gtk_label_set_text(GTK_LABEL(sub), jstr(r, "subtitle").c_str());
-        gtk_widget_set_visible(sub, !jstr(r, "subtitle").empty());
-        gtk_widget_set_tooltip_text(play, ("Play " + jstr(r, "title")).c_str());
-    });
+    CellOptions o{false, 168, true, "playlist"};
+    auto *ac = new AlbumCell(o);
+    ac->onPlay = [](JsonObject *row) { playPlaylist(row); };
+    GtkWidget *root = ac->widget();
+    attachSet(root, [ac](JsonObject *r) { ac->set(r); });
     return root;
 }
 
@@ -540,8 +501,11 @@ struct ShelfCtx {
             flowAppend(items, cell);
         else if (sec.grid)
             flowAppend(items, cell);
-        else
+        else {
+            if (AlbumCell *ac = AlbumCell::from(cell))
+                ac->setTitleLines(1);   // a shelf's titles keep one line (a grid's wrap to two)
             gtk_box_append(GTK_BOX(items), cell);
+        }
         return cell;
     }
     void clear() const { clearChildren(items); }
@@ -683,7 +647,9 @@ GtkWidget *shelfFor(const Spec &specIn, const Section &sec)
         onClick(c->more, openThisMore);
         gtk_box_append(GTK_BOX(c->root), sectionHeader(sec.title, c->more));
         c->items = flow(1, 3, true);
-        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(c->items), sp::xs);
+        gtk_widget_add_css_class(c->items, "svc-track-flow");
+        gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(c->items), 0);                // the rows' own 6 px above and below make the 12 between them
+        gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(c->items), sp::m);        // + 6 + 6 of padding: 24 between two columns
         gtk_box_append(GTK_BOX(c->root), c->items);
     } else if (sec.grid) {
         c->root = vbox(sp::m);

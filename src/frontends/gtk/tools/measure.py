@@ -67,8 +67,16 @@ def components(mask):
 def frames(a, colour, off=0):
     """Boxes (x0, y0, x1, y1 exclusive right/bottom) of the 1 px frames drawn `off` px outside a widget's box."""
     boxes = []
-    for (x0, y0, x1, y1) in components(is_col(a, colour, 3)):
-        if x1 - x0 < 6 or y1 - y0 < 6:
+    m = is_col(a, colour, 40)   # a rounded frame's arcs are anti-aliased and leave gaps: grown by two pixels each way, the loop closes
+    g = np.zeros_like(m)
+    for dy in (-2, -1, 0, 1, 2):
+        for dx in (-2, -1, 0, 1, 2):
+            g |= np.roll(np.roll(m, dy, axis=0), dx, axis=1)
+    for (x0, y0, x1, y1) in components(g):
+        x0, y0, x1, y1 = x0 + 2, y0 + 2, x1 - 2, y1 - 2
+        if x1 - x0 < 10 or y1 - y0 < 10:
+            continue
+        if m[y0:y1 + 1, x0:x1 + 1].sum() > 3 * ((x1 - x0) + (y1 - y0)):   # a frame is a thin line round a box: a filled patch of that colour (a photo) is not one
             continue
         boxes.append((x0 + 1 + off, y0 + 1 + off, x1 - off, y1 - off))
     return sorted(boxes, key=lambda b: (b[1], b[0]))
@@ -93,7 +101,7 @@ def regions(a, top, dialog=False):
     if dialog:   # a dialog sheet floats on a dimmed page: its own background is the colour most of the middle has
         mid = a[H // 4:3 * H // 4, W // 4:3 * W // 4].reshape(-1, 3)
         vals, counts = np.unique(mid, axis=0, return_counts=True)
-        skin = {RED, PURPLE, MAGENTA, YELLOW, CYAN, GREEN, (255, 128, 0), (0, 0, 255)}
+        skin = {RED, PURPLE, MAGENTA, YELLOW, CYAN, GREEN, (255, 128, 0), (0, 0, 255), (0, 200, 160)}
         keep = [i for i in range(len(vals)) if tuple(int(v) for v in vals[i]) not in skin]
         bg = vals[keep][counts[keep].argmax()]
         m = (np.abs(a - bg).max(axis=2) <= 2)
@@ -106,7 +114,7 @@ def regions(a, top, dialog=False):
     L = find_left(a, top, H - 100, bg)
     def pure(y):
         row = a[y, L:]
-        return (is_col(row[None, :, :], GREEN, 24) | is_col(row[None, :, :], (255, 128, 0), 24))[0].mean() > 0.6
+        return (is_col(row[None, :, :], GREEN, 24) | is_col(row[None, :, :], (255, 128, 0), 24))[0].mean() > 0.97   # the bar's own edge rows are all painted: a page's row of tiles is not
     y = H - 1
     while y > H // 2 and pure(y):    # the bar's bottom edge
         y -= 1
@@ -173,7 +181,7 @@ def measure(path, top=48):
     for dy in (-2, -1, 0, 1, 2):
         for dx in (-2, -1, 0, 1, 2):
             near |= np.roll(np.roll(fr, dy, axis=0), dx, axis=1)
-    for colour in (PURPLE,):
+    for colour in (PURPLE, RED):   # a frame colour mixed into the background: the anti-aliased arcs of a rounded frame
         v = np.array(colour, float)[None, None, :] - rowbg
         w = a - rowbg
         t = (w * v).sum(axis=2) / np.maximum((v * v).sum(axis=2), 1)
@@ -211,10 +219,24 @@ def measure(path, top=48):
             for x in xs:
                 if abs(x - want) >= 3 and abs(x - want) <= 8 and not any(abs(x - o) <= 6 and o != x for o in xs):
                     flag('edge', f"{tag} edge x={x} in {len(d[x])} band(s), first y={d[x][0]}; gutter is x={want}")
+    # A grid of cells (a flow box or a grid view) gives every row the height of its tallest cell, so a row of one-line titles leaves the spare
+    # line under its meta line, and the ink gap above the next row of covers is the 18 px between cells plus that line. The rows' own pitch
+    # (cover top to cover top) is what must stay equal, and is checked below; such a gap is not a spacing flag.
+    ycov = is_col(a, CYAN) | is_col(a, YELLOW)
+    ycov[:, :L] = False
+    cover_tops = sorted(set(c[1] for c in components(ycov) if (c[2] - c[0]) >= 90 and (c[3] - c[1]) >= 90 and c[3] < B))
+    pitches = {cover_tops[i + 1] - cover_tops[i] for i in range(len(cover_tops) - 1)}
+    grid_rows = {t for t in cover_tops[1:]} if len(cover_tops) >= 2 and max(pitches) - min(pitches) <= 1 else set()
     gaps = {}
     ctx = {}
     for k in range(len(bands) - 1):
         g = bands[k + 1][0] - bands[k][1]
+        if any(abs(bands[k + 1][0] - t) <= 1 for t in grid_rows):
+            lines.append(f"  (row gap {g} px above the covers at y={bands[k + 1][0]}: a grid row, equal cover pitch {sorted(pitches)})")
+            continue
+        thin = any(b[1] - b[0] <= 3 and b[3] - b[2] >= 200 for b in (bands[k], bands[k + 1]))   # a card's own 1 px edge: its anti-aliasing puts it a pixel or two off the box
+        if thin and any(abs(g - sc) <= 2 for sc in SCALE):
+            continue
         gaps.setdefault(g, []).append(bands[k][1])
         ctx[(g, bands[k][1])] = f"above y={bands[k][0]}..{bands[k][1]} x={bands[k][2]}..{bands[k][3]}, below y={bands[k + 1][0]}..{bands[k + 1][1]} x={bands[k + 1][2]}..{bands[k + 1][3]}"
     lines.append("  gaps between ink bands: " + ", ".join(f"{g}x{len(v)}" for g, v in sorted(gaps.items())))
@@ -253,7 +275,7 @@ def measure(path, top=48):
                 lines.append(f"    {x0:5d} {y0:4d} {x1:5d} {y1:4d} | {x1 - x0:5d} {y1 - y0:4d}   {tag if f is g[0] else ''}")
                 if G and name == 'block' and x1 - x0 > 100 and x0 != LG:
                     flag('edge', f"{name} at y={y0} starts x={x0}, page column {LG}")
-                if G and name == 'block' and x1 - x0 > 100 and x1 != RG:
+                if G and name == 'block' and x1 - x0 > 100 and x1 != RG and not is_col(a[(y0 + y1) // 2:(y0 + y1) // 2 + 1, x0 + 40:x0 + 41], (255, 128, 0), 24).any():   # a text field of its own width (a filter) is no block of the column
                     flag('edge', f"{name} at y={y0} ends x={x1}, page column {RG}")
             if G and prev is None and name == 'block' and abs(gap - G) > 1 and gap < 100:
                 flag('gap', f"top margin {gap}, gutter {G}")
@@ -305,7 +327,7 @@ def measure(path, top=48):
         gs_all = [n for k in rhythm for c, n in k if c == '.']
         for k in rhythm:
             gs = [n for c, n in k if c == '.']
-            if sum(1 for c, n in k if c == 't') >= 3 and len(gs) >= 3 and gs[2] <= 8 and abs(gs[1] - gs[2]) > 1:   # a larger third gap is the row below, not a third line
+            if sum(1 for c, n in k if c == 't' and n >= 8) >= 3 and len(gs) >= 3 and gs[2] <= 8 and abs(gs[1] - gs[2]) > 1:   # a larger third gap is the row below, not a third line
                 flag('rhythm', f"title/subtitle/meta gaps {gs[1:3]} differ")
                 break
     for y0, xs in (shelf_rows.items() if G else []):
@@ -313,9 +335,9 @@ def measure(path, top=48):
         if len(xs) >= 2:
             gaps = [xs[i + 1][0] - xs[i][1] for i in range(len(xs) - 1)]
             lines.append(f"  cover row y={y0}: {len(xs)} covers, gaps {sorted(set(gaps))}, last ends x={xs[-1][1]} (column edge {RG})")
-            if max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE):
+            if max(gaps) <= 60 and (max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE)):   # covers of cards that sit far apart are not one row of cells
                 flag('gap', f"cover row y={y0} gaps {sorted(set(gaps))}")
-            if RG and G == 24 and RG - xs[-1][1] > 5 and RG - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 140 and len(xs) >= 3:
+            if RG and G == 24 and RG - xs[-1][1] > 5 and RG - xs[-1][1] < (xs[-1][1] - xs[-1][0]) + 18 and (xs[-1][1] - xs[-1][0]) > 140 and len(xs) >= 3:   # a row that stops a whole cell short is just a row with fewer cells:
                 flag('rag', f"cover row y={y0} stops at x={xs[-1][1]}, {RG - xs[-1][1]} px short of the column edge x={RG}")
 
     # ---- sidebar -----------------------------------------------------------------------------------------------------

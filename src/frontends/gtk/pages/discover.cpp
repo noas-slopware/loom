@@ -336,8 +336,8 @@ AdwNavigationPage *pageExploreGenre(const NavArgs &args)
             gtk_flow_box_set_selection_mode(GTK_FLOW_BOX(fb), GTK_SELECTION_NONE);
             gtk_flow_box_set_homogeneous(GTK_FLOW_BOX(fb), TRUE);
             gtk_flow_box_set_max_children_per_line(GTK_FLOW_BOX(fb), 10);
-            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::m);
-            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::m);
+            gtk_flow_box_set_column_spacing(GTK_FLOW_BOX(fb), sp::cell);
+            gtk_flow_box_set_row_spacing(GTK_FLOW_BOX(fb), sp::cell);
             for (JsonObject *r : rows) {
                 CellOptions o{false, 168, true, "album"};
                 o.select = sel;
