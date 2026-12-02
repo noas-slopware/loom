@@ -417,23 +417,27 @@ Item {
                 width: parent.width
                 spacing: 2
                 ListRow {
-                    width: parent.width; height: 72; first: true; restColor: Theme.surfaceContainerLow
+                    width: parent.width; height: Math.max(72, spAlbIcText.implicitHeight + Ui.spacingM * 2); first: true; restColor: Theme.surfaceContainerLow
                     onClicked: { smartPickerDialog.close(); root.openAlbumsFocus(); }
                     DIcon { id: spAlbIc; anchors.verticalCenter: parent.verticalCenter; name: "album"; color: Theme.primary }
                     Column {
-                        anchors.left: spAlbIc.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
-                        StyledText { text: "Albums"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
-                        StyledText { text: "Open My Albums Focus to build criteria and save a Smart Playlist."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                        id: spAlbIcText
+                        anchors.left: spAlbIc.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: "Albums"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        // wraps in a narrow dialog instead of running past the row's edge
+                        StyledText { width: parent.width; text: "Open My Albums Focus to build criteria and save a Smart Playlist."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     }
                 }
                 ListRow {
-                    width: parent.width; height: 72; last: true; restColor: Theme.surfaceContainerLow
+                    width: parent.width; height: Math.max(72, spTrkIcText.implicitHeight + Ui.spacingM * 2); last: true; restColor: Theme.surfaceContainerLow
                     onClicked: { root.smartMode = "tracks"; smartTrackName.input.forceActiveFocus(); }
                     DIcon { id: spTrkIc; anchors.verticalCenter: parent.verticalCenter; name: "music_note"; color: Theme.primary }
                     Column {
-                        anchors.left: spTrkIc.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter
-                        StyledText { text: "Tracks"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
-                        StyledText { text: "Create a dynamic track playlist from favourites or a text filter."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant }
+                        id: spTrkIcText
+                        anchors.left: spTrkIc.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: "Tracks"; font.pixelSize: Ui.fontSizeLarge; font.weight: Ui.fontWeightMedium }
+                        // wraps in a narrow dialog instead of running past the row's edge
+                        StyledText { width: parent.width; text: "Create a dynamic track playlist from favourites or a text filter."; font.pixelSize: Ui.fontSizeSmall; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                     }
                 }
             }

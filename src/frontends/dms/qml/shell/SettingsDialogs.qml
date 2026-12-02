@@ -79,7 +79,8 @@ Item {
               boundsBehavior: Flickable.StopAtBounds
               interactive: contentHeight > height
               ScrollBar.vertical: ScrollBar { policy: optsFlick.interactive ? ScrollBar.AsNeeded : ScrollBar.AlwaysOff }
-            Row {
+            // A Flow: on a phone the preview sits above the switches (side by side, the switches' labels had no room left).
+            Flow {
                 id: optsRow
                 width: parent.width
                 spacing: Ui.spacingXL
@@ -107,7 +108,7 @@ Item {
                     }
                 }
                 Column {
-                    width: parent.width - 208 - Ui.spacingXL
+                    width: Ui.compact ? parent.width : parent.width - 208 - Ui.spacingXL
                     spacing: 2
                     Repeater {
                         id: displayOpts
