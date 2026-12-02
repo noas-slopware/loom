@@ -436,7 +436,7 @@ Column {
             first: isFirst
             last: isLast
             restColor: Theme.surfaceContainerLow
-            StyledText { id: lab; anchors.verticalCenter: parent.verticalCenter; width: 96; font.pixelSize: Ui.fontSizeMedium }
+            StyledText { id: lab; anchors.verticalCenter: parent.verticalCenter; width: Ui.compact ? 80 : 96; font.pixelSize: Ui.fontSizeMedium }
             Item { id: slot; anchors.left: lab.right; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; height: 48 }
         }
         BandRow {
@@ -445,7 +445,7 @@ Column {
             controlItem: [
                 ChoiceField {
                     anchors.verticalCenter: parent.verticalCenter
-                    width: Math.min(260, parent.width - 120)
+                    width: Math.min(260, parent.width - 52 - Ui.spacingM)   // up to the switch (52), so a phone shows the type whole
                     options: root.typeOptions
                     value: root.band ? root.band.type : ""
                     // The field opens Roon's type picker (pictures and descriptions) instead of a bare list.

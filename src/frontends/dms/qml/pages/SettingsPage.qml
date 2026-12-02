@@ -1288,11 +1288,12 @@ Flickable {
             delegate: ListRow {
                 required property var modelData
                 width: parent.width
-                height: 56
+                // a label too long for a phone's row wraps onto a second line instead of losing its end
+                height: Math.max(56, updLabel.implicitHeight + Ui.spacingM * 2)
                 readonly property bool on: root.setup.update.mode === modelData.value
                 onClicked: Roon.muse("coreSetUpdateMode", { mode: modelData.value })
                 DIcon { id: radio; anchors.verticalCenter: parent.verticalCenter; name: parent.on ? "radio_button_checked" : "radio_button_unchecked"; color: parent.on ? Theme.primary : Theme.onSurfaceVariant }
-                StyledText { anchors.left: radio.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; font.pixelSize: Ui.fontSizeLarge }
+                StyledText { id: updLabel; anchors.left: radio.right; anchors.leftMargin: Ui.spacingM; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; text: modelData.text; font.pixelSize: Ui.fontSizeLarge; wrapMode: Text.WordWrap; maximumLineCount: 2 }
             }
         }
         DDialog {

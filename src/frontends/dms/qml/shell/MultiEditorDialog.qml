@@ -214,12 +214,15 @@ DDialog {
     }
     LoadingState { compact: true; visible: !root.ready && !root.failed; width: parent.width }
     EmptyState { compact: true; visible: root.failed; width: parent.width; icon: "error"; text: "Your Roon Server didn't send the editor." }
-    ConnectedButtonGroup {
+    // The tabs as the single editors draw them: chips that wrap (a phone cut the connected group off at its edge).
+    Flow {
+        width: parent.width
         visible: root.ready
-        options: [{ text: root.isAlbum ? "Album options" : "Track options", value: "options" }, { text: "Metadata preference", value: "preferences" }].concat(root.many ? [] : [{ text: root.isAlbum ? "Edit albums" : "Edit tracks", value: "metadata" }])
-        value: root.tab
-        labelMode: "all"
-        onSelected: v => root.tab = v
+        spacing: Ui.spacingS
+        Repeater {
+            model: [{ text: root.isAlbum ? "Album options" : "Track options", value: "options" }, { text: "Metadata preference", value: "preferences" }].concat(root.many ? [] : [{ text: root.isAlbum ? "Edit albums" : "Edit tracks", value: "metadata" }])
+            delegate: DChip { required property var modelData; text: modelData.text; selected: root.tab === modelData.value; onClicked: root.tab = modelData.value }
+        }
     }
 
     // Metadata: one row per field, its value or "Mixed".

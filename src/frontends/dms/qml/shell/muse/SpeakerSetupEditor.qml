@@ -16,7 +16,8 @@ Column {
             required property var modelData
             required property int index
             width: root.width
-            height: 124
+            // as tall as its fields: on a phone they wrap onto more lines (a fixed 124 cut them off)
+            height: Ui.spacingM + nm.height + Ui.spacingS + spkFlow.height + Ui.spacingM
             interactive: false
             first: index === 0
             restColor: Theme.surfaceContainerLow
@@ -36,6 +37,7 @@ Column {
                 font.pixelSize: Ui.fontSizeSmall
             }
             Flow {
+                id: spkFlow
                 anchors.top: nm.bottom
                 anchors.topMargin: Ui.spacingS
                 anchors.left: parent.left
