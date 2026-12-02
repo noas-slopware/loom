@@ -1453,8 +1453,17 @@ are given and the caller gave no `path` (src/core and loomd), so nugs shelves no
   "This folder does not support sub-folders", "Folder hierarchy is too deep.", "There was an Unexpected error: <status>"),
   `createSmartPlaylist` ("Enter a valid name" / "There was an Unexpected error: <status>") and `versionsGroup` (ok with
   `albumKey` / `albumOid` of the primary album, to open its versions as Roon does).
-- `exportPauseAll` (= exportCancel), `exportResumeAll` (Export.RetryAll: the last paused or failed group runs again; the
-  destination's .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: only a finished group goes).
+- Exports are Roon's client queue (Export.cs): every `exportRun {dest, cleanUp?}` adds a group made from the current
+  `exportInfo` to the active list, and the groups run one at a time (Export._Spin). Prop `exports {active, completed,
+  failed, isActive}`: rows `{id, status, statusText, location, started, ended?, trackCount, completedTrackCount,
+  failedTrackCount, playlistCount, completedPlaylistCount, failedPlaylistCount, progressText, failedText}` (dialog_exports,
+  topbar.broo:1914-1962: statusText "Exporting" / "Queued" / "Paused" / "" (Success) / "Failed, out of space" / "Failed,
+  destination not available" / "Failed, not authorized" / "Failed"; progressText "X of 1 track" / "X of N tracks", a
+  queued group "N tracks"; failedText "1 track failed" / "N tracks failed"; Roon lists failed, then active, then
+  completed). `exportRun` stays the running (or last) group's detail.
+- `exportPauseAll` (= exportCancel; Export.PauseAll: every active group Paused, the running one after its current track),
+  `exportResumeAll` (Export.RetryAll: failed groups back to the active list, Paused ones Pending; the destination's
+  .roonjournal skips what is done), `exportCleanUp` (RemoveAllCompleted: the completed list empties).
 - `disconnectCore`: the Server card's "Disconnect": both links drop, the chosen Core is forgotten, discovery keeps `cores`
   filled and nothing connects until `chooseCore` / `connectManualCore`.
 - `focusMore {column: "tags", tagProfile?, sharedTags?}`: the Tags picker's whose-tags drop-down; rows carry `profile`,

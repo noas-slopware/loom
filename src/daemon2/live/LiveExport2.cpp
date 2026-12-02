@@ -246,9 +246,18 @@ struct LiveSource2::ExportState {
     std::shared_ptr<std::atomic<bool>> cancel;
     Json status = Json::object();
     std::shared_ptr<char> alive = std::make_shared<char>(0);
-    // The last group's request, for "Resume all" (Export.RetryAll: paused and failed groups run again; tracks the
-    // destination's .roonjournal already has with the same hash are skipped, as ExportGroup.Spin skips Success items).
-    Json lastArgs, lastInfo;
+    // Roon's Export (Export.cs): GroupsActive (Pending, InProgress, Paused), GroupsCompleted, GroupsFailed. Each
+    // Export... adds a group to the active list; _Spin runs the first active group that isn't Paused, then the next.
+    // A group keeps its request (`args`: dest, cleanUp) and the exportInfo it was made from, so "Resume all"
+    // (RetryAll) runs it again; tracks the destination's .roonjournal already has with the same hash are skipped, as
+    // ExportGroup.Spin skips Success items. `status` is the group's row (prop exports).
+    struct Group {
+        int id = 0;
+        Json args, info, status;
+    };
+    std::vector<Group> active, completed, failed;
+    int nextId = 1;
+    int runningId = 0;
 };
 
 LiveSource2::ExportState &LiveSource2::exportState()
@@ -264,10 +273,15 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
         && command != "exportResumeAll" && command != "exportCleanUp")
         return false;
     ExportState &E = exportState();
-    // dialog_exports: "Pause all" (Export.PauseAll = ExportGroup.Pause on every active group).
-    if (command == "exportCancel" || command == "exportPauseAll") {   // ExportGroup.Pause
-        if (E.cancel)
+    // dialog_exports: "Pause all" (Export.PauseAll = ExportGroup.Pause on every active group; the running one stops
+    // after its current track, the worker reports it Paused).
+    if (command == "exportCancel" || command == "exportPauseAll") {
+        if (E.cancel && E.running)
             *E.cancel = true;
+        for (ExportState::Group &g : E.active)
+            if (g.id != E.runningId)
+                g.status["status"] = "Paused";
+        exportPublish();
         return true;
     }
     if (command == "exportRunClear") {
@@ -277,37 +291,165 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
         }
         return true;
     }
-    // "Clean up" (Export.RemoveAllCompleted): only a completed group leaves the list; paused and failed ones stay.
+    // "Clean up" (Export.RemoveAllCompleted): the completed groups leave the list; paused and failed ones stay.
     if (command == "exportCleanUp") {
+        E.completed.clear();
         if (!E.running && jstr(jget(E.status, "status")) == "Success") {
             E.status = Json::object();
             m_roon.props().set("exportRun", E.status);
         }
+        exportPublish();
         return true;
     }
-    const bool resume = command == "exportResumeAll";
-    if (resume && (E.running || E.lastInfo.is_null() || jstr(jget(E.status, "status")) == "Success" || E.status.empty()))
-        return true;   // Export.RetryAll: nothing paused or failed
-    if (E.running || !m_session || m_session->state() != Session::State::Ready)
+    // "Resume all" (Export.RetryAll): the failed groups go back to the active list, every Paused one becomes Pending.
+    if (command == "exportResumeAll") {
+        for (ExportState::Group &g : E.failed)
+            E.active.push_back(std::move(g));
+        E.failed.clear();
+        for (ExportState::Group &g : E.active)
+            if (jstr(jget(g.status, "status")) == "Paused" || jstr(jget(g.status, "status")) != "InProgress")
+                g.status["status"] = "Pending";
+        exportPublish();
+        exportSpin();
         return true;
-    const Json &runArgs = resume ? E.lastArgs : args;
-    const std::string dest = jstr(jget(runArgs, "dest"));
+    }
+    // exportRun: a new group (Export.ExportTracks / ExportAlbum / ... -> _QueueGroup) from the current exportInfo.
+    if (!m_session || m_session->state() != Session::State::Ready)
+        return true;
+    const std::string dest = jstr(jget(args, "dest"));
     if (dest.empty() || !fs::path(dest).is_absolute()) {
         m_roon.notify("Select destination folder for export");
         return true;
     }
-    const bool cleanUp = loom::base::jbool(jget(runArgs, "cleanUp"));
-    const Json info = resume ? E.lastInfo : m_roon.props().get("exportInfo");
-    E.lastArgs = runArgs;
-    E.lastInfo = info;
+    const Json info = m_roon.props().get("exportInfo");
+    int trackCount = 0;
+    for (const Json &t : jget(info, "tracks"))
+        if (loom::base::parseUInt64(jstr(jget(t, "oid"))))
+            ++trackCount;
+    if (trackCount == 0) {
+        m_roon.notify("Nothing to export.");
+        return true;
+    }
+    const bool isPlaylist = jstr(jget(info, "scope")) == "playlist" || jstr(jget(info, "scope")) == "mix";
+    ExportState::Group g;
+    g.id = E.nextId++;
+    g.args = args;
+    g.info = info;
+    g.status = Json{{"id", g.id}, {"status", "Pending"}, {"location", dest}, {"started", loom::base::currentMSecsSinceEpoch()},
+                    {"trackCount", trackCount}, {"completedTrackCount", 0}, {"failedTrackCount", 0},
+                    {"playlistCount", isPlaylist ? 1 : 0}, {"completedPlaylistCount", 0}, {"failedPlaylistCount", 0}};
+    E.active.push_back(std::move(g));
+    exportPublish();
+    exportSpin();
+    return true;
+}
+
+// Export._Spin: the first active group that isn't Paused runs; when it ends, the next one.
+void LiveSource2::exportSpin()
+{
+    ExportState &E = exportState();
+    if (E.running)
+        return;
+    for (const ExportState::Group &g : E.active)
+        if (jstr(jget(g.status, "status")) != "Paused") {
+            exportStart(g.id);
+            return;
+        }
+    exportPublish();
+}
+
+// The running group ended (Success, Paused or a failure status): it moves to its list as _Spin moves it, then the next
+// group runs.
+void LiveSource2::exportFinished(const std::string &status)
+{
+    ExportState &E = exportState();
+    const int id = std::exchange(E.runningId, 0);
+    for (auto it = E.active.begin(); it != E.active.end(); ++it) {
+        if (it->id != id)
+            continue;
+        for (const auto &[k, v] : E.status.items())
+            if (k != "title" && k != "running" && k != "dest")
+                it->status[k] = v;
+        it->status["status"] = status;
+        it->status["ended"] = loom::base::currentMSecsSinceEpoch();
+        if (status == "Success") {
+            E.completed.push_back(std::move(*it));
+            E.active.erase(it);
+        } else if (status != "Paused" && status != "Pending" && status != "InProgress") {
+            E.failed.push_back(std::move(*it));
+            E.active.erase(it);
+        }
+        break;
+    }
+    exportPublish();
+    exportSpin();
+}
+
+// prop exports {active, completed, failed, isActive}: dialog_exports' rows (topbar.broo:1914-1962), failed first, then
+// active, then completed, as its data source joins them. statusText: "Exporting" (InProgress), "Queued" (Pending),
+// "Paused", "" (Success), "Failed, out of space" (QuotaExceeded), "Failed, destination not available" (NotFound /
+// NotAvailable), "Failed, not authorized" (Unauthorized), "Failed"; progressText "X of 1 track" / "X of N tracks"
+// (Pending: "N tracks"); failedText "1 track failed" / "N tracks failed".
+void LiveSource2::exportPublish()
+{
+    using loom::base::jhas;
+    using loom::base::jint;
+    ExportState &E = exportState();
+    auto row = [&](const ExportState::Group &g) {
+        Json r = g.status;
+        if (g.id == E.runningId)
+            for (const char *k : {"completedTrackCount", "failedTrackCount", "completedPlaylistCount", "failedPlaylistCount", "current"})
+                if (jhas(E.status, k))
+                    r[k] = jget(E.status, k);
+        const std::string st = g.id == E.runningId ? std::string("InProgress") : jstr(jget(r, "status"));
+        r["status"] = st;
+        r["statusText"] = st == "InProgress"      ? "Exporting"
+                          : st == "Pending"       ? "Queued"
+                          : st == "Paused"        ? "Paused"
+                          : st == "Success"       ? ""
+                          : st == "QuotaExceeded" ? "Failed, out of space"
+                          : st == "NotFound" || st == "NotAvailable" ? "Failed, destination not available"
+                          : st == "Unauthorized"  ? "Failed, not authorized"
+                                                  : "Failed";
+        const int x = jint(r, "completedTrackCount");
+        const int y = jint(r, "trackCount");
+        r["progressText"] = st == "Pending" ? (y == 1 ? std::string("1 track") : std::format("{} tracks", y))
+                            : st == "Success" ? std::string()
+                                              : std::format("{}{}", x, y == 1 ? std::string(" of 1 track") : std::format(" of {} tracks", y));
+        const int failedCount = jint(r, "failedTrackCount");
+        r["failedText"] = failedCount <= 0 ? std::string() : failedCount == 1 ? std::string("1 track failed") : std::format("{} tracks failed", failedCount);
+        return r;
+    };
+    Json out = Json::object();
+    for (const auto &[name, list] : {std::pair<const char *, const std::vector<ExportState::Group> *>{"active", &E.active},
+                                     {"completed", &E.completed}, {"failed", &E.failed}}) {
+        Json a = Json::array();
+        for (const ExportState::Group &g : *list)
+            a.push_back(row(g));
+        out[name] = a;
+    }
+    out["isActive"] = E.running;
+    m_roon.props().set("exports", out);
+}
+
+// One group runs (ExportGroup.Spin): exportInfo's tracks from when the group was made, into its dest.
+void LiveSource2::exportStart(int groupId)
+{
+    ExportState &E = exportState();
+    const ExportState::Group *grp = nullptr;
+    for (const ExportState::Group &g : E.active)
+        if (g.id == groupId)
+            grp = &g;
+    if (!grp || E.running || !m_session || m_session->state() != Session::State::Ready)
+        return;
+    const std::string dest = jstr(jget(grp->args, "dest"));
+    const bool cleanUp = loom::base::jbool(jget(grp->args, "cleanUp"));
+    const Json info = grp->info;
     std::vector<uint64_t> tracks;
     for (const Json &t : jget(info, "tracks"))
         if (const auto oid = loom::base::parseUInt64(jstr(jget(t, "oid"))))
             tracks.push_back(*oid);
-    if (tracks.empty()) {
-        m_roon.notify("Nothing to export.");
-        return true;
-    }
+    E.runningId = groupId;
     const bool playlist = jstr(jget(info, "scope")) == "playlist" || jstr(jget(info, "scope")) == "mix";
     const std::string playlistName = jstr(jget(info, "title"));
     E.running = true;
@@ -322,7 +464,6 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                     [this, alive, dest, cleanUp, playlist, playlistName](const CallResult &r) {
         if (alive.expired())
             return;
-        ExportState &E = exportState();
         auto fail = [this](const std::string &status) {
             ExportState &E = exportState();
             E.running = false;
@@ -330,6 +471,7 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
             E.status["status"] = status;
             E.status["title"] = "Export failed to complete";
             m_roon.props().set("exportRun", E.status);
+            exportFinished(status);
         };
         if (!r.success) {
             fail(r.status.empty() ? std::string("NotAvailable") : r.status);
@@ -416,6 +558,7 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         for (const auto &[k, v] : patch.items())
                             E.status[k] = v;
                         m_roon.props().set("exportRun", E.status);
+                        exportPublish();
                     });
                 };
                 const std::string tempDir = (fs::temp_directory_path() / (".roonexportdata-" + loom::base::uuidV4())).string();
@@ -651,6 +794,7 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                         items.push_back(Json{{"outputPath", j.outputPath}, {"status", j.status}});
                     E.status["items"] = items;
                     m_roon.props().set("exportRun", E.status);
+                    exportFinished(groupStatus);
                 });
             }).detach();
         };
@@ -681,7 +825,6 @@ bool LiveSource2::handleExportCommand(const std::string &command, const Json &ar
                             start();
                         });
     });
-    return true;
 }
 
 } // namespace loom::daemon2

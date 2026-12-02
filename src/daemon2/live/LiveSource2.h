@@ -661,6 +661,11 @@ private:
     std::shared_ptr<ImportState> m_import;
     ImportState &importState();
     struct ExportState;
+    // Roon's client export queue (Export.cs): groups run one at a time.
+    void exportStart(int groupId);
+    void exportSpin();
+    void exportFinished(const std::string &status);
+    void exportPublish();
     std::shared_ptr<ExportState> m_export;
     ExportState &exportState();
 
