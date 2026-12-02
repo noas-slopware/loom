@@ -316,6 +316,9 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("socket"), QStringLiteral("Connect to a custom loomd socket name."), QStringLiteral("name")});
     p.addOption({QStringLiteral("dry-run"), QStringLiteral("Pass --dry-run when spawning loomd.")});
     p.addOption({QStringLiteral("screenshot"), QStringLiteral("Render <page>:<png> and quit."), QStringLiteral("page:png")});
+    p.addOption({QStringLiteral("page"),
+                 QStringLiteral("Show <page> in the real window (no resize, no exit), then print \"loom-ready\" on stdout after --delay. For real-shell shots."),
+                 QStringLiteral("page")});
     p.addOption({QStringLiteral("size"), QStringLiteral("Window size WxH for screenshots."), QStringLiteral("WxH"), QStringLiteral("1280x800")});
     p.addOption({QStringLiteral("delay"), QStringLiteral("Milliseconds to wait before screenshot."), QStringLiteral("ms"), QStringLiteral("1000")});
     p.addOption({QStringLiteral("scroll"), QStringLiteral("Vertical scroll offset in px before screenshot."), QStringLiteral("px"), QStringLiteral("0")});
@@ -348,7 +351,7 @@ int main(int argc, char **argv)
     // Nothing leaves the sandbox: a screenshot, mock, dry or perf run never opens a URL or a file manager. Qt.openUrlExternally
     // goes through QDesktopServices, so one handler per scheme covers every call site; it only logs what would have opened.
     loom::UrlGuard urlGuard;
-    if (p.isSet(QStringLiteral("screenshot")) || p.isSet(QStringLiteral("mock")) || p.isSet(QStringLiteral("dry-run"))
+    if (p.isSet(QStringLiteral("screenshot")) || p.isSet(QStringLiteral("page")) || p.isSet(QStringLiteral("mock")) || p.isSet(QStringLiteral("dry-run"))
 #ifdef LOOM_PERF
         || p.isSet(QStringLiteral("perf"))
 #endif
@@ -461,10 +464,12 @@ int main(int argc, char **argv)
         runPerf(win, p.value(QStringLiteral("perf")));
     }
 #endif
-    if (p.isSet(QStringLiteral("screenshot")) && win) {
-        const QStringList parts = p.value(QStringLiteral("screenshot")).split(QLatin1Char(':'));
+    const bool stay = p.isSet(QStringLiteral("page"));   // real shell: show the page, keep running
+    if ((p.isSet(QStringLiteral("screenshot")) || stay) && win) {
+        const QStringList parts = (stay ? p.value(QStringLiteral("page")) : p.value(QStringLiteral("screenshot"))).split(QLatin1Char(':'));
         const QStringList wh = p.value(QStringLiteral("size")).split(QLatin1Char('x'));
-        win->resize(wh.value(0).toInt(), wh.value(1).toInt());
+        if (!stay)
+            win->resize(wh.value(0).toInt(), wh.value(1).toInt());
         const int delayMs = p.value(QStringLiteral("delay")).toInt();
         const int scrollPx = p.value(QStringLiteral("scroll")).toInt();
         const QString itemKey = p.value(QStringLiteral("key"));
@@ -547,6 +552,10 @@ int main(int argc, char **argv)
                 qWarning() << "--tap kind t/s needs -DLOOM_KIRIGAMI_TEST_INPUT=ON";
 #endif
             });
+        }
+        if (stay) {
+            QTimer::singleShot(delayMs, win, [] { std::puts("loom-ready"); std::fflush(stdout); });
+            return app.exec();
         }
         QTimer::singleShot(delayMs, win, [win, out = parts.value(1)] {
             const QImage img = win->grabWindow();
