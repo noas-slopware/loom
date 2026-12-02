@@ -272,7 +272,7 @@ Item {
     // ---------------------------------------------------------------------------------- entries
     // Breeze icons for Roon's entry ids (the labels are Roon's; the icons are the toolkit's).
     readonly property var icons: ({
-        addTag: "tag", shareLink: "emblem-shared", share: "emblem-shared", removeFromTag: "tag-delete", removeFromPlaylist: "list-remove",
+        addTag: "tag", shareLink: "document-share", share: "document-share", removeFromTag: "tag-delete", removeFromPlaylist: "list-remove",
         lyrics: "view-media-lyrics", credits: "user-identity", goAlbum: "media-album-cover", goArtist: "view-media-artist",
         goComposer: "view-media-artist", goPerformer: "view-media-artist", goWork: "view-media-track", fileInfo: "documentinfo",
         export: "document-export", goFolder: "folder-open", viewTracks: "view-media-track", viewAlbums: "media-album-cover",

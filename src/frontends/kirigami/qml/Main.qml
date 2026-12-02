@@ -1010,7 +1010,7 @@ Kirigami.ApplicationWindow {
     // Roon's Share button on album and artist pages (topbar.share): when the Core supports link sharing.
     Kirigami.Action {
         id: shareAction
-        icon.name: "emblem-shared-symbolic"
+        icon.name: "document-share"
         text: "Share"
         tooltip: "Share"
         displayHint: Kirigami.DisplayHint.IconOnly
