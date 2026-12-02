@@ -25,20 +25,16 @@ Rectangle {
     onMismatchChanged: if (mismatch) Roon.muse("coreVersionCheck", {})
     Component.onCompleted: if (mismatch) Roon.muse("coreVersionCheck", {})
 
-    // Roon's sentence with its help link in it ("... our Help Center ...", "... our community site ...").
-    function linked(line, url) {
-        if (!url) return line;
+    // Roon's sentence with its restore-a-backup action in it ("... restore a backup now ...").
+    function linked(line) {
         const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
-        const a = '<a href="' + url + '" style="color:' + Theme.primary + '; text-decoration:none;">';
-        for (const w of ["Help Center", "community site", "restore a backup now"]) {
-            const i = line.indexOf(w);
-            if (i >= 0) return esc(line.substring(0, i)) + (w === "restore a backup now" ? '<a href="loom:backups" style="color:' + Theme.primary + '; text-decoration:none;">' : a) + esc(w) + "</a>" + esc(line.substring(i + w.length));
-        }
+        const w = "restore a backup now";
+        const i = line.indexOf(w);
+        if (i >= 0) return esc(line.substring(0, i)) + '<a href="loom:backups" style="color:' + Theme.primary + '; text-decoration:none;">' + esc(w) + "</a>" + esc(line.substring(i + w.length));
         return esc(line);
     }
     function follow(link) {
         if (link === "loom:backups") root.openBackups();
-        else Ui.openExternal(link);
     }
 
     Flickable {
@@ -86,7 +82,7 @@ Rectangle {
                     width: col.width
                     horizontalAlignment: Text.AlignHCenter
                     textFormat: Text.RichText
-                    text: root.linked(modelData, root.ls.helpUrl || "")
+                    text: root.linked(modelData)
                     font.family: Theme.fontFamily
                     font.pixelSize: index === 0 && !root.ls.title ? Ui.fontSizeXLarge : Ui.fontSizeLarge
                     color: index === 0 && !root.ls.title ? Theme.onSurface : Theme.onSurfaceVariant
@@ -125,18 +121,9 @@ Rectangle {
                 font.pixelSize: Ui.fontSizeLarge
                 wrapMode: Text.WordWrap
                 elide: Text.ElideNone
-                text: ({ softwareUpdateNeeded: "Roon is trying to connect, but it looks like one or more devices on your network need a software update.",
-                         incompatibleVersions: "Roon is trying to connect but your Roon Server and Roon Remote are running different versions.",
-                         upgrade: root.vm.notCompatible ? "This device does not support Roon 2.0" : "Install a new version of Roon to continue." })[root.vm.screen] || ""
-            }
-            DButton {
-                visible: root.mismatch && ["incompatibleVersions", "legacy", "upgrade"].indexOf(root.vm.screen) >= 0
-                anchors.horizontalCenter: parent.horizontalCenter
-                variant: "text"
-                text: "More info"
-                onClicked: Ui.openExternal(root.vm.screen === "legacy" ? "https://go.roonlabs.com/Roon/roon2_legacy_versions"
-                                         : root.vm.screen === "upgrade" ? "https://go.roonlabs.com/Roon/roon2_incompatible"
-                                         : "https://go.roonlabs.com/Roon/incompatible_versions")
+                text: ({ softwareUpdateNeeded: "Loom is trying to connect, but it looks like one or more devices on your network need a software update.",
+                         incompatibleVersions: "Loom is trying to connect but your Roon Server and Loom are running different versions.",
+                         upgrade: root.vm.notCompatible ? "This device does not support Roon 2.0" : "Install a new version of Loom to continue." })[root.vm.screen] || ""
             }
             // The two sides, as Roon's device cards: this device (Loom) and the Core.
             Flow {
@@ -197,9 +184,7 @@ Rectangle {
                 font.pixelSize: Ui.fontSizeMedium
                 color: Theme.onSurfaceVariant
                 wrapMode: Text.WordWrap
-                text: "In order to connect, first click \"Update now\" above. For more information about resolving mismatched versions visit our "
-                      + '<a href="https://go.roonlabs.com/Roon/incompatible_versions" style="color:' + Theme.primary + '; text-decoration:none;">Help Center</a>.'
-                onLinkActivated: link => Ui.openExternal(link)
+                text: "In order to connect, first click \"Update now\" above."
             }
 
             DButton {

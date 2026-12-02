@@ -5,7 +5,7 @@ import Loom
 
 // Live Radio station dialogs, Roon's (radiobrowser.broo):
 // - dialog_add_or_browse: "Live Radio browser" or "Manually add station";
-// - dialog_add_channel "Enter station URL": the URL ("Paste from clipboard"), the Knowledge Base link,
+// - dialog_add_channel "Enter station URL": the URL ("Paste from clipboard"),
 //   "Add station" (liveRadioStationAdd {url}: AddChannelByUrl) with Roon's errors in a closable banner;
 // - dialog_edit_channel, in create mode ("Add station") after a URL resolves and in edit mode ("Edit station"):
 //   Name, Description, Website, Broadcast location, Frequency, Band, Languages, Stream URL (copy), Image
@@ -108,17 +108,6 @@ Item {
             color: Theme.errorContainer
             StyledText { id: errText; x: Ui.spacingM; y: Ui.spacingM; width: parent.width - Ui.spacingM * 2 - 40; text: (root.lr.addError || {}).text || ""; color: Theme.onErrorContainer; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             DIconButton { anchors.right: parent.right; anchors.top: parent.top; buttonSize: 36; icon: "close"; tooltip: "Close"; onClicked: Roon.muse("liveRadioAddErrorClear", {}) }
-        }
-        Text {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            textFormat: Text.RichText
-            font.family: Theme.fontFamily
-            font.pixelSize: Ui.fontSizeMedium
-            color: Theme.onSurfaceVariant
-            text: "For more information, visit our <a href=\"http://go.roonlabs.com/Roon/kbinternetradio\" style=\"color:" + Theme.primary + "; text-decoration:none;\">Knowledge Base</a>."
-            onLinkActivated: link => Ui.openExternal(link)
-            HoverHandler { cursorShape: parent.hoveredLink ? Qt.PointingHandCursor : Qt.ArrowCursor }
         }
         BusyIndicator { visible: !!root.lr.adding; running: visible; anchors.horizontalCenter: parent.horizontalCenter }
         buttons: [

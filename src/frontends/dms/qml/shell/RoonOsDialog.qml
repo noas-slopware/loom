@@ -32,6 +32,5 @@ DDialog {
             }
         }
     }
-    LinkText { text: "More about Roon OS"; color: Theme.primary; topPadding: Ui.spacingS; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/RoonOSInfo") }
     buttons: [ DButton { variant: "filled"; text: "Done"; onClicked: root.close() } ]
 }

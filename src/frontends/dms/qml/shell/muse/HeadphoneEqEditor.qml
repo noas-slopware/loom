@@ -223,8 +223,7 @@ Column {
     // Roon's footer attribution.
     Row {
         spacing: Ui.spacingL
-        LinkText { text: "Distributed by OPRA from Roon"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/OPRA_attribution") }
-        LinkText { text: "About OPRA"; color: Theme.primary; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/OPRA") }
+        StyledText { text: "Distributed by OPRA from Roon"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
     }
     Row {
         spacing: Ui.spacingS

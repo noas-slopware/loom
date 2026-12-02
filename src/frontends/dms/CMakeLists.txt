@@ -165,7 +165,6 @@ qt_add_qml_module(loom-dms
         qml/shell/CoreChooser.qml
         qml/shell/ImportDialog.qml
         qml/shell/ImportDuplicatesDialog.qml
-        qml/shell/SupportDialog.qml
         qml/shell/VolumeFeedback.qml
         qml/shell/JumpPanel.qml
         qml/shell/ScrollBubble.qml

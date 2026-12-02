@@ -57,7 +57,6 @@ Column {
         heading: "Dynamic range"
         dialogWidth: 400
         StyledText { width: parent.width; text: "Dynamic range measures the difference in volume between the softest and the loudest portions of a track or album. It is most useful when comparing different releases of the same material."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        LinkText { text: "More info"; color: Theme.primary; onActivated: Ui.openWeb("http://go.roonlabs.com/Roon/kbdynamicrange") }
         buttons: [ DButton { variant: "text"; text: "Close"; onClicked: drInfo.close() } ]
     }
 }

@@ -534,8 +534,6 @@ Item {
     }
 
     // ---- Support, About, Help (SH-56, SH-89) -------------------------------------------------------
-    SupportDialog { id: supportDlg }
-    function openSupport() { supportDlg.open(); }
 
     // ---- Core chooser (SH-71) and "Select a different Roon Server" ----------------------------------
     signal needHelpFinding
@@ -726,7 +724,6 @@ Item {
         case "bookmark-add": root.bookmarksDialog.mode = "add"; root.bookmarksDialog.suggestedName = root.win.bookmarkName(); root.bookmarksDialog.open(); break;
         case "bookmark-add-empty": root.bookmarksDialog.mode = "add"; root.bookmarksDialog.suggestedName = ""; root.bookmarksDialog.open(); hookTimer.step = () => root.bookmarksDialog.save(); hookTimer.start(); break;
         case "bookmark-manage": root.bookmarksDialog.mode = "manage"; root.bookmarksDialog.open(); break;
-        case "support": supportDlg.open(); break;
         case "chooser": chooser.open(); break;
         case "import": importDlg.begin(["file:///home/noa/Music/Kessoku Band", "file:///home/noa/Music/single.flac"]); break;
         case "import-images": importDlg.begin(["file:///home/noa/cover.jpg"]); break;

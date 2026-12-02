@@ -30,15 +30,5 @@ Rectangle {
             wrapMode: Text.WordWrap
             elide: Text.ElideNone
         }
-        StyledText {
-            width: parent.width
-            textFormat: Text.StyledText
-            text: 'Learn more about MUSE on our <a href="http://go.roonlabs.com/Roon/dsp">knowledge base</a>.'
-            linkColor: Theme.primary
-            color: Theme.onSurfaceVariant
-            wrapMode: Text.WordWrap
-            elide: Text.ElideNone
-            onLinkActivated: link => Ui.openWebLink(link)
-        }
     }
 }

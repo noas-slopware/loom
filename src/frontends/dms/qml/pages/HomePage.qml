@@ -181,7 +181,7 @@ Flickable {
                 x: Ui.spacingXL; y: Ui.spacingXL
                 width: parent.width - Ui.spacingXL * 2
                 spacing: Ui.spacingM
-                StyledText { width: parent.width; text: "You need to add music to start experiencing Roon!"; font.family: Theme.displayFontFamily; font.pixelSize: Ui.fontSizeXXLarge; renderType: Text.QtRendering; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+                StyledText { width: parent.width; text: "You need to add music to start experiencing Loom!"; font.family: Theme.displayFontFamily; font.pixelSize: Ui.fontSizeXXLarge; renderType: Text.QtRendering; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                 StyledText { width: parent.width; text: "Connect your favorite services, discover live shows, or add your own files — it only takes a minute to start listening."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
                 Flow {
                     width: parent.width

@@ -153,28 +153,6 @@ DDialog {
                             root.openTarget(row.it.action.target || "");
                         }
                     }
-                    DButton {
-                        visible: row.it.kind === "bgworkStale"
-                        variant: "text"
-                        buttonHeight: Ui.buttonHeightXS
-                        text: "Remind Me Later"
-                        onClicked: Roon.snoozeBackgroundAlert()
-                    }
-                    // dialog_background_work_stale: "Change Schedule" (Settings > Library) and the help link.
-                    DButton {
-                        visible: row.it.kind === "bgworkStale"
-                        variant: "text"
-                        buttonHeight: Ui.buttonHeightXS
-                        text: "Change Schedule"
-                        onClicked: { root.close(); root.openTarget("settings/library"); }
-                    }
-                    DButton {
-                        visible: row.it.kind === "bgworkStale"
-                        variant: "text"
-                        buttonHeight: Ui.buttonHeightXS
-                        text: "Learn more"
-                        onClicked: Ui.openExternal("https://go.roonlabs.com/Roon/Help_BackgroundWork")
-                    }
                     // Loom's own inline explanation stays next to Roon's info popup.
                     DButton {
                         visible: row.hasMore

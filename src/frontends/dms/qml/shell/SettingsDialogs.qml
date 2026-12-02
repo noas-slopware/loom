@@ -623,9 +623,8 @@ Item {
                 width: parent.width; wrapMode: Text.WordWrap; color: Theme.onSurfaceVariant; textFormat: Text.RichText
                 font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium
                 text: "To connect to a Roon Server on another device, please check that:<br><br>&bull; This Loom is connected to your network.<br>&bull; The other device is powered on and connected to your network.<br>&bull; Roon Server is running on the other device.<br>&bull; Roon Server on the other device is configured to accept "
-                      + '<a href="http://go.roonlabs.com/Roon/configureserver" style="color:' + Theme.primary + '; text-decoration:none;">Remote connections</a>.'
-                      + "<br><br>If you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan. If that doesn't help, "
-                      + '<a href="http://go.roonlabs.com/Roon/supportforums" style="color:' + Theme.primary + '; text-decoration:none;">let us know</a>.'
+                      + "Remote connections."
+                      + "<br><br>If you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan."
                 onLinkActivated: link => Ui.openExternal(link)
             }
             Column {

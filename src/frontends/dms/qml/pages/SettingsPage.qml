@@ -212,12 +212,10 @@ Flickable {
             width: parent.width
             spacing: Ui.spacingS
             StyledText {
-                width: parent.width - skipHelp.width - Ui.spacingS
-                textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l)
-                text: "When you add a folder, Roon tries to import any supported audio or image file that it finds there. Files that Roon was unable to import are listed below, along with the reason for the failure. Note that this list does not include Unsupported file formats, or files that Roon wasn’t able to read due to the name of the file or the folder it’s stored in. More information can be found <a href=\"http://go.roonlabs.com/Roon/help-skipped-files\">here</a>."
+                width: parent.width
+                text: "When you add a folder, Roon tries to import any supported audio or image file that it finds there. Files that Roon was unable to import are listed below, along with the reason for the failure. Note that this list does not include Unsupported file formats, or files that Roon wasn’t able to read due to the name of the file or the folder it’s stored in."
                 color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone
             }
-            DIconButton { id: skipHelp; icon: "help"; tooltip: "Help"; onClicked: Ui.openWebLink("http://go.roonlabs.com/Roon/help-skipped-files") }
         }
         Row {
             width: parent.width
@@ -439,33 +437,7 @@ Flickable {
         width: root.width - root.margin * 2
         spacing: 2
 
-        Item {
-            width: parent.width
-            height: settingsHead.implicitHeight
-            PageHeader { id: settingsHead; width: parent.width - helpBtn.width; title: "Settings"; bottomPadding: Ui.spacingL }
-            // Roon's settings help (dialog_settings_help).
-            DIconButton { id: helpBtn; anchors.right: parent.right; anchors.verticalCenter: settingsHead.verticalCenter; icon: "help"; tooltip: "Help"; onClicked: settingsHelp.open() }
-        }
-        DDialog {
-            id: settingsHelp
-            heading: "How can we help?"
-            DTextField { id: helpSearch; width: parent.width; placeholder: "Search"; onAccepted: if (text.trim() !== "") Ui.openWebLink("https://go.roonlabs.com/Roon/searchsupport/" + encodeURIComponent(text.trim())) }
-            ListRow {
-                width: parent.width; height: 64; first: true
-                onClicked: Ui.openWebLink("https://go.roonlabs.com/Roon/HelpCenter")
-                Column { anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: "Roon help center"; font.pixelSize: Ui.fontSizeLarge; color: Theme.primary }
-                    StyledText { width: parent.width; text: "Find help and learn more about Roon"; color: Theme.onSurfaceVariant } }
-            }
-            ListRow {
-                width: parent.width; height: 64; last: true
-                onClicked: Ui.openWebLink("https://go.roonlabs.com/Roon/CommunitySupport")
-                Column { anchors.left: parent.left; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    StyledText { width: parent.width; text: "Roon community"; font.pixelSize: Ui.fontSizeLarge; color: Theme.primary }
-                    StyledText { width: parent.width; text: "Get help from our support team and community of experts"; color: Theme.onSurfaceVariant } }
-            }
-            buttons: [ DButton { variant: "text"; text: "Close"; onClicked: settingsHelp.close() } ]
-        }
+        PageHeader { id: settingsHead; width: parent.width; title: "Settings"; bottomPadding: Ui.spacingL }
         Flickable {
             id: tabBar
             width: parent.width
@@ -797,12 +769,10 @@ Flickable {
             property var target: null
             property bool ticked: false
             heading: "Remove iTunes library"
-            StyledText { width: parent.width; textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l); wrapMode: Text.WordWrap; elide: Text.ElideNone
-                text: 'Roon has a new and improved way to import your iTunes library and playlists. <a href="http://go.roonlabs.com/Roon/kbitunes">Learn more here.</a>' }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone
+                text: "Roon has a new and improved way to import your iTunes library and playlists." }
             StyledText { width: parent.width; textFormat: Text.StyledText; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone
                 text: "You can continue to use Roon's previous iTunes integration for now, but this functionality is no longer available to new users and may eventually be phased out. Finally, because our older iTunes functionality has been replaced, <b>removing this iTunes library from Roon cannot be undone.</b>" }
-            StyledText { width: parent.width; textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l); wrapMode: Text.WordWrap; elide: Text.ElideNone
-                text: 'To Learn more about switching to Roon\'s new iTunes integration, <a href="http://go.roonlabs.com/Roon/kbitunesmigrating">click here</a>.' }
             DCheck { width: parent.width; text: "I understand that I will not be able to undo this"; checked: itunesRemove.ticked; onToggled: on => itunesRemove.ticked = on }
             buttons: [
                 DButton { variant: "text"; text: "Cancel"; onClicked: itunesRemove.close() },
@@ -985,7 +955,6 @@ Flickable {
                 title: "Prefer edited versions (\"Clean\")"; detail: "This does not block access to explicit content."
                 checked: !!Roon.corePrefs.preferEdited; onToggled: on => Roon.setCorePref("preferEdited", on)
             }
-            LinkText { text: "More info"; font.pixelSize: Ui.fontSizeSmall; onActivated: Ui.openWebLink("https://go.roonlabs.com/Roon/streaming-content-preferences") }
             Note { topPadding: Ui.spacingM; text: "How would you like Roon to treat MQA encoded content?" }
             Repeater {
                 id: mqa
@@ -1054,19 +1023,19 @@ Flickable {
         ConfirmDialog {
             id: hidePointerAsk
             heading: "Do you want to hide the mouse cursor?"
-            message: "This will hide the mouse cursor when using Roon. This is only recommended for touch screen devices."
+            message: "This will hide the mouse cursor when using Loom. This is only recommended for touch screen devices."
             confirmText: "OK"
             onConfirmed: Tools.pointerHidden = true
         }
         SettingRow {
             title: "Clear image cache"
-            detail: "Erases Roon's cache on this device. This requires a restart to take effect."
+            detail: "Erases Loom's cache on this device. This requires a restart to take effect."
             trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "delete_sweep"; text: "Clear"; onClicked: clearCacheAsk.open() }
         }
         DDialog {
             id: clearCacheAsk
             heading: "Clear local cache"
-            StyledText { width: parent.width; text: "Roon must restart in order to clear the local cache."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
+            StyledText { width: parent.width; text: "Loom must restart in order to clear the local cache."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
             buttons: [
                 DButton { variant: "text"; text: "Restart later"; onClicked: { Tools.clearImageCache(); clearCacheAsk.close(); } },
                 DButton { variant: "filled"; text: "Restart now"; onClicked: { Tools.clearImageCache(); clearCacheAsk.close(); Tools.restart(); } }
@@ -1411,8 +1380,6 @@ Flickable {
                 last: true
                 title: "HQPlayer"
                 detail: "HQPlayer is an upsampling multichannel audio player for Windows, Linux, and macOS"
-                alertText: '<font color="' + Theme.onSurfaceVariant + '">To purchase HQPlayer or Learn more, </font><a href="http://go.roonlabs.com/Roon/signalpath-signalyst"><font color="' + Theme.primary + '">here</font></a>'
-                onAlertLink: l => Ui.openWebLink(l)
                 trailing: DButton { buttonHeight: Ui.buttonHeightXS; variant: "tonal"; iconName: "add"; text: "Add HQPlayer"; onClicked: hqDlg.ask("localhost") }
             }
             // Roon's "Find Roon OS" (dialog_configure_roonos).
@@ -1435,18 +1402,7 @@ Flickable {
             spacing: 2
             Note { visible: !root.arc.supported; text: "Roon ARC isn't available on this Roon Server." }
             Section { text: "Roon ARC" }
-            Note {
-                textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l)
-                text: 'Download Roon ARC to connect Roon from outside your home. <a href="http://go.roonlabs.com/Roon/mobile_port_forwarding">Learn more</a>'
-            }
-            // Roon's pane (settings.broo:717-718) hides the App Store button only on Android and the Google Play button only
-            // on iOS, so a Linux client shows both (ST-100).
-            Row {
-                visible: !!root.arc.supported
-                spacing: Ui.spacingS
-                DButton { variant: "tonal"; iconName: "smartphone"; text: "App Store"; buttonHeight: Ui.buttonHeightXS; onClicked: Ui.openWebLink("https://go.roonlabs.com/Roon/ARC_appstore") }
-                DButton { variant: "tonal"; iconName: "smartphone"; text: "Google Play"; buttonHeight: Ui.buttonHeightXS; onClicked: Ui.openWebLink("https://go.roonlabs.com/Roon/ARC_playstore") }
-            }
+            Note { text: "Roon ARC reaches your Roon Server from outside your home." }
             // Roon's status block: Testing... / Ready / Not ready, its sub-line and the detail sentence for the state.
             SettingRow {
                 id: arcStatus
@@ -1470,10 +1426,7 @@ Flickable {
             }
             SettingRow {
                 visible: !root.arc.ready && !arcStatus.testing && !root.arc.upnp
-                interactive: true
                 title: "Please ensure UPnP is enabled on all routers so Roon can automatically configure your network for ARC"
-                onClicked: Ui.openWebLink("http://go.roonlabs.com/Roon/mobile_port_troubleshooting")
-                trailing: DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "text"; text: "Troubleshooting"; onClicked: Ui.openWebLink("http://go.roonlabs.com/Roon/mobile_port_troubleshooting") }
             }
             // Roon's four Tailscale sentences.
             SettingRow {
@@ -1525,7 +1478,6 @@ Flickable {
                 detail: root.arc.localIp || root.serverInfo.ipAddress || ""
                 onClicked: arcAdvanced.shown = !arcAdvanced.shown
                 trailing: [
-                    DButton { anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "text"; text: "More info"; onClicked: Ui.openWebLink("http://go.roonlabs.com/Roon/mobile_port_troubleshooting") },
                     DButton { id: arcAdvanced; property bool shown: false; anchors.verticalCenter: parent.verticalCenter; buttonHeight: Ui.buttonHeightXS; variant: "tonal"; text: shown ? "Hide Advanced" : "Show Advanced"; onClicked: shown = !shown }
                 ]
             }
@@ -1756,8 +1708,7 @@ Flickable {
             Section { visible: Roon.webDisplayUrl !== ""; text: "Web display" }
             Note {
                 visible: Roon.webDisplayUrl !== ""
-                textFormat: Text.StyledText; linkColor: Theme.primary; onLinkActivated: l => Ui.openWebLink(l)
-                text: 'Launch a Roon web display in a supported browser. See <a href="http://go.roonlabs.com/Roon/kbzonedisplay">this article</a> for more information.'
+                text: "Launch a Roon web display in a supported browser."
             }
             SettingRow {
                 visible: Roon.webDisplayUrl !== ""

@@ -370,7 +370,6 @@ Column {
         StyledText { width: parent.width; text: (uncertified.device.name || "") + (uncertified.device.ip ? " (" + uncertified.device.ip + ")" : ""); font.weight: Ui.fontWeightMedium }
         StyledText { width: parent.width; text: "Unfortunately, the manufacturer has not yet completed certification for this device."; wrapMode: Text.WordWrap; elide: Text.ElideNone }
         StyledText { width: parent.width; text: "Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon."; color: Theme.onSurfaceVariant; wrapMode: Text.WordWrap; elide: Text.ElideNone }
-        LinkText { text: "Learn more about Roon Ready certification"; color: Theme.primary; onActivated: Ui.openWeb("http://go.roonlabs.com/Roon/uncertifiedroonreadylearnmore") }
         buttons: [ DButton { variant: "text"; text: "Close"; onClicked: uncertified.close() } ]
     }
     // dialog_add_hqplayer.
@@ -390,7 +389,7 @@ Column {
         StyledText {
             width: parent.width
             textFormat: Text.StyledText
-            text: "Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave \"localhost\". <a href=\"http://go.roonlabs.com/Roon/kbhqplayer\">Knowledge Base</a>"
+            text: "Type the IP address of the device running HQPlayer below. If HQPlayer is running on the same device as your Roon Server, just leave \"localhost\"."
             linkColor: Theme.primary
             wrapMode: Text.WordWrap
             elide: Text.ElideNone

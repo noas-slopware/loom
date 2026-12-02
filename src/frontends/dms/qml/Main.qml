@@ -438,6 +438,7 @@ ApplicationWindow {
             shot2c.start();
             break;
         case "people-more": navigate("homemore", { title: "Top conductors of Kessoku Band", rows: [0, 1, 2, 3, 4, 5, 6].map(i => Object.assign({ kind: "artist" }, Roon.artists.get(i))) }); break;
+        case "settings-about": navigate("settings", { tab: "about" }); break;
         case "settings-displays": navigate("settings", { tab: "displays" }); break;
         case "settings-library": navigate("settings", { tab: "library" }); break;
         case "menu-album-lib": case "menu-track-lib": navigate("albums", {}); libShot.what = name; libShot.start(); break;
@@ -1364,7 +1365,6 @@ ApplicationWindow {
             shareTarget: win.current.page === "album" && Roon.album.oid ? { kind: "album", oid: String(Roon.album.oid), title: Roon.album.title || "" }
                        : win.current.page === "artist" && Roon.artist.oid ? { kind: "artist", oid: String(Roon.artist.oid), title: Roon.artist.name || "" } : null
             onShare: shareDlg.openFor(shareTarget.kind, shareTarget.oid, shareTarget.title)
-            onOpenSupport: shellA.openSupport()
             onOpenSettingsTab: tab => win.navigate("settings", { tab: tab })
             compact: win.compact
             onOpenDrawer: win.drawerOpen = true
@@ -1907,7 +1907,7 @@ ApplicationWindow {
     Shortcut { sequence: "F1"; onActivated: shortcutsDlg.open() }
     Shortcut { sequence: "/"; enabled: win.pageFilters; onActivated: pageLoader.item.focusFilter() }
     Shortcut { sequence: "Ctrl+G"; enabled: win.pageFocuses; onActivated: pageLoader.item.toggleFocus() }
-    // Shortcuts from help.roonlabs.com "Roon Keyboard Shortcuts" (Ctrl on Linux).
+    // Roon's keyboard shortcuts (Ctrl on Linux).
     // Tab moves keyboard focus like everywhere else; the sidebar has its own key. Space presses the focused
     // control, and plays or pauses only when nothing that takes Space has the focus.
     Shortcut { sequence: "Ctrl+\\"; onActivated: win.toggleRail() }
@@ -2104,9 +2104,7 @@ ApplicationWindow {
             seen[t.id] = true;
             if (!win.toastsPrimed) continue;
             // Roon's own words for it (loomd resolves them); Roon's toasts have no title.
-            // HQPlayer authorization and signature errors carry Roon's "Learn More" (HQP_Auth).
-            if (t.text && /^(auth|sig)_error_hqplayer$/.test(t.textKey || "")) snackbar.show(t.text, "Learn More", () => Ui.openExternal("https://go.roonlabs.com/Roon/HQP_Auth"), true);
-            else if (t.text) snackbar.show(t.text, "", null, !!t.sticky);
+            if (t.text) snackbar.show(t.text, "", null, !!t.sticky);
         }
         win.seenToasts = seen;
         if (Roon.alerts && Roon.alerts.items !== undefined) win.toastsPrimed = true;   // the first alerts the Core sends are history
@@ -2162,9 +2160,8 @@ ApplicationWindow {
                 width: parent.width; wrapMode: Text.WordWrap; color: Theme.onSurfaceVariant; textFormat: Text.RichText
                 font.family: Theme.fontFamily; font.pixelSize: Ui.fontSizeMedium
                 text: "To connect to a Roon Server on another device, please check that:<br><br>&bull; This Loom is connected to your network.<br>&bull; The other device is powered on and connected to your network.<br>&bull; Roon Server is running on the other device.<br>&bull; Roon Server on the other device is configured to accept "
-                      + '<a href="http://go.roonlabs.com/Roon/configureserver" style="color:' + Theme.primary + '; text-decoration:none;">Remote connections</a>.'
-                      + "<br><br>If you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan. If that doesn't help, "
-                      + '<a href="http://go.roonlabs.com/Roon/supportforums" style="color:' + Theme.primary + '; text-decoration:none;">let us know</a>.'
+                      + "Remote connections."
+                      + "<br><br>If you're sure everything else is working properly, you can also suggest an IP address or hostname for us to scan."
                 onLinkActivated: link => Ui.openExternal(link)
             }
             Rectangle {
