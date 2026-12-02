@@ -817,7 +817,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
 | MU-01 | Open page, load the zone's DspConfig, no-zone state | missing | missing |
-| MU-02 | Phone variant `component_phone_dsp` | missing | missing |
+| MU-02 | Phone variant `component_phone_dsp` | n/a (phone layout) | missing |
 | MU-03 | Header logo, intro card, "Learn more" | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | MU-04 | Endpoint picker for a grouped zone | missing | missing |
 | MU-05 | Rename an endpoint from the picker | missing | missing |
@@ -916,7 +916,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-13 | Always show the sidebar | missing | missing |
 | ST-14 | Show playlists in the sidebar | missing | missing |
 | ST-15 | Customize album display (entry) | missing | missing |
-| ST-16 | Allow for more covers and photos | missing | missing |
+| ST-16 | Allow for more covers and photos | n/a (cover and photo sizes: pixel only) | missing |
 | ST-17 | Show hidden tracks and albums, with help popup | missing | missing |
 | ST-18 | Folder browser shows cover art when available | missing | missing |
 | ST-19 | Show composer credits | missing | missing |
@@ -935,7 +935,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-32 | Streaming content preferences: service preference | missing | missing |
 | ST-33 | Prefer edited versions ("Clean") | missing | missing |
 | ST-34 | MQA preference | missing | missing |
-| ST-40 | Dialog with live preview | missing | missing |
+| ST-40 | Dialog with live preview | n/a (pixel preview of album cells) | missing |
 | ST-41 | Listen later, favorite and banned badges | missing | missing |
 | ST-42 | Pick badge and rating | missing | missing |
 | ST-43 | In library, TIDAL, explicit and compilation badges | missing | missing |
@@ -967,12 +967,12 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-80 | Accept connections from remotes | missing | missing |
 | ST-81 | Find Roon OS (`dialog_configure_roonos`) | missing | missing |
 | ST-82 | Server name | missing | missing |
-| ST-83 | Keep screen awake | missing | missing |
+| ST-83 | Keep screen awake | n/a (desktop: keeps a window's screen awake) | missing |
 | ST-84 | Theme | n/a (theme and colour schemes: loom-tui follows the terminal (--theme)) | missing |
-| ST-85 | Text size | missing | missing |
-| ST-86 | macOS media key support (`dialog_enable_media_keys`) | missing | missing |
+| ST-85 | Text size | n/a (font and text size) | missing |
+| ST-86 | macOS media key support (`dialog_enable_media_keys`) | n/a (macOS media keys: loomd's MPRIS) | missing |
 | ST-87 | Hide mouse pointer | n/a (desktop pointer setting) | missing |
-| ST-88 | Enable on-screen keyboard | missing | missing |
+| ST-88 | Enable on-screen keyboard | n/a (on-screen keyboard: touch) | missing |
 | ST-89 | Show hover tooltips | n/a (hover-only effects) | missing |
 | ST-90 | Lock Screen controls (`dialog_ios_lockscreen_warning`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ST-91 | Roon Radio notifications | missing | missing |
@@ -1041,7 +1041,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-207 | Copyright info (`dialog_copyright_info`) | missing | missing |
 | ST-208 | The Team (`dialog_team`) | missing | missing |
 | ST-209 | Software serial and developer unlock | missing | missing |
-| ST-210 | Keyboard shortcuts list | missing | missing |
+| ST-210 | Keyboard shortcuts list | done Views.cpp:1172 drawHelp (key ?) | missing |
 | ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | missing | missing |
 | ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | missing | missing |
 | ST-222 | Live Radio "Add station" chooser (`dialog_add_or_browse`, radiobrowser.broo:1503; listed in this slice, belongs to Live Radio) | missing | missing |
@@ -1088,7 +1088,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-036 | Entry `dismiss` "Dismiss from this list" (#31) | missing | missing |
 | ED-037 | Entries `ban` / `unban` "Ban this track" / "Unban this ..." (#32) | missing | missing |
 | ED-038 | Queue header ⋮ entries (queue picker, tag, export) | missing | missing |
-| ED-039 | Queue ⋮ radio switches and debug id (phone layout) | missing | missing |
+| ED-039 | Queue ⋮ radio switches and debug id (phone layout) | n/a (phone layout) | missing |
 | ED-040 | Bar shell: count, clear, Escape | missing | missing |
 | ED-041 | Count drop-down "Select all" / "Select none" | missing | missing |
 | ED-042 | Play split button and its menu | missing | missing |
@@ -1193,9 +1193,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-141 | Share-to popup (`popup_share_link`) | missing | missing |
 | ED-142 | Share link dialog (`dialog_share_link`, socialshare.broo:7) | missing | missing |
 | ED-143 | Share error (`dialog_share_error`, socialshare.broo:163) | missing | missing |
-| ED-144 | Share album card (`dialog_share_album`, socialshare.broo:483) | missing | missing |
-| ED-145 | Share track card (`dialog_share_track`) | missing | missing |
-| ED-146 | Share artist card (`dialog_share_artist`) | missing | missing |
+| ED-144 | Share album card (`dialog_share_album`, socialshare.broo:483) | n/a (a rendered share card picture) | missing |
+| ED-145 | Share track card (`dialog_share_track`) | n/a (a rendered share card picture) | missing |
+| ED-146 | Share artist card (`dialog_share_artist`) | n/a (a rendered share card picture) | missing |
 | ED-147 | Lyrics line picker (`dialog_share_track_lyrics`, socialshare.broo:1643) | missing | missing |
 | ED-148 | Share rating popup (`share_rating_popup`, :1537) | missing | missing |
 | ED-149 | Artist share pickers (`popup_sharing_artist_album_picker` :1748, `popup_sharing_artist_credits_picker` :1817, `popup_sharing_artist_related_picker` :1884) | missing | missing |
