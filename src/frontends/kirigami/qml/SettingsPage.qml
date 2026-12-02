@@ -411,14 +411,6 @@ FormCard.FormCardPage {
                     checked: Roon.prefs.showEssentials !== false
                     onToggled: Roon.setPref("showEssentials", checked)
                 }
-                // Drops authoring (Roon-Labs creators' build): shown only while the switch above is on.
-                FormCard.FormSwitchDelegate {
-                    visible: Roon.prefs.showEssentials !== false
-                    text: "Show Drops creation suggestions"
-                    description: "Points out tracks in your library that do not have Drops yet."
-                    checked: Roon.prefs.dropsCreationSuggestions !== false
-                    onToggled: Roon.setPref("dropsCreationSuggestions", checked)
-                }
                 FormCard.FormButtonDelegate {
                     readonly property int hiddenCount: Number(Roon.artistExtras.essentialsHiddenCount) || 0
                     text: "Show Essentials for all artists"

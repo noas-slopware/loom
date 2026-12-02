@@ -50,22 +50,3 @@ function matches(r, text) {
 
 function plural(n, one, many) { return n + " " + (n === 1 ? one : many); }
 
-// The "For you" nudge's second line (Roon's strip_foryou_cta texts). `fy` is artistExtras.essentials.forYou:
-// headline and clumpLabel name what the tracks share (an album, a decade, "your favorites", nothing).
-function forYouLine(fy) {
-    if (!fy) return "";
-    var n = Number(fy.count) || (fy.tracks || []).length;
-    if (n <= 0) return "";
-    var label = String(fy.clumpLabel || fy.headline || "");
-    var s = n === 1 ? "1 track" : n + " tracks";
-    var verb = n === 1 ? "hasn’t" : "haven’t";
-    if (/^\d{4}$/.test(label) && Number(label) % 10 === 0)
-        return s + " from the " + label + "s " + verb + " been shared yet";
-    if (/^\d{4}s$/.test(label))
-        return s + " from the " + label + " " + verb + " been shared yet";
-    if (/favorite/i.test(label))
-        return (n === 1 ? "1 of your favorites hasn’t" : n + " of your favorites haven’t") + " been shared yet";
-    if (label !== "")
-        return s + " from “" + label + "” " + verb + " been shared yet";
-    return s + " " + verb + " been shared yet";
-}

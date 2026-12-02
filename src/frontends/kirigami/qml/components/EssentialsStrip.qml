@@ -3,19 +3,16 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import LoomKirigami
-import "../artist/ArtistRows.js" as Rows
 
 // Roon's Essentials band under the artist's photo (`drops_strip_band`, DT-75): "Discover " + the artist (or "Discover the Essentials"
 // when it is narrow), a row of overlapping cover thumbnails (one opens the deck at that card; so does the title), a shimmer
-// while the clips load and a retry when they failed. Under it the "For you" call to action "Share your favorite parts →" with
-// the line saying how many of the artist's tracks nobody has shared yet; it opens the create dialog. Whether the band shows is the
-// setting, `supported`, and clips (or a load in progress). Hide / Show Essentials for this artist is in the artist's ⋯ menu.
+// while the clips load and a retry when they failed. Whether the band shows is the setting, `supported`, and clips (or a load in
+// progress). Hide / Show Essentials for this artist is in the artist's ⋯ menu. Roon's Drops contribution (the "For you" call to
+// action and the create dialog) is not part of Loom.
 ColumnLayout {
     id: root
     readonly property var ess: (Roon.artistExtras && Roon.artistExtras.essentials) || ({})
     readonly property var items: ess.items || []
-    readonly property var forYou: ess.forYou || ({})
-    readonly property string forYouText: Rows.forYouLine(forYou)
     property bool enabledSetting: true
     readonly property bool hiddenHere: !!(Roon.artistExtras && Roon.artistExtras.essentialsHidden) || !!(Roon.artist && Roon.artist.essentialsHidden)
     readonly property bool narrowBand: width < Kirigami.Units.gridUnit * 22
@@ -27,17 +24,10 @@ ColumnLayout {
         deckLoader.active = true;
         deckLoader.item.openAt(i || 0);
     }
-    function openCreate() {
-        Roon.muse("dropsCreateLoad", { dark: Kirigami.Theme.backgroundColor.hslLightness < 0.5, compact: root.narrowBand });
-        createLoader.active = true;
-        createLoader.item.open();
-    }
     // Screenshot hooks.
     function shotDeck(i) { openDeck(Number(i) || 0); }
     function shotDeckMenu() { openDeck(0); Qt.callLater(() => deckLoader.item.shotMenu()); }
-    function shotDeckInfo() { openDeck(0); Qt.callLater(() => openInfo("shared")); }
     function shotDeckLast() { openDeck(3); }
-    function shotCreate() { openCreate(); }
     function shotDeckLater() { openDeck(1); Qt.callLater(() => deckLoader.item.shotListenLater()); }
     function shotDeckStep() { openDeck(0); Qt.callLater(() => deckLoader.item.shotStep(1)); }
 
@@ -47,16 +37,7 @@ ColumnLayout {
         running: root.visible && (Number(root.ess.expiresMs) || 0) > 0
         onTriggered: if (Roon.artistExtras && Roon.artistExtras.key) Roon.muse("artistExtrasLoad", { key: Roon.artistExtras.key })
     }
-    function openInfo(mode) { infoLoader.active = true; infoLoader.item.mode = mode; infoLoader.item.open(); }
-    Loader { id: deckLoader; active: false; sourceComponent: EssentialsDeck { onInfoRequested: mode => root.openInfo(mode) } }
-    Loader { id: infoLoader; active: false; sourceComponent: DropsInfoDialog { } }
-    Loader {
-        id: createLoader
-        active: false
-        sourceComponent: DropsCreateDialog {
-            onInfoRequested: root.openInfo("shared")
-        }
-    }
+    Loader { id: deckLoader; active: false; sourceComponent: EssentialsDeck { } }
 
     Rectangle {
         Layout.fillWidth: true
@@ -143,27 +124,6 @@ ColumnLayout {
                 text: "Try again"
                 onClicked: if (Roon.artistExtras && Roon.artistExtras.key) Roon.muse("artistExtrasLoad", { key: Roon.artistExtras.key })
             }
-        }
-    }
-
-    // The "For you" call to action.
-    GridLayout {
-        Layout.fillWidth: true
-        visible: root.forYouText !== ""
-        columns: root.narrowBand ? 1 : 2
-        columnSpacing: Kirigami.Units.largeSpacing
-        Controls.Label {
-            Layout.fillWidth: true
-            text: root.forYouText
-            color: Kirigami.Theme.disabledTextColor
-            wrapMode: Text.Wrap
-            font: Ui.smallFont
-        }
-        Controls.Button {
-            id: forYouButton
-            flat: true
-            text: "Share your favorite parts →"
-            onClicked: root.openCreate()
         }
     }
 }
