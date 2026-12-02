@@ -89,7 +89,7 @@ Item {
                     height: previewCell.implicitHeight + Ui.spacingL * 2
                     radius: Theme.radius("xl")   // M3E optical nested roundness: 28 - 16 padding = 12 (CoverArt m)
                     color: Theme.surfaceContainerLow
-                    anchors.verticalCenter: parent.verticalCenter
+                    // top-aligned with the switches (centred, it sat half a dialog down beside a scrolling list)
                     AlbumCell {
                         id: previewCell
                         x: Ui.spacingL
