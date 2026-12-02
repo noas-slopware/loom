@@ -579,10 +579,27 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root)
         gtk_widget_set_visible(toggle, FALSE);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), toggle);
     adw_header_bar_pack_start(ADW_HEADER_BAR(header), forwardButton());
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), profileButton());
+    // The sidebar's bottom bar has the profile, background work and notifications (SH-53). Roon shows their top-bar copies
+    // only when that bar isn't on screen (topbar.broo:574-685, $Gsmallscreen): here, while the sidebar is hidden or
+    // collapsed into an overlay, never both at once.
+    GtkWidget *profile = profileButton();
     GtkWidget *alerts = alertsButton(true);
+    GtkWidget *bell = notificationsButton();
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), profile);
     adw_header_bar_pack_end(ADW_HEADER_BAR(header), alerts);
-    adw_header_bar_pack_end(ADW_HEADER_BAR(header), notificationsButton());
+    adw_header_bar_pack_end(ADW_HEADER_BAR(header), bell);
+    {
+        // child-visible, not visible: the buttons keep their own show / hide logic (alerts only with work, the bell only
+        // with messages); GTK lays out neither when either is off.
+        auto sync = [profile, alerts, bell] {
+            const bool sidebarBar = adw_overlay_split_view_get_show_sidebar(app().split) && !adw_overlay_split_view_get_collapsed(app().split);
+            for (GtkWidget *w : {profile, alerts, bell})
+                gtk_widget_set_child_visible(w, !sidebarBar);
+        };
+        on(app().split, "notify::show-sidebar", sync);
+        on(app().split, "notify::collapsed", sync);
+        sync();
+    }
     if (GtkWidget *share = shareButton(args))
         adw_header_bar_pack_end(ADW_HEADER_BAR(header), share);
     if (args.page != "search") {
