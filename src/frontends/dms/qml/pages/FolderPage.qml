@@ -35,9 +35,9 @@ Item {
         { id: "Name", ord: 1, label: "Name", menu: "Name", role: "name", flex: 4, min: 200 },
         { id: "TrackLength", ord: 2, label: "Length", menu: "Length", role: "length", width: 64, right: true },
         { id: "AlbumPerformedBy", ord: 3, label: "Album Artist", menu: "Album artist", role: "albumArtist", flex: 2, min: 80 },
-        { id: "TrackMainPerformer", ord: 4, label: "Artist", menu: "Artist", role: "artist", flex: 2, min: 80 },
-        { id: "TrackComposer", ord: 5, label: "Composer", menu: "Composer", role: "composer", flex: 2, min: 80 },
-        { id: "AlbumTitle", ord: 6, label: "Album", menu: "Album", role: "album", flex: 2, min: 80 },
+        { id: "TrackMainPerformer", ord: 4, label: "Artist", menu: "Artist", role: "artist", flex: 2, min: 80, linksRole: "artists" },
+        { id: "TrackComposer", ord: 5, label: "Composer", menu: "Composer", role: "composer", flex: 2, min: 80, linksRole: "composers" },
+        { id: "AlbumTitle", ord: 6, label: "Album", menu: "Album", role: "album", flex: 2, min: 80, linkKey: "albumKey" },
         { id: "Format", ord: 7, label: "Format", menu: "Format", role: "format", width: 150 },
         { id: "Date", ord: 8, label: "Release Date", menu: "Release date", role: "date", width: 116 },
         { id: "DateAdded", ord: 9, label: "Date Added", menu: "Date added", role: "added", width: 104 },
@@ -511,8 +511,32 @@ Item {
                                 onClicked: Ui.openExternal(Roon.artBase + "/auxfile/" + row.full.auxFileId)
                             }
                         }
+                        // LB-117: a track's artist, composer and album are links (track_browser_track_artists, the composers, the album).
+                        readonly property var linkList: row.isTrack && cell.modelData.linksRole ? (row.full[cell.modelData.linksRole] || []) : []
+                        readonly property bool hasLinks: linkList.length > 0
+                        readonly property bool albumLink: row.isTrack && !!cell.modelData.linkKey && !!row.full[cell.modelData.linkKey] && !!row.model[cell.modelData.role]
+                        LinkLine {
+                            visible: cell.hasLinks
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            links: cell.linkList
+                            separator: " / "
+                            fontSize: Ui.fontSizeMedium
+                            nameColor: Theme.onSurfaceVariant
+                            elide: Text.ElideRight
+                            onActivated: key => Window.window.openArtist(key, "")
+                        }
+                        LinkText {
+                            visible: cell.albumLink && !cell.hasLinks
+                            width: parent.width
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: row.model[cell.modelData.role] || ""
+                            color: font.underline ? Theme.primary : Theme.onSurfaceVariant
+                            elide: Text.ElideRight
+                            onActivated: Window.window.openAlbum(String(row.full[cell.modelData.linkKey]))
+                        }
                         StyledText {
-                            visible: cell.modelData.id !== "Name"
+                            visible: cell.modelData.id !== "Name" && !cell.hasLinks && !cell.albumLink
                             anchors.fill: parent
                             horizontalAlignment: cell.modelData.right ? Text.AlignRight : Text.AlignLeft
                             text: cell.modelData.id === "Name" ? "" : row.model[cell.modelData.role] || ""
