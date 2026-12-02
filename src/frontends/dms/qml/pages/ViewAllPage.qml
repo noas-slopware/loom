@@ -22,7 +22,7 @@ Item {
         x: Ui.spacingXL
         y: Ui.spacingS
         spacing: Ui.spacingM
-        DTextField { id: filter; width: 240; placeholder: "Filter"; onEdited: root.query = text.trim().toLowerCase() }
+        DTextField { toolbar: true; toolbarHeight: Ui.buttonHeightXS; anchors.verticalCenter: parent.verticalCenter; id: filter; width: 240; placeholder: "Filter"; onEdited: root.query = text.trim().toLowerCase() }
         ConnectedButtonGroup {
             visible: root.kinds.length > 1
             anchors.verticalCenter: parent.verticalCenter

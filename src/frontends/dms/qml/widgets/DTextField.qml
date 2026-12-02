@@ -3,6 +3,7 @@ import Loom
 
 // A filled text field (M3 filled, corner XS, 48 high), the one the DMS dialogs use.
 // `text` is the current value; accepted() on Enter, edited() while typing.
+// `toolbar`: the field in a row of buttons (a page's filter): the buttons' height and full corners, a search icon.
 Rectangle {
     id: root
     property alias text: input.text
@@ -14,14 +15,16 @@ Rectangle {
     property alias validator: input.validator
     property alias inputMethodHints: input.inputMethodHints
     property int horizontalAlignment: TextInput.AlignLeft
+    property bool toolbar: false
+    property real toolbarHeight: Ui.buttonHeightS   // the row's button height
     signal accepted
     signal edited
 
     function focusAndSelect() { input.forceActiveFocus(); input.selectAll(); }
 
     implicitWidth: 240
-    implicitHeight: 48
-    radius: Theme.radius("xs")
+    implicitHeight: toolbar ? toolbarHeight : 48
+    radius: toolbar ? height / 2 : Theme.radius("xs")
     color: Theme.surfaceContainerHighest
     border.width: input.activeFocus || root.error ? 2 : 0
     border.color: root.error ? Theme.error : Theme.primary
@@ -40,18 +43,27 @@ Rectangle {
         anchors.fill: input
         text: root.placeholder
         color: Theme.withAlpha(Theme.onSurfaceVariant, 0.7)
-        font.pixelSize: Ui.fontSizeLarge
+        font.pixelSize: root.toolbar ? Ui.fontSizeMedium : Ui.fontSizeLarge
+    }
+    DIcon {
+        id: searchIcon
+        visible: root.toolbar
+        x: Ui.spacingM
+        anchors.verticalCenter: parent.verticalCenter
+        name: "search"
+        size: root.toolbarHeight < Ui.buttonHeightS ? Ui.iconSizeSmall : Ui.iconSize
+        color: Theme.onSurfaceVariant
     }
     TextInput {
         id: input
         anchors.fill: parent
-        anchors.leftMargin: Ui.spacingL
+        anchors.leftMargin: root.toolbar ? Ui.spacingM + searchIcon.size + Ui.spacingS : Ui.spacingL
         anchors.rightMargin: Ui.spacingL
         verticalAlignment: TextInput.AlignVCenter
         horizontalAlignment: root.horizontalAlignment
         echoMode: root.password ? TextInput.Password : TextInput.Normal
         font.family: Theme.fontFamily
-        font.pixelSize: Ui.fontSizeLarge
+        font.pixelSize: root.toolbar ? Ui.fontSizeMedium : Ui.fontSizeLarge
         color: Theme.onSurface
         clip: true
         selectByMouse: true

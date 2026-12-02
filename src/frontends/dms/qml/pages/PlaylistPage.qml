@@ -95,6 +95,7 @@ LibraryListPage {
                 onClicked: root.sel.toggleMode()
             }
             DTextField {
+                toolbar: true
                 width: 200
                 anchors.verticalCenter: play.verticalCenter
                 placeholder: "Filter"

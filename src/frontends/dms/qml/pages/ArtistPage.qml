@@ -392,6 +392,7 @@ Flickable {
             DChip { text: "Library"; iconName: "library_music"; selected: !!discoBar.dv.library; onClicked: discoBar.send({ library: !selected }) }
             DChip { iconName: "favorite"; text: "Favorites"; selected: !!discoBar.dv.favorites; onClicked: discoBar.send({ favorites: !selected }) }
             DTextField {
+                toolbar: true; toolbarHeight: Ui.buttonHeightXS
                 width: 200
                 placeholder: "Filter"
                 text: discoBar.dv.text || ""
