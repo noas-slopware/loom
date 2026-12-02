@@ -13,6 +13,9 @@ void openDiscIdentify(const std::string &albumOid, int mediaNumber, int discCoun
 // win_albumizer: albums (Missing or extra tracks, Merge albums) or tracks (Group tracks).
 void openAlbumizer(const std::vector<std::string> &albumOids, const std::vector<std::string> &trackOids);
 void openShareCard(const std::string &kind, const std::string &oid);                  // dialog_share_album / _track / _artist
+// Roon's onboarding wizards (win_wizard_folders, win_wizard_audio_devices) as one dialog: step "folders" or "audio".
+void openSetupWizard(const std::string &step);
+void offerSetupWizard();   // once per Core without an enabled music location
 void showShareError(const std::string &error);                                        // dialog_share_error
 
 } // namespace loom::gtk

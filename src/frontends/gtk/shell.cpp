@@ -8,6 +8,7 @@
 #include "player.h"
 #include "selection.h"
 #include "style.h"
+#include "wizards.h"
 #include "widgets.h"
 
 #include <adwaita.h>
@@ -876,6 +877,7 @@ void buildShell(App &a)
     installBookmarks();
     applyClientPrefs();
     installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import
+    offerSetupWizard();                      // SH-80, SH-81
 
     // events
     S().watchMany(a.win, {"internalLink", "manualCoreHost"}, [] { updateFallback(); });

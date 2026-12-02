@@ -13,6 +13,7 @@
 #include "muse.h"
 #include "shell.h"
 #include "signalpath.h"
+#include "wizards.h"
 
 #include <adwaita.h>
 
@@ -775,6 +776,7 @@ void shotNavigate(App &a)
         a.store.call("previewDelete", J{{"kind", c == std::string::npos ? "album" : k.substr(0, c)}, {"oid", c == std::string::npos ? "1" : k.substr(c + 1)}});
         return;
     }
+    if (p == "wizard") { openSetupWizard(k); return; }
     if (p == "zones") { a.player->popupZones(); return; }
     if (p == "volume") { a.player->popupVolume(); return; }
     if (p == "zonesettings") { openZoneSettings(); return; }

@@ -91,6 +91,7 @@ add_executable(loom-gtk
     pages/settings_server.cpp
     pages/settings_tabs.cpp pages/settings_backups.cpp pages/settings_library.cpp pages/settings_play.cpp pages/settings_about.cpp pages/settings_ext.cpp pages/importdrop.cpp pages/folderselect.cpp
     pages/storage.cpp
+    setupwizard.cpp
     pages/settings_audio.cpp
     pages/viewall.cpp
     pages/detail_more.h pages/artist_more.cpp pages/album_more.cpp pages/detail_more.cpp pages/focuspanel.cpp
