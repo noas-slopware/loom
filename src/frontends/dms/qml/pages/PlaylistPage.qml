@@ -60,14 +60,15 @@ LibraryListPage {
       Column {
         spacing: Ui.spacingM
         PlaylistHead { width: root.width - Ui.spacingXL * 2 }
-        Row {
+        // The toolbar wraps on a phone instead of running off the edge (all its controls are 40 px high).
+        Flow {
+            width: root.width - Ui.spacingXL * 2
             spacing: Ui.spacingS
             DSplitButton {
                 id: play
                 // Settings > Play actions, "Playlists and mixes".
                 readonly property var spec: Ui.playButton("playlists")
                 visible: !spec.empty
-                anchors.verticalCenter: parent.verticalCenter
                 text: spec.text
                 iconName: spec.icon
                 hasMenu: spec.hasMenu
@@ -77,7 +78,6 @@ LibraryListPage {
             }
             DButton {
                 visible: !!root.info.editable && !root.info.smart
-                anchors.verticalCenter: play.verticalCenter
                 variant: "tonal"
                 buttonHeight: Ui.buttonHeightS
                 iconName: "auto_fix_high"
@@ -85,7 +85,6 @@ LibraryListPage {
                 onClicked: improveDialog.open()
             }
             DButton {
-                anchors.verticalCenter: play.verticalCenter
                 variant: root.selecting ? "filled" : "tonal"
                 buttonHeight: Ui.buttonHeightS
                 iconName: "checklist"
@@ -97,20 +96,19 @@ LibraryListPage {
             DTextField {
                 toolbar: true
                 width: 200
-                anchors.verticalCenter: play.verticalCenter
                 placeholder: "Filter"
                 onEdited: root.filterText = text.trim().toLowerCase()
             }
             StyledText {
                 visible: root.filterText !== ""
-                anchors.verticalCenter: play.verticalCenter
+                height: Ui.buttonHeightS
+                verticalAlignment: Text.AlignVCenter
                 text: root.shownCount() + " of " + (root.rows ? root.rows.count : 0) + " Tracks"
                 color: Theme.onSurfaceVariant
             }
             // playlist_spreadsheet_menu: the columns the rows carry, and Restore defaults.
             DIconButton {
                 id: colsBtn
-                anchors.verticalCenter: play.verticalCenter
                 icon: "view_column"
                 tooltip: "Columns"
                 onClicked: colsMenu.open()
@@ -134,7 +132,6 @@ LibraryListPage {
             }
             DIconButton {
                 id: plMore
-                anchors.verticalCenter: play.verticalCenter
                 icon: "more_horiz"
                 variant: "tonal"
                 tooltip: "More"
