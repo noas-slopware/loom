@@ -58,7 +58,7 @@ Column {
         itemHeight: root.bare ? 40
                   : root.kind === "playlists" ? Math.round(itemWidth * 0.74)
                   : root.kind === "genres" || root.kind === "moods" ? 64
-                  : root.kind === "mixes" ? Ui.coverCell + 64 : root.kind === "artists" ? Ui.coverCell + 56 : Ui.coverCell + 92
+                  : root.kind === "mixes" ? Ui.coverCell + 64 : root.kind === "artists" ? Ui.coverCell + 44 : Ui.coverCell + 92
         model: visible ? root.model : null
         delegate: root.kind === "playlists" ? playlistDelegate
                 : root.kind === "mixes" ? mixDelegate

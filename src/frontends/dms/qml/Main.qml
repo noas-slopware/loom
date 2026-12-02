@@ -216,6 +216,10 @@ ApplicationWindow {
     function popupOpened(p) { popupStack = popupStack.filter(x => x !== p).concat([p]); }
     function popupClosed(p) { popupStack = popupStack.filter(x => x !== p); }
 
+    // Called from main.cpp when the application is about to quit: no page may be created or incubated from here on.
+    function shutDown() {
+        pageLoader.active = false;
+    }
     function showPage(name) {
         if (name.startsWith("a-")) { shellA.hook(name.slice(2)); return; }   // group A hooks (shell/ShellA.qml)
         // DUXROON_SHOT_SORTS="albums=added,albums=added": pick sorts through the real handler first.

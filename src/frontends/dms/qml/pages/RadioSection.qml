@@ -31,6 +31,7 @@ Column {
     spacing: Ui.spacingM
 
     Item {
+        visible: root.title !== "" || root.sortOptions.length > 0 || (root.showMore && root.maxRows > 0 && root.rows.length > root.shown.length)
         width: parent.width
         height: 40
         StyledText { id: head; anchors.verticalCenter: parent.verticalCenter; text: root.title; font.pixelSize: Ui.fontSizeXLarge; font.weight: Ui.fontWeightMedium; width: Math.min(implicitWidth, parent.width - tools.width - Ui.spacingS) }
