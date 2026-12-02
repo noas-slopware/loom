@@ -6,8 +6,8 @@ import LoomKirigami
 
 // Desktop player bar (Elisa-like footer; Roon's transport bar): what plays on the left (cover
 // opens Now Playing, title opens the album, every performer a link), transport in the middle
-// (the signal path light, previous, play/pause, next, loop, shuffle, mirroring the zone) over a seek slider
-// that seeks when released, with times; zone button, volume button (level or "Fixed"), lyrics
+// (previous, play/pause, next, loop, shuffle, mirroring the zone) over a seek slider
+// that seeks when released, with times; the signal path light and zone button, volume button (level or "Fixed"), lyrics
 // (only when the track has lyrics) and queue on the right. Roon's footer rules: a live radio channel or an audio input
 // shows its own title lines, transport buttons follow the zone's flags (Stop for live streams, Skip for skip-only
 // streams, a long press on Pause stops), loop and shuffle show as status icons by the times, and with no zones at all
@@ -121,10 +121,6 @@ Controls.ToolBar {
                 id: transport
                 Layout.alignment: Qt.AlignHCenter
                 spacing: Kirigami.Units.smallSpacing
-                SignalDotButton {
-                    id: spBtn
-                    onOpenPopup: bar.openSignalPath()
-                }
                 Tool {
                     icon.name: "media-skip-backward"
                     text: "Previous (Ctrl+J)"
@@ -193,6 +189,7 @@ Controls.ToolBar {
                 SeekSlider {
                     id: seek
                     Layout.fillWidth: true
+                    Layout.preferredWidth: Kirigami.Units.gridUnit * 14   // the centre column is as wide as its content: a slider without a width collapses
                     from: 0
                     to: Math.max(1, bar.trackLen)
                     enabled: bar.hasTrack && bar.trackLen > 0 && bar.zone.canSeek !== false
@@ -220,9 +217,16 @@ Controls.ToolBar {
             Layout.maximumWidth: bar.sideWidth
             spacing: Kirigami.Units.smallSpacing
             Item { Layout.fillWidth: true }
+            // The signal path light with its quality, in front of the zone it describes (nothing while no path is lit).
+            SignalDotButton {
+                id: spBtn
+                visible: clickable || (sp.tone || "off") !== "off"
+                showLabel: bar.sideWidth > Kirigami.Units.gridUnit * 20
+                onOpenPopup: bar.openSignalPath()
+            }
             Controls.ToolButton {
                 id: zoneBtn
-                readonly property real room: bar.sideWidth - volBtn.width - lyricsBtn.width - queueBtn.width - Kirigami.Units.smallSpacing * 4
+                readonly property real room: bar.sideWidth - spBtn.width - volBtn.width - lyricsBtn.width - queueBtn.width - Kirigami.Units.smallSpacing * 5
                 Layout.maximumWidth: Math.max(Kirigami.Units.gridUnit * 2.5, room)
                 icon.name: bar.zone.device === "computer" ? "computer" : "audio-speakers"
                 text: bar.zone.name || "No zone"
