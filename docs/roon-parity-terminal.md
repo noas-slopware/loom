@@ -13,7 +13,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-02 | Full screen toggle: F11 / Ctrl+Enter, sidebar "Enter full screen" / "Exit full screen", choosebroker "Toggle fullscreen mode" | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-03 | Resolution warning when the window is smaller than the minimum | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-04 | Burn-in banner and analytics debug overlay | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-05 | Share link opens the shared page at startup | missing | missing |
+| SH-05 | Share link opens the shared page at startup | n/a (a terminal has no URL handler: roon:// links open GUI frontends through loomd `open`) | missing |
 | SH-06 | Back / forward history with Ctrl+Left / Ctrl+Right | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-07 | Page restore from a saved bookmark (`GMS_restore_bookmark`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-08 | Loading / failed saved page (`component_loading_bookmark`, topbar.broo:1385) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -99,7 +99,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | SH-87 | Systray / taskbar labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-88 | Other host labels | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-89 | App menu entries "About" and "Help" (init.broo:338-348) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| SH-90 | Album documents picker (`popup_document_picker`, albumdetails.broo:1481-1510, opened at 4194) | missing | missing |
+| SH-90 | Album documents picker (`popup_document_picker`, albumdetails.broo:1481-1510, opened at 4194) | n/a (opens a PDF or file in an external viewer: nothing may leave the terminal) | missing |
 | SH-91 | Matter menu shells (`profile_menu`, `matter_dropdown_menu`, `sidebar_context_menu`, `sidebar_new_playlist_menu`, matter.broo:4137, 4370) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-92 | Connection and startup help links | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | SH-93 | Sidebar and support links | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -158,7 +158,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | HM-39 | Home empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-40 | "Needs an update" banner | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-41 | Select Home cells | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-42 | Home reload triggers and scroll restore | missing | missing |
+| HM-42 | Home reload triggers and scroll restore | n/a (scroll restore is window state; Home reloads itself when loomd pushes the prop) | missing |
 | HM-43 | Home MORE page | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-44 | Service sign-up promos on an empty Home | excluded | excluded |
 | HM-45 | Listening details dialog (`dialog_profile_listening_details`) | missing | missing |
@@ -306,7 +306,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-103 | Playlist rows | done Browse.cpp:38 (title, subtitle, sort; Enter: mock openPlaylist {oid}) | missing |
 | LB-104 | Empty and error states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-105 | Service-folder sign-in errors | excluded | excluded |
-| LB-106 | Old playlist browser (`component_playlist_browser`, `playlistbrowser_old`) | missing | missing |
+| LB-106 | Old playlist browser (`component_playlist_browser`, `playlistbrowser_old`) | n/a (the old playlist browser is a legacy layout, the new one is LB-93 on) | missing |
 | LB-107 | Pick the kind (`popup_initialize_playlist_smart`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-108 | Name and create (`popup_create_playlist_smart`) | missing | missing |
 | LB-109 | Edit an existing smart playlist's focus (`dialog_playlist_edit_playlist_tag`) | missing | missing |
@@ -319,11 +319,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | LB-116 | Column chooser (`folderbrowser_spreadsheet_menu`) | missing | missing |
 | LB-117 | Row kinds | missing | missing |
 | LB-118 | Skipped-file reasons | missing | missing |
-| LB-119 | Open file and image viewer (`dialog_image_viewer`) | missing | missing |
+| LB-119 | Open file and image viewer (`dialog_image_viewer`) | n/a (zoomable image viewer window: pictures only where Images.cpp already draws them) | missing |
 | LB-120 | Select, play and keys | missing | missing |
 | LB-121 | Phone folder list (`component_phone_folder_browser`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | LB-122 | Generic inspector dialog (`menu_focus_inspector`, focus.broo:958) | missing | missing |
-| LB-123 | Scrolling list shell (`dynamiclist.broo`) | missing | missing |
+| LB-123 | Scrolling list shell (`dynamiclist.broo`) | n/a (a pixel scroller shell: lists scroll with j/k, PgUp/PgDn and the wheel) | missing |
 | LB-124 | Page memory and bookmarks | n/a (loomd: n/a) | n/a (loomd: n/a) |
 
 ## Detail pages: album, artist, composition, tag, playlist, mix, label
@@ -331,7 +331,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
 | DT-01 | Load, loading, error and deleted states | missing | missing |
-| DT-02 | Cover image, opens the image gallery | missing | missing |
+| DT-02 | Cover image, opens the image gallery | n/a (image gallery window is pixel UI; the cover is drawn by Images.cpp) | missing |
 | DT-03 | Title, copy to clipboard | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-04 | Artist links and release date line | missing | missing |
 | DT-05 | Header play buttons | done Views.cpp:1491 (keys P N Q S R on the album page) | missing |
@@ -366,8 +366,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | DT-34 | `album_performers_menu` (artist chooser popup) | missing | missing |
 | DT-35 | Album gallery (`dialog_album_gallery`) | n/a (pictures only where Images.cpp already draws them (covers, artist photos): no gallery) | missing |
 | DT-36 | Full-screen image (`dialog_album_fullscreen`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| DT-37 | Image info popup (`popup_image_info`) | missing | missing |
-| DT-38 | Document picker (`popup_document_picker`) | missing | missing |
+| DT-37 | Image info popup (`popup_image_info`) | n/a (image info popup belongs to the gallery window, DT-02) | missing |
+| DT-38 | Document picker (`popup_document_picker`) | n/a (opens a PDF or file in an external viewer: nothing may leave the terminal) | missing |
 | DT-39 | Disc cover dialog (`dialog_disc_cover`) | n/a (pictures only where Images.cpp already draws them: no disc cover dialog) | missing |
 | DT-40 | Big image dialog (`bigger_image_dialog`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | DT-41 | Disc versions dialog (`dialog_disc_versions`) | missing | missing |
@@ -581,13 +581,13 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-09 | Transport enable/disable from zone flags | done Views.cpp:229 (canPrevious / canNext grey the buttons) | missing |
 | NP-10 | Signal-path dot in the footer | partial Views.cpp:235 (missing: the popup with Learn more on a click) (dot in Roon's colours; stages listed on Now Playing) | missing |
 | NP-11 | Seek bar with waveform | partial Views.cpp:293 (missing: the waveform) (click to seek) | missing |
-| NP-12 | Seek gesture (begin/end transport seek) | missing | missing |
+| NP-12 | Seek gesture (begin/end transport seek) | n/a (drag gesture: keys [ and ] seek) | missing |
 | NP-13 | Time display | done Views.cpp:293 (elapsed and total) | missing |
 | NP-14 | Loop and shuffle status icons beside the time | done Views.cpp:248 (shuffle, loop and radio marks) | missing |
 | NP-15 | Footer Queue button | missing | missing |
 | NP-16 | Footer zone button | done Views.cpp:184 (zone name, click opens the zone picker) | missing |
 | NP-17 | Footer volume button | done Views.cpp:256 (volume text; wheel changes, click mutes; mock: volume, mute) | missing |
-| NP-18 | Hotkeys named by the footer and volume tooltips | missing | missing |
+| NP-18 | Hotkeys named by the footer and volume tooltips | n/a (tooltips: the help overlay lists every key) | missing |
 | NP-19 | Phone mini player: panel, play/pause/stop | n/a (phone layout) | missing |
 | NP-20 | Phone mini player: progress strip, zone, volume | n/a (phone layout) | missing |
 | NP-21 | Play menu entries and texts | missing | missing |
@@ -609,7 +609,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | NP-37 | Audio input on Now Playing (Roon Connect, line input) | missing | missing |
 | NP-38 | Disc page | missing | missing |
 | NP-39 | "Artist photo" page (type `Clean`) | missing | missing |
-| NP-40 | Gallery strip and PDFs | missing | missing |
+| NP-40 | Gallery strip and PDFs | n/a (gallery strip and PDFs open images and external viewers) | missing |
 | NP-41 | Lyrics page | done Views.cpp:822 (synced lyrics) | missing |
 | NP-42 | Credits page | missing | missing |
 | NP-43 | Composition page | missing | missing |
@@ -710,8 +710,8 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ZN-30 | Transfer action and errors | missing | missing |
 | ZN-31 | Open Zone settings | missing | missing |
 | ZN-32 | Zone name | missing | missing |
-| ZN-33 | Zone icon row | missing | missing |
-| ZN-34 | Zone icon picker (`popup_zone_icon_picker`, popups.broo:2688) | missing | missing |
+| ZN-33 | Zone icon row | n/a (zone icons are pictures) | missing |
+| ZN-34 | Zone icon picker (`popup_zone_icon_picker`, popups.broo:2688) | n/a (zone icons are pictures) | missing |
 | ZN-35 | "Zone options" header | missing | missing |
 | ZN-36 | Crossfade time | missing | missing |
 | ZN-37 | Volume leveling | missing | missing |
@@ -912,9 +912,9 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-05 | Account tab (`settings_account_pane`) | excluded | excluded |
 | ST-10 | Server card and Disconnect | missing | missing |
 | ST-11 | "Signed in as", My Roon account link, log out | excluded | excluded |
-| ST-12 | Language dropdown and "Help translate Roon" | missing | missing |
-| ST-13 | Always show the sidebar | missing | missing |
-| ST-14 | Show playlists in the sidebar | missing | missing |
+| ST-12 | Language dropdown and "Help translate Roon" | n/a (Roon UI language: the TUI ships Roon's English texts only) | missing |
+| ST-13 | Always show the sidebar | n/a (no sidebar in a terminal) | missing |
+| ST-14 | Show playlists in the sidebar | n/a (no sidebar in a terminal) | missing |
 | ST-15 | Customize album display (entry) | missing | missing |
 | ST-16 | Allow for more covers and photos | n/a (cover and photo sizes: pixel only) | missing |
 | ST-17 | Show hidden tracks and albums, with help popup | missing | missing |
@@ -1036,11 +1036,11 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ST-202 | Update mode popup (`popup_device_update`) | missing | missing |
 | ST-203 | Device info popup (`popup_version_device_info`) | missing | missing |
 | ST-204 | Roon Bridge cards | missing | missing |
-| ST-205 | Link tiles to Roon's sites | missing | missing |
-| ST-206 | Privacy policy and Terms and conditions | missing | missing |
+| ST-205 | Link tiles to Roon's sites | n/a (link tiles open a browser: nothing may leave the terminal) | missing |
+| ST-206 | Privacy policy and Terms and conditions | n/a (links open a browser: nothing may leave the terminal) | missing |
 | ST-207 | Copyright info (`dialog_copyright_info`) | missing | missing |
 | ST-208 | The Team (`dialog_team`) | missing | missing |
-| ST-209 | Software serial and developer unlock | missing | missing |
+| ST-209 | Software serial and developer unlock | n/a (developer unlock is a staff feature) | missing |
 | ST-210 | Keyboard shortcuts list | done Views.cpp:1172 drawHelp (key ?) | missing |
 | ST-220 | Settings help (`dialog_settings_help`, settings.broo:4422) | missing | missing |
 | ST-221 | Playlist folder delete (`dialog_delete_folder`, desktopplaylistbrowser.broo:540; listed in this slice but it is the playlist browser's) | missing | missing |
@@ -1164,7 +1164,7 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-112 | Revert composition edits (`dialog_revert_work_edits`) | missing | missing |
 | ED-113 | Genre editor (`dialog_genre_edit`, edit.broo:2565) | missing | missing |
 | ED-114 | Parent genre picker (`dialog_edit_parent_genre`, edit.broo:2735) | missing | missing |
-| ED-115 | Edit image dialog (`dialog_edit_image`, edit.broo:2496) | missing | missing |
+| ED-115 | Edit image dialog (`dialog_edit_image`, edit.broo:2496) | n/a (crop / zoom image editor is pixel-only) | missing |
 | ED-116 | History editor (`dialog_edit_history`, matter.broo:4440 "History editor") | missing | missing |
 | ED-117 | Merge artists / composers (`dialog_merge_performers`, edit.broo:4821) | missing | missing |
 | ED-118 | Merge compositions (`dialog_merge_works`, edit.broo:4733) | missing | missing |
@@ -1190,15 +1190,15 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ED-138 | Export card "Excel" | missing | missing |
 | ED-139 | Export to folder (`dialog_export_to_folder`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | ED-140 | Exports list (`dialog_exports`) | missing | missing |
-| ED-141 | Share-to popup (`popup_share_link`) | missing | missing |
+| ED-141 | Share-to popup (`popup_share_link`) | n/a (share-to targets hand the link to other apps: desktop integration) | missing |
 | ED-142 | Share link dialog (`dialog_share_link`, socialshare.broo:7) | missing | missing |
 | ED-143 | Share error (`dialog_share_error`, socialshare.broo:163) | missing | missing |
 | ED-144 | Share album card (`dialog_share_album`, socialshare.broo:483) | n/a (a rendered share card picture) | missing |
 | ED-145 | Share track card (`dialog_share_track`) | n/a (a rendered share card picture) | missing |
 | ED-146 | Share artist card (`dialog_share_artist`) | n/a (a rendered share card picture) | missing |
-| ED-147 | Lyrics line picker (`dialog_share_track_lyrics`, socialshare.broo:1643) | missing | missing |
-| ED-148 | Share rating popup (`share_rating_popup`, :1537) | missing | missing |
-| ED-149 | Artist share pickers (`popup_sharing_artist_album_picker` :1748, `popup_sharing_artist_credits_picker` :1817, `popup_sharing_artist_related_picker` :1884) | missing | missing |
+| ED-147 | Lyrics line picker (`dialog_share_track_lyrics`, socialshare.broo:1643) | n/a (a rendered share card picture) | missing |
+| ED-148 | Share rating popup (`share_rating_popup`, :1537) | n/a (a rendered share card picture) | missing |
+| ED-149 | Artist share pickers (`popup_sharing_artist_album_picker` :1748, `popup_sharing_artist_credits_picker` :1817, `popup_sharing_artist_related_picker` :1884) | n/a (a rendered share card picture) | missing |
 | ED-150 | Metadata wizard (identify album) | missing | missing |
 | ED-151 | Track grouping editor (`win_albumizer`) | missing | missing |
 | ED-152 | Albumizer: add tracks (`dialog_albumizer_add_tracks`, :1120) | missing | missing |
