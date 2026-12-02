@@ -165,10 +165,7 @@ Json buildItemMenu(const MenuFacts &f)
     // 13. Share... (dialog variant)
     if (!f.linkSharing && showshare)
         add("share", "Share...", {{"call", call("shareLink", Json{{"kind", callKind}, {"oid", subjectOid}})}});
-    // 14. Contribute Essentials (drops_available && showcontributeessentials, which only the artist page's ⋯ passes):
-    // drops_show_info('contribute'), Roon's dialog_drops_info (docs "Essentials deck").
-    if (artistPage && k == "artist" && f.essentialsAvailable)
-        add("contributeEssentials", "Contribute Essentials", {{"open", Json{{"dialog", "dropsInfo"}, {"mode", "contribute"}}}});
+    // 14. (Contribute Essentials: Roon's Drops contribution, Roon identity, left out; the numbering keeps Roon's.)
     // 15. Export...
     const bool exportable = isOneOf(k, {"artist", "composer", "album", "track", "work", "playlist", "mix"})
                             || (k == "performance" && f.exportSupported);

@@ -36,7 +36,7 @@ TEST_CASE(loomd2RoundG)
         {"deck listen later", callArgs("essentialsListenLater", Json{{"index", 0}})},                                            // 5
         {"rotate art", callArgs("setSetting", Json{{"key", "prefs.nowPlayingRotateArt"}, {"value", true}})},                    // 6
         {"bio index", callArgs("nowPlayingBioIndex", Json{{"index", 3}})},                                                       // 7
-        {"drops create", callArgs("dropsCreateLoad", Json{{"dark", true}})},                                                     // 8
+        {"nothing", nullptr},                                                                                                     // 8
         {"two people", nullptr, people},                                                                                          // 9
         {"np details", callArgs("nowPlayingDetails", Json{{"on", true}})},                                                       // 10
         {"wait", nullptr},                                                                                                        // 11
@@ -92,13 +92,8 @@ TEST_CASE(loomd2RoundG)
     // The bio selector's index stays in range (no performer with a biography yet: 0).
     CHECK_EQ(jint(jget(props(7), "nowPlayingBio"), "index"), 0);
 
-    // The Drops create page: its URL on the Core and the launch state (no Drops for this artist: no tracks).
-    const Json &dc = jget(props(8), "dropsCreate");
-    CHECK(jstr(dc, "url").ends_with("/webui/dropscreate/v1/"));
-    CHECK_EQ(jstr(dc, "integration"), std::string("dropscreate"));
-    CHECK_EQ(jstr(dc, "contract"), std::string("1.0.0"));
-    CHECK(jbool(jget(dc, "state"), "isDark"));
-    CHECK(!jbool(jget(dc, "state"), "hasTracks"));
+    // Roon's Drops create page is Roon identity: loomd2 has no dropsCreate prop.
+    CHECK(!props(8).contains("dropsCreate"));
 
     // np.bioperformers: both interesting people (Roon has a biography for each), the first one shown; picking the second
     // keeps it by performer and points nowPlayingArtist at it.

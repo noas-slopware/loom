@@ -401,23 +401,16 @@ serves the cards' links:
   when it is (`Library::SetListenLaterState(Sooid, TrackBase | AlbumBase, Pending | None)`); a track the Core answers NotFound
   while adding falls back to its album, which is the card's target from then on. A second tap while one is on its way does
   nothing. Then `outcome {index, target, change: "added" | "removed" | "none"}` (Roon's `done(target, change)`).
-- `menu` is `menu_essentials_card`: "Go to album" (`goAlbum`, `open {page: "album", key}`, only when `albumKnown`) and "Contribute
-  Essentials" (`contributeEssentials`, `open {dialog: "dropsInfo", mode: "contribute"}`).
-- The Drops info dialog (`dialog_drops_info`, from "Shared by" and "Contribute Essentials"; the two origins differ only in
+- `menu` is `menu_essentials_card`: "Go to album" (`goAlbum`, `open {page: "album", key}`, only when `albumKnown`). Roon's
+  "Contribute Essentials" entry is Drops contribution, a Roon-account service (Roon identity): loomd has no such entry.
+- The Drops info dialog (`dialog_drops_info`, from "Shared by"; Roon also opens it from "Contribute Essentials", which Loom drops; the two origins differ only in
   Roon's analytics): the Drops logo, "Share the part that hits.", "Drops is a music discovery app built around short song clips.
   Each Drop is a 10-30 second clip of a song with visuals and a caption from the person who shared it, so you can hear exactly
   what they heard in it.", "Make your own Drops, save finds to collections, and follow people whose taste you love.", the pills
   "No thanks" (closes) and "Get Drops" (Roon Drops is Roon identity: Loom offers no link there). It has no Core call.
-- Roon's "create" surface (`dialog_drops_create`, opened from the artist page's "For you" nudge) is a web page the Core serves at
-  `<core>/webui/dropscreate/v1/`, driven by Roon's `RoonRuntime` bridge (integration `dropscreate`, contract 1.0.0, hash
-  `ed9c0e2dbf009fe6`): state `{headline, artistName, tracks: [{roonTrackId, title, albumTitle, imageUrl, mediaTrackId}],
-  installed, isDark, isCompact}`, methods `markInstalled`, `markNotInstalled`, `reportCreateIntent {roonTrackId}`,
-  `requestClose`, `reportContentHeight {height}`. `call dropsCreateLoad {dark, compact}` -> prop `dropsCreate {url, integration,
-  contract, hash, key, state}`: the page's URL on the Core and that state for the open artist (`artistExtras.essentials.forYou`:
-  `headline`, the tracks with `imageUrl` resolved as Roon does, 96 px; `forYou.tracks` rows now carry `mediaTrackId`), with
-  `installed` as Roon keeps it per profile; the page's `markInstalled` / `markNotInstalled` are `call dropsCreateInstalled
-  {installed}` (the prop follows). A frontend needs a web view that injects Roon's runtime shim to show the page; loomd does
-  not host or drive it.
+- Roon's "create" surface (`dialog_drops_create`, the artist page's "For you" nudge) and its calls (`dropsCreateLoad`,
+  `dropsCreateInstalled`, prop `dropsCreate`) are Drops contribution, a Roon-account service tied to Roon identity: loomd2 has
+  none of them (removed 2026-12-02). `artistExtras.essentials.forYou.tracks` rows keep `mediaTrackId`.
 
 ## Now Playing: bio performers (loomd2)
 
@@ -609,7 +602,7 @@ One menu serves every kind. It has three parts, always in this order:
 | 11 | `goWork` | Go to composition | one work with `showworklink`, or one track that has a Performance and the opener passes `showworklink` (album page track rows, credits list) |
 | 12 | `fileInfo` | View file info... / View TIDAL info... / View Qobuz info... / View KKBOX info... | not a phone layout; 80 tracks or fewer; at least one library track. The service text when every track's content is that service |
 | 13 | `share` | Share... | link sharing off; exactly one track, album, artist or playlist row (not a playlist), identified (browser selections: `selection_is_identified_count == 1`) |
-| 14 | `contributeEssentials` | Contribute Essentials | artist page ⋯ only (`showcontributeessentials`), Essentials available (`drops_available`) |
+| 14 | (`contributeEssentials`) | Contribute Essentials | never: Roon's Drops contribution is Roon identity, so Loom has no such entry (the number stays Roon's) |
 | 15 | `export` | Export... | not a phone layout (and not iOS/Android) and the item is exportable as a spreadsheet, a Soundiiz CSV or files: tracks, albums, artists, composers, works, recordings, playlists, mixes, playlist rows. Not tags, genres, stations |
 | 16 | `goFolder` | Go to folder... | Core supports the folder browser; one track / album / playlist row whose content is local files (`ContentSource == Local`); opener doesn't hide it (library folder rows do) |
 | 17 | `viewTracks` | View tracks in library | artist page ⋯ only |
@@ -656,7 +649,7 @@ trackMenu {
 }
 ```
 
-`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). An entry with `call` is sent as `{"cmd": "call", "method": call.method, "args": call.args}` exactly; one with `open` is navigation (`page` `album` + `key`, `artist` + `oid` and, when loomd knows it, `key` (the PerformerId), `work` + `key`, `tracks` / `albums` + `performer` for the Focus, or an external `url`); the rest open the frontend's dialog first (tag picker, playlist picker, folder picker, editors, confirmations). Entries loomd2 cannot serve are left out of `entries`; an `open` may also be `{dialog: "dropsInfo", mode: "contribute"}` (Roon's Drops info dialog, see "Essentials deck"); Dismiss from this list is there only when `hint.dismissList` names the recommendation list. `itemMenu` now also takes kinds `composer`, `performance`, `tag`, `genre`, `station` and `mix` (the object's oid); their title is only in `menu.header`. A tag can also be given by `key` (its TagId hex, what `list:tags` rows have always carried) and a genre by `name`; kind `performance` takes a work page recording row's `performanceOid` (the Performance) or its `oid` (the recording's first Track, which is what Roon's work page passes as `trackperformances`): loomd resolves the Performance for Export and its `IsExportSupported`, and the track's album for Go to album (`hint.albumKey` is only a fallback). trackMenu then also has `performanceOid` and `trackOid`; for kind `queue` it has the row's `partCount` and `viewParts` (below). loomd fills the menu from the item and from what the frontend says about where the menu was opened, in `hint`:
+`menu` is the authoritative output: a frontend draws `header`, the `quick` tiles and `entries` as given, and only maps each `id` to its handler (table below). An entry with `call` is sent as `{"cmd": "call", "method": call.method, "args": call.args}` exactly; one with `open` is navigation (`page` `album` + `key`, `artist` + `oid` and, when loomd knows it, `key` (the PerformerId), `work` + `key`, `tracks` / `albums` + `performer` for the Focus, or an external `url`); the rest open the frontend's dialog first (tag picker, playlist picker, folder picker, editors, confirmations). Entries loomd2 cannot serve are left out of `entries`; Dismiss from this list is there only when `hint.dismissList` names the recommendation list. `itemMenu` now also takes kinds `composer`, `performance`, `tag`, `genre`, `station` and `mix` (the object's oid); their title is only in `menu.header`. A tag can also be given by `key` (its TagId hex, what `list:tags` rows have always carried) and a genre by `name`; kind `performance` takes a work page recording row's `performanceOid` (the Performance) or its `oid` (the recording's first Track, which is what Roon's work page passes as `trackperformances`): loomd resolves the Performance for Export and its `IsExportSupported`, and the track's album for Go to album (`hint.albumKey` is only a fallback). trackMenu then also has `performanceOid` and `trackOid`; for kind `queue` it has the row's `partCount` and `viewParts` (below). loomd fills the menu from the item and from what the frontend says about where the menu was opened, in `hint`:
 
 | `hint` key | Roon's opener flag | Who sets it |
 |---|---|---|
@@ -686,7 +679,6 @@ Entry ids and the loomd call each one maps to (`frontend` entries need no loomd 
 | `goComposer`, `goPerformer` | frontend: `openArtist` with the entry's `open` (`oid`, and `key` when known): the person's own page (Roon's `GMS_go_artist_details(data.performers / data.composers)`) |
 | `goWork` | frontend: `openWork {key: workKey}` |
 | `fileInfo` | `itemAction {action: "fileInfo"}` |
-| `contributeEssentials` | frontend: Roon's Drops info dialog (`open.dialog` `dropsInfo`, `mode` `contribute`; texts in "Essentials deck"). No Core call |
 | `export` | **new** `itemExport {kind, oid}` -> prop `exportInfo` (below) |
 | `goFolder` | `goToFolder {kind, oid}` |
 | `viewTracks`, `viewAlbums` | frontend: the Tracks / My Albums browser with a Focus on this performer (`browserView` / `albumsView` focus, column `performers`, composers: `composers`) |
@@ -717,7 +709,7 @@ Each table lists what the menu holds for one item of that kind, in order; "tiles
 
 **Album, streaming** (`grid` / `search` / shelves, not a library object). No heart unless it is a favourite (then "unfavorite"). Tiles: library + (- when its library copy exists), playlist +, Listen Later +. List: Share... (identified), Export..., Ban this album.
 
-**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Contribute Essentials (Essentials available), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop: `editLoad {kind: artist}`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
+**Artist** (`context: artistPage`, header ⋯; Roon passes `hidefav`, the page has its own heart). Tiles: library - (always for artists), playlist +, Listen Later +. List (survey :307): Add to tag (a library artist), Share... (identified), Export..., View tracks in library, View albums in library, Edit... (library artist, desktop: `editLoad {kind: artist}`), Hide Essentials for this artist / Show Essentials for this artist, Ban this artist / Unban this artist. From a grid or list (`context: grid`): Add to tag, Share..., Export..., Edit..., Ban this artist (no View tracks / albums, no image, no Essentials: those need the artist page).
 
 **Composer** (Composers browser row, `context: grid`, kind `composer`). Heart. Tiles: library -, playlist +, Listen Later +. List: Add to tag (library composer), Export... (spreadsheet; file export when `exportSupported`, Roon's `IsComposerExportSupported`), Edit... (desktop, one composer: `editLoad {kind: composer}`), Ban this composer / Unban this composer. A composer's own page is the artist page: its menu is the artist menu.
 

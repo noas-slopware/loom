@@ -33,22 +33,11 @@ TEST_CASE(itemMenuRoundG)
     c.kind = "composer"; c.oid = "32"; c.context = "grid"; c.libraryObject = true; c.performerInteresting = true; c.showPerformerLink = true;
     CHECK_EQ(labels(buildItemMenu(c)), std::string("Add to tag | Go to performer | Export... | Edit... | Ban this composer"));
 
-    // #14 Contribute Essentials: the artist page's ⋯ with Essentials available, after Share... and before Export...; it opens
-    // Roon's Drops info dialog in contribute mode.
+    // #14 Contribute Essentials (Roon's Drops contribution) is Roon identity: never in the artist page's menu.
     MenuFacts ar = base;
     ar.kind = "artist"; ar.oid = "5"; ar.context = "artistPage"; ar.libraryObject = ar.identified = true; ar.essentialsAvailable = true;
     m = buildItemMenu(ar);
-    CHECK_EQ(ids(m), std::string("addTag share contributeEssentials export viewTracks viewAlbums edit ban"));
-    for (const Json &e : jget(m, "entries"))
-        if (jstr(e, "id") == "contributeEssentials") {
-            CHECK_EQ(jstr(jget(e, "open"), "dialog"), std::string("dropsInfo"));
-            CHECK_EQ(jstr(jget(e, "open"), "mode"), std::string("contribute"));
-        }
-    ar.essentialsAvailable = false;
-    CHECK(ids(buildItemMenu(ar)).find("contributeEssentials") == std::string::npos);
-    ar.essentialsAvailable = true;
-    ar.context = "grid";
-    CHECK(ids(buildItemMenu(ar)).find("contributeEssentials") == std::string::npos);
+    CHECK_EQ(ids(m), std::string("addTag share export viewTracks viewAlbums edit ban"));
 
     // #27 Save a local copy: a read-only playlist on a Core without playlist parameters; it calls clonePlaylistToLocal.
     MenuFacts p = base;
