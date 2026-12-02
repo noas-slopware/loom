@@ -160,6 +160,19 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Streaming.cpp
+    void loadShelf(const std::string &svc, const std::string &method, const std::string &kind, const std::string &name, const std::string &path, bool more, int count);
+    void openShelfRow(const std::string &svc, const Json &row, const std::string &kind);
+    void openShelfList(const std::string &svc, const std::string &method, const std::string &title, const std::string &kind, const std::string &argKind, const std::string &name, const std::string &path);
+    void openService(const std::string &svc, const std::string &label);
+    void openBrowseMenu();
+    void openLiveRadio();
+    void openStationMenu(const Json &row);
+    void openRadioCategory(const std::string &key);
+    void openRadioStation(const std::string &key);
+    void openAddStation();
+    void openStationEditor(const std::string &key);
+    void openStationEditorPanel();
     // Muse.cpp
     void openMuse();
     void openMuseRowMenu(const Json &item);

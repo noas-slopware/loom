@@ -779,6 +779,12 @@ bool App::handleGlobal(const InputEvent &e)
     case ':':
         openSettings();
         return true;
+    case KeyF8:
+        openBrowseMenu();
+        return true;
+    case KeyF9:
+        openLiveRadio();
+        return true;
     case KeyF2:
         openVolumePanel();
         return true;

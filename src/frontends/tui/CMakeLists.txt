@@ -19,6 +19,7 @@ add_executable(loom-tui
     Zones.cpp
     Settings.cpp
     Muse.cpp
+    Streaming.cpp
     Pages.cpp
     Editors.cpp
 )
