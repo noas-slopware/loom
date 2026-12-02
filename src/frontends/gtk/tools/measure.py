@@ -39,29 +39,50 @@ def is_col(a, c, tol=0):
 
 
 def components(mask):
-    """8-connected components of a boolean mask -> list of (x0, y0, x1, y1) inclusive boxes."""
-    ys, xs = np.nonzero(mask)
-    seen = set()
-    pts = set(zip(xs.tolist(), ys.tolist()))
-    out = []
-    for p in pts:
-        if p in seen:
-            continue
-        stack = [p]
-        seen.add(p)
-        x0 = x1 = p[0]
-        y0 = y1 = p[1]
-        while stack:
-            x, y = stack.pop()
-            x0, x1, y0, y1 = min(x0, x), max(x1, x), min(y0, y), max(y1, y)
-            for dx in (-1, 0, 1):
-                for dy in (-1, 0, 1):
-                    q = (x + dx, y + dy)
-                    if q in pts and q not in seen:
-                        seen.add(q)
-                        stack.append(q)
-        out.append((x0, y0, x1, y1))
-    return out
+    """8-connected components of a boolean mask -> list of (x0, y0, x1, y1) inclusive boxes.
+    Runs of each row are joined with the runs of the row above that touch them (diagonals included), through a union-find."""
+    H, W = mask.shape
+    m = np.zeros((H, W + 2), dtype=np.int8)
+    m[:, 1:-1] = mask
+    d = np.diff(m, axis=1)
+    parent, box = [], []
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    prev = []
+    for y in range(H):
+        starts = np.nonzero(d[y] == 1)[0]
+        ends = np.nonzero(d[y] == -1)[0] - 1   # inclusive
+        cur = []
+        j = 0
+        for s, e in zip(starts.tolist(), ends.tolist()):
+            i = len(parent)
+            parent.append(i)
+            box.append([s, y, e, y])
+            while j < len(prev) and prev[j][2] < s - 1:
+                j += 1
+            k = j
+            while k < len(prev) and prev[k][1] <= e + 1:
+                a, b = find(prev[k][0]), find(i)
+                if a != b:
+                    parent[b] = a
+                k += 1
+            cur.append((i, s, e))
+        prev = cur
+    out = {}
+    for i in range(len(parent)):
+        r = find(i)
+        b = box[i]
+        if r in out:
+            o = out[r]
+            o[0], o[1], o[2], o[3] = min(o[0], b[0]), min(o[1], b[1]), max(o[2], b[2]), max(o[3], b[3])
+        else:
+            out[r] = list(b)
+    return [tuple(v) for v in out.values()]
 
 
 def frames(a, colour, off=0):
@@ -224,7 +245,8 @@ def measure(path, top=48):
     # (cover top to cover top) is what must stay equal, and is checked below; such a gap is not a spacing flag.
     ycov = is_col(a, CYAN) | is_col(a, YELLOW)
     ycov[:, :L] = False
-    cover_tops = sorted(set(c[1] for c in components(ycov) if (c[2] - c[0]) >= 90 and (c[3] - c[1]) >= 90 and c[3] < B))
+    # a row of covers the window cuts off at the bottom is still a row: its tops count (its full height is below the page's end)
+    cover_tops = sorted(set(c[1] for c in components(ycov) if (c[2] - c[0]) >= 90 and c[1] < B - 4 and ((c[3] - c[1]) >= 90 and c[3] < B or c[3] >= B - 2)))
     pitches = {cover_tops[i + 1] - cover_tops[i] for i in range(len(cover_tops) - 1)}
     grid_rows = {t for t in cover_tops[1:]} if len(cover_tops) >= 2 and max(pitches) - min(pitches) <= 1 else set()
     gaps = {}

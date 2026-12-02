@@ -30,6 +30,8 @@ GtkWidget *serviceGrid(const std::string &id, const std::string &service, const 
     g_signal_connect(f, "setup", cb(+[](GtkSignalListItemFactory *, GObject *obj, gpointer ud) {
         auto *g = static_cast<GridCtx *>(ud);
         GtkWidget *cell = svc::cellMake(g->kind, g->service, g->kind == "playlists" ? 320 : 0);
+        if (AlbumCell *ac = AlbumCell::from(cell))
+            ac->keepTitleRoom(true);   // every row of the grid view one pitch, as Roon's fixed cell height
         gtk_widget_set_halign(cell, GTK_ALIGN_CENTER);
         if (g->sel)
             cell = selectableWrap(*g->sel, cell);

@@ -1022,9 +1022,11 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     gtk_widget_set_margin_top(m_stars, sp::text);
     gtk_widget_set_visible(m_stars, FALSE);
     gtk_box_append(GTK_BOX(text), m_stars);
-    // Roon's grid gives every cell the same height: a title of one line leaves its second line empty under the cell's last line, so every
-    // row of a grid view is as tall as the next and the covers keep one pitch. A stack sized by its tallest page does that with the
-    // theme's own line heights: the page never shown holds a two-line title and the same lines the cell shows.
+    // Roon's browser grid (VGridWidget, cellsizeeq, cell height $Galbum_album_artist_wrap_height) gives every cell the same height: a title
+    // of one line leaves its second line empty under the cell's last line. A grid view sizes each row by its own cells, so its cells
+    // (keepTitleRoom) keep that room and every row has one pitch. A stack sized by its tallest page does it with the theme's own line
+    // heights: the page never shown holds the title's lines and the same lines the cell shows. A flow box of cells is homogeneous and
+    // evens its rows itself; a shelf has one row.
     m_text = gtk_stack_new();
     gtk_stack_set_vhomogeneous(GTK_STACK(m_text), TRUE);
     gtk_stack_set_hhomogeneous(GTK_STACK(m_text), FALSE);
@@ -1040,7 +1042,7 @@ AlbumCell::AlbumCell(const CellOptions &opts)
     };
     GtkWidget *ghost = vbox(0);
     m_ghostTitle = ghostLabel({"cell-title"}, sp::s);
-    gtk_label_set_text(GTK_LABEL(m_ghostTitle), "M\nM");
+    gtk_label_set_text(GTK_LABEL(m_ghostTitle), "M");
     m_ghostSub = ghostLabel({"dim-label"}, sp::text);
     m_ghostDetail = ghostLabel({"dim-label", "caption"}, sp::text);
     m_ghostStars = starRating(0, {}, 12);
@@ -1120,7 +1122,11 @@ void AlbumCell::setTitleLines(int n)
 {
     gtk_label_set_wrap(GTK_LABEL(m_title), n > 1);
     gtk_label_set_lines(GTK_LABEL(m_title), n);
-    gtk_label_set_text(GTK_LABEL(m_ghostTitle), n > 1 ? "M\nM" : "M");
+}
+
+void AlbumCell::keepTitleRoom(bool on)
+{
+    gtk_label_set_text(GTK_LABEL(m_ghostTitle), on ? "M\nM" : "M");
 }
 
 void Shelf::add(GtkWidget *item) const

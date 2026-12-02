@@ -252,19 +252,21 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
     S().call("playlistExtras", J{{"oid", oid}});
     S().watchMany(box, {"playlistExtras", "smartPlaylistFocus", "playlistInfo"}, [box, oid] {
         clearChildren(box);
+        gtk_widget_set_visible(box, FALSE);
         JsonObject *x = S().propObj("playlistExtras");
         if (!x || jstr(x, "oid") != oid)
             return;
-        GtkWidget *row = hbox(sp::m);
-        // the cover: the custom image, else the mosaic; edit / add / remove when the playlist takes one
-        GtkWidget *art = cover(jstr(x, "cover"), 96, CoverShape::Square, "loom-playlist-symbolic");
-        gtk_box_append(GTK_BOX(row), art);
+        GtkWidget *row = hbox(sp::toolbar);
+        // The playlist image (the custom image, else the mosaic) is the page's own cover above: here only its add / change / remove
+        // menu when the playlist takes one (a second, smaller copy of the cover sat under the first).
         if (jbool(x, "supportsCover") && !jbool(x, "readOnly") && jstr(x, "type") != "Smart") {
             GtkWidget *edit = gtk_menu_button_new();
-            gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(edit), "document-edit-symbolic");
-            addClasses(edit, {"flat", "circular"});
-            gtk_widget_set_valign(edit, GTK_ALIGN_END);
-            gtk_widget_set_tooltip_text(edit, "Playlist image");
+            GtkWidget *ec = adw_button_content_new();
+            adw_button_content_set_icon_name(ADW_BUTTON_CONTENT(ec), "document-edit-symbolic");
+            adw_button_content_set_label(ADW_BUTTON_CONTENT(ec), "Playlist image");
+            gtk_menu_button_set_child(GTK_MENU_BUTTON(edit), ec);
+            addClasses(edit, {"flat"});
+            gtk_widget_set_valign(edit, GTK_ALIGN_CENTER);
             gtk_widget_set_name(edit, "playlist-cover-edit");
             GtkWidget *pop = gtk_popover_new();
             GtkWidget *pb = vbox(sp::xs);
@@ -328,8 +330,15 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
         }
         if (!jstr(x, "coverError").empty())
             gtk_box_append(GTK_BOX(texts), label(jstr(x, "coverError"), {"error"}));
-        gtk_box_append(GTK_BOX(row), texts);
-        gtk_box_append(GTK_BOX(box), row);
+        gtk_widget_set_valign(texts, GTK_ALIGN_CENTER);
+        if (gtk_widget_get_first_child(texts))
+            gtk_box_append(GTK_BOX(row), texts);
+        else
+            g_object_ref_sink(texts), g_object_unref(texts);
+        if (gtk_widget_get_first_child(row))
+            gtk_box_append(GTK_BOX(box), row);
+        else
+            g_object_ref_sink(row), g_object_unref(row);
         // Roon's curated playlists: description, "more info", genre chips
         if (jbool(x, "editorial")) {
             if (!jstr(x, "description").empty()) {
@@ -415,6 +424,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
             onClick(b, [oid] { openImproverOverlay(oid); });
             gtk_box_append(GTK_BOX(box), b);
         }
+        gtk_widget_set_visible(box, gtk_widget_get_first_child(box) != nullptr);   // nothing to show: no gap of the hero for it
     });
     return box;
 }

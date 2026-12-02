@@ -387,6 +387,7 @@ GtkWidget *genreTile()
     adw_clamp_set_child(ADW_CLAMP(clamp), frame);
     addKeyboardStop(ov, clamp);
     g_object_set_data(G_OBJECT(clamp), "ov", ov);
+    g_object_set_data(G_OBJECT(clamp), "frame", frame);
     g_object_set_data(G_OBJECT(clamp), "pic", pic);
     g_object_set_data(G_OBJECT(clamp), "scrim", scrim);
     g_object_set_data(G_OBJECT(clamp), "name", name);
@@ -445,13 +446,18 @@ void flowSize(FlowData *fd)
 {
     if (fd->width <= 0)
         return;
-    const int gap = 12;
+    const int gap = sp::m;
     const int cols = std::max(2, (fd->width + gap) / (220 + gap));
     const int tw = (fd->width - gap * (cols - 1)) / cols;
+    // A 16:7 box in whole pixels: a height rounded down narrows the tile by a pixel or two on each side (14 px between tiles
+    // instead of 12). Rounded up, the tile keeps the column's whole width.
+    const int th = (tw * 7 + 15) / 16;
     for (GtkWidget *t : fd->tiles) {
         adw_clamp_set_maximum_size(ADW_CLAMP(t), tw);
         adw_clamp_set_tightening_threshold(ADW_CLAMP(t), tw);
         gtk_widget_set_size_request(t, tw, -1);
+        if (auto *frame = static_cast<GtkWidget *>(g_object_get_data(G_OBJECT(t), "frame")))
+            gtk_widget_set_size_request(frame, -1, th);
     }
 }
 

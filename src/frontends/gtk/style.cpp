@@ -167,6 +167,8 @@ label { background-color: #ff00ff; }
 image { background-color: #00ffff; }
 picture, .cover { background-color: #ffff00; }
 picture { opacity: 0; }
+avatar:not(#loom-skin) { background-color: #ffff00; background-image: none; }   /* a round photo is a cover too: its circle's box is read like a cover's (above avatar.colorN) */
+avatar:not(#loom-skin) label, avatar:not(#loom-skin) image { background-color: transparent; color: transparent; }   /* its initials fill the whole circle's box */
 button, menubutton { background-color: #00ff00; background-image: none; }
 .page-body button, .page-body menubutton, gridview button, flowbox button, listview button { background-color: #00c8a0; }   /* buttons of a page differ from the player bar's, so a page's tile that meets the bar is not taken for it */
 entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }

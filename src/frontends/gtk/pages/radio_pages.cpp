@@ -612,6 +612,7 @@ AdwNavigationPage *pageRadioCategory(const NavArgs &args)
     *renderAll = [p, local, cats, stations, desc, status, stationsTitle] {
         JsonObject *rc = S().propObj("radioCategory");
         clearChildren(status);
+        gtk_widget_set_visible(status, jbool(rc, "failed"));   // an empty box would still take a section gap of the page
         if (jbool(rc, "failed")) {
             gtk_box_append(GTK_BOX(status), statusPage("dialog-error-symbolic", "Error loading category",
                                                         jbool(rc, "network") ? "Please check your internet connection." : ""));
@@ -652,7 +653,9 @@ AdwNavigationPage *pageRadioCategory(const NavArgs &args)
         auto b = std::make_shared<Browser>();
         GtkWidget *pick = languagePicker(b, loadCategory);
         gtk_widget_set_halign(pick, GTK_ALIGN_START);
-        gtk_box_prepend(GTK_BOX(p.body), pick);
+        GtkWidget *bar = hbox(sp::toolbar);   // the page's toolbar row, as wide as the column (the browser's has Add station at its end)
+        gtk_box_append(GTK_BOX(bar), pick);
+        gtk_box_prepend(GTK_BOX(p.body), bar);
         g_object_set_data_full(G_OBJECT(pick), "browser", new std::shared_ptr<Browser>(b), +[](gpointer d) { delete static_cast<std::shared_ptr<Browser> *>(d); });
     }
     p.onShowing([key, loadCategory] {
