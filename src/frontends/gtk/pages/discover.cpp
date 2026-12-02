@@ -320,7 +320,7 @@ AdwNavigationPage *pageExploreGenre(const NavArgs &args)
             byYear[y].push_back(r);
         }
         if (byYear.empty()) {
-            gtk_box_append(GTK_BOX(groups), label(filter.empty() ? "Nothing here yet." : "No albums match \"" + std::string(gtk_editable_get_text(GTK_EDITABLE(entry))) + "\"", {"dim-label"}));
+            gtk_box_append(GTK_BOX(groups), statusPage(filter.empty() ? "view-list-symbolic" : "system-search-symbolic", filter.empty() ? "Nothing here yet." : "No albums match \"" + std::string(gtk_editable_get_text(GTK_EDITABLE(entry))) + "\""));
             return;
         }
         for (const auto &[year, rows] : byYear) {

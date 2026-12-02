@@ -62,6 +62,7 @@ button.meta-link { padding-left: 0; padding-right: 10px; }
 /* shelves */
 
 .shelf-scroller > viewport > box { padding-bottom: 6px; }
+.shelf-empty { padding: 18px 12px; border-radius: 12px; background-color: alpha(currentColor, 0.05); }
 
 /* pages */
 .page-body { margin: 18px 24px 36px 24px; }

@@ -306,7 +306,8 @@ GtkWidget *newReleases(JsonObject *h, bool *singles)
     }
     adw_toggle_group_set_active_name(ADW_TOGGLE_GROUP(tg), *singles ? "singles" : "albums");
     gtk_widget_set_valign(tg, GTK_ALIGN_CENTER);
-    gtk_box_insert_child_after(GTK_BOX(s.header), tg, gtk_widget_get_first_child(s.header));
+    GtkWidget *controls = hbox(12);   // the toggle and the sort: after the title on a desktop, a row of their own under it on a phone
+    gtk_box_append(GTK_BOX(controls), tg);
     // "SORT BY" Relevance / Newest (client setting newreleasessort, default Relevance)
     gchar *saved = g_key_file_get_string(app().state, "home", "newReleasesSort", nullptr);
     auto newest = std::make_shared<bool>(saved && g_strcmp0(saved, "Newest") == 0);
@@ -320,13 +321,33 @@ GtkWidget *newReleases(JsonObject *h, bool *singles)
     gtk_widget_set_name(dd, "newreleases-sort");
     gtk_box_append(GTK_BOX(sortBox), dd);
     gtk_widget_set_valign(sortBox, GTK_ALIGN_CENTER);
-    gtk_box_insert_child_after(GTK_BOX(s.header), sortBox, tg);
+    gtk_box_append(GTK_BOX(controls), sortBox);
+    {
+        GtkWidget *header = s.header, *root = s.root;
+        auto place = [controls, header, root, sortCaption] {
+            const bool phone = windowCollapsed();
+            gtk_widget_set_visible(sortCaption, !phone);
+            GtkWidget *parent = gtk_widget_get_parent(controls);
+            if (parent == (phone ? root : header))
+                return;
+            g_object_ref(controls);
+            if (parent)
+                gtk_box_remove(GTK_BOX(parent), controls);
+            if (phone)
+                gtk_box_insert_child_after(GTK_BOX(root), controls, header);
+            else
+                gtk_box_insert_child_after(GTK_BOX(header), controls, gtk_widget_get_first_child(header));
+            g_object_unref(controls);
+        };
+        place();
+        onCollapsedChanged(controls, place);
+    }
     GtkWidget *emptyBox = vbox(2);
     gtk_widget_set_name(emptyBox, "newreleases-empty");
     GtkWidget *emptyTitle = label("", {"heading"}), *emptyHint = label("", {"dim-label"});
     gtk_box_append(GTK_BOX(emptyBox), emptyTitle);
     gtk_box_append(GTK_BOX(emptyBox), emptyHint);
-    gtk_box_insert_child_after(GTK_BOX(s.root), emptyBox, s.header);
+    gtk_box_insert_child_after(GTK_BOX(s.root), emptyBox, gtk_widget_get_parent(controls) == s.root ? controls : s.header);
     auto fill = [s, albums, sing, singles, newest, emptyBox, emptyTitle, emptyHint] {
         s.clear();
         JsonArray *rows = *singles ? sing : albums;
@@ -649,7 +670,7 @@ GtkWidget *statsMoreBody(const std::string &kind)
     GtkWidget *list = boxedList();
     gtk_widget_set_name(list, "stats-list");
     gtk_box_append(GTK_BOX(box), list);
-    GtkWidget *status = label("", {"dim-label"}, 0.5f);
+    GtkWidget *status = vbox(0);   // a spinner while the list loads, a status page when it is empty or failed
     gtk_box_append(GTK_BOX(box), status);
     auto *updating = new bool(false);
     g_object_set_data_full(G_OBJECT(box), "upd", updating, +[](gpointer p) { delete static_cast<bool *>(p); });
@@ -669,7 +690,8 @@ GtkWidget *statsMoreBody(const std::string &kind)
         JsonObject *x = S().propObj("homeStatsMore");
         if (!x || jstr(x, "kind") != kind) {
             clearChildren(list);
-            gtk_label_set_text(GTK_LABEL(status), "Loading…");
+            clearChildren(status);
+            gtk_box_append(GTK_BOX(status), spinnerPage());
             gtk_widget_set_visible(status, TRUE);
             return;
         }
@@ -722,7 +744,15 @@ GtkWidget *statsMoreBody(const std::string &kind)
             gtk_list_box_append(GTK_LIST_BOX(list), row);
         }
         gtk_widget_set_visible(status, jlen(rows) == 0);
-        gtk_label_set_text(GTK_LABEL(status), jbool(x, "failed") ? "Roon couldn't load this list." : jbool(x, "loading") ? "Loading…" : "Nothing played in this period.");
+        clearChildren(status);
+        if (jlen(rows) == 0) {
+            if (jbool(x, "failed"))
+                gtk_box_append(GTK_BOX(status), statusPage("dialog-warning-symbolic", "Roon couldn't load this list."));
+            else if (jbool(x, "loading"))
+                gtk_box_append(GTK_BOX(status), spinnerPage());
+            else
+                gtk_box_append(GTK_BOX(status), statusPage("document-open-recent-symbolic", "Nothing played in this period."));
+        }
     });
     S().call("homeStatsMore", J{{"kind", kind}});
     return box;
