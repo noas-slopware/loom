@@ -55,9 +55,6 @@ StyledText {
     }
     // Largest count that fits (whole links only; the first one always shows, clipped if need be).
     function refit() {
-        // Qt.callLater can run this while the item is being torn down, when its functions are already gone.
-        if (typeof root.fits !== "function")
-            return;
         const n = root.links.length;
         root.fittedChars = -1;
         if (!root.eliding || n === 0 || root.width <= 0) {
@@ -98,13 +95,17 @@ StyledText {
             root.fittedChars = a;
         }
     }
-    onLinksChanged: Qt.callLater(refit)
-    onLabelChanged: Qt.callLater(refit)
-    onWidthChanged: Qt.callLater(refit)
-    onFontChanged: Qt.callLater(refit)
-    onWrapModeChanged: Qt.callLater(refit)
-    onMaximumLineCountChanged: Qt.callLater(refit)
-    onElideChanged: Qt.callLater(refit)
+    // One refit per event-loop turn, however many of these change together. The timer is the item's own child, so a
+    // pending refit dies with the item: Qt.callLater(refit) kept it queued past a dropped page's context and ran it on a
+    // cleared context at teardown ("QQmlVMEMetaObject: ... evaluate a function in an invalid context", once per row).
+    Timer { id: refitSoon; interval: 0; onTriggered: root.refit() }
+    onLinksChanged: refitSoon.restart()
+    onLabelChanged: refitSoon.restart()
+    onWidthChanged: refitSoon.restart()
+    onFontChanged: refitSoon.restart()
+    onWrapModeChanged: refitSoon.restart()
+    onMaximumLineCountChanged: refitSoon.restart()
+    onElideChanged: refitSoon.restart()
     Component.onCompleted: refit()
 
     visible: links.length > 0
