@@ -1,0 +1,366 @@
+#!/usr/bin/env python3
+"""Spacing meter for loom-gtk screenshots.
+
+Run the app with LOOM_MEASURE_SKIN=1 (see style.cpp): every label, icon, picture, button and input is painted in a flat colour
+and the children of a page body get a red frame (their children a purple one), so a screenshot carries the real allocated boxes.
+This script reads those boxes and the ink between them, prints each block's edges and the gaps between blocks, and flags
+
+  edge   a block or ink band whose left / right edge is within 8 px of the page gutter but not on it
+  gap    a gap between blocks that is not on the spacing scale (6 / 12 / 18 / 24 px)
+  huge   a gap above 24 px
+  rag    a shelf whose last cell stops short of the shelf's right edge
+  rhythm cells whose title -> subtitle -> meta gaps differ
+  side   sidebar section headers that do not start where the row icons do
+
+usage: measure.py shot.png [shot2.png ...] [--top 47] [--summary]
+Exit status 0; the flags are in the output (one "FLAG" line each).
+"""
+import sys
+import numpy as np
+from PIL import Image
+
+SCALE = (6, 12, 18, 24)           # GNOME HIG
+TEXT_SCALE = (0, 3, 6, 12, 18, 24)  # inside a block: stacked text lines may use the half step
+RED = (255, 0, 0)
+PURPLE = (160, 0, 255)
+MAGENTA = (255, 0, 255)
+YELLOW = (255, 255, 0)
+CYAN = (0, 255, 255)
+GREEN = (0, 255, 0)
+
+
+def is_col(a, c, tol=0):
+    return (np.abs(a - np.array(c)).max(axis=2) <= tol)
+
+
+def components(mask):
+    """8-connected components of a boolean mask -> list of (x0, y0, x1, y1) inclusive boxes."""
+    ys, xs = np.nonzero(mask)
+    seen = set()
+    pts = set(zip(xs.tolist(), ys.tolist()))
+    out = []
+    for p in pts:
+        if p in seen:
+            continue
+        stack = [p]
+        seen.add(p)
+        x0 = x1 = p[0]
+        y0 = y1 = p[1]
+        while stack:
+            x, y = stack.pop()
+            x0, x1, y0, y1 = min(x0, x), max(x1, x), min(y0, y), max(y1, y)
+            for dx in (-1, 0, 1):
+                for dy in (-1, 0, 1):
+                    q = (x + dx, y + dy)
+                    if q in pts and q not in seen:
+                        seen.add(q)
+                        stack.append(q)
+        out.append((x0, y0, x1, y1))
+    return out
+
+
+def frames(a, colour, off=0):
+    """Boxes (x0, y0, x1, y1 exclusive right/bottom) of the 1 px frames drawn `off` px outside a widget's box."""
+    boxes = []
+    for (x0, y0, x1, y1) in components(is_col(a, colour)):
+        if x1 - x0 < 6 or y1 - y0 < 6:
+            continue
+        boxes.append((x0 + 1 + off, y0 + 1 + off, x1 - off, y1 - off))
+    return sorted(boxes, key=lambda b: (b[1], b[0]))
+
+
+def find_left(a, top, bottom, bg):
+    """x where the page starts: the sidebar's divider column, or 0 when there is no sidebar."""
+    H, W, _ = a.shape
+    if W < 700:
+        return 0
+    for x in range(150, W // 2):
+        col = a[top:bottom, x]
+        same = (np.abs(col - col[0]).max(axis=1) <= 2).mean()
+        if same > 0.97 and np.abs(col[0] - bg).max() > 8 and np.abs(a[top:bottom, x + 1] - bg).max(axis=1).mean() < 6:
+            return x + 1
+    return 280
+
+
+def regions(a, top, dialog=False):
+    """bg colour, content left x, content top y, content bottom y, content right x."""
+    H, W, _ = a.shape
+    if dialog:   # a dialog sheet floats on a dimmed page: its own background is the colour most of the middle has
+        mid = a[H // 4:3 * H // 4, W // 4:3 * W // 4].reshape(-1, 3)
+        vals, counts = np.unique(mid, axis=0, return_counts=True)
+        skin = {RED, PURPLE, MAGENTA, YELLOW, CYAN, GREEN, (255, 128, 0), (0, 0, 255)}
+        keep = [i for i in range(len(vals)) if tuple(int(v) for v in vals[i]) not in skin]
+        bg = vals[keep][counts[keep].argmax()]
+        m = (np.abs(a - bg).max(axis=2) <= 2)
+        cols = np.nonzero(m.sum(axis=0) > 0.35 * m.sum(axis=0).max())[0]
+        rws = np.nonzero(m.sum(axis=1) > 0.35 * m.sum(axis=1).max())[0]
+        return bg, int(cols.min()), int(rws.min()) + 47, int(rws.max()) + 1, int(cols.max()) + 1
+    probe = a[top + 4:H - 100, W - 14]
+    vals, counts = np.unique(probe.reshape(-1, 3), axis=0, return_counts=True)
+    bg = vals[counts.argmax()]
+    L = find_left(a, top, H - 100, bg)
+    bottom = H
+    for y in range(H // 2, H):
+        row = a[y, L:]
+        pure = (is_col(row[None, :, :], GREEN) | is_col(row[None, :, :], (255, 128, 0)))[0]
+        if pure.mean() > 0.6:
+            bottom = y
+            break
+    return bg, L, top, bottom, W
+
+
+def runs_down(a, x, y0, y1, bg):
+    """Colour runs along a column: [(kind, start, end_exclusive)], kind 'bg' or the painted colour."""
+    out = []
+    cur = None
+    for y in range(y0, y1):
+        p = tuple(int(v) for v in a[y, x])
+        k = 'bg' if max(abs(p[i] - int(bg[i])) for i in range(3)) <= 6 else 't'
+        if cur and cur[0] == k:
+            cur[2] = y + 1
+        else:
+            cur = [k, y, y + 1]
+            out.append(cur)
+    return out
+
+
+def measure(path, top=47):
+    im = Image.open(path).convert('RGB')
+    a = np.array(im).astype(int)
+    H, W, _ = a.shape
+    name = path.split('/')[-1]
+    dialog = '-dlg-' in name or '-set-' in name
+    bg, L, top, B, Rr = regions(a, top, dialog)
+    avail = Rr - L
+    G = None if dialog else (12 if avail <= 600 else 24)
+    R = None if dialog else W - G
+    flags = []
+    lines = [f"{name}: {W}x{H} {'dialog' if dialog else 'page'} content=[{L},{Rr}) y=[{top},{B}) gutter={G} bg={tuple(int(v) for v in bg)}"]
+
+    def flag(kind, text):
+        flags.append((kind, text))
+        lines.append(f"  FLAG {kind}: {text}")
+
+    # ---- ink bands: the rows of blocks, their edges and the gaps between them ----------------------------------------
+    ink = (np.abs(a - bg).max(axis=2) >= 26)
+    ink &= ~(is_col(a, RED) | is_col(a, PURPLE))
+    ink[:, :L] = False
+    ink[:, Rr:] = False
+    ink[:top, :] = False
+    ink[B:, :] = False
+    rows = ink.any(axis=1)
+    bands, y = [], top
+    while y < B:
+        if rows[y]:
+            s0 = y
+            while y < B and rows[y]:
+                y += 1
+            cols = np.nonzero(ink[s0:y].any(axis=0))[0]
+            bands.append((s0, y, int(cols.min()), int(cols.max()) + 1))
+        else:
+            y += 1
+    lefts, rights = {}, {}
+    for (s0, e0, x0, x1) in bands:
+        if e0 - s0 < 4 or s0 <= top + 1 or e0 >= B - 1:
+            continue
+        lefts.setdefault(x0, []).append(s0)
+        rights.setdefault(x1, []).append(s0)
+    for tag, d, want in (('left', lefts, None if dialog else L + G), ('right', rights, None if dialog else R)):
+        xs = sorted(d)
+        for k in range(len(xs) - 1):
+            if 0 < xs[k + 1] - xs[k] <= 6:
+                flag('edge', f"{tag} edges x={xs[k]} ({len(d[xs[k]])} bands, first y={d[xs[k]][0]}) and x={xs[k + 1]} ({len(d[xs[k + 1]])}, first y={d[xs[k + 1]][0]}) are {xs[k + 1] - xs[k]} px apart")
+        if want is not None:
+            for x in xs:
+                if x != want and abs(x - want) <= 8 and not any(abs(x - o) <= 6 and o != x for o in xs):
+                    flag('edge', f"{tag} edge x={x} in {len(d[x])} band(s), first y={d[x][0]}; gutter is x={want}")
+    gaps = {}
+    for k in range(len(bands) - 1):
+        g = bands[k + 1][0] - bands[k][1]
+        gaps.setdefault(g, []).append(bands[k][1])
+    lines.append("  gaps between ink bands: " + ", ".join(f"{g}x{len(v)}" for g, v in sorted(gaps.items())))
+    for g, ys in sorted(gaps.items()):
+        if g in TEXT_SCALE or (dialog and g < 6):   # inside a dialog the rows' own padding is libadwaita's
+            continue
+        if 25 <= g <= 64:
+            flag('huge', f"gap {g} px, {len(ys)}x, first below y={ys[0]}")
+        elif g < 25:
+            flag('gap', f"gap {g} px is off the 6/12/18/24 scale, {len(ys)}x, first below y={ys[0]}")
+    if bands and not dialog and bands[0][0] - top not in (G, G - 1, G + 1) and bands[0][0] > top + 1:
+        flag('gap', f"first band starts {bands[0][0] - top} px under the header, gutter {G}")
+
+    # ---- frames: the page's blocks ------------------------------------------------------------------------------------
+    for name, colour, off in (('block', RED, 3), ('inner', PURPLE, 0)):
+        fs = [f for f in frames(a, colour, off) if f[1] >= top and f[3] <= B + 1]
+        if not fs:
+            continue
+        lines.append(f"  {name}s (x0 y0 x1 y1 | w h):")
+        # rows of blocks: overlapping y ranges are side by side
+        grp = []
+        for f in fs:
+            for g in grp:
+                if f[1] < g[-1][3] and f[3] > g[-1][1] and not (f[1] >= g[0][3] or f[3] <= g[0][1]):
+                    g.append(f)
+                    break
+            else:
+                grp.append([f])
+        prev = None
+        for g in grp:
+            gy0, gy1 = min(f[1] for f in g), max(f[3] for f in g)
+            gap = gy0 - prev if prev is not None else gy0 - top
+            tag = f"gap above {gap}" if prev is not None else f"top margin {gap}"
+            for f in g:
+                x0, y0, x1, y1 = f
+                lines.append(f"    {x0:5d} {y0:4d} {x1:5d} {y1:4d} | {x1 - x0:5d} {y1 - y0:4d}   {tag if f is g[0] else ''}")
+                if G and name == 'block' and x0 != L + G and abs(x0 - (L + G)) <= 8:
+                    flag('edge', f"{name} at y={y0} starts x={x0}, gutter {L + G}")
+                if G and name == 'block' and x1 > L + avail * 0.55 and x1 != R:
+                    flag('edge', f"{name} at y={y0} ends x={x1}, gutter {R}")
+            if prev is not None and name == 'block':
+                if gap not in SCALE:
+                    flag('huge' if gap > 24 else 'gap', f"gap {gap} above block at y={gy0}")
+            if G and prev is None and name == 'block' and gap != G:
+                flag('gap', f"top margin {gap}, gutter {G}")
+            prev = gy1
+            if len(g) > 1 and name == 'block':
+                gaps = [g[i + 1][0] - g[i][2] for i in range(len(g) - 1)]
+                lines.append(f"      side-by-side gaps {gaps}")
+                for gp in gaps:
+                    if gp not in SCALE:
+                        flag('gap', f"horizontal gap {gp} between blocks at y={gy0}")
+        # inner blocks: gaps between vertically stacked children of one block
+        if name == 'inner':
+            parents = frames(a, RED, 3)
+            for p in parents:
+                kids = [f for f in fs if f[0] >= p[0] and f[2] <= p[2] and f[1] >= p[1] and f[3] <= p[3]]
+                kids.sort(key=lambda f: (f[1], f[0]))
+                for i in range(len(kids) - 1):
+                    gp = kids[i + 1][1] - kids[i][3]
+                    if kids[i + 1][0] <= kids[i][2] and kids[i + 1][1] >= kids[i][3] and gp not in SCALE and gp != 0:
+                        flag('gap', f"inner gap {gp} at y={kids[i][3]} inside block y={p[1]}")
+
+    # ---- shelves and cells: cover columns, the text under each, the ragged right end ----------------------------------
+    yel = is_col(a, CYAN) | is_col(a, YELLOW)
+    yel[:, :L] = False
+    comps = [c for c in components(yel) if (c[2] - c[0]) >= 90 and (c[3] - c[1]) >= 90 and c[3] < B]
+    covers = sorted(comps, key=lambda c: (c[1] // 20, c[0]))
+    rhythm = {}
+    shelf_rows = {}
+    for (x0, y0, x1, y1) in covers:
+        shelf_rows.setdefault(y0, []).append((x0, x1))
+        rs = runs_down(a, x0 + 2, y1 + 1, min(B, y1 + 140), bg)
+        seq = []
+        for k, s, e in rs:
+            seq.append(('.' if k == 'bg' else 't', e - s))
+        key = tuple(seq[:6])
+        rhythm.setdefault(key, []).append(x0)
+    if rhythm:
+        lines.append("  cell text rhythm under covers (t = label box, . = gap), per cell: " + "; ".join(f"{''.join(c + str(n) + ' ' for c, n in k).strip()} x{len(v)}" for k, v in rhythm.items()))
+        gapsets = set()
+        for k in rhythm:
+            gs = tuple(n for c, n in k if c == '.')
+            gapsets.add(gs[1:3] if len(gs) > 1 else gs)
+        # the gaps between the label boxes (not the one under the cover) must match from cell to cell
+        inner = set()
+        for k in rhythm:
+            gs = [n for c, n in k if c == '.']
+            inner.add(tuple(gs[1:]))
+        gs_all = [n for k in rhythm for c, n in k if c == '.']
+        for k in rhythm:
+            gs = [n for c, n in k if c == '.']
+            if len(gs) >= 3 and len(set(gs[1:3])) > 1:
+                flag('rhythm', f"title/subtitle/meta gaps {gs[1:3]} differ")
+                break
+    for y0, xs in (shelf_rows.items() if G else []):
+        xs.sort()
+        if len(xs) >= 2:
+            gaps = [xs[i + 1][0] - xs[i][1] for i in range(len(xs) - 1)]
+            lines.append(f"  cover row y={y0}: {len(xs)} covers, gaps {sorted(set(gaps))}, last ends x={xs[-1][1]} (gutter {R})")
+            if max(gaps) - min(gaps) > 1 or not any(abs(gaps[0] - g) <= 1 for g in SCALE):
+                flag('gap', f"cover row y={y0} gaps {sorted(set(gaps))}")
+            if xs[-1][1] != R and R - xs[-1][1] > 2 and R - xs[-1][1] < 400 and (xs[-1][1] - xs[-1][0]) > 100:
+                flag('rag', f"cover row y={y0} stops at x={xs[-1][1]}, {R - xs[-1][1]} px short of the gutter x={R}")
+
+    # ---- sidebar -----------------------------------------------------------------------------------------------------
+    if L > 0 and not dialog:
+        sb = a[top:B, 0:L - 1]
+        cy = is_col(sb, CYAN)
+        mg = is_col(sb, MAGENTA)
+        ic = [c for c in components(cy) if 10 <= c[2] - c[0] <= 40 and 10 <= c[3] - c[1] <= 40]
+        if ic:
+            icon_x = min(c[0] for c in ic)
+            # headers: wide magenta boxes starting left of the icons with no icon beside them
+            hd = []
+            for (x0, y0, x1, y1) in components(mg):
+                if x1 - x0 > 60 and x0 < icon_x and not any(c[1] < y1 and c[3] > y0 and c[0] < x1 for c in ic):
+                    hd.append((x0, y0))
+            for x0, y0 in hd:
+                lines.append(f"  sidebar header box x={x0} y={y0 + top}; row icons start x={icon_x}")
+            if hd and any(h[0] != icon_x for h in hd):
+                flag('side', f"sidebar header starts x={sorted(set(h[0] for h in hd))}, row icons x={icon_x}")
+
+    # ---- player bar: the painted boxes along its middle line and the gaps between them -------------------------------
+    if B < H - 30 and not dialog:
+        yy = B + (H - B) // 2 + 4
+        ink_row = (np.abs(a[yy] - bg).max(axis=1) >= 26)
+        xs, cur = [], None
+        for x in range(W):
+            if ink_row[x]:
+                if cur is None:
+                    cur = [x, x + 1]
+                else:
+                    cur[1] = x + 1
+            elif cur is not None:
+                xs.append(cur)
+                cur = None
+        if cur:
+            xs.append(cur)
+        # boxes closer than 2 px are one box (a label inside its button)
+        merged = []
+        for r in xs:
+            if merged and r[0] - merged[-1][1] <= 1:
+                merged[-1][1] = r[1]
+            else:
+                merged.append(list(r))
+        gaps = [merged[i + 1][0] - merged[i][1] for i in range(len(merged) - 1)]
+        lines.append(f"  player bar y={yy}: boxes " + " ".join(f"{m[0]}-{m[1]}" for m in merged) + f"; gaps {gaps}")
+        for gp, (m0, m1) in zip(gaps, zip(merged, merged[1:])):
+            if gp not in SCALE and m1[0] - m0[1] > 1 and m0[1] > 30 and m1[0] < W - 30:
+                flag('gap', f"player bar gap {gp} between x={m0[1]} and x={m1[0]}")
+        if merged and merged[0][0] != G and merged[0][0] > 4:
+            flag('edge', f"player bar starts x={merged[0][0]}, gutter {G}")
+        if merged and merged[-1][1] != W - G and merged[-1][1] < W - 4:
+            flag('edge', f"player bar ends x={merged[-1][1]}, gutter {W - G}")
+    lines.append(f"  flags: {len(flags)}")
+    return lines, flags
+
+
+def main(argv):
+    top = 47
+    paths = []
+    summary = False
+    i = 0
+    while i < len(argv):
+        if argv[i] == '--top':
+            top = int(argv[i + 1])
+            i += 2
+        elif argv[i] == '--summary':
+            summary = True
+            i += 1
+        else:
+            paths.append(argv[i])
+            i += 1
+    for p in paths:
+        try:
+            lines, flags = measure(p, top)
+        except Exception as e:  # keep going over a whole directory
+            print(f"{p}: ERROR {e!r}")
+            continue
+        if summary:
+            print(f"{p.split('/')[-1]}: {len(flags)} flag(s) " + ", ".join(sorted(set(k for k, _ in flags))))
+        else:
+            print("\n".join(lines))
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])

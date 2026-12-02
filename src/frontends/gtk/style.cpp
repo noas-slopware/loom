@@ -2,6 +2,8 @@
 
 #include <gtk/gtk.h>
 
+#include <cstdlib>
+
 namespace loom::gtk {
 
 namespace {
@@ -154,6 +156,33 @@ scale.comfort-limit trough { background-image: linear-gradient(to right, alpha(@
 .share-highlight { background-color: alpha(@accent_bg_color, 0.18); box-shadow: inset 3px 0 @accent_bg_color; }
 .chip-label { background-color: alpha(currentColor, 0.08); border-radius: 999px; padding: 2px 10px; }
 )css";
+
+// LOOM_MEASURE_SKIN=1 (a developer switch for tools/gtk-measure.py): every widget box is painted in a flat colour, so a screenshot
+// shows the real allocated boxes (text lines included) and the script can read edges and gaps off it exactly. Labels magenta,
+// icons cyan, pictures and covers yellow, buttons green, inputs orange, separators blue; the children of a page body get a red
+// frame (3 px out) and theirs a purple one (against the box), so the sections of a page are found exactly.
+constexpr const char *kMeasureCss = R"css(
+label { background-color: #ff00ff; }
+image { background-color: #00ffff; }
+picture, .cover { background-color: #ffff00; }
+picture { opacity: 0; }
+button, menubutton { background-color: #00ff00; background-image: none; }
+entry, spinbutton, dropdown, switch, scale, levelbar, progressbar { background-color: #ff8000; background-image: none; }
+separator { background-color: #0000ff; }
+.page-body > * { outline: 1px solid #ff0000; outline-offset: 3px; }
+.page-body > * > * { outline: 1px solid #a000ff; outline-offset: 0; }
+)css";
+
+void loadMeasureSkin()
+{
+    const char *on = std::getenv("LOOM_MEASURE_SKIN");
+    if (!on || !*on)
+        return;
+    GtkCssProvider *css = gtk_css_provider_new();
+    gtk_css_provider_load_from_string(css, kMeasureCss);
+    gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_USER);
+    g_object_unref(css);
+}
 } // namespace
 
 void loadStyle()
@@ -168,6 +197,7 @@ void loadStyle()
     gtk_style_context_add_provider_for_display(gdk_display_get_default(), GTK_STYLE_PROVIDER(css), GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
     g_object_unref(css);
     loadCompatStyle();
+    loadMeasureSkin();
     gtk_icon_theme_add_resource_path(gtk_icon_theme_get_for_display(gdk_display_get_default()), "/codes/noa/LoomGtk/icons");
 }
 
