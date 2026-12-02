@@ -277,6 +277,38 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
             browse["drives"] = list;
             m_roon.setStorageBrowse(browse);
         }, 20000);
+    } else if (command == "storageEntries" && jint(args, "up") > 0) {
+        // The breadcrumb (filebrowser.broo, "click an ancestor to go up"): Roon's Drive.CdUp(count) calls
+        // FileSystemEntry.GetParent `count` times from the current folder, then lists the one it reached (Drive.cs:96-140).
+        // A failed step shows "Error loading folder" like a failed listing.
+        const uint64_t drive = oidArg(args, "drive");
+        const uint64_t entry = oidArg(args, "entry");
+        if (!g.object(drive) || !g.object(entry))
+            return true;
+        auto step = std::make_shared<std::function<void(uint64_t, int)>>();
+        *step = [this, life, drive, step](uint64_t from, int left) {
+            m_session->call(from, "FileSystemEntry", "GetParent", {"ResultCallback<FileSystemEntry>"}, {},
+                            [this, life, drive, step, left](const CallResult &r) {
+                if (!life)
+                    return;
+                const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+                const uint64_t parent = v.isRef() ? v.refOid() : 0;
+                if (!parent) {
+                    Json b = asObject(m_roon.storageBrowse());
+                    b["error"] = "Error loading folder";
+                    m_roon.setStorageBrowse(b);
+                    return;
+                }
+                m_session->retain(parent);
+                m_storageHeld.push_back(parent);
+                if (left > 1) {
+                    (*step)(parent, left - 1);
+                    return;
+                }
+                handleStorageCommand("storageEntries", Json{{"drive", std::to_string(drive)}, {"entry", std::to_string(parent)}});
+            }, 20000);
+        };
+        (*step)(entry, jint(args, "up"));
     } else if (command == "storageEntries" || command == "storageNewFolder") {
         const uint64_t drive = oidArg(args, "drive");
         const uint64_t entry = oidArg(args, "entry");
@@ -337,6 +369,10 @@ bool LiveSource2::handleStorageCommand(const std::string &command, const Json &a
                 b["entry"] = std::to_string(entry);
                 b["path"] = cur ? cur->str("DisplayPath") : std::string();
                 b["isRoot"] = cur && cur->field("IsRoot").toBool();
+                // $showrestrictedwarning = the current folder's IsRestrictedAccess (Drive.AtRestrictedAccess,
+                // filebrowser.broo:183): "Using this directory is not recommended in Roon. ..."
+                b["restricted"] = cur && cur->field("IsRestrictedAccess").toBool();
+                b["readOnly"] = cur && cur->field("IsReadOnly").toBool();
                 b["parent"] = std::string();
                 b["entries"] = sorted;
                 b.erase("error");
