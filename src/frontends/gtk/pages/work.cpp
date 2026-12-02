@@ -196,10 +196,60 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
     };
     auto appearsOn = [&]() -> GtkWidget * {
         const std::string album = jstr(r, "album");
-        GtkWidget *l = jstr(r, "albumKey").empty() ? wrapped(label(album))
-                                                    : linkLabel("<a href=\"" + esc(href("album", jstr(r, "albumKey"))) + "\">" + esc(album) + "</a>", {"credit-line"});
+        if (jstr(r, "albumKey").empty())
+            return field("APPEARS ON", wrapped(label(album)));
+        // the album link opens the album with this recording's track(s) highlighted (Roon's highlight_performance_id)
+        std::string hl;
+        JsonArray *oids = jarr(r, "oids");
+        for (guint i = 0; i < jlen(oids); ++i)
+            hl += (hl.empty() ? "" : ",") + jstrAt(oids, i);
+        if (hl.empty())
+            hl = jstr(r, "trackKey");
+        GtkWidget *l = gtk_button_new_with_label(album.c_str());
+        addClasses(l, {"flat", "link"});
+        gtk_widget_set_halign(l, GTK_ALIGN_START);
+        gtk_widget_set_name(l, "recording-album-link");
+        if (GtkWidget *child = gtk_button_get_child(GTK_BUTTON(l))) {
+            gtk_label_set_wrap(GTK_LABEL(child), TRUE);
+            gtk_label_set_xalign(GTK_LABEL(child), 0);
+        }
+        const std::string albumKey = jstr(r, "albumKey");
+        onClick(l, [albumKey, hl] { app().go("album", {{"key", albumKey}, {"highlight", hl}}); });
         return field("APPEARS ON", l);
     };
+    // "Conducted by", "Featuring", and "Composed by" only when the composers differ from the work's
+    auto extraCredits = [&]() -> GtkWidget * {
+        GtkWidget *box = adw_wrap_box_new();
+        adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(box), 24);
+        adw_wrap_box_set_line_spacing(ADW_WRAP_BOX(box), 6);
+        bool any = false;
+        for (const auto &[title, member] : std::vector<std::pair<const char *, const char *>>{{"CONDUCTED BY", "conductedBy"}, {"FEATURING", "featuring"}, {"COMPOSED BY", "composedBy"}}) {
+            std::string v = jstr(r, member);
+            if (JsonArray *ppl = jarr(r, member); v.empty() && jlen(ppl))   // the artist's recording rows carry people lists
+                for (guint i = 0; i < jlen(ppl); ++i)
+                    v += (v.empty() ? "" : ", ") + jstr(jat(ppl, i), "name");
+            if (v.empty())
+                continue;
+            if (std::string(member) == "composedBy") {
+                bool same = true;
+                JsonArray *cs = jarr(S().propObj("work"), "composers");
+                for (guint i = 0; i < jlen(cs); ++i)
+                    same = same && v.find(jstr(jat(cs, i), "name")) != std::string::npos;
+                if (jlen(cs) && same)
+                    continue;
+            }
+            adw_wrap_box_append(ADW_WRAP_BOX(box), field(title, wrapped(label(v))));
+            any = true;
+        }
+        if (!any) {
+            g_object_ref_sink(box);
+            g_object_unref(box);
+            return nullptr;
+        }
+        return box;
+    };
+    const std::string performedTitle = jstr(r, "performedLabel").empty() ? std::string("PERFORMED") : [&] { gchar *u = g_utf8_strup(jstr(r, "performedLabel").c_str(), -1); std::string out = u; g_free(u); return out; }();
+    const std::string performedText = jstr(r, "performedText").empty() ? jstr(r, "performed") : jstr(r, "performedText");
     GtkWidget *end = hbox(4);
     gtk_widget_set_valign(end, narrow ? GTK_ALIGN_START : GTK_ALIGN_CENTER);
     const std::string len = jnum(r, "length") > 0 ? fmtTime(jnum(r, "length")) : std::string();
@@ -213,23 +263,27 @@ GtkWidget *recordingRow(JsonObject *r, bool narrow)
         gtk_widget_set_valign(cols, GTK_ALIGN_CENTER);
         gtk_box_append(GTK_BOX(cols), performedBy());
         gtk_box_append(GTK_BOX(cols), appearsOn());
-        if (jstr(r, "performed").empty()) {
+        if (performedText.empty()) {
             GtkWidget *gap = vbox(0);
             gtk_widget_set_hexpand(gap, TRUE);
             gtk_box_append(GTK_BOX(cols), gap);
         } else {
-            gtk_box_append(GTK_BOX(cols), field("PERFORMED", wrapped(label(jstr(r, "performed")))));
+            gtk_box_append(GTK_BOX(cols), field(performedTitle, wrapped(label(performedText))));
         }
         gtk_box_append(GTK_BOX(top), cols);
         gtk_box_append(GTK_BOX(top), end);
         gtk_box_append(GTK_BOX(outer), top);
+        if (GtkWidget *extra = extraCredits())
+            gtk_box_append(GTK_BOX(outer), extra);
     } else {
         gtk_box_append(GTK_BOX(top), end);
         gtk_box_append(GTK_BOX(outer), top);
         gtk_box_append(GTK_BOX(outer), performedBy());
         gtk_box_append(GTK_BOX(outer), appearsOn());
-        if (!jstr(r, "performed").empty())
-            gtk_box_append(GTK_BOX(outer), field("PERFORMED", wrapped(label(jstr(r, "performed")))));
+        if (!performedText.empty())
+            gtk_box_append(GTK_BOX(outer), field(performedTitle, wrapped(label(performedText))));
+        if (GtkWidget *extra = extraCredits())
+            gtk_box_append(GTK_BOX(outer), extra);
     }
     return row;
 }
@@ -242,6 +296,11 @@ GtkWidget *buildResults(const StateP &st, JsonObject *w)
     if (jlen(rows) == 0) {
         if (loading || !jhas(w, "total"))
             return spinnerPage();
+        JsonObject *vw = jobj(w, "view");
+        const bool narrowed = !jstr(vw, "text").empty() || jbool(vw, "library") || jbool(vw, "favorites") || jlen(jarr(vw, "focus")) > 0;
+        if (!narrowed)   // nothing at all: Roon's "Recordings unavailable" / "Albums unavailable"
+            return statusPage(albums ? "media-optical-cd-audio-symbolic" : "loom-composition-symbolic", albums ? "Albums unavailable" : "Recordings unavailable",
+                              "Make sure your storage device is connected or check your internet connection and streaming services settings.");
         return statusPage(albums ? "media-optical-cd-audio-symbolic" : "loom-composition-symbolic", albums ? "No albums match." : "No recordings match.");
     }
     GtkWidget *col = vbox(12);
@@ -319,7 +378,12 @@ void update(const StateP &st)
             const std::string composer = jstr(jat(jarr(w, "composers"), 0), "name");
             const std::string form = jstr(more, "form");
             const std::string title = !form.empty() ? "Popular " + pluralForm(form) + (composer.empty() ? "" : " by " + composer) : "More by " + composer;
-            return worksShelf(title, jarr(more, "works"));
+            // DT-95: "View all" opens the composer's Compositions tab with this form selected
+            const std::string composerKey = jstr(jat(jarr(w, "composers"), 0), "key");
+            std::function<void()> viewAll;
+            if (!form.empty() && !composerKey.empty())
+                viewAll = [composerKey, form] { openComposerCompositions(composerKey, form); };
+            return worksShelf(title, jarr(more, "works"), viewAll);
         });
 
         // All recordings: heading, controls, results

@@ -29,6 +29,9 @@ struct NavArgs {
     static NavArgs fromJson(const std::string &text);
 };
 
+struct _GtkScrolledWindow;
+GtkScrolledWindow *pageScroller(GtkWidget *w);   // the page's scrolled window holding its content (page memory, LB-124)
+
 struct ShotOptions {
     std::string page, key, out;
     int delayMs = 2500;
@@ -76,6 +79,11 @@ public:
     // Opens a link: loom://album/<key>, loom://artist/<key>, ..., http(s) in the browser.
     bool activateLink(const std::string &uri);
     void openUri(const std::string &uri);
+    std::vector<std::string> launchArgs;   // argv[1..] as started, for "Restart now"
+    void restart();                         // Roon's "Restart now": quit, and start this program again with the same arguments once this one is gone
+    bool relaunch = false;                  // set by restart(); main() starts the new instance after g_application_run returns (the app is single-instance:
+                                            // a child started earlier would only activate this dying one)
+    void spawnSelf();
 
     // --- shell services ---
     void toast(const std::string &text);

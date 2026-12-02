@@ -27,6 +27,7 @@ Store &S() { return app().store; }
 struct Pl {
     Page page;
     std::string folderId, filter;
+    bool gone = false;   // the open folder was deleted: Roon's "This folder has been deleted. Please select another." with a button to the root
     GtkWidget *crumbs = nullptr, *sortBtn = nullptr, *sortPop = nullptr, *sortList = nullptr;
     GtkWidget *filterRev = nullptr, *filterEntry = nullptr, *filterToggle = nullptr;
     GtkWidget *folderList = nullptr, *plList = nullptr, *empty = nullptr, *newBtn = nullptr;
@@ -280,7 +281,9 @@ void render(Pl *s)
     if (!cur)
         s->folderId.clear();
     if (gone)   // Roon's text; the page goes back to the top level, its "select another"
-        app().toast("This folder has been deleted. Please select another.");
+        s->gone = true;
+    else if (cur)
+        s->gone = false;
 
     JsonObject *sort = S().propObj("playlistsSort");
     const std::string key = jstr(sort, "key").empty() ? "modified" : jstr(sort, "key");
@@ -355,12 +358,15 @@ void render(Pl *s)
     gtk_widget_set_visible(s->plList, !shown.empty());
 
     const bool nothing = shown.empty() && shownFolders.empty();
-    gtk_widget_set_visible(s->empty, nothing);
-    if (nothing) {
-        const std::string t = !s->filter.empty() ? "No playlists or folders match \"" + s->filter + "\""
+    gtk_widget_set_visible(s->empty, nothing || s->gone);
+    if (nothing || s->gone) {
+        const std::string t = s->gone ? "This folder has been deleted. Please select another."
+                            : !s->filter.empty() ? "No playlists or folders match \"" + s->filter + "\""
                             : cur ? "No playlists here yet!. Create a new playlist, or browse to another folder!"
                                   : "Your playlists will go here. Create one to get started!";
         adw_status_page_set_title(ADW_STATUS_PAGE(s->empty), t.c_str());
+        if (GtkWidget *b = GTK_WIDGET(g_object_get_data(G_OBJECT(s->empty), "to-root")))
+            gtk_widget_set_visible(b, s->gone);
     }
 }
 
@@ -466,6 +472,20 @@ AdwNavigationPage *pagePlaylists(const NavArgs &args)
     s->empty = statusPage("loom-playlist-symbolic", "");
     gtk_widget_set_vexpand(s->empty, FALSE);
     gtk_widget_add_css_class(s->empty, "compact");
+    {
+        GtkWidget *toRoot = gtk_button_new_with_label("My Playlists");
+        addClasses(toRoot, {"pill", "suggested-action"});
+        gtk_widget_set_halign(toRoot, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(toRoot, "playlists-to-root");
+        gtk_widget_set_visible(toRoot, FALSE);
+        adw_status_page_set_child(ADW_STATUS_PAGE(s->empty), toRoot);
+        g_object_set_data(G_OBJECT(s->empty), "to-root", toRoot);
+        onClick(toRoot, [s] {
+            s->gone = false;
+            s->folderId.clear();
+            render(s);
+        });
+    }
     gtk_box_append(GTK_BOX(p.body), s->empty);
 
     S().watchMany(p.page, {"playlistRows", "playlistFolders", "playlistsSort"}, [s] { render(s); });

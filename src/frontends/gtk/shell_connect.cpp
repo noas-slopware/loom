@@ -9,6 +9,8 @@
 
 #include <adwaita.h>
 
+#include <algorithm>
+
 namespace loom::gtk {
 
 namespace {
@@ -75,10 +77,23 @@ void fillConnect(GtkWidget *holder)
             std::string sub;
             if (!jstr(c, "version").empty())
                 sub = "Version " + jstr(c, "version");
-            if (!jstr(c, "host").empty())
-                sub += (sub.empty() ? "/" : "\n/") + jstr(c, "host");
+            if (!jstr(c, "osVersion").empty())
+                sub += (sub.empty() ? "" : "\n") + jstr(c, "osVersion");
+            const std::string ip = !jstr(c, "ipAddress").empty() ? jstr(c, "ipAddress") : jstr(c, "host");
+            if (!ip.empty())
+                sub += (sub.empty() ? "/" : "\n/") + ip;
+            // the status line (SH-71): loomd probes every discovered Core; the chosen one follows the live link
+            std::string status = jstr(c, "statusText");
             if (id == coreId)
-                sub += std::string("\n") + (link_ == "connected" ? "Ready" : link_ == "connecting" ? "Connecting..." : "Initializing...");
+                status = link_ == "connected" ? "Ready" : link_ == "connecting" ? "Connecting..." : "Initializing...";
+            if (!status.empty())
+                sub += (sub.empty() ? "" : "\n") + status;
+            if (jstr(c, "status") == "connectionFailed" && id != coreId && jint(c, "lastSeenMs", 0) > 0) {
+                const gint64 secs = std::max<gint64>(0, (g_get_real_time() / 1000 - jint(c, "lastSeenMs", 0)) / 1000);
+                auto n = [](gint64 v, const char *unit) { return std::to_string(v) + " " + unit + (v == 1 ? "" : "s") + " ago"; };
+                const std::string ago = secs < 60 ? n(secs, "second") : secs < 3600 ? n(secs / 60, "minute") : secs < 86400 ? n(secs / 3600, "hour") : n(secs / 86400, "day");
+                sub += "\nLast seen " + ago;
+            }
             adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
             adw_action_row_add_prefix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("network-server-symbolic"));
             adw_action_row_add_suffix(ADW_ACTION_ROW(row), gtk_image_new_from_icon_name("go-next-symbolic"));

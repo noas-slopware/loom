@@ -61,15 +61,36 @@ void saveColumns(const std::set<std::string> &on)
     app().saveState();
 }
 
-// "181 tracks, 12 hours" (the Core's) -> "181 Tracks | 12 hours" (Roon's page).
-std::string headline(JsonObject *info)
+// Roon's playlist_details_format_length: "1 second" ... "N seconds", "N minutes", "N hours", "N days" (rounded up).
+std::string lengthWords(double seconds)
 {
-    const gint64 n = jint(info, "tracks", 0);
-    std::string out = std::to_string(n) + (n == 1 ? " Track" : " Tracks");
-    const std::string sub = jstr(info, "subtitle");
-    const size_t comma = sub.find(", ");
-    if (comma != std::string::npos)
-        out += " | " + sub.substr(comma + 2);
+    const gint64 s = gint64(std::llround(seconds));
+    auto plural = [](gint64 n, const char *unit) { return std::to_string(n) + " " + unit + (n == 1 ? "" : "s"); };
+    if (s <= 0)
+        return {};
+    if (s < 60)
+        return plural(s, "second");
+    if (s < 3600)
+        return plural((s + 59) / 60, "minute");
+    if (s < 86400)
+        return plural((s + 3599) / 3600, "hour");
+    return plural((s + 86399) / 86400, "day");
+}
+
+// "181 Tracks | 12 hours" (Roon's page): "N of M Tracks" while the list is filtered (shown >= 0), the length in words.
+std::string headline(JsonObject *info, gint64 shown = -1)
+{
+    const gint64 n = jhas(info, "tracks") ? jint(info, "tracks", 0) : jint(info, "count", 0);
+    std::string out = (shown >= 0 && shown != n ? std::to_string(shown) + " of " + std::to_string(n) : std::to_string(n)) + (n == 1 ? " Track" : " Tracks");
+    std::string len = jhas(info, "length") ? lengthWords(jnum(info, "length")) : std::string();
+    if (len.empty()) {   // the Core's "181 tracks, 12 hours" subtitle
+        const std::string sub = jstr(info, "subtitle");
+        const size_t comma = sub.find(", ");
+        if (comma != std::string::npos)
+            len = sub.substr(comma + 2);
+    }
+    if (!len.empty())
+        out += " | " + len;
     return out;
 }
 
@@ -122,6 +143,7 @@ struct Pp {
     std::shared_ptr<bool> narrow = std::make_shared<bool>(false);
     bool reorderable = false;
     bool filtering = false;   // a text filter is on: rows can't be dragged to a place in a part of the list
+    gint64 shown = -1;        // rows left by the filter or "Only show duplicates" (the header's "N of M Tracks"); -1: all
     std::set<std::string> columns;
     GtkWidget *moreBtn = nullptr, *improveBtn = nullptr;
     Selection sel;   // Roon's selection bar on a playlist's page: Play, ⋯, Remove (items are keyed by their PlaylistItem, a track can be there twice)
@@ -343,7 +365,7 @@ std::vector<TableColumn> playlistColumns(Pp *s)
 void applyColumns(Pp *s)
 {
     const bool n = *s->narrow;
-    tableSetVisible(s->table, "drag", !n && s->reorderable && !s->filtering);
+    tableSetVisible(s->table, "drag", s->reorderable && !s->filtering);   // DT-123: the phone layout keeps the drag handle
     for (const ColDef &c : kCols)
         tableSetVisible(s->table, c.id, !n && s->columns.count(c.id));
     tableSetVisible(s->table, "art", true);
@@ -400,6 +422,11 @@ void improveDialog(const std::string &oid)
         GtkWidget *count = label("0", {"numeric", "caption-heading"});
         gtk_widget_set_valign(count, GTK_ALIGN_CENTER);
         adw_action_row_add_suffix(ADW_ACTION_ROW(row), count);
+        gtk_widget_set_name(row, (std::string("improver-row-") + c.field).c_str());
+        // choosing a row starts the improver overlay (DT-114) for this playlist
+        const std::string overlayLabel = std::string(c.field) == "unavailable" ? "Missing track found" : std::string(c.field) == "quality" ? "Upgrade quality"
+                                       : std::string(c.field) == "duplicates" ? "Duplicate track will be removed" : "Matched to library";
+        on(row, "activated", [oid, overlayLabel] { openImproverOverlay(oid, overlayLabel); });
         gtk_list_box_append(GTK_LIST_BOX(list), row);
         rows->push_back({row, icon, count, &c});
     }
@@ -421,7 +448,15 @@ void improveDialog(const std::string &oid)
         gtk_label_set_text(GTK_LABEL(intro), text.c_str());
         for (const RowW &r : *rows) {
             const gint64 n = jint(im, r.cat->field, 0);
-            adw_action_row_set_subtitle(ADW_ACTION_ROW(r.row), (n > 0 ? std::to_string(n) + (n == 1 ? " track found" : " tracks found") : std::string(r.cat->zero)).c_str());
+            // Roon's per-row sentences: "1 missing track found", "N quality upgrades found", "N duplicate tracks found", "N tracks matched to your library"
+            const std::string f = r.cat->field, c = std::to_string(n);
+            const std::string line = n <= 0 ? std::string(r.cat->zero)
+                                   : f == "unavailable" ? c + (n == 1 ? " missing track found" : " missing tracks found")
+                                   : f == "quality" ? c + (n == 1 ? " quality upgrade found" : " quality upgrades found")
+                                   : f == "duplicates" ? c + (n == 1 ? " duplicate track found" : " duplicate tracks found")
+                                   : c + (n == 1 ? " track matched to your library" : " tracks matched to your library");
+            adw_action_row_set_subtitle(ADW_ACTION_ROW(r.row), line.c_str());
+            gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(r.row), n > 0);   // enabled only when there is something
             gtk_label_set_text(GTK_LABEL(r.count), std::to_string(n).c_str());
             if (n > 0) {
                 gtk_widget_add_css_class(r.icon, "accent");
@@ -464,7 +499,38 @@ void renderHero(Pp *s)
     gtk_label_set_ellipsize(GTK_LABEL(t), PANGO_ELLIPSIZE_END);
     gtk_label_set_max_width_chars(GTK_LABEL(t), 1);
     gtk_box_append(GTK_BOX(info_), t);
-    gtk_box_append(GTK_BOX(info_), label(headline(info), {"dim-label"}));
+    {
+        // the service (TIDAL / Qobuz / iTunes) or the owner's mark in front, then "N Tracks | length"
+        JsonObject *ex = S().propObj("playlistExtras");
+        const gint64 type = jstr(ex, "oid") == s->oid ? jint(ex, "type", 0) : 0;
+        GtkWidget *meta = hbox(6);
+        if (type == 10) {
+            GtkWidget *ic = gtk_image_new_from_icon_name("loom-tidal-symbolic");
+            gtk_widget_add_css_class(ic, "dim-label");
+            gtk_box_append(GTK_BOX(meta), ic);
+            gtk_box_append(GTK_BOX(meta), label("TIDAL", {"dim-label", "heading"}));
+        } else if (type == 12 || type == 1) {
+            gtk_box_append(GTK_BOX(meta), label(type == 12 ? "Qobuz" : "iTunes", {"dim-label", "heading"}));
+        } else if (row && !jstr(row, "owner").empty()) {
+            GtkWidget *ic = gtk_image_new_from_icon_name("avatar-default-symbolic");
+            gtk_widget_add_css_class(ic, "dim-label");
+            std::string who = jstr(row, "owner");   // the profile's name, not its oid
+            JsonArray *profiles = S().propArr("profiles");
+            for (guint i = 0; i < jlen(profiles); ++i)
+                if (jstr(jat(profiles, i), "oid") == who)
+                    who = jstr(jat(profiles, i), "name");
+            gtk_widget_set_tooltip_text(ic, who.c_str());
+            gtk_box_append(GTK_BOX(meta), ic);
+        }
+        // "Only show duplicates" narrows the rows too: N of M
+        gint64 shownNow = s->shown;
+        if (shownNow < 0 && jbool(info, "onlyDuplicates"))
+            shownNow = gint64(jlen(S().propArr("playlistRows")));
+        GtkWidget *count = label(headline(info, shownNow), {"dim-label"});
+        gtk_widget_set_name(count, "playlist-headline");
+        gtk_box_append(GTK_BOX(meta), count);
+        gtk_box_append(GTK_BOX(info_), meta);
+    }
 
     GtkWidget *buttons = adw_wrap_box_new();
     adw_wrap_box_set_child_spacing(ADW_WRAP_BOX(buttons), 8);
@@ -482,7 +548,7 @@ void renderHero(Pp *s)
         adw_button_content_set_label(ADW_BUTTON_CONTENT(bc), n > 0 ? ("Improve (" + std::to_string(n) + ")").c_str() : "Improve");
         gtk_button_set_child(GTK_BUTTON(b), bc);
         gtk_widget_set_valign(b, GTK_ALIGN_CENTER);
-        gtk_widget_set_tooltip_text(b, "Find missing tracks, better quality, duplicates and library matches");
+        gtk_widget_set_tooltip_text(b, "Click to view improvements");
         const std::string oid = s->oid;
         onClick(b, [oid] { improveDialog(oid); });
         adw_wrap_box_append(ADW_WRAP_BOX(buttons), b);
@@ -632,6 +698,21 @@ AdwNavigationPage *pagePlaylist(const NavArgs &args)
         for (const std::string &w : splitWords(lower(text)))
             words.push_back(w);
         s->filtering = !words.empty();
+        if (words.empty()) {
+            s->shown = -1;
+        } else {
+            gint64 n = 0;
+            JsonArray *all = S().propArr("playlistRows");
+            for (guint i = 0; i < jlen(all); ++i) {
+                const std::string hay = lower(jstr(jat(all, i), "title") + " " + artistOf(jat(all, i)) + " " + albumOf(jat(all, i)));
+                bool hit = true;
+                for (const std::string &w : words)
+                    hit = hit && hay.find(w) != std::string::npos;
+                n += hit ? 1 : 0;
+            }
+            s->shown = n;
+        }
+        renderHero(s);
         tableSetFilter(s->table, words.empty() ? std::function<bool(JsonObject *)>() : [words](JsonObject *r) {
             const std::string hay = lower(jstr(r, "title") + " " + artistOf(r) + " " + albumOf(r));
             for (const std::string &w : words)

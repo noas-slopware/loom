@@ -177,16 +177,52 @@ void fillExports(GtkWidget *box)
         onClick(b, std::move(fn));
         gtk_box_append(GTK_BOX(head), b);
     };
-    const bool has = er && !jstr(er, "dest").empty();
-    if (has && !running)
+    // ED-140: Roon's client queue (prop exports): failed groups first, then active, then completed
+    JsonObject *ex = S().propObj("exports");
+    JsonArray *failedRows = jarr(ex, "failed"), *activeRows = jarr(ex, "active"), *doneRows = jarr(ex, "completed");
+    const bool queue = ex != nullptr;
+    const bool has = queue ? (jlen(failedRows) + jlen(activeRows) + jlen(doneRows)) > 0 : (er && !jstr(er, "dest").empty());
+    const bool pausedOrFailed = queue ? jlen(failedRows) > 0 || running : st == "Paused" || st == "Failed";
+    if (queue ? jlen(doneRows) > 0 : (has && !running))
         link("Clean up", "exports-cleanup", [] { S().call("exportCleanUp"); });
-    if (running)
+    if (queue ? jbool(ex, "isActive") : running)
         link("Pause all", "exports-pause", [] { S().call("exportPauseAll"); });
-    if (has && !running && (st == "Paused" || st == "Failed"))
+    if (queue ? jlen(failedRows) > 0 || (jlen(activeRows) > 0 && !jbool(ex, "isActive")) : (has && !running && pausedOrFailed))
         link("Resume all", "exports-resume", [] { S().call("exportResumeAll"); });
     gtk_box_append(GTK_BOX(box), head);
     if (!has) {
         gtk_box_append(GTK_BOX(box), label("No current exports.", {"dim-label"}));
+        return;
+    }
+    if (queue) {
+        GtkWidget *list = gtk_list_box_new();
+        gtk_list_box_set_selection_mode(GTK_LIST_BOX(list), GTK_SELECTION_NONE);
+        gtk_widget_add_css_class(list, "boxed-list");
+        gtk_widget_set_name(list, "exports-list");
+        for (JsonArray *group : {failedRows, activeRows, doneRows}) {
+            for (guint i = 0; i < jlen(group); ++i) {
+                JsonObject *r = jat(group, i);
+                GtkWidget *row = adw_action_row_new();
+                adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
+                adw_preferences_row_set_title(ADW_PREFERENCES_ROW(row), jstr(r, "location").c_str());
+                std::string sub;
+                for (const char *k : {"statusText", "progressText", "failedText"}) {
+                    const std::string t = jstr(r, k);
+                    if (!t.empty()) sub += (sub.empty() ? "" : "  ·  ") + t;
+                }
+                adw_action_row_set_subtitle(ADW_ACTION_ROW(row), sub.c_str());
+                if (const gint64 ms = jint(r, "started", 0)) {   // epoch ms
+                    GDateTime *t = g_date_time_new_from_unix_local(ms / 1000);
+                    gchar *txt = g_date_time_format(t, "%b %-e, %H:%M");
+                    adw_action_row_add_suffix(ADW_ACTION_ROW(row), label(txt, {"dim-label", "caption"}));
+                    g_free(txt);
+                    g_date_time_unref(t);
+                }
+                gtk_widget_set_name(row, ("exports-row-" + jstr(r, "id")).c_str());
+                gtk_list_box_append(GTK_LIST_BOX(list), row);
+            }
+        }
+        gtk_box_append(GTK_BOX(box), list);
         return;
     }
     const gint64 total = jint(er, "trackCount", 0), done = jint(er, "completedTrackCount", 0), failed = jint(er, "failedTrackCount", 0);
@@ -236,7 +272,7 @@ void openAlerts()
     GtkWidget *exports = vbox(6);
     gtk_widget_set_name(exports, "exports-block");
     gtk_box_append(GTK_BOX(box), exports);
-    S().watch(exports, "exportRun", [exports] { fillExports(exports); });
+    S().watchMany(exports, {"exportRun", "exports"}, [exports] { fillExports(exports); });
     // dialog_bgwork's "Next scheduled: Starting at 2 AM (in 5 hours)." from alerts.nextScheduled
     GtkWidget *next = label("", {"dim-label"}, 0.0f);
     gtk_label_set_wrap(GTK_LABEL(next), TRUE);

@@ -45,6 +45,7 @@ add_executable(loom-gtk
     queuetools.cpp
     queueparts.cpp
     alerts.cpp
+    addedtoasts.cpp
     shell.h shell.cpp
     shell_more.cpp
     shell_connect.cpp

@@ -57,7 +57,7 @@ struct State {
     bool tracksOpen = false;
     std::string libTab;
     std::map<std::string, bool> discoOpen;
-    std::unique_ptr<Slots> heroSlots, overview, disco, works;
+    std::unique_ptr<Slots> heroSlots, overview, disco, works, info;   // info: the small-screen Info tab (DT-52)
     GtkWidget *heart = nullptr, *later = nullptr;
     GtkWidget *stack = nullptr, *compBox = nullptr, *libBtn = nullptr, *favBtn = nullptr, *filter = nullptr, *count = nullptr;
     OptionsButton *sortBtn = nullptr;
@@ -134,7 +134,7 @@ GtkWidget *buildHero(const StateP &st, JsonObject *ar, bool narrow)
     const std::string name = jstr(ar, "name");
     HeroSpec h;
     h.name = name;
-    h.native = jstr(ar, "nativeName");
+    h.native = jstr(ar, "nativeName") != name ? jstr(ar, "nativeName") : std::string();   // DT-49: only when it differs from the name
     const std::string from = jstr(ar, "from"), country = jstr(ar, "country");
     h.meta = from;
     if (!country.empty() && from.find(country) == std::string::npos)
@@ -328,6 +328,72 @@ GtkWidget *buildTracks(const StateP &st, JsonObject *ar, const std::function<voi
     return box;
 }
 
+// DT-56: "Sort by" of Overview's library albums (settings.artist_library_albums_sort and its flip), remembered between runs.
+std::string libSortNow()
+{
+    gchar *v = g_key_file_get_string(app().state, "artist", "libSort", nullptr);
+    const std::string s = v ? v : "";
+    g_free(v);
+    return s == "Release date" || s == "Title" ? s : "Popularity";
+}
+
+bool libAscNow()
+{
+    const std::string sort = libSortNow();
+    GError *err = nullptr;
+    const bool v = g_key_file_get_boolean(app().state, "artist", "libAsc", &err);
+    if (err) {
+        g_error_free(err);
+        return sort != "Popularity";   // Roon's default direction: Popularity descending, the others ascending
+    }
+    return v;
+}
+
+// The album's release date as a sortable number: "28 October 2020", "October 2020", "2020-10-28" or "2020".
+gint64 libDateOf(JsonObject *a)
+{
+    std::string d;
+    for (const char *k : {"originalReleaseDate", "releaseDate", "date", "year"})
+        if (d.empty())
+            d = jstr(a, k);
+    if (d.empty())
+        return 0;
+    static const char *months[] = {"jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"};
+    int year = 0, month = 1, day = 1;
+    std::string word;
+    std::vector<int> nums;
+    for (size_t i = 0; i <= d.size(); ++i) {
+        const char c = i < d.size() ? d[i] : ' ';
+        if (g_ascii_isalpha(c)) {
+            word += char(g_ascii_tolower(c));
+        } else if (g_ascii_isdigit(c)) {
+            size_t j = i;
+            int v = 0;
+            while (j < d.size() && g_ascii_isdigit(d[j]))
+                v = v * 10 + (d[j++] - '0');
+            nums.push_back(v);
+            i = j - 1;
+        } else if (!word.empty()) {
+            for (int m = 0; m < 12; ++m)
+                if (word.rfind(months[m], 0) == 0)
+                    month = m + 1;
+            word.clear();
+        }
+    }
+    for (int v : nums) {
+        if (v > 31)
+            year = v;
+    }
+    if (nums.size() >= 3 && nums[0] > 31) {   // 2020-10-28
+        year = nums[0];
+        month = nums[1];
+        day = nums[2];
+    } else if (!nums.empty() && nums[0] <= 31) {
+        day = nums[0];
+    }
+    return year ? gint64(year) * 10000 + month * 100 + day : 0;
+}
+
 GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
 {
     JsonArray *groups = jarr(ar, "libraryGroups");
@@ -361,8 +427,43 @@ GtkWidget *buildLibrary(const StateP &st, JsonObject *ar)
     std::stable_sort(tabs.begin(), tabs.end(), [&](const Tab &a, const Tab &b) { return rank(a.title) < rank(b.title); });
 
     GtkWidget *box = vbox(24);
-    if (jlen(main))
-        gtk_box_append(GTK_BOX(box), albumsShelf("Albums in my library", main));
+    if (jlen(main)) {
+        // Roon's header-less grid with its "Sort by" drop-down (Popularity / Release date / Title) and a direction toggle
+        const std::string sort = libSortNow();
+        const bool asc = libAscNow();
+        std::vector<JsonObject *> rows;
+        for (guint i = 0; i < jlen(main); ++i)
+            rows.push_back(jat(main, i));
+        if (sort == "Release date")
+            std::stable_sort(rows.begin(), rows.end(), [](JsonObject *x, JsonObject *y) { return libDateOf(x) < libDateOf(y); });
+        else if (sort == "Title")
+            std::stable_sort(rows.begin(), rows.end(), [](JsonObject *x, JsonObject *y) { return g_utf8_collate(jstr(x, "title").c_str(), jstr(y, "title").c_str()) < 0; });
+        if (asc == (sort == "Popularity"))
+            std::reverse(rows.begin(), rows.end());
+        Shelf s = shelf("Albums in my library");
+        CellOptions co;
+        co.playable = true;
+        for (JsonObject *r : rows)
+            s.add(albumCell(r, co));
+        OptionsButton *ob = optionsButton("Sort albums in my library");
+        gtk_widget_set_name(ob->widget, "artist-lib-sort");
+        std::vector<OptionItem> items;
+        for (const char *t : {"Popularity", "Release date", "Title"})
+            items.push_back({t, t, sort == t, sort == t ? (asc ? 1 : 0) : -1});
+        ob->set("Sort by " + lower(sort), {{"sort", "SORT BY", items}});
+        ob->onChosen = [st](const std::string &, const std::string &value) {
+            if (value == libSortNow()) {
+                g_key_file_set_boolean(app().state, "artist", "libAsc", !libAscNow());
+            } else {
+                g_key_file_set_string(app().state, "artist", "libSort", value.c_str());
+                g_key_file_remove_key(app().state, "artist", "libAsc", nullptr);
+            }
+            app().saveState();
+            st->overview->refresh();
+        };
+        shelfHeaderInsert(s, ob->widget);
+        gtk_box_append(GTK_BOX(box), s.root);
+    }
     if (!tabs.empty()) {
         Shelf s = shelf(jlen(main) ? "More from my library" : "From my library");
         GtkWidget *pages = gtk_stack_new();
@@ -595,13 +696,24 @@ void update(const StateP &st)
         GtkWidget *ov = vbox(24);
         GtkWidget *dg = vbox(0);
         adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), ov, "overview", "Overview");
-        adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), dg, "discography", "Discography");
         st->overview = std::make_unique<Slots>(ov);
         st->disco = std::make_unique<Slots>(dg);
+        // DT-52: on small screens the bio, facts, genres, tags and links move from Overview to an "Info" tab
+        GtkWidget *infoBox = vbox(24);
+        gtk_widget_set_name(infoBox, "artist-info");
+        AdwViewStackPage *infoPage = adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), infoBox, "info", "Info");
+        adw_view_stack_page_set_visible(infoPage, st->narrow);
+        g_object_set_data(G_OBJECT(st->stack), "info-page", infoPage);
+        adw_view_stack_add_titled(ADW_VIEW_STACK(st->stack), dg, "discography", "Discography");
+        st->info = std::make_unique<Slots>(infoBox);
+        auto addInfo = [st](std::function<std::string()> sig, std::function<GtkWidget *()> build) {
+            st->overview->add([st, sig] { return sig() + (st->narrow ? "n" : "w"); }, [st, build]() -> GtkWidget * { return st->narrow ? nullptr : build(); });
+            st->info->add([st, sig] { return sig() + (st->narrow ? "n" : "w"); }, [st, build]() -> GtkWidget * { return st->narrow ? build() : nullptr; });
+        };
 
         // refreshes a section after a user choice (the signature includes the choice)
         auto redoOverview = [st] { st->overview->refresh(); };
-        st->overview->add([st] { return sigOf(artistNow(st), {"genres"}); }, [st]() -> GtkWidget * {
+        addInfo([st] { return sigOf(artistNow(st), {"genres"}); }, [st]() -> GtkWidget * {
             JsonArray *genres = jarr(artistNow(st), "genres");
             if (jlen(genres) == 0)
                 return nullptr;
@@ -620,7 +732,7 @@ void update(const StateP &st)
             return chips;
         });
         // DT-55: the performer's and the composer's tags
-        st->overview->add([st] { return sigOf(artistNow(st), {"tags", "composerTags", "oid"}); }, [st]() -> GtkWidget * {
+        addInfo([st] { return sigOf(artistNow(st), {"tags", "composerTags", "oid"}); }, [st]() -> GtkWidget * {
             JsonObject *ar = artistNow(st);
             GtkWidget *a = tagChips(jarr(ar, "tags"), "artist", jstr(ar, "oid"), "artist");
             GtkWidget *c = tagChips(jarr(ar, "composerTags"), "composer", jstr(ar, "oid"), "composer");
@@ -635,17 +747,17 @@ void update(const StateP &st)
         });
         st->overview->add([st] { return jsonText(S().prop("artistExtras")) + (stateBool("artist", "essentials", true) ? "e" : "-"); },
                           [st]() -> GtkWidget * { return artistEssentials(st->key); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "agedText", "aka", "from", "isGroup", "memberOf", "links"}); },
-                          [st]() -> GtkWidget * { return buildFacts(artistNow(st)); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"relatives", "isGroup", "died"}); }, [st]() -> GtkWidget * { return artistRelatives(artistNow(st)); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}) + (st->narrow ? "n" : "w"); },
-                          [st]() -> GtkWidget * { return editorialCard(jarr(artistNow(st), "bioSources"), {}, st->narrow); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"bioSources"}); },
-                          [st]() -> GtkWidget * { return mentionsOf(jarr(artistNow(st), "bioSources"), "Mentioned in this biography"); });
+        addInfo([st] { return sigOf(artistNow(st), {"born", "died", "diedPlace", "agedText", "aka", "from", "isGroup", "memberOf", "links"}); },
+                [st]() -> GtkWidget * { return buildFacts(artistNow(st)); });
+        addInfo([st] { return sigOf(artistNow(st), {"relatives", "isGroup", "died"}); }, [st]() -> GtkWidget * { return artistRelatives(artistNow(st)); });
+        addInfo([st] { return sigOf(artistNow(st), {"bioSources"}); },
+                [st]() -> GtkWidget * { return editorialCard(jarr(artistNow(st), "bioSources"), {}, st->narrow); });
+        addInfo([st] { return sigOf(artistNow(st), {"bioSources"}); },
+                [st]() -> GtkWidget * { return mentionsOf(jarr(artistNow(st), "bioSources"), "Mentioned in this biography"); });
         st->overview->add([st] { return sigOf(artistNow(st), {"key", "oid", "name"}); }, [st]() -> GtkWidget * { return artistViewAllMenu(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"popularTracks", "libraryTracks", "name"}) + st->tracksWhich + (st->tracksOpen ? "o" : "c"); },
                           [st, redoOverview]() -> GtkWidget * { return buildTracks(st, artistNow(st), redoOverview); });
-        st->overview->add([st] { return sigOf(artistNow(st), {"libraryGroups"}); }, [st]() -> GtkWidget * { return buildLibrary(st, artistNow(st)); });
+        st->overview->add([st] { return sigOf(artistNow(st), {"libraryGroups"}) + libSortNow() + (libAscNow() ? "a" : "d"); }, [st]() -> GtkWidget * { return buildLibrary(st, artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"libraryWorks"}); }, [st]() -> GtkWidget * { return buildLibraryWorks(artistNow(st)); });
         st->overview->add([st] { return sigOf(artistNow(st), {"latest", "recommended", "appearsOn"}); }, [st]() -> GtkWidget * {
             return artistReleaseTabs(artistNow(st), [st] { adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(st->stack), "discography"); });
@@ -696,8 +808,10 @@ void update(const StateP &st)
         st->askedMenu = true;
     }
     st->p.setTitle(jstr(ar, "name"));
+    applyPendingComposerRecordings(st->stack, jstr(ar, "key"));   // DT-64: a composer's top performer opened here
     st->heroSlots->refresh();
     st->overview->refresh();
+    st->info->refresh();
     st->disco->refresh();
     // the Shows tab (nugs releases) when there are any
     if (jlen(jarr(jobj(ar, "shows"), "rows")) && !adw_view_stack_get_child_by_name(ADW_VIEW_STACK(st->stack), "shows")) {
@@ -729,6 +843,7 @@ void update(const StateP &st)
         syncWorks(st, ar);
         st->works->refresh();
     }
+    applyPendingComposerWorks(st->stack, jstr(ar, "key"));   // DT-95: "View all" of a composition's Popular <forms>
     syncHeart(st);
 }
 } // namespace
@@ -789,8 +904,14 @@ AdwNavigationPage *pageArtist(const NavArgs &args)
             return;
         st->narrow = narrow;
         if (st->built) {
+            if (auto *ip = static_cast<AdwViewStackPage *>(g_object_get_data(G_OBJECT(st->stack), "info-page"))) {
+                adw_view_stack_page_set_visible(ip, narrow);
+                if (!narrow && std::string(adw_view_stack_get_visible_child_name(ADW_VIEW_STACK(st->stack))) == "info")
+                    adw_view_stack_set_visible_child_name(ADW_VIEW_STACK(st->stack), "overview");
+            }
             st->heroSlots->refresh(true);
             st->overview->refresh();
+            st->info->refresh();
             st->disco->refresh();
         }
     });

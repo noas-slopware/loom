@@ -18,6 +18,7 @@ void addHeaderActions(GtkWidget *header, const NavArgs &args, bool root);
 GtkWidget *alertsButton(bool headerCopy = false);   // headerCopy: the page header's copy, hidden on phones while nothing needs attention
 void openAlerts();
 void installAlerts();
+void installAddedToasts();   // Roon's "Added to ..." toasts from the commands Loom sends
 void showShortcuts();
 // Runs the global shortcut registered for this accelerator string (scripted --steps "key:<accel>").
 bool runShortcut(const std::string &accel);

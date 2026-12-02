@@ -898,6 +898,7 @@ GtkWidget *columnWidget(JsonObject *c, Panel *panel)
     gtk_widget_add_css_class(mb, "flat");
     gtk_widget_add_css_class(mb, "focus-head");
     gtk_widget_set_halign(mb, GTK_ALIGN_START);
+    gtk_widget_set_visible(mb, !(panel->wrapped && cid == "inspector2"));   // LB-122: the small-screen Inspector is one group, its second column goes under the first's heading
     GtkWidget *in = hbox(4);
     if (isPinned)
         gtk_box_append(GTK_BOX(in), gtk_image_new_from_icon_name("view-pin-symbolic"));
@@ -1191,7 +1192,7 @@ GtkWidget *panel(const std::string &page, bool wrapped)
                 ordered.push_back(jat(cols, i));
         if (pn->wrapped && pn->page == "albums") {   // Roon's order in the mini-focus dialog
             static const char *roonOrder[] = {"format", "samplerate", "bitdepth", "channels", "mostplayed", "played", "rating", "added", "decade", "genres", "types", "other",
-                                              "performers", "composers", "production", "labels", "storage", "inspector", "tags"};
+                                              "performers", "composers", "production", "labels", "storage", "inspector", "inspector2", "tags"};
             auto rank = [](JsonObject *c) {
                 for (size_t i = 0; i < std::size(roonOrder); ++i)
                     if (jstr(c, "id") == roonOrder[i])

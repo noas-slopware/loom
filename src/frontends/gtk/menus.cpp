@@ -30,6 +30,7 @@ void prompt(const std::string &heading, const std::string &body, const std::stri
 {
     AdwDialog *d = adw_alert_dialog_new(heading.c_str(), body.empty() ? nullptr : body.c_str());
     GtkWidget *entry = gtk_entry_new();
+    gtk_widget_set_name(entry, "prompt-entry");
     gtk_editable_set_text(GTK_EDITABLE(entry), initial.c_str());
     gtk_entry_set_activates_default(GTK_ENTRY(entry), TRUE);
     adw_alert_dialog_set_extra_child(ADW_ALERT_DIALOG(d), entry);
@@ -1390,13 +1391,14 @@ void editPlaylist(const std::string &oid)
     GtkWidget *page = adw_preferences_page_new();
     GtkWidget *g = adw_preferences_group_new();
     GtkWidget *name = adw_entry_row_new();
-    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Name");
+    adw_preferences_row_set_title(ADW_PREFERENCES_ROW(name), "Rename playlist");
+    gtk_widget_set_name(name, "edit-playlist-name");
     gtk_editable_set_text(GTK_EDITABLE(name), jstr(p, "title").c_str());
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), name);
     // Owner: shared or one profile.
     std::vector<std::string> ownerIds{""};
     GtkStringList *owners = gtk_string_list_new(nullptr);
-    gtk_string_list_append(owners, "Shared (all profiles)");
+    gtk_string_list_append(owners, "Shared (visible to all profiles)");
     JsonArray *profiles = S().propArr("profiles");
     guint ownerSel = 0;
     for (guint i = 0; i < jlen(profiles); ++i) {
@@ -1429,8 +1431,91 @@ void editPlaylist(const std::string &oid)
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(folder), "Folder");
     adw_combo_row_set_model(ADW_COMBO_ROW(folder), G_LIST_MODEL(folders));
     adw_combo_row_set_selected(ADW_COMBO_ROW(folder), folderSel);
+    gtk_widget_set_name(folder, "edit-playlist-folder");
+    // Roon's folder row has a "Move" button (its folder browser); the drop-down stays for a quick pick
+    {
+        GtkWidget *mv = gtk_button_new_with_label("Move");
+        addClasses(mv, {"flat"});
+        gtk_widget_set_valign(mv, GTK_ALIGN_CENTER);
+        gtk_widget_set_name(mv, "edit-playlist-move");
+        onClick(mv, [d, oid] {
+            adw_dialog_close(d);
+            playlistFolderBrowser(oid, false);
+        });
+        adw_action_row_add_suffix(ADW_ACTION_ROW(folder), mv);
+    }
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(g), folder);
     adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(g));
+    // DT-120: the playlist image ("Add image" / "Change image" / "Remove image"), the read-only note with "Save a local copy",
+    // and the image error; all from prop playlistExtras
+    GtkWidget *gx = adw_preferences_group_new();
+    GtkWidget *extras = vbox(8);
+    adw_preferences_group_add(ADW_PREFERENCES_GROUP(gx), extras);
+    adw_preferences_page_add(ADW_PREFERENCES_PAGE(page), ADW_PREFERENCES_GROUP(gx));
+    S().call("playlistExtras", J{{"oid", oid}});
+    S().watch(extras, "playlistExtras", [extras, oid, name, owner, folder] {
+        clearChildren(extras);
+        JsonObject *x = S().propObj("playlistExtras");
+        if (!x || jstr(x, "oid") != oid)
+            return;
+        const bool readOnly = jbool(x, "readOnly");
+        gtk_widget_set_sensitive(name, !readOnly);
+        gtk_widget_set_sensitive(owner, !readOnly);
+        gtk_widget_set_sensitive(folder, !readOnly);
+        if (jbool(x, "supportsCover") && !readOnly && jstr(x, "type") != "Smart") {
+            GtkWidget *row = hbox(12);
+            gtk_box_append(GTK_BOX(row), cover(jstr(x, "cover"), 64, CoverShape::Square, "loom-playlist-symbolic"));
+            gtk_box_append(GTK_BOX(row), label("Playlist image", {"heading"}));
+            GtkWidget *buttons = hbox(6);
+            gtk_widget_set_hexpand(buttons, TRUE);
+            gtk_widget_set_halign(buttons, GTK_ALIGN_END);
+            gtk_widget_set_valign(buttons, GTK_ALIGN_CENTER);
+            const bool has = jbool(x, "hasCustomCover");
+            GtkWidget *pick = gtk_button_new_with_label(has ? "Change image" : "Add image");
+            gtk_widget_set_name(pick, "edit-playlist-image");
+            onClick(pick, [oid] {
+                if (!app().shot.page.empty() || !app().shot.out.empty())
+                    return;   // test runs don't open the file chooser
+                GtkFileDialog *fd = gtk_file_dialog_new();
+                gtk_file_dialog_set_title(fd, "Playlist image");
+                gtk_file_dialog_open(fd, GTK_WINDOW(app().win), nullptr, +[](GObject *src, GAsyncResult *res, gpointer p) {
+                    auto *o = static_cast<std::string *>(p);
+                    if (GFile *f = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(src), res, nullptr)) {
+                        gchar *path = g_file_get_path(f);
+                        if (path)
+                            app().store.call("playlistCover", J{{"oid", *o}, {"path", std::string(path)}});
+                        g_free(path);
+                        g_object_unref(f);
+                    }
+                    delete o;
+                }, new std::string(oid));
+                g_object_unref(fd);
+            });
+            gtk_box_append(GTK_BOX(buttons), pick);
+            if (has) {
+                GtkWidget *rm = gtk_button_new_with_label("Remove image");
+                gtk_widget_set_name(rm, "edit-playlist-image-remove");
+                onClick(rm, [oid] { S().call("playlistCover", J{{"oid", oid}, {"remove", true}}); });
+                gtk_box_append(GTK_BOX(buttons), rm);
+            }
+            gtk_box_append(GTK_BOX(row), buttons);
+            gtk_box_append(GTK_BOX(extras), row);
+        }
+        if (!jstr(x, "coverError").empty())
+            gtk_box_append(GTK_BOX(extras), label(jstr(x, "coverError"), {"error"}));
+        if (!jstr(x, "readOnlyNote").empty()) {
+            GtkWidget *n = label(jstr(x, "readOnlyNote"), {"dim-label"});
+            gtk_label_set_wrap(GTK_LABEL(n), TRUE);
+            gtk_widget_set_name(n, "edit-playlist-readonly");
+            gtk_box_append(GTK_BOX(extras), n);
+            GtkWidget *copy = gtk_button_new_with_label("Save a local copy");
+            addClasses(copy, {"pill"});
+            gtk_widget_set_halign(copy, GTK_ALIGN_START);
+            gtk_widget_set_name(copy, "edit-playlist-save-local");
+            onClick(copy, [oid] { S().call("clonePlaylistToLocal", J{{"oid", oid}}); });
+            gtk_box_append(GTK_BOX(extras), copy);
+        }
+    });
     GtkWidget *g2 = adw_preferences_group_new();
     GtkWidget *del = adw_button_row_new();
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(del), "Delete playlist");

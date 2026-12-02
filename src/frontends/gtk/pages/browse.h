@@ -60,7 +60,7 @@ GtkWidget *workCard(JsonObject *work, bool detailed, int width = -1);
 // A release card: artist, title, date, source badge, review excerpt, cover on the right.
 GtkWidget *releaseCard(JsonObject *album);
 // Cover-less "work" shelf: title + work cards.
-GtkWidget *worksShelf(const std::string &title, JsonArray *works);
+GtkWidget *worksShelf(const std::string &title, JsonArray *works, std::function<void()> onMore = {});
 // Round portraits shelf (artists, composers, performers): subtitle shown when the row has one.
 GtkWidget *peopleShelf(const std::string &title, JsonArray *rows, std::function<void()> onMore = {});
 GtkWidget *releasesShelf(const std::string &title, JsonArray *rows);

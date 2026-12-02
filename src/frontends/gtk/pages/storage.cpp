@@ -162,10 +162,6 @@ struct Picker {
     GtkWidget *content = nullptr, *select = nullptr;
     std::function<void(const std::string &entry, const std::string &path)> done;
     bool askedEntries = false;
-    // "Up" without a parent id from the daemon (storageBrowse has none today): list the drive's root again and
-    // walk down the path's folder names, one storageEntries per answer, until the parent folder is open.
-    std::vector<std::string> walk;
-    std::string walkDrive;
 };
 
 std::vector<std::string> pathParts(const std::string &path)
@@ -197,19 +193,6 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
         return;
     }
     const std::string drive = jstr(b, "drive");
-    // Walking up: the root has just been listed (or a folder on the way): open the next folder of the path.
-    if (!p->walk.empty() && drive == p->walkDrive) {
-        const std::string want = p->walk.front();
-        for (guint i = 0; i < jlen(jarr(b, "entries")); ++i) {
-            JsonObject *e = jat(jarr(b, "entries"), i);
-            if (jstr(e, "name") == want) {
-                p->walk.erase(p->walk.begin());
-                st().call("storageEntries", J{{"drive", drive}, {"entry", jstr(e, "oid")}});
-                return;
-            }
-        }
-        p->walk.clear();   // the folder is not there: stay where the root listing left us
-    }
     // First answer of this session: open the drive's own start folder.
     if (!p->askedEntries) {
         p->askedEntries = true;
@@ -274,34 +257,55 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(dg), combo);
     gtk_box_append(GTK_BOX(box), dg);
 
-    // where we are
-    const std::string path = jstr(b, "path"), entry = jstr(b, "entry"), parent = jstr(b, "parent");
+    // where we are: Roon's "Selected folder" breadcrumb, a click on an ancestor goes up that many folders (Drive.CdUp)
+    const std::string path = jstr(b, "path"), entry = jstr(b, "entry");
     const bool isRoot = jbool(b, "isRoot");
     GtkWidget *here = adw_action_row_new();
     adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(here), FALSE);
     adw_preferences_row_set_title(ADW_PREFERENCES_ROW(here), "Selected folder");
-    adw_action_row_set_subtitle(ADW_ACTION_ROW(here), esc(path.empty() ? "/" : path).c_str());
     gtk_widget_set_name(here, "picker-path");
+    {
+        const std::vector<std::string> parts = pathParts(path);
+        GtkWidget *crumbs = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
+        gtk_widget_set_name(crumbs, "picker-breadcrumb");
+        gtk_widget_set_halign(crumbs, GTK_ALIGN_START);
+        auto addCrumb = [&](const std::string &text, int up, bool last) {
+            GtkWidget *w;
+            if (last) {
+                w = label(text, {"heading"});
+            } else {
+                w = gtk_button_new_with_label(text.c_str());
+                gtk_widget_add_css_class(w, "flat");
+                gtk_widget_set_name(w, ("picker-crumb-" + std::to_string(up)).c_str());
+                onClick(w, [drive, entry, up] { st().call("storageEntries", J{{"drive", drive}, {"entry", entry}, {"up", up}}); });
+            }
+            gtk_box_append(GTK_BOX(crumbs), w);
+        };
+        addCrumb("/", (int)parts.size(), parts.empty());
+        for (size_t i = 0; i < parts.size(); ++i) {
+            if (i) gtk_box_append(GTK_BOX(crumbs), label("/", {"dim-label"}));
+            addCrumb(parts[i], (int)(parts.size() - 1 - i), i + 1 == parts.size());
+        }
+        GtkWidget *scroll = gtk_scrolled_window_new();
+        gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(scroll), GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+        gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(scroll), crumbs);
+        gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(scroll), TRUE);
+        gtk_widget_set_hexpand(scroll, TRUE);
+        gtk_widget_set_valign(scroll, GTK_ALIGN_CENTER);
+        gtk_widget_set_margin_start(scroll, 12);
+        gtk_widget_set_margin_end(scroll, 12);
+        gtk_widget_set_margin_bottom(scroll, 6);
+        g_object_set_data(G_OBJECT(here), "crumbs", scroll);
+    }
     GtkWidget *up = iconButton("go-up-symbolic", "Up", {"flat", "circular"});
     gtk_widget_set_valign(up, GTK_ALIGN_CENTER);
     gtk_widget_set_sensitive(up, !isRoot);
     gtk_widget_set_name(up, "picker-up");
-    const std::string rootOid = cur ? jstr(cur, "root") : std::string();
-    onClick(up, [p, drive, parent, rootOid, path] {
-        if (!parent.empty()) {   // an id from the daemon when it sends one
-            st().call("storageEntries", J{{"drive", drive}, {"entry", parent}});
-            return;
-        }
-        std::vector<std::string> parts = pathParts(path);
-        if (!parts.empty())
-            parts.pop_back();
-        p->walk = parts;
-        p->walkDrive = drive;
-        st().call("storageEntries", J{{"drive", drive}, {"entry", rootOid}});
-    });
+    onClick(up, [drive, entry] { st().call("storageEntries", J{{"drive", drive}, {"entry", entry}, {"up", 1}}); });
     GtkWidget *nf = iconButton("folder-new-symbolic", "New folder", {"flat", "circular"});
     gtk_widget_set_valign(nf, GTK_ALIGN_CENTER);
     gtk_widget_set_name(nf, "picker-new-folder");
+    gtk_widget_set_sensitive(nf, !jbool(b, "readOnly") && !entry.empty());
     onClick(nf, [drive, entry] {
         PromptOptions o;
         o.heading = "New folder";
@@ -314,7 +318,21 @@ void pickerRebuild(const std::shared_ptr<Picker> &p)
     adw_action_row_add_suffix(ADW_ACTION_ROW(here), up);
     GtkWidget *hg = adw_preferences_group_new();
     adw_preferences_group_add(ADW_PREFERENCES_GROUP(hg), here);
+    {
+        GtkWidget *crumbRow = gtk_list_box_row_new();
+        gtk_list_box_row_set_activatable(GTK_LIST_BOX_ROW(crumbRow), FALSE);
+        gtk_list_box_row_set_child(GTK_LIST_BOX_ROW(crumbRow), GTK_WIDGET(g_object_get_data(G_OBJECT(here), "crumbs")));
+        adw_preferences_group_add(ADW_PREFERENCES_GROUP(hg), crumbRow);
+    }
     gtk_box_append(GTK_BOX(box), hg);
+    if (jbool(b, "restricted")) {   // Roon's warning for a folder with IsRestrictedAccess
+        GtkWidget *warn = label("Using this directory is not recommended in Roon. Using paths in this directory will most likely cause "
+                                "usability and potentially data loss problems now, and in the future.", {"warning"});
+        gtk_label_set_wrap(GTK_LABEL(warn), TRUE);
+        gtk_label_set_xalign(GTK_LABEL(warn), 0);
+        gtk_widget_set_name(warn, "picker-restricted");
+        gtk_box_append(GTK_BOX(box), warn);
+    }
 
     // folders
     JsonArray *entries = jarr(b, "entries");

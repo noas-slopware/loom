@@ -5,6 +5,7 @@
 #include "pages/settings.h"
 
 #include <algorithm>
+#include <set>
 #include <cmath>
 #include <regex>
 
@@ -911,7 +912,10 @@ AlbumCell::AlbumCell(const CellOptions &opts)
         if (onOpen)
             onOpen(m_row);
         else
-            defaultOpen(m_row, m_opts.kind);
+            if (m_opts.open)
+                m_opts.open(m_row);
+            else
+                defaultOpen(m_row, m_opts.kind);
     });
     // Right-click and long-press open the same menu the page's ⋯ would, for this cell's item.
     onContextMenu(m_root, [this](double x, double y) {
@@ -1146,6 +1150,63 @@ GtkWidget *heartButton(bool on_, std::function<void(bool)> toggle, bool small)
 // ============================================================================================
 // track row
 // ============================================================================================
+GtkWidget *trackCreditsButton(JsonObject *t)
+{
+    struct Group {
+        const char *title, *field;
+    };
+    static const Group groups[] = {{"Composers", "composedBy"}, {"Conductors", "conductedBy"}, {"Performers", "performedBy"}, {"Ensembles", "ensembles"}};
+    std::set<std::string> people;
+    for (const Group &g : groups) {
+        JsonArray *a = jarr(t, g.field);
+        for (guint i = 0; i < jlen(a); ++i)
+            people.insert(jstr(jat(a, i), "key") + "/" + jstr(jat(a, i), "name"));
+    }
+    if (people.size() < 4)   // a short credit line shows its names as links already
+        return nullptr;
+    GtkWidget *mb = gtk_menu_button_new();
+    gtk_menu_button_set_icon_name(GTK_MENU_BUTTON(mb), "system-users-symbolic");
+    addClasses(mb, {"flat", "circular"});
+    gtk_widget_set_valign(mb, GTK_ALIGN_CENTER);
+    gtk_widget_set_tooltip_text(mb, "Credits");
+    gtk_widget_set_name(mb, "track-credits");
+    GtkWidget *pop = gtk_popover_new();
+    GtkWidget *sw = gtk_scrolled_window_new();
+    gtk_scrolled_window_set_propagate_natural_height(GTK_SCROLLED_WINDOW(sw), TRUE);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(sw), 420);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(sw), GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    GtkWidget *box = vbox(2);
+    setMargins(box, 8);
+    for (const Group &g : groups) {
+        JsonArray *a = jarr(t, g.field);
+        if (!jlen(a))
+            continue;
+        GtkWidget *h = label(g.title, {"heading", "dim-label"});
+        gtk_widget_set_margin_top(h, 6);
+        gtk_box_append(GTK_BOX(box), h);
+        for (guint i = 0; i < jlen(a); ++i) {
+            const std::string key = jstr(jat(a, i), "key"), oid = jstr(jat(a, i), "oid");
+            GtkWidget *b = gtk_button_new_with_label(jstr(jat(a, i), "name").c_str());
+            addClasses(b, {"flat"});
+            gtk_widget_set_halign(b, GTK_ALIGN_FILL);
+            if (GtkWidget *l = gtk_button_get_child(GTK_BUTTON(b)))
+                gtk_widget_set_halign(l, GTK_ALIGN_START);
+            onClick(b, [pop, key, oid] {
+                gtk_popover_popdown(GTK_POPOVER(pop));
+                if (!key.empty())
+                    app().openArtist(key);
+                else
+                    app().openArtistByOid(oid);
+            });
+            gtk_box_append(GTK_BOX(box), b);
+        }
+    }
+    gtk_scrolled_window_set_child(GTK_SCROLLED_WINDOW(sw), box);
+    gtk_popover_set_child(GTK_POPOVER(pop), sw);
+    gtk_menu_button_set_popover(GTK_MENU_BUTTON(mb), pop);
+    return mb;
+}
+
 GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
 {
     App &a = app();
@@ -1216,12 +1277,29 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
     GtkWidget *text = vbox(2);
     gtk_widget_set_hexpand(text, TRUE);
     gtk_widget_set_valign(text, GTK_ALIGN_CENTER);
-    GtkWidget *title = label(jstr(t, "title"), {"track-title"});
+    GtkWidget *title = label(jstr(t, "title") + (opts.marks && jbool(t, "isLive") ? " Live" : ""), {"track-title"});
     gtk_label_set_wrap(GTK_LABEL(title), TRUE);
     gtk_label_set_wrap_mode(GTK_LABEL(title), PANGO_WRAP_WORD_CHAR);
     gtk_label_set_max_width_chars(GTK_LABEL(title), 1);
     gtk_widget_set_hexpand(title, TRUE);
-    gtk_box_append(GTK_BOX(text), title);
+    if (opts.marks && (jbool(t, "isPick") || jbool(t, "hasLyrics") || jbool(t, "hasLrc"))) {
+        GtkWidget *tl = hbox(6);
+        if (jbool(t, "isPick")) {
+            GtkWidget *star = gtk_image_new_from_icon_name("starred-symbolic");
+            gtk_widget_set_tooltip_text(star, "Track pick");
+            gtk_widget_set_name(star, "track-pick");
+            gtk_box_append(GTK_BOX(tl), star);
+        }
+        gtk_box_append(GTK_BOX(tl), title);
+        if (jbool(t, "hasLyrics") || jbool(t, "hasLrc")) {
+            GtkWidget *ly = gtk_image_new_from_icon_name("loom-lyrics-symbolic");
+            gtk_widget_set_tooltip_text(ly, jbool(t, "hasLrc") ? "Synced lyrics" : "Lyrics");
+            gtk_box_append(GTK_BOX(tl), ly);
+        }
+        gtk_box_append(GTK_BOX(text), tl);
+    } else {
+        gtk_box_append(GTK_BOX(text), title);
+    }
     if (!opts.formatLine.empty()) {
         GtkWidget *f = label(opts.formatLine, {"dim-label", "caption-heading"});
         gtk_box_append(GTK_BOX(text), f);
@@ -1282,6 +1360,9 @@ GtkWidget *trackRow(JsonObject *t, const TrackRowOptions &opts)
         }
     }
     const std::string oid = jstr(t, "oid");
+    if (opts.creditsMenu)
+        if (GtkWidget *cb = trackCreditsButton(t))
+            gtk_box_append(GTK_BOX(end), cb);
     if (opts.showHeart && !oid.empty()) {
         // Roon's heart / ban toggle: favorite, then banned, then none (rows that carry `banned`)
         const bool fav = jbool(t, "favorite"), banned = jbool(t, "banned"), bans = jhas(t, "banned");

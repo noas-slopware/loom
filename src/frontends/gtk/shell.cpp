@@ -808,8 +808,12 @@ void buildShell(App &a)
     g_signal_connect(a.nav, "popped", cb(+[](AdwNavigationView *nav, AdwNavigationPage *page, gpointer) {
         if (g_object_get_data(G_OBJECT(nav), "replacing"))
             return;
-        if (auto *args = static_cast<NavArgs *>(g_object_get_data(G_OBJECT(page), "nav-args")))
-            app().forwardStack.push_back(*args);
+        if (auto *args = static_cast<NavArgs *>(g_object_get_data(G_OBJECT(page), "nav-args"))) {
+            NavArgs entry = *args;
+            if (GtkScrolledWindow *sw = pageScroller(GTK_WIDGET(page)))   // LB-124: where Back left the page
+                entry.a["scroll"] = std::to_string(gtk_adjustment_get_value(gtk_scrolled_window_get_vadjustment(sw)));
+            app().forwardStack.push_back(entry);
+        }
     }), nullptr);
     on(a.nav, "notify::visible-page", [] { syncSelection(); });
     a.onNavigated = [] { syncSelection(); };
@@ -874,6 +878,7 @@ void buildShell(App &a)
     installShortcuts(a);
     installGlobalDialogs();
     installAlerts();
+    installAddedToasts();
     installBookmarks();
     applyClientPrefs();
     installImportDrop(GTK_WIDGET(a.win));   // Roon's drag and drop import

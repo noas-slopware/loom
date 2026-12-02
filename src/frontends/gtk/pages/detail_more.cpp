@@ -87,8 +87,14 @@ GtkWidget *viewAllShelf(const std::string &title, const std::string &prop, const
     auto open = [title, prop, field, kind, subtitle, yearLabels] {
         app().go("viewall", {{"prop", prop}, {"field", field}, {"kind", kind}, {"title", title}, {"subtitle", subtitle}, {"yearLabels", yearLabels ? "1" : ""}});
     };
-    if (kind == "people")
+    if (kind == "people") {
+        if (auto opener = composerPersonOpener(prop, field); opener && jlen(rows)) {
+            CellOptions co{true, 150, false, "artist"};
+            co.open = opener;
+            return rowsShelf(title, rows, co, open);
+        }
         return peopleShelf(title, rows, open);
+    }
     if (kind == "albums")
         return albumsShelf(subtitle.empty() ? title : title + " · " + subtitle, rows, open);
     // tracks: the heading with "View all"
@@ -412,7 +418,7 @@ GtkWidget *playlistHeaderExtras(const std::string &oid)
     return box;
 }
 
-void openImproverOverlay(const std::string &oid)
+void openImproverOverlay(const std::string &oid, const std::string &onlyLabel)
 {
     S().call("playlistImproverItems", J{{"oid", oid}});
     AdwDialog *d = adw_dialog_new();
@@ -443,7 +449,7 @@ void openImproverOverlay(const std::string &oid)
         gtk_widget_set_sensitive(save, n > 0);
     };
     auto build = std::make_shared<std::function<void()>>();
-    *build = [list, chosen, first, updateSave, oid, d] {
+    *build = [list, chosen, first, updateSave, oid, d, onlyLabel] {
         clearChildren(list);
         JsonObject *x = S().propObj("playlistImproverItems");
         if (!x || jstr(x, "oid") != oid || jbool(x, "loading")) {
@@ -458,10 +464,13 @@ void openImproverOverlay(const std::string &oid)
         if (*first) {
             *first = false;
             for (guint i = 0; i < jlen(items); ++i)
-                chosen->insert(jstr(jat(items, i), "id"));
+                if (onlyLabel.empty() || jstr(jat(items, i), "label") == onlyLabel)
+                    chosen->insert(jstr(jat(items, i), "id"));
         }
         for (guint i = 0; i < jlen(items); ++i) {
             JsonObject *it = jat(items, i);
+            if (!onlyLabel.empty() && jstr(it, "label") != onlyLabel)
+                continue;   // the row of the Improve popup that opened this overlay
             GtkWidget *row = adw_action_row_new();
             adw_preferences_row_set_use_markup(ADW_PREFERENCES_ROW(row), FALSE);
             JsonObject *nw = jobj(it, "new"), *old = jobj(it, "old");
@@ -483,12 +492,13 @@ void openImproverOverlay(const std::string &oid)
         }
         updateSave();
     };
-    on(sel, "notify::selected", [sel, chosen, build] {
+    on(sel, "notify::selected", [sel, chosen, build, onlyLabel] {
         chosen->clear();
         if (gtk_drop_down_get_selected(GTK_DROP_DOWN(sel)) == 0) {
             JsonArray *items = jarr(S().propObj("playlistImproverItems"), "items");
             for (guint i = 0; i < jlen(items); ++i)
-                chosen->insert(jstr(jat(items, i), "id"));
+                if (onlyLabel.empty() || jstr(jat(items, i), "label") == onlyLabel)
+                    chosen->insert(jstr(jat(items, i), "id"));
         }
         (*build)();
     });

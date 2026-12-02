@@ -5,6 +5,7 @@
 
 #include "../menus.h"
 #include "browse.h"
+#include "detail_more.h"
 #include "lists.h"
 
 #include <adwaita.h>
@@ -154,6 +155,7 @@ AdwNavigationPage *pageViewAll(const NavArgs &args)
             o.round = true;
             o.kind = "artist";
             o.size = 140;
+            o.open = composerPersonOpener(prop, field);
             for (JsonObject *r : keep)
                 flowAppend(fb, albumCell(r, o));
             gtk_box_append(GTK_BOX(holder), fb);
