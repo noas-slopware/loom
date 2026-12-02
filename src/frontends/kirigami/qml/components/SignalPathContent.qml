@@ -107,7 +107,7 @@ ColumnLayout {
                         size: Kirigami.Units.iconSizes.smallMedium
                         tone: ep.modelData.clipping ? "red" : (ep.modelData.tone || "off")
                         hideOff: true
-                        Controls.ToolTip.visible: epDotHover.hovered && !!ep.modelData.label
+                        Controls.ToolTip.visible: ClientOptions.tooltips && (epDotHover.hovered && !!ep.modelData.label)
                         Controls.ToolTip.text: ep.modelData.clipping ? "Signal path: Clipping" : "Signal path: " + (ep.modelData.label || "")
                         HoverHandler { id: epDotHover }
                     }
@@ -209,7 +209,7 @@ ColumnLayout {
                                 size: Kirigami.Units.iconSizes.smallMedium
                                 tone: st.modelData.tone || "off"
                                 hideOff: true
-                                Controls.ToolTip.visible: stDotHover.hovered && !!st.modelData.label
+                                Controls.ToolTip.visible: ClientOptions.tooltips && (stDotHover.hovered && !!st.modelData.label)
                                 Controls.ToolTip.text: st.modelData.label || ""
                                 HoverHandler { id: stDotHover }
                             }

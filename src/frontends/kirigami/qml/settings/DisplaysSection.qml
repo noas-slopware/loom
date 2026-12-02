@@ -51,7 +51,7 @@ ColumnLayout {
                     icon.name: "overflow-menu"
                     text: "Display menu"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: displayMenu.popup(displayMore, displayMore.width - displayMenu.width, displayMore.height)
                     SheetMenu {

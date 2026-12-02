@@ -148,7 +148,7 @@ Kirigami.ScrollablePage {
                 text: pg.langText
                 onClicked: { Roon.muse("liveRadioLanguages", { radius: pg.radius }); langDialog.open(); }
                 Controls.ToolTip.text: "Languages"
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }
             Item { Layout.fillWidth: true }
@@ -205,7 +205,7 @@ Kirigami.ScrollablePage {
                         currentIndex: Math.max(0, pg.radii.indexOf(pg.radius))
                         onActivated: index => { pg.radius = pg.radii[index]; pg.loadLocal(); }
                         Controls.ToolTip.text: "Local stations radius"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     }
                     StationSort { id: sortLocal; mode: "local" }
                     Controls.ToolButton {

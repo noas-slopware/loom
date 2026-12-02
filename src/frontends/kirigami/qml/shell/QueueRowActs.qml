@@ -20,7 +20,7 @@ RowLayout {
         text: acts.r.thumbsUp ? "Remove thumbs up" : "Thumbs up"
         display: Controls.AbstractButton.IconOnly
         icon.color: acts.rowItem.fg
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         onClicked: Roon.muse("radioThumb", { id: acts.rowItem.qid, up: !acts.r.thumbsUp })
     }
@@ -31,7 +31,7 @@ RowLayout {
         text: "Thumbs down"
         display: Controls.AbstractButton.IconOnly
         icon.color: acts.rowItem.fg
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         onClicked: {
             Roon.muse("radioThumbDown", { id: acts.rowItem.qid });
@@ -45,7 +45,7 @@ RowLayout {
         text: acts.r.favorite ? "Remove from favorites" : "Add to favorites"
         display: Controls.AbstractButton.IconOnly
         icon.color: acts.rowItem.fg
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         onClicked: Roon.trackAction(String(acts.r.trackOid), acts.r.favorite ? "unfavorite" : "favorite")
     }

@@ -19,7 +19,20 @@ Kirigami.ScrollablePage {
     readonly property bool loaded: !!w.title
     readonly property bool narrow: width < Kirigami.Units.gridUnit * 40
     readonly property var rows: w.rows || []
-    readonly property bool hasPerformed: rows.some(r => !!r.performed)
+    readonly property bool hasPerformed: rows.some(r => !!performedText(r))
+    // Roon's recording row (work_detail.open_performance.performance): "Performed at" / "Performed" with the place and date.
+    function performedText(r) { return r.performedText || r.performed || ""; }
+    // "Conducted by", "Featuring" and "Composed by" lines (loomd sends them on the recording row; Roon shows "Composed by"
+    // only when the composers differ from the work's).
+    function creditLines(r) {
+        const out = [];
+        if (r.conductedBy) out.push("Conducted by " + r.conductedBy);
+        if (r.featuring) out.push("Featuring " + r.featuring);
+        const names = (w.composers || []).map(c => c.name || c.title || "").filter(n => n !== "");
+        if (r.composedBy && !(names.length > 0 && names.every(n => String(r.composedBy).indexOf(n) >= 0)))
+            out.push("Composed by " + r.composedBy);
+        return out;
+    }
 
     title: w.title || "Composition"
     // Roon's pinned title bar line (DT-130): the name slides in once the header has scrolled away; a click glides to the top.
@@ -218,7 +231,7 @@ Kirigami.ScrollablePage {
                     icon.name: "overflow-menu"
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Router.window.openContextMenu("work", "", { context: "workPage", header: true, title: page.w.title || "", subtitle: page.w.year || "" })
@@ -538,10 +551,21 @@ Kirigami.ScrollablePage {
                                     elide: Text.ElideRight
                                     maximumLineCount: 1
                                 }
+                                Repeater {
+                                    model: page.creditLines(entry.modelData)
+                                    delegate: Controls.Label {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        color: Kirigami.Theme.disabledTextColor
+                                        font: Ui.smallFont
+                                        elide: Text.ElideRight
+                                    }
+                                }
                                 Controls.Label {
                                     Layout.fillWidth: true
-                                    visible: !!entry.modelData.performed
-                                    text: "Performed " + (entry.modelData.performed || "")
+                                    visible: !!page.performedText(entry.modelData)
+                                    text: (entry.modelData.performedLabel || "Performed") + " " + page.performedText(entry.modelData)
                                     elide: Text.ElideRight
                                     color: Kirigami.Theme.disabledTextColor
                                     font: Ui.smallFont
@@ -592,6 +616,18 @@ Kirigami.ScrollablePage {
                                     maximumLineCount: 3
                                     elide: Text.ElideRight
                                 }
+                                // The artist recording row's other credits (`conductedBy`, `featuring`, `composedBy`).
+                                Repeater {
+                                    model: page.creditLines(entry.modelData)
+                                    delegate: Controls.Label {
+                                        required property string modelData
+                                        Layout.fillWidth: true
+                                        text: modelData
+                                        color: Kirigami.Theme.disabledTextColor
+                                        font: Ui.smallFont
+                                        elide: Text.ElideRight
+                                    }
+                                }
                             }
                             ColumnLayout {
                                 Layout.alignment: Qt.AlignTop
@@ -616,10 +652,10 @@ Kirigami.ScrollablePage {
                                 Layout.horizontalStretchFactor: 3
                                 visible: !page.narrow && page.hasPerformed
                                 spacing: 2
-                                Controls.Label { text: "Performed"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
+                                Controls.Label { text: entry.modelData.performedLabel || "Performed"; font.capitalization: Font.AllUppercase; color: Kirigami.Theme.disabledTextColor; font.pointSize: Ui.smallFont.pointSize; font.letterSpacing: 0.5 }
                                 Controls.Label {
                                     Layout.fillWidth: true
-                                    text: entry.modelData.performed || ""
+                                    text: page.performedText(entry.modelData)
                                     wrapMode: Text.Wrap
                                     maximumLineCount: 3
                                     elide: Text.ElideRight
@@ -641,7 +677,7 @@ Kirigami.ScrollablePage {
                                     icon.name: "overflow-menu"
                                     text: "More"
                                     display: Controls.AbstractButton.IconOnly
-                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                     Controls.ToolTip.text: text
                                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                                     enabled: !!entry.modelData.oid
@@ -691,32 +727,17 @@ Kirigami.ScrollablePage {
         }
     }
 
-    // popup_remove_tag: "remove this tag from the work" (the chip's cross).
-    SheetDialog {
+    // popup_remove_tag (workdetails.broo:1294): a one-entry menu on the tag chip, "Remove tag" (tag.menu_item), takes the work out of the tag.
+    Controls.Menu {
         id: removeTag
         property var tag: ({})
-        function ask(t) { tag = t; open(); }
-        title: "Remove tag"
-        preferredWidth: Kirigami.Units.gridUnit * 22
-        padding: Kirigami.Units.largeSpacing
-        standardButtons: Kirigami.Dialog.NoButton
-        customFooterActions: [
-            Kirigami.Action { text: "Cancel"; icon.name: "dialog-cancel"; onTriggered: removeTag.close() },
-            Kirigami.Action {
-                text: "Remove"
-                icon.name: "list-remove"
-                onTriggered: {
-                    Roon.loadTagsFor("work");
-                    Roon.muse("tagItem", { tag: String(removeTag.tag.oid || ""), on: false });
-                    removeTag.close();
-                }
-            }
-        ]
-        ColumnLayout {
-            Controls.Label {
-                Layout.fillWidth: true
-                wrapMode: Text.Wrap
-                text: "Remove \"" + (removeTag.tag.name || "") + "\" from " + (page.w.title || "this composition") + "?"
+        function ask(t) { tag = t; popup(); }
+        Controls.MenuItem {
+            text: "Remove tag"
+            icon.name: "list-remove"
+            onTriggered: {
+                Roon.loadTagsFor("work");
+                Roon.muse("tagItem", { tag: String(removeTag.tag.oid || ""), on: false });
             }
         }
     }

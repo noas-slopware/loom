@@ -79,7 +79,7 @@ SheetDialog {
                 display: Controls.AbstractButton.IconOnly
                 enabled: minField.text !== ""
                 onClicked: { minField.text = ""; root.lo = 0; }
-                Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
             }
             Controls.Label { text: "-" }
             Controls.TextField {
@@ -103,7 +103,7 @@ SheetDialog {
                 display: Controls.AbstractButton.IconOnly
                 enabled: maxField.text !== ""
                 onClicked: { maxField.text = ""; root.hi = 0; }
-                Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
             }
         }
         Controls.Label {

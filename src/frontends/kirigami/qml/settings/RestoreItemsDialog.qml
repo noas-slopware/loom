@@ -27,6 +27,15 @@ SheetDialog {
         wait.restart();
         open();
     }
+    // Call-check hook: "Restore" / "Delete" on the first backup, then "Yes" on Roon's confirm.
+    function shotAct(which) {
+        if (items.length === 0)
+            return;
+        pending = items[0];
+        const c = which === "delete" ? deleteConfirm : restoreConfirm;
+        c.open();
+        c.customFooterActions[1].trigger();
+    }
     function when(ms) { return ms > 0 ? Qt.formatDateTime(new Date(ms), "yyyy-MM-dd hh:mm") : ""; }
     Connections {
         target: Roon

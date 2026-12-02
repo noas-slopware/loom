@@ -181,7 +181,7 @@ Item {
                     icon.name: "media-playback-start"
                     text: "Play now"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: root.playClicked()
                 }

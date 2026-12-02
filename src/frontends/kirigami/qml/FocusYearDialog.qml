@@ -75,7 +75,7 @@ SheetDialog {
                 icon.name: "go-previous"; text: "Earlier minimum"; display: Controls.AbstractButton.IconOnly
                 enabled: root.lo > root.minYear
                 onClicked: root.stepLo(-1)
-                Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
             }
             Kirigami.Heading {
                 level: 2
@@ -86,14 +86,14 @@ SheetDialog {
                 icon.name: "go-next"; text: "Later minimum"; display: Controls.AbstractButton.IconOnly
                 enabled: root.lo < root.hi
                 onClicked: root.stepLo(1)
-                Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
             }
             Item { Layout.fillWidth: true }
             Controls.ToolButton {
                 icon.name: "go-previous"; text: "Earlier maximum"; display: Controls.AbstractButton.IconOnly
                 enabled: root.hi > root.lo
                 onClicked: root.stepHi(-1)
-                Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
             }
             Kirigami.Heading {
                 level: 2
@@ -104,7 +104,7 @@ SheetDialog {
                 icon.name: "go-next"; text: "Later maximum"; display: Controls.AbstractButton.IconOnly
                 enabled: root.hi < root.maxYear
                 onClicked: root.stepHi(1)
-                Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
             }
         }
 
@@ -128,7 +128,7 @@ SheetDialog {
                     radius: 1
                     color: inRange ? Kirigami.Theme.highlightColor : Kirigami.ColorUtils.tintWithAlpha(Kirigami.Theme.backgroundColor, Kirigami.Theme.textColor, 0.22)
                     HoverHandler { id: hh }
-                    Controls.ToolTip.visible: hh.hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hh.hovered
                     Controls.ToolTip.text: modelData.year + ": " + modelData.count + (modelData.count === 1 ? " album" : " albums")
                 }
             }

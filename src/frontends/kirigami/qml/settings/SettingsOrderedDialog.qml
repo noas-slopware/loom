@@ -122,7 +122,7 @@ SheetDialog {
                         icon.name: "go-up"
                         display: Controls.AbstractButton.IconOnly
                         text: "Move up"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: root.move(row.index, -1)
                     }
@@ -132,7 +132,7 @@ SheetDialog {
                         icon.name: "go-down"
                         display: Controls.AbstractButton.IconOnly
                         text: "Move down"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: root.move(row.index, 1)
                     }

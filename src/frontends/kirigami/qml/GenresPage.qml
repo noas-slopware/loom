@@ -36,27 +36,31 @@ Kirigami.ScrollablePage {
 
     // Screenshot hook ("genres@shotRowMenu"): the second cover's right-click menu.
     function shotRowMenu() { const it = grid.itemAtIndex(1); if (it) it.shotMenu(); }
-    // Ctrl+A / Ctrl+D select genre tiles, Esc leaves the selection (LB-76, GMS_select_all / GMS_select_none). loomd has no
-    // selection bar for genres, so the page keeps the ticks itself (and Main's Ctrl+A / Ctrl+D stay enabled on this page).
-    property var picked: ({})
-    property bool selecting: false
-    readonly property int pickedCount: Object.keys(picked).length
-    function toggleTile(title) {
-        const p = Object.assign({}, picked);
-        if (p[title]) delete p[title]; else p[title] = true;
-        picked = p;
-        selecting = true;
+    // Ctrl+A / Ctrl+D select genre tiles, Esc leaves the selection (LB-76, GMS_select_all / GMS_select_none). Roon's genre
+    // browser uses the generic selection bar (genrebrowser.broo:1031-1066): loomd serves it for surface "genres", kind "genre".
+    SelectionState {
+        id: selState
+        provider: function () { const out = []; for (let i = 0; i < pg.rows.count; i++) out.push({ oid: pg.rows.get(i).oid, i: i }); return out; }
     }
-    function selectAll() {
-        const p = {};
-        for (const g of snap.items)
-            p[g.title] = true;
-        picked = p;
-        selecting = true;
+    readonly property bool selecting: selState.active
+    readonly property bool selectionActive: selState.active
+    function toggleTile(cell) { selState.active = true; selState.toggle(cell.oid, cell.index); }
+    function selectAll() { selState.active = true; selState.selectAll(); }
+    function selectNone() { selState.end(); }
+    header: Controls.ToolBar {
+        visible: selState.active
+        height: visible ? implicitHeight : 0
+        Kirigami.Theme.colorSet: Kirigami.Theme.Window
+        Kirigami.Theme.inherit: false
+        contentItem: SelectionBar {
+            sel: selState
+            surface: "genres"
+            kind: "genre"
+            menuContext: "grid"
+        }
     }
-    function selectNone() { picked = ({}); selecting = false; }
     function activateFilter() { if (bar) bar.activateFilter(); }
-    function shotSelect() { selectAll(); }
+    function shotSelect() { selState.active = true; selState.toggle(rows.get(0).oid, 0); selState.toggle(rows.get(1).oid, 1); }
 
     GridView {
         id: grid
@@ -84,40 +88,18 @@ Kirigami.ScrollablePage {
                     Layout.fillWidth: true
                     spacing: Kirigami.Units.smallSpacing
                     Controls.Label {
-                        text: pg.selecting ? pg.pickedCount + " selected" : pg.rows.count > 0 ? Ui.plural(pg.rows.count, "genre") : ""
-                        color: pg.selecting ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor
-                        font.weight: pg.selecting ? Font.DemiBold : Font.Normal
+                        text: pg.rows.count > 0 ? Ui.plural(pg.rows.count, "genre") : ""
+                        color: Kirigami.Theme.disabledTextColor
                     }
                     Item { Layout.fillWidth: true }
-                    Controls.ToolButton {
-                        visible: pg.selecting
-                        icon.name: "edit-select-all"
-                        text: "Select all"
-                        onClicked: pg.selectAll()
-                    }
-                    Controls.ToolButton {
-                        visible: pg.selecting
-                        icon.name: "edit-select-none"
-                        text: "Select none"
-                        onClicked: pg.selectNone()
-                    }
-                    Controls.ToolButton {
-                        visible: pg.selecting
-                        icon.name: "window-close-symbolic"
-                        text: "Done"
-                        display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
-                        Controls.ToolTip.text: "Leave selection (Esc)"
-                        onClicked: pg.selectNone()
-                    }
                     Controls.ToolButton {
                         visible: !pg.selecting && pg.rows.count > 0
                         icon.name: "edit-select-all"
                         text: "Select"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: "Select genres (or Ctrl+click)"
-                        onClicked: pg.selecting = true
+                        onClicked: selState.active = true
                     }
                 }
                 BrowserBar {
@@ -132,6 +114,7 @@ Kirigami.ScrollablePage {
         delegate: Item {
             id: cell
             required property var modelData
+            required property int index
             function shotMenu() { genreMenu.fireCentre(); }
             width: grid.cellWidth
             height: grid.cellHeight
@@ -184,7 +167,7 @@ Kirigami.ScrollablePage {
                 // A ticked tile: the accent border and a check.
                 Rectangle {
                     anchors.fill: parent
-                    visible: !!pg.picked[cell.modelData.title]
+                    visible: selState.isPicked(cell.modelData.oid)
                     radius: Kirigami.Units.cornerRadius * 2
                     color: Kirigami.ColorUtils.tintWithAlpha("transparent", Kirigami.Theme.highlightColor, 0.25)
                     border.width: 3
@@ -207,13 +190,13 @@ Kirigami.ScrollablePage {
                     hoverEnabled: true
                     cursorShape: Qt.PointingHandCursor
                     onPressed: genreMenu.consumed = false
-                    onClicked: if (!genreMenu.consumed) { if (pg.selecting) pg.toggleTile(cell.modelData.title); else root.openGenre(cell.modelData.title); }
+                    onClicked: if (!genreMenu.consumed) { if (pg.selecting) pg.toggleTile({ oid: cell.modelData.oid, index: cell.index }); else root.openGenre(cell.modelData.title); }
                 }
                 // Ctrl+click ticks the tile (and starts selecting), as in any file list.
                 TapHandler {
                     acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                     acceptedModifiers: Qt.ControlModifier
-                    onTapped: { genreMenu.consumed = true; pg.toggleTile(cell.modelData.title); }
+                    onTapped: { genreMenu.consumed = true; pg.toggleTile({ oid: cell.modelData.oid, index: cell.index }); }
                 }
                 ContextTrigger {
                     id: genreMenu

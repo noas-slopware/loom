@@ -625,6 +625,7 @@ Kirigami.ApplicationWindow {
         case "playlist-bar": shotFirst("playlist"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotBar) it.shotBar(2); }); return true;
         case "playlist-menu": shotFirst("playlist"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotMenu) it.shotMenu(); }); return true;
         case "playlist-remove": shotFirst("playlist"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotRemove) it.shotRemove(); }); return true;
+        case "albumgallery": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotGalleryInfo) it.shotGalleryInfo(); }); return true;
         case "albummenu": showPage("album", "182319"); hookTimer.run(() => { const it = pageStack.currentItem; if (it && it.shotMenu) it.shotMenu(); }); return true;
         case "trackeditor": hookTimer.run(() => root.openEditor("track", "7000")); return true;
         case "queue": toggleQueue(); return true;
@@ -840,6 +841,27 @@ Kirigami.ApplicationWindow {
             if (root.currentPage === "playlist" && root.current.args && root.current.args.oid === oid)
                 root.showPage("playlists");
         }
+        // "Group alternate versions" (ED-067): Roon opens the grouped album's versions; a failure is its "Warning" dialog.
+        function onCallResultChanged() {
+            const r = Roon.callResult || ({});
+            if (r.call !== "versionsGroup" || r.seq === root.versionsSeq)
+                return;
+            root.versionsSeq = r.seq;
+            if (!r.ok) {
+                groupFailed.open();
+                return;
+            }
+            const it = root.openAlbum(r.albumKey);
+            if (it && it.selectTab)
+                it.selectTab("versions");
+        }
+    }
+    property var versionsSeq: -1
+    Kirigami.PromptDialog {
+        id: groupFailed
+        title: "Warning"
+        subtitle: "Grouping duplicate albums failed."
+        standardButtons: Kirigami.Dialog.Ok
     }
 
     // ---------------------------------------------------------------- shortcuts (Roon's, Ctrl on Linux)
@@ -953,7 +975,7 @@ Kirigami.ApplicationWindow {
                 text: "Forward"
                 display: Controls.AbstractButton.IconOnly
                 enabled: pageStack.currentIndex + 1 < pageStack.depth
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.goForward()
@@ -1005,7 +1027,7 @@ Kirigami.ApplicationWindow {
             icon.color: attention > 0 ? Kirigami.Theme.negativeTextColor : root.bgCompleted && !root.bgWorking ? Kirigami.Theme.highlightColor : Kirigami.Theme.textColor
             text: "Alerts"
             display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: attention > 0 ? "Alerts" : root.bgWorking ? "Background work" : root.bgCompleted ? "Completed" : "Background work"
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.openAlerts()
@@ -1048,7 +1070,7 @@ Kirigami.ApplicationWindow {
             icon.name: "notifications"
             text: "Notifications"
             display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: shell.openNotifications(bellButton)
@@ -1085,7 +1107,7 @@ Kirigami.ApplicationWindow {
             text: "Bookmarks"
             display: Controls.AbstractButton.IconOnly
             down: bookmarksMenu.visible
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: "Bookmarks (Ctrl+B)"
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: bookmarksMenu.popup(bmButton, 0, bmButton.height)
@@ -1103,7 +1125,7 @@ Kirigami.ApplicationWindow {
             text: root.me ? root.me.name : "Profile"
             display: Controls.AbstractButton.IconOnly
             down: profileMenu.visible
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             contentItem: Item {
@@ -1247,7 +1269,7 @@ Kirigami.ApplicationWindow {
                         text: "Menu"
                         display: Controls.AbstractButton.IconOnly
                         down: appMenu.visible
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: appMenu.popup(appMenuButton, 0, appMenuButton.height)
@@ -1257,7 +1279,7 @@ Kirigami.ApplicationWindow {
                         icon.name: drawer.collapsed ? "sidebar-expand-left" : "sidebar-collapse-left"
                         text: drawer.collapsed ? "Expand sidebar" : "Collapse sidebar"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text + " (Tab)"
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: root.toggleRail()
@@ -1324,7 +1346,7 @@ Kirigami.ApplicationWindow {
                             icon.name: "list-add"
                             text: "New"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: plAddMenu.popup(plAdd, 0, plAdd.height)
                             SheetMenu {
@@ -1339,7 +1361,7 @@ Kirigami.ApplicationWindow {
                             icon.name: sort.ascending ? "view-sort-ascending" : "view-sort-descending"
                             text: "Sort"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: plSortMenu.popup(plSort, 0, plSort.height)
                             SheetMenu {
@@ -1442,7 +1464,7 @@ Kirigami.ApplicationWindow {
     }
     component SideButton: Controls.ToolButton {
         display: Controls.AbstractButton.IconOnly
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
     }
@@ -1491,7 +1513,7 @@ Kirigami.ApplicationWindow {
         icon.name: iconName
         display: drawer.collapsed ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
         highlighted: root.currentPage === pageId || activeAlso.indexOf(root.currentPage) >= 0
-        Controls.ToolTip.visible: drawer.collapsed && hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && (drawer.collapsed && hovered)
         Controls.ToolTip.text: label
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: {

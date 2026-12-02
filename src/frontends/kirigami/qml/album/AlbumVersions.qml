@@ -78,7 +78,7 @@ ColumnLayout {
                                 const o = String(ver.modelData.oid), l = root.selected.filter(x => x !== o);
                                 root.selected = checked ? l.concat([o]) : l;
                             }
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: "Select to group"
                         }
                         CoverImage {

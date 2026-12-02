@@ -84,7 +84,7 @@ RowLayout {
         Layout.preferredWidth: implicitHeight
         down: menu.visible
         Accessible.role: Accessible.ButtonMenu
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: root.openMenu()

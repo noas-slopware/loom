@@ -48,7 +48,7 @@ RowLayout {
         Layout.preferredWidth: Kirigami.Units.iconSizes.small
         Layout.preferredHeight: Layout.preferredWidth
         HoverHandler { id: lrcHover }
-        Controls.ToolTip.visible: lrcHover.hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && lrcHover.hovered
         Controls.ToolTip.text: "Synced lyrics"
     }
     Kirigami.Icon {
@@ -59,7 +59,7 @@ RowLayout {
         Layout.preferredWidth: Kirigami.Units.iconSizes.small
         Layout.preferredHeight: Layout.preferredWidth
         HoverHandler { id: lyrHover }
-        Controls.ToolTip.visible: lyrHover.hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && lyrHover.hovered
         Controls.ToolTip.text: "Lyrics"
     }
     Kirigami.Icon {
@@ -70,7 +70,7 @@ RowLayout {
         Layout.preferredWidth: Kirigami.Units.iconSizes.small
         Layout.preferredHeight: Layout.preferredWidth
         HoverHandler { id: llHover }
-        Controls.ToolTip.visible: llHover.hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && llHover.hovered
         Controls.ToolTip.text: "Listen later"
     }
     Item {
@@ -92,7 +92,7 @@ RowLayout {
             color: Kirigami.Theme.disabledTextColor
         }
         HoverHandler { id: srcHover }
-        Controls.ToolTip.visible: srcHover.hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && srcHover.hovered
         Controls.ToolTip.text: root.source
     }
     Controls.ToolButton {
@@ -105,7 +105,7 @@ RowLayout {
         implicitHeight: implicitWidth
         text: root.banned ? "Unban" : root.fav ? "Remove from favorites" : "Add to favorites"
         display: Controls.AbstractButton.IconOnly
-        Controls.ToolTip.visible: hovered
+        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
         Controls.ToolTip.text: text
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: Roon.trackAction(root.rowData.oid, root.banned ? "unban" : root.fav ? "unfavorite" : "favorite")

@@ -86,7 +86,7 @@ SheetDialog {
                         icon.name: "window-close"
                         text: "Dismiss"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.muse("messageDismiss", { oid: msg.modelData.oid })
                     }

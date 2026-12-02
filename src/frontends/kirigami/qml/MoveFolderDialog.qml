@@ -18,6 +18,7 @@ SheetDialog {
     property string mode: "folder"
     property string subject: ""          // the folder's id, or the playlist's oid
     property string subjectName: ""
+    property string copyName: ""         // copy mode: the new playlist's name (`$name_if_single_playlist`, suggested "<name> (copy)")
     property string at: ""               // the folder being looked into ("" = the root, "Playlists")
     property string target: ""           // folder mode: the folder picked in the tree ("" = the root)
     property string startId: ""          // folder mode: where the tree starts (the folder's parent)
@@ -117,6 +118,7 @@ SheetDialog {
         subject = oid;
         const row = Roon.playlistRow(oid) || ({});
         subjectName = row.title || "";
+        copyName = mode === "copy" ? subjectName + " (copy)" : "";
         at = row.folderId || "";
         open();
     }
@@ -129,7 +131,7 @@ SheetDialog {
         else if (mode === "playlist")
             Roon.movePlaylist(subject, at);
         else if (mode === "copy")
-            Roon.muse("copyPlaylistToFolder", { oid: subject, folder: at });
+            Roon.muse("copyPlaylistToFolder", copyName.trim() !== "" ? { oid: subject, folder: at, name: copyName.trim() } : { oid: subject, folder: at });
         else
             picked(at);
         close();
@@ -154,6 +156,16 @@ SheetDialog {
             color: Kirigami.Theme.disabledTextColor
             text: dlg.subjectName
             elide: Text.ElideRight
+        }
+        Controls.TextField {
+            visible: dlg.mode === "copy"
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.largeSpacing
+            Layout.rightMargin: Kirigami.Units.largeSpacing
+            Layout.bottomMargin: Kirigami.Units.smallSpacing
+            placeholderText: "Name of the copy"
+            text: dlg.copyName
+            onTextEdited: dlg.copyName = text
         }
         RowLayout {
             visible: dlg.mode !== "folder"

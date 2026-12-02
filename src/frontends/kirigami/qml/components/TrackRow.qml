@@ -181,7 +181,7 @@ Controls.ItemDelegate {
                     Layout.preferredHeight: Kirigami.Units.iconSizes.small
                     source: "starred-symbolic"
                     color: Kirigami.Theme.neutralTextColor
-                    Controls.ToolTip.visible: pickHover.hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && pickHover.hovered
                     Controls.ToolTip.text: "Track pick"
                     HoverHandler { id: pickHover }
                 }
@@ -192,7 +192,7 @@ Controls.ItemDelegate {
                     icon.name: root.track.hasLrc ? "media-playlist-repeat" : "view-media-lyrics"
                     text: root.track.hasLrc ? "Synced lyrics" : "Lyrics"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: Roon.trackAction(root.track.oid, "lyrics")
@@ -237,7 +237,7 @@ Controls.ItemDelegate {
             icon.name: "user"
             text: "Credits"
             display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: creditsMenu.open()
@@ -249,7 +249,7 @@ Controls.ItemDelegate {
             icon.name: Roon.prefs.libraryCounts ? "folder-music" : "media-optical-audio"
             text: String(root.recordingCount)
             display: Controls.AbstractButton.TextBesideIcon
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: (Roon.prefs.libraryCounts ? root.recordingCount + " recordings in your library" : root.recordingCount + " recordings")
                                    + (root.track.recordings !== undefined && root.track.libraryRecordings !== undefined ? " (" + root.track.recordings + " total, " + root.track.libraryRecordings + " in your library)" : "")
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
@@ -264,7 +264,7 @@ Controls.ItemDelegate {
             text: banned ? "Remove ban" : fav ? (root.showBan && root.track.banned !== undefined ? "Ban this track" : "Remove from favorites") : "Add to favorites"
             display: Controls.AbstractButton.IconOnly
             checked: fav || banned
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.cycleHeart()
@@ -296,7 +296,7 @@ Controls.ItemDelegate {
             }
             // Roon: the play count carries "Last played <time ago>" as a tooltip.
             HoverHandler { id: playsHover }
-            Controls.ToolTip.visible: playsHover.hovered && !!root.track.lastPlayed
+            Controls.ToolTip.visible: ClientOptions.tooltips && (playsHover.hovered && !!root.track.lastPlayed)
             Controls.ToolTip.text: "Last played " + (root.track.lastPlayed || "")
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
@@ -305,7 +305,7 @@ Controls.ItemDelegate {
             icon.name: "overflow-menu"
             text: "More"
             display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             onClicked: root.openMenu()

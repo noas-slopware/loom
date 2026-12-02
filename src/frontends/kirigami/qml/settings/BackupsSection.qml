@@ -24,6 +24,11 @@ ColumnLayout {
         else if (which === "backupadd") edit.openAdd();
         else if (which === "backupedit" && schedules.length > 0) edit.openEdit(schedules[schedules.length - 1]);
         else if (which === "backupmanager" && schedules.length > 0) manager.openFor(schedules[0].location.oid);
+        // Call checks: Save on a new schedule, Save on the edited one, "Yes" on Remove, then Restore / Delete of a found backup.
+        else if (which === "backupaddsave") { edit.openAdd(); edit.pickedEntry = "133"; edit.save(); }
+        else if (which === "backupeditsave" && schedules.length > 0) { edit.openEdit(schedules[0]); edit.kept = 12; edit.save(); }
+        else if (which === "backupremoveyes" && schedules.length > 0) { edit.openEdit(schedules[0]); edit.shotRemove(); }
+        else if (which === "backuprestoreyes" || which === "backupdeleteyes") { manager.openFor(schedules.length > 0 ? schedules[0].location.oid : "133"); Qt.callLater(() => manager.shotAct(which === "backupdeleteyes" ? "delete" : "restore")); }
         else if (which === "backupconfirm") scheduled.shotConfirm();
         else if (which === "backupprogress") progress.shotInProgress();
         else if (which === "backupdelete") progress.shotDelete();

@@ -469,7 +469,7 @@ Kirigami.Page {
                                 text: ban ? "Banned. Click to unban" : fav ? (page.canBan ? "Favorite. Click to ban" : "Remove from favorites") : "Add to favorites"
                                 display: Controls.AbstractButton.IconOnly
                                 checked: fav
-                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                 Controls.ToolTip.text: text
                                 onClicked: {
                                     const oid = String(page.info.oid);
@@ -505,7 +505,7 @@ Kirigami.Page {
                                 icon.name: page.radioRow && page.radioRow.thumbsUp ? "rating" : "rating-unrated"
                                 text: "Thumbs up"
                                 display: Controls.AbstractButton.IconOnly
-                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                 Controls.ToolTip.text: text
                                 onClicked: {
                                     const up = !page.radioRow.thumbsUp;
@@ -518,7 +518,7 @@ Kirigami.Page {
                                 icon.name: "dialog-cancel"
                                 text: "Thumbs down"
                                 display: Controls.AbstractButton.IconOnly
-                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                 Controls.ToolTip.text: text
                                 onClicked: page.thumbDown()
                             }
@@ -783,7 +783,7 @@ Kirigami.Page {
                                     icon.color: page.channel.inLibrary ? Kirigami.Theme.negativeTextColor : Kirigami.Theme.textColor
                                     text: page.channel.inLibrary ? "Remove from library" : "Add to library"
                                     display: Controls.AbstractButton.IconOnly
-                                    Controls.ToolTip.visible: hovered
+                                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                     Controls.ToolTip.text: text
                                     onClicked: Roon.muse("stationLibrary", { oid: page.channel.oid || page.channel.key, add: !page.channel.inLibrary })
                                 }
@@ -855,7 +855,7 @@ Kirigami.Page {
                             icon.name: "window-close"
                             text: "Stop"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: Roon.stop()
                         }
@@ -1225,7 +1225,7 @@ Kirigami.Page {
                         icon.name: "arrow-down"
                         text: "Choose a performer"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: tp.openSelector()
                     }

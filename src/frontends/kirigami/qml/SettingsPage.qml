@@ -430,7 +430,7 @@ FormCard.FormCardPage {
                         icon.name: "help-contextual"
                         display: Controls.AbstractButton.IconOnly
                         text: "Help"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: hiddenHelp.open()
                     }
@@ -666,6 +666,8 @@ FormCard.FormCardPage {
                     checked: !!Roon.corePrefs.preferEdited
                     onToggled: Roon.setCorePref("preferEdited", checked)
                 }
+                // settings_general.edited_versions_more_info
+                FormCard.FormLinkDelegate { text: "More info"; url: "https://go.roonlabs.com/Roon/streaming-content-preferences" }
                 FormCard.FormDelegateSeparator {}
                 FormCard.FormSectionText { text: "How would you like Roon to treat MQA encoded content?" }
                 Repeater {

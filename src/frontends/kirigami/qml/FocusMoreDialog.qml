@@ -256,7 +256,7 @@ SheetDialog {
                     icon.name: "edit-clear"; text: "Clear minimum"; display: Controls.AbstractButton.IconOnly
                     enabled: minRate.text !== ""
                     onClicked: minRate.text = ""
-                    Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
                 }
                 Controls.Label { text: "-" }
                 Controls.TextField {
@@ -271,7 +271,7 @@ SheetDialog {
                     icon.name: "edit-clear"; text: "Clear maximum"; display: Controls.AbstractButton.IconOnly
                     enabled: maxRate.text !== ""
                     onClicked: maxRate.text = ""
-                    Controls.ToolTip.visible: hovered; Controls.ToolTip.text: text
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered; Controls.ToolTip.text: text
                 }
                 Controls.Label { text: "kbps"; color: Kirigami.Theme.disabledTextColor }
             }

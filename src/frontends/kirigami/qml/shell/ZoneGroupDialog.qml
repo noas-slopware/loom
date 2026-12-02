@@ -154,7 +154,7 @@ SheetDialog {
                         icon.name: playing ? "media-playback-pause" : "media-playback-start"
                         text: playing ? "Pause" : "Play"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.muse("playpause", { zone: zr.modelData.id })
                     }
@@ -197,7 +197,7 @@ SheetDialog {
                         icon.name: "documentinfo"
                         text: "Zone info"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: if (root.dialogs) root.dialogs.openZoneInfo(parent.modelData.id)
                     }

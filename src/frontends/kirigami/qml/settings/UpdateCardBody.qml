@@ -58,7 +58,7 @@ ColumnLayout {
                 icon.name: "configure"
                 text: "Update settings"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: root.gearClicked()
             }
@@ -66,7 +66,7 @@ ColumnLayout {
                 icon.name: "dialog-information"
                 text: "Device info"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 onClicked: root.infoClicked()
             }

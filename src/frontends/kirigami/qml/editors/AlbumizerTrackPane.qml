@@ -81,7 +81,7 @@ ColumnLayout {
             visible: root.tracks.length > 0
             checkState: root.checkedOids.length === 0 ? Qt.Unchecked : (root.checkedOids.length === root.tracks.length ? Qt.Checked : Qt.PartiallyChecked)
             nextCheckState: () => { root.setAll(root.checkedOids.length < root.tracks.length); return root.checkedOids.length < root.tracks.length ? Qt.Unchecked : Qt.Checked; }
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: "Select all tracks"
         }
         Kirigami.Heading { Layout.fillWidth: true; level: 4; elide: Text.ElideRight; text: "Edit tracks - Disc " + root.curDisc }
@@ -262,7 +262,7 @@ ColumnLayout {
                             icon.name: "documentinfo"
                             display: Controls.AbstractButton.IconOnly
                             text: "File tags"
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             onClicked: root.tagsRequested(root.tagsOf(slot.model.oid), root.pathOf(slot.model.oid))
                         }
@@ -285,7 +285,7 @@ ColumnLayout {
                             elide: Text.ElideMiddle
                             color: Kirigami.Theme.disabledTextColor
                             font: Ui.smallFont
-                            Controls.ToolTip.visible: pathHover.hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && pathHover.hovered
                             Controls.ToolTip.text: slot.model.path
                             HoverHandler { id: pathHover }
                         }

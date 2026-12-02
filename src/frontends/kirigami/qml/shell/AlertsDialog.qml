@@ -184,7 +184,7 @@ SheetDialog {
                         text: "More information"
                         display: Controls.AbstractButton.IconOnly
                         checkable: true
-                        Controls.ToolTip.visible: checked || hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && (checked || hovered)
                         Controls.ToolTip.text: row.modelData.detail || ""
                         Controls.ToolTip.delay: checked ? 0 : Kirigami.Units.toolTipDelay
                         Controls.ToolTip.timeout: -1

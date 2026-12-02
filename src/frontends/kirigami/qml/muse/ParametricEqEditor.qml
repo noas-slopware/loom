@@ -76,7 +76,7 @@ ColumnLayout {
             text: "Zoom out"
             display: Controls.AbstractButton.IconOnly
             enabled: root.range < 24
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             onClicked: root.zoom(1)
         }
@@ -85,7 +85,7 @@ ColumnLayout {
             text: "Zoom in"
             display: Controls.AbstractButton.IconOnly
             enabled: root.range > 3
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             onClicked: root.zoom(-1)
         }
@@ -94,7 +94,7 @@ ColumnLayout {
             icon.name: "document-save"
             text: "Save/load EQ"
             display: Controls.AbstractButton.IconOnly
-            Controls.ToolTip.visible: hovered
+            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
             Controls.ToolTip.text: text
             onClicked: eqMenu.popup(eqMenuBtn, 0, eqMenuBtn.height)
             // Roon's menu_parametric_equalizer: a row loads (no question), ⋮ renames or deletes, "Save EQ as..." at the foot.
@@ -218,7 +218,7 @@ ColumnLayout {
                         }
                         Controls.Switch {
                             checked: !!br.modelData.enabled
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: checked ? "Disable band" : "Enable band"
                             onToggled: root.editBand(br.index, { enabled: checked })
                         }

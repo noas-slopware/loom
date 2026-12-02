@@ -208,7 +208,7 @@ Kirigami.ScrollablePage {
                     display: Controls.AbstractButton.IconOnly
                     height: Kirigami.Units.gridUnit * 1.6
                     onClicked: { const c = page.currentFolder(); Roon.playlistFolderId = c && c.parentId ? c.parentId : ""; }
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Up"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -252,7 +252,7 @@ Kirigami.ScrollablePage {
                     display: Controls.AbstractButton.IconOnly
                     height: Kirigami.Units.gridUnit * 1.6
                     onClicked: headFolderMenu.popup(this, 0, height)
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     SheetMenu {
@@ -280,7 +280,7 @@ Kirigami.ScrollablePage {
                     text: "Select"
                     display: page.compact ? Controls.AbstractButton.IconOnly : Controls.AbstractButton.TextBesideIcon
                     onClicked: selState.active = true
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Select playlists (or Ctrl+click)"
                 }
             }
@@ -330,7 +330,7 @@ Kirigami.ScrollablePage {
                     text: page.filtering ? Roon.playlistsFilter : "Filter"
                     font.weight: page.filtering ? Font.Bold : Font.Normal
                     onClicked: page.activateFilter()
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: "Filter (/)"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 }
@@ -417,7 +417,7 @@ Kirigami.ScrollablePage {
                                 icon.name: "overflow-menu"
                                 text: "More"
                                 display: Controls.AbstractButton.IconOnly
-                                Controls.ToolTip.visible: hovered
+                                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                                 Controls.ToolTip.text: text
                                 onClicked: folderMenu.popup(folderMore, folderMore.width - folderMenu.width, folderMore.height)
                                 SheetMenu {
@@ -520,7 +520,7 @@ Kirigami.ScrollablePage {
                         width: Kirigami.Units.iconSizes.smallMedium
                         height: width
                         source: "group"
-                        Controls.ToolTip.visible: sharedHover.hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && sharedHover.hovered
                         Controls.ToolTip.text: "Shared playlist"
                         HoverHandler { id: sharedHover }
                     }
@@ -563,7 +563,7 @@ Kirigami.ScrollablePage {
                     icon.name: "media-playback-start"
                     text: "Play now"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: Roon.playPlaylist("now", "", pRow.model.oid)
                 }
@@ -571,7 +571,7 @@ Kirigami.ScrollablePage {
                     icon.name: "overflow-menu"
                     text: "More"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: {
                         Roon.openPlaylist(pRow.model.oid);

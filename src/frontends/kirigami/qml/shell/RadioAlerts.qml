@@ -179,7 +179,7 @@ Item {
                     icon.name: "love"
                     text: "Add to queue"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: {
                         if (!root.item) return;
@@ -192,7 +192,7 @@ Item {
                     icon.name: "dialog-cancel"
                     text: "Pick another"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: {
                         if (!root.item) return;
@@ -228,7 +228,7 @@ Item {
                     icon.name: "go-next"
                     text: "Go to queue"
                     display: Controls.AbstractButton.IconOnly
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: text
                     onClicked: { root.addedTitle = ""; root.openQueue(); }
                 }

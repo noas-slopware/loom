@@ -20,7 +20,7 @@ Controls.RoundButton {
     implicitHeight: implicitWidth
     text: "Back to top"
     visible: shown
-    Controls.ToolTip.visible: hovered
+    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
     Controls.ToolTip.text: text
     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
     onClicked: {

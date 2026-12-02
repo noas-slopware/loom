@@ -423,7 +423,7 @@ Kirigami.ScrollablePage {
                             icon.name: "overflow-menu"
                             text: "More"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: root.openContextMenu("track", rr.modelData.oid, { context: "search", title: rr.modelData.title, subtitle: rr.modelData.subtitle, image: rr.modelData.image })
@@ -633,7 +633,7 @@ Kirigami.ScrollablePage {
                     display: Controls.AbstractButton.IconOnly
                     checkable: pg.view.state !== "timeout"
                     checked: pg.libraryOnly && pg.view.state !== "timeout"
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: pg.view.state === "timeout" ? "Search again" : "Only results from your library"
                     Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                     onClicked: pg.view.state === "timeout" ? pg.runSearch(input.text) : (pg.libraryOnly = !pg.libraryOnly)
@@ -814,7 +814,7 @@ Kirigami.ScrollablePage {
                             icon.name: "window-close-symbolic"
                             text: "Remove"
                             display: Controls.AbstractButton.IconOnly
-                            Controls.ToolTip.visible: hovered
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                             Controls.ToolTip.text: text
                             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                             onClicked: Roon.removeRecentSearch(rec.modelData.id)

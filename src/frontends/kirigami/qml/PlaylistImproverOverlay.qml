@@ -93,7 +93,7 @@ SheetDialog {
                 icon.name: "go-up"
                 text: "Previous improvement"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.step(-1)
@@ -102,7 +102,7 @@ SheetDialog {
                 icon.name: "go-down"
                 text: "Next improvement"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.step(1)

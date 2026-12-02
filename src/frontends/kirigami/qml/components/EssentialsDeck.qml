@@ -98,7 +98,7 @@ SheetDialog {
                 text: "Previous"
                 display: Controls.AbstractButton.IconOnly
                 enabled: root.index > 0
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.step(-1)
@@ -116,7 +116,7 @@ SheetDialog {
                 text: "Next"
                 display: Controls.AbstractButton.IconOnly
                 enabled: root.index + 1 < root.cards.length
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.step(1)
@@ -125,7 +125,7 @@ SheetDialog {
                 icon.name: "window-close"
                 text: "Close"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: root.close()
@@ -226,7 +226,7 @@ SheetDialog {
                         icon.name: "view-refresh"
                         text: "Try again"
                         display: Controls.AbstractButton.IconOnly
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                         onClicked: root.retry()
@@ -272,7 +272,7 @@ SheetDialog {
                 checked: !!root.card.inListenLater
                 icon.name: "chronometer"
                 text: "Listen Later"
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: Roon.muse("essentialsListenLater", { index: root.index })
@@ -283,7 +283,7 @@ SheetDialog {
                 text: "More"
                 display: Controls.AbstractButton.IconOnly
                 Accessible.role: Accessible.ButtonMenu
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: cardMenu.popup(menuButton, 0, menuButton.height)
@@ -319,7 +319,7 @@ SheetDialog {
                 icon.name: !root.pl || root.pl.mute || root.pl.volume === 0 ? "player-volume-muted" : "player-volume"
                 text: !root.pl || root.pl.mute ? "Unmute" : "Mute"
                 display: Controls.AbstractButton.IconOnly
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: text
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
                 onClicked: { if (root.pl.volume === 0) root.pl.volume = 0.7; root.pl.mute = !root.pl.mute; }

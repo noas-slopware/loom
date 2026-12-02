@@ -203,7 +203,7 @@ SheetDialog {
                     checkState: root.selectedCount === 0 ? Qt.Unchecked : root.selectedCount < root.selectableCount ? Qt.PartiallyChecked : Qt.Checked
                     nextCheckState: () => root.selectedCount < root.selectableCount ? Qt.Checked : Qt.Unchecked
                     onClicked: root.sendSelection(root.selectedCount < root.selectableCount ? root.items.filter(i => i.selectable).map(i => i.index) : [])
-                    Controls.ToolTip.visible: hovered
+                    Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                     Controls.ToolTip.text: root.selectedCount < root.selectableCount ? "Select all" : "Deselect all"
                 }
                 Controls.Label { Layout.fillWidth: true; text: "Title"; font.weight: Font.DemiBold }
@@ -237,7 +237,7 @@ SheetDialog {
                             Controls.Label {
                                 Layout.fillWidth: true
                                 // Roon's rows: the track (or the album when the row has no track) and its kind.
-                                text: it.modelData.title ? it.modelData.title + " (Track)" : (it.modelData.album || "") + " (Album)"
+                                text: it.modelData.title ? it.modelData.title + " " + (it.modelData.kindLabel || "(Track)") : (it.modelData.album || "") + " " + (it.modelData.kindLabel || "(Album)")
                                 elide: Text.ElideRight
                                 opacity: it.enabled ? 1 : 0.6
                             }
@@ -259,8 +259,19 @@ SheetDialog {
                         }
                         Controls.Label {
                             Layout.preferredWidth: Kirigami.Units.gridUnit * 4
-                            text: root.sourceOf(Number(it.modelData.action))
+                            text: it.modelData.source || root.sourceOf(Number(it.modelData.action))
                             color: Kirigami.Theme.disabledTextColor
+                        }
+                        // Roon: a tap on the file icon opens dialog_extended_track_info (itemAction fileInfo on the row's track).
+                        Controls.ToolButton {
+                            visible: !!it.modelData.trackOid
+                            icon.name: "documentinfo"
+                            text: "File info"
+                            display: Controls.AbstractButton.IconOnly
+                            Controls.ToolTip.visible: ClientOptions.tooltips && hovered
+                            Controls.ToolTip.text: text
+                            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
+                            onClicked: { Roon.itemMenu("track", String(it.modelData.trackOid), {}); Roon.itemAction("track", String(it.modelData.trackOid), "fileInfo", {}); }
                         }
                     }
                 }

@@ -40,9 +40,11 @@ SheetDialog {
         { id: "mediaNumber", label: "Media number", type: "int" }, { id: "live", label: "Live", type: "bool" }, { id: "pick", label: "Pick", type: "bool" },
         { id: "performanceLocation", label: "Recording location", type: "text" },
         { id: "performanceStartDate", label: "Recording start date", type: "date" }, { id: "performanceEndDate", label: "Recording end date", type: "date" },
+        { id: "importDate", label: "Import date", type: "datetime" },
         { id: "credits", label: "Credits", type: "credits" }]
     readonly property var albumDefs: [
         { id: "performedBy", label: "Album artist", type: "text" }, { id: "version", label: "Version", type: "text" },
+        { id: "type", label: "Album type", type: "choice", choices: ["Main", "Single", "ExtendedPlay", "Soundtrack", "Other"] },
         { id: "country", label: "Release country", type: "country" },
         { id: "originalReleaseDate", label: "Original release date", type: "date" }, { id: "releaseDate", label: "Release date", type: "date" },
         { id: "recordingStartDate", label: "Recording start date", type: "date" }, { id: "recordingEndDate", label: "Recording end date", type: "date" },
@@ -149,6 +151,8 @@ SheetDialog {
             if (d.type === "date" && !U.dateOk(String(v)))
                 return false;
             if (d.type === "int" && String(v) !== "" && isNaN(Number(v)))
+                return false;
+            if (d.type === "datetime" && !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(String(v)))
                 return false;
             if (d.id === "performedBy" && String(v).trim() === "")
                 return false;
@@ -334,7 +338,7 @@ SheetDialog {
                     Layout.fillWidth: true
                     visible: !root.isAlbum && !!root.info.importDate
                     spacing: Kirigami.Units.smallSpacing
-                    Controls.Label { text: "Import date"; font.weight: Font.DemiBold }
+                    Controls.Label { text: "Import date"; font.weight: Font.DemiBold; visible: root.fields.importDate === undefined }
                     Flow {
                         Layout.fillWidth: true
                         spacing: Kirigami.Units.largeSpacing

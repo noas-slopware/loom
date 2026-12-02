@@ -88,7 +88,7 @@ Controls.Menu {
             icon.name: entry.icon || ""
             icon.color: Kirigami.Theme.textColor
             onTriggered: menu.entryTriggered(entry)
-            Controls.ToolTip.visible: hovered && !!entry.description
+            Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && !!entry.description)
             Controls.ToolTip.text: entry.description || ""
             Controls.ToolTip.delay: Kirigami.Units.toolTipDelay * 2
         }

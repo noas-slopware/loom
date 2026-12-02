@@ -247,7 +247,7 @@ ColumnLayout {
                         text: "Copy"
                         display: Controls.AbstractButton.IconOnly
                         enabled: info.modelData.value !== ""
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: "Copy"
                             onClicked: clip.copyText(info.modelData.value, info.modelData.label)
                         }

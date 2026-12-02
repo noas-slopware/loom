@@ -114,7 +114,7 @@ ColumnLayout {
         icon.name: root.expanded ? "arrow-up" : "arrow-down"
         text: root.narrow ? (root.expanded ? "Show less" : "Read more") : ""
         display: root.narrow ? Controls.AbstractButton.TextBesideIcon : Controls.AbstractButton.IconOnly
-        Controls.ToolTip.visible: hovered && !root.narrow
+        Controls.ToolTip.visible: ClientOptions.tooltips && (hovered && !root.narrow)
         Controls.ToolTip.text: root.expanded ? "Show less" : "Read more"
         Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         onClicked: root.toggle()

@@ -123,7 +123,7 @@ Kirigami.ScrollablePage {
                 text: "Select"
                 display: Controls.AbstractButton.IconOnly
                 onClicked: selState.active = true
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Select tags (or Ctrl+click)"
             }
             Controls.ToolButton {
@@ -156,7 +156,7 @@ Kirigami.ScrollablePage {
                 text: pg.filtering ? (pg.view.filter || "").trim() : "Filter"
                 font.weight: pg.filtering ? Font.Bold : Font.Normal
                 onClicked: pg.activateFilter()
-                Controls.ToolTip.visible: hovered
+                Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                 Controls.ToolTip.text: "Filter (/)"
                 Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
             }

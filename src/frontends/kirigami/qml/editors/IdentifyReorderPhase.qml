@@ -92,7 +92,7 @@ Flickable {
                         icon.name: "go-previous"
                         display: Controls.AbstractButton.IconOnly
                         text: "Previous edition"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.muse("identifyEdition", { index: root.selected - 1 })
                     }
@@ -101,7 +101,7 @@ Flickable {
                         icon.name: "go-next"
                         display: Controls.AbstractButton.IconOnly
                         text: "Next edition"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.muse("identifyEdition", { index: root.selected + 1 })
                     }
@@ -255,7 +255,7 @@ Flickable {
                             Layout.fillWidth: true
                             text: row.file ? (row.file.filename || row.file.path || "") : ""
                             elide: Text.ElideMiddle
-                            Controls.ToolTip.visible: fileHover.hovered && !!row.file
+                            Controls.ToolTip.visible: ClientOptions.tooltips && (fileHover.hovered && !!row.file)
                             Controls.ToolTip.text: row.file ? (row.file.path || "") : ""
                             HoverHandler { id: fileHover }
                         }
@@ -279,7 +279,7 @@ Flickable {
                         icon.name: "documentinfo"
                         display: Controls.AbstractButton.IconOnly
                         text: "File tags"
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: root.tagsRequested(row.tags, row.file.path || "")
                     }
@@ -289,7 +289,7 @@ Flickable {
                         text: "Move file up"
                         enabled: !!row.file && row.index > 0
                         opacity: row.file ? 1 : 0
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.muse("identifyMoveFile", { from: row.index, to: row.index - 1 })
                     }
@@ -299,7 +299,7 @@ Flickable {
                         text: "Move file down"
                         enabled: !!row.file && row.index < root.rowList.length - 1
                         opacity: row.file ? 1 : 0
-                        Controls.ToolTip.visible: hovered
+                        Controls.ToolTip.visible: ClientOptions.tooltips && hovered
                         Controls.ToolTip.text: text
                         onClicked: Roon.muse("identifyMoveFile", { from: row.index, to: row.index + 1 })
                     }
