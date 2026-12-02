@@ -4,6 +4,7 @@
 // Port of src/daemon/LiveFocus.cpp.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "daemon2/Ipc.h"
 
@@ -190,6 +191,13 @@ bool LiveSource2::handleFocusCommand(const std::string &command, const Json &arg
                                : smartPlaylistArgs(m_session->remoting(), profileObjectOid(), name, c), [this, alive, name](const CallResult &r) {
             if (!alive)
                 return;
+            // popup_create_playlist_smart's banner: "Enter a valid name" (InvalidName), else "There was an Unexpected
+            // error: <status>" (prop callResult, as dialog_new_folder_or_rename).
+            Json prop;
+            publishCallResult(prop, "createSmartPlaylist", r.success, r.success ? std::string() : r.status,
+                              r.success ? std::string() : r.status == "InvalidName" ? std::string("Enter a valid name")
+                                                                                    : "There was an Unexpected error: " + r.status);
+            m_roon.props().set("callResult", prop);
             m_roon.notify(r.success ? "Created the smart playlist \xE2\x80\x9C" + name + "\xE2\x80\x9D."
                                     : std::format("Roon didn't create the smart playlist ({}).", r.status));
             if (r.success)

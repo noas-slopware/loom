@@ -3,6 +3,7 @@
 // details, trackAction, the OneBox helpers, entityText and untilComplete.
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "roon2/intern/Localization.h"
 #include "roon2/intern/Wire.h"
@@ -763,6 +764,19 @@ void LiveSource2::fetchArtistHead(const std::string &key, std::function<bool()> 
                     head["died"] = died;
                 }
                 head["diedPlace"] = p->str("DeathPlace");
+                // artistdetails.broo:2864 `agedtext`: " (aged N)" after Born / Died, for an Individual with a birth date.
+                {
+                    const int age = performerAge(*p);
+                    head["age"] = age;
+                    head["agedText"] = age >= 0 ? std::format(" (aged {})", age) : std::string();
+                }
+                // artist_detail.tag_genre_row: the performer's tags (PerformerLite.PerformerTags; ComposerTags for the composer
+                // page), and roon_performer_id for "Improve this photo" / the photo credit
+                // (go.roonlabs.com/Roon/artdirector-artist/<id>).
+                head["tags"] = tagChips(g, p->ref("PerformerTags"));
+                head["composerTags"] = tagChips(g, p->ref("ComposerTags"));
+                head["roonPerformerId"] = p->field("RoonPerformerId").isValid() && p->field("RoonPerformerId").toLongLong() != 0
+                                              ? p->field("RoonPerformerId").toString() : std::string();
                 {
                     const RoonObject *members = g.object(p->ref("Members"));
                     head["isGroup"] = p->field("Ensembleness").toDouble() > 0.5 || (members && !members->items.empty());
@@ -1042,6 +1056,8 @@ void LiveSource2::trackAction(uint64_t oid, const std::string &action)
             Json np = m_roon.nowPlayingInfo();
             if (jstr(np, "oid") == oidStr || (m_lyricsTrack && m_lyricsTrack == oid)) {
                 np["favorite"] = on;
+                if (on)
+                    np["banned"] = false;
                 m_roon.setNowPlayingInfo(np);
             }
             m_roon.notify(on ? std::format("Added {} to favourites.", title)
@@ -1230,6 +1246,7 @@ void LiveSource2::entityText(const Bytes &external, uint64_t id, const std::stri
             entry["language"] = lang;
             entry["sourceId"] = idStr;
             entry["mentions"] = textMentions(text);
+            entry["links"] = textLinks(text);   // the in-text links, works included (translate_work_link)
             ranked.push_back({rank < 0 ? 1000 : rank, std::move(entry)});
         }
         std::stable_sort(ranked.begin(), ranked.end(), [](const auto &a, const auto &b) { return a.first < b.first; });

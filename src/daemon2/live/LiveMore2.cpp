@@ -601,10 +601,27 @@ void LiveSource2::loadAlbumImages(uint64_t oid)
                     continue;
                 const uint64_t id = x->field("AuxFileId").toULongLong();
                 const Value props = x->field("ImageProperties");
-                images.push_back(Json::object({{"id", std::to_string(x->oid)}, {"auxFileId", std::to_string(id)},
-                                               {"url", std::format("{}/auxfile/{}", m_roon.artBase(), id)},
-                                               {"title", x->str("Title")}, {"subtitle", x->str("Subtitle")},
-                                               {"width", props.get("Width").toInt()}, {"height", props.get("Height").toInt()}}));
+                Json img = Json::object({{"id", std::to_string(x->oid)}, {"auxFileId", std::to_string(id)},
+                                         {"url", std::format("{}/auxfile/{}", m_roon.artBase(), id)},
+                                         {"title", x->str("Title")}, {"subtitle", x->str("Subtitle")},
+                                         {"width", props.get("Width").toInt()}, {"height", props.get("Height").toInt()}});
+                // popup_image_info: the file's relative path, "<format> <w> x <h> <bpp>bpp"; dialog_album_gallery
+                // (albumdetails.broo:1577): "This image is too large to use as a cover" when it has image properties, its
+                // file_size > app.max_cover_bytes (ImageLimits.MaxCoverBytes 16777216) and it is the front cover
+                // (image_properties.type "frontcover") or the album's only image.
+                static const char *kFormats[] = {"Unknown", "Jpeg", "Png", "Gif", "Bmp", "Tiff", "Dxt1", "Dxt2", "Dxt3", "Dxt4", "Dxt5", "BrooRaw"};
+                const int fmt = props.get("Format").toInt();
+                const int64_t size = x->field("FileSize").isValid() ? x->field("FileSize").toLongLong() : -1;
+                const std::string type = props.get("Type").toString();
+                img["fileSize"] = size;
+                img["relativePath"] = x->field("ContentLocation").get("RelativePath").toString();
+                img["format"] = props.isValid() && fmt >= 0 && fmt < int(std::size(kFormats)) ? kFormats[fmt] : "";
+                img["bpp"] = props.get("Bpp").toInt();
+                img["imageType"] = type;
+                img["frontCover"] = type == "frontcover";
+                img["tooLarge"] = props.isValid() && !props.isNull() && size > 16777216
+                                  && (type == "frontcover" || (list && list->items.size() == 1));
+                images.push_back(img);
             }
             m_roon.setAlbumImages(Json::object({{"oid", std::to_string(oid)}, {"album", std::to_string(album)}, {"loading", !complete},
                                                 {"supportsSetMain", lib && lib->field("SupportsSetMainImage").toBool()},

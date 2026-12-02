@@ -7,6 +7,7 @@
 // commit improvements, add to library, favourite / ban, listen later).
 #include "LiveSource2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 #include "ItemMenu2.h"
 #include "PageProps2.h"
 
@@ -81,7 +82,7 @@ Json person(const RoonObject &p)
 // MediaSource bits (Local 1, Tidal 128, Qobuz 256, KKBox 2048) -> Roon's source key.
 std::string sourceKey(int src)
 {
-    return (src & 0x80) ? "tidal" : (src & 0x100) ? "qobuz" : (src & 0x800) ? "kkbox" : (src & 0x2000) ? "nugs" : (src & 1) ? "local" : "";
+    return (src & 0x80) ? "tidal" : (src & 0x100) ? "qobuz" : (src & 0x800) ? "kkbox" : (src & 0x1000) ? "nugs" : (src & 1) ? "local" : "";
 }
 
 } // namespace
@@ -91,6 +92,8 @@ std::string sourceKey(int src)
 void LiveSource2::albumDetailExtras(const RoonObject &al, const std::vector<const RoonObject *> &tracks, Json &album) const
 {
     const ObjectGraph &g = m_session->graph();
+    // album_detail.genre_tag: the album's tags before its genres (AlbumLite.Tags).
+    album["tags"] = tagChips(g, al.ref("Tags"));
     album["version"] = al.str("Version");
     album["releaseDate"] = dateWords(al.field("ReleaseDate"));
     album["originalReleaseDate"] = dateWords(al.field("OriginalReleaseDate"));
@@ -258,6 +261,16 @@ void LiveSource2::trackDetailExtras(const RoonObject &t, Json &row) const
 
 Json live::textMentions(const std::string &text)
 {
+    return textLinksOf(text, false);
+}
+
+Json live::textLinks(const std::string &text)
+{
+    return textLinksOf(text, true);
+}
+
+Json live::textLinksOf(const std::string &text, bool works)
+{
     // [[<digits>|<name>]] (Roon's credit / text links); the low byte of the id is its Sooid type.
     Json out = Json::array();
     std::set<std::string> seen;
@@ -281,7 +294,10 @@ Json live::textMentions(const std::string &text)
         const unsigned type = unsigned(n & 0xFF);
         static const std::set<unsigned> performerTypes = {191, 167, 201, 206, 220, 49, 122, 172, 94, 99};
         static const std::set<unsigned> albumTypes = {195, 166, 200, 205, 219, 47, 121, 171, 62};
-        const char *kind = performerTypes.contains(type) ? "artist" : albumTypes.contains(type) ? "album" : nullptr;
+        // Utils.IsWorkId: RoonWork 193, BrokerWork 116, RoviWork 124, MusicBrainzWork 174, MungedWork 100.
+        static const std::set<unsigned> workTypes = {193, 116, 124, 174, 100};
+        const char *kind = performerTypes.contains(type) ? "artist" : albumTypes.contains(type) ? "album"
+                         : works && workTypes.contains(type) ? "work" : nullptr;
         if (!kind || !seen.insert(id).second)
             continue;
         out.push_back(Json::object({{"kind", kind}, {"key", id}, {"name", name}}));

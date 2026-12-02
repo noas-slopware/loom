@@ -7,6 +7,7 @@
 #include "LiveSource2.h"
 #include "LiveBookmarks2.h"
 #include "LiveRows2.h"
+#include "RowExtras2.h"
 
 #include "roon2/intern/CatalogCalls.h"
 #include "roon2/intern/Session.h"
@@ -340,6 +341,11 @@ void LiveSource2::publishLibraryStatus()
     Json out = Json::object();
     // NetworkStatus.IsInternetConnected: alertbar no_internet (absent object = unknown, treated as connected).
     out["internetConnected"] = !ns || !ns->loaded || ns->field("IsInternetConnected").toBool();
+    // Library.SupportsGlobalBans / SupportsListenLater (brooexposure_BROKERLibrary supports_global_bans /
+    // supports_listen_later): Roon hides the ban and Listen Later switches and badges without them.
+    refreshLibraryFlags(g, m_session->serviceOid("Library"));
+    out["supportsGlobalBans"] = g_librarySupportsGlobalBans;
+    out["supportsListenLater"] = g_librarySupportsListenLater;
     if (!ls) {
         out["state"] = "ready";
         m_roon.props().set("libraryStatus", out);

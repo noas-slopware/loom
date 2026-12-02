@@ -1090,6 +1090,7 @@ void LiveSource2::restartLibrary()
             if (oid == libOid) {
                 updateComposerCounts();
                 refreshLibraryFlags(m_session->graph(), libOid);
+                publishLibraryStatus();   // supportsGlobalBans / supportsListenLater
             }
         });
     startBrowser("tracks");

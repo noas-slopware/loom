@@ -146,6 +146,10 @@ Json liveTrackColumns(const ObjectGraph &g, const RoonObject &t, const Bytes &pr
 // "Mentioned in this review / biography / description": the [[id|name]] links of a Roon text, performers and albums apart by the
 // id's type byte (Roon.Broker.Api.Utils.IsPerformerId / IsAlbumId), each once: [{kind: artist | album, key, name}].
 Json textMentions(const std::string &text);
+// Every link of the text the client can open (RootBase translate_album_link / translate_performer_link /
+// translate_work_link): the mentions plus works (Utils.IsWorkId), kind "work" with the WorkId as key.
+Json textLinks(const std::string &text);
+Json textLinksOf(const std::string &text, bool works);
 // The full Performer's relatives ("Married to" ... "Members of <name>") and related artists (Influences, Followers, ...) as
 // head["relatives"] / head["related"]: [{field, heading, people: [{key, oid, name, image}]}]; also head status "Loaded".
 void artistRelatives(const ObjectGraph &g, const RoonObject &performer, Json &head);

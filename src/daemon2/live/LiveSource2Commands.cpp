@@ -558,8 +558,12 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
         // Playlist::GetItems(ResultCallback<Query<PlaylistItem>>) on the playlist (deep-roon more.ts).
         const uint64_t p = oidArg(args, "oid");
         const RoonObject *pl = m_session->graph().object(p);
-        if (!pl)
+        if (!pl) {
+            // component_playlist_details: the playlist is gone (desktopplaylistdetails.broo, componentlibrary.broo:35091).
+            m_roon.setPlaylistInfo(Json{{"oid", std::to_string(p)}, {"status", "Deleted"},
+                                        {"statusText", "This playlist has been deleted. Please select another."}});
             return;
+        }
         if (m_playlistOid)
             m_session->release(m_playlistOid);
         m_playlistOid = p;
@@ -577,6 +581,9 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             {"subtitle", playlistSubtitle(trCount, lenSec)},
             {"editable", editable},
             {"smart", plType == 15},
+            {"onlyDuplicates", jbool(args, "onlyDuplicates")},
+            {"status", "InProgress"},
+            {"statusText", ""},
         };
         m_roon.setPlaylistInfo(info);
         if (const RoonObject *ih = m_session->graph().object(pl->ref("ImproverHelper"))) {
@@ -598,14 +605,27 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             m_roon.setPlaylistImprover(Json{{"oid", std::to_string(p)}, {"loading", false}, {"total", 0}});
         }
         const auto life = m_life.guard();
-        m_session->call(p, "Playlist", "GetItems", {"ResultCallback<Query<PlaylistItem>>"}, {}, [this, life, p](const CallResult &r) {
-            if (!life || m_playlistOid != p || !r.success)
+        auto got = [this, life, p](const CallResult &r) {
+            if (!life || m_playlistOid != p)
                 return;
-            const Value v = m_session->graph().decodeReturnValue(r.payload);
-            if (!v.isRef())
+            const Value v = r.success ? m_session->graph().decodeReturnValue(r.payload) : Value();
+            if (!v.isRef()) {
+                // playlist.items_load_failed: "There was an error loading your playlist (<error>)." with "Go back".
+                Json info = m_roon.playlistInfo();
+                info["status"] = "Error";
+                info["statusText"] = std::format("There was an error loading your playlist ({}).", r.success ? std::string("NotFound") : r.status);
+                m_roon.setPlaylistInfo(info);
                 return;
+            }
+            {
+                Json info = m_roon.playlistInfo();
+                info["status"] = "Loaded";
+                info["statusText"] = "";
+                m_roon.setPlaylistInfo(info);
+            }
             const uint64_t q = v.refOid();
-            fillList("playlist", q, [q](const ObjectGraph &gr, bool *complete) {
+            const Bytes profile = m_session->profileId();
+            fillList("playlist", q, [q, profile](const ObjectGraph &gr, bool *complete) {
                 Json out = Json::array();
                 int n = 0;
                 for (const RoonObject *item : gr.resolveItems(gr.object(q))) {
@@ -617,13 +637,35 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
                     if (incomplete)
                         *complete = false;
                     row["key"] = std::to_string(item->oid);   // the PlaylistItem: "play from here"
+                    // playlist_spreadsheet_menu's columns (desktopplaylistdetails.broo:1541-1556): Album artist, Composer,
+                    // Release date (`date`), Date added, Dynamic range, Format, Plays, Last played, Path.
+                    row["albumArtist"] = jget(row, "subtitle");
+                    row["album"] = jget(row, "detail");
+                    row["format"] = t->str("Format");
+                    const Json cols = liveTrackColumns(gr, *t, profile, true);
+                    for (const char *k : {"composer", "composers", "dateAdded", "dateAddedMs", "dynamicRange", "dynamicRangeValue",
+                                          "plays", "lastPlayed", "lastPlayedMs", "path"})
+                        row[k] = jget(cols, k);
                     const std::string line = std::format("{}. {}", ++n, jstr(row, "subtitle"));
                     row["subtitle"] = line;
                     out.push_back(row);
                 }
                 return out;
             });
-        }, 15000);
+        };
+        if (jbool(args, "onlyDuplicates")) {
+            // "Only show duplicates" (playlist_spreadsheet_menu): PlaylistItemFocus.ToQueryCriteria's RequireDuplicates on
+            // Playlist::GetItems(Sooid, PlaylistItemQueryCriteria, ResultCallback<Query<PlaylistItem>>).
+            const Bytes crit = buildStruct(m_session->remoting(), "Sooloos.Broker.Api.PlaylistItemQueryCriteria",
+                                           {{"Ordering", Value(buildStruct(m_session->remoting(), "Sooloos.Broker.Api.PlaylistItemQueryOrdering", {}))},
+                                            {"RequireDuplicates", Value(true)},
+                                            {"LanguagePreferences", Value(stringListMember(g_nameLanguages))}});
+            m_session->call(p, "Playlist", "GetItems",
+                            {"Sooid", "PlaylistItemQueryCriteria", "ResultCallback<Query<PlaylistItem>>"},
+                            Args().sooid(m_session->profileId()).data() + crit, got, 15000);
+        } else {
+            m_session->call(p, "Playlist", "GetItems", {"ResultCallback<Query<PlaylistItem>>"}, {}, got, 15000);
+        }
         return;
     }
     if (command == "playPlaylist") {
@@ -701,21 +743,35 @@ void LiveSource2::handleCommand(const std::string &command, const Json &args)
             return;
         const RoonObject *rootFolder = g.object(svc->ref("RootFolder"));
         const Bytes rootId = rootFolder ? rootFolder->field("PlaylistFolderId").toByteArray() : Bytes();
+        // dialog_new_folder_or_rename stays open on a failure and shows Roon's banner (desktopplaylistbrowser.broo:515-526):
+        // prop callResult {call, ok, status, text}, as the storage dialogs have it.
+        auto folderCall = [this, &svc](const std::string &call, const Call &c, const std::string &ok, const std::string &failed) {
+            const auto life = m_life.guard();
+            m_session->call(svc->oid, c.service, c.method, c.types, c.args, [this, life, call, ok, failed](const CallResult &r) {
+                if (!life)
+                    return;
+                Json prop;
+                const std::string text = r.success ? std::string() : playlistFolderErrorText(r.status);
+                publishCallResult(prop, call, r.success, r.success ? std::string() : r.status, text);
+                m_roon.props().set("callResult", prop);
+                m_roon.notify(r.success ? ok : loom::base::replaceAll(failed, "%1", r.status));
+            }, 15000);
+        };
         if (command == "createPlaylistFolder") {
             const std::string name = trimmed(jstr(args, "name"));
             const std::string pidHex = jstr(args, "parentId");
             const Bytes parentId = pidHex.empty() ? rootId : loom::base::fromHex(pidHex);
             if (name.empty() || parentId.empty())
                 return;
-            sendCall(svc->oid, calls::playlistNewFolder(name, parentId), std::format("Created folder \"{}\".", name),
-                     "Couldn't create folder (%1).");
+            folderCall(command, calls::playlistNewFolder(name, parentId), std::format("Created folder \"{}\".", name),
+                       "Couldn't create folder (%1).");
         } else if (command == "renamePlaylistFolder") {
             const Bytes fid = loom::base::fromHex(jstr(args, "folderId"));
             const std::string name = trimmed(jstr(args, "name"));
             if (fid.empty() || name.empty())
                 return;
-            sendCall(svc->oid, calls::playlistRenameFolder(fid, name), std::format("Renamed folder to \"{}\".", name),
-                     "Couldn't rename folder (%1).");
+            folderCall(command, calls::playlistRenameFolder(fid, name), std::format("Renamed folder to \"{}\".", name),
+                       "Couldn't rename folder (%1).");
         } else if (command == "deletePlaylistFolder") {
             const Bytes fid = loom::base::fromHex(jstr(args, "folderId"));
             if (fid.empty())

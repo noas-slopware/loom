@@ -758,6 +758,7 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                         if (!tg->str("Name").empty()) {
                             Json e = Json::object();
                             e["key"] = loom::base::toHex(tg->field("TagId").toByteArray());
+                            e["oid"] = std::to_string(tg->oid);   // the TagLite (tagItem / remove from tag)
                             e["name"] = tg->str("Name");
                             tags.push_back(e);
                         }
@@ -766,6 +767,12 @@ void LiveSource2::showAlbum(uint64_t albumLiteOid, const Json &base)
                     row["tags"] = tags;
                 }
                 row["plays"] = playCountFor(t->field("PlayInfo").toByteArray(), m_session->profileId());
+                {
+                    // album_detail.track_actions: "Last played " + when, from the same PlayInfo (as the My Tracks column).
+                    const Json cols = liveTrackColumns(g, *t, m_session->profileId(), true);
+                    row["lastPlayed"] = jget(cols, "lastPlayed");
+                    row["lastPlayedMs"] = jget(cols, "lastPlayedMs");
+                }
                 // Roon's ◉N: recordings of this track's composition, from Album::GetWorkCounts (loadWorkCounts);
                 // the page picks library-only or library + streaming by the libraryCounts pref.
                 if (const RoonObject *perf = g.object(t->ref("Performance")))

@@ -285,4 +285,49 @@ std::string formatLastSeen(int64_t whenMs, int64_t nowMs)
     return {};   // format_last_seen returns undef past 180 days
 }
 
+std::string playlistFolderErrorText(const std::string &status)
+{
+    if (status == "InvalidName")
+        return "Enter a valid name";
+    if (status == "CantRenameThisFolder")
+        return "This folder cannot be renamed";
+    if (status == "CantCreateFolderHere")
+        return "This folder does not support sub-folders";
+    if (status == "FolderDepthLimitReached")
+        return "Folder hierarchy is too deep.";
+    return "There was an Unexpected error: " + status;
+}
+
+Json tagChips(const ObjectGraph &g, uint64_t list)
+{
+    Json out = Json::array();
+    for (const RoonObject *tg : g.resolveItems(g.object(list)))
+        if (!tg->str("Name").empty())
+            out.push_back(Json{{"key", loom::base::toHex(tg->field("TagId").toByteArray())}, {"oid", std::to_string(tg->oid)},
+                               {"name", tg->str("Name")}});
+    return out;
+}
+
+int64_t nullDateDaysAgo(const Value &nullDate)
+{
+    const Ymd d = ymdOf(nullDate);
+    if (d.y <= 0)
+        return -1;
+    const loom::base::Date date{d.y, d.m > 0 ? d.m : 1, d.d > 0 ? d.d : 1};
+    if (!date.isValid())
+        return -1;
+    return loom::base::Date::currentDate().toJulianDay() - date.toJulianDay();
+}
+
+int performerAge(const RoonObject &p)
+{
+    if (p.field("Type").toInt() != 1)   // PerformerType.Individual
+        return -1;
+    const int64_t born = nullDateDaysAgo(p.field("BirthDate"));
+    if (born < 0)
+        return -1;
+    const int64_t died = nullDateDaysAgo(p.field("DeathDate"));
+    return int(std::floor(double(born - (died >= 0 ? died : 0)) / 365.25));
+}
+
 } // namespace loom::daemon2::live

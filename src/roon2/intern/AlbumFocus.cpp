@@ -134,9 +134,13 @@ Fields focusCriteriaImpl(bool track, const Json &filters, const Json &modes)
             else if (col == "bitdepth")
                 ints[pm(ex, "BitsPerSample")].push_back(toInt(id));
             else if (col == "decade") {
+                // A decade row sets the decade's first and last year; the Year dialog (menu_focus_year) sends any
+                // `min` .. `max` range (focus.year.min / .max).
                 const int y = toInt(id);
-                out.push_back({"MinDate", nullDate(y, 0, 0)});
-                out.push_back({"MaxDate", nullDate(y + 9, 12, 31)});
+                const int lo = jint(f, "min") > 0 ? jint(f, "min") : y;
+                const int hi = jint(f, "max") > 0 ? jint(f, "max") : (jint(f, "min") > 0 ? lo : y + 9);
+                out.push_back({"MinDate", nullDate(lo, 0, 0)});
+                out.push_back({"MaxDate", nullDate(hi, 12, 31)});
                 if (ex)
                     out.push_back({"InvertDateRange", true});
             } else if (col == "mostplayed")

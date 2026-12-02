@@ -191,6 +191,9 @@ Json folderItemRow(const ObjectGraph &g, const RoonObject &o, const Bytes &profi
         // The row's heart (favourite / ban) and marks (folderbrowser.broo track rows, docs "Library browsers").
         row["favorite"] = profileFlag(o.field("IsFavorite"), profileId);
         row["banned"] = profileFlag(o.field("IsBanned"), profileId);
+        // The Listen Later mark and the source icon (TrackLite.IsListenLater, ContentSource), as the My Tracks rows have them.
+        row["listenLater"] = profileFlag(o.field("IsListenLater"), profileId);
+        row["service"] = serviceOf((o.fields.contains("ContentSource") ? o.field("ContentSource") : o.field("Source")).toInt());
         row["isLive"] = o.field("IsLive").toBool();
         row["available"] = o.fields.contains("IsAvailable") ? o.field("IsAvailable").toBool() : true;
         row["corrupt"] = o.field("IsCorrupt").toBool();
