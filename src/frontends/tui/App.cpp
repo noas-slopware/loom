@@ -319,6 +319,10 @@ int App::run()
             while (m_panels.size() > keep)
                 popPanel();
         }
+        if (name == "importStatus" && !m_importDupsOpen && jget(m_store.prop("importStatus"), "duplicates").is_array() && !jget(m_store.prop("importStatus"), "duplicates").empty()) {
+            m_importDupsOpen = true;
+            openImportDuplicates();
+        }
         if (name == "playlistDuplicates")
             playlistDuplicatesAnswered();
         if (name == "searchView")
@@ -422,8 +426,8 @@ void App::handle(const InputEvent &e)
                 return;
             }
         // A click outside an overlay closes it.
-        if (e.button == 0 && (m_help || m_zonePicker)) {
-            m_help = m_zonePicker = false;
+        if (e.button == 0 && m_help) {
+            m_help = false;
             scheduleRender();
         }
         return;
@@ -447,25 +451,21 @@ void App::handle(const InputEvent &e)
         m_loop.quit(0);
         return;
     }
-    if (m_help) {
-        m_help = false;
-        scheduleRender();
-        return;
-    }
-    if (m_zonePicker) {
-        const Json &zones = m_store.prop("zones");
-        const int n = zones.is_array() ? int(zones.size()) : 0;
-        if (e.key == KeyEscape || e.key == 'q' || e.key == 'z')
-            m_zonePicker = false;
-        else if (e.key == KeyDown || e.key == 'j')
-            m_zones.move(1, n);
-        else if (e.key == KeyUp || e.key == 'k')
-            m_zones.move(-1, n);
-        else if ((e.key == KeyEnter || e.key == 'l') && m_zones.sel < n) {
-            m_ipc.setProp("currentZoneId", jstr(zones[size_t(m_zones.sel)], "id"));
-            m_zonePicker = false;
-        } else if (e.key == ' ' && m_zones.sel < n) {
-            m_ipc.call("playpause", Json{{"zone", jstr(zones[size_t(m_zones.sel)], "id")}});
+    if (m_help) {   // the key list scrolls; any other key closes it
+        const int k = e.key;
+        if (k == KeyDown || k == 'j')
+            ++m_helpTop;
+        else if (k == KeyUp || k == 'k')
+            m_helpTop = std::max(0, m_helpTop - 1);
+        else if (k == KeyPageDown || k == ' ')
+            m_helpTop += 10;
+        else if (k == KeyPageUp)
+            m_helpTop = std::max(0, m_helpTop - 10);
+        else if (k == 'g' || k == KeyHome)
+            m_helpTop = 0;
+        else {
+            m_help = false;
+            m_helpTop = 0;
         }
         scheduleRender();
         return;

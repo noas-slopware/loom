@@ -167,7 +167,7 @@ private:
     void openDeviceSetupFor(const std::string &endpoint);
     void openZoneSetup(const std::string &kind, const std::string &endpoint);
     void openZoneSetupOpen();
-    void openProductPicker(const std::string &filter);
+    void openProductPicker(const std::string &filter, const std::string &deviceOid = {}, bool enable = false, const std::string &deviceName = {});
     void openAudioDevices();
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
@@ -306,6 +306,19 @@ private:
     void openBackupList(const std::string &location);
     void openSettingsExtensions();
     void openSettingsAbout();
+    // SettingsMore.cpp
+    void openImportSettings();
+    void openGenreMappings();
+    void openGenreMappingHelp();
+    void openGenreMappingEditor(const Json &row);
+    void openSkippedFiles();
+    void openSkippedPathLocation(const Json &f);
+    void openAnalysisMode();
+    void openBackupScheduleEditor(const Json &existing);
+    void openAuthorizations();
+    void openExtensionSettings(const std::string &oid);
+    void openImportDuplicates();
+    bool m_importDupsOpen = false;
     void addStrip(std::vector<PRow> &rows, const std::string &title, const Json &items, const std::string &kindDefault, const std::string &context);
     void addChips(std::vector<PRow> &rows, const std::string &label, const Json &items, const std::function<void(const Json &)> &open);
     void copyText(const std::string &text);
@@ -313,8 +326,6 @@ private:
     void drawRows(const Rect &r, ListState &st, int count, const std::function<const Json &(int)> &rowAt, const std::function<void(const Json &)> &activate);
     void drawAlbum(const Rect &r);
     void drawArtist(const Rect &r);
-    void drawZonePicker();
-    Rect zonePickerBand() const;
     void drawHelp();
     void drawCover(const Rect &r, const std::string &key, int size);
     // A selectable row: highlight + click target (click selects, a second click activates).
@@ -445,7 +456,8 @@ private:
     int m_menuSel = 0;
     ListState m_queue, m_albums, m_artists, m_tracks, m_composers, m_works, m_search, m_album, m_artist, m_muse, m_zones, m_lyrics;
     int m_gridCols = 1;
-    bool m_help = false, m_zonePicker = false;
+    bool m_help = false;
+    int m_helpTop = 0;
     bool m_searchEditing = false, m_filterEditing = false;
     std::string m_searchText, m_filterText;
     std::string m_albumKey, m_artistKey;
@@ -473,6 +485,7 @@ private:
     struct SmartEdit {
         std::string oid, name, page;
     } m_smartEdit;   // a smart playlist whose Focus is being edited in the browser
+    std::set<std::string> m_deviceShowAll;   // the audio device groups whose uncommon devices are shown
     size_t m_identifyDepth = 0;   // panels deep when the identify wizard opened (0: closed)
     std::string m_menuReq;
     Json m_menuHint = Json::object();

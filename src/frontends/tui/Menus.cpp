@@ -514,19 +514,14 @@ void App::playlistDuplicatesAnswered()
     openMenu(sanitize(title), std::move(items));
 }
 
-// DT-80: the Drops info dialog (Roon's texts; the link can only be copied, a terminal opens nothing).
+// The Drops info dialog (Roon's texts, no store link).
 void App::openDropsInfo()
 {
     pushPanel("Drops", [this](std::vector<PRow> &rows) {
         addWrapped(rows, "Drops is a music discovery app built around short song clips. Each Drop is a 10-30 second clip of a song with visuals and a caption from the person who shared it, so you can hear exactly what they heard in it.");
         addWrapped(rows, "Make your own Drops, save finds to collections, and follow people whose taste you love.", true);
         rows.push_back(pHead("Share the part that hits."));
-        rows.push_back(pItem("Get Drops", "copies https://go.roonlabs.com/Roon/gotdrops", [this] {
-            copyText("https://go.roonlabs.com/Roon/gotdrops");
-            showMessage("Link copied: https://go.roonlabs.com/Roon/gotdrops", 6000);
-            popPanel();
-        }));
-        rows.push_back(pItem("No thanks", "", [this] { popPanel(); }));
+        rows.push_back(pItem("Close", "", [this] { popPanel(); }));
     }, "Enter: choose   Esc: close");
 }
 

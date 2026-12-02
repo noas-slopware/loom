@@ -520,6 +520,13 @@ void App::openSettingsArc()
         if (!s(arc, "tailscaleText").empty())
             rows.push_back(pField("Tailscale remote access", s(arc, "tailscaleText"), nullptr));
         rows.push_back(pItem(jbool(arc, "testing") ? "Testing..." : "Perform Connectivity Test", s(arc, "testStatus"), [this] { m_ipc.call("arcTestConnectivity"); }));
+        if (!s(arc, "reason").empty()) {   // ST-104: when not ready, the data for Roon Support
+            rows.push_back(pItem("Diagnostics data for Roon Support", "Copy", [this, r = jstr(arc, "reason")] {
+                copyText(r);
+                showMessage("Copied to clipboard", 2500);
+            }));
+            addWrapped(rows, jstr(arc, "reason"), true);
+        }
         rows.push_back(pHead("Listening port"));
         rows.push_back(pField("Port", jint(arc, "port") ? std::to_string(jint(arc, "port")) : std::string("automatic"), [this] {
             openPrompt("Port (1024 to 65535, 0 for off, empty for automatic)", "", [this](const std::string &t) {
@@ -619,13 +626,23 @@ void App::openSettingsLibrary()
         if (jint(ls, "hiddenTrackCount") || jint(ls, "hiddenAlbumCount"))
             rows.push_back(pText(std::to_string(jint(ls, "hiddenAlbumCount")) + " hidden albums, " + std::to_string(jint(ls, "hiddenTrackCount")) + " hidden tracks", true));
         rows.push_back(pItem("Library maintenance: clean up", "", [this] { m_ipc.call("libraryCleanUp", Json{{"unusedFiles", true}}); }));
+        rows.push_back(pItem("Import settings", "", [this] { openImportSettings(); }));
+        rows.push_back(pText("Settings relating to how your music files are imported into Roon.", true));
+        if (jbool(jget(map, "supported"), "genres") || !map.is_object() || jget(map, "supported").empty())
+            {
+                rows.push_back(pItem("Genre mappings", "", [this] { openGenreMappings(); }));
+                rows.push_back(pText("Map genres embedded in your music files to genres within Roon.", true));
+            }
+        if (jbool(jget(map, "supported"), "skippedFiles") || !map.is_object() || jget(map, "supported").empty())
+            {
+                rows.push_back(pItem("Skipped files", "", [this] { openSkippedFiles(); }));
+                rows.push_back(pText("See a list of files that Roon skipped while importing.", true));
+            }
         if (jbool(an, "supported")) {
             rows.push_back(pHead("Audio analysis"));
             if (jbool(an, "working"))
                 rows.push_back(pText(std::to_string(jint(an, "completedItems")) + " of " + std::to_string(jint(an, "totalItems")) + " analyzed" + (s(an, "pausedUntilText").empty() ? "" : "  " + s(an, "pausedUntilText")), true));
-            rows.push_back(pField("Background audio analysis speed", s(an, "speed"), [this] {
-                openChoice("Background audio analysis speed", {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}, {"Scheduled", "Scheduled"}}, [this](const Json &v) { m_ipc.call("analysisSet", Json{{"speed", v}}); });
-            }));
+            rows.push_back(pField("Background Audio Analysis", s(an, "speed") == "Scheduled" ? "Scheduled" : s(an, "speed"), [this] { openAnalysisMode(); }));
             if (jbool(an, "onDemandSupported"))
                 rows.push_back(pField("On-demand audio analysis speed", s(an, "onDemand"), [this] {
                     openChoice("On-demand audio analysis speed", {{"Off", "Off"}, {"Normal", "Normal"}, {"Fast", "Fast"}}, [this](const Json &v) { m_ipc.call("analysisSet", Json{{"onDemand", v}}); });
@@ -679,8 +696,9 @@ void App::openSettingsBackups()
             const int secs = jint(sc, "secondsAfterMidnightLocal");
             char buf[16];
             std::snprintf(buf, sizeof buf, "%02d:%02d", secs / 3600, secs / 60 % 60);
-            rows.push_back(pItem(std::string("Every ") + std::to_string(jint(sc, "secondsBetweenBackups") / 3600) + " hours at " + buf + ", keep " + std::to_string(jint(sc, "backupsKept")), s(jget(sc, "location"), "path"), [this, oid] {
+            rows.push_back(pItem(std::string("Every ") + std::to_string(jint(sc, "secondsBetweenBackups") / 3600) + " hours at " + buf + ", keep " + std::to_string(jint(sc, "backupsKept")), s(jget(sc, "location"), "path"), [this, oid, sch] {
                 std::vector<MenuItem> items;
+                items.push_back({"Edit schedule", 'e', [this, sch] { openBackupScheduleEditor(sch); }});
                 items.push_back({"Force backup now", 0, [this, oid] { confirm("Confirm backup: back up the database now? (y/n)", [this, oid] { m_ipc.call("backupNowAutomatic", Json{{"oid", oid}}); }); }});
                 items.push_back({"Remove schedule", 0, [this, oid] {
                                      confirm("Are you sure you want to remove this backup destination? This will not remove any backup files. (y/n)", [this, oid] { m_ipc.call("backupScheduleRemove", Json{{"oid", oid}}); });
@@ -688,12 +706,7 @@ void App::openSettingsBackups()
                 openMenu("Backup schedule", std::move(items));
             }));
         }
-        rows.push_back(pItem("Add a schedule…", "", [this] {
-            openStorageBrowse([this](const std::string &entry) {
-                m_ipc.call("backupScheduleAdd", Json{{"secondsAfterMidnightLocal", 2 * 3600}, {"secondsBetweenBackups", 86400}, {"kept", 10}, {"location", entry}});
-                popPanel();
-            });
-        }));
+        rows.push_back(pItem("Add a schedule…", "", [this] { openBackupScheduleEditor(Json::object()); }));
         rows.push_back(pItem("Backup now (manual)…", "", [this] {
             openStorageBrowse([this](const std::string &entry) {
                 popPanel();
@@ -757,6 +770,7 @@ void App::openSettingsExtensions()
             m_ipc.setProp("autoApproveExtensions", !on);
         }));
         rows.back().on = m_store.prop("autoApproveExtensions").is_boolean() && m_store.prop("autoApproveExtensions").get<bool>();
+        rows.push_back(pItem("Authorizations", "View", [this] { openAuthorizations(); }));
         rows.push_back(pHead("Discovered extensions"));
         if (!ex.is_array() || ex.empty())
             rows.push_back(pText("No extensions found.", true));
@@ -773,11 +787,13 @@ void App::openSettingsExtensions()
                 else if (act == "Disable")
                     m_ipc.call("deauthorizeExtension", Json{{"extensionId", id}});
                 else if (jbool(x, "supportsSettings"))
-                    m_ipc.call("extensionSettingsOpen", Json{{"oid", jstr(x, "oid")}});
+                    openExtensionSettings(jstr(x, "oid"));
             }));
+            if (jbool(e, "supportsSettings"))
+                rows.back().alt = [this, oid] { openExtensionSettings(oid); };
             rows.back().err = jbool(e, "statusIsError");
         }
-    }, "Enter: Enable / Pair / Disable   Esc: back");
+    }, "Enter: Enable / Pair / Disable   M: the extension's Settings   Esc: back");
 }
 
 // --- About -------------------------------------------------------------------------------------------------------------
@@ -803,10 +819,6 @@ void App::openSettingsAbout()
             rows.push_back(pItem("Click here to install", "", [this] { m_ipc.call("updatesInstall"); }));
         if (status == "installed" || jbool(up, "wasJustUpdated"))
             rows.push_back(pItem("Click here to relaunch", "", [this] { m_ipc.call("updatesRelaunch"); }));
-        if (jbool(up, "hasChangeLog"))
-            rows.push_back(pItem("Change log", "", [this] { m_ipc.call("updatesChangeLog"); }));
-        if (!s(up, "changeLog").empty())
-            addWrapped(rows, jstr(up, "changeLog"), true);
         const Json &br = m_store.prop("roonBridges");
         if (jget(br, "items").is_array() && !jget(br, "items").empty()) {
             rows.push_back(pHead("Roon Bridges"));

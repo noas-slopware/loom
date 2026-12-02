@@ -80,8 +80,6 @@ void App::render()
     }
     if (m_help)
         m_images->addOccluder({0, 0, W, H});
-    if (m_zonePicker)
-        m_images->addOccluder(zonePickerBand());
     drawTabs();
     const Rect content{0, 1, W, H - 4};
     if (!m_ipc.ready() || !m_store.hasSnapshot()) {
@@ -107,8 +105,6 @@ void App::render()
         drawQueueBar(content);
     }
     drawPlayer();
-    if (m_zonePicker)
-        drawZonePicker();
     if (!m_menu.empty())
         drawMenu();
     if (m_prompt.active)
@@ -378,7 +374,7 @@ void App::drawNowPlaying(const Rect &r)
     const Json &z = zone();
     const Json &np = jget(z, "nowPlaying");
     if (z.is_null()) {
-        const std::string s = jget(m_store.props(), "zones").empty() ? "No zones yet (is loomd connected to a Roon Core?)" : "No zone selected: press z";
+        const std::string s = jget(m_store.props(), "zones").empty() ? "No audio devices found. z: Audio" : "No zone selected: press z";
         m_screen.text(std::max(0, (r.w - displayWidth(s)) / 2), r.y + r.h / 2, s, dim);
         return;
     }
@@ -1131,76 +1127,6 @@ void App::drawArtist(const Rect &r)
 
 // --- overlays --------------------------------------------------------------------------------------------
 
-Rect App::zonePickerBand() const
-{
-    const int W = m_screen.cols(), H = m_screen.rows();
-    const Json &zones = m_store.prop("zones");
-    const int n = zones.is_array() ? int(zones.size()) : 0;
-    const int h = std::min(H - 2, std::max(5, n + 4));
-    return {0, (H - h) / 2 - 1, W, h + 2};
-}
-
-void App::drawZonePicker()
-{
-    const int W = m_screen.cols(), H = m_screen.rows();
-    const Json &zones = m_store.prop("zones");
-    const int n = zones.is_array() ? int(zones.size()) : 0;
-    const int w = std::min(W - 4, 72), h = std::min(H - 2, std::max(5, n + 4));
-    const Rect box{(W - w) / 2, (H - h) / 2, w, h};
-    // Blank the whole band of rows under the box: no half lines of the view beside it.
-    m_screen.fill(zonePickerBand(), Style{});
-    m_screen.box(box, Style{}.withFg(m_theme.rule));
-    m_screen.text(box.x + 2, box.y, " Zones ", Style{}.with(AttrBold));
-    m_screen.text(box.x + 2, box.y + h - 1, " Enter select · Space play/pause · Esc close ", Style{}.withFg(m_theme.dim), w - 4);
-    m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &e) {
-                          if (e.button == 0)
-                              m_zonePicker = false;
-                      }});
-    m_hits.push_back({box, [](const InputEvent &) {}});
-    if (!n) {
-        m_screen.text(box.x + 2, box.y + 2, "No zones.", Style{}.withFg(m_theme.dim));
-        return;
-    }
-    const int listH = h - 4;
-    m_zones.clamp(n, listH);
-    const std::string cur = m_store.propStr("currentZoneId");
-    for (int i = 0; i < listH && m_zones.top + i < n; ++i) {
-        const int idx = m_zones.top + i;
-        const Json &z = zones[size_t(idx)];
-        const int y = box.y + 2 + i;
-        const bool sel = idx == m_zones.sel;
-        const std::string id = jstr(z, "id");
-        const Rect row{box.x + 1, y, w - 2, 1};
-        if (sel)
-            m_screen.fill(row, Style{}.withBg(m_theme.selBg));
-        m_hits.push_back({row, [this, idx, id](const InputEvent &e) {
-                              if (e.button != 0)
-                                  return;
-                              if (m_zones.sel == idx) {
-                                  m_ipc.setProp("currentZoneId", id);
-                                  m_zonePicker = false;
-                              }
-                              m_zones.sel = idx;
-                          }});
-        const Style base = sel ? Style{}.withBg(m_theme.selBg) : Style{};
-        const std::string state = jstr(z, "state");
-        m_screen.text(box.x + 2, y, id == cur ? "●" : " ", base.withFg(m_theme.accent));
-        m_screen.field(box.x + 4, y, str(z, "name"), id == cur ? base.with(AttrBold) : base, 24);
-        // Per-zone play/pause.
-        const std::string glyph = state == "playing" ? "❚❚" : "▶";
-        m_screen.text(box.x + 29, y, glyph, base);
-        m_hits.push_back({{box.x + 28, y, 4, 1}, [this, id](const InputEvent &e) {
-                              if (e.button == 0)
-                                  m_ipc.call("playpause", Json{{"zone", id}});
-                          }});
-        const Json &np = jget(z, "nowPlaying");
-        std::string what = str(np, "title");
-        if (!jstr(np, "artist").empty())
-            what += " — " + str(np, "artist");
-        m_screen.text(box.x + 33, y, what, base.withFg(m_theme.dim), w - 35);
-    }
-}
-
 void App::drawHelp()
 {
     const int W = m_screen.cols(), H = m_screen.rows();
@@ -1225,17 +1151,30 @@ void App::drawHelp()
         {"d  J  K  c  r", "Queue: remove, move down / up, clear, Roon Radio"},
         {"b  e", "MUSE: bypass / restore, on / off"},
         {"Mouse", "Click to select, again to open; wheel scrolls; bar seeks"},
+        {"v  ^A", "Select rows (library, album, playlist, folders, Listen Later, view-all pages); M the menu of the selection"},
+        {"=", "Play with the first entry of your Play actions list"},
+        {"t", "Artist page: Discography, Recordings, Compositions, Shows, Concerts, View all"},
+        {"D  C  c  i", "Album page: discs, credits of the track, credits, info"},
+        {"i", "Playlist / tag / genre page: info, Edit Focus; J K move a playlist row"},
+        {"p  b", "Listen Later: jump to the played items, back to my list"},
+        {"/  O", "Tags: filter; owner, Shared Tags and sort"},
+        {"H", "Queue: back to the current row"},
+        {"F9  F10", "Live Radio (/ filters, M the station menu), the menu (Exports, Bookmarks ...)"},
         {"q  Ctrl+C", "Quit"},
     };
     const int n = int(sizeof lines / sizeof lines[0]);
     const int w = std::min(W - 2, 78), h = std::min(H, n + 2);
     const Rect box{(W - w) / 2, (H - h) / 2, w, h};
+    const int vis = h - 2;
+    m_helpTop = std::clamp(m_helpTop, 0, std::max(0, n - vis));
     m_screen.fill({0, box.y, W, box.h}, Style{});
     m_screen.box(box, Style{}.withFg(m_theme.rule));
     m_screen.text(box.x + 2, box.y, " Keys ", Style{}.with(AttrBold));
-    for (int i = 0; i < n && i < h - 2; ++i) {
-        m_screen.field(box.x + 2, box.y + 1 + i, lines[i][0], Style{}.withFg(m_theme.accent), 16);
-        m_screen.text(box.x + 19, box.y + 1 + i, lines[i][1], Style{}, w - 21);
+    if (n > vis)
+        m_screen.text(box.x + w - 22, box.y, " j/k scroll  Esc close ", Style{}.withFg(m_theme.dim));
+    for (int i = 0; i < vis && m_helpTop + i < n; ++i) {
+        m_screen.field(box.x + 2, box.y + 1 + i, lines[m_helpTop + i][0], Style{}.withFg(m_theme.accent), 16);
+        m_screen.text(box.x + 19, box.y + 1 + i, lines[m_helpTop + i][1], Style{}, w - 21);
     }
     m_hits.push_back({{0, 0, W, H}, [this](const InputEvent &) { m_help = false; }});
 }
@@ -1271,6 +1210,18 @@ bool App::handleView(const InputEvent &e)
         case 'Q': return "queue";
         case 'S': return "shuffle";
         case 'R': return "radio";
+        case '=': {   // ST-123: the first entry of the saved Play actions list of this kind of page
+            const std::string cat = m_view == View::Album ? "albums"
+                                    : m_view == View::Artist ? "composers_artists"
+                                    : m_view == View::Library ? (m_libTab == 0 ? "albums" : m_libTab == 2 ? "tracks_and_performances" : m_libTab == 4 ? "compositions" : "composers_artists")
+                                    : m_view == View::Browse ? (m_drillKind == "tag" ? "tags" : "playlists") : "albums";
+            for (const auto &c : jget(m_store.prop("playActions"), "categories"))
+                if (jstr(c, "id") == cat && jget(c, "items").is_array() && !jget(c, "items").empty()) {
+                    const std::string first = jstr(jget(c, "items")[0]);
+                    return first == "nowFromHere" ? "now" : first == "nextFromHere" ? "next" : first == "queueFromHere" ? "queue" : first;
+                }
+            return "now";
+        }
         default: return {};
         }
     };

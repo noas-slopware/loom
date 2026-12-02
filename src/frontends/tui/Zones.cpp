@@ -33,7 +33,8 @@ void App::openZoneList()
         ids->clear();
         const Json &zones = m_store.prop("zones");
         if (!zones.is_array() || zones.empty()) {
-            rows.push_back(pText("No zones yet. Is loomd connected to a Roon Core?", true));
+            rows.push_back(pText("No audio devices found", true));   // NP-03: with a button "Audio" to the devices
+            rows.push_back(pItem("Audio", "", [this] { openAudioDevices(); }));
             return;
         }
         const std::string cur = m_store.propStr("currentZoneId");
@@ -399,8 +400,8 @@ void App::openZoneSetup(const std::string &kind, const std::string &endpoint)
                 rows.push_back(pField("Bridge device", s(dev, "bridgedDeviceName"), nullptr));
             const Json &prod = jget(dev, "product");
             if (jbool(dev, "supportsProduct"))
-                rows.push_back(pField("Identify this device", jstr(prod, "name").empty() ? std::string("Unidentified device") : s(prod, "name"), [this] {
-                    openPrompt("Search by model name or manufacturer", "", [this](const std::string &f) { openProductPicker(base::trimmed(f)); });
+                rows.push_back(pField("Identify this device", jstr(prod, "name").empty() ? std::string("Unidentified device") : s(prod, "name"), [this, dev] {
+                    openProductPicker("", jstr(dev, "deviceOid"), false, jstr(dev, "deviceName"));
                 }));
             for (const auto &f : jget(dev, "fields")) {
                 if (jbool(f, "advanced") && !*advanced)
@@ -486,26 +487,91 @@ void App::openZoneSetup(const std::string &kind, const std::string &endpoint)
     });
 }
 
-void App::openProductPicker(const std::string &filter)
+// ZN-92: Roon's device picker ("Find your device", or "Enable this device" in the enable flow). `deviceOid` is the audio
+// device whose auto-detected "Possible matches" are listed; `enable` makes a pick enable that device with the product.
+void App::openProductPicker(const std::string &filter, const std::string &deviceOid, bool enable, const std::string &deviceName)
 {
-    m_ipc.call("zoneSetupProducts", Json{{"filter", filter}});
-    pushPanel("Find your device", [this, filter](std::vector<PRow> &rows) {
-        addWrapped(rows, "By selecting your device Roon can use the proper artwork and audio settings for your setup.", true);
-        rows.push_back(pItem("Search: " + (filter.empty() ? std::string("(all)") : sanitize(filter)), "", [this] {
-            popPanel();
-            openPrompt("Search by model name or manufacturer", "", [this](const std::string &f) { openProductPicker(base::trimmed(f)); });
+    struct St {
+        std::string filter, vendor, vendorName;
+        bool vendors = false;
+    };
+    auto st = std::make_shared<St>();
+    st->filter = filter;
+    auto load = [this, st, deviceOid] {
+        Json a = Json::object();
+        if (!st->filter.empty())
+            a["filter"] = st->filter;
+        if (!st->vendor.empty())
+            a["vendor"] = st->vendor;
+        else if (!deviceOid.empty() && st->filter.empty())
+            a["device"] = deviceOid;   // "Possible matches": what the Core auto-detected for this device
+        m_ipc.call("zoneSetupProducts", a);
+    };
+    load();
+    m_ipc.call("zoneSetupVendors", deviceOid.empty() ? Json::object() : Json{{"device", deviceOid}});
+    pushPanel(enable ? "Enable this device" : "Find your device", [this, st, load, deviceOid, enable, deviceName](std::vector<PRow> &rows) {
+        addWrapped(rows, enable ? "To finish enabling this device, choose your product below so that Roon can use the proper artwork and audio settings for your setup."
+                                : "By selecting your device Roon can use the proper artwork and audio settings for your setup.", true);
+        if (!deviceName.empty())
+            rows.push_back(pField("Device name", sanitize(deviceName), nullptr));
+        const Json &setup = jget(m_store.prop("zoneSetup"), "setup");
+        const Json &cur = jget(jget(setup, "device"), "product");
+        if (!enable && jstr(cur, "name").size()) {
+            rows.push_back(pField("Current device", s(cur, "name"), nullptr));
+            rows.push_back(pItem("Clear", "", [this] { m_ipc.call("zoneSetupIdentify", Json{{"product", nullptr}}); }));
+        }
+        rows.push_back(pField("Search by model name or manufacturer", sanitize(st->filter), [this, st, load] {
+            openPrompt("Search by model name or manufacturer", st->filter, [st, load](const std::string &f) {
+                st->filter = base::trimmed(f);
+                load();
+            });
         }));
-        const Json &products = jget(m_store.prop("zoneSetup"), "products");
-        if (!products.is_array() || products.empty())
-            rows.push_back(pText("No devices found that match \"" + sanitize(filter) + "\"", true));
-        for (const auto &p : products) {
-            const std::string oid = jstr(p, "oid");
-            rows.push_back(pItem(s(p, "name"), s(p, "vendor"), [this, oid] {
+        if (!st->vendor.empty())
+            rows.push_back(pItem("Back to all manufacturers", sanitize(st->vendorName), [st, load] {
+                st->vendor.clear();
+                st->vendors = false;
+                load();
+            }));
+        if (!st->filter.empty())
+            rows.push_back(pText("Filtered on \"" + sanitize(st->filter) + "\"", true));
+        const Json &zs = m_store.prop("zoneSetup");
+        const Json &products = jget(zs, "products");
+        auto pick = [this, enable, deviceOid](const std::string &oid) {
+            if (enable)
+                m_ipc.call("enableAudioDeviceAs", Json{{"oid", deviceOid}, {"product", oid.empty() ? Json(nullptr) : Json(oid)}});
+            else
                 m_ipc.call("zoneSetupIdentify", Json{{"product", oid}});
-                popPanel();
+            popPanel();
+        };
+        if (products.is_array() && !products.empty())
+            rows.push_back(pHead(st->vendor.empty() && st->filter.empty() ? "Possible matches" : "Products"));
+        if (products.is_array() && !products.empty()) {
+            for (const auto &p : products) {
+                const std::string oid = jstr(p, "oid");
+                rows.push_back(pItem(s(p, "name"), s(p, "vendor"), [pick, oid] { pick(oid); }));
+            }
+        } else if (!st->filter.empty() || !st->vendor.empty()) {
+            rows.push_back(pText("No devices found that match \"" + sanitize(st->filter) + "\"", true));
+            rows.push_back(pItem("Reset filter", "", [st, load] {
+                st->filter.clear();
+                st->vendor.clear();
+                load();
             }));
         }
-    }, "Enter: this one   Esc: back");
+        if (st->vendor.empty() && st->filter.empty()) {
+            rows.push_back(pHead("All manufacturers"));
+            for (const auto &v : jget(zs, "vendors")) {
+                const std::string oid = jstr(v, "oid"), name = jstr(v, "name");
+                rows.push_back(pItem(s(v, "name"), "", [st, load, oid, name] {
+                    st->vendor = oid;
+                    st->vendorName = name;
+                    load();
+                }));
+            }
+        }
+        if (enable)
+            rows.push_back(pItem("My device isn't here", "", [pick] { pick(""); }));
+    }, "Enter: choose   Esc: back");
 }
 
 // --- audio devices (Settings > Audio) -------------------------------------------------------------------------------------------
@@ -523,10 +589,34 @@ void App::openAudioDevices()
             rows.push_back(pHead(host + (jbool(g, "refreshing") ? "  Refreshing..." : "")));
             if (jbool(g, "isCore"))
                 addWrapped(rows, "These devices are connected to your Roon Server directly.", true);
+            if (jbool(g, "softwareOlder")) {   // ZN-119
+                addWrapped(rows, "Warning: The software running on this PC is older than the software managing your Audio devices.");
+                for (size_t i = rows.size(); i > 0 && rows[i - 1].kind == PRow::Text && rows[i - 1].text.size(); --i)
+                    rows[i - 1].err = true;
+            }
             if (jstr(g, "oid").size() || jstr(g, "machineId").size())
                 rows.push_back(pItem("Scan for devices", "", [this, server = jstr(g, "oid")] { m_ipc.call("audioDeviceRefresh", Json{{"server", server}}); }));
+            // ZN-112: the devices Roon marks not shown (uncommon) are folded: Show all / Show <n> more / Hide <n>.
+            int hidden = 0, common = 0;
+            for (const auto &d : jget(g, "devices"))
+                (jget(d, "shown").is_boolean() && !jbool(d, "shown") ? hidden : common)++;
+            if (g.contains("hiddenCount"))
+                hidden = jint(g, "hiddenCount");
+            const std::string gk = jstr(g, "oid") + "|" + jstr(g, "host");
+            const bool showAll = m_deviceShowAll.count(gk) > 0;
+            if (hidden > 0 && common == 0 && !showAll)
+                addWrapped(rows, "No commonly used devices found. Click to see all available Audio devices.", true);
+            if (hidden > 0)
+                rows.push_back(pItem(showAll ? "Hide " + std::to_string(hidden) : common == 0 ? "Show all" : "Show " + std::to_string(hidden) + " more", "", [this, gk, showAll] {
+                    if (showAll)
+                        m_deviceShowAll.erase(gk);
+                    else
+                        m_deviceShowAll.insert(gk);
+                }));
             std::string section;
             for (const auto &d : jget(g, "devices")) {
+                if (jget(d, "shown").is_boolean() && !jbool(d, "shown") && !showAll)
+                    continue;
                 const std::string sec = jstr(d, "listSection");
                 if (sec != section && !sec.empty() && sec != "raatServer") {
                     section = sec;
@@ -562,8 +652,17 @@ void App::openAudioDevices()
 void App::enableDevice(const Json &d)
 {
     const std::string oid = jstr(d, "oid");
-    if (jstr(d, "productState") == "candidate_match") {
-        m_ipc.call("enableAudioDeviceAs", Json{{"oid", oid}, {"product", nullptr}});
+    if (jbool(d, "notCertified")) {   // ZN-105: Roon's dialog for a Roon Ready device that is not certified yet
+        pushPanel("There's a problem with this device.", [this, d](std::vector<PRow> &rows) {
+            rows.push_back(pHead(s(d, "name") + (s(d, "ip").empty() ? "" : " · " + s(d, "ip"))));
+            addWrapped(rows, "Unfortunately, the manufacturer has not yet completed certification for this device.");
+            addWrapped(rows, "Contact your device's manufacturer to find out when they expect this device to be certified for use with Roon.", true);
+            rows.push_back(pItem("Close", "", [this] { popPanel(); }));
+        }, "Enter: choose   Esc: close");
+        return;
+    }
+    if (jstr(d, "productState") == "candidate_match") {   // ZN-98: choose the product first, then the device is enabled with it
+        openProductPicker("", oid, true, jstr(d, "name"));
         return;
     }
     if (jbool(d, "requiresPassword") || jstr(d, "deviceType") == "AirPlayAudioDevice") {

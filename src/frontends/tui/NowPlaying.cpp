@@ -73,8 +73,15 @@ void App::openNowPlayingPages()
                     q += "  CORRUPT";
                 if (!q.empty())
                     rows.push_back(pField("Format", q, nullptr));
-                if (jdouble(f, "loudnessRange") > 0)
-                    rows.push_back(pField("Dynamic range", std::to_string(int(jdouble(f, "loudnessRange"))) + " dB", nullptr));
+                {   // NP-35: "<n.n> LU" ("0.0 LU" when unknown); Enter explains it (Roon's loudness menu)
+                    char lu[32];
+                    snprintf(lu, sizeof lu, "%.1f LU", jdouble(f, "loudnessRange"));
+                    rows.push_back(pItem("Dynamic range", lu, [this] {
+                        pushPanel("Dynamic range", [this](std::vector<PRow> &rs) {
+                            addWrapped(rs, "Dynamic range measures the difference in volume between the softest and the loudest portions of a track or album. It is most useful when comparing different releases of the same material.");
+                        }, "Enter: choose   Esc: back");
+                    }));
+                }
             }
             const client2::Model *q = m_store.findModel("queue");
             for (int i = 0; q && i < q->count(); ++i)
@@ -118,12 +125,30 @@ void App::openNowPlayingPages()
             if (jget(file, "performers").empty())
                 rows.push_back(pText("The photo shows in the GUI frontends; the performers are listed here.", true));
         } else if (page == "Composition") {
-            rows.push_back(pHead(s(np, "title")));
+            const Json &comp = jget(info, "composition");
+            rows.push_back(pHead(s(comp, "title").empty() ? s(np, "title") : s(comp, "title")));
             for (const auto &c : jget(info, "composedBy"))
                 rows.push_back(pItem("Composed by " + s(c, "name"), "", [this, k = jstr(c, "key")] {
                     closePanels();
                     openArtist(k);
                 }));
+            // NP-43: the work's description (Roon's localized text blocks), one block per source.
+            if (jget(comp, "texts").is_array() && !jget(comp, "texts").empty()) {
+                for (const auto &t : jget(comp, "texts")) {
+                    rows.push_back(pHead("About this composition" + (s(t, "source").empty() ? std::string() : " · " + s(t, "source"))));
+                    addWrapped(rows, jstr(t, "text"));
+                    for (const auto &m : jget(t, "mentions"))
+                        rows.push_back(pItem("Mentioned in this description: " + s(m, "name"), "", [this, k = jstr(m, "key"), kind = jstr(m, "kind")] {
+                            closePanels();
+                            if (kind == "artist" || kind == "composer")
+                                openArtist(k);
+                            else if (kind == "work")
+                                openWork(k);
+                        }));
+                }
+            } else {
+                rows.push_back(pText("Composition description", true));
+            }
             const Json &a = jget(file, "album");
             if (jget(a, "workKey").is_string())
                 rows.push_back(pItem("Open the composition", "", [this, k = jstr(a, "workKey")] { openWork(k); }));
