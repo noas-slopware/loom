@@ -196,6 +196,7 @@ qt_add_qml_module(loom-dms
         qml/pages/ArtistsPage.qml
         qml/pages/AlbumPage.qml
         qml/pages/SearchPage.qml
+        qml/shell/SearchPopup.qml
         qml/pages/PlaylistsPage.qml
         qml/pages/NowPlayingPage.qml
         qml/pages/PlaceholderPage.qml

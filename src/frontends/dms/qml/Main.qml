@@ -196,6 +196,25 @@ ApplicationWindow {
 
     // Used by --screenshot.
     function openShareLink(url) { shellA.openShareLink(String(url)); }
+    // --press "<text>@<ms>" (test hook, --dry-run / --mock only): run the visible button or menu entry with that label
+    // through its own handler, for controls a synthetic click cannot reach.
+    function pressText(t) {
+        function walk(it) {
+            if (!it || !it.visible) return false;
+            if (typeof it.pick === "function" && it.modelData && it.modelData.text === t) { it.pick(); return true; }
+            if ((it.text === t || (it.text === undefined && it.tooltip === t)) && it.enabled !== false && typeof it.clicked === "function" && it.width > 0) { it.clicked(); return true; }
+            const kids = it.children || [];
+            for (let i = kids.length - 1; i >= 0; i--) if (walk(kids[i])) return true;   // topmost sibling first
+            return false;
+        }
+        // A popup's content is not among the overlay's QML children: the shell keeps the open DDialog / DMenu popups.
+        for (let i = popupStack.length - 1; i >= 0; i--) if (walk(popupStack[i].contentItem)) return true;
+        return walk(win.contentItem);
+    }
+    property var popupStack: []
+    function popupOpened(p) { popupStack = popupStack.filter(x => x !== p).concat([p]); }
+    function popupClosed(p) { popupStack = popupStack.filter(x => x !== p); }
+
     function showPage(name) {
         if (name.startsWith("a-")) { shellA.hook(name.slice(2)); return; }   // group A hooks (shell/ShellA.qml)
         // DUXROON_SHOT_SORTS="albums=added,albums=added": pick sorts through the real handler first.
@@ -315,7 +334,9 @@ ApplicationWindow {
         case "search": navigate("search", { terms: win.hookArg("--terms"), section: win.hookArg("--section") }); searchShot.start(); break;
         // Autocomplete dropdown (mock socket): types --terms (default "kessoku") into the field.
         case "searchsuggest": navigate("search", { terms: "" }); hookShot.interval = 1200; hookShot.step = () => pageLoader.item.hookType(win.hookArg("--terms") || "kessoku"); hookShot.start(); break;
-        case "searchnew": navigate("search", { terms: "" }); break;   // what Ctrl+F and the Search FAB do
+        case "searchnew": navigate("search", { terms: "" }); break;
+        case "searchpopup": openSearchPopup(); break;
+        case "searchpopup-type": openSearchPopup(); searchPopup.hookType("kess"); break;   // what Ctrl+F and the Search FAB do
         case "back": back(); break;
         // Mock only: the recents ✕ / Clear all / Enter, through the page's own handlers.
         case "searchremove":
@@ -475,6 +496,7 @@ ApplicationWindow {
             "queue-parts-menu": { page: "albums", queue: true, parts: true, partMenu: true },
             "queue-picker": { page: "albums", queue: true, picker: "playlist" },
             "queue-picker-tag": { page: "albums", queue: true, picker: "tag" },
+            "picker-dups": { page: "albums", picker: "dups" },
             "export-item": { page: "albums", dialog: "export" },
             "images": { page: "albums", dialog: "images" },
             "confirm-cover": { page: "albums", dialog: "cover" },
@@ -512,6 +534,7 @@ ApplicationWindow {
                 return;
             }
             if (sp.calls) { callsShot.step = 0; callsShot.start(); return; }
+            if (sp.picker === "dups") { playlistPicker.overlayHost = Overlay.overlay; playlistPicker.openFor("album", "14671", {}, true); playlistPicker.pick("5002"); return; }
             if (sp.picker) { queuePickerDlg.begin(sp.picker); return; }
             if (sp.parts) {
                 // The first queue row that offers parts (the mock marks one), opened as "View parts..." does.
@@ -1275,7 +1298,7 @@ ApplicationWindow {
         expanded: win.railExpanded
         currentPage: win.current.page
         onNavigateTo: page => { win.drawerOpen = false; win.navigate(page, {}); }
-        onSearch: { win.drawerOpen = false; win.navigate("search", { terms: "" }); }
+        onSearch: { win.drawerOpen = false; win.openSearchPopup(); }
         onOpenPlaylist: oid => { win.drawerOpen = false; win.openPlaylist(oid); }
         onToggle: win.toggleRail()
         onNewPlaylist: playlistActions.newPlaylist()
@@ -1825,6 +1848,27 @@ ApplicationWindow {
 
     function toggleFullScreen() { visibility = visibility === Window.FullScreen ? Window.Windowed : Window.FullScreen; }
     KeyboardShortcutsDialog { id: shortcutsDlg }
+    // Roon's search popup (Ctrl+F, the Search button): autocomplete under the top bar. Phones keep the Search page.
+    SearchPopup {
+        id: searchPopup
+        parent: Overlay.overlay
+        onOpenSearch: t => { win.navigate("search", { terms: t }); Roon.search(t); }
+        onOpenItem: it => win.openSearchItem(it)
+    }
+    function openSearchPopup() { if (compact) navigate("search", { terms: "" }); else searchPopup.begin(); }
+    function openSearchItem(item) {
+        switch (item.kind) {
+        case "artist": case "composer": openArtist(item.key); break;
+        case "album": openAlbum(item.key); break;
+        case "work": openWork(item.key); break;
+        case "track": if (item.albumKey) openAlbum(item.albumKey); break;
+        case "playlist": openPlaylist(item.oid); break;
+        case "genre": navigate("genre", { name: item.title }); break;
+        case "tag": if (item.key) openTag(item.key); else navigate("tags", {}); break;
+        case "station": Roon.activateRow(item); break;
+        default: navigate("search", { terms: item.title }); Roon.search(item.title);
+        }
+    }
     // The page's own handlers for Roon's "/" (filter) and Ctrl+G (Focus); a page without one leaves the key alone.
     readonly property bool pageFilters: !!pageLoader.item && typeof pageLoader.item.focusFilter === "function"
     readonly property bool pageFocuses: !!pageLoader.item && typeof pageLoader.item.toggleFocus === "function"
@@ -1841,8 +1885,22 @@ ApplicationWindow {
     Shortcut { sequence: "Ctrl+J"; onActivated: Roon.previous() }
     Shortcut { sequence: "Ctrl+K"; onActivated: Roon.next() }
     Shortcut { sequence: "Ctrl+T"; onActivated: Roon.stop() }
-    Shortcut { sequence: "Ctrl+F"; onActivated: win.navigate("search", { terms: "" }) }
-    Shortcut { sequence: "Ctrl+E"; onActivated: player.showSide("queue") }
+    Shortcut { sequence: "Ctrl+F"; onActivated: win.openSearchPopup() }
+    // Roon's Ctrl+E (GMS_go_queue / GMS_back): the queue when it is not up and a zone is selected, otherwise back to what was behind it.
+    Shortcut {
+        sequence: "Ctrl+E"
+        onActivated: {
+            if (win.queueOpen && win.sideTab === "queue") win.queueOpen = false;
+            else if (!!Roon.currentZoneId) { win.sideTab = "queue"; win.queueOpen = true; }
+        }
+    }
+    // Roon's TAB: shows or hides the sidebar and hides the zone picker, while no control has the keyboard focus (so Tab
+    // still moves focus between controls). Ctrl+\ does the same.
+    Shortcut {
+        sequence: "Tab"
+        enabled: !win.activeFocusItem || win.activeFocusItem === win.contentItem
+        onActivated: { zonePicker.close(); win.toggleRail(); }
+    }
     Shortcut { sequence: "Ctrl+Y"; onActivated: win.navigate("history", {}) }
     // Roon's Ctrl-I: the editor for what the page shows (the open album).
     Shortcut { sequence: "Ctrl+I"; enabled: win.current.page === "album" && !!Roon.album.oid; onActivated: win.openEditor("album", Roon.album.oid) }
