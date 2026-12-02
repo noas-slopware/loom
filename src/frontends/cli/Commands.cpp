@@ -1667,6 +1667,102 @@ int cmdSetting(App &a)
     });
 }
 
+// --- delete ----------------------------------------------------------------------------------------
+// Roon's delete flow: preview (what would go), confirmation, result. Nothing is deleted without --yes,
+// which stands for the "I understand" box and the Yes button.
+
+int cmdDelete(App &a)
+{
+    const std::string kind = a.o.arg(0);
+    if (a.o.args.size() != 2 || (kind != "album" && kind != "track"))
+        return Usage;
+    const std::string oid = a.o.arg(1);
+    std::vector<int> select;
+    const bool haveSelect = a.o.values.count("select");
+    if (haveSelect) {
+        std::string s = a.o.value("select");
+        size_t i = 0;
+        while (i <= s.size()) {
+            size_t e = s.find(',', i);
+            if (e == std::string::npos)
+                e = s.size();
+            const auto n = base::parseInt32(s.substr(i, e - i));
+            if (!n || *n < 0) {
+                std::fprintf(stderr, "loom: --select takes item numbers like 0,2,3 (the index column of --json)\n");
+                return Usage;
+            }
+            select.push_back(*n);
+            i = e + 1;
+        }
+    }
+    return a.run("full", [&a, kind, oid, select, haveSelect] {
+        auto stage = std::make_shared<int>(0);   // 0 preview asked, 1 confirm sent
+        auto finish = [&a](int code, const std::string &msg) {
+            a.ipc.call("clearDeletePreview");
+            a.fail(code, msg);
+        };
+        a.store.propChanged.connect([&a, stage, finish, select, haveSelect](const std::string &n) {
+            if (n == "deletePreview" && *stage == 0) {
+                const Json &p = a.store.prop("deletePreview");
+                if (!jbool(p, "open"))
+                    return;
+                *stage = 1;
+                a.disarmTimeout();
+                if (haveSelect)
+                    a.ipc.call("setDeleteSelection", Json{{"indexes", select}});
+                const Json &counts = jget(p, "counts");
+                const bool streamingOnly = jint(counts, "local") == 0;
+                if (a.o.json) {
+                    a.printJson(p);
+                } else {
+                    a.out(a.bold(sanitize(jstr(p, "title"))));
+                    const Json &sum = jget(p, "summary");
+                    if (sum.is_array())
+                        for (const auto &l : sum)
+                            a.out("  " + sanitize(l.is_string() ? l.get<std::string>() : jstr(l, "text")));
+                    else if (sum.is_string())
+                        a.out("  " + sanitize(sum.get<std::string>()));
+                    for (const auto &it : jget(p, "items"))
+                        if (!jbool(it, "selectable"))
+                            a.out(a.dim("  not deleted: " + sanitize(jstr(it, "title")) + " (" + sanitize(jstr(it, "reason")) + ")"));
+                }
+                if (!a.o.flag("yes")) {
+                    finish(Failed, std::string(streamingOnly ? "Remove from library? " : "Are you sure you want to delete these tracks? ")
+                                       + "This action cannot be undone. Run it again with --yes to go ahead; nothing was deleted.");
+                    return;
+                }
+                if (jint(p, "count") == 0 && !haveSelect) {
+                    finish(Failed, "No items selected. View items to view unselected items.");
+                    return;
+                }
+                a.store.propChanged.connect([&a, finish](const std::string &m) {
+                    if (m != "deleteResult")
+                        return;
+                    const Json &r = a.store.prop("deleteResult");
+                    if (!r.is_object() || r.empty())
+                        return;
+                    if (a.o.json)
+                        a.printJson(r);
+                    const Json &failed = jget(r, "failed");
+                    if (!a.o.json) {
+                        a.out("Deleted: " + std::to_string(jint(r, "ok")));
+                        if (failed.is_array() && !failed.empty()) {
+                            a.out("Some tracks were not deleted");
+                            for (const auto &f : failed)
+                                a.out("  " + sanitize(jstr(f, "title")) + "  " + sanitize(jstr(f, "reason")));
+                        }
+                    }
+                    finish(failed.is_array() && !failed.empty() ? Failed : Ok, "");
+                });
+                a.armTimeout(a.o.timeoutMs, "the delete result");
+                a.ipc.call("confirmDelete");
+            }
+        });
+        a.armTimeout(a.o.timeoutMs, "the delete preview");
+        a.ipc.call("previewDelete", Json{{"kind", kind}, {"oid", oid}});
+    });
+}
+
 } // namespace
 
 int runCommand(App &a)
@@ -1677,7 +1773,7 @@ int runCommand(App &a)
         {"volume", cmdVolume}, {"zone", cmdZone}, {"queue", cmdQueue}, {"radio", cmdRadio},
         {"search", cmdSearch}, {"library", cmdLibrary}, {"favorite", cmdFavorite}, {"lyrics", cmdLyrics},
         {"muse", cmdMuse}, {"signal-path", cmdSignalPath}, {"history", cmdHistory}, {"listen-later", cmdListenLater},
-        {"open", cmdOpen}, {"watch", cmdWatch}, {"core", cmdCore}, {"raw", cmdRaw}, {"setting", cmdSetting},
+        {"open", cmdOpen}, {"watch", cmdWatch}, {"core", cmdCore}, {"raw", cmdRaw}, {"setting", cmdSetting}, {"delete", cmdDelete},
     };
     bool handled = false;
     const int vr = runVerb(a, &handled);

@@ -84,14 +84,14 @@
     {"backup", "schedule-remove", "oid:s", "backupScheduleRemove", nullptr, nullptr, nullptr, "ST-176", "This removes the backup schedule.", "Remove a schedule."},
 
     // ---- audio devices and displays ------------------------------------------------------------------------------
-    {"audio", "list", "", nullptr, "audioDevices.devices", "name,kind,statusText:Status,zoneName:Zone,connectionText:Connection,outputText:Output,oid", nullptr, "ZN-96 ZN-99 ZN-102 ZN-103 ZN-113", nullptr, "List the audio devices."},
+    {"audio", "list", "", nullptr, "audioDevices.devices", "name,kind,statusText:Status,zoneName:Zone,connectionText:Connection,outputText:Output,hdmiText:HDMI,notCertified:Uncertified,listSection:Section,oid", nullptr, "ZN-96 ZN-99 ZN-101 ZN-102 ZN-103 ZN-104 ZN-113 ZN-114 ZN-115", nullptr, "List the audio devices."},
     {"audio", "enable", "oid:s ?password:p", "enableAudioDevice", nullptr, nullptr, nullptr, "ZN-97 ZN-118", nullptr, "Enable a device (PASSWORD is the AirPlay code; - reads stdin)."},
     {"audio", "disable", "oid:s ?deviceType:s", "disableAudioDevice", nullptr, nullptr, nullptr, "ZN-110", nullptr, "Disable a device."},
     {"audio", "retry", "oid:s", "retryAudioDevice", nullptr, nullptr, nullptr, "ZN-107", nullptr, "Retry a failed device."},
     {"audio", "remove", "oid:s", "removeAudioDevice", nullptr, nullptr, nullptr, "ZN-108", "This removes the device.", "Remove a device (HQPlayer)."},
     {"audio", "force-exit", "oid:s", "forceExitAudioDevice", nullptr, nullptr, nullptr, "ZN-109", nullptr, "Force exit a RAAT device."},
     {"audio", "scan", "server:s", "audioDeviceRefresh", nullptr, nullptr, nullptr, "ZN-133", nullptr, "Scan for devices on an audio server (its oid)."},
-    {"display", "list", "", nullptr, "displays", "oid,name,type,enabled,active,lyrics,activeZoneName:Zone", nullptr, "ZN-122 ZN-125 ZN-126", nullptr, "List the displays."},
+    {"display", "list", "", nullptr, "displays", "oid,name,type,enabled,active,lyrics,activeZoneName:Zone", nullptr, "ZN-122 ZN-125 ZN-126 ST-160 ST-161", nullptr, "List the displays."},
     {"display", "rename", "oid:s name:r", "renameDisplay", nullptr, nullptr, nullptr, "ZN-127 ZN-130", nullptr, "Rename a display."},
     {"display", "enable", "oid:s", R"J([["setDisplayEnabled",{"oid":"$oid","enabled":true}]])J", nullptr, nullptr, nullptr, "ZN-128", nullptr, "Enable a display."},
     {"display", "disable", "oid:s", R"J([["setDisplayEnabled",{"oid":"$oid","enabled":false}]])J", nullptr, nullptr, nullptr, "ZN-128", nullptr, "Disable a display."},

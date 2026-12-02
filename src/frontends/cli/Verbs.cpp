@@ -532,6 +532,10 @@ void printValue(App &a, const Verb &v, const Json &val)
         return;
     }
     const std::vector<Col> cols = parseCols(v.cols);
+    if (val.is_null()) {
+        a.out(a.dim("Nothing here."));
+        return;
+    }
     if (val.is_array()) {
         if (val.empty()) {
             a.out(a.dim("Nothing here."));
@@ -568,9 +572,13 @@ void printValue(App &a, const Verb &v, const Json &val)
     }
     if (val.is_object()) {
         if (cols.empty()) {
-            for (auto it = val.begin(); it != val.end(); ++it)
-                if (!it.value().is_object() && !(it.value().is_array() && !it.value().empty() && it.value()[0].is_object()))
-                    a.out(fitCols(it.key(), 24) + " " + scalarText(it.value()));
+            for (auto it = val.begin(); it != val.end(); ++it) {
+                const Json &x = it.value();
+                if (x.is_array() && !x.empty() && x[0].is_object())
+                    a.out(fitCols(it.key(), 24) + " " + std::to_string(x.size()) + (x.size() == 1 ? " item" : " items"));
+                else if (!x.is_object())
+                    a.out(fitCols(it.key(), 24) + " " + scalarText(x));
+            }
             return;
         }
         int w = 0;
@@ -590,6 +598,15 @@ bool failureWords(const std::string &m)
         if (m.find(w) != std::string::npos)
             return true;
     return false;
+}
+
+Json modelRows(App &a, const std::string &id)
+{
+    Json out = Json::array();
+    if (const client2::Model *m = a.store.findModel(id))
+        for (int i = 0; i < m->count(); ++i)
+            out.push_back(m->row(i));
+    return out;
 }
 
 const Verb *findVerb(const std::string &cmd, const std::string &sub)
@@ -636,23 +653,36 @@ int runVerb(App &a, bool *handled)
         }
         // Reader.
         if (v->prop) {
+            std::string propPath = v->prop;
+            for (auto it = b.values.begin(); it != b.values.end(); ++it) {
+                const std::string tok = "$" + it.key();
+                for (size_t at; (at = propPath.find(tok)) != std::string::npos;)
+                    propPath.replace(at, tok.size(), it.value().is_string() ? it.value().get<std::string>() : "");
+            }
             auto finished = std::make_shared<bool>(false);
-            auto print = [&a, v, finished] {
+            auto print = [&a, v, finished, propPath] {
                 if (*finished)
                     return;
                 *finished = true;
                 a.disarmTimeout();
-                printValue(a, *v, pathGet(a.store.props(), v->prop));
+                printValue(a, *v, propPath.starts_with("model:") ? modelRows(a, propPath.substr(6)) : pathGet(a.store.props(), propPath));
                 if (v->close && *v->close)
                     a.ipc.call(v->close);
                 a.done(Ok);
             };
-            const std::string top = std::string(v->prop).substr(0, std::string(v->prop).find('.'));
+            const std::string top = propPath.substr(0, propPath.find('.'));
+            const bool isModel = top.starts_with("model:");
             if (v->load && *v->load) {
                 a.store.propChanged.connect([top, print](const std::string &n) {
                     if (n == top)
                         print();
                 });
+                if (isModel)
+                    a.store.modelChanged.connect([&a, top, print](const std::string &id, const client2::ModelChange &c) {
+                        const client2::Model *m = a.store.findModel(id);
+                        if (id == top.substr(6) && c.reset && m && !m->loading)
+                            print();
+                    });
                 a.awaitMessage(2500, [print](const std::string &) { print(); });
                 std::vector<CallSpec> pre = buildCalls(Verb{v->cmd, v->sub, v->spec, v->load, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr},
                                                        spec, b.values);

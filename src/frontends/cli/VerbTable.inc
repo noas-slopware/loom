@@ -16,6 +16,20 @@ const Noun kNouns[] = {
     {"backup", "Show backup schedules and status, back up now, find, restore and delete backups."},
     {"audio", "List the audio devices and enable, disable, retry or remove one."},
     {"display", "List the displays (cast devices) and rename, enable or set lyrics on one."},
+    {"album", "Show an album page: its facts, tracks and documents."},
+    {"artist", "Show an artist page: facts, top tracks, discography, related artists."},
+    {"genre", "List the genres and show a genre page."},
+    {"work", "Show a composition page."},
+    {"mix", "Show a Daily Mix."},
+    {"now", "Show who made the playing track."},
+    {"home", "Show Home's cards: recents, picks, mixes, stats, recommendations."},
+    {"discover", "Show and reload Discover's shelves."},
+    {"autocomplete", "What Search suggests while you type."},
+    {"share", "Make a share link or open one."},
+    {"export", "Export items or the queue and show the running export."},
+    {"track", "Show the credits and file info of a track."},
+    {"folder", "List the library's folder browser."},
+    {"shelf", "List a streaming shelf (TIDAL, Qobuz, KKBOX, nugs)."},
 };
 
 const Verb kVerbs[] = {
@@ -51,7 +65,7 @@ const Verb kVerbs[] = {
     {"queue", "skip", "zone:Z", "skip", nullptr, nullptr, nullptr, "NP-08", nullptr, "Skip, for streams that only skip."},
     {"radio", "library-only", "on:b", "setRadioLibraryOnly", nullptr, nullptr, nullptr, "NP-76", nullptr, "Limit Roon Radio to the library."},
     {"radio", "explicit-filter", "on:b", "setRadioExplicitFilter", nullptr, nullptr, nullptr, "NP-78", nullptr, "Filter explicit content in Roon Radio."},
-    {"radio", "thumb", "id:s up:b", "radioThumb", nullptr, nullptr, nullptr, "NP-79", nullptr, "Thumbs up (on) or down (off) for a radio recommendation."},
+    {"radio", "thumb", "id:s up:b", "radioThumb", nullptr, nullptr, nullptr, "NP-79 NP-32", nullptr, "Thumbs up (on) or down (off) for a radio recommendation."},
     {"radio", "feedback", "id:s key:s", "radioFeedback", nullptr, nullptr, nullptr, "NP-80", nullptr, "Send a thumbs-down reason for a recommendation."},
 
     // ---- bookmarks, profiles, messages, alerts ------------------------------------------------------
@@ -78,4 +92,6 @@ const Verb kVerbs[] = {
     {"listen-later", "threshold", "key:k(duration|percent) value:n", "listenLaterThreshold", nullptr, nullptr, nullptr, "HM-66 ST-31", nullptr, "When an item counts as played: after duration seconds or percent (0 to 1)."},
     {"listen-later", "prefs", "", nullptr, "listenLaterPrefs", "duration:Seconds,percent:Percent", nullptr, "HM-66 HM-67", nullptr, "Show when Listen Later items are marked as played."},
 #include "VerbTable2.inc"
+#include "VerbTable3.inc"
+#include "VerbTable4.inc"
 };

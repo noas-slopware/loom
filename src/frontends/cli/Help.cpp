@@ -60,6 +60,11 @@ const std::vector<CommandHelp> &commands()
          "(VALUE is JSON: true, 3, \"text\", or a plain word). Roon's General preferences are\n"
          "prefs.NAME (prefs.showHidden, prefs.albumFormat, ...). loomd checks the type and sends the\n"
          "new value back to every client."},
+        {"delete", "delete album|track OID [--select N,N] [--yes]", "Delete albums or tracks from disk and streaming favorites (Roon's delete flow).",
+         "Shows what would be deleted: the summary lines and the items that can't be. Without --yes\n"
+         "that is all that happens (exit status 1). --yes stands for Roon's \"This action cannot be\n"
+         "undone\" box and the Yes button. --select takes the index column of `--json` to delete only\n"
+         "those items. Streaming-only items are removed from the library or your favorites instead."},
         {"core", "core [status|update-check]", "Show the Roon Core, or ask it to check for updates.", ""},
         {"raw", "raw METHOD [ARGS_JSON] [--wait-prop NAME]\n       loom raw --send COMMAND_JSON",
          "Send any IPC call (docs/ipc-protocol.md).",
