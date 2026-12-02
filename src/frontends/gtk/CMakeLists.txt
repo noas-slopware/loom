@@ -25,7 +25,7 @@ add_executable(loom-gtk
     app.h app.cpp
     json.h json.cpp
     store.h store.cpp
-    style.h style.cpp
+    style.h style.cpp style_compat.cpp
     widgets.h widgets.cpp
     menus.h menus.cpp
     albumimages.cpp

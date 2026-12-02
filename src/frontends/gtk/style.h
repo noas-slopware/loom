@@ -4,5 +4,7 @@
 namespace loom::gtk {
 
 void loadStyle();
+// The structural rules libadwaita would have supplied, for themes that replace its stylesheet (style_compat.cpp).
+void loadCompatStyle();
 
 } // namespace loom::gtk

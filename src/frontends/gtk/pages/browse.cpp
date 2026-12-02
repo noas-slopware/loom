@@ -22,9 +22,9 @@ constexpr const char *kCss = R"css(
 button.work-card, button.release-card { padding: 12px 14px; }
 button.work-card .work-title, button.release-card .release-artist { font-weight: 700; }
 .field-name { font-size: 0.75em; font-weight: 700; letter-spacing: 0.5px; }
-.source-badge { background-color: alpha(var(--accent-bg-color), 0.16); color: var(--accent-color); border-radius: 9999px;
+.source-badge { background-color: alpha(@accent_bg_color, 0.16); color: @accent_color; border-radius: 9999px;
                 padding: 1px 8px; font-size: 0.75em; font-weight: 700; }
-.genre-tile { border-radius: 12px; background-color: alpha(var(--accent-bg-color), 0.28); }
+.genre-tile { border-radius: 12px; background-color: alpha(@accent_bg_color, 0.28); }
 .genre-tile .tile-scrim.tile-picked { background-image: none; background-color: alpha(@accent_bg_color, 0.55); }
 .genre-tile .tile-scrim { background-image: linear-gradient(to bottom, alpha(black, 0) 25%, alpha(black, 0.72)); }
 .genre-tile label { color: white; text-shadow: 0 1px 3px alpha(black, 0.5); }

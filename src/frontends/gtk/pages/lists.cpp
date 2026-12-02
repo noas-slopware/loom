@@ -233,21 +233,21 @@ flowbox.result-flow > flowboxchild:hover { background-color: alpha(currentColor,
 .result-badge { background-color: alpha(currentColor, 0.10); border-radius: 5px; padding: 0 6px; font-size: 0.72em; font-weight: 700; min-height: 16px; }
 .top-result { padding: 18px; border-radius: 16px; }
 .top-result:hover { background-color: alpha(currentColor, 0.04); }
-.top-kind { background-color: alpha(var(--accent-bg-color), 0.16); color: var(--accent-color); border-radius: 9999px; padding: 2px 12px; font-weight: 600; }
+.top-kind { background-color: alpha(@accent_bg_color, 0.16); color: @accent_color; border-radius: 9999px; padding: 2px 12px; font-weight: 600; }
 .focus-panel { border-radius: 14px; background-color: alpha(currentColor, 0.05); }
 .focus-panel button.focus-value { padding: 5px 8px; min-height: 0; font-weight: normal; border-radius: 8px; }
-.focus-panel button.focus-value.applied label.focus-name { color: var(--accent-color); font-weight: 700; }
+.focus-panel button.focus-value.applied label.focus-name { color: @accent_color; font-weight: 700; }
 .focus-panel button.focus-head { padding: 4px 6px; min-height: 0; }
 .focus-panel .focus-title { font-size: 0.78em; font-weight: 700; letter-spacing: 0.8px; }
-.focus-chip { background-color: alpha(var(--accent-bg-color), 0.16); border-radius: 9999px; padding: 0 2px; min-height: 28px; }
-.focus-chip.exclude { background-color: alpha(var(--error-bg-color), 0.20); }
+.focus-chip { background-color: alpha(@accent_bg_color, 0.16); border-radius: 9999px; padding: 0 2px; min-height: 28px; }
+.focus-chip.exclude { background-color: alpha(@error_bg_color, 0.20); }
 .focus-chip button { min-height: 24px; min-width: 24px; padding: 0; margin: 2px 0; }
 .focus-chip label { font-weight: 600; }
-.tag-badge { border-radius: 14px; background-color: alpha(var(--accent-bg-color), 0.14); color: var(--accent-color); }
+.tag-badge { border-radius: 14px; background-color: alpha(@accent_bg_color, 0.14); color: @accent_color; }
 columnview.lib-table > listview > row { padding: 0; }
 columnview.lib-table > header > button { font-weight: 700; }
 .table-head-title { font-weight: 700; }
-togglebutton.chip-toggle:checked { background-color: var(--accent-bg-color); color: var(--accent-fg-color); }
+togglebutton.chip-toggle:checked { background-color: @accent_bg_color; color: @accent_fg_color; }
 )css";
 } // namespace
 
