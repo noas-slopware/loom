@@ -18,6 +18,16 @@ Item {
     property string filter: ""
     readonly property real margin: Ui.spacingXL
     function focusFilter() { filterField.open = true; }
+    // Roon's selection on these pages: a long-press / right-click / Ctrl+click selects a cell, Ctrl+A selects every album, Ctrl+D none
+    // (viewall_daily_picks, viewall_explore_genre). The shared bar acts on the chosen albums (one-kind selection, oids).
+    readonly property alias sel: albumSel
+    readonly property bool selecting: albumSel.active
+    SelectionState { id: albumSel; surface: "albums"; kind: "album"; context: "grid"; loadedRows: () => root.shown.map(a => ({ key: String(a.oid || ""), row: { oid: String(a.oid || ""), key: a.key } })) }
+    function closeSelection() { albumSel.close(); }
+    function pickAlbum(a) { const o = String(a.oid || ""); if (o !== "") albumSel.toggle(o, { oid: o, key: a.key }); }
+    Keys.onEscapePressed: if (selecting) closeSelection()
+    Shortcut { sequence: "Ctrl+A"; enabled: root.visible; onActivated: { if (!albumSel.active) albumSel.begin(); albumSel.selectAll(); } }
+    Shortcut { sequence: "Ctrl+D"; enabled: root.selecting && root.visible; onActivated: albumSel.selectNone() }
     readonly property var shown: {
         const words = filter.toLowerCase().split(/\s+/).filter(w => w !== "");
         const list = (albums || []).filter(a => words.every(w => ((a.title || "") + " " + (a.artist || "")).toLowerCase().indexOf(w) >= 0));
@@ -86,7 +96,11 @@ Item {
                 title: cell.modelData.title || ""
                 subtitle: cell.modelData.artist || ""
                 detail: cell.modelData.format || ""
-                onClicked: root.openAlbum(cell.modelData.key)
+                onClicked: root.selecting ? root.pickAlbum(cell.modelData) : root.openAlbum(cell.modelData.key)
+                selecting: root.selecting
+                ticked: root.selecting && albumSel.ticked(String(cell.modelData.oid || ""))
+                selectable: !!cell.modelData.oid
+                onSelectRequested: { if (!albumSel.active) albumSel.begin(); root.pickAlbum(cell.modelData); }
                 menuKind: "album"
                 menuOid: cell.modelData.oid || ""
                 menuHint: ({ title: cell.modelData.title || "", subtitle: cell.modelData.artist || "", image: cell.modelData.image || "", albumKey: cell.modelData.key || "" })
@@ -95,4 +109,5 @@ Item {
             }
         }
     }
+    SelectionBar { sel: albumSel; visible: albumSel.active }
 }

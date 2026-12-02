@@ -24,6 +24,8 @@ Rectangle {
         set(values.concat([v]));
     }
     readonly property var picker: Roon.editPicker || ({})
+    readonly property bool locOn: !!Roon.libraryStatus && !!Roon.libraryStatus.localizedNamesEnabled
+    property bool localizedNames: true   // kept in the editor state
     readonly property string pickKind: key === "genres" ? "genres" : key === "labels" ? "labels" : ""
     implicitHeight: col.implicitHeight + Ui.spacingM * 2
     radius: Theme.radius("m")
@@ -84,6 +86,14 @@ Rectangle {
             placeholder: root.key === "labels" ? "Additional labels?" : "Search for genre"
             onEdited: if (root.pickKind !== "") Roon.muse("editPicker", { kind: root.pickKind, filter: text.trim() })
             onAccepted: { root.add(text); text = ""; }
+        }
+        // Roon's "Localized genre names" (edit.broo:1253-1265), shown when the Core has it on. Roon matches the typed text against
+        // LocalizationDict.LookupLocalizedTerm(<UI language>, "genre", name); Loom's UI is English, where that term is the genre's own name.
+        Row {
+            visible: root.key === "genres" && root.locOn
+            spacing: Ui.spacingM
+            DToggle { id: locSwitch; checked: root.localizedNames; onToggled: on => root.localizedNames = on }
+            StyledText { anchors.verticalCenter: parent.verticalCenter; text: "Localized genre names" }
         }
         // The Core's suggestions for what is typed.
         Flow {
