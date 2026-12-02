@@ -163,6 +163,9 @@ Kirigami.ScrollablePage {
     ListView {
         id: list
         currentIndex: -1
+        // Each new model (a JS array is a new model on every update) makes ListView's row 0 current again and gives it the
+        // page's focus (Qt::OtherFocusReason), which Breeze draws as the focus highlight, so it looks selected: take both back.
+        onModelChanged: { if (currentItem) currentItem.focus = false; currentIndex = -1; }
         clip: true
         boundsBehavior: Flickable.StopAtBounds
         model: page.rows
