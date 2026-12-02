@@ -271,6 +271,7 @@ int App::browseCount()
         addSection(m_browseFlat, "Your recent artists", jget(h, "recentArtists"), "artist");
         addSection(m_browseFlat, "Genres for you", jget(h, "genresForYou"), "genre");
         addSection(m_browseFlat, "Recommended artists", jget(h, "recommendedArtists"), "artist");
+        homeExtras(m_browseFlat);
         return int(m_browseFlat.size());
     }
     if (m_browseTab == 2) {
@@ -322,6 +323,10 @@ void App::browseOpenRow(const Json &row)
     const std::string kind = jstr(row, "kind");
     if (row.contains("_header"))
         return;
+    if (kind == "action") {
+        homeAction(jstr(row, "action"), row);
+        return;
+    }
     if (!m_drillModel.empty()) {
         if (kind == "album" || kind == "show")
             openAlbum(jstr(row, "key"));

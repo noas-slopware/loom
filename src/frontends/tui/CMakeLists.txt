@@ -23,6 +23,7 @@ add_executable(loom-tui
     Search.cpp
     Shell.cpp
     Focus.cpp
+    Home.cpp
     Pages.cpp
     Editors.cpp
 )

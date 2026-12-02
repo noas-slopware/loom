@@ -118,59 +118,59 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | ID | Feature | TUI | CLI |
 |---|---|---|---|
 | HM-01 | Greeting | done Browse.cpp:236 (greeting line is the first row of Browse > Home) | missing |
-| HM-02 | Library count tiles | missing | missing |
+| HM-02 | Library count tiles | done Home.cpp:61 albums, " + std::to_string(j (Library row on Home; Enter opens My Albums) | missing |
 | HM-03 | Discover tile | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-04 | Recent activity card and Played / Added tabs (`component_recents_tabs`, home.broo:164) | done Browse.cpp:237 (Played and Added are two sections, not tabs; mock: loadHome) | missing |
 | HM-05 | Recent activity item kinds and actions | partial Browse.cpp:295 (missing: the radio station and genre kinds go through activateRow, not driven in the mock) (album/artist/track/playlist/mix open or play) | missing |
 | HM-06 | Recent activity MORE (view all) | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-07 | Listen Later card on Home | missing | missing |
+| HM-07 | Listen Later card on Home | done Home.cpp:63 action("Listen Later" (count; Enter opens Listen Later) | missing |
 | HM-08 | Listen Later card: view all | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-09 | Daily Picks hero | missing | missing |
-| HM-10 | Daily Picks box templates and reason lines | missing | missing |
+| HM-09 | Daily Picks hero | done Home.cpp:67 Your Daily Picks ( (Home rows from home.dailyPicksBoxes; Enter opens them) | missing |
+| HM-10 | Daily Picks box templates and reason lines | done Home.cpp:148 void App::openDailyPicks (Core's reason line, the seed, "New release today" lines) | missing |
 | HM-11 | Daily Picks paging | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-12 | Daily Picks view all (`component_view_all_daily_picks`, dailypicksviewall.broo:9) | missing | missing |
-| HM-13 | Daily Picks day rollover | missing | missing |
+| HM-12 | Daily Picks view all (`component_view_all_daily_picks`, dailypicksviewall.broo:9) | done Home.cpp:148 void App::openDailyPicks (the view-all page: every box with its albums) | missing |
+| HM-13 | Daily Picks day rollover | done Home.cpp:148 void App::openDailyPicks (loomd reloads Home at local midnight; the rows follow the prop) | missing |
 | HM-14 | Daily Picks debug lines | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-15 | New releases for you card (`component_new_releases_for_you_tabs`, home.broo:488) | partial Browse.cpp:240 (missing: sort, Dismiss from this list) (albums and singles lists) | missing |
 | HM-16 | New releases sort dropdown (`component_new_releases_for_you_dropdown`, home.broo:510) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-17 | New releases empty text | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-18 | New releases MORE | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-19 | Your Daily Mixes | done Browse.cpp:239  | missing |
-| HM-20 | Daily mix tile: play and menu | partial Browse.cpp:318 (missing: the item menu) (Enter plays: playHome kind mix) | missing |
+| HM-20 | Daily mix tile: play and menu | done Browse.cpp:578 k == 'i' && jstr(row, "kind" (Enter plays (playHome {kind mix}), i opens the mix page, M the menu) | missing |
 | HM-21 | Playlists by Roon | done Browse.cpp:242 (Enter plays: playHome kind playlist) | missing |
-| HM-22 | Recent listening card | missing | missing |
-| HM-23 | Calendar day / week click: listening details | missing | missing |
-| HM-24 | What you've been listening to: period dropdown | missing | missing |
-| HM-25 | Genres donut and legend | missing | missing |
+| HM-22 | Recent listening card | done Home.cpp:82 Recent listening: | missing |
+| HM-23 | Calendar day / week click: listening details | done Home.cpp:164 void App::openListeningDetai (a week of the calendar; mock: listeningDetails {first, last}) | missing |
+| HM-24 | What you've been listening to: period dropdown | done Home.cpp:79 Period: (Enter cycles week, month, year, all time: setSetting homeStatsPeriod) | missing |
+| HM-25 | Genres donut and legend | done Home.cpp:83 Json{{"_header", "Genres"}} (the donut as a list with minutes (the picture is n/a); "Other" slice from loomd) | missing |
 | HM-26 | Genre legend entries are links | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-27 | Your top artists card | missing | missing |
-| HM-28 | Your top releases card | missing | missing |
-| HM-29 | MORE on the three stats cards | missing | missing |
-| HM-30 | Radio card: Recent / Local | partial Browse.cpp:244 (missing: tabs; Enter uses activateRow, not driven in the mock) (both lists with Roon's headings) | missing |
-| HM-31 | Qobuz Playlists shelf | missing | missing |
-| HM-32 | TIDAL Playlists shelf | missing | missing |
+| HM-27 | Your top artists card | done Home.cpp:87 Your top artists | missing |
+| HM-28 | Your top releases card | done Home.cpp:95 Your top releases | missing |
+| HM-29 | MORE on the three stats cards | done Home.cpp:86 MORE: top genres (MORE rows; mock: homeStatsMore {kind genres, period week}) | missing |
+| HM-30 | Radio card: Recent / Local | done Browse.cpp:269 Recently played stations (Recent and Local are both shown, in Roon's default order) | missing |
+| HM-31 | Qobuz Playlists shelf | done Home.cpp:42 GetAllEditorPickPlaylists (shelf {service qobuz, count 30}, while signed in) | missing |
+| HM-32 | TIDAL Playlists shelf | done Home.cpp:42 GetRecommendedPlaylists (shelf {service tidal, count 30}; mock: shelf) | missing |
 | HM-33 | Your recent artists | done Browse.cpp:246  | missing |
 | HM-34 | Genres for you | done Browse.cpp:247 (Enter opens the genre: openGenre, genreAlbums) | missing |
 | HM-35 | Recommended artists | done Browse.cpp:248  | missing |
-| HM-36 | Featured covered performer | missing | missing |
-| HM-37 | Featured collaboration | missing | missing |
-| HM-38 | Dismiss from this list | missing | missing |
+| HM-36 | Featured covered performer | done Home.cpp:106 Json{{"_header", s(f, "label (Performing the music of ...: Play tracks) | missing |
+| HM-37 | Featured collaboration | done Home.cpp:106 Json{{"_header", s(f, "label (Collaborators ...: Play tracks (playSelection)) | missing |
+| HM-38 | Dismiss from this list | done Home.cpp:34 void App::homeExtras (Dismiss from this list is an item-menu entry (dismissRecommendations); M on an album) | missing |
 | HM-39 | Home empty states | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-40 | "Needs an update" banner | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-41 | Select Home cells | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-42 | Home reload triggers and scroll restore | n/a (scroll restore is window state; Home reloads itself when loomd pushes the prop) | missing |
 | HM-43 | Home MORE page | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-44 | Service sign-up promos on an empty Home | excluded | excluded |
-| HM-45 | Listening details dialog (`dialog_profile_listening_details`) | missing | missing |
-| HM-46 | Top genres dialog (`dialog_profile_stats_top_genres`) | missing | missing |
-| HM-47 | Top artists dialog (`dialog_profile_stats_top_performers`) | missing | missing |
-| HM-48 | Top releases dialog (`dialog_profile_stats_top_albums`) | missing | missing |
-| HM-49 | Discover page and data | missing | missing |
-| HM-50 | Box kinds and their captions | missing | missing |
+| HM-45 | Listening details dialog (`dialog_profile_listening_details`) | done Home.cpp:180 Listening details | missing |
+| HM-46 | Top genres dialog (`dialog_profile_stats_top_genres`) | done Home.cpp:204 "Your top genres" | missing |
+| HM-47 | Top artists dialog (`dialog_profile_stats_top_performers`) | done Home.cpp:87 "Your top artists" | missing |
+| HM-48 | Top releases dialog (`dialog_profile_stats_top_albums`) | done Home.cpp:95 "Your top releases" | missing |
+| HM-49 | Discover page and data | done Home.cpp:240 void App::openDiscover (mock: discoverLoad) | missing |
+| HM-50 | Box kinds and their captions | done Home.cpp:255 {"mainPerformers", "Featured (Roon's captions come from loomd) | missing |
 | HM-51 | Discover box actions | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-52 | "Unavailable" boxes | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-53 | Discover empty state and Add Music | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-54 | Discover reload (^R) | missing | missing |
+| HM-54 | Discover reload (^R) | done Home.cpp:287 e.key == 'R' (R in Discover: discoverLoad again) | missing |
 | HM-55 | Version-incompatible banner | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-56 | Discover view-all grid (`component_view_all_discover`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-57 | Explore genre view-all (`component_view_all_explore_genre`) | n/a (loomd: n/a) | n/a (loomd: n/a) |
@@ -182,20 +182,20 @@ Status of every docs/roon-parity.md row for the TUI and the CLI (branch `termina
 | HM-63 | Page menu test entries | n/a (loomd: n/a) | n/a (loomd: n/a) |
 | HM-64 | Played section marker and jumps | partial Browse.cpp:262 (missing: jump between the sections) (played items sit under a Played marker, dimmed with a check) | missing |
 | HM-65 | Filter box | n/a (loomd: n/a) | n/a (loomd: n/a) |
-| HM-66 | Listen Later preferences dialog (`dialog_listen_later_preferences`, settings.broo:6334) | missing | missing |
-| HM-67 | Settings rows for Listen Later | missing | missing |
+| HM-66 | Listen Later preferences dialog (`dialog_listen_later_preferences`, settings.broo:6334) | done Settings.cpp:125 Customize when items are mar (Settings > General; listenLaterThreshold) | missing |
+| HM-67 | Settings rows for Listen Later | done Settings.cpp:123 Show Listen Later on Home | missing |
 | HM-68 | Select items and bulk actions | missing | missing |
-| HM-69 | Add to Listen Later (from items) | missing | missing |
+| HM-69 | Add to Listen Later (from items) | done Menus.cpp:142 "removeListenLater" (the Add to Listen Later tile of every item menu) | missing |
 | HM-70 | History page title and count | done Browse.cpp:392 (count line) | missing |
 | HM-71 | History columns | partial Browse.cpp:173 (missing: format and length columns) (track, artist, album and when it was played) | missing |
 | HM-72 | Relative play times | done Browse.cpp:204 (loomd's section and time, e.g. Today 5:29 AM) | missing |
 | HM-73 | History row click | done Browse.cpp:295 (Enter plays the track; mock: trackAction now) | missing |
-| HM-74 | History row ⋯ menu | missing | missing |
+| HM-74 | History row ⋯ menu | done Views.cpp:1570 m_browseTab == 1 ? "track" (M on a History row (context history)) | missing |
 | HM-75 | History filter | done Browse.cpp:478 (key /; mock: browserView {page: history, view: {filter: foo}}) | missing |
-| HM-76 | History select, select all, select none | missing | missing |
-| HM-77 | History editor dialog (`dialog_edit_history`, edit.broo:5133) | missing | missing |
-| HM-78 | Delete plays | missing | missing |
-| HM-79 | Move plays (`dialog_move_plays`, matter.broo:4412) | missing | missing |
+| HM-76 | History select, select all, select none | done Select.cpp:39 set("library:history" (v marks, ^A all, Esc none on History) | missing |
+| HM-77 | History editor dialog (`dialog_edit_history`, edit.broo:5133) | done Editors.cpp:405 void App::openHistoryEditor (e with marked rows) | missing |
+| HM-78 | Delete plays | done Editors.cpp:426 historyDelete (Delete plays, with Roon's confirm) | missing |
+| HM-79 | Move plays (`dialog_move_plays`, matter.broo:4412) | done Editors.cpp:417 historyMove (Move plays to another profile) | missing |
 
 ## Library browsers and Focus
 

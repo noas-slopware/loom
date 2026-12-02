@@ -161,6 +161,13 @@ private:
     void enableDevice(const Json &d);
     void openDeviceMenu(const Json &d);
     void openDisplays();
+    // Home.cpp
+    void homeExtras(std::vector<Json> &out);
+    void homeAction(const std::string &action, const Json &row);
+    void openDailyPicks();
+    void openListeningDetails();
+    void openStatsMore(const std::string &kind);
+    void openDiscover();
     // Editors.cpp
     void openMultiEditor(const std::string &kind, const std::vector<std::string> &oids);
     void openEditorPanel(const std::string &kind, const std::vector<std::string> &oids, bool multi);
@@ -391,7 +398,7 @@ private:
     std::string m_radioAdded, m_queueScope = "all", m_searchFilter;
     bool m_libOnly = false;
     int m_suggestSel = -1;
-    std::set<std::string> m_toastsSeen;
+    std::set<std::string> m_toastsSeen, m_homeShelves;
     int m_menuToken = 0;
     std::string m_menuReq;
     Json m_menuHint = Json::object();
