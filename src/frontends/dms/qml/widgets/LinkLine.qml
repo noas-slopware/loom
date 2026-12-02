@@ -27,6 +27,9 @@ StyledText {
 
     function esc(t) { return String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
     function compose(count, hot, chars) {
+        // A local copy: the text binding re-runs compose while the item is being torn down, when root's functions are
+        // already gone ("root.esc is not a function").
+        const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
         const cut = chars !== undefined && chars >= 0;
         // Key-less parts in links (e.g. "&", ", ", " feat. " from Roon's LocalizedPerformedBy) are
         // verbatim joiners between links and are kept as is without inserting root.separator.
@@ -35,11 +38,11 @@ StyledText {
             const lit = hot !== "" && hot === String(p.key);
             const c = lit ? Theme.primary : root.nameColor;
             const shown = cut && i === count - 1 ? Array.from(String(p.name)).slice(0, chars).join("") : p.name;
-            const name = (lit ? "<u>" : "") + root.esc(shown) + (lit ? "</u>" : "");
-            return p.key !== undefined && p.key !== "" ? "<a href=\"" + root.esc(p.key) + "\"><font color=\"" + c + "\">" + name + "</font></a>"
+            const name = (lit ? "<u>" : "") + esc(shown) + (lit ? "</u>" : "");
+            return p.key !== undefined && p.key !== "" ? "<a href=\"" + esc(p.key) + "\"><font color=\"" + c + "\">" + name + "</font></a>"
                                                        : "<font color=\"" + root.nameColor + "\">" + name + "</font>";
-        }).join(verbatim ? "" : root.esc(root.separator));
-        return "<style>a { text-decoration: none; }</style>" + (root.label ? root.esc(root.label) + " " : "") + names
+        }).join(verbatim ? "" : esc(root.separator));
+        return "<style>a { text-decoration: none; }</style>" + (root.label ? esc(root.label) + " " : "") + names
                 + (cut || count < root.links.length ? "<font color=\"" + root.nameColor + "\">…</font>" : "");
     }
     // lineCount stays 1 for rich text, so lines are counted by height against one line of it.
@@ -60,8 +63,9 @@ StyledText {
         }
         if (root.wrapMode !== Text.NoWrap) {
             // One line: the label and the first character of the first link (its script's line box).
-            measure.text = "<style>a { text-decoration: none; }</style>" + (root.label ? root.esc(root.label) + " " : "")
-                    + root.esc(Array.from(String(root.links[0].name)).slice(0, 1).join(""));
+            const esc = t => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");   // see compose()
+            measure.text = "<style>a { text-decoration: none; }</style>" + (root.label ? esc(root.label) + " " : "")
+                    + esc(Array.from(String(root.links[0].name)).slice(0, 1).join(""));
             measure.forceLayout();
             root.lineH = measure.implicitHeight;
         }
