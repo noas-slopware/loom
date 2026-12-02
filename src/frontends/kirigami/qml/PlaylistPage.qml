@@ -441,7 +441,7 @@ Kirigami.ScrollablePage {
                 }
                 ColumnLayout {
                     Layout.fillWidth: true
-                    Layout.alignment: Qt.AlignVCenter
+                    Layout.alignment: Qt.AlignBottom   // the Play row sits on the cover's bottom edge, as on the album page
                     spacing: Kirigami.Units.smallSpacing
                     Kirigami.Heading {
                         Layout.fillWidth: true
