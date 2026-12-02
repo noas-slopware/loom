@@ -1983,7 +1983,8 @@ ApplicationWindow {
             win.navigate("tracks", {});
         }
         onEditPlaylist: oid => playlistActions.edit(oid)
-        onMovePlaylist: oid => playlistActions.move(oid)
+        onMovePlaylist: oid => playlistActions.move(oid, "move")
+        onCopyPlaylist: oid => playlistActions.move(oid, "copy")
         onAddToPlaylist: (kind, oid, args, canCreate) => playlistPicker.openFor(kind, oid, args, canCreate)
         // The selection's ⋯ menu (Roon's list menu): pickers and dialogs that take every item.
         onSelectionPlaylist: (kind, oids) => playlistPicker.openForMany(kind, oids)

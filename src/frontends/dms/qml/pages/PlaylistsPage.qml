@@ -46,12 +46,25 @@ Flickable {
             if (list[i].id === fid) return list[i];
         return null;
     }
+    // The folder's path from the top (an ancestor click goes there) and the folder is "deleted" when it is not in the list.
+    function ancestors() {
+        const out = [];
+        let f = root.currentFolder();
+        for (let guard = 0; f && guard < 12; guard++) {
+            out.unshift(f);
+            f = f.parentId ? root.folderById(f.parentId) : null;
+        }
+        return out;
+    }
+    readonly property bool folderGone: Roon.playlistFolderId !== "" && !root.currentFolder() && (Roon.playlistFolders || []).length > 0
     function visibleFolders() {
         if (Roon.playlistsFilter !== "") return [];
         const fid = Roon.playlistFolderId;
         const list = Roon.playlistFolders || [], out = [];
         for (let i = 0; i < list.length; i++)
             if ((list[i].parentId || "") === fid) out.push(list[i]);
+        // Roon sorts folders by name always (FOLDER_SORT_STRATEGY 'NameA'), its own folders before the restricted ones.
+        out.sort((a, b) => (!!b.custom - !!a.custom) || String(a.name || "").localeCompare(String(b.name || "")));
         return out;
     }
     // Screenshot hooks (Main.playlistHook).
@@ -70,18 +83,41 @@ Flickable {
             visible: Roon.playlistFolderId !== ""
             spacing: Ui.spacingXS
             topPadding: Ui.spacingS
+            // The up button (folder_up_button_*) leaves the folder for its parent.
+            DIconButton {
+                icon: "arrow_upward"; tooltip: "Up"; buttonSize: Ui.buttonHeightXS; iconSize: Ui.iconSizeMedium; variant: "tonal"
+                anchors.verticalCenter: parent.verticalCenter
+                onClicked: { const cf = root.currentFolder(); Roon.playlistFolderId = cf ? (cf.parentId || "") : ""; }
+            }
             DButton {
                 variant: "text"
                 text: "My Playlists"
                 buttonHeight: Ui.buttonHeightXS
                 onClicked: Roon.playlistFolderId = ""
             }
-            DIcon { name: "chevron_right"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
-            StyledText {
-                anchors.verticalCenter: parent.verticalCenter
-                text: { const cf = root.currentFolder(); return cf ? cf.name : ""; }
-                font.weight: Ui.fontWeightMedium
-                color: Theme.onSurfaceVariant
+            Repeater {
+                model: root.ancestors()
+                delegate: Row {
+                    id: crumb
+                    required property var modelData
+                    required property int index
+                    readonly property bool last: index === root.ancestors().length - 1
+                    spacing: Ui.spacingXS
+                    anchors.verticalCenter: parent.verticalCenter
+                    DIcon { name: "chevron_right"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                    DButton {
+                        visible: !crumb.last
+                        variant: "text"; text: crumb.modelData.name || ""; buttonHeight: Ui.buttonHeightXS
+                        onClicked: Roon.playlistFolderId = crumb.modelData.id
+                    }
+                    StyledText {
+                        visible: crumb.last
+                        anchors.verticalCenter: parent.verticalCenter
+                        text: crumb.modelData.name || ""
+                        font.weight: Ui.fontWeightMedium
+                        color: Theme.onSurfaceVariant
+                    }
+                }
             }
         }
         PageHeader {
@@ -197,9 +233,16 @@ Flickable {
                         anchors.verticalCenter: parent.verticalCenter
                         width: 48; height: 48
                         radius: Theme.radius("m")
-                        color: frow.modelData.tidal ? Theme.surfaceContainerHighest : Theme.secondaryContainer
-                        TidalMark { anchors.centerIn: parent; visible: !!frow.modelData.tidal; size: 22 }
-                        DIcon { anchors.centerIn: parent; visible: !frow.modelData.tidal; name: "folder"; color: Theme.onSecondaryContainer }
+                        // The icon by folderType (desktopplaylistbrowser.broo:148-217): Tidal, Qobuz, KKBox, Imported, iTunes, else a folder.
+                        readonly property int ftype: frow.modelData.folderType !== undefined ? frow.modelData.folderType : (frow.modelData.tidal ? 5 : 0)
+                        color: ftype === 5 ? Theme.surfaceContainerHighest : Theme.secondaryContainer
+                        TidalMark { anchors.centerIn: parent; visible: ficon.ftype === 5; size: 22 }
+                        DIcon {
+                            anchors.centerIn: parent
+                            visible: ficon.ftype !== 5
+                            name: ficon.ftype === 6 ? "cloud" : ficon.ftype === 7 ? "cloud_queue" : ficon.ftype === 3 ? "download" : ficon.ftype === 4 ? "library_music" : "folder"
+                            color: Theme.onSecondaryContainer
+                        }
                     }
                     Column {
                         anchors.left: ficon.right
@@ -230,8 +273,16 @@ Flickable {
                 }
             }
         }
+        // A folder somebody deleted: Roon's line and a way back to the top.
+        Column {
+            visible: root.folderGone
+            width: parent.width
+            spacing: Ui.spacingM
+            StyledText { width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone; color: Theme.onSurfaceVariant; text: "This folder has been deleted. Please select another." }
+            DButton { variant: "tonal"; text: "My Playlists"; buttonHeight: Ui.buttonHeightXS; onClicked: Roon.playlistFolderId = "" }
+        }
         StyledText {
-            visible: lists.count === 0 && folderRepeater.count === 0
+            visible: lists.count === 0 && folderRepeater.count === 0 && !root.folderGone
             width: parent.width
             wrapMode: Text.Wrap
             elide: Text.ElideNone
@@ -413,23 +464,13 @@ Flickable {
         property var folder: ({})
         property string target: ""
         function begin(id) { folder = root.folderById(id); target = ""; open(); }
-        readonly property var targets: [{ id: "", name: "Playlists" }].concat((Roon.playlistFolders || []).filter(f => !!f.custom && f.id !== folder.id))
         heading: "Move folder"
         DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "create_new_folder"; text: "New folder"; onClicked: { moveFolderDlg.close(); root.newFolder(moveFolderDlg.target); } }
-        Repeater {
-            model: moveFolderDlg.targets
-            delegate: ListRow {
-                required property var modelData
-                required property int index
-                width: parent.width
-                height: 52
-                first: index === 0
-                last: index === moveFolderDlg.targets.length - 1
-                selected: moveFolderDlg.target === modelData.id
-                onClicked: moveFolderDlg.target = modelData.id
-                DIcon { id: mfi; anchors.verticalCenter: parent.verticalCenter; name: modelData.id === "" ? "queue_music" : "folder"; color: Theme.onSurfaceVariant }
-                StyledText { anchors.left: mfi.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || "" }
-            }
+        FolderTree {
+            width: parent.width
+            selected: moveFolderDlg.target
+            excludeId: moveFolderDlg.folder.id || ""
+            onPicked: id => moveFolderDlg.target = id
         }
         buttons: [
             DButton { variant: "text"; text: "Cancel"; onClicked: moveFolderDlg.close() },

@@ -36,9 +36,26 @@ Item {
         folderName.text = oldName || "";
         folderDialog.open();
     }
-    function move(oid) {
+    // Roon's dialog_playlist_folder_browser: "Move playlist" (Move here) or "Copy playlist" (Copy here, with a name).
+    property string moveMode: "move"
+    property string moveTarget: ""
+    function move(oid, mode) {
         root.subject = Roon.playlistRow(oid);
+        root.moveMode = mode === "copy" && !root.subject.smart ? "copy" : "move";
+        root.moveTarget = root.subject.folderId || "";
+        copyName.text = (root.subject.title || "") + " (copy)";
         moveDialog.open();
+    }
+    // The folder dialog's header: the folder's path from "Playlists" (a wrap of names with arrows), then the new / old name.
+    function folderPath() {
+        const all = Roon.playlistFolders || [];
+        const names = [];
+        let f = all.find(x => x.id === (folderEditId !== "" ? (all.find(y => y.id === folderEditId) || {}).parentId : folderParentId)) || null;
+        for (let guard = 0; f && guard < 12; guard++) {
+            names.unshift(f.name || "");
+            f = f.parentId ? all.find(x => x.id === f.parentId) : null;
+        }
+        return ["Playlists"].concat(names);
     }
     function edit(oid) {
         root.subject = Roon.playlistRow(oid);
@@ -300,6 +317,21 @@ Item {
             Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
             StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.folderEditId !== "" ? "Rename folder" : "New folder"; font.pixelSize: Ui.fontSizeXXLarge }
+            // The folder's path (path_arrow): Playlists > ... > the folder, or "New Folder" for a new one.
+            Flow {
+                width: parent.width
+                spacing: Ui.spacingXS
+                Repeater {
+                    model: root.folderPath().concat([root.folderEditId !== "" ? (folderName.text || "") : "New Folder"])
+                    delegate: Row {
+                        required property string modelData
+                        required property int index
+                        spacing: Ui.spacingXS
+                        DIcon { visible: index > 0; name: "chevron_right"; size: Ui.iconSizeSmall; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                        StyledText { text: modelData; color: Theme.onSurfaceVariant; anchors.verticalCenter: parent.verticalCenter }
+                    }
+                }
+            }
             Column {
                 width: parent.width
                 spacing: Ui.spacingXS
@@ -316,52 +348,50 @@ Item {
         }
     }
 
-    // --- Move playlist to folder ---------------------------------------------------------
+    // --- Move or copy a playlist (dialog_playlist_folder_browser) -------------------------
     Dialog_ {
         id: moveDialog
         contentItem: Column {
             Keys.onTabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             Keys.onBacktabPressed: ev => { const w = Window.window; if (w && w.activeFocusItem) w.activeFocusItem.nextItemInFocusChain(false).forceActiveFocus(Qt.TabFocusReason); ev.accepted = true; }
             spacing: Ui.spacingL
-            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: "Move playlist"; font.pixelSize: Ui.fontSizeXXLarge }
+            StyledText { width: parent.width; wrapMode: Text.WordWrap; elide: Text.ElideNone; text: root.moveMode === "copy" ? "Copy playlist" : "Move playlist"; font.pixelSize: Ui.fontSizeXXLarge }
             StyledText {
                 width: parent.width
                 color: Theme.onSurfaceVariant
+                wrapMode: Text.WordWrap
+                elide: Text.ElideNone
                 text: "Choose a folder for \"" + (root.subject.title || "") + "\"."
             }
+            // The copy's name (a smart playlist can only be moved).
             Column {
+                visible: root.moveMode === "copy"
                 width: parent.width
-                spacing: 2
-                ListRow {
-                    width: parent.width
-                    height: 56
-                    first: true
-                    last: root.customFolders().length === 0
-                    selected: (root.subject.folderId || "") === ""
-                    restColor: Theme.surfaceContainerLow
-                    onClicked: { Roon.movePlaylist(root.subject.oid, ""); moveDialog.close(); }
-                    DIcon { id: rootFic; anchors.verticalCenter: parent.verticalCenter; name: "queue_music"; color: Theme.onSurfaceVariant }
-                    StyledText { anchors.left: rootFic.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: "My Playlists (top level)" }
-                }
-                Repeater {
-                    id: moveFolders
-                    model: root.customFolders()
-                    delegate: ListRow {
-                        required property var modelData
-                        required property int index
-                        width: parent.width
-                        height: 56
-                        first: false
-                        last: index === moveFolders.count - 1
-                        selected: (root.subject.folderId || "") === modelData.id
-                        restColor: Theme.surfaceContainerLow
-                        onClicked: { Roon.movePlaylist(root.subject.oid, modelData.id); moveDialog.close(); }
-                        DIcon { id: mfic; anchors.verticalCenter: parent.verticalCenter; name: "folder"; color: Theme.onSurfaceVariant }
-                        StyledText { anchors.left: mfic.right; anchors.leftMargin: Ui.spacingM; anchors.verticalCenter: parent.verticalCenter; text: modelData.name || "" }
+                spacing: Ui.spacingXS
+                StyledText { text: "Name"; color: Theme.onSurfaceVariant; font.pixelSize: Ui.fontSizeSmall }
+                NameField { id: copyName }
+            }
+            DButton { variant: "text"; buttonHeight: Ui.buttonHeightXS; iconName: "create_new_folder"; text: "New folder"; onClicked: { moveDialog.close(); root.newFolder(root.moveTarget); } }
+            FolderTree {
+                width: parent.width
+                selected: root.moveTarget
+                onPicked: id => root.moveTarget = id
+            }
+            Row {
+                anchors.right: parent.right
+                spacing: Ui.spacingS
+                DButton { variant: "text"; text: "Cancel"; onClicked: moveDialog.close() }
+                DButton {
+                    variant: "filled"
+                    text: root.moveMode === "copy" ? "Copy here" : "Move here"
+                    enabled: root.moveMode === "copy" ? copyName.text.trim() !== "" : root.moveTarget !== (root.subject.folderId || "")
+                    onClicked: {
+                        if (root.moveMode === "copy") Roon.muse("copyPlaylistToFolder", { oid: root.subject.oid, name: copyName.text.trim(), folder: root.moveTarget });
+                        else Roon.movePlaylist(root.subject.oid, root.moveTarget);
+                        moveDialog.close();
                     }
                 }
             }
-            DButton { anchors.right: parent.right; variant: "text"; text: "Cancel"; onClicked: moveDialog.close() }
         }
     }
 

@@ -151,6 +151,7 @@ qt_add_qml_module(loom-dms
         qml/shell/EditorDialog.qml
         qml/shell/ShellA.qml
         qml/shell/TrayIcon.qml
+        qml/shell/FolderTree.qml
         qml/shell/OnboardingWizard.qml
         qml/shell/AddMusicDialog.qml
         qml/shell/NotificationsPopup.qml

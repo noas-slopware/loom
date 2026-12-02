@@ -276,6 +276,38 @@ Flickable {
             }
         }
 
+        // The two library tiles (genre_library): the album Focus and the artist Focus for this genre, in the browsers.
+        Row {
+            width: parent.width - root.margin
+            spacing: Ui.spacingM
+            visible: !root.genre.loading
+            Repeater {
+                model: [{ page: "albums", icon: "album", text: "Albums in your library", n: root.genre.albumCount || 0 },
+                        { page: "artists", icon: "person", text: "Artists in your library", n: root.genre.artistCount || 0 }]
+                delegate: ListRow {
+                    id: tile
+                    required property var modelData
+                    width: (parent.width - Ui.spacingM) / 2
+                    height: 72
+                    first: true; last: true
+                    restColor: Theme.secondaryContainer
+                    onClicked: {
+                        const f = [{ column: "genres", id: root.name, text: root.name, exclude: false }];
+                        if (tile.modelData.page === "albums") Roon.setAlbumsView(Object.assign({}, Roon.albumsView, { focus: f }));
+                        else Roon.setBrowserView("artists", Object.assign({}, (Roon.browserViews || ({})).artists || ({}), { focus: f }));
+                        Window.window.navigate(tile.modelData.page, {});
+                    }
+                    DIcon { id: tIcon; anchors.verticalCenter: parent.verticalCenter; name: tile.modelData.icon; color: Theme.onSecondaryContainer }
+                    Column {
+                        anchors.left: tIcon.right; anchors.leftMargin: Ui.spacingM
+                        anchors.right: parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        StyledText { width: parent.width; text: tile.modelData.text; font.weight: Ui.fontWeightMedium; color: Theme.onSecondaryContainer }
+                        StyledText { visible: tile.modelData.n > 0; width: parent.width; text: Ui.countOf(tile.modelData.n, tile.modelData.page); color: Theme.onSecondaryContainer }
+                    }
+                }
+            }
+        }
         Carousel {
             width: parent.width
             visible: root.libraryAlbums.count > 0
