@@ -60,6 +60,7 @@ QtObject {
         case "tag": w.openTag(key); return true;
         case "playlist": w.openPlaylist(key); return true;
         case "mix": w.openMix(key); return true;
+        case "station": w.go("station", { key: key, oid: key }); return true;
         case "label": w.openLabel(key); return true;
         case "page": w.showPage(key, ""); return true;
         }

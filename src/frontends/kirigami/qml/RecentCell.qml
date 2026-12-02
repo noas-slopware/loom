@@ -40,7 +40,7 @@ AlbumCell {
 
     function open() {
         switch (k) {
-        case "track": root.openAlbum(row.albumKey); break;
+        case "track": root.openAlbum(row.albumKey, row.key); break;
         case "artist": case "composer": root.openArtist(row.key); break;
         case "work": root.openWork(row.key); break;
         case "playlist": root.openPlaylist(row.oid); break;

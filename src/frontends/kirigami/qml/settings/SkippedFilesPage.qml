@@ -8,7 +8,7 @@ import LoomKirigami
 // Excel" and "Refresh list", and the table of files Roon could not import with sortable columns "Reason", "Size", "Created",
 // "Modified" and "Path". A row opens the path popup (popup_skipped_path_location); its menu has "Filter from same directory".
 // skippedFilesLoad fills libraryMaintenance.skipped [{storage, path, reason, size, createdMs, modifiedMs}].
-// "Export to Excel" copies the table as tab separated text (QML cannot write a file and loomd has no export call for it).
+// "Export to Excel" is loomd's skippedFilesExport {indexes} (an .xlsx on the desktop of the Core's user; spreadsheetExport says where).
 Kirigami.ScrollablePage {
     id: page
     property var navArgs: ({})
@@ -25,11 +25,15 @@ Kirigami.ScrollablePage {
         { key: "createdMs", title: "Created", width: 9 }, { key: "modifiedMs", title: "Modified", width: 9 }, { key: "path", title: "Path", width: 0 }
     ]
     readonly property var rows: {
-        let list = needle === "" ? all.slice() : all.filter(r => [r.path, r.reason, r.storage].join("\n").toLowerCase().indexOf(needle) >= 0);
+        let list = needle === "" ? all.slice() : all.filter(r => [r.fullPath || r.path, r.reason, r.storage].join("\n").toLowerCase().indexOf(needle) >= 0);
         if (sortKey !== "") {
             const k = sortKey, numeric = k === "size" || k === "createdMs" || k === "modifiedMs";
             list.sort((a, b) => {
-                const c = numeric ? (Number(a[k]) || 0) - (Number(b[k]) || 0) : String(a[k] || "").localeCompare(String(b[k] || ""));
+                // Roon's sorts (SkippedFiles.cs): Path by fullPath; the other columns by their value, then by path.
+                const pk = k === "path" ? "fullPath" : k;
+                let c = numeric ? (Number(a[pk]) || 0) - (Number(b[pk]) || 0) : String(a[pk] || a.path || "").localeCompare(String(b[pk] || b.path || ""));
+                if (c === 0 && k !== "path")
+                    c = String(a.fullPath || a.path || "").localeCompare(String(b.fullPath || b.path || ""));
                 return descending ? -c : c;
             });
         }
@@ -51,10 +55,19 @@ Kirigami.ScrollablePage {
     }
     function dateText(ms) { return ms > 0 ? new Date(ms).toLocaleDateString(Qt.locale(), Locale.ShortFormat) : ""; }
     function dirOf(path) { const i = String(path).lastIndexOf("/"); return i > 0 ? String(path).substring(0, i) : ""; }
+    // The rows as the page shows them (after the filter and the sort), as indexes into libraryMaintenance.skipped.
     function exportTable() {
-        const lines = [["Reason", "Size", "Created", "Modified", "Path"].join("\t")];
-        rows.forEach(r => lines.push([r.reason, r.size, dateText(r.createdMs), dateText(r.modifiedMs), (r.storage ? r.storage + ": " : "") + r.path].join("\t")));
-        clip.copyText(lines.join("\n"), "Skipped files");
+        Roon.muse("skippedFilesExport", { indexes: rows.map(r => all.indexOf(r)).filter(i => i >= 0) });
+    }
+    readonly property var sheet: Roon.spreadsheetExport || ({})
+    Connections {
+        target: Roon
+        function onSpreadsheetExportChanged() {
+            const s = page.sheet;
+            if (s.kind !== "skippedFiles" || !s.status)
+                return;
+            Router.window.showPassiveNotification(s.failed ? "Could not save the skipped files." : "Saved " + (s.path || "the skipped files") + ".");
+        }
     }
     // Screenshot hook: the popup of the first row.
     function shotPopup() { if (rows.length > 0) pathPopup.openFor(rows[0]); }
@@ -173,10 +186,10 @@ Kirigami.ScrollablePage {
                     visible: page.wide
                     spacing: Kirigami.Units.largeSpacing
                     Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 12; text: row.modelData.reason || ""; elide: Text.ElideRight }
-                    Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: page.sizeText(row.modelData.size); color: Kirigami.Theme.disabledTextColor }
-                    Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 9; text: page.dateText(row.modelData.createdMs); color: Kirigami.Theme.disabledTextColor }
-                    Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 9; text: page.dateText(row.modelData.modifiedMs); color: Kirigami.Theme.disabledTextColor }
-                    Controls.Label { Layout.fillWidth: true; text: row.modelData.path || ""; elide: Text.ElideMiddle }
+                    Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 6; text: row.modelData.sizeText || page.sizeText(row.modelData.size); color: Kirigami.Theme.disabledTextColor }
+                    Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 9; text: row.modelData.createdText || page.dateText(row.modelData.createdMs); color: Kirigami.Theme.disabledTextColor }
+                    Controls.Label { Layout.preferredWidth: Kirigami.Units.gridUnit * 9; text: row.modelData.modifiedText || page.dateText(row.modelData.modifiedMs); color: Kirigami.Theme.disabledTextColor }
+                    Controls.Label { Layout.fillWidth: true; text: row.modelData.fullPath || row.modelData.path || ""; elide: Text.ElideMiddle }
                 }
                 // A phone: the path first, the rest under it.
                 ColumnLayout {

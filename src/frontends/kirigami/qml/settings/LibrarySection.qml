@@ -19,11 +19,19 @@ ColumnLayout {
     readonly property var sup: Roon.libraryMappings.supported || ({})
     readonly property int junk: (counts.deleted || 0) + (counts.unconfigured || 0) + (counts.disabled || 0)
     // The Core schedules background work when it reports a schedule window (Settings.BackgroundWorkScheduled*).
-    readonly property bool scheduling: an.scheduleStart !== undefined && an.scheduleEnd !== undefined
+    // loomd says it (analysis.schedulingEnabled); older answers are told by the window's fields.
+    readonly property bool scheduling: an.schedulingEnabled !== undefined ? !!an.schedulingEnabled : (an.scheduleStart !== undefined && an.scheduleEnd !== undefined)
     readonly property bool scheduleOff: !!an.scheduleDisabled
     readonly property var alertItems: Roon.alerts.items || []
-    readonly property bool stale: alertItems.some(a => a.kind === "bgworkStale")
-    readonly property var progress: { const a = alertItems.find(x => x.kind === "analysis"); return a ? a.progress : null; }
+    // The last successful run is older than the threshold (analysis.stale, as of the publish), or the alert says so.
+    readonly property bool stale: !!an.stale || alertItems.some(a => a.kind === "bgworkStale")
+    // "Analyzing: <done> / <total>" while the Core's audio analysis works (analysis.working / completedItems / totalItems).
+    readonly property var progress: {
+        if (an.working && (Number(an.totalItems) || 0) > 0)
+            return { done: Number(an.completedItems) || 0, total: Number(an.totalItems) || 0 };
+        const a = alertItems.find(x => x.kind === "analysis");
+        return a ? a.progress : null;
+    }
     property var pendingChoice: null
     property string pendingKind: ""
     spacing: 0
@@ -44,6 +52,8 @@ ColumnLayout {
     function scheduleLine() { return scheduleOff ? "Schedule disabled" : "Current schedule: " + hourText(an.scheduleStart) + "-" + hourText(an.scheduleEnd); }
     // "Paused until <hour>" while the schedule is on and the clock is outside its window.
     function pausedUntil() {
+        if (an.pausedUntilText !== undefined)
+            return an.pausedUntilText;           // loomd: shown while working, Scheduled and outside the window
         if (!scheduling || scheduleOff || an.speed !== "Scheduled") return "";
         const now = new Date(), sec = now.getHours() * 3600 + now.getMinutes() * 60;
         const s = an.scheduleStart, e = an.scheduleEnd;

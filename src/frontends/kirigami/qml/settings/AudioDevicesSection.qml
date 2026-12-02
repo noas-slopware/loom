@@ -67,6 +67,13 @@ ColumnLayout {
             required property var modelData
             Layout.fillWidth: true
             spacing: 0
+            // Roon's "Show all" / "Show <n> more" / "Hide <n>" (settings_audio.raat_show_all_devices): the devices loomd marks
+            // `shown` first; the rest only while this is on.
+            property bool showAllDevices: false
+            readonly property var allDevices: modelData.devices || []
+            readonly property var commonDevices: allDevices.filter(d => d.shown !== false)
+            readonly property int hiddenCount: modelData.hiddenCount !== undefined ? Number(modelData.hiddenCount) : allDevices.length - commonDevices.length
+            readonly property string toggleText: showAllDevices ? "Hide " + hiddenCount : (commonDevices.length === 0 ? "Show all" : "Show " + hiddenCount + " more")
             FormCard.FormHeader {
                 title: srv.modelData.isThisMachine ? "This PC" : srv.modelData.isCore ? "Connected to Roon Server"
                      : srv.modelData.host + (srv.modelData.ip ? " · " + srv.modelData.ip : "")
@@ -88,9 +95,27 @@ ColumnLayout {
                     enabled: !srv.modelData.refreshing
                     onClicked: Roon.muse("audioDeviceRefresh", { server: srv.modelData.oid })
                 }
+                FormCard.FormTextDelegate {
+                    visible: srv.commonDevices.length === 0 && srv.hiddenCount > 0 && !srv.showAllDevices
+                    text: "No commonly used devices found. Click to see all available Audio devices."
+                    textItem.wrapMode: Text.Wrap
+                }
+                FormCard.FormButtonDelegate {
+                    visible: srv.hiddenCount > 0
+                    icon.name: srv.showAllDevices ? "go-up" : "go-down"
+                    text: srv.toggleText
+                    onClicked: srv.showAllDevices = !srv.showAllDevices
+                }
                 Repeater {
-                    model: srv.modelData.devices || []
+                    model: srv.showAllDevices ? srv.allDevices : srv.commonDevices
                     delegate: DeviceTile {}
+                }
+                // The same link again under a long list (the `_footer` copy).
+                FormCard.FormButtonDelegate {
+                    visible: srv.hiddenCount > 0 && srv.showAllDevices && srv.allDevices.length > 6
+                    icon.name: "go-up"
+                    text: srv.toggleText
+                    onClicked: srv.showAllDevices = false
                 }
             }
         }

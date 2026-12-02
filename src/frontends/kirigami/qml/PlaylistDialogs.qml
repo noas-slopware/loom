@@ -15,6 +15,7 @@ Item {
     function openRenameFolder(folderId, curName) { pl.openRenameFolder(folderId, curName); }
     function openEditPlaylist(oid) { pl.openEditPlaylist(oid); }
     function openMovePlaylist(oid) { pl.openMovePlaylist(oid); }
+    function openCopyPlaylist(oid) { pl.openCopyPlaylist(oid); }
 
     function openGenreEditor(genreName) {
         genreEdSheet.genreName = genreName || "";

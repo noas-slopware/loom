@@ -17,6 +17,7 @@ SheetDialog {
     standardButtons: Kirigami.Dialog.NoButton
     property string error: ""
     property bool pending: false
+    property int waitSeq: 0
     // loomd's wording of the share errors -> Roon's.
     readonly property var errorTexts: ({
         "The username or password is wrong.": "Could not connect to share: Unauthorized",
@@ -32,6 +33,7 @@ SheetDialog {
         if (pathField.text.trim() === "")
             return;
         error = "";
+        waitSeq = Number((Roon.callResult || {}).seq) || 0;
         pending = true;
         Roon.muse("storageAddShare", { path: pathField.text.trim(), username: userField.text.trim(), password: passField.text, workgroup: groupField.text.trim() });
     }
@@ -45,6 +47,17 @@ SheetDialog {
 
     Connections {
         target: Roon
+        // Roon's per-reason banner: callResult {call: storageAddShare, seq, ok, text}; ok closes the dialog.
+        function onCallResultChanged() {
+            const r = Roon.callResult || ({});
+            if (!root.pending || r.call !== "storageAddShare" || (Number(r.seq) || 0) <= root.waitSeq)
+                return;
+            root.pending = false;
+            if (r.ok)
+                root.close();
+            else
+                root.error = r.text || "There was an Unexpected error: " + (r.status || "");
+        }
         function onMessage(text) {
             if (!root.pending)
                 return;

@@ -33,6 +33,7 @@ qt_add_qml_module(loom-kirigami
         qml/ShareLinkDialog.qml
         qml/HomeMorePage.qml
         qml/HomeStatsMoreDialog.qml
+        qml/FeaturedTracksDialog.qml
         qml/DiscoverPage.qml
         qml/QueueExportDialog.qml
         qml/QueueScopeDialog.qml
@@ -163,7 +164,6 @@ qt_add_qml_module(loom-kirigami
         qml/WorkFocus.qml
         qml/WorkPeople.qml
         qml/PlaylistImproverOverlay.qml
-        qml/PlaylistSmartFocusDialog.qml
         qml/PlaylistDuplicateDialog.qml
         qml/components/PinnedTitle.qml
         # group B artist
@@ -183,6 +183,7 @@ qt_add_qml_module(loom-kirigami
         qml/components/SeekSlider.qml
         qml/components/MeterBar.qml
         qml/components/SheetDialog.qml
+        qml/components/PlaylistCover.qml
         qml/components/SheetMenu.qml
         qml/components/SelectionBar.qml
         qml/components/SelectionState.qml

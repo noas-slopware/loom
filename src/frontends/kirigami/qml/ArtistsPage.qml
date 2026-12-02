@@ -60,7 +60,9 @@ Kirigami.ScrollablePage {
         : narrowedNow && artistAll > 0 ? num(shown) + " of " + num(artistAll) + " artists" : num(shown) + " artists"
     readonly property bool narrowedNow: !!bar && bar.narrowed
     // Roon: the library's artist count (main_performer_count); the Home stats carry it.
-    readonly property int artistAll: (Roon.home && Roon.home.stats && Roon.home.stats.artists) || 0
+    // libraryStatus.mainPerformerCount / mainPerformerCountIncludingHidden (Show hidden picks the second); Home's stats before they arrive.
+    readonly property var lib: Roon.libraryStatus || ({})
+    readonly property int artistAll: (Roon.prefs.showHidden ? lib.mainPerformerCountIncludingHidden : lib.mainPerformerCount) || (Roon.home && Roon.home.stats && Roon.home.stats.artists) || 0
 
     GridView {
         id: grid

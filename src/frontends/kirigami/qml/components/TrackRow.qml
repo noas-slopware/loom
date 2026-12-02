@@ -39,6 +39,7 @@ Controls.ItemDelegate {
     property bool selectable: false
     property bool selectMode: false
     property bool picked: false
+    property bool flash: false             // a share link's track, marked for a moment
     signal ctrlActivated
     signal activated
     signal menuRequested(Item anchor)
@@ -93,7 +94,7 @@ Controls.ItemDelegate {
     hoverEnabled: true
     topPadding: Kirigami.Units.smallSpacing
     bottomPadding: Kirigami.Units.smallSpacing
-    highlighted: picked
+    highlighted: picked || flash
     onPressed: hold.consumed = false
     onClicked: if (!hold.consumed) root.activated()
     TapHandler {
@@ -293,6 +294,11 @@ Controls.ItemDelegate {
                 color: Kirigami.Theme.disabledTextColor
                 font.features: { "tnum": 1 }
             }
+            // Roon: the play count carries "Last played <time ago>" as a tooltip.
+            HoverHandler { id: playsHover }
+            Controls.ToolTip.visible: playsHover.hovered && !!root.track.lastPlayed
+            Controls.ToolTip.text: "Last played " + (root.track.lastPlayed || "")
+            Controls.ToolTip.delay: Kirigami.Units.toolTipDelay
         }
         Controls.ToolButton {
             id: more

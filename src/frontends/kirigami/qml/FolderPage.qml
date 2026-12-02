@@ -603,7 +603,7 @@ Kirigami.ScrollablePage {
             readonly property bool isAux: kind === "file"
             readonly property var rd: { void row.model.name; void row.model.kind; return page.items.get(row.index) || ({}); }
             readonly property bool openable: isAux && !!rd.auxFileId
-            // A folder's files are on disk: the source icon says Local (loomd's folder rows carry no `service`).
+            // loomd's folder track rows carry `service` and `listenLater`; the source icon says Local while `service` is empty.
             readonly property var markData: Object.assign({ service: "" }, rd)
             enabled: isFolder || isTrack || openable
             highlighted: nowPlaying || !!page.picked[index]

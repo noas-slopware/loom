@@ -18,6 +18,8 @@ SheetDialog {
     readonly property var br: Roon.storageBrowse || ({})
     readonly property var drives: br.drives || []
     readonly property var entries: br.entries || []
+    // Roon lists the folders first, then the files with their sizes (storageBrowse.files, sizeText as format_file_size).
+    readonly property var listing: entries.map(e => Object.assign({ isDirectory: true }, e)).concat((br.files || []).map(e => Object.assign({}, e, { isDirectory: false })))
     readonly property string shownPath: br.path || ""
     readonly property var currentDrive: drives.find(d => d.oid === br.drive) || null
     // True from a click on a folder until loomd answers.
@@ -210,15 +212,23 @@ SheetDialog {
                 Layout.preferredHeight: Kirigami.Units.gridUnit * 14
                 clip: true
                 boundsBehavior: Flickable.StopAtBounds
-                model: root.entries
+                model: root.listing
                 Controls.ScrollBar.vertical: Controls.ScrollBar {}
                 delegate: Controls.ItemDelegate {
+                    id: fileRow
                     required property var modelData
                     width: ListView.view.width
                     text: modelData.name
-                    icon.name: modelData.restricted ? "folder-locked" : "folder"
+                    icon.name: !modelData.isDirectory ? "text-x-generic" : modelData.restricted ? "folder-locked" : "folder"
                     enabled: !modelData.restricted
-                    onClicked: root.openEntry(modelData.oid)
+                    // A file row isn't a folder: tapping it only selects it, as in Roon.
+                    onClicked: if (modelData.isDirectory) root.openEntry(modelData.oid)
+                    contentItem: RowLayout {
+                        spacing: Kirigami.Units.largeSpacing
+                        Kirigami.Icon { source: fileRow.icon.name; Layout.preferredWidth: Kirigami.Units.iconSizes.smallMedium; Layout.preferredHeight: Layout.preferredWidth; opacity: fileRow.modelData.isDirectory ? 1 : 0.6 }
+                        Controls.Label { Layout.fillWidth: true; text: fileRow.text; elide: Text.ElideMiddle; color: fileRow.modelData.isDirectory ? Kirigami.Theme.textColor : Kirigami.Theme.disabledTextColor }
+                        Controls.Label { visible: !fileRow.modelData.isDirectory && !!fileRow.modelData.sizeText; text: fileRow.modelData.sizeText || ""; color: Kirigami.Theme.disabledTextColor; font: Ui.smallFont }
+                    }
                 }
                 Controls.Label {
                     anchors.centerIn: parent

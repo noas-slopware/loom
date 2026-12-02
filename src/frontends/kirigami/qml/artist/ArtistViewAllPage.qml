@@ -25,7 +25,7 @@ Kirigami.ScrollablePage {
     property string genreFilter: ""
 
     readonly property string kind: navArgs && navArgs.kind ? String(navArgs.kind) : ""
-    readonly property bool onAlbum: kind === "albumCollaborators" || kind === "albumVersions"
+    readonly property bool onAlbum: ["albumCollaborators", "albumVersions", "albumMoreFromArtist", "albumTimeline", "albumRecommended", "albumSimilar", "albumPerformers"].indexOf(kind) >= 0
     readonly property bool current: onAlbum || !navArgs || !navArgs.key || String(Roon.artist.key || "") === String(navArgs.key)
     readonly property var ar: current ? (Roon.artist || ({})) : ({})
     readonly property string name: ar.name || ""
@@ -67,6 +67,20 @@ Kirigami.ScrollablePage {
             const mc = (Roon.album || {}).moreFromCollaborators || ({});
             return { title: "More from " + (mc.people || []).map(p => p.name).join(", "), items: "albums", rows: mc.albums || [] };
         }
+        if (k === "albumMoreFromArtist") {
+            const al = Roon.album || ({});
+            return { overline: al.title || "", title: "More from " + (al.artist || "this artist") + " in your library", items: "albums", rows: (al.moreFromArtist || []).filter(x => x.key !== al.key) };
+        }
+        if (k === "albumTimeline") {
+            const al = Roon.album || ({});
+            return { overline: al.title || "", title: al.moreFromArtistTimelineTitle || "Popular releases", items: "albums", rows: al.moreFromArtistTimeline || [] };
+        }
+        if (k === "albumRecommended")
+            return { overline: (Roon.album || {}).title || "", title: "Recommended for you", items: "albums", rows: (Roon.album || {}).recommended || [] };
+        if (k === "albumSimilar")
+            return { overline: (Roon.album || {}).title || "", title: "Similar albums", items: "albums", rows: (Roon.album || {}).similar || [] };
+        if (k === "albumPerformers")
+            return { overline: (Roon.album || {}).title || "", title: "Similar performers", items: "people", rows: (Roon.album || {}).similarPerformers || [] };
         if (k === "albumVersions")
             return { overline: (Roon.album || {}).title || "", title: "Versions", items: "albums", rows: (Roon.album || {}).versions || [], service: true };
         return { title: "", items: "albums", rows: [] };

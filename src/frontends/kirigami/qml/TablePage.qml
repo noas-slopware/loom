@@ -230,13 +230,18 @@ Kirigami.ScrollablePage {
         : sortPage === "works" ? (classical ? "My Classical Compositions" : "My Compositions") : "My History")
 
     // Where a track's file is: the storage location whose path it starts with (or the only enabled one) and the path under it.
-    function locationOf(path) {
+    // The row's `location` (the storage id) and `relativePath` name it exactly; without them the path prefix decides.
+    function locationOf(path, locId, relPath) {
         const p = String(path || "");
         const locs = Roon.storage.locations || [];
         let hit = null;
-        for (const l of locs)
+        if (locId)
+            hit = locs.find(l => String(l.id) === String(locId)) || null;
+        for (const l of hit ? [] : locs)
             if (l.path && p.startsWith(l.path) && (!hit || l.path.length > hit.path.length))
                 hit = l;
+        if (hit && relPath)
+            return { name: hit.name || "", relative: String(relPath) };
         if (!hit) {
             const on = locs.filter(l => !!l.isEnabled);
             if (on.length === 1)
@@ -249,9 +254,13 @@ Kirigami.ScrollablePage {
     SheetPopup {
         id: pathPop
         property string filePath: ""
-        readonly property var where: pg.locationOf(filePath)
-        function openFor(anchor, path) {
+        property string locId: ""
+        property string relPath: ""
+        readonly property var where: pg.locationOf(filePath, locId, relPath)
+        function openFor(anchor, path, locId, relPath) {
             filePath = path;
+            pathPop.locId = locId || "";
+            pathPop.relPath = relPath || "";
             parent = anchor;
             y = anchor.height + Kirigami.Units.smallSpacing;
             open();
@@ -552,6 +561,7 @@ Kirigami.ScrollablePage {
                     x: Kirigami.Units.smallSpacing
                     width: parent.width - Kirigami.Units.smallSpacing * 2
                     page: pg.sortPage
+                    editSmart: pg.navArgs && pg.navArgs.editSmart ? pg.navArgs.editSmart : ({})
                     showFilter: false
                     showSort: false
                 }
@@ -693,12 +703,12 @@ Kirigami.ScrollablePage {
                             text: cell.modelData.format === "time" ? (row.model[cell.modelData.role] > 0 ? Ui.formatTime(row.model[cell.modelData.role]) : "")
                                   : cell.modelData.format === "ago" ? pg.agoText(row.rd.playedAt)
                                   : cell.modelData.format === "rd" ? String(row.rd[cell.modelData.role] === undefined ? "" : row.rd[cell.modelData.role])
-                                  : cell.modelData.id === "path" ? pg.locationOf(row.rd.path).relative
+                                  : cell.modelData.id === "path" ? pg.locationOf(row.rd.path, row.rd.location, row.rd.relativePath).relative
                                   : (row.model[cell.modelData.role] || "")
                             href: cell.modelData.id === "path" ? (text !== "" ? "x" : "")
                                   : cell.modelData.link && row.model.albumKey ? Router.href("album", row.model.albumKey) : ""
                             routed: cell.modelData.id !== "path"
-                            onActivated: if (cell.modelData.id === "path") pathPop.openFor(cell, row.rd.path || "")
+                            onActivated: if (cell.modelData.id === "path") pathPop.openFor(cell, row.rd.path || "", row.rd.location, row.rd.relativePath)
                             baseColor: Kirigami.Theme.disabledTextColor
                             font.features: cell.modelData.tnum ? { "tnum": 1 } : ({})
                         }

@@ -272,10 +272,14 @@ Kirigami.ApplicationWindow {
     function addBookmark() { shell.openAddBookmark(bookmarkName(), current.page, current.args || {}); }
     function openBookmark(b) { shell.openBookmark(b); }
 
-    function openAlbum(key) {
+    function openAlbum(key, highlightKey) {
         if (!key) return null;
         Roon.openAlbum(String(key));
-        return pushNav(albumComp, "album", { key: String(key) });
+        const it = pushNav(albumComp, "album", { key: String(key) });
+        // Roon's track box and a shared track open the album with that track marked.
+        if (highlightKey && it && typeof it.highlightTrack === "function")
+            it.highlightTrack(String(highlightKey));
+        return it;
     }
     function openArtist(key) {
         if (!key) return null;

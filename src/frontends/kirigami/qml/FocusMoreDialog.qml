@@ -27,6 +27,17 @@ SheetDialog {
     readonly property string modeNow: modes[column.id] || column.mode || (column.id === "labels" ? "any" : "all")
     readonly property bool remote: column.more === "remote"
     readonly property bool isGenres: column.id === "genres"
+    // Roon's "Focus on tags": whose tags (My Tags, another profile) and "Shared Tags" (the global ones).
+    readonly property bool isTags: String(column.id || "").toLowerCase().endsWith("tags")
+    property string tagProfile: ""
+    property bool sharedTags: false
+    readonly property var otherProfiles: (Roon.profiles || []).filter(p => p.id !== Roon.profileId)
+    function reload(text) {
+        if (isTags && (tagProfile !== "" || sharedTags))
+            Roon.muse("focusMore", { column: column.id, filter: text, tagProfile: tagProfile, sharedTags: sharedTags });
+        else
+            Roon.loadFocusMore(column.id, text);
+    }
     readonly property bool hasBitrate: column.id === "samplerate" && !!column.bitrate && column.bitrate.max > 0
     readonly property var rawRows: remote ? ((Roon.focusMore.column === column.id ? Roon.focusMore.rows : null) || []) : (column.all || column.values || [])
     readonly property bool loading: remote && (Roon.focusMore.column !== column.id || !!Roon.focusMore.loading)
@@ -80,6 +91,8 @@ SheetDialog {
         const b = applied.find(f => f.column === "bitrate");
         minRate.text = b && b.min > 0 ? String(b.min) : "";
         maxRate.text = b && b.max > 0 ? String(b.max) : "";
+        tagProfile = "";
+        sharedTags = false;
         if (remote)
             Roon.loadFocusMore(column.id, "");
     }
@@ -116,7 +129,7 @@ SheetDialog {
                 Layout.fillWidth: true
                 placeholderText: "Filter"
                 onTextChanged: if (visible && root.remote) searchTimer.restart()
-                Timer { id: searchTimer; interval: 300; onTriggered: Roon.loadFocusMore(root.column.id, search.text.trim()) }
+                Timer { id: searchTimer; interval: 300; onTriggered: root.reload(search.text.trim()) }
             }
             Controls.ToolButton {
                 id: modeBtn
@@ -141,6 +154,29 @@ SheetDialog {
                     Controls.MenuItem { text: "Sort by library"; checkable: true; checked: root.genreSort === "library"; onTriggered: root.genreSort = "library" }
                     Controls.MenuItem { text: "Sort alphabetically"; checkable: true; checked: root.genreSort === "alpha"; onTriggered: root.genreSort = "alpha" }
                 }
+            }
+        }
+        // Tags: the whose-tags dropdown and the Shared Tags switch.
+        RowLayout {
+            visible: root.isTags
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            spacing: Kirigami.Units.largeSpacing
+            Controls.ComboBox {
+                id: whose
+                Layout.fillWidth: true
+                textRole: "text"
+                valueRole: "id"
+                model: [{ id: "", text: "My Tags" }].concat(root.otherProfiles.map(p => ({ id: p.id, text: p.name })))
+                currentIndex: Math.max(0, model.findIndex(m => m.id === root.tagProfile))
+                onActivated: { root.tagProfile = currentValue; root.reload(search.text.trim()); }
+                Accessible.name: "Whose tags"
+            }
+            Controls.Switch {
+                text: "Shared Tags"
+                checked: root.sharedTags
+                onToggled: { root.sharedTags = checked; root.reload(search.text.trim()); }
             }
         }
         ListView {
