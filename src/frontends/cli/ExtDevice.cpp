@@ -327,10 +327,10 @@ void printProducts(App &a, const Json &rows)
         a.out(a.dim("No devices found."));
         return;
     }
-    a.out(a.dim(fitCols("ID", 10) + fitCols("Product", 40) + fitCols("Vendor", 22) + "Roon"));
+    a.out(a.dim(fitCols("ID", 10) + fitCols("Product", 40) + fitCols("Vendor", 22)));
     for (const auto &p : rows)
         a.out(fitCols(jstr(p, "oid"), 10) + fitCols(sanitize(jstr(p, "name")), 40) + fitCols(sanitize(jstr(p, "vendor")), 22)
-              + (jbool(p, "roonReady") ? "Roon Ready" : jbool(p, "roonTested") ? "Roon Tested" : ""));
+              + (std::string()));
 }
 
 void deviceVendors(ExtCtx &c)

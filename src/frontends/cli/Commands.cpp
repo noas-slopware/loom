@@ -1780,8 +1780,11 @@ int runCommand(App &a)
     if (handled)
         return vr;
     auto it = table.find(a.o.command);
-    if (it == table.end())
+    if (it == table.end()) {   // a noun that is only verbs: say which verbs there are
+        if (const CommandHelp *c = findCommand(a.o.command))
+            std::fprintf(stderr, "loom: %s\nUsage: loom %s\n", a.o.args.empty() ? "needs a verb" : ("no verb '" + a.o.args[0] + "'").c_str(), c->usage);
         return Usage;
+    }
     const int r = it->second(a);
     if (r == Usage && !a.ipc.ready()) {
         if (const CommandHelp *c = findCommand(a.o.command))

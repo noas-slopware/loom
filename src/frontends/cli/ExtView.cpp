@@ -982,7 +982,7 @@ void artistLibrarySort(ExtCtx &c)
 void extView(std::vector<ExtVerb> &out)
 {
     static const ExtVerb table[] = {
-        {"view", "show", "PAGE", "Show the view of a library browser page: text filter, heart, applied Focus, match modes and sort. PAGE: albums, artists, composers, works, tracks, history, genres.", "LB-02 LB-03 LB-26 LB-27 LB-29 LB-109", 1, viewShow},
+        {"view", "show", "PAGE", "Show the view of a library browser page: text filter, heart, applied Focus, match modes and sort. PAGE: albums, artists, composers, works, tracks, history, genres, tags.", "LB-02 LB-03 LB-26 LB-27 LB-29 LB-109", 1, viewShow},
         {"view", "set", "PAGE [--text TEXT] [--favorites on|off] [--focus COLUMN=VALUE]... [--match COLUMN=all|any]... [--set classical=on|off] [--set columns.NAME=TEXT] [--sort KEY[:asc|desc]]", "Change the view (only what is given; --focus replaces the whole Focus). The view is loomd's and every Loom window shows it.", "LB-01 LB-02 LB-05 LB-14 LB-15 LB-16 LB-17 LB-18 LB-19 LB-20 LB-21 LB-22 LB-23 LB-24 LB-25 LB-28 LB-34 LB-35 LB-42 LB-43 LB-47 LB-48 LB-59 LB-64 LB-68 LB-73 LB-88 DT-97", 1, viewSet},
         {"view", "focus", "PAGE COLUMN=VALUE...", "Add Focus values to the view (COLUMN!=VALUE leaves a value out; ranges are MIN..MAX).", "LB-16 LB-22 LB-26 LB-28 LB-39 LB-44 LB-50 LB-69", 2, viewFocus},
         {"view", "unfocus", "PAGE COLUMN[=VALUE]...", "Remove Focus values from the view.", "LB-03", 2, viewUnfocus},

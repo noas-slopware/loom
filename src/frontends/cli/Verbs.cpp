@@ -680,7 +680,7 @@ void runSteps(App &a, std::shared_ptr<std::vector<CallSpec>> calls, size_t i)
                 };
                 (*arm)();
             }
-            waitProp(a, jstr(args, "prop"), [&a, args] { return stateHolds(a, args); }, ms, [&a, calls, i, args, isResult, over](bool ok) {
+            (jbool(args, "now") ? waitPropNow : waitProp)(a, jstr(args, "prop"), [&a, args] { return stateHolds(a, args); }, ms, [&a, calls, i, args, isResult, over](bool ok) {
                 if (*over)
                     return;
                 *over = true;

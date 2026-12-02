@@ -80,7 +80,7 @@ const Verb kVerbs[] = {
     {"profile", "new", "name:s ?birthDate:s", "createProfile", nullptr, nullptr, nullptr, "ST-111", nullptr, "Create a profile (BIRTHDATE as YYYYMMDD)."},
     {"profile", "edit", "oid:s ?opts:m", "editProfile", nullptr, nullptr, nullptr, "ST-112", nullptr, "Edit a profile: JSON with name, birthDate, imagePath, removeImage."},
     {"profile", "delete", "oid:s", "deleteProfile", nullptr, nullptr, nullptr, "ST-113", "This deletes the profile and its history, ratings and tags.", "Delete a profile."},
-    {"messages", "list", "", nullptr, "coreMessages.items", "id,title,text,date", nullptr, "SH-40 SH-69 SH-70", nullptr, "Show the Core's messages."},
+    {"messages", "list", "", nullptr, "coreMessages.items", "oid,status,isNew:New,notification.title:Title,notification.body:Text,notification.actionLabel:Action", nullptr, "SH-40 SH-69 SH-70", nullptr, "Show the Core's messages."},
     {"alerts", "list", "", nullptr, "alerts.items", "kind,severity,title,text,complete", nullptr, "SH-39 SH-59 SH-64 SH-66", nullptr, "Show the running background work and alerts."},
 
     // ---- history and Listen Later ----------------------------------------------------------------------

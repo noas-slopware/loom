@@ -11,7 +11,7 @@
     {"playlist", "move", "oid:s folder:u", R"J([["movePlaylist",{"oid":"$oid","folderId":"$folder"}]])J", nullptr, nullptr, nullptr, "ED-030 LB-102", nullptr, "Move a playlist into a folder (FOLDER is a folder id, or root)."},
     {"playlist", "copy", "oid:s folder:u ?name:r", R"J([["copyPlaylistToFolder",{"oid":"$oid","folder":"$folder","name":"$name"}]])J", nullptr, nullptr, nullptr, "ED-031 LB-102", nullptr, "Copy a playlist into a folder (Copy here), optionally under another name."},
 
-    {"playlist", "folder-rename", "folderId:s name:r", "renamePlaylistFolder", nullptr, nullptr, nullptr, "LB-98", nullptr, "Rename a playlist folder (the id column of `playlist folders`)."},
+    {"playlist", "folder-rename", "folderId:s name:r", R"J([["renamePlaylistFolder",{"folderId":"$folderId","name":"$name"}],["@result",{"prop":"callResult","match":{"call":"renamePlaylistFolder"},"ok":"ok","text":"text","say":"Renamed the folder."}]])J", nullptr, nullptr, nullptr, "LB-98", nullptr, "Rename a playlist folder (the id column of `playlist folders`)."},
 
     {"artist", "show-all-essentials", "", "essentialsShowAll", nullptr, nullptr, nullptr, "ST-20", nullptr, "Settings: Show Essentials for all artists (the ones you hid come back)."},
     {"artist", "hidden-essentials", "", nullptr, "artistExtras.essentialsHiddenCount", "", "essentialsHiddenCount", "ST-20", nullptr, "How many artists have Essentials hidden."},

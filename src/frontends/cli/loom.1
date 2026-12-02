@@ -861,7 +861,7 @@ Add a folder by its entry id; JSON options: ignorePatterns, ignoreItunes, ignore
 .B storage edit OID [JSON_OBJECT]
 Change the options of a folder (same JSON, plus entry to move it).
 .TP
-.B storage share PATH USER PASSWORD [WORKGROUP]
+.B storage share PATH USERNAME PASSWORD [WORKGROUP]
 Add a network share (PASSWORD \- reads it from stdin).
 .TP
 .B storage import\-locations
@@ -1231,7 +1231,7 @@ Make a share link or open one.
 .B share link album|artist|track OID
 Make a share link for an album, artist or track.
 .TP
-.B share open LINK
+.B share open URL
 Open a Roon share link.
 .TP
 .B share card album|track|artist OID [\-\-set KEY=VALUE]... [\-\-output FILE]
@@ -1330,7 +1330,7 @@ Merge the items into the primary one (undo with `loom library unmerge`).
 The filter, heart, Focus and sort of the library browsers (My Albums, Artists, Tracks, ...).
 .TP
 .B view show PAGE
-Show the view of a library browser page: text filter, heart, applied Focus, match modes and sort. PAGE: albums, artists, composers, works, tracks, history, genres.
+Show the view of a library browser page: text filter, heart, applied Focus, match modes and sort. PAGE: albums, artists, composers, works, tracks, history, genres, tags.
 .TP
 .B view set PAGE [\-\-text TEXT] [\-\-favorites on|off] [\-\-focus COLUMN=VALUE]... [\-\-match COLUMN=all|any]... [\-\-set classical=on|off] [\-\-set columns.NAME=TEXT] [\-\-sort KEY[:asc|desc]]
 Change the view (only what is given; \-\-focus replaces the whole Focus). The view is loomd's and every Loom window shows it.

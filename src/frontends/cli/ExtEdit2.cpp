@@ -286,7 +286,9 @@ void printAlbumRows(App &a, const Json &rows)
 void identifyFinish(App &a, int code, const std::string &msg)
 {
     a.ipc.call("identifyClear");
-    if (code == Ok)
+    if (code == Ok && msg.empty())
+        a.done(Ok);
+    else if (code == Ok)
         finishWith(a, true, msg);
     else
         a.fail(code, msg);
