@@ -1095,11 +1095,15 @@ ApplicationWindow {
             else if (what === "menu-track-lib") win.openTrackMenu(tr.oid, shotAnchor, { context: "albumTrack" });
         }
     }
+    // Screenshot runs: true while a hook still has to open what it shows; main.cpp holds the shot until it is false.
+    property bool hookPending: false
     Timer {
         id: shot2c
         property string what
         interval: 1800
+        onRunningChanged: if (running) win.hookPending = true
         onTriggered: {
+            Qt.callLater(() => win.hookPending = false);   // after the action below has opened its popup
             const page = pageLoader.item;
             switch (what) {
             case "alerts": alertsDlg.open(); break;

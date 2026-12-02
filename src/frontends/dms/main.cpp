@@ -546,7 +546,10 @@ int main(int argc, char **argv)
                     qWarning("loom: focus -> none");
             });
         }
-        QTimer::singleShot(p.value(QStringLiteral("delay")).toInt(), win, [win, out = parts.value(1)] {
+        // The shot waits past --delay while a hook is still working (Main.qml hookPending, set by hooks that open a dialog
+        // once their page is up) or a popup is still fading in, checked on every rendered frame; 3 x --delay at most.
+        // A fixed moment alone shot dialogs half open or not yet open on a loaded machine.
+        auto grab = [win, out = parts.value(1)] {
             // For the layout measurer: every open popup's surface in scene pixels (dialogs, menus, sheets), topmost last.
             for (QQuickItem *o : win->contentItem()->childItems()) {
                 if (!o->inherits("QQuickOverlay"))
@@ -562,6 +565,36 @@ int main(int argc, char **argv)
             }
             const QImage img = win->grabWindow();
             QCoreApplication::exit(img.save(out) ? 0 : 2);
+        };
+        auto settled = [win] {
+            if (win->property("hookPending").toBool())
+                return false;
+            for (QQuickItem *o : win->contentItem()->childItems())
+                if (o->inherits("QQuickOverlay"))
+                    for (QQuickItem *pi : o->childItems())
+                        if (pi->isVisible() && pi->inherits("QQuickPopupItem") && pi->opacity() < 0.99)
+                            return false;
+            return true;
+        };
+        const int delay = p.value(QStringLiteral("delay")).toInt();
+        QTimer::singleShot(delay, win, [win, grab, settled] {
+            if (settled()) {
+                grab();
+                return;
+            }
+            auto *conn = new QMetaObject::Connection;
+            *conn = QObject::connect(win, &QQuickWindow::frameSwapped, win, [win, grab, settled, conn] {
+                if (!settled())
+                    return;
+                QObject::disconnect(*conn);
+                delete conn;
+                QTimer::singleShot(0, win, grab);   // grabbing inside frameSwapped would re-enter the render loop
+            });
+            win->update();
+        });
+        QTimer::singleShot(delay * 3, win, [win, grab] {
+            qWarning("loom: shot taken at 3 x --delay: hook still pending or a popup still fading");
+            grab();
         });
     }
     return app.exec();
